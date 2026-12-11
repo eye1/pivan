@@ -1,13 +1,12 @@
 from remote_ci_receipt_compat import RecordRefusal
 import remote_ci_receipt_compat as records
 import json
-import runpy
-from pathlib import Path
 
 import pytest
 
 import task_retention_worktrees as worktrees
 import task_completion
+from source_setup import upsert_kanban
 
 
 def test_pr_base_is_allocation_specific_not_first_repository_name():
@@ -41,7 +40,6 @@ def test_branch_qualified_aliases_are_independent_competing_claims(resources):
 
 def test_setup_cas_preserves_concurrent_metadata_and_reports_conflict(resources, monkeypatch):
     _, task, _, _, _, _ = resources
-    module = runpy.run_path(str(Path(worktrees.__file__).with_name("rh-task-source-setup.py")))
     original = task_completion.replace
     def concurrent(path, expected, content):
         value = json.loads(path.read_text())
@@ -50,7 +48,7 @@ def test_setup_cas_preserves_concurrent_metadata_and_reports_conflict(resources,
         return original(path, expected, content)
     monkeypatch.setattr(task_completion, "replace", concurrent)
     with pytest.raises(ValueError, match="Concurrent task write"):
-        module["upsert_kanban"](task, repo="demo", base="main", branch="second")
+        upsert_kanban(task, repo="demo", base="main", branch="second")
     saved = json.loads((task / "kanban.json").read_text())
     assert saved["scheduler"]["stopRequested"] is True
     assert len(saved["repositories"]) == 1
@@ -62,8 +60,7 @@ def test_exact_allocation_update_does_not_consume_unrelated_incomplete_row(resou
                   "deployTarget": None, "pullRequests": [], "opaque": "retained"}
     metadata["repositories"].insert(0, incomplete)
     (task / "kanban.json").write_text(json.dumps(metadata))
-    module = runpy.run_path(str(Path(worktrees.__file__).with_name("rh-task-source-setup.py")))
-    assert module["upsert_kanban"](task, repo="demo", base="main", branch="t0001-feature")
+    assert upsert_kanban(task, repo="demo", base="main", branch="t0001-feature")
     saved = json.loads((task / "kanban.json").read_text())["repositories"]
     assert saved[0] == incomplete and len(saved) == 2
     from kanban_transition import ensure_repository

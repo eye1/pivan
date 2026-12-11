@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import json
 import os
-import runpy
 import stat
 import subprocess
 import sys
@@ -169,10 +168,9 @@ JSON_CATALOG = catalog_json("pivan")
 
 
 @pytest.fixture
-def catalog_parser(monkeypatch):
-    agent = CLI.parent / "runtime/agent"
-    monkeypatch.syspath_prepend(str(agent))
-    return runpy.run_path(str(agent / "rh-task-source-setup.py"))["repos_from_catalog"]
+def catalog_parser():
+    from source_setup_io import repos_from_catalog
+    return repos_from_catalog
 
 
 @pytest.mark.parametrize("names", [(), ("pivan",), ("pivan", "second")])

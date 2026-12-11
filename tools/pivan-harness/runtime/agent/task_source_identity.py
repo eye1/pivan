@@ -12,6 +12,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from task_scratch import task_workspace, task_scratch_path, no_symlink_components
 from task_worktree_owner import git, git_path, owner, registration_paths
 from worktree_paths import normalize_segment, worktree_path, canonical_root
+from source_setup_rules import (REDIRECTED_METADATA, agree_on_default, choose_branch, current_records,
+                                established_verdict, matching_records, needs_branch_name, recorded_branches,
+                                source_alias_segment as source_alias_segment)
 
 
 def canonical_task(workspace: Path, selector: str, context: str = "") -> Path | None:
@@ -43,41 +46,17 @@ def canonical_task(workspace: Path, selector: str, context: str = "") -> Path | 
     return contextual
 
 
-def source_alias_segment(repo: str) -> str:
-    import hashlib
-    name = repo.strip().removesuffix(".git")
-    lower = name.lower()
-    slug = re.sub(r"[^a-z0-9._-]+", "-", lower).strip(".-_") or "source"
-    if slug == lower:
-        return slug
-    return f"{slug}-{hashlib.sha1(name.encode('utf-8')).hexdigest()[:8]}"
-
-
 def established_branch(task: Path, workspace: Path, repo: str, primary: Path,
                        explicit: str = "") -> str | None:
     if not (primary / ".git").exists():
         raise ValueError(f"primary repo is not a git checkout: {primary}")
     metadata_path = task / "kanban.json"
     if metadata_path.is_symlink():
-        raise ValueError("redirected source repository metadata")
+        raise ValueError(REDIRECTED_METADATA)
     metadata = json.loads(metadata_path.read_text()) if metadata_path.is_file() else {}
-    if not isinstance(metadata, dict) or (metadata_path.is_file() and metadata.get("schemaVersion") != 1):
-        raise ValueError("malformed current source repository metadata")
-    records = metadata.get("repositories", [])
-    if not isinstance(records, list) or any(not isinstance(record, dict) for record in records):
-        raise ValueError("malformed current source repository metadata")
-    matching = [record for record in records if record.get("name") == repo]
-    branches = set()
-    for record in matching:
-        branch = record.get("featureBranch")
-        if branch is not None and (not isinstance(branch, str) or not branch.strip()):
-            raise ValueError("malformed established source branch")
-        if branch:
-            if branch in branches:
-                raise ValueError("duplicate repository allocation branch; reconcile exact name/branch rows")
-            branches.add(branch)
-        elif record.get("pullRequests"):
-            raise ValueError("existing PR association has no source branch; reconcile the exact task/repository")
+    records = current_records(metadata, require_schema=isinstance(metadata, dict) and metadata_path.is_file())
+    matching = matching_records(records, repo)
+    branches = recorded_branches(matching)
     scratch = task_scratch_path(task, workspace)
     alias_segment = source_alias_segment(repo)
     aliases = [scratch / "source-worktrees" / alias_segment]
@@ -135,14 +114,10 @@ def established_branch(task: Path, workspace: Path, repo: str, primary: Path,
                     continue
                 raise ValueError(f"absent source alias has no exact recorded allocation: {alias}; reconcile this task/repository")
             no_symlink_components(target, canonical_root())
-            if default_branch and default_branch != expected[target]:
-                raise ValueError("source default aliases disagree for this repository")
-            default_branch = expected[target]
+            default_branch = agree_on_default(default_branch, expected[target])
             continue
         if target in targets:
-            if default_branch and default_branch != targets[target]:
-                raise ValueError("source default aliases disagree for this repository")
-            default_branch = targets[target]
+            default_branch = agree_on_default(default_branch, targets[target])
             continue
         if Path(git(target, "rev-parse", "--show-toplevel")) != target:
             raise ValueError("source alias is not a worktree root")
@@ -160,41 +135,20 @@ def established_branch(task: Path, workspace: Path, repo: str, primary: Path,
             raise ValueError("source alias has a detached HEAD")
         branches.add(branch)
         targets[target] = branch
-        if default_branch and default_branch != branch:
-            raise ValueError("source default aliases disagree for this repository")
-        default_branch = branch
-    if len(targets.values()) != len(set(targets.values())):
-        raise ValueError("multiple source worktrees check out the same branch; reconcile the exact allocation")
-    if matching and default_branch and default_branch not in {record.get("featureBranch") for record in matching}:
-        raise ValueError("source alias branch contradicts current repository metadata")
-    if explicit:
-        if branches and not matching and not default_branch and explicit not in branches:
-            raise ValueError("source default is not recorded; run setup without --branch to establish the existing allocation before adding another")
-        return explicit if explicit in branches else None
-    if default_branch:
-        return default_branch
-    if len(branches) > 1:
-        raise ValueError("ambiguous source default; select an allocation with --branch <literal-branch>")
-    return next(iter(branches), None)
+        default_branch = agree_on_default(default_branch, branch)
+    return established_verdict(matching, branches, targets, default_branch, explicit)
 
 
 def resolve(workspace, selector, context, repo, primary, explicit, prefix):
     workspace = Path(workspace).resolve()
     task = canonical_task(workspace, selector, context)
     previous = established_branch(task, workspace, repo, Path(primary), explicit) if task else None
-    branch = explicit or previous
-    if not explicit and (not branch or prefix is not None):
-        value = normalize_segment(task.name if task else Path(selector).name)
-        if prefix is not None:
-            requested = value if value.startswith(prefix) else prefix + value
-            if previous and previous != requested:
-                raise ValueError("explicit prefix contradicts established source identity; reconcile before allocation")
-            branch = requested
-        elif task:
-            branch = task.parent.name[:5].lower() + "-" + value
-        else:
-            branch = os.environ.get("PIVAN_TASK_WORKTREE_DEFAULT_PREFIX", "") + value
-    return task, branch
+    name = default_prefix = ""
+    if needs_branch_name(explicit, previous, prefix):
+        name = normalize_segment(task.name if task else Path(selector).name)
+        if prefix is None and not task:
+            default_prefix = os.environ.get("PIVAN_TASK_WORKTREE_DEFAULT_PREFIX", "")
+    return task, choose_branch(explicit, previous, prefix, name, task.parent.name if task else None, default_prefix)
 
 
 def main():

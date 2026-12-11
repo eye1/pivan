@@ -139,6 +139,12 @@
       "modules": ["audit_rules"]
     },
     {
+      "name": "source-setup-rules",
+      "layer": "domain",
+      "role": "Repository and base selection, task source identity, allocation metadata and setup wording.",
+      "modules": ["source_setup_rules"]
+    },
+    {
       "name": "process-and-tools",
       "layer": "adapter",
       "role": "Managed Git/tool resolution, operation records, index-lock recovery, execution environment and Git probes.",
@@ -185,12 +191,13 @@
     {
       "name": "paths-and-worktrees",
       "layer": "adapter",
-      "role": "Canonical repository and worktree paths, worktree ownership records, source aliases and restore, pre-merge worktree probe.",
+      "role": "Canonical repository and worktree paths, ownership and aliases, source setup effects and restore, pre-merge worktree probe.",
       "modules": [
         "worktree_paths",
         "repository_paths",
         "task_worktree_owner",
         "task_source_identity",
+        "source_setup_io",
         "task_source_restore",
         "task_worktree_preflight"
       ]
@@ -353,6 +360,12 @@
       "modules": ["dev_process_audit", "worktree_audit"]
     },
     {
+      "name": "source-setup-use-case",
+      "layer": "application",
+      "role": "Sequence task source allocation, identity confirmation, alias creation and bookkeeping.",
+      "modules": ["source_setup"]
+    },
+    {
       "name": "ci-use-cases",
       "layer": "application",
       "role": "Remote CI registration, observation and repair; protected-branch monitoring; PR change size; saved CI expectations.",
@@ -499,7 +512,7 @@
     {"module": "rh-task-reopen", "bytes": 2032, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-task-retention", "bytes": 1413, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-task-scratch", "bytes": 6523, "reason": "Size when the ratchet was introduced."},
-    {"module": "rh-task-source-setup", "bytes": 20016, "reason": "Size when the ratchet was introduced."},
+    {"module": "rh-task-source-setup", "bytes": 4500, "reason": "Argument handling, lease and output after extracting the source setup use case."},
     {"module": "rh-task-start", "bytes": 4074, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-task-successor", "bytes": 812, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-trace", "bytes": 3139, "reason": "Size when the ratchet was introduced."},

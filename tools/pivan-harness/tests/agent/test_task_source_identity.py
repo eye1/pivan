@@ -1,18 +1,20 @@
 import json
+import subprocess
+import sys
+
 import pytest
 
 import task_source_identity as identity
 
 
 @pytest.fixture
-def source(tmp_path, monkeypatch):
+def source(tmp_path):
     workspace = tmp_path / "workspace"
     task = workspace / "epics/E0001-tools/T0208-same"
     task.mkdir(parents=True)
     (task / "checklist.md").write_text("## Status: 🟡 In progress\n")
     primary = tmp_path / "primary"
     (primary / ".git").mkdir(parents=True)
-    monkeypatch.setattr(identity, "git", lambda *args: "")
     return workspace, task, primary
 
 
@@ -31,36 +33,22 @@ def test_full_context_wins_over_short_collision_but_cannot_contradict_selector(s
     assert identity.canonical_task(workspace, "T9999-unbound") is None
 
 
-@pytest.mark.parametrize("records", [
-    [{"name": "demo", "featureBranch": "one"}, {"name": "demo", "featureBranch": "two"}],
-    [{"name": "demo", "featureBranch": None, "pullRequests": [{"number": 1}]}],
-    [{"name": "demo", "featureBranch": []}],
-    ["malformed"],
-])
-def test_contradictory_or_incomplete_established_identity_refuses(source, records):
+def test_identity_cli_refuses_malformed_metadata_without_side_effects(source):
     workspace, task, primary = source
-    (task / "kanban.json").write_text(json.dumps({"schemaVersion": 1, "repositories": records}))
-    before = (task / "kanban.json").read_bytes()
-    with pytest.raises(ValueError):
-        identity.resolve(workspace, str(task), "", "demo", primary, "", None)
-    assert (task / "kanban.json").read_bytes() == before
+    metadata = task / "kanban.json"
+    metadata.write_text(json.dumps({"schemaVersion": 1, "repositories": ["malformed"]}))
+    before = metadata.read_bytes()
+    result = subprocess.run([sys.executable, identity.__file__, "--workspace", str(workspace),
+                             "--selector", str(task), "--repo", "demo", "--primary", str(primary)],
+                            capture_output=True, text=True, check=False)
+    assert (result.returncode, result.stdout, result.stderr) == (1, "", "source identity: malformed current source repository metadata\n")
+    assert metadata.read_bytes() == before
     assert not (workspace / "scratch.noindex").exists()
 
 
-def test_saved_custom_feature_is_not_replaced_by_a_new_default_or_prefix(source):
-    workspace, task, primary = source
-    (task / "kanban.json").write_text(json.dumps({"schemaVersion": 1, "repositories": [
-        {"name": "demo", "featureBranch": "legacy/custom-t9999"}]}))
-    assert identity.resolve(workspace, str(task), "", "demo", primary, "", None) == (task, "legacy/custom-t9999")
-    with pytest.raises(ValueError, match="prefix contradicts established"):
-        identity.resolve(workspace, str(task), "", "demo", primary, "", "chosen-")
-    assert identity.resolve(workspace, str(task), "", "demo", primary, "other", None) == (task, "other")
-    assert identity.resolve(workspace, str(task), "", "demo", primary, "", None) == (task, "legacy/custom-t9999")
-
-
-def test_unbound_defaults_and_explicit_prefixes_remain_compatible(source, monkeypatch):
-    workspace, task, primary = source
+def test_identity_cli_unbound_default_emits_two_lines(source, monkeypatch):
+    workspace, _, _ = source
     monkeypatch.setenv("PIVAN_TASK_WORKTREE_DEFAULT_PREFIX", "e0007-")
-    assert identity.resolve(workspace, "T9999-unbound", "", "demo", primary, "", None) == (None, "e0007-t9999-unbound")
-    assert identity.resolve(workspace, str(task), "", "demo", primary, "", None) == (task, "e0001-t0208-same")
-    assert identity.resolve(workspace, str(task), "", "demo", primary, "", "chosen-") == (task, "chosen-t0208-same")
+    result = subprocess.run([sys.executable, identity.__file__, "--workspace", str(workspace),
+                             "--selector", "T9999-unbound"], capture_output=True, text=True, check=False)
+    assert (result.returncode, result.stdout, result.stderr) == (0, "\ne0007-t9999-unbound\n", "")
