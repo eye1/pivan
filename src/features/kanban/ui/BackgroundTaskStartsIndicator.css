@@ -1,0 +1,36 @@
+.background-task-starts {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px;
+  border-radius: 4px;
+  color: var(--text-main);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  cursor: default;
+}
+
+.background-task-starts-spinner {
+  flex: none;
+  animation: background-task-starts-spin 800ms linear infinite;
+}
+
+.status-details-surface.background-task-starts-tooltip {
+  width: min(240px, calc(100vw - 16px));
+}
+
+.background-task-starts-tooltip .status-details-text {
+  color: var(--text-main);
+}
+
+@keyframes background-task-starts-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .background-task-starts-spinner {
+    animation: none;
+  }
+}

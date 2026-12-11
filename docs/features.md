@@ -174,7 +174,8 @@ Pivan has no embedded terminal and no debugger.
 
 ## Toolbar indicators
 
-- **Remote CI.** The state of CI on your protected branches. A failed run offers **Repair**, which creates and starts a task to fix it in the epic you choose.
+- **Remote CI.** The state of CI on your protected branches. A failed run offers [**Repair**](monitoring-workflows.md#explicit-remote-ci-repair), which creates and starts a task to fix it in the epic you choose.
+- **Background task starts.** A spinner and [count of task starts](user-guide.md#starting-a-task-and-following-it) in progress, including CI repairs.
 - **Local checks.** The result of a periodic check of the workspace's own files. When it needs attention, clicking it opens a session to diagnose it.
 - **Memory.** Optional; the app's memory use.
 

@@ -473,8 +473,12 @@ fresh inspection and never change global settings. They remain live GUI intent,
 forwarded only to normal Kanban Start before its initial prompt, not part of the
 inspection token, publication payload or deterministic repair key. Escape closes
 an open model/thinking picker first. Escape or Cancel before the final gesture
-publishes/starts nothing; creation cannot be dismissed. Close returns focus to the
-Remote CI indicator without reopening the report. Canonical Done owners are admissible without
+publishes and starts nothing. **Create and start repair** closes the dialog immediately
+and returns focus to the Remote CI indicator without reopening the report. The
+[toolbar tracks the repair](user-guide.md#starting-a-task-and-following-it) from creation
+through startup; Repair for the same run is disabled until it settles. Unconfirmed
+outcomes show their task or request identity and next step in an app-wide dialog.
+The dialog can be closed but cannot retry. Canonical Done owners are admissible without
 reopening them during inspection; unrelated active epics are not options. Exact failed branch selects
 the saved base, including slash-containing branches, never a default-main fallback.
 Single verified catalog candidate may preselect; multiple/zero never default to an
@@ -510,8 +514,8 @@ The final gesture consumes live-only native intent once under existing worker,
 resource, directory/readiness and actual owning-task Stop/Pause/current controls.
 Fresh protected failure and chosen epic/catalog/clone are checked again before exact
 scheduler/RPC/session commitment and normal spawn. Only positive prompt acknowledgment
-promotes In progress. Cancellation/root change or recovery after publication retains
-the task without pretending Start happened. Legacy feature/task-bound payloads and
+promotes In progress. A workspace change, editor teardown or recovery after
+publication can retain the task without pretending Start happened. Legacy feature/task-bound payloads and
 Start keys refuse new effects. Lost/rejected/uncertain Start retains exact identities;
 commitment is neither confirmation nor restart replay.
 

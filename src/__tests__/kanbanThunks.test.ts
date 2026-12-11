@@ -12,6 +12,10 @@ import {
   makeEpicSummary,
 } from "./factories/index";
 import { refreshWorkspaceSummary } from "../features/workspace/state/workspaceThunks";
+import {
+  backgroundTaskJobActions,
+  selectBackgroundTaskJobs,
+} from "../features/kanban/state/backgroundTaskJobsSlice";
 import { persistGuidedCreatePlanningSessionCost } from "../features/kanban/state/kanbanCostThunks";
 import {
   persistKanbanSchedulerSessionCost,
@@ -259,6 +263,53 @@ describe("kanbanThunks — scheduler dispatchers", () => {
     mockProcessTaskActivatedForLivePiRpcSession.mockClear();
   });
 
+  it("shows a start until the workflow settles and keeps it tied to its original workspace", async () => {
+    const store = createTestStore();
+    store.dispatch(workspaceLoaded(makeWorkspaceSummary({ root: "/ws" })));
+    const launch = store.dispatch(startKanbanSchedulerDispatcher({ task: task() }));
+    expect(selectBackgroundTaskJobs(store.getState())).toMatchObject([
+      { id: launch.requestId, workspaceRoot: "/ws", kind: "start", label: "Starting T0207" },
+    ]);
+    store.dispatch(workspaceLoaded(makeWorkspaceSummary({ root: "/other" })));
+    expect(selectBackgroundTaskJobs(store.getState())).toEqual([]);
+    expect(store.getState().backgroundTaskJobs.jobs).toHaveLength(1);
+    await launch.unwrap();
+    expect(store.getState().backgroundTaskJobs.jobs).toEqual([]);
+  });
+
+  it("relabels the caller-owned repair job without creating or removing another slot", async () => {
+    const store = createTestStore();
+    store.dispatch(
+      backgroundTaskJobActions.added({
+        id: "repair",
+        workspaceRoot: "/ws",
+        kind: "repair",
+        label: "Creating CI repair · owner/repo",
+        startedAt: 0,
+      }),
+    );
+    const launch = store.dispatch(
+      startKanbanSchedulerDispatcher({ task: task(), backgroundRepairJobId: "repair" }),
+    );
+    expect(store.getState().backgroundTaskJobs.jobs).toMatchObject([
+      { id: "repair", label: "Starting T0207" },
+    ]);
+    await launch.unwrap();
+    expect(store.getState().backgroundTaskJobs.jobs).toHaveLength(1);
+  });
+
+  it("removes a start even when workflow cleanup throws past its normal rejection path", async () => {
+    vi.mocked(scanCurrentWorkspace).mockRejectedValueOnce(new Error("scan unavailable"));
+    vi.mocked(kanbanStartClaim)
+      .mockResolvedValueOnce("claim-token")
+      .mockRejectedValueOnce(new Error("release failed"));
+    const store = createTestStore();
+    const launch = store.dispatch(startKanbanSchedulerDispatcher({ task: task() }));
+    expect(store.getState().backgroundTaskJobs.jobs).toHaveLength(1);
+    await expect(launch.unwrap()).rejects.toMatchObject({ message: "release failed" });
+    expect(store.getState().backgroundTaskJobs.jobs).toEqual([]);
+  });
+
   it("refuses a concurrent or uncertain native startup claim before creating a worker", async () => {
     vi.mocked(kanbanStartClaim).mockRejectedValueOnce(new Error("Startup already claimed"));
     const store = createTestStore();
@@ -267,6 +318,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
     ).rejects.toContain("Startup already claimed");
     expect(piRpcStartSession).not.toHaveBeenCalled();
     expect(kanbanStartClaim).toHaveBeenCalledTimes(1);
+    expect(store.getState().backgroundTaskJobs.jobs).toEqual([]);
   });
 
   it("refuses Start without an existing classified record before starting a worker", async () => {

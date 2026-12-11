@@ -114,15 +114,7 @@ function renderIndicator(onRepair: RemoteCiRepairHandler) {
 describe("explicit protected no-job repair", () => {
   it("shows honest run diagnosis, keeps exact explicit create gesture and Cancel focus", async () => {
     vi.mocked(inspectRemoteCiRepair).mockResolvedValue(emptyInspection());
-    const onRepair = vi.fn().mockResolvedValue({
-      key: "k",
-      taskId: "T0002",
-      taskPath: "/retained/T0002",
-      publication: { state: "published" },
-      start: { state: "refused", message: "current attempt 3 is running; task retained" },
-      replayed: false,
-      nextAction: "Observe current attempt",
-    });
+    const onRepair = vi.fn<RemoteCiRepairHandler>().mockResolvedValue(undefined);
     renderIndicator(onRepair);
     openRepair();
     await within(dialog()).findByRole("combobox");
@@ -139,13 +131,13 @@ describe("explicit protected no-job repair", () => {
     openRepair();
     await within(dialog()).findByRole("combobox");
     fireEvent.click(screen.getByRole("button", { name: "Create and start repair" }));
-    await screen.findByText(/current attempt 3 is running; task retained/);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(indicator()).toHaveFocus();
     expect(onRepair).toHaveBeenCalledTimes(1);
     expect(onRepair).toHaveBeenCalledWith(
       "/ws/epics/E0005-source",
+      expect.objectContaining({ runId: 42, attempt: 2 }),
       "exact-no-jobs",
-      "create-and-start",
-      expect.any(Function),
       undefined,
     );
     expect(screen.queryByRole("button", { name: "Create and start repair" })).toBeNull();

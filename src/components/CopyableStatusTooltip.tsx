@@ -35,6 +35,7 @@ type CopyableStatusTooltipProps = {
   copyLabel?: string;
   footerAction?: { label: string; onClick: () => void };
   closeDelayMs?: number;
+  passive?: boolean;
 };
 
 export function CopyableStatusTooltip({
@@ -48,6 +49,7 @@ export function CopyableStatusTooltip({
   copyLabel = "Copy details",
   footerAction,
   closeDelayMs = DEFAULT_CLOSE_DELAY_MS,
+  passive = false,
 }: CopyableStatusTooltipProps) {
   const [open, setOpen] = useState(false);
   const [feedback, setFeedback] = useState<CopyFeedbackState>("idle");
@@ -108,7 +110,7 @@ export function CopyableStatusTooltip({
     const update = () => {
       const rect = wrapperRef.current?.getBoundingClientRect();
       if (!rect) return;
-      const width = Math.min(440, window.innerWidth - 16);
+      const width = surfaceRef.current?.offsetWidth || Math.min(440, window.innerWidth - 16);
       const above = rect.bottom + 200 > window.innerHeight && rect.top > window.innerHeight / 2;
       const available = Math.max(
         0,
@@ -190,11 +192,13 @@ export function CopyableStatusTooltip({
     triggerProps.tabIndex = 0;
   if (!childProps["aria-label"] && children.type !== "button" && children.type !== "label")
     triggerProps["aria-label"] = hint;
-  const disclosureProps = {
-    "aria-haspopup": "dialog" as const,
-    "aria-expanded": open,
-    "aria-controls": open ? id : undefined,
-  };
+  const disclosureProps = passive
+    ? { "aria-describedby": open ? id : undefined, "aria-description": open ? undefined : tooltip }
+    : {
+        "aria-haspopup": "dialog" as const,
+        "aria-expanded": open,
+        "aria-controls": open ? id : undefined,
+      };
   const handleCopy = async () => {
     try {
       if (!navigator.clipboard?.writeText) throw new Error("Clipboard unavailable");
@@ -249,12 +253,19 @@ export function CopyableStatusTooltip({
         openerRef.current = event.target;
         if (!restoringFocusRef.current) reveal();
       }}
-      onClick={(event) => {
-        if (!event.currentTarget.contains(event.target as Node)) return;
-        const target = event.target as Element;
-        if (trigger === "child" || !target.closest("button, a, input, label, select, textarea"))
-          reveal();
-      }}
+      onClick={
+        passive
+          ? undefined
+          : (event) => {
+              if (!event.currentTarget.contains(event.target as Node)) return;
+              const target = event.target as Element;
+              if (
+                trigger === "child" ||
+                !target.closest("button, a, input, label, select, textarea")
+              )
+                reveal();
+            }
+      }
     >
       {cloneElement(children, { ...triggerProps, ...disclosureProps })}
       {open &&
@@ -263,9 +274,9 @@ export function CopyableStatusTooltip({
             id={id}
             ref={surfaceRef}
             className={`status-details-surface${surfaceClassName ? ` ${surfaceClassName}` : ""}`}
-            role="dialog"
-            tabIndex={-1}
-            aria-label="Status indicator details"
+            role={passive ? "tooltip" : "dialog"}
+            tabIndex={passive ? undefined : -1}
+            aria-label={passive ? undefined : "Status indicator details"}
             style={{ left: position.left, top: position.top, maxHeight: position.maxHeight }}
             {...interaction}
           >
@@ -281,41 +292,43 @@ export function CopyableStatusTooltip({
                   </span>
                 ))}
             </span>
-            <span className="status-details-footer">
-              <button
-                type="button"
-                className="status-details-copy-btn"
-                onClick={() => void handleCopy()}
-              >
-                {feedback === "copied"
-                  ? "Copied"
-                  : feedback === "failed"
-                    ? "Copy failed"
-                    : copyLabel}
-              </button>
-              {footerAction && (
+            {!passive && (
+              <span className="status-details-footer">
                 <button
                   type="button"
-                  className="status-details-action-btn"
+                  className="status-details-copy-btn"
+                  onClick={() => void handleCopy()}
+                >
+                  {feedback === "copied"
+                    ? "Copied"
+                    : feedback === "failed"
+                      ? "Copy failed"
+                      : copyLabel}
+                </button>
+                {footerAction && (
+                  <button
+                    type="button"
+                    className="status-details-action-btn"
+                    onClick={() => {
+                      dismiss();
+                      footerAction.onClick();
+                    }}
+                  >
+                    {footerAction.label}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="status-details-copy-btn"
                   onClick={() => {
                     dismiss();
-                    footerAction.onClick();
+                    focusOpener();
                   }}
                 >
-                  {footerAction.label}
+                  Close
                 </button>
-              )}
-              <button
-                type="button"
-                className="status-details-copy-btn"
-                onClick={() => {
-                  dismiss();
-                  focusOpener();
-                }}
-              >
-                Close
-              </button>
-            </span>
+              </span>
+            )}
           </span>,
           document.body,
         )}

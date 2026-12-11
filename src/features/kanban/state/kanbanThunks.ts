@@ -81,6 +81,7 @@ import type { AppDispatch } from "../../../store/store";
 import { restorePiResumePreferences } from "../../session-interaction/adapters/resumePreferences";
 import type { KanbanRunCapabilities, KanbanStartRequest } from "../application/runCapabilities";
 import { createKanbanRunWorkflows } from "../application/runWorkflows";
+import { backgroundTaskJobActions } from "./backgroundTaskJobsSlice";
 function createRunCapabilities(
   dispatch: AppDispatch,
   getState: () => RootState,
@@ -171,21 +172,45 @@ function createRunCapabilities(
     formatError,
   };
 }
-export const startKanbanSchedulerDispatcher = createAsyncThunk<void, KanbanStartRequest>(
+export const startKanbanSchedulerDispatcher = createAsyncThunk<
+  void,
+  KanbanStartRequest & { backgroundRepairJobId?: string }
+>(
   "kanban/startSchedulerDispatcher",
-  async (input, { dispatch, getState, rejectWithValue }) => {
-    const stay = Boolean(
-      input.taskStartClaim || input.successorRequestId || input.navigation?.stayInKanban,
-    );
+  async (
+    { backgroundRepairJobId, ...input },
+    { dispatch, getState, rejectWithValue, requestId },
+  ) => {
     const state = () => getState() as RootState;
-    const canLand = stay ? () => false : captureSessionLaunchFocus(dispatch, state);
+    const label = `Starting ${input.task.id}`;
+    if (backgroundRepairJobId) {
+      dispatch(backgroundTaskJobActions.relabeled({ id: backgroundRepairJobId, label }));
+    } else {
+      dispatch(
+        backgroundTaskJobActions.added({
+          id: requestId,
+          workspaceRoot:
+            state().workspace.summary?.root ??
+            input.task.path.replace(/\/epics\/[^/]+\/[^/]+$/, ""),
+          kind: "start",
+          label,
+          startedAt: performance.now(),
+        }),
+      );
+    }
     try {
+      const stay = Boolean(
+        input.taskStartClaim || input.successorRequestId || input.navigation?.stayInKanban,
+      );
+      const canLand = stay ? () => false : captureSessionLaunchFocus(dispatch, state);
       await createKanbanRunWorkflows(
         createRunCapabilities(dispatch as AppDispatch, state, canLand),
       ).start(input);
     } catch (error) {
       if (typeof error === "string") return rejectWithValue(error);
       throw error;
+    } finally {
+      if (!backgroundRepairJobId) dispatch(backgroundTaskJobActions.removed(requestId));
     }
   },
 );

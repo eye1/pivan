@@ -47,11 +47,10 @@ export type RemoteCiRepairResult = {
 };
 export type RemoteCiRepairHandler = (
   epicPath: string,
+  run: ProtectedRepairRun,
   selection: string,
-  action: RemoteCiRepairAction,
-  isCurrent?: () => boolean,
   sessionOverrides?: PiSessionOverrides,
-) => Promise<RemoteCiRepairResult>;
+) => Promise<void>;
 
 export function inspectRemoteCiRepair(run: ProtectedRepairRun) {
   return invoke<RemoteCiRepairInspection>("remote_ci_repair_task", {
