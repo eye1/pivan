@@ -5,7 +5,10 @@ import sys
 
 import pytest
 
-from test_rh_kanban_json_validate import VALIDATOR, canonical, mod
+from kanban_validation import run as run_validation
+from kanban_schema_runtime import validate as validate_runtime
+from kanban_schema import ValidationError
+from test_rh_kanban_json_validate import VALIDATOR, canonical
 
 
 def historical(version=3, run_state="running"):
@@ -53,20 +56,20 @@ def test_historical_integrity_never_adopts_executes_or_writes(tmp_path, version,
     value["hitlGates"]["reviewPr"] = True
     task = historical_task(tmp_path, value)
     before = tree_hashes(tmp_path)
-    with pytest.raises(mod.ValidationError):
-        mod.run(task / "kanban.json", local_check_noise_policy=noise)
+    with pytest.raises(ValidationError):
+        run_validation(task / "kanban.json", local_check_noise_policy=noise)
     assert tree_hashes(tmp_path) == before
     for profile in ("active", "terminal", "strict", "not-started"):
-        with pytest.raises(mod.ValidationError):
-            mod.validate(value, profile=profile, local_check_noise_policy=noise)
+        with pytest.raises(ValidationError):
+            validate_runtime(value, profile=profile, local_check_noise_policy=noise)
 
 
 @pytest.mark.parametrize("version", [2, 3])
 def test_scope_cannot_adopt_unsupported_history(tmp_path, version):
     task = historical_task(tmp_path, historical(version))
     before = tree_hashes(tmp_path)
-    with pytest.raises(mod.ValidationError, match="schemaVersion must be 1"):
-        mod.run(task / "kanban.json", local_check_noise_policy=True, scope_roots=[tmp_path / "unrelated"])
+    with pytest.raises(ValidationError, match="schemaVersion must be 1"):
+        run_validation(task / "kanban.json", local_check_noise_policy=True, scope_roots=[tmp_path / "unrelated"])
     assert tree_hashes(tmp_path) == before
 
 
@@ -93,7 +96,7 @@ def test_known_coverage_remains_strict_typed_and_read_only(merge):
         run["coverage"]["merge"]["unknown"] = False
     before = copy.deepcopy(value)
     for profile in ("strict", "active", "terminal", "not-started"):
-        mod.validate(value, profile=profile)
+        validate_runtime(value, profile=profile)
     assert value == before
 
 
@@ -118,8 +121,8 @@ def test_malformed_coverage_cannot_bypass_remote_ci_contract(case):
         del run["requestIds"]
     elif case == "remote-missing": del run["requestIds"]
     elif case == "task-id": run["taskId"] = "T0000"
-    with pytest.raises(mod.ValidationError):
-        mod.validate(value, local_check_noise_policy=True)
+    with pytest.raises(ValidationError):
+        validate_runtime(value, local_check_noise_policy=True)
 
 
 @pytest.mark.parametrize("noise", [False, True])

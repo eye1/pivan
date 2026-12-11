@@ -7,7 +7,10 @@ import sys
 import pytest
 
 from test_historical_kanban_integrity import historical, historical_task, tree_hashes
-from test_rh_kanban_json_validate import HARNESS_ROOT, mod
+from kanban_validation import run as run_validation
+from kanban_schema_runtime import validate as validate_runtime
+from kanban_schema import ValidationError
+from test_rh_kanban_json_validate import HARNESS_ROOT
 
 
 def exception_record():
@@ -43,11 +46,11 @@ def test_archived_exceptions_and_overrides_are_not_current_approval(tmp_path, ve
     value["operatorOverrides"] = [override_record()]
     task = historical_task(tmp_path, value)
     before = tree_hashes(tmp_path)
-    with pytest.raises(mod.ValidationError):
-        mod.run(task / "kanban.json")
+    with pytest.raises(ValidationError):
+        run_validation(task / "kanban.json")
     assert tree_hashes(tmp_path) == before
-    with pytest.raises(mod.ValidationError):
-        mod.validate(value)
+    with pytest.raises(ValidationError):
+        validate_runtime(value)
 
 
 @pytest.mark.parametrize("case", [
@@ -73,8 +76,8 @@ def test_corrupt_archived_authority_records_fail_closed(tmp_path, case):
     elif case == "override-duplicate": value["operatorOverrides"].append(copy.deepcopy(override))
     task = historical_task(tmp_path, value)
     before = tree_hashes(tmp_path)
-    with pytest.raises(mod.ValidationError):
-        mod.run(task / "kanban.json", local_check_noise_policy=True)
+    with pytest.raises(ValidationError):
+        run_validation(task / "kanban.json", local_check_noise_policy=True)
     assert tree_hashes(tmp_path) == before
 
 
@@ -91,8 +94,8 @@ def test_retained_legacy_journal_and_helper_completion_are_associated(tmp_path, 
     journal["observations"].append(terminal)
     task = historical_task(tmp_path, value)
     before = tree_hashes(tmp_path)
-    with pytest.raises(mod.ValidationError):
-        mod.run(task / "kanban.json")
+    with pytest.raises(ValidationError):
+        run_validation(task / "kanban.json")
     assert tree_hashes(tmp_path) == before
 
 

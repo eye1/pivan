@@ -13,7 +13,9 @@ import required_hosted_checks as gate
 from saved_ci_fixtures import record, catalog, workspace
 from test_required_hosted_checks import Provider, PR, HEAD
 from test_task_ci_wait import cli
-from test_rh_task_pr_merge import Fixture, POLICY
+from test_rh_task_pr_merge import Fixture, SCRIPT
+from harness_kit import load_module
+import task_pr_merge_io as merge_io
 
 
 def commit(task, value):
@@ -281,15 +283,15 @@ def test_wait_ready_is_not_merge_approval_and_final_setup_recheck(tmp_path, monk
     assert result['outcome'] == 'ready'
     p.checks[0].update(status='completed', conclusion='failure')
     from types import SimpleNamespace
-    actual = POLICY.run
+    actual = merge_io.run
     merges = []
     def run(args, cwd, **kwargs):
         if args[0] != 'gh': return actual(args, cwd, **kwargs)
         if args[1:3] == ['pr', 'merge']: merges.append(args)
         return SimpleNamespace(stdout=json.dumps(p.query(args[1:]) if args[1] == 'api' else p.pr), returncode=0)
-    monkeypatch.setattr(POLICY, 'run', run)
-    monkeypatch.setattr(POLICY.repo_ci_expectations, 'load', lambda *_: Snapshot())
-    assert POLICY.main(['--repo', str(fixture.feature), '--pr', '42', '--head', fixture.head, '--squash']) == 1
+    monkeypatch.setattr(merge_io, 'run', run)
+    monkeypatch.setattr(setup, 'load', lambda *_: Snapshot())
+    assert load_module(SCRIPT, "foreground_merge_shell").main(['--repo', str(fixture.feature), '--pr', '42', '--head', fixture.head, '--squash']) == 1
     report = json.loads(capsys.readouterr().out)
     assert report['merge']['hostedChecks']['state'] == 'failed' and not merges
     assert len(snapshots) >= 4
@@ -334,7 +336,7 @@ def test_final_mutation_boundary_rechecks_setup_and_no_ci_guardrails(tmp_path, m
     if no_ci: p.checks = []
     monkeypatch.setenv('PIVAN_WORKSPACE_ROOT', str(fixture.task.parents[2]))
     monkeypatch.setenv('PIVAN_TASK_PATH', str(fixture.task))
-    actual, views, merges = POLICY.run, [], []
+    actual, views, merges = merge_io.run, [], []
     def run(args, cwd, **kwargs):
         if args[0] != 'gh': return actual(args, cwd, **kwargs)
         if args[1] == 'api': return SimpleNamespace(stdout=json.dumps(p.query(args[1:])), returncode=0)
@@ -345,8 +347,8 @@ def test_final_mutation_boundary_rechecks_setup_and_no_ci_guardrails(tmp_path, m
             if no_ci: response['statusCheckRollup'] = [dict(name='Guardrail', conclusion='FAILURE')]
             else: commit(fixture.task, record(hosted=False, checks=[]))
         return SimpleNamespace(stdout=json.dumps(response), stderr='', returncode=0)
-    monkeypatch.setattr(POLICY, 'run', run)
-    assert POLICY.main(['--repo', str(fixture.feature), '--pr', '42', '--head', fixture.head, '--squash']) == 1
+    monkeypatch.setattr(merge_io, 'run', run)
+    assert load_module(SCRIPT, "foreground_merge_shell").main(['--repo', str(fixture.feature), '--pr', '42', '--head', fixture.head, '--squash']) == 1
     report = json.loads(capsys.readouterr().out)
     assert report['merge']['hostedChecks']['state'] == 'success' and not merges
     assert ('contradicts saved CI=no' if no_ci else 'setup changed') in report['merge']['reason']
