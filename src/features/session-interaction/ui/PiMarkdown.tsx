@@ -87,6 +87,18 @@ function renderInlineMarkdown(
   return nodes;
 }
 
+export function PiInlineText({
+  text,
+  onOpenMarkdownLink,
+  resolveFileReference,
+}: {
+  text: string;
+  onOpenMarkdownLink?: PiMarkdownLinkHandler;
+  resolveFileReference?: PiMarkdownFileReferenceResolver;
+}) {
+  return <>{renderInlineMarkdown(text, onOpenMarkdownLink, resolveFileReference)}</>;
+}
+
 function TaskHandoff({
   children,
   defaultOpen,

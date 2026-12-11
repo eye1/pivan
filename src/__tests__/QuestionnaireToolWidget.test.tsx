@@ -2,6 +2,7 @@ import { useState } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { QuestionnaireToolWidget } from "../features/session-interaction/ui/QuestionnaireToolWidget";
+import { createPiMarkdownFileReferenceResolver } from "../features/session-interaction/domain/piMarkdown";
 import {
   createEmptyQuestionnaireDraft,
   type QuestionnaireDraft,
@@ -513,6 +514,115 @@ describe("QuestionnaireToolWidget", () => {
       );
       expect(screen.getByRole("button", { name: "Confirm" })).toBeEnabled();
       expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+    });
+  });
+
+  describe("file and web links in prompts and descriptions", () => {
+    const mockupHref = "scratch.noindex/E0005/T2072/mockup.png";
+    const linkedInput = {
+      questions: [
+        {
+          id: "pick_mockup",
+          label: "Mockup",
+          prompt: `Compare [the mockup](${mockupHref}) before choosing.`,
+          options: [
+            { value: "a", label: "Option A", description: "See [A mockup](scratch.noindex/a.png)" },
+            { value: "b", label: "Option B" },
+          ],
+          allowOther: false,
+        },
+      ],
+    };
+    const linkedMultiInput = {
+      questions: [
+        {
+          id: "pick_many",
+          label: "Multi",
+          prompt: "Review checklist.md first.",
+          multiSelect: true,
+          options: [{ value: "x", label: "Item X", description: "Visit https://example.com/docs" }],
+          allowOther: false,
+        },
+      ],
+    };
+    const resolver = createPiMarkdownFileReferenceResolver(["/fixture/checklist.md"]);
+
+    it("renders a link in a single-choice prompt and in an option description", () => {
+      const onOpen = vi.fn();
+      render(
+        <QuestionnaireToolWidget
+          input={linkedInput}
+          onSubmitAnswers={vi.fn()}
+          onOpenMarkdownLink={onOpen}
+          resolveFileReference={resolver}
+        />,
+      );
+
+      expect(screen.getByRole("button", { name: "the mockup" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "A mockup" })).toBeInTheDocument();
+    });
+
+    it("renders a link in a multi-select prompt and a web link in a description", () => {
+      render(
+        <QuestionnaireToolWidget
+          input={linkedMultiInput}
+          onSubmitAnswers={vi.fn()}
+          onOpenMarkdownLink={vi.fn()}
+          resolveFileReference={resolver}
+        />,
+      );
+
+      expect(screen.getByRole("button", { name: "checklist.md" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "https://example.com/docs" })).toBeInTheDocument();
+    });
+
+    it("calls the link handler with the href and leaves selection and submit state unchanged", () => {
+      const onOpen = vi.fn();
+      const onSubmit = vi.fn();
+      render(
+        <QuestionnaireToolWidget
+          input={linkedInput}
+          onSubmitAnswers={onSubmit}
+          onOpenMarkdownLink={onOpen}
+          resolveFileReference={resolver}
+        />,
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: "A mockup" }));
+
+      expect(onOpen).toHaveBeenCalledTimes(1);
+      expect(onOpen).toHaveBeenCalledWith("scratch.noindex/a.png");
+      expect(screen.getByLabelText(/Option A/)).not.toBeChecked();
+      expect(screen.getByLabelText(/Option B/)).not.toBeChecked();
+      expect(screen.getByRole("button", { name: "Send answers to Pi" })).toBeDisabled();
+      expect(onSubmit).not.toHaveBeenCalled();
+    });
+
+    it("does not toggle a multi-select option when its description link is clicked", () => {
+      const onOpen = vi.fn();
+      const onSubmit = vi.fn();
+      render(
+        <QuestionnaireToolWidget
+          input={linkedMultiInput}
+          onSubmitAnswers={onSubmit}
+          onOpenMarkdownLink={onOpen}
+          resolveFileReference={resolver}
+        />,
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: "https://example.com/docs" }));
+
+      expect(onOpen).toHaveBeenCalledWith("https://example.com/docs");
+      expect(screen.getByLabelText(/Item X/)).not.toBeChecked();
+      expect(onSubmit).not.toHaveBeenCalled();
+    });
+
+    it("keeps plain prompts and descriptions as plain text without handlers", () => {
+      render(<QuestionnaireToolWidget input={input} onSubmitAnswers={vi.fn()} />);
+
+      expect(screen.getByText("Which shortcuts should the ticket require?")).toBeInTheDocument();
+      expect(screen.getByText("Examples.")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /Examples/ })).not.toBeInTheDocument();
     });
   });
 });

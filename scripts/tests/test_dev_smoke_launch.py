@@ -1509,6 +1509,7 @@ if __name__ == "__main__":'''))
             ('task-ready', 'task_ready_rpc_driver.py', '# Disposable task-created smoke workspace\n'),
             ('task-start-selection', 'task_successor_rpc_driver.py', '# Disposable task-created smoke workspace\n'),
             ('task-create-session', 'task_create_session_rpc_driver.py', '# Disposable task-created smoke workspace\n'),
+            ('questionnaire-link', 'questionnaire_link_rpc_driver.py', '# Disposable questionnaire-link smoke\n'),
         ):
             driver_root = 'src-tauri/test-fixtures' if kind == 'pi-measurement' else 'tools/pivan-harness/tests/fixtures'
             driver = self.repo / driver_root / filename
