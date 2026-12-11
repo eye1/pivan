@@ -123,6 +123,12 @@
       ]
     },
     {
+      "name": "workspace-publish-rules",
+      "layer": "domain",
+      "role": "Exact-path workspace publication and recovery admission rules and results.",
+      "modules": ["workspace_publish_rules"]
+    },
+    {
       "name": "process-and-tools",
       "layer": "adapter",
       "role": "Managed Git/tool resolution, operation records, index-lock recovery, execution environment and Git probes.",
@@ -132,7 +138,8 @@
         "ci_wait_cancellation",
         "runtime_context",
         "git_probe",
-        "task_stub_git"
+        "task_stub_git",
+        "workspace_publish_git"
       ]
     },
     {
@@ -151,7 +158,8 @@
         "task_completion",
         "checklist_items",
         "terminal_gate_facts",
-        "task_stub_files"
+        "task_stub_files",
+        "workspace_publish_files"
       ]
     },
     {
@@ -230,6 +238,12 @@
       "layer": "application",
       "role": "Task ID reservation, stub publication and exact-attempt reconciliation.",
       "modules": ["task_stub_publication", "task_stub_reservation"]
+    },
+    {
+      "name": "workspace-publish-use-case",
+      "layer": "application",
+      "role": "Sequence exact-path workspace publication, observation and recovery under the existing locks.",
+      "modules": ["workspace_publish"]
     },
     {
       "name": "task-index-use-cases",
@@ -374,7 +388,7 @@
   "targets": [
     {
       "name": "A",
-      "date": "2026-12-31",
+      "date": "2026-12-11",
       "slices": "Slices 1–4",
       "limits": {
         "shellSharePercent": 35,
@@ -386,7 +400,7 @@
     },
     {
       "name": "B",
-      "date": "2027-01-31",
+      "date": "2026-12-12",
       "slices": "Slices 5–8",
       "limits": {
         "shellSharePercent": 25,
@@ -398,7 +412,7 @@
     },
     {
       "name": "C",
-      "date": "2027-02-28",
+      "date": "2026-12-14",
       "slices": "Slices 9–11 + direction rows",
       "limits": {
         "shellSharePercent": 18,
@@ -410,7 +424,7 @@
     },
     {
       "name": "D",
-      "date": "2027-03-31",
+      "date": "2026-12-15",
       "slices": "Slices 12–14 + kanban_transition",
       "limits": {
         "shellSharePercent": 18,
@@ -470,7 +484,7 @@
     {"module": "rh-task-successor", "bytes": 812, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-trace", "bytes": 8656, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-validate-harness", "bytes": 16088, "reason": "Size when the ratchet was introduced."},
-    {"module": "rh-workspace-publish", "bytes": 26441, "reason": "Size when the ratchet was introduced."},
+    {"module": "rh-workspace-publish", "bytes": 2924, "reason": "Argument handling and output after extracting workspace publication."},
     {"module": "rh-worktree-audit", "bytes": 21103, "reason": "Size when the ratchet was introduced."},
     {"module": "storage_classify", "bytes": 15984, "reason": "Size after storage rule extraction."},
     {"module": "storage_report", "bytes": 8961, "reason": "Size after storage rule extraction."},

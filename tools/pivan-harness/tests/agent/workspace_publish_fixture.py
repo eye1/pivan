@@ -1,4 +1,3 @@
-import importlib.util
 import json
 import os
 import subprocess
@@ -48,12 +47,11 @@ def repository(tmp_path):
 
 @pytest.fixture(scope="module")
 def publish_module():
-    spec = importlib.util.spec_from_file_location(
-        "workspace_publish", PACKAGE / "runtime/agent/rh-workspace-publish.py"
-    )
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+    with pytest.MonkeyPatch.context() as patch:
+        patch.syspath_prepend(str(PACKAGE))
+        import workspace_publish
+
+    return workspace_publish
 
 
 def invoke(root, *args, package=PACKAGE, env=None):
