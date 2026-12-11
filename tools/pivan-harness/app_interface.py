@@ -211,15 +211,16 @@ def execute(operation: str, workspace: Path, payload: dict, parent_stream=None) 
         remote = load_domain("agent/rh-kanban-remote-ci.py")
         return remote.observe_workspace_result(workspace, refresh_metadata=payload.get("refreshMetadata", False))
     if operation == "summaries.regenerate":
-        domain = load_domain("agent/rh-sync-progress.py")
-        out, err = io.StringIO(), io.StringIO()
-        code = 0
-        with redirect_stdout(out), redirect_stderr(err):
+        import task_index_sync as sync
+        from task_index_output import emit
+        rc = 0
+        with redirect_stdout(io.StringIO()) as out, redirect_stderr(io.StringIO()) as err:
             try:
-                domain.sync_progress(payload["epic"], payload["task"])
-            except SystemExit as exc:
-                code = exc.code if isinstance(exc.code, int) else 1
-        return {"exitCode": code, "stdout": out.getvalue()[-12000:], "stderr": err.getvalue()[-12000:]}
+                sync.sync_progress(workspace, **payload, report=emit)
+            except sync.SyncRefusal as exc:
+                emit("refusal", exc)
+                rc = 1
+        return dict(exitCode=rc, stdout=out.getvalue()[-12000:], stderr=err.getvalue()[-12000:])
     domain = load_domain("hygiene/rh-dev-process-audit.py")
     groups, errors = domain.build_audit()
     applied = domain.apply_safe_only(groups, term_timeout=2.0)

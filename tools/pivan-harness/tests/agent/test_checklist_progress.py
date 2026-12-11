@@ -6,6 +6,7 @@ from pathlib import Path, PurePath
 import pytest
 from checklist_progress import derived_progress_percent, summarize_phase_leaves, visible_lines
 from checklist_rules import verify
+from task_index_checklist import checklist_state
 
 ROOT = Path(__file__).resolve().parents[4]
 FIXTURES = json.loads((ROOT / 'test-fixtures/checklist-progress.json').read_text())
@@ -20,16 +21,12 @@ def load(name):
 
 
 @pytest.mark.parametrize('case', FIXTURES, ids=lambda case: case['name'])
-def test_shared_parity_and_read_only_consumers(case, tmp_path):
+def test_shared_parity_and_index_state(case):
     content = case['content']
     assert summarize_phase_leaves(content) == (case['checked'], case['total'])
     assert derived_progress_percent(content) == case['percent']
-    checklist = tmp_path / 'checklist.md'
-    checklist.write_bytes(content.encode())
     if '## Status:' in content:
-        assert load('rh-sync-progress').parse_checklist(checklist)[2] == case['percent']
-        assert load('rh-index-audit').read_checklist_state(checklist)[2] == case['percent']
-    assert checklist.read_bytes() == content.encode()
+        assert checklist_state(content)[2] == case['percent']
 
 
 @pytest.mark.parametrize('metadata', ['', '**Progress:** broken 100%\n', '**Progress:** ░░░░░░░░░░ 0%\n'])

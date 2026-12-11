@@ -218,6 +218,20 @@ def test_packaged_app_and_legacy_cli_without_source_checkout(tmp_path):
                                 capture_output=True, cwd=root, env=env, timeout=20)
         assert result.returncode == 0, result.stderr
         assert json.loads(result.stdout)["ok"]
+    epic = root / "epics/E9999-demo"
+    task = epic / "T0001-one"
+    task.mkdir(parents=True)
+    for task_id, expected in (
+        ("T0001", {"exitCode": 0, "stdout": "", "stderr": "  warning: no root checklist.md found for T0001\n"}),
+        ("T0002", {"exitCode": 1, "stdout": "", "stderr": f"Error: No folder matching T0002-* in {epic}\n"}),
+    ):
+        req = request(root, "summaries.regenerate", {"epic": epic.name, "task": task_id})
+        result = subprocess.run([sys.executable, str(package / "cli.py"), "app"],
+                                input=json.dumps(req), text=True, capture_output=True, cwd=root, env=env, timeout=20)
+        assert result.returncode == 0, result.stderr
+        envelope = json.loads(result.stdout)
+        assert envelope["ok"] and envelope["result"] == expected
+        assert envelope["effects"] == ["generated-summaries"]
     for args in (["--version"],):
         result = subprocess.run([sys.executable, str(package / "cli.py"), *args], capture_output=True, text=True, cwd=root, env=env, timeout=20)
         assert result.returncode == 0, result.stderr
@@ -273,9 +287,7 @@ def test_ready_inspection_reuses_verifier_without_mutations_or_masking_io_errors
         file.write("\nBlocked by: E9999/T0002 — predecessor must finish first\n")
     result = inspect()
     assert result["ok"] and result["effects"] == [] and result["result"]["ready"]
-    sync = task_ready_fixture.load_sync()
-    status, _, percent = sync.parse_checklist(task / "checklist.md")
-    (task.parent / "INDEX.md").write_text(sync.format_task_index_row(task, "T0001", sync.make_progress_bar(percent), status) + "\n")
+    (task.parent / "INDEX.md").write_text(task_ready_fixture.checklist_index_row(task) + "\n")
     blocked_bytes = {str(path): path.read_bytes() for path in root.rglob("*") if path.is_file()}
     assert inspect()["result"] == {"ready": True}
     assert blocked_bytes == {str(path): path.read_bytes() for path in root.rglob("*") if path.is_file()}

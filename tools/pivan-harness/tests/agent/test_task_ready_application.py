@@ -5,7 +5,7 @@ import subprocess
 
 import pytest
 import task_ready as ready
-from fixtures.task_ready_fixture import finalize, load_sync
+from fixtures.task_ready_fixture import checklist_index_row, finalize
 from task_ready_policy import rejection
 
 
@@ -56,9 +56,7 @@ def test_unfinished_engineering_state_is_not_a_ready_veto(ticket, tmp_path, stat
     checklist.write_text(checklist.read_text().replace("🟡 Not started", status))
     if status == "🔴 Blocked":
         checklist.write_text(checklist.read_text().replace("## Status: 🔴 Blocked", "## Status: 🔴 Blocked\nBlocked by: E0005/T0001 — delivery approval pending"))
-    sync = load_sync()
-    parsed, _, percent = sync.parse_checklist(checklist)
-    (ticket.parent / "INDEX.md").write_text(sync.format_task_index_row(ticket, "T0951", sync.make_progress_bar(percent), parsed) + "\n")
+    (ticket.parent / "INDEX.md").write_text(checklist_index_row(ticket) + "\n")
     before = {p: p.read_bytes() for p in ticket.iterdir() if p.is_file()}
     assert len(ready.verify(ticket, tmp_path)) == 64
     assert {p: p.read_bytes() for p in before} == before
