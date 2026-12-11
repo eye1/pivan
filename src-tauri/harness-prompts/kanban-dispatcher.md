@@ -84,4 +84,4 @@ Manual disclosure and original transcript access remain available. Unknown prese
 
 ## 6. Completion
 
-Close only under `task` → Delivery before agent completion: every PR required for the agreed delivery is merged (current provider facts) and the remaining work is done, unless the operator explicitly accepts this particular unfinished delivery. Then follow `task/task-lifecycle.md` → Close ceremony (`pivan-harness task-finalize {{taskPath}} --close-authorized`). Worktrees and scratch are disposed of by the scheduler; never delete them yourself (`task` → Scheduler-owned worktree disposal).
+Close only under `task` → Delivery before agent completion: every PR required for the agreed delivery is merged (current provider facts) and the remaining work is done, unless the operator explicitly accepts this particular unfinished delivery. Then follow `task/task-lifecycle.md` → Close ceremony (`pivan-harness task-finalize {{taskPath}} --close-authorized`), using `--next-action` to say what genuinely remains on the Done card. Worktrees and scratch are disposed of by the scheduler; never delete them yourself (`task` → Scheduler-owned worktree disposal).

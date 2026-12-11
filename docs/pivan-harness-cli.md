@@ -1758,16 +1758,26 @@ Exit 0 on a report, 1 when the report cannot be built, 2 on usage errors. JSON c
 ## Attributed task completion
 
 `task-finalize --capabilities` reports supported attributed lifecycle semantics.
-`task-finalize <task> --close-authorized [--judgment <explanation>]` records the
-operator/authorized session's acceptance without certifying evidence, checked boxes,
-PR state or worker success. It preserves original observations and pending next actions.
-On each Kanban close, including explicit re-finalization, it clears `ownerSession`. For
-an active dispatcher state it retains the prior scheduler once in `historicalExecutionEvidence`
+`task-finalize <task> --close-authorized [--judgment <explanation>] [--next-action <text>]`
+records the operator/authorized session's acceptance without certifying evidence,
+checked boxes, PR state or worker success. It preserves original observations.
+On a Kanban close it clears `ownerSession`. For an active dispatcher state it retains the prior scheduler once in `historicalExecutionEvidence`
 and sets only `scheduler.runState` to `idle`; other scheduler states are unchanged.
 New checklist attribution goes in the final Notes section, which is created if absent;
 existing Notes content and already-Done recovery remain unchanged.
-`--dry-run` performs no lifecycle/enrollment/acknowledgment effects. `--pr-json` is
-optional metadata for the separate post-completion base-CI enrollment tail, not admission.
+
+The capability `"nextAction": "caller-supplied"` advertises `--next-action`. It writes
+nonblank text verbatim to `handoffNextAction` in the same Kanban write as the Done move,
+including recovery of a missing Kanban close. Omit the option to preserve the saved
+next action. Once the Kanban close is recorded, repeating the saved text leaves the
+close unchanged and can still recover pending tails. Different text refuses before
+writing; use `kanban-transition --bookkeeping` for later corrections. The option
+requires `kanban.json` and cannot be combined with `--resolve-closure`. The close
+transition records the supplied action so concurrent CI observations can distinguish
+it from an unrelated edit.
+
+`--dry-run` evaluates the same refusals with no lifecycle/enrollment/acknowledgment effects.
+`--pr-json` is optional metadata for the separate post-completion base-CI enrollment tail, not admission.
 After the `RESULT:` block, an In-progress Kanban task gets the advisory [checklist progress reminder](kanban-workflows.md#checklist-progress-reminders-t1751),
 read before lifecycle is written; it never gates completion or changes the exit code.
 
