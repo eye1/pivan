@@ -6,8 +6,10 @@ epics/*/*/tmp/
 /scratch.noindex/
 /.pivan-state-log/
 
-# Retained outputs (not disposable scratch) and dedicated private Drive credentials.
+# Retained outputs (not disposable scratch), hidden shared tool environments
+# and dedicated private Drive credentials.
 /artifacts/
+/.tools/
 /.pivan/artifact-backup/
 
 # Local launch/recovery state; retain on disk, never commit or purge as scratch.
