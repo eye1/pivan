@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { useAppLifecycle } from "../hooks/useAppLifecycle";
+import { userAiSessionsSubtabChanged } from "../store/slices/uiPrefsSlice";
 import { renderWithProviders } from "./test-utils";
 import { createTestStore } from "./factories/store";
 
@@ -71,6 +72,22 @@ describe("useAppLifecycle shortcuts", () => {
 
     fireEvent.keyDown(input, { key: "4", metaKey: true });
     expect(store.getState().uiPrefs.sidebarView).toBe("tasks");
+  });
+
+  it("returns from Pinned to Open before toggling the AI Sessions sidebar", () => {
+    const store = renderLifecycle();
+    expect(store.getState().uiPrefs.aiSessionsSubtab).toBe("open");
+    act(() => store.dispatch(userAiSessionsSubtabChanged("pinned")));
+
+    fireEvent.keyDown(window, { key: "1", metaKey: true });
+    expect(store.getState().uiPrefs).toMatchObject({
+      sidebarView: "pi-sessions",
+      sidebarHidden: false,
+      aiSessionsSubtab: "open",
+    });
+
+    fireEvent.keyDown(window, { key: "1", metaKey: true });
+    expect(store.getState().uiPrefs.sidebarHidden).toBe(true);
   });
 
   it("does not intercept Ctrl or modified numeric shortcuts", () => {

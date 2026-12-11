@@ -198,6 +198,9 @@ export function useOpenPiSession({
               if (!responseReadiness.isCurrent()) throw new Error("Resume cancelled.");
               const grouping = validatedResumeGrouping(history.savedEpicGrouping, workspaceSummary);
               const knownSavedType = isPiSessionDisplayType(grouping?.displayType);
+              const explicitEpic = options?.launchIdentity?.epicId;
+              const useSavedGrouping =
+                grouping && (!explicitEpic || grouping.epicId === explicitEpic);
               if (knownSavedType && !options?.launchIdentity) {
                 delete selectedResumeSessionStartOptions.displayType;
               }
@@ -207,7 +210,7 @@ export function useOpenPiSession({
                     ? {
                         ...tab,
                         launchIdentity: knownSavedType ? options?.launchIdentity : launchIdentity,
-                        ...(grouping
+                        ...(useSavedGrouping
                           ? { savedGrouping: { ...grouping, path: resumeSession.path } }
                           : {}),
                       }

@@ -61,6 +61,10 @@ vi.mock("../features/session-interaction/ui/PiHarnessPanel", () => ({
 }));
 afterEach(() => vi.clearAllMocks());
 
+function openSessions() {
+  return within(screen.getByRole("tabpanel", { name: "Open" }));
+}
+
 function mountShell() {
   const store = createTestStore();
   const tasks = ["T0003", "T0284", "T1633"].map((id) =>
@@ -176,7 +180,10 @@ describe("stable automatic placement through the real provider", () => {
       f.assign(1, "T0003");
     });
     expect(f.ids()).toEqual(["a", "b", "c"]);
-    expect(screen.getByRole("tab", { selected: true })).toHaveAttribute("data-pi-session-id", "b");
+    expect(openSessions().getByRole("tab", { selected: true })).toHaveAttribute(
+      "data-pi-session-id",
+      "b",
+    );
     expect(input).toHaveAttribute("data-focus", focus);
     expect(screen.getByTestId("b")).toBe(input);
     expect(input).toHaveValue("unsent draft");
@@ -193,8 +200,8 @@ describe("stable automatic placement through the real provider", () => {
 
   it("coalesces reassignments while pointer and focus hold independently; removal never flushes", async () => {
     const f = mountShell();
-    const list = screen.getByRole("tablist");
-    const [b, a] = screen.getAllByRole("tab");
+    const list = openSessions().getByRole("tablist");
+    const [b, a] = openSessions().getAllByRole("tab");
     const close = within(b).getByRole("button");
     fireEvent.pointerEnter(list);
     act(() => close.focus());
@@ -213,7 +220,7 @@ describe("stable automatic placement through the real provider", () => {
     fireEvent.pointerLeave(list);
     expect(f.ids()).toEqual(["a", "c", "d"]);
     expect(piRpcCloseSession).toHaveBeenCalledExactlyOnceWith("b");
-    expect(a).toBe(screen.getAllByRole("tab")[0]);
+    expect(a).toBe(openSessions().getAllByRole("tab")[0]);
     fireEvent.pointerDown(document.body);
     expect(f.ids()).toEqual(["a", "d", "c"]);
   });
@@ -274,7 +281,10 @@ describe("stable automatic placement through the real provider", () => {
         }),
       ),
     );
-    expect(screen.getByRole("tab", { selected: true })).toHaveAttribute("data-pi-session-id", "b");
+    expect(openSessions().getByRole("tab", { selected: true })).toHaveAttribute(
+      "data-pi-session-id",
+      "b",
+    );
     expect(input).toHaveValue("retained draft");
     expect(f.read().tabs[0]).toMatchObject({
       sessionId: "guided-create-task-compact",
@@ -284,7 +294,10 @@ describe("stable automatic placement through the real provider", () => {
     await act(async () => f.read().closePiSession("guided-create-task-compact"));
     expect(piRpcCloseSession).toHaveBeenCalledWith("guided-create-task-compact");
     expect(f.store.getState().harness.piRpcSessionLaunchIdentityByCockpitId[11]).toBeUndefined();
-    expect(screen.getByRole("tab", { selected: true })).toHaveAttribute("data-pi-session-id", "b");
+    expect(openSessions().getByRole("tab", { selected: true })).toHaveAttribute(
+      "data-pi-session-id",
+      "b",
+    );
   });
 
   it("keeps a pending epic launch's role/epic across registration and cosmetic rename", async () => {
@@ -322,7 +335,10 @@ describe("stable automatic placement through the real provider", () => {
     expect(input).toHaveValue("pending draft");
     await act(async () => f.read().closePiSession(pendingId));
     expect(f.ids()).toEqual(["b", "a", "c"]);
-    expect(screen.getByRole("tab", { selected: true })).toHaveAttribute("data-pi-session-id", "b");
+    expect(openSessions().getByRole("tab", { selected: true })).toHaveAttribute(
+      "data-pi-session-id",
+      "b",
+    );
     expect(f.store.getState().harness.liveCockpitSessionId).toBe(2);
   });
 });

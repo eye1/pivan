@@ -63,6 +63,7 @@ import {
   type PiSessionTabInfo,
 } from "../features/session-launch/domain/shellModel";
 import { PiSessionHarnessStack } from "../features/session-launch/ui/PiSessionShellPresentation";
+import { useSyncPinnedSessionLabels } from "../features/session-launch/hooks/usePinnedSessions";
 import {
   isEmptyQuestionnaireDraft,
   type QuestionnaireDraft,
@@ -416,6 +417,7 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
   });
 
   useSessionShellLifetime(workspaceSummary, renamePiSession, openPiSession);
+  useSyncPinnedSessionLabels(workspaceRoot, tabs, rpcSessionPaths);
 
   const selectPiSession = useCallback(
     (sessionId: string, options?: { showSession?: boolean }) => {

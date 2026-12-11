@@ -42,12 +42,12 @@ The **sidebar** on the left has four tabs, shown as four icons at its top:
 
 | Tab         | Shortcut | Shows                                                           |
 | ----------- | -------- | --------------------------------------------------------------- |
-| AI Sessions | ⌘1       | Every open session and what it is doing                         |
+| AI Sessions | ⌘1       | Open sessions and sessions you've pinned                        |
 | Files       | ⌘2       | The workspace, source repositories, worktrees and bundled files |
 | Diff        | ⌘3       | Uncommitted changes in every repository                         |
 | Epics       | ⌘4       | Your epics and the tasks in each                                |
 
-A fresh start selects AI Sessions while preserving whether the sidebar was collapsed.
+A fresh start selects **AI Sessions → Open** while preserving whether the sidebar was collapsed. From **Pinned**, press ⌘1 to return to **Open**.
 
 The **main area** shows one of three things, switched from the toolbar:
 
@@ -128,7 +128,7 @@ You do not have to watch. Three places tell you where things stand:
 ![The Kanban board with the AI Sessions sidebar](images/board-sessions.webp)
 
 - **The board.** Each card shows its checklist progress and whether its session is running.
-- **AI Sessions** (⌘1). Every session with its state. This is the quickest way to see whether anything is waiting for you.
+- **AI Sessions → Open** (⌘1). See open sessions and whether anything is waiting for you.
 - **The Cockpit.** The **Checklist** tab shows what is ticked. The **Trace** tab is the record of what was done and why.
 
 ## When a session needs you
@@ -150,6 +150,10 @@ If a session ends before the task is done, or you closed it, there are two ways 
 Quitting with ⌘Q, Quit Pivan in the app menu, Dock → Quit or the main window’s close button asks for confirmation; choose Cancel to keep working, or Quit (also Enter or a second ⌘Q) to close Pivan.
 
 When you quit and reopen Pivan, the sessions that were open in that workspace come back on their own, each with its history. Ones that were running get one "Continue from where you left off." message; the rest wait for you. A session whose history file is gone, or a task that can no longer be resumed, is skipped with a short notice. Turn this off in App Settings → AI sessions → **Reopen AI sessions on launch**.
+
+### Keep sessions handy with pins
+
+In **AI Sessions → Open**, click the pin beside an epic assistant or plain session to save it for later. The **×** still closes the session; it does not remove the pin. In **Pinned**, choose a session to select its open tab or reopen its saved history without sending a message. Click the filled pin in either list to unpin it. Pins are saved on this Mac for the current workspace, including after a restart. Closed pins don't reopen just because you launch Pivan. If a history file is unavailable, you can still unpin it.
 
 ## Checking the result
 

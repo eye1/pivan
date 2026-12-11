@@ -2,7 +2,13 @@ import { useState } from "react";
 import { assert, describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { combineReducers, configureStore } from "@reduxjs/toolkit";
-import { installResizeObserverMock, renderWithProviders } from "./test-utils";
+import {
+  installResizeObserverMock,
+  makeEpicSummary,
+  makeWorkspaceSummary,
+  renderWithProviders,
+} from "./test-utils";
+import { savePinnedSessions } from "../features/session-launch/adapters/pinnedSessionsStorage";
 import {
   PiSessionHarnessDock,
   PiSessionShellProvider,
@@ -36,6 +42,7 @@ const {
   mockPiRpcSendRawAndWaitForResponsePayload,
   mockPiRpcSendInput,
   mockPiRpcLoadSessionActivity,
+  mockPiRpcResolveSessionPath,
   mockPiRpcGetAvailableModelsSnapshot,
   mockPiRpcGetSettingsSnapshot,
   mockUsePiRpcEvents,
@@ -51,6 +58,7 @@ const {
     sessionPath: "/tmp/session.jsonl",
     entries: [],
   })),
+  mockPiRpcResolveSessionPath: vi.fn<typeof PiRpc.piRpcResolveSessionPath>(),
   mockPiRpcGetAvailableModelsSnapshot: vi.fn<typeof PiRpc.piRpcGetAvailableModelsSnapshot>(
     async () => ({ models: [] }),
   ),
@@ -80,6 +88,7 @@ vi.mock("../services/piRpc", () => ({
   })),
   piRpcDeleteTempImageAttachment: vi.fn(async () => true),
   piRpcLoadSessionActivity: mockPiRpcLoadSessionActivity,
+  piRpcResolveSessionPath: mockPiRpcResolveSessionPath,
   piRpcUpdateSessionShellContext: vi.fn(async () => undefined),
   piRpcSendAnswer: vi.fn(() => Promise.resolve()),
   piRpcSendAbort: vi.fn(() => Promise.resolve()),
@@ -138,6 +147,7 @@ function createStore(overrides: Record<string, unknown> & Pick<PanelFixture, "ui
     },
     sessions: { byId: {} },
     workspace: {
+      ...workspaceSlice.getInitialState(),
       summary: { root: "/ws", epics: [], repos: [] },
       directoryEntries: {},
       expandedPaths: [],
@@ -265,6 +275,29 @@ function PiSessionPanelHarness({
   );
 }
 
+function openSessions() {
+  return within(screen.getByRole("tabpanel", { name: "Open" }));
+}
+
+function showPinnedSessions() {
+  fireEvent.click(screen.getByRole("tab", { name: "Pinned" }));
+  return within(screen.getByRole("tabpanel", { name: "Pinned" }));
+}
+
+const epicPin = {
+  path: "/tmp/pinned.jsonl",
+  label: "Pinned assistant",
+  kind: "epic",
+  epicId: "E0005",
+} as const;
+
+function pinnedWorkspace() {
+  return makeWorkspaceSummary({
+    root: "/ws",
+    epics: [makeEpicSummary({ id: "E0005", slug: "smoke" })],
+  });
+}
+
 function renderPiSessionPanel(store = createStore(), resumeLabel?: string, selectedLabel?: string) {
   return {
     ...renderWithProviders(
@@ -342,7 +375,10 @@ function deferredStartup() {
 }
 
 describe("PiSessionPanel", () => {
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    localStorage.removeItem("pivan.pinned-ai-sessions.%2Fws");
+    vi.restoreAllMocks();
+  });
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -378,6 +414,176 @@ describe("PiSessionPanel", () => {
     expect(screen.getByText("No AI session open")).toBeDefined();
   });
 
+  it("pins only eligible rows without selecting them and selects an open pin without launching", async () => {
+    const store = createStore();
+    store.dispatch(workspaceSlice.actions.workspaceLoaded(pinnedWorkspace()));
+    const sessions = [
+      { id: 21, label: epicPin.label, role: "epic", path: epicPin.path },
+      { id: 22, label: "Plain", role: "other", path: "/tmp/plain.jsonl" },
+      { id: 23, label: "Creating", role: "creator", path: "/tmp/create.jsonl" },
+      { id: 24, label: "Implementing", role: "task", path: "/tmp/task.jsonl" },
+      { id: 25, label: "No history yet", role: "other", path: null },
+    ] as const;
+    for (const { id, label, role, path } of sessions) {
+      const rpcSessionId = `registered-${id}`;
+      store.dispatch(
+        piRpcSessionRegistered({
+          cockpitSessionId: id,
+          rpcSessionId,
+          label,
+          launchIdentity: { role, epicId: role === "epic" ? "E0005" : undefined },
+        }),
+      );
+      store.dispatch(piRpcSlice.actions.sessionConnecting(rpcSessionId));
+      store.dispatch(
+        piRpcSlice.actions.sessionPathUpdated({ sessionId: rpcSessionId, sessionPath: path }),
+      );
+    }
+    store.dispatch(userLiveSessionChanged(22));
+    renderPiSessionPanel(store);
+    expect(openSessions().getAllByRole("button", { name: /^Pin / })).toHaveLength(2);
+    const pin = openSessions().getByRole("button", { name: `Pin ${epicPin.label}` });
+    fireEvent.blur(window);
+    pin.focus();
+    expect(pin).toHaveFocus();
+    fireEvent.keyDown(pin, { key: "Enter" });
+    fireEvent.click(pin);
+    expect(store.getState().harness.liveCockpitSessionId).toBe(22);
+    expect(openSessions().getByRole("button", { name: `Unpin ${epicPin.label}` })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    const pinned = showPinnedSessions();
+    expect(pinned.getByRole("heading", { name: "E0005 · smoke" })).toBeVisible();
+    const openPin = pinned.getByRole("button", { name: epicPin.label, description: "Open" });
+    fireEvent.click(openPin);
+    expect(openPin).toHaveAttribute("aria-current", "true");
+    expect(store.getState().harness.liveCockpitSessionId).toBe(21);
+    expect(mockPiRpcStartSession).not.toHaveBeenCalled();
+    fireEvent.click(pinned.getByRole("button", { name: `Unpin ${epicPin.label}` }));
+    expect(pinned.getByText("No pinned sessions")).toBeVisible();
+    fireEvent.click(screen.getByRole("tab", { name: "Open" }));
+    expect(openSessions().getAllByRole("tab")).toHaveLength(sessions.length);
+  });
+
+  it("keeps a pin's current label after close and restores its epic group when reopened", async () => {
+    savePinnedSessions("/ws", [epicPin]);
+    mockPiRpcResolveSessionPath.mockResolvedValue(epicPin.path);
+    const store = createStore();
+    store.dispatch(workspaceSlice.actions.workspaceLoaded(pinnedWorkspace()));
+    store.dispatch(
+      piRpcSessionRegistered({
+        cockpitSessionId: 21,
+        rpcSessionId: "epic-session",
+        label: epicPin.label,
+        launchIdentity: { role: "epic", epicId: "E0005" },
+      }),
+    );
+    store.dispatch(piRpcSlice.actions.sessionConnecting("epic-session"));
+    store.dispatch(
+      piRpcSlice.actions.sessionPathUpdated({
+        sessionId: "epic-session",
+        sessionPath: epicPin.path,
+      }),
+    );
+    renderPiSessionPanel(store);
+    act(() =>
+      store.dispatch(
+        harnessSlice.actions.piRpcSessionLabelChanged({
+          cockpitSessionId: 21,
+          label: "Renamed assistant",
+        }),
+      ),
+    );
+    fireEvent.click(openSessions().getByRole("button", { name: "Close Renamed assistant" }));
+    await waitFor(() => expect(openSessions().getByText("No AI sessions")).toBeVisible());
+    const pinned = showPinnedSessions();
+    const closed = await pinned.findByRole("button", {
+      name: "Renamed assistant",
+      description: "Closed",
+    });
+    expect(closed).toBeVisible();
+    fireEvent.click(closed);
+    await pinned.findByRole("button", { name: "Renamed assistant", description: "Open" });
+    fireEvent.click(screen.getByRole("tab", { name: "Open" }));
+    expect(openSessions().getByRole("heading", { name: "E0005 · smoke" })).toBeVisible();
+  });
+
+  it("resumes the exact pinned file with its epic identity and keeps Pinned selected", async () => {
+    savePinnedSessions("/ws", [epicPin]);
+    mockPiRpcResolveSessionPath.mockResolvedValue(epicPin.path);
+    mockPiRpcLoadSessionActivity.mockResolvedValue({
+      sessionPath: epicPin.path,
+      entries: [],
+      savedEpicGrouping: { workspaceRoot: "/ws", epicId: null, displayType: "epic" },
+      savedSettings: { model: { provider: "fixture", id: "saved-B" }, thinkingLevel: "high" },
+    });
+    const store = createStore();
+    store.dispatch(workspaceSlice.actions.workspaceLoaded(pinnedWorkspace()));
+    renderPiSessionPanel(store);
+    const pinned = showPinnedSessions();
+    const closed = await pinned.findByRole("button", {
+      name: epicPin.label,
+      description: "Closed",
+    });
+    fireEvent.click(closed);
+    await waitFor(() =>
+      expect(mockPiRpcStartSession).toHaveBeenCalledWith(expect.any(String), undefined, {
+        sessionContext: null,
+        displayType: "epic",
+        sessionPath: epicPin.path,
+      }),
+    );
+    expect(mockPiRpcLoadSessionActivity).toHaveBeenCalledWith(epicPin.path);
+    expect(mockPiRpcResolveSessionPath).toHaveBeenCalledTimes(2);
+    const opened = await pinned.findByRole("button", { name: epicPin.label, description: "Open" });
+    expect(opened).toHaveAttribute("aria-current", "true");
+    expect(mockPiRpcSendInput).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("tab", { name: "Open" }));
+    expect(openSessions().getByRole("heading", { name: "E0005 · smoke" })).toBeVisible();
+    expect(
+      openSessions().getByRole("tab", { name: new RegExp(epicPin.label) }),
+    ).toHaveAccessibleDescription("Epic assistant");
+  });
+
+  it("keeps missing pins visible and unpinnable without offering resume", async () => {
+    savePinnedSessions("/ws", [epicPin]);
+    mockPiRpcResolveSessionPath.mockResolvedValue(null);
+    renderPiSessionPanel();
+    const pinned = showPinnedSessions();
+    const missing = await pinned.findByRole("button", {
+      name: epicPin.label,
+      description: "Session file unavailable",
+    });
+    expect(missing).toBeDisabled();
+    expect(mockPiRpcStartSession).not.toHaveBeenCalled();
+    fireEvent.click(pinned.getByRole("button", { name: `Unpin ${epicPin.label}` }));
+    expect(pinned.getByText("No pinned sessions")).toBeVisible();
+  });
+
+  it("ignores a pending pinned resume after a workspace change", async () => {
+    savePinnedSessions("/ws", [epicPin]);
+    let resolve!: (path: string) => void;
+    const lookup = new Promise<string>((done) => {
+      resolve = done;
+    });
+    mockPiRpcResolveSessionPath.mockResolvedValueOnce(epicPin.path).mockReturnValueOnce(lookup);
+    const { store } = renderPiSessionPanel();
+    const pinned = showPinnedSessions();
+    fireEvent.click(
+      await pinned.findByRole("button", { name: epicPin.label, description: "Closed" }),
+    );
+    act(() =>
+      store.dispatch(
+        workspaceSlice.actions.workspaceLoaded(makeWorkspaceSummary({ root: "/different" })),
+      ),
+    );
+    await act(async () => resolve(epicPin.path));
+    expect(pinned.getByText("No pinned sessions")).toBeVisible();
+    expect(mockPiRpcStartSession).not.toHaveBeenCalled();
+  });
+
   it("renders Pi session button", () => {
     renderPiSessionPanel();
     const button = screen.getByTitle("New Pi Harness Session");
@@ -399,7 +605,7 @@ describe("PiSessionPanel", () => {
     fireEvent.click(screen.getByTitle("New Pi Harness Session"));
 
     await waitFor(() => expect(mockPiRpcStartSession).toHaveBeenCalled());
-    await waitFor(() => expect(screen.getByRole("tab")).toBeDefined());
+    await waitFor(() => expect(openSessions().getByRole("tab")).toBeDefined());
 
     const state = store.getState();
     expect(state.harness.piRpcSessionIds).toEqual([7]);
@@ -423,8 +629,10 @@ describe("PiSessionPanel", () => {
       store.dispatch(userLiveSessionChanged(3));
       renderPiSessionPanel(store);
       fireEvent.click(screen.getByTitle(launchButton));
-      const chosen = screen.getByRole("tab", { name: /Chosen task/ });
-      const pending = screen.getAllByRole("tab").find((tab) => tab !== chosen)!;
+      const chosen = openSessions().getByRole("tab", { name: /Chosen task/ });
+      const pending = openSessions()
+        .getAllByRole("tab")
+        .find((tab) => tab !== chosen)!;
       expect(pending).toHaveAttribute("aria-selected", "true");
       fireEvent.click(chosen);
       expect(chosen).toHaveAttribute("aria-selected", "true");
@@ -459,7 +667,7 @@ describe("PiSessionPanel", () => {
       activationRequestId: activation,
     });
     expect(store.getState().harness.liveCockpitSessionId).toBe(7);
-    expect(screen.getByRole("tab")).toHaveAttribute("aria-selected", "true");
+    expect(openSessions().getByRole("tab")).toHaveAttribute("aria-selected", "true");
   });
 
   it("lands the newest launch when the older one connects last, even after clicking the pending tab", async () => {
@@ -470,7 +678,7 @@ describe("PiSessionPanel", () => {
     const start = screen.getByTitle("New Pi Harness Session");
     fireEvent.click(start);
     fireEvent.click(start);
-    const selected = screen.getByRole("tab", { selected: true });
+    const selected = openSessions().getByRole("tab", { selected: true });
     fireEvent.click(selected);
 
     await act(async () => second.resolve(8));
@@ -479,7 +687,7 @@ describe("PiSessionPanel", () => {
 
     expect(store.getState().harness.piRpcSessionIds).toEqual([8, 7]);
     expect(store.getState().harness.liveCockpitSessionId).toBe(8);
-    expect(screen.getByRole("tab", { selected: true })).toBe(selected);
+    expect(openSessions().getByRole("tab", { selected: true })).toBe(selected);
   });
 
   it.each([
@@ -505,7 +713,7 @@ describe("PiSessionPanel", () => {
       "Bundled Pi entrypoint missing",
     );
     expect(screen.queryByText("Connecting…")).toBeNull();
-    expect(screen.getAllByRole("tab")).toHaveLength(1);
+    expect(openSessions().getAllByRole("tab")).toHaveLength(1);
     expect(store.getState().harness.piRpcSessionIds).toEqual([]);
     expect(mockPiRpcSendRawAndWaitForResponsePayload).not.toHaveBeenCalled();
     expect(mockPiRpcSendRaw).not.toHaveBeenCalled();
@@ -525,7 +733,7 @@ describe("PiSessionPanel", () => {
     await act(async () => rejectStart(new Error("late startup failure")));
     expect(store.getState().piRpc.sessions).toEqual({});
     expect(store.getState().harness.piRpcSessionIds).toEqual([]);
-    expect(screen.queryByRole("tab")).toBeNull();
+    expect(openSessions().queryByRole("tab")).toBeNull();
     expect(mockPiRpcSendRaw).not.toHaveBeenCalled();
   });
 
@@ -542,14 +750,14 @@ describe("PiSessionPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Close Pi \d+$/ }));
     await waitFor(() => expect(mockPiRpcCloseSession).toHaveBeenCalledWith(sessionId));
     expect(store.getState().harness.piRpcSessionIds).toEqual([]);
-    expect(screen.queryByRole("tab")).toBeNull();
+    expect(openSessions().queryByRole("tab")).toBeNull();
 
     await act(async () => resolveStart(7));
 
     expect.soft(store.getState().piRpc.sessions).toEqual({});
     expect.soft(store.getState().harness.piRpcSessionIds).toEqual([]);
     expect.soft(store.getState().harness.liveCockpitSessionId).toBeNull();
-    expect.soft(screen.queryByRole("tab")).toBeNull();
+    expect.soft(openSessions().queryByRole("tab")).toBeNull();
     expect.soft(mockPiRpcSendRawAndWaitForResponsePayload).not.toHaveBeenCalled();
     expect.soft(mockPiRpcSendRaw).not.toHaveBeenCalled();
     expect.soft(mockPiRpcSendInput).not.toHaveBeenCalled();
@@ -571,7 +779,7 @@ describe("PiSessionPanel", () => {
     await act(async () => resolveModels({ models: [{ provider: "openai", id: "gpt-5" }] }));
     expect(mockPiRpcSendRaw).not.toHaveBeenCalled();
     expect(store.getState().harness.piRpcSessionIds).toEqual([]);
-    expect(screen.queryByRole("tab")).toBeNull();
+    expect(openSessions().queryByRole("tab")).toBeNull();
   });
 
   it("does not publish late startup after the provider is disposed", async () => {
@@ -609,10 +817,10 @@ describe("PiSessionPanel", () => {
     });
     expect(store.getState().tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
     expect(getActivePiTextarea().value).toBe("");
-    fireEvent.click(screen.getByRole("tab", { selected: false }));
+    fireEvent.click(openSessions().getByRole("tab", { selected: false }));
     expect(getActivePiTextarea().value).toBe("preserved draft");
     expect(store.getState().harness.liveCockpitSessionId).toBe(7);
-    const active = screen.getByRole("tab", { selected: true });
+    const active = openSessions().getByRole("tab", { selected: true });
     fireEvent.click(active.querySelector("[role=button]")!);
     await waitFor(() => expect(mockPiRpcCloseSession).toHaveBeenCalledWith(firstId));
     expect(store.getState().harness.piRpcSessionIds).toEqual([8]);
@@ -623,7 +831,7 @@ describe("PiSessionPanel", () => {
     expect(store.getState().harness.piRpcSessionIds).toEqual([]);
     expect(store.getState().harness.liveCockpitSessionId).toBeNull();
     expect(store.getState().piRpc.sessions).toEqual({});
-    expect(screen.queryByRole("tab")).toBeNull();
+    expect(openSessions().queryByRole("tab")).toBeNull();
   });
 
   it("shows a selected resumed session as idle while connected and awaiting input", async () => {
@@ -633,7 +841,7 @@ describe("PiSessionPanel", () => {
     const sid = store.getState().harness.piRpcSessionIdByCockpitId[7];
     expect(store.getState().piRpc.sessions[sid].status).toBe("connected");
     expect(mockPiRpcSendInput).not.toHaveBeenCalled();
-    const tab = screen.getByRole("tab", { selected: true });
+    const tab = openSessions().getByRole("tab", { selected: true });
     expect(tab.querySelector(".pi-session-tab-subtitle")).toHaveTextContent("idle");
     expect(tab).toHaveClass("pi-session-tab-status-idle");
     act(() => store.dispatch(piRpcSlice.actions.turnRunning(sid)));
@@ -662,13 +870,13 @@ describe("PiSessionPanel", () => {
     const failedId = mockPiRpcStartSession.mock.calls[0][0];
     fireEvent.click(screen.getByTitle("New Pi Harness Session"));
     await waitFor(() => expect(store.getState().harness.piRpcSessionIds).toEqual([7]));
-    const activeTab = screen.getByRole("tab", { selected: true });
+    const activeTab = openSessions().getByRole("tab", { selected: true });
     await act(async () => rejectStart("original startup failure"));
     expect(store.getState().piRpc.sessions[failedId].status).toBe("error");
     expect(store.getState().harness.liveCockpitSessionId).toBe(7);
     expect(activeTab.getAttribute("aria-selected")).toBe("true");
     expect(document.querySelector(".pi-session.active .pi-error-banner")).toBeNull();
-    fireEvent.click(screen.getByRole("tab", { selected: false }));
+    fireEvent.click(openSessions().getByRole("tab", { selected: false }));
     expect(document.querySelector(".pi-error-banner")?.textContent).toContain(
       "original startup failure",
     );
@@ -698,12 +906,12 @@ describe("PiSessionPanel", () => {
     fireEvent.change(textarea, { target: { value: longDraft } });
     expect(textarea.style.height).toBe("120px");
     fireEvent.click(screen.getByTitle("New Pi Harness Session"));
-    await waitFor(() => expect(screen.getAllByRole("tab")).toHaveLength(2));
+    await waitFor(() => expect(openSessions().getAllByRole("tab")).toHaveLength(2));
     await waitFor(() => expect(getActivePiTextarea().value).toBe(""));
     fireEvent.change(getActivePiTextarea(), { target: { value: "short" } });
     expect(getActivePiTextarea().style.height).toBe("32px");
     for (let i = 0; i < 2; i++) {
-      fireEvent.click(screen.getAllByRole("tab")[0]);
+      fireEvent.click(openSessions().getAllByRole("tab")[0]);
       expect(getActivePiTextarea().value).toBe(longDraft);
       expect(getActivePiTextarea().style.height).toBe("120px");
       expect(getActivePiTextarea().style.overflowY).toBe("auto");
@@ -713,7 +921,7 @@ describe("PiSessionPanel", () => {
       await observers.triggerResize();
       expect(getActivePiTextarea().value).toBe(longDraft);
       expect(getActivePiTextarea().style.height).toBe("120px");
-      fireEvent.click(screen.getAllByRole("tab")[1]);
+      fireEvent.click(openSessions().getAllByRole("tab")[1]);
       expect(getActivePiTextarea().value).toBe("short");
       expect(getActivePiTextarea().style.height).toBe("32px");
     }
@@ -806,9 +1014,9 @@ describe("PiSessionPanel", () => {
     fireEvent.change(getActivePiTextarea(), { target: { value: "Retained follow-up" } });
     const firstState = store.getState().piRpc.sessions[sessionId];
     fireEvent.click(screen.getByTitle("New Pi Harness Session"));
-    await waitFor(() => expect(screen.getAllByRole("tab")).toHaveLength(2));
+    await waitFor(() => expect(openSessions().getAllByRole("tab")).toHaveLength(2));
     expect(getActivePiTextarea()).toHaveValue("");
-    fireEvent.click(screen.getAllByRole("tab")[0]);
+    fireEvent.click(openSessions().getAllByRole("tab")[0]);
     expect(getActivePiTextarea()).toHaveValue("Retained follow-up");
     expect(store.getState().piRpc.sessions[sessionId]).toEqual(firstState);
   });
@@ -852,12 +1060,12 @@ describe("PiSessionPanel", () => {
       "Only commentary\nNo answers yet",
     );
     register("comment-session-two", 42);
-    fireEvent.click(await screen.findByRole("tab", { name: /comment-session-two/ }));
+    fireEvent.click(await openSessions().findByRole("tab", { name: /comment-session-two/ }));
     expect(activePiPanel().getByLabelText("Additional comments (optional)")).toHaveValue("");
     fireEvent.change(activePiPanel().getByLabelText("Additional comments (optional)"), {
       target: { value: "Second session context" },
     });
-    fireEvent.click(screen.getByRole("tab", { name: /comment-session-one/ }));
+    fireEvent.click(openSessions().getByRole("tab", { name: /comment-session-one/ }));
     expect(activePiPanel().getByLabelText("Additional comments (optional)")).toHaveValue(
       "Only commentary\nNo answers yet",
     );
@@ -867,9 +1075,9 @@ describe("PiSessionPanel", () => {
       "Second session context",
     );
     register("comment-session-one", 41);
-    fireEvent.click(await screen.findByRole("tab", { name: /comment-session-one/ }));
+    fireEvent.click(await openSessions().findByRole("tab", { name: /comment-session-one/ }));
     expect(activePiPanel().getByLabelText("Additional comments (optional)")).toHaveValue("");
-    fireEvent.click(screen.getByRole("tab", { name: /comment-session-two/ }));
+    fireEvent.click(openSessions().getByRole("tab", { name: /comment-session-two/ }));
     fireEvent.change(activePiPanel().getByLabelText("Additional comments (optional)"), {
       target: { value: "" },
     });
@@ -921,9 +1129,9 @@ describe("PiSessionPanel", () => {
     expect(await activePiPanel().findByLabelText(/Readable axes/)).toBeChecked();
     expect(activePiPanel().getByLabelText(/Hover read-out/)).toBeChecked();
     register("multi-session-two", 52);
-    fireEvent.click(await screen.findByRole("tab", { name: /multi-session-two/ }));
+    fireEvent.click(await openSessions().findByRole("tab", { name: /multi-session-two/ }));
     expect(activePiPanel().getByLabelText(/Readable axes/)).not.toBeChecked();
-    fireEvent.click(screen.getByRole("tab", { name: /multi-session-one/ }));
+    fireEvent.click(openSessions().getByRole("tab", { name: /multi-session-one/ }));
     expect(activePiPanel().getByLabelText(/Readable axes/)).toBeChecked();
     fireEvent.click(screen.getByRole("button", { name: "Send answers to Pi" }));
     expect(mockPiRpcSendInput).toHaveBeenCalledTimes(1);
@@ -937,7 +1145,7 @@ describe("PiSessionPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Close multi-session-one" }));
     await waitFor(() => expect(mockPiRpcCloseSession).toHaveBeenCalledWith("multi-session-one"));
     register("multi-session-one", 51);
-    fireEvent.click(await screen.findByRole("tab", { name: /multi-session-one/ }));
+    fireEvent.click(await openSessions().findByRole("tab", { name: /multi-session-one/ }));
     expect(activePiPanel().getByLabelText(/Readable axes/)).not.toBeChecked();
   });
 
@@ -950,7 +1158,7 @@ describe("PiSessionPanel", () => {
     const activeFeed = () => document.querySelector(".pi-session.active .pi-activity-feed");
     const open = async (count: number) => {
       fireEvent.click(screen.getByTitle("New Pi Harness Session"));
-      await waitFor(() => expect(screen.getAllByRole("tab")).toHaveLength(count));
+      await waitFor(() => expect(openSessions().getAllByRole("tab")).toHaveLength(count));
     };
     await open(1);
     const firstFeed = activeFeed();
@@ -959,9 +1167,9 @@ describe("PiSessionPanel", () => {
     expect(firstFeed).toBeInTheDocument();
     expect(firstFeed).not.toBeVisible();
 
-    fireEvent.click(screen.getAllByRole("tab")[0]);
+    fireEvent.click(openSessions().getAllByRole("tab")[0]);
     expect(activeFeed()).toBe(firstFeed);
-    fireEvent.click(screen.getAllByRole("tab")[1]);
+    fireEvent.click(openSessions().getAllByRole("tab")[1]);
     const secondFeed = activeFeed();
     await open(3);
     expect(firstFeed).not.toBeInTheDocument();
@@ -970,7 +1178,7 @@ describe("PiSessionPanel", () => {
     expect(document.querySelectorAll(".pi-activity-feed")).toHaveLength(2);
     expect(document.querySelectorAll(".pi-panel-inactive")).toHaveLength(2);
 
-    const secondTab = screen.getAllByRole("tab")[1];
+    const secondTab = openSessions().getAllByRole("tab")[1];
     fireEvent.click(within(secondTab).getByRole("button", { name: /Close/ }));
     expect(secondFeed).not.toBeInTheDocument();
     expect(document.querySelectorAll(".pi-activity-feed")).toHaveLength(1);
@@ -987,21 +1195,21 @@ describe("PiSessionPanel", () => {
     fireEvent.select(first);
 
     fireEvent.click(screen.getByTitle("New Pi Harness Session"));
-    await waitFor(() => expect(screen.getAllByRole("tab")).toHaveLength(2));
+    await waitFor(() => expect(openSessions().getAllByRole("tab")).toHaveLength(2));
     const second = getActivePiTextarea();
     fireEvent.change(second, { target: { value: "second message" } });
     second.focus();
     second.setSelectionRange(3, 3);
     fireEvent.select(second);
 
-    fireEvent.click(screen.getAllByRole("tab")[0]);
+    fireEvent.click(openSessions().getAllByRole("tab")[0]);
     expect(getActivePiTextarea().value).toBe("first 😀\nmessage");
     expect([
       getActivePiTextarea().selectionStart,
       getActivePiTextarea().selectionEnd,
       getActivePiTextarea().selectionDirection,
     ]).toEqual([2, 8, "backward"]);
-    fireEvent.click(screen.getAllByRole("tab")[1]);
+    fireEvent.click(openSessions().getAllByRole("tab")[1]);
     expect([getActivePiTextarea().selectionStart, getActivePiTextarea().selectionEnd]).toEqual([
       3, 3,
     ]);
@@ -1019,7 +1227,7 @@ describe("PiSessionPanel", () => {
     fireEvent.change(firstDraft, { target: { value: "session one draft" } });
 
     fireEvent.click(screen.getByTitle("New Pi Harness Session"));
-    await waitFor(() => expect(screen.getAllByRole("tab")).toHaveLength(2));
+    await waitFor(() => expect(openSessions().getAllByRole("tab")).toHaveLength(2));
     await waitFor(() => expect(getActivePiTextarea().value).toBe(""));
     fireEvent.change(getActivePiTextarea(), {
       target: { value: "send and clear me" },
@@ -1027,16 +1235,16 @@ describe("PiSessionPanel", () => {
     fireEvent.click(getActiveSendButton());
     expect(getActivePiTextarea().value).toBe("");
 
-    const firstTab = screen.getAllByRole("tab")[0];
+    const firstTab = openSessions().getAllByRole("tab")[0];
     fireEvent.click(firstTab);
     expect(getActivePiTextarea().value).toBe("session one draft");
     const closeFirstTab = firstTab.querySelector(".pi-session-close-button");
     if (!(closeFirstTab instanceof HTMLElement)) throw new Error("Close control not found");
     fireEvent.click(closeFirstTab);
-    await waitFor(() => expect(screen.getAllByRole("tab")).toHaveLength(1));
+    await waitFor(() => expect(openSessions().getAllByRole("tab")).toHaveLength(1));
 
     fireEvent.click(screen.getByTitle("New Pi Harness Session"));
-    await waitFor(() => expect(screen.getAllByRole("tab")).toHaveLength(2));
+    await waitFor(() => expect(openSessions().getAllByRole("tab")).toHaveLength(2));
     await waitFor(() => expect(getActivePiTextarea().value).toBe(""));
   });
 
@@ -1104,7 +1312,7 @@ describe("PiSessionPanel", () => {
     expect(mockPiRpcSendRaw.mock.invocationCallOrder[modelCall]).toBeLessThan(
       mockPiRpcSendInput.mock.invocationCallOrder[0],
     );
-    expect(screen.getByRole("tab", { name: /Harness sync repair/ })).toBeDefined();
+    expect(openSessions().getByRole("tab", { name: /Harness sync repair/ })).toBeDefined();
   });
 
   it("ignores stale overrides before opening the existing Resume picker", async () => {
@@ -1306,7 +1514,7 @@ describe("PiSessionPanel", () => {
           await waitFor(() =>
             expect(store.getState().harness.piRpcSessionLabelByCockpitId[7]).toBe(savedName),
           );
-          expect(screen.getByRole("tab", { name: new RegExp(savedName) })).toBeDefined();
+          expect(openSessions().getByRole("tab", { name: new RegExp(savedName) })).toBeDefined();
           expect(savedName).toMatch(scenario === "" ? /^Pi \d+$/ : /^Saved investigation$/);
           expect(writes).toEqual(scenario === "" ? [savedName] : []);
         } else {
@@ -1435,7 +1643,7 @@ describe("PiSessionPanel", () => {
       renderPiSessionPanel(store, savedName, savedName);
       fireEvent.click(screen.getByTitle("New Pi Session with Selected Resume"));
       await waitFor(() => expect(store.getState().harness.piRpcSessionIds).toContain(7));
-      const rows = screen.getAllByRole("tab");
+      const rows = openSessions().getAllByRole("tab");
       const labels = rows.map((node) => node.textContent);
       const resumed = rows.find((node) => node.textContent?.includes(savedName))!;
       expect(resumed).toBeDefined();
@@ -1550,7 +1758,7 @@ describe("PiSessionPanel", () => {
     await waitFor(() => expect(screen.getByText(`Resume for ${secondSessionId}`)).toBeDefined());
     expect(screen.queryByText(`Resume for ${firstSessionId}`)).toBeNull();
 
-    fireEvent.click(screen.getAllByRole("tab")[0]);
+    fireEvent.click(openSessions().getAllByRole("tab")[0]);
     await waitFor(() => expect(screen.getByText(`Resume for ${firstSessionId}`)).toBeDefined());
     expect(screen.queryByText(`Resume for ${secondSessionId}`)).toBeNull();
 
@@ -1633,13 +1841,13 @@ describe("PiSessionPanel", () => {
 
     await waitFor(() =>
       expect(
-        screen.getByRole("tab", { name: /T0183 kanban-pi-session-tab-task-naming/ }),
+        openSessions().getByRole("tab", { name: /T0183 kanban-pi-session-tab-task-naming/ }),
       ).toBeDefined(),
     );
-    expect(screen.getByRole("tab", { name: /T0184 another-kanban-task/ })).toBeDefined();
+    expect(openSessions().getByRole("tab", { name: /T0184 another-kanban-task/ })).toBeDefined();
     expect(screen.queryByText("No AI session open")).toBeNull();
     expect(
-      screen
+      openSessions()
         .getByRole("tab", { name: /T0183 kanban-pi-session-tab-task-naming/ })
         .getAttribute("aria-selected"),
     ).toBe("true");
@@ -1668,10 +1876,10 @@ describe("PiSessionPanel", () => {
 
     fireEvent.click(screen.getByTitle("New Pi Harness Session"));
 
-    await waitFor(() => expect(screen.getAllByRole("tab")).toHaveLength(3));
+    await waitFor(() => expect(openSessions().getAllByRole("tab")).toHaveLength(3));
     await waitFor(() => expect(store.getState().harness.piRpcSessionIds).toEqual([11, 12, 13]));
 
-    const tabs = screen.getAllByRole("tab");
+    const tabs = openSessions().getAllByRole("tab");
     const titles = tabs.map((tab) => tab.getAttribute("title"));
     expect(titles.slice(0, 2)).toEqual([
       "Pi Harness · Create task · sidebar-pi-sessions-open-cockpit-session · E0007",
@@ -1702,7 +1910,7 @@ describe("PiSessionPanel", () => {
     store.dispatch(harnessSlice.actions.liveSessionChanged(11));
     store.dispatch(uiPrefsSlice.actions.cockpitRailPanelSet("trace"));
 
-    const secondTab = await screen.findByRole("tab", {
+    const secondTab = await openSessions().findByRole("tab", {
       name: /Create task · sidebar-pi-sessions-open-cockpit-session · E0007/,
     });
     fireEvent.click(secondTab);
@@ -1749,7 +1957,7 @@ describe("PiSessionPanel", () => {
     );
     store.dispatch(harnessSlice.actions.liveSessionChanged(11));
 
-    const secondTab = await screen.findByRole("tab", {
+    const secondTab = await openSessions().findByRole("tab", {
       name: /Create task · sidebar-pi-sessions-open-cockpit-session · E0007/,
     });
     fireEvent.click(secondTab);
@@ -1809,14 +2017,14 @@ describe("PiSessionPanel", () => {
         }),
       );
       store.dispatch(harnessSlice.actions.liveSessionChanged(11));
-      const existingTab = await screen.findByRole("tab", {
+      const existingTab = await openSessions().findByRole("tab", {
         name: /T0183 kanban-pi-session-tab-task-naming/,
       });
       fireEvent.click(existingTab);
       expect(existingTab.getAttribute("aria-selected")).toBe("true");
 
       act(() => store.dispatch(piRpcSessionRegistered(structuredClone(registration))));
-      const newTab = await screen.findByRole("tab", {
+      const newTab = await openSessions().findByRole("tab", {
         name: (name) => name.includes(registration.label),
       });
       expect(existingTab).toHaveAttribute("aria-selected", "true");
@@ -1844,7 +2052,7 @@ describe("PiSessionPanel", () => {
     });
     store.dispatch(harnessSlice.actions.piRpcSessionRegistered(resumed(12)));
     store.dispatch(harnessSlice.actions.liveSessionChanged(12));
-    await screen.findByRole("tab", { name: /T0249 kanban-start-pi-tab-focus/ });
+    await openSessions().findByRole("tab", { name: /T0249 kanban-start-pi-tab-focus/ });
     store.dispatch(harnessSlice.actions.piRpcSessionUnregistered(12));
     store.dispatch(
       harnessSlice.actions.piRpcSessionRegistered({
@@ -1854,13 +2062,15 @@ describe("PiSessionPanel", () => {
       }),
     );
     store.dispatch(harnessSlice.actions.liveSessionChanged(13));
-    const other = await screen.findByRole("tab", { name: /Other Pi/ });
+    const other = await openSessions().findByRole("tab", { name: /Other Pi/ });
     fireEvent.click(other);
     expect(other.getAttribute("aria-selected")).toBe("true");
 
     store.dispatch(harnessSlice.actions.piRpcSessionRegistered(resumed(14)));
     store.dispatch(harnessSlice.actions.liveSessionChanged(14));
-    const again = await screen.findByRole("tab", { name: /T0249 kanban-start-pi-tab-focus/ });
+    const again = await openSessions().findByRole("tab", {
+      name: /T0249 kanban-start-pi-tab-focus/,
+    });
     await waitFor(() => expect(again.getAttribute("aria-selected")).toBe("true"));
     expect(other.getAttribute("aria-selected")).toBe("false");
   });
@@ -1893,7 +2103,7 @@ describe("PiSessionPanel", () => {
       data: { error: "rename denied" },
       success: false,
     });
-    const originalLabel = screen
+    const originalLabel = openSessions()
       .getByRole("tab")
       .querySelector(".pi-session-tab-label span:last-child")?.textContent;
     fireEvent.change(textarea, { target: { value: "/name RejectedName" } });
@@ -1908,7 +2118,8 @@ describe("PiSessionPanel", () => {
     });
     expect(screen.queryByText("RejectedName")).toBeNull();
     expect(
-      screen.getByRole("tab").querySelector(".pi-session-tab-label span:last-child")?.textContent,
+      openSessions().getByRole("tab").querySelector(".pi-session-tab-label span:last-child")
+        ?.textContent,
     ).toBe(originalLabel);
     expect(store.getState().harness.piRpcSessionLabelByCockpitId[7]).not.toBe("RejectedName");
   });
@@ -1928,7 +2139,7 @@ describe("PiSessionPanel", () => {
 
     await waitFor(() =>
       expect(
-        screen.getByRole("tab", { name: /T0183 kanban-pi-session-tab-task-naming/ }),
+        openSessions().getByRole("tab", { name: /T0183 kanban-pi-session-tab-task-naming/ }),
       ).toBeDefined(),
     );
 
@@ -1960,7 +2171,7 @@ describe("PiSessionPanel", () => {
     const { store } = renderPiSessionPanel();
     fireEvent.click(screen.getByTitle("New Pi Harness Session"));
 
-    await waitFor(() => expect(screen.getByRole("tab")).toBeDefined());
+    await waitFor(() => expect(openSessions().getByRole("tab")).toBeDefined());
 
     store.dispatch(harnessSlice.actions.agentBusy({ sessionId: 7 }));
     store.dispatch(sessionsSlice.actions.taskRemembered({ sessionId: 7, taskPath: "/ws/task" }));
@@ -2070,7 +2281,7 @@ describe("PiSessionPanel", () => {
       const state = store.getState();
       expect(state.uiPrefs.workspaceError).toContain("Model override could not be applied");
     });
-    await waitFor(() => expect(screen.getByRole("tab")).toBeDefined());
+    await waitFor(() => expect(openSessions().getByRole("tab")).toBeDefined());
     const state = store.getState();
     expect(state.harness.piRpcSessionIds).toEqual([7]);
   });
@@ -2088,7 +2299,7 @@ describe("PiSessionPanel", () => {
         "Pi thinking override high could not be applied",
       );
     });
-    await waitFor(() => expect(screen.getByRole("tab")).toBeDefined());
+    await waitFor(() => expect(openSessions().getByRole("tab")).toBeDefined());
     const state = store.getState();
     expect(state.harness.piRpcSessionIds).toEqual([7]);
   });
