@@ -215,9 +215,9 @@ it("connects the actual shell, settings and lifecycle without replacing feature 
   fireEvent.click(filters);
   expect(filters).toHaveAttribute("aria-expanded", "true");
   fireEvent.click(screen.getByRole("button", { name: "Velocity" }));
-  expect(screen.getByRole("dialog", { name: /velocity/i })).toBeInTheDocument();
+  expect(screen.getByRole("dialog", { name: "Kanban analytics" })).toBeInTheDocument();
   fireEvent.keyDown(window, { key: "6", metaKey: true });
-  expect(screen.queryByRole("dialog", { name: /velocity/i })).not.toBeInTheDocument();
+  expect(screen.queryByRole("dialog", { name: "Kanban analytics" })).not.toBeInTheDocument();
   const card = screen.getByText("composition-task").closest("article")!;
   await act(async () => {
     await store.dispatch(applyClaudeCodeSubscription({ kind: "read" }));
