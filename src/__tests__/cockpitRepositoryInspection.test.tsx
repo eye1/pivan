@@ -16,7 +16,7 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: transport }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
 vi.mock("../surfaces/PiSessionPanel", () => ({ PiSessionHarnessDock: () => null }));
 vi.mock("../features/session-launch/hooks/usePiSessionShell", () => ({
-  usePiSessionShell: () => ({ openPiSession: vi.fn() }),
+  usePiSessionShell: () => ({ openPiSession: vi.fn(), tabs: [] }),
 }));
 
 beforeEach(() => {

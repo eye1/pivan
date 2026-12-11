@@ -25,11 +25,13 @@ Run the `task/task-state.md` sweep before switching tasks, ending a session, aft
 | ------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
 | `epics/`                                                                                          | Epics and their task folders                                                            |
 | `README.md`                                                                                       | Master epic index; update when an epic is added, completed or changes status            |
-| `epics/*/repos.json`                                                                                | Schema-defined repo facts/docs router, saved CI setup and numbered CI targets           |
+| `epics/*/trace.md`                                                                                | Epic assistant operational log; the `epic` skill owns entries                           |
+| `epics/*/notes.md`                                                                                | Free-form epic ideas only                                                               |
+| `epics/*/repos.json`                                                                              | Schema-defined repo facts/docs router, saved CI setup and numbered CI targets           |
 | `${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}/<repo>` | Canonical primary clones                                                                |
 | `artifacts/<epic-id>/<task-id>/`                                                                  | Ignored, local-only retained task inputs, attachments and outputs                       |
 | `artifacts/README.md`                                                                             | Optional local index of shared tools and stored skills; created when first needed       |
-| `scratch.noindex/<epic-id>/<task-id>/`                                                                        | Ignored task scratch                                                                    |
+| `scratch.noindex/<epic-id>/<task-id>/`                                                            | Ignored task scratch                                                                    |
 | `pivan-harness`                                                                                   | Installed CLI for task state, validation, bootstrap, hygiene and PRs (not tracked here) |
 
 ### Task folders

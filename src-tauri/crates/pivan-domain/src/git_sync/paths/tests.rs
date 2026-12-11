@@ -9,6 +9,13 @@ fn operational_and_local_ahead_allowlists_remain_distinct() {
         ("epics/E0001-demo/epic.md", true, NeedsStatusOnlyDiff),
         ("epics/E0001-demo/repos.json", true, Unsafe),
         ("epics/E0001-demo/notes.md", true, Unsafe),
+        ("epics/E0001-demo/trace.md", true, Unsafe),
+        ("epics/E0001-demo/nested/trace.md", false, Unsafe),
+        ("epics/E0001-demo/content/trace.md", false, Unsafe),
+        ("epics/E0001-demo/trace.md/child", false, Unsafe),
+        ("epics/trace.md", false, Unsafe),
+        ("trace.md", false, Unsafe),
+        ("src/trace.md", false, Unsafe),
         ("epics/E0001-demo/T0001-task/.lock", true, Operational),
         (
             "epics/E0001-demo/T0001-task/checklist.md",

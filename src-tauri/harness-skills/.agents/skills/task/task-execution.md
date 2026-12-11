@@ -70,6 +70,8 @@ A task is for development and risky delivery, not for operating the workspace. W
 
 Use a task before developing or changing maintained implementation (including authoring or modifying those scripts), a release or tag, a manual deploy or production change, a substantive policy/safety/visibility/approval decision or bypass request, or a separately scoped durable deliverable. Bookkeeping inside an existing task needs no second task. Harness improvements are never implemented inline; follow [Where improvements belong](task-lifecycle.md#where-improvements-belong) for their intake.
 
+An epic assistant records such task-free operations and operator decisions in the epic trace (`epic` skill → Epic trace).
+
 Task-free is not consent-free. A request authorizes that bounded action only: installing supplied scripts does not authorize running them, and a restart does not authorize unrelated installation, release or process termination. Publishing to `main` needs its own approval ([explicit workspace maintenance](#explicit-workspace-maintenance)).
 
 ## Material scope changes require operator approval

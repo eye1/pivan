@@ -1,18 +1,23 @@
 #!/usr/bin/env python3
-"""Append canonical entries to an existing Pivan task trace."""
+"""Append canonical entries to a Pivan task trace or an epic trace."""
 
 from __future__ import annotations
 
 import argparse
 import os
+import re
 import sys
 from datetime import datetime
 from pathlib import Path
 from typing import Sequence
 
 
+EPIC_DIRECTORY = re.compile(r"E\d{4}-.+")
+
+
 class TraceError(ValueError):
     pass
+
 
 def _workspace_root() -> Path:
     raw = os.environ.get("PIVAN_WORKSPACE_ROOT")
@@ -27,21 +32,61 @@ def _workspace_root() -> Path:
     return workspace
 
 
-def _trace_path(raw_path: Path, workspace: Path) -> Path:
+def _epic_trace_header(epic_directory: Path) -> str:
+    epic_id = epic_directory.name.split("-", 1)[0]
+    return f"\u2190 [epic](epic.md)\n\n# Trace \u2014 {epic_id} epic\n\n"
+
+
+def _creatable_epic_directory(requested: Path, workspace: Path) -> Path | None:
+    epic_directory = requested.parent
+    if not EPIC_DIRECTORY.fullmatch(epic_directory.name) or epic_directory.is_symlink():
+        return None
+    try:
+        resolved = epic_directory.resolve(strict=True)
+    except OSError:
+        return None
+    if resolved.parent != workspace / "epics" or not (resolved / "epic.md").is_file():
+        return None
+    return resolved
+
+
+def _trace_path(raw_path: Path, workspace: Path) -> tuple[Path, str | None]:
     requested = raw_path.expanduser()
     if requested.name != "trace.md":
-        raise TraceError("target must be an existing file named trace.md")
+        raise TraceError("target must be a file named trace.md")
+    if not requested.is_absolute():
+        requested = Path.cwd() / requested
+    root = workspace.resolve(strict=True)
+    if not requested.exists() and not requested.is_symlink():
+        lexical = Path(os.path.normpath(requested))
+        epic_directory = _creatable_epic_directory(lexical, root)
+        if epic_directory is not None:
+            return epic_directory / "trace.md", _epic_trace_header(epic_directory)
+        raise TraceError(
+            f"trace target does not exist: {raw_path} "
+            "(only an epic-root trace.md beside epic.md is created on first append)"
+        )
     try:
         resolved = requested.resolve(strict=True)
     except OSError as exc:
-        raise TraceError(f"trace target does not exist: {requested}") from exc
+        raise TraceError(f"trace target does not exist: {raw_path}") from exc
     if not resolved.is_file():
-        raise TraceError(f"trace target is not a file: {requested}")
+        raise TraceError(f"trace target is not a file: {raw_path}")
     try:
-        resolved.relative_to(workspace.resolve(strict=True))
+        resolved.relative_to(root)
     except ValueError as exc:
-        raise TraceError(f"trace target is outside the selected workspace: {requested}") from exc
-    return resolved
+        raise TraceError(f"trace target is outside the selected workspace: {raw_path}") from exc
+    return resolved, None
+
+
+def _create_epic_trace(target: Path, header: str) -> None:
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        descriptor = os.open(target, flags, 0o644)
+    except OSError as exc:
+        raise TraceError(f"cannot create epic trace: {target}") from exc
+    with os.fdopen(descriptor, "wb") as handle:
+        handle.write(header.encode("utf-8"))
 
 
 def _single_line(value: str, label: str) -> str:
@@ -95,7 +140,7 @@ def append_trace(
     now: datetime | None = None,
 ) -> str:
 
-    target = _trace_path(trace_path, workspace)
+    target, new_header = _trace_path(trace_path, workspace)
     validated_note = _single_line(note, "note") if note is not None else None
     lines = _bullet_lines(bullets, body_file, body_text)
     timestamp = (now or datetime.now()).strftime("%Y-%m-%d %H:%M")
@@ -105,6 +150,8 @@ def append_trace(
     entry = f"{heading}\n\n" + "\n".join(lines) + "\n"
     encoded_entry = entry.encode("utf-8")
 
+    if new_header is not None:
+        _create_epic_trace(target, new_header)
     existing = target.read_bytes()
     if not existing or existing.endswith(b"\n\n"):
         separator = b""
@@ -124,13 +171,14 @@ def parser() -> argparse.ArgumentParser:
     subcommands = root.add_subparsers(dest="operation", required=True)
     append = subcommands.add_parser(
         "append", help="append one canonical timestamped trace entry",
-        description="Append one timestamped entry; the helper writes the heading.",
+        description="Append one timestamped entry; the helper writes the heading. "
+                    "Task traces must already exist; epics/<epic>/trace.md is created on first append.",
         epilog="For text with backticks, $VARS or quotes, use --stdin with a quoted heredoc:\n"
                "  pivan-harness trace append <trace.md> --stdin <<'EOF'\n"
                "  - First bullet with `code`, $VARS and quotes kept literally.\n"
                "  EOF",
         formatter_class=argparse.RawDescriptionHelpFormatter)
-    append.add_argument("trace_path", type=Path, help="existing workspace-contained trace.md")
+    append.add_argument("trace_path", type=Path, help="workspace-contained trace.md; an epic-root trace.md beside epic.md is created on first append")
     append.add_argument("--note", help="optional nonempty single-line heading note")
     body = append.add_mutually_exclusive_group(required=True)
     body.add_argument("--bullet", action="append", help="single-line bullet text; repeat as needed")
