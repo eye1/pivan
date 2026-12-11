@@ -287,7 +287,6 @@ def repository_for_pull_request(metadata, pr, *, repo=None, branch=None):
 
         matches = [row for row in rows if head and row["featureBranch"] == head]
         if len(matches) > 1:
-            # Repositories of one task share a feature branch; the PR URL's repository tells them apart.
             matches = named(matches) or matches
         matches = matches or named(rows) or rows
     if len(matches) != 1:
