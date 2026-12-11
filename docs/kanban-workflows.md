@@ -635,7 +635,7 @@ remain historical; [guidance adoption](bundled-harness-skills.md#bundled-harness
 
 ## Automatic continuation after an unrecorded stop
 
-A healthy Kanban task worker can get `Continue from where you left off.` in the same live session when its turn ends and the card still shows a running Implementation, Validation or Delivery phase. Record a blocker, operator decision, failed check, runner merge wait or completion through `kanban-transition` so the app does not mistake it for an unrecorded stop.
+A healthy Kanban task worker can get `Continue from where you left off.` in the same live session when its turn ends and the card still shows a running Implementation, Validation or Delivery phase. Record a blocker, operator decision, failed check or runner merge wait through `kanban-transition`, and close finished work with `task-finalize`, so the app does not mistake it for an unrecorded stop. Closing moves the card to Done without writing a worker outcome.
 
 Tasks with human approval gates, Stop/Pause, questions, queued input, active tools, compaction, session errors or changed ownership are excluded. The app does not restart a worker or treat its automatic message as consent. An operator message resets the limit. After the regular continues, one optional escalation uses the selected model and keeps it for the rest of the session. If no further continuation is available, the Session feed and the card's last outcome show why the app stopped. Each automatic continue is recorded in task state and trace; neither the notice nor the count changes the worker outcome or task lifecycle.
 

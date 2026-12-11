@@ -117,10 +117,14 @@ describe("dispatcher prompt structure and routing", () => {
     expect(unfinished).toContain("Keep remaining obligations visible");
     expect(unfinished).toContain("Keep technical evidence and inventories in task/PR state");
     const stopRule = prompt.split(sections[4])[1].split("**Unfinished:**")[0];
-    expect(stopRule).toContain("Before stopping, record the reason with `kanban-transition`");
-    for (const phase of ["needs-operator", "blocked", "ci-failed", "validation-failed", "done"]) {
+    expect(stopRule).toContain(
+      "Before stopping with unfinished work, record the reason with `kanban-transition`",
+    );
+    for (const phase of ["needs-operator", "blocked", "ci-failed", "validation-failed"]) {
       expect(stopRule).toContain(`\`${phase}\``);
     }
+    expect(stopRule).not.toContain("`done`");
+    expect(stopRule).toContain("When finished, close with `task-finalize`");
     expect(stopRule).toContain("`Continue from where you left off.` automatically");
     expect(unfinished).not.toContain("has not followed the session");
     expect(unfinished).not.toContain("never an invented cause");
