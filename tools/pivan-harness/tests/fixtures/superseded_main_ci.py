@@ -1,3 +1,4 @@
+from remote_ci_receipt_compat import deterministic_request_id
 import copy
 import json
 from pathlib import Path
@@ -14,12 +15,10 @@ SUCCESS = 39453555508
 def dataset(stage='recovered'):
     data = json.loads(json.dumps(workflow_startup.load()).replace('T1378', 'T1608')
                       .replace('Validate', 'CI').replace('validate.yml', 'ci.yaml'))
-    from terminal_gate_facts import owner
-    remote = owner('rh-kanban-remote-ci')
     metadata = data['contracts']['T1608']
     request = metadata['remoteCi']['activeRequests'][0]
     old_id = request['requestId']
-    request['requestId'] = remote.deterministic_request_id(request)
+    request['requestId'] = deterministic_request_id(request)
     request['lastObservation']['conclusion'] = 'cancelled'
     for receipt in metadata['remoteCi']['runHistory']:
         receipt['requestIds'] = [request['requestId'] if rid == old_id else rid for rid in receipt['requestIds']]

@@ -18,6 +18,13 @@ import {
 } from "../model/kanbanVelocity";
 import { buildKanbanVelocityChartOption } from "../model/kanbanVelocityChart";
 import { useModalEscapeClose } from "../../../hooks/useModalEscapeClose";
+import {
+  buildCompletionColors,
+  deriveAreaBreakdown,
+  deriveTypeBreakdown,
+  selectBreakdownEpic,
+} from "../model/kanbanCompletionBreakdown";
+import { KanbanCompletionChart } from "./KanbanCompletionChart";
 
 type KanbanVelocityDialogProps = {
   workspace: WorkspaceSummary | null;
@@ -55,9 +62,23 @@ export function KanbanVelocityDialog({ workspace, onClose }: KanbanVelocityDialo
   const latestZoomRangeRef = useRef<ChartZoomRange | null>(null);
   const chartStateRef = useRef({ mode, periodOffset, bucketCount: 0 });
   useModalEscapeClose(onClose);
-  const model = useMemo(
-    () => deriveKanbanVelocity(workspace, mode, new Date(), periodOffset),
-    [workspace, mode, periodOffset],
+  const { model, now } = useMemo(() => {
+    const now = new Date();
+    return { model: deriveKanbanVelocity(workspace, mode, now, periodOffset), now };
+  }, [workspace, mode, periodOffset]);
+  const epics = workspace?.epics;
+  const [selectedEpicId, setSelectedEpicId] = useState<string | null>(null);
+  const epic = selectBreakdownEpic(epics ?? [], model, selectedEpicId);
+  const effectiveEpicId = epic?.id ?? null;
+  if (selectedEpicId !== effectiveEpicId) setSelectedEpicId(effectiveEpicId);
+  const colors = useMemo(() => buildCompletionColors(epics ?? []), [epics]);
+  const byType = useMemo(
+    () => deriveTypeBreakdown(epics ?? [], model, now, colors),
+    [epics, model, now, colors],
+  );
+  const byArea = useMemo(
+    () => deriveAreaBreakdown(epic, model, now, colors),
+    [epic, model, now, colors],
   );
   const effectiveOffset = model.period.offset;
   if (periodOffset !== effectiveOffset) setPeriodOffset(effectiveOffset);
@@ -139,188 +160,225 @@ export function KanbanVelocityDialog({ workspace, onClose }: KanbanVelocityDialo
         onClick={(event) => event.stopPropagation()}
       >
         <header className="kanban-velocity-header">
-          <div>
-            <p className="kanban-velocity-eyebrow">Kanban analytics</p>
-            <h2 id="kanban-velocity-title">Velocity + Median Execution time</h2>
-          </div>
+          <h2 id="kanban-velocity-title">Kanban analytics</h2>
           <button
             type="button"
             className="modal-close"
             onClick={onClose}
-            aria-label="Close Velocity + Median Execution time"
+            aria-label="Close Kanban analytics"
           >
             ×
           </button>
         </header>
 
+        <div className="kanban-velocity-controls-row">
+          <div className="kanban-velocity-controls" role="group" aria-label="Analytics range">
+            <button
+              type="button"
+              className={mode === "daily" ? "active" : ""}
+              aria-pressed={mode === "daily"}
+              onClick={() => selectMode("daily")}
+            >
+              Daily
+            </button>
+            <button
+              type="button"
+              className={mode === "weekly" ? "active" : ""}
+              aria-pressed={mode === "weekly"}
+              onClick={() => selectMode("weekly")}
+            >
+              Weekly
+            </button>
+            <button
+              type="button"
+              className={mode === "monthly" ? "active" : ""}
+              aria-pressed={mode === "monthly"}
+              onClick={() => selectMode("monthly")}
+            >
+              Monthly
+            </button>
+          </div>
+          <div
+            className="kanban-velocity-period-controls"
+            role="group"
+            aria-label={`${mode} period navigation`}
+          >
+            <button
+              type="button"
+              aria-label={`Previous ${mode} period`}
+              disabled={effectiveOffset >= model.period.maxOffset}
+              onClick={() =>
+                setPeriodOffset((offset) => Math.min(model.period.maxOffset, offset + 1))
+              }
+            >
+              ← Previous period
+            </button>
+            <button
+              type="button"
+              aria-label={`Next ${mode} period`}
+              disabled={effectiveOffset === 0}
+              onClick={() => setPeriodOffset((offset) => Math.max(0, offset - 1))}
+            >
+              Next period →
+            </button>
+          </div>
+        </div>
+
         <div
           className="kanban-velocity-body"
           role="region"
-          aria-label="Velocity chart details"
+          aria-label="Analytics charts"
           tabIndex={0}
         >
-          <div className="kanban-velocity-controls-row">
-            <div className="kanban-velocity-controls" role="group" aria-label="Velocity range">
-              <button
-                type="button"
-                className={mode === "daily" ? "active" : ""}
-                aria-pressed={mode === "daily"}
-                onClick={() => selectMode("daily")}
-              >
-                Daily
-              </button>
-              <button
-                type="button"
-                className={mode === "weekly" ? "active" : ""}
-                aria-pressed={mode === "weekly"}
-                onClick={() => selectMode("weekly")}
-              >
-                Weekly
-              </button>
-              <button
-                type="button"
-                className={mode === "monthly" ? "active" : ""}
-                aria-pressed={mode === "monthly"}
-                onClick={() => selectMode("monthly")}
-              >
-                Monthly
-              </button>
-            </div>
-            <div
-              className="kanban-velocity-period-controls"
-              role="group"
-              aria-label={`${mode} period navigation`}
-            >
-              <button
-                type="button"
-                aria-label={`Previous ${mode} period`}
-                disabled={effectiveOffset >= model.period.maxOffset}
-                onClick={() =>
-                  setPeriodOffset((offset) => Math.min(model.period.maxOffset, offset + 1))
-                }
-              >
-                ← Previous period
-              </button>
-              <button
-                type="button"
-                aria-label={`Next ${mode} period`}
-                disabled={effectiveOffset === 0}
-                onClick={() => setPeriodOffset((offset) => Math.max(0, offset - 1))}
-              >
-                Next period →
-              </button>
-            </div>
-          </div>
-
-          <div className="kanban-velocity-summary" aria-live="polite">
-            <dl className="kanban-velocity-summary-metrics">
-              <div className="kanban-velocity-summary-completions">
-                <dt>Completed</dt>
-                <dd className="kanban-velocity-summary-value">
-                  {model.grandTotal} {model.grandTotal === 1 ? "task" : "tasks"}
-                </dd>
-              </div>
-              <div className="kanban-velocity-summary-execution-time">
-                <dt>Median execution time</dt>
-                <dd className="kanban-velocity-summary-value">
-                  {rangeExecutionTime ?? "Unavailable"}
-                </dd>
-                <dd className="kanban-velocity-summary-detail">
-                  {model.executionTime.includedCount}{" "}
-                  {model.executionTime.includedCount === 1 ? "ticket" : "tickets"} ·{" "}
-                  {model.executionTime.excludedCount} excluded
-                </dd>
-              </div>
-              <div className="kanban-velocity-summary-period">
-                <dt>Period</dt>
-                <dd className="kanban-velocity-summary-window">
-                  {effectiveOffset === 0
-                    ? mode === "daily"
-                      ? "Last 30 days"
-                      : mode === "weekly"
-                        ? "Last 12 weeks"
-                        : "Last 12 months"
-                    : `${mode === "daily" ? "30-day" : mode === "weekly" ? "12-week" : "12-month"} period ${effectiveOffset} ${effectiveOffset === 1 ? "window" : "windows"} back`}
-                </dd>
-                <dd className="kanban-velocity-summary-detail">{model.period.detailLabel}</dd>
-              </div>
-            </dl>
-            {mode === "daily" ? (
-              <p className="kanban-velocity-summary-rolling">
-                Line: 7-day rolling median execution time
-              </p>
-            ) : null}
-          </div>
-
-          {model.grandTotal === 0 ? (
-            <div className="kanban-velocity-empty" role="status">
-              No completed tasks with dated completion evidence were found in this {mode} range.
-            </div>
-          ) : null}
-
-          {model.grandTotal > 0 && model.executionTime.includedCount === 0 ? (
-            <div className="kanban-velocity-empty" role="status">
-              No eligible execution-time tickets were found for the completed tasks in this {mode}{" "}
-              range.{" "}
-              {hasRollingMarkers
-                ? "Completion bars remain visible; the rolling line uses earlier completions within its 7-day window."
-                : "Completion bars remain visible, but median markers are omitted."}
-            </div>
-          ) : null}
-
-          <div className="kanban-velocity-chart" aria-label="Velocity chart">
-            <div
-              ref={chartContainerRef}
-              className="kanban-velocity-echarts"
-              role="img"
-              aria-label={
-                mode === "daily"
-                  ? "Velocity completion and 7-day rolling median execution time chart"
-                  : "Velocity completion and median execution time chart"
-              }
-              data-velocity-mode={mode}
-              data-period-offset={model.period.offset}
-              data-period-start={model.period.startKey}
-              data-period-end={model.period.endKey}
-              data-period-label={model.period.detailLabel}
-              data-latest-bucket-key={latestBucket?.key ?? ""}
-              data-latest-bucket-label={latestBucket?.label ?? ""}
-              data-execution-time-samples={model.executionTime.includedCount}
-              data-execution-time-excluded={model.executionTime.excludedCount}
-            />
-          </div>
-
-          <div className="kanban-velocity-accessible-buckets" aria-label="Velocity bucket details">
-            {model.buckets.map((bucket) => (
-              <button
-                type="button"
-                className="kanban-velocity-bucket-detail"
-                key={bucket.key}
-                aria-label={describeVelocityBucket(bucket)}
-              >
-                {describeVelocityBucket(bucket)}
-              </button>
-            ))}
-          </div>
-
-          <div className="kanban-velocity-legend" aria-label="Epic legend">
-            {model.legend.map((entry: KanbanVelocityLegendEntry) => {
-              const detailLabel = formatVelocityLegendDetail(entry);
-              return (
-                <div
-                  className="kanban-velocity-legend-item"
-                  key={entry.epicId}
-                  tabIndex={0}
-                  title={detailLabel}
-                  aria-label={detailLabel}
-                >
-                  <span className="kanban-velocity-swatch" style={{ background: entry.color }} />
-                  <span>{entry.epicLabel}</span>
-                  <strong>{entry.total}</strong>
+          <section className="kanban-analytics-section" aria-labelledby="kanban-velocity-heading">
+            <h3 id="kanban-velocity-heading">Velocity + Median Execution time</h3>
+            <div className="kanban-velocity-summary" aria-live="polite">
+              <dl className="kanban-velocity-summary-metrics">
+                <div className="kanban-velocity-summary-completions">
+                  <dt>Completed</dt>
+                  <dd className="kanban-velocity-summary-value">
+                    {model.grandTotal} {model.grandTotal === 1 ? "task" : "tasks"}
+                  </dd>
                 </div>
-              );
-            })}
-          </div>
+                <div className="kanban-velocity-summary-execution-time">
+                  <dt>Median execution time</dt>
+                  <dd className="kanban-velocity-summary-value">
+                    {rangeExecutionTime ?? "Unavailable"}
+                  </dd>
+                  <dd className="kanban-velocity-summary-detail">
+                    {model.executionTime.includedCount}{" "}
+                    {model.executionTime.includedCount === 1 ? "ticket" : "tickets"} ·{" "}
+                    {model.executionTime.excludedCount} excluded
+                  </dd>
+                </div>
+                <div className="kanban-velocity-summary-period">
+                  <dt>Period</dt>
+                  <dd className="kanban-velocity-summary-window">
+                    {effectiveOffset === 0
+                      ? mode === "daily"
+                        ? "Last 30 days"
+                        : mode === "weekly"
+                          ? "Last 12 weeks"
+                          : "Last 12 months"
+                      : `${mode === "daily" ? "30-day" : mode === "weekly" ? "12-week" : "12-month"} period ${effectiveOffset} ${effectiveOffset === 1 ? "window" : "windows"} back`}
+                  </dd>
+                  <dd className="kanban-velocity-summary-detail">{model.period.detailLabel}</dd>
+                </div>
+              </dl>
+              {mode === "daily" ? (
+                <p className="kanban-velocity-summary-rolling">
+                  Line: 7-day rolling median execution time
+                </p>
+              ) : null}
+            </div>
+
+            {model.grandTotal === 0 ? (
+              <div className="kanban-velocity-empty" role="status">
+                No completed tasks with dated completion evidence were found in this {mode} range.
+              </div>
+            ) : null}
+
+            {model.grandTotal > 0 && model.executionTime.includedCount === 0 ? (
+              <div className="kanban-velocity-empty" role="status">
+                No eligible execution-time tickets were found for the completed tasks in this {mode}{" "}
+                range.{" "}
+                {hasRollingMarkers
+                  ? "Completion bars remain visible; the rolling line uses earlier completions within its 7-day window."
+                  : "Completion bars remain visible, but median markers are omitted."}
+              </div>
+            ) : null}
+
+            <div className="kanban-velocity-chart" aria-label="Velocity chart">
+              <div
+                ref={chartContainerRef}
+                className="kanban-velocity-echarts"
+                role="img"
+                aria-label={
+                  mode === "daily"
+                    ? "Velocity completion and 7-day rolling median execution time chart"
+                    : "Velocity completion and median execution time chart"
+                }
+                data-velocity-mode={mode}
+                data-period-offset={model.period.offset}
+                data-period-start={model.period.startKey}
+                data-period-end={model.period.endKey}
+                data-period-label={model.period.detailLabel}
+                data-latest-bucket-key={latestBucket?.key ?? ""}
+                data-latest-bucket-label={latestBucket?.label ?? ""}
+                data-execution-time-samples={model.executionTime.includedCount}
+                data-execution-time-excluded={model.executionTime.excludedCount}
+              />
+            </div>
+
+            <div
+              className="kanban-velocity-accessible-buckets"
+              aria-label="Velocity bucket details"
+            >
+              {model.buckets.map((bucket) => (
+                <button
+                  type="button"
+                  className="kanban-velocity-bucket-detail"
+                  key={bucket.key}
+                  aria-label={describeVelocityBucket(bucket)}
+                >
+                  {describeVelocityBucket(bucket)}
+                </button>
+              ))}
+            </div>
+
+            <div className="kanban-velocity-legend" aria-label="Epic legend">
+              {model.legend.map((entry: KanbanVelocityLegendEntry) => {
+                const detailLabel = formatVelocityLegendDetail(entry);
+                return (
+                  <div
+                    className="kanban-velocity-legend-item"
+                    key={entry.epicId}
+                    tabIndex={0}
+                    title={detailLabel}
+                    aria-label={detailLabel}
+                  >
+                    <span className="kanban-velocity-swatch" style={{ background: entry.color }} />
+                    <span>{entry.epicLabel}</span>
+                    <strong>{entry.total}</strong>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+          <KanbanCompletionChart
+            title="Completed by type"
+            headingId="kanban-type-heading"
+            model={byType}
+            mode={mode}
+            emptyMessage="No completed tasks in this period."
+          />
+          <KanbanCompletionChart
+            title="Completed by area"
+            headingId="kanban-area-heading"
+            model={byArea}
+            mode={mode}
+            emptyMessage={
+              epic
+                ? "No completed tasks for this epic in this period."
+                : "No epics in this workspace."
+            }
+          >
+            {epic && (
+              <label className="kanban-analytics-epic">
+                Epic
+                <select value={epic.id} onChange={(event) => setSelectedEpicId(event.target.value)}>
+                  {epics?.map(({ id, slug }) => {
+                    const name = slug.trim();
+                    return (
+                      <option key={id} value={id}>
+                        {name && name !== id ? `${id} — ${name}` : id}
+                      </option>
+                    );
+                  })}
+                </select>
+              </label>
+            )}
+          </KanbanCompletionChart>
         </div>
       </section>
     </div>

@@ -7,7 +7,7 @@ import pytest
 import task_finalize as finalizer
 
 from retention_workspace import NOW, git, retention
-from test_rh_kanban_remote_ci import canonical
+from remote_ci_fixture import canonical
 
 HISTORICAL = {
     "board-first": ["E0005/T1206", "E0005/T1229", "E0009/T0001"],

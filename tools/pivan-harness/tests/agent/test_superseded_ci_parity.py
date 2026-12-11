@@ -1,12 +1,12 @@
+import remote_ci_receipt_compat as compat
+import remote_ci_registration as registration
 import copy
 import json
-from pathlib import Path
 import subprocess
 import sys
 from unittest.mock import patch
 
 import pytest
-import test_rh_kanban_remote_ci as remote
 from kanban_schema import parse_pr_item
 from kanban_terminal_verification import verify
 from fixtures import async_ci_native as native
@@ -47,7 +47,7 @@ def story(root):
     base.update(kind="base", requiredSha="merge123", targetBranch="main", targetRef="refs/heads/main", state="pending", lastObservation=None)
     base["repository"]["label"] = None
     base["workflow"]["path"] = None
-    base["requestId"] = remote.mod.deterministic_request_id(base)
+    base["requestId"] = compat.deterministic_request_id(base)
     raw["remoteCi"]["activeRequests"].append(base)
     raw["remoteCi"]["activeRequests"].sort(key=lambda item: item["requestId"])
     raw["repositories"][0]["pullRequests"][0]["ci"] = "registered CI pending"
@@ -242,7 +242,7 @@ def test_active_scan_never_acquires_provider_and_late_failure_cannot_borrow_succ
     success.update(runId=201, branch="main", headSha="correction123", conclusion="success")
     success["checks"][0]["conclusion"] = "success"
     raw["remoteCi"]["runHistory"] = [success, failed]
-    assert not remote.mod.success_history_supersedes_feature(raw, feature, raw["remoteCi"]["runHistory"])
+    assert not registration.success_history_supersedes_feature(raw, feature, raw["remoteCi"]["runHistory"])
     raw.update(substate="Running", currentLane="Coding")
     raw["scheduler"]["runState"] = "running"
     (task / "kanban.json").write_text(json.dumps(raw))

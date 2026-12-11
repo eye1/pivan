@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { KanbanVelocityDialog } from "../features/kanban/ui/KanbanVelocityDialog";
 import {
   makeEpicSummary,
@@ -115,7 +115,10 @@ describe("KanbanVelocityDialog", () => {
   it("renders daily velocity totals, execution-time summary, legend, and accessible bucket details by default", () => {
     render(<KanbanVelocityDialog workspace={velocityWorkspace()} onClose={vi.fn()} />);
 
-    expect(screen.getByRole("dialog", { name: "Velocity + Median Execution time" })).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: "Kanban analytics" })).toBeTruthy();
+    expect(
+      screen.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent),
+    ).toEqual(["Velocity + Median Execution time", "Completed by type", "Completed by area"]);
     expect(screen.getByRole("button", { name: "Daily" })).toHaveAttribute("aria-pressed", "true");
     expectSummaryMetric("Completed", "3 tasks");
     expectSummaryMetric("Period", "Last 30 days", /June 22, 2026.*July 21, 2026/);
@@ -132,6 +135,94 @@ describe("KanbanVelocityDialog", () => {
         name: /2 tasks completed .* E0007 — repohub-gui 1, E0001 — harness-improvements 1.*7-day rolling median execution time \(this day and the six before\) 1440 min \(3 tickets, 0 excluded\)/,
       }),
     ).toBeTruthy();
+  });
+
+  it("changes only the area breakdown when switching epic and shares mode and period changes", () => {
+    const classified = (area: string, completedAt: string) =>
+      makeTaskSummary({
+        statusText: "✅ Done",
+        completedAt,
+        kanban: makeMetadata({ classification: { workType: "feature", area } }),
+      });
+    const workspace = makeWorkspaceSummary({
+      epics: [
+        makeEpicSummary({ id: "E0001", slug: "first", tasks: [] }),
+        makeEpicSummary({
+          id: "E0002",
+          slug: "second",
+          tasks: [
+            classified("dashboard", "2026-07-20T12:00:00"),
+            classified("dashboard", "2026-07-19T12:00:00"),
+          ],
+        }),
+        makeEpicSummary({
+          id: "E0003",
+          slug: "third",
+          tasks: [
+            classified("cli", "2026-07-19T12:00:00"),
+            classified("cli", "2026-05-21T12:00:00"),
+          ],
+        }),
+      ],
+    });
+    const { rerender } = render(<KanbanVelocityDialog workspace={workspace} onClose={vi.fn()} />);
+    const byType = within(screen.getByRole("region", { name: "Completed by type" }));
+    const byArea = within(screen.getByRole("region", { name: "Completed by area" }));
+    const picker = byArea.getByRole("combobox", { name: "Epic" });
+    expect(picker).toHaveValue("E0002");
+    expect(byArea.getAllByRole("option").map((option) => option.textContent)).toEqual([
+      "E0001 — first",
+      "E0002 — second",
+      "E0003 — third",
+    ]);
+    expect(byArea.getByText("dashboard")).toBeVisible();
+    const typeChart = byType.getByRole("img");
+    const velocityChart = screen.getByRole("img", { name: /^Velocity completion/ });
+    echartsMock.setOption.mockClear();
+    fireEvent.change(picker, { target: { value: "E0003" } });
+    expect(byArea.getByText("cli")).toBeVisible();
+    expect(byArea.queryByText("dashboard")).not.toBeInTheDocument();
+    expect(byType.getByRole("img")).toBe(typeChart);
+    expect(screen.getByRole("img", { name: /^Velocity completion/ })).toBe(velocityChart);
+    expect(echartsMock.setOption).toHaveBeenCalledTimes(1);
+    expectSummaryMetric("Completed", "3 tasks");
+
+    fireEvent.click(screen.getByRole("button", { name: "Previous daily period" }));
+    expect(picker).toHaveValue("E0003");
+    expectSummaryMetric("Completed", "0 tasks");
+    expect(byType.getByText("No completed tasks in this period.")).toBeVisible();
+    expect(byArea.getByText("No completed tasks for this epic in this period.")).toBeVisible();
+    expect(byType.queryByRole("img")).not.toBeInTheDocument();
+    expect(byArea.queryByRole("img")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Weekly" }));
+    expect(picker).toHaveValue("E0003");
+    expectSummaryMetric("Completed", "4 tasks");
+    expect(byType.getByRole("list", { name: "Completed by type legend" })).toHaveTextContent("4");
+    expect(byArea.getByRole("list", { name: "Completed by area legend" })).toHaveTextContent("2");
+    fireEvent.click(screen.getByRole("button", { name: "Monthly" }));
+    expect(picker).toHaveValue("E0003");
+    expect(
+      byArea.getByText(/May 1, 2026 through May 31, 2026: 1 completed.*cli: 1/),
+    ).toBeInTheDocument();
+
+    fireEvent.change(picker, { target: { value: "E0001" } });
+    expect(byArea.getByText("No completed tasks for this epic in this period.")).toBeVisible();
+    expect(byType.getByRole("img")).toBeVisible();
+    rerender(
+      <KanbanVelocityDialog
+        workspace={{ ...workspace, epics: workspace.epics.slice(1) }}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(picker).toHaveValue("E0002");
+  });
+
+  it("shows no area picker without workspace epics", () => {
+    render(<KanbanVelocityDialog workspace={null} onClose={vi.fn()} />);
+    const area = within(screen.getByRole("region", { name: "Completed by area" }));
+    expect(area.queryByRole("combobox")).not.toBeInTheDocument();
+    expect(area.getByText("No epics in this workspace.")).toBeVisible();
   });
 
   it("renders bucket median details at the five-sample display floor", () => {
@@ -455,7 +546,7 @@ describe("KanbanVelocityDialog", () => {
       startValue: 4,
       endValue: 10,
     });
-    expect(echartsMock.init).toHaveBeenCalledTimes(1);
+    expect(echartsMock.init).toHaveBeenCalledTimes(3);
     expect(echartsMock.dispose).not.toHaveBeenCalled();
   });
 
@@ -464,7 +555,7 @@ describe("KanbanVelocityDialog", () => {
       <KanbanVelocityDialog workspace={velocityWorkspace()} onClose={vi.fn()} />,
     );
 
-    const scrollRegion = screen.getByLabelText("Velocity chart details");
+    const scrollRegion = screen.getByRole("region", { name: "Analytics charts" });
     expect(scrollRegion).toHaveClass("kanban-velocity-body");
     expect(scrollRegion).toHaveAttribute("tabindex", "0");
     expect(
@@ -481,7 +572,7 @@ describe("KanbanVelocityDialog", () => {
       }),
     ).toHaveAttribute("data-execution-time-samples", "3");
     expect(container.querySelectorAll(".kanban-velocity-bucket-detail")).toHaveLength(30);
-    expect(echartsMock.init).toHaveBeenCalledTimes(1);
+    expect(echartsMock.init).toHaveBeenCalledTimes(3);
     expect(echartsMock.setOption).toHaveBeenCalledWith(
       expect.objectContaining({
         dataZoom: [expect.objectContaining({ endValue: 29, type: "inside" })],
@@ -662,7 +753,7 @@ describe("KanbanVelocityDialog", () => {
       <KanbanVelocityDialog workspace={velocityWorkspace()} onClose={onClose} />,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Close Velocity + Median Execution time" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close Kanban analytics" }));
     expect(onClose).toHaveBeenCalledTimes(1);
 
     rerender(<KanbanVelocityDialog workspace={velocityWorkspace()} onClose={onClose} />);

@@ -10,7 +10,7 @@ import pytest
 from retention_workspace import NOW, retention
 from test_scratch_expiry import closed
 from test_terminal_worktree_retention import close
-from test_rh_kanban_remote_ci import canonical
+from remote_ci_fixture import canonical
 from task_scratch_categories import resolve
 
 

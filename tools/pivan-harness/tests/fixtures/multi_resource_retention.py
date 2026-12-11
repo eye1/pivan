@@ -41,7 +41,7 @@ import task_retention_scheduled as scheduled
 import task_completion as completion
 from task_worktree_owner import claim_new
 from retention_workspace import clear_provenance_caches
-from test_rh_kanban_remote_ci import canonical
+from remote_ci_fixture import canonical
 from task_closure import record
 NOW = datetime(2026, 10, 29, 12, tzinfo=timezone.utc)
 os.environ.update(PIVAN_REPOSITORIES_ROOT=str(case / 'repositories'),

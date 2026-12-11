@@ -1,19 +1,19 @@
+from remote_ci_attempts import precedes
+import remote_ci_receipt_compat as rules
 from fixtures.retained_ci_contract import retained_contract_passed
 import copy
 import json
 from unittest.mock import patch
 
 import pytest
-import test_rh_kanban_remote_ci as remote
 from fixtures import real_ci_incidents, successful_reruns
 import remote_ci_attempts as attempts
 import remote_ci_observation as observation
 
-mod = remote.mod
 
 
 def proof_actions(metadata):
-    return [mod.observe_request(request, history=metadata["remoteCi"]["runHistory"])
+    return [observation.observe_request(request, history=metadata["remoteCi"]["runHistory"])
             for request in metadata["remoteCi"]["activeRequests"]]
 
 
@@ -64,16 +64,16 @@ def test_captured_rerun_insufficient_legacy_proof_never_clears(tmp_path, fault):
 
 @pytest.mark.parametrize("older,newer", [(None, 2), (True, 2), (0, 2), (-1, 2), (2, 2), (3, 2), (1, None)])
 def test_same_id_numbers_alone_never_prove_order(older, newer):
-    assert not mod.provider_creation_precedes({"databaseId": 1, "attempt": older}, {"databaseId": 1, "attempt": newer})
+    assert not rules.provider_creation_precedes({"databaseId": 1, "attempt": older}, {"databaseId": 1, "attempt": newer}, same_run_precedes=precedes)
 
 
 def test_same_id_attempt_order_requires_exact_provider_identity():
     identity = ("example/repo", 1, 4, "ci.yaml", "head", "branch")
     old = {"databaseId": 1, "attempt": 1, "_attemptIdentity": identity}
     new = {**old, "attempt": 2}
-    assert mod.provider_creation_precedes(old, new)
-    assert not mod.provider_creation_precedes(old, {**new, "_attemptIdentity": (*identity[:-1], "foreign")})
-    assert not mod.provider_creation_precedes(new, old)
+    assert rules.provider_creation_precedes(old, new, same_run_precedes=precedes)
+    assert not rules.provider_creation_precedes(old, {**new, "_attemptIdentity": (*identity[:-1], "foreign")}, same_run_precedes=precedes)
+    assert not rules.provider_creation_precedes(new, old, same_run_precedes=precedes)
 
 
 def failed_only_dataset():
@@ -195,4 +195,4 @@ def test_retained_later_attempt_failure_cannot_borrow_older_success(tmp_path):
         later = copy.deepcopy(next(h for h in before["remoteCi"]["runHistory"] if request["requestId"] in h["requestIds"]))
         later.update(attempt=3)
         after["remoteCi"]["runHistory"].append(later)
-        assert not retained_contract_passed(mod, after, request)
+        assert not retained_contract_passed(after, request)

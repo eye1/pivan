@@ -229,7 +229,7 @@ def test_monitor_sweep_records_provider_merged_prs_lacking_a_record(scene, monke
 
 
 def test_monitor_hook_never_raises_and_skips_unmerged_prs(scene, monkeypatch):
-    remote = load_script("rh-kanban-remote-ci")
+    import remote_ci_registration as remote
     gh = FakeGh(merge_commit=scene.merge, state="OPEN")
     monkeypatch.setattr(record, "default_gh", gh)
     metadata = json.loads((scene.task / "kanban.json").read_text())

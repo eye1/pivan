@@ -46,7 +46,7 @@ def workspace(tmp_path, monkeypatch, workspace_seed):
 
 
 def proven_close(root, task, at=NOW):
-    from test_rh_kanban_remote_ci import canonical
+    from remote_ci_fixture import canonical
     metadata = canonical()
     (task / "checklist.md").write_text("## Status: 🟡 In progress\n")
     (task / "kanban.json").write_text(json.dumps(metadata))

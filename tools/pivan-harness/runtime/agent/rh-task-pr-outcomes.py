@@ -1,24 +1,16 @@
 #!/usr/bin/env python3
-import importlib.util
 import json
-import sys
-
-from kanban_schema import kanban_requires_hosted_ci_gate
 from pathlib import Path
+import sys
 from urllib.parse import urlparse
 
+from kanban_schema import kanban_requires_hosted_ci_gate
 from kanban_transition import PR_RECORD_FAILURE, PullRequestRecordError, record_task_pull_request
+from remote_ci_receipt_compat import RecordRefusal, repository_equal, repository_from_pr_url
+from remote_ci_registration import has_enrolled_workflow, workflow_from_pr
 
 
 NON_ENROLLED_REASON = "workflow identity unavailable and repository is not enrolled"
-
-
-def load_sibling(name):
-    spec = importlib.util.spec_from_file_location(name, Path(__file__).with_name(name + ".py"))
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
 
 
 def require(condition, message):
@@ -76,8 +68,7 @@ def registration_result(output, pr, task, repo_path):
             "registration task mismatch")
     metadata = json.loads(kanban.read_text())
     require(isinstance(metadata, dict), "invalid Kanban metadata")
-    registrar = load_sibling("rh-kanban-remote-ci")
-    owner, name = registrar.repository_from_pr_url(pr["url"])
+    owner, name = repository_from_pr_url(pr["url"])
     if result.get("monitoring") == "protected-branches":
         from branch_health_store import Store
         require(result.get("schemaVersion") == 1 and result.get("repository") == f"{owner}/{name}".lower(),
@@ -96,8 +87,8 @@ def registration_result(output, pr, task, repo_path):
                 "unknown or mismatched registration skip")
         require(not kanban_requires_hosted_ci_gate(metadata),
                 "explicit hosted-CI gate requires enrollment")
-        require(not registrar.has_enrolled_workflow(kanban, owner, name)
-                and not any(registrar.workflow_from_pr(pr, repo_path).values()),
+        require(not has_enrolled_workflow(kanban, owner, name)
+                and not any(workflow_from_pr(pr, repo_path).values()),
                 "repository has an enrollment/workflow contract; skip is not eligible")
         return f"WARNING: PR operation succeeded; remote CI not enrolled/unavailable: {NON_ENROLLED_REASON}."
     require("skipped" not in result or result["skipped"] is False, "invalid registration skip flag")
@@ -111,7 +102,7 @@ def registration_result(output, pr, task, repo_path):
     require(len(requests) == 1, "missing or ambiguous persisted registration request")
     request = requests[0]
     require(request.get("kind") == "feature"
-            and registrar.repository_equal(request.get("repository"), {"owner": owner, "name": name})
+            and repository_equal(request.get("repository"), {"owner": owner, "name": name})
             and request.get("targetBranch") == pr["headRefName"]
             and request.get("requiredSha") == pr.get("headRefOid")
             and request.get("pullRequest") == {"number": pr["number"], "url": pr["url"]}
@@ -161,6 +152,8 @@ if __name__ == "__main__":
     except PullRequestRecordError as error:
         print(f"ERROR: {error}", file=sys.stderr)
         sys.exit(PR_RECORD_FAILURE)
+    except RecordRefusal as error:
+        sys.exit(str(error))
     except (ValueError, TypeError, KeyError, OSError) as error:
         print(f"ERROR: {error}", file=sys.stderr)
         sys.exit(1)
