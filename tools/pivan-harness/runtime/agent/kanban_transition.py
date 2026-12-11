@@ -18,6 +18,7 @@ from atomic_write import write_atomic
 import kanban_schema_runtime
 from kanban_schema_runtime import CURRENT_LANES, SCHEDULER_STATES, checklist_status, lifecycle_profile
 from kanban_transition_rules import (
+    PR_URL_RE as PR_URL_RE,
     format_lane as format_lane,
     matching_pull_request_indexes as matching_pull_request_indexes,
     normalize_metadata as normalize_record,
