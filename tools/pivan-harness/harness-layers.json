@@ -129,6 +129,12 @@
       "modules": ["workspace_publish_rules"]
     },
     {
+      "name": "audit-rules",
+      "layer": "domain",
+      "role": "Dev-process and worktree audit records, classification, parsing and pure report formatting.",
+      "modules": ["audit_rules"]
+    },
+    {
       "name": "process-and-tools",
       "layer": "adapter",
       "role": "Managed Git/tool resolution, operation records, index-lock recovery, execution environment and Git probes.",
@@ -203,6 +209,12 @@
         "task_retention_progress",
         "task_retention_provenance"
       ]
+    },
+    {
+      "name": "audit-probes",
+      "layer": "adapter",
+      "role": "Process, worktree, Git, provider and task facts for audits; process signalling and liveness.",
+      "modules": ["audit_probes", "dev_process_probes", "worktree_audit_probes"]
     },
     {
       "name": "storage-probes",
@@ -321,6 +333,12 @@
       ]
     },
     {
+      "name": "audit-use-cases",
+      "layer": "application",
+      "role": "Sequence dev-process and worktree audit probes and safe-only process cleanup.",
+      "modules": ["dev_process_audit", "worktree_audit"]
+    },
+    {
       "name": "ci-use-cases",
       "layer": "application",
       "role": "Remote CI registration, observation and repair; protected-branch monitoring; PR change size; saved CI expectations.",
@@ -371,12 +389,6 @@
       "from": "task_retention_policy",
       "to": "task_cleanup_configuration",
       "reason": "Uses the existing cleanup Policy type supplied by the configuration reader."
-    },
-    {
-      "rule": "shell-to-shell",
-      "from": "app_interface",
-      "to": "rh-dev-process-audit",
-      "reason": "Returns the audit and applies safe-only dev-process cleanup through command functions."
     },
     {
       "rule": "shell-to-shell",
@@ -436,7 +448,7 @@
     }
   ],
   "sizes": [
-    {"module": "app_interface", "bytes": 17043, "reason": "Summary regeneration, remote CI observation and pending task publication call application use cases."},
+    {"module": "app_interface", "bytes": 17021, "reason": "Safe-only dev-process cleanup calls its application use case."},
     {"module": "branch_health", "bytes": 13690, "reason": "Size when the ratchet was introduced."},
     {"module": "branch_health_monitor", "bytes": 4255, "reason": "Size when the ratchet was introduced."},
     {"module": "branch_health_store", "bytes": 19142, "reason": "Size when the ratchet was introduced."},
@@ -452,7 +464,7 @@
     {"module": "rh-checklist", "bytes": 4967, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-create-epic", "bytes": 18322, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-create-task-stub", "bytes": 4088, "reason": "Argument handling and output for task-stub publication and reconciliation."},
-    {"module": "rh-dev-process-audit", "bytes": 23867, "reason": "Size when the ratchet was introduced."},
+    {"module": "rh-dev-process-audit", "bytes": 1514, "reason": "Dev-process audit shell parses arguments and emits the chosen report."},
     {"module": "rh-index-audit", "bytes": 2881, "reason": "Task index audit and repair moved into application and domain."},
     {"module": "rh-kanban-classification-values", "bytes": 4286, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-kanban-json-validate", "bytes": 16703, "reason": "Size when the ratchet was introduced."},
@@ -485,7 +497,7 @@
     {"module": "rh-trace", "bytes": 8656, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-validate-harness", "bytes": 16088, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-workspace-publish", "bytes": 2924, "reason": "Argument handling and output after extracting workspace publication."},
-    {"module": "rh-worktree-audit", "bytes": 21103, "reason": "Size when the ratchet was introduced."},
+    {"module": "rh-worktree-audit", "bytes": 1562, "reason": "Worktree audit shell parses arguments and emits the chosen report."},
     {"module": "storage_classify", "bytes": 15984, "reason": "Size after storage rule extraction."},
     {"module": "storage_report", "bytes": 8961, "reason": "Size after storage rule extraction."},
     {"module": "task_retention_branches", "bytes": 24348, "reason": "Size when the ratchet was introduced."},
