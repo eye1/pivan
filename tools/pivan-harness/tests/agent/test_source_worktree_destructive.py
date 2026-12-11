@@ -12,6 +12,8 @@ from retention_workspace import git, retention
 import source_worktree_destructive as destructive
 import source_worktree_lifecycle as legacy
 from task_resource_fence import admission, maintenance
+from task_stub_git import managed_creation_mutation, run_command
+from functools import partial
 from task_worktree_owner import registration, NAME
 
 
@@ -22,9 +24,7 @@ COORDINATION_NAMES = ('pivan-primary-sync.lock', 'pivan-task-id-migration.lock',
 @contextmanager
 def incident_owner(primary, name):
     if name == 'pivan-creation-mutation.lock':
-        owner = runpy.run_path(str(Path(destructive.__file__).with_name('rh-create-task-stub.py')))
-        owner['managed_creation_mutation'].__wrapped__.__globals__['WORKSPACE'] = primary
-        with owner['managed_creation_mutation'](wait=False):
+        with managed_creation_mutation(primary, partial(run_command, primary), wait=False):
             yield
     else:
         with (primary / '.git' / name).open('a') as stream:

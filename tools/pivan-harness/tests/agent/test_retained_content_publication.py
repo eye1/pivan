@@ -2,7 +2,10 @@ from unittest import mock
 
 import pytest
 
-from harness_kit import create_stub, git, init_repo_with_remote, load_stub_module
+from harness_kit import AGENT, create_stub, git, init_repo_with_remote
+from task_stub_git import CommitSafetyError
+from task_stub_publication import TaskStubPublication
+from task_stub_rules import StubError
 
 
 def commit(ws, path, text, title="Actual local change"):
@@ -81,17 +84,11 @@ def test_supported_publication_pushes_only_admitted_ancestry(tmp_path, kind):
     assert git(ws, "rev-parse", "HEAD").stdout == git(remote, "rev-parse", "main").stdout
 
 
-def configure(stub, ws):
-    stub.WORKSPACE = ws
-    stub.README = ws / "README.md"
-
-
 @pytest.mark.parametrize("when", ["before-commit", "after-commit", "at-push"])
 def test_concurrent_authored_commit_cannot_ride_stub_push(tmp_path, when):
     ws, remote = init_repo_with_remote(tmp_path)
     base = git(remote, "rev-parse", "main").stdout
-    stub = load_stub_module()
-    configure(stub, ws)
+    stub = TaskStubPublication(ws, AGENT.parent)
     original_commit, original_verify, original_run = stub.commit_stub, stub.verify_and_sync, stub.run
     outsider = []
 
@@ -121,7 +118,7 @@ def test_concurrent_authored_commit_cannot_ride_stub_push(tmp_path, when):
             assert result["push_status"] == "pushed"
             assert git(remote, "rev-parse", "main").stdout.strip() == result["commit"]
         else:
-            with pytest.raises(stub.CommitSafetyError, match="HEAD changed|snapshot changed"):
+            with pytest.raises(CommitSafetyError, match="HEAD changed|snapshot changed"):
                 stub.create_and_publish(ws / "epics/E9999-test-epic", "new-task", "New Task", 1, classification={"workType": "test", "area": "kanban"})
             assert git(remote, "rev-parse", "main").stdout == base
     assert git(ws, "rev-parse", "HEAD").stdout.strip() == outsider[0]
@@ -132,17 +129,16 @@ def test_concurrent_authored_commit_cannot_ride_stub_push(tmp_path, when):
 
 def test_unreadable_history_stops_before_reservation(tmp_path):
     ws, remote = init_repo_with_remote(tmp_path)
-    stub = load_stub_module()
-    configure(stub, ws)
+    stub = TaskStubPublication(ws, AGENT.parent)
     original = stub.run
 
     def run(args, **kwargs):
         if args[:3] == ["git", "rev-list", "--reverse"]:
-            raise stub.StubError("unreadable ancestry")
+            raise StubError("unreadable ancestry")
         return original(args, **kwargs)
 
     before = snapshot(ws)
-    with mock.patch.object(stub, "run", run), pytest.raises(stub.StubError, match="unreadable ancestry"):
+    with mock.patch.object(stub, "run", run), pytest.raises(StubError, match="unreadable ancestry"):
         stub.create_and_publish(ws / "epics/E9999-test-epic", "new-task", "New Task", 1, classification={"workType": "test", "area": "kanban"})
     assert snapshot(ws) == before
     assert not (ws / "scratch.noindex/task-id-reservation-locks").exists()
@@ -211,8 +207,7 @@ def test_remote_collision_never_resets_preexisting_operational_ancestry(tmp_path
     git(ws, "clone", str(remote), str(peer))
     git(peer, "config", "user.name", "Peer")
     git(peer, "config", "user.email", "peer@example.com")
-    stub = load_stub_module()
-    configure(stub, ws)
+    stub = TaskStubPublication(ws, AGENT.parent)
     original = stub.run
     pushed = []
 
@@ -223,7 +218,7 @@ def test_remote_collision_never_resets_preexisting_operational_ancestry(tmp_path
             git(peer, "push", "origin", "main")
         return original(args, **kwargs)
 
-    with mock.patch.object(stub, "run", run), pytest.raises(stub.StubError, match="pre-existing operational ancestry must be retained"):
+    with mock.patch.object(stub, "run", run), pytest.raises(StubError, match="pre-existing operational ancestry must be retained"):
         stub.create_and_publish(ws / "epics/E9999-test-epic", "new-task", "New Task", 3, classification={"workType": "test", "area": "kanban"})
     assert len(pushed) == 1
     assert git(ws, "merge-base", "--is-ancestor", retained, "HEAD").returncode == 0

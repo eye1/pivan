@@ -9,6 +9,7 @@ from unittest import mock
 import pytest
 from remote_ci_repair_fixture import repair as repair, incident as incident, inspect, provider, create, AGENT
 from harness_kit import git
+from task_stub_git import CommandResult
 from test_remote_ci_protected_no_jobs import no_jobs
 
 
@@ -34,7 +35,7 @@ def test_concurrent_clicks_coalesce_one_publication_one_live_start_intent(repair
 @pytest.mark.parametrize("point", ["before-allocation", "after-bind"])
 def test_crash_retains_request_without_reallocating(repair, incident, monkeypatch, point):
     ws, task, selected = setup_creation(repair, incident, monkeypatch)
-    publisher = repair.module("rh-create-task-stub")
+    publisher = repair.TaskStubPublication
     patched = mock.patch.object(publisher, "publish_with_retries", side_effect=RuntimeError("interrupted before allocation")) if point == "before-allocation" else mock.patch.object(repair.RepairPacket, "expand", side_effect=RuntimeError("interrupted after bind"))
     with patched: first = create(repair, ws, task, selected, "create-and-start")
     assert first["publication"]["state"] == "uncertain"
@@ -46,12 +47,12 @@ def test_crash_retains_request_without_reallocating(repair, incident, monkeypatc
 
 def test_pending_push_reconciles_same_identity_without_push_or_start_replay(repair, incident, monkeypatch):
     ws, task, selected = setup_creation(repair, incident, monkeypatch)
-    publisher = repair.module("rh-create-task-stub"); actual_run = publisher.run; pushes = []
-    def refused(args, **kwargs):
+    publisher = repair.TaskStubPublication; actual_run = publisher.run; pushes = []
+    def refused(self, args, **kwargs):
         if args[:3] == ["git", "push", "origin"]:
-            pushes.append(args); return publisher.CommandResult(args, 1, "", "fixture push refusal")
-        return actual_run(args, **kwargs)
-    with mock.patch.object(publisher, "run", side_effect=refused):
+            pushes.append(args); return CommandResult(args, 1, "", "fixture push refusal")
+        return actual_run(self, args, **kwargs)
+    with mock.patch.object(publisher, "run", new=refused):
         first = create(repair, ws, task, selected, "create-and-start")
         again = create(repair, ws, task, selected, "create-and-start")
     assert first["publication"]["state"] == "pending", first
@@ -97,14 +98,14 @@ def test_exact_native_start_once_with_fresh_failure_destination_and_controls(rep
 def test_recovery_after_publication_retains_task_without_live_start(repair, incident):
     ws, original, _ = incident
     selection = inspect(repair, ws, original)["selection"]
-    publisher = repair.module("rh-create-task-stub"); actual = publisher.publish_with_retries; published = []
+    publisher = repair.TaskStubPublication; actual = publisher.publish_with_retries; published = []
     def publish(*args, **kwargs):
         value = actual(*args, **kwargs); published.append(value); return value
     def query(args):
         value = provider(args)
         if published and args[1].endswith("/actions/runs/100"): value["conclusion"] = "success"
         return value
-    with mock.patch.object(publisher, "publish_with_retries", side_effect=publish):
+    with mock.patch.object(publisher, "publish_with_retries", new=publish):
         result = create(repair, ws, original, selection, "create-and-start", query=query)
     assert result["publication"]["state"] == "published" and result["start"]["state"] == "refused"
     assert Path(result["taskPath"]).is_dir() and len(list(original.parent.glob("T*"))) == 2

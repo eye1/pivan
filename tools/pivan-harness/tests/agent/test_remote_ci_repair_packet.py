@@ -21,8 +21,8 @@ def packet(tmp_path, monkeypatch):
                      {"jobId": 701, "name": "Required CI", "conclusion": "failure",
                       "jobUrl": "https://github.com/example/source/actions/runs/100/job/701"}],
     }
-    publisher = load("rh-create-task-stub")
-    monkeypatch.setattr(publisher, "WORKSPACE", tmp_path)
+    from task_stub_publication import TaskStubPublication
+    publisher = TaskStubPublication(tmp_path, AGENT.parent)
     publisher.write_stub_files(epic, {"task_id": "T0002", "task_dir": str(task),
         "version_dir": str(task)}, "Fixture repair", "repair", "Canonical Creator",
         "2026-11-04T08:00:00Z", classification={"workType": "test", "area": "kanban"})

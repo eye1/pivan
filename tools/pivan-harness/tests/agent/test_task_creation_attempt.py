@@ -8,9 +8,11 @@ import sys
 from unittest import mock
 
 import pytest
-from harness_kit import (CLASSIFICATION, EPIC, KINDS, git, head, init_repo_with_remote, load_stub_module, receipts,
+from harness_kit import (AGENT, CLASSIFICATION, EPIC, KINDS, git, head, init_repo_with_remote, receipts,
                          tool_env)
 from harness_kit import channel as origin_channel
+import task_stub_publication as publication
+from task_stub_rules import StubError
 
 CREATE = [sys.executable, "scripts/agent/rh-create-task-stub.py", f"epics/{EPIC}", "new-task", *CLASSIFICATION,
           "--title", "New Task", "--allow-pending", "--json"]
@@ -31,9 +33,8 @@ def attempt_workspace(tmp_path):
     ws, remote = init_repo_with_remote(tmp_path.resolve())
     channel = origin_channel(tmp_path, ws, "attempt-origin", "origin")
     (channel / "pending-capability.json").write_text(json.dumps({"schemaVersion": 1, "pendingPublication": 1}))
-    stub = load_stub_module()
-    with mock.patch.dict(os.environ, {"PIVAN_TASK_CREATED_CHANNEL": str(channel), "PIVAN_WORKSPACE_ROOT": str(ws)}), \
-            mock.patch.object(stub, "WORKSPACE", ws), mock.patch.object(stub, "README", ws / "README.md"):
+    stub = publication.TaskStubPublication(ws, AGENT.parent)
+    with mock.patch.dict(os.environ, {"PIVAN_TASK_CREATED_CHANNEL": str(channel), "PIVAN_WORKSPACE_ROOT": str(ws)}):
         yield stub, ws, remote, channel
 
 
@@ -54,7 +55,7 @@ def interrupted(stub, ws, mode):
         git(ws, "commit", "-m", "external operational sync")
         if mode == "remote":
             git(ws, "push", "origin", "HEAD:main")
-        raise stub.StubError("barrier: external writer stole helper commit interval")
+        raise StubError("barrier: external writer stole helper commit interval")
     with mock.patch.object(stub, "commit_stub", side_effect=barrier):
         return stub.create_and_publish(ws / f"epics/{EPIC}", "new-task", "New Task", 1,
                                        classification=KINDS, allow_pending=True)
@@ -87,7 +88,7 @@ def test_generic_operational_commit_cannot_authorize_push_of_foreign_state(attem
     stub, ws, remote, channel = attempt_workspace
     before = head(remote, "main")
     path = Path(interrupted(stub, ws, "mixed")["publication"]["requestPath"])
-    with pytest.raises(stub.StubError, match="unrelated work"):
+    with pytest.raises(StubError, match="unrelated work"):
         stub.reconcile_creation_attempt(path)
     assert head(remote, "main") == before and not receipts(channel)
     assert not [p for p in channel.glob("pending-*.json") if p.name != "pending-capability.json"]
@@ -127,27 +128,25 @@ def test_mismatch_and_crash_stages_never_adopt_or_publish(attempt_workspace, mod
     if mode.startswith("missing-"):
         assert stub.reconcile_creation_attempt(path)["publication"]["state"] == "uncertain"
     else:
-        with pytest.raises(stub.StubError):
+        with pytest.raises(StubError):
             stub.reconcile_creation_attempt(path)
     assert head(remote, "main") == before and not receipts(channel)
 
 
 def test_attempt_is_durable_before_directory_exposure(attempt_workspace):
     stub, ws, _, channel = attempt_workspace
-    with mock.patch.dict(os.environ, {"PIVAN_WORKSPACE_ROOT": str(ws.parent)}):
-        reservation = stub.load_reservation_module()
-    original = reservation.reserve
+    original = publication.reserve
     def reserve(epic, slug, *, workspace, before_create):
         def observe(value):
             before_create(value)
             [record] = list((channel / "creation-attempts").glob("attempt-*.json"))
             assert json.loads(record.read_text())["reservation"] == value and not Path(value["task_dir"]).exists()
-        return original(epic, slug, workspace=workspace, before_create=observe)
-    with mock.patch.object(stub, "load_reservation_module", return_value=reservation), \
-            mock.patch.object(reservation, "reserve", side_effect=reserve):
+        with mock.patch.dict(os.environ, {"PIVAN_WORKSPACE_ROOT": str(ws.parent)}):
+            return original(epic, slug, workspace=workspace, before_create=observe)
+    with mock.patch.object(publication, "reserve", side_effect=reserve):
         result = stub.create_and_publish(ws / f"epics/{EPIC}", "new-task", "New Task", 1,
                                          classification=KINDS, allow_pending=True)
-    assert result["publication"]["state"] == "published"
+    assert result["publication"]["state"] == "published", result
     assert len(list((ws / "scratch.noindex/task-id-reservation-locks").glob(f"{EPIC}-*.lock"))) == 1
     assert not (ws.parent / "scratch.noindex/task-id-reservation-locks").exists()
 

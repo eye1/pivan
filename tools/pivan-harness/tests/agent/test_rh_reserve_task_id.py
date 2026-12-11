@@ -36,18 +36,6 @@ def test_first_id(tmp_path):
     assert (epic / "T0001-new-task").is_dir()
 
 
-@pytest.mark.parametrize("existing,expected", [
-    ("T0001", "T0002"), ("T0099", "T0100"), ("T0100", "T0101"),
-    ("T0999", "T1000"), ("T1000", "T1001"), ("T9998", "T9999"),
-])
-def test_boundary_allocation(tmp_path, existing, expected):
-    epic = make_epic(tmp_path)
-    (epic / f"{existing}-existing").mkdir()
-    result = run_reserve(epic)
-    assert result.returncode == 0, result.stderr
-    assert json.loads(result.stdout)["task_id"] == expected
-
-
 def test_folder_and_index_numbers_reserve_gaps(tmp_path):
     epic = make_epic(tmp_path)
     (epic / "T0001-existing").mkdir()

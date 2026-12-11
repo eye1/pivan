@@ -185,9 +185,9 @@ def execute(operation: str, workspace: Path, payload: dict, parent_stream=None) 
         finally:
             signal.signal(signal.SIGTERM, previous)
     if operation == "task.publication-reconcile":
-        domain = load_domain("agent/rh-create-task-stub.py")
+        from task_stub_publication import reconcile_native
         with redirect_stdout(io.StringIO()):
-            return domain.reconcile_pending(Path(payload["requestPath"]), publish=True, native_origin=payload["origin"])
+            return reconcile_native(workspace, RUNTIME_ROOT, payload["requestPath"], payload["origin"])
     if operation == "task.ready-inspect":
         verifier = load_domain("agent/task_ready.py")
         try:
