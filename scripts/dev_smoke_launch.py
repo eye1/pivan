@@ -25,6 +25,10 @@ DEMO_BASE_MOCK = REPO / "demo/mocks/base.ts"
 CLEANUP_CONFIRMED = "owned process group stopped; endpoints closed; evidence retained"
 TERMINAL = ("stopped", "exited", "failed")
 EXPECTED_EXIT_WAIT = 30
+ORIGIN_RELAUNCH_WAIT = 10
+LOOPBACK = ((socket.AF_INET, "127.0.0.1"), (socket.AF_INET6, "::1"))
+LAUNCH_OPTIONS = {"sourceHarness": "source_harness", "rpcFixture": "rpc_fixture",
+                  "gitComparisonFixture": "git_comparison_fixture", "branchHealthFixture": "branch_health_fixture"}
 
 
 def write_receipt(run: Path, receipt: dict) -> None:
@@ -47,14 +51,23 @@ def inside(path: Path, parent: Path) -> bool:
     return path != parent and parent in path.parents
 
 
-def validate_paths(workspace: str, scratch: str, instance: str) -> tuple[Path, Path]:
+def scratch_root(scratch: str) -> Path:
     root = Path(scratch).resolve(strict=True)
-    fixture = Path(workspace).resolve(strict=True)
     home = Path.home().resolve()
     protected = [home / name for name in ("Library", ".config", ".pi", ".cargo", ".rustup", ".ssh")]
     if (not root.is_dir() or root == home or root in home.parents
             or any(root == path or inside(root, path) for path in protected)):
         raise ValueError("scratch must be a dedicated task directory, not HOME, its ancestors or operator state")
+    return root
+
+
+def instance_path(root: Path, instance: str) -> Path:
+    if not re.fullmatch(r"[A-Za-z0-9]{1,48}", instance):
+        raise ValueError("instance must contain 1-48 ASCII letters/digits")
+    return root / instance
+
+
+def validate_fixture(fixture: Path, root: Path) -> None:
     if not inside(fixture, root):
         raise ValueError("workspace must be a disposable fixture strictly inside scratch")
     for name in ("README.md", "AGENTS.md"):
@@ -70,19 +83,29 @@ def validate_paths(workspace: str, scratch: str, instance: str) -> tuple[Path, P
             path = Path(directory) / name
             if path.is_symlink():
                 raise ValueError(f"fixture symlinks are not supported: {path}")
-    if not re.fullmatch(r"[A-Za-z0-9]{1,48}", instance):
-        raise ValueError("instance must contain 1-48 ASCII letters/digits")
-    run = root / instance
+
+
+def validate_paths(workspace: str, scratch: str, instance: str) -> tuple[Path, Path]:
+    root = scratch_root(scratch)
+    fixture = Path(workspace).resolve(strict=True)
+    validate_fixture(fixture, root)
+    run = instance_path(root, instance)
     if run.exists() or run.is_symlink() or inside(fixture, run) or inside(run, fixture):
         raise ValueError("instance directory must be fresh and separate from the fixture")
     return fixture, run
 
 
-def check_ports(ports: list[int]) -> None:
-    if len(set(ports)) != 3 or any(port < 1024 or port > 65535 for port in ports):
+def validate_port_numbers(ports: list[int]) -> None:
+    if (not isinstance(ports, list) or len(ports) != 3
+            or any(type(port) is not int or port < 1024 or port > 65535 for port in ports)
+            or len(set(ports)) != 3):
         raise ValueError("three distinct unprivileged ports (1024-65535) are required")
+
+
+def check_ports(ports: list[int]) -> None:
+    validate_port_numbers(ports)
     for port in ports:
-        for family, address in ((socket.AF_INET, "127.0.0.1"), (socket.AF_INET6, "::1")):
+        for family, address in LOOPBACK:
             with socket.socket(family, socket.SOCK_STREAM) as sock:
                 if family == socket.AF_INET6:
                     sock.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
@@ -166,6 +189,13 @@ def source_harness_probe(env: dict[str, str]) -> dict:
             "probe": {"status": "passed", "version": version, "appCapabilities": True}}
 
 
+def source_provider_fixture(filename: str) -> Path:
+    provider = REPO / "tools/pivan-harness/tests/fixtures" / filename
+    if not provider.is_file() or not inside(provider.resolve(), REPO.resolve()):
+        raise ValueError("source provider fixture missing or redirected; no live fallback")
+    return provider
+
+
 def install_source_harness(run: Path, selection: dict, env: dict[str, str], *, repair_fixture=False, branch_health_fixture=False) -> None:
     adapter = run / "bin/pivan-harness"
     dispatch = run / "bin/source-harness.py"
@@ -174,10 +204,7 @@ def install_source_harness(run: Path, selection: dict, env: dict[str, str], *, r
     entry = selection["cli"]
     if repair_fixture or branch_health_fixture:
         filename = "protected_branch_native.py" if branch_health_fixture else "remote_ci_repair_app.py"
-        provider = REPO / "tools/pivan-harness/tests/fixtures" / filename
-        if not provider.is_file() or not inside(provider.resolve(), REPO.resolve()):
-            raise ValueError("source provider fixture missing or redirected; no live fallback")
-        entry = str(provider)
+        entry = str(source_provider_fixture(filename))
         selection["providerFixture"] = entry
     dispatch.write_text(
         "import json, os, pathlib, sys\n"
@@ -194,13 +221,13 @@ def install_source_harness(run: Path, selection: dict, env: dict[str, str], *, r
     env["PIVAN_HARNESS_RUNTIME_ROOT"] = str(Path(selection["checkout"]) / "tools/pivan-harness/runtime")
 
 
-def group_members() -> list[int]:
+def group_members(group: int | None = None) -> list[int]:
+    leader = os.getpid() if group is None else group
     result = subprocess.run(["/bin/ps", "-axo", "pid=,pgid=,stat="], check=True, text=True, capture_output=True)
-    group = os.getpid()
     members = []
     for line in result.stdout.splitlines():
         pid, pgid, state = line.split()
-        if int(pgid) == group and int(pid) != group and not state.startswith("Z"):
+        if int(pgid) == leader and (group is not None or int(pid) != leader) and not state.startswith("Z"):
             members.append(int(pid))
     return members
 
@@ -326,7 +353,7 @@ def supervise(run: Path, timeout: float, build_fd: int) -> int:
     return 0 if receipt["status"] == "stopped" else 1
 
 
-def managed_paths(args):
+def managed_paths(args, *, create=True):
     task = getattr(args, "task_path", None)
     if not task:
         return None
@@ -335,8 +362,8 @@ def managed_paths(args):
     root = task_scratch_path(task)
     if Path(args.scratch) != root:
         raise ValueError("managed --scratch must be the canonical task root")
-    disposable = task_scratch_path(task, category="disposable", create=True)
-    evidence = task_scratch_path(task, category="evidence", create=True)
+    disposable = task_scratch_path(task, category="disposable", create=create)
+    evidence = task_scratch_path(task, category="evidence", create=create)
     args.scratch = str(disposable)
     return evidence
 
@@ -524,14 +551,7 @@ def demo_open(args) -> int:
     return status
 
 
-def start_admitted(args, target: Path | None, build_fd: int) -> int:
-    evidence_root = managed_paths(args)
-    fixture, run = validate_paths(args.workspace, args.scratch, args.instance)
-    ports = [args.port, args.hmr_port or args.port + 1, args.bridge_port]
-    check_ports(ports)
-    env = child_environment(fixture, run, args.instance, ports)
-    if args.present_window:
-        env["PIVAN_DEV_PRESENT_WINDOW"] = "1"
+def validate_launch_options(args, fixture: Path) -> Path | None:
     rpc_driver = None
     fixture_name = getattr(args, "rpc_fixture", None)
     branch_fixture = getattr(args, "branch_health_fixture", False)
@@ -543,9 +563,7 @@ def start_admitted(args, target: Path | None, build_fd: int) -> int:
             or (fixture / "AGENTS.md").read_text() != "# Disposable protected-branch fixture\n"):
         raise ValueError("branch-health requires its disposable fixture and --source-harness, without a Pi fixture")
     if branch_fixture:
-        provider = REPO / "tools/pivan-harness/tests/fixtures/protected_branch_native.py"
-        if not provider.is_file() or not inside(provider.resolve(), REPO.resolve()):
-            raise ValueError("source provider fixture missing or redirected; no live fallback")
+        source_provider_fixture("protected_branch_native.py")
     if fixture_name is not None:
         drivers = {
             "pi-fidelity": ("pi_fidelity_rpc_driver.py", "# Disposable Pi fidelity smoke\n"),
@@ -559,6 +577,8 @@ def start_admitted(args, target: Path | None, build_fd: int) -> int:
             "remote-ci-repair": ("task_ready_rpc_driver.py", "# Disposable task-created smoke workspace\n"),
             "task-create-session": ("task_create_session_rpc_driver.py", "# Disposable task-created smoke workspace\n"),
         }
+        if fixture_name not in drivers:
+            raise ValueError(f"unknown saved RPC fixture: {fixture_name}")
         driver, marker = drivers[fixture_name]
         driver_root = "src-tauri/test-fixtures" if fixture_name == "pi-measurement" else "tools/pivan-harness/tests/fixtures"
         rpc_driver = REPO / driver_root / driver
@@ -566,7 +586,6 @@ def start_admitted(args, target: Path | None, build_fd: int) -> int:
                 or not inside(rpc_driver.resolve(), REPO.resolve())
                 or (fixture / "AGENTS.md").read_text() != marker):
             raise ValueError(f"{fixture_name} requires its disposable fixture and --source-harness")
-        env["PIVAN_PI_RPC_SOURCE"] = "system"
     demo = getattr(args, "demo", False)
     overlays = getattr(args, "overlay", None) or []
     if overlays and not demo:
@@ -575,56 +594,125 @@ def start_admitted(args, target: Path | None, build_fd: int) -> int:
         raise ValueError("--demo is exclusive with --rpc-fixture, --branch-health-fixture and --git-comparison-fixture")
     if demo and (fixture / "AGENTS.md").read_text() != DEMO_MARKER:
         raise ValueError("--demo requires its marked disposable demo workspace")
-    composed = compose_demo_mock(Path(args.scratch), overlays, env) if demo else None
-    harness = source_harness_probe(env) if args.source_harness else None
-    evidence = evidence_root / args.instance if evidence_root else run
-    if evidence_root:
-        evidence.mkdir(mode=0o700)
+    return rpc_driver
+
+
+def prepare_environment(args, fixture: Path, run: Path, ports: list[int]) -> tuple[dict, Path | None]:
+    env = child_environment(fixture, run, args.instance, ports)
+    if args.present_window:
+        env["PIVAN_DEV_PRESENT_WINDOW"] = "1"
+    rpc_driver = validate_launch_options(args, fixture)
+    if rpc_driver is not None:
+        env["PIVAN_PI_RPC_SOURCE"] = "system"
+    return env, rpc_driver
+
+
+def configure_build(args, target: Path | None, evidence: Path, env: dict) -> None:
+    if target is not None:
         if managed_target(args.task_path) != target:
             raise ValueError("managed source ownership changed before launch")
         env["CARGO_TARGET_DIR"] = str(target)
         env["PIVAN_STATE_LOG_DIR"] = str(evidence / "state-log")
+
+
+def workspace_selection(run: Path) -> Path:
+    return run / "home/Library/Application Support/com.pivan.app/workspace.json"
+
+
+def start_admitted(args, target: Path | None, build_fd: int) -> int:
+    evidence_root = managed_paths(args)
+    fixture, run = validate_paths(args.workspace, args.scratch, args.instance)
+    ports = [args.port, args.hmr_port or args.port + 1, args.bridge_port]
+    check_ports(ports)
+    env, rpc_driver = prepare_environment(args, fixture, run, ports)
+    composed = (compose_demo_mock(Path(args.scratch), getattr(args, "overlay", None) or [], env)
+                if getattr(args, "demo", False) else None)
+    harness = source_harness_probe(env) if args.source_harness else None
+    evidence = evidence_root / args.instance if evidence_root else run
+    if evidence_root:
+        evidence.mkdir(mode=0o700)
+    configure_build(args, target, evidence, env)
     run.mkdir(mode=0o700)
     for name in ("home", "tmp", "bin", "repositories", "worktrees"):
         (run / name).mkdir()
+    demo = None
     if composed is not None:
         mock_file = run / "demo-mock.json"
         composed["path"].replace(mock_file)
-        env["VITE_PIVAN_DEMO"] = "1"
-        env["PIVAN_DEMO_MOCK_FILE"] = str(mock_file)
-    (run / "bin/python3").symlink_to(sys.executable)
-    env["PATH"] = str(run / "bin") + os.pathsep + env["PATH"]
-    if comparison_fixture:
-        install_comparison_provider(run, fixture, env)
-    if harness is not None:
-        install_source_harness(run, harness, env, repair_fixture=fixture_name == "remote-ci-repair", branch_health_fixture=branch_fixture)
-    if fixture_name == "remote-ci-repair":
-        subprocess.run([str(Path(sys.executable).resolve()), "-B", str(REPO / "tools/pivan-harness/tests/fixtures/remote_ci_repair_app.py"),
-                        "--environment", str(run), str(fixture)], check=True, env=env, cwd=REPO)
-    if rpc_driver is not None:
-        adapter = run / "bin/pi"
-        adapter.write_text(f"#!/bin/sh\nexec {shlex.quote(str(Path(sys.executable).resolve()))} -B {shlex.quote(str(rpc_driver.resolve()))} \"$@\"\n")
-        adapter.chmod(0o700)
-    selection = run / "home/Library/Application Support/com.pivan.app/workspace.json"
-    selection.parent.mkdir(parents=True)
-    selection.write_text(json.dumps({"workspaceRoot": str(fixture)}) + "\n", encoding="utf-8")
-    receipt = {"schema": SCHEMA, "status": "starting", "workspace": str(fixture), "runDir": str(run), "home": env["HOME"], "instance": args.instance, "ports": ports, "launchLog": str(evidence / "launch.log")}
-    receipt["presentWindow"] = args.present_window
-    receipt["syntheticGitComparisonProvider"] = comparison_fixture
-    if composed is not None:
-        receipt["demo"] = {"mock": env["PIVAN_DEMO_MOCK_FILE"], "base": composed["base"], "overlays": composed["overlays"]}
-    if evidence_root:
-        receipt.update(evidenceDir=str(evidence), disposableDir=str(run), buildDir=env["CARGO_TARGET_DIR"], taskPath=str(args.task_path),
+        demo = dict(mock=str(mock_file), base=composed["base"], overlays=composed["overlays"])
+    receipt = starting_receipt(args, fixture, run, ports, evidence, target, harness, demo)
+    return launch_prepared(args, build_fd, env, receipt, rpc_driver)
+
+
+def starting_receipt(args, fixture, run, ports, evidence, target, harness, demo) -> dict:
+    receipt = {"schema": SCHEMA, "status": "starting", "workspace": str(fixture), "runDir": str(run), "home": str(run / "home"), "instance": args.instance, "ports": ports, "launchLog": str(evidence / "launch.log")}
+    receipt.update(generation=1, presentWindow=args.present_window)
+    receipt.update({key: getattr(args, attr, None if key == "rpcFixture" else False)
+                    for key, attr in LAUNCH_OPTIONS.items()})
+    receipt["syntheticGitComparisonProvider"] = receipt["gitComparisonFixture"]
+    if demo is not None:
+        receipt["demo"] = demo
+    if target is not None:
+        receipt.update(evidenceDir=str(evidence), disposableDir=str(run), buildDir=str(target), taskPath=str(args.task_path),
                        buildBinding=build_binding(target),
                        buildOwnership="exclusive source worktree; not run-owned disposable scratch",
                        buildValidation="Tauri/Cargo validates current inputs on every launch; no skip-build reuse",
                        resourcePolicy="compact evidence seven days; registered runtime and source-worktree Cargo output separately six hours after canonical closure; no run cleanup of build output; npm/Pi dependencies remain checkout-local")
     if harness is not None:
         receipt["harness"] = harness
-        print(f"Source harness probe passed: {harness['cli']} (Python {harness['python']}); native invocation not yet proven", flush=True)
-    write_receipt(run, receipt)
-    with (evidence / "supervisor.log").open("w") as log:
-        supervisor = subprocess.Popen([sys.executable, "-I", "-B", str(Path(__file__).resolve()), "_supervise", str(run), str(args.timeout), str(build_fd)], env=env, cwd=REPO, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, start_new_session=True, pass_fds=(build_fd,))
+    return receipt
+
+
+def install_launch_adapters(run: Path, env: dict, receipt: dict, rpc_driver: Path | None) -> None:
+    fixture = Path(receipt["workspace"])
+    fresh = receipt["generation"] == 1
+    if "demo" in receipt:
+        env["VITE_PIVAN_DEMO"] = "1"
+        env["PIVAN_DEMO_MOCK_FILE"] = receipt["demo"]["mock"]
+    interpreter = run / "bin/python3"
+    if fresh:
+        interpreter.symlink_to(sys.executable)
+    else:
+        pending = interpreter.with_suffix(".pending")
+        pending.symlink_to(sys.executable)
+        pending.replace(interpreter)
+    env["PATH"] = str(run / "bin") + os.pathsep + env["PATH"]
+    if receipt["gitComparisonFixture"]:
+        install_comparison_provider(run, fixture, env)
+    harness = receipt.get("harness")
+    repair_fixture = receipt["rpcFixture"] == "remote-ci-repair"
+    if harness is not None:
+        install_source_harness(run, harness, env, repair_fixture=repair_fixture, branch_health_fixture=receipt["branchHealthFixture"])
+    if fresh and repair_fixture:
+        subprocess.run([str(Path(sys.executable).resolve()), "-B", str(REPO / "tools/pivan-harness/tests/fixtures/remote_ci_repair_app.py"),
+                        "--environment", str(run), str(fixture)], check=True, env=env, cwd=REPO)
+    if rpc_driver is not None:
+        adapter = run / "bin/pi"
+        adapter.write_text(f"#!/bin/sh\nexec {shlex.quote(str(Path(sys.executable).resolve()))} -B {shlex.quote(str(rpc_driver.resolve()))} \"$@\"\n")
+        adapter.chmod(0o700)
+    if fresh:
+        selection = workspace_selection(run)
+        selection.parent.mkdir(parents=True)
+        selection.write_text(json.dumps({"workspaceRoot": str(fixture)}) + "\n", encoding="utf-8")
+
+
+def launch_prepared(args, build_fd: int, env: dict, receipt: dict, rpc_driver: Path | None) -> int:
+    run = Path(receipt["runDir"])
+    evidence = Path(receipt.get("evidenceDir", run))
+    try:
+        install_launch_adapters(run, env, receipt, rpc_driver)
+        harness = receipt.get("harness")
+        if harness is not None:
+            print(f"Source harness probe passed: {harness['cli']} (Python {harness['python']}); native invocation not yet proven", flush=True)
+        write_receipt(run, receipt)
+        with (evidence / "supervisor.log").open("w") as log:
+            supervisor = subprocess.Popen([sys.executable, "-I", "-B", str(Path(__file__).resolve()), "_supervise", str(run), str(args.timeout), str(build_fd)], env=env, cwd=REPO, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, start_new_session=True, pass_fds=(build_fd,))
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+        if receipt["generation"] > 1:
+            receipt.update(status="failed", error=str(error))
+            (evidence / "supervisor.log").write_text(f"ERROR: {error}\n", encoding="utf-8")
+            write_receipt(run, receipt)
+        raise
     print(f"Launch initiated; receipt: {run / 'receipt.json'}", flush=True)
     deadline = time.monotonic() + args.timeout + 35
     try:
@@ -634,6 +722,9 @@ def start_admitted(args, target: Path | None, build_fd: int) -> int:
                 print(json.dumps(receipt, indent=2), flush=True)
                 return 0
             if receipt["status"] == "failed" or supervisor.poll() is not None:
+                if receipt["generation"] > 1 and receipt["status"] == "starting":
+                    receipt.update(status="failed", error=f"supervisor exited before publishing readiness ({supervisor.returncode}); see supervisor.log")
+                    write_receipt(run, receipt)
                 print(json.dumps(receipt, indent=2), file=sys.stderr)
                 return receipt.get("launchExitCode") or 1
             time.sleep(0.1)
@@ -641,6 +732,169 @@ def start_admitted(args, target: Path | None, build_fd: int) -> int:
     except BaseException:
         (run / "stop").touch()
         raise
+
+
+def port_obstruction(port: int) -> str | None:
+    for family, address in LOOPBACK:
+        with socket.socket(family, socket.SOCK_STREAM) as listener:
+            listener.settimeout(0.2)
+            try:
+                listener.connect((address, port))
+            except OSError:
+                continue
+            return f"listener accepting connections on {address}"
+    for family, address in LOOPBACK:
+        with socket.socket(family, socket.SOCK_STREAM) as probe:
+            if family == socket.AF_INET6:
+                probe.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
+            probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            try:
+                probe.bind((address, port))
+            except OSError as error:
+                return f"no loopback listener accepted a connection; bind to {address} failed: {error}"
+    return None
+
+
+def relaunch_ports(previous: list[int]) -> list[int]:
+    validate_port_numbers(previous)
+    origin = previous[0]
+    deadline = time.monotonic() + ORIGIN_RELAUNCH_WAIT
+    while obstruction := port_obstruction(origin):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise ValueError(f"origin port {origin} still unavailable: {obstruction}")
+        time.sleep(min(0.2, remaining))
+    ports = [origin]
+    for port in previous[1:]:
+        if port_obstruction(port) is not None:
+            for _ in range(32):
+                candidate, = free_ports(1)
+                if candidate not in previous and candidate not in ports and port_obstruction(candidate) is None:
+                    port = candidate
+                    break
+            else:
+                raise ValueError(f"no free replacement for port {port}")
+        ports.append(port)
+    return ports
+
+
+def require_saved_path(path: Path, *, directory=False) -> None:
+    exists = path.is_dir() if directory else path.is_file()
+    if not exists or path.resolve(strict=True) != path:
+        raise ValueError(f"saved {'directory' if directory else 'file'} missing or redirected: {path}")
+
+
+def eligible_receipt(args, run: Path) -> dict:
+    require_saved_path(run, directory=True)
+    require_saved_path(run / "receipt.json")
+    try:
+        previous = read_receipt(run)
+    except (ValueError, AttributeError) as error:
+        raise ValueError(f"invalid run receipt: {error}") from error
+    generation = previous.get("generation")
+    if type(generation) is not int or generation < 1 or not LAUNCH_OPTIONS.keys() <= previous.keys():
+        raise ValueError("run receipt lacks saved launch options or generation; start a fresh instance")
+    if (previous.get("taskPath") != args.task_path or ("taskPath" in previous) != bool(args.task_path)
+            or previous.get("instance") != args.instance or previous.get("home") != str(run / "home")):
+        raise ValueError("run identity does not match the requested instance or --task-path (managed and standalone must not mix)")
+    if previous.get("status") not in TERMINAL:
+        if (run / "stop").exists():
+            raise ValueError("stop is still pending; the prior run has not ended")
+        raise ValueError(f"prior run has not ended: status {previous.get('status')!r}")
+    if previous.get("cleanup") != CLEANUP_CONFIRMED:
+        raise ValueError("prior run has no confirmed cleanup")
+    supervisor = previous.get("supervisorPid")
+    if type(supervisor) is not int or supervisor <= 1:
+        raise ValueError("run receipt lacks a valid supervisor PID")
+    if group_members(supervisor):
+        raise ValueError(f"prior supervisor process group {supervisor} still has live members")
+    return previous
+
+
+def claim_generation(run: Path, generation: int, evidence: Path) -> Path:
+    history = run / "history"
+    history.mkdir(mode=0o700, exist_ok=True)
+    require_saved_path(history, directory=True)
+    archive = history / str(generation)
+    try:
+        archive.mkdir(mode=0o700)
+    except FileExistsError as error:
+        raise ValueError(f"generation {generation} already claimed for relaunch: {archive}") from error
+    names = ["stop"]
+    if evidence == run:
+        names.extend(("launch.log", "readiness.log", "supervisor.log", "about.json"))
+    else:
+        evidence.mkdir(mode=0o700)
+    for name in names:
+        path = run / name
+        if path.exists() or path.is_symlink():
+            path.rename(archive / name)
+    previous_receipt = archive / "receipt.json"
+    (run / "receipt.json").rename(previous_receipt)
+    return previous_receipt
+
+
+def relaunch(args) -> int:
+    evidence_root = managed_paths(args, create=False)
+    root = scratch_root(args.scratch)
+    run = instance_path(root, args.instance)
+    previous = eligible_receipt(args, run)
+    if evidence_root is not None:
+        require_saved_path(evidence_root, directory=True)
+    target = managed_target(args.task_path) if args.task_path else None
+    with lease(REPO.resolve(strict=True)) as build_fd:
+        return relaunch_admitted(args, root, run, previous, evidence_root, target, build_fd)
+
+
+def relaunch_admitted(args, root: Path, run: Path, previous: dict, evidence_root, target, build_fd: int) -> int:
+    saved_fixture = previous.get("workspace")
+    if not isinstance(saved_fixture, str):
+        raise ValueError("run receipt lacks a saved fixture workspace")
+    fixture = Path(saved_fixture).resolve(strict=True)
+    if str(fixture) != saved_fixture or inside(fixture, run) or inside(run, fixture):
+        raise ValueError("saved fixture workspace is redirected or overlaps the run")
+    validate_fixture(fixture, root)
+    for name in ("home", "tmp", "bin", "repositories", "worktrees"):
+        require_saved_path(run / name, directory=True)
+    require_saved_path(workspace_selection(run))
+    for name in ("receipt.pending", "bin/pivan-harness", "bin/source-harness.py", "bin/pi", "bin/gh", "gh-comparison.py"):
+        if (run / name).is_symlink():
+            raise ValueError(f"run output is redirected: {name}")
+    for key, attr in LAUNCH_OPTIONS.items():
+        value = previous[key]
+        valid = (value is None or isinstance(value, str)) if key == "rpcFixture" else type(value) is bool
+        if not valid:
+            raise ValueError(f"invalid saved launch option: {key}")
+        setattr(args, attr, value)
+    args.demo = "demo" in previous
+    demo = previous.get("demo")
+    if args.demo:
+        mock_file = run / "demo-mock.json"
+        if not isinstance(demo, dict) or demo.get("mock") != str(mock_file):
+            raise ValueError("invalid saved demo mock identity")
+        require_saved_path(mock_file)
+    if args.git_comparison_fixture:
+        require_saved_path(fixture / ".comparison-provider.json")
+    if args.rpc_fixture == "remote-ci-repair":
+        source_provider_fixture("remote_ci_repair_app.py")
+        try:
+            require_saved_path(run / "core/package.json")
+            require_saved_path(fixture.parent.parent / "provider.json")
+        except ValueError as error:
+            raise ValueError(f"remote-ci-repair cannot relaunch without its original fixture seed: {error}") from error
+    ports = relaunch_ports(previous.get("ports"))
+    env, rpc_driver = prepare_environment(args, fixture, run, ports)
+    harness = source_harness_probe(env) if args.source_harness else None
+    generation = previous["generation"] + 1
+    evidence = evidence_root / f"{args.instance}-g{generation}" if evidence_root else run
+    configure_build(args, target, evidence, env)
+    receipt = starting_receipt(args, fixture, run, ports, evidence, target, harness, demo)
+    archived = claim_generation(run, generation - 1, evidence)
+    receipt.update(generation=generation, previousReceipt=str(archived))
+    result = launch_prepared(args, build_fd, env, receipt, rpc_driver)
+    if result == 0:
+        print(f"Stop: env -u BASH_ENV -u ENV scripts/launch_dev_smoke.sh stop --run-dir {shlex.quote(str(run))}", flush=True)
+    return result
 
 
 def wait_terminal(run: Path, seconds: float) -> dict:
@@ -705,6 +959,12 @@ def main() -> int:
     for name in ("--port", "--hmr-port", "--bridge-port"):
         demo.add_argument(name, type=int, help="fixed port (default: three free ports)")
     demo.add_argument("--timeout", type=float, default=180, help="readiness seconds (default 180)")
+    restart = commands.add_parser("relaunch", help="restart a settled instance with its saved profile and origin")
+    restart.add_argument("--scratch", required=True, help="same scratch root used by start")
+    restart.add_argument("--instance", required=True, help="existing run name")
+    restart.add_argument("--task-path", help="same explicit managed task identity used by start")
+    restart.add_argument("--present-window", action="store_true", help="explicitly authorized visible/focused window")
+    restart.add_argument("--timeout", type=float, default=180, help="readiness seconds (default 180)")
     shutdown = commands.add_parser("stop", help="request owned cleanup; retain all evidence")
     shutdown.add_argument("--run-dir", required=True)
     shutdown.add_argument("--expect-exit", action="store_true", help="the scenario quits the app itself: wait for that exit and succeed only for exit 0 after readiness with confirmed cleanup")
@@ -715,6 +975,8 @@ def main() -> int:
         parser.error("timeout must be > 0 and <= 1800 seconds")
     if args.command == "demo-open":
         return demo_open(args)
+    if args.command == "relaunch":
+        return relaunch(args)
     return start(args)
 
 
