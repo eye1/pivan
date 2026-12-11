@@ -6,6 +6,9 @@ import fcntl
 import os
 import pytest
 
+from kanban_classification import classification_issue
+from merge_delegation import validate as validate_merge_delegation
+from kanban_schema import validate
 from test_rh_kanban_json_validate import ROOT, mod as validator
 from test_rh_kanban_remote_ci import mod as remote
 from test_attributed_task_completion import completion_task, public_finalize, snapshot
@@ -122,7 +125,7 @@ def test_actual_remote_registration_retains_extensions_and_existing_adverse_fact
 def test_retired_history_mutators_are_absent_and_opaque_packets_stay_readable():
     value = fixture()
     before = deepcopy(value)
-    remote.load_validator().validate(value, profile="active")
+    validate(value, profile="active", classify=classification_issue, validate_merge_delegation=validate_merge_delegation)
     assert value == before
     for name in ("dedupe_history", "retain_remote_ci_extensions", "observe_kanban"):
         assert not hasattr(remote, name)

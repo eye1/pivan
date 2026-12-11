@@ -61,13 +61,15 @@
     {
       "name": "task-state-rules",
       "layer": "domain",
-      "role": "Checklist status, dependency and Goal brief, Kanban classification, creator slug, merge delegation and smoke-evidence record rules.",
+      "role": "Checklist status, dependency and Goal brief, Kanban classification, schema and transition rules, creator slug, merge delegation and smoke-evidence record rules.",
       "modules": [
         "checklist_dependencies",
         "checklist_goal",
         "checklist_progress",
         "checklist_rules",
         "kanban_classification",
+        "kanban_schema",
+        "kanban_transition_rules",
         "creator_slug",
         "merge_delegation",
         "local_smoke_evidence"
@@ -138,10 +140,11 @@
     {
       "name": "task-state-reads",
       "layer": "adapter",
-      "role": "Task-ID and repository-catalog parsing that also reads workspace files; the parsing rules are domain code inside an adapter module.",
+      "role": "Reads task identity, repository catalogs and checklist status for Kanban lifecycle profiles.",
       "modules": [
         "task_ids",
-        "repo_catalog"
+        "repo_catalog",
+        "kanban_schema_runtime"
       ]
     },
     {
@@ -185,6 +188,14 @@
         "kanban_transition",
         "checklist_reminder",
         "pr_delivery_feedback"
+      ]
+    },
+    {
+      "name": "kanban-checks",
+      "layer": "application",
+      "role": "Read and verify terminal Kanban and checklist facts in their established order.",
+      "modules": [
+        "kanban_terminal_verification"
       ]
     },
     {
@@ -250,12 +261,6 @@
     },
     {
       "rule": "direction",
-      "from": "kanban_transition",
-      "to": "rh-kanban-json-validate",
-      "reason": "Validates transition metadata against the canonical Kanban schema before writing."
-    },
-    {
-      "rule": "direction",
       "from": "local_smoke_evidence",
       "to": "task_scratch",
       "reason": "Uses the shared workspace scratch directory name to validate relative evidence paths."
@@ -277,12 +282,6 @@
       "from": "repo_catalog",
       "to": "repo_ci_expectations",
       "reason": "Validates saved CI expectations while reading and validating the repository catalog."
-    },
-    {
-      "rule": "direction",
-      "from": "task_retention",
-      "to": "rh-kanban-json-validate",
-      "reason": "Validates Kanban metadata before deciding task retention eligibility."
     },
     {
       "rule": "direction",
@@ -340,30 +339,6 @@
     },
     {
       "rule": "shell-to-shell",
-      "from": "rh-kanban-json-validate",
-      "to": "rh-kanban-terminal-state",
-      "reason": "Uses terminal-board checks when validating Kanban lock state."
-    },
-    {
-      "rule": "shell-to-shell",
-      "from": "rh-kanban-remote-ci",
-      "to": "rh-kanban-json-validate",
-      "reason": "Checks Kanban metadata with the existing validator before CI observation or registration."
-    },
-    {
-      "rule": "shell-to-shell",
-      "from": "rh-kanban-remote-ci",
-      "to": "rh-kanban-terminal-state",
-      "reason": "Reads the hosted CI gate decision from the terminal-state command."
-    },
-    {
-      "rule": "shell-to-shell",
-      "from": "rh-kanban-terminal-state",
-      "to": "rh-kanban-json-validate",
-      "reason": "Validates active Kanban metadata when checking terminal-generation evidence."
-    },
-    {
-      "rule": "shell-to-shell",
       "from": "rh-models",
       "to": "rh-task-create-session",
       "reason": "Reuses guided Create’s local protocol record reader when discovering models."
@@ -383,12 +358,6 @@
     {
       "rule": "shell-to-shell",
       "from": "rh-task-finalize",
-      "to": "rh-kanban-json-validate",
-      "reason": "Validates the pre-close Kanban snapshot before persisting completion."
-    },
-    {
-      "rule": "shell-to-shell",
-      "from": "rh-task-finalize",
       "to": "rh-task-start",
       "reason": "Calls the start helper’s legacy completion acknowledgment in process."
     },
@@ -403,12 +372,6 @@
       "from": "rh-task-pr-outcomes",
       "to": "rh-kanban-remote-ci",
       "reason": "Verifies CI enrollment and registration facts returned by PR publication."
-    },
-    {
-      "rule": "shell-to-shell",
-      "from": "rh-task-pr-outcomes",
-      "to": "rh-kanban-terminal-state",
-      "reason": "Rejects skipped enrollment when the task’s hosted CI gate requires it."
     },
     {
       "rule": "shell-to-shell",

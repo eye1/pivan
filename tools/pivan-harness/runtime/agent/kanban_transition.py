@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import argparse
-import importlib.util
 import json
 import os
 import re
@@ -12,11 +11,25 @@ import sys
 from contextlib import nullcontext
 from dataclasses import dataclass
 from datetime import datetime
-from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
 from atomic_write import write_atomic
+import kanban_schema_runtime
+from kanban_schema_runtime import CURRENT_LANES, SCHEDULER_STATES, checklist_status, lifecycle_profile
+from kanban_transition_rules import (
+    PR_URL_RE as PR_URL_RE,
+    format_lane as format_lane,
+    matching_pull_request_indexes as matching_pull_request_indexes,
+    normalize_metadata as normalize_record,
+    normalize_pull_request as normalize_pull_request,
+    normalize_repository as normalize_repository,
+    normalize_single_line as normalize_single_line,
+    omit_legacy_scheduler_deadline as omit_legacy_scheduler_deadline,
+    pull_request_identity as pull_request_identity,
+    repository_machine_value as repository_machine_value,
+    upsert_pull_request as upsert_pull_request,
+)
 
 PHASE_DEFAULTS = {
     "implementation": ("Coding", "Running", "running"),
@@ -35,7 +48,6 @@ PHASE_DEFAULTS = {
 REMINDER_EVENTS = {phase: "delivery" for phase in ("qa", "validation", "review-pr", "delivery")} | {"done": "close"}
 OPERATIONAL_PHASES = {"needs-operator", "runner-merge-pending", "ci-failed", "validation-failed", "blocked", "done"}
 TIMESTAMP_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})$")
-PR_URL_RE = re.compile(r"^https://github\.com/[^/\s?#]+/[^/\s?#]+/pull/([0-9]+)$")
 PR_RECORD_FAILURE = 3
 
 
@@ -50,14 +62,6 @@ class Transition:
     lane: str
     substate: str
     run_state: str | None
-
-
-def normalize_single_line(value: str | None) -> str:
-    return " ".join((value or "").split())
-
-
-def format_lane(value: str | None) -> str:
-    return {"Coding": "Implementation", "QA": "Validation", "Review/PR": "Delivery", "Integrate": "Delivery"}.get(value, value or "Implementation")
 
 
 def timestamp() -> str:
@@ -95,21 +99,6 @@ def empty_scheduler() -> dict[str, Any]:
     }
 
 
-def normalize_pull_request(raw: Any) -> dict[str, Any]:
-    if not isinstance(raw, dict):
-        raise SystemExit("pull-request JSON must be an object")
-    expected = {"number", "url", "state", "ci", "taskLink"}
-    if not expected <= set(raw):
-        raise SystemExit(f"pull-request JSON requires keys {sorted(expected)}")
-    number = raw["number"]
-    if number is not None and (not isinstance(number, int) or number < 1):
-        raise SystemExit("pull-request number must be a positive integer or null")
-    url = raw["url"]
-    if url is not None and (not isinstance(url, str) or not PR_URL_RE.fullmatch(url)):
-        raise SystemExit("pull-request URL must be a canonical GitHub PR URL or null")
-    return dict(raw)
-
-
 def parse_json_option(raw: str, flag: str) -> Any:
     try:
         return json.loads(raw)
@@ -117,66 +106,13 @@ def parse_json_option(raw: str, flag: str) -> Any:
         raise SystemExit(f"{flag} requires valid JSON: {error}") from error
 
 
-def repository_machine_value(value: Any, field: str) -> Any:
-    sentinels = {"", "none", "n/a", "na", "pending", "not applicable", "unknown"}
-    if value is not None and (not isinstance(value, str) or value.strip().lower() in sentinels):
-        raise SystemExit(f"repository {field} must be an identifier or JSON null, not a prose sentinel")
-    return value
-
-
-def normalize_repository(raw: Any, *, new_values: bool = False) -> dict[str, Any]:
-    if not isinstance(raw, dict):
-        raise SystemExit("repository JSON must be an object")
-    expected = {"name", "baseBranch", "featureBranch", "deployTarget", "pullRequests"}
-    if not expected <= set(raw):
-        raise SystemExit(f"repository JSON requires keys {sorted(expected)}")
-    if not isinstance(raw["name"], str) or not raw["name"].strip():
-        raise SystemExit("repository name must be non-empty")
-    if not isinstance(raw["pullRequests"], list):
-        raise SystemExit("repository pullRequests must be an array")
-    if new_values:
-        for field in ("baseBranch", "featureBranch", "deployTarget"):
-            repository_machine_value(raw[field], field)
-    return {
-        **raw,
-        "pullRequests": [normalize_pull_request(item) for item in raw["pullRequests"]],
-    }
-
-
-@lru_cache(maxsize=1)
 def schema_validator():
-    path = Path(__file__).with_name("rh-kanban-json-validate.py")
-    spec = importlib.util.spec_from_file_location("kanban_transition_schema", path)
-    if spec is None or spec.loader is None:
-        raise SystemExit(f"could not load canonical Kanban validator at {path}")
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
-    return module
-
-
-def omit_legacy_scheduler_deadline(metadata: dict[str, Any]) -> None:
-    scheduler = metadata.get("scheduler")
-    if isinstance(scheduler, dict):
-        current_scheduler = dict(scheduler)
-        current_scheduler.pop("deadline", None)
-        metadata["scheduler"] = current_scheduler
+    return kanban_schema_runtime
 
 
 def normalize_metadata(raw: Any, *, profile: str = "strict", bookkeeping: bool = False) -> dict[str, Any]:
-    if not isinstance(raw, dict) or raw.get("schemaVersion") != 1:
-        raise SystemExit(
-            "kanban.json is malformed or not schemaVersion 1; "
-            "run pivan-harness kanban-json-validate for diagnostics"
-        )
-    try:
-        schema_validator().validate(raw, profile=profile)
-    except (ValueError, TypeError) as error:
-        raise SystemExit(f"kanban.json schema validation failed: {error}") from error
-    metadata = dict(raw)
-    if not bookkeeping:
-        omit_legacy_scheduler_deadline(metadata)
-    return metadata
+    return normalize_record(raw, validate=kanban_schema_runtime.validate,
+                            profile=profile, bookkeeping=bookkeeping)
 
 
 def resolve_kanban_path(path: Path) -> Path:
@@ -198,14 +134,14 @@ def resolve_kanban_path(path: Path) -> Path:
 def read_metadata(path: Path, *, bookkeeping: bool = False) -> dict[str, Any]:
     try:
         return normalize_metadata(json.loads(path.read_text()),
-                                  profile=schema_validator().lifecycle_profile(path), bookkeeping=bookkeeping)
+                                  profile=lifecycle_profile(path), bookkeeping=bookkeeping)
     except json.JSONDecodeError as error:
         raise SystemExit(f"could not parse {path}: {error}") from error
 
 
 def write_metadata(path: Path, metadata: dict[str, Any], *, bookkeeping: bool = False,
                    expected: bytes | None = None) -> None:
-    normalized = normalize_metadata(metadata, profile=schema_validator().lifecycle_profile(path), bookkeeping=bookkeeping)
+    normalized = normalize_metadata(metadata, profile=lifecycle_profile(path), bookkeeping=bookkeeping)
     content = json.dumps(normalized, indent=2, ensure_ascii=False) + "\n"
     if expected is not None:
         from task_completion import replace
@@ -293,9 +229,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--bookkeeping", action="store_true", help="descriptive reaffirmation, including agreeing already-Done/Complete tasks; preserve scheduler/attribution; no execution controls")
     parser.add_argument("--phase", choices=sorted(PHASE_DEFAULTS), metavar="PHASE",
                         help="stage or operational state (see above)")
-    parser.add_argument("--lane", choices=sorted(schema_validator().CURRENT_LANES))
+    parser.add_argument("--lane", choices=sorted(CURRENT_LANES))
     parser.add_argument("--substate", help="manual mode: substate text (with --lane and --run-state)")
-    parser.add_argument("--run-state", choices=sorted(state for state in schema_validator().SCHEDULER_STATES if state is not None),
+    parser.add_argument("--run-state", choices=sorted(state for state in SCHEDULER_STATES if state is not None),
                         help="required with manual --lane/--substate execution; incompatible with --bookkeeping")
     parser.add_argument("--next-action", required=True, help="what happens next and who owns it")
     parser.add_argument("--evidence", required=True, help="short factual basis for this update")
@@ -335,50 +271,6 @@ def ensure_repository(metadata: dict[str, Any], name: str, branch: str | None = 
     }
     metadata["repositories"].append(repository)
     return repository
-
-
-def pull_request_identity(pull_request: dict[str, Any]) -> tuple[int, str | None]:
-    number, url = pull_request.get("number"), pull_request.get("url")
-    if number is not None and (type(number) is not int or number < 1):
-        raise SystemExit("pull-request identity number must be a positive integer")
-    url_match = PR_URL_RE.fullmatch(url) if isinstance(url, str) else None
-    if url is not None and (url_match is None or int(url_match.group(1)) < 1):
-        raise SystemExit("pull-request identity URL must be a canonical GitHub PR URL with a positive number")
-    url_number = int(url_match.group(1)) if url_match else None
-    if number is None and url_number is None:
-        raise SystemExit("pull-request identity required: supply --pr-number or --pr-url (number or url in JSON)")
-    if number is not None and url_number is not None and number != url_number:
-        raise SystemExit("conflicting pull-request identity: number does not agree with URL")
-    return number if number is not None else url_number, url
-
-
-def matching_pull_request_indexes(repository: dict[str, Any], pull_request: dict[str, Any]) -> list[int]:
-    number, url = pull_request_identity(pull_request)
-    matches = []
-    for index, existing in enumerate(repository["pullRequests"]):
-        existing_url = existing.get("url")
-        url_match = PR_URL_RE.fullmatch(existing_url) if isinstance(existing_url, str) else None
-        if (existing.get("number") == number or (url is not None and existing_url == url)
-                or (url_match is not None and int(url_match.group(1)) == number)):
-            existing_number, _ = pull_request_identity(existing)
-            if existing_number != number or (url is not None and existing_url is not None and url != existing_url):
-                raise SystemExit("conflicting pull-request identity: supplied identity contradicts the existing PR")
-            matches.append(index)
-    if len(matches) > 1:
-        raise SystemExit("ambiguous pull-request identity: multiple matching PR records in the selected repository")
-    return matches
-
-
-def upsert_pull_request(repository: dict[str, Any], pull_request: dict[str, Any]) -> dict[str, Any]:
-    matches = matching_pull_request_indexes(repository, pull_request)
-    if matches:
-        index = matches[0]
-        merged = {**repository["pullRequests"][index], **pull_request}
-        repository["pullRequests"][index] = merged
-        return merged
-    complete = {**dict.fromkeys(("number", "url", "state", "ci", "taskLink")), **pull_request}
-    repository["pullRequests"].append(complete)
-    return complete
 
 
 def repository_for_pull_request(metadata, pr, *, repo=None, branch=None):
@@ -442,7 +334,7 @@ def record_task_pull_request(task, pr, *, ci=None, default_ci=None, repo=None, b
             expected = read_regular(path)
             if expected is None:
                 raise ValueError("Kanban record disappeared; inspect the task before retrying")
-            metadata = normalize_metadata(json.loads(expected), profile=schema_validator().lifecycle_profile(path),
+            metadata = normalize_metadata(json.loads(expected), profile=lifecycle_profile(path),
                                           bookkeeping=True)
             row = repository_for_pull_request(metadata, pr, repo=repo, branch=branch)
             before = list(row["pullRequests"])
@@ -569,7 +461,7 @@ def apply_transition(args, kanban_path, before_write=None, *, writer_state=None)
         if previous_lane == "Done":
             from task_scratch import task_workspace
             task_workspace(kanban_path.parent)
-            if metadata["substate"] != "Complete" or schema_validator().checklist_status(kanban_path) != "✅ Done":
+            if metadata["substate"] != "Complete" or checklist_status(kanban_path) != "✅ Done":
                 raise SystemExit("--bookkeeping requires agreeing already-Done/Complete Kanban and root checklist; no lifecycle repair")
         elif previous_lane == "Cancelled" or metadata["substate"] in {"Complete", "Done evidence pending"}:
             raise SystemExit("--bookkeeping cannot reaffirm terminalization; use the canonical terminal verifier/finalizer")
@@ -672,7 +564,7 @@ def apply_transition(args, kanban_path, before_write=None, *, writer_state=None)
         "toLane": transition.lane,
         "reason": note,
     })
-    normalize_metadata(metadata, profile=schema_validator().lifecycle_profile(kanban_path), bookkeeping=args.bookkeeping)
+    normalize_metadata(metadata, profile=lifecycle_profile(kanban_path), bookkeeping=args.bookkeeping)
     expected = None
     if writer_state is not None:
         from task_completion import unchanged
