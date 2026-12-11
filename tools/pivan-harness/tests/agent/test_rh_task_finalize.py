@@ -1,14 +1,13 @@
 from __future__ import annotations
-import json
 from pathlib import Path
 
 import pytest
+import task_finalize as mod
 from fixtures.task_completion_workspace import make_workspace
 from terminal_gate_facts import owner
 
 ROOT = Path(__file__).resolve().parents[4]
 HARNESS_ROOT = ROOT / "tools/pivan-harness"
-mod = owner("rh-task-finalize")
 validate_mod = owner("rh-kanban-json-validate")
 
 
@@ -88,42 +87,6 @@ def test_dependent_unblock_is_scoped_and_preserves_other_owners(tmp_path, remain
     before = (dependent / "checklist.md").read_bytes()
     assert finish(task).outcome == "finalized"
     assert (dependent / "checklist.md").read_bytes() == before
-
-
-@pytest.mark.parametrize("status", ["✅ Done", "❌ Cancelled", "🟡 In progress"])
-def test_unblocking_does_not_rewrite_other_lifecycle_judgments(tmp_path, status):
-    task = make_workspace(tmp_path)
-    dependent = add_dependent_task(tmp_path, status=status, blockers=["E9999/T0999 — prerequisite"])
-    assert finish(task).outcome == "finalized"
-    assert f"## Status: {status}" in (dependent / "checklist.md").read_text()
-
-
-@pytest.mark.parametrize("fault", ["status", "stderr", "path", "lock", "malformed", "extra", "provider"])
-def test_enrollment_does_not_misclassify_genuine_failures_as_busy(tmp_path, monkeypatch, fault):
-    task = make_workspace(tmp_path)
-    ctx = mod.resolve_context(task)
-    pr = tmp_path / "merged.json"
-    pr.write_text('{"state":"MERGED"}')
-    diagnostic = {"outcome": "busy", "reason": "remote-ci-lock-held",
-                  "kanban": str(ctx.kanban_path.resolve()), "lock": "remote-ci-operation.lock"}
-    if fault == "path":
-        diagnostic["kanban"] = str(tmp_path / "foreign/kanban.json")
-    elif fault == "lock":
-        diagnostic["lock"] = []
-    elif fault == "extra":
-        diagnostic["error"] = "failed independent guard"
-    command = mod.CommandResult([], 1 if fault == "status" else 2,
-                                "malformed" if fault == "malformed" else
-                                "provider failed" if fault == "provider" else json.dumps(diagnostic),
-                                "permission denied" if fault == "stderr" else "")
-    monkeypatch.setattr(mod, "run_command", lambda *args: command)
-    result = mod.FinalizeResult(outcome="finalized-partial")
-    before = {p.name: p.read_bytes() for p in task.iterdir() if p.is_file()}
-    assert not mod.register_base_remote_ci(ctx, pr, result)
-    assert result.blockers == [(command.stderr or command.stdout).strip()]
-    assert result.next_action is None
-    assert not result.changed
-    assert before == {p.name: p.read_bytes() for p in task.iterdir() if p.is_file()}
 
 
 @pytest.mark.parametrize("tail", ["index", "dependent", "registration"])

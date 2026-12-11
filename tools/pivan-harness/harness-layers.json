@@ -235,6 +235,12 @@
       ]
     },
     {
+      "name": "completion-use-case",
+      "layer": "application",
+      "role": "Sequence task completion under its existing writer scopes, then reconcile independent close tails.",
+      "modules": ["task_finalize"]
+    },
+    {
       "name": "start-record-use-cases",
       "layer": "application",
       "role": "Task Start, readiness, successor, creator delegation and model discovery exchanges.",
@@ -458,7 +464,7 @@
     {"module": "rh-task-ci-wait", "bytes": 14908, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-task-create-name", "bytes": 4120, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-task-create-session", "bytes": 3378, "reason": "Size when the ratchet was introduced."},
-    {"module": "rh-task-finalize", "bytes": 34723, "reason": "Wire the optional close next action, its pre-write refusal and exact-argument recovery into the existing finalizer."},
+    {"module": "rh-task-finalize", "bytes": 4997, "reason": "Size after extracting completion rules and orchestration."},
     {"module": "rh-task-pr-brief", "bytes": 1078, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-task-pr-merge", "bytes": 20593, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-task-pr-outcomes", "bytes": 7658, "reason": "Size when the ratchet was introduced."},

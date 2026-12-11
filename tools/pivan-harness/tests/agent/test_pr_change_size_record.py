@@ -12,6 +12,7 @@ from fixtures.task_completion_workspace import make_workspace
 
 import pr_change_size as engine
 import pr_change_size_record as record
+import task_finalize as finalize
 
 AGENT = Path(__file__).resolve().parents[2] / "runtime/agent"
 REPOSITORY = "example/fixture"
@@ -241,7 +242,6 @@ def test_monitor_hook_never_raises_and_skips_unmerged_prs(scene, monkeypatch):
 
 
 def test_finalize_backstop_fills_only_a_missing_record(scene, monkeypatch):
-    finalize = load_script("rh-task-finalize")
     ctx = finalize.resolve_context(scene.task)
     gh = FakeGh(merge_commit=scene.merge)
     real = record.record_merge
@@ -258,7 +258,6 @@ def test_finalize_backstop_fills_only_a_missing_record(scene, monkeypatch):
 
 
 def test_finalize_backstop_never_blocks_completion_on_failure(scene, monkeypatch):
-    finalize = load_script("rh-task-finalize")
     ctx = finalize.resolve_context(scene.task)
     monkeypatch.setattr(record, "backfill_missing", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("boom")))
     result = finalize.FinalizeResult(outcome="failed")

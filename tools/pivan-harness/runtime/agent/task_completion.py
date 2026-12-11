@@ -10,7 +10,8 @@ import threading
 
 from atomic_write import PersistedWriteError as PersistedWriteError, write_atomic
 from git_probe import run_git_probe
-from task_completion_policy import KANBAN_CLOSE_REASON
+import task_completion_policy
+from task_completion_policy import CAPABILITY as CAPABILITY, KANBAN_CLOSE_REASON as KANBAN_CLOSE_REASON
 from task_resource_fence import admission
 from task_scratch import (ACTIVE_DISPATCHER_STATES, WORKSPACE_SCRATCH_DIR, task_workspace,
                           no_symlink_components, TASK_ID, EPIC_ID)
@@ -109,16 +110,6 @@ def recheck_git(workspace, index, expected):
         raise ValueError("HEAD or index changed during completion; reconcile without overwriting it.")
 
 
-CAPABILITY = {
-    "protocol": "pivan-task-completion",
-    "version": 1,
-    "judgment": "caller-attributed",
-    "nextAction": "caller-supplied",
-    "evidenceAdmission": False,
-    "workerOutcomeMutation": False,
-}
-
-
 def read_regular(path):
     try:
         fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
@@ -188,50 +179,11 @@ def kanban_writer(task):
 
 
 def settle_kanban_run(metadata):
-    scheduler = metadata.get("scheduler")
-    if isinstance(scheduler, dict) and scheduler.get("runState") in ACTIVE_DISPATCHER_STATES:
-        entry = {
-            "field": "scheduler",
-            "value": scheduler,
-            "reason": "Active worker observation retained at task closure; not a worker outcome.",
-        }
-        evidence = metadata.get("historicalExecutionEvidence", [])
-        if entry not in evidence:
-            metadata["historicalExecutionEvidence"] = [*evidence, entry]
-        metadata["scheduler"] = {**scheduler, "runState": "idle"}
-    metadata["ownerSession"] = None
+    task_completion_policy.settle_kanban_run(metadata, ACTIVE_DISPATCHER_STATES)
 
 
 def close_delta_only(before, current):
-    if current.get("currentLane") != "Done" or current.get("substate") != "Complete":
-        return False
-    expected = dict(before, currentLane="Done", substate="Complete")
-    settle_kanban_run(expected)
-    old_events, events = before.get("transitions"), current.get("transitions")
-    if not isinstance(old_events, list) or not isinstance(events, list):
-        return False
-    if events != old_events:
-        if len(events) != len(old_events) + 1 or events[:-1] != old_events:
-            return False
-        event = events[-1]
-        if (not isinstance(event, dict) or set(event) - {"nextAction"} != {"at", "fromLane", "toLane", "reason", "evidence"}
-                or event["fromLane"] != before.get("currentLane") or event["toLane"] != "Done"
-                or event["reason"] != KANBAN_CLOSE_REASON
-                or not isinstance(event["evidence"], str)
-                or not event["evidence"].startswith("Task completion accepted by ")):
-            return False
-        expected["transitions"] = events
-        expected["lastUpdated"] = event["at"]
-        evidence = " ".join((before.get("handoffEvidence") or "").split())
-        note = event["evidence"]
-        expected["handoffEvidence"] = note if not evidence or evidence == "pending" else (
-            evidence if note in evidence else f"{evidence}; {note}")
-        if "nextAction" in event:
-            next_action = event["nextAction"]
-            if not isinstance(next_action, str) or not next_action.strip():
-                return False
-            expected["handoffNextAction"] = next_action
-    return current == expected
+    return task_completion_policy.close_delta_only(before, current, ACTIVE_DISPATCHER_STATES)
 
 
 def unchanged(task, expected, *, identity=None):

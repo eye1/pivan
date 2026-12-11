@@ -4,6 +4,7 @@ import subprocess
 import sys
 
 import pytest
+import task_finalize as finalize
 
 from checklist_progress import derived_progress_percent
 from fixtures.task_completion_workspace import HARNESS_ROOT, make_workspace
@@ -13,7 +14,6 @@ from task_scratch import ACTIVE_DISPATCHER_STATES
 from terminal_gate_facts import owner
 
 reopen = owner("rh-task-reopen")
-finalize = owner("rh-task-finalize")
 AT = "2026-01-10T12:00:00Z"
 CLOSURE = (AT, "a" * 32)
 CLOSE = {"at": AT, "fromLane": "Review/PR", "toLane": "Done", "reason": "finalize helper — task closed"}

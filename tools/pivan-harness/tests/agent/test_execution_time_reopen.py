@@ -1,13 +1,6 @@
-import importlib.util
 import json
-import sys
-from pathlib import Path
 
-SCRIPT = Path(__file__).resolve().parents[2] / "runtime/agent/rh-task-finalize.py"
-spec = importlib.util.spec_from_file_location("execution_time_finalizer", SCRIPT)
-finalizer = importlib.util.module_from_spec(spec)
-sys.modules[spec.name] = finalizer
-spec.loader.exec_module(finalizer)
+import task_finalize as finalizer
 
 
 def test_reclosed_task_records_new_completion_once(tmp_path):
