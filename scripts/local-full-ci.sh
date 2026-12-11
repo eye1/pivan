@@ -476,6 +476,9 @@ fi
 if [ "$profile" != "none" ]; then
   step "ADR code locations"
   python3 scripts/check_adr_code_locations.py
+  step "Harness layers"
+  python3 scripts/check_harness_layers.py
+  python3 -m unittest scripts.tests.test_check_harness_layers
 fi
 
 if [ "$applicable" != "true" ]; then

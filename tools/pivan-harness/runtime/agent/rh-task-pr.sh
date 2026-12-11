@@ -208,6 +208,12 @@ if [ -n "$TASK_PATH" ]; then
   TASK_PATH=$(canonicalize_task_path "$TASK_PATH")
 fi
 
+RUNTIME_DIR="$(cd "$(dirname "$0")" && pwd -P)"
+BRIEF=""
+if [ -n "$TASK_PATH" ]; then
+  BRIEF=$(python3 "$RUNTIME_DIR/rh-task-pr-brief.py" brief "$TASK_PATH") || fail "could not read the task brief from the checklist Goal"
+fi
+
 if [ "$DRY_RUN" -eq 1 ]; then
   info "Selected repository: $REPO"
   info "Dry run only; no GitHub commands will be executed."
@@ -218,6 +224,9 @@ if [ "$DRY_RUN" -eq 1 ]; then
     [ -n "$TITLE" ] || fail "--title is required to create a new PR"
     printf 'Would query matching OPEN/history via gh pr list --state all --head %s --base %s; create only if absent or MERGED.\n' \
       "$(quote_for_display "$HEAD")" "$(quote_for_display "$BASE")"
+    if [ -n "$BRIEF" ]; then
+      printf 'Would prepend the task brief to the PR body: %s\n' "$BRIEF"
+    fi
     printf 'Would run from %s: gh pr create --base %s --head %s --title %s' \
       "$(quote_for_display "$REPO")" "$(quote_for_display "$BASE")" \
       "$(quote_for_display "$HEAD")" "$(quote_for_display "$TITLE")"
@@ -238,7 +247,6 @@ fi
 
 command -v gh >/dev/null 2>&1 || fail "gh is required but was not found in PATH"
 command -v python3 >/dev/null 2>&1 || fail "python3 is required but was not found in PATH"
-RUNTIME_DIR="$(cd "$(dirname "$0")" && pwd -P)"
 OUTCOMES="$RUNTIME_DIR/rh-task-pr-outcomes.py"
 info "Selected repository: $REPO"
 info "Current git status (manual commit boundary check):"
@@ -315,7 +323,19 @@ fi
 
 create_args=(pr create --repo "$REPOSITORY_URL" --base "$BASE" --head "$HEAD" --title "$TITLE")
 if [ "$DRAFT" -eq 1 ]; then create_args=("${create_args[@]}" --draft); fi
-if [ -n "$BODY_FILE" ]; then
+if [ -n "$BRIEF" ]; then
+  BRIEF_TMP_DIR=$(mktemp -d) || fail "could not create PR body staging directory"
+  trap 'rm -rf "$BRIEF_TMP_DIR"' EXIT
+  if [ -n "$BODY_FILE" ]; then
+    body_source="$BODY_FILE"
+  else
+    body_source="$BRIEF_TMP_DIR/body.md"
+    printf '%s' "${BODY:-Pivan task PR}" >"$body_source"
+  fi
+  composed_body="$BRIEF_TMP_DIR/pr-body.md"
+  python3 "$RUNTIME_DIR/rh-task-pr-brief.py" compose "$BRIEF" "$body_source" "$composed_body" || fail "could not compose the PR body with the task brief"
+  create_args=("${create_args[@]}" --body-file "$composed_body")
+elif [ -n "$BODY_FILE" ]; then
   create_args=("${create_args[@]}" --body-file "$BODY_FILE")
 elif [ -n "$BODY" ]; then
   create_args=("${create_args[@]}" --body "$BODY")

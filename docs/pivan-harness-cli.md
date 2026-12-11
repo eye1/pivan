@@ -483,7 +483,11 @@ follow-up, ambiguous/truncated metadata, and authentication/query failures stop
 before mutation. Creation failures are never blindly retried.
 
 `--view-only` may report historical PRs but does not write PR metadata or enroll CI.
-`--dry-run` writes nothing and performs no GitHub calls. Relative task/body paths
+A newly created PR body starts with the task brief: the checklist `## Goal` as plain prose
+(markdown links reduce to their label), then a blank line, then the supplied body unchanged.
+Without `--task`, a Goal that is empty, a stub or not yet finalized, or a body that already
+starts with the brief, the body is unchanged. Reused PRs are never edited.
+`--dry-run` writes nothing and performs no GitHub calls; it states the brief it would add. Relative task/body paths
 remain relative to the invocation directory; `--task` accepts either a task folder
 or its `kanban.json`.
 After a reported PR, an In-progress Kanban task gets the advisory
