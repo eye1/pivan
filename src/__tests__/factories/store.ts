@@ -13,6 +13,7 @@ import { piRpcSlice } from "../../features/session-interaction/state/piRpcSlice"
 import { pullRequestStateSlice } from "../../features/kanban/state/pullRequestStateSlice";
 import { kanbanStartDialogSlice } from "../../features/kanban/state/kanbanStartDialogSlice";
 import { backgroundTaskJobsSlice } from "../../features/kanban/state/backgroundTaskJobsSlice";
+import { taskResourceSlice } from "../../features/kanban/state/taskResourceSlice";
 import { ciMonitorSlice } from "../../features/monitoring/state/ciMonitorSlice";
 import { remoteCiMonitorSlice } from "../../features/monitoring/state/remoteCiMonitorSlice";
 import type { RootState } from "../../store/store";
@@ -31,6 +32,7 @@ const ALL_REDUCERS = {
   piRpc: piRpcSlice.reducer,
   kanbanStartDialog: kanbanStartDialogSlice.reducer,
   backgroundTaskJobs: backgroundTaskJobsSlice.reducer,
+  taskResources: taskResourceSlice.reducer,
   pullRequestStates: pullRequestStateSlice.reducer,
   ciMonitor: ciMonitorSlice.reducer,
   remoteCiMonitor: remoteCiMonitorSlice.reducer,

@@ -12,15 +12,20 @@ import { createPortal } from "react-dom";
 import type { TaskSummary } from "../../../types";
 import type { KanbanRepository } from "../../../shared/kanban";
 import type { GitRepoStatus } from "../../../shared/git";
-import { useAppDispatch, useAppSelector, useAppStore } from "../../../store/hooks";
-import {
-  gitRepositoryRevealed,
-  gitRepositoryRevealDismissed,
-} from "../../../store/slices/uiPrefsSlice";
+import { useAppDispatch, useAppSelector } from "../../../store/hooks";
+import { gitRepositoryRevealDismissed } from "../../../store/slices/uiPrefsSlice";
 import { selectReposWithChanges, gitRepositoryRevealReason } from "../../git/state/gitSelectors";
-import { readSourceDirectory, sourceDirectoryMissing } from "../../../services/sourceBrowser";
-import { readWorkspaceDirectory, workspaceDirectoryMissing } from "../../../services/workspace";
-import { loadSourceDirectory, revealDirectoryInFileBrowser } from "../../workspace";
+import { loadSourceDirectory } from "../../workspace";
+import {
+  calmDiagnostic,
+  closeTaskResources,
+  observeTaskResources,
+  refreshTaskResources,
+  SOURCES_ROOT,
+  taskResourceAvailability,
+  userOpenTaskResourceInGit,
+  userRevealTaskResource,
+} from "../state/taskResourceThunks";
 import {
   projectTaskSources,
   projectTaskLocalFolders,
@@ -124,107 +129,11 @@ function ResourceHint({
   );
 }
 
-function calmDiagnostic(error: unknown): string {
-  const detail = error instanceof Error ? error.message : typeof error === "string" ? error : "";
-  if (detail.trimStart().startsWith("{") || detail.trimStart().startsWith("[")) return "";
-  return detail
-    .replace(/^(?:Error:\s*)+/i, "")
-    .split(/[\r\n]/)[0]
-    .slice(0, 240)
-    .trim();
-}
-
-const SOURCES_ROOT = "pivan:sources";
-type DirectoryObservation = { missing: boolean; reason: string | null };
-const pendingReads = new Map<string, Promise<DirectoryObservation>>();
-function inspectDirectory(
-  root: string,
-  row: Pick<TaskResource, "role" | "source" | "path">,
-): Promise<DirectoryObservation> {
-  const key = JSON.stringify([root, row.source?.path, row.path]);
-  const pending = pendingReads.get(key);
-  if (pending) return pending;
-  const read = (async () => {
-    if (row.role === "Artifacts" || row.role === "Legacy content") {
-      const entries = await readWorkspaceDirectory(row.path!.slice(0, row.path!.lastIndexOf("/")));
-      if (!entries.some((entry) => entry.path === row.path && entry.isDirectory))
-        throw new Error("This folder is missing or cannot be browsed in Workspace.");
-    }
-    return row.source
-      ? readSourceDirectory(row.source.path, row.path!)
-      : readWorkspaceDirectory(row.path!);
-  })()
-    .then(
-      () => ({ missing: false, reason: null }),
-      async (error: unknown) => {
-        const missing = await (
-          row.source
-            ? sourceDirectoryMissing(row.source.path)
-            : workspaceDirectoryMissing(root, row.path!)
-        ).catch(() => false);
-        const detail = calmDiagnostic(error);
-        return {
-          missing: missing === true,
-          reason:
-            detail === "This folder is missing or cannot be browsed in Workspace."
-              ? detail
-              : `This folder cannot be browsed right now.${detail ? ` ${detail}` : " Refresh resources to check again."}`,
-        };
-      },
-    )
-    .finally(() => pendingReads.delete(key));
-  pendingReads.set(key, read);
-  return read;
-}
-
 function useCompletedFailure(key: string, pending: boolean, error: string | null) {
   const [completed, setCompleted] = useState({ key, error: pending ? null : error });
   if (completed.key !== key || (!pending && completed.error !== error))
     setCompleted({ key, error: pending ? null : error });
   return pending ? (completed.key === key ? completed.error : null) : error;
-}
-
-function InspectedTaskResource({
-  root,
-  row,
-  refreshVersion,
-  children,
-}: {
-  root: string | null;
-  row: TaskResource;
-  refreshVersion: number;
-  children: (reason: string | null) => ReactNode;
-}) {
-  const targetKey = JSON.stringify([root, row.path, row.source, row.branch, row.role]);
-  const target = useMemo(() => {
-    const [workspaceRoot, path, source, branch, role] = JSON.parse(targetKey) as [
-      string | null,
-      TaskResource["path"],
-      TaskResource["source"],
-      TaskResource["branch"],
-      TaskResource["role"],
-    ];
-    return { root: workspaceRoot, row: { path, source, branch, role } };
-  }, [targetKey]);
-  const [observation, setObservation] = useState<(DirectoryObservation & { key: string }) | null>(
-    null,
-  );
-  useEffect(() => {
-    let active = true;
-    if (target.root && target.row.path)
-      void inspectDirectory(target.root, target.row).then((result) => {
-        if (active) setObservation({ key: targetKey, ...result });
-      });
-    return () => {
-      active = false;
-    };
-  }, [target, targetKey, refreshVersion]);
-  if (!row.reason && observation?.key === targetKey && observation.missing) return null;
-  if (row.role === "Legacy content" && (!observation || observation.key !== targetKey)) return null;
-  return children(
-    row.reason ??
-      (observation?.key === targetKey ? observation.reason : "Checking directory availability…"),
-  );
 }
 
 export function TaskResourceSection({
@@ -239,7 +148,6 @@ export function TaskResourceSection({
   onRefreshInventory: () => void;
 }) {
   const dispatch = useAppDispatch();
-  const store = useAppStore();
   const changedRepos = useAppSelector(selectReposWithChanges);
   const summary = useAppSelector((state) => state.workspace.summary);
   const source = useAppSelector((state) => state.sourceBrowser);
@@ -282,8 +190,10 @@ export function TaskResourceSection({
     [inventoryKey, inventoryError],
   );
   const descriptionPrefix = useId();
-  const [refreshVersion, setRefreshVersion] = useState(0);
-  const revealController = useRef<AbortController | null>(null);
+  const section = useAppSelector((state) => {
+    const resource = state.taskResources[descriptionPrefix];
+    return resource?.root === root && resource.taskPath === task.path ? resource : undefined;
+  });
   const catalogError = useCompletedFailure(
     contextKey,
     Boolean(source.requests[SOURCES_ROOT]),
@@ -317,21 +227,26 @@ export function TaskResourceSection({
     rows.map(({ reason: _reason, ...row }) => row),
   ]);
   const revealIdentity = JSON.stringify([identity, rows.map(({ reason }) => reason)]);
-  const [revealResult, setRevealResult] = useState<{
-    identity: string;
-    id: string;
-    error: string | null;
-  } | null>(null);
-
   useEffect(() => {
     if (root) void dispatch(loadSourceDirectory({ path: SOURCES_ROOT }));
-  }, [dispatch, root, task.path, repositoryKey, refreshVersion]);
+  }, [dispatch, root, task.path, repositoryKey]);
 
-  useEffect(() => {
-    const controller = new AbortController();
-    revealController.current = controller;
-    return () => revealController.current?.abort();
-  }, [revealIdentity]);
+  useLayoutEffect(
+    () => () => dispatch(closeTaskResources(descriptionPrefix)),
+    [dispatch, descriptionPrefix],
+  );
+
+  useLayoutEffect(() => {
+    void dispatch(
+      observeTaskResources({
+        owner: descriptionPrefix,
+        root,
+        taskPath: task.path,
+        revealIdentity,
+        rows,
+      }),
+    );
+  }, [dispatch, descriptionPrefix, root, task.path, revealIdentity, rows]);
 
   useLayoutEffect(
     () => () => {
@@ -340,62 +255,6 @@ export function TaskResourceSection({
     [dispatch, identity, task.path],
   );
 
-  const openGitView = (row: TaskResource) => {
-    const state = store.getState();
-    if (
-      !root ||
-      state.workspace.summary?.root !== root ||
-      !taskScratchPath(state.workspace.summary, task) ||
-      catalogError ||
-      inventoryError ||
-      state.sourceBrowser.errors[SOURCES_ROOT] ||
-      !state.sourceBrowser.catalogLoaded ||
-      gitRepositoryRevealReason(selectReposWithChanges(state), row.path)
-    )
-      return;
-    const current = projectTaskSources(
-      repositoryRecords,
-      state.sourceBrowser.catalog,
-      state.git.inventory,
-      null,
-    ).find((candidate) => candidate.id === row.id && candidate.path === row.path);
-    if (!current || current.reason || !current.path || current.role !== "Worktree") return;
-    dispatch(
-      gitRepositoryRevealed({ workspaceRoot: root, taskPath: task.path, repoRoot: current.path }),
-    );
-  };
-
-  const reveal = async (row: TaskResource) => {
-    if (
-      !root ||
-      !row.path ||
-      store.getState().workspace.summary?.root !== root ||
-      !taskScratchPath(store.getState().workspace.summary, task)
-    )
-      return;
-    revealController.current?.abort();
-    const controller = new AbortController();
-    revealController.current = controller;
-    setRevealResult({ identity: revealIdentity, id: row.id, error: null });
-    try {
-      await dispatch(
-        revealDirectoryInFileBrowser(
-          row.source
-            ? { workspaceRoot: root, path: row.path, source: row.source, branch: row.branch }
-            : { workspaceRoot: root, path: row.path },
-          { signal: controller.signal },
-        ),
-      ).unwrap();
-      if (!controller.signal.aborted) setRevealResult(null);
-    } catch (error) {
-      if (!controller.signal.aborted)
-        setRevealResult({
-          identity: revealIdentity,
-          id: row.id,
-          error: `Reveal failed: ${error instanceof Error ? error.message : JSON.stringify(error)}`,
-        });
-    }
-  };
   return (
     <section className="kanban-detail-section kanban-task-resources" aria-label="Task resources">
       <div className="task-resource-header">
@@ -404,8 +263,7 @@ export function TaskResourceSection({
           type="button"
           className="secondary-button compact-button"
           onClick={() => {
-            setRefreshVersion((version) => version + 1);
-            setRevealResult((result) => (result?.error ? null : result));
+            void dispatch(refreshTaskResources(descriptionPrefix));
             onRefreshInventory();
           }}
           disabled={!root}
@@ -414,130 +272,144 @@ export function TaskResourceSection({
         </button>
       </div>
       <ul className="kanban-detail-list task-resource-list" role="list">
-        {rows.map((row) => (
-          <InspectedTaskResource
-            key={JSON.stringify([root, task.path, row.id, row.branch, row.source])}
-            root={root}
-            row={row}
-            refreshVersion={refreshVersion}
-          >
-            {(availabilityReason) => {
-              const result =
-                revealResult?.identity === revealIdentity && revealResult.id === row.id
-                  ? revealResult
-                  : null;
-              const reason = availabilityReason ?? result?.error;
-              const gitReason =
-                (!scratch ? "Task is not present in the selected workspace." : null) ??
-                availabilityReason ??
-                gitRepositoryRevealReason(changedRepos, row.path);
-              const label = [
-                ...new Set(
-                  [
-                    row.repository,
-                    row.role,
-                    row.role === "Worktree" ? row.branch : null,
-                    row.source?.kind === "worktree" ? row.source.name : null,
-                  ].filter(Boolean),
-                ),
-              ].join(" · ");
-              const identityHint = [
-                `Repository: ${row.repository || "not recorded"}`,
-                `Branch: ${row.branch || "not recorded or uncertain"}`,
-                row.source?.name && row.source.name !== row.branch
-                  ? `Checkout: ${row.source.name}`
-                  : null,
-                row.path,
-              ]
-                .filter(Boolean)
-                .join("\n");
-              const descriptionId = `${descriptionPrefix}-${encodeURIComponent(row.id)}`;
-              const revealName = `Reveal ${label} in ${row.role === "Primary clone" || row.role === "Worktree" ? "Sources" : "Workspace"}${row.path ? `: ${row.path}` : ""}`;
-              const gitName = `Open ${label} in Git view${row.path ? `: ${row.path}` : ""}`;
-              const revealDisabled = Boolean(reason) || Boolean(result && !result.error);
-              return (
-                <li key={row.id} className="kanban-detail-field">
-                  <div className="task-resource-heading">
-                    {row.role === "Worktree" ? (
-                      <ResourceHint
-                        id={`${descriptionId}-identity`}
-                        text={identityHint}
-                        focusLabel={`Worktree details: ${label}${row.path ? `: ${row.path}` : ""}`}
-                      >
-                        <strong className="task-resource-label">Worktree</strong>
-                      </ResourceHint>
-                    ) : (
-                      <strong className="task-resource-label">{label}</strong>
-                    )}
-                    <div className="task-resource-actions">
-                      {row.role === "Worktree" ? (
-                        <ResourceHint
-                          id={`${descriptionId}-git`}
-                          text={
-                            gitReason
-                              ? calmDiagnostic(gitReason) ||
-                                "Git view is unavailable. Refresh resources to check again."
-                              : "Show and expand this checkout in the sidebar Git view."
-                          }
-                          focusLabel={gitReason ? `${gitName} — unavailable` : undefined}
-                        >
-                          <button
-                            type="button"
-                            className="secondary-button compact-button"
-                            aria-label={gitName}
-                            aria-describedby={`${descriptionId}-git`}
-                            disabled={Boolean(gitReason)}
-                            onClick={() => openGitView(row)}
-                          >
-                            Open in Git view
-                          </button>
-                        </ResourceHint>
-                      ) : null}
-                      <ResourceHint
-                        id={descriptionId}
-                        text={
-                          reason
-                            ? calmDiagnostic(reason) ||
-                              "This action is unavailable. Refresh resources to check again."
-                            : result
-                              ? "Revealing this folder…"
-                              : "Reveal this folder in the file tree."
+        {rows.map((row) => {
+          const { hidden, reason: availabilityReason } = taskResourceAvailability(section, row);
+          if (hidden) return null;
+          const result =
+            section?.revealIdentity === revealIdentity && section.reveal?.rowId === row.id
+              ? section.reveal
+              : null;
+          const reason = availabilityReason ?? result?.error;
+          const gitReason =
+            (!scratch ? "Task is not present in the selected workspace." : null) ??
+            availabilityReason ??
+            gitRepositoryRevealReason(changedRepos, row.path);
+          const label = [
+            ...new Set(
+              [
+                row.repository,
+                row.role,
+                row.role === "Worktree" ? row.branch : null,
+                row.source?.kind === "worktree" ? row.source.name : null,
+              ].filter(Boolean),
+            ),
+          ].join(" · ");
+          const identityHint = [
+            `Repository: ${row.repository || "not recorded"}`,
+            `Branch: ${row.branch || "not recorded or uncertain"}`,
+            row.source?.name && row.source.name !== row.branch
+              ? `Checkout: ${row.source.name}`
+              : null,
+            row.path,
+          ]
+            .filter(Boolean)
+            .join("\n");
+          const descriptionId = `${descriptionPrefix}-${encodeURIComponent(row.id)}`;
+          const revealName = `Reveal ${label} in ${row.role === "Primary clone" || row.role === "Worktree" ? "Sources" : "Workspace"}${row.path ? `: ${row.path}` : ""}`;
+          const gitName = `Open ${label} in Git view${row.path ? `: ${row.path}` : ""}`;
+          const revealDisabled = Boolean(reason) || Boolean(result && !result.error);
+          return (
+            <li
+              key={JSON.stringify([root, task.path, row.id, row.branch, row.source])}
+              className="kanban-detail-field"
+            >
+              <div className="task-resource-heading">
+                {row.role === "Worktree" ? (
+                  <ResourceHint
+                    id={`${descriptionId}-identity`}
+                    text={identityHint}
+                    focusLabel={`Worktree details: ${label}${row.path ? `: ${row.path}` : ""}`}
+                  >
+                    <strong className="task-resource-label">Worktree</strong>
+                  </ResourceHint>
+                ) : (
+                  <strong className="task-resource-label">{label}</strong>
+                )}
+                <div className="task-resource-actions">
+                  {row.role === "Worktree" ? (
+                    <ResourceHint
+                      id={`${descriptionId}-git`}
+                      text={
+                        gitReason
+                          ? calmDiagnostic(gitReason) ||
+                            "Git view is unavailable. Refresh resources to check again."
+                          : "Show and expand this checkout in the sidebar Git view."
+                      }
+                      focusLabel={gitReason ? `${gitName} — unavailable` : undefined}
+                    >
+                      <button
+                        type="button"
+                        className="secondary-button compact-button"
+                        aria-label={gitName}
+                        aria-describedby={`${descriptionId}-git`}
+                        disabled={Boolean(gitReason)}
+                        onClick={() =>
+                          dispatch(
+                            userOpenTaskResourceInGit({
+                              root,
+                              task,
+                              row,
+                              repositories: repositoryRecords,
+                              catalogError,
+                              inventoryError,
+                            }),
+                          )
                         }
-                        focusLabel={revealDisabled ? `${revealName} — unavailable` : undefined}
                       >
-                        <button
-                          type="button"
-                          className="secondary-button compact-button"
-                          aria-label={revealName}
-                          aria-describedby={descriptionId}
-                          disabled={revealDisabled}
-                          onClick={() => void reveal(row)}
-                        >
-                          {result && !result.error ? "Revealing…" : "Reveal in tree"}
-                        </button>
-                      </ResourceHint>
-                    </div>
-                  </div>
-                  {row.role === "Worktree" && repeatedWorktreeRepositories.has(row.repository) ? (
-                    <p className="task-resource-branch">
-                      {row.branch ?? "No feature branch recorded"}
-                    </p>
+                        Open in Git view
+                      </button>
+                    </ResourceHint>
                   ) : null}
-                  {row.path ? (
-                    <p className="kanban-branch-muted">
-                      <span className="task-resource-path">{row.path}</span>
-                    </p>
-                  ) : null}
-                  {result?.error ? (
-                    <p className="task-resource-failure" role="status">
-                      {result.error} Refresh resources to check again.
-                    </p>
-                  ) : null}
-                </li>
-              );
-            }}
-          </InspectedTaskResource>
-        ))}
+                  <ResourceHint
+                    id={descriptionId}
+                    text={
+                      reason
+                        ? calmDiagnostic(reason) ||
+                          "This action is unavailable. Refresh resources to check again."
+                        : result
+                          ? "Revealing this folder…"
+                          : "Reveal this folder in the file tree."
+                    }
+                    focusLabel={revealDisabled ? `${revealName} — unavailable` : undefined}
+                  >
+                    <button
+                      type="button"
+                      className="secondary-button compact-button"
+                      aria-label={revealName}
+                      aria-describedby={descriptionId}
+                      disabled={revealDisabled}
+                      onClick={() =>
+                        void dispatch(
+                          userRevealTaskResource({
+                            owner: descriptionPrefix,
+                            root,
+                            task,
+                            row,
+                          }),
+                        )
+                      }
+                    >
+                      {result && !result.error ? "Revealing…" : "Reveal in tree"}
+                    </button>
+                  </ResourceHint>
+                </div>
+              </div>
+              {row.role === "Worktree" && repeatedWorktreeRepositories.has(row.repository) ? (
+                <p className="task-resource-branch">{row.branch ?? "No feature branch recorded"}</p>
+              ) : null}
+              {row.path ? (
+                <p className="kanban-branch-muted">
+                  <span className="task-resource-path">{row.path}</span>
+                </p>
+              ) : null}
+              {result?.error ? (
+                <p className="task-resource-failure" role="status">
+                  {result.error} Refresh resources to check again.
+                </p>
+              ) : null}
+            </li>
+          );
+        })}
       </ul>
     </section>
   );

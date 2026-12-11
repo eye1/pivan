@@ -2,13 +2,16 @@
 
 Prove each behavior once, at the lowest level that can detect its failure. [Validation](development-testing.md#validation) owns which checks to run; [state testing](state-architecture.md#testing-strategy) owns Redux and selector-stability requirements.
 
-| Behavior                            | Preferred test                                         | What to assert                                                                             |
-| ----------------------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------ |
-| Pure models, reducers and selectors | Named `it.each` rows, without rendering                | Return values, state transitions and boundary cases                                        |
-| Thunks and event handling           | Real store, prepared responses at the service boundary | Dispatched effects, final state and what must not happen after refusal or cancellation     |
-| Connected UI and hooks              | Focused Testing Library stories with real providers    | That gestures, focus, async results and errors reach the right state or visible affordance |
+Choose a test type by the [layer that owns the behavior](frontend-feature-boundaries.md#allowed-graph):
 
-Keep a render story when its protection depends on real wiring, timing, focus or keyboard behavior. A pure table cannot replace a connected regression that fails only on re-render. Conversely, don't repeat a selector's entire decision table through its component.
+| Test type     | Layers                                                      | What to prove                                                                                                                                                                                            |
+| ------------- | ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Journey       | Connected UI and hooks through state/application            | One successful path per user flow with real wiring and fake service ports: the gesture reaches the right effect and the outcome reaches the view.                                                        |
+| Orchestration | Application and state                                       | Use a real store for Redux paths and fake service ports. Table-test async outcomes, races, cancellation and rejection of obsolete results; assert effects, final state and effects that must not happen. |
+| Domain/model  | Domain and model; also pure reducers and selectors in state | Named `it.each` rows without rendering: inputs, outputs, transitions and boundary cases.                                                                                                                 |
+| UI contract   | UI and hooks with prepared state                            | Focus, keyboard, accessibility, tooltips, wording and control order. Use Testing Library; don't replay service failures to manufacture a presentation state.                                             |
+
+Put each branch test at the innermost layer that owns the branch. If a component owns a workflow decision, move that decision inward rather than adding another render story. Keep a connected regression when only the real wiring can fail, such as a gesture or update lost on re-render. Don't repeat an inner decision table through the UI.
 
 ## Assert outcomes, not copies of the screen
 

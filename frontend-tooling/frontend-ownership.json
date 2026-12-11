@@ -281,6 +281,7 @@
       "src/features/kanban/ui/BackgroundTaskStartsIndicator.tsx",
       "src/features/kanban/state/kanbanThunks.ts",
       "src/features/kanban/state/pullRequestStateSlice.ts",
+      "src/features/kanban/state/taskResourceSlice.ts",
       "src/features/kanban/ui/KanbanBoardPane.tsx",
       "src/features/kanban/ui/KanbanTaskDetailContent.tsx",
       "src/features/kanban/ui/KanbanVelocityDialog.tsx",
