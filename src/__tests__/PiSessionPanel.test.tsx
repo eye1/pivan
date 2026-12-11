@@ -242,11 +242,37 @@ const epicPin = {
   epicId: "E0005",
 } as const;
 
-function pinnedWorkspace() {
-  return makeWorkspaceSummary({
-    root: "/ws",
-    epics: [makeEpicSummary({ id: "E0005", slug: "smoke" })],
-  });
+function pinnedStore(...extraEpics: ReturnType<typeof makeEpicSummary>[]) {
+  const store = createStore();
+  store.dispatch(
+    workspaceSlice.actions.workspaceLoaded(
+      makeWorkspaceSummary({
+        root: "/ws",
+        epics: [makeEpicSummary({ id: "E0005", slug: "smoke" }), ...extraEpics],
+      }),
+    ),
+  );
+  return store;
+}
+
+function registerWithPath(
+  store: ReturnType<typeof createStore>,
+  cockpitSessionId: number,
+  rpcSessionId: string,
+  label: string,
+  role: "epic" | "other" | "creator" | "task",
+  sessionPath: string | null,
+) {
+  store.dispatch(
+    piRpcSessionRegistered({
+      cockpitSessionId,
+      rpcSessionId,
+      label,
+      launchIdentity: { role, epicId: role === "epic" ? "E0005" : undefined },
+    }),
+  );
+  store.dispatch(piRpcSlice.actions.sessionConnecting(rpcSessionId));
+  store.dispatch(piRpcSlice.actions.sessionPathUpdated({ sessionId: rpcSessionId, sessionPath }));
 }
 
 function renderPiSessionPanel(store = createStore(), resumeLabel?: string, selectedLabel?: string) {
@@ -300,6 +326,14 @@ function registerRows(store: ReturnType<typeof createStore>, rows = [taskRow, cr
 
 function ids(store: ReturnType<typeof createStore>) {
   return store.getState().harness.piRpcSessionIds;
+}
+
+function rpcOf(store: ReturnType<typeof createStore>, sessionId: string) {
+  return store.getState().piRpc.sessions[sessionId];
+}
+
+function rpcIdOf(store: ReturnType<typeof createStore>, cockpitSessionId: number) {
+  return store.getState().harness.piRpcSessionIdByCockpitId[cockpitSessionId];
 }
 
 function live(store: ReturnType<typeof createStore>) {
@@ -394,8 +428,7 @@ describe("PiSessionPanel", () => {
   });
 
   it("pins only eligible rows without selecting them and selects an open pin without launching", async () => {
-    const store = createStore();
-    store.dispatch(workspaceSlice.actions.workspaceLoaded(pinnedWorkspace()));
+    const store = pinnedStore();
     const sessions = [
       { id: 21, label: epicPin.label, role: "epic", path: epicPin.path },
       { id: 22, label: "Plain", role: "other", path: "/tmp/plain.jsonl" },
@@ -403,21 +436,8 @@ describe("PiSessionPanel", () => {
       { id: 24, label: "Implementing", role: "task", path: "/tmp/task.jsonl" },
       { id: 25, label: "No history yet", role: "other", path: null },
     ] as const;
-    for (const { id, label, role, path } of sessions) {
-      const rpcSessionId = `registered-${id}`;
-      store.dispatch(
-        piRpcSessionRegistered({
-          cockpitSessionId: id,
-          rpcSessionId,
-          label,
-          launchIdentity: { role, epicId: role === "epic" ? "E0005" : undefined },
-        }),
-      );
-      store.dispatch(piRpcSlice.actions.sessionConnecting(rpcSessionId));
-      store.dispatch(
-        piRpcSlice.actions.sessionPathUpdated({ sessionId: rpcSessionId, sessionPath: path }),
-      );
-    }
+    for (const { id, label, role, path } of sessions)
+      registerWithPath(store, id, `registered-${id}`, label, role, path);
     store.dispatch(userLiveSessionChanged(22));
     renderPiSessionPanel(store);
     expect(openSessions().getAllByRole("button", { name: /^Pin / })).toHaveLength(2);
@@ -458,14 +478,7 @@ describe("PiSessionPanel", () => {
       })),
     );
     mockPiRpcResolveSessionPath.mockImplementation(async (path) => path ?? null);
-    const store = createStore();
-    const workspace = pinnedWorkspace();
-    store.dispatch(
-      workspaceSlice.actions.workspaceLoaded({
-        ...workspace,
-        epics: [...workspace.epics, makeEpicSummary({ id: "E0007", slug: "second" })],
-      }),
-    );
+    const store = pinnedStore(makeEpicSummary({ id: "E0007", slug: "second" }));
     renderPiSessionPanel(store);
     const pinned = showPinnedSessions();
     expect(pinned.getAllByRole("heading").map((heading) => heading.textContent)).toEqual([
@@ -492,23 +505,8 @@ describe("PiSessionPanel", () => {
       savedEpicGrouping: { workspaceRoot: "/ws", epicId: null, displayType: "epic" },
       savedSettings: { model: { provider: "fixture", id: "saved-B" }, thinkingLevel: "high" },
     });
-    const store = createStore();
-    store.dispatch(workspaceSlice.actions.workspaceLoaded(pinnedWorkspace()));
-    store.dispatch(
-      piRpcSessionRegistered({
-        cockpitSessionId: 21,
-        rpcSessionId: "epic-session",
-        label: epicPin.label,
-        launchIdentity: { role: "epic", epicId: "E0005" },
-      }),
-    );
-    store.dispatch(piRpcSlice.actions.sessionConnecting("epic-session"));
-    store.dispatch(
-      piRpcSlice.actions.sessionPathUpdated({
-        sessionId: "epic-session",
-        sessionPath: epicPin.path,
-      }),
-    );
+    const store = pinnedStore();
+    registerWithPath(store, 21, "epic-session", epicPin.label, "epic", epicPin.path);
     renderPiSessionPanel(store);
     const label = "Renamed assistant";
     act(() =>
@@ -731,7 +729,7 @@ describe("PiSessionPanel", () => {
     await waitFor(() => expect(mockPiRpcCloseSession).toHaveBeenCalledWith(firstId));
     expect(ids(store)).toEqual([8]);
     expect(live(store)).toBe(8);
-    expect(store.getState().piRpc.sessions[firstId]).toBeUndefined();
+    expect(rpcOf(store, firstId)).toBeUndefined();
     fireEvent.click(screen.getByRole("button", { name: /^Close Pi \d+$/ }));
     await waitFor(() => expect(mockPiRpcCloseSession).toHaveBeenCalledWith(secondId));
     expect(ids(store)).toEqual([]);
@@ -744,10 +742,10 @@ describe("PiSessionPanel", () => {
     const { store } = renderPiSessionPanel();
     launch("New Pi Session with Selected Resume");
     await waitForIds(store, "toEqual", [7]);
-    const sid = store.getState().harness.piRpcSessionIdByCockpitId[7];
+    const sid = rpcIdOf(store, 7);
     const tab = openSessions().getByRole("tab", { selected: true });
     const status = () => tab.parentElement!.querySelector(".pi-session-tab-subtitle");
-    expect(store.getState().piRpc.sessions[sid].status).toBe("connected");
+    expect(rpcOf(store, sid).status).toBe("connected");
     expect(tab).toHaveClass("pi-session-tab-status-idle");
     expect(mockPiRpcSendInput).not.toHaveBeenCalled();
     const actions = piRpcSlice.actions;
@@ -786,7 +784,7 @@ describe("PiSessionPanel", () => {
       await waitForIds(store, "toEqual", [7]);
     }
     await act(async () => reject("Bundled Pi entrypoint missing: /diagnostic/cli.js"));
-    expect(store.getState().piRpc.sessions[failedId]).toMatchObject({
+    expect(rpcOf(store, failedId)).toMatchObject({
       status: "error",
       isConnected: false,
       isRunning: false,
@@ -905,7 +903,7 @@ describe("PiSessionPanel", () => {
       );
       store.dispatch(piRpcSlice.actions.turnAborted(sessionId));
     });
-    const identity = store.getState().piRpc.sessions[sessionId].activityLog[0];
+    const identity = rpcOf(store, sessionId).activityLog[0];
     Object.defineProperty(URL, "createObjectURL", {
       configurable: true,
       value: vi.fn(() => "blob:clip"),
@@ -926,22 +924,22 @@ describe("PiSessionPanel", () => {
       "Questionnaire answers:\n- Scope (scope): user selected: Minimal\n\nAdditional comments:\nKeep the contract\nNo backend changes",
       [{ tempPath: "/tmp/clip.png", mimeType: "image/png" }],
       true,
-      store.getState().piRpc.sessions[sessionId].pendingInputId,
+      rpcOf(store, sessionId).pendingInputId,
     );
     expect(getActivePiTextarea()).toHaveValue("Unrelated draft");
-    const lastEntry = store.getState().piRpc.sessions[sessionId].activityLog.at(-1);
+    const lastEntry = rpcOf(store, sessionId).activityLog.at(-1);
     assert(lastEntry?.type === "user-input", "Expected the sent answer to be logged as user input");
     expect(lastEntry.imageCount).toBe(1);
-    expect(store.getState().piRpc.sessions[sessionId].activityLog[0]).toEqual(identity);
+    expect(rpcOf(store, sessionId).activityLog[0]).toEqual(identity);
     act(() => store.dispatch(piRpcSlice.actions.turnAborted(sessionId)));
     fireEvent.change(getActivePiTextarea(), { target: { value: "Retained follow-up" } });
-    const firstState = store.getState().piRpc.sessions[sessionId];
+    const firstState = rpcOf(store, sessionId);
     launch("New Pi Harness Session");
     await waitFor(() => expect(sessionTabs()).toHaveLength(2));
     expect(getActivePiTextarea()).toHaveValue("");
     fireEvent.click(sessionTabs()[0]);
     expect(getActivePiTextarea()).toHaveValue("Retained follow-up");
-    expect(store.getState().piRpc.sessions[sessionId]).toEqual(firstState);
+    expect(rpcOf(store, sessionId)).toEqual(firstState);
   });
 
   function activePiPanel() {
@@ -1180,9 +1178,7 @@ describe("PiSessionPanel", () => {
       const sid = mockPiRpcStartSession.mock.calls[0][0];
       if (kind === "failed") {
         await waitFor(() =>
-          expect(store.getState().piRpc.sessions[sid].error).toContain(
-            "transport admission failed",
-          ),
+          expect(rpcOf(store, sid).error).toContain("transport admission failed"),
         );
         expect(ids(store)).toEqual([]);
         expect(mockPiRpcCloseSession).not.toHaveBeenCalled();
@@ -1200,9 +1196,7 @@ describe("PiSessionPanel", () => {
             data: { model: { provider: "fixture", id: "saved-B" }, thinkingLevel: "high" },
           }),
         );
-        await waitFor(() =>
-          expect(store.getState().piRpc.sessions[sid].isRestoringSession).toBe(false),
-        );
+        await waitFor(() => expect(rpcOf(store, sid).isRestoringSession).toBe(false));
       }
       expect(mockPiRpcSendInput).not.toHaveBeenCalled();
     },
@@ -1211,8 +1205,7 @@ describe("PiSessionPanel", () => {
   it.each(["Saved investigation", "", "unavailable"])(
     "preserves selected resume identity and projects confirmed state: %s",
     async (scenario) => {
-      let savedName =
-        scenario === "failed" || scenario === "unavailable" ? "Private saved name" : scenario;
+      let savedName = scenario === "unavailable" ? "Private saved name" : scenario;
       const writes: string[] = [];
       const settersById = new Map<string, Parameters<typeof usePiRpcEvents>[3]>();
       const readyById = new Map<string, Parameters<typeof usePiRpcEvents>[5]>();
@@ -1229,7 +1222,7 @@ describe("PiSessionPanel", () => {
         const response = {
           sessionId,
           command: command.type,
-          success: scenario !== "failed",
+          success: true,
           data:
             command.type === "get_available_thinking_levels"
               ? { levels: ["high"] }
@@ -1265,10 +1258,9 @@ describe("PiSessionPanel", () => {
       for (let attempt = 0; attempt < 2; attempt++) {
         launch("New Pi Session with Selected Resume");
         await waitForIds(store, "toEqual", [7]);
-        const sid = store.getState().harness.piRpcSessionIdByCockpitId[7];
+        const sid = rpcIdOf(store, 7);
         await waitFor(() => expect(readyById.has(sid)).toBe(true));
-        const writesBeforeState = [...writes];
-        expect(writesBeforeState).toEqual(scenario !== "" ? [] : [savedName]);
+        expect(writes).toEqual(scenario !== "" ? [] : [savedName]);
         await act(async () => readyById.get(sid)?.());
         await waitFor(() =>
           expect(mockPiRpcSendRaw).toHaveBeenCalledWith(
@@ -1276,17 +1268,15 @@ describe("PiSessionPanel", () => {
             JSON.stringify({ type: "get_messages" }),
           ),
         );
-        if (scenario === "Saved investigation" || scenario === "") {
-          await waitFor(() =>
-            expect(store.getState().harness.piRpcSessionLabelByCockpitId[7]).toBe(savedName),
-          );
+        const shown = () => store.getState().harness.piRpcSessionLabelByCockpitId[7];
+        expect(writes).toEqual(scenario === "" ? [savedName] : []);
+        if (scenario === "unavailable") {
+          expect(savedName).toBe("Private saved name");
+          expect(shown()).toMatch(/^Pi \d+$/);
+        } else {
+          await waitFor(() => expect(shown()).toBe(savedName));
           expect(openSessions().getByRole("tab", { name: new RegExp(savedName) })).toBeDefined();
           expect(savedName).toMatch(scenario === "" ? /^Pi \d+$/ : /^Saved investigation$/);
-          expect(writes).toEqual(scenario === "" ? [savedName] : []);
-        } else {
-          expect(writes).toEqual([]);
-          expect(savedName).toBe("Private saved name");
-          expect(store.getState().harness.piRpcSessionLabelByCockpitId[7]).toMatch(/^Pi \d+$/);
         }
         fireEvent.click(screen.getByTitle(/^Close /));
         await waitForIds(store, "toEqual", []);

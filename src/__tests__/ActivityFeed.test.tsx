@@ -1,4 +1,4 @@
-import { Activity, useState } from "react";
+import { Activity, useState, type ComponentProps } from "react";
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import { createTestStore } from "./factories/index";
@@ -20,26 +20,11 @@ const appCssSource = readAppCssWithImports();
 function renderFeed(
   activityLog: PiRpcActivityEntry[],
   isRunning = false,
-  onOpenMarkdownLink?: (href: string | undefined) => void,
-  onSubmitQuestionnaireAnswers?: (message: string) => void,
-  onHydrateCompactEntry?: (compactId: string) => void,
-  resolveFileReference?: (token: string) => string | null | undefined,
-  onReleaseCompactEntry?: (compactId: string) => void,
-  canHydrateCompactEntry?: (entry: Extract<PiRpcActivityEntry, { type: "compact" }>) => boolean,
+  props: Partial<ComponentProps<typeof ActivityFeed>> = {},
 ) {
-  const store = createTestStore();
   return renderWithProviders(
-    <ActivityFeed
-      activityLog={activityLog}
-      isRunning={isRunning}
-      onOpenMarkdownLink={onOpenMarkdownLink}
-      onSubmitQuestionnaireAnswers={onSubmitQuestionnaireAnswers}
-      onHydrateCompactEntry={onHydrateCompactEntry}
-      resolveFileReference={resolveFileReference}
-      onReleaseCompactEntry={onReleaseCompactEntry}
-      canHydrateCompactEntry={canHydrateCompactEntry}
-    />,
-    { store },
+    <ActivityFeed activityLog={activityLog} isRunning={isRunning} {...props} />,
+    { store: createTestStore() },
   );
 }
 
@@ -148,11 +133,9 @@ function setScrollMetrics(el: HTMLElement, scrollHeight: number, clientHeight: n
 
 function expectTrailingRouteIndicator(indicator: HTMLElement) {
   const summary = indicator.closest("summary");
-  expect(summary).not.toBeNull();
   expect(summary).toHaveClass("pi-tool-summary-has-route");
   expect(indicator).toHaveClass("pi-tool-route-slot");
-  const summaryChildren = Array.from(summary!.children);
-  expect(summaryChildren[summaryChildren.length - 1]).toBe(indicator);
+  expect(summary!.lastElementChild).toBe(indicator);
 }
 
 beforeEach(() => {
@@ -213,14 +196,10 @@ describe("ActivityFeed", () => {
     const resolver = createPiMarkdownFileReferenceResolver(["/workspace/task/checklist.md"]);
     const delta =
       "Files: checklist.md and unknown.md. [safe](https://example.com) [unsafe](javascript:alert(1)) https://github.com/o/r/pull/64.";
-    const { getByText } = renderFeed(
-      [{ type: "text", delta, ts: 1 }],
-      false,
-      open,
-      undefined,
-      undefined,
-      resolver,
-    );
+    const { getByText } = renderFeed([{ type: "text", delta, ts: 1 }], false, {
+      onOpenMarkdownLink: open,
+      resolveFileReference: resolver,
+    });
     const pr = "https://github.com/o/r/pull/64";
     for (const name of ["checklist.md", "safe", pr])
       fireEvent.click(screen.getByRole("button", { name }));
@@ -557,7 +536,9 @@ describe("ActivityFeed", () => {
     const send = vi.fn();
     const log = questionEntries("protocol");
     appendLaterCompactEntries(log, later);
-    const { container, getByRole, queryByText } = renderFeed(log, false, undefined, send);
+    const { container, getByRole, queryByText } = renderFeed(log, false, {
+      onSubmitQuestionnaireAnswers: send,
+    });
     const details = container.querySelector<HTMLDetailsElement>("details.pi-tool-questionnaire")!;
     const label = details.querySelector("summary")!;
     expect(label).toHaveTextContent(/Questionnaire.*1 question/);
@@ -646,12 +627,9 @@ describe("ActivityFeed", () => {
       const delta = mixed
         ? `## Final draft summary\n\n- **Goal:** Keep the draft visible.\n\n${block}\n\nAfter confirmation, create the canonical task files.`
         : block;
-      const { container, getByRole } = renderFeed(
-        [{ type: "text", delta, ts: 1 }],
-        false,
-        undefined,
-        send,
-      );
+      const { container, getByRole } = renderFeed([{ type: "text", delta, ts: 1 }], false, {
+        onSubmitQuestionnaireAnswers: send,
+      });
       expect(container.querySelector("details.pi-tool-questionnaire summary")).toHaveTextContent(
         /Confirmation.*confirm or comment/,
       );
@@ -1041,16 +1019,10 @@ describe("ActivityFeed", () => {
         log.push({ type: "user-input", text: "next turn", ts: 2 });
         appendLaterCompactEntries(log, 45);
       }
-      const { getByText } = renderFeed(
-        log,
-        false,
-        undefined,
-        undefined,
-        hydrate,
-        undefined,
-        undefined,
-        () => true,
-      );
+      const { getByText } = renderFeed(log, false, {
+        onHydrateCompactEntry: hydrate,
+        canHydrateCompactEntry: () => true,
+      });
       const details = getByText("Assistant").closest("details") as HTMLDetailsElement;
       expect(details.open).toBe(age === "recent");
       if (age === "old") {

@@ -518,7 +518,7 @@ describe("usePiRpcEvents", () => {
   it("shows the Kanban auto-continue stop notice without restarting an idle session", async () => {
     const store = await connectingHook("sid-1");
     const notice = "Stopped 3 times without a recorded blocker.";
-    act(() => send("progress", { eventType: "kanban_auto_continue", message: notice }));
+    emit("progress", { eventType: "kanban_auto_continue", message: notice });
     const session = sessionOf(store);
     expect(session.isRunning).toBe(false);
     expect(session.activityLog).toEqual(
@@ -564,7 +564,7 @@ describe("usePiRpcEvents", () => {
     );
     await flush();
     const oldHandlers = { ...handlers };
-    act(() => send("status", { status: "connected" }));
+    emit("status", { status: "connected" });
     expect(sessionOf(store).sessionTiming?.phase).toBe("idle");
     act(() => {
       send("text", { delta: "Answer" });
@@ -1015,9 +1015,7 @@ describe("usePiRpcEvents", () => {
     );
     const { container, rerender } = render(feed());
     const update = (partialResult: unknown) => {
-      act(() => {
-        send("toolOutputUpdate", { toolUseId: "tool-empty", name: "custom_tool", partialResult });
-      });
+      emit("toolOutputUpdate", { toolUseId: "tool-empty", name: "custom_tool", partialResult });
       rerender(feed());
     };
     for (let i = 0; i < 3; i++) {
@@ -1043,9 +1041,7 @@ describe("usePiRpcEvents", () => {
     expect(container.querySelector(".pi-entry-pre")?.textContent).toBe("meaningful output");
     update("next output");
     expect(container.querySelector(".pi-entry-pre")?.textContent).toBe("next output");
-    act(() =>
-      send("toolResult", { toolUseId: "tool-empty", content: '{"content":[]}', isError: false }),
-    );
+    emit("toolResult", { toolUseId: "tool-empty", content: '{"content":[]}', isError: false });
     rerender(feed());
     expect(container.querySelector(".pi-entry-pre")?.textContent).toBe('{"content":[]}');
     expect(sessionOf(store).activityLog.some((item) => item.type === "tool-output-streaming")).toBe(
@@ -1072,7 +1068,7 @@ describe("usePiRpcEvents", () => {
     "classifies %s from original RPC provenance without changing diagnostic serialization",
     async (_label, partialResult, empty) => {
       const store = await connectingHook("sid-1");
-      act(() => send("toolOutputUpdate", { toolUseId: "tool-1", name: "bash", partialResult }));
+      emit("toolOutputUpdate", { toolUseId: "tool-1", name: "bash", partialResult });
       const activityLog = sessionOf(store).activityLog;
       const entry = activityLog.find((item) => item.type === "tool-output-streaming")!;
       const { container } = render(<ActivityFeed activityLog={activityLog} isRunning />);
@@ -1374,7 +1370,7 @@ describe("usePiRpcEvents", () => {
       { initialProps: { workspaceRoot: "/ws" } },
     );
     await flush();
-    act(() => send("status", { status: "connected" }));
+    emit("status", { status: "connected" });
     expect(mockSyncOnStart).toHaveBeenCalledTimes(1);
     if (disposal === "unmount") unmount();
     else {
