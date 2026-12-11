@@ -101,7 +101,7 @@
 .pi-session-sidebar-list .pi-session-tab-button {
   width: 100%;
   justify-content: space-between;
-  align-items: center;
+  align-items: flex-start;
   gap: 6px;
 }
 
@@ -110,19 +110,39 @@
   min-width: 0;
 }
 
-.pi-session-sidebar-row.has-pin .pi-session-tab-main {
-  margin-inline-end: 20px;
+/* Reserve the bottom line for the indicator footer, which sits outside the tab button. */
+.pi-session-sidebar-row .pi-session-tab-button {
+  padding-bottom: 24px;
+}
+
+.pi-session-sidebar-row > .pi-session-tab-subtitle {
+  position: absolute;
+  inset-inline: 6px;
+  bottom: 4px;
+  width: auto;
+  height: 18px;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.pi-session-sidebar-row > .pi-session-tab-subtitle > * {
+  flex: 0 0 auto;
+}
+
+.pi-session-sidebar-row .pi-session-tab-status-word {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .pi-session-pin-button {
-  position: absolute;
-  inset-inline-end: 17px;
-  top: 50%;
-  transform: translateY(-50%);
+  position: static;
+  pointer-events: auto;
   display: grid;
   place-items: center;
-  width: 22px;
-  height: 24px;
+  width: 18px;
+  height: 18px;
   padding: 0;
   border: 0;
   border-radius: 4px;
@@ -139,10 +159,6 @@
 .pi-session-pin-button:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
-}
-
-.pi-session-pinned-row .pi-session-pin-button {
-  inset-inline-end: 4px;
 }
 
 .pi-session-pinned-row .pi-session-tab-button:disabled {
@@ -194,8 +210,6 @@
   width: 10px;
   height: 10px;
   color: #a4a7ae;
-  margin-inline-start: auto;
-  margin-inline-end: 4px;
   pointer-events: none;
 }
 
