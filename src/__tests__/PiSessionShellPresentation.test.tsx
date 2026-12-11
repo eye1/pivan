@@ -1,4 +1,5 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, screen, within } from "@testing-library/react";
+import { renderWithProviders } from "./test-utils";
 import { describe, expect, it, vi } from "vitest";
 import { PiSessionsSidebarPane } from "../features/session-launch/ui/PiSessionShellPresentation";
 import {
@@ -11,6 +12,10 @@ import { createPiSessionShellMock } from "./factories/piSessionShellMocks";
 vi.mock("../features/session-interaction/ui/PiHarnessPanel", () => ({
   PiHarnessPanel: () => null,
 }));
+
+function openSessions() {
+  return within(screen.getByRole("tabpanel", { name: "Open" }));
+}
 
 function fixture() {
   const tabs: PiSessionTabView[] = ["a", "b", "c"].map((sessionId, index) => ({
@@ -28,13 +33,13 @@ function fixture() {
       </ActivePiSessionContext.Provider>
     </PiSessionShellContext.Provider>
   );
-  const rendered = render(view());
+  const rendered = renderWithProviders(view());
   return {
     ...rendered,
     tabs,
     shell,
-    list: screen.getByRole("tablist"),
-    rows: screen.getAllByRole("tab"),
+    list: openSessions().getByRole("tablist"),
+    rows: openSessions().getAllByRole("tab"),
     update: (next: PiSessionTabView[]) => rendered.rerender(view(next)),
   };
 }
@@ -106,11 +111,11 @@ describe("grouped AI sessions presentation", () => {
     const f = fixture();
     fireEvent.pointerDown(f.rows[0]);
     f.update(f.tabs.slice(1));
-    fireEvent.click(within(screen.getAllByRole("tab")[0]).getByRole("button"));
+    fireEvent.click(within(openSessions().getAllByRole("tab")[0]).getByRole("button"));
     expect(f.shell.value.closePiSession).not.toHaveBeenCalled();
-    fireEvent.pointerDown(screen.getAllByRole("tab")[0]);
+    fireEvent.pointerDown(openSessions().getAllByRole("tab")[0]);
     f.update([{ ...f.tabs[1], cockpitSessionId: 99 }, f.tabs[2]]);
-    fireEvent.click(screen.getAllByRole("tab")[0]);
+    fireEvent.click(openSessions().getAllByRole("tab")[0]);
     expect(f.shell.value.selectPiSession).not.toHaveBeenCalled();
   });
 
@@ -137,9 +142,9 @@ describe("grouped AI sessions presentation", () => {
     expect(close).toHaveAttribute("tabindex", "0");
     fireEvent.keyDown(close, { key });
     f.update(f.tabs.slice(1));
-    fireEvent.keyUp(within(screen.getAllByRole("tab")[0]).getByRole("button"), { key });
+    fireEvent.keyUp(within(openSessions().getAllByRole("tab")[0]).getByRole("button"), { key });
     expect(f.shell.value.closePiSession).not.toHaveBeenCalled();
-    const next = within(screen.getAllByRole("tab")[0]).getByRole("button");
+    const next = within(openSessions().getAllByRole("tab")[0]).getByRole("button");
     fireEvent.keyDown(next, { key });
     fireEvent.keyUp(next, { key });
     expect(f.shell.value.closePiSession).toHaveBeenCalledExactlyOnceWith("b");
@@ -151,11 +156,11 @@ describe("grouped AI sessions presentation", () => {
     fireEvent.pointerDown(f.rows[0]);
     f.update(f.tabs.slice(1));
     f.update(f.tabs);
-    fireEvent.click(screen.getAllByRole("tab")[0]);
+    fireEvent.click(openSessions().getAllByRole("tab")[0]);
     expect(f.shell.value.selectPiSession).not.toHaveBeenCalled();
-    fireEvent.pointerDown(screen.getAllByRole("tab")[0]);
+    fireEvent.pointerDown(openSessions().getAllByRole("tab")[0]);
     fireEvent.keyDown(f.list, { key: "Escape" });
-    fireEvent.click(screen.getAllByRole("tab")[0]);
+    fireEvent.click(openSessions().getAllByRole("tab")[0]);
     expect(f.shell.value.selectPiSession).not.toHaveBeenCalled();
   });
 
@@ -171,15 +176,15 @@ describe("grouped AI sessions presentation", () => {
     "retains empty-list state for workspace availability %s",
     (canOpenPiSession) => {
       const shell = createPiSessionShellMock({ canOpenPiSession });
-      render(
+      renderWithProviders(
         <PiSessionShellContext.Provider value={shell.value}>
           <PiSessionsSidebarPane />
         </PiSessionShellContext.Provider>,
       );
       expect(screen.getByRole("region", { name: "AI Sessions" })).toBeTruthy();
       expect(screen.getByText("No AI sessions")).toBeTruthy();
-      expect(screen.queryByRole("tablist")).toBeNull();
-      expect(screen.queryByRole("heading")).toBeNull();
+      expect(openSessions().queryByRole("tablist")).toBeNull();
+      expect(openSessions().queryByRole("heading")).toBeNull();
     },
   );
 
@@ -227,29 +232,31 @@ describe("grouped AI sessions presentation", () => {
       })),
     );
     const paths = new Set<string | null | undefined>();
-    screen.getAllByRole("tab").forEach((row, index) => {
-      const { text, type, hidden } = cases[index];
-      const title = row.querySelector(".pi-session-tab-label")!;
-      expect(title).toHaveTextContent(`Renamed ${index}`);
-      expect(title.querySelector("svg, .pi-session-tab-status-dot")).toBeNull();
-      const status = row.querySelector(".pi-session-tab-subtitle")!;
-      expect(status.firstElementChild).toHaveClass("pi-session-tab-status-dot");
-      expect(status.firstElementChild).toHaveAttribute("aria-hidden", "true");
-      expect(status).toHaveTextContent(text);
-      const word = within(status as HTMLElement).getByText(text);
-      expect(word.classList.contains("pi-session-tab-status-screen-reader")).toBe(hidden);
-      expect(row).toHaveAccessibleName(new RegExp(text, "i"));
-      const icon = status.querySelector("svg");
-      if (type) {
-        expect(row).toHaveAccessibleDescription(type);
-        expect(icon).toBe(status.lastElementChild);
-        expect(icon).toHaveAttribute("aria-hidden", "true");
-        paths.add(icon?.querySelector("path")?.getAttribute("d"));
-      } else {
-        expect(row).not.toHaveAttribute("aria-description");
-        expect(icon).toBeNull();
-      }
-    });
+    openSessions()
+      .getAllByRole("tab")
+      .forEach((row, index) => {
+        const { text, type, hidden } = cases[index];
+        const title = row.querySelector(".pi-session-tab-label")!;
+        expect(title).toHaveTextContent(`Renamed ${index}`);
+        expect(title.querySelector("svg, .pi-session-tab-status-dot")).toBeNull();
+        const status = row.querySelector(".pi-session-tab-subtitle")!;
+        expect(status.firstElementChild).toHaveClass("pi-session-tab-status-dot");
+        expect(status.firstElementChild).toHaveAttribute("aria-hidden", "true");
+        expect(status).toHaveTextContent(text);
+        const word = within(status as HTMLElement).getByText(text);
+        expect(word.classList.contains("pi-session-tab-status-screen-reader")).toBe(hidden);
+        expect(row).toHaveAccessibleName(new RegExp(text, "i"));
+        const icon = status.querySelector("svg");
+        if (type) {
+          expect(row).toHaveAccessibleDescription(type);
+          expect(icon).toBe(status.lastElementChild);
+          expect(icon).toHaveAttribute("aria-hidden", "true");
+          paths.add(icon?.querySelector("path")?.getAttribute("d"));
+        } else {
+          expect(row).not.toHaveAttribute("aria-description");
+          expect(icon).toBeNull();
+        }
+      });
     expect(paths.size).toBe(3);
   });
 
@@ -264,7 +271,7 @@ describe("grouped AI sessions presentation", () => {
           taskProgressPercent: i === 0 ? taskProgressPercent : null,
         })),
       );
-      const row = screen.getAllByRole("tab")[0];
+      const row = openSessions().getAllByRole("tab")[0];
       const fill = row.querySelector(".pi-session-tab-progress-fill");
       expect(row.querySelector(".pi-session-tab-type-icon")).not.toBeNull();
       if (taskProgressPercent == null) {
@@ -279,7 +286,7 @@ describe("grouped AI sessions presentation", () => {
       }
       act(() => row.focus());
       expect(row).not.toHaveClass("active");
-      expect(screen.getAllByRole("tab")[1]).toHaveAttribute("aria-selected", "true");
+      expect(openSessions().getAllByRole("tab")[1]).toHaveAttribute("aria-selected", "true");
     },
   );
 });
