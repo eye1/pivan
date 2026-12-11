@@ -1,9 +1,3 @@
-"""Checklist Goal: the task brief and its word count.
-
-Pure text rules with no effects. The brief is the checklist `## Goal` reduced to
-plain prose, shared by `task-pr` and the plan/checklist lint.
-"""
-
 from __future__ import annotations
 
 import re
@@ -34,7 +28,6 @@ def goal_word_count(checklist_text: str) -> int | None:
 
 
 def task_brief(checklist_text: str) -> str | None:
-    """Plain-prose Goal for a finalized, non-stub task; None when no brief applies."""
     creation = CREATION_STATE_RE.search(checklist_text)
     if creation and creation.group(1) not in ("", "finalized"):
         return None

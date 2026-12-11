@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-"""Task brief for `task-pr`: `brief <task>` prints it; `compose <brief> <src> <dst>` writes a PR body with it on top."""
-
 from __future__ import annotations
 
 import sys
