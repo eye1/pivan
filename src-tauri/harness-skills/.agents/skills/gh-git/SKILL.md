@@ -35,7 +35,7 @@ pivan-harness task-pr --repo <source-worktree> --task <absolute-task-path> --tit
 
 - It reuses an existing open PR for the branch, creates one otherwise and enrolls task-linked CI. Add `--draft` for a draft PR; use `--view-only` to only query an existing PR.
 - If it fails **before** creating anything, fall back to `gh pr create --body-file ...` then `gh pr view --json ...`. `gh pr create` has no `--json` flag.
-- When later commits change the scope, update the PR with `gh pr edit <n> --title ... --body-file ...`.
+- `task-pr` puts the task brief (the checklist Goal) above the body on new PRs. When later commits change the scope, update the PR with `gh pr edit <n> --title ... --body-file ...`, and keep that brief paragraph at the top of the body.
 - **Title and body are for the operator reading the PR.** Title: a plain outcome plus the task ID, such as `Let tools list available AI models (T1905)`. Body: **What changed** (1–4 plain bullets on what now works differently and why, with no internals, counts or jargon), **Watch out** only when real (an untested area, risk, follow-up, manual step or failed or missing check), then one `Task: TNNNN — <title>` line. Validation, CI and smoke detail stay in task state; GitHub already shows the checks.
 
 ```markdown

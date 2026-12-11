@@ -7,11 +7,12 @@ import re
 import sys
 from pathlib import Path
 
+from checklist_goal import goal_word_count
+
 
 CHECKBOX_RE = re.compile(r"^\s*[-*]\s+\[[ xX]\]\s+(.+?)\s*$")
 PLAN_LIST_RE = re.compile(r"^\s*(?:\d+[.)]|[-*])\s+(.+?)\s*$")
 PHASE_PREFIX_RE = re.compile(r"^phase\s+\S+\s+(?:[-–—:]\s*)?", re.IGNORECASE)
-GOAL_HEADING_RE = re.compile(r"^##\s+Goal\s*$")
 GOAL_WORD_LIMIT = 50
 
 
@@ -63,20 +64,6 @@ def checklist_items(checklist_text: str) -> dict[str, list[str]]:
             continue
         items.setdefault(normalized, []).append(raw)
     return items
-
-
-def goal_word_count(checklist_text: str) -> int | None:
-    lines: list[str] = []
-    in_goal = False
-    for line in checklist_text.splitlines():
-        if GOAL_HEADING_RE.match(line):
-            in_goal = True
-        elif in_goal and line.startswith("#"):
-            break
-        elif in_goal:
-            lines.append(line)
-    goal = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", "\n".join(lines))
-    return len(goal.split()) or None
 
 
 def goal_warnings(checklist: Path) -> list[str]:
