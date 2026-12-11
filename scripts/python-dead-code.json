@@ -92,7 +92,7 @@
     {
       "fingerprint": "7126628b49f299c795e9eb736650ecb5c735b06f2985eaba523841893d383adf",
       "kind": "attribute",
-      "path": "tools/pivan-harness/runtime/agent/rh-task-scratch.py",
+      "path": "tools/pivan-harness/runtime/agent/scratch_filesystem.py",
       "symbol": "directory_has_acl.argtypes",
       "disposition": "dynamic",
       "reason": "ctypes foreign function declaration consumed internally by ctypes on invocation; sets ABI argument/return types for safe native calls."
@@ -100,7 +100,7 @@
     {
       "fingerprint": "b5788df35749dc024c7cd58c1b4093fa0a8c399024f7ba205acd3cab14b4866a",
       "kind": "attribute",
-      "path": "tools/pivan-harness/runtime/agent/rh-task-scratch.py",
+      "path": "tools/pivan-harness/runtime/agent/scratch_filesystem.py",
       "symbol": "directory_has_acl.restype",
       "disposition": "dynamic",
       "reason": "ctypes foreign function declaration consumed internally by ctypes on invocation; sets ABI argument/return types for safe native calls."
@@ -108,7 +108,7 @@
     {
       "fingerprint": "5fa18bded5ba3cbd5392814fbe012cfe99ca136947536dacff70ca363e0d8e4d",
       "kind": "attribute",
-      "path": "tools/pivan-harness/runtime/agent/rh-task-scratch.py",
+      "path": "tools/pivan-harness/runtime/agent/scratch_filesystem.py",
       "symbol": "directory_has_acl.argtypes",
       "disposition": "dynamic",
       "reason": "ctypes foreign function declaration consumed internally by ctypes on invocation; sets ABI argument/return types for safe native calls."

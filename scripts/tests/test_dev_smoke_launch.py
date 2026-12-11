@@ -423,7 +423,8 @@ else:
         self.fixture = disposable / 'fixture'
         packaged = self.repo / 'tools/pivan-harness/runtime/agent'
         packaged.mkdir(parents=True)
-        for name in ('atomic_write.py', 'task_scratch.py', 'task_scratch_categories.py', 'task_retention_compat.py',
+        for name in ('atomic_write.py', 'scratch_layout.py', 'task_scratch.py', 'task_scratch_categories.py',
+                     'task_retention_compat.py', 'task_retention_policy.py',
                      'task_retention_identity.py', 'task_resource_fence.py', 'task_worktree_owner.py',
                      'task_retention_progress.py', 'task_source_identity.py', 'source_setup_rules.py', 'git_probe.py'):
             shutil.copy2(agent / name, packaged / name)

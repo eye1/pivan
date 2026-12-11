@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import subprocess
 
+import scratch_filesystem
 from storage_classification_rules import Refusal, protected_descendant
 from storage_classify import Classifier, ProcessUse, run
 from storage_lease import DIRECTORY_FLAGS, LeaseBusy, storage_change
@@ -180,8 +181,6 @@ class Removal:
                 return self.remove_tree(path, expected, item["kind"], lease)
 
     def remove_tree(self, path, expected, kind, lease):
-        from task_retention import legacy_safety
-        safety = legacy_safety()
         identity = expected[-1]
         parent = os.open(path.parent, DIRECTORY_FLAGS)
         try:
@@ -190,10 +189,10 @@ class Removal:
                 raise Kept("parent directory replaced at the effect boundary")
             scratch = kind in REPOSITORY_KINDS or kind == "unowned-scratch"
             try:
-                safety.remove_tree_at(parent, path.name, identity[0],
-                                      allow_repository_markers=kind in REPOSITORY_KINDS,
-                                      allow_special_entries=scratch,
-                                      expected_identity=identity[:2])
+                scratch_filesystem.remove_tree_at(parent, path.name, identity[0],
+                                                  allow_repository_markers=kind in REPOSITORY_KINDS,
+                                                  allow_special_entries=scratch,
+                                                  expected_identity=identity[:2])
             except (OSError, ValueError) as exc:
                 survives = os.path.lexists(path)
                 return {"state": "partial" if survives else "removed", "lease": lease,

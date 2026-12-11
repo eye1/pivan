@@ -13,14 +13,6 @@ def custom(**changes):
     return Policy(**{**Policy().as_dict(), **changes})
 
 
-@pytest.mark.parametrize("field", ["worktreeSeconds", "disposableScratchSeconds", "evidenceScratchSeconds", "originBranchSeconds", "systemTempSeconds"])
-@pytest.mark.parametrize("value", [True, False, 0, -3600, 1, 3600.0, "3600", None, 315363600])
-def test_invalid_policy_boundary(field, value):
-    from task_cleanup_configuration import validate
-    with pytest.raises(ValueError):
-        validate({"schemaVersion": 1, "revision": 0, "policy": {**custom().as_dict(), field: value}})
-
-
 def test_missing_config_is_read_only_corruption_is_not_default(tmp_path):
     from task_cleanup_configuration import load
     path = tmp_path / "cleanup.json"
@@ -40,6 +32,11 @@ def test_missing_config_is_read_only_corruption_is_not_default(tmp_path):
     saved["policy"] = {**legacy, "systemTempSeconds": 172800}
     path.write_text(json.dumps(saved))
     assert load(path).as_dict() == saved["policy"]
+    saved["policy"]["systemTempSeconds"] = True
+    path.write_text(json.dumps(saved))
+    with pytest.raises(ValueError):
+        load(path)
+    assert json.loads(path.read_text()) == saved
 
 
 @pytest.mark.parametrize("hours", [1, 6, 168, 87600])

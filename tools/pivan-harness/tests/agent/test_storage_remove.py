@@ -8,6 +8,7 @@ import sys
 
 import pytest
 
+import scratch_filesystem
 import storage_lease
 import storage_remove
 from retention_workspace import NOW, git, retention
@@ -46,7 +47,7 @@ def closed(workspace):
     return root, task, scratch
 
 
-def test_nested_bulk_removal_stamps_the_measured_root_under_lease(closed):
+def test_nested_bulk_removal_stamps_the_measured_root_under_lease(closed, monkeypatch):
     root, _, scratch = closed
     before = mtime(scratch)
     held = []
@@ -71,11 +72,22 @@ def test_nested_bulk_removal_stamps_the_measured_root_under_lease(closed):
                 return context.__exit__(*args)
         return Wrapper()
 
-    storage_remove.storage_change = observe
-    try:
-        result = run(root, [scratch / "app/target"])
-    finally:
-        storage_remove.storage_change = original
+    traversed = []
+    remove_tree = scratch_filesystem.remove_tree_at
+
+    def observe_traversal(parent, name, device, **options):
+        if name == "target":
+            assert held and mtime(scratch) == held[0]
+            target = (scratch / "app/target").stat()
+            assert device == target.st_dev
+            assert options["expected_identity"] == [target.st_dev, target.st_ino]
+            traversed.append(name)
+        return remove_tree(parent, name, device, **options)
+
+    monkeypatch.setattr(storage_remove, "storage_change", observe)
+    monkeypatch.setattr(scratch_filesystem, "remove_tree_at", observe_traversal)
+    result = run(root, [scratch / "app/target"])
+    assert traversed == ["target"]
     row = result["results"][0]
     assert row["state"] == "removed" and result["exitCode"] == 0
     assert not (scratch / "app/target").exists() and (scratch / "evidence/log.txt").exists()

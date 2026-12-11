@@ -1,28 +1,10 @@
-from dataclasses import asdict, dataclass
 import json
 import os
 from pathlib import Path
 import pwd
 import stat
 
-MAX_SECONDS = 87600 * 3600
-
-
-@dataclass(frozen=True)
-class Policy:
-    worktreeSeconds: int = 21600
-    disposableScratchSeconds: int = 21600
-    evidenceScratchSeconds: int = 604800
-    originBranchSeconds: int = 604800
-    systemTempSeconds: int = 86400
-
-    def __post_init__(self):
-        for value in asdict(self).values():
-            if type(value) is not int or not 3600 <= value <= MAX_SECONDS or value % 3600:
-                raise ValueError("Cleanup periods must be whole hours from 1 to 87600; preserve resources")
-
-    def as_dict(self):
-        return asdict(self)
+from task_retention_policy import MAX_SECONDS as MAX_SECONDS, Policy
 
 
 def configuration_path():

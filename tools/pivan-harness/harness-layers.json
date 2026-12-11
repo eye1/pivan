@@ -61,7 +61,7 @@
     {
       "name": "task-state-rules",
       "layer": "domain",
-      "role": "Checklist and task-index rules, dependency and Goal brief, Kanban classification, schema, transition and completion rules, creator slug, merge delegation and smoke-evidence record rules.",
+      "role": "Checklist and task-index rules, dependency and Goal brief, Kanban classification, schema, transition and completion rules, creator slug, merge delegation, scratch layout and smoke-evidence record rules.",
       "modules": [
         "checklist_dependencies",
         "checklist_goal",
@@ -75,6 +75,7 @@
         "creator_slug",
         "merge_delegation",
         "local_smoke_evidence",
+        "scratch_layout",
         "task_stub_rules",
         "trace_entry_rules",
         "task_reopen_rules",
@@ -92,11 +93,12 @@
     {
       "name": "ci-rules",
       "layer": "domain",
-      "role": "Hosted-check gates, remote CI records, observation classification, attempt and receipt compatibility, and branch-health event rules.",
+      "role": "Hosted-check gates, saved CI expectations, remote CI records, observation classification, attempt and receipt compatibility, and branch-health event rules.",
       "modules": [
         "required_hosted_checks",
         "ci_wait_policy",
         "task_pr_merge_rules",
+        "ci_expectation_rules",
         "remote_ci_attempts",
         "remote_ci_receipt_compat",
         "branch_health_events"
@@ -167,12 +169,13 @@
     {
       "name": "filesystem-and-locks",
       "layer": "adapter",
-      "role": "Durable writes, workspace mutation lock, resource fence, scratch paths and markers, file identity, temp cleanup, cleanup configuration, task-state writers.",
+      "role": "Durable writes, workspace mutation lock, resource fence, scratch paths, markers and filesystem safety, file identity, temp cleanup, cleanup configuration, task-state writers.",
       "modules": [
         "atomic_write",
         "workspace_mutation",
         "task_resource_fence",
         "task_scratch",
+        "scratch_filesystem",
         "task_scratch_categories",
         "task_retention_identity",
         "system_temp_cleanup",
@@ -392,38 +395,7 @@
       ]
     }
   ],
-  "baseline": [
-    {
-      "rule": "direction",
-      "from": "local_smoke_evidence",
-      "to": "task_scratch",
-      "reason": "Uses the shared workspace scratch directory name to validate relative evidence paths."
-    },
-    {
-      "rule": "direction",
-      "from": "repo_catalog",
-      "to": "repo_ci_expectations",
-      "reason": "Validates saved CI expectations while reading and validating the repository catalog."
-    },
-    {
-      "rule": "direction",
-      "from": "task_retention",
-      "to": "rh-task-scratch",
-      "reason": "Reuses the scratch command’s filesystem safety checks during retention."
-    },
-    {
-      "rule": "direction",
-      "from": "task_retention_compat",
-      "to": "task_retention_policy",
-      "reason": "Reuses the retention timestamp parser to validate terminal generations and physical-clock receipts."
-    },
-    {
-      "rule": "direction",
-      "from": "task_retention_policy",
-      "to": "task_cleanup_configuration",
-      "reason": "Uses the existing cleanup Policy type supplied by the configuration reader."
-    }
-  ],
+  "baseline": [],
   "targets": [
     {
       "name": "A",
@@ -485,8 +457,8 @@
     {"module": "kanban_transition", "bytes": 29678, "reason": "Size when the ratchet was introduced."},
     {"module": "pr_change_size", "bytes": 23183, "reason": "Lowered after removing percentage formatting."},
     {"module": "remote_ci_observation", "bytes": 23762, "reason": "Observation classification moved to domain; provider sequencing stays in application."},
-    {"module": "repo_catalog", "bytes": 4744, "reason": "Size when the ratchet was introduced."},
-    {"module": "repo_ci_expectations", "bytes": 7679, "reason": "Size when the ratchet was introduced."},
+    {"module": "repo_catalog", "bytes": 4737, "reason": "Use domain validation for saved CI expectations."},
+    {"module": "repo_ci_expectations", "bytes": 4885, "reason": "Extract saved CI expectation rules into domain."},
     {"module": "resolve_scope", "bytes": 1775, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-checklist", "bytes": 4967, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-create-epic", "bytes": 2722, "reason": "Size when the ratchet was introduced."},
@@ -517,7 +489,7 @@
     {"module": "rh-task-ready", "bytes": 1376, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-task-reopen", "bytes": 2032, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-task-retention", "bytes": 1413, "reason": "Size when the ratchet was introduced."},
-    {"module": "rh-task-scratch", "bytes": 6523, "reason": "Size when the ratchet was introduced."},
+    {"module": "rh-task-scratch", "bytes": 2982, "reason": "Extract descriptor-relative filesystem safety into an adapter."},
     {"module": "rh-task-source-setup", "bytes": 4542, "reason": "Argument handling, lease, output and catalog-reader re-export after extracting source setup."},
     {"module": "rh-task-start", "bytes": 4074, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-task-successor", "bytes": 812, "reason": "Size when the ratchet was introduced."},

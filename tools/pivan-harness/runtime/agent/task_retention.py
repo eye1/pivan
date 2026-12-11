@@ -3,9 +3,7 @@ from __future__ import annotations
 from datetime import datetime, timezone, timedelta
 from copy import deepcopy
 from contextlib import ExitStack
-from functools import lru_cache
 from types import SimpleNamespace
-import importlib.util
 import json
 import os
 from pathlib import Path
@@ -14,15 +12,15 @@ import select
 import signal
 import stat
 import subprocess
-import sys
 import time
 import uuid
 
 from task_resource_fence import (AdmissionBusy, admission, maintenance, state_directory,
                                  revisions, verify_admission, verify_maintenance, DIRECTORY_FLAGS)
 import kanban_schema_runtime
+import scratch_filesystem
 from task_retention_compat import validate_generation_records, validate_physical_records
-from task_retention_policy import plan_scratch, iso, instant, terminal_generation
+from task_retention_policy import Policy, plan_scratch, iso, instant, terminal_generation
 from task_retention_provenance import snapshot, terminal_transition
 from task_scratch import (WORKSPACE_SCRATCH_DIR, EPIC_ID, TASK_ID, no_symlink_components, path_identity,
                           session_protects, task_scratch_path, task_workspace)
@@ -48,15 +46,6 @@ def cancelled(app_pid=None, parent_stream=None):
         except (OSError, ValueError):
             return True
     return app_pid is not None and os.getppid() != app_pid
-
-
-@lru_cache(maxsize=1)
-def legacy_safety():
-    spec = importlib.util.spec_from_file_location("retention_filesystem_safety", Path(__file__).with_name("rh-task-scratch.py"))
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
-    return module
 
 
 def kanban_validator():
@@ -403,8 +392,7 @@ def apply_candidate(root, root_fd, fd, ledger, row, record, now, app_pid, parent
             if proof != row.get("categoryProof"):
                 raise ValueError("category allocation changed since observation; preserve")
             scratch = scratch / category
-        safety = legacy_safety()
-        scratch_proof = scratch_preflight(root, scratch, safety) if os.path.lexists(scratch) else None
+        scratch_proof = scratch_preflight(root, scratch, scratch_filesystem) if os.path.lexists(scratch) else None
         if scratch_proof is None:
             row.update(state="retained", reason="task resources already absent")
             return
@@ -423,7 +411,7 @@ def apply_candidate(root, root_fd, fd, ledger, row, record, now, app_pid, parent
         ledger["reports"] = (ledger["reports"] + [{"at": iso(now), "task": row["task"], "state": "started", "resource": str(scratch)[:512]}])[-REPORT_LIMIT:]
         persist(fd, ledger)
         mutation_started = True
-        remove_scratch(root, scratch, *scratch_proof, safety, before_remove=recheck, entry=entry,
+        remove_scratch(root, scratch, *scratch_proof, scratch_filesystem, before_remove=recheck, entry=entry,
                        measurement_root=task_scratch_path(task, root))
         row.update(state="deleted", reason="expired canonical " + ("disposable category" if category else "scratch entry" if entry else "scratch") + " removed independently of activity/content")
     except (OSError, ValueError, RuntimeError, TypeError, KeyError, subprocess.SubprocessError) as exc:
@@ -436,7 +424,7 @@ def apply_candidate(root, root_fd, fd, ledger, row, record, now, app_pid, parent
 
 
 def sweep(root, *, apply=False, now=None, app_pid=None, parent_stream=None, smoke_scope=None, policy=None):
-    from task_cleanup_configuration import Policy, load
+    from task_cleanup_configuration import load
     policy = load() if policy is None else policy
     if not isinstance(policy, Policy):
         raise ValueError("Validated cleanup policy snapshot required")

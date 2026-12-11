@@ -255,6 +255,7 @@ fn push_source_context_loader(lines: &mut Vec<String>) {
 }
 
 const SOURCE_CONTEXT_PYTHON: &str = concat!(
+    include_str!("../../../tools/pivan-harness/runtime/agent/scratch_layout.py"),
     include_str!("../../../tools/pivan-harness/runtime/agent/task_scratch.py"),
     r#"
 import hashlib

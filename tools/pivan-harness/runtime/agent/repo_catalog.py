@@ -5,6 +5,8 @@ import json
 from pathlib import Path
 import re
 
+from ci_expectation_rules import validate_document
+
 LIMIT = 131072
 CELL_LIMIT = 200
 ARRAY_LIMIT = 100
@@ -89,7 +91,6 @@ def parse(raw):
             except ValueError as exc:
                 raise RuntimeError("invalid repository catalog: invalid target date") from exc
     if "ciExpectations" in value:
-        from repo_ci_expectations import validate_document
         validate_document(value["ciExpectations"])
     return value
 

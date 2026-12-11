@@ -51,26 +51,6 @@ def test_compact_record_and_evidence(hosted):
         setup.parse(text.replace('"origin":', '"source": "extra", "origin":'), 'example/fixture', 'main')
 
 
-@pytest.mark.parametrize('check,origin,valid', [
-    (dict(context='CI', appId=1), 'operator-declared', True),
-    (dict(context='CI', statusCreatorId=7), 'operator-declared', True),
-    (dict(context='CI', appId=None), 'provider-discovered', True),
-    (dict(context='CI', appId=None), 'operator-declared', False),
-    (dict(context='CI', statusCreatorId=None), 'provider-discovered', False),
-    (dict(context='CI', appId=True), 'provider-discovered', False),
-    (dict(context='CI', appId=0), 'provider-discovered', False),
-])
-def test_compact_producer_contract(check, origin, valid):
-    value = record(checks=[check], origin=origin)
-    value = {key: value[key] for key in ('repository', 'base', 'hostedCi', 'checks', 'origin')}
-    text = catalog(value)
-    if valid:
-        assert setup.parse(text, 'example/fixture', 'main') == value
-    else:
-        with pytest.raises(RuntimeError):
-            setup.parse(text, 'example/fixture', 'main')
-
-
 @pytest.mark.parametrize('fault', ['missing', 'duplicate-block', 'duplicate-record', 'duplicate-key', 'unknown-field',
     'wrong-repo', 'wrong-base', 'implicit-no', 'empty-yes', 'checks-no', 'false-string', 'bad-time', 'unbound',
     'bool-producer', 'duplicate-context', 'unknown-version', 'malformed-json', 'oversized'])

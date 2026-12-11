@@ -7,6 +7,7 @@ import sys
 
 import pytest
 
+import scratch_filesystem as safety
 from retention_workspace import NOW, retention
 from test_scratch_expiry import closed
 from test_terminal_worktree_retention import close
@@ -50,7 +51,7 @@ def test_manual_default_keeps_readonly_parent_protection(workspace, readonly_bun
     fd = os.open(scratch.parent, retention.DIRECTORY_FLAGS)
     try:
         with pytest.raises(PermissionError):
-            retention.legacy_safety().remove_tree_at(fd, scratch.name, scratch.stat().st_dev)
+            safety.remove_tree_at(fd, scratch.name, scratch.stat().st_dev)
     finally:
         os.close(fd)
     assert license.exists()

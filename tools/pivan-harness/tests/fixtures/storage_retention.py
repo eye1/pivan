@@ -10,6 +10,7 @@ import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import scratch_filesystem as safety
 import task_retention as retention
 from task_resource_fence import admission, maintenance
 from task_scratch_categories import resolve
@@ -44,7 +45,6 @@ def run(root, action, advance_hours=0):
         if action == "refused":
             row["categoryProof"] = {}
         elif action in ("partial", "lost"):
-            safety = retention.legacy_safety()
             original = safety.remove_tree_at
 
             def partial(parent, name, device, **kwargs):

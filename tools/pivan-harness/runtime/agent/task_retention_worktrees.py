@@ -12,6 +12,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from repository_paths import repository_path
+import scratch_filesystem
 from worktree_paths import canonical_root, normalize_segment, worktree_path
 from task_scratch import no_symlink_components, path_identity, same_object, task_scratch_path
 from task_worktree_owner import NAME, git, git_path, owner, registration, registration_paths, read_owner
@@ -627,7 +628,6 @@ def remove(root, task, resource, proof, tasks=(), *, before_remove=None, manual_
     admin = Path(proof["admin"]) if scheduled else registration(path)
     if scheduled and resource.get("residualProof") and not os.path.lexists(admin):
         from task_resource_fence import DIRECTORY_FLAGS
-        from task_retention import legacy_safety
         parent = os.open(path.parent, DIRECTORY_FLAGS)
         try:
             if not identities.descriptor_matches(proof["parent"], parent):
@@ -640,8 +640,8 @@ def remove(root, task, resource, proof, tasks=(), *, before_remove=None, manual_
             if before_remove is not None:
                 before_remove()
             with measurement_change(path, proof, scheduled=scheduled):
-                legacy_safety().remove_tree_at(parent, path.name, current.st_dev,
-                                              allow_repository_markers=True)
+                scratch_filesystem.remove_tree_at(parent, path.name, current.st_dev,
+                                                  allow_repository_markers=True)
         finally:
             os.close(parent)
         if os.path.lexists(path) or os.path.lexists(admin):

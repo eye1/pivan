@@ -4,6 +4,7 @@ import shutil
 
 import pytest
 
+import scratch_filesystem as safety
 from retention_workspace import retention, NOW, git
 from test_terminal_worktree_retention import close
 from test_orphan_worktree_registration import discover_worktrees
@@ -139,7 +140,17 @@ def test_old_key_and_nested_proof_reconcile_only_original(resources, monkeypatch
     before = ledger_path.read_bytes()
     retention.sweep(root, now=NOW + timedelta(hours=1))
     assert ledger_path.read_bytes() == before
+    traversed = []
+    remove_tree = safety.remove_tree_at
+
+    def observe_traversal(parent, name, device, **options):
+        if name == target.name:
+            traversed.append(options)
+        return remove_tree(parent, name, device, **options)
+
+    monkeypatch.setattr(safety, "remove_tree_at", observe_traversal)
     result = retention.sweep(root, apply=True, now=NOW + timedelta(hours=1))
+    assert traversed == ([{"allow_repository_markers": True}] if partial == "admin" and not replacement else [])
     saved = json.loads(ledger_path.read_text())["worktreeTerminals"]
     assert set(saved) == {old_key}, result
     if replacement:
@@ -179,7 +190,7 @@ def test_scratch_planned_before_device_change_still_removes_exact_inode(workspac
     root, task, scratch = workspace
     identity, ancestors = retention.scratch_preflight(root, scratch, None)
     renumber_observations(monkeypatch)
-    retention.remove_scratch(root, scratch, identity, ancestors, retention.legacy_safety())
+    retention.remove_scratch(root, scratch, identity, ancestors, safety)
     assert not scratch.exists()
     assert (task / "checklist.md").exists()
 
