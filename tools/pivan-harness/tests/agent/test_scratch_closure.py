@@ -1,9 +1,10 @@
 from datetime import timedelta
-import importlib.util
 import json
 from pathlib import Path
+import sys
 
 import pytest
+import task_finalize as finalizer
 
 from retention_workspace import NOW, git, retention
 from test_rh_kanban_remote_ci import canonical
@@ -15,11 +16,6 @@ HISTORICAL = {
     "non-kanban": ["E0005/T1248", "E0005/T1278", "E0005/T1279", "E0006/T0033"],
 }
 AGENT = Path(__file__).resolve().parents[2] / "runtime/agent"
-spec = importlib.util.spec_from_file_location("closure_finalizer", AGENT / "rh-task-finalize.py")
-finalizer = importlib.util.module_from_spec(spec)
-import sys
-sys.modules[spec.name] = finalizer
-spec.loader.exec_module(finalizer)
 
 
 def commit(root, message):

@@ -1,23 +1,14 @@
-import importlib.util
 import json
-import sys
 from pathlib import Path, PurePath
 
 import pytest
+import task_finalize as finalizer
 from checklist_progress import derived_progress_percent, summarize_phase_leaves, visible_lines
 from checklist_rules import verify
 from task_index_checklist import checklist_state
 
 ROOT = Path(__file__).resolve().parents[4]
 FIXTURES = json.loads((ROOT / 'test-fixtures/checklist-progress.json').read_text())
-
-
-def load(name):
-    spec = importlib.util.spec_from_file_location(name.replace('-', '_'), ROOT / 'tools/pivan-harness/runtime/agent' / f'{name}.py')
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
-    return module
 
 
 @pytest.mark.parametrize('case', FIXTURES, ids=lambda case: case['name'])
@@ -55,7 +46,6 @@ Test.
 
 
 def test_finalizer_changes_only_lifecycle_and_never_adds_progress(tmp_path):
-    finalizer = load('rh-task-finalize')
     for metadata in ['', '**Progress:** legacy 3%\n']:
         path = tmp_path / 'checklist.md'
         content = f'## Status: 🟡 In progress\n{metadata}## Phases\n- [-] Removed\n'

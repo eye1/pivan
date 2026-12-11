@@ -3,12 +3,15 @@ import json
 import pytest
 
 from fixtures.task_completion_workspace import make_workspace
-from test_rh_task_finalize import finish, mod
+from terminal_gate_facts import owner
+from test_rh_task_finalize import finish
 from test_scratch_hygiene import cargo, inject_bulk, justification, snapshot
 from task_scratch import task_scratch_path
 from task_scratch_categories import resolve
 from test_scratch_executable_groups import native, native_bulk, group_justification
 import task_scratch_hygiene as hygiene
+
+finalize_cli = owner("rh-task-finalize")
 
 
 @pytest.mark.parametrize("dry_run", [False, True])
@@ -156,9 +159,9 @@ def test_cli_parser_and_rendered_diagnostic_include_recovery_and_limits(tmp_path
     task = make_workspace(tmp_path)
     cargo(task_scratch_path(task, create=True) / "target/debug")
     result = finish(task, dry_run=True)
-    mod.print_summary(result)
+    finalize_cli.print_summary(result)
     output = capsys.readouterr().out
     assert "Scratch hygiene:" in output and "small-generated-fixture" in output
     assert "Lifecycle persisted: no" in output
-    args = mod.build_parser().parse_args([str(task), "--close-authorized", "--recovery-justification", "{}"])
+    args = finalize_cli.build_parser().parse_args([str(task), "--close-authorized", "--recovery-justification", "{}"])
     assert args.recovery_justification == "{}"

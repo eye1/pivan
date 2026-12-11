@@ -62,6 +62,7 @@ def make_workspace(root, *, kanban=True, status="ðŸŸ¡ In progress", progress="â–
     for script in ["atomic_write.py", "checklist_progress.py", "checklist_rules.py", "rh-checklist.py",
                    "kanban_classification.py", "kanban_schema.py", "kanban_schema_runtime.py",
                    "kanban_terminal_verification.py", "rh-kanban-terminal-state.py", "rh-sync-progress.py",
+                   "task_completion_policy.py", "task_finalize.py",
                    "task_start.py", "task_start_policy.py", "task_successor.py", "task_successor_policy.py",
                    "task_channel_io.py", "task_channel_records.py",
                    "task_index_rules.py", "task_index_checklist.py", "task_index_sync.py", "task_index_output.py",

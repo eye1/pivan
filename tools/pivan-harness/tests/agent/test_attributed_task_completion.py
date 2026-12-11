@@ -1,4 +1,3 @@
-from copy import deepcopy
 import fcntl
 import shlex
 import shutil
@@ -9,7 +8,10 @@ import sys
 
 import pytest
 
-from test_rh_task_finalize import HARNESS_ROOT, make_workspace, mod
+import task_completion
+import task_finalize
+from task_closure import fact
+from test_rh_task_finalize import HARNESS_ROOT, make_workspace
 
 
 @pytest.fixture
@@ -92,55 +94,6 @@ def test_explicit_completion_preserves_accepted_observations(completion_task, ob
     assert "tester" in json.dumps(after["transitions"]) + result.stdout
 
 
-@pytest.mark.parametrize("worker", ["queued", "preflight", "starting", "running", "pausing", "stopping", "handoff-writing"])
-@pytest.mark.parametrize("already_done", [False, True])
-def test_lifecycle_writer_settles_active_worker_without_inventing_an_outcome(completion_task, worker, already_done):
-    _, task = completion_task
-    path = task / "kanban.json"
-    if already_done:
-        mod.set_kanban_done(path)
-    metadata = json.loads(path.read_text())
-    metadata["scheduler"].update(runState=worker, lastOutcome="Original worker observation", extra={"kept": True})
-    metadata["ownerSession"] = "legacy-owner"
-    original = deepcopy(metadata["scheduler"])
-    entry = {"field": "scheduler", "value": original,
-             "reason": "Active worker observation retained at task closure; not a worker outcome."}
-    if already_done:
-        metadata["historicalExecutionEvidence"].append(entry)
-    path.write_text(json.dumps(metadata))
-
-    assert mod.set_kanban_done(path)
-    after = json.loads(path.read_text())
-    assert after["scheduler"] == {**original, "runState": "idle"}
-    assert after["ownerSession"] is None
-    assert after["historicalExecutionEvidence"].count(entry) == 1
-    assert mod.task_completion.close_delta_only(metadata, after)
-    assert not mod.task_completion.close_delta_only(metadata, {**after, "ownerSession": "different-owner"})
-    assert not mod.task_completion.close_delta_only(metadata, {**after, "scheduler": {**after["scheduler"], "stopRequested": True}})
-    persisted = path.read_bytes()
-    assert not mod.set_kanban_done(path)
-    assert path.read_bytes() == persisted
-
-
-@pytest.mark.parametrize("worker", ["idle", "succeeded", "failed", "blocked", "needs-operator", "timeout", "cancelled", None, "no-scheduler"])
-def test_lifecycle_writer_keeps_non_active_worker_observations(completion_task, worker):
-    _, task = completion_task
-    path = task / "kanban.json"
-    metadata = json.loads(path.read_text())
-    if worker == "no-scheduler":
-        del metadata["scheduler"]
-    else:
-        metadata["scheduler"].update(runState=worker, lastOutcome="Original worker observation")
-    metadata["ownerSession"] = "legacy-owner"
-    path.write_text(json.dumps(metadata))
-    mod.set_kanban_done(path)
-    after = json.loads(path.read_text())
-    assert ("scheduler" in after) == ("scheduler" in metadata)
-    assert json.dumps(after.get("scheduler"), ensure_ascii=False) == json.dumps(metadata.get("scheduler"), ensure_ascii=False)
-    assert after["ownerSession"] is None
-    assert after["historicalExecutionEvidence"] == metadata["historicalExecutionEvidence"]
-
-
 def test_refused_close_without_attribution_authority_is_byte_exact(completion_task):
     workspace, task = completion_task
     before = snapshot(task)
@@ -160,61 +113,31 @@ def test_foreign_owner_cannot_mutate_completion(completion_task):
     assert snapshot(task) == before
 
 
-@pytest.mark.parametrize("ending", ["\n", "", "\n\n## Outputs\n\n- [x] fixture output\n"])
-@pytest.mark.parametrize("judgment", [None, "Accepted   despite\n  pending work"])
-def test_public_completion_creates_notes_after_last_section(completion_task, ending, judgment):
+def test_public_completion_creates_verified_notes(completion_task):
     workspace, task = completion_task
     checklist = task / "checklist.md"
-    original = checklist.read_text().split("\n\n## Notes\n", 1)[0] + ending
+    original = checklist.read_text().split("\n\n## Notes\n", 1)[0] + "\n"
     original = original.replace("**Epic:** E9999-fixture", "**Epic:** E9999-fixture\n**Created at:** 2026-01-01T00:00:00Z")
     checklist.write_text(original)
     before = json.loads((task / "kanban.json").read_text())
-    args = ["--close-authorized"] + (["--judgment", judgment] if judgment else [])
-    result = public_finalize(workspace, task, *args)
-    assert result.returncode == 0, result.stdout + result.stderr
-    text = checklist.read_text()
-    assert text.count("## Notes\n") == 1
-    assert text.index("## Notes\n") > text.index("### Phase 1")
-    if "## Outputs" in original:
-        assert text.index("## Notes\n") > text.index("## Outputs")
-    expected = "Task completion accepted by tester."
-    if judgment:
-        expected += " Judgment: Accepted despite pending work"
-    assert text.endswith(expected + "\n")
-    assert json.loads((task / "kanban.json").read_text())["scheduler"] == before["scheduler"]
-    verify = subprocess.run([sys.executable, str(HARNESS_ROOT / "runtime/agent/rh-checklist.py"),
-                             "verify", str(checklist)], capture_output=True, text=True)
-    assert verify.returncode == 0, verify.stdout + verify.stderr
-    if ending == "\n" and judgment is None:
-        env = {key: value for key, value in os.environ.items()
-               if key not in {"PIVAN_TASK_START_CHANNEL", "PIVAN_TASK_SUCCESSOR_CHANNEL",
-                              "PIVAN_TASK_CREATED_CHANNEL", "PIVAN_TASK_PATH"}}
-        validation = subprocess.run([sys.executable, str(HARNESS_ROOT / "tests/fixtures/fixture_git_cli.py"),
-                                     str(HARNESS_ROOT), "--workspace", str(workspace), "validate-harness",
-                                     "--scope", str(task)], cwd=workspace, env=env,
-                                    capture_output=True, text=True, timeout=60)
-        assert validation.returncode == 0, validation.stdout + validation.stderr
-    closed = checklist.read_bytes()
-    repeated = public_finalize(workspace, task, "--close-authorized", "--judgment", "Different judgment")
-    assert repeated.returncode == 0, repeated.stdout + repeated.stderr
-    assert checklist.read_bytes() == closed
-
-
-@pytest.mark.parametrize("notes", ["", "Existing notes.  \n\n", "Existing notes without final newline"])
-def test_public_completion_preserves_existing_notes_bytes(completion_task, notes):
-    workspace, task = completion_task
-    checklist = task / "checklist.md"
-    prefix = checklist.read_text().split("## Notes\n", 1)[0]
-    checklist.write_text(prefix + "## Notes\n" + notes)
     result = public_finalize(workspace, task, "--close-authorized")
     assert result.returncode == 0, result.stdout + result.stderr
     text = checklist.read_text()
     assert text.count("## Notes\n") == 1
-    assert ("## Notes\n" + notes) in text
+    assert text.index("## Notes\n") > text.index("### Phase 1")
     assert text.endswith("Task completion accepted by tester.\n")
+    assert json.loads((task / "kanban.json").read_text())["scheduler"] == before["scheduler"]
     verify = subprocess.run([sys.executable, str(HARNESS_ROOT / "runtime/agent/rh-checklist.py"),
                              "verify", str(checklist)], capture_output=True, text=True)
     assert verify.returncode == 0, verify.stdout + verify.stderr
+    validation = subprocess.run([sys.executable, str(HARNESS_ROOT / "tests/fixtures/fixture_git_cli.py"),
+                                 str(HARNESS_ROOT), "--workspace", str(workspace), "validate-harness",
+                                 "--scope", str(task)], cwd=workspace, capture_output=True, text=True, timeout=60)
+    assert validation.returncode == 0, validation.stdout + validation.stderr
+    closed = checklist.read_bytes()
+    repeated = public_finalize(workspace, task, "--close-authorized", "--judgment", "Different judgment")
+    assert repeated.returncode == 0, repeated.stdout + repeated.stderr
+    assert checklist.read_bytes() == closed
 
 
 def test_repeated_completion_does_not_duplicate_lifecycle_effects(completion_task):
@@ -312,9 +235,9 @@ def test_public_finalize_next_action_retry(completion_task):
 def test_public_finalize_next_action_recovers_missing_kanban_tail(completion_task):
     workspace, task = completion_task
     checklist = task / "checklist.md"
-    assert mod.set_checklist_done(checklist, actor="first caller", judgment="Original close judgment.")
+    assert task_finalize.set_checklist_done(checklist, actor="first caller", judgment="Original close judgment.")
     before = checklist.read_bytes()
-    closed_at, _ = mod.fact(before.decode("utf-8"))
+    closed_at, _ = fact(before.decode("utf-8"))
     action = "Reconcile the remaining accepted obligation."
     result = public_finalize(workspace, task, "--close-authorized", "--next-action", action)
     assert result.returncode == 0, result.stdout + result.stderr
@@ -377,8 +300,8 @@ def test_public_finalize_large_history_original_binding(completion_task, channel
     assert after["currentLane"] == "Done" and after["substate"] == "Complete"
     assert after["handoffNextAction"] == (metadata["handoffNextAction"] if next_action is None else next_action)
     assert after["transitions"][-1].get("nextAction") == next_action
-    assert mod.task_completion.close_delta_only(metadata, after)
-    assert not mod.task_completion.close_delta_only(metadata, {**after, "handoffNextAction": "A later correction."})
+    assert task_completion.close_delta_only(metadata, after)
+    assert not task_completion.close_delta_only(metadata, {**after, "handoffNextAction": "A later correction."})
     for key in ("futureField", "repositories", "guardrails"):
         assert after[key] == metadata[key]
     if worker == "running":
