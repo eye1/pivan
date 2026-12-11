@@ -1577,7 +1577,7 @@ Expected rejection remains nonzero at task-start, while unknown remains unknown.
 
 ## Trace append
 
-`pivan-harness trace append <trace-path> [--note <text>] (--bullet <text>... | --body-file <path> | --stdin)` appends one canonical entry to an existing `trace.md` inside the selected workspace. The heading uses the machine's current local minute (`### YYYY-MM-DD HH:MM`) and includes ` — <note>` only for a supplied nonempty single-line note.
+`pivan-harness trace append <trace-path> [--note <text>] (--bullet <text>... | --body-file <path> | --stdin)` appends one canonical entry to a `trace.md` inside the selected workspace. A task trace must already exist. An epic trace, exactly `epics/<E####-…>/trace.md` beside an existing `epic.md` (neither a symlink), is created exclusively on its first append with a back link to `epic.md` and the heading `# Trace — <EPIC-ID> epic`; every other missing target is refused. The heading uses the machine's current local minute (`### YYYY-MM-DD HH:MM`) and includes ` — <note>` only for a supplied nonempty single-line note.
 
 Cockpit Trace and editor trace preview recognize both named and timestamp-only headings as separate entries and render them newest-first (later source entry first for equal timestamps). Date-looking headings in fenced code examples remain markdown content; presentation never rewrites the trace.
 

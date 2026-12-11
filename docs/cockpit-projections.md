@@ -250,7 +250,13 @@ The primary order is Session, Indicators, Plan, Tech Spec, Checklist, Friction, 
 Git, Debug, Details. Trace is a smaller, unbadged secondary tab at the trailing
 edge when space permits; two-row packing and horizontal overflow keep it reachable.
 
-Unassigned sessions show only Session, Indicators and Debug. Task-only tabs
+Unassigned sessions show only Session, Indicators and Debug, plus Trace for a live
+epic assistant session whose epic exists (`epicTracePathForSession`: effective role
+`epic`, no assigned task, including resumed sessions through the same identity
+resolution). That Trace tab renders `epics/<epic>/trace.md` with the task trace view
+through the session's ordinary trace read and file-watcher refresh, so an append updates it in
+place, and shows "No epic trace entries yet" when the file is missing or deleted. Guided
+Create and plain sessions keep the three-tab set. Task-only tabs
 follow the live session's effective assignment, not Sidebar selection or catalog
 availability. Assigned sessions show the full rail except four conditional tabs:
 

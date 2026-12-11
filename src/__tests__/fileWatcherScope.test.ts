@@ -101,6 +101,30 @@ it("retains only exact open Workspace scratch files, never external source tabs"
     interests: { gitLive: false, liveWorkspaceFiles: [] },
   });
 });
+it("watches a loaded epic-root trace but no other epic-root file", async () => {
+  const { store } = fixture();
+  const sessionTrace = (sessionId: number, tracePath: string) =>
+    cockpitContentLoaded({
+      sessionId,
+      checklistPath: null,
+      checklistContent: "",
+      tracePath,
+      traceContent: null,
+      frictionPath: null,
+      frictionContent: null,
+      planPath: null,
+      planContent: null,
+    });
+  store.dispatch(piRpcSessionRegistered({ cockpitSessionId: 1, rpcSessionId: "epic" }));
+  store.dispatch(sessionTrace(1, "/ws/epics/E0001-example/trace.md"));
+  store.dispatch(piRpcSessionRegistered({ cockpitSessionId: 2, rpcSessionId: "other" }));
+  store.dispatch(sessionTrace(2, "/ws/epics/E0001-example/notes.md"));
+  await settle();
+  expect(lastInterests()).toEqual({
+    workspaceRoot: "/ws",
+    interests: { gitLive: false, liveWorkspaceFiles: ["/ws/epics/E0001-example/trace.md"] },
+  });
+});
 it("adds exact friction interest for recent closed tasks with readable files only", async () => {
   const { store } = fixture();
   const path = "/ws/epics/E0001-example";

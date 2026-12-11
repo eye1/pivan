@@ -88,6 +88,13 @@ export const sessionsSlice = createSlice({
       }
     },
 
+    epicTraceSelected(state, action: PayloadAction<{ sessionId: number; path: string | null }>) {
+      const session = ensureSession(state, action.payload.sessionId);
+      if (session.cockpitTracePath === action.payload.path) return;
+      session.cockpitTracePath = action.payload.path;
+      session.cockpitTraceContent = null;
+    },
+
     cockpitContentLoaded(
       state,
       action: PayloadAction<{
@@ -125,6 +132,7 @@ export const {
   sessionCleared,
   sessionRemoved,
   cockpitContentLoaded,
+  epicTraceSelected,
 } = sessionsSlice.actions;
 
 const sessionsLogDigest = (state: SessionsState): Record<string, unknown> => ({

@@ -324,3 +324,93 @@ def test_append_prints_checklist_progress_only_for_in_progress_kanban_tasks(tmp_
         assert lines[1].startswith(expected) and "WARN" not in result.stdout
     assert checklist.read_bytes() == before
     assert target.read_text(encoding="utf-8").endswith("- progress\n")
+
+
+def epic_dir(root: Path, name: str = "E0002-demo", *, with_epic_md: bool = True) -> Path:
+    path = root / "epics" / name
+    path.mkdir(parents=True)
+    if with_epic_md:
+        (path / "epic.md").write_text("# Epic\n", encoding="utf-8")
+    return path
+
+
+def test_first_append_creates_epic_trace_with_header_then_appends(tmp_path: Path):
+    ws = workspace(tmp_path / "workspace")
+    epic = epic_dir(ws)
+    target = epic / "trace.md"
+
+    rh_trace.append_trace(target, workspace=ws, note="Checkpoint", bullets=["first"],
+                          now=datetime(2026, 12, 11, 9, 30))
+    rh_trace.append_trace(target, workspace=ws, bullets=["second"],
+                          now=datetime(2026, 12, 11, 9, 31))
+
+    assert target.read_text(encoding="utf-8") == (
+        "\u2190 [epic](epic.md)\n\n# Trace \u2014 E0002 epic\n\n"
+        "### 2026-12-11 09:30 \u2014 Checkpoint\n\n- first\n\n"
+        "### 2026-12-11 09:31\n\n- second\n"
+    )
+
+
+def test_cli_creates_epic_trace_from_relative_path_and_stays_silent_on_checklist(tmp_path: Path):
+    ws = workspace(tmp_path / "workspace")
+    epic = epic_dir(ws)
+
+    result = run_trace(ws, "append", "epics/E0002-demo/trace.md", "--stdin", input="- done\n")
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.count("\n") == 1 and "CHECKLIST" not in result.stdout
+    assert (epic / "trace.md").read_text(encoding="utf-8").endswith("\n\n- done\n")
+
+
+def test_existing_epic_trace_appends_like_a_task_trace(tmp_path: Path):
+    ws = workspace(tmp_path / "workspace")
+    target = epic_dir(ws) / "trace.md"
+    target.write_bytes(b"# Own header\n")
+
+    rh_trace.append_trace(target, workspace=ws, bullets=["x"], now=datetime(2026, 1, 2, 3, 4))
+
+    assert target.read_bytes() == b"# Own header\n\n### 2026-01-02 03:04\n\n- x\n"
+
+
+def test_missing_trace_is_refused_outside_the_epic_root(tmp_path: Path):
+    ws = workspace(tmp_path / "workspace")
+    no_epic_md = epic_dir(ws, "E0003-bare", with_epic_md=False)
+    epic = epic_dir(ws)
+    (epic / "T0001-task").mkdir()
+    (epic / "sub").mkdir()
+    outside = tmp_path / "elsewhere"
+    outside.mkdir()
+    (outside / "epic.md").write_text("# x\n", encoding="utf-8")
+    bad_name = ws / "epics" / "notanepic"
+    bad_name.mkdir()
+    (bad_name / "epic.md").write_text("# x\n", encoding="utf-8")
+    targets = [
+        no_epic_md / "trace.md",
+        epic / "T0001-task" / "trace.md",
+        epic / "sub" / "trace.md",
+        outside / "trace.md",
+        bad_name / "trace.md",
+        ws / "epics" / "trace.md",
+        epic / ".." / "E0002-demo" / "sub" / ".." / ".." / "trace.md",
+    ]
+    for target in targets:
+        with pytest.raises(rh_trace.TraceError):
+            rh_trace.append_trace(target, workspace=ws, bullets=["blocked"])
+    assert not list(ws.rglob("trace.md"))
+    assert not list(outside.glob("trace.md"))
+
+
+def test_epic_trace_creation_refuses_symlinks(tmp_path: Path):
+    ws = workspace(tmp_path / "workspace")
+    real = tmp_path / "real-epic"
+    real.mkdir()
+    (real / "epic.md").write_text("# x\n", encoding="utf-8")
+    (ws / "epics" / "E0004-linked").symlink_to(real)
+    epic = epic_dir(ws)
+    outside = tmp_path / "outside.md"
+    (epic / "trace.md").symlink_to(outside)
+
+    for target in (ws / "epics" / "E0004-linked" / "trace.md", epic / "trace.md"):
+        with pytest.raises(rh_trace.TraceError):
+            rh_trace.append_trace(target, workspace=ws, bullets=["blocked"])
+    assert not (real / "trace.md").exists() and not outside.exists()

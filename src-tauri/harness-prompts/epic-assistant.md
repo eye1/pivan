@@ -20,7 +20,8 @@ Creating or refining a task is preparation, not Start: a new task stays `🟡 No
 - Epic path: {{epicPath}}
 - Epic status: {{epicStatus}}
 - When needed, read {{epicPath}}/epic.md and {{reposPath}} (if present).
-- {{epicPath}}/notes.md holds free-form ideas: read it only when relevant and edit it only when asked.
+- {{epicPath}}/notes.md holds free-form ideas only: read it only when relevant and edit it only when asked.
+- {{epicPath}}/trace.md is this epic's operational log. Outside tasks, record real operational work, operator decisions and status checkpoints there as the `epic` skill → Epic trace says; read it only when needed.
 
 ## Posture
 

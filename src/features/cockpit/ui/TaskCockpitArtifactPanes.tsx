@@ -74,17 +74,38 @@ export function TaskCockpitChecklistTab({
 
 export function TaskCockpitTraceTab({
   task,
+  epicTrace = false,
   tab,
   content,
   onOpenMarkdownLink,
 }: {
   task: TaskSummary | null;
+  epicTrace?: boolean;
   tab: OpenTab | null;
   content: string | null;
   onOpenMarkdownLink: MarkdownLinkHandler;
 }) {
   const structuredTrace = content ? parseTraceDocument(content) : null;
 
+  if (epicTrace) {
+    if (!tab || !structuredTrace?.hasStructuredSurface) {
+      return (
+        <EmptyState
+          title="No epic trace entries yet"
+          body="Operational work, decisions and checkpoints the epic assistant records appear here."
+        />
+      );
+    }
+    return (
+      <TracePreviewPane
+        tab={tab}
+        document={structuredTrace}
+        className="task-cockpit-entry-preview"
+        showEntryLabels={false}
+        onOpenMarkdownLink={(href) => onOpenMarkdownLink(tab.path, href)}
+      />
+    );
+  }
   if (!task) {
     return (
       <EmptyState

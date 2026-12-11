@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState, type ComponentProps } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import { ManualPiSessionDialog } from "../../../components/ManualPiSessionDialog";
 import { useCockpitWidgetAnalysisAction } from "../hooks/useCockpitWidgetAnalysisAction";
 import { useCockpitFrictionProposalAction } from "../hooks/useCockpitFrictionProposalAction";
@@ -60,6 +60,8 @@ import {
   TaskCockpitTechSpecTab,
   TaskCockpitTraceTab,
 } from "./TaskCockpitArtifactPanes";
+import { epicTracePathForSession } from "../domain/epicTrace";
+import { syncEpicAssistantTrace } from "../../../store/thunks/harnessThunks";
 import { SmokeScreenshots } from "./SmokeScreenshots";
 import { selectSmokeScreenshotSelection } from "../../../store/selectors/uiPrefsSelectors";
 import { chooseSmokeScreenshot } from "../state/smokeScreenshotThunks";
@@ -124,7 +126,7 @@ function RetainedGitPanel({
 
 export function TaskCockpitPane() {
   const dispatch = useAppDispatch();
-  const { canOpenPiSession, openPiSession } = usePiSessionShell();
+  const { canOpenPiSession, openPiSession, tabs: piSessionTabs } = usePiSessionShell();
   const frictionProposalAction = useCockpitFrictionProposalAction({
     canOpenPiSession,
     openPiSession,
@@ -197,6 +199,23 @@ export function TaskCockpitPane() {
   );
 
   const activeCockpitRailPanel = useAppSelector((s: RootState) => s.uiPrefs.activeCockpitRailPanel);
+  const liveSessionIdForTrace = useAppSelector(selectLiveCockpitSessionId);
+  const epicTracePath = useMemo(
+    () =>
+      epicTracePathForSession({
+        liveCockpitSessionId: liveSessionIdForTrace,
+        taskPath: cockpitTaskPath,
+        tabs: piSessionTabs,
+        epics: workspace?.epics ?? [],
+      }),
+    [liveSessionIdForTrace, cockpitTaskPath, piSessionTabs, workspace?.epics],
+  );
+  useEffect(() => {
+    if (liveSessionIdForTrace === null) return;
+    void dispatch(
+      syncEpicAssistantTrace({ sessionId: liveSessionIdForTrace, path: epicTracePath }),
+    );
+  }, [dispatch, liveSessionIdForTrace, epicTracePath]);
   const workspaceRoot = workspace?.root ?? null;
   const smokeMetadata = useSmokeScreenshotList(workspaceRoot, cockpitTaskPath);
   const hasTaskFeatureBranch = taskHasRecordedFeatureBranch(cockpitKanbanCard?.task.kanban);
@@ -204,6 +223,7 @@ export function TaskCockpitPane() {
     activePanel: activeCockpitRailPanel,
     hasReadableTechSpec,
     hasTaskFeatureBranch,
+    hasEpicTrace: epicTracePath !== null,
     friction: frictionContentState,
     smoke: !smokeMetadata.known
       ? "unknown"
@@ -516,6 +536,7 @@ export function TaskCockpitPane() {
         return (
           <TaskCockpitTraceTab
             task={task}
+            epicTrace={!cockpitTaskPath && epicTracePath !== null}
             tab={traceTab}
             content={traceContent}
             onOpenMarkdownLink={handleMarkdownLinkClick}

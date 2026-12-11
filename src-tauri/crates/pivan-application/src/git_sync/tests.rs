@@ -31,6 +31,7 @@ fn only_observed_operational_divergence_can_rebase() {
     for path in [
         "src/lib.rs",
         "epics/E0001-demo/notes.md",
+        "epics/E0001-demo/trace.md",
         "ambiguous epic.md",
     ] {
         assert_eq!(

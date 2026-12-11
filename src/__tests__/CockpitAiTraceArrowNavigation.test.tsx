@@ -45,7 +45,7 @@ function renderDebugWithActivity(activityLog: unknown[]) {
     },
   });
   const view = renderWithProviders(
-    <PiSessionShellContext.Provider value={createPiSessionShellMock() as never}>
+    <PiSessionShellContext.Provider value={createPiSessionShellMock().value}>
       <TaskCockpitPane />
     </PiSessionShellContext.Provider>,
     { store },
