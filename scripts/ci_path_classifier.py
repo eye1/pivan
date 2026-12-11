@@ -101,6 +101,10 @@ def is_harness_path(path: str) -> bool:
     return path.startswith("tools/pivan-harness/") or path in HARNESS_EXACT_PATHS
 
 
+def is_rust_source_path(path: str) -> bool:
+    return path.startswith(("src-tauri/src/", "src-tauri/crates/"))
+
+
 def classify_paths(paths: Iterable[str]) -> CiClassification:
     files = normalize_paths(paths)
     release_notes_changed = any(path.startswith("release-notes/") for path in files)
@@ -138,6 +142,7 @@ def classify_paths(paths: Iterable[str]) -> CiClassification:
     frontend = [path for path in source_files if is_frontend_path(path)]
     rust = [path for path in source_files if is_rust_path(path)]
     harness = [path for path in source_files if is_harness_path(path)]
+    harness_inputs = [path for path in rust if is_rust_source_path(path)]
     recognized = set(frontend + rust + harness)
     ambiguous = [path for path in files if path not in recognized and not is_docs_or_release_asset(path)]
 
@@ -161,7 +166,7 @@ def classify_paths(paths: Iterable[str]) -> CiClassification:
         selected.append("Node/frontend")
     if rust:
         selected.append("Rust")
-    if harness:
+    if harness or harness_inputs:
         selected.append("harness tooling")
 
     return CiClassification(
@@ -171,7 +176,7 @@ def classify_paths(paths: Iterable[str]) -> CiClassification:
         release_notes_changed=release_notes_changed,
         node_ci=bool(frontend),
         rust_ci=bool(rust),
-        harness_ci=bool(harness),
+        harness_ci=bool(harness or harness_inputs),
         reason=(
             "Changed paths match narrow allowlists; run only the relevant heavyweight jobs: "
             + ", ".join(selected)

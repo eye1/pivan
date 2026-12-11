@@ -129,24 +129,45 @@ describe("dispatcher prompt structure and routing", () => {
     expect(prompt).toContain("`cancelled` instead of `done`");
     expect(prompt).toContain("The handoff defaults expanded");
     expect(prompt).toContain("not lifecycle evidence or authority");
+    expect(prompt).toContain("does not establish Done");
     expect(prompt).toContain("Cancelled is not Done");
     expect(prompt).toContain("every PR required for the agreed delivery is merged");
-    expect(prompt).toContain("`PR: <url>`");
-    expect(prompt).toContain("`PR: N/A — <concrete reason>`");
   });
 
-  it("reports the finalizer outcome only in terminal handoffs, including when not run", async () => {
+  it("renders a signal-first terminal handoff without the technical inventory", async () => {
     const prompt = await renderWorkspaceSingleCardDispatcherPrompt({
       task,
       metadata: null,
-      runId: "finalizer-reporting",
+      runId: "terminal-reporting",
     });
-    const [, reporting] = prompt.split("**Unfinished:**");
-    const [unfinished, terminal] = reporting.split("**Done or Cancelled:**");
+    const [unfinished, terminal] = prompt
+      .split("**Unfinished:**")[1]
+      .split("**Done or Cancelled:**");
     const handoff = terminal.split(sections[5])[0];
-    expect(handoff).toContain("`task-finalize` `RESULT`");
-    expect(handoff).toContain("pending or refused closing step");
-    expect(handoff).toContain("`not run` with the reason if the command was not invoked");
+    expect([...handoff.matchAll(/^\d\. \*\*(.+?):\*\*/gm)].map(([, label]) => label)).toEqual([
+      "Headline",
+      "PR grid",
+      "What changed",
+      "Needs you",
+      "Worth knowing",
+    ]);
+    expect(handoff).toContain("**TNNNN · <plain task name>: ✅ Done.**");
+    expect(handoff).toContain("`❌ Cancelled.`");
+    expect(handoff).toContain("the PR count and overall state. Say why if cancelled.");
+    expect(handoff).toContain("one row per PR, even for one PR");
+    expect(handoff).toContain("`PR | What it delivered | State`");
+    expect(handoff).toContain("Link each `#number` and show Merged, Open or Closed as verified");
+    expect(handoff).toContain("`PR: N/A — <concrete reason>`");
+    expect(handoff).toContain("name the action or say “nothing”");
+    expect(handoff).toContain("omit unless an exception matters");
+    expect(handoff).toContain("failures, refusals and open obligations");
+    expect(handoff).toContain("label unknowns and never call pending green");
+    expect(handoff).toContain("technical evidence in task/PR state, not in the visible handoff");
+    expect(handoff).toContain("Non-blocking warnings go only in trace");
+    expect(handoff).toContain("No details footer");
+    expect(handoff).not.toMatch(
+      /PR: <url>|commit SHAs|repo, branch and base|validation commands|CI\/check state|smoke evidence or N\/A|release-note decision|task-finalize|RESULT|worktree\/branch state|lifecycle judgment separately/,
+    );
     expect(unfinished).not.toContain("task-finalize");
     expect(prompt).not.toMatch(/terminal inspector/i);
   });

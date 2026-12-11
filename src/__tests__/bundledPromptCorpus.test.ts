@@ -406,6 +406,13 @@ describe("app-owned prompt corpus", () => {
     expect(dispatcher).toContain("`cancelled` instead of `done`");
     expect(dispatcher).toContain("The handoff defaults expanded");
     expect(dispatcher).not.toContain("Terminal handoff");
+    const handoff = dispatcher.split("**Done or Cancelled:**")[1].split("\n## 6.")[0];
+    expect(handoff).toMatch(
+      /\*\*Headline:\*\*[\s\S]*\*\*PR grid:\*\*[\s\S]*\*\*What changed:\*\*[\s\S]*\*\*Needs you:\*\*[\s\S]*\*\*Worth knowing:\*\*/,
+    );
+    expect(handoff).toContain("`PR | What it delivered | State`");
+    expect(handoff).toContain("Non-blocking warnings go only in trace");
+    expect(handoff).not.toMatch(/PR: <url>|commit SHAs|release-note decision|task-finalize|RESULT/);
     for (const gate of ["QA manual smoke gate:", "Review/PR gate:", "Deploy/release gate:"]) {
       expect(dispatcher).toContain(gate);
     }
