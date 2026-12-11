@@ -207,6 +207,62 @@ describe("capture-self rendering boundary", () => {
     expect(document.body.innerHTML).toBe(before);
   });
 
+  it("hides only closed disclosure bodies in the clone and leaves the live disclosures alone", async () => {
+    document.body.innerHTML = `<section id="scene">
+      <details id="closed">Hidden before<summary><b>Closed label</b></summary>Hidden after
+        <p style="display:block!important">Hidden paragraph</p><summary>Hidden second summary</summary>
+      </details>
+      <details id="open" open><summary>Open label</summary>Visible direct text
+        <details id="nested-closed"><summary>Nested closed label</summary>Hidden nested text<span>Hidden nested element</span></details>
+        <details id="nested-open" open><summary>Nested open label</summary><button>Visible nested content</button></details>
+      </details>
+      <p>Following content</p>
+    </section>`;
+    const focus = document.querySelector("button")!;
+    focus.focus();
+    const before = document.body.innerHTML;
+    const openStates = () => Array.from(document.querySelectorAll("details"), ({ open }) => open);
+    expect(openStates()).toEqual([false, true, false, true]);
+
+    await captureSelfScreenshot("out.png", "#scene");
+
+    const closed = clonedTarget.querySelector("#closed")!;
+    expect(closed.querySelector("summary b")!.textContent).toBe("Closed label");
+    expect(closed.querySelector("summary")!.style.display).toBe("");
+    expect(closed.textContent).not.toMatch(/Hidden before|Hidden after/);
+    const hiddenParagraph = closed.querySelector("p")!;
+    expect(hiddenParagraph.style.display).toBe("none");
+    expect(hiddenParagraph.style.getPropertyPriority("display")).toBe("important");
+    expect(closed.querySelectorAll("summary")[1].style.display).toBe("none");
+
+    const nestedClosed = clonedTarget.querySelector("#nested-closed")!;
+    expect(nestedClosed.querySelector("summary")!.style.display).toBe("");
+    expect(nestedClosed.textContent).not.toContain("Hidden nested text");
+    expect(nestedClosed.querySelector("span")!.style.display).toBe("none");
+    const open = clonedTarget.querySelector<HTMLDetailsElement>("#open")!;
+    expect(open.open).toBe(true);
+    expect(open.textContent).toContain("Visible direct text");
+    const nestedOpen = open.querySelector<HTMLDetailsElement>("#nested-open")!;
+    expect(nestedOpen.open).toBe(true);
+    expect(nestedOpen.style.display).toBe("");
+    expect(nestedOpen.querySelector("button")!.style.display).toBe("");
+    expect(nestedOpen.querySelector("button")!.textContent).toBe("Visible nested content");
+    expect(clonedTarget.querySelector<HTMLParagraphElement>(":scope > p")!.style.display).toBe("");
+
+    expect(document.body.innerHTML).toBe(before);
+    expect(openStates()).toEqual([false, true, false, true]);
+    expect(document.activeElement).toBe(focus);
+  });
+
+  it("normalizes a closed disclosure selected as the capture root", async () => {
+    document.body.innerHTML = '<details id="root"><summary>Label</summary>Hidden text</details>';
+
+    await captureSelfScreenshot("out.png", "#root");
+
+    expect(clonedTarget.textContent).toBe("Label");
+    expect(document.querySelector("#root")!.textContent).toBe("LabelHidden text");
+  });
+
   it("captures the body by default and normalizes its background override", async () => {
     document.body.style.backgroundColor = "color(srgb 0.2 0.4 0.6 / 0.5)";
     await captureSelfScreenshot("out.png");
