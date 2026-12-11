@@ -7,9 +7,10 @@ import subprocess
 import time
 from types import SimpleNamespace
 
-from storage_classify import (BUILD_NAMES, INTERNAL_SCRATCH, Classifier, Refusal, bulk_directory,
-                              run)
-from storage_measure import SKIP, Budget, measure
+from storage_classification_rules import BUILD_NAMES, INTERNAL_SCRATCH, Refusal, protected_descendant
+from storage_classify import Classifier, bulk_directory, run
+from storage_measure import Budget, measure
+from storage_report_rules import classification_failure, closed_untracked, incomplete_rows, measured_item, summarize
 from storage_roots import CATEGORY_LABELS, CATEGORY_ORDER, EPIC_CONTAINER, TASK_SCRATCH, WORKSPACE_TOOLS_DIR, \
     checkout_marker, physical_directory, resolve_roots
 from task_retention_policy import iso
@@ -40,22 +41,12 @@ class Report:
         try:
             item = self.classifier.classify(path)
         except Refusal as exc:
-            item = {"path": str(path), "category": category, "kind": "protected", "verdict": "kept",
-                    "reasons": [str(exc)], "owner": None, "unowned": None, "inUse": []}
+            item = classification_failure(path, category, "protected", str(exc))
         except (OSError, ValueError, subprocess.SubprocessError) as exc:
-            item = {"path": str(path), "category": category, "kind": "unknown", "verdict": "kept",
-                    "reasons": [f"classification failed: {exc}"[:300]], "owner": None, "unowned": None, "inUse": []}
-        if category:
-            item["category"] = category
-        item.update(allocatedBytes=measurement.allocated, complete=measurement.complete,
-                    shared=measurement.shared)
-        if not measurement.complete:
-            item["incompleteReasons"] = measurement.reasons[:5]
-        if nested:
-            item["excludesNested"] = len(nested)
-        protected = protected_descendant(item.get("kind"), measurement)
-        if protected and item["verdict"] == "candidate":
-            item.update(verdict="kept", reasons=[protected])
+            item = classification_failure(path, category, "unknown", f"classification failed: {exc}"[:300])
+        protected = protected_descendant(item.get("kind"), worktree_links=measurement.worktree_links,
+                                         repositories=measurement.repositories)
+        item = measured_item(item, measurement, category, nested, protected)
         self.items.append(item)
         return item
 
@@ -64,16 +55,6 @@ class Report:
         result, nested = measure(path, child, split=split)
         self.budget.entries -= result.entries
         return result, nested
-
-
-def protected_descendant(kind, measurement):
-    if kind == "worktree":
-        return None
-    if measurement.worktree_links:
-        return "contains a linked Git worktree (.git file); never removed here"
-    if measurement.repositories and kind not in ("task-scratch", "scratch-bulk"):
-        return "contains a Git repository (.git directory); never removed here"
-    return None
 
 
 def main_repos(report, roots):
@@ -186,62 +167,6 @@ def scheduler_worktrees(root, now, policy):
     return {row["target"]: row for row in rows if row.get("target")}
 
 
-def closed_untracked(items, tracked):
-    result = []
-    for item in items:
-        owner = item.get("owner") or {}
-        if item.get("kind") != "worktree" or owner.get("status") not in ("✅ Done", "❌ Cancelled"):
-            continue
-        row = tracked.get(item["path"]) if tracked is not None else None
-        if tracked is None:
-            reason = "scheduler retention view unavailable"
-        elif row is None:
-            reason = "scheduler retention does not track this worktree"
-        elif row.get("state") in ("skipped", "failed"):
-            reason = f"scheduler retention will not remove it: {row.get('reason', 'unknown reason')}"
-        else:
-            continue
-        result.append({"path": item["path"], "owner": owner, "allocatedBytes": item["allocatedBytes"],
-                       "verdict": item["verdict"], "reason": reason[:400]})
-    return sorted(result, key=lambda value: -value["allocatedBytes"])
-
-
-def reclaimable(item):
-    return item["verdict"] == "candidate" and item["category"] != "artifacts"
-
-
-def summarize(items, top):
-    seen = {key for item in items if not reclaimable(item) for key in item["shared"]}
-    categories = {}
-    for category in CATEGORY_ORDER:
-        rows = [item for item in items if item["category"] == category]
-        gain = 0
-        for item in sorted(rows, key=lambda value: -value["allocatedBytes"]):
-            if not reclaimable(item):
-                continue
-            duplicate = sum(blocks for key, blocks in item["shared"].items() if key in seen)
-            seen.update(item["shared"])
-            gain += item["allocatedBytes"] - duplicate
-        candidates = sorted((item for item in rows if item["verdict"] == "candidate"),
-                            key=lambda value: -value["allocatedBytes"])
-        kept_rows = sorted((item for item in rows if item["verdict"] == "kept"),
-                           key=lambda value: -value["allocatedBytes"])
-        categories[category] = {
-            "label": CATEGORY_LABELS[category],
-            "items": len(rows), "candidateCount": len(candidates), "keptCount": len(kept_rows),
-            "allocatedBytes": sum(item["allocatedBytes"] for item in rows),
-            "candidates": [public(item) for item in candidates[:top]],
-            "keptLarge": [public(item) for item in kept_rows[:top]],
-            "gainBytes": gain,
-            "gainComplete": all(item["complete"] for item in candidates),
-        }
-    return categories
-
-
-def public(item):
-    return {key: value for key, value in item.items() if key != "shared"}
-
-
 def build(workspace, *, top=DEFAULT_TOP, now=None, policy=None, classifier=None, scheduler=True):
     from task_cleanup_configuration import load
     started = time.monotonic()
@@ -261,12 +186,10 @@ def build(workspace, *, top=DEFAULT_TOP, now=None, policy=None, classifier=None,
             tracked = scheduler_worktrees(roots.workspace, now, policy)
         except (OSError, ValueError, RuntimeError, KeyError, TypeError, subprocess.SubprocessError) as exc:
             report.notes.append(f"scheduler worktree retention view unavailable: {exc}"[:300])
-    categories = summarize(report.items, top)
+    categories = summarize(report.items, top, CATEGORY_ORDER, CATEGORY_LABELS)
     if classifier.processes.error:
         report.notes.append(f"process use unknown: {classifier.processes.error}; candidates needing it are kept")
-    incomplete = [{"path": item["path"], "category": item["category"], "allocatedBytes": item["allocatedBytes"],
-                   "reasons": item.get("incompleteReasons", [])}
-                  for item in report.items if not item["complete"]]
+    incomplete = incomplete_rows(report.items)
     return {
         "schemaVersion": SCHEMA_VERSION,
         "generatedAt": iso(now),
@@ -282,56 +205,3 @@ def build(workspace, *, top=DEFAULT_TOP, now=None, policy=None, classifier=None,
         "allocatedBytesNote": NOTE,
         "excluded": "Task files (epics/) are excluded from measurement, reporting and removal.",
     }
-
-
-def human_bytes(value):
-    size = float(value)
-    for unit in ("B", "KB", "MB", "GB", "TB"):
-        if size < 1024 or unit == "TB":
-            return f"{size:.0f} {unit}" if unit == "B" else f"{size:.1f} {unit}"
-        size /= 1024
-    return f"{value} B"
-
-
-def age(seconds):
-    if seconds is None:
-        return "-"
-    days, hours = divmod(seconds // 3600, 24)
-    return f"{days}d{hours}h" if days else f"{hours}h"
-
-
-def row(item):
-    owner = item.get("owner") or {}
-    label = owner.get("task", "")[:5] or (f"unowned:{item['unowned']}" if item.get("unowned") else "-")
-    size = human_bytes(item["allocatedBytes"]) + ("" if item["complete"] else "+")
-    status = (owner.get("status") or "").split(" ")[-1]
-    reason = "; ".join(item.get("reasons", []))[:90]
-    return f"  {size:>10}  {label:<14} {status:<11} {age(owner.get('ageSeconds')):>7}  {item['verdict']:<9} {item['path']}\n" \
-           f"  {'':>10}  {reason}"
-
-
-def render(result):
-    lines = [f"Storage report {result['generatedAt']} ({result['elapsedSeconds']} s)",
-             f"Potential gain: {human_bytes(result['gainBytes'])} (artifacts excluded; each inode counted once)", ""]
-    for category in result["categories"].values():
-        complete = "" if category["gainComplete"] else " (lower bound)"
-        lines.append(f"{category['label']}: {human_bytes(category['allocatedBytes'])} in {category['items']} items, "
-                     f"{category['candidateCount']} candidates, gain {human_bytes(category['gainBytes'])}{complete}")
-        for title, rows in (("Candidates", category["candidates"]), ("Large kept", category["keptLarge"])):
-            if rows:
-                lines.append(f" {title}:")
-                lines.extend(row(item) for item in rows)
-        lines.append("")
-    if result["closedUntrackedWorktrees"]:
-        lines.append("Closed but untracked worktrees:")
-        for item in result["closedUntrackedWorktrees"]:
-            lines.append(f"  {human_bytes(item['allocatedBytes']):>10}  {item['owner'].get('task', '')[:5]:<6} "
-                         f"{item['path']}\n  {'':>10}  {item['reason'][:120]}")
-        lines.append("")
-    if result["incomplete"]:
-        lines.append(f"Incomplete measurements: {len(result['incomplete'])} (sizes marked + are lower bounds)")
-    for note in result["notes"]:
-        lines.append(f"Note: {note}")
-    lines.append(result["allocatedBytesNote"])
-    lines.append(result["excluded"])
-    return "\n".join(lines)
