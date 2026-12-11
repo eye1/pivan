@@ -1,5 +1,13 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -109,6 +117,47 @@ describe("demo scene CLI", () => {
     const noTask = run([file]);
     expect(noTask.status).toBe(2);
     expect(noTask.stderr).toContain("--task-path");
+  });
+
+  it("stages managed runs in the registered disposable category and stops before launch when it cannot be allocated", () => {
+    const folder = workspace();
+    const file = write(folder, "managed.json", scene);
+    const scratch = join(folder, "scratch");
+    mkdirSync(scratch);
+    const bin = join(folder, "bin");
+    mkdirSync(bin);
+    const log = join(folder, "harness.log");
+    writeFileSync(
+      join(bin, "pivan-harness"),
+      [
+        "#!/bin/sh",
+        'echo "$*" >> "$HARNESS_LOG"',
+        'case "$*" in',
+        '  *"--category disposable"*)',
+        '    if [ -n "$FAIL_DISPOSABLE" ]; then echo "refused" >&2; exit 3; fi',
+        '    if [ -n "$EMPTY_DISPOSABLE" ]; then exit 0; fi',
+        '    printf "%s\\n" "$SCRATCH" ;;',
+        '  *) printf "%s\\n" "$SCRATCH" ;;',
+        "esac",
+        "",
+      ].join("\n"),
+      { mode: 0o755 },
+    );
+    const env = { PATH: `${bin}:${process.env.PATH}`, HARNESS_LOG: log, SCRATCH: scratch };
+    const taskPath = join(folder, "task");
+
+    const empty = run([file, "--task-path", taskPath], { ...env, EMPTY_DISPOSABLE: "1" });
+    expect(empty.status).toBe(1);
+    expect(empty.stderr).toContain("could not allocate the registered disposable scratch category");
+    expect(readFileSync(log, "utf8")).toContain(
+      `task-scratch path ${taskPath} --category disposable --create`,
+    );
+    expect(readdirSync(scratch)).toEqual([]);
+
+    const failed = run([file, "--task-path", taskPath], { ...env, FAIL_DISPOSABLE: "1" });
+    expect(failed.status).toBe(1);
+    expect(failed.stderr).toContain("refused");
+    expect(readdirSync(scratch)).toEqual([]);
   });
 
   it("rejects bad usage with exit 2", () => {
