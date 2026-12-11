@@ -21,6 +21,7 @@ CATEGORY_LABELS = {
     "disposableScratch": "Disposable scratches",
     "otherScratch": "Other scratches",
 }
+WORKSPACE_TOOLS_DIR = ".tools"
 EPIC_CONTAINER = re.compile(r"E[0-9]{4}")
 TASK_SCRATCH = re.compile(r"T[0-9]{4}")
 
@@ -38,6 +39,7 @@ class Roots:
     def category_roots(self):
         return (("mainRepos", self.repositories), ("worktrees", self.worktrees),
                 ("taskFiles", self.workspace / "epics"), ("artifacts", self.workspace / "artifacts"),
+                ("sharedTools", self.workspace / WORKSPACE_TOOLS_DIR),
                 ("otherScratch", self.workspace / WORKSPACE_SCRATCH_DIR))
 
 
@@ -56,6 +58,8 @@ class Location:
                 and EPIC_CONTAINER.fullmatch(relative[0]) and TASK_SCRATCH.fullmatch(relative[1])
                 and relative[2] == "disposable"):
             return "disposableScratch"
+        if self.category == "sharedTools":
+            return "artifacts"
         return self.category
 
 
@@ -105,7 +109,7 @@ def measured_root(category, root, relative):
         second = first / relative[1]
         admitted = physical_directory(second) and (category == "taskFiles" or checkout_marker(second))
         return (second if admitted else None), first
-    if category == "artifacts":
+    if category in ("artifacts", "sharedTools"):
         return (first if physical_directory(first) else None), root
     if EPIC_CONTAINER.fullmatch(relative[0]) and physical_directory(first):
         if len(relative) == 1:

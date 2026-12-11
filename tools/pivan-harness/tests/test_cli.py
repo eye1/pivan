@@ -212,7 +212,11 @@ def healthy_report(**changes):
             "runtimeAvailable": True, "taskIdProtocolAvailable": True, "workspace": "/ws", "workspaceValid": True,
             "python": "/py", "pythonVersion": "3.12.1", "pythonMinimum": "3.9", "pythonSupported": True,
             "gitTools": {"git": {"minimum": "2.55.0", "path": "/g", "version": "2.55.0", "origin": "managed"}},
-            "gitOperationRecords": {"availability": "available"}, **changes}
+            "gitOperationRecords": {"availability": "available"}, "workspaceLayout": layout(), **changes}
+
+
+def layout(**changes):
+    return {"toolsRoot": "present", "toolsIgnored": True, "legacyTools": [], "legacyToolsCount": 0, **changes}
 
 
 DOCTOR = {
@@ -228,6 +232,15 @@ DOCTOR = {
     "records": ({"gitOperationRecords": {"availability": "degraded", "reason": "recording-failed",
                                          "recovery": "Inspect store access."}},
                 "degraded (recording-failed): Inspect store access."),
+    "ignore-unknown": ({"workspaceLayout": layout(toolsIgnored=None)}, None),
+    "invalid-workspace-skips-layout": ({"workspaceValid": False, "workspaceLayout": layout(toolsRoot="missing")},
+                                       "no valid workspace found"),
+    "tools-missing": ({"workspaceLayout": layout(toolsRoot="missing", toolsIgnored=None)},
+                      ".tools/ is missing: run pivan-harness bootstrap"),
+    "tools-unsafe": ({"workspaceLayout": layout(toolsRoot="unsafe")}, ".tools is a symlink or file"),
+    "tools-unignored": ({"workspaceLayout": layout(toolsIgnored=False)}, "add /.tools/ to the workspace .gitignore"),
+    "legacy-tools": ({"workspaceLayout": layout(legacyTools=["a", "b"], legacyToolsCount=3)},
+                     "artifacts/tools/ still holds 3 entries (a, b, ...): move shared tools to .tools/"),
 }
 
 
@@ -240,6 +253,52 @@ def test_doctor_lists_actionable_problems_only(case):
     assert all(len(line) <= 160 for line in lines if not line.startswith("  - "))
     assert len(problems) == (DOCTOR[case][1] is not None)
     assert lines[-1] == (f"  - {problems[0]}" if problems else "No problems found.") and ("Problems:" in lines) == bool(problems)
+
+
+@pytest.mark.parametrize("case", ["missing", "ignored-with-legacy", "unignored", "symlink"])
+def test_doctor_reports_workspace_layout_read_only(tmp_path, case):
+    ws = workspace(tmp_path / "workspace", ".gitignore")
+    git(ws, "init", "-q")
+    (ws / ".gitignore").write_text("" if case == "unignored" else "/.tools/\n")
+    if case in ("ignored-with-legacy", "unignored"):
+        (ws / ".tools").mkdir()
+    if case == "ignored-with-legacy":
+        (ws / "artifacts/tools/docs-python").mkdir(parents=True)
+        (ws / "artifacts/tools/notes.txt").write_text("x")
+    if case == "symlink":
+        (ws / ".tools").symlink_to(tmp_path)
+    before = sorted(str(path.relative_to(ws)) for path in ws.rglob("*") if ".git" not in path.parts)
+    layout = invoke(CLI, "--workspace", ws, "doctor", "--json").json["workspaceLayout"]
+    expected = {"missing": ("missing", True, []), "ignored-with-legacy": ("present", True, ["docs-python", "notes.txt"]),
+                "unignored": ("present", False, []), "symlink": ("unsafe", None, [])}[case]
+    assert (layout["toolsRoot"], layout["toolsIgnored"], layout["legacyTools"]) == expected
+    assert sorted(str(path.relative_to(ws)) for path in ws.rglob("*") if ".git" not in path.parts) == before
+
+
+@pytest.mark.parametrize("case", ["create-ignored", "existing-unignored", "symlink"])
+def test_bootstrap_creates_tools_root_without_editing_gitignore(tmp_path, case):
+    ws = workspace(tmp_path / "workspace", ".gitignore")
+    git(ws, "init", "-q")
+    ignore = "" if case == "existing-unignored" else "/.tools/\n"
+    (ws / ".gitignore").write_text(ignore)
+    if case == "existing-unignored":
+        (ws / ".tools").mkdir()
+    if case == "symlink":
+        (tmp_path / "outside").mkdir()
+        (ws / ".tools").symlink_to(tmp_path / "outside")
+    bin_dir = executable(tmp_path / "bin/pi", "echo pi 1\n").parent
+    env = {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", "PIVAN_GUI_PATH": str(tmp_path / "gui"),
+           "PIVAN_PROD_APP_PATH": str(tmp_path / "Pivan.app")}
+    result = invoke(CLI, "--workspace", ws, "bootstrap", env=env)
+    assert (ws / ".gitignore").read_text() == ignore
+    if case == "symlink":
+        assert result.returncode == 1 and ".tools is a symlink or file" in result.stdout
+        assert (ws / ".tools").is_symlink() and not list((tmp_path / "outside").iterdir())
+        return
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert (ws / ".tools").is_dir() and not (ws / ".tools").is_symlink()
+    assert (".tools/ is Git-ignored" in result.stdout) == (case == "create-ignored")
+    assert ("add /.tools/ to the workspace .gitignore" in result.stdout) == (case == "existing-unignored")
 
 
 def test_doctor_without_workspace_reports_and_writes_nothing():

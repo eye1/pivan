@@ -98,6 +98,7 @@ fn native_plan_excludes_descendants_not_just_events() {
         ".git/refs/heads",
         "repos/legacy",
         "artifacts/build/target/tmp",
+        ".tools/charts-python/bin",
         ".pivan/artifact-backup",
     ] {
         fs::create_dir_all(root.join(dir)).unwrap();
@@ -107,6 +108,7 @@ fn native_plan_excludes_descendants_not_just_events() {
         "epics/E0001/T0001/checklist.md",
         "scratch.noindex/build/noise",
         "artifacts/build/target/tmp/retained.data",
+        ".tools/charts-python/bin/python",
         ".pivan/artifact-backup/rclone.conf",
         ".pivan/ordinary.json",
         "target/debug/noise",
@@ -136,6 +138,7 @@ fn native_plan_excludes_descendants_not_just_events() {
         "repos",
         ".git/objects",
         "artifacts",
+        ".tools",
         ".pivan/artifact-backup",
     ] {
         assert!(

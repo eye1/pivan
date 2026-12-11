@@ -27,7 +27,6 @@ interface DisplayedPiSessionTab extends PiSessionTabInfo {
 
 export interface PiSessionTabView extends DisplayedPiSessionTab {
   status: string;
-  isActive: boolean;
   taskProgressPercent?: number | null;
 }
 
@@ -267,10 +266,7 @@ export function reconcilePiSessionPlacement(
     );
   }
   const pending = (held || removalHold) && (semanticChange || previous.pending);
-  if (
-    previous.pending === pending &&
-    previous.removalHold === removalHold &&
-    previous.release === release &&
+  const sameRows =
     previous.rows.length === rows.length &&
     rows.every((row, i) => {
       const old = previous.rows[i];
@@ -280,10 +276,16 @@ export function reconcilePiSessionPlacement(
         old.launchIdentity === row.launchIdentity &&
         sameIdentity(old.identity, row.identity)
       );
-    })
-  )
+    });
+  if (
+    sameRows &&
+    previous.pending === pending &&
+    previous.removalHold === removalHold &&
+    previous.release === release
+  ) {
     return previous;
-  return { rows, removalHold, pending, release };
+  }
+  return { rows: sameRows ? previous.rows : rows, removalHold, pending, release };
 }
 
 export function findLiveRegisteredPiTab(
@@ -295,14 +297,12 @@ export function findLiveRegisteredPiTab(
 
 export function buildPiSessionTabViews(
   displayedTabs: DisplayedPiSessionTab[],
-  effectiveActivePiSessionId: string | null,
   statuses: Record<string, string>,
   taskProgress?: PiSessionTaskProgressFacts,
 ): PiSessionTabView[] {
   return displayedTabs.map((tab) => ({
     ...tab,
     status: statuses[tab.sessionId] ?? "disconnected",
-    isActive: effectiveActivePiSessionId === tab.sessionId,
     taskProgressPercent: taskProgressForTab(tab, taskProgress),
   }));
 }

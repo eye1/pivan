@@ -37,9 +37,7 @@ Creates or verifies a canonical Pivan feature worktree:
 The macOS default root is:
   ~/Library/Application Support/com.pivan.app/worktrees
 
-The helper creates .metadata_never_index at the canonical root and repository
-parent before allocating descendant content. PIVAN_WORKTREE_ROOT and --root are
-global-root overrides.
+PIVAN_WORKTREE_ROOT and --root are global-root overrides.
 
 Options:
   --repo <name>                Workspace-catalog repository name
@@ -126,12 +124,6 @@ app_repositories_root() {
   else
     python3 "$REPOSITORY_PATH_RESOLVER" root
   fi
-}
-
-ensure_spotlight_marker() {
-  marker_root="$1"
-  mkdir -p "$marker_root"
-  [ -e "$marker_root/.metadata_never_index" ] || : > "$marker_root/.metadata_never_index"
 }
 
 run_leftover_cleanup() {
@@ -410,8 +402,6 @@ if [ "$DRY_RUN" -eq 1 ]; then
   if [ "$CHECK_ONLY" -eq 1 ]; then
     printf 'Would verify existing worktree: %s\n' "$WORKTREE_PATH"
   else
-    printf 'Would ensure Spotlight marker: %s\n' "$APP_WORKTREES_ROOT/.metadata_never_index"
-    printf 'Would ensure Spotlight marker: %s\n' "$WORKTREE_ROOT/.metadata_never_index"
     printf 'Would run: mkdir -p %s\n' "$WORKTREE_ROOT"
     printf 'Would run: git -C %s worktree add -b %s %s %s\n' "$PRIMARY_REPO" "$BRANCH" "$WORKTREE_PATH" "$BASE_REF"
   fi
@@ -464,11 +454,6 @@ if [ -n "$existing_branch_path" ]; then
   if [ "$existing_branch_path" != "$WORKTREE_PATH" ]; then
     fail "branch $BRANCH is already checked out at $existing_branch_path; reuse it or choose a different branch"
   fi
-fi
-
-if [ "$CHECK_ONLY" -eq 0 ]; then
-  ensure_spotlight_marker "$APP_WORKTREES_ROOT"
-  ensure_spotlight_marker "$WORKTREE_ROOT"
 fi
 
 worktree_created=no

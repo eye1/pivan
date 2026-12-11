@@ -24,6 +24,7 @@ def layout(tmp_path):
         "repositories/checkout/.git", "repositories/plain-directory",
         "worktrees/repo/checkout", "worktrees/repo/not-a-checkout",
         "workspace/epics/E0005-demo/T0001-task", "workspace/artifacts/E0005/T0001",
+        "workspace/.tools/charts-python/bin",
         "workspace/scratch.noindex/E0005/T0001/disposable/nested/target", "workspace/scratch.noindex/E0005/T0001/evidence",
         "workspace/scratch.noindex/E0005-pivan/session", "workspace/scratch.noindex/loose-directory/deep",
     ]
@@ -47,6 +48,7 @@ CONTRACT = [
     ("workspace/epics/E0005-demo/T0001-task/plan.md", "taskFiles", "workspace/epics/E0005-demo/T0001-task"),
     ("workspace/artifacts/E0005/T0001", "artifacts", "workspace/artifacts/E0005"),
     ("workspace/artifacts/loose-file.txt", "artifacts", None),
+    ("workspace/.tools/charts-python/bin", "artifacts", "workspace/.tools/charts-python"),
     ("workspace/scratch.noindex/E0005/T0001", "otherScratch", "workspace/scratch.noindex/E0005/T0001"),
     ("workspace/scratch.noindex/E0005/T0001/disposable/nested/target", "disposableScratch", "workspace/scratch.noindex/E0005/T0001"),
     ("workspace/scratch.noindex/E0005/T0001/evidence", "otherScratch", "workspace/scratch.noindex/E0005/T0001"),

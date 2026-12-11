@@ -478,7 +478,7 @@ def test_owned_script_tests_stay_enrolled_in_selected_domains():
     assert collected.returncode == 0, collected.stdout + collected.stderr
     for name in (
         "test_dry_run_absolute_spaced_path_and_default_branch_prefix",
-        "test_allocation_creates_markers_before_worktree_content",
+        "test_allocation_writes_no_spotlight_marker",
         "test_explicit_root_overrides_environment",
         "test_unrelated_untracked_primary_is_preserved_and_not_inherited",
         "test_tracked_primary_is_refused_without_allocating",

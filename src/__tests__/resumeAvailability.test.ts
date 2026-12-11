@@ -14,7 +14,6 @@ describe("open Resume session identity", () => {
         cockpitSessionId: 1,
         label: "Not a path",
         status,
-        isActive: false,
       };
       expect([
         ...openResumeSessionPaths([tab, tab], {

@@ -276,7 +276,9 @@ changed legacy skill or command copies are not required drift. Do not infer scaf
 ownership from historical workspace paths.
 
 Confirmed **Create new workspace** also creates the Git-ignored `scratch.noindex/`
-root with an exclusive, no-follow `.gitkeep` seed. Unsafe scratch paths, seed collisions
+root with an exclusive, no-follow `.gitkeep` seed, and empty Git-ignored `artifacts/`
+and hidden `.tools/` roots with the same exclusive, no-follow creation
+([shared local resources](workspace-artifacts.md#shared-local-resources)). Unsafe scratch paths, seed collisions
 and I/O failures return a creation error and retain earlier scaffold artifacts.
 Clone/open/select do not backfill the scaffold seed. See [task scratch](task-scratch.md)
 for the root and its retention contract.

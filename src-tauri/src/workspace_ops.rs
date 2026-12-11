@@ -26,7 +26,7 @@ use pivan_domain::workspace::lifecycle::{
     WorkspaceScaffoldPreviewEntry, WorkspaceValidationResult, DEFAULT_WORKSPACE_RELATIVE_PATH,
     DEFAULT_WORKSPACE_REMOTE, HTTPS_WORKSPACE_REMOTE,
 };
-use pivan_domain::workspace::WORKSPACE_SCRATCH_DIR;
+use pivan_domain::workspace::{WORKSPACE_SCRATCH_DIR, WORKSPACE_TOOLS_DIR};
 pub(crate) use selection_compat::legacy_auto_sync_workspace;
 use serde::Serialize;
 use std::env;
@@ -999,13 +999,18 @@ fn copy_workspace_scaffold(target: &Path) -> Result<(), String> {
 }
 
 fn materialize_scaffold_artifacts(target: &Path) -> Result<(), String> {
+    materialize_scaffold_directory(target, "artifacts")?;
+    materialize_scaffold_directory(target, WORKSPACE_TOOLS_DIR)
+}
+
+fn materialize_scaffold_directory(target: &Path, relative: &str) -> Result<(), String> {
     use std::os::fd::AsRawFd;
     use std::os::unix::fs::OpenOptionsExt;
 
     let fail = |error: std::io::Error| {
         format!(
-            "Failed to create scaffold artifacts directory at {}: {}; prior scaffold files were retained",
-            target.join("artifacts").display(), error
+            "Failed to create scaffold {relative} directory at {}: {}; prior scaffold files were retained",
+            target.join(relative).display(), error
         )
     };
     let root = fs::File::options()
@@ -1013,7 +1018,9 @@ fn materialize_scaffold_artifacts(target: &Path) -> Result<(), String> {
         .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC)
         .open(target)
         .map_err(fail)?;
-    if unsafe { libc::mkdirat(root.as_raw_fd(), c"artifacts".as_ptr(), 0o777) } < 0 {
+    let name = std::ffi::CString::new(relative)
+        .map_err(|error| format!("Invalid scaffold directory name {relative}: {error}"))?;
+    if unsafe { libc::mkdirat(root.as_raw_fd(), name.as_ptr(), 0o777) } < 0 {
         return Err(fail(std::io::Error::last_os_error()));
     }
     Ok(())

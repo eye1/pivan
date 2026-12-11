@@ -1,7 +1,22 @@
-import { Fragment, useEffect, useRef, type RefObject } from "react";
+import {
+  Fragment,
+  memo,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import type { PiSessionDisplayType } from "../../../shared/piSessionIdentity";
 import { EmptyState } from "../../../sharedComponents";
-import { usePiSessionShell, type PiSessionTabView } from "../hooks/usePiSessionShell";
+import {
+  ActivePiSessionContext,
+  usePiSessionShell,
+  type PiSessionShellContextValue,
+  type PiSessionTabView,
+} from "../hooks/usePiSessionShell";
 import { piSessionStatusClass } from "../domain/shellModel";
 import { PiHarnessPanel } from "../../session-interaction/ui/PiHarnessPanel";
 import type {
@@ -9,31 +24,14 @@ import type {
   QuestionnaireDraftsByInstance,
 } from "../../session-interaction/domain/questionnaire";
 
-export function PiSessionHarnessStack({
-  tabs,
-  effectiveActivePiSessionId,
-  focusCounter,
-  renamePiSession,
-  commandRenamePiSession,
-  generateDefaultSessionName,
-  inputDraftsBySessionId,
-  setInputDraftForSession,
-  questionnaireDraftsBySessionId,
-  setQuestionnaireDraftForSession,
-  clearQuestionnaireDraftForSession,
-  onResponseListenerReady,
-  isRecoveredSession = () => false,
-}: {
-  tabs: PiSessionTabView[];
+const EMPTY_DRAFTS: QuestionnaireDraftsByInstance = {};
+
+interface HarnessActions {
   isRecoveredSession?: (sessionId: string) => boolean;
-  effectiveActivePiSessionId: string | null;
-  focusCounter: number;
   renamePiSession: (sessionId: string, name: string) => void;
   commandRenamePiSession: (sessionId: string, name: string) => Promise<void>;
   generateDefaultSessionName: () => string;
-  inputDraftsBySessionId: Record<string, string>;
   setInputDraftForSession: (sessionId: string, value: string) => void;
-  questionnaireDraftsBySessionId: Record<string, QuestionnaireDraftsByInstance>;
   setQuestionnaireDraftForSession: (
     sessionId: string,
     instanceKey: string,
@@ -41,40 +39,128 @@ export function PiSessionHarnessStack({
   ) => void;
   clearQuestionnaireDraftForSession: (sessionId: string, instanceKey: string) => void;
   onResponseListenerReady: (sessionId: string) => void;
+}
+
+const PiSessionHarness = memo(function PiSessionHarness({
+  tab,
+  isActive,
+  retainTranscript,
+  focusCounter,
+  draft,
+  questionnaireDrafts,
+  actions,
+}: {
+  tab: PiSessionTabView;
+  isActive: boolean;
+  retainTranscript: boolean;
+  focusCounter?: number;
+  draft: string;
+  questionnaireDrafts: QuestionnaireDraftsByInstance;
+  actions: HarnessActions;
 }) {
-  const showPlaceholder = tabs.length === 0;
+  const id = tab.sessionId;
+  const callbacks = useMemo(
+    () => ({
+      onRename: (name: string) => actions.renamePiSession(id, name),
+      onCommandRename: (name: string) => actions.commandRenamePiSession(id, name),
+      onDraftTextChange: (value: string) => actions.setInputDraftForSession(id, value),
+      onQuestionnaireDraftChange: (key: string, value: QuestionnaireDraft) =>
+        actions.setQuestionnaireDraftForSession(id, key, value),
+      onClearQuestionnaireDraft: (key: string) =>
+        actions.clearQuestionnaireDraftForSession(id, key),
+      onResponseListenerReady: () => actions.onResponseListenerReady(id),
+    }),
+    [actions, id],
+  );
+  return (
+    <div className={isActive ? "pi-session active" : "pi-session hidden"}>
+      <PiHarnessPanel
+        {...callbacks}
+        sessionId={id}
+        cockpitSessionId={tab.cockpitSessionId}
+        focusCounter={focusCounter}
+        defaultSessionName={tab.label}
+        initializeName={!actions.isRecoveredSession?.(id)}
+        generateDefaultSessionName={actions.generateDefaultSessionName}
+        draftText={draft}
+        questionnaireDrafts={questionnaireDrafts}
+        isActive={isActive}
+        retainTranscript={retainTranscript}
+      />
+    </div>
+  );
+});
+
+export const PiSessionHarnessStack = memo(function PiSessionHarnessStack({
+  tabs,
+  effectiveActivePiSessionId,
+  focusCounter,
+  inputDraftsBySessionId,
+  questionnaireDraftsBySessionId,
+  isRecoveredSession,
+  renamePiSession,
+  commandRenamePiSession,
+  generateDefaultSessionName,
+  setInputDraftForSession,
+  setQuestionnaireDraftForSession,
+  clearQuestionnaireDraftForSession,
+  onResponseListenerReady,
+}: HarnessActions & {
+  tabs: PiSessionTabView[];
+  effectiveActivePiSessionId: string | null;
+  focusCounter: number;
+  inputDraftsBySessionId: Record<string, string>;
+  questionnaireDraftsBySessionId: Record<string, QuestionnaireDraftsByInstance>;
+}) {
+  const actions = useMemo(
+    () => ({
+      isRecoveredSession,
+      renamePiSession,
+      commandRenamePiSession,
+      generateDefaultSessionName,
+      setInputDraftForSession,
+      setQuestionnaireDraftForSession,
+      clearQuestionnaireDraftForSession,
+      onResponseListenerReady,
+    }),
+    [
+      isRecoveredSession,
+      renamePiSession,
+      commandRenamePiSession,
+      generateDefaultSessionName,
+      setInputDraftForSession,
+      setQuestionnaireDraftForSession,
+      clearQuestionnaireDraftForSession,
+      onResponseListenerReady,
+    ],
+  );
+  const [recent, setRecent] = useState({
+    active: effectiveActivePiSessionId,
+    previous: null as string | null,
+  });
+  const previous = recent.active === effectiveActivePiSessionId ? recent.previous : recent.active;
+  if (recent.active !== effectiveActivePiSessionId) {
+    setRecent({ active: effectiveActivePiSessionId, previous });
+  }
 
   return (
     <div className="pi-session-stack pi-session-stack--cockpit">
       {tabs.map((tab) => {
         const isActive = effectiveActivePiSessionId === tab.sessionId;
         return (
-          <div key={tab.sessionId} className={isActive ? "pi-session active" : "pi-session hidden"}>
-            <PiHarnessPanel
-              sessionId={tab.sessionId}
-              cockpitSessionId={tab.cockpitSessionId}
-              focusCounter={isActive ? focusCounter : undefined}
-              onRename={(name) => renamePiSession(tab.sessionId, name)}
-              onCommandRename={(name) => commandRenamePiSession(tab.sessionId, name)}
-              defaultSessionName={tab.label}
-              initializeName={!isRecoveredSession(tab.sessionId)}
-              generateDefaultSessionName={generateDefaultSessionName}
-              draftText={inputDraftsBySessionId[tab.sessionId] ?? ""}
-              onDraftTextChange={(value) => setInputDraftForSession(tab.sessionId, value)}
-              questionnaireDrafts={questionnaireDraftsBySessionId[tab.sessionId] ?? {}}
-              onQuestionnaireDraftChange={(instanceKey, draft) =>
-                setQuestionnaireDraftForSession(tab.sessionId, instanceKey, draft)
-              }
-              onClearQuestionnaireDraft={(instanceKey) =>
-                clearQuestionnaireDraftForSession(tab.sessionId, instanceKey)
-              }
-              onResponseListenerReady={() => onResponseListenerReady(tab.sessionId)}
-              isActive={isActive}
-            />
-          </div>
+          <PiSessionHarness
+            key={tab.sessionId}
+            tab={tab}
+            isActive={isActive}
+            retainTranscript={tab.sessionId === previous}
+            focusCounter={isActive ? focusCounter : undefined}
+            draft={inputDraftsBySessionId[tab.sessionId] ?? ""}
+            questionnaireDrafts={questionnaireDraftsBySessionId[tab.sessionId] ?? EMPTY_DRAFTS}
+            actions={actions}
+          />
         );
       })}
-      {showPlaceholder ? (
+      {tabs.length === 0 ? (
         <div className="pi-session-placeholder pi-session-placeholder--cockpit">
           <div className="pi-session-line prompt">No AI session open</div>
           <div className="pi-session-line">
@@ -84,7 +170,7 @@ export function PiSessionHarnessStack({
       ) : null}
     </div>
   );
-}
+});
 
 function useSessionListInteraction(
   tabs: PiSessionTabView[],
@@ -93,13 +179,36 @@ function useSessionListInteraction(
 ) {
   const interaction = useRef({ pointer: false, focus: false, action: false, closing: false });
   const actionTarget = useRef<string | null>(null);
-  const publish = (safeRelease = false) => {
-    const current = interaction.current;
-    setInteraction(
-      current.pointer || current.focus || current.action || current.closing,
-      safeRelease,
-    );
-  };
+  const publish = useCallback(
+    (safeRelease = false) => {
+      const current = interaction.current;
+      setInteraction(
+        current.pointer || current.focus || current.action || current.closing,
+        safeRelease,
+      );
+    },
+    [setInteraction],
+  );
+  const begin = useCallback(
+    (identity: string) => {
+      actionTarget.current = identity;
+      interaction.current.action = true;
+      interaction.current.closing = false;
+      publish();
+    },
+    [publish],
+  );
+  const commit = useCallback(
+    (identity: string, closing: boolean) => {
+      const valid = actionTarget.current === null || actionTarget.current === identity;
+      actionTarget.current = null;
+      interaction.current.action = false;
+      if (valid && closing) interaction.current.closing = true;
+      publish();
+      return valid;
+    },
+    [publish],
+  );
 
   useEffect(() => {
     if (
@@ -138,20 +247,8 @@ function useSessionListInteraction(
   }, [setInteraction, list]);
 
   return {
-    begin(identity: string) {
-      actionTarget.current = identity;
-      interaction.current.action = true;
-      interaction.current.closing = false;
-      publish();
-    },
-    commit(identity: string, closing: boolean) {
-      const valid = actionTarget.current === null || actionTarget.current === identity;
-      actionTarget.current = null;
-      interaction.current.action = false;
-      if (valid && closing) interaction.current.closing = true;
-      publish();
-      return valid;
-    },
+    begin,
+    commit,
     handlers: {
       onPointerEnter() {
         interaction.current.pointer = true;
@@ -244,6 +341,92 @@ function sidebarTabDescription({ displayRole = "other", taskProgressPercent }: P
   return [type, progress].filter(Boolean).join(" · ") || undefined;
 }
 
+const SidebarSessionRow = memo(function SidebarSessionRow({
+  tab,
+  isActive,
+  begin,
+  commit,
+  selectPiSession,
+  closePiSession,
+}: Pick<PiSessionShellContextValue, "selectPiSession" | "closePiSession"> & {
+  tab: PiSessionTabView;
+  isActive: boolean;
+  begin: (identity: string) => void;
+  commit: (identity: string, closing: boolean) => boolean;
+}) {
+  const identity = `${tab.sessionId}:${tab.cockpitSessionId}`;
+  return (
+    <button
+      type="button"
+      data-pi-session-id={tab.sessionId}
+      draggable={false}
+      className={`tree-button pi-session-tab-button ${piSessionStatusClass(tab.status)}${isActive ? " active" : ""}`}
+      onPointerDown={() => begin(identity)}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" || event.key === " ") begin(identity);
+      }}
+      onClick={() => {
+        if (commit(identity, false)) selectPiSession(tab.sessionId);
+      }}
+      role="tab"
+      aria-selected={isActive}
+      aria-description={sidebarTabDescription(tab)}
+      title={`Pi Harness · ${tab.label}`}
+    >
+      {tab.taskProgressPercent != null ? (
+        <span
+          className="pi-session-tab-progress-fill"
+          style={{ width: `${tab.taskProgressPercent}%` }}
+          aria-hidden="true"
+        />
+      ) : null}
+      <span className="pi-session-tab-main">
+        <span className="pi-session-tab-label">
+          <span>{tab.label}</span>
+        </span>
+        <span className="pi-session-tab-subtitle">
+          <span className="pi-session-tab-status-dot" aria-hidden="true" />
+          <span
+            className={
+              tab.status === "connected" || tab.status === "idle" || tab.status === "running"
+                ? "pi-session-tab-status-screen-reader"
+                : undefined
+            }
+          >
+            {tab.status === "connected" ? "idle" : tab.status}
+          </span>
+          <SidebarSessionTypeIcon role={tab.displayRole} />
+        </span>
+      </span>
+      <span
+        className="pi-session-close-button"
+        role="button"
+        tabIndex={0}
+        aria-label={`Close ${tab.label}`}
+        title={`Close ${tab.label}`}
+        onKeyDown={(event) => {
+          if (event.key !== "Enter" && event.key !== " ") return;
+          event.preventDefault();
+          event.stopPropagation();
+          begin(identity);
+        }}
+        onKeyUp={(event) => {
+          if (event.key !== "Enter" && event.key !== " ") return;
+          event.preventDefault();
+          event.stopPropagation();
+          if (commit(identity, true)) void closePiSession(tab.sessionId);
+        }}
+        onClick={(event) => {
+          event.stopPropagation();
+          if (commit(identity, true)) void closePiSession(tab.sessionId);
+        }}
+      >
+        ×
+      </span>
+    </button>
+  );
+});
+
 export function PiSessionsSidebarPane() {
   const {
     tabs,
@@ -253,6 +436,7 @@ export function PiSessionsSidebarPane() {
     closePiSession,
     setSessionListInteraction,
   } = usePiSessionShell();
+  const activeSessionId = useContext(ActivePiSessionContext);
   const listRef = useRef<HTMLDivElement>(null);
   const interaction = useSessionListInteraction(tabs, setSessionListInteraction, listRef);
 
@@ -289,81 +473,14 @@ export function PiSessionsSidebarPane() {
                     : "Other"}
                 </div>
               ) : null}
-              <button
-                key={tab.sessionId}
-                type="button"
-                data-pi-session-id={tab.sessionId}
-                draggable={false}
-                className={`tree-button pi-session-tab-button ${piSessionStatusClass(tab.status)}${tab.isActive ? " active" : ""}`}
-                onPointerDown={() => interaction.begin(`${tab.sessionId}:${tab.cockpitSessionId}`)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" || event.key === " ")
-                    interaction.begin(`${tab.sessionId}:${tab.cockpitSessionId}`);
-                }}
-                onClick={() => {
-                  if (interaction.commit(`${tab.sessionId}:${tab.cockpitSessionId}`, false))
-                    selectPiSession(tab.sessionId);
-                }}
-                role="tab"
-                aria-selected={tab.isActive}
-                aria-description={sidebarTabDescription(tab)}
-                title={`Pi Harness · ${tab.label}`}
-              >
-                {tab.taskProgressPercent != null ? (
-                  <span
-                    className="pi-session-tab-progress-fill"
-                    style={{ width: `${tab.taskProgressPercent}%` }}
-                    aria-hidden="true"
-                  />
-                ) : null}
-                <span className="pi-session-tab-main">
-                  <span className="pi-session-tab-label">
-                    <span>{tab.label}</span>
-                  </span>
-                  <span className="pi-session-tab-subtitle">
-                    <span className="pi-session-tab-status-dot" aria-hidden="true" />
-                    <span
-                      className={
-                        tab.status === "connected" ||
-                        tab.status === "idle" ||
-                        tab.status === "running"
-                          ? "pi-session-tab-status-screen-reader"
-                          : undefined
-                      }
-                    >
-                      {tab.status === "connected" ? "idle" : tab.status}
-                    </span>
-                    <SidebarSessionTypeIcon role={tab.displayRole} />
-                  </span>
-                </span>
-                <span
-                  className="pi-session-close-button"
-                  role="button"
-                  tabIndex={0}
-                  aria-label={`Close ${tab.label}`}
-                  title={`Close ${tab.label}`}
-                  onKeyDown={(event) => {
-                    if (event.key !== "Enter" && event.key !== " ") return;
-                    event.preventDefault();
-                    event.stopPropagation();
-                    interaction.begin(`${tab.sessionId}:${tab.cockpitSessionId}`);
-                  }}
-                  onKeyUp={(event) => {
-                    if (event.key !== "Enter" && event.key !== " ") return;
-                    event.preventDefault();
-                    event.stopPropagation();
-                    if (interaction.commit(`${tab.sessionId}:${tab.cockpitSessionId}`, true))
-                      void closePiSession(tab.sessionId);
-                  }}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    if (interaction.commit(`${tab.sessionId}:${tab.cockpitSessionId}`, true))
-                      void closePiSession(tab.sessionId);
-                  }}
-                >
-                  ×
-                </span>
-              </button>
+              <SidebarSessionRow
+                tab={tab}
+                isActive={activeSessionId === tab.sessionId}
+                begin={interaction.begin}
+                commit={interaction.commit}
+                selectPiSession={selectPiSession}
+                closePiSession={closePiSession}
+              />
             </Fragment>
           ))}
         </div>
