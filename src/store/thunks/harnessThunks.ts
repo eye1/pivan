@@ -16,6 +16,7 @@ import {
   taskRemembered,
   sessionCleared,
   cockpitContentLoaded,
+  epicTraceSelected,
   taskCreationDeliveryRecorded,
 } from "../slices/sessionsSlice";
 import {
@@ -518,6 +519,18 @@ export const loadCockpitContent = createAsyncThunk<void, { sessionId: number }>(
       }),
     ),
 );
+
+export const syncEpicAssistantTrace = createAsyncThunk<
+  void,
+  { sessionId: number; path: string | null }
+>("harness/syncEpicAssistantTrace", async ({ sessionId, path }, { dispatch, getState }) => {
+  const state = getState() as RootState;
+  if (state.sessions.byId[sessionId]?.taskPath) return;
+  const current = state.sessions.byId[sessionId]?.cockpitTracePath ?? null;
+  if (current === path) return;
+  dispatch(epicTraceSelected({ sessionId, path }));
+  if (path) await dispatch(refreshCockpitContentForTouchedFiles({ sessionId, filePaths: [path] }));
+});
 
 export const refreshCockpitContentForTouchedFiles = createAsyncThunk<
   void,

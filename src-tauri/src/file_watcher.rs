@@ -332,7 +332,11 @@ fn validate_shallow_directory(workspace_root: &Path, directory: &Path) -> Result
 
 fn is_task_folder_file(workspace_root: &Path, file: &Path) -> bool {
     file.strip_prefix(workspace_root.join("epics"))
-        .is_ok_and(|relative| relative.components().count() == 3)
+        .is_ok_and(|relative| {
+            let depth = relative.components().count();
+            depth == 3
+                || (depth == 2 && relative.file_name().is_some_and(|name| name == "trace.md"))
+        })
         && WatchScope::new(workspace_root.to_path_buf(), None, None)
             .accepts_native_workspace_path(file)
 }

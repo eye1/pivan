@@ -105,6 +105,25 @@ describe("gitSync path classification", () => {
     }
   });
 
+  it("allows exactly the epic-root trace as authored operational state", () => {
+    expect(classifyGitSyncPath(`${ROOT}/epics/E0005-pivan/trace.md`, ROOT).className).toBe(
+      "harness",
+    );
+    for (const path of [
+      "trace.md",
+      "epics/trace.md",
+      "epics/E0005-pivan/content/trace.md",
+      "epics/E0005-pivan/nested/trace.md",
+      "epics/E0005-pivan/trace.md/child",
+      "src/trace.md",
+    ]) {
+      expect(classifyGitSyncPath(`${ROOT}/${path}`, ROOT).className).toBe("workspace");
+    }
+    expect(
+      classifyGitSyncPath(`${ROOT}/epics/E0005-pivan/T0001-task/trace.md`, ROOT).className,
+    ).toBe("harness");
+  });
+
   it("rejects non-epic-root repos.json paths from harness classification", () => {
     expect(classifyGitSyncPath(`${ROOT}/repos.json`, ROOT).className).toBe("workspace");
     expect(

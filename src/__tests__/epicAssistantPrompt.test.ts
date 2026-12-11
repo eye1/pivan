@@ -26,7 +26,16 @@ describe("buildWorkspaceEpicAssistantPrompt", () => {
     expect(text).toContain("/ws/epics/E0007-repohub-gui/epic.md");
     expect(text).toContain("/ws/epics/E0007-repohub-gui/repos.json");
     expect(text).toContain("/ws/epics/E0007-repohub-gui/notes.md");
+    expect(text).toContain("/ws/epics/E0007-repohub-gui/trace.md");
     expect(text).not.toMatch(/{{|}}/);
+  });
+
+  it("limits notes to ideas and points to the epic skill for the trace rule", async () => {
+    const text = await prompt();
+    expect(text).toMatch(/notes\.md holds free-form ideas only/);
+    expect(text).toContain("`epic` skill → Epic trace");
+    expect(text).not.toMatch(/checkpoint[^.]*--note/i);
+    expect(new TextEncoder().encode(text).length).toBeLessThanOrEqual(4096);
   });
 
   it("orders task decisions: operate first, ask before development, delegate creation", async () => {
