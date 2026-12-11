@@ -10,6 +10,9 @@ from pathlib import Path
 
 import pytest
 
+from trace_append import append_trace
+from trace_entry_rules import TraceError, append_payload, body_lines, bullet_mode, single_line
+
 
 HARNESS_ROOT = Path(__file__).resolve().parents[2]
 TRACE_SCRIPT = HARNESS_ROOT / "runtime" / "agent" / "rh-trace.py"
@@ -52,7 +55,7 @@ def test_appends_multiple_bullets_with_deterministic_local_timestamp(tmp_path: P
     ws = workspace(tmp_path / "workspace")
     target = trace_file(ws, b"# Trace\n")
 
-    entry = rh_trace.append_trace(
+    entry = append_trace(
         target,
         workspace=ws,
         note="validated",
@@ -75,20 +78,9 @@ def test_appends_multiple_bullets_with_deterministic_local_timestamp(tmp_path: P
         (b"history\n\n", b""),
     ],
 )
-def test_append_uses_canonical_eof_separation(
-    tmp_path: Path, existing: bytes, separator: bytes
-):
-    ws = workspace(tmp_path / "workspace")
-    target = trace_file(ws, existing)
-
-    entry = rh_trace.append_trace(
-        target,
-        workspace=ws,
-        bullets=["boundary"],
-        now=datetime(2026, 7, 14, 20, 46),
-    ).encode("utf-8")
-
-    assert target.read_bytes() == existing + separator + entry
+def test_append_uses_canonical_eof_separation(existing: bytes, separator: bytes):
+    entry = b"### 2026-07-14 20:46\n\n- boundary\n"
+    assert append_payload(existing, entry) == separator + entry
 
 
 def test_body_file_preserves_shell_sensitive_markdown_and_ignores_blank_lines(tmp_path: Path):
@@ -112,17 +104,17 @@ def test_text_and_file_bodies_share_canonical_append_semantics(tmp_path: Path):
     body_file = tmp_path / "body.md"
     body_file.write_text(body, encoding="utf-8")
     options = dict(workspace=ws, note="same", now=datetime(2026, 7, 14, 20, 45))
-    text_entry = rh_trace.append_trace(target, body_text=body, **options)
+    text_entry = append_trace(target, body_text=body, **options)
     target.write_bytes(b"old\n")
-    file_entry = rh_trace.append_trace(target, body_file=body_file, **options)
+    file_entry = append_trace(target, body_file=body_file, **options)
     assert text_entry == file_entry == "### 2026-07-14 20:45 — same\n\n- `literal` $HOME café\n- result  \n"
     assert target.read_bytes() == b"old\n\n" + text_entry.encode("utf-8")
     for modes in ({}, {"body_text": body, "bullets": ["valid"]},
                   {"body_text": body, "body_file": body_file},
                   {"body_text": body, "body_file": body_file, "bullets": ["valid"]}):
         before = target.read_bytes()
-        with pytest.raises(rh_trace.TraceError):
-            rh_trace.append_trace(target, **modes, **options)
+        with pytest.raises(TraceError):
+            append_trace(target, **modes, **options)
         assert target.read_bytes() == before
 
 
@@ -131,7 +123,7 @@ def test_malformed_history_and_later_timestamp_are_preserved(tmp_path: Path):
     existing = b"not a heading\nfree form\n### 2099-01-01 00:00\n\n- future\n\n"
     target = trace_file(ws, existing)
 
-    rh_trace.append_trace(
+    append_trace(
         target,
         workspace=ws,
         bullets=["append actual time anyway"],
@@ -151,27 +143,37 @@ def test_malformed_history_and_later_timestamp_are_preserved(tmp_path: Path):
         (None, ["two\nlines"]),
     ],
 )
-def test_invalid_note_or_bullets_do_not_mutate(
-    tmp_path: Path, note: str | None, bullets: list[str]
-):
+def test_invalid_note_or_bullets(note: str | None, bullets: list[str]):
+    with pytest.raises(TraceError):
+        if note is not None:
+            single_line(note, "note")
+        else:
+            bullet_mode(bullets, None, None)
+
+
+def test_invalid_note_does_not_mutate(tmp_path: Path):
     ws = workspace(tmp_path / "workspace")
     target = trace_file(ws, b"original bytes\n")
-
-    with pytest.raises(rh_trace.TraceError):
-        rh_trace.append_trace(target, workspace=ws, note=note, bullets=bullets)
-
+    with pytest.raises(TraceError):
+        append_trace(target, workspace=ws, note="", bullets=["valid"])
     assert target.read_bytes() == b"original bytes\n"
 
 
 @pytest.mark.parametrize("body", ["", "plain text\n", "- \n", "  - nested\n"])
-def test_invalid_body_file_does_not_mutate(tmp_path: Path, body: str):
+def test_invalid_canonical_body(body: str):
+    with pytest.raises(TraceError):
+        body_lines(body, "body file")
+
+
+def test_invalid_body_file_does_not_mutate(tmp_path: Path):
+    body = "- valid\nplain text\n"
     ws = workspace(tmp_path / "workspace")
     target = trace_file(ws, b"original\n")
     body_file = tmp_path / "body.md"
     body_file.write_text(body, encoding="utf-8")
 
-    with pytest.raises(rh_trace.TraceError):
-        rh_trace.append_trace(target, workspace=ws, body_file=body_file)
+    with pytest.raises(TraceError):
+        append_trace(target, workspace=ws, body_file=body_file)
 
     assert target.read_bytes() == b"original\n"
 
@@ -188,8 +190,8 @@ def test_target_must_be_existing_trace_inside_workspace(tmp_path: Path, body_arg
 
     for target in (outside, wrong_name, missing):
         before = target.read_bytes() if target.exists() else None
-        with pytest.raises(rh_trace.TraceError):
-            rh_trace.append_trace(target, workspace=ws, **body_args)
+        with pytest.raises(TraceError):
+            append_trace(target, workspace=ws, **body_args)
         assert (target.read_bytes() if target.exists() else None) == before
 
 
@@ -201,8 +203,8 @@ def test_symlink_escape_is_rejected_without_mutation(tmp_path: Path, body_args):
     link = ws / "epics" / "trace.md"
     link.symlink_to(outside)
 
-    with pytest.raises(rh_trace.TraceError):
-        rh_trace.append_trace(link, workspace=ws, **body_args)
+    with pytest.raises(TraceError):
+        append_trace(link, workspace=ws, **body_args)
 
     assert outside.read_bytes() == b"outside\n"
 
@@ -339,9 +341,9 @@ def test_first_append_creates_epic_trace_with_header_then_appends(tmp_path: Path
     epic = epic_dir(ws)
     target = epic / "trace.md"
 
-    rh_trace.append_trace(target, workspace=ws, note="Checkpoint", bullets=["first"],
+    append_trace(target, workspace=ws, note="Checkpoint", bullets=["first"],
                           now=datetime(2026, 12, 11, 9, 30))
-    rh_trace.append_trace(target, workspace=ws, bullets=["second"],
+    append_trace(target, workspace=ws, bullets=["second"],
                           now=datetime(2026, 12, 11, 9, 31))
 
     assert target.read_text(encoding="utf-8") == (
@@ -367,7 +369,7 @@ def test_existing_epic_trace_appends_like_a_task_trace(tmp_path: Path):
     target = epic_dir(ws) / "trace.md"
     target.write_bytes(b"# Own header\n")
 
-    rh_trace.append_trace(target, workspace=ws, bullets=["x"], now=datetime(2026, 1, 2, 3, 4))
+    append_trace(target, workspace=ws, bullets=["x"], now=datetime(2026, 1, 2, 3, 4))
 
     assert target.read_bytes() == b"# Own header\n\n### 2026-01-02 03:04\n\n- x\n"
 
@@ -394,8 +396,8 @@ def test_missing_trace_is_refused_outside_the_epic_root(tmp_path: Path):
         epic / ".." / "E0002-demo" / "sub" / ".." / ".." / "trace.md",
     ]
     for target in targets:
-        with pytest.raises(rh_trace.TraceError):
-            rh_trace.append_trace(target, workspace=ws, bullets=["blocked"])
+        with pytest.raises(TraceError):
+            append_trace(target, workspace=ws, bullets=["blocked"])
     assert not list(ws.rglob("trace.md"))
     assert not list(outside.glob("trace.md"))
 
@@ -411,6 +413,6 @@ def test_epic_trace_creation_refuses_symlinks(tmp_path: Path):
     (epic / "trace.md").symlink_to(outside)
 
     for target in (ws / "epics" / "E0004-linked" / "trace.md", epic / "trace.md"):
-        with pytest.raises(rh_trace.TraceError):
-            rh_trace.append_trace(target, workspace=ws, bullets=["blocked"])
+        with pytest.raises(TraceError):
+            append_trace(target, workspace=ws, bullets=["blocked"])
     assert not (real / "trace.md").exists() and not outside.exists()

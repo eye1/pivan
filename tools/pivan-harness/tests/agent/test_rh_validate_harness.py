@@ -12,6 +12,11 @@ from pathlib import Path
 
 import pytest
 
+import checklist_rules
+import harness_validation as validation
+import harness_validation_io as workspace_io
+import harness_validation_rules as rules
+
 ROOT = Path(__file__).resolve().parents[4]
 HARNESS_ROOT = ROOT / "tools" / "pivan-harness"
 SCRIPT = HARNESS_ROOT / "runtime" / "agent" / "rh-validate-harness.py"
@@ -36,12 +41,12 @@ def test_workspace_validation_selects_rules_from_the_configured_runtime(tmp_path
     monkeypatch.setenv("PIVAN_HARNESS_RUNTIME_ROOT", str(root))
     if alternate == "missing":
         with pytest.raises(FileNotFoundError) as raised:
-            mod._checklist_rules()
+            workspace_io.selected_checklist_rules()
         assert Path(raised.value.filename) == path
     elif alternate == "sibling-alias":
-        assert mod._checklist_rules() is mod.checklist_rules
+        assert workspace_io.selected_checklist_rules() is checklist_rules
     else:
-        assert mod._checklist_rules().verify([], tmp_path / "checklist.md") == ["selected rule copy"]
+        assert workspace_io.selected_checklist_rules().verify([], tmp_path / "checklist.md") == ["selected rule copy"]
 
 
 def write_minimal_core(root: Path) -> None:
@@ -110,15 +115,13 @@ class TestRepoCatalogIntegration(unittest.TestCase):
             (epic / "INDEX.md").write_text("# Tasks\n")
             (root / "README.md").write_text(
                 "## Ongoing\n\n| [E0001-fixture](epics/E0001-fixture/INDEX.md) | 0 done |\n")
-            with patch.object(mod, "ROOT", root), patch.object(mod, "EPICS", root / "epics"), \
-                    patch.object(mod, "README", root / "README.md"):
-                self.assertEqual([], mod.validate())
-                catalog = epic / "repos.json"
-                catalog.write_text('{"schemaVersion": 1, "repositories": []}\n')
-                self.assertEqual([], mod.validate())
-                catalog.write_text("# Repo catalog — E0001 Fixture\nprose\n")
-                violations = mod.validate()
-                self.assertTrue(any(str(catalog) + ":1:" in item for item in violations), violations)
+            self.assertEqual([], validation.validate(root, checklist_rules))
+            catalog = epic / "repos.json"
+            catalog.write_text('{"schemaVersion": 1, "repositories": []}\n')
+            self.assertEqual([], validation.validate(root, checklist_rules))
+            catalog.write_text("# Repo catalog — E0001 Fixture\nprose\n")
+            violations = validation.validate(root, checklist_rules)
+            self.assertTrue(any(str(catalog) + ":1:" in item for item in violations), violations)
 
 
 class TestCommandHelp(unittest.TestCase):
@@ -140,7 +143,7 @@ class TestCommandHelp(unittest.TestCase):
             with self.assertRaises(SystemExit) as result:
                 mod.main()
             self.assertEqual(result.exception.code, 1)
-            validate.assert_called_once_with()
+            validate.assert_called_once_with(workspace_io.workspace_root(), checklist_rules)
             self.assertIn("fixture violation", error.getvalue())
 
 
@@ -150,7 +153,7 @@ class TestLatestTaskCreatedAt(unittest.TestCase):
             task = Path(tmp) / "T0001-example"
             write_checklist(task / "checklist.md", status="🟡 In progress")
 
-            self.assertEqual(mod.validate_latest_task_created_at(task), [])
+            self.assertEqual(validation.validate_latest_task_created_at(task, checklist_rules=checklist_rules), [])
 
     def test_rejects_latest_non_cancelled_without_created_at(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -158,7 +161,7 @@ class TestLatestTaskCreatedAt(unittest.TestCase):
             checklist = task / "checklist.md"
             write_checklist(checklist, status="✅ Done", created_at=None)
 
-            violations = mod.validate_latest_task_created_at(task)
+            violations = validation.validate_latest_task_created_at(task, checklist_rules=checklist_rules)
 
             self.assertEqual(len(violations), 1)
             self.assertIn(str(checklist), violations[0])
@@ -170,7 +173,7 @@ class TestLatestTaskCreatedAt(unittest.TestCase):
             task = Path(tmp) / "T0001-example"
             write_checklist(task / "checklist.md", status="❌ Cancelled", created_at=None)
 
-            self.assertEqual(mod.validate_latest_task_created_at(task), [])
+            self.assertEqual(validation.validate_latest_task_created_at(task, checklist_rules=checklist_rules), [])
 
     def test_checks_root_checklist_only(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -178,7 +181,7 @@ class TestLatestTaskCreatedAt(unittest.TestCase):
             write_checklist(task / "checklist.md", status="✅ Done", created_at=None)
             write_checklist(task / "archived" / "checklist.md", status="✅ Done")
 
-            violations = mod.validate_latest_task_created_at(task)
+            violations = validation.validate_latest_task_created_at(task, checklist_rules=checklist_rules)
             self.assertEqual(len(violations), 1)
             self.assertIn(str(task / "checklist.md"), violations[0])
 
@@ -191,7 +194,7 @@ class TestTerminalKanbanDoneConsistency(unittest.TestCase):
             write_checklist(checklist, status="🟡 In progress")
             write_kanban(task / "kanban.json", lane="Done")
 
-            violations = mod.validate_terminal_kanban_done_consistency(task, checklist)
+            violations = validation.validate_terminal_kanban_done_consistency(task, checklist)
 
             self.assertEqual(len(violations), 1)
             self.assertIn(str(task / "kanban.json"), violations[0])
@@ -208,19 +211,19 @@ class TestTerminalKanbanDoneConsistency(unittest.TestCase):
             write_checklist(checklist, status="✅ Done", progress="██████████ 100%")
             write_kanban(task / "kanban.json", lane="Done")
 
-            self.assertEqual(mod.validate_terminal_kanban_done_consistency(task, checklist), [])
+            self.assertEqual(validation.validate_terminal_kanban_done_consistency(task, checklist), [])
 
 
 class TestPluginRegistry(unittest.TestCase):
     def test_complete_bundled_identity_set_supports_every_base_and_order(self):
         bundled = ROOT / "src-tauri/harness-skills/.agents/skills"
-        self.assertEqual(mod.BUNDLED_SKILL_NAMES, {p.name for p in bundled.iterdir() if p.is_dir()})
+        self.assertEqual(rules.BUNDLED_SKILL_NAMES, {p.name for p in bundled.iterdir() if p.is_dir()})
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             write_minimal_core(root)
             skills = root / ".agents/skills"
             entries = []
-            for index, base in enumerate(sorted(mod.BUNDLED_SKILL_NAMES)):
+            for index, base in enumerate(sorted(rules.BUNDLED_SKILL_NAMES)):
                 name = f"local-{index}"
                 path = skills / name / "SKILL.md"
                 path.parent.mkdir()
@@ -229,13 +232,13 @@ class TestPluginRegistry(unittest.TestCase):
             registry = skills / "plugins.json"
             registry.write_text(json.dumps({"schemaVersion": 1, "plugins": entries}))
             before = registry.read_bytes()
-            self.assertEqual(mod.validate_plugin_registry(root), [])
+            self.assertEqual(validation.validate_plugin_registry(root), [])
             self.assertEqual(registry.read_bytes(), before)
 
     def test_old_and_new_targets_remain_valid_without_registry_or_custom_mutation(self):
         expected = {"rh-epic": "epic", "rh-gh-git": "gh-git",
                     "rh-resolve-conflicts": "resolve-conflicts", "rh-task": "task"}
-        self.assertEqual(mod.LEGACY_SKILL_TARGETS, expected)
+        self.assertEqual(rules.LEGACY_SKILL_TARGETS, expected)
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             write_minimal_core(root)
@@ -253,12 +256,12 @@ class TestPluginRegistry(unittest.TestCase):
                              "extends": targets, "enabled": True}
                     registry.write_text(json.dumps({"schemaVersion": 1, "plugins": [entry]}))
                     before = {p: p.read_bytes() for p in (plugin, legacy, registry)}
-                    self.assertEqual(mod.validate_plugin_registry(root), [])
+                    self.assertEqual(validation.validate_plugin_registry(root), [])
                     self.assertEqual({p: p.read_bytes() for p in before}, before)
             entry["extends"] = ["rh-unknown"]
             registry.write_text(json.dumps({"schemaVersion": 1, "plugins": [entry]}))
             self.assertTrue(any("unknown scaffold skill rh-unknown" in v
-                                for v in mod.validate_plugin_registry(root)))
+                                for v in validation.validate_plugin_registry(root)))
 
     def test_additive_bases_are_extendable_but_their_names_are_reserved(self):
         for base in ("pragmatic-engineering", "ci-design", "documentation", "ui-design"):
@@ -273,12 +276,12 @@ class TestPluginRegistry(unittest.TestCase):
                          "extends": [base], "enabled": True}
                 registry = skills / "plugins.json"
                 registry.write_text(json.dumps({"schemaVersion": 1, "plugins": [entry]}))
-                self.assertEqual(mod.validate_plugin_registry(root), [])
+                self.assertEqual(validation.validate_plugin_registry(root), [])
                 before = path.read_bytes()
                 entry["name"] = base
                 registry.write_text(json.dumps({"schemaVersion": 1, "plugins": [entry]}))
                 self.assertTrue(any(f"must not collide with scaffold skill {base}" in v
-                                    for v in mod.validate_plugin_registry(root)))
+                                    for v in validation.validate_plugin_registry(root)))
                 self.assertEqual(path.read_bytes(), before)
 
     def test_rejects_same_custom_name_at_another_path_and_registry_escape(self):
@@ -292,19 +295,19 @@ class TestPluginRegistry(unittest.TestCase):
                 path.write_text("---\nname: local-plugin\ndescription: Local addition\n---\n")
             registry = skills / "plugins.json"
             registry.write_text(json.dumps({"schemaVersion": 1, "plugins": [{"name": "local-plugin", "path": "one/SKILL.md", "extends": ["bash-cli"]}]}))
-            self.assertTrue(any("collides with existing skill local-plugin" in v for v in mod.validate_plugin_registry(root)))
+            self.assertTrue(any("collides with existing skill local-plugin" in v for v in validation.validate_plugin_registry(root)))
             registry.unlink()
             target = Path(outside) / "plugins.json"
             target.write_text("{}")
             registry.symlink_to(target)
-            self.assertTrue(any("escapes selected workspace" in v for v in mod.validate_plugin_registry(root)))
+            self.assertTrue(any("escapes selected workspace" in v for v in validation.validate_plugin_registry(root)))
 
     def test_rejects_non_object_registry(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             write_minimal_core(root)
             (root / ".agents/skills/plugins.json").write_text("[]")
-            self.assertTrue(any("registry must be an object" in v for v in mod.validate_plugin_registry(root)))
+            self.assertTrue(any("registry must be an object" in v for v in validation.validate_plugin_registry(root)))
 
     def test_accepts_valid_additive_plugin_and_independent_skill(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -326,7 +329,7 @@ class TestPluginRegistry(unittest.TestCase):
                 encoding="utf-8",
             )
 
-            self.assertEqual(mod.validate_plugin_registry(root), [])
+            self.assertEqual(validation.validate_plugin_registry(root), [])
 
     def test_rejects_plugin_escape_collision_and_unknown_target(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -338,7 +341,7 @@ class TestPluginRegistry(unittest.TestCase):
                 encoding="utf-8",
             )
 
-            violations = mod.validate_plugin_registry(root)
+            violations = validation.validate_plugin_registry(root)
 
             self.assertTrue(any("must not collide with scaffold skill task" in item for item in violations))
             self.assertTrue(any("unknown scaffold skill unknown" in item for item in violations))
@@ -351,14 +354,14 @@ class TestCoreHarnessFiles(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             write_minimal_core(root)
-            self.assertEqual(mod.validate_core_harness_files(root), [])
+            self.assertEqual(validation.validate_core_harness_files(root), [])
 
     def test_rejects_legacy_claude_context_file(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             write_minimal_core(root)
             (root / "CLAUDE.md").write_text("# legacy\n")
-            violations = mod.validate_core_harness_files(root)
+            violations = validation.validate_core_harness_files(root)
             self.assertIn("CLAUDE.md: legacy root context must be removed; AGENTS.md is canonical", violations)
 
     def test_rejects_legacy_claude_directory(self):
@@ -366,7 +369,7 @@ class TestCoreHarnessFiles(unittest.TestCase):
             root = Path(tmp)
             write_minimal_core(root)
             (root / ".claude" / "skills").mkdir(parents=True)
-            violations = mod.validate_core_harness_files(root)
+            violations = validation.validate_core_harness_files(root)
             self.assertIn(".claude/: legacy Claude-specific harness config must be removed", violations)
 
     def test_accepts_absent_optional_skill_tree_and_preserves_legacy_bytes(self):
@@ -374,11 +377,11 @@ class TestCoreHarnessFiles(unittest.TestCase):
             root = Path(tmp)
             write_minimal_core(root)
             (root / ".agents" / "skills").rmdir()
-            self.assertEqual(mod.validate_core_harness_files(root), [])
+            self.assertEqual(validation.validate_core_harness_files(root), [])
             legacy = root / ".agents/skills/task/SKILL.md"
             legacy.parent.mkdir(parents=True)
             legacy.write_text("customized old bytes")
-            self.assertEqual(mod.validate_core_harness_files(root), [])
+            self.assertEqual(validation.validate_core_harness_files(root), [])
             self.assertEqual(legacy.read_text(), "customized old bytes")
 
     def test_accepts_absent_commands_and_preserves_custom_and_legacy_bytes(self):
@@ -386,16 +389,16 @@ class TestCoreHarnessFiles(unittest.TestCase):
             root = Path(tmp)
             write_minimal_core(root)
             self.assertFalse((root / ".agents/commands").exists())
-            self.assertEqual(mod.validate_core_harness_files(root), [])
+            self.assertEqual(validation.validate_core_harness_files(root), [])
             commands = root / ".agents/commands"
             commands.mkdir()
             for name in ("rh-hygiene.md", "custom.md"):
                 (commands / name).write_text("customized command bytes")
-            self.assertEqual(mod.validate_core_harness_files(root), [])
+            self.assertEqual(validation.validate_core_harness_files(root), [])
             for name in ("rh-hygiene.md", "custom.md"):
                 self.assertEqual((commands / name).read_text(), "customized command bytes")
             (root / "AGENTS.md").unlink()
-            self.assertIn("AGENTS.md: missing or empty", mod.validate_core_harness_files(root))
+            self.assertIn("AGENTS.md: missing or empty", validation.validate_core_harness_files(root))
 
 
 if __name__ == "__main__":
