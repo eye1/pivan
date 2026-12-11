@@ -6,10 +6,10 @@ import os
 from pathlib import Path
 import subprocess
 
-from storage_classify import Classifier, ProcessUse, Refusal, run
+from storage_classification_rules import Refusal, protected_descendant
+from storage_classify import Classifier, ProcessUse, run
 from storage_lease import DIRECTORY_FLAGS, LeaseBusy, storage_change
 from storage_measure import Budget, measure
-from storage_report import protected_descendant
 from storage_roots import locate, resolve_roots
 from task_resource_fence import AdmissionBusy, admission, maintenance, verify_admission, verify_maintenance
 from task_scratch import no_symlink_components, path_identity, same_object
@@ -71,7 +71,7 @@ def descendants(path, kind):
     result, _ = measure(path, Budget(DESCENDANT_SECONDS, DESCENDANT_ENTRIES))
     if not result.complete:
         raise Kept("descendants could not be fully verified: " + "; ".join(result.reasons)[:300])
-    problem = protected_descendant(kind, result)
+    problem = protected_descendant(kind, worktree_links=result.worktree_links, repositories=result.repositories)
     if problem:
         raise Kept(problem)
     return result.allocated

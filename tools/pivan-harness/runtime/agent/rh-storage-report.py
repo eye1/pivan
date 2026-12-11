@@ -17,13 +17,14 @@ import os
 from pathlib import Path
 import sys
 
-import storage_report
+import storage_report as report
+from storage_report_rules import render
 
 
 def top_count(value):
     number = int(value)
-    if not 1 <= number <= storage_report.MAX_TOP:
-        raise argparse.ArgumentTypeError(f"--top must be between 1 and {storage_report.MAX_TOP}")
+    if not 1 <= number <= report.MAX_TOP:
+        raise argparse.ArgumentTypeError(f"--top must be between 1 and {report.MAX_TOP}")
     return number
 
 
@@ -32,18 +33,18 @@ def main():
                                      formatter_class=argparse.RawDescriptionHelpFormatter,
                                      description=__doc__)
     parser.add_argument("--json", action="store_true", help="print the full machine-readable report")
-    parser.add_argument("--top", type=top_count, default=storage_report.DEFAULT_TOP,
-                        help=f"candidates and large kept items per category (default {storage_report.DEFAULT_TOP}, "
-                             f"max {storage_report.MAX_TOP})")
+    parser.add_argument("--top", type=top_count, default=report.DEFAULT_TOP,
+                        help=f"candidates and large kept items per category (default {report.DEFAULT_TOP}, "
+                             f"max {report.MAX_TOP})")
     args = parser.parse_args()
     try:
-        result = storage_report.build(Path(os.environ["PIVAN_WORKSPACE_ROOT"]), top=args.top)
+        result = report.build(Path(os.environ["PIVAN_WORKSPACE_ROOT"]), top=args.top)
     except (OSError, ValueError, KeyError) as exc:
-        print(json.dumps({"schemaVersion": storage_report.SCHEMA_VERSION, "state": "failed",
+        print(json.dumps({"schemaVersion": report.SCHEMA_VERSION, "state": "failed",
                           "error": str(exc)[:1000]}) if args.json else f"storage-report failed: {exc}",
               file=sys.stdout if args.json else sys.stderr)
         return 1
-    print(json.dumps(result, sort_keys=True) if args.json else storage_report.render(result))
+    print(json.dumps(result, sort_keys=True) if args.json else render(result))
     return 0
 
 

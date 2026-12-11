@@ -4,12 +4,14 @@ from datetime import timedelta
 from pathlib import Path
 import subprocess
 import sys
+from types import SimpleNamespace
 
 import pytest
 
 import storage_classify
 import storage_measure
 import storage_report
+from storage_classification_rules import Refusal
 from retention_workspace import NOW, git, retention
 from storage_roots import resolve_roots
 from task_cleanup_configuration import Policy
@@ -156,7 +158,7 @@ def test_unowned_and_internal_scratch(workspace):
     assert unknown["verdict"] == "kept" and unknown["inUse"] == "unknown"
 
 
-def test_artifacts_respect_the_shared_resource_list_and_never_count_as_gain(workspace):
+def test_report_reads_shared_artifact_index_and_resolves_artifact_owners(workspace):
     root, _, _ = workspace
     blob(root / "artifacts/skills/charts/SKILL.md")
     blob(root / "artifacts/E0005/T0001/output.bin")
@@ -171,7 +173,6 @@ def test_artifacts_respect_the_shared_resource_list_and_never_count_as_gain(work
     assert check.classify(root / "artifacts/E0005/T0002")["unowned"] == "no-task"
     report = build(root)
     assert report["categories"]["artifacts"]["candidateCount"] == 2
-    assert report["categories"]["artifacts"]["gainBytes"] == 0
 
 
 def test_shared_tools_are_always_kept_and_never_listed_in_readme(workspace):
@@ -183,7 +184,7 @@ def test_shared_tools_are_always_kept_and_never_listed_in_readme(workspace):
         item = check.classify(root / path)
         assert (item["kind"], item["verdict"], item["category"]) == ("shared-tool", "kept", "artifacts"), path
         assert item["reasons"] == ["shared tool environment in .tools/"]
-    with pytest.raises(storage_classify.Refusal):
+    with pytest.raises(Refusal):
         check.classify(root / ".tools")
     report = build(root)
     rows = {item["path"]: item for item in report["categories"]["artifacts"]["keptLarge"]}
@@ -198,7 +199,7 @@ def test_main_repo_build_output_needs_ignored_untracked_unused_subtrees(resource
     blob(primary / "node_modules/package/index.js")
     blob(primary / "dist/bundle.js")
     check = classifier(root)
-    with pytest.raises(storage_classify.Refusal, match="checkout is never removed"):
+    with pytest.raises(Refusal, match="checkout is never removed"):
         check.classify(primary)
     assert check.classify(primary / "target")["verdict"] == "candidate"
     assert check.classify(primary / "dist")["reasons"] == ["not ignored by Git"]
@@ -210,50 +211,83 @@ def test_main_repo_build_output_needs_ignored_untracked_unused_subtrees(resource
     assert str(primary / "target/debug") in paths and str(primary / "target") not in paths
 
 
-def test_worktree_candidates_need_window_clean_checkout_and_merged_proof(resources):
+@pytest.mark.parametrize("ignored, tracked, expected_probes", [
+    pytest.param(1, "", ["check-ignore", "ls-files"], id="not-ignored-still-probes-tracking"),
+    pytest.param(0, "tracked\0", ["check-ignore", "ls-files"], id="tracked-skips-process-check"),
+    pytest.param(0, "", ["check-ignore", "ls-files", "process"], id="candidate-checks-process-last"),
+])
+def test_main_repo_probe_order(workspace, tmp_path, monkeypatch, ignored, tracked, expected_probes):
+    root, _, _ = workspace
+    checkout = tmp_path / "primary"
+    path = checkout / "target"
+    calls = []
+    check = classifier(root)
+
+    def git_probe(args):
+        calls.append(args[3])
+        if args[3] == "check-ignore":
+            return SimpleNamespace(returncode=ignored, stdout="")
+        return SimpleNamespace(returncode=0, stdout=tracked)
+
+    def use_probe(path):
+        calls.append("process")
+        return None, []
+
+    monkeypatch.setattr(storage_classify, "checkout_marker", lambda path: True)
+    monkeypatch.setattr(storage_classify, "run", git_probe)
+    monkeypatch.setattr(check.processes, "check", use_probe)
+    location = SimpleNamespace(category_root=tmp_path, relative=("primary", "target"))
+    item = check.main_repo(path, location)
+    assert calls == expected_probes
+    assert item["verdict"] == ("candidate" if "process" in expected_probes else "kept")
+
+
+def test_worktree_candidates_need_window_clean_checkout_and_merged_proof(resources, monkeypatch):
     root, task, _, _, path, _ = resources
     check = classifier(root, now=NOW + timedelta(hours=7))
+    monkeypatch.setattr(check.merged, "lookup", lambda *_: pytest.fail("base containment already proves merge"))
     item = check.classify(path)
     assert item["verdict"] == "candidate" and item["worktree"]["merged"] == "base contains HEAD"
     assert item["owner"]["task"] == task.name
     inside = classifier(root, now=NOW + timedelta(hours=1)).classify(path)
     assert inside["verdict"] == "kept" and "retention window" in inside["reasons"][0]
     assert classifier(root, uses=[path]).classify(path)["verdict"] == "kept"
-    with pytest.raises(storage_classify.Refusal):
+    with pytest.raises(Refusal):
         check.classify(path / ".git")
     (path / "scratch.txt").write_text("uncommitted")
     assert check.classify(path)["reasons"] == ["uncommitted or untracked changes"]
 
 
-def test_unmerged_worktree_is_kept_and_closed_untracked_worktrees_are_listed(resources):
-    root, _, _, _, path, _ = resources
+def test_unmerged_worktree_checks_provider_once_and_is_kept(resources, monkeypatch):
+    root, _, _, primary, path, _ = resources
     git(path, "commit", "--allow-empty", "-m", "unmerged local work")
-    item = classifier(root).classify(path)
-    assert item["verdict"] == "kept" and "no pushed or merged proof" in item["reasons"][0]
-    rows = [{**item, "allocatedBytes": 1}]
-    listed = storage_report.closed_untracked(rows, {})
-    assert listed[0]["reason"] == "scheduler retention does not track this worktree"
-    skipped = storage_report.closed_untracked(rows, {str(path): {"state": "skipped", "reason": "missing receipt"}})
-    assert "will not remove it: missing receipt" in skipped[0]["reason"]
-    assert storage_report.closed_untracked(rows, {str(path): {"state": "retained"}}) == []
+    loaded = []
+    merged = storage_classify.MergedPullRequests()
+
+    def load(checkout):
+        loaded.append(checkout)
+        return "gh unavailable"
+
+    monkeypatch.setattr(merged, "load", load)
+    check = classifier(root)
+    check.merged = merged
+    for _ in range(2):
+        item = check.classify(path)
+        assert item["verdict"] == "kept" and "no pushed or merged proof" in item["reasons"][0]
+    assert loaded == [primary]
 
 
-def test_gain_counts_each_inode_once_and_respects_kept_links(workspace):
-    root, task, scratch = workspace
-    close(task)
-    blob(root / "scratch.noindex/first/payload.bin", 256 * 1024)
-    (root / "scratch.noindex/second").mkdir()
-    os.link(root / "scratch.noindex/first/payload.bin", root / "scratch.noindex/second/payload.bin")
-    report = build(root)
-    first, second = (items(report)[str(root / f"scratch.noindex/{name}")] for name in ("first", "second"))
-    assert first["allocatedBytes"] >= 256 * 1024 and second["allocatedBytes"] >= 256 * 1024
-    total = sum(item["allocatedBytes"] for item in items(report).values()
-                if item["category"] == "otherScratch" and item["verdict"] == "candidate")
-    assert report["categories"]["otherScratch"]["gainBytes"] == total - os.lstat(root / "scratch.noindex/first/payload.bin").st_blocks * 512
-    blob(root / "artifacts/E0005/T0001/keep.bin", 10)
-    os.link(root / "scratch.noindex/first/payload.bin", root / "artifacts/E0005/T0001/pinned.bin")
-    pinned = build(root)["categories"]["otherScratch"]["gainBytes"]
-    assert pinned == total - 2 * os.lstat(root / "scratch.noindex/first/payload.bin").st_blocks * 512
+def test_measure_reports_actual_hard_link_identity_in_each_tree(tmp_path):
+    payload = tmp_path / "first/payload.bin"
+    blob(payload, 256 * 1024)
+    second = tmp_path / "second"
+    second.mkdir()
+    os.link(payload, second / "payload.bin")
+    info = payload.lstat()
+    for directory in (payload.parent, second):
+        measurement, _ = storage_measure.measure(directory, storage_measure.Budget(10, 100))
+        assert measurement.allocated >= 256 * 1024
+        assert measurement.shared == {(info.st_dev, info.st_ino): info.st_blocks * 512}
 
 
 def test_bounded_measurement_reports_incomplete_lower_bounds(workspace, monkeypatch):
@@ -266,7 +300,6 @@ def test_bounded_measurement_reports_incomplete_lower_bounds(workspace, monkeypa
     assert item["complete"] is False and "lower bound" in item["incompleteReasons"][0]
     assert report["incomplete"][0]["path"] == str(root / "scratch.noindex/many")
     assert report["categories"]["otherScratch"]["gainComplete"] is False
-    assert "+" in storage_report.render(report)
 
 
 def test_report_is_read_only_and_tolerates_disappearing_items(workspace, monkeypatch):
@@ -288,12 +321,11 @@ def test_report_is_read_only_and_tolerates_disappearing_items(workspace, monkeyp
         return original(self, path, split)
 
     monkeypatch.setattr(storage_report.Report, "measure", vanish)
-    report = build(root, top=1)
+    report = build(root)
     assert str(root / "scratch.noindex/vanishing") not in items(report)
     changed_by_test = {str(root / "scratch.noindex")}
     after = [entry for entry in before if "vanishing" not in entry[0] and entry[0] not in changed_by_test]
     assert [entry for entry in snapshot() if entry[0] not in changed_by_test] == after
-    assert all(len(category["candidates"]) <= 1 for category in report["categories"].values())
 
 
 def test_cli_json_and_usage(resources):

@@ -106,6 +106,15 @@
       ]
     },
     {
+      "name": "storage-rules",
+      "layer": "domain",
+      "role": "Storage classification, protection, report totals and formatting.",
+      "modules": [
+        "storage_classification_rules",
+        "storage_report_rules"
+      ]
+    },
+    {
       "name": "friction-scan-rules",
       "layer": "domain",
       "role": "Pi session and friction entry parsing, redaction, aggregation and pure report formatting.",
@@ -443,7 +452,7 @@
     {"module": "rh-repo-catalog", "bytes": 833, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-reserve-task-id", "bytes": 1428, "reason": "Argument handling and output for task-ID reservation."},
     {"module": "rh-storage-remove", "bytes": 2345, "reason": "Size when the ratchet was introduced."},
-    {"module": "rh-storage-report", "bytes": 2182, "reason": "Size when the ratchet was introduced."},
+    {"module": "rh-storage-report", "bytes": 2161, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-sync-progress", "bytes": 1548, "reason": "Summary regeneration moved into application and domain."},
     {"module": "rh-task-ci-wait", "bytes": 5256, "reason": "Thin command for foreground CI observation and setup discovery."},
     {"module": "rh-task-create-name", "bytes": 4120, "reason": "Size when the ratchet was introduced."},
@@ -463,8 +472,8 @@
     {"module": "rh-validate-harness", "bytes": 16088, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-workspace-publish", "bytes": 26441, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-worktree-audit", "bytes": 21103, "reason": "Size when the ratchet was introduced."},
-    {"module": "storage_classify", "bytes": 21188, "reason": "Size when the ratchet was introduced."},
-    {"module": "storage_report", "bytes": 14933, "reason": "Size when the ratchet was introduced."},
+    {"module": "storage_classify", "bytes": 15984, "reason": "Size after storage rule extraction."},
+    {"module": "storage_report", "bytes": 8961, "reason": "Size after storage rule extraction."},
     {"module": "task_retention_branches", "bytes": 24348, "reason": "Size when the ratchet was introduced."},
     {"module": "task_scratch_closure", "bytes": 7598, "reason": "Size when the ratchet was introduced."}
   ]
