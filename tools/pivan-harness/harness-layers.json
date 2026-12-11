@@ -512,7 +512,7 @@
     {"module": "rh-task-reopen", "bytes": 2032, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-task-retention", "bytes": 1413, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-task-scratch", "bytes": 6523, "reason": "Size when the ratchet was introduced."},
-    {"module": "rh-task-source-setup", "bytes": 4500, "reason": "Argument handling, lease and output after extracting the source setup use case."},
+    {"module": "rh-task-source-setup", "bytes": 4542, "reason": "Argument handling, lease, output and catalog-reader re-export after extracting source setup."},
     {"module": "rh-task-start", "bytes": 4074, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-task-successor", "bytes": 812, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-trace", "bytes": 3139, "reason": "Size when the ratchet was introduced."},

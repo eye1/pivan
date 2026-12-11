@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Sequence
 
 from source_setup import SetupFailure, setup
-from source_setup_io import resolve_task_path, workspace_root
+from source_setup_io import repos_from_catalog as repos_from_catalog, resolve_task_path, workspace_root
 from task_scratch import WORKSPACE_SCRATCH_DIR
 
 CLI = "pivan-harness task-source-setup"
