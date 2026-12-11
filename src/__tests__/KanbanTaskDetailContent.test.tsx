@@ -144,17 +144,19 @@ describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
     fireEvent.click(summary);
     const table = within(details[0] as HTMLElement).getByRole("table");
     expect(within(table).getByRole("columnheader", { name: "Lines" })).toBeVisible();
-    expect(within(table).getByRole("columnheader", { name: "Characters" })).toBeVisible();
-    expect(within(table).getByRole("row", { name: /Rust/ })).toHaveTextContent(
-      "+9.0k / −300 · 75%",
+    expect(within(table).getByRole("columnheader", { name: "Characters" })).toHaveAttribute(
+      "title",
+      "Non-whitespace characters",
     );
-    expect(within(table).getByRole("row", { name: /^Total/ })).toHaveTextContent(
-      "+12.0k / −400 · 100%",
-    );
+    for (const [label, delta] of [
+      [/Rust/, "+9.0k / −300"],
+      [/^Total/, "+12.0k / −400"],
+      [/Lockfiles/, "+20.0k / −0"],
+    ] as const) {
+      const row = within(table).getByRole("row", { name: label });
+      expect(within(row).getByRole("cell", { name: delta })).toBeVisible();
+    }
     expect(within(table).getByText("Not in total")).toBeVisible();
-    expect(within(table).getByRole("row", { name: /Lockfiles/ })).toHaveTextContent(
-      /\+20\.0k \/ −0$/,
-    );
     expect(
       within(details[0] as HTMLElement).getByText(/fell back to defaults: rules script: timed out/),
     ).toBeVisible();

@@ -10,14 +10,12 @@ import {
 function Row({
   label,
   counts,
-  total,
   showLines,
   className,
   title,
 }: {
   label: string;
   counts: ChangeSizeCounts;
-  total?: ChangeSizeCounts;
   showLines: boolean;
   className?: string;
   title?: string;
@@ -29,7 +27,7 @@ function Row({
       </th>
       <td>{formatCount(counts.files)}</td>
       {showLines ? <td>{formatDeltaCompact(counts.linesAdded, counts.linesRemoved)}</td> : null}
-      <td>{formatCharacterDelta(counts, total)}</td>
+      <td>{formatCharacterDelta(counts)}</td>
     </tr>
   );
 }
@@ -58,7 +56,6 @@ export function ChangeSizeTable({
   ].filter(Boolean);
   const headline = size.categories.filter((category) => category.headline);
   const excluded = size.categories.filter((category) => !category.headline);
-  const total = size.totals.headline;
   const body = (category: ChangeSize["categories"][number]) => (
     <Fragment key={category.id}>
       {category.languages.length > 1 ? (
@@ -66,7 +63,6 @@ export function ChangeSizeTable({
           <Row
             label={category.label}
             counts={category}
-            total={category.headline ? total : undefined}
             showLines={showLines}
             className="change-size-category"
           />
@@ -75,7 +71,6 @@ export function ChangeSizeTable({
               key={language.language}
               label={language.language}
               counts={language}
-              total={category.headline ? total : undefined}
               showLines={showLines}
               className="change-size-language"
             />
@@ -85,7 +80,6 @@ export function ChangeSizeTable({
         <Row
           label={`${category.label}${category.languages[0] ? ` · ${category.languages[0].language}` : ""}`}
           counts={category}
-          total={category.headline ? total : undefined}
           showLines={showLines}
           className="change-size-category"
         />
@@ -100,7 +94,7 @@ export function ChangeSizeTable({
             <th scope="col">Category</th>
             <th scope="col">Files</th>
             {showLines ? <th scope="col">Lines</th> : null}
-            <th scope="col" title="Non-whitespace characters and share of the total">
+            <th scope="col" title="Non-whitespace characters">
               Characters
             </th>
           </tr>
@@ -109,8 +103,7 @@ export function ChangeSizeTable({
           {headline.map(body)}
           <Row
             label="Total"
-            counts={total}
-            total={total}
+            counts={size.totals.headline}
             showLines={showLines}
             className="change-size-total"
             title="Excludes lockfiles and generated files"

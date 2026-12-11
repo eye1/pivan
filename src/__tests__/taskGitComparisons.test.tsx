@@ -1790,14 +1790,17 @@ describe("live change-size breakdown in the Git tab", () => {
         .getAllByRole("columnheader")
         .map((header) => header.textContent),
     ).toEqual(["Category", "Files", "Characters"]);
-    for (const label of [/^Production code/, /^Rust/, /^TypeScript/, /^Total/, /^Lockfiles/]) {
+    for (const [label, delta] of [
+      [/^Production code/, "+1.2k / −300"],
+      [/^Rust/, "+800 / −100"],
+      [/^TypeScript/, "+400 / −200"],
+      [/^Total/, "+1.2k / −300"],
+      [/^Lockfiles/, "+200 / −0"],
+    ] as const) {
       const row = within(table).getByRole("row", { name: label });
       expect(within(row).getAllByRole("cell")).toHaveLength(2);
+      expect(within(row).getByRole("cell", { name: delta })).toBeVisible();
     }
-    expect(within(table).getByRole("row", { name: /Production code/ })).toHaveTextContent(
-      "+1.2k / −300 · 100%",
-    );
-    expect(within(table).getByRole("row", { name: /Rust/ })).toHaveTextContent("+800 / −100 · 60%");
     expect(within(table).getByRole("rowheader", { name: "Total" })).toHaveAttribute(
       "title",
       "Excludes lockfiles and generated files",

@@ -15,8 +15,7 @@ VECTORS = json.loads((Path(__file__).resolve().parents[4] / "test-fixtures/chang
 @pytest.mark.parametrize("case", VECTORS, ids=lambda case: case["name"])
 def test_compact_character_format(case):
     counts = {"charsAdded": case["added"], "charsRemoved": case["removed"]}
-    total = None if case["total"] is None else {"charsAdded": case["total"], "charsRemoved": 0}
-    assert engine.format_character_delta(counts, total) == case["text"]
+    assert engine.format_character_delta(counts) == case["text"]
 
 
 def git(repo, *args, env=None):
@@ -355,8 +354,10 @@ def test_markdown_comment_has_marker_headline_exclusions_and_fallback_note(repo)
     result["fallback"] = {"used": True, "reason": "rules script: timed out"}
     text = engine.render_markdown(result)
     assert text.startswith(engine.COMMENT_MARKER)
-    assert "|   ↳ TypeScript | 1 | +1 / −1 | +5.2k / −320 · 64% |" in text
+    assert "| Production code | 2 | +2 / −2 | +7.5k / −1.1k |" in text
+    assert "|   ↳ TypeScript | 1 | +1 / −1 | +5.2k / −320 |" in text
     assert "(excluded from total) | 1 | +1 / −0 | +2.5k / −0 |" in text
     assert "|   ↳ JSON | 1 | +1 / −0 | +2.5k / −0 |" in text
-    assert "| **Total (excluding lockfiles / generated)** | **2** | **+2 / −2** | **+7.5k / −1.1k · 100%** |" in text
+    assert "| **Total (excluding lockfiles / generated)** | **2** | **+2 / −2** | **+7.5k / −1.1k** |" in text
+    assert "_Whitespace-only changes are ignored. Characters exclude whitespace._" in text
     assert "fell back to defaults — rules script: timed out" in text
