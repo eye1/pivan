@@ -98,6 +98,7 @@ class TestLocalFullCiApplicability(unittest.TestCase):
             "docs/adr/0005-unsafe-ffi-invariants.md": ("rust", "src-tauri/crates/pivan-domain/src/lib.rs"),
             "scripts/check_harness_layers.py": ("harness", "tools/pivan-harness/cli.py"),
             "scripts/tests/test_check_harness_layers.py": ("harness", "tools/pivan-harness/cli.py"),
+            "scripts/python-dead-code.json": ("harness", "tools/pivan-harness/cli.py"),
             "vitest.config.ts": ("frontend", "src/App.tsx"),
         }
         for path, (domain, source) in ownership.items():
