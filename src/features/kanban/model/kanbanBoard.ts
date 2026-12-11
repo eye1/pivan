@@ -246,30 +246,26 @@ function humanizeTaskSlug(slug: string) {
     .trim();
 }
 
-function firstUsefulText(
-  candidates: Array<{
-    text: string | null | undefined;
-    fullText?: string | null;
-    source: string;
-  }>,
-  exclude?: string,
-) {
-  const excluded = exclude ? normalizeCardText(exclude) : null;
-  for (const candidate of candidates) {
-    if (isLowSignalCardText(candidate.text)) continue;
-    const text = tidyCardText(candidate.text ?? "");
-    if (excluded && normalizeCardText(text) === excluded) continue;
-    return {
-      text,
-      fullText: candidate.fullText || candidate.text || "",
-      source: candidate.source,
-    };
-  }
-  return null;
-}
+type BriefCandidate = {
+  text: string | null | undefined;
+  fullText?: string | null;
+  source: string;
+};
 
-function deriveCardSummary(task: TaskSummary, metadata: KanbanMetadata | null) {
-  const candidates = [
+type CardSummary =
+  { text: string; fullText: string; source: string } | { text: string; source: string };
+
+type BriefEntry = {
+  inputs: ReadonlyArray<string | null | undefined>;
+  summary: CardSummary;
+  brief: { text: string; source: string };
+};
+
+const briefCache = new Map<string, BriefEntry>();
+let briefsRetainedFor: EpicSummary[] | null = null;
+
+function briefCandidates(task: TaskSummary, metadata: KanbanMetadata | null): BriefCandidate[] {
+  return [
     { text: task.goalText, fullText: task.briefSources?.goalText, source: "checklist Goal" },
     { text: task.notesText, fullText: task.briefSources?.notesText, source: "checklist Notes" },
     { text: task.planGoalText, fullText: task.briefSources?.planGoalText, source: "plan Goal" },
@@ -279,25 +275,71 @@ function deriveCardSummary(task: TaskSummary, metadata: KanbanMetadata | null) {
       source: "plan Approach",
     },
     { text: metadata?.handoffNextAction, source: "Kanban next action" },
-  ].map((candidate) => ({
-    ...candidate,
-    text: candidate.text == null ? candidate.text : cleanBriefText(candidate.text),
-    fullText: candidate.fullText == null ? candidate.fullText : cleanBriefText(candidate.fullText),
-  }));
-  return (
-    firstUsefulText(candidates) ?? {
-      text: humanizeTaskSlug(task.slug),
-      source: "task slug",
-    }
-  );
+  ];
+}
+
+function briefInputs(task: TaskSummary, candidates: BriefCandidate[]) {
+  return [task.slug, ...candidates.flatMap((candidate) => [candidate.text, candidate.fullText])];
+}
+
+function sameInputs(
+  left: ReadonlyArray<string | null | undefined>,
+  right: ReadonlyArray<string | null | undefined>,
+) {
+  return left.length === right.length && left.every((value, index) => value === right[index]);
+}
+
+function firstUsefulText(candidates: BriefCandidate[]) {
+  for (const candidate of candidates) {
+    const cleaned = candidate.text == null ? candidate.text : cleanBriefText(candidate.text);
+    if (isLowSignalCardText(cleaned)) continue;
+    const fullText =
+      candidate.fullText == null ? candidate.fullText : cleanBriefText(candidate.fullText);
+    return {
+      text: tidyCardText(cleaned ?? ""),
+      fullText: fullText || cleaned || "",
+      source: candidate.source,
+    };
+  }
+  return null;
+}
+
+function selectBrief(task: TaskSummary, metadata: KanbanMetadata | null): BriefEntry {
+  const candidates = briefCandidates(task, metadata);
+  const inputs = briefInputs(task, candidates);
+  const cached = briefCache.get(task.path);
+  if (cached && sameInputs(cached.inputs, inputs)) return cached;
+  const summary: CardSummary = firstUsefulText(candidates) ?? {
+    text: humanizeTaskSlug(task.slug),
+    source: "task slug",
+  };
+  const entry = {
+    inputs,
+    summary,
+    brief: {
+      text: tidyCardText("fullText" in summary ? summary.fullText : summary.text, Infinity),
+      source: summary.source,
+    },
+  };
+  briefCache.set(task.path, entry);
+  return entry;
+}
+
+export function retainTaskBriefs(epics: EpicSummary[]) {
+  if (epics === briefsRetainedFor) return;
+  briefsRetainedFor = epics;
+  const live = new Set(epics.flatMap((epic) => epic.tasks.map((task) => task.path)));
+  for (const path of briefCache.keys()) {
+    if (!live.has(path)) briefCache.delete(path);
+  }
+}
+
+function deriveCardSummary(task: TaskSummary, metadata: KanbanMetadata | null) {
+  return selectBrief(task, metadata).summary;
 }
 
 export function deriveTaskBriefSelection(task: TaskSummary, metadata: KanbanMetadata | null) {
-  const selected = deriveCardSummary(task, metadata);
-  return {
-    text: tidyCardText("fullText" in selected ? selected.fullText : selected.text, Infinity),
-    source: selected.source,
-  };
+  return selectBrief(task, metadata).brief;
 }
 
 export function deriveTaskBrief(task: TaskSummary, metadata: KanbanMetadata | null) {
@@ -389,58 +431,58 @@ function deriveOverlays(task: TaskSummary, metadata: KanbanMetadata | null) {
   return { locked, blocked, qaFailed };
 }
 
+export function deriveKanbanCard(epic: EpicSummary, task: TaskSummary): KanbanCard | null {
+  if (!isTaskVisibleInKanbanCards(task)) return null;
+  const metadata = task.kanban ?? null;
+  const derived = deriveKanbanLane(task);
+  const proposal = isProposedTask(task);
+  const explicitLane = proposal ? null : laneFromMetadata(metadata);
+  const staleTerminalLane = isDoneTask(task) && explicitLane !== null && explicitLane !== "done";
+  const laneId = proposal
+    ? "intake"
+    : staleTerminalLane
+      ? "done"
+      : (explicitLane ?? derived.laneId);
+  const laneSource = explicitLane && !staleTerminalLane ? "explicit" : "derived";
+  const laneReason = proposal
+    ? "proposed task awaiting explicit approval/finalization"
+    : staleTerminalLane
+      ? `terminal task status overrides stale kanban.json current lane: ${formatKanbanLane(metadata?.currentLane)}`
+      : explicitLane
+        ? `kanban.json current lane: ${formatKanbanLane(metadata?.currentLane)}`
+        : derived.reason;
+  const nextAction = proposal
+    ? proposedTaskReviewNextAction()
+    : (metadata?.handoffNextAction ?? nextActionForLane(laneId));
+  const epicTag = epic.id;
+  const summary = deriveCardSummary(task, metadata);
+  const { passed, total } = guardrailSummary(metadata);
+  return {
+    epicId: epic.id,
+    epicSlug: epic.slug,
+    epicPath: epic.path,
+    task,
+    laneId,
+    status: taskStatusCategory(task),
+    laneReason,
+    laneSource,
+    nextAction,
+    epicTag,
+    summary: summary.text,
+    summarySource: summary.source,
+    tooltip: "Open task details.",
+    showNextAction:
+      !isLowSignalCardText(nextAction) &&
+      normalizeCardText(nextAction) !== normalizeCardText(summary.text),
+    metadata,
+    guardrailsPassed: passed,
+    guardrailsTotal: total,
+    overlays: deriveOverlays(task, metadata),
+  } satisfies KanbanCard;
+}
+
 export function deriveKanbanCards(epics: EpicSummary[]): KanbanCard[] {
-  return epics.flatMap((epic) =>
-    epic.tasks.filter(isTaskVisibleInKanbanCards).map((task) => {
-      const metadata = task.kanban ?? null;
-      const derived = deriveKanbanLane(task);
-      const proposal = isProposedTask(task);
-      const explicitLane = proposal ? null : laneFromMetadata(metadata);
-      const staleTerminalLane =
-        isDoneTask(task) && explicitLane !== null && explicitLane !== "done";
-      const laneId = proposal
-        ? "intake"
-        : staleTerminalLane
-          ? "done"
-          : (explicitLane ?? derived.laneId);
-      const laneSource = explicitLane && !staleTerminalLane ? "explicit" : "derived";
-      const laneReason = proposal
-        ? "proposed task awaiting explicit approval/finalization"
-        : staleTerminalLane
-          ? `terminal task status overrides stale kanban.json current lane: ${formatKanbanLane(metadata?.currentLane)}`
-          : explicitLane
-            ? `kanban.json current lane: ${formatKanbanLane(metadata?.currentLane)}`
-            : derived.reason;
-      const nextAction = proposal
-        ? proposedTaskReviewNextAction()
-        : (metadata?.handoffNextAction ?? nextActionForLane(laneId));
-      const epicTag = epic.id;
-      const summary = deriveCardSummary(task, metadata);
-      const { passed, total } = guardrailSummary(metadata);
-      return {
-        epicId: epic.id,
-        epicSlug: epic.slug,
-        epicPath: epic.path,
-        task,
-        laneId,
-        status: taskStatusCategory(task),
-        laneReason,
-        laneSource,
-        nextAction,
-        epicTag,
-        summary: summary.text,
-        summarySource: summary.source,
-        tooltip: "Open task details.",
-        showNextAction:
-          !isLowSignalCardText(nextAction) &&
-          normalizeCardText(nextAction) !== normalizeCardText(summary.text),
-        metadata,
-        guardrailsPassed: passed,
-        guardrailsTotal: total,
-        overlays: deriveOverlays(task, metadata),
-      } satisfies KanbanCard;
-    }),
-  );
+  return epics.flatMap((epic) => epic.tasks.flatMap((task) => deriveKanbanCard(epic, task) ?? []));
 }
 
 export function groupKanbanCardsByLane(cards: KanbanCard[]) {

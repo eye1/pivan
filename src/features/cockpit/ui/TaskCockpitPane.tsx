@@ -10,6 +10,7 @@ import { useCockpitActivityHydration } from "../hooks/useCockpitActivityHydratio
 import type { RootState } from "../../../store/store";
 import {
   selectCockpitTaskPath,
+  selectCockpitKanbanCard,
   selectCockpitCreateRequest,
   selectCockpitIsPlanning,
   selectCockpitChecklist,
@@ -40,7 +41,7 @@ import {
 } from "../../../store/slices/uiPrefsSlice";
 import type { TaskSummary } from "../../../types";
 import { findTaskForPath } from "../../workspace/model/project-tree";
-import { deriveKanbanCards, getKanbanLaneTitle } from "../../kanban/model/kanbanBoard";
+import { getKanbanLaneTitle } from "../../kanban/model/kanbanBoard";
 import { EmptyState } from "../../../sharedComponents";
 import { CockpitAiTracePane } from "./CockpitAiTracePane";
 import { createPiMarkdownFileReferenceResolver } from "../../session-interaction/domain/piMarkdown";
@@ -145,14 +146,7 @@ export function TaskCockpitPane() {
       cockpitTaskPath && workspace ? (findTaskForPath(workspace, cockpitTaskPath) ?? null) : null,
     [cockpitTaskPath, workspace],
   );
-  const cockpitKanbanCard = useMemo(
-    () =>
-      cockpitTaskPath && workspace
-        ? (deriveKanbanCards(workspace.epics).find((card) => card.task.path === cockpitTaskPath) ??
-          null)
-        : null,
-    [cockpitTaskPath, workspace],
-  );
+  const cockpitKanbanCard = useAppSelector(selectCockpitKanbanCard);
   const task: TaskSummary | null = cockpitEntry?.task ?? null;
   const epic = cockpitEntry?.epic ?? null;
 

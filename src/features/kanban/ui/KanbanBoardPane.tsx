@@ -10,7 +10,6 @@ import {
 import type { CiMonitorRecord } from "../../../shared/monitoring";
 import type { TaskSummary, WorkspaceSummary } from "../../../types";
 import {
-  deriveKanbanCards,
   groupKanbanCardsByLane,
   isKanbanCardAssociatedWithCurrentUser,
   isKanbanCardVisibleForTaskAge,
@@ -20,6 +19,7 @@ import {
 import { EmptyState } from "../../../sharedComponents";
 import { deriveKanbanSessionTraceability } from "../model/kanbanScheduler";
 import { selectKanbanSessionPaths } from "../state/kanbanSessionSelectors";
+import { selectKanbanCards } from "../state/kanbanCardSelectors";
 import type {
   KanbanStartHitlGates,
   KanbanStartSessionOverrides,
@@ -161,7 +161,7 @@ export function KanbanBoardPane({
     return () => onFilterToolbarStateChange(null);
   }, [filtersCollapsed, onFilterToolbarStateChange, toggleFilters]);
 
-  const allCards = useMemo(() => deriveKanbanCards(workspace?.epics ?? []), [workspace]);
+  const allCards = selectKanbanCards(workspace);
   const resumeSessionLookups = useMemo(
     () =>
       allCards
