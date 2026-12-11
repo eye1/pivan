@@ -89,6 +89,7 @@
       "role": "Hosted-check gates, remote CI records, observation classification, attempt and receipt compatibility, and branch-health event rules.",
       "modules": [
         "required_hosted_checks",
+        "ci_wait_policy",
         "remote_ci_attempts",
         "remote_ci_receipt_compat",
         "branch_health_events"
@@ -118,6 +119,7 @@
       "modules": [
         "managed_tools",
         "git_index_lock",
+        "ci_wait_cancellation",
         "runtime_context",
         "git_probe"
       ]
@@ -201,6 +203,7 @@
         "branch_health_provider",
         "branch_health_store",
         "branch_health_legacy",
+        "ci_wait_provider",
         "remote_ci_details"
       ]
     },
@@ -290,6 +293,7 @@
       "layer": "application",
       "role": "Remote CI registration, observation and repair; protected-branch monitoring; PR change size; saved CI expectations.",
       "modules": [
+        "ci_wait",
         "remote_ci_observation",
         "remote_ci_registration",
         "remote_ci_repair_tasks",
@@ -450,7 +454,7 @@
     {"module": "rh-storage-remove", "bytes": 2345, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-storage-report", "bytes": 2182, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-sync-progress", "bytes": 1548, "reason": "Summary regeneration moved into application and domain."},
-    {"module": "rh-task-ci-wait", "bytes": 14908, "reason": "Size when the ratchet was introduced."},
+    {"module": "rh-task-ci-wait", "bytes": 5256, "reason": "Thin command for foreground CI observation and setup discovery."},
     {"module": "rh-task-create-name", "bytes": 4120, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-task-create-session", "bytes": 3378, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-task-finalize", "bytes": 4997, "reason": "Size after extracting completion rules and orchestration."},

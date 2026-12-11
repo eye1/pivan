@@ -1,0 +1,56 @@
+from __future__ import annotations
+
+import ci_wait_policy as policy
+import required_hosted_checks
+
+
+def read_identity(query, repository, number, head, base):
+    pr = query(["pr", "view", str(number), "--repo", repository, "--json",
+                "number,url,state,headRefOid,headRefName,baseRefName"])
+    policy.require_identity(pr, repository, number, head, base)
+    return pr
+
+
+def wait(repository, number, head, base, *, clock, pause, provider_factory,
+         max_seconds=300, interval=30, progress=None, setup=None):
+    start = clock()
+    deadline = start + max_seconds
+    final_at = policy.final_read_at(deadline, max_seconds)
+    result = policy.WaitResult(repository, number, head, base, max_seconds)
+    try:
+        while True:
+            final = clock() >= final_at
+            provider = provider_factory(deadline if final else final_at, clock)
+            observed = evaluation_error = None
+            try:
+                pr = read_identity(provider.query, repository, number, head, base)
+                if setup is not None:
+                    setup.recheck()
+                observed = required_hosted_checks.evaluate(provider.query, repository, pr,
+                                                           setup.record if setup is not None else None)
+                result.evidence = observed
+                evaluation_error = provider.error
+                read_identity(provider.query, repository, number, head, base)
+                if setup is not None:
+                    setup.recheck()
+            except policy.BudgetExpired as exc:
+                action = result.budget_expired(exc, final, observed, evaluation_error)
+                if action == "refuse":
+                    raise
+                if action == "finish":
+                    break
+                pause(policy.reserve_pause(clock(), final_at))
+                continue
+            state = result.record_complete(observed, final)
+            if not result.accept_complete(observed, state, provider.error):
+                break
+            if progress:
+                progress(state, clock() - start, observed['reason'])
+            if result.decide(observed, state, final):
+                break
+            pause(policy.next_pause(clock(), final_at, interval))
+    except (RuntimeError, policy.Cancelled, KeyboardInterrupt) as exc:
+        result.refuse(exc)
+    report = result.report()
+    report["elapsedSeconds"] = policy.elapsed_seconds(start, clock())
+    return report

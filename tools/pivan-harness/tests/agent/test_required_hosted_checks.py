@@ -176,12 +176,18 @@ def exercise_merge_entrypoints(tmp_path, monkeypatch, capsys, provider, state):
     assert path.read_bytes() == before
 
 
-@pytest.mark.parametrize("shape", ["detail", "job"])
+@pytest.mark.parametrize("shape", ["detail", "job", "rebind"])
 def test_actions_result_transition_requires_reobservation(shape):
     provider = Provider(workflow=True)
     provider.set_required("in_progress", None)
+    listings = 0
 
     def transform(endpoint, raw):
+        nonlocal listings
+        if "/check-runs?" in endpoint:
+            listings += 1
+            if shape == "rebind" and listings == 2:
+                raw["check_runs"][0].update(status="completed", conclusion="success")
         if shape == "detail" and endpoint.endswith("/check-runs/50"):
             raw.update(status="completed", conclusion="success")
         if shape == "job" and "/attempts/2/jobs?" in endpoint:
@@ -192,6 +198,7 @@ def test_actions_result_transition_requires_reobservation(shape):
     result = provider.observe()
     assert result["state"] == "unknown", result
     assert result.get("reobserveEligible") is True, result
+    assert result["identityBinding"] and result["resultTransitions"]
 
 
 def test_transitional_evidence_never_authorizes_independent_merge(tmp_path, monkeypatch, capsys):
@@ -329,8 +336,11 @@ def test_superseded_job_never_transfers_previous_attempt_green():
     assert result["state"] == "pending" and "no prior-attempt pass" in result["reason"]
 
 
-def test_known_required_failure_remains_primary_after_later_observation_error():
+@pytest.mark.parametrize("run_pending", [False, True])
+def test_known_required_failure_remains_primary_after_later_observation_error(run_pending):
     provider = Provider(workflow=True)
+    if run_pending:
+        provider.run.update(status="in_progress", conclusion=None)
     provider.set_required("completed", "failure")
     def transform(endpoint, raw):
         if endpoint.endswith("/actions/runs/20") and provider.detail_reads > 1:
@@ -339,16 +349,22 @@ def test_known_required_failure_remains_primary_after_later_observation_error():
     provider.transform = transform
     result = provider.observe()
     assert result["state"] == "failed" and result["failures"] and result["jobs"]
-    assert result["observationError"] == "detail deadline exhausted"
+    assert "failure" in result["reason"] and result["observationError"] == "detail deadline exhausted"
 
 
-def test_optional_job_failure_cannot_replace_repository_owned_verdict():
+@pytest.mark.parametrize("status,conclusion,required,expected", [
+    ("completed", "success", ("in_progress", None), "pending"),
+    ("in_progress", None, ("completed", "success"), "success"),
+    ("completed", "failure", ("completed", "success"), "success"),
+])
+def test_optional_job_failure_cannot_replace_repository_owned_verdict(status, conclusion, required, expected):
     provider = Provider(workflow=True)
-    provider.set_required("in_progress", None)
+    provider.run.update(status=status, conclusion=conclusion)
+    provider.set_required(*required)
     provider.jobs.append(dict(id=90, name="Optional", run_id=20, run_attempt=2, head_sha=HEAD,
                               status="completed", conclusion="failure"))
     result = provider.observe()
-    assert result["state"] == "pending" and not result["failures"]
+    assert result["state"] == expected and not result["failures"]
     assert result["jobs"][1]["conclusion"] == "failure"
 
 
@@ -491,3 +507,20 @@ def test_actual_foreground_subprocess_imports_without_packaged_classifier(tmp_pa
     ]
     assert len(fixture.merges()) == 1
     assert not any("/git/" in " ".join(call["args"]) for call in fixture.calls("gh"))
+
+
+@pytest.mark.parametrize("status,conclusion,state", [
+    ("in_progress", None, "pending"),
+    *[("completed", conclusion, "failed")
+      for conclusion in ("failure", "cancelled", "timed_out", "action_required", "skipped", "neutral")],
+])
+def test_required_verdict_not_hidden_by_pending_workflow_siblings(status, conclusion, state):
+    provider = Provider(workflow=True)
+    provider.run.update(status="in_progress", conclusion=None)
+    provider.set_required(status, conclusion)
+    provider.jobs.append(dict(id=90, name="Sibling", status="in_progress", conclusion=None,
+                              run_id=20, run_attempt=2, head_sha=HEAD))
+    result = provider.observe()
+    assert result["state"] == state and "Required CI" in result["checks"]
+    assert result["jobs"][0]["conclusion"] == conclusion
+    assert result["run"] == 20 and result["attempt"] == 2
