@@ -40,7 +40,7 @@ function questionnaireToolInstanceKey(toolUseId: string) {
   return `tool:${toolUseId}`;
 }
 
-export function ActivityFeed({
+function ActivityFeedView({
   activityLog,
   onInspectTool,
   onInspectMessage,
@@ -250,3 +250,5 @@ export function ActivityFeed({
   }
   return <>{rendered}</>;
 }
+
+export const ActivityFeed = React.memo(ActivityFeedView);

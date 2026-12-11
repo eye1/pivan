@@ -7,11 +7,19 @@ import {
   useRenamePiSession,
 } from "../features/session-launch/hooks/usePiSessionShellActions";
 import { useSessionShellLifetime } from "../features/session-launch/hooks/useSessionShellLifetime";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { createPortal } from "react-dom";
 import { createSelector } from "@reduxjs/toolkit";
 import { shallowEqual } from "react-redux";
-import { useAppDispatch, useAppSelector } from "../store/hooks";
+import { useAppDispatch, useAppSelector, useAppStore } from "../store/hooks";
 import type { RootState } from "../store/store";
 import {
   userLiveSessionChanged,
@@ -21,6 +29,7 @@ import {
 } from "../store/slices/harnessSlice";
 import { sessionRemoved as cockpitSessionRemoved } from "../store/slices/sessionsSlice";
 import { selectPiStatuses } from "../features/session-interaction/state/piRpcSelectors";
+import { selectLivePiRpcSessionId } from "../store/selectors/harnessSelectors";
 import { selectCockpitVisible } from "../store/selectors/uiPrefsSelectors";
 import { cockpitRailPanelSet, userCockpitShown } from "../store/slices/uiPrefsSlice";
 import {
@@ -38,6 +47,7 @@ import { isGuidedCreateTaskSessionReference } from "../features/session-launch/m
 import { renameOperatorSession } from "../features/session-launch/adapters/sessionNaming";
 import { LIVE_COCKPIT_TAB_ID } from "../shared/editorTabs";
 import {
+  ActivePiSessionContext,
   PiSessionShellContext,
   PiSessionSelectionContext,
   type PiSessionShellContextValue,
@@ -101,33 +111,26 @@ function useSessionIdentityCatalog(workspaceSummary: RootState["workspace"]["sum
   );
 }
 
+function selectActivePiSession(state: RootState) {
+  return state.harness.pendingPiRpcSessionId ?? selectLivePiRpcSessionId(state);
+}
+
 function useShellContextValue({
   tabs,
   epicSlugsById,
-  activePiSessionId,
-  effectiveActivePiSessionId,
-  activeTab,
-  piFocusCounter,
-  workspaceRoot,
+  canOpenPiSession,
   openPiSession,
   selectPiSession,
   setSessionListInteraction,
   renamePiSession,
   closePiSession,
   registerHarnessHost,
-}: Omit<PiSessionShellContextValue, "focusCounter" | "canOpenPiSession"> & {
-  piFocusCounter: number;
-  workspaceRoot: string | null;
-}) {
+}: PiSessionShellContextValue) {
   return useMemo<PiSessionShellContextValue>(
     () => ({
       tabs,
       epicSlugsById,
-      activePiSessionId,
-      effectiveActivePiSessionId,
-      activeTab,
-      focusCounter: piFocusCounter,
-      canOpenPiSession: Boolean(workspaceRoot),
+      canOpenPiSession,
       openPiSession,
       selectPiSession,
       setSessionListInteraction,
@@ -138,11 +141,7 @@ function useShellContextValue({
     [
       tabs,
       epicSlugsById,
-      activePiSessionId,
-      effectiveActivePiSessionId,
-      activeTab,
-      piFocusCounter,
-      workspaceRoot,
+      canOpenPiSession,
       openPiSession,
       selectPiSession,
       setSessionListInteraction,
@@ -155,6 +154,7 @@ function useShellContextValue({
 
 export function PiSessionShellProvider({ children }: { children: ReactNode }) {
   const dispatch = useAppDispatch();
+  const store = useAppStore();
   const workspaceSummary = useAppSelector((s: RootState) => s.workspace.summary);
   const workspaceRoot = workspaceSummary?.root ?? null;
   const taskProgressByPath = useTaskProgressByPath(workspaceSummary);
@@ -180,7 +180,6 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
     (s: RootState) => s.harness.piRpcSessionContextByCockpitId ?? {},
   );
   const liveCockpitSessionId = useAppSelector((s: RootState) => s.harness.liveCockpitSessionId);
-  const cockpitVisible = useAppSelector(selectCockpitVisible);
   const registeredPiTabs = useMemo(
     () =>
       registeredCockpitSessionIds.flatMap((cockpitSessionId) => {
@@ -207,8 +206,7 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
   );
 
   const [piTabs, setPiTabs] = useState<PiSessionTabInfo[]>([]);
-  const pendingPiSessionId = useAppSelector((s) => s.harness.pendingPiRpcSessionId ?? null);
-  const activeEditorTab = useAppSelector((s) => s.tabs.activeTabId);
+  const effectiveActivePiSessionId = useAppSelector(selectActivePiSession);
   const [inputDraftsBySessionId, setInputDraftsBySessionId] = useState<Record<string, string>>({});
   const [questionnaireDraftsBySessionId, setQuestionnaireDraftsBySessionId] = useState<
     Record<string, QuestionnaireDraftsByInstance>
@@ -216,14 +214,16 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
   const [piFocusCounter, setPiFocusCounter] = useState(0);
   const [harnessHost, setHarnessHost] = useState<HTMLDivElement | null>(null);
   const [fallbackHarnessHost, setFallbackHarnessHost] = useState<HTMLDivElement | null>(null);
+  const [portalContainer] = useState(() => {
+    const container = document.createElement("div");
+    container.className = "pi-session-portal-container";
+    return container;
+  });
   const autoFocusedRegisteredSessionRef = useRef<string | null>(null);
   const responseReadinessBySessionIdRef = useRef(new Map<string, LaunchLifetime>());
 
-  const settleResponseReadiness = useCallback((sessionId: string, ready: boolean) => {
-    const readiness = responseReadinessBySessionIdRef.current.get(sessionId);
-    if (!readiness) return;
-    if (ready) readiness.ready();
-    else readiness.cancel();
+  const markResponseReady = useCallback((sessionId: string) => {
+    responseReadinessBySessionIdRef.current.get(sessionId)?.ready();
   }, []);
 
   useEffect(
@@ -269,14 +269,15 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
     placementControl.release,
   );
   if (nextPlacement !== placement) setPlacement(nextPlacement);
+  const placementRows = nextPlacement.rows;
   const displayedPiTabs = useMemo(() => {
     const byId = new Map(mergedPiTabs.map((tab) => [tab.sessionId, tab]));
-    return nextPlacement.rows.map((row) => ({
+    return placementRows.map((row) => ({
       ...byId.get(row.sessionId)!,
       groupId: row.identity.epicId,
       displayRole: row.identity.role,
     }));
-  }, [mergedPiTabs, nextPlacement]);
+  }, [mergedPiTabs, placementRows]);
   const creationSessionIds = useMemo(
     () =>
       new Set(
@@ -289,11 +290,9 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
     [displayedPiTabs],
   );
   const liveRegisteredPiTab = findLiveRegisteredPiTab(registeredPiTabs, liveCockpitSessionId);
-  const liveRegisteredSessionId = liveRegisteredPiTab?.sessionId ?? null;
-  const effectiveActivePiSessionId = pendingPiSessionId ?? liveRegisteredSessionId;
   const tabs = useMemo(
     () =>
-      buildPiSessionTabViews(displayedPiTabs, effectiveActivePiSessionId, piStatuses, {
+      buildPiSessionTabViews(displayedPiTabs, piStatuses, {
         byTaskPath: taskProgressByPath,
         creationSessionIds,
         sessionsById: cockpitSessionsById,
@@ -301,7 +300,6 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
       }),
     [
       displayedPiTabs,
-      effectiveActivePiSessionId,
       piStatuses,
       taskProgressByPath,
       creationSessionIds,
@@ -309,7 +307,10 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
       piSessionContextByCockpitId,
     ],
   );
-  const activeTab = tabs.find((tab) => tab.sessionId === effectiveActivePiSessionId) ?? null;
+  const currentTabs = useRef({ local: piTabs, displayed: displayedPiTabs });
+  useLayoutEffect(() => {
+    currentTabs.current = { local: piTabs, displayed: displayedPiTabs };
+  }, [piTabs, displayedPiTabs]);
 
   const setInputDraftForSession = useCallback((sessionId: string, value: string) => {
     setInputDraftsBySessionId((prev) => {
@@ -418,34 +419,37 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
 
   const selectPiSession = useCallback(
     (sessionId: string, options?: { showSession?: boolean }) => {
-      const tab = displayedPiTabs.find((t) => t.sessionId === sessionId);
+      const tab = currentTabs.current.displayed.find((t) => t.sessionId === sessionId);
       if (!tab) return;
+      const state = store.getState();
+      const alreadySelected =
+        selectActivePiSession(state) === sessionId &&
+        state.tabs.activeTabId === LIVE_COCKPIT_TAB_ID;
       dispatch(
         tab.cockpitSessionId === null
           ? userPendingPiSessionSelected(sessionId)
           : userLiveSessionChanged(tab.cockpitSessionId),
       );
+      const cockpitVisible = selectCockpitVisible(state);
       if (options?.showSession || !cockpitVisible) {
         dispatch(cockpitRailPanelSet("session"));
       }
-      dispatch(userCockpitShown());
+      if (!cockpitVisible) dispatch(userCockpitShown());
       dispatch(
-        effectiveActivePiSessionId === sessionId && activeEditorTab === LIVE_COCKPIT_TAB_ID
-          ? userSessionCockpitActivated()
-          : userTabActivated(LIVE_COCKPIT_TAB_ID),
+        alreadySelected ? userSessionCockpitActivated() : userTabActivated(LIVE_COCKPIT_TAB_ID),
       );
       setPiFocusCounter((c) => c + 1);
     },
-    [activeEditorTab, cockpitVisible, dispatch, displayedPiTabs, effectiveActivePiSessionId],
+    [dispatch, store],
   );
 
   const closePiSession = useCallback(
     async (sessionId: string) => {
       const { closingTab, remainingLocalTabs, wasActive, nextActiveTab } = planPiSessionClose(
         sessionId,
-        piTabs,
-        displayedPiTabs,
-        effectiveActivePiSessionId,
+        currentTabs.current.local,
+        currentTabs.current.displayed,
+        selectActivePiSession(store.getState()),
       );
       if (!closingTab) return;
       const closingCockpitSessionId = closingTab.cockpitSessionId;
@@ -480,14 +484,7 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
         },
       });
     },
-    [
-      dispatch,
-      displayedPiTabs,
-      effectiveActivePiSessionId,
-      piTabs,
-      setInputDraftForSession,
-      clearQuestionnaireDraftsForSession,
-    ],
+    [dispatch, store, setInputDraftForSession, clearQuestionnaireDraftsForSession],
   );
 
   usePiSessionShellBridge({ closePiSession, effectiveActivePiSessionId, openPiSession });
@@ -499,11 +496,7 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
   const contextValue = useShellContextValue({
     tabs,
     epicSlugsById,
-    activePiSessionId: pendingPiSessionId,
-    effectiveActivePiSessionId,
-    activeTab,
-    piFocusCounter,
-    workspaceRoot,
+    canOpenPiSession: Boolean(workspaceRoot),
     openPiSession,
     selectPiSession,
     setSessionListInteraction,
@@ -512,19 +505,26 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
     registerHarnessHost,
   });
 
-  const portalHost = harnessHost ?? fallbackHarnessHost;
+  useLayoutEffect(() => {
+    const host = harnessHost ?? fallbackHarnessHost;
+    if (!host) return;
+    host.appendChild(portalContainer);
+    return () => portalContainer.remove();
+  }, [harnessHost, fallbackHarnessHost, portalContainer]);
 
   return (
     <PiSessionShellContext.Provider value={contextValue}>
       <PiSessionSelectionContext.Provider value={selectPiSession}>
-        {children}
+        <ActivePiSessionContext.Provider value={effectiveActivePiSessionId}>
+          {children}
+        </ActivePiSessionContext.Provider>
       </PiSessionSelectionContext.Provider>
       <div
         ref={setFallbackHarnessHost}
         className="pi-session-hidden-runtime-host"
         aria-hidden="true"
       />
-      {portalHost
+      {fallbackHarnessHost
         ? createPortal(
             <PiSessionHarnessStack
               isRecoveredSession={isRecoveredSession}
@@ -539,9 +539,9 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
               questionnaireDraftsBySessionId={questionnaireDraftsBySessionId}
               setQuestionnaireDraftForSession={setQuestionnaireDraftForSession}
               clearQuestionnaireDraftForSession={clearQuestionnaireDraftForSession}
-              onResponseListenerReady={(sessionId) => settleResponseReadiness(sessionId, true)}
+              onResponseListenerReady={markResponseReady}
             />,
-            portalHost,
+            portalContainer,
           )
         : null}
     </PiSessionShellContext.Provider>

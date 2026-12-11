@@ -12,10 +12,6 @@ export type PiSessionTabView = PiSessionModelTabView;
 export interface PiSessionShellContextValue {
   tabs: PiSessionTabView[];
   epicSlugsById?: ReadonlyMap<string, string>;
-  activePiSessionId: string | null;
-  effectiveActivePiSessionId: string | null;
-  activeTab: PiSessionTabView | null;
-  focusCounter: number;
   canOpenPiSession: boolean;
   openPiSession: (options?: {
     showCockpit?: boolean;
@@ -38,6 +34,8 @@ export interface PiSessionShellContextValue {
 }
 
 export const PiSessionShellContext = createContext<PiSessionShellContextValue | null>(null);
+
+export const ActivePiSessionContext = createContext<string | null>(null);
 
 export const PiSessionSelectionContext = createContext<
   PiSessionShellContextValue["selectPiSession"] | null
