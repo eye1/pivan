@@ -1,4 +1,6 @@
+from concurrent.futures import ThreadPoolExecutor
 import errno
+import hashlib
 import importlib.util
 import json
 import os
@@ -10,6 +12,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+from threading import Barrier
 import unittest
 from unittest.mock import Mock, patch
 
@@ -321,7 +324,7 @@ class SmokeLaunchTests(unittest.TestCase):
 
     def source_package(self):
         package = self.repo / 'tools/pivan-harness'
-        (package / 'runtime').mkdir(parents=True)
+        (package / 'runtime').mkdir(parents=True, exist_ok=True)
         for name in ('managed_tools.py', 'runtime_context.py', 'app_interface.py', 'git_index_lock.py'):
             (package / name).write_text('# source package fixture\n')
         cli = package / 'cli.py'
@@ -343,6 +346,9 @@ else:
 
     def invoke(self, *args):
         return subprocess.run(["/usr/bin/env", "-u", "BASH_ENV", "-u", "ENV", "/bin/bash", str(self.repo / "scripts/launch_dev_smoke.sh"), *args], env=self.env, text=True, capture_output=True, timeout=40)
+
+    def relaunch(self, instance='one', *extra):
+        return self.invoke('relaunch', '--scratch', str(self.scratch), '--instance', instance, '--timeout', '8', *extra)
 
     def diagnostics(self, run):
         sections = []
@@ -485,6 +491,290 @@ else:
                 self.assert_stop_succeeds(run)
                 self.assertEqual(launcher.read_receipt(run)['status'], 'stopped')
                 self.assertEqual(os.readlink(default_alias), default_link)
+
+    def test_relaunch_refuses_ineligible_receipts_without_touching_the_run(self):
+        run = self.scratch / 'one'
+        run.mkdir()
+        receipt_file = run / 'receipt.json'
+        result = self.relaunch()
+        self.assertIn('ERROR:', result.stderr)
+        self.assertIn('receipt.json', result.stderr)
+        baseline = dict(schema=launcher.SCHEMA, runDir=str(run), home=str(run / 'home'), instance='one',
+                        status='stopped', cleanup=launcher.CLEANUP_CONFIRMED, supervisorPid=os.getpgrp(),
+                        generation=1, sourceHarness=False, rpcFixture=None,
+                        gitComparisonFixture=False, branchHealthFixture=False)
+        for overrides, marker, message in (
+            ({'status': 'ready'}, False, "status 'ready'"),
+            ({'status': 'starting'}, True, 'stop is still pending'),
+            ({'cleanup': 'unknown'}, True, 'no confirmed cleanup'),
+            ({'taskPath': '/other/task'}, False, 'managed and standalone must not mix'),
+            ({'generation': None}, False, 'start a fresh instance'),
+            ({}, False, 'process group'),
+        ):
+            with self.subTest(message=message):
+                receipt_file.write_text(json.dumps({**baseline, **overrides}))
+                before = receipt_file.read_bytes()
+                if marker:
+                    (run / 'stop').touch()
+                result = self.relaunch()
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('ERROR:', result.stderr)
+                self.assertIn(message, result.stderr)
+                self.assertEqual(receipt_file.read_bytes(), before)
+                self.assertEqual((run / 'stop').exists(), marker)
+                self.assertFalse((run / 'history').exists())
+                if marker:
+                    (run / 'stop').unlink()
+        receipt_file.write_text('[]')
+        self.assertIn('ERROR: invalid run receipt', self.relaunch().stderr)
+        (self.scratch / 'alias').symlink_to(run, target_is_directory=True)
+        self.assertIn('missing or redirected', self.relaunch('alias').stderr)
+        for option in ('--workspace', '--bridge-port', '--rpc-fixture'):
+            self.assertIn(f'unrecognized arguments: {option}', self.relaunch('one', option, 'value').stderr)
+
+    def test_relaunch_port_probe_distinguishes_listeners_and_time_wait(self):
+        with socket.socket() as listener:
+            listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            listener.bind(('127.0.0.1', 0))
+            listener.listen()
+            origin = listener.getsockname()[1]
+            other = [port for port in launcher.free_ports(3) if port != origin][:2]
+            with patch.object(launcher, 'ORIGIN_RELAUNCH_WAIT', 0):
+                with self.assertRaisesRegex(ValueError, rf'origin port {origin}.*listener accepting connections'):
+                    launcher.relaunch_ports([origin, *other])
+            listener.settimeout(1)
+            with listener.accept()[0]:
+                pass
+            with socket.create_connection(('127.0.0.1', origin), timeout=1) as client:
+                with listener.accept()[0] as server:
+                    server.shutdown(socket.SHUT_WR)
+                    self.assertEqual(client.recv(1), b'')
+            self.assertIsNotNone(launcher.port_obstruction(origin))
+        self.assertIsNone(launcher.port_obstruction(origin))
+        self.assertEqual(launcher.relaunch_ports([origin, *other]), [origin, *other])
+
+    def test_relaunch_keeps_profile_and_origin_changes_busy_bridge_and_can_restart_again(self):
+        start = self.start(extra=('--present-window',))
+        self.assertEqual(start.returncode, 0, start.stderr)
+        run = self.scratch / 'one'
+        original = launcher.read_receipt(run)
+        self.assertEqual(original['generation'], 1)
+        selection = launcher.workspace_selection(run)
+        selection.write_text(json.dumps({'workspaceRoot': str(self.fixture), 'saved': [1, 2]}, indent=4))
+        saved_hash = hashlib.sha256(selection.read_bytes()).digest()
+        for directory in (run / 'home', run / 'tmp', run / 'repositories', run / 'worktrees', self.fixture):
+            (directory / 'saved').write_bytes(b'saved state\x00')
+        self.assert_stop_succeeds(run)
+        stopped_bytes = (run / 'receipt.json').read_bytes()
+        original_logs = {name: (run / name).read_bytes() for name in ('launch.log', 'about.json', 'readiness.log', 'supervisor.log')}
+        with socket.socket() as listener:
+            listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            listener.bind(('127.0.0.1', original['ports'][2]))
+            listener.listen()
+            result = self.relaunch()
+            self.assertEqual(result.returncode, 0, result.stderr + self.diagnostics(run))
+            self.assertIsNotNone(launcher.port_obstruction(original['ports'][2]))
+            listener.settimeout(1)
+            with listener.accept()[0]:
+                pass
+        receipt = launcher.read_receipt(run)
+        self.assertIn('Stop: env -u BASH_ENV -u ENV scripts/launch_dev_smoke.sh stop --run-dir', result.stdout)
+        self.assertEqual(receipt['status'], 'ready')
+        self.assertEqual(receipt['generation'], 2)
+        self.assertEqual(receipt['ports'][:2], original['ports'][:2])
+        self.assertNotIn(receipt['ports'][2], original['ports'])
+        self.assertEqual(receipt['home'], original['home'])
+        self.assertEqual(receipt['workspace'], original['workspace'])
+        self.assertNotEqual(receipt['appPid'], original['appPid'])
+        self.assertFalse(receipt['presentWindow'])
+        self.assertNotIn('PIVAN_DEV_PRESENT_WINDOW', json.loads((run / 'child-env.json').read_text()))
+        self.assertEqual(hashlib.sha256(selection.read_bytes()).digest(), saved_hash)
+        for directory in (run / 'home', run / 'tmp', run / 'repositories', run / 'worktrees', self.fixture):
+            self.assertEqual((directory / 'saved').read_bytes(), b'saved state\x00')
+        archive = run / 'history/1'
+        self.assertEqual(Path(receipt['previousReceipt']), archive / 'receipt.json')
+        self.assertEqual((archive / 'receipt.json').read_bytes(), stopped_bytes)
+        self.assertTrue((archive / 'stop').is_file())
+        self.assertFalse((run / 'stop').exists())
+        for name, old_bytes in original_logs.items():
+            self.assertEqual((archive / name).read_bytes(), old_bytes)
+        self.assert_stop_succeeds(run)
+        (self.repo / 'mode').write_text('exit-after-ready')
+        result = self.relaunch('one', '--present-window')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        third = launcher.read_receipt(run)
+        self.assertEqual(third['generation'], 3)
+        self.assertEqual(third['ports'][0], original['ports'][0])
+        self.assertTrue(third['presentWindow'])
+        self.assertTrue((run / 'history/2/receipt.json').is_file())
+        (run / 'quit').touch()
+        self.assert_stop_succeeds(run, '--expect-exit')
+        self.assertEqual(launcher.read_receipt(run)['status'], 'exited')
+
+    def test_relaunch_claim_is_exclusive_even_without_a_shared_build_lease(self):
+        run = self.scratch / 'one'
+        run.mkdir()
+        (run / 'receipt.json').write_bytes(b'old receipt')
+        barrier = Barrier(2, timeout=5)
+
+        def claim():
+            barrier.wait()
+            try:
+                return launcher.claim_generation(run, 1, run)
+            except ValueError as error:
+                self.assertIn('already claimed', str(error))
+                return None
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(lambda _: claim(), range(2)))
+        archived = run / 'history/1/receipt.json'
+        self.assertCountEqual(results, [archived, None])
+        self.assertEqual(archived.read_bytes(), b'old receipt')
+
+    def test_concurrent_relaunches_start_at_most_one_supervisor(self):
+        start = self.start()
+        self.assertEqual(start.returncode, 0, start.stderr)
+        run = self.scratch / 'one'
+        self.assert_stop_succeeds(run)
+        barrier = Barrier(2, timeout=5)
+
+        def restart():
+            barrier.wait()
+            return self.relaunch()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(lambda _: restart(), range(2)))
+        self.assertEqual(sum(result.returncode == 0 for result in results), 1,
+                         [result.stderr for result in results])
+        self.assertEqual(launcher.read_receipt(run)['generation'], 2)
+        self.assertEqual([path.name for path in (run / 'history').iterdir()], ['1'])
+
+    def test_relaunch_managed_reprobes_source_and_retains_independent_evidence(self):
+        task, disposable = self.managed_checkout()
+        cli = self.source_package()
+        marker = self.fixture / 'AGENTS.md'
+        marker.write_text('# Disposable task-created smoke workspace\n')
+        drivers = self.repo / 'tools/pivan-harness/tests/fixtures'
+        drivers.mkdir(parents=True)
+        (drivers / 'task_ready_rpc_driver.py').write_text('print("fixture Pi")\n')
+        (drivers / 'remote_ci_repair_app.py').write_text(
+            'import pathlib, sys\n'
+            'run = pathlib.Path(sys.argv[2])\n'
+            '(run / "core").mkdir()\n'
+            '(run / "core/package.json").write_text("{}")\n'
+            '(pathlib.Path(sys.argv[3]).parent.parent / "provider.json").write_text("{}")\n'
+        )
+        result = self.start(extra=('--task-path', str(task), '--source-harness', '--rpc-fixture', 'remote-ci-repair'))
+        run = disposable / 'one'
+        self.runs.append(run)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assert_stop_succeeds(run)
+        previous = launcher.read_receipt(run)
+        evidence = Path(previous['evidenceDir'])
+        old_evidence = {path.name: path.read_bytes() for path in evidence.iterdir() if path.is_file()}
+        for changed in (str(task.with_name('T0001-other')), None):
+            argv = ('--task-path', changed) if changed else ('--scratch', str(disposable))
+            wrong = self.relaunch('one', *argv)
+            self.assertNotEqual(wrong.returncode, 0)
+            self.assertIn('ERROR:', wrong.stderr)
+            self.assertFalse((run / 'history').exists())
+        cli.write_text(cli.read_text().replace('pivan-harness 0.1.50', 'pivan-harness 0.1.51'))
+        (run / 'bin/pi').write_text('stale adapter')
+        marker.write_text('# Not the required fixture\n')
+        refused = self.relaunch('one', '--task-path', str(task))
+        self.assertIn('requires its disposable fixture', refused.stderr)
+        self.assertFalse((run / 'history').exists())
+        marker.write_text('# Disposable task-created smoke workspace\n')
+        core = run / 'core/package.json'
+        saved_core = core.read_bytes()
+        core.unlink()
+        refused = self.relaunch('one', '--task-path', str(task))
+        self.assertIn('remote-ci-repair cannot relaunch without its original fixture seed', refused.stderr)
+        self.assertFalse((run / 'history').exists())
+        core.write_bytes(saved_core)
+        result = self.relaunch('one', '--task-path', str(task))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        receipt = launcher.read_receipt(run)
+        self.assertTrue(receipt['sourceHarness'])
+        self.assertEqual(receipt['rpcFixture'], 'remote-ci-repair')
+        self.assertEqual(receipt['harness']['probe']['version'], 'pivan-harness 0.1.51')
+        self.assertIn('task_ready_rpc_driver.py', (run / 'bin/pi').read_text())
+        self.assertEqual(receipt['buildDir'], previous['buildDir'])
+        self.assertEqual(Path(receipt['evidenceDir']), evidence.with_name('one-g2'))
+        self.assertEqual(Path(receipt['previousReceipt']).read_bytes(), old_evidence['receipt.json'])
+        for name, payload in old_evidence.items():
+            self.assertEqual((evidence / name).read_bytes(), payload)
+        self.assert_stop_succeeds(run)
+
+    def test_relaunch_reinstalls_the_saved_git_provider(self):
+        self.source_package()
+        marker = self.fixture / 'AGENTS.md'
+        provider = self.repo / 'tools/pivan-harness/tests/fixtures/protected_branch_native.py'
+        provider.parent.mkdir(parents=True)
+        provider.write_text('raise SystemExit("fixture only")\n')
+        (self.fixture / '.comparison-provider.json').write_text('{"oid":"abc","pulls":[]}')
+        for instance, text, flags, option in (
+            ('comparison', '# Disposable Git comparison fixture\n', ('--git-comparison-fixture',), 'gitComparisonFixture'),
+            ('branch', '# Disposable protected-branch fixture\n', ('--source-harness', '--branch-health-fixture'), 'branchHealthFixture'),
+        ):
+            with self.subTest(instance=instance):
+                marker.write_text(text)
+                result = self.start(instance, extra=flags)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                run = self.scratch / instance
+                self.assert_stop_succeeds(run)
+                adapter = run / 'bin' / ('gh' if instance == 'comparison' else 'pivan-harness')
+                adapter.write_text('stale adapter')
+                result = self.relaunch(instance)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                receipt = launcher.read_receipt(run)
+                self.assertTrue(receipt[option])
+                self.assertNotEqual(adapter.read_text(), 'stale adapter')
+                if instance == 'branch':
+                    self.assertEqual(receipt['harness']['providerFixture'], str(provider))
+                    self.assertFalse((run / 'bin/pi').exists())
+                else:
+                    self.assertTrue(receipt['syntheticGitComparisonProvider'])
+                self.assert_stop_succeeds(run)
+
+    def test_relaunch_demo_uses_composed_mock_even_if_overlay_is_gone(self):
+        self.demo_checkout()
+        overlay = self.root / 'one.json'
+        overlay.write_text('{"schema":"pivan.demo-overlay.v1","commands":{"read_log_tail":null}}')
+        result = self.start(extra=('--demo', '--overlay', str(overlay)))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        run = self.scratch / 'one'
+        self.assert_stop_succeeds(run)
+        demo = launcher.read_receipt(run)['demo']
+        mock = Path(demo['mock'])
+        before = (mock.stat().st_ino, mock.read_bytes())
+        overlay.unlink()
+        result = self.relaunch()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(launcher.read_receipt(run)['demo'], demo)
+        self.assertEqual((mock.stat().st_ino, mock.read_bytes()), before)
+        self.assertEqual(json.loads((run / 'child-env.json').read_text())['PIVAN_DEMO_MOCK_FILE'], str(mock))
+
+    def test_failed_relaunch_keeps_original_and_current_diagnostics(self):
+        start = self.start()
+        self.assertEqual(start.returncode, 0, start.stderr)
+        run = self.scratch / 'one'
+        self.assert_stop_succeeds(run)
+        before = (run / 'receipt.json').read_bytes()
+        (self.repo / 'mode').write_text('prep-failure')
+        failed = self.relaunch()
+        self.assertNotEqual(failed.returncode, 0)
+        receipt = launcher.read_receipt(run)
+        self.assertEqual(receipt['status'], 'failed')
+        self.assertEqual(receipt['generation'], 2)
+        self.assertEqual(receipt['cleanup'], launcher.CLEANUP_CONFIRMED)
+        self.assertEqual(Path(receipt['previousReceipt']).read_bytes(), before)
+        self.assertTrue((run / 'supervisor.log').is_file())
+        (self.repo / 'mode').write_text('ready')
+        ready = self.relaunch()
+        self.assertEqual(ready.returncode, 0, ready.stderr)
+        self.assertEqual(launcher.read_receipt(run)['generation'], 3)
+        self.assertEqual(json.loads((run / 'history/2/receipt.json').read_text()), receipt)
 
     def test_terminal_run_receipt_is_not_visible_before_retained_evidence(self):
         run, evidence = self.scratch / 'run', self.scratch / 'retained'
