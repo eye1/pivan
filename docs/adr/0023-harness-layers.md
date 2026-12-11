@@ -13,14 +13,13 @@ Related guides: [harness architecture](../harness-architecture.md), [harness tes
 - Each layer has one test level, so each behavior is proven once at the cheapest level that can prove it.
 - Effect order, lock scope and race windows never change during a migration. A decision is extracted only when it can run on facts gathered before it; a condition between dependent effects stays in the application step.
 - Not every operation needs every layer, a port or its own model.
-- The mechanical check is lexical and baseline-ratcheted, because in-process `spec_from_file_location` and `runpy` loads and dash-named scripts are invisible to package-based import linters.
+- The dependency check is lexical and baseline-ratcheted, because in-process `spec_from_file_location` and `runpy` loads and dash-named scripts are invisible to package-based import linters. A separate byte-size ratchet forces growth in covered modules to be made explicit in review. Architecture targets measure progress without gating CI.
 - Rejected: one merged architecture-and-testing guide (the two change for different reasons); a harness section in the Rust backend guide (that guide owns the Rust crates and keeps harness policy out); moving files into layer folders first (breaks the path contracts above for no behavior gain).
 
 ## Consequences
 
-- New code and touched code follow the layers; existing modules move in deliberate slices, each paired with its test rewrite.
-- One command script must not load another in process to reach a rule; the rule moves to a domain module both import.
-- The [layer check](../harness-architecture.md#enforcement) enforces membership and dependency rules in CI. A change that adds or splits a module updates the manifest; a change that fixes an existing violation removes its baseline row.
+- The [placement rules](../harness-architecture.md) apply even when extending a legacy command. Existing modules move in [deliberate slices](../harness-architecture.md#migration-plan), each paired with its test rewrite.
+- The [layer check](../harness-architecture.md#enforcement) enforces membership, dependency and exact-size constraints in CI. The same check has an advisory report for progress against the migration targets.
 
 ## Code location
 

@@ -20,6 +20,16 @@ def row(rule, source, target, **extra):
     return {"rule": rule, "from": source, "to": target, "reason": "Existing fixture dependency", **extra}
 
 
+def size_record(module, size, reason="Fixture byte count"):
+    return {"module": module, "bytes": size, "reason": reason}
+
+
+def milestone(name, **limits):
+    return {"name": name, "date": "2026-12-31", "slices": "Slices 1–4",
+            "limits": {"shellSharePercent": 100, "baselineRows": 1,
+                       "useCaseInside": 1, "domainInside": 1, "cliInside": 1, **limits}}
+
+
 class TestHarnessLayers(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
@@ -32,11 +42,16 @@ class TestHarnessLayers(unittest.TestCase):
     def source(self, name, content=""):
         path = self.harness / f"{name}.py"
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(dedent(content), encoding="utf-8")
+        path.write_bytes(dedent(content).encode("utf-8"))
+        return path
 
-    def declare(self, *families, baseline=()):
-        self.manifest.write_text(json.dumps({"schemaVersion": 1, "families": families, "baseline": baseline}),
-                                 encoding="utf-8")
+    def declare(self, *families, baseline=(), targets=(), sizes=None):
+        if sizes is None:
+            shell = {stem for item in families if item["layer"] == "shell" for stem in item["modules"]}
+            sizes = [size_record(path.stem, path.stat().st_size) for path in layers.python_paths(self.harness)
+                     if path.stem in shell]
+        self.manifest.write_text(json.dumps({"schemaVersion": 2, "families": families, "baseline": baseline,
+                                             "targets": targets, "sizes": sizes}), encoding="utf-8")
 
     def check(self, code, *findings):
         output = io.StringIO()
@@ -233,8 +248,10 @@ class TestHarnessLayers(unittest.TestCase):
         self.check(2, "duplicate stem core", "nested/core.py")
 
     def test_malformed_manifest_and_unreadable_source_exit_two(self):
-        for content in ('{"schemaVersion": 1', '{"schemaVersion": true, "families": [], "baseline": []}',
-                        '{"schemaVersion": 1, "families": [], "baseline": [], "baseline": []}'):
+        for content in ('{"schemaVersion": 2',
+                        '{"schemaVersion": true, "families": [], "baseline": [], "targets": [], "sizes": []}',
+                        '{"schemaVersion": 2, "families": [], "baseline": [], "targets": [], "sizes": [], "sizes": []}',
+                        '{"schemaVersion": 2, "families": [], "baseline": [], "sizes": [], "targets": []}'):
             with self.subTest(content=content):
                 self.manifest.write_text(content, encoding="utf-8")
                 self.check(2, "harness-layers.json")
@@ -243,6 +260,81 @@ class TestHarnessLayers(unittest.TestCase):
         self.check(2, "core.py")
         (self.harness / "core.py").write_bytes(b"\xff")
         self.check(2, "core.py")
+
+    def test_sizes_compare_disk_bytes_and_refuse_missing_shell_records(self):
+        self.source("cli", "VALUE = 'é'\r\n")
+        self.source("new_command")
+        cli_family = family("shell", "cli", entry=True)
+        command_family = family("shell", "new_command")
+        for size, diagnostic in [(13, "size growth: cli is 14 bytes, above 13"),
+                                 (15, "stale size record: cli is 14 bytes, below 15")]:
+            with self.subTest(size=size):
+                self.declare(cli_family, command_family, sizes=[size_record("cli", size)])
+                self.check(1, diagnostic, "missing size record: new_command")
+        self.declare(cli_family, command_family, sizes=[size_record("cli", 14), size_record("new_command", 0)])
+        self.check(0)
+
+    def test_sizes_reject_unknown_and_uncovered_modules_and_allow_retirement(self):
+        self.source("repo_catalog", "\n")
+        self.source("other_adapter")
+        catalog = family("adapter", "repo_catalog")
+        other = family("adapter", "other_adapter")
+        self.declare(catalog, other, sizes=[size_record("repo_catalog", 0), size_record("other_adapter", 0),
+                                            size_record("removed_command", 0)])
+        self.check(1, "unknown size record: other_adapter", "stale size record: removed_command",
+                   "size growth: repo_catalog")
+        self.declare(family("domain", "repo_catalog"), other, sizes=[size_record("repo_catalog", 1)])
+        self.check(1, "stale size record: repo_catalog is no longer covered")
+        self.declare(catalog, other, sizes=[])
+        self.check(0)
+
+    def test_size_records_require_valid_fields_and_unique_modules(self):
+        self.source("cli")
+        cli = family("shell", "cli", entry=True)
+        for invalid in [size_record("cli", 0, " "), size_record("cli", True), size_record("cli", -1),
+                        {"module": "cli", "bytes": 0}]:
+            with self.subTest(invalid=invalid):
+                self.declare(cli, sizes=[invalid])
+                self.check(2, "size record for cli")
+        self.declare(cli, sizes=[size_record("cli", 0), size_record("cli", 0)])
+        self.check(2, "duplicate size record for cli")
+
+    def test_current_tree_passes(self):
+        self.assertEqual(layers.main([]), 0)
+
+    def test_report_flags_measures_and_milestone_misses_do_not_gate(self):
+        adapter = self.source("effects", "from argparse import ArgumentParser\ndef perform():\n    print('ok')\n")
+        rule = self.source("rule", "def decide():\n    return '" + "é" * 1500 + "'\n")
+        effect_body = "def run():\n    perform()\n    return '" + "x" * 8000 + "'\n"
+        command = self.source("command", "from effects import perform\n" + effect_body)
+        entry = self.source("cli", "from effects import perform\n" + effect_body)
+        baseline = [row("direction", "effects", "rule")]
+        self.declare(family("adapter", "effects"), family("application", "rule"),
+                     family("shell", "command"), family("shell", "cli", entry=True), baseline=baseline,
+                     targets=[milestone("pass"), milestone("miss", shellSharePercent=0, baselineRows=0,
+                                                          useCaseInside=0, domainInside=0, cliInside=0)], sizes=[])
+        output = io.StringIO()
+        with redirect_stdout(output):
+            self.assertEqual(layers.main(["--root", str(self.root), "--report", "--json"]), 0)
+        report = json.loads(output.getvalue())
+        shell_bytes = command.stat().st_size + entry.stat().st_size
+        total = shell_bytes + adapter.stat().st_size + rule.stat().st_size
+        self.assertEqual(report["productionBytes"], total)
+        self.assertEqual(report["layers"]["shell"], {"bytes": shell_bytes, "sharePercent": 100 * shell_bytes / total})
+        self.assertEqual(report["baseline"], {"total": 1, "byRule": {"direction": 1}})
+        self.assertEqual(report["flags"], {"useCaseInside": {"count": 1, "modules": ["command"]},
+                                          "domainInside": {"count": 1, "modules": ["rule"]},
+                                          "cliInside": {"count": 1, "modules": ["effects"]}})
+        self.assertEqual([(target["status"], target["misses"]) for target in report["targets"]],
+                         [("pass", []), ("miss", list(layers.TARGET_MEASURES))])
+
+    def test_missed_target_does_not_fail_check_but_invalid_target_is_an_input_error(self):
+        self.source("cli", "\n")
+        cli = family("shell", "cli", entry=True)
+        self.declare(cli, targets=[milestone("A", shellSharePercent=0)])
+        self.check(0)
+        self.declare(cli, targets=[milestone("A", shellSharePercent=101)])
+        self.check(2, "target A: invalid measure limits")
 
     def test_cli_exit_status_and_source_is_never_imported(self):
         self.source("core", "raise RuntimeError('must not execute the fixture')\n")

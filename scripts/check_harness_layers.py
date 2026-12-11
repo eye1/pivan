@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import argparse
 import ast
+from collections import Counter
+from dataclasses import dataclass
+from datetime import date
 import json
 from pathlib import Path
 import sys
@@ -45,6 +48,27 @@ LOAD_APIS = {
 FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
 DEFINITIONS = FUNCTIONS + (ast.ClassDef,)
 CALLER_ARGUMENT = "\0"
+PROBE_MODULES = set("subprocess shutil fcntl socket tempfile signal select secrets random".split())
+PROBE_OWNERS = PROBE_MODULES | {"threading", "multiprocessing"}
+FLAG_LABELS = {
+    "useCaseInside": "Use case inside",
+    "domainInside": "Domain inside",
+    "cliInside": "CLI inside",
+}
+TARGET_MEASURES = ("shellSharePercent", "baselineRows", *FLAG_LABELS)
+NON_SHELL_SIZE_SCOPE = frozenset({
+    "branch_health", "branch_health_monitor", "branch_health_store", "kanban_transition",
+    "pr_change_size", "remote_ci_observation", "repo_catalog", "repo_ci_expectations",
+    "storage_classify", "storage_report", "task_retention_branches", "task_scratch_closure",
+})
+
+
+@dataclass(frozen=True)
+class ModuleSource:
+    path: Path
+    source: str
+    tree: ast.Module
+    size: int
 
 
 def nonempty(value):
@@ -60,13 +84,52 @@ def unique_fields(pairs):
     return result
 
 
+def read_targets(rows):
+    seen = set()
+    for index, row in enumerate(rows, 1):
+        if (not isinstance(row, dict) or set(row) != {"name", "date", "slices", "limits"}
+                or not all(nonempty(row.get(key)) for key in ("name", "date", "slices"))):
+            raise ValueError(f"invalid target #{index}")
+        name = row["name"]
+        if name in seen:
+            raise ValueError(f"duplicate target {name}")
+        seen.add(name)
+        try:
+            if date.fromisoformat(row["date"]).isoformat() != row["date"]:
+                raise ValueError
+        except ValueError:
+            raise ValueError(f"target {name}: expected a YYYY-MM-DD date") from None
+        limits = row["limits"]
+        if (not isinstance(limits, dict) or set(limits) != set(TARGET_MEASURES)
+                or any(type(value) is not int or value < 0 for value in limits.values())
+                or limits["shellSharePercent"] > 100):
+            raise ValueError(f"target {name}: invalid measure limits")
+    return rows
+
+
+def read_sizes(rows):
+    sizes = {}
+    for index, row in enumerate(rows, 1):
+        if not isinstance(row, dict) or not nonempty(row.get("module")):
+            raise ValueError(f"size record #{index}: expected a module stem")
+        stem = row["module"]
+        if (set(row) != {"module", "bytes", "reason"} or type(row["bytes"]) is not int
+                or row["bytes"] < 0 or not nonempty(row["reason"])):
+            raise ValueError(f"size record for {stem}: expected a nonnegative byte count and a non-empty reason")
+        if stem in sizes:
+            raise ValueError(f"duplicate size record for {stem}")
+        sizes[stem] = row["bytes"]
+    return sizes
+
+
 def read_manifest(path):
     try:
         doc = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_fields)
-        if (not isinstance(doc, dict) or set(doc) != {"schemaVersion", "families", "baseline"}
-                or type(doc["schemaVersion"]) is not int or doc["schemaVersion"] != 1
-                or not isinstance(doc["families"], list) or not isinstance(doc["baseline"], list)):
-            raise ValueError("expected a version-1 manifest with families and baseline arrays")
+        arrays = ("families", "baseline", "targets", "sizes")
+        if (not isinstance(doc, dict) or tuple(doc) != ("schemaVersion", *arrays)
+                or type(doc["schemaVersion"]) is not int or doc["schemaVersion"] != 2
+                or any(not isinstance(doc[key], list) for key in arrays)):
+            raise ValueError("expected a version-2 manifest with families, baseline, targets and sizes arrays in that order")
         names, entries = set(), set()
         for index, family in enumerate(doc["families"], 1):
             if (not isinstance(family, dict) or set(family) - {"name", "layer", "entry", "role", "modules"}
@@ -99,7 +162,7 @@ def read_manifest(path):
             if key in baseline:
                 raise ValueError(f"duplicate baseline row #{index}: {key}")
             baseline[key] = (index, targets or [])
-        return doc["families"], entries, baseline
+        return doc["families"], entries, baseline, read_targets(doc["targets"]), read_sizes(doc["sizes"])
     except (OSError, ValueError) as error:
         raise ValueError(f"{path}: {error}") from error
 
@@ -118,9 +181,10 @@ def read_modules(root):
     for path in python_paths(root / HARNESS):
         stem = path.stem
         if stem in modules:
-            raise ValueError(f"duplicate stem {stem}: {modules[stem][0]} and {path}")
+            raise ValueError(f"duplicate stem {stem}: {modules[stem].path} and {path}")
         try:
-            modules[stem] = path, ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+            source = path.read_text(encoding="utf-8")
+            modules[stem] = ModuleSource(path, source, ast.parse(source, filename=str(path)), path.stat().st_size)
         except (OSError, ValueError) as error:
             raise ValueError(f"{path}: {error}") from error
     return modules
@@ -133,10 +197,10 @@ def membership(families, modules, findings):
             if stem not in modules:
                 findings["membership", stem, "missing file"] = MANIFEST, 1
             elif stem in layers:
-                findings["membership", stem, "multiple declarations"] = modules[stem][0], 1
+                findings["membership", stem, "multiple declarations"] = modules[stem].path, 1
             layers[stem] = family["layer"]
     for stem in modules.keys() - layers.keys():
-        findings["membership", stem, "undeclared"] = modules[stem][0], 1
+        findings["membership", stem, "undeclared"] = modules[stem].path, 1
     return layers
 
 
@@ -293,7 +357,8 @@ def static_targets(source, module, modules):
 
 def scan_sources(modules, layers, baseline, findings):
     edges, loaders, calls = {}, {}, []
-    for stem, (path, tree) in modules.items():
+    for stem, source in modules.items():
+        path, tree = source.path, source.tree
         bindings = {"": ({}, {})}
         domain = layers.get(stem) == "domain"
         for scope, definition, nodes in scopes(tree.body):
@@ -366,8 +431,28 @@ def computed_load(stem, arg, location, modules, baseline, edges, findings):
         edges.setdefault((stem, target), location)
 
 
+def size_violations(modules, layers, sizes):
+    for stem in sorted(modules.keys() | sizes.keys()):
+        layer = layers.get(stem)
+        expected = sizes.get(stem)
+        if expected is None:
+            if layer == "shell":
+                yield f"missing size record: {stem}; record the script's byte size with a reason"
+            continue
+        if stem not in modules or (stem in NON_SHELL_SIZE_SCOPE and layer not in {"shell", "application", "adapter"}):
+            yield f"stale size record: {stem} is no longer covered; remove the record"
+        elif layer != "shell" and stem not in NON_SHELL_SIZE_SCOPE:
+            yield f"unknown size record: {stem} is not a shell or a tracked non-shell module; remove the record"
+        else:
+            size = modules[stem].size
+            if size > expected:
+                yield f"size growth: {stem} is {size} bytes, above {expected}; move the added code or raise the record with a reviewed reason"
+            elif size < expected:
+                yield f"stale size record: {stem} is {size} bytes, below {expected}; lower the record"
+
+
 def check(root):
-    families, entries, baseline = read_manifest(root / MANIFEST)
+    families, entries, baseline, _, sizes = read_manifest(root / MANIFEST)
     modules = read_modules(root)
     findings = {}
     layers = membership(families, modules, findings)
@@ -389,18 +474,195 @@ def check(root):
     for rule, source, target in sorted(baseline.keys() - findings.keys()):
         index, _ = baseline[rule, source, target]
         print(f"{rule}: {source} → {target} ({MANIFEST}:1); remove stale baseline row #{index}")
-    if findings.keys() != baseline.keys():
+    size_errors = list(size_violations(modules, layers, sizes))
+    for message in size_errors:
+        print(message)
+    if findings.keys() != baseline.keys() or size_errors:
         return 1
-    print(f"Harness layers: {len(modules)} modules, {len(baseline)} baseline violations, no new or stale entries.")
+    print(f"Harness layers: {len(modules)} modules, {len(baseline)} baseline violations, "
+          f"{len(sizes)} size records, no new or stale entries.")
+    return 0
+
+
+def measurement_effects(node, imports, from_imports):
+    for sub in ast.walk(node):
+        if isinstance(sub, ast.Attribute) and isinstance(sub.value, ast.Name):
+            if (sub.value.id, sub.attr) == ("os", "environ") or (
+                sub.value.id == "sys" and sub.attr in {"argv", "stdout", "stderr", "stdin"}
+            ):
+                return True
+        if not isinstance(sub, ast.Call):
+            continue
+        func = sub.func
+        if isinstance(func, ast.Name):
+            origin, member = from_imports.get(func.id, ("", ""))
+            if (func.id in BUILTIN_EFFECT or origin.split(".")[0] in PROBE_MODULES
+                    or (origin == "time" and member in TIME_EFFECT)):
+                return True
+        elif isinstance(func, ast.Attribute):
+            if func.attr in PATH_EFFECT:
+                return True
+            base = func.value
+            if isinstance(base, ast.Name):
+                owner = imports.get(base.id, from_imports.get(base.id, (base.id, ""))[0]).split(".")[0]
+                member = func.attr
+                if (owner in PROBE_OWNERS or owner == "importlib"
+                        or (owner == "os" and member not in OS_PURE)
+                        or (owner == "time" and member in TIME_EFFECT)
+                        or (owner == "sys" and member in SYS_EFFECT)
+                        or (owner == "json" and member in {"dump", "load"})
+                        or (base.id in {"datetime", "date"} and member in {"now", "utcnow", "today"})
+                        or (owner == "uuid" and member in {"uuid1", "uuid4"})):
+                    return True
+            elif isinstance(base, ast.Attribute) and isinstance(base.value, ast.Name):
+                if ((base.value.id, base.attr) == ("os", "path") and func.attr in OS_PATH_EFFECT
+                        or base.value.id == "datetime" and func.attr in {"now", "utcnow", "today"}
+                        or base.value.id == "sys" and base.attr in {"stdout", "stderr", "stdin"}):
+                    return True
+    return False
+
+
+def measured_functions(tree):
+    for node in tree.body:
+        if isinstance(node, FUNCTIONS):
+            yield node.name, node
+        elif isinstance(node, ast.ClassDef):
+            for method in node.body:
+                if isinstance(method, FUNCTIONS):
+                    yield f"{node.name}.{method.name}", method
+
+
+def measurement_calls(node, owner, imports, from_imports, local_names):
+    for call in ast.walk(node):
+        if not isinstance(call, ast.Call):
+            continue
+        func = call.func
+        if isinstance(func, ast.Name):
+            yield from_imports.get(func.id, (owner, func.id)) if func.id not in local_names else (owner, func.id)
+        elif isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name):
+            base = func.value.id
+            if base in {"self", "cls"}:
+                yield owner, f"{base}.{func.attr}"
+            elif base in imports:
+                yield imports[base], func.attr
+
+
+def measurement_imports(tree):
+    imports, from_imports = {}, {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            imports.update((alias.asname or alias.name.split(".")[0], alias.name) for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            from_imports.update((alias.asname or alias.name, (node.module, alias.name)) for alias in node.names)
+    return imports, from_imports
+
+
+def function_bytes(modules):
+    sizes, effects, calls = {}, set(), {}
+    for stem, module in modules.items():
+        lines = module.source.splitlines(keepends=True)
+        imports, from_imports = measurement_imports(module.tree)
+        functions = dict(measured_functions(module.tree))
+        for name, node in functions.items():
+            key = stem, name
+            start = min((decorator.lineno for decorator in node.decorator_list), default=node.lineno)
+            sizes[key] = len("".join(lines[start - 1:node.end_lineno]).encode("utf-8"))
+            if measurement_effects(node, imports, from_imports):
+                effects.add(key)
+            targets = set(measurement_calls(node, stem, imports, from_imports, functions))
+            if "." in name:
+                cls = name.split(".")[0]
+                targets.update((stem, f"{cls}.{target.split('.')[1]}") for module_name, target in list(targets)
+                               if module_name == stem and target.startswith(("self.", "cls.")))
+            calls[key] = targets
+    while new_effects := {key for key, targets in calls.items() if key not in effects and targets & effects}:
+        effects.update(new_effects)
+    pure, effectful = Counter(), Counter()
+    for (stem, name), size in sizes.items():
+        (effectful if (stem, name) in effects else pure)[stem] += size
+    return pure, effectful
+
+
+def measure(modules, layers, entries, baseline):
+    bytes_by_layer = Counter(dict.fromkeys(ALLOWED, 0))
+    flags = {name: [] for name in FLAG_LABELS}
+    pure, effectful = function_bytes(modules)
+    for stem, module in sorted(modules.items()):
+        layer = layers.get(stem, "undeclared")
+        bytes_by_layer[layer] += module.size
+        if (layer in {"shell", "application", "adapter"} and pure[stem] >= 3000
+                and 4 * pure[stem] >= pure[stem] + effectful[stem]):
+            flags["domainInside"].append(stem)
+        if layer == "shell" and stem not in entries and effectful[stem] >= 8000:
+            flags["useCaseInside"].append(stem)
+        if layer in {"domain", "application", "adapter"} and "argparse" in module.source and "ArgumentParser" in module.source:
+            flags["cliInside"].append(stem)
+    total = sum(bytes_by_layer.values())
+    return {
+        "productionBytes": total,
+        "layers": {layer: {"bytes": size, "sharePercent": 100 * size / total if total else 0}
+                   for layer, size in bytes_by_layer.items()},
+        "baseline": {"total": len(baseline), "byRule": dict(sorted(Counter(rule for rule, _, _ in baseline).items()))},
+        "flags": {name: {"count": len(stems), "modules": stems} for name, stems in flags.items()},
+    }
+
+
+def measure_targets(targets, data):
+    shell = data["layers"]["shell"]
+    total = data["productionBytes"]
+    actual = {"shellSharePercent": shell["sharePercent"], "baselineRows": data["baseline"]["total"],
+              **{name: flag["count"] for name, flag in data["flags"].items()}}
+    results = []
+    for target in targets:
+        limits = target["limits"]
+        misses = [name for name in TARGET_MEASURES if name != "shellSharePercent" and actual[name] > limits[name]]
+        if 100 * shell["bytes"] > limits["shellSharePercent"] * total:
+            misses.insert(0, "shellSharePercent")
+        results.append({**target, "status": "miss" if misses else "pass", "misses": misses})
+    return results
+
+
+def print_report(data):
+    print(f"Production: {data['productionBytes']:,} bytes")
+    for layer, totals in data["layers"].items():
+        print(f"  {layer}: {totals['bytes']:,} bytes ({totals['sharePercent']:.1f}%)")
+    print(f"Baseline: {data['baseline']['total']} rows")
+    for rule, count in data["baseline"]["byRule"].items():
+        print(f"  {rule}: {count}")
+    for name, flag in data["flags"].items():
+        print(f"{FLAG_LABELS[name]}: {flag['count']} ({', '.join(flag['modules']) or 'none'})")
+    if data["targets"]:
+        print("Targets (advisory):")
+    labels = {"shellSharePercent": "shell share (%)", "baselineRows": "baseline rows", **FLAG_LABELS}
+    for target in data["targets"]:
+        missed = ", ".join(f"{labels[name]} > {target['limits'][name]}" for name in target["misses"])
+        suffix = f" — {missed}" if missed else ""
+        print(f"  {target['name']} ({target['date']}; {target['slices']}): {target['status']}{suffix}")
+
+
+def report(root, as_json):
+    families, entries, baseline, targets, _ = read_manifest(root / MANIFEST)
+    modules = read_modules(root)
+    data = measure(modules, membership(families, modules, {}), entries, baseline)
+    data["targets"] = measure_targets(targets, data)
+    if as_json:
+        print(json.dumps(data, indent=2))
+    else:
+        print_report(data)
     return 0
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=ROOT)
+    parser.add_argument("--report", action="store_true", help="report architecture measurements without gating")
+    parser.add_argument("--json", action="store_true", help="emit the report as JSON")
     args = parser.parse_args(argv)
+    if args.json and not args.report:
+        parser.error("--json requires --report")
     try:
-        return check(args.root.resolve())
+        root = args.root.resolve()
+        return report(root, args.json) if args.report else check(root)
     except (OSError, ValueError, SyntaxError) as error:
         print(f"Harness layers: {error}", file=sys.stderr)
         return 2
