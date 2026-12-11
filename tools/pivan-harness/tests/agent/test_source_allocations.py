@@ -11,11 +11,11 @@ from test_rh_task_source_setup import run_setup
 import task_worktree_owner as ownership
 
 
-def setup(resources, *args):
+def setup(resources, *args, prepare_trace=True):
     root, task, _, primary, _, _ = resources
     (root / "AGENTS.md").write_text("# Synthetic workspace\n")
     (root / "README.md").write_text("# Synthetic workspace\n")
-    if not (task / "trace.md").exists():
+    if prepare_trace and not (task / "trace.md").exists():
         (task / "trace.md").write_text("# Trace\n")
     env = {key: value for key, value in os.environ.items()
            if not key.startswith(("PIVAN_", "GIT_")) and key not in ("BASH_ENV", "ENV")}
@@ -177,27 +177,14 @@ def test_absent_registration_residue_refuses_without_prune(resources):
     assert not target.exists()
 
 
-def test_interrupted_after_git_allocation_retries_same_owner_without_history_loss(resources, monkeypatch):
-    import runpy
-    from task_scratch_categories import scratch_lease
-    root, task, scratch, primary, target, metadata = resources
+def test_interrupted_after_git_allocation_retries_same_owner_without_history_loss(resources):
+    _, task, scratch, _, target, _ = resources
     reopen(resources)
-    agent = Path(ownership.__file__).parent
-    module = runpy.run_path(str(agent / "rh-task-source-setup.py"))
-    original = module["setup"].__globals__["append_trace"]
-    def interrupted(*args, **kwargs):
-        raise OSError("fixture interruption after allocation publication")
-    module["setup"].__globals__["append_trace"] = interrupted
-    monkeypatch.setenv("PIVAN_WORKSPACE_ROOT", str(root))
-    monkeypatch.setenv("PIVAN_TASK_PATH", str(task))
-    (root / "AGENTS.md").write_text("# Synthetic workspace\n")
-    (root / "README.md").write_text("# Synthetic workspace\n")
-    args = [str(task), "--repo", "demo", "--branch", "interrupted-branch"]
-    with scratch_lease(task, root, operation="test setup"):
-        assert module["setup"](args) == 1
+    assert not (task / "trace.md").exists()
+    result = setup(resources, "--branch", "interrupted-branch", prepare_trace=False)
+    assert result.returncode == 1 and "allocation effect retained" in result.stderr, result.stderr
     second = target.parent / "interrupted-branch"
     receipt = ownership.owner(second)
-    module["setup"].__globals__["append_trace"] = original
     (task / "trace.md").write_text("# Trace\n")
     result = setup(resources, "--branch", "interrupted-branch")
     assert result.returncode == 0, result.stderr
