@@ -110,7 +110,6 @@
   min-width: 0;
 }
 
-/* Reserve the bottom line for the indicator footer, which sits outside the tab button. */
 .pi-session-sidebar-row .pi-session-tab-button {
   padding-bottom: 24px;
 }
