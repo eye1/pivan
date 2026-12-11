@@ -14,6 +14,7 @@ import tempfile
 import remote_ci_observation as observation
 from remote_ci_repair_packet import RepairPacket
 import remote_ci_protected_repair as protected
+from task_ready import verify as verify_target
 
 HERE = Path(__file__).resolve().parent
 
@@ -222,7 +223,7 @@ def create_protected(workspace, epic_path, selection, action, *, query=None):
                 verify_protected(workspace, facts, query=query)
                 if bind_repair_epic(workspace, epic_path, facts["repository"], facts["branch"]) != destination:
                     raise ValueError("selected epic/catalog changed after publication; task retained without Start")
-                digest = module("rh-task-ready").verify(Path(record["taskPath"]), workspace)
+                digest = verify_target(Path(record["taskPath"]), workspace)
                 record["start"] = {"state": "prepared", "digest": digest,
                                    "message": "Live create-and-start intent consumed; inspect exact task/session, never replay."}
                 store(path, record)
@@ -256,7 +257,7 @@ def begin_start(workspace, key, task_path, rpc_session_id, session_path, *, quer
                 raise ValueError("chosen epic/catalog directory changed before Start")
             task = Path(task_path)
             if (task.parent != Path(destination["epicPath"]) or task.resolve(strict=True) != task
-                    or module("rh-task-ready").verify(task, workspace) != record["start"]["digest"]):
+                    or verify_target(task, workspace) != record["start"]["digest"]):
                 raise ValueError("repair published target directory changed before Start")
             config = read_json(task / "kanban.json")
             controls = config.get("scheduler") or {}

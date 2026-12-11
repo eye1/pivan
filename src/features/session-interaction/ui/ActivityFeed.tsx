@@ -141,6 +141,8 @@ function ActivityFeedView({
               questionnaireDrafts={questionnaireDrafts}
               onQuestionnaireDraftChange={onQuestionnaireDraftChange}
               onClearQuestionnaireDraft={onClearQuestionnaireDraft}
+              onOpenMarkdownLink={onOpenMarkdownLink}
+              resolveFileReference={resolveFileReference}
             />,
           );
           continue;

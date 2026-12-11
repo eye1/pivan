@@ -46,6 +46,53 @@ and assert both the selected tab and the Cockpit title in the app. Repeat withou
 switching tabs to verify normal landing. A synthetic Enter keydown followed by
 `click-selector` exercises the Sidebar row's normal selection guard.
 
+## Sidebar AI Session row states
+
+Use this to capture how Sidebar AI Session rows render: type, status, progress
+fill, pin and title. The [demo mode](demo-mode.md) base mock already recovers running and idle task
+rows, a Create row and an Epic assistant row; use it when those are enough. For
+connecting, disconnected or long-title rows, or a task row tied to your own
+fixture checklist, seed the rows in a normal disposable launch with `dispatch`.
+This is setup, not a user-intent path: it checks presentation only, not launch,
+recovery or a real Pi process.
+
+For a task row with a progress fill, add one epic and one task to the fixture
+before `start`: `epics/E0001-fixture/epic.md` and the task folder
+`T0001-progress-task/` with `checklist.md`, `plan.md` and `trace.md`. The scanner
+finds epics and tasks from folder names and does not need `INDEX.md`. The fill
+counts only checkboxes under a `## Phases` heading in `checklist.md`; without that
+heading the fill is 0%. With 2 of 4 such boxes ticked, the fill is 50%. `kanban.json`
+is not needed for the fill. Commit them in the fixture repository. Then register
+and drive each row:
+
+```bash
+B=scripts/dev_bridge.sh; TP="$SCRATCH/fixture/epics/E0001-fixture/T0001-progress-task"
+d(){ "$B" dispatch "$1"; }
+reg(){ d "{\"type\":\"harness/piRpcSessionRegistered\",\"payload\":$1}"; }
+reg '{"cockpitSessionId":101,"rpcSessionId":"epic-a","label":"Epic assistant · E0001 · fixture"}'
+reg '{"cockpitSessionId":102,"rpcSessionId":"chat-a","label":"Ordinary session"}'
+reg "{\"cockpitSessionId\":103,\"rpcSessionId\":\"kanban-task-a\",\"label\":\"T0001 · progress-task\",\"context\":{\"taskPath\":\"$TP\",\"taskId\":\"T0001\",\"taskSlug\":\"progress-task\",\"runId\":null,\"epicId\":\"E0001\"}}"
+reg '{"cockpitSessionId":104,"rpcSessionId":"guided-create-task-a","label":"Create task · new-idea · E0001"}'
+reg '{"cockpitSessionId":105,"rpcSessionId":"chat-b","label":"Disconnected session"}'
+reg '{"cockpitSessionId":106,"rpcSessionId":"chat-c","label":"Connecting session with a very long title that must ellipsize"}'
+for s in epic-a chat-a kanban-task-a guided-create-task-a chat-b chat-c; do
+  d "{\"type\":\"piRpc/sessionConnecting\",\"payload\":\"$s\"}"; done
+for s in epic-a chat-a kanban-task-a guided-create-task-a chat-b; do
+  d "{\"type\":\"piRpc/sessionConnected\",\"payload\":\"$s\"}"; done
+for s in kanban-task-a guided-create-task-a; do d "{\"type\":\"piRpc/turnRunning\",\"payload\":\"$s\"}"; done
+d '{"type":"piRpc/sessionDisconnected","payload":"chat-b"}'
+for s in epic-a chat-a; do
+  d "{\"type\":\"piRpc/sessionPathUpdated\",\"payload\":{\"sessionId\":\"$s\",\"sessionPath\":\"$SCRATCH/fixture/$s.jsonl\"}}"; done
+```
+
+The row type comes from the ID and label: `kanban-task-` IDs are task rows,
+`guided-create-task-` IDs are Create rows, a label matching
+`Epic assistant · <EPIC-ID> · <name>` is an epic row, and anything else is
+ordinary. The task row's `taskPath` must be the scanned fixture task folder,
+or it shows no fill. Only epic and ordinary rows with a session path can be
+pinned; the path is not opened unless you resume it. `chat-c` stays Connecting.
+Wait for the rows (`wait-for-selector`), then capture `.pi-sessions-sidebar-surface`.
+
 ## Wake and connectivity recovery
 
 Use the same exact-marker `--source-harness --rpc-fixture pi-measurement` disposable

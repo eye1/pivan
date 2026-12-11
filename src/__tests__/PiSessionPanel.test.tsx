@@ -842,20 +842,24 @@ describe("PiSessionPanel", () => {
     expect(store.getState().piRpc.sessions[sid].status).toBe("connected");
     expect(mockPiRpcSendInput).not.toHaveBeenCalled();
     const tab = openSessions().getByRole("tab", { selected: true });
-    expect(tab.querySelector(".pi-session-tab-subtitle")).toHaveTextContent("idle");
+    expect(tab.parentElement!.querySelector(".pi-session-tab-subtitle")).toHaveTextContent("idle");
     expect(tab).toHaveClass("pi-session-tab-status-idle");
     act(() => store.dispatch(piRpcSlice.actions.turnRunning(sid)));
-    expect(tab.querySelector(".pi-session-tab-subtitle")).toHaveTextContent("running");
+    expect(tab.parentElement!.querySelector(".pi-session-tab-subtitle")).toHaveTextContent(
+      "running",
+    );
     act(() => store.dispatch(piRpcSlice.actions.turnIdle(sid)));
-    expect(tab.querySelector(".pi-session-tab-subtitle")).toHaveTextContent("idle");
+    expect(tab.parentElement!.querySelector(".pi-session-tab-subtitle")).toHaveTextContent("idle");
     act(() => store.dispatch(piRpcSlice.actions.sessionDisconnected(sid)));
-    expect(tab.querySelector(".pi-session-tab-subtitle")).toHaveTextContent("disconnected");
+    expect(tab.parentElement!.querySelector(".pi-session-tab-subtitle")).toHaveTextContent(
+      "disconnected",
+    );
     act(() =>
       store.dispatch(piRpcSlice.actions.sessionError({ sessionId: sid, message: "failure" })),
     );
-    expect(tab.querySelector(".pi-session-tab-subtitle")).toHaveTextContent("error");
+    expect(tab.parentElement!.querySelector(".pi-session-tab-subtitle")).toHaveTextContent("error");
     act(() => store.dispatch(piRpcSlice.actions.sessionDisconnected(sid)));
-    expect(tab.querySelector(".pi-session-tab-subtitle")).toHaveTextContent("error");
+    expect(tab.parentElement!.querySelector(".pi-session-tab-subtitle")).toHaveTextContent("error");
   });
 
   it("keeps a late startup rejection on its originating tab after switching sessions", async () => {
@@ -1647,13 +1651,9 @@ describe("PiSessionPanel", () => {
       const labels = rows.map((node) => node.textContent);
       const resumed = rows.find((node) => node.textContent?.includes(savedName))!;
       expect(resumed).toBeDefined();
-      if (displayType === "other") {
-        expect(resumed.querySelector(".pi-session-tab-type-icon")).toBeNull();
-      } else {
-        expect(
-          resumed.querySelector(".pi-session-tab-subtitle .pi-session-tab-type-icon"),
-        ).not.toBeNull();
-      }
+      const bottom = resumed.parentElement!.querySelector(".pi-session-tab-subtitle");
+      expect(bottom?.querySelector(".pi-session-tab-type-icon")).not.toBeNull();
+      expect(bottom?.firstElementChild).toHaveClass("pi-session-tab-type-icon");
       expect(labels.some((label) => label?.includes("Task peer"))).toBe(true);
       expect(
         labels.findIndex((label) => label?.includes(savedName)) <

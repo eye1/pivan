@@ -188,7 +188,7 @@ describe("grouped AI sessions presentation", () => {
     },
   );
 
-  it("puts status on the lower left and distinct type icons on the lower right", () => {
+  it("puts type icon, status and pin on the bottom line, with an icon for every type", () => {
     const f = fixture();
     const cases = [
       {
@@ -216,11 +216,23 @@ describe("grouped AI sessions presentation", () => {
         displayRole: "other",
         status: "disconnected",
         text: "disconnected",
-        type: null,
+        type: "AI session",
         hidden: false,
       },
-      { displayRole: "other", status: "connecting", text: "connecting", type: null, hidden: false },
-      { displayRole: "other", status: "unknown", text: "unknown", type: null, hidden: false },
+      {
+        displayRole: "other",
+        status: "connecting",
+        text: "connecting",
+        type: "AI session",
+        hidden: false,
+      },
+      {
+        displayRole: "other",
+        status: "unknown",
+        text: "unknown",
+        type: "AI session",
+        hidden: false,
+      },
     ] as const;
     f.update(
       cases.map(({ displayRole, status }, index) => ({
@@ -239,25 +251,23 @@ describe("grouped AI sessions presentation", () => {
         const title = row.querySelector(".pi-session-tab-label")!;
         expect(title).toHaveTextContent(`Renamed ${index}`);
         expect(title.querySelector("svg, .pi-session-tab-status-dot")).toBeNull();
-        const status = row.querySelector(".pi-session-tab-subtitle")!;
-        expect(status.firstElementChild).toHaveClass("pi-session-tab-status-dot");
-        expect(status.firstElementChild).toHaveAttribute("aria-hidden", "true");
-        expect(status).toHaveTextContent(text);
-        const word = within(status as HTMLElement).getByText(text);
+        const bottom = row.parentElement!.querySelector(".pi-session-tab-subtitle")!;
+        expect(row.querySelector(".pi-session-tab-subtitle")).toBeNull();
+        const icon = bottom.firstElementChild!;
+        expect(icon).toHaveClass("pi-session-tab-type-icon");
+        expect(icon).toHaveAttribute("aria-hidden", "true");
+        expect(bottom.querySelector(".pi-session-tab-status-dot")).toHaveAttribute(
+          "aria-hidden",
+          "true",
+        );
+        expect(bottom).toHaveTextContent(text);
+        const word = within(bottom as HTMLElement).getByText(text);
         expect(word.classList.contains("pi-session-tab-status-screen-reader")).toBe(hidden);
         expect(row).toHaveAccessibleName(new RegExp(text, "i"));
-        const icon = status.querySelector("svg");
-        if (type) {
-          expect(row).toHaveAccessibleDescription(type);
-          expect(icon).toBe(status.lastElementChild);
-          expect(icon).toHaveAttribute("aria-hidden", "true");
-          paths.add(icon?.querySelector("path")?.getAttribute("d"));
-        } else {
-          expect(row).not.toHaveAttribute("aria-description");
-          expect(icon).toBeNull();
-        }
+        expect(row).toHaveAccessibleDescription(type);
+        paths.add(icon.querySelector("path")?.getAttribute("d"));
       });
-    expect(paths.size).toBe(3);
+    expect(paths.size).toBe(4);
   });
 
   it.each([0, 43, 100, null, undefined])(
@@ -273,7 +283,7 @@ describe("grouped AI sessions presentation", () => {
       );
       const row = openSessions().getAllByRole("tab")[0];
       const fill = row.querySelector(".pi-session-tab-progress-fill");
-      expect(row.querySelector(".pi-session-tab-type-icon")).not.toBeNull();
+      expect(row.parentElement!.querySelector(".pi-session-tab-type-icon")).not.toBeNull();
       if (taskProgressPercent == null) {
         expect(fill).toBeNull();
         expect(row).toHaveAccessibleDescription("Implementation task");

@@ -10,6 +10,49 @@ import {
   type QuestionnaireDraft,
   type QuestionnairePayload,
 } from "../domain/questionnaire";
+import type { PiMarkdownFileReferenceResolver } from "../domain/piMarkdown";
+import { PiInlineText, type PiMarkdownLinkHandler } from "./PiMarkdown";
+
+export type QuestionnaireLinkProps = {
+  onOpenMarkdownLink?: PiMarkdownLinkHandler;
+  resolveFileReference?: PiMarkdownFileReferenceResolver;
+};
+
+function QuestionnairePrompt({
+  text,
+  linkProps,
+}: {
+  text: string;
+  linkProps: QuestionnaireLinkProps;
+}) {
+  return (
+    <div className="pi-questionnaire-prompt">
+      <PiInlineText
+        text={text}
+        onOpenMarkdownLink={linkProps.onOpenMarkdownLink}
+        resolveFileReference={linkProps.resolveFileReference}
+      />
+    </div>
+  );
+}
+
+function QuestionnaireOptionDescription({
+  text,
+  linkProps,
+}: {
+  text: string;
+  linkProps: QuestionnaireLinkProps;
+}) {
+  return (
+    <small>
+      <PiInlineText
+        text={text}
+        onOpenMarkdownLink={linkProps.onOpenMarkdownLink}
+        resolveFileReference={linkProps.resolveFileReference}
+      />
+    </small>
+  );
+}
 
 export function QuestionnaireToolWidget({
   input,
@@ -18,6 +61,8 @@ export function QuestionnaireToolWidget({
   onSubmitAnswers,
   draft,
   onDraftChange,
+  onOpenMarkdownLink,
+  resolveFileReference,
 }: {
   input: unknown;
   resultContent?: string;
@@ -27,7 +72,7 @@ export function QuestionnaireToolWidget({
   onSubmitAnswers?: (message: string) => void;
   draft?: QuestionnaireDraft;
   onDraftChange?: (draft: QuestionnaireDraft) => void;
-}) {
+} & QuestionnaireLinkProps) {
   const payload = useMemo(() => parseQuestionnairePayload(input), [input]);
   const widgetId = useId();
   const [localDraft, setLocalDraft] = useState<QuestionnaireDraft>(() =>
@@ -124,6 +169,7 @@ export function QuestionnaireToolWidget({
     updateDraft((current) => ({ ...current, confirmationComment: comment }));
   }
 
+  const linkProps: QuestionnaireLinkProps = { onOpenMarkdownLink, resolveFileReference };
   const questionCount = `${parsedPayload.questions.length} question${parsedPayload.questions.length === 1 ? "" : "s"}`;
   const widgetLabel = isConfirmation ? "Confirmation" : "Questionnaire";
 
@@ -140,6 +186,7 @@ export function QuestionnaireToolWidget({
       {isConfirmation ? (
         <QuestionnaireConfirmationView
           payload={parsedPayload}
+          linkProps={linkProps}
           comment={confirmationComment}
           disabled={submitted || disabled}
           submitted={submitted}
@@ -153,6 +200,7 @@ export function QuestionnaireToolWidget({
         <>
           <QuestionnaireQuestionList
             payload={parsedPayload}
+            linkProps={linkProps}
             answers={answers}
             multiAnswers={multiAnswers}
             otherTextByQuestionId={activeDraft.otherTextByQuestionId}
@@ -197,6 +245,7 @@ export function QuestionnaireToolWidget({
 
 function QuestionnaireConfirmationView({
   payload,
+  linkProps,
   comment,
   disabled,
   submitted,
@@ -209,6 +258,7 @@ function QuestionnaireConfirmationView({
   payload: QuestionnairePayload & {
     confirmation: NonNullable<QuestionnairePayload["confirmation"]>;
   };
+  linkProps: QuestionnaireLinkProps;
   comment: string;
   disabled?: boolean;
   submitted: boolean;
@@ -223,7 +273,7 @@ function QuestionnaireConfirmationView({
     <div className="pi-questionnaire-confirmation">
       <div className="pi-questionnaire-confirmation-copy">
         <div className="pi-questionnaire-label">{question.label}</div>
-        <div className="pi-questionnaire-prompt">{question.prompt}</div>
+        <QuestionnairePrompt text={question.prompt} linkProps={linkProps} />
       </div>
       <div className="pi-questionnaire-actions pi-questionnaire-confirmation-actions">
         <button
@@ -271,6 +321,7 @@ function QuestionnaireQuestionList({
   onAnswer,
   onMultiAnswers,
   namePrefix,
+  linkProps,
 }: {
   payload: QuestionnairePayload;
   answers: Record<string, QuestionnaireAnswer>;
@@ -284,6 +335,7 @@ function QuestionnaireQuestionList({
     otherText?: string,
   ) => void;
   namePrefix: string;
+  linkProps: QuestionnaireLinkProps;
 }) {
   return (
     <div className="pi-questionnaire-questions">
@@ -297,6 +349,7 @@ function QuestionnaireQuestionList({
             otherText={otherTextByQuestionId[question.id] ?? ""}
             disabled={disabled}
             onChange={onMultiAnswers}
+            linkProps={linkProps}
           />
         ) : (
           <QuestionnaireQuestionView
@@ -308,6 +361,7 @@ function QuestionnaireQuestionList({
             disabled={disabled}
             onAnswer={onAnswer}
             namePrefix={namePrefix}
+            linkProps={linkProps}
           />
         ),
       )}
@@ -323,6 +377,7 @@ function QuestionnaireQuestionView({
   disabled,
   onAnswer,
   namePrefix,
+  linkProps,
 }: {
   payload: QuestionnairePayload;
   questionIndex: number;
@@ -331,6 +386,7 @@ function QuestionnaireQuestionView({
   disabled?: boolean;
   onAnswer: (answer: QuestionnaireAnswer, otherText?: string) => void;
   namePrefix: string;
+  linkProps: QuestionnaireLinkProps;
 }) {
   const question = payload.questions[questionIndex];
   const otherId = `${question.id}::__other__`;
@@ -344,7 +400,7 @@ function QuestionnaireQuestionView({
           {questionIndex + 1}/{payload.questions.length}
         </span>
       </legend>
-      <div className="pi-questionnaire-prompt">{question.prompt}</div>
+      <QuestionnairePrompt text={question.prompt} linkProps={linkProps} />
       <div className="pi-questionnaire-options">
         {question.options.map((option) => (
           <label key={option.value} className="pi-questionnaire-option">
@@ -365,7 +421,9 @@ function QuestionnaireQuestionView({
             />
             <span>
               <strong>{option.label}</strong>
-              {option.description ? <small>{option.description}</small> : null}
+              {option.description ? (
+                <QuestionnaireOptionDescription text={option.description} linkProps={linkProps} />
+              ) : null}
             </span>
           </label>
         ))}
@@ -432,6 +490,7 @@ function QuestionnaireMultiQuestionView({
   otherText,
   disabled,
   onChange,
+  linkProps,
 }: {
   payload: QuestionnairePayload;
   questionIndex: number;
@@ -439,6 +498,7 @@ function QuestionnaireMultiQuestionView({
   otherText: string;
   disabled?: boolean;
   onChange: (questionId: string, selections: QuestionnaireAnswer[], otherText?: string) => void;
+  linkProps: QuestionnaireLinkProps;
 }) {
   const question = payload.questions[questionIndex];
   const otherId = `${question.id}::__other__`;
@@ -482,7 +542,7 @@ function QuestionnaireMultiQuestionView({
           {questionIndex + 1}/{payload.questions.length} · Select all that apply
         </span>
       </legend>
-      <div className="pi-questionnaire-prompt">{question.prompt}</div>
+      <QuestionnairePrompt text={question.prompt} linkProps={linkProps} />
       <div className="pi-questionnaire-options">
         {question.options.map((option) => (
           <label key={option.value} className="pi-questionnaire-option">
@@ -495,7 +555,9 @@ function QuestionnaireMultiQuestionView({
             />
             <span>
               <strong>{option.label}</strong>
-              {option.description ? <small>{option.description}</small> : null}
+              {option.description ? (
+                <QuestionnaireOptionDescription text={option.description} linkProps={linkProps} />
+              ) : null}
             </span>
           </label>
         ))}

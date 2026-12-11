@@ -61,7 +61,9 @@ def make_workspace(root, *, kanban=True, status="ðŸŸ¡ In progress", progress="â–
     (task / ".lock").write_text(json.dumps({"owner": "tester", "started": "2026-06-19T12:00:00Z"}))
     for script in ["atomic_write.py", "checklist_progress.py", "checklist_rules.py", "rh-checklist.py",
                    "kanban_classification.py", "kanban_schema.py", "kanban_schema_runtime.py",
-                   "kanban_terminal_verification.py", "rh-kanban-terminal-state.py", "rh-sync-progress.py"]:
+                   "kanban_terminal_verification.py", "rh-kanban-terminal-state.py", "rh-sync-progress.py",
+                   "task_start.py", "task_start_policy.py", "task_successor.py", "task_successor_policy.py",
+                   "task_channel_io.py", "task_channel_records.py"]:
         copy_script(root, script)
     def git(*args):
         return subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)

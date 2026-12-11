@@ -576,6 +576,7 @@ def validate_launch_options(args, fixture: Path) -> Path | None:
             "task-start-selection": ("task_successor_rpc_driver.py", "# Disposable task-created smoke workspace\n"),
             "remote-ci-repair": ("task_ready_rpc_driver.py", "# Disposable task-created smoke workspace\n"),
             "task-create-session": ("task_create_session_rpc_driver.py", "# Disposable task-created smoke workspace\n"),
+            "questionnaire-link": ("questionnaire_link_rpc_driver.py", "# Disposable questionnaire-link smoke\n"),
         }
         if fixture_name not in drivers:
             raise ValueError(f"unknown saved RPC fixture: {fixture_name}")
@@ -943,7 +944,7 @@ def main() -> int:
     launch.add_argument("--git-comparison-fixture", action="store_true", help="explicit disposable-only synthetic GitHub PR facts; no credentials/network or Pi worker")
     launch.add_argument("--branch-health-fixture", action="store_true", help="explicit protected-branch provider fixture; requires marked workspace/source harness and starts no Pi worker")
     launch.add_argument("--present-window", action="store_true", help="opt in to visible/focused dev startup without always-on-top; readiness is not a live-smoke pass")
-    launch.add_argument("--rpc-fixture", choices=("pi-fidelity", "pi-measurement", "simple-kanban", "operator-messages", "guided-prompt-capture", "task-created", "task-ready", "task-create-session", "remote-ci-repair", "task-start-selection"), help="explicit disposable provider-free fixture; never inherited")
+    launch.add_argument("--rpc-fixture", choices=("pi-fidelity", "pi-measurement", "simple-kanban", "operator-messages", "guided-prompt-capture", "task-created", "task-ready", "task-create-session", "remote-ci-repair", "task-start-selection", "questionnaire-link"), help="explicit disposable provider-free fixture; never inherited")
     launch.add_argument("--demo", action="store_true", help="demo mode: fictional mocks instead of native data; requires the marked demo workspace")
     launch.add_argument("--overlay", action="append", help="with --demo: demo overlay JSON applied in order (repeatable)")
     launch.add_argument("--port", type=int, required=True)

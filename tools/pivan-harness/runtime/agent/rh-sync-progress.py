@@ -9,7 +9,6 @@ Example:
 """
 
 import argparse
-import importlib.util
 import os
 import re
 import sys
@@ -414,10 +413,8 @@ def build_counter(done: int, active: int, not_started: int, proposed: int) -> st
 def sync_progress(epic_slug: str, task_id: str, *, handoff_digest=None) -> None:
     if handoff_digest is not None:
         task = find_task_dir(WORKSPACE / "epics" / epic_slug, task_id)
-        spec = importlib.util.spec_from_file_location("sync_ready", Path(__file__).with_name("rh-task-ready.py"))
-        ready = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(ready)
-        if ready.verify(task, WORKSPACE) != handoff_digest:
+        from task_ready import verify
+        if verify(task, WORKSPACE) != handoff_digest:
             raise ValueError("Guided handoff target changed")
     _sync_progress(epic_slug, task_id)
 

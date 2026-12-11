@@ -98,6 +98,7 @@ describe("Task handoff presentation", () => {
     expect(screen.getByRole("heading", { name: "PR #7" })).toBeVisible();
     expect(screen.getByRole("heading", { name: "PR #8" })).toBeVisible();
     const table = screen.getByRole("table", { name: "Change size for PR #8" });
+    expect(within(table).getByRole("columnheader", { name: "Lines" })).toBeVisible();
     const total = within(table).getByRole("row", { name: /^Total/ });
     expect(within(total).getByRole("cell", { name: "+7.5k / −1.1k · 100%" })).toBeVisible();
     expect(container.querySelector("pre")).toBeNull();
