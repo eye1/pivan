@@ -127,7 +127,6 @@ describe("demo scene CLI", () => {
     const bin = join(folder, "bin");
     mkdirSync(bin);
     const log = join(folder, "harness.log");
-    // Fake pivan-harness: records each call and answers task-scratch with the fixture scratch.
     writeFileSync(
       join(bin, "pivan-harness"),
       [

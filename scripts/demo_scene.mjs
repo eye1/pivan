@@ -308,7 +308,6 @@ function publish(outDir, loaded, described, receipt) {
   );
 }
 
-// Managed runs stage in the registered disposable category, the same allocation the launchers use.
 function registeredDisposable(taskPath) {
   const result = spawnSync(
     "pivan-harness",
