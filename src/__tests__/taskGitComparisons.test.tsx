@@ -114,7 +114,9 @@ beforeEach(() => {
     modified: "feature",
     notice: null,
   });
-  vi.mocked(observeChangeSize).mockReset().mockImplementation(() => new Promise(() => {}));
+  vi.mocked(observeChangeSize)
+    .mockReset()
+    .mockImplementation(() => new Promise(() => {}));
 });
 afterEach(cleanup);
 
