@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-# Provider-free smoke driver: answers any prompt with one questionnaire whose
-# prompt links a workspace file and whose option description links a web URL.
 import json
 import os
 from pathlib import Path
