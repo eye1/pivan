@@ -609,10 +609,14 @@ questionnaire-only transport, without an appended handoff.
 
 Only an actual Done or Cancelled judgment ends with the level-two heading
 `## Task handoff <!-- pivan-task-handoff: done -->` or the `cancelled` token,
-making that message's handoff expanded by default. Terminal reporting retains the PR,
-repository, validation, smoke and resource evidence required by the dispatcher;
-cancellation implies neither Done nor successful delivery. The token describes
-presentation, not canonical lifecycle or permission. Session Markdown recognizes
+making that message's handoff expanded by default. The [dispatcher](../src-tauri/harness-prompts/kanban-dispatcher.md#5-stopping-and-reporting)
+puts the outcome first, then a linked grid of all PRs and their states (or a reason
+there is no PR), what changed, **Needs you**, and **Worth knowing** only for
+consequential exceptions. Failures, unknowns and open obligations stay visible.
+Read the cockpit's Git, Checklist, Trace and Smoke tabs for technical evidence;
+non-blocking warnings stay in the trace. Cancellation implies neither Done nor
+successful delivery. The token describes presentation, not canonical lifecycle or
+permission. Session Markdown recognizes
 this heading (bare/unknown context defaults collapsed), ends it at the next
 level-one/two heading, and leaves quoted/fenced examples, raw/streaming output,
 initial prompts and Debug access unchanged. Manual toggles survive ordinary
