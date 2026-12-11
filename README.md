@@ -34,10 +34,9 @@ Pivan is a local desktop workbench for running several coding agents at once, ac
 **Not a fit if you:**
 
 - want agents running in the cloud, without your machine
-- need an existing tracker such as Jira or Linear to be where agents read and track their work
-- use Windows, Linux or an Intel Mac
+- use Windows, Linux
 - need roles, permissions and central administration
-- want a blank canvas: the plan, checklist and trace are a deliberate part of the design
+- want a completely blank canvas: the plan, checklist and trace are a deliberate part of the design
 
 The [product overview](docs/product-overview.md#what-pivan-is-not) describes the limits in more detail.
 
