@@ -165,6 +165,12 @@ describe("dispatcher prompt structure and routing", () => {
     expect(handoff).toContain("technical evidence in task/PR state, not in the visible handoff");
     expect(handoff).toContain("Non-blocking warnings go only in trace");
     expect(handoff).toContain("No details footer");
+    expect(handoff).toContain("**Change size (Done only):**");
+    expect(handoff).toContain("read the recorded `changeSize` of each merged PR in `kanban.json`");
+    expect(handoff).toContain("fenced `pivan-change-size` block");
+    expect(handoff).toContain("Do not calculate or format the numbers yourself");
+    expect(handoff).toContain("collapsed Change size section");
+    expect(handoff).toContain("Omit the block when no merged PR has a record or when Cancelled");
     expect(handoff).not.toMatch(
       /PR: <url>|commit SHAs|repo, branch and base|validation commands|CI\/check state|smoke evidence or N\/A|release-note decision|task-finalize|RESULT|worktree\/branch state|lifecycle judgment separately/,
     );

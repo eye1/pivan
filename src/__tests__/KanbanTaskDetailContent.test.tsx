@@ -138,14 +138,22 @@ describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
     expect(details).toHaveLength(1);
     const summary = details[0].querySelector("summary")!;
     expect(summary).toHaveTextContent(
-      "Change size · 3 files · +1,200 / −40 lines · +12,000 / −400 chars",
+      "Change size · 3 files · +1,200 / −40 lines · +12.0k / −400 chars",
     );
     expect(details[0]).not.toHaveAttribute("open");
     fireEvent.click(summary);
     const table = within(details[0] as HTMLElement).getByRole("table");
-    expect(within(table).getByRole("rowheader", { name: "Rust" })).toBeVisible();
-    expect(within(table).getByRole("rowheader", { name: "Total" })).toBeVisible();
+    expect(within(table).getByRole("columnheader", { name: "Characters" })).toBeVisible();
+    expect(within(table).getByRole("row", { name: /Rust/ })).toHaveTextContent(
+      "+9.0k / −300 · 75%",
+    );
+    expect(within(table).getByRole("row", { name: /^Total/ })).toHaveTextContent(
+      "+12.0k / −400 · 100%",
+    );
     expect(within(table).getByText("Not in total")).toBeVisible();
+    expect(within(table).getByRole("row", { name: /Lockfiles/ })).toHaveTextContent(
+      /\+20\.0k \/ −0$/,
+    );
     expect(
       within(details[0] as HTMLElement).getByText(/fell back to defaults: rules script: timed out/),
     ).toBeVisible();

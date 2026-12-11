@@ -1,4 +1,5 @@
 import React from "react";
+import { ChangeSizeTable } from "../../../shared/ui/ChangeSizeTable";
 import {
   hasUnsafePiMarkdownProtocol,
   parsePiMarkdownTable,
@@ -203,6 +204,17 @@ function SimplePiMarkdown({
             onOpenMarkdownLink={onOpenMarkdownLink}
             resolveFileReference={resolveFileReference}
           />
+          {handoff.changeSizes.length > 0 ? (
+            <details className="change-size-details">
+              <summary>Change size</summary>
+              {handoff.changeSizes.map(({ number, size }, index) => (
+                <React.Fragment key={index}>
+                  <h5>PR #{number}</h5>
+                  <ChangeSizeTable size={size} caption={`Change size for PR #${number}`} />
+                </React.Fragment>
+              ))}
+            </details>
+          ) : null}
         </TaskHandoff>,
       );
       index = handoff.nextLine - 1;

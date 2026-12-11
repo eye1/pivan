@@ -460,22 +460,44 @@ def signed(added: int, removed: int) -> str:
     return f"+{added:,} / −{removed:,}"
 
 
+def compact_characters(count: int) -> str:
+    if count < 1000:
+        return str(count)
+    whole, decimal = divmod((count + 50) // 100, 10)
+    return f"{whole:,}.{decimal}k"
+
+
+def format_character_delta(counts: dict, total: dict | None = None) -> str:
+    added, removed = counts["charsAdded"], counts["charsRemoved"]
+    delta = f"+{compact_characters(added)} / −{compact_characters(removed)}"
+    if total is None:
+        return delta
+    total_characters = total["charsAdded"] + total["charsRemoved"]
+    if not total_characters:
+        return f"{delta} · —"
+    characters = added + removed
+    share = (200 * characters + total_characters) // (2 * total_characters)
+    return f"{delta} · {'<1%' if characters and not share else f'{share}%'}"
+
+
 def render_markdown(record: dict) -> str:
     rows = ["| Category | Files | Lines | Characters |", "| --- | ---: | ---: | ---: |"]
+    total = record["totals"]["headline"]
 
-    def row(label, counts, *, bold=False):
+    def row(label, counts, *, headline=True, bold=False):
         cells = [label, f"{counts['files']:,}", signed(counts["linesAdded"], counts["linesRemoved"]),
-                 signed(counts["charsAdded"], counts["charsRemoved"])]
+                 format_character_delta(counts, total if headline else None)]
         rows.append("| " + " | ".join(f"**{cell}**" if bold else cell for cell in cells) + " |")
 
     for category in record["categories"]:
-        suffix = "" if category["headline"] else " (excluded from total)"
-        row(category["label"] + suffix, category)
+        headline = category["headline"]
+        suffix = "" if headline else " (excluded from total)"
+        row(category["label"] + suffix, category, headline=headline)
         if len(category["languages"]) > 1 or category["languages"][0]["language"] != "other":
             for language in category["languages"]:
-                row("  ↳ " + language["language"], language)
-    row("Total (excluding lockfiles / generated)", record["totals"]["headline"], bold=True)
-    notes = ["Whitespace-only changes are ignored. Characters exclude whitespace."]
+                row("  ↳ " + language["language"], language, headline=headline)
+    row("Total (excluding lockfiles / generated)", total, bold=True)
+    notes = ["Whitespace-only changes are ignored. Characters exclude whitespace; percentages are shares of the total."]
     if record["renameCount"]:
         notes.append(f"{record['renameCount']} renamed file(s) are counted once, not as delete + add.")
     if record["binaryFiles"]:
