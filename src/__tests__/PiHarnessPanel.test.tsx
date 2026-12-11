@@ -1408,6 +1408,32 @@ describe("PiHarnessPanel — manual /resume task association", () => {
     expect(store.getState().tabs.activeTabId).not.toBe("task-cockpit:live");
   });
 
+  it("does not infer a task when /resume selects a saved epic assistant", async () => {
+    mockScanWorkspace.mockResolvedValue(workspace);
+    const { store } = renderPanel({ cockpitSessionId: 7 });
+    store.dispatch(workspaceLoaded(workspace));
+    store.dispatch(piRpcSessionRegistered({ cockpitSessionId: 7, rpcSessionId: "s1" }));
+    store.dispatch(userLiveSessionChanged(7));
+    mockLoadSessionActivity.mockResolvedValue({
+      sessionPath: "/tmp/epic.jsonl",
+      entries: [{ type: "user-input", text: `Review ${task.path}`, ts: 1 }],
+      savedEpicGrouping: { workspaceRoot: "/ws", epicId: "E0007", displayType: "epic" },
+    });
+
+    act(() => {
+      setResumeSessionsFromMock([
+        { id: "epic", path: "/tmp/epic.jsonl", label: "Code analytics", timestamp: "" },
+      ]);
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Code analytics" }));
+    });
+
+    expect(store.getState().piRpc.sessions.s1.isRestoringSession).toBe(false);
+    expect(store.getState().sessions.byId[7]?.taskPath ?? null).toBeNull();
+    expect(mockScanWorkspace).not.toHaveBeenCalled();
+  });
+
   it("clears stale cockpit task artifacts without renaming unmatched resumed sessions", async () => {
     const onRename = vi.fn();
     mockScanWorkspace.mockResolvedValue(workspace);

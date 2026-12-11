@@ -2,6 +2,8 @@
 import importlib.util
 import json
 import sys
+
+from kanban_schema import kanban_requires_hosted_ci_gate
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -92,8 +94,7 @@ def registration_result(output, pr, task, repo_path):
         require(result.get("reason") == NON_ENROLLED_REASON and result.get("changed") is False
                 and result.get("repository") == f"{owner}/{name}" and "requestId" not in result,
                 "unknown or mismatched registration skip")
-        policy = load_sibling("rh-kanban-terminal-state")
-        require(not policy.kanban_requires_hosted_ci_gate(metadata),
+        require(not kanban_requires_hosted_ci_gate(metadata),
                 "explicit hosted-CI gate requires enrollment")
         require(not registrar.has_enrolled_workflow(kanban, owner, name)
                 and not any(registrar.workflow_from_pr(pr, repo_path).values()),

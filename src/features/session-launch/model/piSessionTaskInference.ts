@@ -1,5 +1,10 @@
 import type { TaskSummary, WorkspaceSummary } from "../../../types";
-import type { PiRpcActivityEntry } from "../../../shared/piActivity";
+import type { PiRpcActivityEntry, PiSessionHistory } from "../../../shared/piActivity";
+import {
+  isPiSessionDisplayType,
+  type PiSessionDisplayType,
+} from "../../../shared/piSessionIdentity";
+import { validatedResumeGrouping } from "../domain/shellModel";
 import { isGuidedCreateTaskSessionReference } from "./piSessionTaskAssociation";
 import { findGuidedTaskCreationEvidenceInActivity } from "./guidedTaskCreationAssociation";
 
@@ -12,6 +17,8 @@ interface ResumablePiSessionReference {
 interface ResumedPiSessionTaskInferenceInput {
   workspace: WorkspaceSummary | null;
   session: ResumablePiSessionReference;
+  launchDisplayType?: PiSessionDisplayType;
+  savedGrouping?: PiSessionHistory["savedEpicGrouping"];
   entries?: PiRpcActivityEntry[];
 }
 
@@ -224,19 +231,16 @@ function resolveBucket(
 export function inferTaskForResumedPiSession({
   workspace,
   session,
+  launchDisplayType,
+  savedGrouping,
   entries = [],
 }: ResumedPiSessionTaskInferenceInput): ResumedPiSessionTaskInferenceResult | null {
   if (!workspace) return null;
 
-  const explicitBucket: CandidateBucket = { source: "explicit-task-path", taskPaths: new Set() };
-  for (const entry of entries) {
-    if (entry.type === "initial-prompt") {
-      addCandidate(explicitBucket, findTaskByPath(workspace, entry.taskPath));
-    }
-  }
-  const explicitMatch = resolveBucket(explicitBucket, workspace);
-  if (explicitMatch) return explicitMatch;
-  if (explicitBucket.taskPaths.size > 1) return null;
+  const savedDisplayType = validatedResumeGrouping(savedGrouping, workspace)?.displayType;
+  const displayType =
+    launchDisplayType ?? (isPiSessionDisplayType(savedDisplayType) ? savedDisplayType : undefined);
+  if (displayType === "epic") return null;
 
   const firstPrompt = entries.find(
     (entry) =>
@@ -252,6 +256,23 @@ export function inferTaskForResumedPiSession({
       : firstPrompt.type === "compact"
         ? firstPrompt.detail
         : "");
+  if (
+    !displayType &&
+    roleText?.startsWith("You are a long-lived Pivan epic assistant focused on ")
+  ) {
+    return null;
+  }
+
+  const explicitBucket: CandidateBucket = { source: "explicit-task-path", taskPaths: new Set() };
+  for (const entry of entries) {
+    if (entry.type === "initial-prompt") {
+      addCandidate(explicitBucket, findTaskByPath(workspace, entry.taskPath));
+    }
+  }
+  const explicitMatch = resolveBucket(explicitBucket, workspace);
+  if (explicitMatch) return explicitMatch;
+  if (explicitBucket.taskPaths.size > 1) return null;
+
   if (
     roleText &&
     [

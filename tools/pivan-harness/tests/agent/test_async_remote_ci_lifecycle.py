@@ -6,7 +6,8 @@ import pytest
 from fixtures import async_ci_native
 from fixtures.async_ci_workspace import fixture
 import test_rh_task_finalize as lifecycle
-import test_rh_kanban_terminal_state as terminal
+from kanban_schema import parse_pr_item
+from kanban_terminal_verification import verify
 
 
 def test_native_fixture_cli_needs_no_site_packages(tmp_path, monkeypatch):
@@ -37,7 +38,7 @@ def test_explicit_completion_preserves_worker_observation_and_remote_obligation(
         assert after["scheduler"] == before["scheduler"]
         assert after["historicalExecutionEvidence"] == before["historicalExecutionEvidence"]
     assert after["remoteCi"]["activeRequests"][0]["state"] == "failed"
-    assert terminal.mod.verify(task / "kanban.json", task / "checklist.md", [terminal.mod.parse_pr_item(pr)]).outcome == "close-eligible"
+    assert verify(task / "kanban.json", task / "checklist.md", [parse_pr_item(pr)]).outcome == "close-eligible"
     lifecycle.validate_mod.validate(after, profile="terminal")
 
 
@@ -54,7 +55,7 @@ def test_lifecycle_inspection_cannot_clear_or_certify_saved_action_facts(tmp_pat
     elif observation == "guardrail": raw["guardrails"] = [{"label": "local", "checked": False, "status": "failed", "group": None, "evidence": "Independent failure", "reason": None, "command": None}]
     (task / "kanban.json").write_text(json.dumps(raw))
     before = (task / "kanban.json").read_bytes()
-    result = terminal.mod.verify(task / "kanban.json", task / "checklist.md", [terminal.mod.parse_pr_item(pr)])
+    result = verify(task / "kanban.json", task / "checklist.md", [parse_pr_item(pr)])
     assert result.outcome == "close-eligible"
     assert (task / "kanban.json").read_bytes() == before
 

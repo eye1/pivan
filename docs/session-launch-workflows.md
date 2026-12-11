@@ -97,7 +97,9 @@ Thin Redux thunks remain adapters at their current paths. Selected resume histor
 loading retains its existing cockpit inference/artifact/diff owners; launch awaits
 it through a capability rather than importing Redux into the workflow. Selected
 history publishes recorded activity/diffs before awaiting inferred-task artifact IO,
-so pending task reads cannot withhold valid historical edits. A cancelled launch
+so pending task reads cannot withhold valid historical edits. Resume (including reopening
+on launch) skips task inference for epic assistants, identified by launch role, validated
+saved display type, or the initial epic-assistant prompt when the type is unknown. A cancelled launch
 rejects late history publication; activation keeps its own originating-session guards
 and error propagation. Event listener readiness comes from session-events' real event
 subscription through the panel callback.

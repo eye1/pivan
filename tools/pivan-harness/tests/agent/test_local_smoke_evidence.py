@@ -3,7 +3,8 @@ import json
 import pytest
 
 from test_rh_task_finalize import make_workspace
-from test_rh_kanban_terminal_state import mod
+from kanban_schema import PrState
+from kanban_terminal_verification import verify
 from terminal_gate_facts import owner
 
 reports = owner("local_smoke_evidence")
@@ -44,7 +45,7 @@ def test_report_rejection_cannot_veto_lifecycle_inspection(tmp_path, field, valu
     body = "Local smoke evidence: " + json.dumps(proof)
     assert not reports.accepted(body, record()["task"])
     before = {p.name: p.read_bytes() for p in task.iterdir() if p.is_file()}
-    result = mod.verify(task / "kanban.json", task / "checklist.md", [mod.PrState(number="12", body=body)])
+    result = verify(task / "kanban.json", task / "checklist.md", [PrState(number="12", body=body)])
     assert result.outcome == "close-eligible"
     assert {p.name: p.read_bytes() for p in task.iterdir() if p.is_file()} == before
 
@@ -52,8 +53,8 @@ def test_report_rejection_cannot_veto_lifecycle_inspection(tmp_path, field, valu
 def test_report_and_failed_smoke_remain_original_observations(tmp_path):
     task = make_workspace(tmp_path)
     body = "Local smoke evidence: " + json.dumps(record()) + "\nFinal dev-app smoke failed."
-    pr = mod.PrState(number="12", body=body, checks_failed=["smoke"])
-    result = mod.verify(task / "kanban.json", task / "checklist.md", [pr])
+    pr = PrState(number="12", body=body, checks_failed=["smoke"])
+    result = verify(task / "kanban.json", task / "checklist.md", [pr])
     assert result.outcome == "close-eligible"
     assert pr.body == body and pr.checks_failed == ["smoke"]
     assert any("smoke" in item.message for item in result.findings)

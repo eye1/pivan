@@ -26,6 +26,9 @@ TIMESTAMP_RE = r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})$"
 _VALIDATOR_CACHE = None
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from task_scratch import WORKSPACE_SCRATCH_DIR
+import kanban_schema
+from kanban_schema import kanban_requires_hosted_ci_gate
+from kanban_schema_runtime import validate as validate_schema, validator_for
 import remote_ci_attempts as attempts
 import remote_ci_observation as observation
 from remote_ci_observation import (
@@ -40,15 +43,19 @@ from remote_ci_receipt_compat import (
 )
 
 
-def load_validator():
+def selected_validator():
     global _VALIDATOR_CACHE
-    runtime_root = Path(os.environ.get("PIVAN_HARNESS_RUNTIME_ROOT", Path(__file__).resolve().parents[1])).resolve()
-    module_path = (runtime_root / "agent" / "rh-kanban-json-validate.py").resolve()
+    own_root = Path(__file__).resolve().parents[1]
+    runtime_root = Path(os.environ.get("PIVAN_HARNESS_RUNTIME_ROOT", own_root)).resolve()
+    module_path = (runtime_root / "agent" / "kanban_schema.py").resolve()
+    if runtime_root == own_root and module_path == Path(kanban_schema.__file__).resolve():
+        _VALIDATOR_CACHE = None
+        return validate_schema
     identity = runtime_root, module_path
     if _VALIDATOR_CACHE is not None and _VALIDATOR_CACHE[0] == identity:
         return _VALIDATOR_CACHE[1]
     _VALIDATOR_CACHE = None
-    spec = importlib.util.spec_from_file_location("rh_kanban_json_validate_for_remote_ci", module_path)
+    spec = importlib.util.spec_from_file_location("selected_kanban_schema_for_remote_ci", module_path)
     if spec is None or spec.loader is None:
         raise SystemExit(f"could not load validator at {module_path}")
     module = importlib.util.module_from_spec(spec)
@@ -56,14 +63,15 @@ def load_validator():
     sys.modules[spec.name] = module
     try:
         spec.loader.exec_module(module)
+        validate = validator_for(module)
     except BaseException:
         if previous is None:
             sys.modules.pop(spec.name, None)
         else:
             sys.modules[spec.name] = previous
         raise
-    _VALIDATOR_CACHE = identity, module
-    return module
+    _VALIDATOR_CACHE = identity, validate
+    return validate
 
 
 def resolve_kanban(path: Path) -> Path:
@@ -349,7 +357,7 @@ def _upsert_request(kanban_path: Path, request: dict[str, Any]) -> dict[str, Any
     target_identity = target.st_dev, target.st_ino
     original_text = kanban_path.read_text()
     metadata = json.loads(original_text)
-    load_validator().validate(metadata, profile="active")
+    selected_validator()(metadata, profile="active")
     remote_ci = metadata.setdefault("remoteCi", {"activeRequests": [], "runHistory": []})
     if not {"activeRequests", "runHistory"} <= set(remote_ci):
         raise SystemExit("existing remoteCi domain is malformed; run kanban-json-validate for diagnostics")
@@ -367,8 +375,7 @@ def _upsert_request(kanban_path: Path, request: dict[str, Any]) -> dict[str, Any
     if request.get("kind") == "base":
         active[:], _ = remove_superseded_feature_requests(metadata, active, remote_ci["runHistory"])
     active.sort(key=lambda item: item.get("requestId", "") if isinstance(item, dict) else "")
-    validator = load_validator()
-    validator.validate(metadata, profile="active")
+    selected_validator()(metadata, profile="active")
     with operation_lock(kanban_path, name="remote-ci-control.lock"):
         changed = atomic_write_if_changed(kanban_path, original_text, metadata, expected_identity=target_identity)
     return {"changed": changed, "requestId": request["requestId"], "kanban": str(kanban_path)}
@@ -380,9 +387,8 @@ def register(args: argparse.Namespace) -> int:
     if not args.required_sha.strip():
         raise SystemExit("required SHA is missing; refusing to invent revision attribution")
     metadata = json.loads(kanban_path.read_text())
-    load_validator().validate(metadata, profile="active")
-    from terminal_gate_facts import owner as gate_owner
-    hosted_gate = gate_owner("rh-kanban-terminal-state").kanban_requires_hosted_ci_gate(metadata)
+    selected_validator()(metadata, profile="active")
+    hosted_gate = kanban_requires_hosted_ci_gate(metadata)
     request = normalize_request(args, kanban_path) if hosted_gate else None
     import branch_health
     association = {"taskPath": str(kanban_path.parent), "pr": args.pr_number,
@@ -691,14 +697,13 @@ def register_pr_json(args: argparse.Namespace) -> int:
     for item in pr_items(args.pr_json):
         owner, name = repository_from_pr_url(item.get("url"))
         import branch_health
-        from terminal_gate_facts import owner as gate_owner
         metadata = json.loads(kanban_path.read_text())
-        load_validator().validate(metadata, profile="active")
+        selected_validator()(metadata, profile="active")
         association = {"taskPath": str(kanban_path.parent.resolve()), "pr": item.get("number"),
                        "prUrl": item.get("url"), "base": item.get("baseRefName"),
                        "revision": merge_commit_sha(item) if args.kind == "base" else None, "kind": "delivery"}
         enrollment = branch_health.register(kanban_path.resolve().parents[3], f"{owner}/{name}", association)
-        if not gate_owner("rh-kanban-terminal-state").kanban_requires_hosted_ci_gate(metadata):
+        if not kanban_requires_hosted_ci_gate(metadata):
             outputs.append({**enrollment, "kanban": str(kanban_path)})
             continue
         number = item.get("number") if isinstance(item.get("number"), int) else None
