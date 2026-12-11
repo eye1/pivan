@@ -136,7 +136,7 @@ product contracts:
 fragment checklist, plus the owning guide for each touched passage. They omit the code
 routes below unless a link, anchor or source pointer they touch names code.
 
-Code changes first read codebase [Source map](agent-codebase-guide.md#source-map), [Frontend ownership](agent-codebase-guide.md#frontend-feature-ownership), [Ownership rules](agent-codebase-guide.md#ownership-rules). Pure docs/CI/release omit unrelated frontend reads. Then select below; inspect actual implementations and matching tests, not filenames alone. On every route, a change that adds or changes tests under `tools/pivan-harness/` also reads [Harness testing](harness-testing.md).
+Code changes first read codebase [Source map](agent-codebase-guide.md#source-map), [Frontend ownership](agent-codebase-guide.md#frontend-feature-ownership), [Ownership rules](agent-codebase-guide.md#ownership-rules). Pure docs/CI/release omit unrelated frontend reads. Then select below; inspect actual implementations and matching tests, not filenames alone. On every route, a change under `tools/pivan-harness/` also reads [Harness architecture](harness-architecture.md), and one that adds or changes its tests also reads [Harness testing](harness-testing.md).
 
 - **Presentation:** [UI design and copy](ui-design-and-copy.md#ui-design-and-copy) for planning, implementation and rendered review; matching [feature boundary](frontend-feature-boundaries.md) and linked specialist contract if behavior/lifetime changes. Ownership declarations, explicit outside-feature assignments and named permissions:
   `frontend-tooling/frontend-ownership.json` (feature files derive from declared folders, not
