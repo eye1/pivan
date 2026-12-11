@@ -82,7 +82,7 @@ describe("connected sidebar task progress", () => {
     expect(description("First task")).toBe(taskDescription(0));
     expect(description("Resumed task")).toBe(taskDescription(0));
     expect(description("Second task")).toBe(taskDescription(100));
-    expect(description("Ordinary chat")).toBeNull();
+    expect(description("Ordinary chat")).toBe("AI session");
     expect(description("Guided creation")).toBe("Create task");
     const before = store.getState();
     act(() => {

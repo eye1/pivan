@@ -313,7 +313,7 @@ function useSessionListInteraction(
   };
 }
 
-const sidebarTypeMarkers: Record<PiSessionDisplayType, { label: string; path: string } | null> = {
+const sidebarTypeMarkers: Record<PiSessionDisplayType, { label: string; path: string }> = {
   epic: {
     label: "Epic assistant",
     path: "M1 4 6 1l5 3-5 3-5-3Zm0 4 5 3 5-3",
@@ -326,12 +326,14 @@ const sidebarTypeMarkers: Record<PiSessionDisplayType, { label: string; path: st
     label: "Implementation task",
     path: "M1.5 1.5h9v9h-9z M3.5 6l1.6 1.6L8.5 4",
   },
-  other: null,
+  other: {
+    label: "AI session",
+    path: "M1.5 2.5h9v6h-5l-2.5 2v-2h-1.5z",
+  },
 };
 
 function SidebarSessionTypeIcon({ role = "other" }: { role?: PiSessionDisplayType }) {
   const marker = sidebarTypeMarkers[role];
-  if (!marker) return null;
   return (
     <svg
       className="pi-session-tab-type-icon"
@@ -349,7 +351,7 @@ function SidebarSessionTypeIcon({ role = "other" }: { role?: PiSessionDisplayTyp
 }
 
 function sidebarTabDescription({ displayRole = "other", taskProgressPercent }: PiSessionTabView) {
-  const type = sidebarTypeMarkers[displayRole]?.label;
+  const type = sidebarTypeMarkers[displayRole].label;
   const progress =
     taskProgressPercent == null ? undefined : `Task checklist progress: ${taskProgressPercent}%`;
   return [type, progress].filter(Boolean).join(" · ") || undefined;
@@ -375,13 +377,16 @@ const SidebarSessionRow = memo(function SidebarSessionRow({
   commit: (identity: string, closing: boolean) => boolean;
 }) {
   const identity = `${tab.sessionId}:${tab.cockpitSessionId}`;
+  const titleId = useId();
+  const statusId = useId();
+  const statusClass = piSessionStatusClass(tab.status);
   return (
-    <div className={`pi-session-sidebar-row${pin ? " has-pin" : ""}`}>
+    <div className={`pi-session-sidebar-row ${statusClass}`}>
       <button
         type="button"
         data-pi-session-id={tab.sessionId}
         draggable={false}
-        className={`tree-button pi-session-tab-button ${piSessionStatusClass(tab.status)}${isActive ? " active" : ""}`}
+        className={`tree-button pi-session-tab-button ${statusClass}${isActive ? " active" : ""}`}
         onPointerDown={() => begin(identity)}
         onKeyDown={(event) => {
           if (event.key === "Enter" || event.key === " ") begin(identity);
@@ -391,6 +396,7 @@ const SidebarSessionRow = memo(function SidebarSessionRow({
         }}
         role="tab"
         aria-selected={isActive}
+        aria-labelledby={`${titleId} ${statusId}`}
         aria-description={sidebarTabDescription(tab)}
         title={`Pi Harness · ${tab.label}`}
       >
@@ -402,21 +408,8 @@ const SidebarSessionRow = memo(function SidebarSessionRow({
           />
         ) : null}
         <span className="pi-session-tab-main">
-          <span className="pi-session-tab-label">
+          <span className="pi-session-tab-label" id={titleId}>
             <span>{tab.label}</span>
-          </span>
-          <span className="pi-session-tab-subtitle">
-            <span className="pi-session-tab-status-dot" aria-hidden="true" />
-            <span
-              className={
-                tab.status === "connected" || tab.status === "idle" || tab.status === "running"
-                  ? "pi-session-tab-status-screen-reader"
-                  : undefined
-              }
-            >
-              {tab.status === "connected" ? "idle" : tab.status}
-            </span>
-            <SidebarSessionTypeIcon role={tab.displayRole} />
           </span>
         </span>
         <span
@@ -445,19 +438,36 @@ const SidebarSessionRow = memo(function SidebarSessionRow({
           ×
         </span>
       </button>
-      {pin ? (
-        <SessionPinButton
-          label={tab.label}
-          pinned={isPinned}
-          onPointerDown={() => begin(identity)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" || event.key === " ") begin(identity);
-          }}
-          onClick={() => {
-            if (commit(identity, false)) togglePin(pin);
-          }}
-        />
-      ) : null}
+      <div className="pi-session-tab-subtitle">
+        <SidebarSessionTypeIcon role={tab.displayRole} />
+        <span className="pi-session-tab-status-dot" aria-hidden="true" />
+        <span
+          id={statusId}
+          className={[
+            "pi-session-tab-status-word",
+            tab.status === "connected" || tab.status === "idle" || tab.status === "running"
+              ? "pi-session-tab-status-screen-reader"
+              : null,
+          ]
+            .filter(Boolean)
+            .join(" ")}
+        >
+          {tab.status === "connected" ? "idle" : tab.status}
+        </span>
+        {pin ? (
+          <SessionPinButton
+            label={tab.label}
+            pinned={isPinned}
+            onPointerDown={() => begin(identity)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" || event.key === " ") begin(identity);
+            }}
+            onClick={() => {
+              if (commit(identity, false)) togglePin(pin);
+            }}
+          />
+        ) : null}
+      </div>
     </div>
   );
 });
@@ -670,7 +680,7 @@ function PinnedSessionRow({
   const label = openTab?.label ?? pin.label;
   return (
     <div className="pi-session-pinned-item">
-      <div className="pi-session-sidebar-row pi-session-pinned-row has-pin">
+      <div className="pi-session-sidebar-row pi-session-pinned-row">
         <button
           type="button"
           className={`tree-button pi-session-tab-button${selected ? " active" : ""}`}
@@ -685,13 +695,15 @@ function PinnedSessionRow({
             <span className="pi-session-tab-label">
               <span>{label}</span>
             </span>
-            <span className="pi-session-tab-subtitle pi-session-pinned-status">
-              <span id={statusId}>{status}</span>
-              <SidebarSessionTypeIcon role={pin.kind === "epic" ? "epic" : "other"} />
-            </span>
           </span>
         </button>
-        <SessionPinButton label={label} pinned onClick={() => toggle(pin)} />
+        <div className="pi-session-tab-subtitle pi-session-pinned-status">
+          <SidebarSessionTypeIcon role={pin.kind === "epic" ? "epic" : "other"} />
+          <span id={statusId} className="pi-session-tab-status-word">
+            {status}
+          </span>
+          <SessionPinButton label={label} pinned onClick={() => toggle(pin)} />
+        </div>
       </div>
       {error ? (
         <div className="pi-session-pin-error" role="alert">
