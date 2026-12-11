@@ -478,9 +478,14 @@ describe("kanbanScheduler", () => {
       expect(prompt).toContain("pivan-harness task-ci-wait");
       expect(prompt).toContain("pivan-harness task-pr-merge");
       const finalResponse = prompt.split("## 5. Stopping and reporting")[1]?.split("## 6.")[0];
-      expect(finalResponse).toContain("`PR: <url>`");
+      expect(finalResponse).toContain("## Task handoff <!-- pivan-task-handoff: done -->");
+      expect(finalResponse).toContain("`PR | What it delivered | State`");
       expect(finalResponse).toContain("`PR: N/A — <concrete reason>`");
-      expect(finalResponse).toContain("validation commands and results");
+      expect(finalResponse).toContain("**Needs you:**");
+      expect(finalResponse).toContain("**Worth knowing:** omit unless an exception matters");
+      expect(finalResponse).not.toMatch(
+        /PR: <url>|validation commands|worktree\/branch state|RESULT/,
+      );
     },
   );
 

@@ -68,7 +68,15 @@ Before stopping, record the reason with `kanban-transition`: `needs-operator`, `
 
 **Unfinished:** give one concise visible reply under the shared stop-message rule, without a separate Task handoff heading, presentation token or disclosure. Keep remaining obligations visible; include progress, a PR link or a failed check only when it helps the decision. Keep technical evidence and inventories in task/PR state. Preserve questionnaire-only transport for clarification.
 
-**Done or Cancelled:** put `Task handoff` last, using the exact level-two heading `## Task handoff <!-- pivan-task-handoff: done -->`, or `cancelled` instead of `done` for an actual Cancelled judgment. This token controls disclosure presentation only: it is not lifecycle evidence or authority. Do not infer completion from a session ending, a finished phase or a merged PR. The handoff defaults expanded. Its first content line is `PR: <url>`, or `PR: N/A — <concrete reason>`. Include final task and Kanban state; repo, branch and base; commit SHAs; validation commands and results; CI/check state; smoke evidence or N/A reason; release-note decision; `task-finalize` `RESULT` and any pending or refused closing step, or `not run` with the reason if the command was not invoked; PR merge state; worktree/branch state; and the exact next action or gate. Report the lifecycle judgment separately from PR state, test results and open obligations. Cancelled is not Done and implies neither successful tests nor merged delivery.
+**Done or Cancelled:** put the handoff last under `## Task handoff <!-- pivan-task-handoff: done -->` (use `cancelled` instead of `done` for an actual Cancelled judgment). The handoff defaults expanded. The token is not lifecycle evidence or authority; a session ending, finished phase or merged PR does not establish Done. Cancelled is not Done and implies neither passing tests nor merged delivery.
+
+1. **Headline:** `**TNNNN · <plain task name>: ✅ Done.**` (or `❌ Cancelled.`), then the PR count and overall state. Say why if cancelled.
+2. **PR grid:** one row per PR, even for one PR: `PR | What it delivered | State`. Link each `#number` and show Merged, Open or Closed as verified. With no PR, use `PR: N/A — <concrete reason>` instead.
+3. **What changed:** one or two plain sentences on the user-visible result.
+4. **Needs you:** name the action or say “nothing”.
+5. **Worth knowing:** omit unless an exception matters, such as a repair, deviation, failed-then-fixed check, skipped or weaker validation, accepted unmerged work, risk or unticketed follow-up. Keep failures, refusals and open obligations visible here or in the grid; label unknowns and never call pending green.
+
+Keep technical evidence in task/PR state, not in the visible handoff. Non-blocking warnings go only in trace. No details footer.
 
 Manual disclosure and original transcript access remain available. Unknown presentation context defaults collapsed; the renderer does not judge or change task completion.
 
