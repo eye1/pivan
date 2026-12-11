@@ -155,6 +155,16 @@ class TestCiPathClassifier(unittest.TestCase):
             harness=True,
         )
 
+    def test_harness_layer_paths_select_harness_only(self):
+        for path in ("scripts/check_harness_layers.py", "scripts/tests/test_check_harness_layers.py",
+                     "tools/pivan-harness/harness-layers.json"):
+            with self.subTest(path=path):
+                self.assert_jobs([path, "docs/guide.md"], full=True, docs=False, harness=True)
+        for unknown in ("scripts/check_harness_layers_extra.py", "scripts/tests/test_check_harness_layers_extra.py"):
+            with self.subTest(path=unknown):
+                result = self.assert_jobs([unknown], full=True, docs=False, node=True, rust=True, harness=True)
+                self.assertIn("fail closed", result.reason)
+
     def test_frontend_and_rust_mixed_runs_both_relevant_job_sets(self):
         self.assert_jobs(
             ["src/App.tsx", "src-tauri/src/lib.rs"],

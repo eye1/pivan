@@ -1,0 +1,453 @@
+{
+  "schemaVersion": 1,
+  "families": [
+    {
+      "name": "cli-shell",
+      "layer": "shell",
+      "entry": true,
+      "role": "Process entry, argparse, dispatch, JSON and exit-code output for the public CLI and the machine interface.",
+      "modules": [
+        "cli",
+        "app_interface"
+      ]
+    },
+    {
+      "name": "command-scripts",
+      "layer": "shell",
+      "role": "One script per command (rh-*.py and command-only modules). Most also hold that command's use case and decisions today.",
+      "modules": [
+        "rh-checklist",
+        "rh-create-epic",
+        "rh-create-task-stub",
+        "rh-index-audit",
+        "rh-kanban-classification-values",
+        "rh-kanban-json-validate",
+        "rh-kanban-remote-ci",
+        "rh-kanban-terminal-state",
+        "rh-lock",
+        "rh-models",
+        "rh-pi-session-friction-scan",
+        "rh-plan-checklist-lint",
+        "rh-pr-smoke-assets",
+        "rh-repo-catalog",
+        "rh-reserve-task-id",
+        "rh-storage-remove",
+        "rh-storage-report",
+        "rh-sync-progress",
+        "rh-task-ci-wait",
+        "rh-task-create-name",
+        "rh-task-create-session",
+        "rh-task-finalize",
+        "rh-task-pr-merge",
+        "rh-task-pr-outcomes",
+        "rh-task-ready",
+        "rh-task-reopen",
+        "rh-task-retention",
+        "rh-task-scratch",
+        "rh-task-source-setup",
+        "rh-task-start",
+        "rh-task-successor",
+        "rh-trace",
+        "rh-validate-harness",
+        "rh-workspace-publish",
+        "rh-dev-process-audit",
+        "rh-worktree-audit",
+        "kanban_pr_disposition",
+        "kanban_pr_record",
+        "resolve_scope"
+      ]
+    },
+    {
+      "name": "task-state-rules",
+      "layer": "domain",
+      "role": "Checklist status and dependency, Kanban classification, creator slug, merge delegation and smoke-evidence record rules.",
+      "modules": [
+        "checklist_dependencies",
+        "checklist_progress",
+        "kanban_classification",
+        "creator_slug",
+        "merge_delegation",
+        "local_smoke_evidence"
+      ]
+    },
+    {
+      "name": "ci-rules",
+      "layer": "domain",
+      "role": "Hosted-check gates, CI attempt association, receipt compatibility, repository catalog and branch-health event rules.",
+      "modules": [
+        "required_hosted_checks",
+        "remote_ci_attempts",
+        "remote_ci_receipt_compat",
+        "branch_health_events"
+      ]
+    },
+    {
+      "name": "retention-rules",
+      "layer": "domain",
+      "role": "Retention policy, terminal generation and receipt compatibility values.",
+      "modules": [
+        "task_retention_policy",
+        "task_retention_compat"
+      ]
+    },
+    {
+      "name": "process-and-tools",
+      "layer": "adapter",
+      "role": "Managed Git/tool resolution, operation records, index-lock recovery, execution environment and Git probes.",
+      "modules": [
+        "managed_tools",
+        "git_index_lock",
+        "runtime_context",
+        "git_probe"
+      ]
+    },
+    {
+      "name": "filesystem-and-locks",
+      "layer": "adapter",
+      "role": "Durable writes, workspace mutation lock, resource fence, scratch paths and markers, file identity, temp cleanup, cleanup configuration, task-state writers.",
+      "modules": [
+        "atomic_write",
+        "workspace_mutation",
+        "task_resource_fence",
+        "task_scratch",
+        "task_scratch_categories",
+        "task_retention_identity",
+        "system_temp_cleanup",
+        "task_cleanup_configuration",
+        "task_completion",
+        "checklist_items",
+        "terminal_gate_facts"
+      ]
+    },
+    {
+      "name": "paths-and-worktrees",
+      "layer": "adapter",
+      "role": "Canonical repository and worktree paths, worktree ownership records, source aliases and restore, pre-merge worktree probe.",
+      "modules": [
+        "worktree_paths",
+        "repository_paths",
+        "task_worktree_owner",
+        "task_source_identity",
+        "task_source_restore",
+        "task_worktree_preflight"
+      ]
+    },
+    {
+      "name": "task-state-reads",
+      "layer": "adapter",
+      "role": "Task-ID and repository-catalog parsing that also reads workspace files; the parsing rules are domain code inside an adapter module.",
+      "modules": [
+        "task_ids",
+        "repo_catalog"
+      ]
+    },
+    {
+      "name": "retention-probes",
+      "layer": "adapter",
+      "role": "Git history/object probes, process file-use probe, progress ledger for retention.",
+      "modules": [
+        "task_retention_objects",
+        "task_retention_processes",
+        "task_retention_progress",
+        "task_retention_provenance"
+      ]
+    },
+    {
+      "name": "storage-probes",
+      "layer": "adapter",
+      "role": "Storage measurement, leases and roots.",
+      "modules": [
+        "storage_measure",
+        "storage_lease",
+        "storage_roots"
+      ]
+    },
+    {
+      "name": "provider-and-store",
+      "layer": "adapter",
+      "role": "GitHub REST/gh transport and provider, branch-health state store and legacy reader, CI observation budget.",
+      "modules": [
+        "branch_health_transport",
+        "branch_health_provider",
+        "branch_health_store",
+        "branch_health_legacy",
+        "remote_ci_details"
+      ]
+    },
+    {
+      "name": "kanban-writing",
+      "layer": "application",
+      "role": "Canonical Kanban transition and PR-record writer; checklist reminder after writes. Delivery advisories printed after a write.",
+      "modules": [
+        "kanban_transition",
+        "checklist_reminder",
+        "pr_delivery_feedback"
+      ]
+    },
+    {
+      "name": "retention-use-cases",
+      "layer": "application",
+      "role": "Retention planning and execution for worktrees, branches, orphans and scheduled runs; source worktree lifecycle; manual settlement; scratch closure and hygiene.",
+      "modules": [
+        "task_retention",
+        "task_retention_worktrees",
+        "task_retention_branches",
+        "task_retention_discovery",
+        "task_retention_orphans",
+        "task_retention_scheduled",
+        "task_retention_smoke_scope",
+        "task_manual_settlement",
+        "source_worktree_lifecycle",
+        "source_worktree_destructive",
+        "task_scratch_closure",
+        "task_scratch_hygiene",
+        "task_closure"
+      ]
+    },
+    {
+      "name": "storage-use-cases",
+      "layer": "application",
+      "role": "Storage report, classification, removal and disposable inventory.",
+      "modules": [
+        "storage_classify",
+        "storage_report",
+        "storage_remove",
+        "storage_disposable"
+      ]
+    },
+    {
+      "name": "ci-use-cases",
+      "layer": "application",
+      "role": "Remote CI observation, repair tasks and packets, protected-branch repair, branch-health monitoring, PR change size, saved CI expectations.",
+      "modules": [
+        "remote_ci_observation",
+        "remote_ci_repair_tasks",
+        "remote_ci_repair_packet",
+        "remote_ci_protected_repair",
+        "branch_health",
+        "branch_health_latest",
+        "branch_health_monitor",
+        "branch_health_references",
+        "pr_change_size",
+        "pr_change_size_record",
+        "repo_ci_expectations"
+      ]
+    }
+  ],
+  "baseline": [
+    {
+      "rule": "computed-load",
+      "from": "rh-task-finalize",
+      "to": "'rh-' + helper",
+      "reason": "Legacy completion acknowledgments choose the successor or start helper at runtime.",
+      "targets": [
+        "rh-task-start",
+        "rh-task-successor"
+      ]
+    },
+    {
+      "rule": "direction",
+      "from": "kanban_transition",
+      "to": "rh-kanban-json-validate",
+      "reason": "Validates transition metadata against the canonical Kanban schema before writing."
+    },
+    {
+      "rule": "direction",
+      "from": "local_smoke_evidence",
+      "to": "task_scratch",
+      "reason": "Uses the shared workspace scratch directory name to validate relative evidence paths."
+    },
+    {
+      "rule": "direction",
+      "from": "remote_ci_repair_tasks",
+      "to": "rh-create-task-stub",
+      "reason": "Uses existing task creation functions to prepare the repair packet."
+    },
+    {
+      "rule": "direction",
+      "from": "remote_ci_repair_tasks",
+      "to": "rh-task-ready",
+      "reason": "Verifies the generated repair packet with the existing readiness checks."
+    },
+    {
+      "rule": "direction",
+      "from": "repo_catalog",
+      "to": "repo_ci_expectations",
+      "reason": "Validates saved CI expectations while reading and validating the repository catalog."
+    },
+    {
+      "rule": "direction",
+      "from": "task_retention",
+      "to": "rh-kanban-json-validate",
+      "reason": "Validates Kanban metadata before deciding task retention eligibility."
+    },
+    {
+      "rule": "direction",
+      "from": "task_retention",
+      "to": "rh-task-scratch",
+      "reason": "Reuses the scratch command’s filesystem safety checks during retention."
+    },
+    {
+      "rule": "direction",
+      "from": "task_retention_compat",
+      "to": "task_retention_policy",
+      "reason": "Reuses the retention timestamp parser to validate terminal generations and physical-clock receipts."
+    },
+    {
+      "rule": "direction",
+      "from": "task_retention_policy",
+      "to": "task_cleanup_configuration",
+      "reason": "Uses the existing cleanup Policy type supplied by the configuration reader."
+    },
+    {
+      "rule": "shell-to-shell",
+      "from": "app_interface",
+      "to": "rh-create-task-stub",
+      "reason": "Reconciles pending guided task publication through the command’s existing function."
+    },
+    {
+      "rule": "shell-to-shell",
+      "from": "app_interface",
+      "to": "rh-dev-process-audit",
+      "reason": "Returns the audit and applies safe-only dev-process cleanup through command functions."
+    },
+    {
+      "rule": "shell-to-shell",
+      "from": "app_interface",
+      "to": "rh-kanban-remote-ci",
+      "reason": "Returns the command’s workspace-level CI observation result to the app."
+    },
+    {
+      "rule": "shell-to-shell",
+      "from": "app_interface",
+      "to": "rh-sync-progress",
+      "reason": "Regenerates task summaries and captures the command function’s output and status."
+    },
+    {
+      "rule": "shell-to-shell",
+      "from": "app_interface",
+      "to": "rh-task-ready",
+      "reason": "Answers readiness inspection and digest requests with the existing verifier."
+    },
+    {
+      "rule": "shell-to-shell",
+      "from": "rh-create-task-stub",
+      "to": "rh-reserve-task-id",
+      "reason": "Reuses reservation and release functions during task creation."
+    },
+    {
+      "rule": "shell-to-shell",
+      "from": "rh-kanban-json-validate",
+      "to": "rh-kanban-terminal-state",
+      "reason": "Uses terminal-board checks when validating Kanban lock state."
+    },
+    {
+      "rule": "shell-to-shell",
+      "from": "rh-kanban-remote-ci",
+      "to": "rh-kanban-json-validate",
+      "reason": "Checks Kanban metadata with the existing validator before CI observation or registration."
+    },
+    {
+      "rule": "shell-to-shell",
+      "from": "rh-kanban-remote-ci",
+      "to": "rh-kanban-terminal-state",
+      "reason": "Reads the hosted CI gate decision from the terminal-state command."
+    },
+    {
+      "rule": "shell-to-shell",
+      "from": "rh-kanban-terminal-state",
+      "to": "rh-checklist",
+      "reason": "Validates the checklist as part of determining terminal-generation facts."
+    },
+    {
+      "rule": "shell-to-shell",
+      "from": "rh-kanban-terminal-state",
+      "to": "rh-kanban-json-validate",
+      "reason": "Validates active Kanban metadata when checking terminal-generation evidence."
+    },
+    {
+      "rule": "shell-to-shell",
+      "from": "rh-models",
+      "to": "rh-task-create-session",
+      "reason": "Reuses guided Create’s local protocol record reader when discovering models."
+    },
+    {
+      "rule": "shell-to-shell",
+      "from": "rh-sync-progress",
+      "to": "rh-task-ready",
+      "reason": "Verifies the guided handoff digest before updating summaries."
+    },
+    {
+      "rule": "shell-to-shell",
+      "from": "rh-task-create-session",
+      "to": "rh-task-successor",
+      "reason": "Reuses the successor command’s local channel record protocol."
+    },
+    {
+      "rule": "shell-to-shell",
+      "from": "rh-task-finalize",
+      "to": "rh-kanban-json-validate",
+      "reason": "Validates the pre-close Kanban snapshot before persisting completion."
+    },
+    {
+      "rule": "shell-to-shell",
+      "from": "rh-task-finalize",
+      "to": "rh-task-start",
+      "reason": "Calls the start helper’s legacy completion acknowledgment in process."
+    },
+    {
+      "rule": "shell-to-shell",
+      "from": "rh-task-finalize",
+      "to": "rh-task-successor",
+      "reason": "Calls the successor helper’s legacy completion acknowledgment in process."
+    },
+    {
+      "rule": "shell-to-shell",
+      "from": "rh-task-pr-outcomes",
+      "to": "rh-kanban-remote-ci",
+      "reason": "Verifies CI enrollment and registration facts returned by PR publication."
+    },
+    {
+      "rule": "shell-to-shell",
+      "from": "rh-task-pr-outcomes",
+      "to": "rh-kanban-terminal-state",
+      "reason": "Rejects skipped enrollment when the task’s hosted CI gate requires it."
+    },
+    {
+      "rule": "shell-to-shell",
+      "from": "rh-task-ready",
+      "to": "rh-task-start",
+      "reason": "Cross-checks start ownership and readiness facts during handoff verification."
+    },
+    {
+      "rule": "shell-to-shell",
+      "from": "rh-task-reopen",
+      "to": "rh-checklist",
+      "reason": "Checks original and proposed checklist text before reopening a task."
+    },
+    {
+      "rule": "shell-to-shell",
+      "from": "rh-task-reopen",
+      "to": "rh-trace",
+      "reason": "Resolves workspace context and writes the canonical reopen trace entry."
+    },
+    {
+      "rule": "shell-to-shell",
+      "from": "rh-task-start",
+      "to": "rh-task-ready",
+      "reason": "Uses the readiness verifier before handing the task to implementation."
+    },
+    {
+      "rule": "shell-to-shell",
+      "from": "rh-task-start",
+      "to": "rh-task-successor",
+      "reason": "Uses the successor command for chain approval and local protocol records."
+    },
+    {
+      "rule": "shell-to-shell",
+      "from": "rh-validate-harness",
+      "to": "rh-checklist",
+      "reason": "Runs the canonical checklist verification logic during workspace audit."
+    }
+  ]
+}

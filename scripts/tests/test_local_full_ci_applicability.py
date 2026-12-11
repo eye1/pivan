@@ -96,6 +96,8 @@ class TestLocalFullCiApplicability(unittest.TestCase):
             "scripts/check-rust-backend-guardrails.py": ("rust", "src-tauri/crates/pivan-domain/src/lib.rs"),
             "scripts/tests/test_rust_backend_guardrails.py": ("rust", "src-tauri/crates/pivan-domain/src/lib.rs"),
             "docs/adr/0005-unsafe-ffi-invariants.md": ("rust", "src-tauri/crates/pivan-domain/src/lib.rs"),
+            "scripts/check_harness_layers.py": ("harness", "tools/pivan-harness/cli.py"),
+            "scripts/tests/test_check_harness_layers.py": ("harness", "tools/pivan-harness/cli.py"),
             "vitest.config.ts": ("frontend", "src/App.tsx"),
         }
         for path, (domain, source) in ownership.items():
@@ -144,21 +146,23 @@ class TestLocalFullCiApplicability(unittest.TestCase):
         for paths in ([], ["docs/guide.md"], ["release-notes/unreleased/example.md"]):
             self.assertNotIn("Python dead code", local_ci.evaluate(paths).stages_for("final"))
 
-    def test_adr_check_runs_for_nonempty_deltas_in_both_tiers(self):
+    def test_adr_and_harness_layer_checks_run_for_nonempty_deltas_in_both_tiers(self):
         for tier in ("fast", "final"):
             self.assertEqual(local_ci.evaluate([]).stages_for(tier), ())
             for path in ("docs/adr/README.md", "release-notes/unreleased/example.md", "src/App.tsx",
                          "src-tauri/src/lib.rs", "tools/pivan-harness/cli.py", "scripts/local-full-ci.sh"):
                 with self.subTest(path=path, tier=tier):
-                    self.assertEqual(local_ci.evaluate([path]).stages_for(tier)[0], "ADR code locations")
+                    self.assertEqual(local_ci.evaluate([path]).stages_for(tier)[:2],
+                                     ("ADR code locations", "Harness layers"))
 
     def test_empty_delta_is_not_applicable(self):
         self.assert_decision([], profile="none", required=False)
 
     def test_full_final_guardrails_precede_expensive_suites_after_prerequisites(self):
         stages = local_ci.evaluate(["scripts/local-full-ci.sh"]).stages_for("final")
-        self.assertEqual(stages[:9], (
-            "ADR code locations", "Python dead code", "No code comments", "Portable harness prerequisites", "Rust final prerequisites",
+        self.assertEqual(stages[:10], (
+            "ADR code locations", "Harness layers", "Python dead code", "No code comments",
+            "Portable harness prerequisites", "Rust final prerequisites",
             "Tool availability", "npm dependencies", "Rust format", "Rust backend guardrails",
         ))
         for expensive in ("TypeScript/Vite build", "Frontend tests (uninstrumented)",
@@ -298,6 +302,15 @@ class TestLocalCiBytecodeIntegration(unittest.TestCase):
         self.write("scripts/check_python_dead_code.py", "import cache_probe\n")
         self.write("scripts/check_no_comments.py", "import cache_probe\n")
         self.write("scripts/check_adr_code_locations.py", "import cache_probe\n")
+        self.write("scripts/check_harness_layers.py", "import cache_probe\n")
+        self.write("scripts/tests/test_check_harness_layers.py", """\
+import unittest
+import cache_probe
+
+class TestProbe(unittest.TestCase):
+    def test_import(self):
+        self.assertEqual(cache_probe.VALUE, 42)
+""")
         self.git("init", "-q")
         self.git("config", "user.name", "Fixture")
         self.git("config", "user.email", "fixture@example.invalid")
@@ -571,6 +584,8 @@ class TestLocalCiBytecodeIntegration(unittest.TestCase):
         commands = (self.tmp / "commands.log").read_text()
         self.assertIn("python3 scripts/local_full_ci_applicability.py", commands)
         self.assertIn("python3 scripts/check_adr_code_locations.py", commands)
+        self.assertIn("python3 scripts/check_harness_layers.py", commands)
+        self.assertIn("python3 -m unittest scripts.tests.test_check_harness_layers", commands)
         self.assertIn("python3 scripts/collect_release_note_fragments.py --check", commands)
         self.assertIn("npm test", commands)
         self.assertIn("npx knip --production", commands)

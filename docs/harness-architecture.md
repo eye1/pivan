@@ -21,7 +21,7 @@ Dependencies point inward: shell → application → domain, shell → adapter, 
 
 An edge counts whether it is a static `import`, an in-process load through `importlib.util.spec_from_file_location` or `runpy.run_path`, or an attribute fetched from such a module. Running another command as a child process is not a dependency edge: it shares no code or state, and the child applies its own layers. Prefer a child process when the callee is a command with its own locks and output; prefer importing a domain or adapter module when the caller needs a value.
 
-A command script is a shell. When two commands need the same rule, move that rule to a domain module both import; do not load one `rh-*.py` from another to reach its functions. The two entry points, `cli.py` and `app_interface.py`, may load each other and select command scripts; that selection is their job.
+A command script is a shell. When two commands need the same rule, move that rule to a domain module both import; do not load one `rh-*.py` from another to reach its functions. Only the two entry points, `cli.py` and `app_interface.py`, may load one another. When an entry point selects a command script, it runs that script as a child process rather than loading it in process.
 
 ## Shared helpers
 
@@ -37,7 +37,7 @@ A module that mixes layers is declared at the outermost layer its code needs tod
 
 Layer membership is declared, not inferred from folders, so the flat layout, the dash-named command scripts and every path that packaging, `cli.py` `COMMANDS`, `PIVAN_HARNESS_RUNTIME_ROOT` loading and CI scripts rely on stay as they are. Folder moves, packages or renames are separate decisions; the layer model does not require them.
 
-A module's layer is decided by the placement rules above. Until the layer check below exists, a change that adds or splits a module names the module's layer in its PR description. The check adds the single declaration: one reviewed JSON manifest in which each entry names a family, its layer and its modules by file stem (`rh-task-pr-merge`, `kanban_transition`), and every production Python module under `tools/pivan-harness/` belongs to exactly one family. From then on a new module joins the manifest in the change that adds it, and moving a module between layers is a manifest edit reviewed with the code that justifies it.
+[`tools/pivan-harness/harness-layers.json`](../tools/pivan-harness/harness-layers.json) is the membership record. It names each family's layer and members by file stem (`rh-task-pr-merge`, `kanban_transition`). Every Python module under `tools/pivan-harness/` outside `tests/` and `__pycache__/` belongs to exactly one family. Declare a new or split module in the same change that adds it. A layer change is reviewed with the code that justifies it.
 
 ## Effect sequencing
 
@@ -47,4 +47,6 @@ Extract a decision only when it can run on facts gathered before it without chan
 
 ## Enforcement
 
-Review enforces these rules; there is no mechanical layer check yet. A layer check added for them must be lexical and baseline-ratcheted: it reads the manifest and every production module's imports and in-process loads, and fails on an outward edge, a load between command scripts, or an effect import or call in a domain module, unless that violation is in its baseline. The baseline names each existing violation by module pair; a slice that fixes one removes its entry, and a new entry needs the same review as a manifest move. It runs with the other repository guardrails in hosted CI and `scripts/local-full-ci.sh`.
+[`scripts/check_harness_layers.py`](../scripts/check_harness_layers.py) runs in hosted CI and the nonempty local CI profiles. It checks declarations, dependency direction, in-process loads between shells and direct effect imports and calls in domain code. It reads syntax without executing harness code or tracking effects through calls. A load whose target cannot be resolved from that syntax is a violation; an existing exception for a computed load lists its possible targets, which are checked as ordinary dependencies.
+
+The manifest baseline names existing violations by rule, source and target, with a reason for each. The check fails for a violation not in the baseline or for a baseline row that no longer matches. Fixes remove their rows in the same PR; new code follows the rules rather than expanding the baseline.

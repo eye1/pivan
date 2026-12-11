@@ -20,10 +20,12 @@ Related guides: [harness architecture](../harness-architecture.md), [harness tes
 
 - New code and touched code follow the layers; existing modules move in deliberate slices, each paired with its test rewrite.
 - One command script must not load another in process to reach a rule; the rule moves to a domain module both import.
-- Until the layer check exists, review enforces the rules, and a change that adds or splits a module names its layer.
+- The [layer check](../harness-architecture.md#enforcement) enforces membership and dependency rules in CI. A change that adds or splits a module updates the manifest; a change that fixes an existing violation removes its baseline row.
 
 ## Code location
 
+- `tools/pivan-harness/harness-layers.json`
+- `scripts/check_harness_layers.py`
 - `tools/pivan-harness/runtime/agent/rh-task-pr-merge.py` — `check_provider_pr`, `merge_gates`, `fetch_receipt`, `exit_code`
 - `tools/pivan-harness/runtime/agent/rh-create-task-stub.py` — `classify_stub_worktree`, `after_unlanded_push`, `pending_request_issue`
 - `tools/pivan-harness/runtime/agent/required_hosted_checks.py`
