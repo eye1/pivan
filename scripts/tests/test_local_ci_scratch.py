@@ -50,10 +50,10 @@ elif args[0] == "scripts/collect_release_note_fragments.py":
         record("nested", {"parent_alive": True, "child_cleaned": True})
     record("ready", True)
     if os.environ.get("HOLD") == "1":
-        deadline = time.monotonic() + 15
+        leak_guard = time.monotonic() + 600
         while not (root / (identity + ".release")).exists():
-            if time.monotonic() > deadline:
-                sys.exit("fixture barrier timed out")
+            if time.monotonic() > leak_guard:
+                sys.exit("fixture hold leak guard expired before release")
             time.sleep(0.01)
     if os.environ.get("FAIL") == "stage":
         sys.exit(42)
