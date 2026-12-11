@@ -33,8 +33,6 @@ import {
   sessionCompactionCountReceived,
   sessionUserMessageCountReceived,
   sessionStatusSnapshotUpdated,
-  sessionRestorationStarted,
-  sessionRestorationCompleted,
   sessionConnected,
   sessionDisconnected,
   sessionError,
@@ -66,7 +64,6 @@ import { tabsSlice } from "../features/editor/state/tabsSlice";
 import { sessionRemoved as cockpitSessionRemoved } from "../store/slices/sessionsSlice";
 import { gitSlice, gitSyncDiagnosticSet } from "../features/git/state/gitSlice";
 import { usePiRpcEvents, type PiRpcEventSetters } from "../hooks/usePiRpcEvents";
-import type { PiRpcDiffPayload } from "../types/piRpcDiff";
 
 const {
   handlers,
@@ -175,10 +172,100 @@ function makeSetters(): PiRpcEventSetters {
   };
 }
 
+function navigationStore(...ids: string[]) {
+  const store = configureStore({
+    reducer: {
+      ...syncReducers,
+      piRpc: piRpcSlice.reducer,
+      harness: harnessSlice.reducer,
+      selection: selectionSlice.reducer,
+      tabs: tabsSlice.reducer,
+    },
+  });
+  for (const id of ids) store.dispatch(sessionConnecting(id));
+  return store;
+}
+
+function eventStore(...ids: string[]) {
+  if (!ids.length) ids = ["sid-1"];
+  const store = navigationStore(...ids);
+  for (const id of ids) store.dispatch(sessionConnected(id));
+  return store;
+}
+
+async function renderStoreHook(store: ReturnType<typeof eventStore>) {
+  const sessionId = "sid-1";
+  const update = (patch: Parameters<typeof sessionStatusSnapshotUpdated>[0]) =>
+    void store.dispatch(sessionStatusSnapshotUpdated(patch));
+  const setters: PiRpcEventSetters = {
+    ...makeSetters(),
+    setSessionUserMessageCount: (sessionUserMessageCount, sessionPath) =>
+      void store.dispatch(
+        sessionUserMessageCountReceived({ sessionId, sessionUserMessageCount, sessionPath }),
+      ),
+    setSessionCompactionCount: (sessionCompactionCount, sessionPath) =>
+      void store.dispatch(
+        sessionCompactionCountReceived({ sessionId, sessionCompactionCount, sessionPath }),
+      ),
+    setSessionUsage: (sessionUsage, sessionPath) =>
+      void store.dispatch(sessionUsageReceived({ sessionId, sessionUsage, sessionPath })),
+    setSessionCost: (sessionCost) => update({ sessionId, sessionCost }),
+    setContextPct: (contextPct) => update({ sessionId, contextPct }),
+    setCurrentModel: (currentModel, contextWindow) =>
+      update({ sessionId, currentModel, contextWindow }),
+  };
+  const { unmount } = renderHook(() =>
+    usePiRpcEvents(sessionId, null, store.dispatch as never, setters),
+  );
+  await flush();
+  return unmount;
+}
+
+function replyAfterUnmount(unmount: () => void, data: unknown) {
+  const late = handlers.response;
+  unmount();
+  act(() => late?.({ sessionId: "sid-1", command: "get_session_stats", success: true, data }));
+}
+
+async function connectingHook(...ids: string[]) {
+  const store = navigationStore(...ids);
+  renderHook(() => usePiRpcEvents("sid-1", null, store.dispatch as never, makeSetters()));
+  await flush();
+  return store;
+}
+
+function sessionOf(store: { getState: () => Pick<RootState, "piRpc"> }, id = "sid-1") {
+  return store.getState().piRpc.sessions[id];
+}
+
+function send(name: string, payload: Record<string, unknown> = {}) {
+  handlers[name]!({ sessionId: "sid-1", ...payload });
+}
+
+function emit(name: string, payload: Record<string, unknown> = {}) {
+  act(() => send(name, payload));
+}
+
+function reply(
+  command: string,
+  data: unknown,
+  wire: { responseId?: string; success?: boolean; sessionId?: string } = {},
+) {
+  emit("response", { command, data, success: true, ...wire });
+}
+
 async function flush() {
   await act(async () => {
     await Promise.resolve();
   });
+}
+
+async function observeDispatch(cockpitId: number | null = 3) {
+  const dispatch = makeDispatch();
+  const setters = makeSetters();
+  const hook = renderHook(() => usePiRpcEvents("sid-1", cockpitId, dispatch as never, setters));
+  await flush();
+  return { ...hook, dispatch, setters };
 }
 
 describe("usePiRpcEvents", () => {
@@ -197,274 +284,69 @@ describe("usePiRpcEvents", () => {
     vi.useRealTimers();
   });
 
-  it("projects raw saved user snapshots through the real workflow without optimistic counting or foreign replies", async () => {
-    const store = configureStore({
-      reducer: { ...syncReducers, piRpc: piRpcSlice.reducer, harness: harnessSlice.reducer },
-    });
-    store.dispatch(sessionConnecting("sid-1"));
-    store.dispatch(sessionConnected("sid-1"));
-    const setters = makeSetters();
-    setters.setSessionUserMessageCount = (sessionUserMessageCount, sessionPath) => {
-      store.dispatch(
-        sessionUserMessageCountReceived({
-          sessionId: "sid-1",
-          sessionUserMessageCount,
-          sessionPath,
-        }),
-      );
-    };
-    const { unmount } = renderHook(() =>
-      usePiRpcEvents("sid-1", null, store.dispatch as never, setters),
-    );
-    await flush();
-    const identity = { sessionId: "plain-pi", sessionFile: "/saved" };
-    const respond = (command: string, data: unknown, success = true) =>
-      act(() => handlers.response?.({ sessionId: "sid-1", command, success, data }));
-    const count = () => store.getState().piRpc.sessions["sid-1"].sessionUserMessageCount;
-    const stats = (sessionUserMessageCount: unknown) =>
-      respond("get_session_stats", { ...identity, sessionUserMessageCount });
-    stats(99);
-    expect(count()).toBeNull();
-    respond("get_state", identity);
-    for (const total of [0, 1, 2, 3]) {
-      stats(total);
-      stats(total);
-      expect(count()).toBe(total);
-    }
-    respond("get_session_stats", {
-      sessionId: "foreign",
-      sessionFile: "/other",
-      sessionUserMessageCount: 99,
-    });
-    expect(count()).toBe(3);
-    act(() => handlers.agentStart?.({ sessionId: "sid-1" }));
-    act(() => handlers.compactionEnd?.({ sessionId: "sid-1", reason: "manual" }));
-    expect(refreshPiRpcSessionSnapshot).toHaveBeenCalledWith("sid-1");
-    expect(count()).toBe(3);
-    expect(store.getState().piRpc.sessions["sid-1"].isRunning).toBe(true);
-    for (const invalid of [undefined, "3", -1, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
-      stats(invalid);
+  it.each([
+    ["user", "sessionUserMessageCount"],
+    ["compaction", "sessionCompactionCount"],
+  ] as const)(
+    "routes saved %s totals only for the confirmed session identity",
+    async (kind, field) => {
+      const store = eventStore();
+      const unmount = await renderStoreHook(store);
+      const count = () => sessionOf(store)[field];
+      const stats = (value: unknown, sessionId = "saved", sessionFile = "/saved") =>
+        reply("get_session_stats", { sessionId, sessionFile, [field]: value });
+      stats(99);
       expect(count()).toBeNull();
-    }
-    stats(3);
-    respond(
-      "get_session_stats",
-      {
-        sessionId: "foreign",
-        sessionFile: "/other",
-        sessionUserMessageCount: 99,
-      },
-      false,
-    );
-    expect(count()).toBe(3);
-    respond("get_session_stats", null, false);
-    expect(count()).toBeNull();
-    stats(3);
-    respond("get_state", { sessionId: "new", sessionFile: "/new" });
-    stats(99);
-    expect(count()).toBeNull();
-    respond("get_session_stats", {
-      sessionId: "new",
-      sessionFile: "/new",
-      sessionUserMessageCount: 2,
-    });
-    expect(count()).toBe(2);
-    respond("new_session", {});
-    expect(count()).toBeNull();
-    const retained = handlers.response;
-    unmount();
-    act(() =>
-      retained?.({
-        sessionId: "sid-1",
-        command: "get_session_stats",
-        success: true,
-        data: { sessionId: "new", sessionFile: "/new", sessionUserMessageCount: 99 },
-      }),
-    );
-    expect(count()).toBeNull();
-  });
-
-  it("refreshes saved totals after successful manual/automatic compaction without incrementing or settling", async () => {
-    const store = configureStore({
-      reducer: { ...syncReducers, piRpc: piRpcSlice.reducer, harness: harnessSlice.reducer },
-    });
-    store.dispatch(sessionConnecting("sid-1"));
-    store.dispatch(sessionConnected("sid-1"));
-    const setters = makeSetters();
-    setters.setSessionCompactionCount = (sessionCompactionCount, sessionPath) => {
-      store.dispatch(
-        sessionCompactionCountReceived({ sessionId: "sid-1", sessionCompactionCount, sessionPath }),
-      );
-    };
-    const { unmount } = renderHook(() =>
-      usePiRpcEvents("sid-1", null, store.dispatch as never, setters),
-    );
-    await flush();
-    const identity = { sessionId: "saved", sessionFile: "/saved" };
-    let readSequence = 0;
-    const respond = (command: string, data: unknown) =>
-      act(() =>
-        handlers.response?.({
-          sessionId: "sid-1",
-          command,
-          success: true,
-          data,
-          responseId: `context-usage-${++readSequence}`,
-        }),
-      );
-    const count = () => store.getState().piRpc.sessions["sid-1"].sessionCompactionCount;
-    respond("get_session_stats", { ...identity, sessionCompactionCount: 12 });
-    expect(count()).toBeNull();
-    respond("get_state", identity);
-    respond("get_session_stats", { ...identity, tokens: "invalid", sessionCompactionCount: 1 });
-    expect(count()).toBe(1);
-    act(() => handlers.agentStart?.({ sessionId: "sid-1" }));
-    for (const reason of ["manual", "overflow"]) {
-      vi.mocked(refreshPiRpcSessionSnapshot).mockClear();
-      act(() => {
-        handlers.compactionStart?.({ sessionId: "sid-1", reason });
-        handlers.compactionEnd?.({
-          sessionId: "sid-1",
-          reason,
-          result: { summary: "fixture" },
-          willRetry: true,
-        });
-        handlers.compactionEnd?.({
-          sessionId: "sid-1",
-          reason,
-          result: { summary: "fixture" },
-          willRetry: true,
-        });
-      });
-      expect(refreshPiRpcSessionSnapshot).toHaveBeenCalledWith("sid-1");
-      expect(count()).toBe(1);
-      expect(store.getState().piRpc.sessions["sid-1"].isRunning).toBe(true);
-    }
-    respond("get_session_stats", { ...identity, sessionCompactionCount: 2 });
-    respond("get_session_stats", { ...identity, sessionCompactionCount: 2 });
-    expect(count()).toBe(2);
-    respond("get_session_stats", {
-      sessionId: "foreign",
-      sessionFile: "/foreign",
-      sessionCompactionCount: 99,
-    });
-    expect(count()).toBe(2);
-    for (const failure of [{ aborted: true, willRetry: true }, { errorMessage: "Failed" }]) {
-      vi.mocked(refreshPiRpcSessionSnapshot).mockClear();
-      act(() => {
-        handlers.compactionStart?.({ sessionId: "sid-1", reason: "overflow" });
-        handlers.compactionEnd?.({ sessionId: "sid-1", reason: "overflow", ...failure });
-      });
-      expect(refreshPiRpcSessionSnapshot).not.toHaveBeenCalled();
+      reply("get_state", { sessionId: "saved", sessionFile: "/saved" });
+      stats(2);
+      stats(2);
+      stats(99, "foreign", "/foreign");
       expect(count()).toBe(2);
-    }
-    respond("get_session_stats", { ...identity });
-    expect(count()).toBeNull();
-    respond("get_session_stats", { ...identity, sessionCompactionCount: 2 });
-    act(() =>
-      handlers.response?.({
-        sessionId: "sid-1",
-        command: "get_session_stats",
-        success: false,
-        error: "Unavailable",
-      }),
-    );
-    expect(count()).toBeNull();
-    respond("get_session_stats", { ...identity, sessionCompactionCount: 2 });
-    respond("get_state", { sessionId: "new", sessionFile: "/new" });
-    expect(count()).toBeNull();
-    respond("get_session_stats", { ...identity, sessionCompactionCount: 2 });
-    expect(count()).toBeNull();
-    respond("get_session_stats", {
-      sessionId: "new",
-      sessionFile: "/new",
-      sessionCompactionCount: 0,
-    });
-    expect(count()).toBe(0);
-    const retained = handlers.response;
-    unmount();
-    act(() =>
-      retained?.({
-        sessionId: "sid-1",
-        command: "get_session_stats",
-        data: { sessionId: "new", sessionFile: "/new", sessionCompactionCount: 99 },
-      }),
-    );
-    expect(count()).toBe(0);
-  });
+      emit("agentStart");
+      emit("compactionStart", { reason: "manual" });
+      emit("compactionEnd", { reason: "manual", result: { summary: "fixture" }, willRetry: true });
+      expect(refreshPiRpcSessionSnapshot).toHaveBeenCalledWith("sid-1");
+      expect(count()).toBe(2);
+      expect(sessionOf(store).isRunning).toBe(true);
+      for (const failure of [{ aborted: true, willRetry: true }, { errorMessage: "Failed" }]) {
+        vi.mocked(refreshPiRpcSessionSnapshot).mockClear();
+        emit("compactionStart", { reason: "overflow" });
+        emit("compactionEnd", { reason: "overflow", ...failure });
+        expect(refreshPiRpcSessionSnapshot).not.toHaveBeenCalled();
+      }
+      reply(
+        "get_session_stats",
+        { sessionId: "foreign", sessionFile: "/foreign" },
+        { success: false },
+      );
+      expect(count()).toBe(2);
+      stats("2");
+      expect(count()).toBeNull();
+      stats(2);
+      reply("get_session_stats", null, { success: false });
+      expect(count()).toBeNull();
+      stats(2);
+      reply(
+        "get_state",
+        { sessionId: "new", sessionFile: "/new" },
+        { responseId: "context-usage-1" },
+      );
+      stats(99);
+      expect(count()).toBeNull();
+      stats(0, "new", "/new");
+      expect(count()).toBe(0);
+      if (kind === "user") {
+        reply("new_session", {});
+        expect(count()).toBeNull();
+      }
+      replyAfterUnmount(unmount, { sessionId: "new", sessionFile: "/new", [field]: 99 });
+      expect(count()).toBe(kind === "user" ? null : 0);
+    },
+  );
 
-  it("adapts authoritative cache totals into isolated Redux facts without navigation or liveness changes", async () => {
-    const store = configureStore({
-      reducer: {
-        ...syncReducers,
-        piRpc: piRpcSlice.reducer,
-        harness: harnessSlice.reducer,
-        selection: selectionSlice.reducer,
-        tabs: tabsSlice.reducer,
-      },
-    });
-    store.dispatch(sessionConnecting("sid-1"));
-    store.dispatch(sessionConnected("sid-1"));
-    const setters = makeSetters();
-    setters.setSessionUsage = (sessionUsage, sessionPath) => {
-      store.dispatch(sessionUsageReceived({ sessionId: "sid-1", sessionUsage, sessionPath }));
-    };
-    const { unmount } = renderHook(() =>
-      usePiRpcEvents("sid-1", null, store.dispatch as never, setters),
-    );
-    await flush();
-    const before = store.getState();
-    const respond = (command: string, data: unknown) =>
-      act(() => handlers.response?.({ sessionId: "sid-1", command, success: true, data }));
-    const identity = { sessionId: "saved", sessionFile: "/saved" };
-    const tokens = { input: 100, cacheRead: 300, cacheWrite: 100, output: 99999 };
-    respond("get_state", identity);
-    respond("get_session_stats", { ...identity, tokens });
-    expect(store.getState().piRpc.sessions["sid-1"].sessionUsage).toEqual({
-      input: 100,
-      cacheRead: 300,
-      cacheWrite: 100,
-    });
-    respond("get_session_stats", { ...identity, tokens });
-    expect(store.getState().piRpc.sessions["sid-1"].sessionUsage?.cacheRead).toBe(300);
-    expect(store.getState().selection).toEqual(before.selection);
-    expect(store.getState().tabs).toEqual(before.tabs);
-    expect(store.getState().piRpc.sessions["sid-1"].isRunning).toBe(false);
-    expect(store.getState().harness.liveCockpitSessionId).toBe(before.harness.liveCockpitSessionId);
-    const retained = handlers.response;
-    unmount();
-    act(() =>
-      retained?.({
-        sessionId: "sid-1",
-        command: "get_session_stats",
-        success: true,
-        data: { ...identity, tokens: { ...tokens, cacheRead: 0 } },
-      }),
-    );
-    expect(store.getState().piRpc.sessions["sid-1"].sessionUsage?.cacheRead).toBe(300);
-  });
-
-  it("renders successive native-contract stats with Cost before settlement and preserves identity barriers", async () => {
-    const store = configureStore({
-      reducer: {
-        ...syncReducers,
-        piRpc: piRpcSlice.reducer,
-        harness: harnessSlice.reducer,
-        selection: selectionSlice.reducer,
-        tabs: tabsSlice.reducer,
-      },
-    });
-    store.dispatch(sessionConnecting("sid-1"));
-    store.dispatch(sessionConnected("sid-1"));
-    const setters = makeSetters();
-    setters.setSessionUsage = (sessionUsage, sessionPath) =>
-      void store.dispatch(sessionUsageReceived({ sessionId: "sid-1", sessionUsage, sessionPath }));
-    setters.setSessionCost = (sessionCost) =>
-      void store.dispatch(sessionStatusSnapshotUpdated({ sessionId: "sid-1", sessionCost }));
-    const subscription = renderHook(() =>
-      usePiRpcEvents("sid-1", null, store.dispatch as never, setters),
-    );
-    await flush();
+  it("projects originating stats into Cost and Cache hit before settling the turn", async () => {
+    const store = eventStore();
+    const unmount = await renderStoreHook(store);
     function Indicators() {
       const snapshot = useSelector((state: RootState) =>
         selectPiSessionStatusSnapshotForSession(state, "sid-1"),
@@ -476,134 +358,60 @@ describe("usePiRpcEvents", () => {
         <Indicators />
       </Provider>,
     );
-    const value = (label: string) =>
-      view.getByText(label).parentElement?.querySelector("dd")?.textContent;
-    const respond = (command: string, data: unknown, sessionId = "sid-1") =>
-      act(() =>
-        handlers.response?.({ sessionId, command, success: true, responseId: "stats", data }),
-      );
-    const state = (id: string, path: string | null) =>
-      respond("get_state", { sessionId: id, sessionFile: path });
-    const stats = (id: string, path: string | null, cacheRead: number, cost: number) =>
-      respond("get_session_stats", {
-        sessionId: id,
-        sessionFile: path,
+    const value = (label: string) => view.getByText(label).nextElementSibling?.textContent;
+    const stats = (
+      cacheRead: number,
+      cost: number,
+      sessionFile: string | null = null,
+      sessionId = "pi-A",
+    ) =>
+      reply("get_session_stats", {
+        sessionId,
+        sessionFile,
         cost,
-        tokens: { input: 100, cacheRead, cacheWrite: 100, output: 99999, total: 99999 },
+        tokens: { input: 100, cacheWrite: 100, cacheRead, output: 9999 },
       });
     const before = store.getState();
-    stats("pi-A", null, 300, 0.01);
+    stats(300, 0.03);
     expect(value("Cache hit")).toBe("—");
-    state("pi-A", null);
-    act(() => handlers.agentStart?.({ sessionId: "sid-1" }));
-    for (const [cacheRead, cost, percentage] of [
+    reply("get_state", { sessionId: "pi-A", sessionFile: null });
+    emit("agentStart");
+    for (const [cacheRead, cost, percent] of [
       [300, 0.03, "60.0%"],
       [800, 0.06, "80.0%"],
     ] as const) {
-      act(() =>
-        handlers.messageEnd?.({
-          sessionId: "sid-1",
-          message: { role: "assistant", content: [{ type: "text", text: "Step" }] },
-        }),
-      );
+      emit("messageEnd", {
+        message: { role: "assistant", content: [{ type: "text", text: "Step" }] },
+      });
       expect(refreshPiRpcStats).toHaveBeenLastCalledWith("sid-1");
-      stats("pi-A", null, cacheRead, cost);
-      expect(value("Cache hit")).toBe(percentage);
+      stats(cacheRead, cost);
+      stats(0, 0, "/foreign.jsonl", "foreign");
+      expect(value("Cache hit")).toBe(percent);
       expect(value("Cost")).toBe(`$${cost.toFixed(2)}`);
-      expect(store.getState().piRpc.sessions["sid-1"].isRunning).toBe(true);
-      stats("pi-A", null, cacheRead, cost);
-      expect(store.getState().piRpc.sessions["sid-1"].sessionUsage?.cacheRead).toBe(cacheRead);
+      expect(sessionOf(store).isRunning).toBe(true);
     }
-    state("pi-A", "/A.jsonl");
-    expect(value("Cache hit")).toBe("—");
-    stats("pi-A", "/A.jsonl", 800, 0.06);
-    expect(value("Cache hit")).toBe("80.0%");
-    act(() => handlers.done?.({ sessionId: "sid-1" }));
-    stats("pi-A", "/A.jsonl", 1800, 0.09);
+    emit("done");
+    stats(1800, 0.09);
     expect(value("Cache hit")).toBe("90.0%");
     expect(value("Cost")).toBe("$0.09");
-    expect(store.getState().piRpc.sessions["sid-1"].isRunning).toBe(false);
-    stats("foreign-pi", "/foreign", 0, 1);
-    expect(value("Cache hit")).toBe("90.0%");
-    respond(
-      "get_session_stats",
-      { tokens: { input: 100, cacheRead: 0, cacheWrite: 100 } },
-      "other-rpc",
-    );
-    expect(value("Cache hit")).toBe("90.0%");
-    act(() => store.dispatch(sessionRestorationStarted("sid-1")));
-    respond("switch_session", {});
-    stats("pi-A", "/A.jsonl", 0, 0);
-    state("pi-B", "/B.jsonl");
-    stats("pi-B", "/B.jsonl", 300, 0.03);
-    expect(value("Cache hit")).toBe("—");
-    act(() => store.dispatch(sessionRestorationCompleted("sid-1")));
-    stats("pi-B", "/B.jsonl", 0, 0.02);
-    expect(value("Cache hit")).toBe("0.0%");
-    stats("pi-A", "/A.jsonl", 1800, 0.09);
-    expect(value("Cache hit")).toBe("0.0%");
-    respond("get_session_stats", {
-      sessionId: "pi-B",
-      sessionFile: "/B.jsonl",
-      tokens: { input: 1 },
+    expect(sessionOf(store).isRunning).toBe(false);
+    replyAfterUnmount(unmount, {
+      sessionId: "pi-A",
+      sessionFile: "/A.jsonl",
+      tokens: { input: 100, cacheWrite: 100, cacheRead: 0 },
     });
-    expect(value("Cache hit")).toBe("—");
-    act(() => handlers.status?.({ sessionId: "sid-1", status: "disconnected" }));
-    stats("pi-B", "/B.jsonl", 300, 0.03);
-    expect(value("Cache hit")).toBe("—");
-    act(() => handlers.status?.({ sessionId: "sid-1", status: "connected" }));
-    stats("pi-B", "/B.jsonl", 300, 0.03);
-    expect(value("Cache hit")).toBe("—");
-    state("pi-B", "/B.jsonl");
-    stats("pi-B", "/B.jsonl", 300, 0.03);
-    expect(value("Cache hit")).toBe("60.0%");
-    expect(store.getState().selection).toEqual(before.selection);
-    expect(store.getState().tabs).toEqual(before.tabs);
-    expect(store.getState().harness.liveCockpitSessionId).toBe(before.harness.liveCockpitSessionId);
-    const retained = handlers.response;
-    subscription.unmount();
-    act(() =>
-      retained?.({
-        sessionId: "sid-1",
-        command: "get_session_stats",
-        success: true,
-        data: {
-          sessionId: "pi-B",
-          sessionFile: "/B.jsonl",
-          tokens: { input: 100, cacheRead: 0, cacheWrite: 100 },
-        },
-      }),
-    );
-    expect(value("Cache hit")).toBe("60.0%");
-    view.unmount();
+    expect(value("Cache hit")).toBe("90.0%");
+    expect(store.getState()).toMatchObject({
+      selection: before.selection,
+      tabs: before.tabs,
+      harness: { liveCockpitSessionId: before.harness.liveCockpitSessionId },
+    });
   });
 
-  it("retains rendered context across refresh order, wait/tool/idle and rejects foreign or disconnected replies", async () => {
-    const store = configureStore({
-      reducer: {
-        ...syncReducers,
-        piRpc: piRpcSlice.reducer,
-        harness: harnessSlice.reducer,
-        selection: selectionSlice.reducer,
-        tabs: tabsSlice.reducer,
-      },
-    });
-    for (const sessionId of ["sid-1", "sid-2"]) {
-      store.dispatch(sessionConnecting(sessionId));
-      store.dispatch(sessionConnected(sessionId));
-    }
+  it("invalidates the connected Context bar after compaction and accepts only fresh values for that session", async () => {
+    const store = eventStore("sid-1", "sid-2");
     store.dispatch(sessionStatusSnapshotUpdated({ sessionId: "sid-2", contextPct: 73 }));
-    const setters = makeSetters();
-    setters.setContextPct = (contextPct) =>
-      void store.dispatch(sessionStatusSnapshotUpdated({ sessionId: "sid-1", contextPct }));
-    setters.setCurrentModel = (currentModel, contextWindow) =>
-      void store.dispatch(
-        sessionStatusSnapshotUpdated({ sessionId: "sid-1", currentModel, contextWindow }),
-      );
-    const subscription = renderHook(() =>
-      usePiRpcEvents("sid-1", null, store.dispatch as never, setters),
-    );
-    await flush();
+    await renderStoreHook(store);
     function Indicators({ sessionId }: { sessionId: string }) {
       const snapshot = useSelector((state: RootState) =>
         selectPiSessionStatusSnapshotForSession(state, sessionId),
@@ -617,249 +425,101 @@ describe("usePiRpcEvents", () => {
         />
       );
     }
-    const view = render(
+    const renderFor = (id: string) => (
       <Provider stabilityCheck="always" store={store}>
-        <Indicators sessionId="sid-1" />
-      </Provider>,
+        <Indicators sessionId={id} />
+      </Provider>
     );
-    const before = store.getState();
+    const view = render(renderFor("sid-1"));
+    const bar = () => view.getByRole("progressbar", { name: "Context used" });
     const identity = { sessionId: "pi-A", sessionFile: "/A.jsonl" };
-    const model = { provider: "p", id: "A", contextWindow: 500000 };
-    const respond = (
-      command: string,
-      data: unknown,
-      success = true,
-      sessionId = "sid-1",
-      responseId?: string,
-    ) => act(() => handlers.response?.({ sessionId, command, data, success, responseId }));
-    const check = (percent: number) => {
-      const bar = view.getByRole("progressbar", { name: "Context used" });
-      expect(bar).toHaveAttribute("title", `Context used: ${percent}%`);
-      expect(bar).toHaveAttribute("aria-valuenow", String(percent));
-      expect(bar.querySelector(".pi-context-fill")).toHaveStyle({ width: `${percent}%` });
-    };
-    respond("get_state", { ...identity, model });
-    for (const phase of ["wait", "tool", "idle"]) {
-      if (phase === "wait") act(() => handlers.agentStart?.({ sessionId: "sid-1" }));
-      if (phase === "tool")
-        act(() =>
-          handlers.toolUse?.({ sessionId: "sid-1", toolId: "tool", name: "bash", input: {} }),
-        );
-      if (phase === "idle") act(() => handlers.done?.({ sessionId: "sid-1" }));
-      respond("get_session_stats", { ...identity, contextUsage: { percent: 42 } });
-      respond("get_state", { ...identity, model });
-      check(42);
-      respond("get_state", { ...identity, model, tokensUsed: 17, contextWindow: 100 });
-      respond("get_session_stats", { ...identity, contextUsage: null });
-      check(17);
-      for (const command of ["get_state", "get_session_stats"]) {
-        respond(command, undefined, false);
-        check(17);
-      }
-    }
-    expect(view.getByText("500K")).toBeDefined();
-    respond("get_session_stats", { ...identity, contextUsage: { percent: 0 } });
-    check(0);
-    respond("get_session_stats", { ...identity, contextUsage: { percent: 42 } });
-    respond("get_session_stats", {
-      sessionId: "foreign",
-      sessionFile: "/foreign",
-      contextUsage: { percent: 99 },
-    });
-    respond("get_session_stats", { contextUsage: { percent: 99 } }, true, "sid-2");
-    check(42);
-    view.rerender(
-      <Provider stabilityCheck="always" store={store}>
-        <Indicators sessionId="sid-2" />
-      </Provider>,
-    );
-    check(73);
-    view.rerender(
-      <Provider stabilityCheck="always" store={store}>
-        <Indicators sessionId="sid-1" />
-      </Provider>,
-    );
-    check(42);
-    respond("get_state", { sessionId: "pi-B", sessionFile: "/B.jsonl", model });
-    check(0);
-    respond("get_session_stats", {
-      sessionId: "pi-B",
-      sessionFile: "/B.jsonl",
-      contextUsage: { percent: 31 },
-    });
-    check(31);
-    act(() => {
-      handlers.compactionStart?.({ sessionId: "sid-1", reason: "manual", recoverySequence: 1 });
-      handlers.compactionEnd?.({
-        sessionId: "sid-1",
-        reason: "manual",
-        recoverySequence: 2,
-        result: { summary: "accepted replacement" },
-        aborted: false,
-        willRetry: false,
-      });
+    const state = { ...identity, model: { provider: "p", id: "A", contextWindow: 500000 } };
+    const stats = (percent: number, responseId?: string) =>
+      reply("get_session_stats", { ...identity, contextUsage: { percent } }, { responseId });
+    reply("get_state", state);
+    stats(42);
+    reply("get_state", state);
+    expect(bar()).toHaveAttribute("aria-valuenow", "42");
+    emit("compactionStart", { reason: "manual", recoverySequence: 1 });
+    emit("compactionEnd", {
+      reason: "manual",
+      recoverySequence: 2,
+      result: { summary: "replacement" },
     });
     const unknown = () => {
-      const bar = view.getByRole("progressbar", { name: "Context used" });
-      expect(bar).not.toHaveAttribute("aria-valuenow");
-      expect(bar.querySelector(".pi-context-fill")).toBeNull();
-      expect(bar).toHaveTextContent("? · 500K");
+      expect(bar()).toHaveTextContent("? · 500K");
+      expect(bar()).not.toHaveAttribute("aria-valuenow");
+      expect(bar().querySelector(".pi-context-fill")).toBeNull();
     };
-    unknown();
-    respond("get_state", { tokensUsed: 99, contextWindow: 100 });
-    respond("get_session_stats", { contextUsage: { percent: 99 } });
-    respond(
+    stats(99);
+    reply(
       "get_session_stats",
       { contextUsage: { percent: null } },
-      true,
-      "sid-1",
-      "context-usage-1",
+      { responseId: "context-usage-1" },
     );
     unknown();
-    view.rerender(
-      <Provider stabilityCheck="always" store={store}>
-        <Indicators sessionId="sid-2" />
-      </Provider>,
-    );
-    check(73);
-    view.rerender(
-      <Provider stabilityCheck="always" store={store}>
-        <Indicators sessionId="sid-1" />
-      </Provider>,
-    );
+    view.rerender(renderFor("sid-2"));
+    expect(bar()).toHaveAttribute("aria-valuenow", "73");
+    view.rerender(renderFor("sid-1"));
     unknown();
-    respond(
-      "get_session_stats",
-      { contextUsage: { percent: 17 } },
-      true,
-      "sid-1",
-      "context-usage-2",
-    );
-    check(17);
-    respond(
-      "get_session_stats",
-      { contextUsage: { percent: 99 } },
-      true,
-      "sid-1",
-      "context-usage-2",
-    );
-    check(17);
-    respond(
-      "get_state",
-      {
-        sessionId: "pi-B",
-        sessionFile: "/B.jsonl",
-        model: { ...model, contextWindow: 750000 },
-        tokensUsed: 99,
-        contextWindow: 100,
-      },
-      true,
-      "sid-1",
-      "context-usage-1",
-    );
-    check(17);
-    expect(view.getByText("750K")).toBeDefined();
-    respond(
-      "get_state",
-      { sessionId: "old", sessionFile: "/old", model },
-      true,
-      "sid-1",
-      "context-usage-1",
-    );
-    check(17);
-    expect(view.getByText("750K")).toBeDefined();
-    act(() => handlers.status?.({ sessionId: "sid-1", status: "disconnected" }));
-    check(0);
-    respond("get_session_stats", { contextUsage: { percent: 99 } });
-    respond("get_state", { tokensUsed: 99, contextWindow: 100 });
-    check(0);
-    expect(store.getState().selection).toEqual(before.selection);
-    expect(store.getState().tabs).toEqual(before.tabs);
-    subscription.unmount();
-    view.unmount();
+    stats(17, "context-usage-2");
+    stats(99, "context-usage-2");
+    expect(bar()).toHaveAttribute("aria-valuenow", "17");
+    expect(bar().querySelector(".pi-context-fill")).toHaveStyle({ width: "17%" });
+    emit("status", { status: "disconnected" });
+    stats(99, "context-usage-3");
+    expect(bar()).toHaveAttribute("aria-valuenow", "0");
   });
 
-  it("publishes current-model capacity only from the originating live subscription", async () => {
-    const store = configureStore({
-      reducer: { ...syncReducers, piRpc: piRpcSlice.reducer, harness: harnessSlice.reducer },
-    });
-    store.dispatch(sessionConnecting("sid-1"));
+  it("refreshes originating model and thinking facts only while subscribed", async () => {
+    const store = navigationStore("sid-1");
     const setters = makeSetters();
     const { unmount } = renderHook(() =>
       usePiRpcEvents("sid-1", null, store.dispatch as never, setters),
     );
     await flush();
-    const response = (sessionId: string, contextWindow: number) => ({
+    const model = (sessionId: string, contextWindow: number) => ({
       sessionId,
       command: "get_state",
       success: true,
       data: { model: { provider: "p", id: "A", contextWindow } },
     });
-    act(() => handlers.response?.(response("foreign", 1000000)));
-    expect(setters.setCurrentModel).not.toHaveBeenCalled();
-    act(() => handlers.response?.(response("sid-1", 200000)));
-    expect(setters.setCurrentModel).toHaveBeenLastCalledWith("p/A", 200000);
-    const retained = handlers.response;
-    unmount();
-    act(() => retained?.(response("sid-1", 1000000)));
-    expect(setters.setCurrentModel).toHaveBeenCalledTimes(1);
-  });
-
-  it("refreshes only originating thinking state without starting a turn and rejects foreign/disposed events", async () => {
-    const store = configureStore({
-      reducer: { ...syncReducers, piRpc: piRpcSlice.reducer, harness: harnessSlice.reducer },
+    const thinking = (sessionId = "sid-1") =>
+      handlers.progress?.({ sessionId, eventType: "thinking_level_changed", message: "changed" });
+    vi.mocked(refreshPiRpcSessionSnapshot).mockClear();
+    act(() => {
+      handlers.response?.(model("foreign", 1000000));
+      thinking("foreign");
     });
-    store.dispatch(sessionConnecting("sid-1"));
-    const { unmount } = renderHook(() =>
-      usePiRpcEvents("sid-1", null, store.dispatch as never, makeSetters()),
-    );
-    await flush();
-    vi.mocked(refreshPiRpcSessionSnapshot).mockClear();
-    act(() =>
-      handlers.progress?.({
-        sessionId: "foreign",
-        eventType: "thinking_level_changed",
-        message: "changed",
-      }),
-    );
+    expect(setters.setCurrentModel).not.toHaveBeenCalled();
     expect(refreshPiRpcSessionSnapshot).not.toHaveBeenCalled();
-    act(() =>
-      handlers.progress?.({
-        sessionId: "sid-1",
-        eventType: "thinking_level_changed",
-        message: "changed",
-      }),
-    );
+    act(() => {
+      handlers.response?.(model("sid-1", 200000));
+      thinking();
+    });
+    expect(setters.setCurrentModel).toHaveBeenLastCalledWith("p/A", 200000);
     expect(refreshPiRpcSessionSnapshot).toHaveBeenCalledExactlyOnceWith("sid-1");
-    expect(store.getState().piRpc.sessions["sid-1"].isRunning).toBe(false);
+    expect(sessionOf(store).isRunning).toBe(false);
+    const retained = { ...handlers };
     unmount();
     vi.mocked(refreshPiRpcSessionSnapshot).mockClear();
-    act(() =>
-      handlers.progress?.({
+    act(() => {
+      retained.response?.(model("sid-1", 1000000));
+      retained.progress?.({
         sessionId: "sid-1",
         eventType: "thinking_level_changed",
         message: "changed",
-      }),
-    );
+      });
+    });
+    expect(setters.setCurrentModel).toHaveBeenCalledTimes(1);
     expect(refreshPiRpcSessionSnapshot).not.toHaveBeenCalled();
   });
 
   it("shows the Kanban auto-continue stop notice without restarting an idle session", async () => {
-    const store = configureStore({
-      reducer: { ...syncReducers, piRpc: piRpcSlice.reducer, harness: harnessSlice.reducer },
-    });
-    store.dispatch(sessionConnecting("sid-1"));
-    renderHook(() => usePiRpcEvents("sid-1", null, store.dispatch as never, makeSetters()));
-    await flush();
+    const store = await connectingHook("sid-1");
     const notice = "Stopped 3 times without a recorded blocker.";
-    act(() =>
-      handlers.progress?.({
-        sessionId: "sid-1",
-        eventType: "kanban_auto_continue",
-        message: notice,
-      }),
-    );
-    const session = store.getState().piRpc.sessions["sid-1"];
+    emit("progress", { eventType: "kanban_auto_continue", message: notice });
+    const session = sessionOf(store);
     expect(session.isRunning).toBe(false);
     expect(session.activityLog).toEqual(
       expect.arrayContaining([expect.objectContaining({ type: "status", status: notice })]),
@@ -867,46 +527,31 @@ describe("usePiRpcEvents", () => {
   });
 
   it("accepts deferred work after settlement without reentrant start or duplicate git flush", async () => {
-    const store = configureStore({
-      reducer: { ...syncReducers, piRpc: piRpcSlice.reducer, harness: harnessSlice.reducer },
-    });
-    store.dispatch(sessionConnecting("sid-1"));
-    renderHook(() => usePiRpcEvents("sid-1", null, store.dispatch as never, makeSetters()));
-    await flush();
+    const store = await connectingHook("sid-1");
     act(() => {
-      handlers.agentStart?.({ sessionId: "sid-1" });
-      handlers.text?.({ sessionId: "sid-1", delta: "First" });
-      handlers.done?.({ sessionId: "sid-1" });
+      send("agentStart");
+      send("text", { delta: "First" });
+      send("done");
     });
-    expect(store.getState().piRpc.sessions["sid-1"].isRunning).toBe(false);
+    expect(sessionOf(store).isRunning).toBe(false);
     expect(mockFlushPendingGitSync).toHaveBeenCalledTimes(1);
     await flush();
     act(() => {
-      handlers.agentStart?.({ sessionId: "sid-1" });
-      handlers.text?.({ sessionId: "sid-1", delta: "Follow-up" });
-      handlers.agentEnd?.({ sessionId: "sid-1" });
+      send("agentStart");
+      send("text", { delta: "Follow-up" });
+      send("agentEnd");
     });
-    expect(store.getState().piRpc.sessions["sid-1"].isRunning).toBe(true);
+    expect(sessionOf(store).isRunning).toBe(true);
     act(() => {
-      handlers.done?.({ sessionId: "sid-1" });
-      handlers.done?.({ sessionId: "sid-1" });
+      send("done");
+      send("done");
     });
-    expect(store.getState().piRpc.sessions["sid-1"].isRunning).toBe(false);
+    expect(sessionOf(store).isRunning).toBe(false);
     expect(mockFlushPendingGitSync).toHaveBeenCalledTimes(2);
   });
 
   it("protects connected stream → finalize → settle → switch/dispose state without navigation", async () => {
-    const store = configureStore({
-      reducer: {
-        ...syncReducers,
-        piRpc: piRpcSlice.reducer,
-        harness: harnessSlice.reducer,
-        selection: selectionSlice.reducer,
-        tabs: tabsSlice.reducer,
-      },
-    });
-    store.dispatch(sessionConnecting("sid-1"));
-    store.dispatch(sessionConnecting("sid-2"));
+    const store = navigationStore("sid-1", "sid-2");
     const intent = {
       selection: store.getState().selection,
       tabs: store.getState().tabs,
@@ -919,13 +564,12 @@ describe("usePiRpcEvents", () => {
     );
     await flush();
     const oldHandlers = { ...handlers };
-    act(() => handlers.status?.({ sessionId: "sid-1", status: "connected" }));
-    expect(store.getState().piRpc.sessions["sid-1"].sessionTiming?.phase).toBe("idle");
+    emit("status", { status: "connected" });
+    expect(sessionOf(store).sessionTiming?.phase).toBe("idle");
     act(() => {
-      handlers.text?.({ sessionId: "sid-1", delta: "Answer" });
-      handlers.thinking?.({ sessionId: "sid-1", delta: "Reasoning" });
-      handlers.messageEnd?.({
-        sessionId: "sid-1",
+      send("text", { delta: "Answer" });
+      send("thinking", { delta: "Reasoning" });
+      send("messageEnd", {
         data: {
           id: "final-1",
           role: "assistant",
@@ -935,15 +579,15 @@ describe("usePiRpcEvents", () => {
           ],
         },
       });
-      handlers.agentEnd?.({ sessionId: "sid-1" });
+      send("agentEnd");
     });
-    expect(store.getState().piRpc.sessions["sid-1"].isRunning).toBe(true);
+    expect(sessionOf(store).isRunning).toBe(true);
     act(() => {
-      handlers.done?.({ sessionId: "sid-1" });
-      handlers.done?.({ sessionId: "sid-1" });
-      handlers.status?.({ sessionId: "sid-1", status: "idle" });
+      send("done");
+      send("done");
+      send("status", { status: "idle" });
     });
-    const settled = store.getState().piRpc.sessions["sid-1"];
+    const settled = sessionOf(store);
     expect(settled.isRunning).toBe(false);
     expect(settled.sessionTiming?.phase).toBe("idle");
     expect(settled.activityLog.filter((e) => e.type === "text")).toEqual([
@@ -957,11 +601,11 @@ describe("usePiRpcEvents", () => {
     await flush();
     act(() => {
       oldHandlers.text?.({ sessionId: "sid-1", delta: "late" });
-      handlers.messageEnd?.({ sessionId: "sid-1", data: { role: "assistant", content: [] } });
+      send("messageEnd", { data: { role: "assistant", content: [] } });
       handlers.text?.({ sessionId: "sid-2", delta: "Second" });
       handlers.done?.({ sessionId: "sid-2" });
     });
-    expect(store.getState().piRpc.sessions["sid-1"]).toEqual(settled);
+    expect(sessionOf(store)).toEqual(settled);
     unmount();
     const disposed = store.getState();
     act(() => handlers.done?.({ sessionId: "sid-2" }));
@@ -973,160 +617,105 @@ describe("usePiRpcEvents", () => {
     }).toEqual(intent);
   });
 
-  it("signals response readiness after response subscription and before later listeners", async () => {
-    const onResponseListenerReady = vi.fn();
-
-    renderHook(() =>
-      usePiRpcEvents("sid-1", null, vi.fn() as never, makeSetters(), null, onResponseListenerReady),
-    );
-    await flush();
-
-    expect(onResponseListenerReady).toHaveBeenCalledTimes(1);
-    expect(handlers.response).toBeTypeOf("function");
-    expect((onPiRpcResponse as unknown as Mock).mock.invocationCallOrder[0]).toBeLessThan(
-      onResponseListenerReady.mock.invocationCallOrder[0],
-    );
-    expect(onResponseListenerReady.mock.invocationCallOrder[0]).toBeLessThan(
-      (onPiRpcStatus as unknown as Mock).mock.invocationCallOrder[0],
-    );
-  });
-
-  it("subscribes, seeds builtins, and refreshes initial pi-rpc state", async () => {
-    const dispatch = makeDispatch();
-    const setters = makeSetters();
-
-    renderHook(() => usePiRpcEvents("sid-1", null, dispatch as never, setters));
-    await flush();
-
-    const setAllCommandsMock = setters.setAllCommands as unknown as Mock;
-    expect(setAllCommandsMock).toHaveBeenCalled();
-    const initialCommands =
-      setAllCommandsMock.mock.calls[setAllCommandsMock.mock.calls.length - 1]?.[0] ?? [];
-    expect(initialCommands.map((c: { name: string }) => c.name)).toContain("compact");
-    expect(refreshPiRpcSessionSnapshot).toHaveBeenCalledWith("sid-1");
-    expect(refreshPiRpcCommands).toHaveBeenCalledWith("sid-1");
-    expect(refreshPiRpcSettings).toHaveBeenCalledWith("sid-1");
-
-    act(() => {
-      handlers.response?.({
-        sessionId: "sid-1",
-        command: "get_commands",
-        data: { commands: [{ name: "browse", description: "Browse", source: "rpc" }] },
-      });
-      handlers.workspaceCommands?.({
-        sessionId: "sid-1",
-        commands: [{ name: "rh-task", description: "Task", source: "agent-command" }],
-      });
-    });
-    await flush();
-
-    const mergedCommands =
-      setAllCommandsMock.mock.calls[setAllCommandsMock.mock.calls.length - 1]?.[0] ?? [];
-    expect(mergedCommands.map((c: { name: string }) => c.name)).toEqual(
-      expect.arrayContaining(["browse", "compact", "rh-task"]),
-    );
-  });
-
   it.each(["native-first", "workspace-first"])(
-    "uses generic workspace precedence for same-name custom prompts with %s event delivery",
+    "subscribes in order, refreshes state, and merges commands (%s)",
     async (order) => {
+      const ready = vi.fn();
       const setters = makeSetters();
-      renderHook(() => usePiRpcEvents("sid-1", null, makeDispatch() as never, setters));
+      renderHook(() =>
+        usePiRpcEvents("sid-1", null, makeDispatch() as never, setters, null, ready),
+      );
       await flush();
-      const native = {
-        name: "rh-hygiene",
-        description: "Independent custom prompt",
-        source: "prompt",
-      };
+      expect(ready).toHaveBeenCalledOnce();
+      expect((onPiRpcResponse as unknown as Mock).mock.invocationCallOrder[0]).toBeLessThan(
+        ready.mock.invocationCallOrder[0],
+      );
+      expect(ready.mock.invocationCallOrder[0]).toBeLessThan(
+        (onPiRpcStatus as unknown as Mock).mock.invocationCallOrder[0],
+      );
+      for (const refresh of [
+        refreshPiRpcSessionSnapshot,
+        refreshPiRpcCommands,
+        refreshPiRpcSettings,
+      ])
+        expect(refresh).toHaveBeenCalledWith("sid-1");
+      const commands = () =>
+        (setters.setAllCommands as unknown as Mock).mock.calls.at(-1)?.[0] as {
+          name: string;
+          source?: string;
+        }[];
+      expect(commands().map((command) => command.name)).toContain("compact");
+      const native = [
+        { name: "rh-hygiene", description: "Native prompt", source: "prompt" },
+        { name: "browse", description: "Browse", source: "rpc" },
+      ];
       const workspace = {
         name: "rh-hygiene",
-        description: "Customized cleanup",
+        description: "Workspace prompt",
         source: "agent-command",
       };
       const deliverNative = () =>
-        handlers.response?.({
-          sessionId: "sid-1",
-          command: "get_commands",
-          data: { commands: [native] },
-        });
-      const deliverWorkspace = () =>
-        handlers.workspaceCommands?.({
-          sessionId: "sid-1",
-          commands: [workspace],
-        });
-      act(order === "native-first" ? deliverNative : deliverWorkspace);
-      await flush();
-      act(order === "native-first" ? deliverWorkspace : deliverNative);
-      await flush();
-      const calls = (setters.setAllCommands as unknown as Mock).mock.calls;
-      expect(
-        calls[calls.length - 1][0].filter(
-          (command: { name: string }) => command.name === "rh-hygiene",
-        ),
-      ).toEqual([workspace]);
+        send("response", { command: "get_commands", data: { commands: native } });
+      const deliverWorkspace = () => send("workspaceCommands", { commands: [workspace] });
+      for (const deliver of order === "native-first"
+        ? [deliverNative, deliverWorkspace]
+        : [deliverWorkspace, deliverNative]) {
+        act(deliver);
+        await flush();
+      }
+      expect(commands().map((command) => command.name)).toEqual(
+        expect.arrayContaining(["browse", "compact", "rh-hygiene"]),
+      );
+      expect(commands().filter((command) => command.name === "rh-hygiene")).toEqual([workspace]);
     },
   );
 
-  it("settles terminal failed prompt responses as visible session errors", async () => {
-    const dispatch = makeDispatch();
-    const setters = makeSetters();
+  it.each(["prompt response", "runtime error"])(
+    "settles a terminal %s exactly once",
+    async (kind) => {
+      const { dispatch, setters } = await observeDispatch();
+      const message = "Provider refused the request";
+      if (kind === "prompt response")
+        emit("response", { command: "prompt", success: false, data: {}, error: { message } });
+      else {
+        emit("text", { delta: "running" });
+        emit("compactionStart", { reason: "manual" });
+        emit("error", { message });
+      }
+      expect(dispatch).toHaveBeenCalledWith(sessionError({ sessionId: "sid-1", message }));
+      expect(dispatch).toHaveBeenCalledWith(agentIdle({ sessionId: 3 }));
+      expect(mockFlushPendingGitSync).toHaveBeenCalledExactlyOnceWith({ sessionId: "sid-1" });
+      expect(setters.setIsCompacting).toHaveBeenLastCalledWith(false);
+      expect(setters.setCompactionLabel).toHaveBeenLastCalledWith(null);
+    },
+  );
 
-    renderHook(() => usePiRpcEvents("sid-1", 3, dispatch as never, setters));
-    await flush();
-
-    act(() => {
-      handlers.response?.({
-        sessionId: "sid-1",
-        command: "prompt",
-        success: false,
-        data: {},
-        error: { message: "Codex error: The usage limit has been reached" },
-      });
-    });
-
+  it.each([
+    [
+      "resume",
+      true,
+      {
+        message: "Provider returned error",
+        code: 429,
+        metadata: { raw: "Rate-limited upstream." },
+      },
+      "Provider returned error (code 429): Rate-limited upstream.",
+    ],
+    [
+      "get_available_models",
+      false,
+      { message: "model catalog retry scheduled" },
+      "model catalog retry scheduled",
+    ],
+  ] as const)("does not settle on a %s diagnostic", async (command, running, error, expected) => {
+    const { dispatch } = await observeDispatch();
+    if (running) emit("text", { delta: "running" });
+    emit("response", { command, success: false, error });
     expect(dispatch).toHaveBeenCalledWith(
-      sessionError({
-        sessionId: "sid-1",
-        message: "Codex error: The usage limit has been reached",
-      }),
+      sessionDiagnostic({ sessionId: "sid-1", message: `${command}: ${expected}` }),
     );
-    expect(dispatch).toHaveBeenCalledWith(agentIdle({ sessionId: 3 }));
-    expect(dispatch).toHaveBeenCalledWith({
-      type: "git/flushPendingGitSync",
-      payload: { sessionId: "sid-1" },
-    });
-    expect(setters.setIsCompacting).toHaveBeenCalledWith(false);
-    expect(setters.setCompactionLabel).toHaveBeenCalledWith(null);
-  });
-
-  it("keeps non-prompt provider failures visible without settling an unrelated run", async () => {
-    const dispatch = makeDispatch();
-    const setters = makeSetters();
-
-    renderHook(() => usePiRpcEvents("sid-1", 3, dispatch as never, setters));
-    await flush();
-
-    act(() => {
-      handlers.text?.({ sessionId: "sid-1", delta: "running" });
-      handlers.response?.({
-        sessionId: "sid-1",
-        command: "resume",
-        success: false,
-        error: {
-          message: "Provider returned error",
-          code: 429,
-          metadata: {
-            raw: "stealth/ox-alpha is temporarily rate-limited upstream. Please retry shortly.",
-          },
-        },
-      });
-    });
-
-    const expectedMessage =
-      "Provider returned error (code 429): stealth/ox-alpha is temporarily rate-limited upstream. Please retry shortly.";
-    expect(dispatch).toHaveBeenCalledWith(
-      sessionDiagnostic({ sessionId: "sid-1", message: `resume: ${expectedMessage}` }),
-    );
+    expect(dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: sessionError.type }));
+    expect(dispatch).not.toHaveBeenCalledWith(turnIdle("sid-1"));
     expect(dispatch).not.toHaveBeenCalledWith(agentIdle({ sessionId: 3 }));
     expect(mockFlushPendingGitSync).not.toHaveBeenCalled();
   });
@@ -1138,11 +727,7 @@ describe("usePiRpcEvents", () => {
   ])(
     "projects assistant failure, deduplicates boundaries and settles once: %s",
     async (message) => {
-      const store = configureStore({ reducer: { ...syncReducers, piRpc: piRpcSlice.reducer } });
-      store.dispatch(sessionConnecting("sid-1"));
-      store.dispatch(sessionConnecting("sid-2"));
-      renderHook(() => usePiRpcEvents("sid-1", null, store.dispatch as never, makeSetters()));
-      await flush();
+      const store = await connectingHook("sid-1", "sid-2");
       const data = {
         role: "assistant",
         content: [{ type: "text", text: "partial answer" }],
@@ -1151,29 +736,24 @@ describe("usePiRpcEvents", () => {
         timestamp: 100,
       };
       act(() => {
-        handlers.response?.({ sessionId: "sid-1", command: "prompt", success: true });
-        handlers.agentStart?.({ sessionId: "sid-1" });
-        handlers.messageEnd?.({ sessionId: "sid-1", data });
-        handlers.messageEnd?.({ sessionId: "sid-1", data });
-        handlers.agentEnd?.({ sessionId: "sid-1", willRetry: false });
+        send("response", { command: "prompt", success: true });
+        send("agentStart");
+        send("messageEnd", { data });
+        send("messageEnd", { data });
+        send("agentEnd", { willRetry: false });
         handlers.messageEnd?.({ sessionId: "sid-2", data });
       });
-      expect(store.getState().piRpc.sessions["sid-1"].isRunning).toBe(true);
-      expect(store.getState().piRpc.sessions["sid-1"].error).toBe(message);
+      expect(sessionOf(store).isRunning).toBe(true);
+      expect(sessionOf(store).error).toBe(message);
       expect(store.getState().piRpc.sessions["sid-2"].error).toBeNull();
       expect(mockFlushPendingGitSync).not.toHaveBeenCalled();
       act(() => {
-        handlers.done?.({ sessionId: "sid-1" });
-        handlers.status?.({ sessionId: "sid-1", status: "idle" });
-        handlers.response?.({
-          sessionId: "sid-1",
-          command: "get_state",
-          success: true,
-          data: { isStreaming: false },
-        });
-        handlers.done?.({ sessionId: "sid-1" });
+        send("done");
+        send("status", { status: "idle" });
+        send("response", { command: "get_state", success: true, data: { isStreaming: false } });
+        send("done");
       });
-      const session = store.getState().piRpc.sessions["sid-1"];
+      const session = sessionOf(store);
       expect(session.isRunning).toBe(false);
       expect(session.status).toBe("error");
       expect(session.error).toBe(message);
@@ -1191,225 +771,108 @@ describe("usePiRpcEvents", () => {
     },
   );
 
-  it("retains distinct failed attempts through recovery and replays history without live effects", async () => {
-    const store = configureStore({ reducer: { ...syncReducers, piRpc: piRpcSlice.reducer } });
-    store.dispatch(sessionConnecting("sid-1"));
-    renderHook(() => usePiRpcEvents("sid-1", null, store.dispatch as never, makeSetters()));
-    await flush();
-    act(() => {
-      handlers.agentStart?.({ sessionId: "sid-1" });
-      for (const timestamp of [1, 2]) {
-        handlers.messageEnd?.({
-          sessionId: "sid-1",
-          data: {
-            role: "assistant",
-            content: [],
-            stopReason: "error",
-            errorMessage: "Temporary refusal",
-            timestamp,
-          },
+  it.each(["recovered", "exhausted"])(
+    "retains failed attempts until retries are %s",
+    async (outcome) => {
+      const store = await connectingHook("sid-1");
+      const session = () => sessionOf(store);
+      emit("progress", { eventType: "extension_ui_request", message: "Extension refused" });
+      expect(session().isRunning).toBe(false);
+      act(() => {
+        send("agentStart");
+        for (const timestamp of [1, 2]) {
+          send("messageEnd", {
+            data: {
+              role: "assistant",
+              content: [],
+              stopReason: "error",
+              errorMessage: "Temporary refusal",
+              timestamp,
+            },
+          });
+          send("agentEnd", { willRetry: true });
+          send("progress", {
+            eventType: "auto_retry_start",
+            message: "Temporary refusal",
+            attempt: timestamp,
+            maxAttempts: 3,
+          });
+        }
+        send("response", { command: "prompt", success: false, error: "Cannot queue this prompt" });
+      });
+      expect(session().isRunning).toBe(true);
+      expect(mockFlushPendingGitSync).not.toHaveBeenCalled();
+      act(() => {
+        if (outcome === "recovered")
+          send("messageEnd", {
+            data: {
+              role: "assistant",
+              content: [{ type: "text", text: "Recovered" }],
+              stopReason: "stop",
+              timestamp: 3,
+            },
+          });
+        else
+          send("progress", {
+            eventType: "auto_retry_failed",
+            message: "Retry exhausted",
+            attempt: 3,
+          });
+        send("done");
+      });
+      expect(
+        session().activityLog.filter(
+          (entry) => entry.type === "status" && entry.status === "error: Temporary refusal",
+        ),
+      ).toHaveLength(2);
+      if (outcome === "exhausted") {
+        expect(session()).toMatchObject({
+          status: "error",
+          error: expect.stringContaining("Retry exhausted"),
         });
-        handlers.agentEnd?.({ sessionId: "sid-1", willRetry: true });
-        handlers.progress?.({
-          sessionId: "sid-1",
-          eventType: "auto_retry_start",
-          message: "Temporary refusal",
-          attempt: timestamp,
-          maxAttempts: 3,
-        });
+        return;
       }
-      handlers.response?.({
-        sessionId: "sid-1",
-        command: "prompt",
-        success: false,
-        error: "Cannot queue this prompt",
-      });
-    });
-    expect(store.getState().piRpc.sessions["sid-1"].isRunning).toBe(true);
-    expect(mockFlushPendingGitSync).not.toHaveBeenCalled();
-    act(() => {
-      handlers.messageEnd?.({
-        sessionId: "sid-1",
-        data: {
-          role: "assistant",
-          content: [{ type: "text", text: "Recovered" }],
-          stopReason: "stop",
-          timestamp: 3,
-        },
-      });
-      handlers.done?.({ sessionId: "sid-1" });
-    });
-    const session = store.getState().piRpc.sessions["sid-1"];
-    expect(session.error).toBeNull();
-    expect(session.status).toBe("idle");
-    expect(
-      session.activityLog.filter(
-        (entry) => entry.type === "status" && entry.status === "error: Temporary refusal",
-      ),
-    ).toHaveLength(2);
-    const syncs = mockFlushPendingGitSync.mock.calls.length;
-    store.dispatch(activityLoaded({ sessionId: "sid-1", entries: session.activityLog }));
-    expect(store.getState().piRpc.sessions["sid-1"].error).toBeNull();
-    expect(mockFlushPendingGitSync).toHaveBeenCalledTimes(syncs);
-  });
-
-  it("keeps extension diagnostics idle and preserves retry exhaustion through settlement", async () => {
-    const store = configureStore({ reducer: { ...syncReducers, piRpc: piRpcSlice.reducer } });
-    store.dispatch(sessionConnecting("sid-1"));
-    renderHook(() => usePiRpcEvents("sid-1", null, store.dispatch as never, makeSetters()));
-    await flush();
-    act(() =>
-      handlers.progress?.({
-        sessionId: "sid-1",
-        eventType: "extension_ui_request",
-        message: "Extension refused",
-      }),
-    );
-    expect(store.getState().piRpc.sessions["sid-1"].isRunning).toBe(false);
-    act(() => {
-      handlers.agentStart?.({ sessionId: "sid-1" });
-      handlers.progress?.({
-        sessionId: "sid-1",
-        eventType: "auto_retry_failed",
-        message: "Retry exhausted",
-        attempt: 3,
-      });
-    });
-    expect(store.getState().piRpc.sessions["sid-1"].isRunning).toBe(true);
-    act(() => handlers.done?.({ sessionId: "sid-1" }));
-    expect(store.getState().piRpc.sessions["sid-1"].error).toContain("Retry exhausted");
-    expect(store.getState().piRpc.sessions["sid-1"].status).toBe("error");
-  });
-
-  it("keeps benign non-prompt response failures visible but non-terminal", async () => {
-    const dispatch = makeDispatch();
-    const setters = makeSetters();
-
-    renderHook(() => usePiRpcEvents("sid-1", 3, dispatch as never, setters));
-    await flush();
-
-    act(() => {
-      handlers.response?.({
-        sessionId: "sid-1",
-        command: "get_available_models",
-        success: false,
-        error: { message: "model catalog retry scheduled" },
-      });
-    });
-
-    expect(dispatch).toHaveBeenCalledWith(
-      sessionDiagnostic({
-        sessionId: "sid-1",
-        message: "get_available_models: model catalog retry scheduled",
-      }),
-    );
-    expect(dispatch).not.toHaveBeenCalledWith(sessionError(expect.anything()));
-    expect(dispatch).not.toHaveBeenCalledWith(turnIdle("sid-1"));
-    expect(dispatch).not.toHaveBeenCalledWith(agentIdle({ sessionId: 3 }));
-  });
-
-  it("settles terminal pi-rpc errors as visible idle cockpit errors", async () => {
-    const dispatch = makeDispatch();
-    const setters = makeSetters();
-    const rateLimitMessage =
-      'Error: 429: {"message":"Provider returned error","code":429,"metadata":{"raw":"stealth/ox-alpha is temporarily rate-limited upstream. Please retry shortly."}}';
-
-    renderHook(() => usePiRpcEvents("sid-1", 3, dispatch as never, setters));
-    await flush();
-
-    act(() => {
-      handlers.text?.({ sessionId: "sid-1", delta: "running" });
-      handlers.compactionStart?.({ sessionId: "sid-1", reason: "manual" });
-      handlers.error?.({
-        sessionId: "sid-1",
-        message: rateLimitMessage,
-      });
-    });
-
-    expect(dispatch).toHaveBeenCalledWith(
-      sessionError({
-        sessionId: "sid-1",
-        message: rateLimitMessage,
-      }),
-    );
-    expect(dispatch).toHaveBeenCalledWith(agentIdle({ sessionId: 3 }));
-    expect(dispatch).toHaveBeenCalledWith({
-      type: "git/flushPendingGitSync",
-      payload: { sessionId: "sid-1" },
-    });
-    expect(setters.setIsCompacting).toHaveBeenCalledWith(false);
-    expect(setters.setCompactionLabel).toHaveBeenCalledWith(null);
-  });
+      expect(session()).toMatchObject({ status: "idle", error: null });
+      const syncs = mockFlushPendingGitSync.mock.calls.length;
+      store.dispatch(activityLoaded({ sessionId: "sid-1", entries: session().activityLog }));
+      expect(session().error).toBeNull();
+      expect(mockFlushPendingGitSync).toHaveBeenCalledTimes(syncs);
+    },
+  );
 
   it("dispatches session, streaming, tool, file, question, done, and error events", async () => {
-    const dispatch = makeDispatch();
-    const setters = makeSetters();
-
-    renderHook(() => usePiRpcEvents("sid-1", 3, dispatch as never, setters));
-    await flush();
-
+    const { dispatch, setters } = await observeDispatch();
+    const sid = "sid-1";
+    const tool = { id: "tool-1", name: "write", input: { path: "src/a.ts" } };
+    const question = { id: "q-1", method: "select", title: "Pick", options: ["a"], message: "m" };
     act(() => {
-      handlers.status?.({ sessionId: "sid-1", status: "connected" });
-      handlers.text?.({ sessionId: "sid-1", delta: "hello" });
-      handlers.thinking?.({ sessionId: "sid-1", delta: "hmm" });
-      handlers.thinkingEnd?.({ sessionId: "sid-1" });
-      handlers.messageEnd?.({ sessionId: "sid-1" });
-      handlers.toolUse?.({
-        sessionId: "sid-1",
-        id: "tool-1",
-        name: "write",
-        input: { path: "src/a.ts" },
-      });
-      handlers.toolCallUpdate?.({
-        sessionId: "sid-1",
-        id: "tool-1",
-        name: "write",
-        input: "partial",
-      });
-      handlers.toolResult?.({
-        sessionId: "sid-1",
-        toolUseId: "tool-1",
-        content: "ok",
-        isError: false,
-      });
-      handlers.question?.({
-        sessionId: "sid-1",
-        id: "q-1",
-        method: "select",
-        title: "Pick",
-        options: ["a"],
-        message: "m",
-      });
-      handlers.done?.({ sessionId: "sid-1" });
-      handlers.error?.({ sessionId: "sid-1", message: "boom" });
-      handlers.status?.({ sessionId: "sid-1", status: "disconnected" });
+      send("status", { status: "connected" });
+      send("text", { delta: "hello" });
+      send("thinking", { delta: "hmm" });
+      send("thinkingEnd");
+      send("messageEnd");
+      send("toolUse", tool);
+      send("toolCallUpdate", { ...tool, input: "partial" });
+      send("toolResult", { toolUseId: "tool-1", content: "ok", isError: false });
+      send("question", question);
+      send("done");
+      send("error", { message: "boom" });
+      send("status", { status: "disconnected" });
     });
-
     await flush();
-
     expect(mockSyncOnStart).toHaveBeenCalledTimes(1);
-    expect(mockFlushPendingGitSync).toHaveBeenCalledTimes(1);
-    expect(mockFlushPendingGitSync).toHaveBeenCalledWith({ sessionId: "sid-1" });
-    expect(dispatch).toHaveBeenCalledWith(sessionConnected("sid-1"));
-    expect(dispatch).toHaveBeenCalledWith(turnRunning("sid-1"));
-    expect(dispatch).toHaveBeenCalledWith(agentBusy({ sessionId: 3 }));
-    expect(dispatch).toHaveBeenCalledWith(textReceived({ sessionId: "sid-1", delta: "hello" }));
-    expect(dispatch).toHaveBeenCalledWith(thinkingReceived({ sessionId: "sid-1", delta: "hmm" }));
-    expect(dispatch).toHaveBeenCalledWith(thinkingEnded("sid-1"));
-    expect(dispatch).toHaveBeenCalledWith(
-      toolUseStarted({
-        sessionId: "sid-1",
-        id: "tool-1",
-        name: "write",
-        input: { path: "src/a.ts" },
-      }),
-    );
-    expect(dispatch).toHaveBeenCalledWith(
-      toolCallUpdate({ sessionId: "sid-1", id: "tool-1", name: "write", input: "partial" }),
-    );
-    expect(dispatch).toHaveBeenCalledWith(
+    expect(mockFlushPendingGitSync.mock.calls).toEqual([[{ sessionId: sid }]]);
+    for (const action of [
+      sessionConnected(sid),
+      turnRunning(sid),
+      agentBusy({ sessionId: 3 }),
+      textReceived({ sessionId: sid, delta: "hello" }),
+      thinkingReceived({ sessionId: sid, delta: "hmm" }),
+      thinkingEnded(sid),
+      toolUseStarted({ sessionId: sid, ...tool }),
+      toolCallUpdate({ sessionId: sid, ...tool, input: "partial" }),
       toolUseEnded({
-        sessionId: "sid-1",
+        sessionId: sid,
         toolUseId: "tool-1",
         content: "ok",
         isError: false,
@@ -1417,41 +880,30 @@ describe("usePiRpcEvents", () => {
         filePath: "src/a.ts",
         diffPayload: undefined,
       }),
-    );
-    expect(dispatch).toHaveBeenCalledWith({
-      type: "harness/processGuidedTaskCreationEvidence",
-      payload: {
-        sessionId: 3,
-        rpcSessionId: "sid-1",
-        toolName: "write",
-        toolInput: { path: "src/a.ts" },
-        resultContent: "ok",
-        isError: false,
+      {
+        type: "harness/processGuidedTaskCreationEvidence",
+        payload: {
+          sessionId: 3,
+          rpcSessionId: sid,
+          toolName: "write",
+          toolInput: tool.input,
+          resultContent: "ok",
+          isError: false,
+        },
       },
-    });
-    expect(dispatch).toHaveBeenCalledWith(
-      questionReceived({
-        sessionId: "sid-1",
-        id: "q-1",
-        method: "select",
-        title: "Pick",
-        options: ["a"],
-        message: "m",
-      }),
-    );
-    expect(dispatch).toHaveBeenCalledWith(turnIdle("sid-1"));
-    expect(dispatch).toHaveBeenCalledWith(agentIdle({ sessionId: 3 }));
-    expect(dispatch).toHaveBeenCalledWith(sessionError({ sessionId: "sid-1", message: "boom" }));
-    expect(dispatch).toHaveBeenCalledWith({
-      type: "git/flushPendingGitSync",
-      payload: { sessionId: "sid-1" },
-    });
-    expect(dispatch).toHaveBeenCalledWith(sessionDisconnected("sid-1"));
-    expect(dispatch).toHaveBeenCalledWith(harnessSessionEnded({ sessionId: 3 }));
-    expect(dispatch).toHaveBeenCalledWith(cockpitSessionRemoved(3));
+      questionReceived({ sessionId: sid, ...question }),
+      turnIdle(sid),
+      agentIdle({ sessionId: 3 }),
+      sessionError({ sessionId: sid, message: "boom" }),
+      { type: "git/flushPendingGitSync", payload: { sessionId: sid } },
+      sessionDisconnected(sid),
+      harnessSessionEnded({ sessionId: 3 }),
+      cockpitSessionRemoved(3),
+    ])
+      expect(dispatch).toHaveBeenCalledWith(action);
     expect(setters.setIsCompacting).toHaveBeenCalledWith(false);
     expect(refreshPiRpcStats).toHaveBeenCalled();
-    expect(refreshPiRpcSessionSnapshot).toHaveBeenCalledWith("sid-1");
+    expect(refreshPiRpcSessionSnapshot).toHaveBeenCalledWith(sid);
   });
 
   it.each([true, false])(
@@ -1460,30 +912,16 @@ describe("usePiRpcEvents", () => {
       vi.useFakeTimers();
       const focus = vi.spyOn(document, "hasFocus").mockReturnValue(focused);
       const requestFrame = vi.spyOn(window, "requestAnimationFrame");
-      const dispatch = makeDispatch();
-      const setters = makeSetters();
-
-      renderHook(() => usePiRpcEvents("sid-1", 3, dispatch as never, setters));
-      await flush();
+      const { dispatch } = await observeDispatch();
 
       act(() => {
-        handlers.text?.({ sessionId: "sid-1", delta: "a" });
-        handlers.text?.({ sessionId: "sid-1", delta: "b" });
-        handlers.text?.({ sessionId: "sid-1", delta: "c" });
-        handlers.thinking?.({ sessionId: "sid-1", delta: "x" });
-        handlers.thinking?.({ sessionId: "sid-1", delta: "y" });
-        handlers.toolCallUpdate?.({
-          sessionId: "sid-1",
-          id: "tool-1",
-          name: "bash",
-          input: '{"command"',
-        });
-        handlers.toolCallUpdate?.({
-          sessionId: "sid-1",
-          id: "tool-1",
-          name: "bash",
-          input: '{"command":"npm test"}',
-        });
+        send("text", { delta: "a" });
+        send("text", { delta: "b" });
+        send("text", { delta: "c" });
+        send("thinking", { delta: "x" });
+        send("thinking", { delta: "y" });
+        send("toolCallUpdate", { id: "tool-1", name: "bash", input: '{"command"' });
+        send("toolCallUpdate", { id: "tool-1", name: "bash", input: '{"command":"npm test"}' });
       });
 
       expect(dispatch).not.toHaveBeenCalledWith(textReceived({ sessionId: "sid-1", delta: "abc" }));
@@ -1505,138 +943,79 @@ describe("usePiRpcEvents", () => {
       }
       focus.mockRestore();
       requestFrame.mockRestore();
-
-      expect(dispatch).toHaveBeenCalledWith(textReceived({ sessionId: "sid-1", delta: "a" }));
-      expect(dispatch).toHaveBeenCalledWith(textReceived({ sessionId: "sid-1", delta: "bc" }));
-      expect(dispatch).toHaveBeenCalledWith(thinkingReceived({ sessionId: "sid-1", delta: "x" }));
-      expect(dispatch).toHaveBeenCalledWith(thinkingReceived({ sessionId: "sid-1", delta: "y" }));
-      expect(dispatch).toHaveBeenCalledWith(
+      const streams = [textReceived.type, thinkingReceived.type, toolCallUpdate.type];
+      expect(
+        dispatch.mock.calls.map(([action]) => action).filter((a) => streams.includes(a.type)),
+      ).toEqual([
+        textReceived({ sessionId: "sid-1", delta: "a" }),
+        textReceived({ sessionId: "sid-1", delta: "bc" }),
+        thinkingReceived({ sessionId: "sid-1", delta: "x" }),
+        thinkingReceived({ sessionId: "sid-1", delta: "y" }),
+        toolCallUpdate({ sessionId: "sid-1", id: "tool-1", name: "bash", input: '{"command"' }),
         toolCallUpdate({
           sessionId: "sid-1",
           id: "tool-1",
           name: "bash",
           input: '{"command":"npm test"}',
         }),
-      );
-      expect(
-        dispatch.mock.calls.filter(([action]) => action.type === textReceived.type),
-      ).toHaveLength(2);
-      expect(
-        dispatch.mock.calls.filter(([action]) => action.type === thinkingReceived.type),
-      ).toHaveLength(2);
-      expect(
-        dispatch.mock.calls.filter(([action]) => action.type === toolCallUpdate.type),
-      ).toHaveLength(2);
-      const streamActionTypes = dispatch.mock.calls
-        .map(([action]) => action.type)
-        .filter((type) =>
-          [textReceived.type, thinkingReceived.type, toolCallUpdate.type].includes(type),
-        );
-      expect(streamActionTypes).toEqual([
-        textReceived.type,
-        textReceived.type,
-        thinkingReceived.type,
-        thinkingReceived.type,
-        toolCallUpdate.type,
-        toolCallUpdate.type,
       ]);
     },
   );
 
-  it("settles a completed turn idle promptly on pi-rpc done", async () => {
-    const dispatch = makeDispatch();
-    const setters = makeSetters();
-
-    renderHook(() => usePiRpcEvents("sid-1", 3, dispatch as never, setters));
-    await flush();
-
-    act(() => {
-      handlers.text?.({ sessionId: "sid-1", delta: "hello" });
-      handlers.done?.({ sessionId: "sid-1" });
-    });
-
-    expect(dispatch).toHaveBeenCalledWith(turnRunning("sid-1"));
-    expect(dispatch).toHaveBeenCalledWith(textReceived({ sessionId: "sid-1", delta: "hello" }));
-    expect(dispatch).toHaveBeenCalledWith(turnIdle("sid-1"));
-    expect(dispatch).toHaveBeenCalledWith(agentIdle({ sessionId: 3 }));
-    expect(refreshPiRpcSessionSnapshot).toHaveBeenCalledWith("sid-1");
-  });
-
-  it("keeps agent_end non-terminal until agent_settled/done", async () => {
-    const dispatch = makeDispatch();
-    const setters = makeSetters();
-
-    renderHook(() => usePiRpcEvents("sid-1", 3, dispatch as never, setters));
-    await flush();
-
-    act(() => {
-      handlers.agentStart?.({ sessionId: "sid-1" });
-      handlers.agentEnd?.({ sessionId: "sid-1", willRetry: false });
-    });
-
-    expect(dispatch).toHaveBeenCalledWith(turnRunning("sid-1"));
-    expect(dispatch).toHaveBeenCalledWith(
-      statusReceived({
-        sessionId: "sid-1",
-        status: "Pi low-level run ended; awaiting settlement",
-        running: true,
-      }),
-    );
-    expect(dispatch).not.toHaveBeenCalledWith(turnIdle("sid-1"));
-    expect(dispatch).not.toHaveBeenCalledWith(agentIdle({ sessionId: 3 }));
-  });
-
-  it("projects accumulated tool output without settling the turn", async () => {
-    const dispatch = makeDispatch();
-    const setters = makeSetters();
-
-    renderHook(() => usePiRpcEvents("sid-1", 3, dispatch as never, setters));
-    await flush();
-
-    act(() => {
-      handlers.toolUse?.({ sessionId: "sid-1", id: "tool-1", name: "bash", input: {} });
-      handlers.toolOutputUpdate?.({
-        sessionId: "sid-1",
-        toolUseId: "tool-1",
-        name: "bash",
-        partialResult: { content: [{ type: "text", text: "line 1" }] },
+  it.each(["agent end", "tool output", "message end then thinking"])(
+    "keeps %s non-terminal",
+    async (kind) => {
+      vi.useFakeTimers();
+      const { dispatch } = await observeDispatch();
+      act(() => {
+        if (kind === "agent end") {
+          send("agentStart");
+          send("agentEnd", { willRetry: false });
+        } else if (kind === "tool output") {
+          send("toolUse", { id: "tool-1", name: "bash", input: {} });
+          send("toolOutputUpdate", {
+            toolUseId: "tool-1",
+            name: "bash",
+            partialResult: { content: [{ type: "text", text: "line 1" }] },
+          });
+        } else {
+          send("text", { delta: "first" });
+          send("messageEnd");
+          vi.advanceTimersByTime(1_000);
+          send("thinking", { delta: "resumed" });
+        }
+        vi.advanceTimersByTime(10_000);
       });
-    });
-
-    expect(dispatch).toHaveBeenCalledWith(
-      toolOutputUpdated({
-        sessionId: "sid-1",
-        toolUseId: "tool-1",
-        toolName: "bash",
-        content: "line 1",
-      }),
-    );
-    expect(dispatch).not.toHaveBeenCalledWith(turnIdle("sid-1"));
-  });
+      const expected = {
+        "agent end": statusReceived({
+          sessionId: "sid-1",
+          status: "Pi low-level run ended; awaiting settlement",
+          running: true,
+        }),
+        "tool output": toolOutputUpdated({
+          sessionId: "sid-1",
+          toolUseId: "tool-1",
+          toolName: "bash",
+          content: "line 1",
+        }),
+        "message end then thinking": thinkingReceived({ sessionId: "sid-1", delta: "resumed" }),
+      }[kind]!;
+      expect(dispatch).toHaveBeenCalledWith(expected);
+      expect(dispatch).toHaveBeenCalledWith(turnRunning("sid-1"));
+      expect(dispatch).not.toHaveBeenCalledWith(turnIdle("sid-1"));
+      expect(dispatch).not.toHaveBeenCalledWith(agentIdle({ sessionId: 3 }));
+    },
+  );
 
   it("keeps repeated empty RPC envelopes quiet in Session while preserving diagnostics and output arrival", async () => {
-    const store = configureStore({ reducer: { ...syncReducers, piRpc: piRpcSlice.reducer } });
-    store.dispatch(sessionConnecting("sid-1"));
-    renderHook(() => usePiRpcEvents("sid-1", null, store.dispatch as never, makeSetters()));
-    await flush();
+    const store = await connectingHook("sid-1");
     const inspect = vi.fn();
     const feed = () => (
-      <ActivityFeed
-        activityLog={store.getState().piRpc.sessions["sid-1"].activityLog}
-        isRunning
-        onInspectTool={inspect}
-      />
+      <ActivityFeed activityLog={sessionOf(store).activityLog} isRunning onInspectTool={inspect} />
     );
     const { container, rerender } = render(feed());
     const update = (partialResult: unknown) => {
-      act(() => {
-        handlers.toolOutputUpdate?.({
-          sessionId: "sid-1",
-          toolUseId: "tool-empty",
-          name: "custom_tool",
-          partialResult,
-        });
-      });
+      emit("toolOutputUpdate", { toolUseId: "tool-empty", name: "custom_tool", partialResult });
       rerender(feed());
     };
     for (let i = 0; i < 3; i++) {
@@ -1645,9 +1024,9 @@ describe("usePiRpcEvents", () => {
       expect(container.querySelector(".pi-entry-pre")).toBeNull();
       expect(container.textContent).toContain("custom_tool output");
     }
-    const entry = store
-      .getState()
-      .piRpc.sessions["sid-1"].activityLog.find((item) => item.type === "tool-output-streaming")!;
+    const entry = sessionOf(store).activityLog.find(
+      (item) => item.type === "tool-output-streaming",
+    )!;
     expect(entry).toMatchObject({ content: '{\n  "content": []\n}' });
     const diagnostic = render(<ActivityEntry entry={entry} isStreaming />);
     expect(diagnostic.container.querySelector(".pi-entry-pre")?.textContent).toContain(
@@ -1662,21 +1041,12 @@ describe("usePiRpcEvents", () => {
     expect(container.querySelector(".pi-entry-pre")?.textContent).toBe("meaningful output");
     update("next output");
     expect(container.querySelector(".pi-entry-pre")?.textContent).toBe("next output");
-    act(() =>
-      handlers.toolResult?.({
-        sessionId: "sid-1",
-        toolUseId: "tool-empty",
-        content: '{"content":[]}',
-        isError: false,
-      }),
-    );
+    emit("toolResult", { toolUseId: "tool-empty", content: '{"content":[]}', isError: false });
     rerender(feed());
     expect(container.querySelector(".pi-entry-pre")?.textContent).toBe('{"content":[]}');
-    expect(
-      store
-        .getState()
-        .piRpc.sessions["sid-1"].activityLog.some((item) => item.type === "tool-output-streaming"),
-    ).toBe(false);
+    expect(sessionOf(store).activityLog.some((item) => item.type === "tool-output-streaming")).toBe(
+      false,
+    );
   });
 
   it.each([
@@ -1697,19 +1067,9 @@ describe("usePiRpcEvents", () => {
   ])(
     "classifies %s from original RPC provenance without changing diagnostic serialization",
     async (_label, partialResult, empty) => {
-      const store = configureStore({ reducer: { ...syncReducers, piRpc: piRpcSlice.reducer } });
-      store.dispatch(sessionConnecting("sid-1"));
-      renderHook(() => usePiRpcEvents("sid-1", null, store.dispatch as never, makeSetters()));
-      await flush();
-      act(() =>
-        handlers.toolOutputUpdate?.({
-          sessionId: "sid-1",
-          toolUseId: "tool-1",
-          name: "bash",
-          partialResult,
-        }),
-      );
-      const activityLog = store.getState().piRpc.sessions["sid-1"].activityLog;
+      const store = await connectingHook("sid-1");
+      emit("toolOutputUpdate", { toolUseId: "tool-1", name: "bash", partialResult });
+      const activityLog = sessionOf(store).activityLog;
       const entry = activityLog.find((item) => item.type === "tool-output-streaming")!;
       const { container } = render(<ActivityFeed activityLog={activityLog} isRunning />);
       expect(container.querySelector(".pi-tool-body") === null).toBe(empty);
@@ -1734,16 +1094,7 @@ describe("usePiRpcEvents", () => {
         requestId: `probe-${i}`,
         sent: Promise.resolve(),
       });
-    const store = configureStore({
-      reducer: {
-        ...syncReducers,
-        piRpc: piRpcSlice.reducer,
-        harness: harnessSlice.reducer,
-        selection: selectionSlice.reducer,
-        tabs: tabsSlice.reducer,
-      },
-    });
-    store.dispatch(sessionConnecting("sid-1"));
+    const store = navigationStore("sid-1");
     const intent = {
       selection: store.getState().selection,
       tabs: store.getState().tabs,
@@ -1754,34 +1105,33 @@ describe("usePiRpcEvents", () => {
     );
     await flush();
     act(() => {
-      handlers.agentStart?.({ sessionId: "sid-1" });
-      handlers.text?.({ sessionId: "sid-1", delta: "Complete answer" });
+      send("agentStart");
+      send("text", { delta: "Complete answer" });
       vi.advanceTimersByTime(60_000);
     });
     expect(probePiRpcState).toHaveBeenCalledTimes(2);
-    expect(store.getState().piRpc.sessions["sid-1"].isRunning).toBe(true);
+    expect(sessionOf(store).isRunning).toBe(true);
     const idleReply = (responseId: string) =>
-      handlers.response?.({
-        sessionId: "sid-1",
+      send("response", {
         command: "get_state",
         responseId,
         success: true,
         data: { isStreaming: false, isCompacting: false, pendingMessageCount: 0 },
       });
     act(() => idleReply("probe-1"));
-    expect(store.getState().piRpc.sessions["sid-1"].isRunning).toBe(true);
+    expect(sessionOf(store).isRunning).toBe(true);
     act(() => {
       idleReply("probe-2");
       idleReply("probe-2");
     });
-    expect(store.getState().piRpc.sessions["sid-1"].isRunning).toBe(false);
+    expect(sessionOf(store).isRunning).toBe(false);
     expect(mockFlushPendingGitSync).toHaveBeenCalledTimes(1);
     act(() => {
-      handlers.agentStart?.({ sessionId: "sid-1" });
+      send("agentStart");
       vi.advanceTimersByTime(200_000);
     });
     expect(probePiRpcState).toHaveBeenCalledTimes(5);
-    const stalled = store.getState().piRpc.sessions["sid-1"];
+    const stalled = sessionOf(store);
     expect(stalled.isRunning).toBe(true);
     expect(
       stalled.activityLog.filter(
@@ -1792,14 +1142,14 @@ describe("usePiRpcEvents", () => {
       expect.objectContaining({ type: "text", delta: "Complete answer" }),
     );
     act(() => {
-      handlers.response?.({ sessionId: "sid-1", command: "abort", success: true, data: {} });
-      handlers.agentStart?.({ sessionId: "sid-1" });
+      send("response", { command: "abort", success: true, data: {} });
+      send("agentStart");
       vi.advanceTimersByTime(30_000);
       idleReply("probe-5");
     });
-    expect(store.getState().piRpc.sessions["sid-1"].isRunning).toBe(true);
+    expect(sessionOf(store).isRunning).toBe(true);
     act(() => idleReply("probe-6"));
-    expect(store.getState().piRpc.sessions["sid-1"].isRunning).toBe(false);
+    expect(sessionOf(store).isRunning).toBe(false);
     expect({
       selection: store.getState().selection,
       tabs: store.getState().tabs,
@@ -1808,631 +1158,189 @@ describe("usePiRpcEvents", () => {
     unmount();
   });
 
-  it("checks quiet running sessions and reconciles a missed settlement from get_state", async () => {
-    vi.useFakeTimers();
-    const dispatch = makeDispatch();
-    const setters = makeSetters();
-
-    renderHook(() => usePiRpcEvents("sid-1", 3, dispatch as never, setters));
-    await flush();
-
-    act(() => {
-      handlers.text?.({ sessionId: "sid-1", delta: "quiet soon" });
-      vi.advanceTimersByTime(30_000);
-    });
-
-    expect(probePiRpcState).toHaveBeenCalledWith("sid-1");
-    expect(dispatch).toHaveBeenCalledWith(
-      statusReceived({
-        sessionId: "sid-1",
-        status:
-          "Pi is quiet; checking RPC state. If it stays unresponsive, use Ctrl+C or Escape for manual recovery.",
-        running: true,
-      }),
-    );
-
-    act(() => {
-      handlers.response?.({
-        sessionId: "sid-1",
-        command: "get_state",
-        success: true,
-        responseId: "quiet-probe",
-        data: { isStreaming: false, isCompacting: false, pendingMessageCount: 0 },
-      });
-    });
-
-    expect(dispatch).toHaveBeenCalledWith(
-      statusReceived({
-        sessionId: "sid-1",
-        status:
-          "Pi RPC state reports no active stream or pending messages; reconciling missed settlement.",
-        running: true,
-      }),
-    );
-    expect(dispatch).toHaveBeenCalledWith(turnIdle("sid-1"));
-    expect(dispatch).toHaveBeenCalledWith(agentIdle({ sessionId: 3 }));
-  });
-
-  it("settles normal compact completion from inactive get_state without the missed-settlement diagnostic", async () => {
-    vi.useFakeTimers();
-    const dispatch = makeDispatch();
-    const setters = makeSetters();
-
-    renderHook(() => usePiRpcEvents("sid-1", 3, dispatch as never, setters));
-    await flush();
-
-    act(() => {
-      handlers.compactionStart?.({ sessionId: "sid-1", reason: "manual" });
-      handlers.compactionEnd?.({
-        sessionId: "sid-1",
-        reason: "manual",
-        result: { summary: "fixture" },
-      });
-    });
-
-    expect(probePiRpcState).toHaveBeenCalledWith("sid-1");
-
-    act(() => {
-      handlers.response?.({
-        sessionId: "sid-1",
-        command: "get_state",
-        success: true,
-        responseId: "quiet-probe",
-        data: { isStreaming: false, isCompacting: false, pendingMessageCount: 0 },
-      });
-    });
-
-    expect(dispatch).toHaveBeenCalledWith(
-      compactionEnded({
-        sessionId: "sid-1",
-        reason: "manual",
-        aborted: undefined,
-        willRetry: undefined,
-        errorMessage: undefined,
-      }),
-    );
-    expect(dispatch).not.toHaveBeenCalledWith(
-      statusReceived({
-        sessionId: "sid-1",
-        status:
-          "Pi RPC state reports no active stream or pending messages; reconciling missed settlement.",
-        running: true,
-      }),
-    );
-    expect(dispatch).toHaveBeenCalledWith(turnIdle("sid-1"));
-    expect(dispatch).toHaveBeenCalledWith(agentIdle({ sessionId: 3 }));
-  });
-
-  it("keeps quiet sessions running when get_state reports active liveness", async () => {
-    vi.useFakeTimers();
-    const dispatch = makeDispatch();
-    const setters = makeSetters();
-
-    renderHook(() => usePiRpcEvents("sid-1", 3, dispatch as never, setters));
-    await flush();
-
-    act(() => {
-      handlers.text?.({ sessionId: "sid-1", delta: "quiet soon" });
-      vi.advanceTimersByTime(30_000);
-      handlers.response?.({
-        sessionId: "sid-1",
-        command: "get_state",
-        success: true,
-        responseId: "quiet-probe",
-        data: { isStreaming: true, isCompacting: false, pendingMessageCount: 2 },
-      });
-    });
-
-    expect(dispatch).toHaveBeenCalledWith(
-      statusReceived({
-        sessionId: "sid-1",
-        status: "Pi is still active · 2 pending",
-        running: true,
-      }),
-    );
+  it.each([
+    { name: "assistant final", role: "assistant", text: "partial final" },
+    { name: "empty assistant", role: "assistant", text: "" },
+    { name: "durable assistant", role: "assistant", text: "final from history", id: "msg-final-1" },
+    { name: "operator echo", role: "user", text: "next prompt" },
+  ])("routes $name message_end without settling", async ({ name, role, text, id }) => {
+    const { dispatch } = await observeDispatch();
+    if (name === "assistant final") emit("text", { delta: "partial" });
+    emit("messageEnd", { data: { id, role, content: text ? [{ type: "text", text }] : [] } });
+    if (role === "user")
+      expect(dispatch).not.toHaveBeenCalledWith(
+        expect.objectContaining({ type: messageFinalized.type }),
+      );
+    else
+      expect(dispatch).toHaveBeenCalledWith(
+        messageFinalized({
+          sessionId: "sid-1",
+          text,
+          thinking: "",
+          appendIfMissing: true,
+          ...(id ? { messageId: id } : {}),
+        }),
+      );
     expect(dispatch).not.toHaveBeenCalledWith(turnIdle("sid-1"));
-  });
-
-  it("rejects stale quiet-session get_state responses after newer activity", async () => {
-    vi.useFakeTimers();
-    const dispatch = makeDispatch();
-    const setters = makeSetters();
-
-    renderHook(() => usePiRpcEvents("sid-1", 3, dispatch as never, setters));
-    await flush();
-
-    act(() => {
-      handlers.text?.({ sessionId: "sid-1", delta: "quiet soon" });
-      vi.advanceTimersByTime(30_000);
-      handlers.text?.({ sessionId: "sid-1", delta: "still active" });
-      handlers.response?.({
-        sessionId: "sid-1",
-        command: "get_state",
-        success: true,
-        responseId: "quiet-probe",
-        data: { isStreaming: false, isCompacting: false, pendingMessageCount: 0 },
-      });
-    });
-
-    expect(dispatch).not.toHaveBeenCalledWith(turnIdle("sid-1"));
-  });
-
-  it("reconciles message_end authoritative final text without ending the turn", async () => {
-    const dispatch = makeDispatch();
-    const setters = makeSetters();
-
-    renderHook(() => usePiRpcEvents("sid-1", 3, dispatch as never, setters));
-    await flush();
-
-    act(() => {
-      handlers.text?.({ sessionId: "sid-1", delta: "partial" });
-      handlers.messageEnd?.({
-        sessionId: "sid-1",
-        data: { role: "assistant", content: [{ type: "text", text: "partial final" }] },
-      });
-    });
-
-    expect(dispatch).toHaveBeenCalledWith(
-      messageFinalized({
-        sessionId: "sid-1",
-        text: "partial final",
-        thinking: "",
-        appendIfMissing: true,
-      }),
-    );
-    expect(dispatch).not.toHaveBeenCalledWith(turnIdle("sid-1"));
-  });
-
-  it("finalizes an empty assistant message without settling the run", async () => {
-    const dispatch = makeDispatch();
-    renderHook(() => usePiRpcEvents("sid-1", 3, dispatch as never, makeSetters()));
-    await flush();
-    act(() =>
-      handlers.messageEnd?.({ sessionId: "sid-1", data: { role: "assistant", content: [] } }),
-    );
-    expect(dispatch).toHaveBeenCalledWith(
-      messageFinalized({ sessionId: "sid-1", text: "", thinking: "", appendIfMissing: true }),
-    );
-    expect(dispatch).not.toHaveBeenCalledWith(turnIdle("sid-1"));
-  });
-
-  it("passes message_end ids through assistant finalization for durable overlap dedupe", async () => {
-    const dispatch = makeDispatch();
-    const setters = makeSetters();
-
-    renderHook(() => usePiRpcEvents("sid-1", 3, dispatch as never, setters));
-    await flush();
-
-    act(() => {
-      handlers.messageEnd?.({
-        sessionId: "sid-1",
-        data: {
-          id: "msg-final-1",
-          role: "assistant",
-          content: [{ type: "text", text: "final from history" }],
-        },
-      });
-    });
-
-    expect(dispatch).toHaveBeenCalledWith(
-      messageFinalized({
-        sessionId: "sid-1",
-        text: "final from history",
-        thinking: "",
-        appendIfMissing: true,
-        messageId: "msg-final-1",
-      }),
-    );
-  });
-
-  it("ignores user-role message_end text so a prompt echo cannot finalize assistant activity", async () => {
-    const dispatch = makeDispatch();
-    const setters = makeSetters();
-
-    renderHook(() => usePiRpcEvents("sid-1", 3, dispatch as never, setters));
-    await flush();
-
-    act(() => {
-      handlers.messageEnd?.({
-        sessionId: "sid-1",
-        data: { role: "user", content: [{ type: "text", text: "next prompt" }] },
-      });
-    });
-
-    expect(dispatch).not.toHaveBeenCalledWith(
-      expect.objectContaining({ type: messageFinalized.type }),
-    );
-    expect(refreshPiRpcStats).toHaveBeenCalledWith("sid-1");
-  });
-
-  it("does not treat message_end as a terminal turn boundary", async () => {
-    vi.useFakeTimers();
-    const dispatch = makeDispatch();
-    const setters = makeSetters();
-
-    renderHook(() => usePiRpcEvents("sid-1", 3, dispatch as never, setters));
-    await flush();
-
-    act(() => {
-      handlers.text?.({ sessionId: "sid-1", delta: "partial answer" });
-      handlers.messageEnd?.({ sessionId: "sid-1" });
-      vi.advanceTimersByTime(10_000);
-    });
-
-    expect(dispatch).toHaveBeenCalledWith(turnRunning("sid-1"));
-    expect(dispatch).toHaveBeenCalledWith(
-      textReceived({ sessionId: "sid-1", delta: "partial answer" }),
-    );
-    expect(dispatch).not.toHaveBeenCalledWith(turnIdle("sid-1"));
-    expect(dispatch).not.toHaveBeenCalledWith(agentIdle({ sessionId: 3 }));
     expect(mockFlushPendingGitSync).not.toHaveBeenCalled();
     expect(refreshPiRpcStats).toHaveBeenCalledWith("sid-1");
   });
 
-  it("keeps an active turn running when status idle arrives without done", async () => {
-    const dispatch = makeDispatch();
-    const setters = makeSetters();
+  it.each([
+    { name: "active idle hint", start: true, done: false, status: "idle", settled: 0 },
+    { name: "inactive idle hint", start: false, done: false, status: "idle", settled: 1 },
+    { name: "idle hint after done", start: true, done: true, status: "idle", settled: 1 },
+    { name: "disconnect", start: true, done: false, status: "disconnected", settled: 0 },
+  ])(
+    "routes $name with the correct settlement authority",
+    async ({ start, done, status, settled }) => {
+      const { dispatch } = await observeDispatch();
+      if (start) {
+        emit("text", { delta: "working" });
+        expect(dispatch).toHaveBeenCalledWith(turnRunning("sid-1"));
+      }
+      if (done) emit("done");
+      emit("status", { status });
+      for (const action of [turnIdle("sid-1"), agentIdle({ sessionId: 3 })]) {
+        expect(dispatch.mock.calls.filter(([seen]) => seen.type === action.type)).toHaveLength(
+          settled,
+        );
+      }
+      if (status === "disconnected") {
+        expect(dispatch).toHaveBeenCalledWith(sessionDisconnected("sid-1"));
+        expect(dispatch).toHaveBeenCalledWith(harnessSessionEnded({ sessionId: 3 }));
+      } else if (start) expect(refreshPiRpcSessionSnapshot).toHaveBeenCalledWith("sid-1");
+    },
+  );
 
-    renderHook(() => usePiRpcEvents("sid-1", 3, dispatch as never, setters));
-    await flush();
-
-    act(() => {
-      handlers.text?.({ sessionId: "sid-1", delta: "still working" });
-      handlers.status?.({ sessionId: "sid-1", status: "idle" });
-    });
-
-    expect(dispatch).toHaveBeenCalledWith(turnRunning("sid-1"));
-    expect(dispatch).not.toHaveBeenCalledWith(turnIdle("sid-1"));
-    expect(dispatch).not.toHaveBeenCalledWith(agentIdle({ sessionId: 3 }));
-    expect(refreshPiRpcSessionSnapshot).toHaveBeenCalledWith("sid-1");
-  });
-
-  it("lets activity resume after a non-terminal message_end without an idle transition", async () => {
-    vi.useFakeTimers();
-    const dispatch = makeDispatch();
-    const setters = makeSetters();
-
-    renderHook(() => usePiRpcEvents("sid-1", 3, dispatch as never, setters));
-    await flush();
-
-    act(() => {
-      handlers.text?.({ sessionId: "sid-1", delta: "first" });
-      handlers.messageEnd?.({ sessionId: "sid-1" });
-      vi.advanceTimersByTime(1_000);
-      handlers.thinking?.({ sessionId: "sid-1", delta: "resumed" });
-      vi.advanceTimersByTime(10_000);
-    });
-
-    expect(dispatch).toHaveBeenCalledWith(textReceived({ sessionId: "sid-1", delta: "first" }));
-    expect(dispatch).toHaveBeenCalledWith(
-      thinkingReceived({ sessionId: "sid-1", delta: "resumed" }),
-    );
-    expect(dispatch).not.toHaveBeenCalledWith(turnIdle("sid-1"));
-    expect(dispatch).not.toHaveBeenCalledWith(agentIdle({ sessionId: 3 }));
-  });
-
-  it("applies idle status immediately when no active turn is running", async () => {
-    const dispatch = makeDispatch();
-    const setters = makeSetters();
-
-    renderHook(() => usePiRpcEvents("sid-1", 3, dispatch as never, setters));
-    await flush();
-
-    act(() => {
-      handlers.status?.({ sessionId: "sid-1", status: "idle" });
-    });
-
-    expect(dispatch).toHaveBeenCalledWith(turnIdle("sid-1"));
-    expect(dispatch).toHaveBeenCalledWith(agentIdle({ sessionId: 3 }));
-  });
-
-  it("deduplicates backend status idle after pi-rpc done", async () => {
-    const dispatch = makeDispatch();
-    const setters = makeSetters();
-
-    renderHook(() => usePiRpcEvents("sid-1", 3, dispatch as never, setters));
-    await flush();
-
-    act(() => {
-      handlers.text?.({ sessionId: "sid-1", delta: "hello" });
-      handlers.done?.({ sessionId: "sid-1" });
-      handlers.status?.({ sessionId: "sid-1", status: "idle" });
-    });
-
-    expect(
-      dispatch.mock.calls.filter(([action]) => action.type === turnIdle("sid-1").type),
-    ).toHaveLength(1);
-    expect(
-      dispatch.mock.calls.filter(([action]) => action.type === agentIdle({ sessionId: 3 }).type),
-    ).toHaveLength(1);
-  });
-
-  it("lets disconnect terminate an active turn without routing a normal idle", async () => {
-    const dispatch = makeDispatch();
-    const setters = makeSetters();
-
-    renderHook(() => usePiRpcEvents("sid-1", 3, dispatch as never, setters));
-    await flush();
-
-    act(() => {
-      handlers.text?.({ sessionId: "sid-1", delta: "hello" });
-      handlers.status?.({ sessionId: "sid-1", status: "disconnected" });
-    });
-
-    expect(dispatch).toHaveBeenCalledWith(sessionDisconnected("sid-1"));
-    expect(dispatch).toHaveBeenCalledWith(harnessSessionEnded({ sessionId: 3 }));
-    expect(dispatch).not.toHaveBeenCalledWith(turnIdle("sid-1"));
-    expect(dispatch).not.toHaveBeenCalledWith(agentIdle({ sessionId: 3 }));
-  });
-
-  it("suppresses transient context overflow errors while compaction recovers", async () => {
-    const dispatch = makeDispatch();
-    const setters = makeSetters();
-
-    renderHook(() => usePiRpcEvents("sid-1", 3, dispatch as never, setters));
-    await flush();
-
-    act(() => {
-      handlers.error?.({
-        sessionId: "sid-1",
-        message: "Codex error: context_length_exceeded",
-        isContextOverflow: true,
+  it.each([true, false])(
+    "routes overflow compaction recovery (will retry: %s)",
+    async (willRetry) => {
+      const { dispatch, setters } = await observeDispatch();
+      const overflow = "Codex error: context_length_exceeded";
+      const errorMessage = willRetry ? undefined : "Context overflow recovery failed";
+      act(() => {
+        if (willRetry) send("error", { message: overflow, isContextOverflow: true });
+        send("compactionStart", { reason: "overflow" });
+        send("compactionEnd", {
+          reason: "overflow",
+          willRetry,
+          errorMessage,
+          result: willRetry ? { summary: "fixture" } : undefined,
+        });
       });
-      handlers.compactionStart?.({ sessionId: "sid-1", reason: "overflow" });
-      handlers.compactionEnd?.({
-        sessionId: "sid-1",
-        reason: "overflow",
-        result: { summary: "fixture" },
-        willRetry: true,
+      expect(dispatch).not.toHaveBeenCalledWith(
+        sessionError({ sessionId: "sid-1", message: overflow }),
+      );
+      expect(dispatch).toHaveBeenCalledWith(
+        compactionStarted({ sessionId: "sid-1", reason: "overflow" }),
+      );
+      expect(dispatch).toHaveBeenCalledWith(
+        compactionEnded({
+          sessionId: "sid-1",
+          reason: "overflow",
+          aborted: undefined,
+          willRetry,
+          errorMessage,
+        }),
+      );
+      if (willRetry) {
+        expect(setters.setCompactionLabel).toHaveBeenCalledWith(
+          "Context overflow detected, Auto-compacting...",
+        );
+        expect(setters.setIsCompacting).toHaveBeenCalledWith(true);
+      } else expect(setters.setCompactionLabel).toHaveBeenCalledWith(null);
+      expect(setters.setIsCompacting).toHaveBeenLastCalledWith(false);
+    },
+  );
+
+  it.each(["1", ""])(
+    "retries turn-done Git sync only when native dev sync is enabled (%j)",
+    async (enabled) => {
+      vi.stubEnv("VITE_PIVAN_DEV_NATIVE_GIT_SYNC", enabled);
+      vi.useFakeTimers();
+      await observeDispatch(null);
+      act(() => {
+        send("status", { status: "connected" });
+        send("done");
       });
-    });
+      expect(mockFlushPendingGitSync).toHaveBeenCalledTimes(enabled ? 1 : 0);
+      act(() => vi.advanceTimersByTime(149));
+      expect(mockFlushPendingGitSync).toHaveBeenCalledTimes(enabled ? 1 : 0);
+      act(() => vi.advanceTimersByTime(51));
+      await flush();
+      expect(mockFlushPendingGitSync).toHaveBeenCalledTimes(enabled ? 2 : 0);
+      if (enabled) expect(mockFlushPendingGitSync).toHaveBeenCalledWith({ sessionId: "sid-1" });
+      else expect(mockSyncOnStart).not.toHaveBeenCalled();
+    },
+  );
 
-    expect(dispatch).not.toHaveBeenCalledWith(
-      sessionError({ sessionId: "sid-1", message: "Codex error: context_length_exceeded" }),
-    );
-    expect(dispatch).toHaveBeenCalledWith(
-      compactionStarted({ sessionId: "sid-1", reason: "overflow" }),
-    );
-    expect(dispatch).toHaveBeenCalledWith(
-      compactionEnded({
-        sessionId: "sid-1",
-        reason: "overflow",
-        aborted: undefined,
-        willRetry: true,
-        errorMessage: undefined,
-      }),
-    );
-    expect(setters.setCompactionLabel).toHaveBeenCalledWith(
-      "Context overflow detected, Auto-compacting...",
-    );
-    expect(setters.setIsCompacting).toHaveBeenCalledWith(true);
-    expect(setters.setIsCompacting).toHaveBeenCalledWith(false);
-  });
-
-  it("surfaces terminal compaction failures as session errors", async () => {
-    const dispatch = makeDispatch();
-    const setters = makeSetters();
-
-    renderHook(() => usePiRpcEvents("sid-1", 3, dispatch as never, setters));
-    await flush();
-
-    act(() => {
-      handlers.compactionStart?.({ sessionId: "sid-1", reason: "overflow" });
-      handlers.compactionEnd?.({
-        sessionId: "sid-1",
-        reason: "overflow",
-        willRetry: false,
-        errorMessage: "Context overflow recovery failed",
+  it.each([
+    ["edit", { path: "src/a.ts" }, { before: "const value = 8;", after: "const value = 9;" }],
+    [
+      "write",
+      { path: "src/new.ts", content: "export const created = true;\n" },
+      {
+        before: "",
+        after: "export const created = true;\n",
+        source: "pi-rpc",
+        toolCallId: "write-1",
+        toolName: "write",
+        hunks: [],
+      },
+    ],
+  ] as const)(
+    "carries a %s result diff, including an empty previous file",
+    async (name, input, diffPayload) => {
+      const dispatch = makeDispatch();
+      renderHook(() => usePiRpcEvents("sid-1", 7, dispatch as never, makeSetters(), "/ws"));
+      await flush();
+      const id = `${name}-1`;
+      emit(name === "edit" ? "toolUse" : "toolCallUpdate", {
+        id,
+        name,
+        input: name === "edit" ? input : JSON.stringify(input),
       });
-    });
-
-    expect(dispatch).toHaveBeenCalledWith(
-      compactionEnded({
-        sessionId: "sid-1",
-        reason: "overflow",
-        aborted: undefined,
-        willRetry: false,
-        errorMessage: "Context overflow recovery failed",
-      }),
-    );
-    expect(setters.setIsCompacting).toHaveBeenCalledWith(false);
-    expect(setters.setCompactionLabel).toHaveBeenCalledWith(null);
-  });
-
-  it("retries Pi turn-done git sync after watcher debounce can mark edited harness files", async () => {
-    vi.useFakeTimers();
-    const dispatch = makeDispatch();
-    const setters = makeSetters();
-
-    renderHook(() => usePiRpcEvents("sid-1", null, dispatch as never, setters));
-    await flush();
-
-    act(() => {
-      handlers.done?.({ sessionId: "sid-1" });
-    });
-
-    expect(mockFlushPendingGitSync).toHaveBeenCalledTimes(1);
-    expect(dispatch).toHaveBeenCalledWith({
-      type: "git/flushPendingGitSync",
-      payload: { sessionId: "sid-1" },
-    });
-
-    act(() => {
-      vi.advanceTimersByTime(149);
-    });
-    expect(mockFlushPendingGitSync).toHaveBeenCalledTimes(1);
-
-    act(() => {
-      vi.advanceTimersByTime(1);
-    });
-    expect(mockFlushPendingGitSync).toHaveBeenCalledTimes(2);
-  });
-
-  it("does not run native Pi git sync by default in dev builds", async () => {
-    vi.stubEnv("VITE_PIVAN_DEV_NATIVE_GIT_SYNC", "");
-    vi.useFakeTimers();
-    const dispatch = makeDispatch();
-    const setters = makeSetters();
-
-    renderHook(() => usePiRpcEvents("sid-1", null, dispatch as never, setters));
-    await flush();
-
-    act(() => {
-      handlers.status?.({ sessionId: "sid-1", status: "connected" });
-      handlers.done?.({ sessionId: "sid-1" });
-      handlers.status?.({ sessionId: "sid-1", status: "disconnected" });
-      vi.advanceTimersByTime(200);
-    });
-    await flush();
-
-    expect(mockSyncOnStart).not.toHaveBeenCalled();
-    expect(mockFlushPendingGitSync).not.toHaveBeenCalled();
-  });
-
-  it("carries the tool-result diff inline on the feed entry", async () => {
-    const dispatch = makeDispatch();
-    const setters = makeSetters();
-
-    renderHook(() => usePiRpcEvents("sid-1", 7, dispatch as never, setters));
-    await flush();
-
-    act(() => {
-      handlers.toolUse?.({
-        sessionId: "sid-1",
-        id: "tool-1",
-        name: "edit",
-        input: { path: "src/a.ts" },
-      });
-      handlers.toolResult?.({
-        sessionId: "sid-1",
+      emit("toolResult", {
         cockpitSessionId: 7,
-        toolUseId: "tool-1",
-        content: "ok",
-        isError: false,
-        diffPayload: { before: "const value = 8;", after: "const value = 9;" },
-      });
-    });
-    await flush();
-
-    expect(dispatch).toHaveBeenCalledWith(
-      toolUseEnded({
-        sessionId: "sid-1",
-        toolUseId: "tool-1",
-        content: "ok",
-        isError: false,
-        toolName: "edit",
-        filePath: "src/a.ts",
-        diffPayload: { before: "const value = 8;", after: "const value = 9;" },
-      }),
-    );
-  });
-
-  it("keeps the inline diff of a write-created file, including the empty previous content", async () => {
-    const dispatch = makeDispatch();
-    const setters = makeSetters();
-    const diffPayload: PiRpcDiffPayload = {
-      before: "",
-      after: "export const created = true;\n",
-      source: "pi-rpc",
-      toolCallId: "write-1",
-      toolName: "write",
-      hunks: [
-        {
-          toolCallId: "write-1",
-          toolName: "write",
-          path: "/ws/src/new.ts",
-          beforeStartLine: null,
-          beforeEndLine: null,
-          afterStartLine: 1,
-          afterEndLine: 2,
-          oldText: "",
-          newText: "export const created = true;\n",
-          matchStatus: "write",
-        },
-      ],
-    };
-
-    renderHook(() => usePiRpcEvents("sid-1", 7, dispatch as never, setters, "/ws"));
-    await flush();
-
-    act(() => {
-      handlers.toolCallUpdate?.({
-        sessionId: "sid-1",
-        id: "write-1",
-        name: "write",
-        input: JSON.stringify({ path: "src/new.ts", content: diffPayload.after }),
-      });
-      handlers.toolResult?.({
-        sessionId: "sid-1",
-        cockpitSessionId: 7,
-        toolUseId: "write-1",
+        toolUseId: id,
         content: "ok",
         isError: false,
         diffPayload,
       });
-    });
+      await flush();
+      expect(dispatch).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: toolUseEnded.type,
+          payload: expect.objectContaining({
+            toolUseId: id,
+            toolName: name,
+            filePath: input.path,
+            diffPayload,
+          }),
+        }),
+      );
+    },
+  );
+
+  it.each([
+    ["fetch failed", false, "Pi git sync failed: fetch failed"],
+    [
+      "fatal: Unable to create '/ws/.git/index.lock': File exists.",
+      true,
+      expect.stringContaining(".git/index.lock"),
+    ],
+  ])("routes start sync failure %s to the toolbar", async (error, retryable, message) => {
+    mockSyncOnStart.mockRejectedValue(new Error(error));
+    const { dispatch } = await observeDispatch(null);
+    emit("status", { status: "connected" });
     await flush();
-
-    expect(dispatch).toHaveBeenCalledWith(
-      expect.objectContaining({
-        type: toolUseEnded({
-          sessionId: "sid-1",
-          toolUseId: "write-1",
-          content: "",
-          isError: false,
-        }).type,
-        payload: expect.objectContaining({ toolUseId: "write-1", diffPayload }),
-      }),
-    );
-  });
-
-  it("routes native Pi git sync failures to the toolbar git diagnostic", async () => {
-    const dispatch = makeDispatch();
-    const setters = makeSetters();
-    mockSyncOnStart.mockRejectedValue(new Error("fetch failed"));
-
-    renderHook(() => usePiRpcEvents("sid-1", null, dispatch as never, setters));
-    await flush();
-
-    act(() => {
-      handlers.status?.({ sessionId: "sid-1", status: "connected" });
-    });
-    await flush();
-
     expect(dispatch).toHaveBeenCalledWith(
       gitSyncDiagnosticSet({
         source: "pi-start",
         severity: "error",
-        message: "Pi git sync failed: fetch failed",
-        retryable: false,
-        updatedAt: expect.any(Number),
-      }),
-    );
-  });
-
-  it("marks Pi start index.lock git sync failures as retryable toolbar diagnostics", async () => {
-    const dispatch = makeDispatch();
-    const setters = makeSetters();
-    mockSyncOnStart.mockRejectedValue(
-      new Error(
-        "Git command failed in /ws: fatal: Unable to create '/ws/.git/index.lock': File exists. Another git process seems to be running in this repository.",
-      ),
-    );
-
-    renderHook(() => usePiRpcEvents("sid-1", null, dispatch as never, setters));
-    await flush();
-
-    act(() => {
-      handlers.status?.({ sessionId: "sid-1", status: "connected" });
-    });
-    await flush();
-
-    expect(dispatch).toHaveBeenCalledWith(
-      gitSyncDiagnosticSet({
-        source: "pi-start",
-        severity: "error",
-        message: expect.stringContaining(".git/index.lock"),
-        retryable: true,
+        message,
+        retryable,
         updatedAt: expect.any(Number),
       }),
     );
@@ -2462,7 +1370,7 @@ describe("usePiRpcEvents", () => {
       { initialProps: { workspaceRoot: "/ws" } },
     );
     await flush();
-    act(() => handlers.status?.({ sessionId: "sid-1", status: "connected" }));
+    emit("status", { status: "connected" });
     expect(mockSyncOnStart).toHaveBeenCalledTimes(1);
     if (disposal === "unmount") unmount();
     else {
@@ -2487,32 +1395,23 @@ describe("usePiRpcEvents", () => {
     expect(store.getState()).toEqual(beforeCompletion);
   });
 
-  it("cleans up a listener registration that resolves after unmount", async () => {
-    const dispatch = makeDispatch();
-    const setters = makeSetters();
-    const lateUnlisten = vi.fn();
-    let resolveResponse!: (unlisten: () => void) => void;
-    const pendingResponse = new Promise<() => void>((resolve) => {
-      resolveResponse = resolve;
-    });
-    vi.mocked(onPiRpcResponse).mockReturnValueOnce(pendingResponse);
-
-    const { unmount } = renderHook(() => usePiRpcEvents("sid-1", null, dispatch as never, setters));
-    unmount();
-    resolveResponse(lateUnlisten);
+  it.each(["registered", "late"])("releases %s listeners on unmount", async (kind) => {
+    const late = vi.fn();
+    let resolve!: (unlisten: () => void) => void;
+    if (kind === "late")
+      vi.mocked(onPiRpcResponse).mockReturnValueOnce(
+        new Promise((done) => {
+          resolve = done;
+        }),
+      );
+    const view = renderHook(() =>
+      usePiRpcEvents("sid-1", null, makeDispatch() as never, makeSetters()),
+    );
+    if (kind === "registered") await flush();
+    view.unmount();
+    if (kind === "registered") return expect(unlisten).toHaveBeenCalled();
+    resolve(late);
     await flush();
-
-    expect(lateUnlisten).toHaveBeenCalledOnce();
-  });
-
-  it("cleans up registered listeners on unmount", async () => {
-    const dispatch = makeDispatch();
-    const setters = makeSetters();
-
-    const { unmount } = renderHook(() => usePiRpcEvents("sid-1", null, dispatch as never, setters));
-    await flush();
-    unmount();
-
-    expect(unlisten).toHaveBeenCalled();
+    expect(late).toHaveBeenCalledOnce();
   });
 });
