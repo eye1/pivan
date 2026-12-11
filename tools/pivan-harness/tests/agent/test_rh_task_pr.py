@@ -15,6 +15,12 @@ SCRIPT = HARNESS_ROOT / "runtime" / "agent" / "rh-task-pr.sh"
 FIELDS = "number,url,state,mergeStateStatus,headRefName,baseRefName,headRefOid,isDraft,statusCheckRollup"
 REPO_URL = "https://github.com/eye1/pivan"
 REASON = "workflow identity unavailable and repository is not enrolled"
+BRIEF = "Operators see the task brief on top of each new PR."
+
+
+def checklist_text(goal, state="finalized"):
+    return (f"## Status: 🟡 In progress\n**Task creation state:** {state}\n\n## Goal\n\n{goal}\n\n"
+            "## Phases\n\n### Phase 1 — Test\n\n- [ ] Step.\n")
 
 
 def allocation(name="pivan", branch="task/quoted-path"):
@@ -30,7 +36,12 @@ from pathlib import Path
 args = sys.argv[1:]
 log = Path(os.environ['GH_TEST_LOG'])
 with log.open('a') as f:
-    f.write(json.dumps({'cwd': os.getcwd(), 'args': args}) + '\n')
+    body = None
+    if '--body' in args:
+        body = args[args.index('--body') + 1]
+    elif '--body-file' in args:
+        body = Path(args[args.index('--body-file') + 1]).read_text()
+    f.write(json.dumps({'cwd': os.getcwd(), 'args': args, 'body': body}) + '\n')
 created = Path(str(log) + '.created')
 repo = 'https://github.com/eye1/pivan'
 def pr(number, state='OPEN'):
@@ -549,6 +560,68 @@ class TaskPrTest(unittest.TestCase):
         result = self.run_helper("--repo", str(self.repo))
         self.assertIn("--title is required", result.stderr)
         self.assertEqual(self.create_count(), 0)
+
+    def task_with_checklist(self, text):
+        task = self.task()
+        (task / "checklist.md").write_text(text)
+        return task
+
+    def created_body(self, *args):
+        self.log.unlink(missing_ok=True)
+        self.log.with_name(self.log.name + ".created").unlink(missing_ok=True)
+        result = self.run_helper("--repo", str(self.repo), "--title", "T0961 brief", *args)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return next(c["body"] for c in self.calls() if c["args"][:2] == ["pr", "create"])
+
+    def test_new_pr_body_starts_with_goal_for_inline_file_and_default_bodies(self):
+        task = self.task_with_checklist(checklist_text(BRIEF))
+        self.assertEqual(self.created_body("--task", str(task), "--body", "What changed\n\nWorker body."),
+                         f"{BRIEF}\n\nWhat changed\n\nWorker body.")
+        worker = self.root / "worker body.md"
+        worker.write_text("## What changed\n- one\n")
+        self.assertEqual(self.created_body("--task", str(task), "--body-file", str(worker)),
+                         f"{BRIEF}\n\n## What changed\n- one\n")
+        self.assertEqual(worker.read_text(), "## What changed\n- one\n")
+        self.assertEqual(self.created_body("--task", str(task)), f"{BRIEF}\n\nPivan task PR")
+
+    def test_goal_links_reduce_to_labels_and_lines_collapse(self):
+        goal = "Operators see the [task brief](plan.md)\non top of each new PR."
+        task = self.task_with_checklist(checklist_text(goal))
+        self.assertEqual(self.created_body("--task", str(task), "--body", "Body"),
+                         "Operators see the task brief on top of each new PR.\n\nBody")
+
+    def test_no_task_or_unusable_goal_leaves_body_unchanged(self):
+        self.assertEqual(self.created_body("--body", "Plain body"), "Plain body")
+        cases = {
+            "no goal section": "## Status: 🟡 In progress\n**Task creation state:** finalized\n\n## Phases\n\n- [ ] Step.\n",
+            "empty goal": checklist_text(""),
+            "creation not finalized": checklist_text("Task stub for `x`. Expand this section with the real task goal before work begins.", state="creating"),
+        }
+        for name, text in cases.items():
+            with self.subTest(name):
+                task = self.task_with_checklist(text)
+                self.assertEqual(self.created_body("--task", str(task), "--body", "Plain body"), "Plain body")
+
+    def test_existing_brief_is_not_added_twice(self):
+        task = self.task_with_checklist(checklist_text(BRIEF))
+        body = f"{BRIEF}\n\nWorker body."
+        self.assertEqual(self.created_body("--task", str(task), "--body", body), body)
+
+    def test_dry_run_states_brief_without_github_calls(self):
+        task = self.task_with_checklist(checklist_text(BRIEF))
+        result = self.run_helper("--repo", str(self.repo), "--title", "T0961 brief", "--task", str(task),
+                                 "--body", "Body", "--dry-run")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(BRIEF, result.stdout)
+        self.assertEqual(self.calls(), [])
+
+    def test_reused_open_pr_is_neither_recreated_nor_edited(self):
+        self.task_with_checklist(checklist_text(BRIEF))
+        result = self.run_helper("--repo", str(self.repo), "--title", "T0961 brief", "--body", "Body",
+                                 env={**self.env, "GH_EXISTING": "1"})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.create_count(), 0)
+        self.assertFalse(any(call["args"][:2] == ["pr", "edit"] for call in self.calls()))
 
 
 if __name__ == "__main__":

@@ -38,6 +38,7 @@
         "rh-task-create-name",
         "rh-task-create-session",
         "rh-task-finalize",
+        "rh-task-pr-brief",
         "rh-task-pr-merge",
         "rh-task-pr-outcomes",
         "rh-task-ready",
@@ -60,9 +61,10 @@
     {
       "name": "task-state-rules",
       "layer": "domain",
-      "role": "Checklist status and dependency, Kanban classification, creator slug, merge delegation and smoke-evidence record rules.",
+      "role": "Checklist status, dependency and Goal brief, Kanban classification, creator slug, merge delegation and smoke-evidence record rules.",
       "modules": [
         "checklist_dependencies",
+        "checklist_goal",
         "checklist_progress",
         "checklist_rules",
         "kanban_classification",
