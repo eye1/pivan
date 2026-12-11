@@ -14,6 +14,8 @@ import pytest
 AGENT = Path(__file__).resolve().parents[2] / "runtime" / "agent"
 sys.path.insert(0, str(AGENT))
 import checklist_items as items
+from checklist_progress import visible_lines
+from checklist_rules import checked_content, index_items, select_items
 
 SCRIPT = AGENT / "rh-checklist.py"
 CONTENT = """# Task T0001 — Batch résumé
@@ -115,11 +117,25 @@ def test_list_addresses_include_parents_cancelled_tabs_and_labels(checklist):
     assert list(checklist.parent.iterdir()) == [checklist]
 
 
+def domain_index(content):
+    return index_items(content, visible_lines(content))
+
+
 @pytest.mark.parametrize("newline,final_newline", [("\n", True), ("\r\n", True), ("\n", False), ("\r\n", False)])
-def test_mixed_batch_preserves_every_unselected_byte_and_mode(checklist, newline, final_newline):
+def test_checked_content_preserves_all_other_bytes(newline, final_newline):
     original = CONTENT.replace("\n", newline)
     if not final_newline:
         original = original.rstrip("\r\n")
+    index = domain_index(original)
+    chosen = select_items(index, ["A/1", "V3.1/1", "A/2", "A/01", "A:/1"])
+    assert [(item.address, item.state) for item in chosen] == [("A/1", " "), ("V3.1/1", " "), ("A/2", "X")]
+    expected = original.replace("- [ ] Parent", "- [x] Parent").replace("+ [ ] Final", "+ [x] Final")
+    assert checked_content(original, chosen).encode() == expected.encode()
+    assert checked_content(expected, select_items(domain_index(expected), ["A/1", "A/2", "V3.1/1"])) == expected
+
+
+def test_mixed_batch_preserves_every_unselected_byte_and_mode(checklist):
+    original = CONTENT.replace("\n", "\r\n").rstrip("\r\n")
     checklist.write_bytes(original.encode())
     checklist.chmod(0o640)
     adjacent = checklist.parent / "kanban.json"
@@ -148,7 +164,20 @@ def test_mixed_batch_preserves_every_unselected_byte_and_mode(checklist, newline
     assert "## Status: 🟡 In progress" in checklist.read_text()
 
 
-@pytest.mark.parametrize("selector", ["A/0", "A/-1", "A/6", "missing/1", "A", "A/1/2", "A/1x", "A/١", "A /1", "A/4"])
+@pytest.mark.parametrize("selectors,diagnostic", [
+    ([], "requires at least one"),
+    *((["A/1", invalid], "Malformed selector") for invalid in
+      ["A/0", "A/-1", "A", "A/1/2", "A/1x", "A/١", "A /1"]),
+    (["A/1", "A/6"], "out-of-range"),
+    (["A/1", "missing/1"], "Unknown phase"),
+    (["A/1", "A/4"], "Cancelled item cannot be checked"),
+])
+def test_selectors_refuse_whole_batch(selectors, diagnostic):
+    with pytest.raises(ValueError, match=diagnostic):
+        select_items(domain_index(CONTENT), selectors)
+
+
+@pytest.mark.parametrize("selector", ["A/0", "A/6", "A/4"])
 def test_mixed_invalid_batch_is_all_or_nothing(checklist, selector):
     before = checklist.stat()
     result = cli(checklist, "check", "A/1", selector)
@@ -171,6 +200,15 @@ def test_required_arity(checklist, operation, args):
 @pytest.mark.parametrize("replacement,diagnostic", [
     ("### Phase A. — Separate", "Ambiguous duplicate"),
     ("### Phase A/2 — Separate", "Unaddressable"),
+])
+def test_phase_labels_must_be_unambiguous_and_addressable(replacement, diagnostic):
+    with pytest.raises(ValueError, match=diagnostic):
+        domain_index(CONTENT.replace("### Phase V3.1 — Separate", replacement))
+
+
+@pytest.mark.parametrize("replacement,diagnostic", [
+    ("### Phase A. — Separate", "Ambiguous duplicate"),
+    ("### Phase A/2 — Separate", "Unaddressable"),
     ("### Wrong heading", "R9"),
 ])
 @pytest.mark.parametrize("operation", ["list", "check"])
@@ -185,10 +223,10 @@ def test_ambiguous_or_invalid_index_rejected_before_output(checklist, replacemen
 
 
 def test_empty_phases_and_boundaries():
-    assert items.index_items("## Phases\n### Phase empty\n## Notes\n- [ ] Outside") == {}
-    assert list(items.index_items("## Phases\n### Phase 2\n- [ ] item\n# End\n- [ ] Outside")) == ["2/1"]
-    assert items.index_items("## Phase\n### Phase 2\n- [ ] Not canonical") == {}
-    assert items.index_items("## Phases\n- [ ] Not in a named phase") == {}
+    assert domain_index("## Phases\n### Phase empty\n## Notes\n- [ ] Outside") == {}
+    assert list(domain_index("## Phases\n### Phase 2\n- [ ] item\n# End\n- [ ] Outside")) == ["2/1"]
+    assert domain_index("## Phase\n### Phase 2\n- [ ] Not canonical") == {}
+    assert domain_index("## Phases\n- [ ] Not in a named phase") == {}
 
 
 @pytest.mark.parametrize("operation", ["list", "check"])

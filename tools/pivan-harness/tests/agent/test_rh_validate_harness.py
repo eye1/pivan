@@ -10,6 +10,8 @@ import unittest
 from unittest.mock import patch
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[4]
 HARNESS_ROOT = ROOT / "tools" / "pivan-harness"
 SCRIPT = HARNESS_ROOT / "runtime" / "agent" / "rh-validate-harness.py"
@@ -18,6 +20,28 @@ spec = importlib.util.spec_from_file_location("rh_validate_harness", SCRIPT)
 mod = importlib.util.module_from_spec(spec)
 sys.modules[spec.name] = mod
 spec.loader.exec_module(mod)
+
+
+@pytest.mark.parametrize("alternate", ["updated", "missing", "sibling-alias"])
+def test_workspace_validation_selects_rules_from_the_configured_runtime(tmp_path, monkeypatch, alternate):
+    own = SCRIPT.parent.parent
+    root = tmp_path / "runtime"
+    if alternate == "sibling-alias":
+        root.symlink_to(own, target_is_directory=True)
+    else:
+        (root / "agent").mkdir(parents=True)
+    path = root / "agent" / "checklist_rules.py"
+    if alternate == "updated":
+        path.write_text("def verify(lines, path):\n    return ['selected rule copy']\n")
+    monkeypatch.setenv("PIVAN_HARNESS_RUNTIME_ROOT", str(root))
+    if alternate == "missing":
+        with pytest.raises(FileNotFoundError) as raised:
+            mod._checklist_rules()
+        assert Path(raised.value.filename) == path
+    elif alternate == "sibling-alias":
+        assert mod._checklist_rules() is mod.checklist_rules
+    else:
+        assert mod._checklist_rules().verify([], tmp_path / "checklist.md") == ["selected rule copy"]
 
 
 def write_minimal_core(root: Path) -> None:

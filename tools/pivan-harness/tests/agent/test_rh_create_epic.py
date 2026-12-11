@@ -25,6 +25,7 @@ SCRIPT_NAMES = [
     "task_ids.py",
     "task_scratch.py",
     "checklist_progress.py",
+    "checklist_rules.py",
     "checklist_dependencies.py",
     "rh-checklist.py",
     "rh-sync-progress.py",

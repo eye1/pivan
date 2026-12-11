@@ -16,6 +16,7 @@ import task_closure
 import task_completion as writer
 from atomic_write import write_atomic
 from checklist_progress import visible_lines
+from checklist_rules import verify as verify_checklist
 from task_resource_fence import AdmissionBusy
 from task_scratch import ACTIVE_DISPATCHER_STATES, no_symlink_components, task_scratch_path
 from terminal_gate_facts import owner
@@ -139,7 +140,7 @@ def admit(task, before):
             raise ValueError("Closure fields are outside checklist status metadata; restore canonical closure evidence.")
     if status == ACTIVE and closure is not None:
         raise ValueError("In-progress checklist still has a closure fact; reconcile before reopening.")
-    violations = owner("rh-checklist")._verify_content(text, task / "checklist.md")
+    violations = verify_checklist(visible_lines(text), task / "checklist.md")
     if violations:
         raise ValueError(f"Checklist verification failed: {violations[0]}")
     board = None
@@ -228,7 +229,7 @@ def reopen(task, workspace, reason, items, result):
                 now = datetime.now().astimezone()
                 at = now.isoformat(timespec="seconds")
                 candidate, phase = follow_up_checklist(text, items, now.date().isoformat())
-                violations = owner("rh-checklist")._verify_content(candidate, task / "checklist.md")
+                violations = verify_checklist(visible_lines(candidate), task / "checklist.md")
                 if violations:
                     raise ValueError(f"Reopened checklist would be invalid: {violations[0]}")
                 matching_phase(candidate, items)

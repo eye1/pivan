@@ -66,6 +66,7 @@
         "checklist_dependencies",
         "checklist_goal",
         "checklist_progress",
+        "checklist_rules",
         "kanban_classification",
         "creator_slug",
         "merge_delegation",
@@ -358,12 +359,6 @@
     {
       "rule": "shell-to-shell",
       "from": "rh-kanban-terminal-state",
-      "to": "rh-checklist",
-      "reason": "Validates the checklist as part of determining terminal-generation facts."
-    },
-    {
-      "rule": "shell-to-shell",
-      "from": "rh-kanban-terminal-state",
       "to": "rh-kanban-json-validate",
       "reason": "Validates active Kanban metadata when checking terminal-generation evidence."
     },
@@ -424,12 +419,6 @@
     {
       "rule": "shell-to-shell",
       "from": "rh-task-reopen",
-      "to": "rh-checklist",
-      "reason": "Checks original and proposed checklist text before reopening a task."
-    },
-    {
-      "rule": "shell-to-shell",
-      "from": "rh-task-reopen",
       "to": "rh-trace",
       "reason": "Resolves workspace context and writes the canonical reopen trace entry."
     },
@@ -444,12 +433,6 @@
       "from": "rh-task-start",
       "to": "rh-task-successor",
       "reason": "Uses the successor command for chain approval and local protocol records."
-    },
-    {
-      "rule": "shell-to-shell",
-      "from": "rh-validate-harness",
-      "to": "rh-checklist",
-      "reason": "Runs the canonical checklist verification logic during workspace audit."
     }
   ]
 }

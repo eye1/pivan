@@ -5,83 +5,16 @@ from dataclasses import dataclass
 import fcntl
 import os
 from pathlib import Path
-import re
 import secrets
 import stat
 
 from checklist_progress import visible_lines
-
-
-@dataclass(frozen=True)
-class Item:
-    address: str
-    state: str
-    text: str
-    state_offset: int
-
-
-def normalize_phase_id(raw: str) -> str:
-    return raw.strip().rstrip(":：.;,")
+from checklist_rules import Item as Item, checked_content as checked_content, select_items as select_items
+from checklist_rules import index_items as index_visible_items
 
 
 def index_items(content: str) -> dict[str, Item]:
-    items: dict[str, Item] = {}
-    phases: set[str] = set()
-    active = False
-    phase = None
-    ordinal = offset = 0
-    for source, visible in zip(content.splitlines(keepends=True), visible_lines(content)):
-        if re.match(r"^#{1,2}\s+", visible):
-            if active:
-                break
-            active = bool(re.fullmatch(r"##\s+Phases\s*", visible))
-        elif active:
-            heading = re.fullmatch(r"###\s+Phase\s+(\S+)(?:\s+[-–—]\s+.+)?", visible)
-            if heading:
-                phase = normalize_phase_id(heading[1])
-                if not phase or "/" in phase:
-                    raise ValueError(f"Unaddressable phase label: {heading[1]!r}; labels must not contain '/'.")
-                if phase in phases:
-                    raise ValueError(f"Ambiguous duplicate phase label: {phase!r}.")
-                phases.add(phase)
-                ordinal = 0
-            elif re.match(r"^###\s+", visible):
-                phase = None
-            elif phase is not None:
-                marker = re.match(r"^\s*[-*+]\s+\[([ xX-])\](?:\s|$)", visible)
-                if marker:
-                    ordinal += 1
-                    address = f"{phase}/{ordinal}"
-                    items[address] = Item(address, marker[1], visible,
-                                          offset + marker.start(1))
-        offset += len(source)
-    return items
-
-
-def select_items(index: dict[str, Item], selectors: list[str]) -> list[Item]:
-    if not selectors:
-        raise ValueError("check requires at least one <phase>/<item> selector.")
-    selected: dict[str, Item] = {}
-    for selector in selectors:
-        match = re.fullmatch(r"([^/\s]+)/([0-9]+)", selector)
-        if not match or int(match[2]) < 1:
-            raise ValueError(f"Malformed selector: {selector!r}; use <phase>/<positive item number>.")
-        address = f"{normalize_phase_id(match[1])}/{int(match[2])}"
-        if address not in index:
-            raise ValueError(f"Unknown phase or out-of-range item: {selector!r}; inspect checklist list output.")
-        item = index[address]
-        if item.state == "-":
-            raise ValueError(f"Cancelled item cannot be checked: {address}: {item.text}")
-        selected.setdefault(address, item)
-    return list(selected.values())
-
-
-def checked_content(content: str, selected: list[Item]) -> str:
-    chars = list(content)
-    for item in selected:
-        if item.state == " ":
-            chars[item.state_offset] = "x"
-    return "".join(chars)
+    return index_visible_items(content, visible_lines(content))
 
 
 def _fingerprint(info: os.stat_result) -> tuple:

@@ -1,10 +1,11 @@
 import importlib.util
 import json
 import sys
-from pathlib import Path
+from pathlib import Path, PurePath
 
 import pytest
-from checklist_progress import derived_progress_percent, summarize_phase_leaves
+from checklist_progress import derived_progress_percent, summarize_phase_leaves, visible_lines
+from checklist_rules import verify
 
 ROOT = Path(__file__).resolve().parents[4]
 FIXTURES = json.loads((ROOT / 'test-fixtures/checklist-progress.json').read_text())
@@ -32,7 +33,7 @@ def test_shared_parity_and_read_only_consumers(case, tmp_path):
 
 
 @pytest.mark.parametrize('metadata', ['', '**Progress:** broken 100%\n', '**Progress:** ░░░░░░░░░░ 0%\n'])
-def test_metadata_free_and_legacy_cancelled_checklists_validate(metadata, tmp_path):
+def test_metadata_free_and_legacy_cancelled_checklists_validate(metadata):
     content = f'''# Task T0001 — Fixture
 ## Status: 🟡 In progress
 **Epic:** E0005-pivan
@@ -49,11 +50,11 @@ Test.
 - [ ] Example
 ```
 '''
-    assert load('rh-checklist')._verify_content(content, tmp_path / 'checklist.md') == []
+    assert verify(visible_lines(content), PurePath('checklist.md')) == []
     assert summarize_phase_leaves(content) == (1, 1)
     pending_child = content.replace('- [-] Removed', '- [-] Parent\n  - [ ] Child')
     assert summarize_phase_leaves(pending_child) == (1, 2)
-    assert load('rh-checklist')._verify_content(pending_child, tmp_path / 'checklist.md') == []
+    assert verify(visible_lines(pending_child), PurePath('checklist.md')) == []
 
 
 def test_finalizer_changes_only_lifecycle_and_never_adds_progress(tmp_path):
