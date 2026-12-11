@@ -40,16 +40,37 @@ stages task content or artifacts. Existing local-ahead commits remain subject to
 
 ## Shared local resources
 
-Not everything retained belongs to one task. A workspace may keep shared local
-resources elsewhere under `artifacts/`, for example a tool environment in
-`artifacts/tools/` or stored skills in `artifacts/skills/`. They are Git-ignored and
-local-only like every artifact, and a skill stored there is not loaded by any session.
+Not everything retained belongs to one task. Place shared local resources by kind:
 
-`artifacts/README.md` is the optional index of those resources: what each one is, how
-to use it and how to recreate it. Pivan does not create, read or seed this file, and a
-new workspace's `artifacts/` folder is empty. The first session that adds a shared
-resource creates the file; later sessions keep it current. The workspace `AGENTS.md`
-tells sessions to check it before installing a tool or library.
+- **Shared tool environments** (Python venvs, Node trees, CLI tool installs and the
+  scripts that drive them) go in the workspace's hidden `.tools/<name>/`.
+- **Task-local dependency trees** go in that task's scratch
+  (`scratch.noindex/<epic>/<task>/`, rebuildable bulk in `disposable/`). A tree that
+  several tasks share goes in `.tools/`.
+- **Stored skills and shared folders** stay in `artifacts/`, for example
+  `artifacts/skills/`. A skill stored there is not loaded by any session.
+
+Nothing dependency-like goes in `artifacts/`. The reason is Spotlight: macOS skips
+only hidden names and `*.noindex` folders, and ignores `.metadata_never_index`
+markers, so thousands of dependency files under `artifacts/` keep `mds` busy, while
+task outputs there should stay searchable. Both `.tools/` and `artifacts/` are
+Git-ignored and local-only; neither is protected by Git sync.
+
+New workspaces get an empty `.tools/` and a `.gitignore` line `/.tools/`.
+`pivan-harness bootstrap` creates a missing `.tools/` and warns when it is not
+ignored; it never edits `.gitignore`. `pivan-harness doctor` reports a missing or
+unignored `.tools/` and leftover `artifacts/tools/` entries without changing
+anything. Moving existing tools is a one-time manual step: recreate a venv in its
+new place from a recorded `pip freeze` (its scripts embed absolute paths), and move
+other tools on the same volume. `storage-report` lists `.tools/` items as kept, and
+`storage-remove` and scheduler retention never remove them.
+
+Two optional indexes say what each resource is, how to use it and how to recreate it:
+`.tools/README.md` for tools and `artifacts/README.md` for skills and shared folders,
+with a link to the tools index. Pivan does not create, read or seed either file
+(storage cleanup only reads `artifacts/README.md` to keep listed entries). The first
+session that adds a resource creates the index; later sessions keep it current. The
+workspace `AGENTS.md` tells sessions to check both before installing a tool or library.
 
 ## Deliberate migration
 

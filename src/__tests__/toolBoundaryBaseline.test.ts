@@ -50,6 +50,8 @@ it.each([
   'ls "${PIVAN_REPOSITORIES_ROOT:-${HOME}/safe}"',
   'PIVAN_LITERAL=/work; cat "${PIVAN_LITERAL:-${HOME}/Documents}/x"',
   'cd "$HOME/Library" | cat Messages/x',
+  "cat /work/.tools/README.md",
+  "rg -n venv /work/.tools",
 ])("allows structural data/targeted access: %s", async (command) => {
   expect(await decideBaselineBash(command, ctx, parser)).toMatchObject({ action: "allow" });
 });
@@ -158,4 +160,7 @@ it("structured fields, not content/patterns, are paths", async () => {
       reasonCode: "broad-scan",
     });
   expect(await decideBaselineTool("ls", { path: "~" }, ctx)).toMatchObject({ action: "allow" });
+  expect(await decideBaselineTool("read", { path: "/work/.tools/README.md" }, ctx)).toMatchObject({
+    action: "allow",
+  });
 });

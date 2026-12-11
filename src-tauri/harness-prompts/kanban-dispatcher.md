@@ -76,7 +76,9 @@ Before stopping, record the reason with `kanban-transition`: `needs-operator`, `
 4. **Needs you:** name the action or say “nothing”.
 5. **Worth knowing:** omit unless an exception matters, such as a repair, deviation, failed-then-fixed check, skipped or weaker validation, accepted unmerged work, risk or unticketed follow-up. Keep failures, refusals and open obligations visible here or in the grid; label unknowns and never call pending green.
 
-Keep technical evidence in task/PR state, not in the visible handoff. Non-blocking warnings go only in trace. No details footer.
+Keep technical evidence in task/PR state, not in the visible handoff. Non-blocking warnings go only in trace. No details footer other than the Done-only section below.
+
+**Change size (Done only):** After closing, read the recorded `changeSize` of each merged PR in `kanban.json`. If at least one exists, end the handoff with a fenced `pivan-change-size` block containing a JSON array, one object with `number` and the recorded `changeSize` per included PR. Copy the exact values mechanically (for example, `jq -c '[.repositories[].pullRequests[] | select((.state // "" | ascii_upcase) == "MERGED" and .changeSize != null) | {number, changeSize: (.changeSize | del(.renames))}]' "$PIVAN_TASK_PATH/kanban.json"`). Do not calculate or format the numbers yourself. Pivan renders the block as a collapsed Change size section with a compact table titled by PR number for each record. Omit the block when no merged PR has a record or when Cancelled.
 
 Manual disclosure and original transcript access remain available. Unknown presentation context defaults collapsed; the renderer does not judge or change task completion.
 

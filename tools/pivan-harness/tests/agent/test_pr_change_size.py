@@ -9,6 +9,15 @@ import pytest
 
 import pr_change_size as engine
 
+VECTORS = json.loads((Path(__file__).resolve().parents[4] / "test-fixtures/change-size-format.json").read_text())
+
+
+@pytest.mark.parametrize("case", VECTORS, ids=lambda case: case["name"])
+def test_compact_character_format(case):
+    counts = {"charsAdded": case["added"], "charsRemoved": case["removed"]}
+    total = None if case["total"] is None else {"charsAdded": case["total"], "charsRemoved": 0}
+    assert engine.format_character_delta(counts, total) == case["text"]
+
 
 def git(repo, *args, env=None):
     base = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
@@ -335,14 +344,19 @@ def test_worktree_measurement_matches_the_committed_case_and_includes_working_ch
 
 
 def test_markdown_comment_has_marker_headline_exclusions_and_fallback_note(repo):
-    write(repo, "README.md", "seed\n")
+    write(repo, "src/a.ts", "b" * 320 + "\n")
+    write(repo, "src/b.rs", "b" * 813 + "\n")
     base = commit(repo, "seed")
-    write(repo, "src/a.ts", "a\n")
-    write(repo, "package-lock.json", "l\n")
+    write(repo, "src/a.ts", "a" * 5200 + "\n")
+    write(repo, "src/b.rs", "a" * 2279 + "\n")
+    write(repo, "package-lock.json", "l" * 2500 + "\n")
     head = commit(repo, "x")
     result = engine.measure_commits(repo, base, head)
     result["fallback"] = {"used": True, "reason": "rules script: timed out"}
     text = engine.render_markdown(result)
     assert text.startswith(engine.COMMENT_MARKER)
-    assert "Total (excluding lockfiles / generated)" in text and "(excluded from total)" in text
+    assert "|   ↳ TypeScript | 1 | +1 / −1 | +5.2k / −320 · 64% |" in text
+    assert "(excluded from total) | 1 | +1 / −0 | +2.5k / −0 |" in text
+    assert "|   ↳ JSON | 1 | +1 / −0 | +2.5k / −0 |" in text
+    assert "| **Total (excluding lockfiles / generated)** | **2** | **+2 / −2** | **+7.5k / −1.1k · 100%** |" in text
     assert "fell back to defaults — rules script: timed out" in text

@@ -20,7 +20,7 @@ import { comparisonCategoryPaths, type TaskGitStateView } from "../../git/domain
 import { sortChangedEntries } from "../../git/domain/changedFileOrder";
 import { useTaskComparisons } from "../../git/hooks/useTaskGitInventory";
 import { useLiveChangeSize, type LiveChangeSize } from "../../git/hooks/useLiveChangeSize";
-import { formatCount, formatDelta } from "../../../shared/changeSize";
+import { formatCharacterDelta, formatCount, formatDelta } from "../../../shared/changeSize";
 import { ChangeSizeTable } from "../../../shared/ui/ChangeSizeTable";
 import { EmptyState } from "../../../sharedComponents";
 import { fileNavRowProps, navigateFileRowsByArrow } from "./arrowFileNavigation";
@@ -85,7 +85,7 @@ function LiveChangeSizePanel({
       <summary>
         Change size
         {total
-          ? ` · ${formatCount(total.files)} ${total.files === 1 ? "file" : "files"} · ${formatDelta(total.linesAdded, total.linesRemoved)} lines · ${formatDelta(total.charsAdded, total.charsRemoved)} chars`
+          ? ` · ${formatCount(total.files)} ${total.files === 1 ? "file" : "files"} · ${formatDelta(total.linesAdded, total.linesRemoved)} lines · ${formatCharacterDelta(total)} chars`
           : live.status === "loading"
             ? " · measuring…"
             : ""}

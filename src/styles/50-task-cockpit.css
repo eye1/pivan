@@ -2090,6 +2090,14 @@ button.task-inline-link {
   margin-left: 0;
 }
 
+.task-cockpit-change-size .change-size-table th:first-child {
+  min-width: 10ch;
+}
+
+.task-cockpit-change-size .change-size-table td:last-child {
+  white-space: normal;
+}
+
 .change-size-unsaved {
   color: var(--warning-fg);
 }

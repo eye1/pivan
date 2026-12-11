@@ -1,5 +1,6 @@
 import { Fragment } from "react";
 import {
+  formatCharacterDelta,
   formatCount,
   formatDeltaCompact,
   type ChangeSize,
@@ -9,11 +10,13 @@ import {
 function Row({
   label,
   counts,
+  total,
   className,
   title,
 }: {
   label: string;
   counts: ChangeSizeCounts;
+  total?: ChangeSizeCounts;
   className?: string;
   title?: string;
 }) {
@@ -24,7 +27,7 @@ function Row({
       </th>
       <td>{formatCount(counts.files)}</td>
       <td>{formatDeltaCompact(counts.linesAdded, counts.linesRemoved)}</td>
-      <td>{formatDeltaCompact(counts.charsAdded, counts.charsRemoved)}</td>
+      <td>{formatCharacterDelta(counts, total)}</td>
     </tr>
   );
 }
@@ -45,16 +48,23 @@ export function ChangeSizeTable({ size, caption }: { size: ChangeSize; caption: 
   ].filter(Boolean);
   const headline = size.categories.filter((category) => category.headline);
   const excluded = size.categories.filter((category) => !category.headline);
+  const total = size.totals.headline;
   const body = (category: ChangeSize["categories"][number]) => (
     <Fragment key={category.id}>
       {category.languages.length > 1 ? (
         <>
-          <Row label={category.label} counts={category} className="change-size-category" />
+          <Row
+            label={category.label}
+            counts={category}
+            total={category.headline ? total : undefined}
+            className="change-size-category"
+          />
           {category.languages.map((language) => (
             <Row
               key={language.language}
               label={language.language}
               counts={language}
+              total={category.headline ? total : undefined}
               className="change-size-language"
             />
           ))}
@@ -63,6 +73,7 @@ export function ChangeSizeTable({ size, caption }: { size: ChangeSize; caption: 
         <Row
           label={`${category.label}${category.languages[0] ? ` · ${category.languages[0].language}` : ""}`}
           counts={category}
+          total={category.headline ? total : undefined}
           className="change-size-category"
         />
       )}
@@ -76,8 +87,8 @@ export function ChangeSizeTable({ size, caption }: { size: ChangeSize; caption: 
             <th scope="col">Category</th>
             <th scope="col">Files</th>
             <th scope="col">Lines</th>
-            <th scope="col" title="Non-whitespace characters">
-              Chars
+            <th scope="col" title="Non-whitespace characters and share of the total">
+              Characters
             </th>
           </tr>
         </thead>
@@ -85,7 +96,8 @@ export function ChangeSizeTable({ size, caption }: { size: ChangeSize; caption: 
           {headline.map(body)}
           <Row
             label="Total"
-            counts={size.totals.headline}
+            counts={total}
+            total={total}
             className="change-size-total"
             title="Excludes lockfiles and generated files"
           />

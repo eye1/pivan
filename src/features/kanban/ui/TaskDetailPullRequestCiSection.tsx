@@ -1,4 +1,9 @@
-import { formatCount, formatDelta, type ChangeSize } from "../../../shared/changeSize";
+import {
+  formatCharacterDelta,
+  formatCount,
+  formatDelta,
+  type ChangeSize,
+} from "../../../shared/changeSize";
 import type { KanbanRemoteCi, KanbanRemoteCiRequest } from "../../../shared/kanban";
 import { ChangeSizeTable } from "../../../shared/ui/ChangeSizeTable";
 import type { CiMonitorRecord } from "../../../shared/monitoring";
@@ -83,8 +88,8 @@ function RecordedChangeSize({ size, label }: { size: ChangeSize; label: string }
     <details className="change-size-details">
       <summary>
         Change size · {formatCount(total.files)} {total.files === 1 ? "file" : "files"} ·{" "}
-        {formatDelta(total.linesAdded, total.linesRemoved)} lines ·{" "}
-        {formatDelta(total.charsAdded, total.charsRemoved)} chars
+        {formatDelta(total.linesAdded, total.linesRemoved)} lines · {formatCharacterDelta(total)}{" "}
+        chars
       </summary>
       <ChangeSizeTable size={size} caption={`Change size for ${label}`} />
     </details>

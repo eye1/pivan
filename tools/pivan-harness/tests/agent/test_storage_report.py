@@ -158,20 +158,37 @@ def test_unowned_and_internal_scratch(workspace):
 
 def test_artifacts_respect_the_shared_resource_list_and_never_count_as_gain(workspace):
     root, _, _ = workspace
-    blob(root / "artifacts/tools/docs-python/bin/python")
+    blob(root / "artifacts/skills/charts/SKILL.md")
     blob(root / "artifacts/E0005/T0001/output.bin")
     blob(root / "artifacts/E0005/T0002/output.bin")
-    (root / "artifacts/README.md").write_text("Use `artifacts/tools/docs-python/` for images.\n")
+    (root / "artifacts/README.md").write_text("Stored skill: `artifacts/skills/charts/`.\n")
     check = classifier(root)
     assert check.classify(root / "artifacts/README.md")["verdict"] == "kept"
-    assert check.classify(root / "artifacts/tools/docs-python/bin")["verdict"] == "kept"
-    assert "contains a shared" in check.classify(root / "artifacts/tools")["reasons"][0]
+    assert check.classify(root / "artifacts/skills/charts/SKILL.md")["verdict"] == "kept"
+    assert "contains a shared" in check.classify(root / "artifacts/skills")["reasons"][0]
     owned = check.classify(root / "artifacts/E0005/T0001")
     assert owned["verdict"] == "candidate" and owned["owner"]["task"] == "T0001-example"
     assert check.classify(root / "artifacts/E0005/T0002")["unowned"] == "no-task"
     report = build(root)
     assert report["categories"]["artifacts"]["candidateCount"] == 2
     assert report["categories"]["artifacts"]["gainBytes"] == 0
+
+
+def test_shared_tools_are_always_kept_and_never_listed_in_readme(workspace):
+    root, _, _ = workspace
+    blob(root / ".tools/charts-python/bin/python")
+    blob(root / ".tools/README.md", 16)
+    check = classifier(root)
+    for path in (".tools/charts-python", ".tools/charts-python/bin/python", ".tools/README.md"):
+        item = check.classify(root / path)
+        assert (item["kind"], item["verdict"], item["category"]) == ("shared-tool", "kept", "artifacts"), path
+        assert item["reasons"] == ["shared tool environment in .tools/"]
+    with pytest.raises(storage_classify.Refusal):
+        check.classify(root / ".tools")
+    report = build(root)
+    rows = {item["path"]: item for item in report["categories"]["artifacts"]["keptLarge"]}
+    assert rows[str(root / ".tools/charts-python")]["verdict"] == "kept"
+    assert report["categories"]["artifacts"]["candidateCount"] == 0
 
 
 def test_main_repo_build_output_needs_ignored_untracked_unused_subtrees(resources):
