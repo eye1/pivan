@@ -14,7 +14,7 @@ sys.path.insert(0, str(SOURCE / "tools/pivan-harness/tests/agent"))
 
 
 def prepare(root, completed):
-    from test_rh_kanban_remote_ci import canonical
+    from remote_ci_fixture import canonical
     root.mkdir(exist_ok=True)
     if any(root.iterdir()):
         raise ValueError("termination fixture must be fresh")

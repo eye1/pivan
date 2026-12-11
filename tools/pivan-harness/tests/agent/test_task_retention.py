@@ -179,7 +179,7 @@ def test_cancellation_stops_before_mutation(workspace, monkeypatch):
 
 
 def test_old_transition_cannot_survive_a_reopen_before_first_observation(workspace):
-    from test_rh_kanban_remote_ci import canonical
+    from remote_ci_fixture import canonical
     root, task, scratch = workspace
     metadata = canonical()
     metadata["currentLane"] = "Done"
@@ -198,7 +198,7 @@ def test_old_transition_cannot_survive_a_reopen_before_first_observation(workspa
 
 
 def test_owner_closed_at_not_git_commit_time(workspace):
-    from test_rh_kanban_remote_ci import canonical
+    from remote_ci_fixture import canonical
     root, task, scratch = workspace
     metadata = canonical()
     (task / "checklist.md").write_text("## Status: 🟡 In progress\n")
@@ -243,7 +243,7 @@ def test_parent_loss_preserves_resources(workspace, monkeypatch):
 
 
 def test_legacy_operation_and_apply_coordinate_before_scratch_lock_allocation(workspace):
-    from test_rh_kanban_remote_ci import mod as remote
+    import remote_ci_registration as remote
     from task_resource_fence import admission
     root, task, scratch = workspace
     proven_close(root, task, NOW - timedelta(days=8))

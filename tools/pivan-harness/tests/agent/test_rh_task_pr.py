@@ -1,3 +1,4 @@
+import remote_ci_receipt_compat as records
 import importlib.util
 import json
 import os
@@ -7,7 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from test_rh_kanban_remote_ci import canonical, mod as remote
+from remote_ci_fixture import canonical
 
 ROOT = Path(__file__).resolve().parents[4]
 HARNESS_ROOT = ROOT / "tools" / "pivan-harness"
@@ -174,7 +175,7 @@ class TaskPrTest(unittest.TestCase):
             f"    print({output!r})\n"
             f"    sys.exit({status})\n"
             "else:\n"
-            f"    exec(compile(open({str(SCRIPT.parent / 'rh-kanban-remote-ci.py')!r}).read(), __file__, 'exec'))\n"
+            "    raise AssertionError('PR outcomes must not import the registrar shell')\n"
         )
 
     def test_unpushed_or_diverged_branch_refuses_before_any_pr_query(self):
@@ -510,7 +511,7 @@ class TaskPrTest(unittest.TestCase):
 
     def test_legacy_receipt_still_requires_authoritative_pr_identity(self):
         task = self.task()
-        request = remote.build_request(kanban_path=task / 'kanban.json', owner='eye1', name='pivan',
+        request = records.build_request(kanban_path=task / 'kanban.json', owner='eye1', name='pivan',
             repo_label='pivan', kind='feature', workflow={'name':'CI','path':'.github/workflows/ci.yaml','id':None},
             required_checks=[], target_branch='task/quoted-path', target_ref='refs/heads/task/quoted-path',
             required_sha='a' * 40, pull_request={'number':43,'url':f'{REPO_URL}/pull/43'},

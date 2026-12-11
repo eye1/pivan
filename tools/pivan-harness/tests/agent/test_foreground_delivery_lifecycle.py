@@ -1,3 +1,4 @@
+import remote_ci_receipt_compat as records
 import json
 from types import SimpleNamespace
 
@@ -5,7 +6,6 @@ from hosted_check_fixtures import no_workflows
 from test_attributed_task_completion import completion_task, public_finalize
 from test_rh_task_pr_merge import POLICY, Fixture
 from test_required_hosted_checks import PR
-from test_rh_kanban_remote_ci import mod
 
 
 def test_confirmed_foreground_delivery_closes_with_base_ci_still_pending(completion_task, tmp_path, monkeypatch, capsys):
@@ -39,7 +39,7 @@ def test_confirmed_foreground_delivery_closes_with_base_ci_still_pending(complet
     assert sum(args[1:3] == ["pr", "merge"] for args in calls) == 1
     path = task / "kanban.json"
     metadata = json.loads(path.read_text())
-    feature = mod.build_request(kanban_path=path, owner="example", name="fixture", repo_label="fixture",
+    feature = records.build_request(kanban_path=path, owner="example", name="fixture", repo_label="fixture",
         kind="feature", workflow={"name":"CI", "path":None,"id":None}, required_checks=[],
         target_branch="feature", target_ref="refs/heads/feature", required_sha=git.head,
         pull_request={"number":42,"url":pr["url"]}, registered_at="2026-11-05T00:00:00Z", state="pending")

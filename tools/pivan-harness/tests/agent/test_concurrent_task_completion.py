@@ -1,3 +1,5 @@
+from remote_ci_receipt_compat import RecordRefusal
+import remote_ci_registration as registration
 from copy import deepcopy
 import json
 from pathlib import Path
@@ -7,7 +9,6 @@ import pytest
 
 from test_attributed_task_completion import completion_task, public_finalize
 from test_rh_task_finalize import mod
-from test_rh_kanban_remote_ci import mod as remote
 
 
 @pytest.fixture(autouse=True)
@@ -41,7 +42,7 @@ def test_observer_old_snapshot_survives_close_and_recovery(completion_task, alre
     protected = deepcopy(observed)
     result = finish(task, next_action=next_action)
     assert result.outcome == "finalized", result.blockers
-    remote.atomic_write_if_changed(path, original, observed, observation_only=True)
+    registration.atomic_write_if_changed(path, original, observed, observation_only=True)
     saved = metadata(task)
     assert saved["remoteCi"] == protected["remoteCi"]
     for key in protected.keys() - {"remoteCi", "currentLane", "substate", "transitions", "handoffEvidence", "lastUpdated",
@@ -78,7 +79,7 @@ def test_two_writer_commit_is_serialized_without_lost_observation(completion_tas
     def observer():
         attempting.set()
         try:
-            remote.atomic_write_if_changed(path, original, observed, observation_only=True)
+            registration.atomic_write_if_changed(path, original, observed, observation_only=True)
             committed.set()
         except BaseException as error:
             failures.append(error)
@@ -134,8 +135,8 @@ def test_observer_does_not_rebase_control_or_lifecycle_conflicts(completion_task
         current[field] = "changed"
     path.write_text(json.dumps(current))
     before = path.read_bytes()
-    with pytest.raises(SystemExit, match="concurrently changed"):
-        remote.atomic_write_if_changed(path, original, observed, observation_only=True)
+    with pytest.raises(RecordRefusal, match="concurrently changed"):
+        registration.atomic_write_if_changed(path, original, observed, observation_only=True)
     assert path.read_bytes() == before
 
 
@@ -180,7 +181,7 @@ def test_observer_before_close_is_included_in_initial_snapshot(completion_task):
     path = task / "kanban.json"
     observed = metadata(task)
     observed["remoteCi"] = {"activeRequests": [], "runHistory": [], "opaque": "newer"}
-    remote.atomic_write_if_changed(path, path.read_text(), observed)
+    registration.atomic_write_if_changed(path, path.read_text(), observed)
     assert finish(task).outcome == "finalized"
     assert metadata(task)["remoteCi"] == observed["remoteCi"]
 
@@ -272,6 +273,6 @@ def test_observer_rejects_replaced_target_from_original_snapshot(completion_task
     shutil.copytree(moved, task)
     before = path.read_bytes()
     with pytest.raises(ValueError, match="directory changed"):
-        remote.atomic_write_if_changed(path, original, observed,
+        registration.atomic_write_if_changed(path, original, observed,
             observation_only=True, expected_identity=(identity.st_dev, identity.st_ino))
     assert path.read_bytes() == before

@@ -11,7 +11,7 @@ from datetime import datetime, timedelta, timezone
 from task_closure import record
 from task_retention_policy import iso
 from task_worktree_owner import claim_new
-from test_rh_kanban_remote_ci import canonical
+from remote_ci_fixture import canonical
 from test_scheduled_worktrees import positive_ci
 
 SOURCE = Path(__file__).resolve().parents[4]

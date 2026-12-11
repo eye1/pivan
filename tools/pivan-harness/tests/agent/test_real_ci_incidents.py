@@ -1,3 +1,5 @@
+import remote_ci_receipt_compat as compat
+import remote_ci_registration as registration
 from fixtures.retained_ci_contract import retained_contract_passed
 import copy
 import json
@@ -5,16 +7,14 @@ import subprocess
 from unittest.mock import patch
 
 import pytest
-import test_rh_kanban_remote_ci as remote
 from fixtures import async_ci_native, captured_process, real_ci_incidents as incidents
 import remote_ci_observation as observation
 
-mod = remote.mod
 
 
 def prove(metadata):
     request = metadata['remoteCi']['activeRequests'][0]
-    return mod.observe_request(request, history=metadata['remoteCi']['runHistory'])
+    return observation.observe_request(request, history=metadata['remoteCi']['runHistory'])
 
 
 @pytest.mark.parametrize('task_id', ['T1223', 'T1239', 'T1242', 'T1244', 'T1245'])
@@ -37,19 +37,19 @@ def test_captured_incident_proof_and_retained_registration_without_packet_writes
         after['remoteCi']['activeRequests'] = []
         after['remoteCi']['runHistory'].extend(proof if isinstance(proof, list) else [proof])
         assert all(old in after['remoteCi']['runHistory'] for old in before['remoteCi']['runHistory'])
-        assert retained_contract_passed(mod, after, request)
+        assert retained_contract_passed(after, request)
         path.write_text(json.dumps(after))
         settled = path.read_bytes()
-        assert not mod.upsert_request(path, request)['changed']
+        assert not registration.upsert_request(path, request)['changed']
         light = copy.deepcopy(request)
         light['repository']['label'] = None
         light['workflow']['path'] = None
-        light['requestId'] = mod.deterministic_request_id(light)
+        light['requestId'] = compat.deterministic_request_id(light)
         binding = {'total_count': 1, 'workflows': [{'id': 7, 'name': request['workflow']['name'],
                                                    'path': request['workflow']['path']}]}
         endpoint = f"repos/{request['repository']['owner']}/{request['repository']['name']}/actions/workflows?per_page=100&page=1"
         with patch.object(observation, 'gh_json', side_effect=lambda args: binding if args == ['api', endpoint] else incidents.query(args, responses)):
-            assert not mod.upsert_request(path, light)['changed']
+            assert not registration.upsert_request(path, light)['changed']
         assert path.read_bytes() == settled
 
 
@@ -109,9 +109,9 @@ def test_exact_historical_witness_checks_actual_identity(tmp_path, fault):
     request = copy.deepcopy(before['remoteCi']['activeRequests'][0])
     request.update(kind='base', targetBranch=original['branch'], targetRef='refs/heads/' + original['branch'],
                    requiredSha=original['headSha'], workflow=original['workflow'])
-    request['requestId'] = mod.deterministic_request_id(request)
+    request['requestId'] = compat.deterministic_request_id(request)
     with patch.object(observation, 'gh_json', side_effect=query):
-        assert mod.retained_provider_run(request, original, []) is not None
+        assert observation.retained_provider_run(request, original, []) is not None
     if fault == 'unavailable': receipt.clear(); receipt['error'] = 'captured witness unavailable'
     else:
         field, value = {'attempt': ('run_attempt', 2), 'repository': ('repository', {'full_name': 'foreign/repo'}),
@@ -119,7 +119,7 @@ def test_exact_historical_witness_checks_actual_identity(tmp_path, fault):
                         'head': ('head_sha', 'foreign'), 'id': ('id', 1), 'conclusion': ('conclusion', 'success')}[fault]
         receipt['data'][field] = value
     with patch.object(observation, 'gh_json', side_effect=query):
-        assert mod.retained_provider_run(request, original, []) is None
+        assert observation.retained_provider_run(request, original, []) is None
 
 
 @pytest.mark.parametrize('fault', ['duplicate-slot', 'missing-child', 'skipped-child', 'pending-child'])

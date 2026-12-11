@@ -9,7 +9,7 @@ from retention_workspace import NOW, git, retention
 
 @pytest.fixture
 def resources(workspace, tmp_path, monkeypatch, repository_seed):
-    from test_rh_kanban_remote_ci import canonical
+    from remote_ci_fixture import canonical
 
     root, task, scratch = workspace
     repositories = tmp_path / "repositories"

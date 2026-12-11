@@ -86,7 +86,7 @@
     {
       "name": "ci-rules",
       "layer": "domain",
-      "role": "Hosted-check gates, CI attempt association, receipt compatibility, repository catalog and branch-health event rules.",
+      "role": "Hosted-check gates, remote CI records, observation classification, attempt and receipt compatibility, and branch-health event rules.",
       "modules": [
         "required_hosted_checks",
         "remote_ci_attempts",
@@ -288,9 +288,10 @@
     {
       "name": "ci-use-cases",
       "layer": "application",
-      "role": "Remote CI observation, repair tasks and packets, protected-branch repair, branch-health monitoring, PR change size, saved CI expectations.",
+      "role": "Remote CI registration, observation and repair; protected-branch monitoring; PR change size; saved CI expectations.",
       "modules": [
         "remote_ci_observation",
+        "remote_ci_registration",
         "remote_ci_repair_tasks",
         "remote_ci_repair_packet",
         "remote_ci_protected_repair",
@@ -355,21 +356,9 @@
     },
     {
       "rule": "shell-to-shell",
-      "from": "app_interface",
-      "to": "rh-kanban-remote-ci",
-      "reason": "Returns the command’s workspace-level CI observation result to the app."
-    },
-    {
-      "rule": "shell-to-shell",
       "from": "rh-create-task-stub",
       "to": "rh-reserve-task-id",
       "reason": "Reuses reservation and release functions during task creation."
-    },
-    {
-      "rule": "shell-to-shell",
-      "from": "rh-task-pr-outcomes",
-      "to": "rh-kanban-remote-ci",
-      "reason": "Verifies CI enrollment and registration facts returned by PR publication."
     },
     {
       "rule": "shell-to-shell",
@@ -429,7 +418,7 @@
     }
   ],
   "sizes": [
-    {"module": "app_interface", "bytes": 17075, "reason": "Summary regeneration calls the application use case."},
+    {"module": "app_interface", "bytes": 17062, "reason": "Summary regeneration and remote CI observation call their application use cases."},
     {"module": "branch_health", "bytes": 13690, "reason": "Size when the ratchet was introduced."},
     {"module": "branch_health_monitor", "bytes": 4255, "reason": "Size when the ratchet was introduced."},
     {"module": "branch_health_store", "bytes": 19142, "reason": "Size when the ratchet was introduced."},
@@ -438,7 +427,7 @@
     {"module": "kanban_pr_record", "bytes": 2725, "reason": "Size when the ratchet was introduced."},
     {"module": "kanban_transition", "bytes": 29678, "reason": "Size when the ratchet was introduced."},
     {"module": "pr_change_size", "bytes": 23183, "reason": "Lowered after removing percentage formatting."},
-    {"module": "remote_ci_observation", "bytes": 31065, "reason": "Size when the ratchet was introduced."},
+    {"module": "remote_ci_observation", "bytes": 23762, "reason": "Observation classification moved to domain; provider sequencing stays in application."},
     {"module": "repo_catalog", "bytes": 4744, "reason": "Size when the ratchet was introduced."},
     {"module": "repo_ci_expectations", "bytes": 7679, "reason": "Size when the ratchet was introduced."},
     {"module": "resolve_scope", "bytes": 1775, "reason": "Size when the ratchet was introduced."},
@@ -449,7 +438,7 @@
     {"module": "rh-index-audit", "bytes": 2881, "reason": "Task index audit and repair moved into application and domain."},
     {"module": "rh-kanban-classification-values", "bytes": 4286, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-kanban-json-validate", "bytes": 16703, "reason": "Size when the ratchet was introduced."},
-    {"module": "rh-kanban-remote-ci", "bytes": 42172, "reason": "Size when the ratchet was introduced."},
+    {"module": "rh-kanban-remote-ci", "bytes": 3851, "reason": "Only arguments, output and exit mapping remain in the shell."},
     {"module": "rh-kanban-terminal-state", "bytes": 2775, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-lock", "bytes": 4026, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-models", "bytes": 1477, "reason": "Size when the ratchet was introduced."},
@@ -467,7 +456,7 @@
     {"module": "rh-task-finalize", "bytes": 4997, "reason": "Size after extracting completion rules and orchestration."},
     {"module": "rh-task-pr-brief", "bytes": 1078, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-task-pr-merge", "bytes": 20593, "reason": "Size when the ratchet was introduced."},
-    {"module": "rh-task-pr-outcomes", "bytes": 7658, "reason": "Size when the ratchet was introduced."},
+    {"module": "rh-task-pr-outcomes", "bytes": 7517, "reason": "Enrollment receipt checks import the domain and application owners directly."},
     {"module": "rh-task-ready", "bytes": 1376, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-task-reopen", "bytes": 17885, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-task-retention", "bytes": 1413, "reason": "Size when the ratchet was introduced."},
