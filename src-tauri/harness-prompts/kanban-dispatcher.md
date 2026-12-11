@@ -64,7 +64,7 @@ Then, as needed: `plan.md` for rationale; the epic `repos.json` and the reposito
 
 ## 5. Stopping and reporting
 
-Before stopping, record the reason with `kanban-transition`: `needs-operator`, `blocked`, `ci-failed`, `validation-failed`, or `done` when finished. Otherwise Pivan may send `Continue from where you left off.` automatically. Phase boundaries, summaries, safe next steps and progressing CI are not reasons to stop.
+Before stopping with unfinished work, record the reason with `kanban-transition`: `needs-operator`, `blocked`, `ci-failed` or `validation-failed`. Otherwise Pivan may send `Continue from where you left off.` automatically. When finished, close with `task-finalize` (§6) instead; it leaves the worker outcome to the app. Phase boundaries, summaries, safe next steps and progressing CI are not reasons to stop.
 
 **Unfinished:** give one concise visible reply under the shared stop-message rule, without a separate Task handoff heading, presentation token or disclosure. Keep remaining obligations visible; include progress, a PR link or a failed check only when it helps the decision. Keep technical evidence and inventories in task/PR state. Preserve questionnaire-only transport for clarification.
 
