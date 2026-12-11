@@ -4,18 +4,23 @@ from pathlib import Path
 from unittest import mock
 
 import pytest
-from harness_kit import KINDS, FakeClock, channel, load_stub_module, receipts
+from harness_kit import AGENT, KINDS, FakeClock, channel, load_module, receipts
+from kanban_classification import classification_issue
+from task_stub_files import emit_warning, notify_task_created
+import task_stub_git as git_adapter
+from task_stub_git import CommandResult, IndexLockRecovery
+from task_stub_publication import PushFailed, TaskStubPublication
+import task_stub_rules as rules
+from task_stub_rules import StubError
 
-STUB = load_stub_module()
-STUB.WORKSPACE = Path("/nonexistent/pivan-decision-workspace")
-STUB.README = STUB.WORKSPACE / "README.md"
+STUB = TaskStubPublication(Path("/nonexistent/pivan-decision-workspace"), AGENT.parent)
 A, B = "a" * 40, "b" * 40
 LOCK = "fatal: Unable to create '/workspace with spaces/.git/index.lock': File exists\n\nAnother git process.\n"
 EPIC = "epics/E9999-test-epic"
 
 
 def result(code=128, stderr=LOCK, stdout=""):
-    return STUB.CommandResult(["git"], code, stdout, stderr)
+    return CommandResult(["git"], code, stdout, stderr)
 
 
 @pytest.mark.parametrize("code,stdout,stderr,contention", [
@@ -29,7 +34,7 @@ def result(code=128, stderr=LOCK, stdout=""):
     (128, "", "error: index.lock exists", False), (128, "", LOCK.replace("File exists\n", "File exists but failed\n"), False),
 ])
 def test_index_lock_contention_classifier(code, stdout, stderr, contention):
-    assert STUB.is_index_lock_contention(result(code, stderr, stdout)) is contention
+    assert git_adapter.is_index_lock_contention(result(code, stderr, stdout)) is contention
 
 
 @pytest.mark.parametrize("path,target", [
@@ -38,12 +43,12 @@ def test_index_lock_contention_classifier(code, stdout, stderr, contention):
     (f"{EPIC}/T01-new-task", False),
 ])
 def test_target_task_path_decision(path, target):
-    assert STUB.is_target_task_path(path, EPIC, "new-task") is target
+    assert rules.is_target_task_path(path, EPIC, "new-task") is target
 
 
 @pytest.mark.parametrize("line,paths", [("?? a b", ["a b"]), ("R  old -> new", ["old", "new"]), ("M", ["M"])])
 def test_porcelain_status_paths(line, paths):
-    assert STUB.status_paths(line) == paths
+    assert rules.status_paths(line) == paths
 
 
 GENERATED = {"README.md", f"{EPIC}/INDEX.md", f"{EPIC}/epic.md"}
@@ -58,8 +63,10 @@ GENERATED = {"README.md", f"{EPIC}/INDEX.md", f"{EPIC}/epic.md"}
     (f"R  {EPIC}/epic.md -> x", True, "generated"),
 ])
 def test_worktree_safety_classification(line, generated_ok, group):
-    groups = STUB.classify_stub_worktree([line], GENERATED, EPIC, "new-task", lambda path: generated_ok)
-    assert {name: lines for name, lines in groups.items() if lines} == ({group: [line]} if group else {})
+    category, summaries = rules.classify_stub_worktree(line, GENERATED, EPIC, "new-task", scratch_dir="scratch.noindex")
+    if summaries:
+        assert category == "generated" and all(path in GENERATED for path in summaries)
+    assert ("blocking" if summaries and not generated_ok else category) == group
 
 
 @pytest.mark.parametrize("path,diff,ok", [
@@ -69,7 +76,7 @@ def test_worktree_safety_classification(line, generated_ok, group):
     ("README.md", ["+"], False),
 ])
 def test_generated_summary_diff_decision(path, diff, ok):
-    assert STUB.summary_diff_is_reconcilable(path, "README.md", diff) is ok
+    assert rules.summary_diff_is_reconcilable(path, "README.md", diff) is ok
 
 
 @pytest.mark.parametrize("path,ok", [
@@ -78,13 +85,13 @@ def test_generated_summary_diff_decision(path, diff, ok):
     ("epics/X/INDEX.md", False), ("src/main.py", False), ("epics/E9999-x/T0001-y/sub/trace.md", False),
 ])
 def test_operational_ahead_path_decision(path, ok):
-    assert STUB.operational_ahead_path(path, A, B) is ok
+    assert (rules.publication_path_kind(path) == "operational") is ok
 
 
 @pytest.mark.parametrize("diff,ok", [("-**Status:** 🟡\n+**Status:** ✅\n+\n", True), ("+++ b\n--- a\n", False),
                                      ("+**Status:** ✅\n+other\n", False)])
 def test_epic_status_only_diff(diff, ok):
-    assert STUB.status_only_diff(diff) is ok
+    assert rules.status_only_diff(diff) is ok
 
 
 @pytest.mark.parametrize("pending,conflict,attempt,moved,step", [
@@ -93,7 +100,7 @@ def test_epic_status_only_diff(diff, ok):
     (False, False, 3, True, "stop"), (True, True, 1, False, "stop"),
 ])
 def test_unlanded_push_next_step(pending, conflict, attempt, moved, step):
-    assert STUB.after_unlanded_push(allow_pending=pending, conflict=conflict, attempt=attempt, max_retries=3,
+    assert rules.after_unlanded_push(allow_pending=pending, conflict=conflict, attempt=attempt, max_retries=3,
                                     remote_moved=moved) == step
 
 
@@ -101,13 +108,14 @@ def test_unlanded_push_next_step(pending, conflict, attempt, moved, step):
                                          ({"workType": "\u0085\u00a0", "area": "k"}, "workType"),
                                          ({"workType": "f", "area": ""}, "area"), ({"workType": "f", "area": "k"}, None)])
 def test_new_task_classification_is_required(kinds, field):
-    with pytest.raises(STUB.StubError, match=f"classification.{field} must") if field else mock.MagicMock():
-        STUB.require_classification(kinds)
+    with pytest.raises(StubError, match=f"classification.{field} must") if field else mock.MagicMock():
+        rules.require_classification(classification_issue(kinds))
 
 
 @pytest.mark.parametrize("state,code", [(None, 0), ("published", 0), ("pending", 2), ("uncertain", 3)])
 def test_publication_exit_code(state, code):
-    assert STUB.publication_exit_code({"publication": {"state": state}} if state else {}) == code
+    shell = load_module(AGENT / "rh-create-task-stub.py", "stub_shell_exit_test")
+    assert shell.publication_exit_code({"publication": {"state": state}} if state else {}) == code
 
 
 ATTEMPT = dict(schemaVersion=1, type="task-creation-attempt", attemptId="c" * 32, workspaceRoot="/ws", origin="o",
@@ -120,7 +128,7 @@ ATTEMPT = dict(schemaVersion=1, type="task-creation-attempt", attemptId="c" * 32
     ({"extra": 1}, None, False), ({}, "attempt-other.json", False),
 ])
 def test_creation_attempt_record_provenance(change, name, ok):
-    assert STUB.attempt_record_matches({**ATTEMPT, **change}, name or f"attempt-{'c' * 32}.json", "o", "/ws") is ok
+    assert rules.attempt_record_matches({**ATTEMPT, **change}, name or f"attempt-{'c' * 32}.json", "o", "/ws") is ok
 
 
 @pytest.mark.parametrize("reservation,ok", [
@@ -129,7 +137,7 @@ def test_creation_attempt_record_provenance(change, name, ok):
     (dict(task_id="T1", task_dir="d", version=None, version_dir="other"), False), ([], False), ({}, False),
 ])
 def test_root_reservation_shape(reservation, ok):
-    assert STUB.root_reservation(reservation) is ok
+    assert rules.root_reservation(reservation) is ok
 
 
 DIGESTS = {name: "d" * 64 for name in ("checklist.md", "plan.md", "trace.md", "kanban.json")}
@@ -141,7 +149,7 @@ DIGESTS = {name: "d" * 64 for name in ("checklist.md", "plan.md", "trace.md", "k
     ({"artifacts": {"plan.md": "d" * 64}}, False), ({"artifacts": [], "x": 1}, False), ({"artifacts": []}, False),
 ])
 def test_prepared_artifact_proof_shape(artifacts, ok):
-    assert STUB.artifact_proof_ok(artifacts) is ok
+    assert rules.artifact_proof_ok(artifacts) is ok
 
 
 PENDING_RESULT = dict(task_id="T1", task_dir="d", version=None, version_dir="d", commit=A, push_status="pending",
@@ -157,7 +165,7 @@ PENDING = dict(schemaVersion=1, type="task-publication-pending", requestId=A, or
     ({}, "pending-other.json", "pending publication identity mismatch"),
 ])
 def test_pending_request_identity(change, name, issue):
-    assert STUB.pending_request_issue({**PENDING, **change}, name or f"pending-{A}.json", "/ws") == issue
+    assert rules.pending_request_issue({**PENDING, **change}, name or f"pending-{A}.json", "/ws") == issue
 
 
 @pytest.mark.parametrize("change,issue", [
@@ -166,7 +174,7 @@ def test_pending_request_identity(change, name, issue):
     ({"version": "v1"}, "pending publication requires canonical root task state"),
 ])
 def test_pending_result_shape(change, issue):
-    assert STUB.pending_result_issue({**PENDING_RESULT, **change}, A) == issue
+    assert rules.pending_result_issue({**PENDING_RESULT, **change}, A) == issue
 
 
 @pytest.mark.parametrize("saved,current,same", [
@@ -174,18 +182,18 @@ def test_pending_result_shape(change, issue):
     ([1], (1, 2), False), ("12", (1, 2), False),
 ])
 def test_task_identity_comparison(saved, current, same):
-    assert STUB.same_task_identity(saved, current) is same
+    assert rules.same_task_identity(saved, current) is same
 
 
 @pytest.fixture
 def recovery():
     clock = FakeClock()
-    return STUB.IndexLockRecovery(clock=clock.monotonic, sleep=clock.sleep), clock
+    return IndexLockRecovery(mock.Mock(), emit_warning, clock=clock.monotonic, sleep=clock.sleep), clock
 
 
 def test_transient_staging_contention_retries_with_backoff(recovery):
     recover, clock = recovery
-    with mock.patch.object(STUB, "run", side_effect=[result(), result(), result(0, "")]) as command:
+    with mock.patch.object(recover, "run", side_effect=[result(), result(), result(0, "")]) as command:
         recover.stage(["task", "README.md"])
     assert clock.delays == [0.1, 0.2] and recover.remaining == pytest.approx(9.7)
     assert {tuple(call.args[0]) for call in command.call_args_list} == {("git", "add", "--", "task", "README.md")}
@@ -195,12 +203,12 @@ def test_transient_staging_contention_retries_with_backoff(recovery):
 def test_persistent_contention_exhausts_the_shared_budget_without_retrying_at_the_deadline(recovery):
     recover, clock = recovery
     starts = []
-    with mock.patch.object(STUB, "run", side_effect=lambda *a, **k: starts.append(clock.now) or result()):
-        with pytest.raises(STUB.StubError, match="exhausted.*10s invocation budget"):
+    with mock.patch.object(recover, "run", side_effect=lambda *a, **k: starts.append(clock.now) or result()):
+        with pytest.raises(StubError, match="exhausted.*10s invocation budget"):
             recover.stage(["task"])
     assert clock.now == 10 and recover.remaining == 0 and all(start < 10 for start in starts)
     assert max(clock.delays) <= 1 and clock.delays[-1] == pytest.approx(0.5)
-    with mock.patch.object(STUB, "run", return_value=result()) as command, pytest.raises(STUB.StubError):
+    with mock.patch.object(recover, "run", return_value=result()) as command, pytest.raises(StubError):
         recover.stage(["next"])
     assert command.call_count == 1
 
@@ -210,28 +218,28 @@ def test_budget_counts_only_retry_time_and_never_replays_after_oversleep(recover
     def slow(*args, **kwargs):
         clock.now += 7
         return result(0, "")
-    with mock.patch.object(STUB, "run", side_effect=[result(), slow()]):
+    with mock.patch.object(recover, "run", side_effect=[result(), slow()]):
         recover.stage(["first"])
     assert recover.remaining == pytest.approx(9.9)
     recover.sleep = lambda delay: setattr(clock, "now", clock.now + 11)
-    with mock.patch.object(STUB, "run", return_value=result()) as command, pytest.raises(STUB.StubError, match="exhausted"):
+    with mock.patch.object(recover, "run", return_value=result()) as command, pytest.raises(StubError, match="exhausted"):
         recover.stage(["task"])
     assert command.call_count == 1 and recover.remaining == 0
 
 
-@pytest.mark.parametrize("outcome,raised", [(result(0, ""), None), (result(128, "fatal: permission denied"), STUB.StubError),
+@pytest.mark.parametrize("outcome,raised", [(result(0, ""), None), (result(128, "fatal: permission denied"), StubError),
                                             ("interrupt", KeyboardInterrupt)])
 def test_non_contention_outcomes_run_once_without_waiting(recovery, outcome, raised):
     recover, clock = recovery
     if outcome == "interrupt":
         recover.sleep, outcome = mock.Mock(side_effect=KeyboardInterrupt), result()
-    with mock.patch.object(STUB, "run", return_value=outcome) as command, pytest.raises(raised) if raised else mock.MagicMock():
+    with mock.patch.object(recover, "run", return_value=outcome) as command, pytest.raises(raised) if raised else mock.MagicMock():
         recover.stage(["task"])
     assert command.call_count == 1 and clock.delays == []
 
 
-@pytest.mark.parametrize("mode,remaining,raised", [("deadline", 0.1, STUB.StubError), ("overshoot", 0.1, STUB.StubError),
-                                                   ("interrupt", 0.1, KeyboardInterrupt), ("revalidation", 0.5, STUB.StubError),
+@pytest.mark.parametrize("mode,remaining,raised", [("deadline", 0.1, StubError), ("overshoot", 0.1, StubError),
+                                                   ("interrupt", 0.1, KeyboardInterrupt), ("revalidation", 0.5, StubError),
                                                    ("released", 10, None)])
 def test_initial_sync_wait_decisions(tmp_path, mode, remaining, raised):
     lock = tmp_path / "index.lock"
@@ -243,7 +251,7 @@ def test_initial_sync_wait_decisions(tmp_path, mode, remaining, raised):
         if mode == "interrupt":
             raise KeyboardInterrupt()
         lock.unlink()
-    recover = STUB.IndexLockRecovery(clock=clock.monotonic, sleep=sleep)
+    recover = IndexLockRecovery(mock.Mock(), emit_warning, clock=clock.monotonic, sleep=sleep)
     recover.remaining = remaining
     verify = mock.Mock(side_effect=lambda: setattr(clock, "now", clock.now + (1 if mode != "released" else 0)))
     with pytest.raises(raised) if raised else mock.MagicMock():
@@ -253,9 +261,9 @@ def test_initial_sync_wait_decisions(tmp_path, mode, remaining, raised):
 
 
 def test_commands_execute_once_and_checked_failures_raise():
-    with mock.patch.object(STUB.subprocess, "run", return_value=result()) as command:
+    with mock.patch.object(git_adapter.subprocess, "run", return_value=result()) as command:
         assert STUB.run(["git", "commit"], check=False).returncode == 128
-        with pytest.raises(STUB.StubError, match="command failed"):
+        with pytest.raises(StubError, match="command failed"):
             STUB.run(["git", "commit"])
     assert command.call_count == 2
 
@@ -289,7 +297,7 @@ def trace(events, extra=()):
     {"event": "data", "category": "index", "key": "unknown"}, {"event": "start", "thread": "other"},
     {"event": "cmd_name", "sid": "other", "name": "commit"}])])
 def test_commit_acquisition_trace_proves_a_pre_hook_boundary(case, text, safe):
-    assert STUB.safe_commit_acquisition_trace(text, TRACE_RESULT) is safe
+    assert rules.safe_commit_acquisition_trace(text, TRACE_RESULT.stderr, contention=True) is safe
 
 
 def test_publication_retries_share_one_recovery_and_version_snapshot():
@@ -300,7 +308,7 @@ def test_publication_retries_share_one_recovery_and_version_snapshot():
         seen.append(args[-1])
         if len(seen) == 1:
             args[-1].remaining = 0.5
-            raise STUB.PushFailed(base_sha="old", reservation={"task_id": "T0001"}, commit_sha="c", push=result())
+            raise PushFailed(base_sha="old", reservation={"task_id": "T0001"}, commit_sha="c", push=result())
         assert args[-1].remaining == 0.5
         return {"task_id": "T0002", "commit": "published"}
     with mock.patch.dict(os.environ, {"PIVAN_HARNESS_VERSION": "2.7.0"}), \
@@ -309,7 +317,7 @@ def test_publication_retries_share_one_recovery_and_version_snapshot():
                                 publish_once=mock.Mock(side_effect=publish),
                                 run=mock.Mock(return_value=result(0, "")),
                                 fresh_remote_publication=mock.Mock(return_value=("new", False))) as patched:
-        outcome = STUB.publish_with_retries(STUB.WORKSPACE / EPIC, "slug", "Title", 2,
+        outcome = STUB.publish_with_retries(STUB.workspace / EPIC, "slug", "Title", 2,
                                             classification=KINDS)
     assert seen[0] is seen[1] and len(outcome["attempts"]) == 2
     patched["notify_task_created"].assert_called_once()
@@ -317,8 +325,8 @@ def test_publication_retries_share_one_recovery_and_version_snapshot():
 
 @pytest.mark.parametrize("status", ["proposed", "Proposed", "done", ""])
 def test_retired_status_rejected_before_any_effect(status):
-    with mock.patch.object(STUB, "run") as command, mock.patch.object(STUB.Path, "open") as opened:
-        with pytest.raises(STUB.StubError, match="--status must be not-started"):
+    with mock.patch.object(STUB, "run") as command, mock.patch.object(Path, "open") as opened:
+        with pytest.raises(StubError, match="--status must be not-started"):
             STUB.create_and_publish(Path(EPIC), "new-task", "New Task", 3, classification=KINDS,
                                     status=status)
     command.assert_not_called()
@@ -332,50 +340,48 @@ def test_receipts_are_sequenced_idempotent_and_keep_the_counter_lock(tmp_path, m
     inode = lock.stat().st_ino
     counter.write_text("7")
     counter.chmod(0o640)
-    monkeypatch.setattr(STUB, "WORKSPACE", tmp_path.resolve())
     monkeypatch.setenv("PIVAN_TASK_CREATED_CHANNEL", str(outbox))
     first = {"task_dir": "epics/E9999-x/T0001-first", "task_id": "T0001", "commit": "1" * 40}
     with counter.open() as previous:
-        STUB.notify_task_created(first)
+        notify_task_created(tmp_path.resolve(), first, emit_warning)
         assert previous.read() == "7"
-    STUB.notify_task_created(first)
-    STUB.notify_task_created({**first, "task_id": "T0002", "task_dir": "epics/E9999-x/T0002-b", "commit": "2" * 40})
+    notify_task_created(tmp_path.resolve(), first, emit_warning)
+    notify_task_created(tmp_path.resolve(), {**first, "task_id": "T0002", "task_dir": "epics/E9999-x/T0002-b", "commit": "2" * 40}, emit_warning)
     assert [(r["sequence"], r["taskId"]) for r in receipts(outbox)] == [(8, "T0001"), (9, "T0002")]
     assert counter.read_bytes() == b"9" and counter.stat().st_mode & 0o777 == 0o640
     assert lock.stat().st_ino == inode and lock.read_bytes() == b""
     (outbox / "context.json").write_text(json.dumps({"schemaVersion": 1, "origin": "o", "workspaceRoot": "/other"}))
-    STUB.notify_task_created({**first, "commit": "3" * 40})
+    notify_task_created(tmp_path.resolve(), {**first, "commit": "3" * 40}, emit_warning)
     assert len(receipts(outbox)) == 2
 
 
 def exhausted():
     clock = FakeClock()
-    with mock.patch.object(STUB, "run", return_value=result()):
-        STUB.IndexLockRecovery(clock=clock.monotonic, sleep=clock.sleep).stage(["task"])
+    IndexLockRecovery(mock.Mock(return_value=result()), emit_warning, clock=clock.monotonic, sleep=clock.sleep).stage(["task"])
 
 
 def diagnosed_push_failure():
-    push = STUB.CommandResult(["git", "push", "origin", "HEAD:main"], 1, "", "original push error")
-    failed = STUB.PushFailed(base_sha="base", reservation={"task_dir": "/retained/task"}, commit_sha="kept", push=push)
+    push = CommandResult(["git", "push", "origin", "HEAD:main"], 1, "", "original push error")
+    failed = PushFailed(base_sha="base", reservation={"task_dir": "/retained/task"}, commit_sha="kept", push=push)
     with mock.patch.multiple(STUB, ensure_on_main=mock.DEFAULT, creator_name_from_git_config=mock.Mock(return_value="T"),
                              publish_once=mock.Mock(side_effect=failed),
-                             fresh_remote_publication=mock.Mock(side_effect=STUB.StubError("fetch unavailable"))):
-        STUB.publish_with_retries(STUB.WORKSPACE / EPIC, "slug", "Title", 1, classification=KINDS)
+                             fresh_remote_publication=mock.Mock(side_effect=StubError("fetch unavailable"))):
+        STUB.publish_with_retries(STUB.workspace / EPIC, "slug", "Title", 1, classification=KINDS)
 
 
 @pytest.mark.parametrize("kind,produce,fragments", [
     ("lock-exhausted", exhausted, ["owning Git operation", "no Git lock was removed", "git add -- task"]),
     ("push-diagnosis", diagnosed_push_failure, ["original push error", "/retained/task", "commit=kept", "remote=unknown",
                                                 "fetch unavailable", "no new reservation", "inspect before another invocation"]),
-    ("classification", lambda: STUB.require_classification({"workType": " ", "area": "k"}),
+    ("classification", lambda: rules.require_classification(classification_issue({"workType": " ", "area": "k"})),
      ["classification.workType must be a non-empty string", "supply both --work-type and --area"]),
-    ("dirty-worktree", lambda: STUB.ensure_worktree_safe_for_stub(STUB.WORKSPACE / EPIC, "new-task"),
+    ("dirty-worktree", lambda: STUB.ensure_worktree_safe_for_stub(STUB.workspace / EPIC, "new-task"),
      ["working tree has changes", f"{EPIC}/T0001-new-task"]),
     ("pending-collision", lambda: STUB.pending_result(None, A, Path(EPIC), [], conflict=True),
      ["remote task ID collision; exposed identity must not be renumbered"]),
 ])
 def test_operator_wording(kind, produce, fragments):
     status = result(0, "", f"?? {EPIC}/T0001-new-task\n")
-    with mock.patch.object(STUB, "run", return_value=status), pytest.raises(STUB.StubError) as refusal:
+    with mock.patch.object(STUB, "run", return_value=status), pytest.raises(StubError) as refusal:
         produce()
     assert all(fragment in str(refusal.value) for fragment in fragments), refusal.value

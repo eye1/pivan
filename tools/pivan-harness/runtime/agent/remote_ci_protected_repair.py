@@ -11,6 +11,7 @@ from branch_health_provider import Provider, repository_name
 from branch_health_references import read_file, names, FLAGS
 from repo_catalog import unique
 from repo_ci_expectations import parse, git
+from task_stub_git import run_command
 
 SCOPE = "protected-run-v2"
 FIELDS = {"scope", "repository", "repositoryId", "runId", "attempt", "headSha", "branch",
@@ -142,7 +143,7 @@ def bind_epic(workspace, raw, repository, base, module):
             "chosen epic catalog must be committed clean primary/main setup")
     setup = parse(body, repository, base)
     require(setup["hostedCi"], "protected failed run contradicts saved CI=no; reconcile this repository/base setup")
-    candidates = declared_clones(epic, repository, module)
+    candidates = declared_clones(workspace, epic, repository, module)
     require(len(candidates) == 1, "chosen epic declared clone/provider binding is missing or ambiguous; configure source setup")
     name, primary = candidates[0]
     return {"epicPath": str(epic), "epicIdentity": identity(epic), "catalogRepo": name, "baseBranch": base,
@@ -150,25 +151,24 @@ def bind_epic(workspace, raw, repository, base, module):
             "clonePath": str(primary), "cloneIdentity": identity(primary)}
 
 
-def declared_clones(epic, repository, module):
+def declared_clones(workspace, epic, repository, module):
     sys_path = str(Path(__file__).resolve().parent.parent)
     import sys
     if sys_path not in sys.path:
         sys.path.insert(0, sys_path)
     from repository_paths import repository_path
     from task_retention_branches import provider_repository
-    publisher = module("rh-create-task-stub")
     candidates = []
     for name in module("rh-task-source-setup").repos_from_catalog(epic):
         primary = repository_path(name)
         if (not primary.is_dir() or primary.resolve() != primary or not (primary / ".git").is_dir()
                 or (primary / ".git").is_symlink()):
             continue
-        root = publisher.run(["git", "-C", str(primary), "rev-parse", "--show-toplevel"]).stdout.strip()
+        root = run_command(workspace, ["git", "-C", str(primary), "rev-parse", "--show-toplevel"]).stdout.strip()
         if root != str(primary):
             continue
-        origins = publisher.run(["git", "-C", str(primary), "remote", "get-url", "--all", "origin"]).stdout.splitlines()
-        pushes = publisher.run(["git", "-C", str(primary), "remote", "get-url", "--push", "--all", "origin"]).stdout.splitlines()
+        origins = run_command(workspace, ["git", "-C", str(primary), "remote", "get-url", "--all", "origin"]).stdout.splitlines()
+        pushes = run_command(workspace, ["git", "-C", str(primary), "remote", "get-url", "--push", "--all", "origin"]).stdout.splitlines()
         if len(origins) == 1 and origins == pushes and provider_repository(origins[0]) == repository:
             candidates.append((name, primary))
     return candidates
@@ -207,7 +207,7 @@ def epics(workspace, repository, base, module):
             body = text(epic / "repos.json")
             matched = declared_repository(body, repository)
             if not matched:
-                matched = bool(declared_clones(epic, repository, module))
+                matched = bool(declared_clones(workspace, epic, repository, module))
             if not matched:
                 continue
             destination = bind_epic(workspace, str(epic), repository, base, module)

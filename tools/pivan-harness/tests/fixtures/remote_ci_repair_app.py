@@ -51,8 +51,8 @@ def environment(run, workspace):
     (unrelated / "repos.json").write_text(catalog().replace("repair-fixture", "unrelated"))
     (epic / "repos.json").write_text(catalog())
     sys.path.insert(0, str(PACKAGE / "runtime/agent"))
-    from remote_ci_repair_tasks import module
-    publisher = module("rh-create-task-stub")
+    from task_stub_publication import TaskStubPublication
+    publisher = TaskStubPublication(workspace, PACKAGE / "runtime")
     publisher.write_stub_files(epic, {"task_id": "T0001", "task_dir": str(task), "version_dir": str(task)}, "Observation reference", "original-failure", "Fixture", "2026-11-01T00:00:00Z", classification={"workType": "test", "area": "kanban"})
     (task / "checklist.md").write_text("""# Task T0001 — Observation reference
 ← [epic](../INDEX.md)

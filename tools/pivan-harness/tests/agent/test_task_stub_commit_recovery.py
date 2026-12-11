@@ -9,8 +9,11 @@ import textwrap
 from unittest import mock
 
 import pytest
-from harness_kit import (CLASSIFICATION, EPIC, HARNESS_ROOT, KINDS, FakeClock, StubWorkspace, channel, executable, git,
-                         head, receipts)
+from harness_kit import (AGENT, CLASSIFICATION, EPIC, HARNESS_ROOT, KINDS, FakeClock, StubWorkspace, channel, executable, git,
+                         head, load_module, receipts)
+import task_stub_publication as publication
+from task_stub_git import CommandResult, CommitInputs, CommitSafetyError, IndexLockRecovery, commit_with_recovery
+from task_stub_rules import StubError
 
 TASK = f"epics/{EPIC}/T0001-new-task"
 ARGS = ["create-task-stub", f"epics/{EPIC}", "new-task", *CLASSIFICATION, "--title", "New Task", "--json"]
@@ -20,7 +23,8 @@ class Repo(StubWorkspace):
     def __init__(self, root):
         super().__init__(root)
         self.clock = FakeClock()
-        self.recovery = self.stub.IndexLockRecovery(clock=self.clock.monotonic, sleep=self.clock.sleep)
+        self.recovery = IndexLockRecovery(lambda *args, **kwargs: self.stub.run(*args, **kwargs),
+                                          self.stub.report, clock=self.clock.monotonic, sleep=self.clock.sleep)
         self.index = Path(git(self.ws, "rev-parse", "--path-format=absolute", "--git-path", "index").stdout.strip())
         self.lock = self.index.with_name("index.lock")
         self.before = head(self.ws)
@@ -48,7 +52,7 @@ class Repo(StubWorkspace):
         with mock.patch.object(self.stub, "run", wraps=self.stub.run) as command:
             try:
                 return self.stub.fetch_and_fast_forward_main(self.recovery), self.merges(command)
-            except self.stub.StubError as error:
+            except StubError as error:
                 return error, self.merges(command)
 
 
@@ -58,7 +62,7 @@ def repo(tmp_path):
 
 
 def test_no_lock_merges_the_pinned_target_without_waiting(repo):
-    with mock.patch.object(repo.stub, "InitialSyncInputs") as inputs:
+    with mock.patch.object(publication, "InitialSyncInputs") as inputs:
         assert repo.sync() == (repo.before, [["git", "merge", "--ff-only", repo.before]])
     inputs.assert_not_called()
     assert repo.clock.delays == []
@@ -127,7 +131,7 @@ def test_merge_attempt_is_never_replayed_and_partial_effects_are_kept(repo, mode
             return repo.real_run(args, **kwargs)
         attempted.append(args)
         if mode == "non-lock":
-            raise repo.stub.StubError("command failed (1): merge; permission denied")
+            raise StubError("command failed (1): merge; permission denied")
         if mode == "lock":
             repo.hold()
             return repo.real_run(args, **kwargs)
@@ -135,7 +139,7 @@ def test_merge_attempt_is_never_replayed_and_partial_effects_are_kept(repo, mode
         (repo.ws / "hook-side-effect").write_text("retained\n")
         raise UnicodeError("simulated observation failure after fast-forward/hook")
     with mock.patch.object(repo.stub, "run", side_effect=race):
-        with pytest.raises(repo.stub.StubError, match="no merge replay"):
+        with pytest.raises(StubError, match="no merge replay"):
             repo.stub.fetch_and_fast_forward_main(repo.recovery)
     assert len(attempted) == 1 and repo.clock.delays == []
     if mode == "lock":
@@ -148,7 +152,7 @@ def test_linked_worktree_uses_git_resolved_index(repo):
     git(repo.ws, "branch", "-m", "primary")
     linked = repo.root / "linked worktree"
     git(repo.ws, "worktree", "add", "-b", "main", str(linked))
-    repo.stub.WORKSPACE = linked
+    repo.stub.workspace = linked
     lock = Path(git(linked, "rev-parse", "--path-format=absolute", "--git-path", "index").stdout.strip() + ".lock")
     lock.write_text("fixture\n")
     repo.release_on_sleep(lock)
@@ -165,8 +169,9 @@ def test_persistent_lock_command_has_no_publication_effects(repo, capsys):
     repo.hook()
     repo.hold()
     with mock.patch.dict(os.environ, {"PIVAN_WORKSPACE_ROOT": str(repo.ws), "PIVAN_TASK_CREATED_CHANNEL": str(outbox)}), \
-            mock.patch.object(repo.stub, "IndexLockRecovery", return_value=repo.recovery):
-        assert repo.stub.main([str(repo.ws / f"epics/{EPIC}"), *ARGS[2:]]) == 1
+            mock.patch.object(publication, "IndexLockRecovery", side_effect=lambda run, report: repo.recovery):
+        shell = load_module(AGENT / "rh-create-task-stub.py", "stub_shell_lock_test")
+        assert shell.main([str(repo.ws / f"epics/{EPIC}"), *ARGS[2:]]) == 1
     output = capsys.readouterr()
     assert output.out == "" and "initial sync recovery exhausted" in output.err
     assert (repo.clock.now, repo.lock.read_bytes(), repo.index.read_bytes()) == (10, b"foreign fixture bytes\n", index)
@@ -218,7 +223,7 @@ class Commit(Repo):
 
     def commit(self, side_effect=None):
         with mock.patch.object(self.stub, "run", side_effect=side_effect or self.inject_lock):
-            return self.stub.commit_with_recovery(self.args, ["owned"], self.recovery)
+            return commit_with_recovery(self.stub.workspace, self.stub.run, self.args, ["owned"], self.recovery)
 
 
 @pytest.fixture
@@ -254,7 +259,7 @@ def test_git_resolved_linked_worktree_index(commit):
     git(commit.ws, "worktree", "add", "--detach", str(linked), "HEAD")
     (linked / "owned").write_text("task content\n")
     git(linked, "add", "owned")
-    commit.stub.WORKSPACE = linked
+    commit.stub.workspace = linked
     commit.lock = Path(git(linked, "rev-parse", "--path-format=absolute", "--git-path", "index").stdout.strip() + ".lock")
     commit.release_on_sleep()
     commit.commit()
@@ -262,10 +267,10 @@ def test_git_resolved_linked_worktree_index(commit):
 
 
 def test_shared_stage_commit_budget_and_persistent_exhaustion(commit):
-    locked = commit.stub.CommandResult([], 128, "", "fatal: Unable to create '.git/index.lock': File exists\n")
-    with mock.patch.object(commit.stub, "run", side_effect=[locked, commit.stub.CommandResult([], 0, "", "")]):
+    locked = CommandResult([], 128, "", "fatal: Unable to create '.git/index.lock': File exists\n")
+    with mock.patch.object(commit.stub, "run", side_effect=[locked, CommandResult([], 0, "", "")]):
         commit.recovery.stage(["owned"])
-    with pytest.raises(commit.stub.StubError, match="10s invocation budget.*commit retries"):
+    with pytest.raises(StubError, match="10s invocation budget.*commit retries"):
         commit.commit()
     assert (commit.clock.now, commit.recovery.remaining, commit.lock.read_text()) == (10, 0, "fixture-owned\n")
     assert commit.hooks_run() == 0 and head(commit.ws) == commit.before
@@ -280,15 +285,15 @@ def test_no_retry_after_the_budget_or_an_interrupt(commit, mode):
         if mode == "interrupt":
             raise KeyboardInterrupt
     commit.recovery.sleep = wait
-    original, calls = commit.stub.CommitInputs.verify, []
+    original, calls = CommitInputs.verify, []
     def verify(inputs):
         calls.append(1)
         original(inputs)
         if len(calls) == 2:
             commit.clock.now += 11
-    expected, match = {"final-wait-mutation": (commit.stub.CommitSafetyError, "changed helper content"),
-                       "interrupt": (KeyboardInterrupt, None)}.get(mode, (commit.stub.StubError, "exhausted"))
-    with mock.patch.object(commit.stub.CommitInputs, "verify", verify), pytest.raises(expected, match=match):
+    expected, match = {"final-wait-mutation": (CommitSafetyError, "changed helper content"),
+                       "interrupt": (KeyboardInterrupt, None)}.get(mode, (StubError, "exhausted"))
+    with mock.patch.object(CommitInputs, "verify", verify), pytest.raises(expected, match=match):
         commit.commit()
     assert commit.attempts == 1 and commit.lock.exists()
 
@@ -311,7 +316,7 @@ def test_concurrent_inputs_refused_and_preserved(commit, mode):
             git(ws, "symbolic-ref", "HEAD", "refs/heads/other")
             git(ws, "update-ref", "HEAD", commit.before)
     commit.recovery.sleep = mutate
-    with pytest.raises(commit.stub.CommitSafetyError, match="changed"):
+    with pytest.raises(CommitSafetyError, match="changed"):
         commit.commit()
     assert commit.attempts == 1 and commit.hooks_run() == 0
 
@@ -321,7 +326,7 @@ def test_concurrent_inputs_refused_and_preserved(commit, mode):
                                           ('echo "index.lock File exists" >&2\n', 0)])
 def test_hook_output_and_late_native_failure_are_never_replayed(commit, body, refused):
     commit.hook(body)
-    with pytest.raises(commit.stub.CommitSafetyError) if refused else nullcontext():
+    with pytest.raises(CommitSafetyError) if refused else nullcontext():
         commit.commit(commit.real_run)
     assert commit.clock.delays == [] and commit.hooks_run() == 1
 
@@ -334,8 +339,8 @@ def test_unproven_or_post_commit_failures_are_refused(commit, mode):
         if mode == "committed":
             commit.real_run(args, **kwargs)
         message = "fatal: Permission denied\n" if mode == "permission" else "fatal: Unable to create '.git/index.lock': File exists\n"
-        return commit.stub.CommandResult(args, 128, "", message)
-    with pytest.raises(commit.stub.CommitSafetyError, match="no proven pre-hook"):
+        return CommandResult(args, 128, "", message)
+    with pytest.raises(CommitSafetyError, match="no proven pre-hook"):
         commit.commit(ambiguous)
     assert commit.clock.delays == [] and commit.hooks_run() == (1 if mode == "committed" else 0)
 
@@ -350,12 +355,12 @@ def test_precommit_cleanup_refuses_changed_or_tracked_task(tmp_path, mode):
         git(repo.ws, "add", ".")
         git(repo.ws, "commit", "-m", "concurrent publication")
     reservation = {"task_dir": str(task)}
-    inputs = repo.stub.CommitInputs(repo.stub.publication_paths(task.parent, reservation))
+    inputs = CommitInputs(repo.ws, repo.stub.run, repo.stub.publication_paths(task.parent, reservation))
     if mode == "changed":
         (task / "trace.md").write_text("concurrent work\n")
     def command(args, **kwargs):
         if args[:2] == ["git", "reset"] and mode == "failed-reset":
-            return repo.stub.CommandResult(args, 128, "", "fixture reset refusal")
+            return CommandResult(args, 128, "", "fixture reset refusal")
         outcome = repo.real_run(args, **kwargs)
         if args[:2] == ["git", "checkout"] and mode == "changed-during-cleanup":
             (task / "trace.md").write_text("concurrent work\n")
@@ -375,7 +380,7 @@ def test_unobserved_push_result_never_enters_cleanup(tmp_path):
     with mock.patch.dict(os.environ, {"PIVAN_WORKSPACE_ROOT": str(repo.ws)}), \
             mock.patch.multiple(repo.stub, run=mock.Mock(side_effect=command), cleanup_helper_changes=mock.DEFAULT,
                                 notify_task_created=mock.DEFAULT) as patched:
-        with pytest.raises(repo.stub.CommitSafetyError, match="push outcome could not be observed"):
+        with pytest.raises(CommitSafetyError, match="push outcome could not be observed"):
             repo.stub.publish_with_retries(repo.ws / f"epics/{EPIC}", "new-task", "New Task", 3,
                                            classification=KINDS)
     patched["cleanup_helper_changes"].assert_not_called()

@@ -10,7 +10,7 @@ import time
 from unittest import mock
 
 from harness_kit import (EPIC, HARNESS_ROOT, PUBLICATION_RACE_COMMANDS, channel, cli, create_stub, executable, git, head,
-                         init_repo_with_remote, load_stub_module, publication_race_environment, receipts, run, tool_env)
+                         init_repo_with_remote, publication_race_environment, receipts, run, tool_env)
 
 TASK = f"epics/{EPIC}/T0001-new-task"
 
@@ -123,10 +123,9 @@ def test_already_published_attempt_retains_original_identity_on_its_last_attempt
         for repository, key in ((ws, "gc.autoDetach"), (root / "other", "maintenance.autoDetach"),
                                 (remote, "receive.autogc")):
             assert not repository.exists() or git(repository, "config", "--get", key).stdout.strip() == "false"
-        stub = load_stub_module()
-        with mock.patch.object(stub, "WORKSPACE", ws), \
-                mock.patch.dict(os.environ, {"PIVAN_TASK_CREATED_CHANNEL": str(root / "channel")}):
-            stub.notify_task_created(payload)
+        with mock.patch.dict(os.environ, {"PIVAN_TASK_CREATED_CHANNEL": str(root / "channel")}):
+            from task_stub_files import emit_warning, notify_task_created
+            notify_task_created(ws, payload, emit_warning)
         assert [(r["eventId"], r["sequence"]) for r in receipts(root / "channel")] == [(original, 1)]
 
 

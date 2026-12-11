@@ -14,6 +14,7 @@ EPIC = "E9999-test-epic"
 CLASSIFICATION = ["--work-type", "  Fixture change  ", "--area", "Kanban & CI"]
 KINDS = {"workType": "test", "area": "kanban"}
 STUB_SCRIPTS = """atomic_write rh-create-task-stub kanban_classification workspace_mutation rh-reserve-task-id task_ids
+task_stub_rules task_stub_files task_stub_git task_stub_reservation task_stub_publication
 task_scratch checklist_progress checklist_rules checklist_dependencies rh-checklist rh-sync-progress pr_delivery_feedback
 task_index_rules task_index_checklist task_index_sync task_index_output
 kanban_transition kanban_transition_rules kanban_schema kanban_schema_runtime kanban_terminal_verification
@@ -48,10 +49,6 @@ def load_module(path, name):
     sys.modules[name] = module
     spec.loader.exec_module(module)
     return module
-
-
-def load_stub_module():
-    return load_module(AGENT / "rh-create-task-stub.py", "task_stub_retry_test")
 
 
 class FakeClock:
@@ -144,8 +141,8 @@ class StubWorkspace:
     def __init__(self, root):
         self.root = root
         self.ws, self.remote = init_repo_with_remote(root)
-        self.stub = load_stub_module()
-        self.stub.WORKSPACE, self.stub.README = self.ws, self.ws / "README.md"
+        from task_stub_publication import TaskStubPublication
+        self.stub = TaskStubPublication(self.ws, AGENT.parent)
         self.real_run = self.stub.run
 
     def push_from_clone(self, files, message="remote advancement"):
