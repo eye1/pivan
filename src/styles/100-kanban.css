@@ -271,7 +271,6 @@
 }
 
 .kanban-card-title-row,
-.kanban-card-meta-row,
 .kanban-card-overlays,
 .kanban-card-actions,
 .kanban-detail-actions {
@@ -943,8 +942,7 @@
   line-height: 1.35;
 }
 
-.kanban-start-override-picker-row,
-.kanban-start-model-picker-row {
+.kanban-start-override-picker-row {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
@@ -952,16 +950,14 @@
   letter-spacing: normal;
 }
 
-.kanban-start-override-picker-row .compact-button,
-.kanban-start-model-picker-row .compact-button {
+.kanban-start-override-picker-row .compact-button {
   display: inline-flex;
   min-height: 31px;
   align-items: center;
   justify-content: flex-start;
 }
 
-.kanban-start-override-picker-row .compact-button:first-child,
-.kanban-start-model-picker-row .compact-button:first-child {
+.kanban-start-override-picker-row .compact-button:first-child {
   flex: 1 1 190px;
   text-align: left;
 }
