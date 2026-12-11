@@ -1,3 +1,4 @@
+import remote_ci_receipt_compat as rules
 from fixtures.retained_ci_contract import retained_contract_passed
 import copy
 import json
@@ -5,7 +6,6 @@ from unittest.mock import patch
 
 import pytest
 import remote_ci_attempts as attempts
-import test_rh_kanban_remote_ci as remote
 from fixtures import current_ci_cohort, real_ci_incidents, successful_reruns
 import remote_ci_observation as observation
 
@@ -23,7 +23,7 @@ def partial_dataset(label):
 def reader_fixture(before):
     after = copy.deepcopy(before)
     for request in before['remoteCi']['activeRequests']:
-        action, _, proof = remote.mod.observe_request(request, history=before['remoteCi']['runHistory'])
+        action, _, proof = observation.observe_request(request, history=before['remoteCi']['runHistory'])
         assert action == 'success-cleared'
         after['remoteCi']['runHistory'].extend(proof if isinstance(proof, list) else [proof])
     return after
@@ -40,12 +40,12 @@ def test_partial_adverse_same_run_proof_preserves_original_history(tmp_path, lab
         after = reader_fixture(before)
         assert all(receipt in after['remoteCi']['runHistory'] for receipt in before['remoteCi']['runHistory'])
         for request in before['remoteCi']['activeRequests']:
-            assert retained_contract_passed(remote.mod, after, request)
+            assert retained_contract_passed(after, request)
             later = copy.deepcopy(after)
             receipt = copy.deepcopy(next(h for h in before['remoteCi']['runHistory'] if request['requestId'] in h['requestIds']))
             receipt['attempt'] = 3
             later['remoteCi']['runHistory'].append(receipt)
-            assert not retained_contract_passed(remote.mod, later, request)
+            assert not retained_contract_passed(later, request)
     assert path.read_bytes() == original
 
 
@@ -67,18 +67,18 @@ def test_partial_adverse_distinct_run_requires_provider_binding(tmp_path, label,
     path.write_text(json.dumps(before))
     original = path.read_bytes()
     def checks(repo, run, names):
-        if remote.mod.run_id(run) == 100:
+        if rules.run_id(run) == 100:
             return [{'name': job['name'], 'status': job['status'], 'conclusion': job['conclusion'], 'detailsUrl': job['html_url']}]
         return success['checks']
     with patch.object(observation, 'candidate_runs', side_effect=lambda r: runs[r['targetBranch']]), patch.object(
         observation, 'gh_json', side_effect=query
     ), patch.object(observation, 'relevant_checks', side_effect=checks):
-        action, _, proof = remote.mod.observe_request(request, history=before['remoteCi']['runHistory'])
+        action, _, proof = observation.observe_request(request, history=before['remoteCi']['runHistory'])
         assert (action == 'success-cleared') == (not fault)
         if not fault:
             after = copy.deepcopy(before)
             after['remoteCi']['runHistory'].extend(proof if isinstance(proof, list) else [proof])
-            assert retained_contract_passed(remote.mod, after, request)
+            assert retained_contract_passed(after, request)
     assert path.read_bytes() == original
 
 
@@ -96,7 +96,7 @@ def test_original_t1569_same_repository_snapshot_proves_without_packet_writes(tm
         after = reader_fixture(before)
         request = before['remoteCi']['activeRequests'][0]
         assert request['requestId'] == 'E0005-T1569-codexa-bh-pivan-base-c9b002d11e4fc4c0'
-        assert retained_contract_passed(remote.mod, after, request)
+        assert retained_contract_passed(after, request)
     assert path.read_bytes() == original
 
 

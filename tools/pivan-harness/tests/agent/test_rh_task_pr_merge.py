@@ -15,7 +15,7 @@ import pytest
 from harness_kit import AGENT, load_module, recorded_calls, recording_proxy
 from hosted_check_fixtures import no_workflows
 from saved_ci_fixtures import catalog, record, workspace
-from test_rh_kanban_remote_ci import canonical
+from remote_ci_fixture import canonical
 
 SCRIPT = AGENT / "rh-task-pr-merge.py"
 POLICY = load_module(SCRIPT, "foreground_merge_policy")

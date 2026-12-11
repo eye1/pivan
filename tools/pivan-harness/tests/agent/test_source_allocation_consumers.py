@@ -1,10 +1,11 @@
+from remote_ci_receipt_compat import RecordRefusal
+import remote_ci_receipt_compat as records
 import json
 import runpy
 from pathlib import Path
 
 import pytest
 
-from test_rh_kanban_remote_ci import mod as remote_ci
 import task_retention_worktrees as worktrees
 import task_completion
 
@@ -15,10 +16,10 @@ def test_pr_base_is_allocation_specific_not_first_repository_name():
         {"name": "demo", "featureBranch": "second", "baseBranch": "release"},
     ]}
     request = {"repository": {"name": "demo"}, "kind": "feature", "targetBranch": "second"}
-    assert remote_ci.request_base_branch(metadata, request) == "release"
+    assert records.request_base_branch(metadata, request) == "release"
     request["targetBranch"] = "unknown"
-    with pytest.raises(SystemExit, match="ambiguous PR allocation"):
-        remote_ci.request_base_branch(metadata, request)
+    with pytest.raises(RecordRefusal, match="ambiguous PR allocation"):
+        records.request_base_branch(metadata, request)
 
 
 def test_branch_qualified_aliases_are_independent_competing_claims(resources):

@@ -271,7 +271,7 @@ def test_submitted_images_use_real_resolver_and_configured_evidence_expiry(works
     from test_task_scratch import ROOT
     from test_task_retention import git
     from test_terminal_worktree_retention import close
-    from test_rh_kanban_remote_ci import canonical
+    from remote_ci_fixture import canonical
     from task_cleanup_configuration import Policy
 
     root, first, scratch = workspace

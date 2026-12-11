@@ -1,3 +1,4 @@
+import remote_ci_registration as registration
 from copy import deepcopy
 import json
 import sys
@@ -10,7 +11,6 @@ from kanban_classification import classification_issue
 from merge_delegation import validate as validate_merge_delegation
 from kanban_schema import validate
 from test_rh_kanban_json_validate import ROOT, mod as validator
-from test_rh_kanban_remote_ci import mod as remote
 from test_attributed_task_completion import completion_task, public_finalize, snapshot
 import kanban_transition as transition
 
@@ -114,7 +114,7 @@ def test_actual_remote_registration_retains_extensions_and_existing_adverse_fact
     request["requiredSha"] = "new-head"
     request["lastObservation"] = None
     request.pop("mergeDelegation")
-    result = remote.upsert_request(path, request)
+    result = registration.upsert_request(path, request)
     assert result["changed"]
     after = json.loads(path.read_text())
     expected = deepcopy(value)
@@ -128,7 +128,7 @@ def test_retired_history_mutators_are_absent_and_opaque_packets_stay_readable():
     validate(value, profile="active", classify=classification_issue, validate_merge_delegation=validate_merge_delegation)
     assert value == before
     for name in ("dedupe_history", "retain_remote_ci_extensions", "observe_kanban"):
-        assert not hasattr(remote, name)
+        assert not hasattr(registration, name)
 
 
 def test_attributed_finalization_preserves_extensions_without_certifying_failures(completion_task):

@@ -22,7 +22,7 @@ def git(path, *args, date=None):
 
 
 def prepare(root):
-    from test_rh_kanban_remote_ci import canonical
+    from remote_ci_fixture import canonical
     from test_scheduled_worktrees import positive_ci
     root = root.resolve()
     root.mkdir(parents=True, exist_ok=True)

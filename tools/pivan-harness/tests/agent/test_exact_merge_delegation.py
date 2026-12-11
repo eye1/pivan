@@ -1,14 +1,15 @@
+import remote_ci_receipt_compat as rules
+import remote_ci_receipt_compat as records
+import remote_ci_registration as registration
 import json
-import io
 import subprocess
-from contextlib import redirect_stdout
 from types import SimpleNamespace
 from pathlib import Path
 from unittest.mock import patch
 
 import pytest
 
-from test_rh_kanban_remote_ci import canonical, mod
+from remote_ci_fixture import canonical
 from test_attributed_task_completion import completion_task, public_finalize
 import branch_health
 from branch_health_provider import Provider
@@ -26,7 +27,7 @@ def queued(tmp_path, monkeypatch):
     task.mkdir(parents=True)
     path = task / "kanban.json"
     (task / "checklist.md").write_text("## Status: 🟡 In progress\n")
-    request = mod.build_request(kanban_path=path, owner="example", name="fixture", repo_label="fixture",
+    request = records.build_request(kanban_path=path, owner="example", name="fixture", repo_label="fixture",
         kind="feature", workflow={"name": "CI", "path": None, "id": None}, required_checks=[],
         target_branch="feature", target_ref="refs/heads/feature", required_sha="a" * 40,
         pull_request={"number": 42, "url": "https://github.com/example/fixture/pull/42"},
@@ -51,7 +52,7 @@ def observe_inert_records(root, repository="example/fixture"):
         raise AssertionError("unexpected provider query: " + endpoint)
     provider = Provider(query)
     with patch.object(branch_health, "Provider", return_value=provider):
-        return mod.observe_workspace_result(root)
+        return registration.observe_workspace_result(root)
 
 
 def stored(queued):
@@ -84,7 +85,7 @@ def test_shared_control_wire_and_unsupported_shape(queued, version):
     observation = {"runId": 9, "runUrl": None, "branch": "main", "headSha": "a" * 40,
                    "status": "merge-refused", "conclusion": None, "observedAt": "2026-11-05T00:00:00Z",
                    "error": "original provider refusal", "checks": []}
-    history = mod.history_from_observation({**queued[1], "mergeDelegation": wire}, observation)
+    history = rules.history_from_observation({**queued[1], "mergeDelegation": wire}, observation)
     assert history["mergeDelegation"] == wire and history["mergeError"] == observation["error"]
     data = stored(queued)
     data["remoteCi"]["runHistory"] = [history]
@@ -96,7 +97,7 @@ def test_shared_control_wire_and_unsupported_shape(queued, version):
 def test_every_old_record_stays_inert_during_repeated_observation(queued, version, state, marker):
     if version: seed(queued, version, state, marker)
     before = queued[0].read_bytes()
-    assert not hasattr(mod, "gh_command")
+    assert not hasattr(registration, "gh_command")
     for _ in range(2):
         report = observe_inert_records(queued[0].parents[3])
         assert "delegations" not in report and report["schemaVersion"] == 2
@@ -113,9 +114,9 @@ def test_explicit_merged_enrollment_preserves_old_uncertain_control_without_repl
     pr.write_text(json.dumps(merged))
     args = SimpleNamespace(task=queued[0].parent, repo_path=None, repo_label=None, kind="base", pr_json=pr,
                            registered_at="2026-11-05T00:00:00Z", state="pending")
-    with redirect_stdout(io.StringIO()):
-        assert mod.register_pr_json(args) == 0
-    assert queued[0].read_bytes() == before and not hasattr(mod, "gh_command")
+    result = registration.register_pr_json(**vars(args))
+    assert result["monitoring"] == "protected-branches" and result["kanban"] == str(queued[0])
+    assert queued[0].read_bytes() == before and not hasattr(registration, "gh_command")
     assert stored(queued)["remoteCi"]["activeRequests"][0]["mergeDelegation"] == wire
     contexts = list(Store(queued[0].parents[3]).load()["tasks"].values())
     assert len(contexts) == 1 and contexts[0]["revision"] == "b" * 40 and contexts[0]["result"] is None
@@ -126,7 +127,7 @@ def test_explicit_merged_enrollment_preserves_old_uncertain_control_without_repl
 def test_public_completion_and_observation_preserve_history_not_effect_authority(completion_task, granted, worker):
     workspace, task = completion_task
     path = task / "kanban.json"
-    request = mod.build_request(kanban_path=path, owner="example", name="fixture", repo_label="fixture",
+    request = records.build_request(kanban_path=path, owner="example", name="fixture", repo_label="fixture",
         kind="feature", workflow={"name": "CI", "path": None, "id": None}, required_checks=[],
         target_branch="feature", target_ref="refs/heads/feature", required_sha="a" * 40,
         pull_request={"number": 42, "url": "https://github.com/example/fixture/pull/42"},
@@ -144,5 +145,5 @@ def test_public_completion_and_observation_preserve_history_not_effect_authority
     assert completed["scheduler"] == before["scheduler"] and completed["remoteCi"] == before["remoteCi"]
     observed = observe_inert_records(workspace)
     assert "delegations" not in observed and observed["summary"]["attention"] == 0
-    assert not hasattr(mod, "gh_command")
+    assert not hasattr(registration, "gh_command")
     assert stored(queue) == completed

@@ -6,11 +6,9 @@ import sys
 from unittest.mock import patch
 
 import pytest
-import test_rh_kanban_remote_ci as fixture
 from remote_ci_details import Budget, ObservationBudgetExceeded, identity
 import remote_ci_observation as observation
 
-mod = fixture.mod
 
 
 def test_offline_fixture_probe_failure_never_falls_back_to_ambient_github(tmp_path, monkeypatch):

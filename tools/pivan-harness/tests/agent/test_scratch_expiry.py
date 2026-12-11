@@ -8,7 +8,7 @@ import pytest
 
 from retention_workspace import NOW, git, retention
 from test_terminal_worktree_retention import close
-from test_rh_kanban_remote_ci import canonical
+from remote_ci_fixture import canonical
 from task_resource_fence import state_directory
 
 

@@ -12,7 +12,7 @@ repair worker or CI-driven Git sync.
 | Durable remote facts       | `tools/pivan-harness/runtime/agent/branch_health_store.py`: selected-workspace Git-private atomic state, short persistence lock, generation checks and independent single-flight observation |
 | Provider evidence          | `branch_health_provider.py` and private `branch_health_transport.py`: bounded fresh GitHub repository/protection/tip/workflow/run/attempt/job acquisition                                    |
 | Enrollment/reduction       | `branch_health.py` / `branch_health_latest.py`: canonical repositories, fair latest reporting and retained legacy/frozen facts                                                               |
-| Routine portable entry     | `rh-kanban-remote-ci.py` registration and `observe_workspace_result`; app operation `remote-ci.observe` observes branch health and, for provider-merged task PRs, records the [change-size breakdown](pivan-harness-cli.md#pr-change-size-breakdown) |
+| Routine portable entry     | `rh-kanban-remote-ci.py` and app operation `remote-ci.observe` call `remote_ci_registration.py`. `observe_workspace_result` observes branch health, then records the [change-size breakdown](pivan-harness-cli.md#pr-change-size-breakdown) for provider-merged task PRs. |
 | Native projection/lifetime | Domain/application remote CI plus `src-tauri/src/remote_ci_ops`: validate versioned facts, retain the existing scheduler, no executor/notification callback                                  |
 | Remote frontend lifetime   | `features/monitoring/application/remoteMonitor.ts`, hooks/state: selected workspace root, subscribe before start, reject late/foreign snapshots                                              |
 | Pure remote decisions      | `features/monitoring/domain/branchHealth.ts`, indicator/policy helpers: versioned projection, branch attention and unavailable/freshness semantics                                           |
@@ -354,7 +354,9 @@ Explicit saved hosted-CI gates retain their separate enrollment contract. Missin
 provider-bound workflow identity refuses with monitoring enrolled but hosted gate
 unresolved, not an enrollment-as-coverage shortcut. Legacy sparse/rich workflow
 binding, immutable `enrollmentIdentity`, additive required checks and typed coverage
-receipts remain where those separate consumers require them. Unknown/ambiguous
+receipts remain where those separate consumers require them. `remote_ci_receipt_compat.py`
+owns enrollment and classifies provider and retained facts for the
+`remote_ci_observation.py` coverage reader. Unknown/ambiguous
 identity refuses, and raw historical receipts are never retrofitted.
 
 <a id="concurrent-close-and-observation-persistence-t1444"></a>

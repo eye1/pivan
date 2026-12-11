@@ -334,18 +334,17 @@ def fixture_module(relative):
 
 def remote_fixture(tmp_path, monkeypatch):
     import remote_ci_observation as observation
-    spec = importlib.util.spec_from_file_location("remote_contract", PACKAGE / "runtime/agent/rh-kanban-remote-ci.py")
-    remote = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(remote)
+    import remote_ci_registration as remote
+    from remote_ci_receipt_compat import build_request
     root = workspace(tmp_path)
     subprocess.run(["git", "init", "-q", str(root)], check=True)
     task = root / "epics/E0001-demo/T0001-demo"
     task.mkdir(parents=True)
     path = task / "kanban.json"
-    req = remote.build_request(kanban_path=path, owner="acme", name="repo", repo_label="repo", kind="feature",
+    req = build_request(kanban_path=path, owner="acme", name="repo", repo_label="repo", kind="feature",
                               workflow={"name": "CI", "path": None, "id": None}, required_checks=[], target_branch="feature",
                               target_ref="refs/heads/feature", required_sha="abc123", pull_request={"number": 1, "url": "https://github.com/acme/repo/pull/1"}, registered_at="2026-09-20T11:00:00Z", state="merge-pending")
-    metadata = fixture_module("agent/test_rh_kanban_remote_ci.py").canonical()
+    metadata = fixture_module("agent/remote_ci_fixture.py").canonical()
     metadata["remoteCi"] = {"activeRequests": [req], "runHistory": []}
     metadata["handoffEvidence"] = "Local validation passed; final smoke passed; Release notes: fragment added."
     path.write_text(json.dumps(metadata))
@@ -385,6 +384,31 @@ def test_duplicate_operation_lock_refuses_without_mutation(tmp_path, monkeypatch
         with pytest.raises(RuntimeError, match="already in progress"):
             with remote.operation_lock(path):
                 pytest.fail("duplicate operation acquired lock")
+
+
+def test_observation_imports_the_selected_packages_application_module(tmp_path):
+    root = workspace(tmp_path)
+    subprocess.run(['git', 'init', '-q', str(root)], check=True)
+    package = tmp_path / 'selected package with spaces'
+    shutil.copytree(PACKAGE / 'runtime', package / 'runtime', ignore=shutil.ignore_patterns('__pycache__'))
+    for module in PACKAGE.glob('*.py'):
+        shutil.copy2(module, package / module.name)
+    code = '''
+from pathlib import Path
+import sys
+sys.path.insert(0, sys.argv[1])
+import app_interface
+assert str(Path(sys.argv[1]) / 'runtime/agent') not in sys.path
+status = app_interface.main([], 'test')
+selected = sys.modules['remote_ci_registration']
+assert Path(selected.__file__).resolve().parent == app_interface.RUNTIME_ROOT / 'agent'
+raise SystemExit(status)
+'''
+    result = subprocess.run([sys.executable, '-I', '-c', code, str(package)], cwd=root, text=True,
+                            input=json.dumps(request(root, 'remote-ci.observe')), capture_output=True, check=False)
+    assert result.returncode == 0, result.stderr
+    response = json.loads(result.stdout)
+    assert response['ok'] and response['result']['summary']['enrolledRepositories'] == 0
 
 
 def test_public_observation_is_versioned_preserves_legacy_and_isolates_bad_seed(tmp_path, monkeypatch):
