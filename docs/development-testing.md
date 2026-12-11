@@ -93,6 +93,15 @@ is a non-mutating preflight. It checks Python, Node/npm, Rust and smoke helpers 
 installs checkout-local ignored npm dependencies only when missing/stale. It does
 not create worktrees or provision Python. Ordinary clones may live anywhere.
 
+Preparation also enables the repository's pre-push hook when `core.hooksPath` is
+unset. The setting is shared by the clone and its linked worktrees. `--check` only
+reports the setting; preparation warns and preserves any different value. If the
+setting is unset and you only want the hook, run this once from the clone or a linked worktree:
+
+```bash
+git config --local core.hooksPath .githooks
+```
+
 Without `PIVAN_HARNESS_PYTHON`, helpers accept PATH Python >=3.9. If explicitly set,
 that variable must name an absolute executable managed Python 3.12.x, including
 paths with spaces; invalid selection fails without ambient fallback before npm/Rust
@@ -133,7 +142,7 @@ sequencing, adaptive and [PR](#propose-a-change) obligations without unrelated c
 
 The default delivery split is **targeted local evidence for publication, required hosted success before merge**:
 
-- **Before pushing, opening or updating a PR**, run all new and changed tests, the affected and adjacent regressions, the impact-selected type/lint/build guards, `python3 scripts/check_no_comments.py` for any change touching a covered file type (`.ts .tsx .js .jsx .mjs .cjs .rs .py .sh .css .m`, tests included) and the current applicable smoke. Review the whole branch, the incoming base, local dirty/untracked/renamed/deleted inputs and the toolchain/environment, and record why the selected set is sufficient. Hosted checks may still be pending at publication.
+- **Before pushing, opening or updating a PR**, run all new and changed tests, the affected and adjacent regressions, the impact-selected type/lint/build guards, `python3 scripts/check_no_comments.py` for any change touching a covered file type (`.ts .tsx .js .jsx .mjs .cjs .rs .py .sh .css .m`, tests included) and the current applicable smoke. The enabled pre-push hook runs the same guard with `python3` from `PATH` over the whole current worktree, including non-ignored untracked files. It names the offending file and line and refuses the push; pushes that only delete refs are exempt. Review the whole branch, the incoming base, local dirty/untracked/renamed/deleted inputs and the toolchain/environment, and record why the selected set is sufficient. Hosted checks may still be pending at publication.
 - **Unresolved substantive targeted failures and required smoke failures block publication** and route to diagnosis and repair.
 - **Full local CI is exceptional.** Record a concrete necessity, or an independently applicable explicit saved requirement, before invoking it. Classifier escalation, task type, base sync or a failed broad run alone does not mandate a full local suite or retry. Selecting a targeted set never claims a complete-profile pass.
 

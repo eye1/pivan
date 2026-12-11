@@ -1,6 +1,8 @@
 import contextlib
 import io
+import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -176,6 +178,76 @@ class Entrypoint(unittest.TestCase):
         code, out, _ = self.run_check({"a.py": "x = 1\n", "notes.md": "<!-- fine -->\n"})
         self.assertEqual(code, 0)
         self.assertIn("No comments", out)
+
+
+class PrePushHook(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory(prefix="pre-push ")
+        self.addCleanup(directory.cleanup)
+        root = Path(directory.name)
+        self.repo = root / "checkout"
+        self.remote = root / "remote.git"
+        self.env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+        self.env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
+        self.git("init", "-q", "--bare", str(self.remote), cwd=root)
+        self.git("init", "-q", str(self.repo), cwd=root)
+        self.git("config", "user.name", "Fixture")
+        self.git("config", "user.email", "fixture@example.invalid")
+        self.git("config", "core.hooksPath", ".githooks")
+        for path in (".githooks/pre-push", "scripts/check_no_comments.py"):
+            destination = self.repo / path
+            destination.parent.mkdir(exist_ok=True)
+            shutil.copy2(ROOT / path, destination)
+        self.commit("guard")
+
+    def git(self, *args, cwd=None, check=True):
+        return subprocess.run(["git", *args], cwd=cwd or self.repo, env=self.env,
+                              check=check, text=True, capture_output=True, timeout=30)
+
+    def commit(self, message):
+        self.git("add", ".")
+        self.git("commit", "-qm", message)
+
+    def push(self, *refspecs, cwd=None):
+        return self.git("push", str(self.remote), *refspecs, cwd=cwd, check=False)
+
+    def test_committed_comments_are_refused_with_path_and_line(self):
+        cases = {"bad.mjs": "export {};\n// note\n", "bad.py": "x = 1\n# note\n",
+                 "bad.sh": "echo hi\n# note\n"}
+        for path, text in cases.items():
+            with self.subTest(path=path):
+                file = self.repo / path
+                file.write_text(text)
+                self.commit(path)
+                result = self.push("HEAD:refs/heads/topic")
+                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn(f"{path}:2:", result.stdout + result.stderr)
+                file.unlink()
+                self.commit(f"remove {path}")
+
+    def test_clean_push_succeeds(self):
+        result = self.push("HEAD:refs/heads/topic")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("No comments in", result.stdout + result.stderr)
+        self.assertEqual(self.git("rev-parse", "refs/heads/topic", cwd=self.remote).stdout,
+                         self.git("rev-parse", "HEAD").stdout)
+
+    def test_linked_worktree_scans_untracked_files_even_on_mixed_push(self):
+        self.git("push", str(self.remote), "HEAD:refs/heads/old")
+        linked = self.repo.parent / "linked checkout"
+        self.git("worktree", "add", "--detach", str(linked))
+        (linked / "untracked.py").write_text("# note\n")
+        result = self.push(":refs/heads/old", "HEAD:refs/heads/topic", cwd=linked)
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("untracked.py:1:", result.stdout + result.stderr)
+        self.git("show-ref", "--verify", "refs/heads/old", cwd=self.remote)
+
+    def test_deletion_only_push_skips_guard(self):
+        self.git("push", str(self.remote), "HEAD:refs/heads/old")
+        (self.repo / "untracked.py").write_text("# note\n")
+        result = self.push(":refs/heads/old")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.git("for-each-ref", cwd=self.remote).stdout, "")
 
 
 class RepositoryIsClean(unittest.TestCase):
