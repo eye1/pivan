@@ -1711,8 +1711,8 @@ const counts = (files: number, added: number, removed: number) => ({
   files,
   linesAdded: added,
   linesRemoved: removed,
-  charsAdded: added * 10,
-  charsRemoved: removed * 10,
+  charsAdded: added * 100,
+  charsRemoved: removed * 100,
 });
 function liveSize(files = 2) {
   return {
@@ -1754,15 +1754,17 @@ describe("live change-size breakdown in the Git tab", () => {
     mount();
     const summary = await screen.findByText(/Change size · 2 files · \+12 \/ −3 lines/);
     expect(vi.mocked(observeChangeSize)).toHaveBeenCalledWith("/repo", "c".repeat(40));
-    expect(summary.closest("summary")).toHaveTextContent("not saved");
+    expect(summary.closest("summary")).toHaveTextContent("+1.2k / −300 chars · not saved");
     const details = summary.closest("details")!;
     expect(details).not.toHaveAttribute("open");
     fireEvent.click(summary.closest("summary")!);
     const table = within(details).getByRole("table", {
       name: "Live change size for Unknown repository",
     });
-    expect(within(table).getByRole("rowheader", { name: "Production code" })).toBeVisible();
-    expect(within(table).getByRole("rowheader", { name: "Rust" })).toBeVisible();
+    expect(within(table).getByRole("row", { name: /Production code/ })).toHaveTextContent(
+      "+1.2k / −300 · 100%",
+    );
+    expect(within(table).getByRole("row", { name: /Rust/ })).toHaveTextContent("+800 / −100 · 60%");
     expect(within(table).getByRole("rowheader", { name: "Total" })).toHaveAttribute(
       "title",
       "Excludes lockfiles and generated files",
