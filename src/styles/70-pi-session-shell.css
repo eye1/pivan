@@ -134,6 +134,8 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  line-height: 14px;
+  padding-bottom: 2px;
 }
 
 .pi-session-pin-button {
