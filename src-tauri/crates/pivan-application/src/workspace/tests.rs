@@ -3,7 +3,7 @@ use super::*;
 use pivan_domain::task::metadata::{KanbanMetadata, KanbanTransition};
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, SystemTime};
 
 #[derive(Default)]
 struct Catalog {
@@ -190,7 +190,7 @@ fn task_reads(catalog: &Catalog) -> Vec<PathBuf> {
 #[test]
 fn cached_summary_matches_uncached_and_clean_refresh_does_not_read_or_stat_task_files() {
     let catalog = sample_catalog();
-    let now = Instant::now();
+    let now = Duration::ZERO;
     let mut cache = SummaryCache::new("/ws".into());
     let repos = Path::new("/repos");
     let uncached = scan_workspace(&catalog, "/ws".into(), repos).unwrap();
@@ -208,7 +208,7 @@ fn cached_summary_matches_uncached_and_clean_refresh_does_not_read_or_stat_task_
 #[test]
 fn dirty_task_is_read_immediately_even_when_its_signature_did_not_change() {
     let mut catalog = sample_catalog();
-    let now = Instant::now();
+    let now = Duration::ZERO;
     let repos = Path::new("/repos");
     let mut cache = SummaryCache::new("/ws".into());
     cache.scan(&catalog, repos, now, false).unwrap();
@@ -228,7 +228,7 @@ fn dirty_task_is_read_immediately_even_when_its_signature_did_not_change() {
 #[test]
 fn sweep_checks_size_and_mtime_at_selection_and_at_most_once_per_hour() {
     let mut catalog = sample_catalog();
-    let now = Instant::now();
+    let now = Duration::ZERO;
     let repos = Path::new("/repos");
     let mut cache = SummaryCache::new("/ws".into());
     cache.scan(&catalog, repos, now, false).unwrap();
@@ -279,7 +279,7 @@ fn transient_read_errors_are_not_cached() {
     let path = PathBuf::from(format!("{FIRST_TASK}/checklist.md"));
     catalog.read_failures.insert(path.clone());
     let mut cache = SummaryCache::new("/ws".into());
-    let now = Instant::now();
+    let now = Duration::ZERO;
     let repos = Path::new("/repos");
     let summary = cache.scan(&catalog, repos, now, false).unwrap();
     assert!(summary.epics[0].tasks[0].goal_text.is_none());
@@ -295,7 +295,7 @@ fn transient_read_errors_are_not_cached() {
 fn full_refresh_discovers_and_evicts_task_and_epic_folders_without_a_sweep() {
     let mut catalog = sample_catalog();
     let mut cache = SummaryCache::new("/ws".into());
-    let now = Instant::now();
+    let now = Duration::ZERO;
     let repos = Path::new("/repos");
     cache.scan(&catalog, repos, now, false).unwrap();
     catalog.directories.remove(Path::new(FIRST_TASK));
@@ -321,7 +321,7 @@ fn targeted_file_changes_touch_only_the_exact_task_or_epic_fields() {
     let mut catalog = sample_catalog();
     let mut cache = SummaryCache::new("/ws".into());
     let repos = Path::new("/repos");
-    cache.scan(&catalog, repos, Instant::now(), false).unwrap();
+    cache.scan(&catalog, repos, Duration::ZERO, false).unwrap();
     task_reads(&catalog);
     catalog.stamp_reads.set(0);
     let file = format!("{FIRST_TASK}/checklist.md");
@@ -375,7 +375,7 @@ fn targeted_file_changes_touch_only_the_exact_task_or_epic_fields() {
 fn targeted_topology_discovers_renames_and_late_checklists_and_rejects_bad_routes() {
     let mut catalog = sample_catalog();
     let mut cache = SummaryCache::new("/ws".into());
-    let now = Instant::now();
+    let now = Duration::ZERO;
     let repos = Path::new("/repos");
     cache.scan(&catalog, repos, now, false).unwrap();
     task_reads(&catalog);

@@ -1003,6 +1003,44 @@ fn test_historical_scan_and_refused_mutations_preserve_all_files() {
 }
 
 #[test]
+fn explicit_fresh_task_paths_reparse_before_native_watcher_delivery() {
+    let _guard = crate::test_support::env_guard();
+    let dir = tempfile::tempdir().unwrap();
+    create_current_harness_root(dir.path());
+    let root = dir.path().canonicalize().unwrap();
+    let _selection = RuntimeWorkspaceRootGuard::set(&root);
+    let epic = root.join("epics/E0001-example");
+    let first = epic.join("T0001-first");
+    let second = epic.join("T0002-second");
+    for task in [&first, &second] {
+        fs::create_dir_all(task).unwrap();
+        fs::write(task.join("checklist.md"), "## Goal\nCached").unwrap();
+    }
+    scan_current_workspace().unwrap();
+    for task in [&first, &second] {
+        fs::write(task.join("checklist.md"), "## Goal\nEdited").unwrap();
+    }
+    let summary = scan_workspace_for_tasks(&[first.display().to_string()]).unwrap();
+    assert_eq!(
+        summary.epics[0].tasks[0].goal_text.as_deref(),
+        Some("Edited")
+    );
+    assert_eq!(
+        summary.epics[0].tasks[1].goal_text.as_deref(),
+        Some("Cached")
+    );
+    let patch = refresh_workspace_summary_paths(
+        root.to_str().unwrap(),
+        &[second.join("checklist.md").display().to_string()],
+    )
+    .unwrap()
+    .unwrap();
+    assert!(patch.epics.is_empty());
+    assert_eq!(patch.tasks.len(), 1);
+    assert_eq!(patch.tasks[0].goal_text.as_deref(), Some("Edited"));
+}
+
+#[test]
 fn test_extended_kanban_scan_write_rescan_preserves_opaque_data_and_refusals() {
     let _guard = crate::test_support::env_guard();
     let dir = tempfile::tempdir().unwrap();

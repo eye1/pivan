@@ -3,9 +3,8 @@ use pivan_domain::task::identity;
 use pivan_domain::workspace::{TaskSummary, WorkspaceSummary};
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
-use std::ffi::OsStr;
 use std::path::{Component, Path, PathBuf};
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, SystemTime};
 
 mod targeted;
 
@@ -43,7 +42,7 @@ pub struct SummaryCache {
     tasks: BTreeMap<PathBuf, CachedTask>,
     epics: BTreeSet<PathBuf>,
     dirty: BTreeSet<PathBuf>,
-    last_sweep: Option<Instant>,
+    last_sweep: Option<Duration>,
 }
 
 impl SummaryCache {
@@ -71,15 +70,15 @@ impl SummaryCache {
         &mut self,
         catalog: &impl WorkspaceCatalog,
         repositories_root: &Path,
-        now: Instant,
+        elapsed: Duration,
         selected: bool,
     ) -> Result<WorkspaceSummary, String> {
         let sweep = selected
             || self
                 .last_sweep
-                .is_none_or(|last| now.duration_since(last) >= SWEEP_INTERVAL);
+                .is_none_or(|last| elapsed.saturating_sub(last) >= SWEEP_INTERVAL);
         if sweep {
-            self.last_sweep = Some(now);
+            self.last_sweep = Some(elapsed);
         }
         let root = self.root.clone();
         let mut visited = BTreeSet::new();
@@ -157,8 +156,9 @@ impl<C: WorkspaceCatalog> TaskRead for SummaryReader<'_, C> {
             .or_insert_with(|| {
                 let value = self.catalog.read_text(path);
                 if value.is_none()
-                    && TASK_FILES.iter().zip(self.signature).any(|(name, stamp)| {
-                        path.file_name() == Some(OsStr::new(name)) && stamp != FileStamp::Missing
+                    && TASK_FILES.iter().zip(self.signature).any(|(&name, stamp)| {
+                        path.file_name().and_then(|file| file.to_str()) == Some(name)
+                            && stamp != FileStamp::Missing
                     })
                 {
                     self.read_failed.set(true);

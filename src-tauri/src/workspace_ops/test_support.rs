@@ -4,6 +4,21 @@ pub(crate) fn delete_storage_fixture(root: &Path, path: &Path) -> Result<(), Str
     files::delete_entry(&NativeWorkspace, root, &path.to_string_lossy())
 }
 
+pub(super) fn scan_current_workspace() -> Result<WorkspaceSummary, String> {
+    scan_workspace_for_tasks(&[])
+}
+
+pub(super) fn scan_workspace_from_roots(
+    root_path: PathBuf,
+    repositories_root: &Path,
+) -> Result<WorkspaceSummary, String> {
+    pivan_application::workspace::scan_workspace(
+        &crate::workspace_scan::FsWorkspaceCatalog,
+        root_path,
+        repositories_root,
+    )
+}
+
 pub(crate) struct RuntimeWorkspaceRootGuard {
     previous: Option<PathBuf>,
 }

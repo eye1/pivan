@@ -9,12 +9,13 @@ use std::{
     fs,
     io::{ErrorKind, Read},
     path::{Path, PathBuf},
-    sync::Mutex,
+    sync::{Mutex, OnceLock},
     time::Instant,
 };
 
 static SCANNER: Mutex<Option<SummaryCache>> = Mutex::new(None);
 static DIRTY_TASKS: Mutex<BTreeSet<PathBuf>> = Mutex::new(BTreeSet::new());
+static CLOCK_ORIGIN: OnceLock<Instant> = OnceLock::new();
 
 pub(crate) fn note_task_change(root: &Path, path: &Path) {
     if let Some(task) = task_path_for_hint(root, path) {
@@ -43,7 +44,8 @@ pub(crate) fn scan(
         for path in fresh_tasks {
             cache.invalidate(Path::new(path));
         }
-        cache.scan(&FsWorkspaceCatalog, repos, Instant::now(), selected)
+        let elapsed = CLOCK_ORIGIN.get_or_init(Instant::now).elapsed();
+        cache.scan(&FsWorkspaceCatalog, repos, elapsed, selected)
     })
 }
 
@@ -62,10 +64,10 @@ fn with_cache<T>(
     operation: impl FnOnce(&mut SummaryCache) -> Result<T, String>,
 ) -> Result<T, String> {
     let mut scanner = SCANNER.lock().map_err(|error| error.to_string())?;
-    if scanner.as_ref().is_none_or(|cache| cache.root() != root) {
-        *scanner = Some(SummaryCache::new(root));
+    if scanner.as_ref().is_some_and(|cache| cache.root() != root) {
+        *scanner = None;
     }
-    let cache = scanner.as_mut().expect("summary cache initialized");
+    let cache = scanner.get_or_insert_with(|| SummaryCache::new(root));
     let dirty = std::mem::take(&mut *DIRTY_TASKS.lock().map_err(|error| error.to_string())?);
     for path in dirty {
         cache.invalidate(&path);

@@ -100,11 +100,6 @@ impl WorkspaceTemplateDriftReport {
     }
 }
 
-#[cfg(test)]
-fn scan_current_workspace() -> Result<WorkspaceSummary, String> {
-    scan_workspace_for_tasks(&[])
-}
-
 pub(crate) fn scan_workspace_for_tasks(fresh_tasks: &[String]) -> Result<WorkspaceSummary, String> {
     let root = current_workspace_root()?;
     let repositories = summary_repositories_root(&root)?;
@@ -394,18 +389,6 @@ fn summary_repositories_root(_root: &Path) -> Result<PathBuf, String> {
 fn scan_workspace(root: PathBuf) -> Result<WorkspaceSummary, String> {
     let repositories = summary_repositories_root(&root)?;
     crate::workspace_scan::scan(root, &repositories, &[], true)
-}
-
-#[cfg(test)]
-fn scan_workspace_from_roots(
-    root_path: PathBuf,
-    repositories_root: &Path,
-) -> Result<WorkspaceSummary, String> {
-    pivan_application::workspace::scan_workspace(
-        &crate::workspace_scan::FsWorkspaceCatalog,
-        root_path,
-        repositories_root,
-    )
 }
 
 pub(crate) fn read_workspace_current_user(workspace_root: &Path) -> WorkspaceCurrentUser {
@@ -1254,6 +1237,6 @@ mod tests;
 #[cfg(test)]
 mod test_support;
 #[cfg(test)]
-use test_support::finalize_cloned_workspace;
-#[cfg(test)]
 pub(crate) use test_support::{delete_storage_fixture, RuntimeWorkspaceRootGuard};
+#[cfg(test)]
+use test_support::{finalize_cloned_workspace, scan_current_workspace, scan_workspace_from_roots};
