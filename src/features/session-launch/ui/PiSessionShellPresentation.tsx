@@ -379,13 +379,14 @@ const SidebarSessionRow = memo(function SidebarSessionRow({
   const identity = `${tab.sessionId}:${tab.cockpitSessionId}`;
   const titleId = useId();
   const statusId = useId();
+  const statusClass = piSessionStatusClass(tab.status);
   return (
-    <div className={`pi-session-sidebar-row ${piSessionStatusClass(tab.status)}`}>
+    <div className={`pi-session-sidebar-row ${statusClass}`}>
       <button
         type="button"
         data-pi-session-id={tab.sessionId}
         draggable={false}
-        className={`tree-button pi-session-tab-button ${piSessionStatusClass(tab.status)}${isActive ? " active" : ""}`}
+        className={`tree-button pi-session-tab-button ${statusClass}${isActive ? " active" : ""}`}
         onPointerDown={() => begin(identity)}
         onKeyDown={(event) => {
           if (event.key === "Enter" || event.key === " ") begin(identity);
