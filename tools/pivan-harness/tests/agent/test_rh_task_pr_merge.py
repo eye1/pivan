@@ -385,6 +385,18 @@ def test_confirmed_merge_records_exact_head_ci_once(fixture, existing, hosted):
     assert path.read_bytes() == before and len(fixture.merges()) == 1
 
 
+def test_shared_branch_rows_record_the_merge_on_the_url_repository_row(fixture):
+    path = fixture.kanban()
+    value = json.loads(path.read_text())
+    sibling = {**value['repositories'][0], 'name': 'example/sibling'}
+    value['repositories'] = [sibling, {**value['repositories'][0], 'name': 'example/fixture'}]
+    path.write_text(json.dumps(value))
+    code, result = fixture.invoke('--task', str(fixture.task))
+    assert code == 0 and result['merge']['status'] == 'merged', (result, fixture.stderr)
+    saved = json.loads(path.read_text())['repositories']
+    assert [len(row['pullRequests']) for row in saved] == [0, 1]
+
+
 def real_git_path(fixture):
     bin_dir = fixture.root / 'bin-real-git'
     recording_proxy(bin_dir, 'gh', FAKE_GH, fixture.root / 'gh.log', GH_FIELDS)

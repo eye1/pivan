@@ -357,13 +357,22 @@ class TaskPrTest(unittest.TestCase):
                 self.assertEqual([len(row["pullRequests"]) for row in saved],
                                  [int(i == selected) for i in range(len(rows))])
 
+    def test_shared_branch_rows_resolve_by_the_pr_url_repository_name(self):
+        rows = [allocation("eye1/pivan-workspace"), allocation("eye1/pivan")]
+        task = self.task({"repositories": rows})
+        result = self.run_helper("--repo", str(self.repo), "--task", str(task), "--title", "helper")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        saved = json.loads((task / "kanban.json").read_text())["repositories"]
+        self.assertEqual([len(row["pullRequests"]) for row in saved], [0, 1])
+        self.assertEqual(saved[1]["pullRequests"][0]["url"], f"{REPO_URL}/pull/42")
+
     def test_unsafe_match_and_identity_refuse_preserving_pr_and_kanban(self):
         conflicting = allocation()
         conflicting["pullRequests"] = [dict(number=42, url="https://github.com/other/pivan/pull/42",
                                             state="OPEN", ci=None, taskLink=None)]
         for rows, reason in [([], "no recorded repository allocation"),
                              ([allocation(), allocation()], "ambiguous repository allocation"),
-                             ([allocation(), allocation("other")], "ambiguous repository allocation"),
+                             ([allocation("other"), allocation("another")], "ambiguous repository allocation"),
                              ([conflicting], "conflicting pull-request identity")]:
             with self.subTest(reason=reason, rows=rows):
                 task = self.task({"repositories": rows})
