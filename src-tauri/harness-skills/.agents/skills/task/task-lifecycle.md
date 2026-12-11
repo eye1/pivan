@@ -159,8 +159,10 @@ Report source, worktree and CI facts, and whether any task-owned processes are k
 
    ```bash
    pivan-harness task-finalize --capabilities
-   pivan-harness task-finalize <task-path> --close-authorized [--judgment "<concise completion judgment>"]
+   pivan-harness task-finalize <task-path> --close-authorized [--judgment "<concise completion judgment>"] [--next-action "<what remains>"]
    ```
+
+   For a Kanban task, when `--capabilities` advertises `nextAction`, pass what genuinely remains: `--next-action "Nothing remains."` or the specific obligation the operator accepted as unfinished. Omit the option for non-Kanban tasks. For later corrections, use `kanban-transition --bookkeeping`.
 
    `--close-authorized` states your actual authority; it does not bypass a selected close gate. `--judgment` is optional text. The finalizer runs a read-only scratch hygiene check; warnings don't block, but a proven large misplacement refuses until reviewed (`pivan-harness task-scratch hygiene <task> --json` explains).
 

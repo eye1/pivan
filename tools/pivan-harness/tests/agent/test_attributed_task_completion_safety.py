@@ -176,7 +176,27 @@ def test_capability_and_dry_run_do_not_create_completion_or_follow_on_requests(c
     assert capability["protocol"] == "pivan-task-completion"
     assert capability["evidenceAdmission"] is False
     assert capability["workerOutcomeMutation"] is False
-    dry = public_finalize(workspace, task, "--close-authorized", "--dry-run")
+    assert capability["nextAction"] == "caller-supplied"
+    dry = public_finalize(workspace, task, "--close-authorized", "--dry-run", "--next-action", "No action.")
     assert dry.returncode == 0 and "Lifecycle persisted: no" in dry.stdout
     assert snapshot(task) == before
     assert not list(task.rglob("*completion.json"))
+
+
+@pytest.mark.parametrize("args,no_kanban,code,diagnostic", [
+    (["--next-action", "No action."], False, 2, "--close-authorized"),
+    (["--close-authorized", "--next-action", "No action."], True, 3, "requires a task with kanban.json"),
+    (["--close-authorized", "--next-action", ""], False, 3, "must not be empty or whitespace-only"),
+    (["--close-authorized", "--next-action", " \t\n", "--dry-run"], False, 3, "must not be empty or whitespace-only"),
+    (["--close-authorized", "--next-action", "No action.", "--resolve-closure"], False, 3, "cannot be used with --resolve-closure"),
+])
+def test_public_next_action_refusal_preserves_lifecycle(completion_task, args, no_kanban, code, diagnostic):
+    workspace, task = completion_task
+    if no_kanban:
+        (task / "kanban.json").unlink()
+    before = snapshot(task)
+    result = public_finalize(workspace, task, *args)
+    assert result.returncode == code, result.stdout + result.stderr
+    assert diagnostic in result.stdout
+    assert "Lifecycle written this invocation: no" in result.stdout
+    assert snapshot(task) == before

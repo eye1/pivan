@@ -135,7 +135,14 @@ describe("dispatcher prompt structure and routing", () => {
     expect(prompt).toContain("not lifecycle evidence or authority");
     expect(prompt).toContain("does not establish Done");
     expect(prompt).toContain("Cancelled is not Done");
-    expect(prompt).toContain("every PR required for the agreed delivery is merged");
+    const completion = prompt.split(sections[5])[1];
+    expect(completion).toContain("every PR required for the agreed delivery is merged");
+    expect(completion).toContain("`--next-action` to say what genuinely remains");
+    const ceremony = readFileSync(`${skills}/task/task-lifecycle.md`, "utf8")
+      .split("## Close ceremony")[1]
+      .split("\n## ")[0];
+    expect(ceremony).toContain('--next-action "Nothing remains."');
+    expect(ceremony).toContain("specific obligation the operator accepted as unfinished");
   });
 
   it("renders a signal-first terminal handoff without the technical inventory", async () => {

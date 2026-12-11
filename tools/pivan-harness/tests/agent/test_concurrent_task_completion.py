@@ -25,8 +25,8 @@ def finish(task, **kwargs):
                         current_owner="tester", **kwargs)
 
 
-@pytest.mark.parametrize("already_done", [False, True])
-def test_observer_old_snapshot_survives_close_and_recovery(completion_task, already_done):
+@pytest.mark.parametrize("already_done,next_action", [(False, None), (True, None), (False, "Nothing remains.")])
+def test_observer_old_snapshot_survives_close_and_recovery(completion_task, already_done, next_action):
     _, task = completion_task
     if already_done:
         mod.set_checklist_done(task / "checklist.md", actor="original", judgment="Original acceptance.")
@@ -39,14 +39,15 @@ def test_observer_old_snapshot_survives_close_and_recovery(completion_task, alre
     observed = json.loads(original)
     observed["remoteCi"] = {"activeRequests": [], "runHistory": [], "opaque": {"new": "observation"}}
     protected = deepcopy(observed)
-    result = finish(task)
+    result = finish(task, next_action=next_action)
     assert result.outcome == "finalized", result.blockers
     remote.atomic_write_if_changed(path, original, observed, observation_only=True)
     saved = metadata(task)
     assert saved["remoteCi"] == protected["remoteCi"]
     for key in protected.keys() - {"remoteCi", "currentLane", "substate", "transitions", "handoffEvidence", "lastUpdated",
-                                    "ownerSession", "scheduler", "historicalExecutionEvidence"}:
+                                    "ownerSession", "scheduler", "historicalExecutionEvidence", "handoffNextAction"}:
         assert saved[key] == protected[key]
+    assert saved["handoffNextAction"] == (next_action or starting["handoffNextAction"])
     assert saved["ownerSession"] is None
     assert saved["scheduler"] == {**starting["scheduler"], "runState": "idle"}
     assert saved["historicalExecutionEvidence"][-1]["value"] == starting["scheduler"]
@@ -56,7 +57,7 @@ def test_observer_old_snapshot_survives_close_and_recovery(completion_task, alre
         assert "accepted by original" in saved["transitions"][-1]["evidence"]
         assert "accepted by tester" not in (task / "checklist.md").read_text()
     before = {p.name: p.read_bytes() for p in task.iterdir() if p.is_file()}
-    repeated = finish(task)
+    repeated = finish(task, next_action=next_action)
     assert repeated.outcome == "finalized", repeated.blockers
     assert {p.name: p.read_bytes() for p in task.iterdir() if p.is_file()} == before
 
