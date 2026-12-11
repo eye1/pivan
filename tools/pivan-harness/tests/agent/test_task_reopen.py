@@ -11,6 +11,7 @@ import trace_append
 
 from checklist_progress import derived_progress_percent
 from fixtures.task_completion_workspace import HARNESS_ROOT, make_workspace
+from kanban_schema_runtime import validate
 from task_closure import fact, record
 from task_retention_policy import current_closure, instant
 from task_scratch import ACTIVE_DISPATCHER_STATES
@@ -208,7 +209,7 @@ def test_reopen_preserves_history_and_reclose_creates_new_fact(task, capsys):
     event = data["transitions"][-1]
     assert event == {"at": data["lastUpdated"], "fromLane": "Done", "toLane": "Coding", "phase": None,
                      "reason": "reopened — New review finding", "evidence": f"Closure ID {CLOSURE[1]}; Closed at {AT}"}
-    owner("rh-kanban-json-validate").validate(data, profile="active")
+    validate(data, profile="active")
     trace = (task / "trace.md").read_text()
     for line in ("Reopened by: tester", *ITEMS, CLOSURE[1], AT):
         assert line in trace

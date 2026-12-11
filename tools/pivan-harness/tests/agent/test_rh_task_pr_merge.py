@@ -1,7 +1,5 @@
-from contextlib import redirect_stderr
 from datetime import datetime
 import fcntl
-import io
 import json
 import os
 from pathlib import Path
@@ -12,13 +10,16 @@ from time import time
 from unittest import mock
 
 import pytest
-from harness_kit import AGENT, load_module, recorded_calls, recording_proxy
+import task_pr_merge as workflow
+import task_pr_merge_rules as POLICY
+from kanban_transition import PR_RECORD_FAILURE
+from harness_kit import AGENT, recorded_calls, recording_proxy
 from hosted_check_fixtures import no_workflows
 from saved_ci_fixtures import catalog, record, workspace
 from remote_ci_fixture import canonical
 
 SCRIPT = AGENT / "rh-task-pr-merge.py"
-POLICY = load_module(SCRIPT, "foreground_merge_policy")
+
 SHA = "a" * 40
 GH_FIELDS = ("GH_REPO", "GH_HOST")
 
@@ -315,7 +316,7 @@ def test_recorded_ci_never_invents_check_evidence(evidence, ci):
 ])
 def test_exit_code_decision(merge, sync, record_failed, code):
     result = {'merge': {'status': merge}, 'sync': {'status': sync}}
-    assert POLICY.exit_code(result, record_failed) == code
+    assert POLICY.exit_code(result, record_failed, pr_record_failure=PR_RECORD_FAILURE) == code
 
 
 @pytest.mark.parametrize('evidence,expected', [
@@ -337,16 +338,15 @@ def raised(produce):
 
 def sync_recovery(error):
     result = {}
-    with mock.patch.object(POLICY, 'primary_for', side_effect=error):
-        POLICY.sync(None, 'example/fixture', 'main', SHA, result)
+    with mock.patch.object(workflow.io, 'primary_for', side_effect=error):
+        workflow.sync(None, 'example/fixture', 'main', SHA, result)
     return result['recovery']
 
 
 def change_size_warning():
-    stream = io.StringIO()
-    with redirect_stderr(stream):
-        POLICY.record_change_size(None, None, 'example/fixture', 42, SHA)
-    return stream.getvalue()
+    messages = []
+    workflow.record_change_size(None, None, 'example/fixture', 42, SHA, error_output=messages.append)
+    return '\n'.join(messages)
 
 
 @pytest.mark.parametrize('kind,produce,fragment', [

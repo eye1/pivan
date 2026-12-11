@@ -2,11 +2,12 @@ from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
-import runpy
 import subprocess
 import sys
 
 import pytest
+from task_pr_merge_io import sync_lock
+from task_pr_merge_rules import Refusal as MergeRefusal
 
 from retention_workspace import git, retention
 import source_worktree_destructive as destructive
@@ -162,7 +163,7 @@ def test_fresh_packaged_cli_process_inspects_and_removes_without_test_import_pat
         assert result.returncode == 0, result.stderr + result.stdout
         return json.loads(result.stdout)
     common = primary / '.git'
-    with SYNC_OWNER['sync_lock'](common):
+    with sync_lock(common):
         refused = call('source-worktree.inspect-destructive')
         assert refused['result']['state'] == 'refused', refused
     marker = common / 'pivan-primary-sync.lock'
@@ -184,7 +185,7 @@ def test_fresh_packaged_cli_process_inspects_and_removes_without_test_import_pat
                        for name in INCIDENT_LOCKS}
     inspected = call('source-worktree.inspect-destructive')
     assert inspected['result']['state'] == 'eligible', inspected
-    with SYNC_OWNER['sync_lock'](common):
+    with sync_lock(common):
         refused = call('source-worktree.remove-destructive', expected=inspected['result']['token'],
                        confirmation='discard-worktree')
         assert refused['result']['state'] == 'refused', refused
@@ -218,7 +219,7 @@ def test_persistent_migration_and_primary_markers_preserved(resources):
     migration = common / 'pivan-task-id-migration.lock'
     with migration.open('a') as owner:
         destructive.fcntl.flock(owner.fileno(), destructive.fcntl.LOCK_EX | destructive.fcntl.LOCK_NB)
-    with SYNC_OWNER['sync_lock'](common):
+    with sync_lock(common):
         pass
     markers = [migration, common / 'pivan-primary-sync.lock']
     before = [(p.stat().st_ino, p.read_bytes()) for p in markers]
@@ -352,7 +353,6 @@ def test_git_effect_truth_and_exact_single_force(resources, monkeypatch, effect)
         assert (path / 'recreated.txt').read_text() == 'external process residue'
 
 
-SYNC_OWNER = runpy.run_path(str(Path(destructive.__file__).with_name('rh-task-pr-merge.py')))
 
 
 @pytest.mark.parametrize('existing', [False, True])
@@ -360,7 +360,7 @@ def test_primary_sync_marker_is_preserved_and_cooperatively_locked(resources, ex
     common = resources[3] / '.git'
     marker = common / 'pivan-primary-sync.lock'
     if existing:
-        with SYNC_OWNER['sync_lock'](common):
+        with sync_lock(common):
             pass
     before = marker.stat() if existing else None
     result = inspect(resources)
@@ -373,7 +373,7 @@ def test_primary_sync_marker_is_preserved_and_cooperatively_locked(resources, ex
     assert marker.stat().st_ino == identity.st_ino
     assert marker.read_bytes() == b''
     assert git(resources[3], 'show-ref') == refs
-    with SYNC_OWNER['sync_lock'](common):
+    with sync_lock(common):
         pass
 
 
@@ -381,7 +381,7 @@ def test_primary_sync_marker_is_preserved_and_cooperatively_locked(resources, ex
 def test_active_primary_sync_refuses_inspection_and_confirmed_removal(resources, after_inspection):
     token = inspect(resources)['token'] if after_inspection else None
     common = resources[3] / '.git'
-    with SYNC_OWNER['sync_lock'](common):
+    with sync_lock(common):
         result = remove(resources, token) if after_inspection else inspect(resources)
         assert result['state'] == 'refused', result
         assert resources[4].exists()
@@ -473,7 +473,7 @@ def test_active_migration_refuses_and_recheck_recovers(resources, after_inspecti
         assert result['state'] == 'refused' and not result['token'], result
         assert 'Task ID migration is active' in result['reason']
         assert resources[4].exists()
-        with SYNC_OWNER['sync_lock'](resources[3] / '.git'):
+        with sync_lock(resources[3] / '.git'):
             pass
     assert inspect(resources)['state'] == 'eligible'
 
@@ -537,7 +537,7 @@ def test_primary_sync_cannot_enter_during_git_removal(resources, monkeypatch):
                 'except owner["Refusal"]: sys.exit(23)\n'
             )
             attempt = real([sys.executable, '-c', code,
-                            str(Path(destructive.__file__).with_name('rh-task-pr-merge.py')),
+                            str(Path(destructive.__file__).with_name('task_pr_merge_io.py')),
                             str(resources[3] / '.git')], capture_output=True, text=True, timeout=10)
             assert attempt.returncode == 23, attempt.stderr
             probed.append(True)
@@ -545,15 +545,15 @@ def test_primary_sync_cannot_enter_during_git_removal(resources, monkeypatch):
     monkeypatch.setattr(destructive.subprocess, 'run', run)
     assert remove(resources, token)['state'] == 'removed'
     assert probed == [True]
-    with SYNC_OWNER['sync_lock'](resources[3] / '.git'):
+    with sync_lock(resources[3] / '.git'):
         pass
 
 
 def test_inspection_holds_coordination_until_token_is_built(resources, monkeypatch):
     real = destructive.fingerprint
     def fingerprint(proof):
-        with pytest.raises(SYNC_OWNER['Refusal'], match='another primary sync is active'):
-            with SYNC_OWNER['sync_lock'](resources[3] / '.git'):
+        with pytest.raises(MergeRefusal, match='another primary sync is active'):
+            with sync_lock(resources[3] / '.git'):
                 pass
         return real(proof)
     monkeypatch.setattr(destructive, 'fingerprint', fingerprint)

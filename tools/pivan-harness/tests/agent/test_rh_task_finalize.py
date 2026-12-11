@@ -4,11 +4,9 @@ from pathlib import Path
 import pytest
 import task_finalize as mod
 from fixtures.task_completion_workspace import make_workspace
-from terminal_gate_facts import owner
 
 ROOT = Path(__file__).resolve().parents[4]
 HARNESS_ROOT = ROOT / "tools/pivan-harness"
-validate_mod = owner("rh-kanban-json-validate")
 
 
 def add_dependent_task(root, *, epic_slug="E9998-dependent", task_dir_name="T0123-dependent", status="🔴 Blocked",

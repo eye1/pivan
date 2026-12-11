@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 import copy
 from functools import partial
-import importlib.util
 import json
 import os
 import shutil
@@ -15,17 +14,16 @@ import pytest
 from kanban_classification import classification_issue
 from merge_delegation import validate as validate_merge_delegation
 import kanban_schema as schema
+import kanban_validation as validation
+import kanban_validation_files as files
+import kanban_validation_rules as rules
+from kanban_schema_runtime import lifecycle_profile, validate as validate_runtime
 
 validate = partial(schema.validate, classify=classification_issue, validate_merge_delegation=validate_merge_delegation)
 
 ROOT = Path(__file__).resolve().parents[4]
 HARNESS_ROOT = ROOT / "tools" / "pivan-harness"
 VALIDATOR = HARNESS_ROOT / "runtime/agent/rh-kanban-json-validate.py"
-SPEC = importlib.util.spec_from_file_location("kanban_validate", VALIDATOR)
-mod = importlib.util.module_from_spec(SPEC)
-sys.modules[SPEC.name] = mod
-assert SPEC.loader
-SPEC.loader.exec_module(mod)
 
 
 def canonical(**overrides):
@@ -135,13 +133,13 @@ def creation_task(tmp_path):
 
 def test_creation_check_accepts_defaults_and_preserves_all_bytes(creation_task):
     before = {p.name: p.read_bytes() for p in creation_task.iterdir()}
-    assert "configuration only" in mod.validate_creation_configuration(creation_task)
+    assert "configuration only" in validation.validate_creation_configuration(creation_task)
     assert {p.name: p.read_bytes() for p in creation_task.iterdir()} == before
 
 
 def test_stored_warnings_are_advisory_and_do_not_change_creation_readiness(creation_task):
     path = creation_task / "kanban.json"
-    baseline = mod.validate_creation_configuration(creation_task)
+    baseline = validation.validate_creation_configuration(creation_task)
     data = json.loads(path.read_text())
     data["warnings"] = ["Historical note"]
     path.write_text(json.dumps(data))
@@ -151,7 +149,7 @@ def test_stored_warnings_are_advisory_and_do_not_change_creation_readiness(creat
     assert "warnings: 1" in result.stdout
     assert "WARN: " in result.stdout and "free-text notes belong in trace.md" in result.stdout
     assert "failures: 0" in result.stdout
-    assert mod.validate_creation_configuration(creation_task) == baseline
+    assert validation.validate_creation_configuration(creation_task) == baseline
     assert path.read_bytes() == before
 
 
@@ -164,11 +162,11 @@ def test_creation_check_refuses_customized_invalid_configuration(creation_task, 
     path = creation_task / "kanban.json"
     data = json.loads(path.read_text())
     data[field] = invalid
-    mod.validate(data, profile="not-started")
+    validate_runtime(data, profile="not-started")
     path.write_text(json.dumps(data))
     before = {p.name: p.read_bytes() for p in creation_task.iterdir()}
-    with pytest.raises(mod.ValidationError, match=field) as error:
-        mod.validate_creation_configuration(creation_task)
+    with pytest.raises(schema.ValidationError, match=field) as error:
+        validation.validate_creation_configuration(creation_task)
     assert "Dispatcher-managed" in str(error.value) and "A3" in str(error.value)
     assert {p.name: p.read_bytes() for p in creation_task.iterdir()} == before
 
@@ -179,8 +177,8 @@ def test_creation_check_validates_full_schema_first(creation_task, field):
     data = json.loads(path.read_text())
     del data[field]
     path.write_text(json.dumps(data))
-    with pytest.raises(mod.ValidationError, match=field):
-        mod.validate_creation_configuration(creation_task)
+    with pytest.raises(schema.ValidationError, match=field):
+        validation.validate_creation_configuration(creation_task)
 
 
 def test_creation_check_rejects_blank_classification_with_repair_hint(creation_task):
@@ -189,8 +187,8 @@ def test_creation_check_rejects_blank_classification_with_repair_hint(creation_t
     data["classification"]["area"] = "\u00a0\n"
     path.write_text(json.dumps(data))
     before = path.read_bytes()
-    with pytest.raises(mod.ValidationError, match=r"classification\.area.*#classify-existing-tasks"):
-        mod.validate_creation_configuration(creation_task)
+    with pytest.raises(schema.ValidationError, match=r"classification\.area.*#classify-existing-tasks"):
+        validation.validate_creation_configuration(creation_task)
     assert path.read_bytes() == before
 
 
@@ -200,7 +198,7 @@ def test_creation_check_retains_existing_autonomy_policy(creation_task, autonomy
     data = json.loads(path.read_text())
     data["autonomyLevel"] = autonomy
     path.write_text(json.dumps(data))
-    assert "valid" in mod.validate_creation_configuration(creation_task)
+    assert "valid" in validation.validate_creation_configuration(creation_task)
 
 
 @pytest.mark.parametrize("status,state", [
@@ -211,8 +209,8 @@ def test_creation_check_retains_existing_autonomy_policy(creation_task, autonomy
 def test_creation_check_refuses_inapplicable_targets_without_conversion(creation_task, status, state):
     (creation_task / "checklist.md").write_text(f"## Status: {status}\n**Task creation state:** {state}\n")
     before = {p.name: p.read_bytes() for p in creation_task.iterdir()}
-    with pytest.raises(mod.ValidationError, match="not applicable"):
-        mod.validate_creation_configuration(creation_task)
+    with pytest.raises(schema.ValidationError, match="not applicable"):
+        validation.validate_creation_configuration(creation_task)
     assert {p.name: p.read_bytes() for p in creation_task.iterdir()} == before
 
 
@@ -220,9 +218,9 @@ def test_creation_check_preserves_dependency_blockers_and_missing_record(creatio
     checklist = creation_task / "checklist.md"
     checklist.write_text("## Status: 🔴 Blocked\nBlocked by: E0001/T0002 — prerequisite\n**Task creation state:** finalized\n")
     before = checklist.read_bytes()
-    assert "dependency-blocked task retained" in mod.validate_creation_configuration(creation_task)
+    assert "dependency-blocked task retained" in validation.validate_creation_configuration(creation_task)
     (creation_task / "kanban.json").unlink()
-    assert "no Kanban record" in mod.validate_creation_configuration(creation_task)
+    assert "no Kanban record" in validation.validate_creation_configuration(creation_task)
     assert checklist.read_bytes() == before
     assert not (creation_task / "kanban.json").exists()
 
@@ -249,7 +247,7 @@ def test_creation_check_never_treats_unsafe_present_metadata_as_missing(creation
         else:
             path.symlink_to(creation_task / ("checklist.md" if kind == "symlink" else "missing"))
     with pytest.raises((OSError, ValueError)):
-        mod.validate_creation_configuration(creation_task)
+        validation.validate_creation_configuration(creation_task)
 
 
 def test_creation_configuration_does_not_adjudicate_or_clear_execution_exclusions(creation_task):
@@ -260,23 +258,23 @@ def test_creation_configuration_does_not_adjudicate_or_clear_execution_exclusion
     data["guardrails"][0].update(status="failed", checked=False)
     path.write_text(json.dumps(data))
     before = path.read_bytes()
-    assert "configuration only" in mod.validate_creation_configuration(creation_task)
+    assert "configuration only" in validation.validate_creation_configuration(creation_task)
     assert path.read_bytes() == before
 
 
 def test_creation_check_refuses_noncanonical_and_symlinked_targets(creation_task):
     for target in (creation_task.parent, creation_task / "kanban.json"):
-        with pytest.raises(mod.ValidationError, match="exact canonical"):
-            mod.validate_creation_configuration(target)
+        with pytest.raises(schema.ValidationError, match="exact canonical"):
+            validation.validate_creation_configuration(target)
     alias = creation_task.parent / "T0002-alias"
     alias.symlink_to(creation_task, target_is_directory=True)
-    with pytest.raises(mod.ValidationError, match="without symlinks"):
-        mod.validate_creation_configuration(alias)
+    with pytest.raises(schema.ValidationError, match="without symlinks"):
+        validation.validate_creation_configuration(alias)
     checklist = creation_task / "checklist.md"
     checklist.unlink()
     checklist.symlink_to(creation_task / "kanban.json")
     with pytest.raises(OSError):
-        mod.validate_creation_configuration(creation_task)
+        validation.validate_creation_configuration(creation_task)
 
 
 @pytest.mark.parametrize("copied_package", [False, True])
@@ -432,12 +430,12 @@ def test_lifecycle_profile_by_status(status, profile):
 
 def test_checklist_reader_keeps_missing_and_multiple_statuses_fail_safe(tmp_path):
     path = tmp_path / "kanban.json"
-    assert mod.lifecycle_profile(path) == "strict"
+    assert lifecycle_profile(path) == "strict"
     checklist = path.with_name("checklist.md")
     checklist.write_text("# Task\n\n## Status: 🟡 In progress\n")
-    assert mod.lifecycle_profile(path) == "active"
+    assert lifecycle_profile(path) == "active"
     checklist.write_text("## Status: 🟡 In progress\n## Status: ✅ Done\n")
-    assert mod.lifecycle_profile(path) == "strict"
+    assert lifecycle_profile(path) == "strict"
 
 
 @pytest.mark.parametrize("repo_extension,pr_extension", [
@@ -516,7 +514,7 @@ class ValidationTests(unittest.TestCase):
             (version / "checklist.md").write_text("# Task\n\n## Status: 🟡 In progress\n")
             before = path.read_bytes()
 
-            result = mod.run(path)
+            result = validation.run(path)
 
             self.assertEqual(path.read_bytes(), before)
             self.assertEqual(result.warnings, ())
@@ -560,9 +558,9 @@ class ValidationTests(unittest.TestCase):
             for path in (first, second, ignored):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text("{}\n")
-            self.assertEqual(mod.paths_for(root), [first, second])
-            self.assertEqual(mod.paths_for(first.parent), [first])
-            self.assertEqual(mod.paths_for(ignored), [])
+            self.assertEqual(files.paths_for(root), [first, second])
+            self.assertEqual(files.paths_for(first.parent), [first])
+            self.assertEqual(files.paths_for(ignored), [])
 
     def test_task_local_scratch_kanban_files_are_excluded_from_canonical_scan(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -574,8 +572,8 @@ class ValidationTests(unittest.TestCase):
             canonical_path.write_text(json.dumps(canonical()) + "\n")
             scratch_path.write_text("{invalid scratch state}\n")
 
-            self.assertEqual(mod.paths_for(root), [canonical_path])
-            self.assertEqual(mod.ignored_scratch_paths_for(root), [scratch_path])
+            self.assertEqual(files.paths_for(root), [canonical_path])
+            self.assertEqual(files.ignored_scratch_paths_for(root), [scratch_path])
 
             success = subprocess.run(
                 [sys.executable, str(VALIDATOR), str(root)],
@@ -597,7 +595,7 @@ class ValidationTests(unittest.TestCase):
             (v1 / "checklist.md").write_text("# Task\n\n## Status: ✅ Done\n")
             (v1 / ".lock").write_text(json.dumps({"owner": "tester", "started": "2026-07-15T10:00:00Z"}) + "\n")
 
-            result = mod.run(v1 / "kanban.json")
+            result = validation.run(v1 / "kanban.json")
 
             self.assertEqual(len(result.warnings), 1)
             self.assertIn("stale task lock", result.warnings[0])
@@ -615,7 +613,7 @@ class ValidationTests(unittest.TestCase):
             (v1 / "checklist.md").write_text("# Task T0002 — Fixture\n\n## Status: 🟡 In progress\n**Epic:** E0001-fixture\n\n## Goal\n\nInspect structural state.\n")
             (v1 / ".lock").write_text(json.dumps({"owner": "tester", "started": "2026-07-15T10:00:00Z"}) + "\n")
 
-            result = mod.run(v1 / "kanban.json")
+            result = validation.run(v1 / "kanban.json")
 
             self.assertEqual(len(result.warnings), 1)
             self.assertIn("close-eligible task lock", result.warnings[0])
@@ -635,7 +633,7 @@ class ValidationTests(unittest.TestCase):
             (v1 / ".lock").write_text(json.dumps({"owner": "tester", "started": "2026-07-15T10:00:00Z"}) + "\n")
 
             before = task_bytes(v1)
-            result = mod.run(v1 / "kanban.json")
+            result = validation.run(v1 / "kanban.json")
             self.assertIn("close-eligible task lock", result.warnings[0])
             self.assertEqual(task_bytes(v1), before)
 
@@ -647,7 +645,7 @@ class ValidationTests(unittest.TestCase):
             (v1 / "checklist.md").write_text("# Task\n\n## Status: 🟡 In progress\n")
             (v1 / ".lock").write_text(json.dumps({"owner": "tester", "started": "2026-07-15T10:00:00Z"}) + "\n")
 
-            result = mod.run(v1 / "kanban.json")
+            result = validation.run(v1 / "kanban.json")
             self.assertEqual(result.warnings, ())
 
     def test_scoped_run_preserves_out_of_scope_terminal_lock_warning(self):
@@ -714,7 +712,7 @@ class ValidationTests(unittest.TestCase):
             (v1 / "checklist.md").write_text("# Task\n\n## Status: 🟡 In progress\n")
             (v1 / ".lock").write_text(json.dumps({"owner": "tester", "started": "2026-07-15T10:00:00Z"}) + "\n")
 
-            result = mod.run(v1 / "kanban.json", local_check_noise_policy=True)
+            result = validation.run(v1 / "kanban.json", local_check_noise_policy=True)
 
             self.assertEqual(result.warnings, ())
 
@@ -728,7 +726,7 @@ class ValidationTests(unittest.TestCase):
             (v1 / "checklist.md").write_text("# Task\n\n## Status: 🟡 In progress\n")
             (v1 / ".lock").write_text(json.dumps({"owner": "tester", "started": "2026-07-15T10:00:00Z"}) + "\n")
 
-            result = mod.run(v1 / "kanban.json", local_check_noise_policy=True)
+            result = validation.run(v1 / "kanban.json", local_check_noise_policy=True)
             self.assertEqual(result.warnings, ())
 
 
@@ -754,28 +752,29 @@ def test_pending_lock_checks_the_selected_runtime_verifier(tmp_path, monkeypatch
     (agent / "kanban_terminal_verification.py").write_text(
         "def verify(kanban, checklist):\n    raise ValueError('selected runtime verified the lock')\n"
     )
-    monkeypatch.setattr(mod, "_terminal_state_module", None)
     monkeypatch.setenv("PIVAN_HARNESS_RUNTIME_ROOT", str(runtime))
     with pytest.raises(ValueError, match="selected runtime verified the lock"):
-        mod.run(task / "kanban.json")
+        validation.run(task / "kanban.json")
     assert task_bytes(task) == before
+
+
+@pytest.mark.parametrize("lane", ["Intake", "Coding", "QA", "Review/PR", "Integrate", "Done"])
+@pytest.mark.parametrize("status,profile", [("🟡 In progress", "active"), ("🔴 Blocked", "strict")])
+@pytest.mark.parametrize("run_state", sorted(schema.SCHEDULER_STATES, key=lambda state: state or ""))
+def test_retained_lock_policy_uses_lane_and_status_not_scheduler(lane, status, profile, run_state):
+    value = {"currentLane": lane, "substate": "Blocked", "scheduler": {"runState": run_state}}
+    assert rules.lock_state(value) == (lane, "Blocked", run_state or "")
+    assert rules.retains_lock(lane, "Blocked", status, profile) == (lane != "Done")
+    assert not rules.retains_lock(lane, "Done evidence pending", status, profile)
 
 
 @pytest.mark.parametrize("noise_policy", [False, True])
-@pytest.mark.parametrize("lane", ["Intake", "Coding", "QA", "Review/PR", "Integrate"])
 @pytest.mark.parametrize("status", ["🟡 In progress", "🔴 Blocked"])
-@pytest.mark.parametrize("run_state", sorted(mod.SCHEDULER_STATES, key=lambda state: state or ""))
-def test_normal_retained_lock_matrix_is_read_only(tmp_path, noise_policy, lane, status, run_state):
-    value = canonical(currentLane=lane, substate="Blocked")
-    value["scheduler"]["runState"] = run_state
-    task = locked_task(tmp_path, value, status=status)
+def test_normal_retained_lock_is_read_only(tmp_path, noise_policy, status):
+    task = locked_task(tmp_path, canonical(substate="Blocked"), status=status)
     before = task_bytes(task)
-
-    result = mod.run(task / "kanban.json", local_check_noise_policy=noise_policy)
-
-    assert result.warnings == ()
+    assert validation.run(task / "kanban.json", local_check_noise_policy=noise_policy).warnings == ()
     assert task_bytes(task) == before
-
 
 @pytest.mark.parametrize("noise_policy", [False, True])
 @pytest.mark.parametrize("lane", ["Intake", "Coding", "QA", "Review/PR", "Integrate"])
@@ -786,8 +785,8 @@ def test_blocked_operator_wait_lock_is_read_only(tmp_path, noise_policy, lane, s
     task = locked_task(tmp_path, value, status="🔴 Blocked")
     before = task_bytes(task)
 
-    assert mod.lifecycle_profile(task / "kanban.json") == "strict"
-    result = mod.run(task / "kanban.json", local_check_noise_policy=noise_policy)
+    assert lifecycle_profile(task / "kanban.json") == "strict"
+    result = validation.run(task / "kanban.json", local_check_noise_policy=noise_policy)
 
     assert result.warnings == ()
     assert task_bytes(task) == before
@@ -800,7 +799,7 @@ def test_null_scheduler_retains_ownership_read_only(tmp_path, noise_policy, lane
     value = canonical(currentLane=lane, substate="Blocked", scheduler=None)
     task = locked_task(tmp_path, value, status=status)
     before = task_bytes(task)
-    result = mod.run(task / "kanban.json", local_check_noise_policy=noise_policy)
+    result = validation.run(task / "kanban.json", local_check_noise_policy=noise_policy)
     assert result.warnings == ()
     assert task_bytes(task) == before
 
@@ -813,8 +812,8 @@ def test_non_active_checklists_still_reject_locks(tmp_path, noise_policy, status
     value["scheduler"]["runState"] = run_state
     task = locked_task(tmp_path, value, status=status)
     before = task_bytes(task)
-    with pytest.raises(mod.ValidationError, match="unsafe active task lock"):
-        mod.run(task / "kanban.json", local_check_noise_policy=noise_policy)
+    with pytest.raises(schema.ValidationError, match="unsafe active task lock"):
+        validation.run(task / "kanban.json", local_check_noise_policy=noise_policy)
     assert task_bytes(task) == before
 
 
@@ -830,8 +829,8 @@ def test_malformed_active_locks_still_fail_read_only(tmp_path, noise_policy, loc
     value["scheduler"]["runState"] = "needs-operator"
     task = locked_task(tmp_path, value, status=status, lock=lock)
     before = task_bytes(task)
-    with pytest.raises(mod.ValidationError, match="malformed task lock"):
-        mod.run(task / "kanban.json", local_check_noise_policy=noise_policy)
+    with pytest.raises(schema.ValidationError, match="malformed task lock"):
+        validation.run(task / "kanban.json", local_check_noise_policy=noise_policy)
     assert task_bytes(task) == before
 
 
@@ -863,11 +862,11 @@ def test_active_lock_does_not_bypass_other_guards(tmp_path, noise_policy, case, 
     if case == "missing-checklist":
         (task / "checklist.md").unlink()
     before = {p.name: p.read_bytes() for p in task.iterdir()}
-    with pytest.raises(mod.ValidationError) as error:
+    with pytest.raises(schema.ValidationError) as error:
         if case == "strict-schema" and status == "🟡 In progress":
-            mod.validate(value, profile="strict", local_check_noise_policy=noise_policy)
+            validate_runtime(value, profile="strict", local_check_noise_policy=noise_policy)
         else:
-            mod.run(task / "kanban.json", local_check_noise_policy=noise_policy)
+            validation.run(task / "kanban.json", local_check_noise_policy=noise_policy)
     assert {p.name: p.read_bytes() for p in task.iterdir()} == before
 
 
@@ -877,8 +876,8 @@ def test_scope_exclusion_does_not_hide_schema_errors(tmp_path, noise_policy):
     value["scheduler"]["runState"] = "unknown"
     task = locked_task(tmp_path, value)
     before = task_bytes(task)
-    with pytest.raises(mod.ValidationError, match="scheduler.runState"):
-        mod.run(task / "kanban.json", local_check_noise_policy=noise_policy,
+    with pytest.raises(schema.ValidationError, match="scheduler.runState"):
+        validation.run(task / "kanban.json", local_check_noise_policy=noise_policy,
                 scope_roots=[tmp_path / "epics/E0001-fixture/T0001-selected"])
     assert task_bytes(task) == before
 
@@ -900,7 +899,7 @@ def test_terminal_lock_warnings_are_preserved_read_only(tmp_path, noise_policy, 
         value["guardrails"][0]["evidence"] = "Local validation failed"
     task = locked_task(tmp_path, value, status="✅ Done" if done else "🟡 In progress")
     before = task_bytes(task)
-    result = mod.run(task / "kanban.json", local_check_noise_policy=noise_policy)
+    result = validation.run(task / "kanban.json", local_check_noise_policy=noise_policy)
     assert len(result.warnings) == 1
     assert ("stale task lock" if done else "close-eligible task lock") in result.warnings[0]
     assert "active-task-lock-warning" not in result.warnings[0]
@@ -941,7 +940,7 @@ def test_cli_quiet_concurrent_ownership_is_read_only(tmp_path, noise_policy, sco
     assert result.stderr == ""
     assert {p: p.read_bytes() for task in tasks for p in task.iterdir()} == before
     if with_locks:
-        assert mod.lock_details(tasks[1] / ".lock") == ("owner-4", "2020-01-01T00:00:00Z")
+        assert files.lock_details(tasks[1] / ".lock") == ("owner-4", "2020-01-01T00:00:00Z")
 
 
 @pytest.mark.parametrize("case", ["malformed", "unsafe", "terminal-pending"])
@@ -950,7 +949,7 @@ def test_scope_preserves_nonhealthy_lock_warning_read_only(tmp_path, case):
     task = locked_task(tmp_path, value, status="🟡 Not started" if case == "unsafe" else "🟡 In progress",
                        lock="{bad json}" if case == "malformed" else '{"owner":"tester","started":"time"}')
     before = task_bytes(task)
-    result = mod.run(task / "kanban.json", scope_roots=[tmp_path / "epics/E0002-selected"])
+    result = validation.run(task / "kanban.json", scope_roots=[tmp_path / "epics/E0002-selected"])
     assert len(result.warnings) == 1
     assert "out-of-scope task lock ignored" in result.warnings[0]
     assert task_bytes(task) == before
@@ -969,13 +968,13 @@ def test_unreadable_healthy_lock_is_not_suppressed(tmp_path, monkeypatch, scoped
 
     monkeypatch.setattr(Path, "read_text", unreadable_lock)
     if scoped:
-        result = mod.run(task / "kanban.json", scope_roots=[tmp_path / "epics/E0002-selected"])
+        result = validation.run(task / "kanban.json", scope_roots=[tmp_path / "epics/E0002-selected"])
         assert len(result.warnings) == 1
         assert "malformed lock" in result.warnings[0]
         assert "fixture unreadable lock" in result.warnings[0]
     else:
-        with pytest.raises(mod.ValidationError, match="fixture unreadable lock"):
-            mod.run(task / "kanban.json")
+        with pytest.raises(schema.ValidationError, match="fixture unreadable lock"):
+            validation.run(task / "kanban.json")
     assert task_bytes(task) == before
 
 

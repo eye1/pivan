@@ -25,7 +25,7 @@ Related guides: [harness architecture](../harness-architecture.md), [harness tes
 
 - `tools/pivan-harness/harness-layers.json`
 - `scripts/check_harness_layers.py`
-- `tools/pivan-harness/runtime/agent/rh-task-pr-merge.py` — `check_provider_pr`, `merge_gates`, `fetch_receipt`, `exit_code`
+- `tools/pivan-harness/runtime/agent/task_pr_merge_rules.py` — `check_provider_pr`, `merge_gates`, `fetch_receipt`, `exit_code`
 - `tools/pivan-harness/runtime/agent/task_stub_rules.py` — `classify_stub_worktree`, `after_unlanded_push`, `pending_request_issue`
 - `tools/pivan-harness/runtime/agent/required_hosted_checks.py`
 - `tools/pivan-harness/runtime/agent/task_retention_policy.py` — `terminal_generation`, `current_closure`
