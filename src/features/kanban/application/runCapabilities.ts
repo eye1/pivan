@@ -47,7 +47,7 @@ export type KanbanRunCapabilities = {
     read(path: string): Promise<string>;
     write(path: string, content: string, expectedContent?: string): Promise<unknown>;
     create(parent: string, name: string, content: string): Promise<unknown>;
-    scan(): Promise<{ epics: { tasks: KanbanTask[] }[] } | null>;
+    scan(freshTaskPaths: string[]): Promise<{ epics: { tasks: KanbanTask[] }[] } | null>;
   };
   admission: {
     claim(taskPath: string, releaseToken?: string): Promise<string>;

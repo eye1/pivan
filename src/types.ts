@@ -16,6 +16,18 @@ export type WorkspaceSummary = {
   historicalTaskPaths?: Record<string, string>;
 };
 
+export type WorkspaceSummaryPatch = {
+  root: string;
+  epics: EpicSummary[];
+  tasks: TaskSummary[];
+  removedEpicPaths: string[];
+  removedTaskPaths: string[];
+  epicOrder: string[] | null;
+  taskOrders: Record<string, string[]>;
+  repos: RepoSummary[] | null;
+  historicalTaskPaths: Record<string, string> | null;
+};
+
 import type { WorkspaceValidationResult } from "./shared/onboarding";
 
 export type PivanWorktreeRootInfo = {

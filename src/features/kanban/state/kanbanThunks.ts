@@ -194,7 +194,7 @@ export const resumeKanbanSchedulerDispatcher = createAsyncThunk<
   { task: TaskSummary; restore?: { sendContinue: boolean } }
 >("kanban/resumeSchedulerDispatcher", async (input, { dispatch, getState, rejectWithValue }) => {
   try {
-    const workspace = await scanCurrentWorkspace();
+    const workspace = await scanCurrentWorkspace([input.task.path]);
     const task = workspace?.epics
       .flatMap((epic) => epic.tasks)
       .find((task) => task.path === input.task.path);

@@ -21,7 +21,8 @@ export const reconcileTaskReady = createAsyncThunk<
       let result = claim;
       if (claim.status === "claimed") {
         try {
-          const workspace = await scanCurrentWorkspace();
+          const taskPath = `${request.workspaceRoot}/${request.taskPath}`;
+          const workspace = await scanCurrentWorkspace([taskPath]);
           if (
             workspace?.root !== request.workspaceRoot ||
             (getState() as RootState).workspace.summary?.root !== request.workspaceRoot
@@ -29,7 +30,7 @@ export const reconcileTaskReady = createAsyncThunk<
             throw new Error("Workspace changed.");
           const task = workspace.epics
             .flatMap((epic) => epic.tasks)
-            .find((candidate) => candidate.path === `${request.workspaceRoot}/${request.taskPath}`);
+            .find((candidate) => candidate.path === taskPath);
           if (!task) throw new Error("Created ticket is no longer visible.");
           await dispatch(
             startKanbanSchedulerDispatcher({

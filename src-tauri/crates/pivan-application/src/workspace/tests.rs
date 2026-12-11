@@ -1,7 +1,9 @@
 use super::metadata::{derive_task_completed_at, read_task_kanban_metadata};
 use super::*;
 use pivan_domain::task::metadata::{KanbanMetadata, KanbanTransition};
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
+use std::time::{Duration, Instant, SystemTime};
 
 #[derive(Default)]
 struct Catalog {
@@ -9,6 +11,10 @@ struct Catalog {
     files: BTreeMap<PathBuf, String>,
     symlinks: BTreeSet<PathBuf>,
     failures: BTreeSet<PathBuf>,
+    read_failures: BTreeSet<PathBuf>,
+    reads: RefCell<Vec<PathBuf>>,
+    stamp_reads: Cell<usize>,
+    modified: BTreeMap<PathBuf, SystemTime>,
 }
 impl Catalog {
     fn directory(&mut self, path: &str) {
@@ -20,6 +26,10 @@ impl Catalog {
 }
 impl TaskRead for Catalog {
     fn read_text(&self, path: &Path) -> Option<String> {
+        self.reads.borrow_mut().push(path.to_path_buf());
+        if self.read_failures.contains(path) {
+            return None;
+        }
         self.files.get(path).cloned()
     }
 }
@@ -36,10 +46,20 @@ impl WorkspaceCatalog for Catalog {
     fn path_is_symlink(&self, path: &Path) -> bool {
         self.symlinks.contains(path)
     }
-    fn read_friction_text(&self, path: &Path) -> Option<String> {
-        (!self.path_is_symlink(path))
+    fn file_stamp(&self, path: &Path) -> FileStamp {
+        self.stamp_reads.set(self.stamp_reads.get() + 1);
+        self.files
+            .get(path)
+            .map_or(FileStamp::Missing, |text| FileStamp::Present {
+                size: text.len() as u64,
+                modified: *self.modified.get(path).unwrap_or(&SystemTime::UNIX_EPOCH),
+                is_file: true,
+            })
+    }
+    fn read_friction_text(&self, path: &Path) -> Result<Option<String>, String> {
+        Ok((!self.path_is_symlink(path))
             .then(|| self.read_text(path))
-            .flatten()
+            .flatten())
     }
     fn sorted_directories(&self, path: &Path) -> Result<Vec<Directory>, String> {
         if self.failures.contains(path) {
@@ -139,6 +159,266 @@ fn scan_assembles_wire_contract_and_rescans_without_writes() {
     assert_eq!(summary.epics[0].tasks[0].progress_percent, Some(100));
     assert!(summary.repos.is_empty());
     assert_eq!(catalog.files, after_edit);
+}
+
+const FIRST_TASK: &str = "/ws/epics/E0001-example/T0001-example";
+const SECOND_TASK: &str = "/ws/epics/E0001-example/T0002-other";
+
+fn sample_catalog() -> Catalog {
+    let mut catalog = Catalog::default();
+    for path in [
+        "/ws",
+        "/ws/epics",
+        "/ws/epics/E0001-example",
+        FIRST_TASK,
+        SECOND_TASK,
+    ] {
+        catalog.directory(path);
+    }
+    catalog.file(&format!("{FIRST_TASK}/checklist.md"), "## Goal\nFirst");
+    catalog.file(&format!("{SECOND_TASK}/checklist.md"), "## Goal\nOther");
+    catalog
+}
+
+fn task_reads(catalog: &Catalog) -> Vec<PathBuf> {
+    std::mem::take(&mut *catalog.reads.borrow_mut())
+        .into_iter()
+        .filter(|path| super::task_path_for_hint(Path::new("/ws"), path).is_some())
+        .collect()
+}
+
+#[test]
+fn cached_summary_matches_uncached_and_clean_refresh_does_not_read_or_stat_task_files() {
+    let catalog = sample_catalog();
+    let now = Instant::now();
+    let mut cache = SummaryCache::new("/ws".into());
+    let repos = Path::new("/repos");
+    let uncached = scan_workspace(&catalog, "/ws".into(), repos).unwrap();
+    let cached = cache.scan(&catalog, repos, now, false).unwrap();
+    let expected = serde_json::to_value(uncached).unwrap();
+    assert_eq!(serde_json::to_value(cached).unwrap(), expected);
+    assert_eq!(catalog.stamp_reads.replace(0), 14);
+    assert!(!task_reads(&catalog).is_empty());
+    let repeat = cache.scan(&catalog, repos, now, false).unwrap();
+    assert_eq!(serde_json::to_value(repeat).unwrap(), expected);
+    assert!(task_reads(&catalog).is_empty());
+    assert_eq!(catalog.stamp_reads.get(), 0);
+}
+
+#[test]
+fn dirty_task_is_read_immediately_even_when_its_signature_did_not_change() {
+    let mut catalog = sample_catalog();
+    let now = Instant::now();
+    let repos = Path::new("/repos");
+    let mut cache = SummaryCache::new("/ws".into());
+    cache.scan(&catalog, repos, now, false).unwrap();
+    task_reads(&catalog);
+    catalog.file(&format!("{FIRST_TASK}/checklist.md"), "## Goal\nFresh");
+    cache.invalidate(Path::new(FIRST_TASK));
+    let summary = cache.scan(&catalog, repos, now, false).unwrap();
+    assert_eq!(
+        summary.epics[0].tasks[0].goal_text.as_deref(),
+        Some("Fresh")
+    );
+    let reads = task_reads(&catalog);
+    assert!(!reads.is_empty());
+    assert!(reads.iter().all(|path| path.starts_with(FIRST_TASK)));
+}
+
+#[test]
+fn sweep_checks_size_and_mtime_at_selection_and_at_most_once_per_hour() {
+    let mut catalog = sample_catalog();
+    let now = Instant::now();
+    let repos = Path::new("/repos");
+    let mut cache = SummaryCache::new("/ws".into());
+    cache.scan(&catalog, repos, now, false).unwrap();
+    task_reads(&catalog);
+    catalog.file(
+        &format!("{FIRST_TASK}/checklist.md"),
+        "## Goal\nLonger text",
+    );
+    let later = now + Duration::from_secs(3599);
+    let summary = cache.scan(&catalog, repos, later, false).unwrap();
+    assert_eq!(
+        summary.epics[0].tasks[0].goal_text.as_deref(),
+        Some("First")
+    );
+    assert!(task_reads(&catalog).is_empty());
+    let later = later + Duration::from_secs(1);
+    let summary = cache.scan(&catalog, repos, later, false).unwrap();
+    assert_eq!(
+        summary.epics[0].tasks[0].goal_text.as_deref(),
+        Some("Longer text")
+    );
+    let reads = task_reads(&catalog);
+    assert!(!reads.is_empty() && reads.iter().all(|path| path.starts_with(FIRST_TASK)));
+    let path = format!("{SECOND_TASK}/checklist.md");
+    catalog.file(&path, "## Goal\nFresh");
+    catalog.modified.insert(
+        path.into(),
+        SystemTime::UNIX_EPOCH + Duration::from_nanos(1),
+    );
+    let summary = cache.scan(&catalog, repos, later, false).unwrap();
+    assert_eq!(
+        summary.epics[0].tasks[1].goal_text.as_deref(),
+        Some("Other")
+    );
+    assert!(task_reads(&catalog).is_empty());
+    let summary = cache.scan(&catalog, repos, later, true).unwrap();
+    assert_eq!(
+        summary.epics[0].tasks[1].goal_text.as_deref(),
+        Some("Fresh")
+    );
+    let reads = task_reads(&catalog);
+    assert!(!reads.is_empty() && reads.iter().all(|path| path.starts_with(SECOND_TASK)));
+}
+
+#[test]
+fn transient_read_errors_are_not_cached() {
+    let mut catalog = sample_catalog();
+    let path = PathBuf::from(format!("{FIRST_TASK}/checklist.md"));
+    catalog.read_failures.insert(path.clone());
+    let mut cache = SummaryCache::new("/ws".into());
+    let now = Instant::now();
+    let repos = Path::new("/repos");
+    let summary = cache.scan(&catalog, repos, now, false).unwrap();
+    assert!(summary.epics[0].tasks[0].goal_text.is_none());
+    catalog.read_failures.remove(&path);
+    let summary = cache.scan(&catalog, repos, now, false).unwrap();
+    assert_eq!(
+        summary.epics[0].tasks[0].goal_text.as_deref(),
+        Some("First")
+    );
+}
+
+#[test]
+fn full_refresh_discovers_and_evicts_task_and_epic_folders_without_a_sweep() {
+    let mut catalog = sample_catalog();
+    let mut cache = SummaryCache::new("/ws".into());
+    let now = Instant::now();
+    let repos = Path::new("/repos");
+    cache.scan(&catalog, repos, now, false).unwrap();
+    catalog.directories.remove(Path::new(FIRST_TASK));
+    catalog.directory("/ws/epics/E0002-new");
+    catalog.directory("/ws/epics/E0002-new/T0003-new");
+    let summary = cache.scan(&catalog, repos, now, false).unwrap();
+    assert_eq!(summary.epics.len(), 2);
+    assert_eq!(summary.epics[0].tasks.len(), 1);
+    assert_eq!(summary.epics[1].tasks[0].id, "T0003");
+    catalog.directories.remove(Path::new("/ws/epics/E0002-new"));
+    catalog.directory(FIRST_TASK);
+    catalog.file(&format!("{FIRST_TASK}/checklist.md"), "## Goal\nAgain");
+    let summary = cache.scan(&catalog, repos, now, false).unwrap();
+    assert_eq!(summary.epics.len(), 1);
+    assert_eq!(
+        summary.epics[0].tasks[0].goal_text.as_deref(),
+        Some("Again")
+    );
+}
+
+#[test]
+fn targeted_file_changes_touch_only_the_exact_task_or_epic_fields() {
+    let mut catalog = sample_catalog();
+    let mut cache = SummaryCache::new("/ws".into());
+    let repos = Path::new("/repos");
+    cache.scan(&catalog, repos, Instant::now(), false).unwrap();
+    task_reads(&catalog);
+    catalog.stamp_reads.set(0);
+    let file = format!("{FIRST_TASK}/checklist.md");
+    catalog.file(&file, "## Goal\nFresh");
+    let patch = cache
+        .refresh(&catalog, repos, &[file.clone(), file])
+        .unwrap()
+        .unwrap();
+    assert!(patch.epics.is_empty());
+    assert_eq!(patch.tasks.len(), 1);
+    assert_eq!(patch.tasks[0].goal_text.as_deref(), Some("Fresh"));
+    assert_eq!(catalog.stamp_reads.get(), 7);
+    let reads = task_reads(&catalog);
+    assert_eq!(
+        reads
+            .iter()
+            .filter(|path| path.ends_with("checklist.md"))
+            .count(),
+        1
+    );
+    assert!(reads.iter().all(|path| path.starts_with(FIRST_TASK)));
+
+    let file = "/ws/epics/E0001-example/epic.md";
+    catalog.file(file, "**Status:** New epic status");
+    let patch = cache
+        .refresh(&catalog, repos, &[file.into()])
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        patch.epics[0].status_text.as_deref(),
+        Some("New epic status")
+    );
+    assert!(patch.tasks.is_empty() && task_reads(&catalog).is_empty());
+    let patch = cache
+        .refresh(
+            &catalog,
+            repos,
+            &[
+                "/ws/README.md".into(),
+                "/ws/.pivan/task-id-associations.json".into(),
+                "/repos/example".into(),
+            ],
+        )
+        .unwrap()
+        .unwrap();
+    assert!(patch.historical_task_paths.is_some() && patch.repos.is_some());
+    assert!(patch.tasks.is_empty() && patch.epics.is_empty());
+}
+
+#[test]
+fn targeted_topology_discovers_renames_and_late_checklists_and_rejects_bad_routes() {
+    let mut catalog = sample_catalog();
+    let mut cache = SummaryCache::new("/ws".into());
+    let now = Instant::now();
+    let repos = Path::new("/repos");
+    cache.scan(&catalog, repos, now, false).unwrap();
+    task_reads(&catalog);
+    let renamed_task = "/ws/epics/E0001-example/T0001-renamed";
+    catalog.directories.remove(Path::new(FIRST_TASK));
+    catalog.directory(renamed_task);
+    let patch = cache
+        .refresh(&catalog, repos, &["/ws/epics/E0001-example".into()])
+        .unwrap()
+        .unwrap();
+    assert_eq!(patch.removed_task_paths, [FIRST_TASK]);
+    assert_eq!(patch.tasks[0].path, renamed_task);
+    assert!(!patch.tasks[0].has_checklist);
+    assert!(task_reads(&catalog)
+        .iter()
+        .all(|path| path.starts_with(renamed_task)));
+
+    let file = format!("{renamed_task}/checklist.md");
+    catalog.file(&file, "## Goal\nLate stub");
+    let patch = cache.refresh(&catalog, repos, &[file]).unwrap().unwrap();
+    assert!(patch.tasks[0].has_checklist);
+
+    catalog
+        .directories
+        .remove(Path::new("/ws/epics/E0001-example"));
+    catalog.directory("/ws/epics/E0002-renamed");
+    let new_task = "/ws/epics/E0002-renamed/T0003-new";
+    catalog.directory(new_task);
+    let patch = cache
+        .refresh(&catalog, repos, &["/ws/epics".into()])
+        .unwrap()
+        .unwrap();
+    assert_eq!(patch.removed_epic_paths, ["/ws/epics/E0001-example"]);
+    assert_eq!(patch.epics[0].id, "E0002");
+    assert_eq!(patch.tasks[0].path, new_task);
+    assert!(cache
+        .refresh(&catalog, repos, &["/foreign/checklist.md".into()])
+        .unwrap()
+        .is_none());
+    catalog.directory("/ws/epics/E0002-renamed/T003-invalid");
+    assert!(cache
+        .refresh(&catalog, repos, &["/ws/epics/E0002-renamed".into()])
+        .is_err());
 }
 
 #[test]

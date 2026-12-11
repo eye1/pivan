@@ -187,6 +187,12 @@ impl WriteAdmission for crate::task_resource_fence::AdmissionLease {
     }
 }
 
+fn note_task_write(path: &Path) {
+    if let Ok(root) = super::current_workspace_root() {
+        crate::workspace_scan::note_task_change(&root, path);
+    }
+}
+
 impl FileMutation for NativeWorkspace {
     type Admission = crate::task_resource_fence::AdmissionLease;
     fn admit(&self, root: &Path) -> Result<Self::Admission, String> {
@@ -196,8 +202,10 @@ impl FileMutation for NativeWorkspace {
         fs::read_to_string(path).map_err(|error| error.to_string())
     }
     fn write_text(&self, path: &Path, content: &str) -> Result<(), String> {
-        fs::write(path, content)
-            .map_err(|err| format!("Failed to write {}: {}", path.display(), err))
+        let result = fs::write(path, content)
+            .map_err(|err| format!("Failed to write {}: {}", path.display(), err));
+        note_task_write(path);
+        result
     }
     fn create_directory(&self, path: &Path) -> Result<(), String> {
         fs::create_dir(path).map_err(|err| format!("Failed to create {}: {}", path.display(), err))
@@ -208,7 +216,9 @@ impl FileMutation for NativeWorkspace {
             .create_new(true)
             .open(path)
             .and_then(|mut file| file.write_all(content.as_bytes()))
-            .map_err(|err| format!("Failed to create {}: {}", path.display(), err))
+            .map_err(|err| format!("Failed to create {}: {}", path.display(), err))?;
+        note_task_write(path);
+        Ok(())
     }
     fn remove_directory(&self, root: &Path, path: &Path) -> Result<(), String> {
         let _observation = super::storage_change::begin_workspace_delete(root, path)?;
@@ -218,7 +228,9 @@ impl FileMutation for NativeWorkspace {
     fn remove_file(&self, root: &Path, path: &Path) -> Result<(), String> {
         let _observation = super::storage_change::begin_workspace_delete(root, path)?;
         super::remove_storage_entry(path, false)
-            .map_err(|err| format!("Failed to delete file {}: {}", path.display(), err))
+            .map_err(|err| format!("Failed to delete file {}: {}", path.display(), err))?;
+        crate::workspace_scan::note_task_change(root, path);
+        Ok(())
     }
 }
 

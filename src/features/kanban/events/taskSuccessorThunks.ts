@@ -20,7 +20,7 @@ export const reconcileTaskSuccessors = createAsyncThunk<boolean, { workspaceRoot
       if (result.status === "already-consumed") continue;
       if (result.status === "claimed") {
         try {
-          const workspace = await scanCurrentWorkspace();
+          const workspace = await scanCurrentWorkspace([request.taskPath]);
           if (
             workspace?.root !== workspaceRoot ||
             (getState() as RootState).workspace.summary?.root !== workspaceRoot

@@ -154,6 +154,7 @@ pub fn run() {
             transport::get_about_info,
             transport::get_runtime_cli_tools,
             transport::scan_current_workspace,
+            transport::refresh_workspace_summary_paths,
             transport::get_workspace_setup_state,
             transport::get_pivan_worktree_root_info,
             transport::validate_workspace_root,
