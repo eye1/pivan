@@ -6,6 +6,7 @@ import sys
 
 import pytest
 
+import scratch_filesystem as safety
 from retention_workspace import NOW, git, retention
 from test_terminal_worktree_retention import close
 from remote_ci_fixture import canonical
@@ -207,7 +208,7 @@ def test_replaced_canonical_target_or_ancestor_is_not_adopted(workspace, monkeyp
 
 def test_target_replacement_at_traversal_is_not_deleted(workspace, monkeypatch):
     root, _, scratch, _ = closed(workspace)
-    original = retention.legacy_safety().remove_tree_at
+    original = safety.remove_tree_at
     saved = root / "scratch.noindex/saved"
     def racing_traversal(parent, name, device, **kwargs):
         if name == "T0001":
@@ -215,7 +216,7 @@ def test_target_replacement_at_traversal_is_not_deleted(workspace, monkeypatch):
             scratch.mkdir()
             (scratch / "replacement").write_text("preserved")
         return original(parent, name, device, **kwargs)
-    monkeypatch.setattr(retention.legacy_safety(), "remove_tree_at", racing_traversal)
+    monkeypatch.setattr(safety, "remove_tree_at", racing_traversal)
     result = retention.sweep(root, apply=True, now=NOW)
     assert result["counts"]["deleted"] == 0, result
     assert (scratch / "replacement").read_text() == "preserved"
@@ -230,16 +231,16 @@ def test_partial_error_does_not_block_sibling_and_next_opportunity_retries(works
     other = root / "scratch.noindex/E0005/T0002"
     other.mkdir()
     (other / "temporary").write_text("expired")
-    original = retention.legacy_safety().remove_tree_at
+    original = safety.remove_tree_at
     def fail_once(parent, name, device, **kwargs):
         if name == "T0001":
             raise PermissionError("fixture access refusal")
         return original(parent, name, device, **kwargs)
-    monkeypatch.setattr(retention.legacy_safety(), "remove_tree_at", fail_once)
+    monkeypatch.setattr(safety, "remove_tree_at", fail_once)
     result = retention.sweep(root, apply=True, now=NOW)
     assert result["counts"]["failed"] == result["counts"]["deleted"] == 1, result
     assert scratch.exists() and not other.exists()
-    monkeypatch.setattr(retention.legacy_safety(), "remove_tree_at", original)
+    monkeypatch.setattr(safety, "remove_tree_at", original)
     result = retention.sweep(root, apply=True, now=NOW + timedelta(hours=1))
     assert result["counts"]["deleted"] == 1 and not scratch.exists(), result
 

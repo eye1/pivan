@@ -1,12 +1,31 @@
 from __future__ import annotations
 
+from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta, timezone
 import hashlib
 import json
 import re
-from task_cleanup_configuration import Policy
 
 TERMINAL = {"✅ Done": "Done", "❌ Cancelled": "Cancelled"}
+
+MAX_SECONDS = 87600 * 3600
+
+
+@dataclass(frozen=True)
+class Policy:
+    worktreeSeconds: int = 21600
+    disposableScratchSeconds: int = 21600
+    evidenceScratchSeconds: int = 604800
+    originBranchSeconds: int = 604800
+    systemTempSeconds: int = 86400
+
+    def __post_init__(self):
+        for value in asdict(self).values():
+            if type(value) is not int or not 3600 <= value <= MAX_SECONDS or value % 3600:
+                raise ValueError("Cleanup periods must be whole hours from 1 to 87600; preserve resources")
+
+    def as_dict(self):
+        return asdict(self)
 
 
 def instant(value):

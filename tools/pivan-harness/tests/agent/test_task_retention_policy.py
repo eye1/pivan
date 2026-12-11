@@ -4,6 +4,14 @@ import pytest
 
 import task_retention_policy as policy
 
+
+@pytest.mark.parametrize("field", ["worktreeSeconds", "disposableScratchSeconds", "evidenceScratchSeconds",
+                                   "originBranchSeconds", "systemTempSeconds"])
+@pytest.mark.parametrize("value", [True, False, 0, -3600, 1, 3600.0, "3600", None, 315363600])
+def test_invalid_policy_boundary(field, value):
+    with pytest.raises(ValueError):
+        policy.Policy(**{field: value})
+
 NOW = datetime(2026, 9, 21, 12, tzinfo=timezone.utc)
 DONE = "## Status: ✅ Done\n"
 CANCELLED = "## Status: ❌ Cancelled\n"

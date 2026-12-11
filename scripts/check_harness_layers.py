@@ -16,7 +16,7 @@ HARNESS = Path("tools/pivan-harness")
 MANIFEST = HARNESS / "harness-layers.json"
 ENTRY_POINTS = {"cli", "app_interface"}
 ALLOWED = {
-    "domain": set(),
+    "domain": {"domain"},
     "adapter": {"domain", "adapter"},
     "application": {"domain", "adapter", "application"},
     "shell": {"domain", "adapter", "application"},

@@ -5,9 +5,11 @@ import os
 import re
 import stat
 
+if "WORKSPACE_SCRATCH_DIR" not in globals():
+    from scratch_layout import WORKSPACE_SCRATCH_DIR
+
 EPIC_ID = re.compile(r"^E[0-9]{4}-.+$")
 TASK_ID = re.compile(r"^T(?!0000)[0-9]{4}-.+$")
-WORKSPACE_SCRATCH_DIR = "scratch.noindex"
 EXCEPTIONS = Path(WORKSPACE_SCRATCH_DIR) / "task-scratch-legacy.json"
 ACTIVE_DISPATCHER_STATES = (
     "queued", "preflight", "starting", "running", "pausing", "stopping", "handoff-writing",

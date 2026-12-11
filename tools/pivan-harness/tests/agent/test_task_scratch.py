@@ -1,7 +1,7 @@
-import importlib.util
 import json
 import os
 from pathlib import Path
+import re
 import stat
 import subprocess
 import sys
@@ -12,10 +12,6 @@ ROOT = Path(__file__).resolve().parents[4]
 AGENT = ROOT / "tools/pivan-harness/runtime/agent"
 sys.path.insert(0, str(AGENT))
 import task_scratch as policy
-
-spec = importlib.util.spec_from_file_location("scratch_cleanup", AGENT / "rh-task-scratch.py")
-cleanup = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(cleanup)
 
 
 def task(ws, identity="E0005-epic/T0001-task", status="✅ Done"):
@@ -227,11 +223,14 @@ def test_root_and_task_symlink_escapes_rejected(tmp_path):
 
 
 def embedded_context(path, ws):
-    rust = (ROOT / "src-tauri/src/pi_rpc_ops/shell_context.rs").read_text()
-    section = rust.split("const SOURCE_CONTEXT_PYTHON:", 1)[1].split("\n);", 1)[0]
-    script = (AGENT / "task_scratch.py").read_text() + section.split('r#"', 1)[1].rsplit('"#', 1)[0]
+    rust = ROOT / "src-tauri/src/pi_rpc_ops/shell_context.rs"
+    section = rust.read_text().split("const SOURCE_CONTEXT_PYTHON:", 1)[1].split("\n);", 1)[0]
+    prefix, inline = section.split('r#"', 1)
+    includes = re.findall(r'include_str!\("([^\"]+)"\)', prefix)
+    script = "".join((rust.parent / relative).read_text() for relative in includes) + inline.rsplit('"#', 1)[0]
     env = {**os.environ, "PIVAN_WORKSPACE_ROOT": str(ws)}
-    result = subprocess.run([sys.executable, "-", str(path)], input=script, env=env, text=True, capture_output=True)
+    result = subprocess.run([sys.executable, "-I", "-B", "-", str(path)], input=script, env=env,
+                            text=True, capture_output=True)
     assert result.returncode == 0, result.stderr
     return result.stdout
 

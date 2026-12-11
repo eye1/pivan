@@ -65,27 +65,25 @@ class TestHarnessLayers(unittest.TestCase):
 
     def test_static_and_nested_outward_imports(self):
         self.source("core", """\
-            import rules as other
             def use():
                 from io_adapter import read
         """)
-        self.source("rules")
         self.source("io_adapter", "from orchestrate import main\n")
         self.source("orchestrate")
-        self.declare(family("domain", "core", "rules"), family("adapter", "io_adapter"),
+        self.declare(family("domain", "core"), family("adapter", "io_adapter"),
                      family("application", "orchestrate"))
-        self.check(1, "direction: core → rules (tools/pivan-harness/core.py:1)",
-                   "direction: core → io_adapter (tools/pivan-harness/core.py:3)",
+        self.check(1, "direction: core → io_adapter (tools/pivan-harness/core.py:2)",
                    "direction: io_adapter → orchestrate")
 
-    def test_inward_and_peer_adapter_application_imports_are_allowed(self):
-        self.source("core")
+    def test_inward_and_peer_domain_adapter_application_imports_are_allowed(self):
+        self.source("core", "import rules as other\n")
+        self.source("rules")
         self.source("adapter", "from core import data\nimport other_adapter\n")
         self.source("other_adapter")
         self.source("app", "import core, adapter, other_app\n")
         self.source("other_app")
         self.source("shell", "import app, adapter, core\n")
-        self.declare(family("domain", "core"), family("adapter", "adapter", "other_adapter"),
+        self.declare(family("domain", "core", "rules"), family("adapter", "adapter", "other_adapter"),
                      family("application", "app", "other_app"), family("shell", "shell"))
         self.check(0)
 

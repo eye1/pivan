@@ -4,15 +4,14 @@ from types import SimpleNamespace
 
 import pytest
 
-from retention_workspace import retention
+import scratch_filesystem as safety
 
 
 @pytest.mark.parametrize("damage", ["foreign", "flags", "sticky", "acl", "unknown-acl"])
 def test_preparation_refuses_independent_protection(workspace, readonly_bundle, monkeypatch, damage):
     _, _, scratch = workspace
     package, license = readonly_bundle(scratch)
-    safety = retention.legacy_safety()
-    fd = os.open(package, retention.DIRECTORY_FLAGS)
+    fd = os.open(package, safety.DIRECTORY_FLAGS)
     info = os.fstat(fd)
     observed = SimpleNamespace(st_uid=info.st_uid, st_mode=info.st_mode, st_flags=0)
     if damage == "foreign":
@@ -40,7 +39,6 @@ def test_preparation_refuses_independent_protection(workspace, readonly_bundle, 
 def test_no_permission_change_on_open_identity_mismatch(workspace, readonly_bundle, monkeypatch, damage):
     _, _, scratch = workspace
     package, license = readonly_bundle(scratch)
-    safety = retention.legacy_safety()
     original_open = os.open
     saved = package.with_name("original")
     original_info = package.stat()
@@ -84,7 +82,7 @@ def test_no_permission_change_on_open_identity_mismatch(workspace, readonly_bund
             raise
         return fd
 
-    parent = original_open(package.parent, retention.DIRECTORY_FLAGS)
+    parent = original_open(package.parent, safety.DIRECTORY_FLAGS)
     monkeypatch.setattr(os, "open", raced_open)
     refusal = ("directory replaced before scheduled preparation" if damage == "replacement"
                else "directory changed while opening")

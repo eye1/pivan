@@ -3,7 +3,7 @@ import json
 import re
 from pathlib import PurePosixPath
 
-from task_scratch import WORKSPACE_SCRATCH_DIR
+from scratch_layout import WORKSPACE_SCRATCH_DIR
 
 PREFIX = "Local smoke evidence: "
 

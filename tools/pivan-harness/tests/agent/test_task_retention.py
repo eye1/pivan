@@ -4,6 +4,7 @@ from datetime import timedelta
 
 import pytest
 
+import scratch_filesystem as safety
 from retention_workspace import NOW, git, proven_close, retention
 
 def test_helper_does_not_duplicate_native_automatic_cadence(workspace, monkeypatch):
@@ -148,7 +149,6 @@ def test_aliases_unlinked_without_following_targets(workspace):
 
 def test_symlink_parent_swap_and_partial_failure_preserve_truth(workspace, monkeypatch):
     root, _, scratch = workspace
-    safety = retention.legacy_safety()
     identity, ancestors = retention.scratch_preflight(root, scratch, safety)
     original = scratch.parent
     moved = root / "scratch.noindex/moved"
