@@ -3,10 +3,12 @@ import type { AppDispatch, RootState } from "../../../store/store";
 import type { WorkspaceSummary } from "../../../types";
 import {
   scanCurrentWorkspace,
+  refreshWorkspaceSummaryPaths,
   readWorkspaceDirectory,
   workspaceDirectoryMissing,
 } from "../../../services/workspace";
 import { buildAncestorPaths } from "../model/project-tree";
+import { applyWorkspaceSummaryPatch } from "../model/summaryPatch";
 import {
   isScratchPath,
   isWorkspaceBrowserVisible,
@@ -15,6 +17,7 @@ import {
 import {
   workspaceLoaded,
   summaryRefreshed,
+  summaryPatched,
   directoryLoaded,
   directoryLoadStarted,
   directoryLoadFinished,
@@ -28,9 +31,32 @@ import { userSelectionCleared } from "./selectionSlice";
 import { workspaceErrorSet, workspaceBrowserRevealed } from "../../../store/slices/uiPrefsSlice";
 import { formatError } from "../../../lib/format";
 
-let workspaceSummaryRefreshGeneration = 0;
+type SummaryReadScope = {
+  root: string | undefined;
+  directoryGeneration: number;
+  latestFull: number;
+  full: Promise<unknown> | null;
+  patch: Promise<unknown> | null;
+};
 
-async function loadWorkspaceSummary(summary: WorkspaceSummary, dispatch: AppDispatch) {
+const summaryReads = new WeakMap<() => unknown, SummaryReadScope>();
+
+function summaryReadScope(getState: () => unknown) {
+  const { summary, directoryGeneration } = (getState() as RootState).workspace;
+  let scope = summaryReads.get(getState);
+  if (!scope || scope.root !== summary?.root || scope.directoryGeneration !== directoryGeneration) {
+    scope = { root: summary?.root, directoryGeneration, latestFull: 0, full: null, patch: null };
+    summaryReads.set(getState, scope);
+  }
+  return scope;
+}
+
+async function loadWorkspaceSummary(
+  summary: WorkspaceSummary,
+  dispatch: AppDispatch,
+  getState: () => unknown,
+) {
+  summaryReads.delete(getState);
   dispatch(workspaceLoaded(summary));
   dispatch(userSelectionCleared());
   dispatch(workspaceErrorSet(null));
@@ -41,12 +67,15 @@ export const loadWorkspaceFromCurrentDirectory = createAsyncThunk<
   void,
   void,
   { dispatch: AppDispatch }
->("workspace/loadFromCurrentDirectory", async (_unused, { dispatch }) => {
+>("workspace/loadFromCurrentDirectory", async (_unused, { dispatch, getState }) => {
+  const scope = summaryReadScope(getState);
   try {
     const summary = await scanCurrentWorkspace();
-    await loadWorkspaceSummary(summary, dispatch);
+    if (summaryReadScope(getState) === scope)
+      await loadWorkspaceSummary(summary, dispatch, getState);
   } catch (error) {
-    dispatch(workspaceErrorSet(formatError(error, "load workspace")));
+    if (summaryReadScope(getState) === scope)
+      dispatch(workspaceErrorSet(formatError(error, "load workspace")));
   }
 });
 
@@ -54,28 +83,70 @@ export const hydrateSelectedWorkspace = createAsyncThunk<
   void,
   WorkspaceSummary,
   { dispatch: AppDispatch }
->("workspace/hydrateSelectedWorkspace", async (summary, { dispatch }) => {
-  await loadWorkspaceSummary(summary, dispatch);
+>("workspace/hydrateSelectedWorkspace", async (summary, { dispatch, getState }) => {
+  await loadWorkspaceSummary(summary, dispatch, getState);
 });
 
-export const refreshWorkspaceSummary = createAsyncThunk<WorkspaceSummary | null, void>(
+export const refreshWorkspaceSummary = createAsyncThunk<WorkspaceSummary | null, string[] | void>(
   "workspace/refreshSummary",
-  async (_unused, { dispatch }) => {
-    const generation = ++workspaceSummaryRefreshGeneration;
-    try {
-      const summary = await scanCurrentWorkspace();
-      if (generation !== workspaceSummaryRefreshGeneration) return null;
-      dispatch(summaryRefreshed(summary));
-      dispatch(workspaceErrorSet(null));
-      return summary ?? null;
-    } catch (error) {
-      if (generation === workspaceSummaryRefreshGeneration) {
-        dispatch(workspaceErrorSet(formatError(error, "refresh workspace summary")));
+  async (freshTaskPaths, { dispatch, getState }) => {
+    const scope = summaryReadScope(getState);
+    const generation = ++scope.latestFull;
+    const current = () => summaryReadScope(getState) === scope && generation === scope.latestFull;
+    const pendingPatch = scope.patch;
+    const read = (async () => {
+      if (pendingPatch) await pendingPatch;
+      if (!current()) return null;
+      try {
+        const summary = await scanCurrentWorkspace(freshTaskPaths || undefined);
+        if (!current()) return null;
+        dispatch(summaryRefreshed(summary));
+        dispatch(workspaceErrorSet(null));
+        return summary ?? null;
+      } catch (error) {
+        if (current()) dispatch(workspaceErrorSet(formatError(error, "refresh workspace summary")));
+        return null;
       }
-      return null;
-    }
+    })();
+    scope.full = read;
+    const result = await read;
+    if (scope.full === read) scope.full = null;
+    return result;
   },
 );
+
+export const refreshWatchedWorkspaceSummary = createAsyncThunk<
+  void,
+  { root: string; paths: string[] | null }
+>("workspace/refreshWatchedSummary", async ({ root, paths }, { dispatch, getState }) => {
+  const scope = summaryReadScope(getState);
+  if (scope.root !== root) return;
+  const current = () => summaryReadScope(getState) === scope;
+  const priorReads = [scope.full, scope.patch].filter((read) => read !== null);
+  const read = (async () => {
+    if (priorReads.length) await Promise.all(priorReads);
+    if (!current()) return;
+    try {
+      const patch = paths ? await refreshWorkspaceSummaryPaths(root, paths) : null;
+      if (!current()) return;
+      const prior = (getState() as RootState).workspace.summary;
+      const next = prior && patch ? applyWorkspaceSummaryPatch(prior, patch) : null;
+      if (next) {
+        if (next !== prior) dispatch(summaryPatched(next));
+      } else {
+        const summary = await scanCurrentWorkspace();
+        if (!current() || summary.root !== root) return;
+        dispatch(summaryRefreshed(summary));
+      }
+      dispatch(workspaceErrorSet(null));
+    } catch (error) {
+      if (current()) dispatch(workspaceErrorSet(formatError(error, "refresh workspace summary")));
+    }
+  })();
+  scope.patch = read;
+  await read;
+  if (scope.patch === read) scope.patch = null;
+});
 
 const directoryReads = new WeakMap<
   object,

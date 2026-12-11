@@ -13,6 +13,7 @@ import {
   makeProjectFileTab,
 } from "./factories";
 import { renderWithProviders } from "./test-utils";
+import type { WorkspaceSummaryPatch } from "../types";
 
 const { handlers } = vi.hoisted(() => ({
   handlers: new Map<string, (event: { payload: { path: string; kind: string } }) => void>(),
@@ -74,6 +75,7 @@ it.each([
             ).percent,
           }),
         ),
+        { epicSlug: "pivan" },
       );
     vi.mocked(invoke)
       .mockReset()
@@ -83,7 +85,23 @@ it.each([
           if (!files.has(path)) throw new Error("missing");
           return files.get(path);
         }
-        if (command === "scan_current_workspace") return summary();
+        if (command === "refresh_workspace_summary_paths") {
+          expect(args).toEqual({ workspaceRoot: "/ws", paths: [`${taskB}/checklist.md`] });
+          const workspace = summary();
+          return {
+            root: workspace.root,
+            epics: [],
+            tasks: workspace.epics
+              .flatMap((epic) => epic.tasks)
+              .filter((task) => task.path === taskB),
+            removedEpicPaths: [],
+            removedTaskPaths: [],
+            epicOrder: null,
+            taskOrders: {},
+            repos: null,
+            historicalTaskPaths: null,
+          } satisfies WorkspaceSummaryPatch;
+        }
         if (command === "request_ci_monitor_run") return undefined;
         throw new Error(`Unexpected native command: ${command}`);
       });
@@ -153,6 +171,9 @@ it.each([
         checklist(checked, total),
       );
     expect(store.getState().sessions.byId[1]).toBe(before.sessions.byId[1]);
+    const afterTasks = store.getState().workspace.summary?.epics[0].tasks;
+    expect(afterTasks?.[0]).toBe(before.workspace.summary?.epics[0].tasks[0]);
+    expect(afterTasks?.[1].progressPercent).toBe(67);
     expect(store.getState().selection).toBe(before.selection);
     expect(store.getState().tabs.byId.dirty).toBe(before.tabs.byId.dirty);
     expect(store.getState().tabs.activeTabId).toBe(before.tabs.activeTabId);

@@ -19,7 +19,7 @@ import {
 } from "../features/workspace/state/modalSlice";
 import { sourceBrowserSlice } from "../features/workspace/state/sourceBrowserSlice";
 import { startFileWatcherListener } from "../app/events/fileWatcher";
-import type { FileTreeEntry } from "../types";
+import type { FileTreeEntry, WorkspaceSummaryPatch } from "../types";
 
 const { handlers } = vi.hoisted(() => ({
   handlers: new Map<string, (event: { payload: { path: string; kind: string } }) => void>(),
@@ -42,6 +42,8 @@ const entry = (path: string): FileTreeEntry => ({
 });
 let files: Map<string, string>;
 let summary = makeWorkspaceSummary();
+let historicalTaskPaths: Record<string, string> = {};
+const associationsPath = "/ws/.pivan/task-id-associations.json";
 let stop: (() => void) | undefined;
 beforeEach(() => {
   vi.useFakeTimers();
@@ -53,11 +55,26 @@ beforeEach(() => {
     [checkout + "/keep.txt", "untouched"],
   ]);
   summary = makeWorkspaceSummary();
+  historicalTaskPaths = {};
   vi.mocked(invoke)
     .mockReset()
     .mockImplementation(async (command, args) => {
       const input = args as Record<string, unknown>;
       if (command === "scan_current_workspace") return summary;
+      if (command === "refresh_workspace_summary_paths") {
+        expect(args).toEqual({ workspaceRoot: "/ws", paths: [associationsPath] });
+        return {
+          root: "/ws",
+          epics: [],
+          tasks: [],
+          removedEpicPaths: [],
+          removedTaskPaths: [],
+          epicOrder: null,
+          taskOrders: {},
+          repos: null,
+          historicalTaskPaths,
+        } satisfies WorkspaceSummaryPatch;
+      }
       if (command === "read_workspace_directory")
         return [...files.keys()].filter((p) => p.startsWith(String(input.path) + "/")).map(entry);
       if (command === "read_workspace_file") return files.get(String(input.path));
@@ -135,10 +152,13 @@ it("protects connected browse, mutation/cancel, watcher facts and workspace-gene
 
   stop = await startFileWatcherListener(store.dispatch, store.getState);
   const before = store.getState();
-  summary = { ...summary, currentUser: { name: "refreshed", error: null } };
-  handlers.get("file-changed")!({ payload: { path: "/ws/README.md", kind: "modified" } });
+  historicalTaskPaths = { "epics/E0001-example/T001-old": "epics/E0001-example/T0001-old" };
+  handlers.get("file-changed")!({ payload: { path: associationsPath, kind: "modified" } });
   await vi.advanceTimersByTimeAsync(300);
-  expect(store.getState().workspace.summary?.currentUser?.name).toBe("refreshed");
+  expect(store.getState().workspace.summary?.historicalTaskPaths).toEqual(historicalTaskPaths);
+  expect(store.getState().workspace.summary?.currentUser).toBe(
+    before.workspace.summary?.currentUser,
+  );
   expect(store.getState().selection).toEqual(before.selection);
   expect(store.getState().tabs.activeTabId).toBe(before.tabs.activeTabId);
   expect(store.getState().sourceBrowser).toBe(before.sourceBrowser);
@@ -157,8 +177,8 @@ it("protects connected browse, mutation/cancel, watcher facts and workspace-gene
   );
 
   const publishedSummary = store.getState().workspace.summary;
-  summary = { ...summary, currentUser: { name: "disposed read", error: null } };
-  handlers.get("file-changed")!({ payload: { path: "/ws/README.md", kind: "modified" } });
+  historicalTaskPaths = {};
+  handlers.get("file-changed")!({ payload: { path: associationsPath, kind: "modified" } });
   stop();
   stop = undefined;
   await vi.advanceTimersByTimeAsync(2000);

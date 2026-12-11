@@ -31,11 +31,13 @@ export function RemoteCiIndicator({
   inFlight,
   lastError,
   onRepair,
+  isRepairRunning,
 }: {
   snapshot: RemoteCiMonitorSnapshot | null;
   inFlight: boolean;
   lastError: string | null;
   onRepair?: RemoteCiRepairHandler;
+  isRepairRunning?: (run: ProtectedRepairRun) => boolean;
 }) {
   const [now, setNow] = useState(Date.now);
   const [selectedRepair, setSelectedRepair] = useState<RepairSelection | null>(null);
@@ -120,6 +122,7 @@ export function RemoteCiIndicator({
                                 className="remote-ci-repair-action"
                                 aria-label={`Repair ${run.workflowName}`}
                                 aria-haspopup="dialog"
+                                disabled={isRepairRunning?.(run)}
                                 onClick={() => {
                                   const inspection = inspectRemoteCiRepair(run);
                                   report.current?.dismiss();

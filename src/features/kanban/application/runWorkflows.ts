@@ -274,7 +274,7 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
     let selectionFailure: string | undefined;
     try {
       claimToken = await kanbanStartClaim(task.path);
-      const workspace = await scanCurrentWorkspace();
+      const workspace = await scanCurrentWorkspace([task.path]);
       const fresh = workspace?.epics
         .flatMap((epic) => epic.tasks)
         .find((candidate) => candidate.path === task.path);

@@ -15,7 +15,6 @@ import {
   inspectRemoteCiRepair,
   type ProtectedRepairRun,
   type RemoteCiRepairInspection,
-  type RemoteCiRepairResult,
   type RemoteCiRepairHandler,
 } from "../services/remoteCiRepair";
 vi.mock("../services/remoteCiRepair", () => ({ inspectRemoteCiRepair: vi.fn() }));
@@ -64,15 +63,6 @@ const snapshot: RemoteCiRepairInspection = {
     },
   ],
 };
-const result: RemoteCiRepairResult = {
-  key: "b".repeat(64),
-  taskId: "T0999",
-  taskPath: "/ws/repair",
-  publication: { state: "published" },
-  start: { state: "confirmed" },
-  replayed: false,
-  nextAction: "Inspect exact task/session",
-};
 beforeEach(() => {
   vi.clearAllMocks();
   installScrollIntoViewMock();
@@ -82,7 +72,11 @@ beforeEach(() => {
   });
   vi.mocked(inspectRemoteCiRepair).mockResolvedValue(snapshot);
 });
-function indicatorView(onRepair: RemoteCiRepairHandler, attempt = run.attempt) {
+function indicatorView(
+  onRepair: RemoteCiRepairHandler,
+  attempt = run.attempt,
+  isRepairRunning?: (run: ProtectedRepairRun) => boolean,
+) {
   const context = { workflowId: run.workflowId, event: run.event, ref: run.branch, pr: null };
   const evidence = {
     "workflow:7": {
@@ -101,7 +95,13 @@ function indicatorView(onRepair: RemoteCiRepairHandler, attempt = run.attempt) {
   ]);
   (value.raw as BranchHealthSnapshot).repositories[0].providerId = run.repositoryId;
   return (
-    <RemoteCiIndicator snapshot={value} inFlight={false} lastError={null} onRepair={onRepair} />
+    <RemoteCiIndicator
+      snapshot={value}
+      inFlight={false}
+      lastError={null}
+      onRepair={onRepair}
+      isRepairRunning={isRepairRunning}
+    />
   );
 }
 const indicator = () => screen.getByRole("status", { name: /^Remote CI/ });
@@ -117,7 +117,7 @@ async function inspect() {
 
 describe("explicit protected whole-run repair", () => {
   it("preselects exactly one candidate and sends one exact whole-run final gesture", async () => {
-    const onRepair = vi.fn().mockResolvedValue(result);
+    const onRepair = vi.fn<RemoteCiRepairHandler>().mockResolvedValue(undefined);
     render(indicatorView(onRepair));
     expect(inspectRemoteCiRepair).not.toHaveBeenCalled();
     await inspect();
@@ -129,9 +129,8 @@ describe("explicit protected whole-run repair", () => {
     await waitFor(() =>
       expect(onRepair).toHaveBeenCalledExactlyOnceWith(
         epic.path,
+        run,
         snapshot.selection,
-        "create-and-start",
-        expect.any(Function),
         undefined,
       ),
     );
@@ -161,7 +160,7 @@ describe("explicit protected whole-run repair", () => {
     expect(onRepair).not.toHaveBeenCalled();
   });
   it("selects worker model/thinking in the same final surface and resets after cancellation", async () => {
-    const onRepair = vi.fn().mockResolvedValue(result);
+    const onRepair = vi.fn<RemoteCiRepairHandler>().mockResolvedValue(undefined);
     render(indicatorView(onRepair));
     await inspect();
     await waitFor(() =>
@@ -174,13 +173,10 @@ describe("explicit protected whole-run repair", () => {
     expect(onRepair).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Create and start repair" }));
     await waitFor(() =>
-      expect(onRepair).toHaveBeenCalledExactlyOnceWith(
-        epic.path,
-        snapshot.selection,
-        "create-and-start",
-        expect.any(Function),
-        { model: { provider: "fixture", id: "repair" }, thinkingLevel: "high" },
-      ),
+      expect(onRepair).toHaveBeenCalledExactlyOnceWith(epic.path, run, snapshot.selection, {
+        model: { provider: "fixture", id: "repair" },
+        thinkingLevel: "high",
+      }),
     );
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await inspect();
@@ -201,7 +197,7 @@ describe("explicit protected whole-run repair", () => {
         epics,
         availableEpics: epics,
       });
-      const onRepair = vi.fn().mockResolvedValue(result);
+      const onRepair = vi.fn<RemoteCiRepairHandler>().mockResolvedValue(undefined);
       render(indicatorView(onRepair));
       await inspect();
       const button = screen.getByRole("button", { name: "Create and start repair" });
@@ -211,9 +207,8 @@ describe("explicit protected whole-run repair", () => {
       await waitFor(() =>
         expect(onRepair).toHaveBeenCalledExactlyOnceWith(
           second.path,
+          run,
           snapshot.selection,
-          "create-and-start",
-          expect.any(Function),
           undefined,
         ),
       );
@@ -359,95 +354,30 @@ describe("explicit protected whole-run repair", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("incompatible app/runtime");
     expect(onRepair).not.toHaveBeenCalled();
   });
-  it("busy creation prevents repeated effects and does not disguise issued effects as cancellation", async () => {
-    let resolve!: (value: RemoteCiRepairResult) => void;
-    const onRepair = vi.fn().mockReturnValue(
-      new Promise((done) => {
-        resolve = done;
-      }),
-    );
-    render(indicatorView(onRepair));
-    await inspect();
-    fireEvent.click(screen.getByRole("button", { name: "Create and start repair" }));
-    expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
-    expect(dialog()).toHaveFocus();
-    fireEvent.keyDown(dialog(), { key: "Escape" });
-    expect(dialog()).toHaveFocus();
-    expect(fireEvent.keyDown(dialog(), { key: "Tab" })).toBe(false);
-    expect(dialog()).toHaveFocus();
-    fireEvent.click(screen.getByRole("button", { name: "Creating repair…" }));
-    expect(onRepair).toHaveBeenCalledTimes(1);
-    await act(async () =>
-      resolve({ ...result, start: { state: "refused", message: "Start refused." } }),
-    );
-    expect(within(dialog()).getByRole("button", { name: "Close" })).toBeEnabled();
-  });
-  it("invalidates an in-flight create instead of retargeting the new run", async () => {
-    let resolve!: (value: RemoteCiRepairResult) => void;
+  it("closes before creation settles and disables Repair for only the in-flight run", async () => {
+    let settle!: () => void;
     const onRepair = vi.fn<RemoteCiRepairHandler>().mockReturnValue(
-      new Promise((done) => {
-        resolve = done;
+      new Promise((resolve) => {
+        settle = resolve;
       }),
     );
+    const running = ({ attempt }: ProtectedRepairRun) => attempt === run.attempt;
     const { rerender } = render(indicatorView(onRepair));
     await inspect();
     fireEvent.click(screen.getByRole("button", { name: "Create and start repair" }));
-    const isCurrent = onRepair.mock.calls[0][3]!;
-    expect(isCurrent()).toBe(true);
-    rerender(indicatorView(onRepair, 3));
-    expect(isCurrent()).toBe(false);
     expect(screen.queryByRole("dialog")).toBeNull();
-    await act(async () => resolve(result));
-    expect(screen.queryByRole("status", { name: "Repair outcome" })).toBeNull();
+    expect(indicator()).toHaveFocus();
     expect(onRepair).toHaveBeenCalledTimes(1);
-  });
-  it.each(["pending", "uncertain"] as const)(
-    "retains exact %s publication identity without fallback",
-    async (state) => {
-      const onRepair = vi.fn().mockResolvedValue({
-        ...result,
-        taskId: null,
-        taskPath: null,
-        publication: { state },
-        start: { state: "uncertain" },
-        nextAction: "Reconcile exact request; never recreate.",
-      });
-      render(indicatorView(onRepair));
-      await inspect();
-      fireEvent.click(screen.getByRole("button", { name: "Create and start repair" }));
-      const status = await screen.findByRole("status", { name: "Repair outcome" });
-      expect(status).toHaveTextContent(result.key);
-      expect(status).toHaveTextContent(state);
-      expect(status).toHaveTextContent("Reconcile exact request");
-      expect(onRepair).toHaveBeenCalledTimes(1);
-    },
-  );
-  it("a refused Start stays visible in the dialog and does not close it", async () => {
-    const onRepair = vi.fn().mockResolvedValue({
-      ...result,
-      start: { state: "refused", message: "Provider refused the Start." },
-    });
-    render(indicatorView(onRepair));
-    await inspect();
-    fireEvent.click(screen.getByRole("button", { name: "Create and start repair" }));
-    expect(await screen.findByRole("status", { name: "Repair outcome" })).toHaveTextContent(
-      "refused: Provider refused the Start.",
-    );
-    expect(dialog()).toBeVisible();
-  });
-  it("published-but-unstarted outcome keeps task/session recovery visible", async () => {
-    const onRepair = vi.fn().mockResolvedValue({
-      ...result,
-      start: { state: "uncertain", message: "Inspect exact session; use Resume" },
-    });
-    render(indicatorView(onRepair));
-    await inspect();
-    fireEvent.click(screen.getByRole("button", { name: "Create and start repair" }));
-    expect(await screen.findByRole("status", { name: "Repair outcome" })).toHaveTextContent(
-      "T0999",
-    );
-    expect(screen.getByRole("status", { name: "Repair outcome" })).toHaveTextContent(
-      "Inspect exact session; use Resume",
-    );
+
+    rerender(indicatorView(onRepair, run.attempt, running));
+    openIndicatorDetails(indicator());
+    const repair = screen.getByRole("button", { name: "Repair Nightly" });
+    expect(repair).toBeDisabled();
+    fireEvent.click(repair);
+    expect(inspectRemoteCiRepair).toHaveBeenCalledTimes(1);
+    rerender(indicatorView(onRepair, run.attempt + 1, running));
+    expect(screen.getByRole("button", { name: "Repair Nightly" })).toBeEnabled();
+    await act(async () => settle());
+    expect(screen.queryByRole("dialog", { name: "Repair Nightly" })).toBeNull();
   });
 });

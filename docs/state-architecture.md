@@ -303,6 +303,10 @@ The `kanbanStartDialog` slice owns the transient Start target, pending handoff a
 failure shared between the board and app shell. It owns neither launch admission
 nor the persisted Stay in Kanban preference.
 
+The `backgroundTaskJobs` slice owns workspace-scoped, session-only launch progress
+for the editor toolbar and the repair failure shown by the app shell. It records
+pending work, not permission to launch or whether a task is running.
+
 The `pullRequestStates` slice owns session-only GitHub observations for
 [recently closed cards](kanban-workflows.md#recorded-pr-delivery-feedback), separate
 from both CI monitors and persisted PR state.
@@ -414,6 +418,13 @@ Current frontend routes include:
 | External canonical repository/worktree `.git` metadata changed while diff surface is live                             | debounced git status and selected diff reload                                               |
 | Directory changed under expanded project tree                                                                         | reload the affected directory                                                               |
 | `.lock` changed for live registered Pi RPC session                                                                    | remember/activate the task for that live session unless explicit Kanban context conflicts   |
+
+Coalesced summary observations patch the affected task, epic or root fields in
+`workspace.summary`, leaving untouched entries stable. Unroutable paths or a
+patch that cannot be applied to the current catalog use a full refresh. Patches
+and full reads are ordered within the selected workspace lifetime; a previous
+selection's results cannot publish. [Watcher refresh](integration-event-sources.md#file-watcher-artifact-and-git-metadata-refresh)
+owns event sources and the hourly fallback for unwatched files.
 
 A14 applies: watcher routes update workspace/tabs/git/session facts, not UI intent. Canonical repository/worktree source-file churn is intentionally not a watcher route. Diff visibility, git-diff tabs and mounted Cockpit comparisons derive transient native Git interest; manual-only Details observations and Sources do not. macOS uses explicit vnode paths and directory-only topology interest, not FSEvents ancestors. Scope changes preserve Workspace descriptors, reject stale ownership and never change tabs/selection/session intent. Exact open Workspace scratch files, open task-folder tabs and loaded Cockpit artifacts retain freshness without recursive scratch/alias observation; closed task folders otherwise register only their status files. Current observer failures publish error facts. Metadata/topology refresh remains automatic while Git is live; arbitrary external unstaged edits remain mount/focus/manual-refresh-driven. See the [native/control contract](integration-event-sources.md#file-watcher-artifact-and-git-metadata-refresh).
 

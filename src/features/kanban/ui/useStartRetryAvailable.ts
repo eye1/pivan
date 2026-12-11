@@ -19,7 +19,7 @@ function findTask(summary: WorkspaceSummary | null, target: KanbanStartFailure) 
 }
 
 async function checkFreshTask(target: KanbanStartFailure) {
-  const task = findTask(await scanCurrentWorkspace(), target);
+  const task = findTask(await scanCurrentWorkspace([target.taskPath]), target);
   if (!task) return null;
   const trace = deriveKanbanSessionTraceability(task, [], { localSessionPath: "candidate" });
   const path =

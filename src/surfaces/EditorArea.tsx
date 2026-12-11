@@ -44,6 +44,7 @@ import { ManualPiSessionDialog } from "../components/ManualPiSessionDialog";
 import { NewPiSessionModeDialog } from "../features/session-launch/ui/NewPiSessionModeDialog";
 import { MemoryIndicator } from "../features/preferences/ui/MemoryIndicator";
 import { RemoteCiIndicator } from "../features/monitoring/ui/RemoteCiIndicator";
+import { BackgroundTaskStartsIndicator } from "../features/kanban/ui/BackgroundTaskStartsIndicator";
 import { useRemoteCiRepair } from "../app/useRemoteCiRepair";
 import { WorkspaceCiIndicator } from "../features/monitoring/ui/WorkspaceCiIndicator";
 import { selectWorkspaceCiMonitorRecord } from "../features/monitoring/state/ciMonitorSelectors";
@@ -455,8 +456,10 @@ export function EditorArea({ kanban }: { kanban: ReturnType<typeof useEditorKanb
               snapshot={remoteCiMonitorSnapshot}
               inFlight={remoteCiMonitorInFlight}
               lastError={remoteCiMonitorLastError}
-              onRepair={repairRemoteCi}
+              onRepair={repairRemoteCi.onRepair}
+              isRepairRunning={repairRemoteCi.isRepairRunning}
             />
+            <BackgroundTaskStartsIndicator />
             <MemoryIndicator visible={memoryIndicatorVisible} />
           </div>
         </div>

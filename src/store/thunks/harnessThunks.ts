@@ -195,7 +195,8 @@ const processTaskCreatedReceipt = createAsyncThunk<
       status: "pending-task-visibility",
     };
     dispatch(taskCreationDeliveryRecorded({ rpcSessionId, delivery }));
-    const workspace = await dispatch(refreshWorkspaceSummary())
+    const taskPath = joinPath(receipt.workspaceRoot, receipt.taskPath);
+    const workspace = await dispatch(refreshWorkspaceSummary([taskPath]))
       .unwrap()
       .catch(() => null);
     const current = getState() as RootState;
@@ -207,7 +208,6 @@ const processTaskCreatedReceipt = createAsyncThunk<
       return;
     if ((current.sessions.taskCreationByRpcId?.[rpcSessionId]?.sequence ?? 0) >= receipt.sequence)
       return;
-    const taskPath = joinPath(receipt.workspaceRoot, receipt.taskPath);
     const task = workspace ? findTaskForPath(workspace, taskPath)?.task : null;
     if (!task || task.path !== taskPath || task.id !== receipt.taskId) {
       if (delivery.attempts >= 30) {
@@ -446,7 +446,7 @@ export const processTaskActivatedForLivePiRpcSession = createAsyncThunk<
         },
         refreshTask: async (path) => {
           const workspace =
-            (await dispatch(refreshWorkspaceSummary())
+            (await dispatch(refreshWorkspaceSummary([path]))
               .unwrap()
               .catch(() => null)) ?? startingState.workspace.summary;
           if (!workspace) return null;

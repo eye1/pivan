@@ -53,7 +53,10 @@ const {
   mockRecordLocalCiHistoryError: vi.fn(() => Promise.resolve()),
   mockRequestCiMonitorRun: vi.fn(() => Promise.resolve()),
   mockRefreshOpenCleanTabs: vi.fn((payload) => ({ type: "tabs/refreshOpenClean", payload })),
-  mockRefreshWorkspaceSummary: vi.fn(() => ({ type: "workspace/refreshSummary" })),
+  mockRefreshWorkspaceSummary: vi.fn((payload: unknown) => ({
+    type: "workspace/refreshWatchedSummary",
+    payload,
+  })),
   mockEnsureDirectoryLoaded: vi.fn((payload) => ({
     type: "workspace/ensureDirectoryLoaded",
     payload,
@@ -84,7 +87,7 @@ vi.mock("../features/editor/commands", () => ({
 }));
 
 vi.mock("../features/workspace/state/workspaceThunks", () => ({
-  refreshWorkspaceSummary: () => mockRefreshWorkspaceSummary(),
+  refreshWatchedWorkspaceSummary: (payload: unknown) => mockRefreshWorkspaceSummary(payload),
   ensureDirectoryLoaded: (payload: unknown) => mockEnsureDirectoryLoaded(payload),
 }));
 
@@ -133,6 +136,44 @@ describe("fileWatcherListener pending git sync tracking", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
     vi.useRealTimers();
+  });
+
+  it("coalesces distinct summary paths and drains one follow-up during a slow refresh", async () => {
+    let finish!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const dispatch = vi.fn((action: { type: string }) =>
+      action.type === "workspace/refreshWatchedSummary" &&
+      mockRefreshWorkspaceSummary.mock.calls.length === 1
+        ? pending
+        : undefined,
+    );
+    const stop = await startFileWatcherListener(dispatch as never, () => state());
+    const emit = (path: string) =>
+      handlers["file-changed"]?.({ payload: { path, kind: "modified" } });
+    const first = "/ws/epics/E0001-example/T0001-example/checklist.md";
+    const second = "/ws/epics/E0001-example/T0002-example/kanban.json";
+    emit(first);
+    emit(first);
+    emit(second);
+    await vi.advanceTimersByTimeAsync(60);
+    expect(mockRefreshWorkspaceSummary).toHaveBeenNthCalledWith(1, {
+      root: "/ws",
+      paths: [first, second],
+    });
+    emit(second);
+    await vi.advanceTimersByTimeAsync(60);
+    emit(first);
+    await vi.advanceTimersByTimeAsync(60);
+    expect(mockRefreshWorkspaceSummary).toHaveBeenCalledTimes(1);
+    finish();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(mockRefreshWorkspaceSummary).toHaveBeenNthCalledWith(2, {
+      root: "/ws",
+      paths: [second, first],
+    });
+    stop();
   });
 
   it("cancels live Off queues, restarts On once and preserves read-only watcher refresh", async () => {

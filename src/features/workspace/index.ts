@@ -3,6 +3,7 @@ export {
   refreshWorkspaceFiles,
   hydrateSelectedWorkspace,
   refreshWorkspaceSummary,
+  refreshWatchedWorkspaceSummary,
   revealFileInProjectBrowser,
   syncDirectoryOpenState,
 } from "./state/workspaceThunks";

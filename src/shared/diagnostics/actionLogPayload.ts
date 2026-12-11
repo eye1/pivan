@@ -67,6 +67,7 @@ function summarizeWorkspace(payload: unknown): Record<string, unknown> {
 
 registerPayloadSerializer("workspace/workspaceLoaded", summarizeWorkspace);
 registerPayloadSerializer("workspace/summaryRefreshed", summarizeWorkspace);
+registerPayloadSerializer("workspace/summaryPatched", summarizeWorkspace);
 registerPayloadSerializer("workspace/refreshSummary/fulfilled", summarizeWorkspace);
 
 registerPayloadSerializer("tabs/tabContentLoaded", (payload: unknown) => {

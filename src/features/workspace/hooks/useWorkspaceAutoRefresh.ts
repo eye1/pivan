@@ -17,10 +17,20 @@ export function useWorkspaceAutoRefresh() {
   const selectedTaskPath = useAppSelector(selectSelectedTaskPath);
   const browsedTaskPath = useAppSelector(selectBrowsedTaskPath);
   const expandedPaths = useAppSelector((s: RootState) => s.workspace.expandedPaths);
+  const root = useAppSelector((state) => state.workspace.summary?.root);
 
   useEffect(() => {
     void dispatch(loadWorkspaceFromCurrentDirectory());
   }, [dispatch]);
+
+  useEffect(() => {
+    if (!root) return;
+    const timer = window.setInterval(
+      () => void dispatch(refreshWorkspaceSummary()),
+      60 * 60 * 1000,
+    );
+    return () => window.clearInterval(timer);
+  }, [dispatch, root]);
 
   useEffect(() => {
     const maybeRefreshWorkspace = () => {

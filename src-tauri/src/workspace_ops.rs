@@ -36,7 +36,7 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
 use pivan_domain::workspace::files::{FileSearchResult, FileTreeEntry};
-use pivan_domain::workspace::{WorkspaceCurrentUser, WorkspaceSummary};
+use pivan_domain::workspace::{WorkspaceCurrentUser, WorkspaceSummary, WorkspaceSummaryPatch};
 
 const WORKSPACE_STATE_FILE_NAME: &str = "workspace.json";
 const WORKSPACE_SCAFFOLD_INITIAL_COMMIT_MESSAGE: &str = "Initialize Pivan workspace scaffold";
@@ -100,9 +100,30 @@ impl WorkspaceTemplateDriftReport {
     }
 }
 
-pub(crate) fn scan_current_workspace() -> Result<WorkspaceSummary, String> {
-    let root_path = current_workspace_root()?;
-    scan_workspace(root_path)
+pub(crate) fn scan_workspace_for_tasks(fresh_tasks: &[String]) -> Result<WorkspaceSummary, String> {
+    let root = current_workspace_root()?;
+    let repositories = summary_repositories_root(&root)?;
+    let summary = crate::workspace_scan::scan(root.clone(), &repositories, fresh_tasks, false)?;
+    if current_workspace_root()? != root {
+        return Err("Workspace selection changed during summary refresh".into());
+    }
+    Ok(summary)
+}
+
+pub(crate) fn refresh_workspace_summary_paths(
+    workspace_root: &str,
+    paths: &[String],
+) -> Result<Option<WorkspaceSummaryPatch>, String> {
+    let root = current_workspace_root()?;
+    if root.to_str() != Some(workspace_root) {
+        return Err("Workspace selection changed before targeted summary refresh".into());
+    }
+    let repositories = summary_repositories_root(&root)?;
+    let patch = crate::workspace_scan::refresh(root.clone(), &repositories, paths)?;
+    if current_workspace_root()? != root {
+        return Err("Workspace selection changed during targeted summary refresh".into());
+    }
+    Ok(patch)
 }
 
 pub(crate) fn get_workspace_setup_state() -> WorkspaceSetupState {
@@ -357,22 +378,17 @@ pub(crate) fn ensure_workspace_path(
     Ok(canonical)
 }
 
-#[cfg(not(test))]
-fn scan_workspace(root_path: PathBuf) -> Result<WorkspaceSummary, String> {
-    let repositories_root = pivan_repositories_root()
-        .ok_or_else(|| "HOME is required unless PIVAN_REPOSITORIES_ROOT is set".to_string())?;
-    scan_workspace_from_roots(root_path, &repositories_root)
+fn summary_repositories_root(_root: &Path) -> Result<PathBuf, String> {
+    #[cfg(test)]
+    return Ok(_root.join("canonical-repositories"));
+    #[cfg(not(test))]
+    pivan_repositories_root()
+        .ok_or_else(|| "HOME is required unless PIVAN_REPOSITORIES_ROOT is set".to_string())
 }
 
-fn scan_workspace_from_roots(
-    root_path: PathBuf,
-    repositories_root: &Path,
-) -> Result<WorkspaceSummary, String> {
-    pivan_application::workspace::scan_workspace(
-        &crate::workspace_scan::FsWorkspaceCatalog,
-        root_path,
-        repositories_root,
-    )
+fn scan_workspace(root: PathBuf) -> Result<WorkspaceSummary, String> {
+    let repositories = summary_repositories_root(&root)?;
+    crate::workspace_scan::scan(root, &repositories, &[], true)
 }
 
 pub(crate) fn read_workspace_current_user(workspace_root: &Path) -> WorkspaceCurrentUser {
@@ -539,6 +555,7 @@ fn clear_runtime_workspace_root() {
     *runtime_workspace_slot()
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
+    crate::workspace_scan::clear_cache();
 }
 
 pub(crate) fn pivan_worktree_root_info() -> PivanWorktreeRootInfo {
@@ -1229,4 +1246,4 @@ mod test_support;
 #[cfg(test)]
 pub(crate) use test_support::{delete_storage_fixture, RuntimeWorkspaceRootGuard};
 #[cfg(test)]
-use test_support::{finalize_cloned_workspace, scan_workspace};
+use test_support::{finalize_cloned_workspace, scan_current_workspace, scan_workspace_from_roots};

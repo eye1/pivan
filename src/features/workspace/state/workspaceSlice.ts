@@ -74,6 +74,14 @@ export const workspaceSlice = createSlice({
         action.payload.epics.map((epic) => epicColourIdentity(action.payload.root, epic.path)),
       );
     },
+    summaryPatched(state, action: PayloadAction<WsSummary>) {
+      if (state.summary?.root !== action.payload.root) return;
+      state.summary = action.payload;
+      state.epicColourAssignments = assignEpicColours(
+        state.epicColourAssignments,
+        action.payload.epics.map((epic) => epicColourIdentity(action.payload.root, epic.path)),
+      );
+    },
     storageUsageReceived(
       state,
       action: PayloadAction<{
@@ -150,6 +158,7 @@ export const workspaceSlice = createSlice({
 export const {
   workspaceLoaded,
   summaryRefreshed,
+  summaryPatched,
   storageUsageReceived,
   directoryLoaded,
   directoryLoadStarted,
