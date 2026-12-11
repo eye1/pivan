@@ -673,10 +673,6 @@ button.task-inline-link {
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
 }
 
-.task-cockpit-details-scroll .kanban-detail-field-medium {
-  grid-column: span 2;
-}
-
 .task-cockpit-git-state-tab {
   flex: 1;
   min-height: 0;
@@ -1926,10 +1922,6 @@ button.task-inline-link {
   .task-cockpit-general-quadrant {
     flex-basis: auto;
     min-height: 180px;
-  }
-
-  .task-cockpit-details-scroll .kanban-detail-field-medium {
-    grid-column: 1 / -1;
   }
 }
 

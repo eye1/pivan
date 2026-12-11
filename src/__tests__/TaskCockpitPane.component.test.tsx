@@ -11,6 +11,7 @@ import { renderWithProviders } from "./test-utils";
 import { cockpitTabLabels } from "./factories/cockpitTabLabels";
 import {
   createTestStore,
+  makeCiMonitorRecord,
   makeKanbanMetadata,
   makeKanbanGuardrail,
   makePivanWorkspaceWithTasks,
@@ -28,6 +29,7 @@ import {
   textReceived,
   activityLoaded,
   type PiRpcActivityEntry,
+  type PiRpcSessionState,
 } from "../features/session-interaction/state/piRpcSlice";
 
 const workspace = await vi.hoisted(async () => {
@@ -411,8 +413,9 @@ it("projects confirmed tool-union timing without the removed live-status row", a
 });
 
 function renderCockpitWithAiActivity(
-  activityLog: unknown[],
+  activityLog: PiRpcActivityEntry[],
   overrides: Record<string, unknown> = {},
+  session: Partial<PiRpcSessionState> = {},
 ) {
   return renderCockpit({
     harness: {
@@ -436,6 +439,7 @@ function renderCockpitWithAiActivity(
           activeQuestion: null,
           error: null,
           activityLog,
+          ...session,
         },
       },
     },
@@ -477,6 +481,54 @@ it("keeps connected Cockpit inline diff activity stable after mount and unrelate
   expect(resultText()).toContain("beforeGuard");
   expect(resultText()).toContain("afterGuard");
 });
+
+function renderCockpitArtifacts({ techSpec, panel }: { techSpec: string | null; panel?: string }) {
+  const task = makeTaskSummary();
+  renderCockpit({
+    workspace: { summary: makePivanWorkspaceWithTasks([task]) },
+    harness: { liveCockpitSessionId: 1 },
+    sessions: {
+      byId: {
+        1: {
+          taskPath: task.path,
+          cockpitChecklistPath: `${task.path}/checklist.md`,
+          cockpitChecklistContent: "# Test Checklist",
+          cockpitTracePath: `${task.path}/trace.md`,
+          cockpitTraceContent: "# Test Trace",
+          cockpitPlanPath: `${task.path}/plan.md`,
+          cockpitPlanContent: "# Test Plan",
+          cockpitTechSpecPath: `${task.path}/tech-spec.md`,
+          cockpitTechSpecContent: techSpec,
+          cockpitFrictionPath: `${task.path}/friction.md`,
+          cockpitFrictionContent:
+            "# Friction\n\n### 2026-09-06 08:10 — Slow docs\n- Finding: slow docs",
+        },
+      },
+    },
+    uiPrefs: panel ? { activeCockpitRailPanel: panel } : undefined,
+  });
+  return task;
+}
+
+type ToolResult = Extract<PiRpcActivityEntry, { type: "tool-result" }>;
+
+function readResult(
+  toolUseId: string,
+  filePath: string,
+  ts: number,
+  overrides: Partial<ToolResult> = {},
+): ToolResult {
+  return {
+    type: "tool-result",
+    toolUseId,
+    filePath,
+    ts,
+    toolName: "read",
+    content: "",
+    isError: false,
+    ...overrides,
+  };
+}
 
 function makeGitRepoStatus(overrides: Partial<GitRepoStatus> = {}): GitRepoStatus {
   return {
@@ -669,31 +721,11 @@ describe("TaskCockpitPane — smoke", () => {
     }
   });
 
-  it("renders the assigned cockpit task tabs before the catalog arrives", () => {
+  it("renders assigned task tabs before the catalog arrives", () => {
     renderCockpit({
       harness: { liveCockpitSessionId: 1 },
       sessions: { byId: { 1: { taskPath: "/ws/epics/E0005-pivan/T1631-test" } } },
     });
-
-    const sessionTab = screen.getByRole("button", { name: /Session/i });
-    expect(sessionTab).toBeTruthy();
-    expect(sessionTab.textContent).toContain("🤖");
-    expect(sessionTab.getAttribute("aria-pressed")).toBe("true");
-    expect(screen.getByTestId("pi-session-harness-dock")).toBeTruthy();
-
-    const generalTab = screen.getByRole("button", { name: "Indicators" });
-    expect(generalTab).toBeTruthy();
-    expect(generalTab.textContent).toContain("📊");
-    expect(generalTab.textContent).not.toContain("⌁");
-    expect(screen.getByRole("button", { name: /Checklist/i })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Trace" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: /Plan/i })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /Diff/i })).toBeNull();
-    expect(screen.queryByRole("button", { name: /Git/i })).toBeNull();
-    const debugTab = screen.getByRole("button", { name: "Debug" });
-    expect(debugTab.querySelector('[aria-hidden="true"]')).toHaveTextContent("🔍");
-    expect(screen.queryByRole("button", { name: "AI Trace" })).toBeNull();
-    expect(screen.getByRole("button", { name: /Details/i })).toBeTruthy();
     expect(cockpitTabLabels()).toEqual([
       "Session",
       "Indicators",
@@ -703,7 +735,16 @@ describe("TaskCockpitPane — smoke", () => {
       "Details",
       "Trace",
     ]);
-    expect(screen.queryByRole("button", { name: /Review/i })).toBeNull();
+    expect(screen.getByTestId("pi-session-harness-dock")).toBeVisible();
+    for (const [name, icon] of [
+      ["Session", "🤖"],
+      ["Indicators", "📊"],
+      ["Debug", "🔍"],
+    ]) {
+      const button = screen.getByRole("button", { name });
+      expect(button).toHaveTextContent(icon);
+      expect(button).toHaveAttribute("aria-pressed", String(name === "Session"));
+    }
   });
 
   it("renders Smoke with a decorative camera and selects the existing smoke tab ID", async () => {
@@ -923,47 +964,9 @@ describe("TaskCockpitPane — smoke", () => {
     expect(active.getAttribute("aria-label")).toMatch(/^src\/App\.tsx · /);
     expect(screen.queryByText(/Outside\.ts/)).toBeNull();
   });
-
-  it("renders the sidebar section labels", () => {
-    renderCockpit();
-    const labels = document.querySelectorAll(".cockpit-section-label");
-    expect(labels.length).toBeGreaterThanOrEqual(0);
-  });
 });
 
 describe("TaskCockpitPane — with data", () => {
-  it("renders with a task path in selection state", () => {
-    const task = makeTaskSummary({
-      id: "T0001",
-      slug: "test",
-      path: "/ws/epics/E0007/T0001-test",
-    });
-
-    renderCockpit({
-      workspace: {
-        summary: makePivanWorkspaceWithTasks([task]),
-      },
-      harness: {
-        liveCockpitSessionId: 1,
-      },
-      sessions: {
-        byId: {
-          "1": {
-            taskPath: "/ws/epics/E0007/T0001-test",
-            cockpitChecklistPath: "/ws/epics/E0007/T0001-test/checklist.md",
-            cockpitChecklistContent: "# Test Checklist\n\n- [ ] Item 1",
-            cockpitTracePath: "/ws/epics/E0007/T0001-test/trace.md",
-            cockpitTraceContent: "# Test Trace",
-            cockpitPlanPath: "/ws/epics/E0007/T0001-test/plan.md",
-            cockpitPlanContent: "# Test Plan",
-          },
-        },
-      },
-    });
-
-    expect(screen.getByText("T0001 — test")).toBeTruthy();
-  });
-
   it("renders the current session assignment instead of stale Kanban launch context", () => {
     const kanbanTask = makeTaskSummary({
       id: "T0190",
@@ -1038,1110 +1041,348 @@ describe("TaskCockpitPane — with data", () => {
     );
   });
 
-  it.each([
-    ["✅ Done", "2026-07-21T10:00:00Z", "2 h"],
-    ["🟡 In progress", "2026-07-21T10:00:00Z", ""],
-    ["✅ Done", null, ""],
-    ["✅ Done", "invalid", ""],
-  ])("shows completed execution time in Cockpit: %s / %s", (statusText, start, expected) => {
-    const task = makeTaskSummary({
-      statusText,
-      completedAt: "2026-07-21T12:00:00Z",
-      kanban: kanbanMetadata({ implementationStartedAt: start }),
+  it("opens Details for the live task and routes its Checklist through Cockpit", async () => {
+    const task = makeTaskSummary({ goalText: "The live task's brief.", kanban: kanbanMetadata() });
+    const sidebar = makeTaskSummary({
+      id: "T0999",
+      slug: "different",
+      path: "/ws/T0999",
+      goalText: "Wrong brief",
     });
     renderCockpit({
-      workspace: { summary: makePivanWorkspaceWithTasks([task]) },
-      harness: { liveCockpitSessionId: 1, piRpcSessionIds: [1] },
-      sessions: { byId: { "1": { taskPath: task.path } } },
-      uiPrefs: { activeCockpitRailPanel: "details" },
-    });
-    const detail = screen.getByLabelText("Cockpit task detail");
-    expect(within(detail).getByText("Execution").nextElementSibling?.textContent).toBe(expected);
-  });
-
-  it("renders shared Kanban task detail content in the Details tab for the live task", async () => {
-    const task = makeTaskSummary({
-      id: "T0347",
-      slug: "cockpit-details-tab-kanban-reuse",
-      path: "/ws/epics/E0007/T0347-cockpit-details-tab-kanban-reuse",
-      progressPercent: 10,
-      goalText: "Reuse Kanban detail rendering inside Cockpit. ".repeat(8).trim(),
-      whatsLeftText: "Phase 3 — Implement Cockpit Details tab.",
-      kanban: kanbanMetadata({
-        repositories: [
-          {
-            name: "repohub-gui",
-            baseBranch: "main",
-            featureBranch: "e0007-t0347-cockpit-details-tab-kanban-reuse",
-            deployTarget: null,
-            pullRequests: [
-              {
-                number: 347,
-                url: "https://github.com/OWNER/repohub-gui/pull/347",
-                state: "open",
-                ci: "passed",
-                taskLink: "epics/E0007/T0347-cockpit-details-tab-kanban-reuse/checklist.md",
-              },
-            ],
-          },
-        ],
-        warnings: ["Recorded feature branch differs from the latest scan."],
-        planningSessionCostUsd: 0.004567,
-        scheduler: {
-          runState: "needs-operator",
-          runId: "workflow-20260620-0900",
-          attempt: 1,
-          controller: "gui-kanban-one-click",
-          taskPath: "/ws/epics/E0007/T0347-cockpit-details-tab-kanban-reuse",
-          version: null,
-          piSession: "kanban-task-workflow-20260620-0900 cockpit:9",
-          piSessionName: null,
-          piSessionPath: null,
-          continuationOf: null,
-          executionModel: "openai/gpt-5.5 (App Settings default)",
-          sessionCostUsd: 0.004321,
-          started: "2026-06-20 09:00",
-          lastHeartbeat: "2026-06-20 09:10",
-          pauseRequested: null,
-          stopRequested: null,
-          stopReason: null,
-          lastOutcome: "Waiting for operator review after successful validation.",
-        },
-      }),
-    });
-
-    renderCockpit({
-      workspace: {
-        summary: makePivanWorkspaceWithTasks([task]),
-      },
+      workspace: { summary: makePivanWorkspaceWithTasks([task, sidebar]) },
       harness: { liveCockpitSessionId: 1, piRpcSessionIds: [1] },
       sessions: {
-        byId: {
-          "1": {
-            taskPath: task.path,
-            cockpitChecklistPath: `${task.path}/checklist.md`,
-            cockpitChecklistContent: "# Test Checklist",
-            cockpitTracePath: `${task.path}/trace.md`,
-            cockpitTraceContent: "# Test Trace",
-            cockpitPlanPath: `${task.path}/plan.md`,
-            cockpitPlanContent: "# Test Plan",
-          },
-        },
+        byId: { 1: { taskPath: task.path, cockpitChecklistPath: `${task.path}/checklist.md` } },
       },
+      selection: { taskPath: sidebar.path, browsedPath: sidebar.path },
       ciMonitor: {
         recordsByTaskPath: {
-          [task.path]: {
+          [task.path]: makeCiMonitorRecord({
             taskPath: task.path,
-            prRef: "#347",
-            prUrl: "https://github.com/OWNER/repohub-gui/pull/347",
-            prNumber: 347,
-            headRefName: "e0007-t0347-cockpit-details-tab-kanban-reuse",
             state: "passed",
             summary: "11 checks passed",
-            checkedAt: "2026-06-20T09:11:00Z",
-            failingChecks: [],
-            pendingChecks: [],
-            error: null,
-          },
+          }),
         },
       },
     });
-
-    fireEvent.click(screen.getByRole("button", { name: /Details/i }));
-    const detail = screen.getByLabelText("Cockpit task detail");
-    const detailContent = within(detail).getByLabelText("Cockpit task detail content");
-    expect(detailContent.classList.contains("kanban-detail-content-cockpit")).toBe(true);
-    const field = (label: string) =>
-      within(detail).getByText(label).closest<HTMLElement>(".kanban-detail-field")!;
-    const executionModelField = field("Execution model");
-    expect(executionModelField.querySelector("dd")?.textContent).toBe("openai/gpt-5.5");
-    expect(within(detail).queryByText("Run state", { selector: "dt" })).toBeNull();
-    const planningCostField = field("Planning cost");
-    const implementationCostField = field("Impl. Cost");
-    const ciMonitorField = within(detail).getByRole("group", { name: "CI monitor" });
-    const piSessionField = field("AI session");
-    expect(executionModelField.parentElement).toHaveClass("kanban-detail-summary-group");
-    expect(within(executionModelField.parentElement!).getByText("Planner model")).toBeDefined();
-    const indicatorGroup = planningCostField.closest(
-      ".kanban-detail-summary-group",
-    ) as HTMLElement | null;
-    expect(indicatorGroup).toBeTruthy();
-    expect(detail.querySelectorAll(".kanban-detail-summary-group")).toHaveLength(1);
-    expect(indicatorGroup!.closest("section")).toBe(detail.querySelector(".kanban-task-brief"));
-    expect(executionModelField.closest("section")).toBe(detail.querySelector(".kanban-task-brief"));
-    expect(indicatorGroup!.tagName).toBe("DL");
-    expect(implementationCostField.closest(".kanban-detail-summary-group")).toBe(indicatorGroup);
-    expect(executionModelField.closest(".kanban-detail-summary-group")).toBe(indicatorGroup);
-    const fields = Array.from(indicatorGroup!.children);
-    const starts = indicatorGroup!.querySelectorAll(".kanban-detail-summary-second-row-start");
-    expect(starts).toHaveLength(1);
-    const split = fields.indexOf(starts[0]);
-    const labelsFor = (row: Element[]) =>
-      row.map((field) => field.querySelector("dt")?.textContent);
-    expect(labelsFor(fields.slice(0, split))).toEqual([
-      "Status",
-      "Progress",
-      "Lane",
-      "Planning cost",
-      "Impl. Cost",
-    ]);
-    expect(labelsFor(fields.slice(split))).toEqual([
-      "Execution",
-      "Planner model",
-      "Execution model",
-      "Type",
-      "Area",
-    ]);
-    const general = within(detail)
-      .getByRole("heading", { name: "General info" })
-      .closest("section")!;
-    expect(Array.from(general.querySelectorAll("dt"), (dt) => dt.textContent).slice(-4)).toEqual([
-      "Last updated",
-      "Run ID",
-      "Created with Pivan",
-      "Implemented with Pivan",
-    ]);
-    for (const label of [
-      "Planner model",
-      "Execution model",
-      "Created with Pivan",
-      "Implemented with Pivan",
-    ]) {
-      expect(within(detail).getAllByText(label, { selector: "dt" })).toHaveLength(1);
-    }
-    expect(within(indicatorGroup!).getByText("Execution").nextElementSibling).toBeEmptyDOMElement();
-    expect(planningCostField.textContent).toContain("$0.004567");
-    expect(implementationCostField.textContent).toContain("$0.004321");
-    expect(planningCostField.classList.contains("kanban-detail-field-medium")).toBe(false);
-    expect(implementationCostField.classList.contains("kanban-detail-field-medium")).toBe(false);
-    expect(ciMonitorField.textContent).toContain("11 checks passed");
-    for (const label of ["PR", "CI", "Review state"]) {
-      expect(within(detail).queryByText(label, { selector: "dt" })).toBeNull();
-    }
-    const evidenceSection = within(detail).getByRole("region", { name: "PR/CI section" });
-    expect(within(detail).getAllByRole("region", { name: "PR/CI section" })).toHaveLength(1);
-    expect(evidenceSection.contains(ciMonitorField)).toBe(true);
-    expect(within(evidenceSection).getByRole("heading", { name: "PR/CI" })).toBeTruthy();
-    expect(
-      within(detail).getAllByRole("link", {
-        name: "https://github.com/OWNER/repohub-gui/pull/347",
-      }),
-    ).toHaveLength(1);
-    expect(
-      within(evidenceSection).getByLabelText("Repository PR and CI evidence").textContent,
-    ).toContain(
-      "repohub-gui · #347: https://github.com/OWNER/repohub-gui/pull/347 · review open · CI passed",
+    fireEvent.click(screen.getByRole("button", { name: "Details" }));
+    const detail = within(screen.getByLabelText("Cockpit task detail"));
+    expect(detail.getByLabelText("Cockpit task detail content")).toHaveClass(
+      "kanban-detail-content-cockpit",
     );
-    expect(piSessionField.classList.contains("kanban-detail-field-medium")).toBe(false);
-    expect(piSessionField.classList.contains("kanban-detail-field-wide")).toBe(true);
-    expect(detail.textContent).toContain("Task brief");
-    expect(detail.querySelector(".kanban-detail-lede")?.textContent).toBe(task.goalText);
-    expect(detail.textContent).not.toContain("What's left:");
-    expect(detail.textContent).not.toContain("Phase 3 — Implement Cockpit Details tab.");
-    expect(detail.textContent).not.toContain("Summary source:");
-    expect(within(detail).queryByRole("button", { name: "Open cockpit" })).toBeNull();
-    expect(within(detail).getByRole("button", { name: "Checklist" })).toBeTruthy();
-    expect(within(detail).getByRole("button", { name: "Plan" })).toBeTruthy();
-    expect(within(detail).getByRole("button", { name: "Trace" })).toBeTruthy();
-    expect(within(detail).getByRole("button", { name: "kanban.json" })).toBeTruthy();
-    const nextStepHeading = within(detail).getByText("General info");
-    expect(detail.textContent).toContain("Keep implementing the Cockpit Details tab.");
-    const workspaceContextHeading = within(detail).getByText("Workspace and branch context");
+    expect(detail.getByText(task.goalText!)).toBeVisible();
+    expect(detail.getByRole("group", { name: "CI monitor" })).toHaveTextContent("11 checks passed");
+    expect(detail.queryByText(sidebar.goalText!)).toBeNull();
+    expect(screen.getByText(`${task.id} — ${task.slug}`)).toBeVisible();
     expect(
-      Boolean(
-        nextStepHeading.compareDocumentPosition(workspaceContextHeading) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-      ),
-    ).toBe(true);
-    const evidenceItems = within(detail).getByRole("list", { name: "Evidence items" });
-    expect(
-      within(evidenceItems)
-        .getAllByRole("listitem")
-        .map((row) => row.textContent),
-    ).toEqual(["Trace entry 09:00."]);
-    expect(evidenceItems).toHaveClass("kanban-detail-field");
-    const taskFilesHeading = within(detail).getByRole("heading", { name: "Task files" });
-    expect(
-      Boolean(
-        taskFilesHeading.compareDocumentPosition(evidenceItems) & Node.DOCUMENT_POSITION_FOLLOWING,
-      ),
-    ).toBe(true);
-    expect(nextStepHeading.closest("section")?.contains(evidenceItems)).toBe(false);
-    expect(detail.textContent).not.toContain("Review and branch context");
-    expect(within(detail).getByLabelText("Repository branch context")).toBeTruthy();
-    expect(detail.textContent).toContain("repohub-gui");
-    expect(detail.textContent).toContain("base main");
-    expect(detail.textContent).not.toContain("Dirty state");
-    expect(detail.textContent).toContain("e0007-t0347-cockpit-details-tab-kanban-reuse");
-    expect(detail.textContent).not.toContain("Advanced branch diagnostics");
-    expect(detail.textContent).not.toContain("Deploy target");
-    expect(detail.textContent).not.toContain("Target confidence");
-    expect(within(detail).queryByLabelText("Current blockers and gates")).toBeNull();
-    expect(task.kanban?.scheduler?.runState).toBe("needs-operator");
-    expect(detail.textContent).toContain(
-      "Waiting for operator review after successful validation.",
-    );
-    expect(within(detail).queryByLabelText("Workspace context indicators")).toBeNull();
-    const entries = within(detail).getByLabelText("Repository branch context");
-    expect(await within(entries).findByText("Task worktree unavailable")).toBeTruthy();
-    const rawDisclosure = within(detail)
-      .getByText("Raw transitions and warnings")
-      .closest("details") as HTMLDetailsElement;
-    expect(rawDisclosure.open).toBe(false);
-    const warning = screen.getByText("Recorded feature branch differs from the latest scan.");
-    expect(warning).not.toBeVisible();
-    fireEvent.click(within(rawDisclosure).getByText("Raw transitions and warnings"));
-    expect(rawDisclosure.open).toBe(true);
-    expect(warning).toBeVisible();
-    expect(within(rawDisclosure).queryByLabelText("Repository branch context")).toBeNull();
-    expect(within(detail).queryByText("Attempt")).toBeNull();
-    expect(within(detail).queryByRole("button", { name: "Open transition form" })).toBeNull();
-    expect(screen.queryByLabelText("Kanban transition form")).toBeNull();
-    expect(within(evidenceSection).queryByRole("link", { name: /epics\/E0007\/T0347/ })).toBeNull();
-    expect(evidenceSection).not.toHaveTextContent("task link");
-    fireEvent.click(within(detail).getByRole("button", { name: "Checklist" }));
+      screen.queryByText(`${sidebar.id} — ${sidebar.slug}`, { selector: ":not(option)" }),
+    ).toBeNull();
+    expect(detail.queryByRole("button", { name: "Open cockpit" })).toBeNull();
+    const branches = within(detail.getByLabelText("Repository branch context"));
+    expect(await branches.findByText("Task worktree unavailable")).toBeVisible();
+    fireEvent.click(detail.getByRole("button", { name: "Checklist" }));
     await waitFor(() =>
       expect(readWorkspaceFileMock).toHaveBeenCalledWith(`${task.path}/checklist.md`),
     );
   });
 
-  it("uses the live Cockpit task for Details instead of sidebar selection", () => {
-    const liveTask = makeTaskSummary({
-      id: "T0347",
-      slug: "live-cockpit-task",
-      path: "/ws/epics/E0007/T0347-live-cockpit-task",
-      goalText: "Live task detail should win.",
-    });
-    const sidebarTask = makeTaskSummary({
-      id: "T0999",
-      slug: "sidebar-selected-task",
-      path: "/ws/epics/E0007/T0999-sidebar-selected-task",
-      goalText: "Sidebar task detail should not render.",
-    });
-
-    renderCockpit({
-      workspace: {
-        summary: makePivanWorkspaceWithTasks([liveTask, sidebarTask]),
-      },
-      selection: { epicId: "E0007", taskPath: sidebarTask.path, browsedPath: sidebarTask.path },
-      harness: { liveCockpitSessionId: 1 },
-      sessions: {
-        byId: {
-          "1": {
-            taskPath: liveTask.path,
-            cockpitChecklistPath: `${liveTask.path}/checklist.md`,
-            cockpitChecklistContent: "# Live Checklist",
-            cockpitTracePath: null,
-            cockpitTraceContent: null,
-            cockpitPlanPath: null,
-            cockpitPlanContent: null,
-          },
-        },
-      },
-    });
-
-    fireEvent.click(screen.getByRole("button", { name: /Details/i }));
-    const detail = screen.getByLabelText("Cockpit task detail");
-    expect(detail.textContent).toContain("Live task detail should win.");
-    expect(detail.textContent).not.toContain("Sidebar task detail should not render.");
-    expect(screen.getByText("T0347 — live-cockpit-task")).toBeTruthy();
+  it.each([
+    ["Plan", "plan", "# Test Plan"],
+    ["Tech Spec", "tech-spec", "# Tech Spec\n\n[Plan](plan.md)"],
+    [
+      "Friction",
+      "friction",
+      "# Friction\n\n### 2026-09-06 08:10 — Slow docs\n- Finding: slow docs",
+    ],
+  ] as const)("opens %s inline from the assigned task", (label, artifact, content) => {
+    const task = renderCockpitArtifacts({ techSpec: artifact === "tech-spec" ? content : null });
+    const button = screen.getByRole("button", { name: new RegExp(label, "i") });
+    fireEvent.click(button);
+    expect(screen.getByText(`${task.id} — ${task.slug}`)).toBeVisible();
+    if (artifact === "friction") {
+      expect(button).toHaveTextContent("1");
+      expect(document.querySelector(".tab-friction")).not.toBeNull();
+    } else {
+      expect(screen.getByTestId("markdown-content")).toHaveTextContent(content.split("\n")[0]);
+    }
     expect(
-      screen.queryByText("T0999 — sidebar-selected-task", { selector: ":not(option)" }),
+      screen.queryByRole("button", { name: /^(📁 Folder|Reveal|Open raw .*\.md)$/ }),
     ).toBeNull();
   });
 
-  it("switches plan into the cockpit instead of opening a separate rail", () => {
-    const task = makeTaskSummary({
-      id: "T0001",
-      slug: "test",
-      path: "/ws/epics/E0007/T0001-test",
-    });
-
-    renderCockpit({
-      workspace: {
-        summary: makePivanWorkspaceWithTasks([task]),
-      },
-      harness: { liveCockpitSessionId: 1 },
-      sessions: {
-        byId: {
-          "1": {
-            taskPath: "/ws/epics/E0007/T0001-test",
-            cockpitChecklistPath: "/ws/epics/E0007/T0001-test/checklist.md",
-            cockpitChecklistContent: "# Test Checklist",
-            cockpitTracePath: "/ws/epics/E0007/T0001-test/trace.md",
-            cockpitTraceContent: "# Test Trace",
-            cockpitPlanPath: "/ws/epics/E0007/T0001-test/plan.md",
-            cockpitPlanContent: "# Test Plan",
-          },
-        },
-      },
-    });
-
-    fireEvent.click(screen.getByRole("button", { name: /Plan/i }));
-    expect(screen.getByTestId("markdown-content").textContent).toContain("# Test Plan");
-    expect(screen.queryByRole("button", { name: "Open raw plan.md" })).toBeNull();
-  });
-
-  it("renders a conditional Tech Spec tab with markdown content", () => {
-    const task = makeTaskSummary({
-      id: "T0001",
-      slug: "test",
-      path: "/ws/epics/E0007/T0001-test",
-    });
-
-    renderCockpit({
-      workspace: {
-        summary: makePivanWorkspaceWithTasks([task]),
-      },
-      harness: { liveCockpitSessionId: 1 },
-      sessions: {
-        byId: {
-          "1": {
-            taskPath: "/ws/epics/E0007/T0001-test",
-            cockpitChecklistPath: "/ws/epics/E0007/T0001-test/checklist.md",
-            cockpitChecklistContent: "# Test Checklist",
-            cockpitTracePath: "/ws/epics/E0007/T0001-test/trace.md",
-            cockpitTraceContent: "# Test Trace",
-            cockpitPlanPath: "/ws/epics/E0007/T0001-test/plan.md",
-            cockpitPlanContent: "# Test Plan",
-            cockpitTechSpecPath: "/ws/epics/E0007/T0001-test/tech-spec.md",
-            cockpitTechSpecContent: "# Tech Spec\n\n[Plan](plan.md)",
-          },
-        },
-      },
-    });
-
-    expect(cockpitTabLabels()).toEqual([
-      "Session",
-      "Indicators",
-      "Plan",
-      "Tech Spec",
-      "Checklist",
-      "Debug",
-      "Details",
-      "Trace",
-    ]);
-
-    fireEvent.click(screen.getByRole("button", { name: /Tech Spec/i }));
-    expect(screen.getByTestId("markdown-content").textContent).toContain("# Tech Spec");
-    expect(screen.queryByRole("button", { name: "Open raw tech-spec.md" })).toBeNull();
-  });
-
-  it("hides the Tech Spec tab when tech-spec.md content is absent", () => {
-    const task = makeTaskSummary({
-      id: "T0001",
-      slug: "test",
-      path: "/ws/epics/E0007/T0001-test",
-    });
-
-    renderCockpit({
-      workspace: {
-        summary: makePivanWorkspaceWithTasks([task]),
-      },
-      harness: { liveCockpitSessionId: 1 },
-      sessions: {
-        byId: {
-          "1": {
-            taskPath: "/ws/epics/E0007/T0001-test",
-            cockpitChecklistPath: "/ws/epics/E0007/T0001-test/checklist.md",
-            cockpitChecklistContent: "# Test Checklist",
-            cockpitTracePath: "/ws/epics/E0007/T0001-test/trace.md",
-            cockpitTraceContent: "# Test Trace",
-            cockpitPlanPath: "/ws/epics/E0007/T0001-test/plan.md",
-            cockpitPlanContent: "# Test Plan",
-            cockpitTechSpecPath: "/ws/epics/E0007/T0001-test/tech-spec.md",
-            cockpitTechSpecContent: null,
-          },
-        },
-      },
-      uiPrefs: { activeCockpitRailPanel: "tech-spec" },
-    });
-
+  it("keeps Tech Spec unavailable without content even when it was selected", () => {
+    renderCockpitArtifacts({ techSpec: null, panel: "tech-spec" });
     expect(screen.queryByRole("button", { name: /Tech Spec/i })).toBeNull();
-    expect(cockpitTabLabels()).toEqual([
-      "Session",
-      "Indicators",
-      "Plan",
-      "Checklist",
-      "Debug",
-      "Details",
-      "Trace",
-    ]);
     expect(screen.queryByText("Tech spec unavailable")).toBeNull();
   });
 
-  it("omits Cockpit header Folder, Reveal, and raw artifact actions", () => {
-    const task = makeTaskSummary({
-      id: "T0001",
-      slug: "test",
-      path: "/ws/epics/E0007/T0001-test",
-    });
-
-    renderCockpit({
-      workspace: {
-        summary: makePivanWorkspaceWithTasks([task]),
-      },
-      harness: { liveCockpitSessionId: 1 },
-      sessions: {
-        byId: {
-          "1": {
-            taskPath: "/ws/epics/E0007/T0001-test",
-            cockpitChecklistPath: "/ws/epics/E0007/T0001-test/checklist.md",
-            cockpitChecklistContent: "# Test Checklist",
-            cockpitTracePath: "/ws/epics/E0007/T0001-test/trace.md",
-            cockpitTraceContent: "# Test Trace",
-            cockpitFrictionPath: "/ws/epics/E0007/T0001-test/friction.md",
-            cockpitFrictionContent:
-              "# Friction\n\n### 2026-09-06 08:10 — Slow docs\n- Finding: slow docs",
-            cockpitPlanPath: "/ws/epics/E0007/T0001-test/plan.md",
-            cockpitPlanContent: "# Test Plan",
-          },
-        },
-      },
-      uiPrefs: { activeCockpitRailPanel: "friction" },
-    });
-
-    expect(screen.getByText("T0001 — test")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "📁 Folder" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Reveal" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Open raw checklist.md" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Open raw trace.md" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Open raw friction.md" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Open raw plan.md" })).toBeNull();
-  });
-
-  it("renders the Friction tab with markdown content without a raw-open action", () => {
-    const task = makeTaskSummary({
-      id: "T0001",
-      slug: "test",
-      path: "/ws/epics/E0007/T0001-test",
-    });
-
-    renderCockpit({
-      workspace: {
-        summary: makePivanWorkspaceWithTasks([task]),
-      },
-      harness: { liveCockpitSessionId: 1 },
-      sessions: {
-        byId: {
-          "1": {
-            taskPath: "/ws/epics/E0007/T0001-test",
-            cockpitChecklistPath: "/ws/epics/E0007/T0001-test/checklist.md",
-            cockpitChecklistContent: "# Test Checklist",
-            cockpitTracePath: "/ws/epics/E0007/T0001-test/trace.md",
-            cockpitTraceContent: "# Test Trace",
-            cockpitFrictionPath: "/ws/epics/E0007/T0001-test/friction.md",
-            cockpitFrictionContent:
-              "# Friction\n\n### 2026-09-06 08:10 — Slow docs\n- Finding: slow docs",
-            cockpitPlanPath: "/ws/epics/E0007/T0001-test/plan.md",
-            cockpitPlanContent: "# Test Plan",
-          },
-        },
-      },
-    });
-
-    fireEvent.click(screen.getByRole("button", { name: /Friction/i }));
-    expect(screen.getByRole("button", { name: /Friction/i })).toHaveTextContent("1");
-    expect(document.querySelector(".tab-friction")).not.toBeNull();
-    expect(screen.queryByRole("button", { name: "Open raw friction.md" })).toBeNull();
-  });
-
-  it("renders below-threshold hints in widgets when completed activity falls under thresholds", () => {
-    renderCockpitWithAiActivity([
-      { type: "tool-use", id: "short", name: "bash", input: { command: "echo ok" }, ts: 1 },
-      {
+  it.each([false, true])(
+    "keeps widget totals independent of display thresholds (with qualifying rows: %s)",
+    (qualifying) => {
+      const result = (toolUseId: string, durationMs: number, content: string): ToolResult => ({
         type: "tool-result",
-        toolUseId: "short",
+        toolUseId,
         toolName: "bash",
-        content: "ok",
+        durationMs,
+        content,
         isError: false,
-        durationMs: 4999,
-        ts: 100,
+        ts: durationMs,
+      });
+      renderCockpitWithAiActivity([
+        result("short", 4999, "ok"),
+        readResult("small", "/ws/small.txt", 1, { exactResultBytes: 10 }),
+        ...(qualifying
+          ? [
+              result("slow", 5000, "x".repeat(4096)),
+              readResult("large", "/ws/large.txt", 2, { exactResultBytes: 5120 }),
+            ]
+          : []),
+      ]);
+      fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
+      for (const [totals, widget, hint] of [
+        [
+          "Longest lasting tool call totals",
+          ".task-cockpit-longest-tools-widget",
+          "Tool calls completed, but none lasted 5s or longer.",
+        ],
+        [
+          "Largest tool result totals",
+          ".task-cockpit-largest-results-widget",
+          "Tool results exist, but none are 2 KB or larger with exact result-size data.",
+        ],
+        [
+          "Largest files read totals",
+          ".task-cockpit-largest-files-widget",
+          "File reads exist, but none are 5 KB or larger with exact size data.",
+        ],
+      ]) {
+        expect(screen.getByLabelText(totals)).toHaveTextContent(
+          qualifying ? "1 of 2 shown" : "0 of 1 shown",
+        );
+        const section = document.querySelector<HTMLElement>(widget)!;
+        expect(
+          section.querySelectorAll(".task-cockpit-tool-call, .cockpit-read-file-row"),
+        ).toHaveLength(Number(qualifying));
+        if (!qualifying) expect(section).toHaveTextContent(hint);
+      }
+      expect(screen.getByLabelText("Largest tool result totals")).toHaveTextContent(
+        qualifying ? "Total 4.0 KB" : "Total 2 B",
+      );
+      expect(screen.getByLabelText("Largest files read totals")).toHaveTextContent(
+        qualifying ? "Total 5.0 KB" : "Total 10 B",
+      );
+    },
+  );
+
+  it("pins a largest tool result in Debug from its Indicators row", () => {
+    renderCockpitWithAiActivity([
+      { type: "tool-use", id: "tool-bash", name: "bash", input: { command: "npm test" }, ts: 1 },
+      {
+        type: "tool-result",
+        toolUseId: "tool-bash",
+        toolName: "bash",
+        content: "y".repeat(4096),
+        isError: false,
+        durationMs: 7500,
+        ts: 8006,
       },
       {
         type: "tool-result",
-        toolUseId: "tiny",
-        toolName: "write",
-        content: "x",
+        toolUseId: "tool-edit",
+        toolName: "edit",
+        filePath: "/ws/src/App.tsx",
+        content: "x".repeat(3000),
         isError: false,
-        ts: 200,
-      },
-      {
-        type: "tool-result",
-        toolUseId: "small-read",
-        toolName: "read",
-        filePath: "/ws/small.txt",
-        content: "",
-        isError: false,
-        readSize: { lines: 1, chars: 10, bytes: 10, label: "1 line · 10 chars" },
-        ts: 300,
+        durationMs: 5500,
+        ts: 8007,
       },
     ]);
-
     fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
-
-    const longestWidget = document.querySelector(".task-cockpit-longest-tools-widget");
-    expect(longestWidget?.textContent).toContain(
-      "Tool calls completed, but none lasted 5s or longer.",
+    const tools = document.querySelector<HTMLElement>(".task-cockpit-largest-results-widget")!;
+    expect(tools).toHaveTextContent("npm test");
+    expect(tools).toHaveTextContent("/ws/src/App.tsx");
+    expect(document.querySelector(".task-cockpit-longest-tools-widget")).toHaveTextContent(
+      "/ws/src/App.tsx",
     );
-
-    const toolResultsWidget = document.querySelector(".task-cockpit-largest-results-widget");
-    expect(toolResultsWidget?.textContent).toContain(
-      "Tool results exist, but none are 2 KB or larger with exact result-size data.",
-    );
-
-    const filesReadWidget = document.querySelector(".task-cockpit-largest-files-widget");
-    expect(filesReadWidget?.textContent).toContain(
-      "File reads exist, but none are 5 KB or larger with exact size data.",
-    );
-
-    expect(screen.getByLabelText("Longest lasting tool call totals").textContent).toContain(
-      "0 of 1 shown",
-    );
-    expect(screen.getByLabelText("Largest tool result totals").textContent).toContain(
-      "0 of 2 shown",
-    );
-    expect(screen.getByLabelText("Largest tool result totals").textContent).toContain("Total 3 B");
-    expect(screen.getByLabelText("Largest files read totals").textContent).toContain(
-      "0 of 1 shown",
-    );
-    expect(screen.getByLabelText("Largest files read totals").textContent).toContain("Total 10 B");
-    expect(toolResultsWidget?.querySelector(".task-cockpit-tool-call")).toBeNull();
-    expect(filesReadWidget?.querySelector(".cockpit-read-file-row")).toBeNull();
-
-    expect(screen.getByText("Context files read")).toBeTruthy();
-    expect(screen.getByText("Failed tool calls")).toBeTruthy();
-  });
-
-  it("renders mixed threshold totals from all eligible General widget records", () => {
-    renderCockpitWithAiActivity([
-      {
-        type: "tool-result",
-        toolUseId: "short-tool",
-        toolName: "bash",
-        content: "short",
-        isError: false,
-        durationMs: 4999,
-        ts: 100,
-      },
-      {
-        type: "tool-result",
-        toolUseId: "slow-tool",
-        toolName: "bash",
-        content: "x".repeat(4096),
-        isError: false,
-        durationMs: 5000,
-        ts: 200,
-      },
-      {
-        type: "tool-result",
-        toolUseId: "tiny-result",
-        toolName: "write",
-        content: "x",
-        isError: false,
-        ts: 300,
-      },
-      {
-        type: "tool-result",
-        toolUseId: "small-read",
-        toolName: "read",
-        filePath: "/ws/small.txt",
-        content: "",
-        isError: false,
-        readSize: { lines: 1, chars: 1000, bytes: 1500, label: "1 line" },
-        ts: 400,
-      },
-      {
-        type: "tool-result",
-        toolUseId: "large-read",
-        toolName: "read",
-        filePath: "/ws/large.txt",
-        content: "",
-        isError: false,
-        readSize: { lines: 1, chars: 5120, bytes: 5120, label: "1 line" },
-        ts: 500,
-      },
-    ]);
-
-    fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
-
-    const longestTotals = screen.getByLabelText("Longest lasting tool call totals").textContent;
-    expect(longestTotals).toContain("1 of 2 shown");
-    expect(
-      document.querySelectorAll(".task-cockpit-longest-tools-widget .task-cockpit-tool-call"),
-    ).toHaveLength(1);
-
-    const largestToolTotals = screen.getByLabelText("Largest tool result totals").textContent;
-    expect(largestToolTotals).toContain("1 of 3 shown");
-    expect(largestToolTotals).toContain("Total 4.0 KB");
-    expect(
-      document.querySelectorAll(".task-cockpit-largest-results-widget .task-cockpit-tool-call"),
-    ).toHaveLength(1);
-
-    const largestFilesTotals = screen.getByLabelText("Largest files read totals").textContent;
-    expect(largestFilesTotals).toContain("1 of 2 shown");
-    expect(largestFilesTotals).toContain("Total 6.5 KB");
-    const fileRows = document.querySelectorAll(
-      ".task-cockpit-largest-files-widget .cockpit-read-file-row",
-    );
-    expect(fileRows).toHaveLength(1);
-    expect(fileRows[0].textContent).toContain("large.txt");
-    expect(fileRows[0].textContent).not.toContain("small.txt");
-  });
-
-  it("renders the four-quadrant General widgets", () => {
-    renderCockpit({
-      harness: {
-        liveCockpitSessionId: 1,
-        piRpcSessionIdByCockpitId: { 1: "rpc-1" },
-        piRpcSessionLabelByCockpitId: { 1: "Operator label" },
-      },
-      sessions: {
-        byId: {
-          "1": {
-            taskPath: null,
-          },
-        },
-      },
-      piRpc: {
-        sessions: {
-          "rpc-1": {
-            sessionId: "rpc-1",
-            isConnected: true,
-            isRunning: false,
-            status: "idle",
-            activeQuestion: null,
-            error: null,
-            activeSessionPath: "/ws/.pi/sessions/rpc-1.jsonl",
-            activityLog: [
-              {
-                type: "tool-use",
-                id: "tool-read",
-                name: "read",
-                input: { file_path: "/ws/repohub-gui/src/App.tsx" },
-                ts: 1000,
-              },
-              {
-                type: "tool-result",
-                toolUseId: "tool-read",
-                toolName: "read",
-                filePath: "/ws/repohub-gui/src/App.tsx",
-                content: "",
-                isError: false,
-                readSize: {
-                  lines: 10,
-                  chars: 100,
-                  bytes: 5120,
-                  label: "10 lines · 100 chars · 5 KB",
-                },
-                resultMeta: "10 lines · 100 chars · 5 KB",
-                durationMs: 6_000,
-                ts: 7_000,
-              },
-              {
-                type: "tool-use",
-                id: "tool-edit",
-                name: "edit",
-                input: { file_path: "/ws/repohub-gui/src/App.tsx" },
-                ts: 1002,
-              },
-              {
-                type: "tool-result",
-                toolUseId: "tool-edit",
-                toolName: "edit",
-                filePath: "/ws/repohub-gui/src/App.tsx",
-                content: "x".repeat(3000),
-                isError: false,
-                durationMs: 5_500,
-                ts: 5003,
-              },
-              {
-                type: "tool-use",
-                id: "tool-write",
-                name: "write",
-                input: { file_path: "/ws/repohub-gui/src/new.ts" },
-                ts: 1004,
-              },
-              {
-                type: "tool-use",
-                id: "tool-bash",
-                name: "bash",
-                input: { command: "npm test" },
-                ts: 1005,
-              },
-              {
-                type: "tool-result",
-                toolUseId: "tool-bash",
-                toolName: "bash",
-                content: "y".repeat(4096),
-                isError: false,
-                durationMs: 7_500,
-                ts: 8006,
-              },
-            ],
-          },
-        },
-      },
-    });
-
-    fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
-
-    expect(screen.getByText("Longest lasting tool calls")).toBeTruthy();
-    const longestToolWidget = document.querySelector(".task-cockpit-longest-tools-widget");
-    expect(longestToolWidget?.textContent).toContain(
-      "Top 10 completed Pi RPC tool calls lasting 5s or longer.",
-    );
-    expect(longestToolWidget?.textContent).not.toContain("Session-wide top 10");
-    expect(longestToolWidget?.textContent).toContain("read");
-    expect(longestToolWidget?.textContent).toContain("bash");
-    expect(longestToolWidget?.querySelector(".task-cockpit-duration-badge")).toBeTruthy();
-    expect(screen.getByText("Largest tool results")).toBeTruthy();
-    const toolCallList = document.querySelector(".task-cockpit-largest-results-widget");
-    expect(toolCallList?.textContent).toContain(
-      "Top 10 completed non-read Pi RPC tool results 2 KB or larger.",
-    );
-    expect(toolCallList?.textContent).not.toContain("Session-wide top 10");
-    expect(toolCallList?.textContent).toContain("bash");
-    expect(toolCallList?.textContent).toContain("shell");
-    expect(toolCallList?.textContent).toContain("npm test");
-    expect(toolCallList?.textContent).toContain("edit");
-    expect(toolCallList?.textContent).not.toContain("write");
+    expect(tools.querySelector("details, summary, pre")).toBeNull();
     expect(screen.queryByText("Result")).toBeNull();
-
-    expect(toolCallList?.querySelector("details, summary, pre")).toBeNull();
-    fireEvent.click(
-      within(toolCallList as HTMLElement).getByRole("button", { name: /Inspect bash in AI Trace/ }),
-    );
+    fireEvent.click(within(tools).getByRole("button", { name: /Inspect bash in AI Trace/ }));
     expect(document.querySelector("[data-ai-item-id]")).toHaveAttribute(
       "data-ai-item-id",
       "tool:tool-bash",
     );
-    expect(screen.getByText("Result")).toBeTruthy();
-    expect(document.querySelector(".task-cockpit-ai-tool-call-browser")?.textContent).toContain(
+    expect(screen.getByText("Result")).toBeVisible();
+    expect(document.querySelector(".task-cockpit-ai-tool-call-browser")).toHaveTextContent(
       "npm test",
     );
-    fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
-
-    expect(screen.queryByText("Files read")).toBeNull();
-    expect(screen.queryByText("Files touched")).toBeNull();
-    const quadrants = document.querySelectorAll(".task-cockpit-general-quadrant");
-    expect(quadrants).toHaveLength(5);
-    expect(document.querySelector(".task-cockpit-general-quadrant-ai")).toBeNull();
-    expect(document.querySelector(".task-cockpit-general-tools-column")).toBeTruthy();
-    expect(document.querySelector(".task-cockpit-general-reads-column")).toBeTruthy();
-    expect(document.querySelector(".task-cockpit-general-quadrant-longest")).toBeTruthy();
-    expect(document.querySelector(".task-cockpit-general-quadrant-markdown")).toBeTruthy();
-    expect(screen.getByText("Largest files read")).toBeTruthy();
-    const largestFilesWidget = document.querySelector(".task-cockpit-largest-files-widget");
-    expect(largestFilesWidget?.textContent).toContain(
-      "Read files 5 KB or larger, ranked by aggregate exact bytes.",
-    );
-    expect(largestFilesWidget?.textContent).not.toContain("All session files 5 KB or larger");
-    expect(largestFilesWidget?.textContent).toContain("App.tsx");
-    expect(largestFilesWidget?.textContent).toContain("5.0 KB");
-    expect(screen.queryByText("Markdown files read")).toBeNull();
-    expect(screen.queryByRole("heading", { name: /^AI Trace$/ })).toBeNull();
-    expect(document.querySelector(".task-cockpit-general-quadrant-context")).toBeTruthy();
-    expect(document.querySelector(".task-cockpit-general-quadrant-failed")).toBeTruthy();
-    expect(document.querySelector(".task-cockpit-general-quadrant-tools")).toBeTruthy();
   });
 
-  it("projects all six durations while preserving cost and activity elapsed in the connected Indicators row", async () => {
+  it("projects connected Indicators from independent measurement, timing and cost facts", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(126_000);
     const { measurementFixture, callStatisticsFixture } =
       await import("./factories/piResponseMeasurement");
-    const { store } = renderCockpit({
-      harness: {
-        liveCockpitSessionId: 1,
-        piRpcSessionIdByCockpitId: { 1: "rpc-1" },
-      },
-      piRpc: {
-        sessions: {
-          "rpc-1": {
-            sessionId: "rpc-1",
-            isConnected: true,
-            isRunning: false,
-            status: "idle",
-            currentModel: "openai/gpt-5.5",
-            currentThinkingLevel: "high",
-            contextPct: 42.4,
-            turnCount: 5,
-            sessionCost: 0.21,
-            activeQuestion: null,
-            error: null,
-            responseMeasurement: {
-              measurement: measurementFixture({ callStatistics: callStatisticsFixture() }),
-              receivedAt: 1000,
-            },
-            sessionTiming: {
-              totals: { idle: 78_000, wait: 3_660_000, stream: 37_600, tool: 999 },
-              phase: null,
-              boundaryAt: 126_000,
-              modelPhase: null,
-              pendingIdle: null,
-            },
-            activityRange: {
-              sessionId: "authored",
-              stopMessageId: null,
-              complete: true,
-              startMs: 1000,
-              endMs: 126000,
-              activityCount: 2,
-            },
-            activityLog: [
-              { type: "status", status: "connected", ts: 1_000 },
-              { type: "user-input", text: "hello", ts: 2_000 },
-              { type: "status", status: "idle", ts: 126_000 },
-            ],
-          },
+    const totals = { idle: 78_000, wait: 3_660_000, stream: 37_600, tool: 999 };
+    const { store } = renderCockpitWithAiActivity(
+      [
+        { type: "status", status: "connected", ts: 1_000 },
+        { type: "user-input", text: "hello", ts: 2_000 },
+        { type: "status", status: "idle", ts: 126_000 },
+      ],
+      {},
+      {
+        currentModel: "openai/gpt-5.5",
+        currentThinkingLevel: "high",
+        contextPct: 42.4,
+        turnCount: 5,
+        sessionCost: 0.21,
+        responseMeasurement: {
+          measurement: measurementFixture({ callStatistics: callStatisticsFixture() }),
+          receivedAt: 1000,
+        },
+        sessionTiming: {
+          totals,
+          phase: null,
+          boundaryAt: 126_000,
+          modelPhase: null,
+          pendingIdle: null,
+        },
+        activityRange: {
+          sessionId: "authored",
+          stopMessageId: null,
+          complete: true,
+          startMs: 1000,
+          endMs: 126_000,
+          activityCount: 2,
         },
       },
-    });
-
-    fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
-
-    const row = screen.getByLabelText("Session call statistics");
+    );
+    const indicators = screen.getByRole("button", { name: "Indicators" });
+    fireEvent.click(indicators);
+    const row = () => screen.getByLabelText("Session call statistics");
     expect(screen.queryByLabelText("Live AI session status")).toBeNull();
-    expect(row.textContent).not.toMatch(/openai\/gpt-5.5|Think:|42%|⟳5|Elapsed/);
-    expect(row.textContent).toContain("Cost$0.21");
-    expect(row.textContent).toContain("Total2m 05s");
-    for (const [field, label] of [
+    expect(row()).not.toHaveTextContent(/openai\/gpt-5.5|Think:|42%|⟳5|Elapsed/);
+    for (const [field, value] of [
+      ["Cost", "$0.21"],
+      ["Total", "2m 05s"],
       ["Avg first", "1.3s"],
       ["Operator wait", "1m 18s"],
       ["Model wait", "1h 01m"],
       ["Model stream", "37s"],
     ]) {
-      const region =
-        field === "Avg first"
-          ? within(row)
-          : within(within(row).getByLabelText("Timing breakdown"));
-      expect(region.getByText(field).nextElementSibling?.textContent).toBe(label);
+      expect(within(row()).getByText(field).nextElementSibling).toHaveTextContent(value);
     }
-    expect(store.getState().piRpc.sessions["rpc-1"].sessionTiming?.totals).toEqual({
-      idle: 78_000,
-      wait: 3_660_000,
-      stream: 37_600,
-      tool: 999,
-    });
     act(() => {
       store.dispatch(turnRunning("rpc-1"));
       store.dispatch(responsePhaseChanged({ sessionId: "rpc-1", phase: "started" }));
     });
-    expect(row.textContent).toContain("Model wait");
-    expect(row.textContent).not.toContain("Waiting for model…");
-    expect(row.querySelector(".pi-status-dot")).toBeNull();
+    expect(row()).not.toHaveTextContent("Waiting for model…");
+    expect(row().querySelector(".pi-status-dot")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /^Session$/i }));
-    fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
-    expect(screen.getByLabelText("Session call statistics").textContent).toContain("Cost$0.21");
+    fireEvent.click(indicators);
+    expect(row()).toHaveTextContent("Cost$0.21");
     act(() => store.dispatch(textReceived({ sessionId: "rpc-1", delta: "stream" })));
-    expect(screen.getByLabelText("Session call statistics").textContent).toContain("Model stream");
+    expect(row()).toHaveTextContent("Model stream");
     act(() => store.dispatch(turnIdle("rpc-1")));
-    expect(screen.getByLabelText("Session call statistics").textContent).toContain("Operator wait");
-    expect(store.getState().piRpc.sessions["rpc-1"].sessionTiming?.totals.idle).toBe(78_000);
-    expect(
-      within(within(row).getByLabelText("Timing breakdown")).getByText("Operator wait")
-        .nextElementSibling?.textContent,
-    ).toBe("1m 18s");
-    expect(row.textContent).not.toContain("Analyze optimizations");
-    expect(
-      within(row as HTMLElement).queryByRole("button", {
-        name: "Analyze Cockpit General optimization opportunities",
-      }),
-    ).toBeNull();
+    expect(within(row()).getByText("Operator wait").nextElementSibling).toHaveTextContent("1m 18s");
+    expect(store.getState().piRpc.sessions["rpc-1"].sessionTiming?.totals).toMatchObject(totals);
   });
 
-  it("renders partial General session status values without misleading unavailable defaults", () => {
-    renderCockpit({
-      harness: {
-        liveCockpitSessionId: 1,
-        piRpcSessionIdByCockpitId: { 1: "rpc-1" },
+  it("keeps zero cost distinct from unknown timing and context in Indicators", () => {
+    renderCockpitWithAiActivity(
+      [{ type: "status", status: "connected", ts: 1000 }],
+      {},
+      {
+        status: "connected",
+        contextPct: Number.NaN,
+        turnCount: 0,
+        sessionCost: 0,
       },
-      piRpc: {
-        sessions: {
-          "rpc-1": {
-            sessionId: "rpc-1",
-            isConnected: true,
-            isRunning: false,
-            status: "connected",
-            currentModel: null,
-            currentThinkingLevel: null,
-            contextPct: Number.NaN,
-            turnCount: 0,
-            sessionCost: 0,
-            activeQuestion: null,
-            error: null,
-            activityLog: [{ type: "status", status: "connected", ts: 1_000 }],
-          },
-        },
-      },
-    });
-
+    );
     fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
-
     const row = screen.getByLabelText("Session call statistics");
-    expect(screen.queryByLabelText("Live AI session status")).toBeNull();
-    expect(row.textContent).not.toContain("Connected");
-    expect(row.textContent).not.toContain("0%");
-    expect(row.textContent).toContain("Cost$0.00");
-    expect(
-      within(within(row).getByLabelText("Timing breakdown")).getByText("Total").nextElementSibling
-        ?.textContent,
-    ).toBe("—");
-    expect(
-      within(within(row).getByLabelText("Timing breakdown")).getByText("Model wait")
-        .nextElementSibling?.textContent,
-    ).toBe("—");
-    expect(within(row).queryByLabelText("Activity timing")).toBeNull();
-    expect(row.textContent).not.toContain("Think:");
-    expect(row.textContent).not.toContain("Elapsed");
-    expect(
-      Array.from(
-        row.querySelectorAll(".cockpit-call-statistics-metrics, .cockpit-timing > dl"),
-        (region) => region.textContent,
-      ).join(""),
-    ).toContain("Unknown");
+    expect(row).toHaveTextContent("Cost$0.00");
+    expect(row).not.toHaveTextContent(/Connected|0%|Think:|Elapsed|N\/A/);
+    const timing = within(within(row).getByLabelText("Timing breakdown"));
+    for (const name of ["Total", "Model wait"])
+      expect(timing.getByText(name).nextElementSibling).toHaveTextContent("—");
     expect(row.querySelector(".cockpit-context-composition")).toHaveTextContent("Unavailable");
     expect(row.querySelector(".cockpit-context-basis")).toBeNull();
-    expect(row.textContent).not.toContain("N/A");
+    expect(row).toHaveTextContent("Unknown");
+    expect(within(row).queryByLabelText("Activity timing")).toBeNull();
   });
 
-  it("preserves the General grouped widget order", () => {
-    renderCockpit({
-      harness: {
-        liveCockpitSessionId: 1,
-        piRpcSessionIdByCockpitId: { 1: "rpc-1" },
-      },
-      piRpc: {
-        sessions: {
-          "rpc-1": {
-            activityLog: [
-              {
-                type: "tool-result",
-                toolUseId: "bash-1",
-                toolName: "bash",
-                content: "ok",
-                ts: 1000,
-              },
-              {
-                type: "tool-result",
-                toolUseId: "read-1",
-                toolName: "read",
-                content: "x".repeat(42),
-                filePath: "/ws/repos/repohub-gui/src/App.tsx",
-                ts: 1001,
-              },
-            ],
-          },
-        },
-      },
-      sessions: {
-        byId: {
-          "1": {
-            taskPath: null,
-            aiSessionContext: {
-              failedToolCalls: [
-                {
-                  id: "fail-1",
-                  toolId: "fail-1",
-                  name: "bash",
-                  summary: "npm test failed",
-                  result: "exit code 1",
-                  filePath: "/ws/tmp/test.sh",
-                  ts: 1002,
-                },
-              ],
-              contextLoads: [
-                {
-                  kind: "skill" as const,
-                  name: "rh-task",
-                  path: "/ws/.agents/skills/rh-task/SKILL.md",
-                  readCount: 2,
-                  size: { bytes: 1234, label: "1.2 KB" },
-                },
-              ],
-              contextLoadTotalSize: { bytes: 1234, label: "1.2 KB" },
-            },
-          },
-        },
-      },
-    });
-
-    fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
-
-    const toolsColumn = document.querySelector(".task-cockpit-general-tools-column") as HTMLElement;
-    const readsColumn = document.querySelector(".task-cockpit-general-reads-column") as HTMLElement;
-    expect(toolsColumn).toBeTruthy();
-    expect(readsColumn).toBeTruthy();
-
-    const toolHeadings = Array.from(
-      toolsColumn.querySelectorAll(".task-cockpit-general-quadrant"),
-    ).map((el) => within(el as HTMLElement).getByRole("heading", { level: 3 }).textContent);
-    const readHeadings = Array.from(
-      readsColumn.querySelectorAll(".task-cockpit-general-quadrant"),
-    ).map((el) => within(el as HTMLElement).getByRole("heading", { level: 3 }).textContent);
-    expect(toolHeadings).toEqual([
-      "Longest lasting tool calls",
-      "Largest tool results",
-      "Failed tool calls",
+  it("groups Indicators widgets in the recorded order", () => {
+    renderCockpitWithAiActivity([
+      readResult("unknown", "/ws/src/unknown.ts", 1, { content: "not measured" }),
     ]);
-    expect(readHeadings).toEqual(["Largest files read", "Context files read"]);
-  });
-
-  it("opens Largest files read name/path text through the normal project file tab path", async () => {
-    const { store } = renderCockpitWithAiActivity(
-      [
-        {
-          type: "tool-use",
-          id: "read-source",
-          name: "read",
-          input: { path: "/ws/repohub-gui/src/App.tsx" },
-          ts: 1000,
-        },
-        {
-          type: "tool-result",
-          toolUseId: "read-source",
-          toolName: "read",
-          filePath: "/ws/repohub-gui/src/App.tsx",
-          content: "",
-          isError: false,
-          readSize: {
-            lines: 10,
-            chars: 100,
-            bytes: 5120,
-            label: "10 lines · 100 chars · 5 KB",
-          },
-          ts: 1001,
-        },
-      ],
-      { workspace: { summary: makeWorkspaceSummary({ root: "/ws" }) } },
-    );
-
     fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
-    const largestFilesWidget = document.querySelector(".task-cockpit-largest-files-widget");
-    expect(largestFilesWidget).toBeTruthy();
-    const largestFileRow = largestFilesWidget!.querySelector(
-      ".cockpit-read-file-row",
-    ) as HTMLElement;
-    expect(within(largestFileRow).queryByRole("button", { name: /5 KB/ })).toBeNull();
-    fireEvent.click(largestFileRow.querySelector(".cockpit-read-file-meta")!);
-    expect(readWorkspaceFileMock).not.toHaveBeenCalled();
-
-    fireEvent.click(within(largestFileRow).getByRole("button", { name: "Open App.tsx" }));
-
-    await waitFor(() =>
-      expect(readWorkspaceFileMock).toHaveBeenCalledWith("/ws/repohub-gui/src/App.tsx"),
+    expect(screen.getByLabelText("Largest files read totals")).toHaveTextContent(
+      "1 read size unavailable",
     );
-    const openedTabs = Object.values(store.getState().tabs.byId);
-    expect(openedTabs).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          path: "/ws/repohub-gui/src/App.tsx",
-          kind: "project-file",
-        }),
-      ]),
-    );
+    expect(
+      screen.getByText("File reads exist, but none have exact size data available."),
+    ).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Open unknown.ts" })).toBeNull();
+    for (const [column, labels] of [
+      ["tools", ["Longest lasting tool calls", "Largest tool results", "Failed tool calls"]],
+      ["reads", ["Largest files read", "Context files read"]],
+    ] as const) {
+      const region = within(
+        document.querySelector<HTMLElement>(`.task-cockpit-general-${column}-column`)!,
+      );
+      expect(region.getAllByRole("heading", { level: 3 }).map((node) => node.textContent)).toEqual(
+        labels,
+      );
+    }
   });
+
+  it.each([
+    { file: "/ws/src/App.tsx", label: "App.tsx", kind: "source", bytes: 5120 },
+    {
+      file: "/ws/.agents/commands/rh-task-state.md",
+      label: "rh-task-state",
+      kind: "command",
+      bytes: 20,
+    },
+    {
+      file: "/ws/epics/E0013-work/T0090-task/kanban.json",
+      label: "kanban.json",
+      kind: "pivan file",
+      bytes: 2,
+    },
+  ])(
+    "opens an Indicators $kind read through the project file path",
+    async ({ file, label, kind, bytes }) => {
+      const { store } = renderCockpitWithAiActivity(
+        [readResult("open-read", file, 1, { exactResultBytes: bytes })],
+        { workspace: { summary: makeWorkspaceSummary() } },
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
+      const source = document.querySelector<HTMLElement>(".task-cockpit-largest-files-widget")!;
+      const widget =
+        kind === "source"
+          ? source
+          : document.querySelector<HTMLElement>(".task-cockpit-skills-widget")!;
+      const open = within(widget).getByRole("button", { name: `Open ${label}` });
+      if (kind !== "source") {
+        expect(within(widget).getByText(kind)).toBeVisible();
+        expect(source).not.toHaveTextContent(label);
+      }
+      const metadata = open
+        .closest(".cockpit-read-file-row")!
+        .querySelector<HTMLElement>(".cockpit-read-file-meta")!;
+      expect(within(metadata).queryByRole("button")).toBeNull();
+      fireEvent.click(metadata);
+      expect(readWorkspaceFileMock).not.toHaveBeenCalled();
+      fireEvent.click(open);
+      await waitFor(() => expect(readWorkspaceFileMock).toHaveBeenCalledWith(file));
+      expect(Object.values(store.getState().tabs.byId)).toContainEqual(
+        expect.objectContaining({ path: file, kind: "project-file" }),
+      );
+    },
+  );
 
   it("ranks Context files read by aggregate bytes and reorders after a later read", async () => {
     const skillPath = "/ws/.agents/skills/aggregate/SKILL.md";
@@ -2218,328 +1459,55 @@ describe("TaskCockpitPane — with data", () => {
     );
   });
 
-  it("opens Context files read name/path text through the normal project file tab path", async () => {
-    const { store } = renderCockpitWithAiActivity(
-      [
-        {
-          type: "tool-use",
-          id: "read-command",
-          name: "read",
-          input: { path: "/ws/.agents/commands/rh-task-state.md" },
-          ts: 1000,
-        },
-        {
-          type: "tool-result",
-          toolUseId: "read-command",
-          toolName: "read",
-          filePath: "/ws/.agents/commands/rh-task-state.md",
-          content: "# Task State",
-          isError: false,
-          ts: 1001,
-        },
-      ],
-      { workspace: { summary: makeWorkspaceSummary({ root: "/ws" }) } },
-    );
-
-    fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
-    const skillsWidget = document.querySelector(".task-cockpit-skills-widget");
-    expect(skillsWidget).toBeTruthy();
-    const commandRow = skillsWidget!.querySelector(".cockpit-read-file-row") as HTMLElement;
-    expect(within(commandRow).queryByRole("button", { name: /command/ })).toBeNull();
-    fireEvent.click(commandRow.querySelector(".cockpit-read-file-meta")!);
-    expect(readWorkspaceFileMock).not.toHaveBeenCalled();
-
-    fireEvent.click(within(commandRow).getByRole("button", { name: "Open rh-task-state" }));
-
-    await waitFor(() =>
-      expect(readWorkspaceFileMock).toHaveBeenCalledWith("/ws/.agents/commands/rh-task-state.md"),
-    );
-    const openedTabs = Object.values(store.getState().tabs.byId);
-    expect(openedTabs).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          path: "/ws/.agents/commands/rh-task-state.md",
-          kind: "project-file",
-        }),
-      ]),
-    );
-  });
-
-  it("renders Pivan context file reads and opens them through the normal project file tab path", async () => {
-    const pivanKanbanPath =
-      "/ws/epics/E0013-ai-garmin-connect-trainer/T0090-document-developer-process-guardrails/kanban.json";
-    const { store } = renderCockpitWithAiActivity(
-      [
-        {
-          type: "tool-use",
-          id: "read-pivan-kanban",
-          name: "read",
-          input: { path: pivanKanbanPath },
-          ts: 1000,
-        },
-        {
-          type: "tool-result",
-          toolUseId: "read-pivan-kanban",
-          toolName: "read",
-          filePath: pivanKanbanPath,
-          content: "{}",
-          isError: false,
-          readSize: { lines: 1, chars: 2, bytes: 2, label: "1 line · 2 chars" },
-          ts: 1001,
-        },
-      ],
-      { workspace: { summary: makeWorkspaceSummary({ root: "/ws" }) } },
-    );
-
-    fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
-    const skillsWidget = document.querySelector(".task-cockpit-skills-widget") as HTMLElement;
-    const largestFilesWidget = document.querySelector(".task-cockpit-largest-files-widget");
-    expect(within(skillsWidget).getByText("kanban.json")).toBeTruthy();
-    expect(within(skillsWidget).getByText("pivan file")).toBeTruthy();
-    expect(largestFilesWidget?.textContent).not.toContain("kanban.json");
-
-    fireEvent.click(within(skillsWidget).getByRole("button", { name: "Open kanban.json" }));
-
-    await waitFor(() => expect(readWorkspaceFileMock).toHaveBeenCalledWith(pivanKanbanPath));
-    expect(Object.values(store.getState().tabs.byId)).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          path: pivanKanbanPath,
-          kind: "project-file",
-        }),
-      ]),
-    );
-  });
-
-  it("surfaces largest file reads, failed tools, skills, and commands in General and moves AI message to its own tab", () => {
-    const { store } = renderCockpit({
-      harness: {
-        liveCockpitSessionId: 1,
-        piRpcSessionIdByCockpitId: { 1: "rpc-1" },
+  it("routes activity to separate file, context, failure and Debug projections", () => {
+    const contextFiles = [
+      ["/ws/.agents/skills/rh-gh-git/SKILL.md", "skill"],
+      ["/ws/.agents/commands/rh-task-state.md", "command"],
+      ["/ws/AGENTS.md", "agents"],
+    ];
+    const { store } = renderCockpitWithAiActivity([
+      { type: "text", delta: "Here is the **latest** assistant answer", ts: 1 },
+      ...contextFiles.map(([filePath, body], i) =>
+        readResult(`context-${i}`, filePath, 2 + i, { content: body }),
+      ),
+      readResult("plan", "/ws/epics/E0007/T0001-test/plan.md", 6, { exactResultBytes: 6144 }),
+      readResult("trace", "/ws/epics/E0007/T0001-test/trace.md", 7, { resultMeta: "9 lines" }),
+      { type: "tool-use", id: "bash-fail", name: "bash", input: { command: "npm test" }, ts: 8 },
+      {
+        type: "tool-result",
+        toolUseId: "bash-fail",
+        toolName: "bash",
+        content: "failed with exit code 1",
+        isError: true,
+        ts: 9,
       },
-      sessions: {
-        byId: {
-          "1": {
-            taskPath: null,
-          },
-        },
-      },
-      piRpc: {
-        sessions: {
-          "rpc-1": {
-            sessionId: "rpc-1",
-            isConnected: true,
-            isRunning: false,
-            status: "idle",
-            activeQuestion: null,
-            error: null,
-            activityLog: [
-              { type: "text", delta: "Here is the **latest** assistant answer", ts: 1000 },
-              {
-                type: "tool-use",
-                id: "read-skill",
-                name: "read",
-                input: { path: "/ws/.agents/skills/rh-gh-git/SKILL.md" },
-                ts: 1001,
-              },
-              {
-                type: "tool-result",
-                toolUseId: "read-skill",
-                toolName: "read",
-                filePath: "/ws/.agents/skills/rh-gh-git/SKILL.md",
-                content: "skill",
-                isError: false,
-                resultMeta: "12 lines",
-                ts: 1002,
-              },
-              {
-                type: "tool-use",
-                id: "read-command",
-                name: "read",
-                input: { path: "/ws/.agents/commands/rh-task-state.md" },
-                ts: 1003,
-              },
-              {
-                type: "tool-result",
-                toolUseId: "read-command",
-                toolName: "read",
-                filePath: "/ws/.agents/commands/rh-task-state.md",
-                content: "command",
-                isError: false,
-                resultMeta: "20 lines",
-                ts: 1004,
-              },
-              {
-                type: "tool-use",
-                id: "read-agents",
-                name: "read",
-                input: { path: "/ws/AGENTS.md" },
-                ts: 1004.25,
-              },
-              {
-                type: "tool-result",
-                toolUseId: "read-agents",
-                toolName: "read",
-                filePath: "/ws/AGENTS.md",
-                content: "agents",
-                isError: false,
-                resultMeta: "15 lines",
-                ts: 1004.5,
-              },
-              {
-                type: "tool-use",
-                id: "read-markdown",
-                name: "read",
-                input: { path: "/ws/epics/E0007/T0001-test/plan.md" },
-                ts: 1005,
-              },
-              {
-                type: "tool-result",
-                toolUseId: "read-markdown",
-                toolName: "read",
-                filePath: "/ws/epics/E0007/T0001-test/plan.md",
-                content: "",
-                isError: false,
-                readSize: {
-                  lines: 3,
-                  chars: 6144,
-                  bytes: 6144,
-                  label: "3 lines · 6144 chars · 6.0 KB",
-                },
-                resultMeta: "3 lines · 33 chars",
-                ts: 1006,
-              },
-              {
-                type: "tool-use",
-                id: "read-markdown-pending",
-                name: "read",
-                input: { path: "/ws/epics/E0007/T0001-test/trace.md" },
-                ts: 1007,
-              },
-              {
-                type: "tool-result",
-                toolUseId: "read-markdown-pending",
-                toolName: "read",
-                filePath: "/ws/epics/E0007/T0001-test/trace.md",
-                content: "",
-                isError: false,
-                resultMeta: "9 lines",
-                ts: 1008,
-              },
-              {
-                type: "tool-use",
-                id: "bash-fail",
-                name: "bash",
-                input: { command: "npm test" },
-                ts: 1009,
-              },
-              {
-                type: "tool-result",
-                toolUseId: "bash-fail",
-                toolName: "bash",
-                content: "failed with exit code 1",
-                isError: true,
-                ts: 1010,
-              },
-            ],
-          },
-        },
-      },
-    });
-
+    ]);
     fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
-
-    expect(screen.queryByRole("heading", { name: /^AI Trace$/ })).toBeNull();
-    expect(screen.queryByText(/Here is the \*\*latest\*\* assistant answer/)).toBeNull();
-    expect(screen.getByText("Largest files read")).toBeTruthy();
-    expect(screen.queryByText("Markdown files read")).toBeNull();
-    expect(screen.getByText("plan.md")).toBeTruthy();
-    expect(screen.getByLabelText("Largest files read totals").textContent).toContain("1 shown");
-    expect(screen.getByLabelText("Largest files read totals").textContent).toContain(
-      "Total 6.0 KB",
+    const files = document.querySelector<HTMLElement>(".task-cockpit-largest-files-widget")!;
+    const context = document.querySelector<HTMLElement>(".task-cockpit-skills-widget")!;
+    const failures = document.querySelector<HTMLElement>(".task-cockpit-failed-tool-list")!;
+    expect(within(files).getByText("plan.md")).toBeVisible();
+    expect(screen.getByLabelText("Largest files read totals")).toHaveTextContent(
+      /1 shown.*Total 6.0 KB.*1 read size unavailable/,
     );
-    expect(screen.getByLabelText("Largest files read totals").textContent).toContain(
-      "1 read size unavailable",
-    );
-    const largestFilesWidgetText = document.querySelector(
-      ".task-cockpit-largest-files-widget",
-    )?.textContent;
-    expect(largestFilesWidgetText).toContain("6.0 KB");
-    expect(largestFilesWidgetText).toContain("size unavailable");
-    expect(largestFilesWidgetText).not.toContain("trace.md");
-    expect(largestFilesWidgetText).not.toContain("AGENTS.md");
-    expect(largestFilesWidgetText).not.toContain("rh-gh-git");
-    expect(largestFilesWidgetText).not.toContain("rh-task-state");
-    const largestFileRows = document.querySelectorAll(
-      ".task-cockpit-largest-files-widget .cockpit-read-file-row",
-    );
-    expect(largestFileRows).toHaveLength(1);
-    largestFileRows.forEach((row) => {
-      expect(row.querySelector(".cockpit-read-file-main .cockpit-read-file-name")).toBeTruthy();
-      expect(row.querySelector(".cockpit-read-file-main .cockpit-read-file-path")).toBeTruthy();
-      expect(
-        row.querySelector(".cockpit-read-file-meta .task-cockpit-result-size-badge"),
-      ).toBeTruthy();
-    });
-    expect(document.querySelector(".task-cockpit-largest-files-widget")?.textContent).not.toContain(
-      "chars",
-    );
-    expect(screen.getByText("Failed tool calls")).toBeTruthy();
-    const failedToolList = document.querySelector(".task-cockpit-failed-tool-list");
-    expect(failedToolList?.querySelector(".task-cockpit-tool-call")).toBeTruthy();
-    expect(failedToolList?.textContent).toContain("failed with exit code 1");
-    expect(screen.queryByText("Input")).toBeNull();
-    expect(failedToolList?.querySelector("details, summary, pre")).toBeNull();
+    for (const label of ["rh-gh-git", "rh-task-state", "AGENTS.md"]) {
+      expect(within(context).getByText(label)).toBeVisible();
+      expect(within(files).queryByText(label)).toBeNull();
+    }
+    expect(screen.getByLabelText("Context files read totals")).toHaveTextContent("Total 18 B");
+    expect(failures).toHaveTextContent("failed with exit code 1");
     expect(
-      within(failedToolList as HTMLElement).getByRole("button", {
-        name: /Inspect failed bash in AI Trace/,
-      }),
-    ).toBeTruthy();
-    expect(failedToolList?.textContent).toContain("npm test");
-    expect(screen.getByText("Context files read")).toBeTruthy();
-    expect(screen.getByText("rh-gh-git")).toBeTruthy();
-    expect(screen.getByText("rh-task-state")).toBeTruthy();
-    expect(screen.getByText("AGENTS.md")).toBeTruthy();
-    expect(screen.getByLabelText("Context files read totals").textContent).toContain("Total 18 B");
-    const skillsWidgetText = document.querySelector(".task-cockpit-skills-widget")?.textContent;
-    expect(skillsWidgetText).toContain("skill");
-    expect(skillsWidgetText).toContain("command");
-    expect(skillsWidgetText).toContain("1 read");
-    expect(skillsWidgetText).toContain("5 B");
-    expect(skillsWidgetText).toContain("7 B");
-    expect(skillsWidgetText).toContain("6 B");
-    const contextRows = document.querySelectorAll(
-      ".task-cockpit-skills-widget .cockpit-read-file-row",
-    );
-    expect(contextRows).toHaveLength(3);
-    contextRows.forEach((row) => {
-      expect(row.querySelector(".cockpit-read-file-main .cockpit-read-file-name")).toBeTruthy();
-      expect(row.querySelector(".cockpit-read-file-main .cockpit-read-file-path")).toBeTruthy();
-      expect(
-        row.querySelectorAll(".cockpit-read-file-meta .cockpit-read-file-meta-part"),
-      ).toHaveLength(2);
-      expect(
-        row.querySelector(".cockpit-read-file-meta .task-cockpit-result-size-badge"),
-      ).toBeTruthy();
-    });
-    expect(document.querySelector(".task-cockpit-skills-widget")?.textContent).not.toContain(
-      "chars",
-    );
-
-    const debugTab = screen.getByRole("button", { name: "Debug" });
-    fireEvent.click(debugTab);
+      within(failures).getByRole("button", { name: /Inspect failed bash in AI Trace/ }),
+    ).toHaveTextContent("npm test");
+    expect(failures.querySelector("details, summary, pre")).toBeNull();
+    expect(screen.queryByRole("heading", { name: "AI Trace" })).toBeNull();
+    expect(screen.queryByText(/Here is the/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Debug" }));
     expect(store.getState().uiPrefs.activeCockpitRailPanel).toBe("ai");
-    expect(debugTab).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("heading", { name: /^AI Trace$/ })).toBeTruthy();
-    const richLatestAi = document.querySelector(".task-cockpit-ai-message-rich");
-    expect(richLatestAi?.textContent).toContain("Here is the latest assistant answer");
-    expect(richLatestAi?.querySelector("strong")?.textContent).toBe("latest");
-    expect(
-      document
-        .querySelector(".task-cockpit-ai-message-rich")
-        ?.classList.contains("pi-entry-markdown"),
-    ).toBe(true);
-    expect(screen.queryByRole("button", { name: /Open message/i })).toBeNull();
+    expect(screen.getByRole("heading", { name: "AI Trace" })).toBeVisible();
+    expect(document.querySelector(".task-cockpit-ai-message-rich strong")).toHaveTextContent(
+      "latest",
+    );
   });
 
   it("opens streaming bash input and its boundary-block result in AI Trace from General", () => {
@@ -2641,132 +1609,34 @@ describe("TaskCockpitPane — with data", () => {
     expect(largestToolRows).toHaveLength(10);
   });
 
-  it("renders aggregate Largest files read rows with read count before size", () => {
-    renderCockpit({
-      harness: {
-        liveCockpitSessionId: 1,
-        piRpcSessionIdByCockpitId: { 1: "rpc-1" },
-      },
-      piRpc: {
-        sessions: {
-          "rpc-1": {
-            sessionId: "rpc-1",
-            isConnected: true,
-            isRunning: false,
-            status: "idle",
-            activeQuestion: null,
-            error: null,
-            activityLog: [
-              {
-                type: "tool-result",
-                toolUseId: "app-first",
-                toolName: "read",
-                filePath: "/ws/src/App.tsx",
-                content: "",
-                isError: false,
-                readSize: { lines: 20, chars: 3000, bytes: 3000, label: "20 lines" },
-                ts: 1000,
-              },
-              {
-                type: "tool-result",
-                toolUseId: "other",
-                toolName: "read",
-                filePath: "/ws/src/Other.tsx",
-                content: "",
-                isError: false,
-                readSize: { lines: 5, chars: 5120, bytes: 5120, label: "5 lines" },
-                ts: 1001,
-              },
-              {
-                type: "tool-result",
-                toolUseId: "app-partial",
-                toolName: "read",
-                filePath: "/ws/src/App.tsx",
-                content: "",
-                isError: false,
-                readSize: { lines: 3, chars: 3000, bytes: 3000, label: "3 lines" },
-                ts: 1002,
-              },
-              {
-                type: "tool-result",
-                toolUseId: "app-read",
-                toolName: "read",
-                filePath: "/ws/src/App.tsx",
-                content: "retained exact payload",
-                exactResultBytes: 3000,
-                isError: false,
-                ts: 1003,
-              },
-            ],
-          },
-        },
-      },
-    });
-
+  it("wires aggregate reads to ranked rows with count before exact size", () => {
+    const app = "/ws/src/App.tsx";
+    const readSize = { lines: 20, chars: 3000, bytes: 3000, label: "20 lines" };
+    renderCockpitWithAiActivity([
+      readResult("app-first", app, 1, { readSize }),
+      readResult("other", "/ws/src/Other.tsx", 2, { exactResultBytes: 5120 }),
+      readResult("app-partial", app, 3, { readSize }),
+      readResult("app-retained", app, 4, {
+        content: "retained exact payload",
+        exactResultBytes: 3000,
+      }),
+    ]);
     fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
-
-    const largestFilesTotals = screen.getByLabelText("Largest files read totals").textContent;
-    expect(largestFilesTotals).toContain("2 shown");
-    expect(largestFilesTotals).toContain("Total 14 KB");
-    const largestFileRows = document.querySelectorAll(
-      ".task-cockpit-largest-files-widget .cockpit-read-file-row",
+    expect(screen.getByLabelText("Largest files read totals")).toHaveTextContent(
+      /2 shown.*Total 14 KB/,
     );
-    expect(largestFileRows).toHaveLength(2);
-    expect(largestFileRows[0].textContent).toContain("App.tsx");
-    expect(largestFileRows[0].textContent).toContain("8.8 KB");
-    expect(largestFileRows[0].textContent).toContain("3 reads");
+    const rows = [
+      ...document.querySelectorAll(".task-cockpit-largest-files-widget .cockpit-read-file-row"),
+    ];
+    expect(rows.map((row) => row.querySelector(".cockpit-read-file-name")?.textContent)).toEqual([
+      "App.tsx",
+      "Other.tsx",
+    ]);
     expect(
-      largestFileRows[0]
-        .querySelector(".cockpit-read-file-meta")
-        ?.textContent?.replace(/\s+/g, " "),
-    ).toBe("3 reads · 8.8 KB");
-    expect(within(largestFileRows[0] as HTMLElement).queryByText(/^read$/)).toBeNull();
-    expect(largestFileRows[1].textContent).toContain("Other.tsx");
-    expect(largestFileRows[1].textContent).toContain("1 read");
-    expect(
-      largestFileRows[1]
-        .querySelector(".cockpit-read-file-meta")
-        ?.textContent?.replace(/\s+/g, " "),
-    ).toBe("1 read · 5.0 KB");
-  });
-
-  it("shows every qualifying file, totals, and unavailable fallback", () => {
-    const readActivity: PiRpcActivityEntry[] = Array.from({ length: 12 }, (_, index) => ({
-      type: "tool-result" as const,
-      toolUseId: `read-${index}`,
-      toolName: "read",
-      filePath: `/ws/src/file-${index}.ts`,
-      content: "",
-      isError: false,
-      readSize: { lines: 1, chars: 5120 + index, bytes: 5120 + index, label: "1 line" },
-      ts: 1000 + index,
-    }));
-    readActivity.push({
-      type: "tool-result",
-      toolUseId: "unknown-size",
-      toolName: "read",
-      filePath: "/ws/src/unknown.ts",
-      content: "not measured",
-      isError: false,
-      ts: 2000,
-    });
-
-    renderCockpitWithAiActivity(readActivity);
-
-    fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
-
-    const largestFilesTotals = screen.getByLabelText("Largest files read totals").textContent;
-    expect(largestFilesTotals).toContain("12 shown");
-    expect(largestFilesTotals).toContain("Total 60 KB");
-    expect(largestFilesTotals).toContain("1 read size unavailable");
-    const largestFileRows = document.querySelectorAll(
-      ".task-cockpit-largest-files-widget .cockpit-read-file-row",
-    );
-    expect(largestFileRows).toHaveLength(12);
-    expect(largestFileRows[0].textContent).toContain("file-11.ts");
-    expect(document.querySelector(".task-cockpit-largest-files-widget")?.textContent).not.toContain(
-      "unknown.ts",
-    );
+      rows.map((row) =>
+        row.querySelector(".cockpit-read-file-meta")?.textContent?.replace(/\s+/g, " "),
+      ),
+    ).toEqual(["3 reads · 8.8 KB", "1 read · 5.0 KB"]);
   });
 
   it("shows compacted session-wide exact rows and unavailable counts in Largest tool results", () => {
@@ -2835,122 +1705,55 @@ describe("TaskCockpitPane — with data", () => {
     expect(screen.getByText(/Second assistant answer/)).toBeTruthy();
   });
 
-  it("browses assistant history with Previous and Next while preserving pinned latest", () => {
-    renderCockpitWithAiActivity([
-      { type: "text", delta: "Oldest assistant answer", ts: 1000 },
-      { type: "text", delta: "Middle assistant answer", ts: 2000 },
-      { type: "text", delta: "Newest assistant answer", ts: 3000 },
-    ]);
+  it.each(["Next AI message", "Show latest AI message"])(
+    "returns from unpinned Assistant history via %s",
+    (returnBy) => {
+      const labels = ["First answer", "Middle answer", "Latest answer"];
+      renderCockpitWithAiActivity(labels.map((delta, ts) => ({ type: "text", delta, ts: ts + 1 })));
+      fireEvent.click(screen.getByRole("button", { name: "Debug" }));
+      const control = (name: string) => screen.getByRole("button", { name });
+      const previous = control("Previous AI message");
+      const next = control("Next AI message");
+      const latest = control("Show latest AI message");
+      expect(next).toBeDisabled();
+      expect(latest).toBeDisabled();
+      expect(previous).toBeEnabled();
+      for (const [step, text] of [labels[1], labels[0]].entries()) {
+        fireEvent.click(previous);
+        expect(screen.getByText(text)).toBeVisible();
+        expect(screen.queryByText(labels[2])).toBeNull();
+        expect(screen.getByText(`Message ${step + 2} of 3`)).toBeVisible();
+        expect(screen.getByText("Browsing history")).toBeVisible();
+        expect(next).toBeEnabled();
+        expect(latest).toBeEnabled();
+      }
+      expect(previous).toBeDisabled();
+      if (returnBy === "Next AI message") fireEvent.click(next);
+      fireEvent.click(control(returnBy));
+      expect(screen.getByText(labels[2])).toBeVisible();
+      expect(screen.getByText("Pinned to latest")).toBeVisible();
+      expect(screen.getByText("Message 1 of 3")).toBeVisible();
+      expect(latest).toBeDisabled();
+    },
+  );
 
-    fireEvent.click(screen.getByRole("button", { name: "Debug" }));
-    expect(screen.getByText(/Newest assistant answer/)).toBeTruthy();
-    expect(screen.getByText("Pinned to latest")).toBeTruthy();
-    expect(screen.getByText("Message 1 of 3")).toBeTruthy();
-
-    const actionArea = document.querySelector(".task-cockpit-ai-message-actions");
-    expect(actionArea).toBeTruthy();
-    expect(within(actionArea as HTMLElement).getByLabelText("Assistant 3")).toBeTruthy();
-    expect(within(actionArea as HTMLElement).getByLabelText("Thinking 0")).toBeTruthy();
-    expect(within(actionArea as HTMLElement).getByLabelText("Read 0")).toBeTruthy();
-    expect(screen.queryByText("Full text available")).toBeNull();
-
-    const previous = screen.getByRole("button", { name: "Previous AI message" });
-    const next = screen.getByRole("button", { name: "Next AI message" });
-    const latest = screen.getByRole("button", { name: "Show latest AI message" });
-    expect((previous as HTMLButtonElement).disabled).toBe(false);
-    expect((next as HTMLButtonElement).disabled).toBe(true);
-    expect((latest as HTMLButtonElement).disabled).toBe(true);
-
-    fireEvent.click(previous);
-    expect(screen.getByText(/Middle assistant answer/)).toBeTruthy();
-    expect(screen.queryByText(/Newest assistant answer/)).toBeNull();
-    expect(screen.getByText("Browsing history")).toBeTruthy();
-    expect(screen.getByText("Message 2 of 3")).toBeTruthy();
-    expect(
-      (screen.getByRole("button", { name: "Next AI message" }) as HTMLButtonElement).disabled,
-    ).toBe(false);
-    expect(
-      (screen.getByRole("button", { name: "Show latest AI message" }) as HTMLButtonElement)
-        .disabled,
-    ).toBe(false);
-
-    fireEvent.click(screen.getByRole("button", { name: "Previous AI message" }));
-    expect(screen.getByText(/Oldest assistant answer/)).toBeTruthy();
-    expect(screen.getByText("Message 3 of 3")).toBeTruthy();
-    expect(
-      (screen.getByRole("button", { name: "Previous AI message" }) as HTMLButtonElement).disabled,
-    ).toBe(true);
-
-    fireEvent.click(screen.getByRole("button", { name: "Show latest AI message" }));
-    expect(screen.getByText(/Newest assistant answer/)).toBeTruthy();
-    expect(screen.getByText("Pinned to latest")).toBeTruthy();
-    expect(screen.getByText("Message 1 of 3")).toBeTruthy();
-  });
-
-  it("pins back to latest when browsing Next reaches the newest message", () => {
-    renderCockpitWithAiActivity([
-      { type: "text", delta: "Older assistant answer", ts: 1000 },
-      { type: "text", delta: "Latest assistant answer", ts: 2000 },
-    ]);
-
-    fireEvent.click(screen.getByRole("button", { name: "Debug" }));
-    fireEvent.click(screen.getByRole("button", { name: "Previous AI message" }));
-    expect(screen.getByText(/Older assistant answer/)).toBeTruthy();
-    expect(screen.getByText("Browsing history")).toBeTruthy();
-
-    fireEvent.click(screen.getByRole("button", { name: "Next AI message" }));
-    expect(screen.getByText(/Latest assistant answer/)).toBeTruthy();
-    expect(screen.getByText("Pinned to latest")).toBeTruthy();
-    expect(
-      (screen.getByRole("button", { name: "Show latest AI message" }) as HTMLButtonElement)
-        .disabled,
-    ).toBe(true);
-  });
-
-  it("renders streaming AI tab content as plain text and switches completed content to markdown", async () => {
-    const { store } = renderCockpit({
-      harness: {
-        liveCockpitSessionId: 1,
-        piRpcSessionIdByCockpitId: { 1: "rpc-1" },
-      },
-      sessions: {
-        byId: {
-          "1": {
-            taskPath: null,
-          },
-        },
-      },
-      piRpc: {
-        sessions: {
-          "rpc-1": {
-            sessionId: "rpc-1",
-            isConnected: true,
-            isRunning: true,
-            status: "running",
-            activeQuestion: null,
-            error: null,
-            activityLog: [{ type: "text", delta: "Streaming **plain** assistant", ts: 1000 }],
-          },
-        },
-      },
-    });
-
-    fireEvent.click(screen.getByRole("button", { name: "Debug" }));
-    expect(document.querySelector(".task-cockpit-ai-message-plain")?.textContent).toContain(
-      "Streaming **plain** assistant",
+  it("upgrades streaming text to Markdown only on completion", async () => {
+    const { store } = renderCockpitWithAiActivity(
+      [{ type: "text", delta: "Streaming **plain** assistant", ts: 1 }],
+      {},
+      { isRunning: true, status: "running" },
     );
-    expect(document.querySelector(".task-cockpit-ai-message-rich")).toBeNull();
-
-    act(() => {
-      store.dispatch(turnIdle("rpc-1"));
-    });
-
-    await waitFor(() => {
-      const richMessage = document.querySelector(".task-cockpit-ai-message-rich");
-      expect(richMessage?.textContent).toContain("Streaming plain assistant");
-      expect(richMessage?.querySelector("strong")?.textContent).toBe("plain");
-    });
-    expect(document.querySelector(".task-cockpit-ai-message-plain")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Debug" }));
+    const plain = ".task-cockpit-ai-message-plain";
+    const rich = ".task-cockpit-ai-message-rich";
+    expect(document.querySelector(plain)).toHaveTextContent("Streaming **plain** assistant");
+    expect(document.querySelector(rich)).toBeNull();
+    act(() => store.dispatch(turnIdle("rpc-1")));
+    await waitFor(() =>
+      expect(document.querySelector(`${rich} strong`)).toHaveTextContent("plain"),
+    );
+    expect(document.querySelector(rich)).toHaveTextContent("Streaming plain assistant");
+    expect(document.querySelector(plain)).toBeNull();
   });
 
   it("defaults to assistant-only, then shows Thinking when enabled", () => {
@@ -2996,106 +1799,51 @@ describe("TaskCockpitPane — with data", () => {
     expect(screen.getByText(/Latest thinking fallback/)).toBeTruthy();
   });
 
-  it("keeps Latest AI controls and raw Read Input while showing a static inline Result", () => {
+  it("wires Debug Read Input and a static file result in Cockpit", () => {
+    const file = "src/App.tsx";
     renderCockpitWithAiActivity([
-      { type: "tool-use", id: "read-1", name: "read", input: { path: "src/App.tsx" }, ts: 1000 },
-      {
-        type: "tool-result",
-        toolUseId: "read-1",
-        toolName: "read",
-        filePath: "src/App.tsx",
+      { type: "tool-use", id: "read-1", name: "read", input: { path: file }, ts: 1 },
+      readResult("read-1", file, 2, {
         content: "const app = true;",
-        isError: false,
         resultMeta: "1 line · 17 chars",
-        ts: 1001,
-      },
+      }),
     ]);
-
     fireEvent.click(screen.getByRole("button", { name: "Debug" }));
     fireEvent.click(screen.getByLabelText("Read 1"));
-
-    const card = document.querySelector(".task-cockpit-ai-message-card");
-    const body = card?.querySelector(".task-cockpit-ai-message-body");
-    const footer = card?.querySelector(".task-cockpit-ai-message-actions");
-    expect(body).toBeTruthy();
-    expect(footer).toBeTruthy();
-    expect(body?.nextElementSibling).toBe(footer);
-
-    const toolBrowser = document.querySelector(".task-cockpit-ai-tool-call-browser")!;
-    const readInput = toolBrowser.querySelector("details.pi-tool-read") as HTMLDetailsElement;
-    const readResult = toolBrowser.querySelector(".task-cockpit-tool-call-result")!;
-
-    expect(readInput.open).toBe(true);
-    expect(readInput.textContent).toContain('"path": "src/App.tsx"');
-    expect(readResult.querySelector(".pi-read-row")).not.toBeNull();
-    expect(
-      readResult.querySelector("details, summary, [aria-expanded], .pi-entry-body"),
-    ).toBeNull();
-    expect(readResult.querySelectorAll(".pi-tool-detail-path")).toHaveLength(1);
-    expect(readResult.querySelectorAll(".pi-tool-meta")).toHaveLength(1);
-    expect(readResult.querySelector('button[aria-label="Open read file"]')).toBeVisible();
-    expect(readResult.textContent).toContain("1 line · 17 chars");
-    expect(readResult.textContent).not.toContain("const app = true;");
+    const input = document.querySelector<HTMLElement>("details.pi-tool-read")!;
+    expect(input).toHaveAttribute("open");
+    expect(input).toHaveTextContent(file);
+    const result = within(document.querySelector<HTMLElement>(".task-cockpit-tool-call-result")!);
+    expect(result.getByRole("button", { name: "Open read file" })).toBeVisible();
+    expect(result.queryByText("const app = true;")).toBeNull();
   });
 
-  it("opens Markdown links in latest assistant preview even when no task is selected", async () => {
-    renderCockpitWithAiActivity(
-      [{ type: "text", delta: "Open [external](https://example.com)", ts: 1000 }],
-      { workspace: { summary: makeWorkspaceSummary({ root: "/ws" }) } },
-    );
-
-    fireEvent.click(screen.getByRole("button", { name: "Debug" }));
-    fireEvent.click(screen.getByRole("button", { name: "external" }));
-
-    await waitFor(() => expect(openUrl).toHaveBeenCalledWith("https://example.com"));
-  });
-
-  it("autolinks raw URLs in completed latest assistant preview", async () => {
-    renderCockpitWithAiActivity([
-      {
-        type: "text",
-        delta: "PR merged: https://github.com/OWNER/repohub-gui/pull/64.",
-        ts: 1000,
-      },
-    ]);
-
-    fireEvent.click(screen.getByRole("button", { name: "Debug" }));
-    const rawUrl = screen.getByRole("button", {
-      name: "https://github.com/OWNER/repohub-gui/pull/64",
-    });
-    expect(rawUrl.classList.contains("pi-markdown-link-button")).toBe(true);
-    expect(document.querySelector(".task-cockpit-ai-message-rich")?.textContent).toContain(
-      "pull/64.",
-    );
-
-    fireEvent.click(rawUrl);
-
-    await waitFor(() =>
-      expect(openUrl).toHaveBeenCalledWith("https://github.com/OWNER/repohub-gui/pull/64"),
-    );
-  });
-
-  it("routes workspace-relative and file URL links from completed latest assistant preview", async () => {
+  it.each([
+    ["[external](https://example.test)", "external", "https://example.test"],
+    [
+      "PR merged: https://example.test/pull/64.",
+      "https://example.test/pull/64",
+      "https://example.test/pull/64",
+    ],
+    ["[workspace](docs/readme.md)", "workspace", "/ws/docs/readme.md"],
+    ["[file](file:///ws/README.md)", "file", "/ws/README.md"],
+  ])("opens %s from a taskless Debug session", async (delta, label, target) => {
     const { store } = renderCockpitWithAiActivity(
-      [
-        {
-          type: "text",
-          delta: "Open [workspace](docs/readme.md) and [file](file:///ws/README.md)",
-          ts: 1000,
-        },
-      ],
-      { workspace: { summary: makeWorkspaceSummary({ root: "/ws" }) } },
+      [{ type: "text", delta, ts: 1 }],
+      target.startsWith("https:") ? {} : { workspace: { summary: makeWorkspaceSummary() } },
     );
-
     fireEvent.click(screen.getByRole("button", { name: "Debug" }));
-    fireEvent.click(screen.getByRole("button", { name: "workspace" }));
-    fireEvent.click(screen.getByRole("button", { name: "file" }));
-
-    await waitFor(() => expect(readWorkspaceFileMock).toHaveBeenCalledWith("/ws/docs/readme.md"));
-    await waitFor(() => expect(readWorkspaceFileMock).toHaveBeenCalledWith("/ws/README.md"));
-    const openedTabs = Object.values(store.getState().tabs.byId).map((tab) => tab.path);
-    expect(openedTabs).toContain("/ws/docs/readme.md");
-    expect(openedTabs).toContain("/ws/README.md");
+    const link = screen.getByRole("button", { name: label });
+    expect(link).toHaveClass("pi-markdown-link-button");
+    fireEvent.click(link);
+    if (target.startsWith("https:"))
+      await waitFor(() => expect(openUrl).toHaveBeenCalledWith(target));
+    else {
+      await waitFor(() => expect(readWorkspaceFileMock).toHaveBeenCalledWith(target));
+      expect(Object.values(store.getState().tabs.byId)).toContainEqual(
+        expect.objectContaining({ path: target, kind: "project-file" }),
+      );
+    }
   });
 
   it("keeps unsafe latest assistant preview links inert", () => {

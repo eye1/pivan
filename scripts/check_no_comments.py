@@ -447,9 +447,9 @@ def covered(path: str) -> bool:
     return Path(path).suffix in LANGUAGES and not path.startswith(EXCLUDED_PREFIXES)
 
 
-def tracked_paths(root: Path) -> list[str]:
-    output = subprocess.run(["git", "-C", str(root), "ls-files", "-z"], check=True,
-                            capture_output=True, text=True).stdout
+def repository_paths(root: Path) -> list[str]:
+    output = subprocess.run(["git", "-C", str(root), "ls-files", "-z", "--cached", "--others",
+                             "--exclude-standard"], check=True, capture_output=True, text=True).stdout
     return sorted(path for path in output.split("\0") if path and covered(path))
 
 
@@ -472,10 +472,10 @@ def violations(root: Path, paths: list[str]) -> list[str]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("paths", nargs="*", help="repository-relative files (default: all tracked covered files)")
+    parser.add_argument("paths", nargs="*", help="repository-relative files (default: all tracked and untracked, not ignored, covered files)")
     parser.add_argument("--root", type=Path, default=ROOT, help="repository root")
     args = parser.parse_args(argv)
-    paths = [path for path in args.paths if covered(path)] if args.paths else tracked_paths(args.root)
+    paths = [path for path in args.paths if covered(path)] if args.paths else repository_paths(args.root)
     found = violations(args.root, paths)
     for line in found:
         print(line)

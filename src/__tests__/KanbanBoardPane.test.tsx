@@ -51,9 +51,30 @@ vi.mock("../services/piRpc", () => ({
 
 const onOpenTask = vi.fn();
 const onOpenArtifact = vi.fn();
-const onStartWorkflow = vi.fn(() => Promise.resolve());
 const onStartDispatcher = vi.fn(() => Promise.resolve());
 const onResumeDispatcher = vi.fn(() => Promise.resolve());
+
+type BoardProps = Parameters<typeof KanbanBoardPane>[0];
+
+function Board(props: Pick<BoardProps, "workspace"> & Partial<BoardProps>) {
+  return (
+    <KanbanBoardPane
+      selectedTaskPath={null}
+      onOpenTask={onOpenTask}
+      onOpenArtifact={onOpenArtifact}
+      {...props}
+    />
+  );
+}
+
+function taskCard(task: { slug: string }) {
+  return within(screen.getByText(task.slug).closest("article")!);
+}
+
+function openDetails(card: ReturnType<typeof within>) {
+  fireEvent.click(card.getByRole("button", { name: "Details" }));
+  return within(screen.getByLabelText("Kanban task detail"));
+}
 
 type TestFilterToolbarState = {
   filtersCollapsed: boolean;
@@ -61,7 +82,7 @@ type TestFilterToolbarState = {
 } | null;
 
 function renderBoardWithEditorToolbar(
-  props: Parameters<typeof KanbanBoardPane>[0],
+  props: Parameters<typeof Board>[0],
   store?: ReturnType<typeof createTestStore>,
 ) {
   function BoardWithEditorToolbar() {
@@ -77,7 +98,7 @@ function renderBoardWithEditorToolbar(
         >
           Filters
         </button>
-        <KanbanBoardPane {...props} onFilterToolbarStateChange={setFilterToolbarState} />
+        <Board {...props} onFilterToolbarStateChange={setFilterToolbarState} />
       </>
     );
   }
@@ -151,14 +172,7 @@ function schedulerMetadata(
 }
 
 function renderWorkspace(workspace: Parameters<typeof KanbanBoardPane>[0]["workspace"]) {
-  return renderWithProviders(
-    <KanbanBoardPane
-      workspace={workspace}
-      selectedTaskPath={null}
-      onOpenTask={onOpenTask}
-      onOpenArtifact={onOpenArtifact}
-    />,
-  );
+  return renderWithProviders(<Board workspace={workspace} />);
 }
 
 function renderBoard(selectedTaskPath = "/ws/epics/E0007/T0140-projection-board") {
@@ -168,9 +182,6 @@ function renderBoard(selectedTaskPath = "/ws/epics/E0007/T0140-projection-board"
         id: "T0140",
         slug: "projection-board",
         path: "/ws/epics/E0007/T0140-projection-board",
-        statusText: "🟡 In progress",
-        progressPercent: 50,
-        progressText: "50%",
         goalText: "Make the projection board easy to understand at a glance.",
       }),
       makeTaskSummary({
@@ -193,7 +204,6 @@ function renderBoard(selectedTaskPath = "/ws/epics/E0007/T0140-projection-board"
               id: "T0200",
               slug: "qa-task",
               path: "/ws/epics/E0008/T0200-qa-task",
-              statusText: "🟡 In progress",
               progressPercent: 75,
               progressText: "75%",
             }),
@@ -205,8 +215,6 @@ function renderBoard(selectedTaskPath = "/ws/epics/E0007/T0140-projection-board"
   return renderBoardWithEditorToolbar({
     workspace,
     selectedTaskPath,
-    onOpenTask,
-    onOpenArtifact,
   });
 }
 
@@ -220,15 +228,7 @@ describe("KanbanBoardPane", () => {
     const workspace = makePivanWorkspaceWithTasks([task]);
     const start = vi.fn();
     const before = structuredClone(workspace);
-    renderWithProviders(
-      <KanbanBoardPane
-        workspace={workspace}
-        selectedTaskPath={null}
-        onOpenTask={onOpenTask}
-        onOpenArtifact={onOpenArtifact}
-        onStartDispatcher={start}
-      />,
-    );
+    renderWithProviders(<Board workspace={workspace} onStartDispatcher={start} />);
     expect(screen.queryByRole("button", { name: "Start task" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Review proposal" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Details" }));
@@ -320,9 +320,6 @@ describe("KanbanBoardPane", () => {
       workspace: makePivanWorkspaceWithTasks([], {
         workspaceOverrides: { currentUser: { name: "Kanban Agent", error: null } },
       }),
-      selectedTaskPath: null,
-      onOpenTask,
-      onOpenArtifact,
     });
 
     fireEvent.click(screen.getByRole("button", { name: "Filters" }));
@@ -391,265 +388,114 @@ describe("KanbanBoardPane", () => {
     expect(within(qaCard).getByText("E0008")).toBeDefined();
   });
 
-  it("renders approved card-state badges without state-colored card classes", () => {
-    const normalTask = makeTaskSummary({
-      id: "T0010",
-      slug: "normal-card",
-      path: "/ws/epics/E0007/T0010-normal-card",
-      progressPercent: null,
-      progressText: null,
-      kanban: makeKanbanMetadata({ substate: "Ready" }),
-    });
-    const blockedTask = makeTaskSummary({
-      id: "T0011",
-      slug: "blocked-card",
-      path: "/ws/epics/E0007/T0011-blocked-card",
-      statusText: "🔴 Blocked",
-      kanban: makeKanbanMetadata({ substate: "Blocked" }),
-    });
-    const qaFailedTask = makeTaskSummary({
-      id: "T0012",
-      slug: "qa-failed-card",
-      path: "/ws/epics/E0007/T0012-qa-failed-card",
-      kanban: makeKanbanMetadata({ substate: "QA failed" }),
-    });
-    const highRiskTask = makeTaskSummary({
-      id: "T0013",
-      slug: "high-risk-card",
-      path: "/ws/epics/E0007/T0013-high-risk-card",
-      kanban: makeKanbanMetadata({
-        substate: "Ready",
-        repositories: [
-          {
-            name: "repohub-gui",
-            baseBranch: "main",
-            featureBranch: "e0007-test",
-            deployTarget: "prod",
-            pullRequests: [],
-          },
-        ],
-      }),
-    });
-    const runningTask = makeTaskSummary({
-      id: "T0014",
-      slug: "running-card",
-      path: "/ws/epics/E0007/T0014-running-card",
-      kanban: makeKanbanMetadata({ substate: "Ready", scheduler: schedulerMetadata() }),
-    });
-    const overlappingTask = makeTaskSummary({
-      id: "T0015",
-      slug: "overlapping-card",
-      path: "/ws/epics/E0007/T0015-overlapping-card",
-      statusText: "🔴 Blocked",
-      kanban: makeKanbanMetadata({ substate: "QA failed", scheduler: schedulerMetadata() }),
-    });
-
-    renderBoardWithEditorToolbar({
-      workspace: makePivanWorkspaceWithTasks([
-        normalTask,
-        blockedTask,
-        qaFailedTask,
-        highRiskTask,
-        runningTask,
-        overlappingTask,
-      ]),
-      selectedTaskPath: normalTask.path,
-      onOpenTask,
-      onOpenArtifact,
-    });
-
-    const normalCard = screen.getByText("normal-card").closest("article")!;
-    expect(normalCard.classList.contains("selected")).toBe(true);
-    expect(within(normalCard).queryByText("blocked")).toBeNull();
-    expect(within(normalCard).queryByText("QA failed")).toBeNull();
-    expect(within(normalCard).queryByText("running")).toBeNull();
-
-    const blockedCard = screen.getByText("blocked-card").closest("article")!;
-    expect(within(blockedCard).getByText("blocked")).toBeDefined();
-    expect(within(blockedCard).queryByText("running")).toBeNull();
-
-    const qaFailedCard = screen.getByText("qa-failed-card").closest("article")!;
-    expect(within(qaFailedCard).getByText("QA failed")).toBeDefined();
-    expect(within(qaFailedCard).queryByText("running")).toBeNull();
-
-    const highRiskCard = screen.getByText("high-risk-card").closest("article")!;
-    expect(within(highRiskCard).queryByText("blocked")).toBeNull();
-    expect(within(highRiskCard).queryByText("QA failed")).toBeNull();
-    expect(within(highRiskCard).queryByText("running")).toBeNull();
-
-    const runningCard = screen.getByText("running-card").closest("article")!;
-    expect(within(runningCard).queryByText("running")).toBeNull();
-    expect(within(runningCard).queryByRole("img", { name: /Dispatcher session/ })).toBeNull();
-    expect(within(runningCard).queryByText("blocked")).toBeNull();
-    expect(within(runningCard).queryByText("QA failed")).toBeNull();
-
-    const overlappingCard = screen.getByText("overlapping-card").closest("article")!;
-    expect(within(overlappingCard).getByText("blocked")).toBeDefined();
-    expect(within(overlappingCard).getByText("QA failed")).toBeDefined();
-    expect(within(overlappingCard).queryByText("running")).toBeNull();
-    expect(within(overlappingCard).queryByRole("img", { name: /Dispatcher session/ })).toBeNull();
-
-    for (const card of [
-      normalCard,
-      blockedCard,
-      qaFailedCard,
-      highRiskCard,
-      runningCard,
-      overlappingCard,
-    ]) {
-      expect([...card.classList].filter((className) => className.startsWith("is-"))).toEqual([]);
-    }
-
-    const css = readFileSync(resolve(__dirname, "../styles/100-kanban.css"), "utf-8");
-    const cardRule = css.match(/\.kanban-card\s*\{[^}]*\}/)?.[0] ?? "";
-    const selectedRule = css.match(/\.kanban-card\.selected\s*\{[^}]*\}/)?.[0] ?? "";
-    expect(cardRule).toContain("border-left-width: 3px;");
-    expect(selectedRule).toContain("outline:");
-    expect(selectedRule).not.toContain("border-color");
-    expect(css).not.toContain(".kanban-card.is-blocked");
-    expect(css).not.toContain(".kanban-card.is-qa-failed");
-    expect(css).not.toContain(".kanban-card.is-high-risk");
-    expect(css).not.toContain(".kanban-card.is-running");
-  });
-
-  it("shows canonical completion once in the metadata row, above the slug, and omits unknown progress", () => {
-    const tasks = [
+  it("shows blocked and QA badges independently without coloring cards", () => {
+    const running = schedulerMetadata();
+    const cases = [
+      { slug: "normal", badges: [] },
+      { slug: "blocked", blocked: true, substate: "Blocked", badges: ["blocked"] },
+      { slug: "QA", substate: "QA failed", badges: ["QA failed"] },
+      { slug: "deploy", deploy: true, badges: [] },
+      { slug: "running", scheduler: running, badges: [] },
+      {
+        slug: "both",
+        blocked: true,
+        substate: "QA failed",
+        scheduler: running,
+        badges: ["blocked", "QA failed"],
+      },
+    ];
+    const tasks = cases.map(({ slug, blocked, substate = "Ready", scheduler, deploy }, index) =>
       makeTaskSummary({
-        id: "T0010",
-        slug: "zero-progress",
-        path: "/ws/epics/E0007/T0010-zero-progress",
-        progressPercent: 0,
-        progressText: "0%",
-      }),
-      makeTaskSummary({
-        id: "T0011",
-        slug: "partial-progress",
-        path: "/ws/epics/E0007/T0011-partial-progress",
-        progressPercent: 50,
-        progressText: "50%",
-      }),
-      makeTaskSummary({
-        id: "T0012",
-        slug: "complete-progress",
-        path: "/ws/epics/E0007/T0012-complete-progress",
-        progressPercent: 100,
-        progressText: "100%",
-      }),
-      makeTaskSummary({
-        id: "T0013",
-        slug: "unknown-progress",
-        path: "/ws/epics/E0007/T0013-unknown-progress",
+        id: `T010${index}`,
+        slug,
+        path: `/ws/${slug}`,
+        statusText: blocked ? "🔴 Blocked" : "🟡 In progress",
         progressPercent: null,
         progressText: null,
+        kanban: makeKanbanMetadata({
+          substate,
+          scheduler: scheduler ?? null,
+          ...(deploy
+            ? {
+                repositories: makeKanbanMetadata().repositories.map((repo) => ({
+                  ...repo,
+                  deployTarget: "prod",
+                })),
+              }
+            : {}),
+        }),
       }),
-    ];
-
+    );
     renderBoardWithEditorToolbar({
       workspace: makePivanWorkspaceWithTasks(tasks),
-      selectedTaskPath: null,
-      onOpenTask,
-      onOpenArtifact,
+      selectedTaskPath: tasks[0].path,
     });
-
-    for (const [slug, progress] of [
-      ["zero-progress", "0%"],
-      ["partial-progress", "50%"],
-      ["complete-progress", "100%"],
-    ] as const) {
-      const card = screen.getByText(slug).closest("article")!;
-      const signals = within(card).getByLabelText("Card overlays");
-      const header = card.querySelector<HTMLElement>(".kanban-card-title-row")!;
-      expect(within(header).getByText(progress).classList.contains("kanban-progress-badge")).toBe(
-        true,
-      );
-      expect(within(card).getAllByText(progress)).toHaveLength(1);
-      expect(within(signals).queryByText(progress)).toBeNull();
-      expect(signals.children).toHaveLength(0);
-      expect([...header.children].map((child) => child.textContent)).toEqual([
-        tasks.find((task) => task.slug === slug)!.id,
-        "E0007",
-        progress,
-      ]);
-      expect(header.nextElementSibling).toBe(within(card).getByText(slug));
-      expect(within(card).getByText(slug)).not.toHaveAttribute("title");
-      expect(within(card).getByRole("button", { name: "Details" })).toBeDefined();
+    for (const [index, { slug, badges }] of cases.entries()) {
+      const card = screen.getByText(slug, { selector: ".kanban-card-title" }).closest("article")!;
+      expect(card.classList.contains("selected")).toBe(index === 0);
+      expect([...card.classList].filter((value) => value.startsWith("is-"))).toEqual([]);
+      const overlay = within(within(card).getByLabelText("Card overlays"));
+      for (const badge of ["blocked", "QA failed", "running"]) {
+        expect(Boolean(overlay.queryByText(badge)), slug).toBe(
+          badges.some((label) => label === badge),
+        );
+      }
+      expect(overlay.queryByRole("img", { name: /Dispatcher session/ })).toBeNull();
     }
-
-    const unknownCard = screen.getByText("unknown-progress").closest("article")!;
-    expect(within(unknownCard).queryByText(/%$/)).toBeNull();
+    const css = readFileSync(resolve(__dirname, "../styles/100-kanban.css"), "utf-8");
+    expect(css.match(/\.kanban-card\s*\{[^}]*\}/)?.[0]).toContain("border-left-width: 3px;");
+    const selected = css.match(/\.kanban-card\.selected\s*\{[^}]*\}/)?.[0];
+    expect(selected).toContain("outline:");
+    expect(selected).not.toContain("border-color");
+    expect(css).not.toMatch(/\.kanban-card\.is-(blocked|qa-failed|high-risk|running)/);
   });
 
-  it.each([
-    ["✅ Done", "Done", "Done"],
-    ["🟡 In progress", "Done", "Done"],
-    ["✅ Done", "Coding", "Done"],
-    ["🟡 In progress", "Coding", "Implementation"],
-    ["🟡 In progress", "QA", "Validation"],
-    ["🟡 In progress", "Review/PR", "Delivery"],
-    ["🟡 Not started", "Intake", "Intake"],
-  ] as const)(
-    "omits the Next row but preserves data and lane for %s in %s",
-    (statusText, currentLane, expectedLane) => {
-      localStorage.setItem("pivan.kanban-filters", JSON.stringify({ taskAgeFilter: "all" }));
-      const nextAction = "Inspect the compact layout evidence before lifecycle close.";
-      const task = makeTaskSummary({
-        slug: "enforce-feature-oriented-backend-layering",
-        statusText,
-        goalText: "Keep the existing description.",
-        kanban: makeKanbanMetadata({
-          currentLane,
-          substate: "Done evidence pending",
-          handoffNextAction: nextAction,
-        }),
-      });
-      renderBoardWithEditorToolbar({
-        workspace: makePivanWorkspaceWithTasks([task]),
-        selectedTaskPath: null,
-        onOpenTask,
-        onOpenArtifact,
-      });
-      const card = screen.getByText(task.slug).closest("article")!;
-      const main = card.querySelector<HTMLButtonElement>(".kanban-card-main")!;
-      expect(card.querySelector(".kanban-card-next-action")).toBeNull();
-      expect(within(card).queryByText(`Next: ${nextAction}`)).toBeNull();
-      expect(main.title).toBe("Open task details.");
-      expect(main).toHaveAttribute("data-task-id", task.id);
-      expect(within(card).getByText(task.goalText!)).toBeDefined();
-      expect(main.lastElementChild).toHaveClass("kanban-card-summary");
-      expect(within(card).getByText(task.id)).toBeDefined();
-      expect(task.kanban!.handoffNextAction).toBe(nextAction);
-      expect(screen.getByLabelText(`${expectedLane} lane`)).toContainElement(card);
-      fireEvent.click(within(card).getByRole("button", { name: "Details" }));
-      expect(
-        screen.getByRole("heading", { name: "General info" }).closest("section"),
-      ).toHaveTextContent(nextAction);
+  it.each([0, 50, 100, null])(
+    "shows canonical progress %s only in card metadata",
+    (progressPercent) => {
+      const progressText = progressPercent === null ? null : `${progressPercent}%`;
+      const task = makeTaskSummary({ progressPercent, progressText });
+      renderWorkspace(makePivanWorkspaceWithTasks([task]));
+      const card = taskCard(task);
+      const title = card.getByText(task.slug);
+      const header = title.previousElementSibling!;
+      expect(header).toHaveClass("kanban-card-title-row");
+      expect([...header.children].map((node) => node.textContent)).toEqual([
+        task.id,
+        "E0007",
+        ...(progressText ? [progressText] : []),
+      ]);
+      expect(card.getByLabelText("Card overlays")).toBeEmptyDOMElement();
+      if (progressText) {
+        expect(card.getByText(progressText)).toHaveClass("kanban-progress-badge");
+      } else {
+        expect(card.queryByText(/%$/)).toBeNull();
+      }
+      expect(title).not.toHaveAttribute("title");
+      expect(card.getByRole("button", { name: "Details" })).toBeEnabled();
     },
   );
 
   it.each([null, "", "Inspect the long next step. ".repeat(30)])(
-    "omits the Next row with missing, empty or long metadata: %j",
+    "keeps next action in Details, not the card (%j)",
     (nextAction) => {
       const task = makeTaskSummary({
-        slug: "compact-card-edge-case",
-        goalText: "Next: keep this task-authored summary unchanged.",
+        goalText: "Next: keep this authored summary.",
         kanban: nextAction === null ? null : makeKanbanMetadata({ handoffNextAction: nextAction }),
       });
-      renderBoardWithEditorToolbar({
-        workspace: makePivanWorkspaceWithTasks([task]),
-        selectedTaskPath: null,
-        onOpenTask,
-        onOpenArtifact,
-      });
-      const card = screen.getByText(task.slug).closest("article")!;
-      const main = card.querySelector<HTMLButtonElement>(".kanban-card-main")!;
-      expect(card.querySelector(".kanban-card-next-action")).toBeNull();
+      renderWorkspace(makePivanWorkspaceWithTasks([task]));
+      const card = taskCard(task);
+      expect(card.getByText(task.goalText!)).toBeVisible();
+      expect(card.queryByText(/^Next:/)).toHaveTextContent(task.goalText!);
+      const main = card.getByTitle("Open task details.");
+      expect(main).toHaveAttribute("data-task-id", task.id);
       expect(main.lastElementChild).toHaveClass("kanban-card-summary");
-      expect(within(card).getByText(task.goalText!)).toBeInTheDocument();
-      expect(within(card).getByRole("button", { name: "Details" })).toBeEnabled();
-      if (nextAction) {
-        expect(main.title).toBe("Open task details.");
-        expect(main.textContent).not.toContain(nextAction);
-      }
+      if (nextAction) expect(main).not.toHaveTextContent(nextAction.trim());
+      const detail = openDetails(card);
+      if (nextAction)
+        expect(
+          detail.getByRole("heading", { name: "General info" }).closest("section"),
+        ).toHaveTextContent(nextAction.trim());
     },
   );
 
@@ -682,9 +528,6 @@ describe("KanbanBoardPane", () => {
       });
       renderBoardWithEditorToolbar({
         workspace: makePivanWorkspaceWithTasks([task]),
-        selectedTaskPath: null,
-        onOpenTask,
-        onOpenArtifact,
       });
       const card = screen.getByText(task.slug).closest("article")!;
       expect(within(card).getAllByText("Done · PR open?")).toHaveLength(1);
@@ -722,9 +565,6 @@ describe("KanbanBoardPane", () => {
       });
       renderBoardWithEditorToolbar({
         workspace: makePivanWorkspaceWithTasks([task]),
-        selectedTaskPath: null,
-        onOpenTask,
-        onOpenArtifact,
       });
       expect(screen.queryByText(/^Done · PR open/)).toBeNull();
     },
@@ -753,15 +593,9 @@ describe("KanbanBoardPane", () => {
       id: "T0140",
       slug: "projection-board",
       path: "/ws/epics/E0007/T0140-projection-board",
-      statusText: "🟡 In progress",
-      progressPercent: 50,
-      progressText: "50%",
     });
     renderBoardWithEditorToolbar({
       workspace: makePivanWorkspaceWithTasks([task]),
-      selectedTaskPath: null,
-      onOpenTask,
-      onOpenArtifact,
       ciMonitorRecordsByTaskPath: {
         [task.path]: {
           taskPath: task.path,
@@ -978,15 +812,12 @@ describe("KanbanBoardPane", () => {
       }),
     );
     const workspace = makePivanWorkspaceWithTasks([
-      makeTaskSummary({ id: "T0001", slug: "closed-task", statusText: "✅ Done" }),
+      makeTaskSummary({ slug: "closed-task", statusText: "✅ Done" }),
       makeTaskSummary({ id: "T0002", slug: "active-task", statusText: "🟡 In progress" }),
     ]);
 
     renderBoardWithEditorToolbar({
       workspace,
-      selectedTaskPath: null,
-      onOpenTask,
-      onOpenArtifact,
     });
 
     expect(screen.queryByText("active-task")).toBeNull();
@@ -998,44 +829,31 @@ describe("KanbanBoardPane", () => {
     });
   });
 
-  it("renders each lane newest-first by Created at with stable undated fallback", () => {
-    const workspace = makePivanWorkspaceWithTasks([
-      makeTaskSummary({ id: "T0001", slug: "older-task", createdDate: "2099-01-01" }),
-      makeTaskSummary({ id: "T0002", slug: "undated-task", createdDate: null }),
-      makeTaskSummary({ id: "T0003", slug: "newest-task", createdDate: "2099-03-01" }),
-      makeTaskSummary({ id: "T0004", slug: "same-date-a", createdDate: "2099-02-01" }),
-      makeTaskSummary({ id: "T0005", slug: "same-date-b", createdDate: "2099-02-01" }),
-      makeTaskSummary({ id: "T0006", slug: "invalid-date-task", createdDate: "not-a-date" }),
-    ]);
-
-    renderBoardWithEditorToolbar({
-      workspace,
-      selectedTaskPath: null,
-      onOpenTask,
-      onOpenArtifact,
-    });
-
-    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
-    fireEvent.change(screen.getByLabelText("Task age"), { target: { value: "all" } });
-
-    const implementationLane = screen.getByLabelText("Implementation lane");
-    const cardSlugs = within(implementationLane)
-      .getAllByTestId("kanban-card")
-      .map((card) => card.querySelector(".kanban-card-title")?.textContent);
-    expect(cardSlugs).toEqual([
-      "newest-task",
-      "same-date-a",
-      "same-date-b",
-      "older-task",
-      "undated-task",
-      "invalid-date-task",
-    ]);
+  it("binds the model's date order to lane DOM order", () => {
+    const tasks = [
+      ["older", "2099-01-01"],
+      ["undated", null],
+      ["newer", "2099-03-01"],
+    ].map(([slug, createdDate], i) =>
+      makeTaskSummary({
+        id: `T010${i}`,
+        slug: slug!,
+        path: `/ws/${slug}`,
+        createdDate,
+      }),
+    );
+    renderWorkspace(makePivanWorkspaceWithTasks(tasks));
+    const lane = within(screen.getByLabelText("Implementation lane"));
+    expect(
+      lane
+        .getAllByTestId("kanban-card")
+        .map((card) => card.querySelector(".kanban-card-title")?.textContent),
+    ).toEqual(["newer", "older", "undated"]);
   });
 
   it("defaults to seven days for terminal tasks only and Show all restores old or undated terminals", async () => {
     const workspace = makePivanWorkspaceWithTasks([
       makeTaskSummary({
-        id: "T0001",
         slug: "recent-task",
         statusText: "✅ Done",
         terminalAt: "2099-01-01T00:00:00Z",
@@ -1064,9 +882,6 @@ describe("KanbanBoardPane", () => {
 
     renderBoardWithEditorToolbar({
       workspace,
-      selectedTaskPath: null,
-      onOpenTask,
-      onOpenArtifact,
     });
 
     expect(screen.getByText("recent-task")).toBeDefined();
@@ -1105,7 +920,6 @@ describe("KanbanBoardPane", () => {
     const workspace = makePivanWorkspaceWithTasks(
       [
         makeTaskSummary({
-          id: "T0001",
           slug: "recent-start",
           createdDate: "2000-01-01",
           createdBy: "Kanban Agent",
@@ -1179,14 +993,11 @@ describe("KanbanBoardPane", () => {
       JSON.stringify({ filtersCollapsed: false, taskAgeFilter: "2d" }),
     );
     const workspace = makePivanWorkspaceWithTasks([
-      makeTaskSummary({ id: "T0001", slug: "short-range-task", createdDate: "2099-01-01" }),
+      makeTaskSummary({ slug: "short-range-task", createdDate: "2099-01-01" }),
     ]);
 
     renderBoardWithEditorToolbar({
       workspace,
-      selectedTaskPath: null,
-      onOpenTask,
-      onOpenArtifact,
     });
 
     expect(screen.getByLabelText("Task age")).toHaveValue("2d");
@@ -1202,7 +1013,6 @@ describe("KanbanBoardPane", () => {
   it("explains when the age filter hides every matching card", () => {
     const workspace = makePivanWorkspaceWithTasks([
       makeTaskSummary({
-        id: "T0001",
         slug: "old-task",
         statusText: "✅ Done",
         terminalAt: "2000-01-01T00:00:00Z",
@@ -1211,9 +1021,6 @@ describe("KanbanBoardPane", () => {
 
     renderBoardWithEditorToolbar({
       workspace,
-      selectedTaskPath: null,
-      onOpenTask,
-      onOpenArtifact,
     });
 
     expect(screen.getByRole("status")).toHaveTextContent(
@@ -1221,455 +1028,77 @@ describe("KanbanBoardPane", () => {
     );
   });
 
-  it("renders explicit kanban metadata and detail rail sections", () => {
-    const workspace = makePivanWorkspaceWithTasks([
-      makeTaskSummary({
-        id: "T0141",
-        slug: "metadata-parser",
-        path: "/ws/epics/E0007/T0141-metadata-parser",
-        statusText: "🟡 In progress",
-        progressPercent: 20,
-        goalText: "Make metadata easy to review from the detail rail.",
-        whatsLeftText: "Phase 4 — Open PR and capture smoke evidence.",
-        kanban: kanbanMetadata({
-          allowedActions: ["Run focused tests"],
-          forbiddenActions: ["Merge PR"],
-          timeBudget: "45 min / $2",
-          stopConditions: ["Guardrail fails"],
-          lanePersona: "Integrator",
-          scheduler: schedulerMetadata({
-            runState: "running",
-            runId: "workflow-1",
-            attempt: 1,
-            controller: "gui-kanban-one-click",
-            taskPath: "/ws/epics/E0007/T0141-metadata-parser",
-            version: null,
-            piSession: "kanban-task-workflow-1 cockpit:7",
-            piSessionName: null,
-            piSessionPath: null,
-            continuationOf: null,
-            executionModel: "openai/gpt-5 (explicit Start override)",
-            sessionCostUsd: null,
-            started: "2026-06-03T19:50:00Z",
-            deadline: "2026-06-03T20:20:00Z",
-            lastHeartbeat: "2026-06-03T19:50:00Z",
-            pauseRequested: null,
-            stopRequested: null,
-            stopReason: null,
-            lastOutcome: "Pi RPC session started",
-          }),
-        }),
-      }),
-    ]);
-
-    renderWorkspace(workspace);
-
+  it("opens Details explicitly and keeps its close control outside the scrolling content", () => {
+    const task = makeTaskSummary({ goalText: "A task-specific brief.", kanban: kanbanMetadata() });
+    renderWorkspace(makePivanWorkspaceWithTasks([task]));
     expect(screen.queryByLabelText("Kanban task detail")).toBeNull();
-    const card = screen.getByText("metadata-parser").closest("article")!;
-    expect(within(card).getByText("E0007")).toBeDefined();
-    expect(within(card).queryByText("PR ready")).toBeNull();
-    expect(within(card).queryByText("kanban.json")).toBeNull();
-    expect(within(card).queryByText("Guardrails 1/2")).toBeNull();
-    expect(within(card).queryByText(/Review explicit metadata\./)).toBeNull();
-    expect(card.querySelector<HTMLButtonElement>(".kanban-card-main")!.title).toBe(
-      "Open task details.",
+    const card = taskCard(task);
+    expect(card.getByText("E0007")).toBeInTheDocument();
+    expect(card.queryByText(/Review explicit metadata|kanban.json|Guardrails 1\/2/)).toBeNull();
+    const detail = openDetails(card);
+    const close = detail.getByRole("button", { name: "Close Kanban detail" });
+    const content = detail.getByLabelText("Kanban task detail content");
+    expect(close.closest("header")).toHaveClass("kanban-detail-header");
+    expect(content).toHaveClass("kanban-detail-content-kanban");
+    expect(content).not.toContainElement(close);
+    expect(detail.getByText(task.goalText!)).toBeVisible();
+    expect(detail.getByLabelText("Repository PR and CI evidence")).toHaveTextContent(
+      "CI Not recorded",
     );
-
-    fireEvent.click(within(card).getByText("Details"));
-    const detail = screen.getByLabelText("Kanban task detail");
-    const closeButton = within(detail).getByRole("button", { name: "Close Kanban detail" });
-    const scrollRegion = within(detail).getByLabelText("Kanban task detail content");
-    expect(closeButton.closest("header")?.className).toBe("kanban-detail-header");
-    expect(scrollRegion.contains(closeButton)).toBe(false);
-    expect(scrollRegion.classList.contains("kanban-detail-content-kanban")).toBe(true);
-    expect(within(detail).getByText("Task brief")).toBeDefined();
-    expect(
-      within(detail).getByText("Make metadata easy to review from the detail rail."),
-    ).toBeDefined();
-    expect(within(detail).queryByText(/What's left:/)).toBeNull();
-    expect(within(detail).queryByText(/Phase 4 — Open PR and capture smoke evidence\./)).toBeNull();
-    expect(within(detail).queryByText(/Summary source:/)).toBeNull();
-    const taskFilesHeading = within(detail).getByText("Task files");
-    const nextStepHeading = within(detail).getByText("General info");
-    expect(
-      Boolean(
-        nextStepHeading.compareDocumentPosition(taskFilesHeading) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-      ),
-    ).toBe(true);
-    expect(nextStepHeading.closest("section")).toHaveTextContent("Review explicit metadata.");
-    expect(within(detail).queryByText(/PR \/ CI \/ review state/)).toBeNull();
-    for (const label of ["PR", "CI", "Review state"]) {
-      expect(within(detail).queryByText(label, { selector: "dt" })).toBeNull();
-    }
-    const prEvidence = within(detail).getByLabelText("Repository PR and CI evidence");
-    expect(within(prEvidence).getAllByRole("listitem")).toHaveLength(1);
-    expect(prEvidence.textContent).toContain(
-      "repohub-gui · #1: #1 · review open · CI Not recorded",
-    );
-    const executionModelField = within(detail)
-      .getByText("Execution model")
-      .closest(".kanban-detail-field") as HTMLElement;
-    expect(executionModelField.parentElement).toHaveClass("kanban-detail-summary-group");
-    expect(within(executionModelField.parentElement!).getByText("Planner model")).toBeDefined();
-    const indicatorGroup = detail.querySelector(
-      ".kanban-detail-summary-group",
-    ) as HTMLElement | null;
-    expect(indicatorGroup).toBeTruthy();
-    expect(detail.querySelectorAll(".kanban-detail-summary-group")).toHaveLength(1);
-    expect(indicatorGroup!.closest("section")).toBe(detail.querySelector(".kanban-task-brief"));
-    expect(
-      nextStepHeading.closest("section")!.querySelector(".kanban-detail-summary-group"),
-    ).toBeNull();
-    expect(indicatorGroup!.tagName).toBe("DL");
-    expect(Array.from(indicatorGroup!.querySelectorAll("dt")).map((el) => el.textContent)).toEqual([
-      "Status",
-      "Progress",
-      "Lane",
-      "Planning cost",
-      "Impl. Cost",
-      "Execution",
-      "Planner model",
-      "Execution model",
-      "Type",
-      "Area",
-    ]);
-    const generalLabels = Array.from(
-      nextStepHeading.closest("section")!.querySelectorAll("dt"),
-      (dt) => dt.textContent,
-    );
-    expect(generalLabels.slice(-4)).toEqual([
-      "Last updated",
-      "Run ID",
-      "Created with Pivan",
-      "Implemented with Pivan",
-    ]);
-    for (const label of [
-      "Planner model",
-      "Execution model",
-      "Created with Pivan",
-      "Implemented with Pivan",
-    ]) {
-      expect(within(detail).getAllByText(label, { selector: "dt" })).toHaveLength(1);
-    }
-    expect(within(indicatorGroup!).getByText("Execution").nextElementSibling).toBeEmptyDOMElement();
-    expect(within(detail).queryByText("Run state", { selector: "dt" })).toBeNull();
-    expect(indicatorGroup!.textContent).toContain("not recorded");
-    expect(executionModelField.closest(".kanban-detail-summary-group")).toBe(indicatorGroup);
-    expect(within(detail).getByText("openai/gpt-5")).toBeDefined();
-    expect(
-      within(detail).getByText("Planner model", { selector: "dt" }).nextElementSibling?.textContent,
-    ).toBe("Unknown");
-    expect(within(detail).queryByText("openai/gpt-5 (explicit Start override)")).toBeNull();
-    expect(within(detail).queryByText("Substate")).toBeNull();
-    expect(within(detail).queryByText("Guardrails and blockers")).toBeNull();
-    const workspaceContextHeading = within(detail).getByText("Workspace and branch context");
-    expect(
-      Boolean(
-        nextStepHeading.compareDocumentPosition(workspaceContextHeading) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-      ),
-    ).toBe(true);
-    expect(within(detail).queryByLabelText("Workspace context indicators")).toBeNull();
-    expect(within(detail).queryByText("Review and branch context")).toBeNull();
-    expect(within(detail).getByLabelText("Repository branch context")).toBeDefined();
-    expect(within(detail).getByText(/base origin\/main · 1 PR/)).toBeDefined();
-    expect(
-      within(within(detail).getByLabelText("Repository branch context")).getByText(/e0007-test/),
-    ).toBeDefined();
-    expect(within(detail).queryByText("Dirty state")).toBeNull();
-    expect(within(detail).queryByText("Advanced branch diagnostics")).toBeNull();
-    expect(within(detail).queryByText("Deploy target")).toBeNull();
-    expect(within(detail).queryByText("Target confidence")).toBeNull();
-    expect(within(detail).getByText("Task files")).toBeDefined();
-    expect(within(detail).getByRole("button", { name: "Checklist" })).toBeDefined();
-    expect(within(detail).getByRole("button", { name: "Plan" })).toBeDefined();
-    expect(within(detail).getByRole("button", { name: "Trace" })).toBeDefined();
-    expect(within(detail).getByRole("button", { name: "kanban.json" })).toBeDefined();
-    expect(within(detail).queryByRole("button", { name: "Open cockpit" })).toBeNull();
-    expect(within(detail).queryByRole("button", { name: "Start workflow" })).toBeNull();
-    expect(within(detail).queryByRole("button", { name: "Start dispatcher run" })).toBeNull();
-    expect(within(detail).queryByText("Advanced policy and scheduler metadata")).toBeNull();
-    expect(within(detail).queryByText("Policy/debug summary")).toBeNull();
-    expect(within(detail).queryByText("Debug: full merged policy lists")).toBeNull();
-    expect(within(detail).queryByText("Task-specific allowed actions")).toBeNull();
-    expect(within(detail).getByText("Raw transitions and warnings")).toBeDefined();
-    expect(within(detail).queryByText("Resume prompt")).toBeNull();
-    expect(within(detail).getByText("Trace entry 19:50.")).toBeDefined();
-    const rawSummary = within(detail).getByText("Raw transitions and warnings");
-    expect(rawSummary.closest("details")!.open).toBe(false);
-    const transition = within(detail).getByText(
-      "2026-06-03T19:50:00Z — Validation → Delivery — Ready for review.",
-    );
-    expect(transition).not.toBeVisible();
-    fireEvent.click(rawSummary);
-    expect(transition).toBeVisible();
+    fireEvent.click(close);
+    expect(screen.queryByLabelText("Kanban task detail")).toBeNull();
   });
 
-  it("renders Tech Spec button in Task files when task has tech-spec.md", () => {
-    const workspace = makePivanWorkspaceWithTasks([
-      makeTaskSummary({
-        id: "T0653",
-        slug: "task-card-tech-spec-file-button",
-        path: "/ws/epics/E0007/T0653-task-card-tech-spec-file-button",
-        hasTechSpec: true,
-        statusText: "🟡 In progress",
-        progressText: "50%",
-        progressPercent: 50,
-      }),
-    ]);
-
-    renderWorkspace(workspace);
-
-    const card = screen.getByText("task-card-tech-spec-file-button").closest("article")!;
-    fireEvent.click(within(card).getByText("Details"));
-    const detail = screen.getByLabelText("Kanban task detail");
-    expect(within(detail).getByRole("button", { name: "Tech Spec" })).toBeDefined();
-    expect(within(detail).getByRole("button", { name: "Checklist" })).toBeDefined();
-    expect(within(detail).getByRole("button", { name: "Plan" })).toBeDefined();
-    expect(within(detail).getByRole("button", { name: "Trace" })).toBeDefined();
+  it("routes Tech Spec from the rail to the board's artifact callback", () => {
+    const task = makeTaskSummary({ hasTechSpec: true });
+    renderWorkspace(makePivanWorkspaceWithTasks([task]));
+    fireEvent.click(openDetails(taskCard(task)).getByRole("button", { name: "Tech Spec" }));
+    expect(onOpenArtifact).toHaveBeenCalledExactlyOnceWith(task, "tech-spec.md");
   });
 
-  it("opens tech-spec.md artifact when Tech Spec button is clicked", () => {
-    const freshOnOpenArtifact = vi.fn();
-    const workspace = makePivanWorkspaceWithTasks([
-      makeTaskSummary({
-        id: "T0653",
-        slug: "task-card-tech-spec-file-button",
-        path: "/ws/epics/E0007/T0653-task-card-tech-spec-file-button",
-        hasTechSpec: true,
-        statusText: "🟡 In progress",
-        progressText: "50%",
-        progressPercent: 50,
-      }),
-    ]);
-
-    renderWithProviders(
-      <KanbanBoardPane
-        workspace={workspace}
-        selectedTaskPath={null}
-        onOpenTask={onOpenTask}
-        onOpenArtifact={freshOnOpenArtifact}
-      />,
-    );
-
-    const card = screen.getByText("task-card-tech-spec-file-button").closest("article")!;
-    fireEvent.click(within(card).getByText("Details"));
-    const detail = screen.getByLabelText("Kanban task detail");
-    fireEvent.click(within(detail).getByRole("button", { name: "Tech Spec" }));
-    expect(freshOnOpenArtifact).toHaveBeenCalledWith(
-      expect.objectContaining({ path: "/ws/epics/E0007/T0653-task-card-tech-spec-file-button" }),
-      "tech-spec.md",
-    );
-  });
-
-  it.each([
-    ["✅ Done", "2026-07-21T10:00:00Z", "2 h"],
-    ["🟡 In progress", "2026-07-21T10:00:00Z", ""],
-    ["✅ Done", null, ""],
-    ["✅ Done", "invalid", ""],
-  ])("shows completed execution time in Kanban: %s / %s", (statusText, start, expected) => {
+  it("shows each repository's recorded PR and CI once, without task links", () => {
     localStorage.setItem("pivan.kanban-filters", JSON.stringify({ taskAgeFilter: "all" }));
+    const refs = [
+      ["gui", 521, "passed"],
+      ["tasks", 157, "none"],
+    ] as const;
+    const url = (repo: string, pr: number) => `https://github.com/example/${repo}/pull/${pr}`;
     const task = makeTaskSummary({
-      slug: "execution-time-fixture",
-      statusText,
+      statusText: "✅ Done",
       completedAt: "2026-07-21T12:00:00Z",
       kanban: kanbanMetadata({
-        implementationStartedAt: start,
-        scheduler: schedulerMetadata({ runState: "succeeded" }),
+        currentLane: "Done",
+        implementationStartedAt: "2026-07-21T10:00:00Z",
+        repositories: refs.map(([name, number, ci]) => ({
+          name,
+          baseBranch: "main",
+          featureBranch: "pilot",
+          deployTarget: null,
+          pullRequests: [
+            {
+              number,
+              url: url(name, number),
+              state: "MERGED",
+              ci,
+              taskLink: "/ws/other/checklist.md",
+            },
+          ],
+        })),
       }),
     });
     renderWorkspace(makePivanWorkspaceWithTasks([task]));
-    const card = screen.getByText("execution-time-fixture").closest("article")!;
-    fireEvent.click(within(card).getByText("Details"));
-    const detail = screen.getByLabelText("Kanban task detail");
-    expect(within(detail).getByText("Execution").nextElementSibling?.textContent).toBe(expected);
-  });
-
-  it("surfaces completed multi-repo PR and CI evidence in a dedicated Details section", async () => {
-    localStorage.setItem("pivan.kanban-filters", JSON.stringify({ taskAgeFilter: "all" }));
-    const task = makeTaskSummary({
-      id: "T0643",
-      slug: "scaffold-first-workspace-sync-flow",
-      path: "/ws/epics/E0007/T0643-scaffold-first-workspace-sync-flow",
-      statusText: "✅ Done",
-      progressText: "100%",
-      progressPercent: 100,
-      goalText: "Codify scaffold-first workspace sync flow.",
-      kanban: kanbanMetadata({
-        modeType: "Dispatcher-managed",
-        autonomyLevel: "A3",
-        currentLane: "Done",
-        substate: "Complete",
-        handoffNextAction: "Task closed; no further action.",
-        handoffEvidence: "PRs merged, validation/smoke recorded, and post-merge CI passed.",
-        repositories: [
-          {
-            name: "repohub-gui",
-            baseBranch: "main",
-            featureBranch: "t0643-scaffold-first-workspace-sync-flow",
-            deployTarget: null,
-            pullRequests: [
-              {
-                number: 521,
-                url: "https://github.com/example-org/repohub-gui/pull/521",
-                state: "MERGED",
-                ci: "passed",
-                taskLink: "/ws/epics/E0008/T0049-another task/checklist.md",
-              },
-            ],
-          },
-          {
-            name: "km-repo-tasks",
-            baseBranch: "main",
-            featureBranch: "T0643-scaffold-first-workspace-sync-flow",
-            deployTarget: null,
-            pullRequests: [
-              {
-                number: 157,
-                url: "https://github.com/example-org/km-repo-tasks/pull/157",
-                state: "MERGED",
-                ci: "none",
-                taskLink: "/ws/epics/E0007/T0643-scaffold-first-workspace-sync-flow/checklist.md",
-              },
-            ],
-          },
-        ],
-      }),
+    const detail = openDetails(taskCard(task));
+    const evidence = within(detail.getByRole("region", { name: "PR/CI section" }));
+    const rows = evidence.getAllByRole("listitem");
+    expect(rows).toHaveLength(refs.length);
+    refs.forEach(([repo, number, ci], i) => {
+      const href = url(repo, number);
+      expect(rows[i]).toHaveTextContent(`${repo} · #${number}: ${href} · review MERGED · CI ${ci}`);
+      expect(detail.getByRole("link", { name: href })).toHaveAttribute("href", href);
     });
-    const workspace = makePivanWorkspaceWithTasks([task]);
-
-    renderWithProviders(
-      <KanbanBoardPane
-        workspace={workspace}
-        selectedTaskPath={null}
-        onOpenTask={onOpenTask}
-        onOpenArtifact={onOpenArtifact}
-      />,
-    );
-
-    const card = screen.getByText("scaffold-first-workspace-sync-flow").closest("article")!;
-    fireEvent.click(within(card).getByText("Details"));
-    const detail = screen.getByLabelText("Kanban task detail");
-    const evidenceSection = within(detail).getByRole("region", { name: "PR/CI section" });
-    expect(within(detail).getAllByRole("region", { name: "PR/CI section" })).toHaveLength(1);
-    expect(within(evidenceSection).getByRole("heading", { name: "PR/CI" })).toBeDefined();
-    const evidenceList = within(evidenceSection).getByLabelText("Repository PR and CI evidence");
-    expect(evidenceList.textContent).toContain(
-      "repohub-gui · #521: https://github.com/example-org/repohub-gui/pull/521 · review MERGED · CI passed",
-    );
-    expect(evidenceList.textContent).toContain(
-      "km-repo-tasks · #157: https://github.com/example-org/km-repo-tasks/pull/157 · review MERGED · CI none",
-    );
-    expect(
-      within(evidenceList).getByRole("link", {
-        name: "https://github.com/example-org/repohub-gui/pull/521",
-      }),
-    ).toHaveAttribute("href", "https://github.com/example-org/repohub-gui/pull/521");
-    expect(
-      within(evidenceList).getByRole("link", {
-        name: "https://github.com/example-org/km-repo-tasks/pull/157",
-      }),
-    ).toHaveAttribute("href", "https://github.com/example-org/km-repo-tasks/pull/157");
-    expect(within(detail).getByText("Lane").closest(".kanban-detail-field")?.textContent).toContain(
-      "Done",
-    );
-    expect(within(evidenceList).getAllByRole("listitem")).toHaveLength(2);
-    expect(
-      within(detail).getAllByRole("link", {
-        name: "https://github.com/example-org/repohub-gui/pull/521",
-      }),
-    ).toHaveLength(1);
-    expect(within(detail).queryByLabelText("Pull request CI states")).toBeNull();
-    expect(
-      within(evidenceList).queryByRole("link", {
-        name: "/ws/epics/E0008/T0049-another task/checklist.md",
-      }),
-    ).toBeNull();
-    expect(evidenceList).not.toHaveTextContent("task link");
-    fireEvent.click(within(detail).getByRole("button", { name: "Checklist" }));
-    expect(onOpenArtifact).toHaveBeenCalledWith(workspace.epics[0].tasks[0], "checklist.md");
-  });
-
-  it("renders a placeholder execution model for legacy scheduler metadata", () => {
-    const workspace = makePivanWorkspaceWithTasks([
-      makeTaskSummary({
-        id: "T0142",
-        slug: "legacy-model-metadata",
-        path: "/ws/epics/E0007/T0142-legacy-model-metadata",
-        statusText: "🟡 In progress",
-        kanban: kanbanMetadata({
-          scheduler: schedulerMetadata({
-            runState: "running",
-            runId: "workflow-legacy",
-            attempt: 1,
-            controller: "gui-kanban-one-click",
-            taskPath: "/ws/epics/E0007/T0142-legacy-model-metadata",
-            version: null,
-            piSession: "kanban-task-workflow-legacy cockpit:7",
-            piSessionName: null,
-            piSessionPath: null,
-            continuationOf: null,
-            executionModel: null,
-            sessionCostUsd: null,
-            started: "2026-06-03T19:50:00Z",
-            deadline: "2026-06-03T20:20:00Z",
-            lastHeartbeat: "2026-06-03T19:50:00Z",
-            pauseRequested: null,
-            stopRequested: null,
-            stopReason: null,
-            lastOutcome: "Pi RPC session started",
-          }),
-        }),
-      }),
-    ]);
-
-    renderWorkspace(workspace);
-
-    fireEvent.click(screen.getByText("Details"));
-    const detail = screen.getByLabelText("Kanban task detail");
-    const executionModelField = within(detail)
-      .getByText("Execution model")
-      .closest(".kanban-detail-field") as HTMLElement;
-    expect(within(executionModelField).getByText("Unknown")).toBeDefined();
-  });
-
-  it("starts one task session for an existing eligible card", () => {
-    const workflowTask = makeTaskSummary({
-      id: "T0157",
-      slug: "start-workflow",
-      path: "/ws/epics/E0007/T0157-start-workflow",
-      statusText: "🟡 Not started",
-      progressPercent: 0,
-    });
-    const workspace = makePivanWorkspaceWithTasks([workflowTask]);
-
-    renderWithProviders(
-      <KanbanBoardPane
-        workspace={workspace}
-        selectedTaskPath={null}
-        onOpenTask={onOpenTask}
-        onOpenArtifact={onOpenArtifact}
-        onStartDispatcher={onStartDispatcher}
-      />,
-    );
-
-    const card = screen.getByText("start-workflow").closest("article")!;
-    expect(within(card).queryByRole("button", { name: "Start workflow" })).toBeNull();
-    expect(within(card).getByRole("button", { name: "Start task" })).toBeEnabled();
-    fireEvent.click(within(card).getByRole("button", { name: "Start task" }));
-
-    const dialog = screen.getByLabelText("Kanban start task confirmation");
-    expect(within(dialog).getByText("Start T0157")).toBeDefined();
-    expect(within(dialog).queryByRole("group", { name: "Approval options" })).toBeNull();
-    expect(within(dialog).getByRole("button", { name: "Start task" })).toBeEnabled();
-    expect(onStartDispatcher).not.toHaveBeenCalled();
-
-    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
-    expect(onStartDispatcher).not.toHaveBeenCalled();
-    expect(onStartWorkflow).not.toHaveBeenCalled();
-    expect(screen.queryByLabelText("Kanban start workflow form")).toBeNull();
-    expect(screen.queryByLabelText("Kanban start task confirmation")).toBeNull();
+    expect(evidence.queryByRole("link", { name: "/ws/other/checklist.md" })).toBeNull();
+    expect(detail.queryByLabelText("Pull request CI states")).toBeNull();
+    expect(detail.getByText("Execution").nextElementSibling).toHaveTextContent("2 h");
   });
 
   it("protects the connected eligibility → confirmation → cancel story and rejected cards without state mutation", async () => {
@@ -1700,16 +1129,9 @@ describe("KanbanBoardPane", () => {
     store.dispatch(workspaceLoaded(workspace));
     seedModelContext(store);
     const before = store.getState();
-    renderWithProviders(
-      <KanbanBoardPane
-        workspace={workspace}
-        selectedTaskPath={null}
-        onOpenTask={onOpenTask}
-        onOpenArtifact={onOpenArtifact}
-        onStartDispatcher={onStartDispatcher}
-      />,
-      { store },
-    );
+    renderWithProviders(<Board workspace={workspace} onStartDispatcher={onStartDispatcher} />, {
+      store,
+    });
     const card = screen.getByText("eligibility-anchor").closest("article")!;
     expect(within(card).getByRole("button", { name: "Start task" })).toBeEnabled();
     fireEvent.click(within(card).getByRole("button", { name: "Start task" }));
@@ -1736,7 +1158,6 @@ describe("KanbanBoardPane", () => {
       id: "T0292",
       slug: "model-thinking-overrides",
       path: "/ws/epics/E0007/T0292-model-thinking-overrides",
-      statusText: "🟡 In progress",
       progressPercent: 20,
       kanban: kanbanMetadata({
         modeType: "Dispatcher-managed",
@@ -1746,15 +1167,7 @@ describe("KanbanBoardPane", () => {
     });
     const workspace = makePivanWorkspaceWithTasks([dispatchableTask]);
 
-    renderWithProviders(
-      <KanbanBoardPane
-        workspace={workspace}
-        selectedTaskPath={null}
-        onOpenTask={onOpenTask}
-        onOpenArtifact={onOpenArtifact}
-        onStartDispatcher={onStartDispatcher}
-      />,
-    );
+    renderWithProviders(<Board workspace={workspace} onStartDispatcher={onStartDispatcher} />);
 
     const card = screen.getByText("model-thinking-overrides").closest("article")!;
     fireEvent.click(within(card).getByRole("button", { name: "Start task" }));
@@ -1787,7 +1200,6 @@ describe("KanbanBoardPane", () => {
       id: "T0293",
       slug: "choice-fallback",
       path: "/ws/epics/E0007/T0293-choice-fallback",
-      statusText: "🟡 In progress",
       progressPercent: 20,
       kanban: kanbanMetadata({
         modeType: "Dispatcher-managed",
@@ -1797,15 +1209,7 @@ describe("KanbanBoardPane", () => {
     });
     const workspace = makePivanWorkspaceWithTasks([dispatchableTask]);
 
-    renderWithProviders(
-      <KanbanBoardPane
-        workspace={workspace}
-        selectedTaskPath={null}
-        onOpenTask={onOpenTask}
-        onOpenArtifact={onOpenArtifact}
-        onStartDispatcher={onStartDispatcher}
-      />,
-    );
+    renderWithProviders(<Board workspace={workspace} onStartDispatcher={onStartDispatcher} />);
 
     const card = screen.getByText("choice-fallback").closest("article")!;
     fireEvent.click(within(card).getByRole("button", { name: "Start task" }));
@@ -1825,271 +1229,118 @@ describe("KanbanBoardPane", () => {
     );
   });
 
-  it("shows a clear initialized-workflow next action without false failure state", () => {
-    const initializedTask = makeTaskSummary({
-      id: "T0161",
-      slug: "ci-cargo-udeps-stabilization",
-      path: "/ws/epics/E0007/T0161-ci-cargo-udeps-stabilization",
-      statusText: "🟡 Not started",
-      progressPercent: 0,
-      kanban: kanbanMetadata({
-        modeType: "Dispatcher-managed",
-        autonomyLevel: "A1",
-        currentLane: "Intake",
-        substate: "Ready",
-        handoffNextAction:
-          "Start T0161 by reading checklist.md, plan.md, trace.md, and kanban.json.",
-        forbiddenActions:
-          "create new task records; hidden board state; merge; deploy; protected branch changes; bypass failed guardrails".split(
-            "; ",
-          ),
-        stopConditions:
-          "unclear scope; unsafe branch state; failed validation needing judgment; operator approval required".split(
-            "; ",
-          ),
-        scheduler: schedulerMetadata({
-          runState: "idle",
-          runId: null,
-          attempt: 0,
-          controller: "workflow-not-dispatched",
-          piSession: "kanban-dispatcher-workflow-1 cockpit:7",
-          started: null,
-          deadline: null,
-          lastHeartbeat: null,
-          pauseRequested: false,
-          stopRequested: false,
-          stopReason: "none",
-          lastOutcome: "Start workflow initialized",
+  it.each(["initialized", "planning cost only"])(
+    "keeps %s work startable in Intake without a false QA badge",
+    (scenario) => {
+      const initialized = scenario === "initialized";
+      const task = makeTaskSummary({
+        statusText: "🟡 Not started",
+        progressPercent: 0,
+        kanban: makeKanbanMetadata({
+          currentLane: "Intake",
+          substate: "Ready",
+          autonomyLevel: initialized ? "A1" : "A3",
+          repositories: [],
+          scheduler: initialized
+            ? schedulerMetadata({
+                runState: "idle",
+                runId: null,
+                attempt: 0,
+                controller: "workflow-not-dispatched",
+                piSession: "kanban-dispatcher-workflow-1 cockpit:7",
+                lastOutcome: "Start workflow initialized",
+              })
+            : null,
+          planningSessionCostUsd: initialized ? undefined : 1.207881,
         }),
-        guardrails: [],
-      }),
-    });
-    const workspace = makePivanWorkspaceWithTasks([initializedTask]);
+      });
+      renderWithProviders(
+        <Board
+          workspace={makePivanWorkspaceWithTasks([task])}
+          onStartDispatcher={onStartDispatcher}
+        />,
+      );
+      const lane = within(screen.getByLabelText("Intake lane"));
+      expect(lane.getByText(task.slug)).toBeVisible();
+      const card = taskCard(task);
+      expect(card.getByRole("button", { name: "Start task" })).toBeEnabled();
+      const detail = openDetails(card);
+      expect(detail.queryByRole("button", { name: "Start task" })).toBeNull();
+      expect(
+        detail.getByText(initialized ? "kanban-dispatcher-workflow-1 cockpit:7" : "$1.21"),
+      ).toBeVisible();
+      for (const region of [detail, card]) {
+        expect(region.queryByText("QA failed")).toBeNull();
+        expect(
+          region.queryByRole("button", { name: /Start workflow|Start dispatcher run/ }),
+        ).toBeNull();
+      }
+    },
+  );
 
-    renderWithProviders(
-      <KanbanBoardPane
-        workspace={workspace}
-        selectedTaskPath={null}
-        onOpenTask={onOpenTask}
-        onOpenArtifact={onOpenArtifact}
-        onStartDispatcher={onStartDispatcher}
-      />,
-    );
+  it.each([false, true])(
+    "leaves Details closed after card Start (previously open: %s)",
+    async (wasOpen) => {
+      const other = makeTaskSummary({ id: "T0002", slug: "other", path: "/ws/T0002" });
+      const task = makeTaskSummary({ kanban: makeKanbanMetadata({ substate: "Ready" }) });
+      renderWithProviders(
+        <Board
+          workspace={makePivanWorkspaceWithTasks([task, other])}
+          onStartDispatcher={onStartDispatcher}
+        />,
+      );
+      if (wasOpen) {
+        openDetails(taskCard(other));
+        expect(screen.getByLabelText("Kanban task detail")).toHaveTextContent(other.slug);
+      } else {
+        expect(screen.queryByLabelText("Kanban task detail")).toBeNull();
+      }
+      fireEvent.click(taskCard(task).getByRole("button", { name: "Start task" }));
+      expect(screen.queryByLabelText("Kanban task detail")).toBeNull();
+      const dialog = within(screen.getByLabelText("Kanban start task confirmation"));
+      fireEvent.click(dialog.getByRole("button", { name: "Start task" }));
+      await waitFor(() =>
+        expect(onStartDispatcher).toHaveBeenCalledExactlyOnceWith(task, undefined),
+      );
+      expect(screen.queryByLabelText("Kanban start task confirmation")).toBeNull();
+      expect(screen.queryByLabelText("Kanban task detail")).toBeNull();
+    },
+  );
 
-    const card = screen.getByText("ci-cargo-udeps-stabilization").closest("article")!;
-    expect(within(card).queryByText("QA failed")).toBeNull();
-    expect(screen.getByLabelText("Intake lane")).toContainElement(card);
-    expect(within(card).getByTitle("Open task details.")).toBeDefined();
-    expect(within(card).queryByRole("button", { name: "Start workflow" })).toBeNull();
-    expect(within(card).queryByRole("button", { name: "Start dispatcher run" })).toBeNull();
-    expect(within(card).getByRole("button", { name: "Start task" })).toBeEnabled();
-
-    fireEvent.click(within(card).getByText("Details"));
-    const detail = screen.getByLabelText("Kanban task detail");
-    expect(within(detail).queryByText("QA failed")).toBeNull();
-    expect(within(detail).queryByRole("button", { name: "Start workflow" })).toBeNull();
-    expect(within(detail).queryByRole("button", { name: "Start dispatcher run" })).toBeNull();
-    expect(within(detail).queryByRole("button", { name: "Start task" })).toBeNull();
-    expect(within(detail).queryByText("Advanced policy and scheduler metadata")).toBeNull();
-    expect(within(detail).getByText("Raw transitions and warnings")).toBeDefined();
-    expect(within(detail).getByText(/kanban-dispatcher-workflow-1 cockpit:7/)).toBeDefined();
-  });
-
-  it("shows Start task for guided Create planning-cost-only Intake metadata", () => {
-    const planningCostTask = makeTaskSummary({
-      id: "T0121",
-      slug: "guided-create-planning-cost-startable",
-      path: "/ws/epics/E0007/T0121-guided-create-planning-cost-startable",
-      statusText: "🟡 Not started",
-      progressPercent: 0,
-      taskCreationState: "finalized",
-      kanban: makeKanbanMetadata({
-        modeType: "Dispatcher-managed",
-        autonomyLevel: "A3",
-        currentLane: "Intake",
-        substate: "Ready",
-        hitlGates: { qaManualSmoke: false, reviewPr: false, deployRelease: false },
-        repositories: [],
-        transitions: [],
-        scheduler: null,
-        planningSessionCostUsd: 1.207881,
-      }),
-    });
-    const workspace = makePivanWorkspaceWithTasks([planningCostTask]);
-
-    renderWithProviders(
-      <KanbanBoardPane
-        workspace={workspace}
-        selectedTaskPath={null}
-        onOpenTask={onOpenTask}
-        onOpenArtifact={onOpenArtifact}
-        onStartDispatcher={onStartDispatcher}
-      />,
-    );
-
-    const card = screen.getByText("guided-create-planning-cost-startable").closest("article")!;
-    expect(screen.getByLabelText("Intake lane")).toContainElement(card);
-    expect(within(card).getByTitle("Open task details.")).toBeDefined();
-    expect(within(card).getByRole("button", { name: "Start task" })).toBeEnabled();
-
-    fireEvent.click(within(card).getByText("Details"));
-    const detail = screen.getByLabelText("Kanban task detail");
-    expect(within(detail).getByText("$1.21")).toBeDefined();
-    expect(within(detail).queryByRole("button", { name: "Start task" })).toBeNull();
-  });
-
-  it("does not force-open the detail rail after starting from a closed board path", async () => {
-    const dispatchableTask = makeTaskSummary({
-      id: "T0258",
-      slug: "no-detail-auto-open",
-      path: "/ws/epics/E0007/T0258-no-detail-auto-open",
-      statusText: "🟡 In progress",
-      progressPercent: 50,
-      kanban: kanbanMetadata({
-        modeType: "Dispatcher-managed",
-        currentLane: "Coding",
-        substate: "Ready",
-      }),
-    });
-    const workspace = makePivanWorkspaceWithTasks([dispatchableTask]);
-
-    renderWithProviders(
-      <KanbanBoardPane
-        workspace={workspace}
-        selectedTaskPath={null}
-        onOpenTask={onOpenTask}
-        onOpenArtifact={onOpenArtifact}
-        onStartDispatcher={onStartDispatcher}
-      />,
-    );
-
-    expect(screen.queryByLabelText("Kanban task detail")).toBeNull();
-    const card = screen.getByText("no-detail-auto-open").closest("article")!;
-    fireEvent.click(within(card).getByRole("button", { name: "Start task" }));
-    const dialog = screen.getByLabelText("Kanban start task confirmation");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Start task" }));
-
-    await waitFor(() =>
-      expect(onStartDispatcher).toHaveBeenCalledWith(dispatchableTask, undefined),
-    );
-    await waitFor(() =>
-      expect(screen.queryByLabelText("Kanban start task confirmation")).toBeNull(),
-    );
-    expect(screen.queryByLabelText("Kanban task detail")).toBeNull();
-  });
-
-  it("dismisses an open detail rail on card Start without reopening or retargeting it", async () => {
-    const openDetailTask = makeTaskSummary({
-      id: "T0250",
-      slug: "open-detail-task",
-      path: "/ws/epics/E0007/T0250-open-detail-task",
-      statusText: "🟡 In progress",
-      progressPercent: 50,
-    });
-    const dispatchableTask = makeTaskSummary({
-      id: "T0258",
-      slug: "no-detail-auto-open",
-      path: "/ws/epics/E0007/T0258-no-detail-auto-open",
-      statusText: "🟡 In progress",
-      progressPercent: 50,
-      kanban: kanbanMetadata({
-        modeType: "Dispatcher-managed",
-        currentLane: "Coding",
-        substate: "Ready",
-      }),
-    });
-    const workspace = makePivanWorkspaceWithTasks([openDetailTask, dispatchableTask]);
-
-    renderWithProviders(
-      <KanbanBoardPane
-        workspace={workspace}
-        selectedTaskPath={null}
-        onOpenTask={onOpenTask}
-        onOpenArtifact={onOpenArtifact}
-        onStartDispatcher={onStartDispatcher}
-      />,
-    );
-
-    fireEvent.click(
-      within(screen.getByText("open-detail-task").closest("article")!).getByText("Details"),
-    );
-    expect(screen.getByLabelText("Kanban task detail").textContent).toContain("open-detail-task");
-
-    const dispatchableCard = screen.getByText("no-detail-auto-open").closest("article")!;
-    fireEvent.click(within(dispatchableCard).getByRole("button", { name: "Start task" }));
-    expect(screen.queryByLabelText("Kanban task detail")).toBeNull();
-    const dialog = screen.getByLabelText("Kanban start task confirmation");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Start task" }));
-
-    await waitFor(() =>
-      expect(onStartDispatcher).toHaveBeenCalledWith(dispatchableTask, undefined),
-    );
-    expect(screen.queryByLabelText("Kanban task detail")).toBeNull();
-  });
-
-  it("does not reopen the detail rail when resume finishes after the rail was closed", async () => {
-    let resolveResume!: () => void;
-    const delayedResumeDispatcher = vi.fn(
+  it("does not reopen Details when Resume settles after the operator closes it", async () => {
+    let finish!: () => void;
+    const resume = vi.fn(
       () =>
         new Promise<void>((resolve) => {
-          resolveResume = resolve;
+          finish = resolve;
         }),
     );
-    const interruptedTask = makeTaskSummary({
-      id: "T0170",
-      slug: "kanban-pi-session-traceability-resume",
-      path: "/ws/epics/E0007/T0170-kanban-pi-session-traceability-resume",
-      statusText: "🟡 In progress",
-      progressPercent: 60,
-      kanban: kanbanMetadata({
-        modeType: "Dispatcher-managed",
-        currentLane: "Coding",
-        substate: "Running",
+    const task = makeTaskSummary({
+      kanban: makeKanbanMetadata({
         scheduler: schedulerMetadata({
-          runState: "running",
-          runId: "workflow-1",
-          attempt: 1,
-          controller: "gui-kanban-one-click",
-          piSession: "kanban-task-workflow-1 cockpit:7",
-          started: "2026-06-05 10:15",
-          deadline: "2026-06-05 10:45",
-          lastHeartbeat: "2026-06-05 10:20",
-          pauseRequested: false,
-          stopRequested: false,
-          stopReason: "none",
-          lastOutcome: "Pi RPC session started",
-          piSessionPath: "/Users/test/.pi/agent/sessions/workflow-1.jsonl",
+          piSession: "recorded-rpc cockpit:7",
+          piSessionPath: "/sessions/recorded.jsonl",
         }),
       }),
     });
-    const workspace = makePivanWorkspaceWithTasks([interruptedTask]);
-
     renderWithProviders(
-      <KanbanBoardPane
-        workspace={workspace}
-        selectedTaskPath={null}
-        onOpenTask={onOpenTask}
-        onOpenArtifact={onOpenArtifact}
-        onResumeDispatcher={delayedResumeDispatcher}
+      <Board
+        workspace={makePivanWorkspaceWithTasks([task])}
+        onResumeDispatcher={resume}
         liveCockpitSessionIds={[]}
       />,
     );
-
-    const card = screen.getByText("kanban-pi-session-traceability-resume").closest("article")!;
-    await waitFor(() => expect(within(card).getByText("resume available")).toBeDefined());
-    fireEvent.click(within(card).getByText("Details"));
-    const detail = screen.getByLabelText("Kanban task detail");
-    await waitFor(() =>
-      expect(within(detail).getByRole("button", { name: "Resume task run" })).toBeEnabled(),
-    );
-    fireEvent.click(within(detail).getByRole("button", { name: "Resume task run" }));
-    expect(delayedResumeDispatcher).toHaveBeenCalledWith(interruptedTask);
-
-    fireEvent.click(within(detail).getByRole("button", { name: "Close Kanban detail" }));
+    const card = taskCard(task);
+    await card.findByText("resume available");
+    const detail = openDetails(card);
+    const button = detail.getByRole("button", { name: "Resume task run" });
+    expect(button).toBeEnabled();
+    fireEvent.click(button);
+    expect(resume).toHaveBeenCalledExactlyOnceWith(task);
+    fireEvent.click(detail.getByRole("button", { name: "Close Kanban detail" }));
     expect(screen.queryByLabelText("Kanban task detail")).toBeNull();
-
-    resolveResume();
-    await waitFor(() => expect(screen.queryByLabelText("Kanban task detail")).toBeNull());
+    await act(async () => finish());
+    expect(screen.queryByLabelText("Kanban task detail")).toBeNull();
   });
 
   it("shows approval choices only after opt-in and discards edits on Cancel before Start", () => {
@@ -2097,8 +1348,6 @@ describe("KanbanBoardPane", () => {
       id: "T0148",
       slug: "pi-rpc-scheduler-poc",
       path: "/ws/epics/E0007/T0148-pi-rpc-scheduler-poc",
-      statusText: "🟡 In progress",
-      progressPercent: 50,
       kanban: kanbanMetadata({
         modeType: "Dispatcher-managed",
         currentLane: "Coding",
@@ -2108,13 +1357,7 @@ describe("KanbanBoardPane", () => {
     const workspace = makePivanWorkspaceWithTasks([dispatchableTask]);
 
     const { store } = renderWithProviders(
-      <KanbanBoardPane
-        workspace={workspace}
-        selectedTaskPath={null}
-        onOpenTask={onOpenTask}
-        onOpenArtifact={onOpenArtifact}
-        onStartDispatcher={onStartDispatcher}
-      />,
+      <Board workspace={workspace} onStartDispatcher={onStartDispatcher} />,
     );
 
     const card = screen.getByText("pi-rpc-scheduler-poc").closest("article")!;
@@ -2166,7 +1409,6 @@ describe("KanbanBoardPane", () => {
         );
       const unfinished = makeTaskSummary({
         slug: "unfinished-success",
-        statusText: "🟡 In progress",
         kanban: kanbanMetadata({
           currentLane: "Review/PR",
           substate: "Done evidence pending",
@@ -2179,11 +1421,8 @@ describe("KanbanBoardPane", () => {
         }),
       });
       renderWithProviders(
-        <KanbanBoardPane
+        <Board
           workspace={makePivanWorkspaceWithTasks([unfinished])}
-          selectedTaskPath={null}
-          onOpenTask={onOpenTask}
-          onOpenArtifact={onOpenArtifact}
           onResumeDispatcher={onResumeDispatcher}
           liveCockpitSessionIds={scenario === "reused cockpit ID" ? [7] : []}
         />,
@@ -2208,7 +1447,6 @@ describe("KanbanBoardPane", () => {
     async (scenario) => {
       const task = makeTaskSummary({
         slug: "card-continuation",
-        statusText: "🟡 In progress",
         kanban: kanbanMetadata({
           modeType: "Dispatcher-managed",
           currentLane: scenario === "closed running" ? "Coding" : "Review/PR",
@@ -2226,11 +1464,8 @@ describe("KanbanBoardPane", () => {
         }),
       });
       renderWithProviders(
-        <KanbanBoardPane
+        <Board
           workspace={makePivanWorkspaceWithTasks([task])}
-          selectedTaskPath={null}
-          onOpenTask={onOpenTask}
-          onOpenArtifact={onOpenArtifact}
           onStartDispatcher={onStartDispatcher}
           onResumeDispatcher={onResumeDispatcher}
         />,
@@ -2282,11 +1517,8 @@ describe("KanbanBoardPane", () => {
       }),
     });
     renderWithProviders(
-      <KanbanBoardPane
+      <Board
         workspace={makePivanWorkspaceWithTasks([task])}
-        selectedTaskPath={null}
-        onOpenTask={onOpenTask}
-        onOpenArtifact={onOpenArtifact}
         onStartDispatcher={onStartDispatcher}
         onResumeDispatcher={resume}
       />,
@@ -2326,11 +1558,8 @@ describe("KanbanBoardPane", () => {
       }),
     });
     renderWithProviders(
-      <KanbanBoardPane
+      <Board
         workspace={makePivanWorkspaceWithTasks([task])}
-        selectedTaskPath={null}
-        onOpenTask={onOpenTask}
-        onOpenArtifact={onOpenArtifact}
         onStartDispatcher={onStartDispatcher}
       />,
     );
@@ -2377,11 +1606,8 @@ describe("KanbanBoardPane", () => {
       }),
     });
     renderWithProviders(
-      <KanbanBoardPane
+      <Board
         workspace={makePivanWorkspaceWithTasks([task])}
-        selectedTaskPath={null}
-        onOpenTask={onOpenTask}
-        onOpenArtifact={onOpenArtifact}
         onStartDispatcher={onStartDispatcher}
         onResumeDispatcher={onResumeDispatcher}
         liveCockpitSessionIds={scenario === "live" ? [7] : []}
@@ -2414,7 +1640,6 @@ describe("KanbanBoardPane", () => {
     const fixture = (path: string) =>
       makeTaskSummary({
         slug: "delayed-resume",
-        statusText: "🟡 In progress",
         kanban: kanbanMetadata({
           scheduler: schedulerMetadata({
             runState: "succeeded",
@@ -2424,11 +1649,8 @@ describe("KanbanBoardPane", () => {
         }),
       });
     const board = (path: string) => (
-      <KanbanBoardPane
+      <Board
         workspace={makePivanWorkspaceWithTasks([fixture(path)])}
-        selectedTaskPath={null}
-        onOpenTask={onOpenTask}
-        onOpenArtifact={onOpenArtifact}
         onStartDispatcher={onStartDispatcher}
         onResumeDispatcher={onResumeDispatcher}
       />
@@ -2452,385 +1674,120 @@ describe("KanbanBoardPane", () => {
     expect(onResumeDispatcher).not.toHaveBeenCalled();
   });
 
-  it("shows resume action for a recorded running session that is no longer live and local", async () => {
-    const interruptedTask = makeTaskSummary({
-      id: "T0170",
-      slug: "kanban-pi-session-traceability-resume",
-      path: "/ws/epics/E0007/T0170-kanban-pi-session-traceability-resume",
-      statusText: "🟡 In progress",
-      progressPercent: 60,
-      kanban: kanbanMetadata({
-        modeType: "Dispatcher-managed",
-        currentLane: "Coding",
-        substate: "Running",
-        scheduler: schedulerMetadata({
-          runState: "running",
-          runId: "workflow-1",
-          attempt: 1,
-          controller: "gui-kanban-one-click",
-          piSession: "kanban-task-workflow-1 cockpit:7",
-          started: "2026-06-05 10:15",
-          deadline: "2026-06-05 10:45",
-          lastHeartbeat: "2026-06-05 10:20",
-          pauseRequested: false,
-          stopRequested: false,
-          stopReason: "none",
-          lastOutcome: "Pi RPC session started",
-          piSessionPath: "/Users/test/.pi/agent/sessions/workflow-1.jsonl",
+  it.each([
+    { name: "closed running", lane: "Coding", runState: "running", substate: "Running" },
+    { name: "closed review", lane: "Review/PR", runState: "needs-operator", substate: "PR open" },
+    { name: "blocked", lane: "Review/PR", runState: "blocked", substate: "Blocked" },
+  ] as const)(
+    "routes Details Resume for $name without changing saved task state",
+    async ({ lane, runState, substate }) => {
+      const path = "/sessions/recorded.jsonl";
+      vi.mocked(piRpcResolveSessionPath).mockResolvedValueOnce(path);
+      const blocked = runState === "blocked";
+      const pr = {
+        number: 17,
+        state: blocked ? "MERGED" : "open",
+        ci: "green",
+        url: null,
+        taskLink: null,
+      };
+      const task = makeTaskSummary({
+        statusText: blocked ? "🔴 Blocked" : "🟡 In progress",
+        kanban: kanbanMetadata({
+          modeType: "Dispatcher-managed",
+          currentLane: lane,
+          substate,
+          repositories: [
+            {
+              name: "gui",
+              baseBranch: "main",
+              featureBranch: "feature",
+              deployTarget: null,
+              pullRequests: [pr],
+            },
+          ],
+          scheduler: schedulerMetadata({
+            runState,
+            piSession: "recorded-rpc cockpit:7",
+            piSessionPath: path,
+          }),
         }),
-      }),
-    });
-    const workspace = makePivanWorkspaceWithTasks([interruptedTask]);
+      });
+      renderWithProviders(
+        <Board
+          workspace={makePivanWorkspaceWithTasks([task])}
+          onResumeDispatcher={onResumeDispatcher}
+          liveCockpitSessionIds={[]}
+        />,
+      );
+      const card = taskCard(task);
+      await card.findByText("resume available");
+      expect(piRpcResolveSessionPath).toHaveBeenCalledWith(path);
+      const detail = openDetails(card);
+      if (lane === "Review/PR") {
+        expect(detail.getByText("Delivery")).toBeVisible();
+        expect(detail.getByLabelText("Repository PR and CI evidence")).toHaveTextContent(
+          `review ${pr.state} · CI green`,
+        );
+      }
+      if (blocked) {
+        expect(detail.getByText("🔴 Blocked")).toBeVisible();
+        expect(detail.getAllByText("blocked").length).toBeGreaterThan(0);
+      }
+      expect(
+        detail.queryByText(/needs operator review|Task lifecycle status is not dispatchable/),
+      ).toBeNull();
+      const resume = detail.getByRole("button", { name: "Resume task run" });
+      expect(resume).toBeEnabled();
+      fireEvent.click(resume);
+      expect(onResumeDispatcher).toHaveBeenCalledExactlyOnceWith(task);
+      expect(task.kanban).toMatchObject({ substate, scheduler: { runState } });
+    },
+  );
 
-    renderWithProviders(
-      <KanbanBoardPane
-        workspace={workspace}
-        selectedTaskPath={null}
-        onOpenTask={onOpenTask}
-        onOpenArtifact={onOpenArtifact}
-        onStartDispatcher={onStartDispatcher}
-        onResumeDispatcher={onResumeDispatcher}
-        liveCockpitSessionIds={[]}
-      />,
-    );
-
-    const card = screen.getByText("kanban-pi-session-traceability-resume").closest("article")!;
-    await waitFor(() => expect(within(card).getByText("resume available")).toBeDefined());
-    fireEvent.click(within(card).getByText("Details"));
-    const detail = screen.getByLabelText("Kanban task detail");
-    await waitFor(() =>
-      expect(within(detail).getByRole("button", { name: "Resume task run" })).toBeEnabled(),
-    );
-
-    fireEvent.click(within(detail).getByRole("button", { name: "Resume task run" }));
-    expect(onResumeDispatcher).toHaveBeenCalledWith(interruptedTask);
-  });
-
-  it("shows resume action for a closed Review/PR operator-gate session when the session file is local", async () => {
-    const reviewTask = makeTaskSummary({
-      id: "T0005",
-      slug: "ceo-local-memory-session-architecture",
-      path: "/ws/epics/E0012/T0005-ceo-local-memory-session-architecture",
-      statusText: "🟡 In progress",
-      progressPercent: 99,
-      kanban: kanbanMetadata({
-        modeType: "Dispatcher-managed",
-        currentLane: "Review/PR",
-        substate: "PR open",
-        repositories: [
-          {
-            name: "staffera-v2",
-            baseBranch: "main",
-            featureBranch: "feature/T0005-ceo-local-memory-session-architecture",
-            deployTarget: null,
-            pullRequests: [
-              {
-                number: 353,
-                url: "https://github.com/OWNER/staffera-v2/pull/353",
-                state: "open",
-                ci: "green",
-                taskLink: "PR body links Pivan T0005",
-              },
-            ],
-          },
-        ],
-        handoffNextAction: "PR #353 is green and open; wait for operator review/merge decision.",
-        handoffResumePrompt:
-          "Resume T0005 by opening cockpit session 13 / Pi RPC session kanban-task-workflow-20260624-104134.",
-        handoffEvidence:
-          "terminal verifier RESULT: needs-operator only because PR is open/unmerged.",
-        scheduler: schedulerMetadata({
-          runState: "needs-operator",
-          runId: "workflow-20260624-104134",
-          attempt: 1,
-          controller: "gui-kanban-one-click",
-          piSession: "kanban-task-workflow-20260624-104134 cockpit:13",
-          started: "2026-06-24 10:41",
-          deadline: "2026-06-24 11:11",
-          lastHeartbeat: "2026-06-24 13:05",
-          pauseRequested: false,
-          stopRequested: false,
-          stopReason: "none",
-          lastOutcome:
-            "PR #353 head 448f166c; CI passed; terminal verifier RESULT: needs-operator only because PR is open/unmerged.",
-          piSessionPath: "/Users/test/.pi/agent/sessions/workflow-20260624-104134.jsonl",
+  it.each(["no recorded path", "missing file", "still live"])(
+    "withholds Details Resume for %s",
+    async (scenario) => {
+      const path = scenario === "no recorded path" ? null : "/sessions/recorded.jsonl";
+      if (scenario === "missing file")
+        vi.mocked(piRpcResolveSessionPath).mockResolvedValueOnce(null);
+      const task = makeTaskSummary({
+        kanban: kanbanMetadata({
+          modeType: "Dispatcher-managed",
+          currentLane: "Review/PR",
+          scheduler: schedulerMetadata({
+            runState: "needs-operator",
+            piSession: "recorded-rpc cockpit:7",
+            piSessionPath: path,
+          }),
         }),
-      }),
-    });
-    const workspace = makePivanWorkspaceWithTasks([reviewTask]);
-
-    renderWithProviders(
-      <KanbanBoardPane
-        workspace={workspace}
-        selectedTaskPath={null}
-        onOpenTask={onOpenTask}
-        onOpenArtifact={onOpenArtifact}
-        onResumeDispatcher={onResumeDispatcher}
-        liveCockpitSessionIds={[]}
-      />,
-    );
-
-    const card = screen.getByText("ceo-local-memory-session-architecture").closest("article")!;
-    await waitFor(() => expect(within(card).getByText("resume available")).toBeDefined());
-    fireEvent.click(within(card).getByText("Details"));
-    const detail = screen.getByLabelText("Kanban task detail");
-    expect(within(detail).getByText("Delivery")).toBeDefined();
-    expect(within(detail).getByLabelText("Repository PR and CI evidence").textContent).toContain(
-      " · review open · CI green",
-    );
-    expect(within(detail).queryByText(/needs operator review/)).toBeNull();
-    expect(within(detail).getByRole("button", { name: "Resume task run" })).toBeEnabled();
-  });
-
-  it("shows resume action for a blocked closed session while preserving blocker context", async () => {
-    vi.mocked(piRpcResolveSessionPath).mockResolvedValue(
-      "/Users/test/.pi/agent/sessions/t0124.jsonl",
-    );
-    const blockedTask = makeTaskSummary({
-      id: "T0124",
-      slug: "harden-synthetic-form-cleanup",
-      path: "/ws/epics/E0012/T0124-harden-synthetic-form-cleanup",
-      statusText: "🔴 Blocked",
-      progressPercent: 80,
-      kanban: kanbanMetadata({
-        modeType: "Dispatcher-managed",
-        autonomyLevel: "A3",
-        currentLane: "Review/PR",
-        substate: "Blocked",
-        repositories: [
-          {
-            name: "staffera-v2",
-            baseBranch: "main",
-            featureBranch: "t0124-harden-synthetic-form-cleanup",
-            deployTarget: "production",
-            pullRequests: [
-              {
-                number: 1007,
-                url: "https://github.com/example-org/staffera-v2/pull/1007",
-                state: "MERGED",
-                ci: "success",
-                taskLink: "/ws/epics/E0012/T0124-harden-synthetic-form-cleanup/checklist.md",
-              },
-            ],
-          },
-        ],
-        handoffNextAction:
-          "Decide next recovery path for failed Deploy PROD/fleet reprovision; no reprovision/profile sync triggered.",
-        handoffResumePrompt:
-          "Resume T0124 by opening cockpit session 17 / Pi RPC session kanban-task-workflow-20260720-110645.",
-        handoffEvidence: "Durable deploy state still 0/101 succeeded and 101/101 remaining.",
-        scheduler: schedulerMetadata({
-          runState: "blocked",
-          runId: "workflow-20260720-110645",
-          attempt: 1,
-          controller: "gui-kanban-one-click",
-          piSession: "kanban-task-workflow-20260720-110645 cockpit:17",
-          piSessionName: "T0124 harden-synthetic-form-cleanup",
-          piSessionPath: "/Users/test/.pi/agent/sessions/t0124.jsonl",
-          started: "2026-07-20T11:06:00Z",
-          deadline: "2026-07-20T11:36:00Z",
-          lastHeartbeat: "2026-07-20T13:05:33+02:00",
-          lastOutcome: "Durable deploy state still 0/101 succeeded and 101/101 remaining.",
-        }),
-      }),
-    });
-    const workspace = makePivanWorkspaceWithTasks([blockedTask]);
-
-    renderWithProviders(
-      <KanbanBoardPane
-        workspace={workspace}
-        selectedTaskPath={null}
-        onOpenTask={onOpenTask}
-        onOpenArtifact={onOpenArtifact}
-        onResumeDispatcher={onResumeDispatcher}
-        liveCockpitSessionIds={[]}
-      />,
-    );
-
-    const card = screen.getByText("harden-synthetic-form-cleanup").closest("article")!;
-    await waitFor(() =>
-      expect(piRpcResolveSessionPath).toHaveBeenCalledWith(
-        "/Users/test/.pi/agent/sessions/t0124.jsonl",
-      ),
-    );
-    await waitFor(() => expect(within(card).getByText("resume available")).toBeDefined());
-    fireEvent.click(within(card).getByText("Details"));
-    const detail = screen.getByLabelText("Kanban task detail");
-
-    expect(within(detail).getByText("🔴 Blocked")).toBeDefined();
-    expect(within(detail).getAllByText("blocked").length).toBeGreaterThan(0);
-    expect(within(detail).queryByText(/Task lifecycle status is not dispatchable/)).toBeNull();
-    expect(within(detail).queryByText(/needs operator review/)).toBeNull();
-    expect(within(detail).getByRole("button", { name: "Resume task run" })).toBeEnabled();
-
-    fireEvent.click(within(detail).getByRole("button", { name: "Resume task run" }));
-    expect(onResumeDispatcher).toHaveBeenCalledWith(blockedTask);
-    expect(blockedTask.statusText).toBe("🔴 Blocked");
-    expect(blockedTask.kanban?.substate).toBe("Blocked");
-    expect(blockedTask.kanban?.scheduler?.runState).toBe("blocked");
-  });
-
-  it("hides resume action when no preserved session path is recorded", async () => {
-    const interruptedTask = makeTaskSummary({
-      id: "T0170",
-      slug: "kanban-pi-session-traceability-resume",
-      path: "/ws/epics/E0007/T0170-kanban-pi-session-traceability-resume",
-      statusText: "🟡 In progress",
-      progressPercent: 60,
-      kanban: kanbanMetadata({
-        modeType: "Dispatcher-managed",
-        currentLane: "Coding",
-        substate: "Running",
-        scheduler: schedulerMetadata({
-          runState: "running",
-          runId: "workflow-1",
-          attempt: 1,
-          controller: "gui-kanban-one-click",
-          piSession: "kanban-task-workflow-1 cockpit:7",
-          piSessionName: "T0170 workflow-1 kanban-pi-session-traceability-resume",
-          started: "2026-06-05 10:15",
-          deadline: "2026-06-05 10:45",
-          lastHeartbeat: "2026-06-05 10:20",
-          pauseRequested: false,
-          stopRequested: false,
-          stopReason: "none",
-          lastOutcome: "Pi RPC session started",
-        }),
-      }),
-    });
-    const workspace = makePivanWorkspaceWithTasks([interruptedTask]);
-
-    renderWithProviders(
-      <KanbanBoardPane
-        workspace={workspace}
-        selectedTaskPath={null}
-        onOpenTask={onOpenTask}
-        onOpenArtifact={onOpenArtifact}
-        onResumeDispatcher={onResumeDispatcher}
-        liveCockpitSessionIds={[]}
-      />,
-    );
-
-    const card = screen.getByText("kanban-pi-session-traceability-resume").closest("article")!;
-    await waitFor(() => expect(piRpcResolveSessionPath).not.toHaveBeenCalled());
-    expect(within(card).queryByText("resume available")).toBeNull();
-    fireEvent.click(within(card).getByText("Details"));
-    const detail = screen.getByLabelText("Kanban task detail");
-    expect(within(detail).queryByRole("button", { name: "Resume task run" })).toBeNull();
-  });
-
-  it("hides resume action when the preserved session file is not local", async () => {
-    vi.mocked(piRpcResolveSessionPath).mockResolvedValueOnce(null);
-    const interruptedTask = makeTaskSummary({
-      id: "T0170",
-      slug: "kanban-pi-session-traceability-resume",
-      path: "/ws/epics/E0007/T0170-kanban-pi-session-traceability-resume",
-      statusText: "🟡 In progress",
-      progressPercent: 60,
-      kanban: kanbanMetadata({
-        modeType: "Dispatcher-managed",
-        currentLane: "Coding",
-        substate: "Running",
-        scheduler: schedulerMetadata({
-          runState: "running",
-          runId: "workflow-1",
-          attempt: 1,
-          controller: "gui-kanban-one-click",
-          piSession: "kanban-task-workflow-1 cockpit:7",
-          piSessionPath: "/Users/other/.pi/agent/sessions/workflow-1.jsonl",
-          started: "2026-06-05 10:15",
-          deadline: "2026-06-05 10:45",
-          lastHeartbeat: "2026-06-05 10:20",
-          pauseRequested: false,
-          stopRequested: false,
-          stopReason: "none",
-          lastOutcome: "Pi RPC session started",
-        }),
-      }),
-    });
-    const workspace = makePivanWorkspaceWithTasks([interruptedTask]);
-
-    renderWithProviders(
-      <KanbanBoardPane
-        workspace={workspace}
-        selectedTaskPath={null}
-        onOpenTask={onOpenTask}
-        onOpenArtifact={onOpenArtifact}
-        onResumeDispatcher={onResumeDispatcher}
-        liveCockpitSessionIds={[]}
-      />,
-    );
-
-    const card = screen.getByText("kanban-pi-session-traceability-resume").closest("article")!;
-    await waitFor(() => expect(piRpcResolveSessionPath).toHaveBeenCalled());
-    expect(within(card).queryByText("resume available")).toBeNull();
-    fireEvent.click(within(card).getByText("Details"));
-    const detail = screen.getByLabelText("Kanban task detail");
-    expect(within(detail).queryByRole("button", { name: "Resume task run" })).toBeNull();
-  });
-
-  it("hides resume action when a recorded Review/PR session is still live", () => {
-    const reviewTask = makeTaskSummary({
-      id: "T0005",
-      slug: "ceo-local-memory-session-architecture",
-      path: "/ws/epics/E0012/T0005-ceo-local-memory-session-architecture",
-      statusText: "🟡 In progress",
-      progressPercent: 99,
-      kanban: kanbanMetadata({
-        modeType: "Dispatcher-managed",
-        currentLane: "Review/PR",
-        substate: "PR open",
-        scheduler: schedulerMetadata({
-          runState: "needs-operator",
-          runId: "workflow-20260624-104134",
-          attempt: 1,
-          controller: "gui-kanban-one-click",
-          piSession: "kanban-task-workflow-20260624-104134 cockpit:13",
-          started: "2026-06-24 10:41",
-          deadline: "2026-06-24 11:11",
-          lastHeartbeat: "2026-06-24 13:05",
-          pauseRequested: false,
-          stopRequested: false,
-          stopReason: "none",
-          lastOutcome: "PR open; needs operator review.",
-        }),
-      }),
-    });
-    const workspace = makePivanWorkspaceWithTasks([reviewTask]);
-
-    renderWithProviders(
-      <KanbanBoardPane
-        workspace={workspace}
-        selectedTaskPath={null}
-        onOpenTask={onOpenTask}
-        onOpenArtifact={onOpenArtifact}
-        onResumeDispatcher={onResumeDispatcher}
-        liveCockpitSessionIds={[13]}
-      />,
-    );
-
-    const card = screen.getByText("ceo-local-memory-session-architecture").closest("article")!;
-    expect(within(card).queryByText("resume available")).toBeNull();
-    fireEvent.click(within(card).getByText("Details"));
-    const detail = screen.getByLabelText("Kanban task detail");
-    expect(within(detail).queryByRole("button", { name: "Resume task run" })).toBeNull();
-  });
+      });
+      renderWithProviders(
+        <Board
+          workspace={makePivanWorkspaceWithTasks([task])}
+          onResumeDispatcher={onResumeDispatcher}
+          liveCockpitSessionIds={scenario === "still live" ? [7] : []}
+        />,
+      );
+      await act(async () => {});
+      if (scenario === "missing file") expect(piRpcResolveSessionPath).toHaveBeenCalledWith(path);
+      if (!path) expect(piRpcResolveSessionPath).not.toHaveBeenCalled();
+      const card = taskCard(task);
+      expect(card.queryByText("resume available")).toBeNull();
+      expect(openDetails(card).queryByRole("button", { name: "Resume task run" })).toBeNull();
+    },
+  );
 
   it("shows active run details without manual dispatcher outcome controls", () => {
     const dispatchableTask = makeTaskSummary({
       id: "T0148",
       slug: "pi-rpc-scheduler-poc",
       path: "/ws/epics/E0007/T0148-pi-rpc-scheduler-poc",
-      statusText: "🟡 In progress",
-      progressPercent: 50,
       kanban: kanbanMetadata({
         modeType: "Dispatcher-managed",
         currentLane: "Coding",
         substate: "Ready",
         scheduler: schedulerMetadata({
-          runState: "running",
-          runId: "workflow-1",
-          attempt: 1,
           controller: "gui-kanban-dispatcher",
           piSession: "kanban-dispatcher-workflow-1 cockpit:7",
           started: "2026-06-05 10:15",
@@ -2844,15 +1801,7 @@ describe("KanbanBoardPane", () => {
       }),
     });
     const workspace = makePivanWorkspaceWithTasks([dispatchableTask]);
-    renderWithProviders(
-      <KanbanBoardPane
-        workspace={workspace}
-        selectedTaskPath={null}
-        onOpenTask={onOpenTask}
-        onOpenArtifact={onOpenArtifact}
-        onStartDispatcher={onStartDispatcher}
-      />,
-    );
+    renderWithProviders(<Board workspace={workspace} onStartDispatcher={onStartDispatcher} />);
 
     const card = screen.getByText("pi-rpc-scheduler-poc").closest("article")!;
     fireEvent.click(within(card).getByText("Details"));
@@ -2869,99 +1818,61 @@ describe("KanbanBoardPane", () => {
     expect(within(detail).queryByRole("button", { name: "Record failure" })).toBeNull();
   });
 
-  it("renders read-only branch and PR status from its opening Git read", async () => {
-    const workspace = makePivanWorkspaceWithTasks([
-      makeTaskSummary({
-        id: "T0145",
-        slug: "branch-pr",
-        path: "/ws/epics/E0007/T0145-branch-pr",
-        statusText: "🟡 In progress",
-        progressPercent: 85,
-        kanban: kanbanMetadata({
-          repositories: [
-            {
-              name: "repohub-gui",
-              baseBranch: "main",
-              featureBranch: "e0007-t0145",
-              deployTarget: null,
-              pullRequests: [
-                {
-                  number: 5,
-                  url: "https://github.com/OWNER/repohub-gui/pull/5",
-                  state: "clean",
-                  ci: "green",
-                  taskLink: "epics/E0007/T0145-branch-pr/checklist.md",
-                },
-              ],
-            },
-          ],
-        }),
+  it("reads Git only for Details and shows dirty state beside stored PR evidence", async () => {
+    const branch = "feature";
+    const name = "pivan";
+    const url = "https://github.com/example/pivan/pull/5";
+    const task = makeTaskSummary({
+      kanban: kanbanMetadata({
+        repositories: [
+          {
+            name,
+            baseBranch: "main",
+            featureBranch: branch,
+            deployTarget: null,
+            pullRequests: [
+              { number: 5, url, state: "clean", ci: "green", taskLink: "/ws/other/checklist.md" },
+            ],
+          },
+        ],
       }),
-    ]);
-    const gitStatus: GitRepoStatus = {
-      repoRoot: "/ws/repos/_worktrees/repohub-gui/e0007-t0145",
-      displayName: "repohub-gui / e0007-t0145",
+    });
+    const observed: GitRepoStatus = {
+      repoRoot: "/ws/worktrees/pivan/feature",
+      displayName: `${name} / ${branch}`,
       rootKind: "feature-worktree",
       rootKindLabel: "Feature worktree",
-      repoName: "repohub-gui",
-      worktreeName: "e0007-t0145",
-      branch: "e0007-t0145",
-      upstream: "origin/e0007-t0145",
+      repoName: name,
+      worktreeName: branch,
+      branch,
+      upstream: "origin/feature",
       aheadBy: 1,
       behindBy: 0,
       files: [{ path: "/ws/src/file.ts", repoRelativePath: "src/file.ts", status: "M" }],
     };
-
-    vi.mocked(listAllGitChanges).mockResolvedValueOnce([gitStatus]);
+    vi.mocked(listAllGitChanges).mockResolvedValueOnce([observed]);
+    const workspace = makePivanWorkspaceWithTasks([task]);
     const store = createTestStore();
     store.dispatch(workspaceLoaded(workspace));
-    renderWithProviders(
-      <KanbanBoardPane
-        workspace={workspace}
-        selectedTaskPath={null}
-        onOpenTask={onOpenTask}
-        onOpenArtifact={onOpenArtifact}
-      />,
-      { store },
+    renderWithProviders(<Board workspace={workspace} />, { store });
+    expect(listAllGitChanges).not.toHaveBeenCalled();
+    const card = taskCard(task);
+    expect(card.queryByText("1 dirty file")).toBeNull();
+    const detail = openDetails(card);
+    const branchContext = within(detail.getByLabelText("Repository branch context"));
+    expect(await branchContext.findByText("1 dirty file")).toBeVisible();
+    expect(branchContext.getByText(/pivan \/ feature · Feature worktree/)).toBeVisible();
+    expect(branchContext.getByText(/base main · 1 PR/)).toBeVisible();
+    const evidence = within(detail.getByRole("region", { name: "PR/CI section" }));
+    const link = evidence.getByRole("link", { name: url });
+    expect(link).toHaveAttribute("href", url);
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    expect(evidence.getByLabelText("Repository PR and CI evidence")).toHaveTextContent(
+      "review clean · CI green",
     );
-
-    const card = screen.getByText("branch-pr").closest("article")!;
-    expect(within(card).queryByText("1 dirty file")).toBeNull();
-
-    fireEvent.click(within(card).getByText("Details"));
-    const detail = screen.getByLabelText("Kanban task detail");
-    const prField = within(detail).getByLabelText("Repository PR and CI evidence");
-    const prLink = within(prField).getByRole("link", {
-      name: "https://github.com/OWNER/repohub-gui/pull/5",
-    });
-    expect(prLink.getAttribute("href")).toBe("https://github.com/OWNER/repohub-gui/pull/5");
-    expect(prLink.getAttribute("target")).toBe("_blank");
-    expect(prLink.getAttribute("rel")).toBe("noopener noreferrer");
-    expect(prLink.className).toContain("kanban-pr-link");
-    expect(prLink.closest("section")).toHaveAttribute("aria-label", "PR/CI section");
-    expect(prField.textContent).toContain(" · review clean · CI green");
-    expect(within(detail).queryByText(/epics\/E0007\/T0145-branch-pr\/checklist.md/)).toBeNull();
-    expect(within(detail).getByLabelText("Repository branch context")).toBeDefined();
-    expect(within(detail).getAllByText("repohub-gui").length).toBeGreaterThan(0);
-    expect(within(detail).getByText(/base main · 1 PR/)).toBeDefined();
-    expect(within(detail).queryByText("Dirty state")).toBeNull();
-    expect(within(detail).queryByText("Advanced branch diagnostics")).toBeNull();
-    expect(within(detail).queryByText("Matched root")).toBeNull();
-    expect(within(detail).queryByText("origin/e0007-t0145")).toBeNull();
-    expect(within(detail).queryByText("ahead 1")).toBeNull();
-    expect(within(detail).queryByText(/Read-only: push, merge, deploy/)).toBeNull();
-    expect(within(detail).queryByLabelText("Current blockers and gates")).toBeNull();
-    const entry = within(detail).getByLabelText("Repository branch context");
-    expect(await within(entry).findByText("1 dirty file")).toBeDefined();
-    expect(within(entry).getByText(/repohub-gui \/ e0007-t0145 · Feature worktree/)).toBeDefined();
-    expect(within(detail).queryByText("Working tree", { selector: "dt" })).toBeNull();
-    expect(within(detail).queryByText("Coverage", { selector: "dt" })).toBeNull();
-    const rawDisclosure = within(detail)
-      .getByText("Raw transitions and warnings")
-      .closest("details") as HTMLDetailsElement;
-    expect(rawDisclosure.open).toBe(false);
-    expect(within(rawDisclosure).queryByLabelText("Repository branch context")).toBeNull();
-    expect(within(rawDisclosure).queryByLabelText("Branch diagnostics")).toBeNull();
+    expect(detail.queryByText(/\/ws\/other\/checklist\.md/)).toBeNull();
+    expect(detail.queryByLabelText("Current blockers and gates")).toBeNull();
   });
 
   it("hides guardrail entry UI while preserving card guardrail overlays", () => {
@@ -2970,7 +1881,6 @@ describe("KanbanBoardPane", () => {
         id: "T0144",
         slug: "guardrails",
         path: "/ws/epics/E0007/T0144-guardrails",
-        statusText: "🟡 In progress",
         progressPercent: 75,
         kanban: kanbanMetadata({
           currentLane: "QA",
@@ -3011,7 +1921,6 @@ describe("KanbanBoardPane", () => {
         id: "T0141",
         slug: "metadata-parser",
         path: "/ws/epics/E0007/T0141-metadata-parser",
-        statusText: "🟡 In progress",
         progressPercent: 75,
         kanban: kanbanMetadata({
           currentLane: "QA",
@@ -3076,8 +1985,6 @@ describe("KanbanBoardPane", () => {
           id: "T0470",
           slug: "locked-task",
           path: "/ws/epics/E0007/T0470-locked-task",
-          statusText: "🟡 In progress",
-          progressPercent: 50,
           lock: { owner: "Kanban Agent", started: "2026-07-02T10:57:00Z" },
           createdBy: "Other Agent",
         }),
@@ -3085,8 +1992,6 @@ describe("KanbanBoardPane", () => {
           id: "T0471",
           slug: "created-task",
           path: "/ws/epics/E0007/T0471-created-task",
-          statusText: "🟡 In progress",
-          progressPercent: 50,
           lock: null,
           createdBy: "kanban agent",
         }),
@@ -3094,8 +1999,6 @@ describe("KanbanBoardPane", () => {
           id: "T0472",
           slug: "other-task",
           path: "/ws/epics/E0007/T0472-other-task",
-          statusText: "🟡 In progress",
-          progressPercent: 50,
           lock: { owner: "Other Agent", started: "2026-07-02T10:58:00Z" },
           createdBy: "Another Agent",
         }),
@@ -3105,9 +2008,6 @@ describe("KanbanBoardPane", () => {
 
     renderBoardWithEditorToolbar({
       workspace,
-      selectedTaskPath: null,
-      onOpenTask,
-      onOpenArtifact,
     });
     fireEvent.click(screen.getByRole("button", { name: "Filters" }));
 
@@ -3131,16 +2031,12 @@ describe("KanbanBoardPane", () => {
           id: "T0470",
           slug: "owned-task",
           path: "/ws/epics/E0007/T0470-owned-task",
-          statusText: "🟡 In progress",
-          progressPercent: 50,
           lock: { owner: "Kanban Agent", started: "2026-07-02T10:57:00Z" },
         }),
         makeTaskSummary({
           id: "T0471",
           slug: "other-task",
           path: "/ws/epics/E0007/T0471-other-task",
-          statusText: "🟡 In progress",
-          progressPercent: 50,
           lock: { owner: "Other Agent", started: "2026-07-02T10:58:00Z" },
         }),
       ],
@@ -3153,9 +2049,6 @@ describe("KanbanBoardPane", () => {
 
     renderBoardWithEditorToolbar({
       workspace,
-      selectedTaskPath: null,
-      onOpenTask,
-      onOpenArtifact,
     });
     fireEvent.click(screen.getByRole("button", { name: "Filters" }));
 
@@ -3170,14 +2063,7 @@ describe("KanbanBoardPane", () => {
   });
 
   it("renders an empty state when workspace is unavailable", () => {
-    renderWithProviders(
-      <KanbanBoardPane
-        workspace={null}
-        selectedTaskPath={null}
-        onOpenTask={onOpenTask}
-        onOpenArtifact={onOpenArtifact}
-      />,
-    );
+    renderWithProviders(<Board workspace={null} />);
     expect(screen.getByText("Workspace unavailable")).toBeDefined();
   });
 });

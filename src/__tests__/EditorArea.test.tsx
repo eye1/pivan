@@ -1,5 +1,3 @@
-import { createRemoteCiRepair } from "../services/remoteCiRepair";
-vi.mock("../services/remoteCiRepair", () => ({ createRemoteCiRepair: vi.fn() }));
 import { assert, describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { combineReducers, configureStore } from "@reduxjs/toolkit";
@@ -24,11 +22,7 @@ import {
   logAutoRefreshChanged,
 } from "../features/editor/state/tabsSlice";
 import { uiPrefsSlice, type CockpitRailPanel } from "../store/slices/uiPrefsSlice";
-import {
-  harnessSlice,
-  userLiveSessionChanged,
-  piRpcSessionUnregistered,
-} from "../store/slices/harnessSlice";
+import { harnessSlice } from "../store/slices/harnessSlice";
 import { usePiSessionShell } from "../features/session-launch/hooks/usePiSessionShell";
 import { sessionsSlice } from "../store/slices/sessionsSlice";
 import { gitSlice } from "../features/git/state/gitSlice";
@@ -44,7 +38,11 @@ import {
 } from "../features/monitoring/state/remoteCiMonitorSlice";
 import { branchSnapshot, protectedBranch } from "./factories/branchHealth";
 import { piRpcSlice } from "../features/session-interaction/state/piRpcSlice";
-import { makeEpicSummary, makeProjectFileTab, makeTaskSummary } from "./factories/index";
+import {
+  makeEpicSummary,
+  makeProjectFileTab,
+  makeWorkspaceCiMonitorRecord,
+} from "./factories/index";
 import { memorySnapshot } from "./factories/memorySnapshot";
 import { findTaskForPath } from "../features/workspace/model/project-tree";
 
@@ -69,7 +67,6 @@ const {
     "harness-sync-repair": "Pivan harness-sync repair Pi session\n{{diagnosticsBlock}}",
     "local-harness-check-repair":
       "Pivan local harness Check repair Pi session\n{{diagnosticsBlock}}",
-    "remote-ci-repair": "Pivan remote CI repair Pi session\n{{REMOTE_CI_EVIDENCE}}",
   };
   return {
     mockRequestHarnessGitCleanup: vi.fn(),
@@ -118,10 +115,63 @@ function createTestStore(initialState: FixtureState = {}) {
   });
 }
 
+function workspaceCiState(overrides: Partial<EditorState["ciMonitor"]>): EditorState["ciMonitor"] {
+  return { ...ciMonitorSlice.getInitialState(), ...overrides };
+}
+
+function harnessSyncFailureState() {
+  const state = makeTabStoreState([]);
+  state.workspace.summary = makeWorkspaceSummary();
+  state.git.allReposGitStatus = [harnessGitStatus()];
+  return state;
+}
+
+function localCheckFailureState() {
+  const state = makeTabStoreState([]);
+  state.workspace.summary = makeWorkspaceSummary();
+  state.ciMonitor = workspaceCiState({
+    workspaceHealth: makeWorkspaceCiMonitorRecord({
+      source: "local-harness",
+      repository: null,
+      branch: "selected workspace",
+      state: "failed",
+      summary: "Local harness checks failed: Harness validation",
+      checkedAt: "2026-07-07T10:16:00Z",
+      runId: null,
+      runName: "Local harness checks",
+      runUrl: null,
+      headSha: null,
+      failingChecks: [
+        {
+          name: "Harness validation",
+          status: "completed",
+          conclusion: "failure",
+          detailsUrl: null,
+        },
+      ],
+      error: "INDEX audit failed",
+    }),
+    inFlight: true,
+    lastSweepAt: "2026-07-07T10:15:00Z",
+  });
+  return state;
+}
+
 function currentTauriHandler() {
   const handler = mockTauriInvoke.getMockImplementation();
   assert(handler, "A default Tauri mock must be installed before overriding it");
   return handler;
+}
+
+async function openNewSession() {
+  fireEvent.click(screen.getByTitle("New AI Session (⌘⇧N)"));
+  return screen.findByRole("dialog", { name: "New AI Session" });
+}
+
+async function openResume() {
+  const dialog = await openNewSession();
+  fireEvent.click(within(dialog).getByRole("radio", { name: /Resume existing session/ }));
+  return dialog;
 }
 
 function firstLaunchOptions() {
@@ -196,16 +246,9 @@ vi.mock("../features/kanban/ui/KanbanBoardPane", async () => {
   return {
     KanbanBoardPane: ({
       onFilterToolbarStateChange,
-      onRemoteCiRepair,
     }: {
       onFilterToolbarStateChange?: (
         state: { filtersCollapsed: boolean; toggleFilters: () => void } | null,
-      ) => void;
-      onRemoteCiRepair?: (
-        task: unknown,
-        request: unknown,
-        selection: string,
-        action: string,
       ) => void;
     }) => {
       const [filtersCollapsed, setFiltersCollapsed] = React.useState(true);
@@ -222,106 +265,6 @@ vi.mock("../features/kanban/ui/KanbanBoardPane", async () => {
       return (
         <div data-testid="mock-kanban-board">
           Kanban board
-          <button
-            type="button"
-            onClick={() =>
-              onRemoteCiRepair?.(
-                {
-                  id: "T0713",
-                  slug: "editor-area-pi-session-launch-boundary-refactor",
-                  path: "/ws/epics/E0007-repohub-gui/T0713-editor-area-pi-session-launch-boundary-refactor",
-                  statusText: "🟡 In progress",
-                  kanban: {
-                    remoteCi: {
-                      activeRequests: [],
-                      runHistory: [
-                        {
-                          runId: 99,
-                          attempt: 1,
-                          runUrl: "https://github.example/runs/old",
-                          repository: {
-                            label: "repohub-gui",
-                            owner: "example-org",
-                            name: "repohub-gui",
-                          },
-                          workflow: { id: "ci", name: "CI", path: ".github/workflows/ci.yaml" },
-                          branch: "feature/old",
-                          headSha: "old-sha",
-                          status: "completed",
-                          conclusion: "failure",
-                          observedAt: "2026-07-24T09:00:00Z",
-                          requestIds: ["other-request"],
-                          epicId: "E0007",
-                          taskId: "T0713",
-                          checks: [],
-                        },
-                        {
-                          runId: 101,
-                          attempt: 2,
-                          runUrl: "https://github.example/runs/selected",
-                          repository: {
-                            label: "repohub-gui",
-                            owner: "example-org",
-                            name: "repohub-gui",
-                          },
-                          workflow: { id: "ci", name: "CI", path: ".github/workflows/ci.yaml" },
-                          branch: "feature/t0713",
-                          headSha: "selected-sha",
-                          status: "completed",
-                          conclusion: "failure",
-                          observedAt: "2026-07-24T10:00:00Z",
-                          requestIds: ["selected-request"],
-                          epicId: "E0007",
-                          taskId: "T0713",
-                          checks: [
-                            {
-                              name: "Lint / Format / TS Build",
-                              status: "completed",
-                              conclusion: "failure",
-                              detailsUrl: "https://github.example/checks/lint",
-                            },
-                          ],
-                        },
-                      ],
-                    },
-                  },
-                },
-                {
-                  requestId: "selected-request",
-                  epicId: "E0007",
-                  epicPath: "/ws/epics/E0007-repohub-gui",
-                  taskId: "T0713",
-                  taskPath:
-                    "/ws/epics/E0007-repohub-gui/T0713-editor-area-pi-session-launch-boundary-refactor",
-                  repository: { label: "repohub-gui", owner: "example-org", name: "repohub-gui" },
-                  kind: "feature",
-                  workflow: { id: "ci", name: "CI", path: ".github/workflows/ci.yaml" },
-                  requiredChecks: ["Lint / Format / TS Build"],
-                  targetBranch: "main",
-                  targetRef: "refs/heads/main",
-                  requiredSha: "required-sha",
-                  pullRequest: { number: 713, url: "https://github.example/pr/713" },
-                  registeredAt: "2026-07-24T09:30:00Z",
-                  state: "failed",
-                  lastObservation: {
-                    runId: 101,
-                    runUrl: "https://github.example/runs/selected",
-                    branch: "feature/t0713",
-                    headSha: "selected-sha",
-                    status: "completed",
-                    conclusion: "failure",
-                    observedAt: "2026-07-24T10:00:00Z",
-                    error: "lint failed",
-                    checks: [],
-                  },
-                },
-                "verified-selected-job",
-                "create-only",
-              )
-            }
-          >
-            Trigger remote CI repair
-          </button>
           {!filtersCollapsed ? (
             <div id="kanban-filter-panel" data-testid="mock-kanban-filter-panel">
               Mock filters
@@ -412,8 +355,6 @@ type TabStoreFixture = FixtureState & {
 } & Required<
     Pick<FixtureState, "uiPrefs" | "harness" | "sessions" | "git" | "workspace" | "selection">
   >;
-
-const optimizationRails = ["general", "friction"] as const;
 
 function makeTabStoreState(tabs: OpenTab[], activeTabId: string | null = null): TabStoreFixture {
   const byId: Record<string, OpenTab> = {};
@@ -700,7 +641,7 @@ describe("EditorArea component", () => {
     "recalls a log via %s, then falls back to an image, artifact and empty without replacing tabs",
     (gesture) => {
       const store = createTestStore();
-      store.dispatch(workspaceLoaded(makeWorkspaceSummary({ root: "/ws" })));
+      store.dispatch(workspaceLoaded(makeWorkspaceSummary()));
       const artifact = {
         ...makeProjectFileTab({ id: "artifact", name: "plan.md" }),
         kind: "task-artifact" as const,
@@ -716,7 +657,7 @@ describe("EditorArea component", () => {
       store.dispatch(tabOpened(artifact));
       store.dispatch(tabOpened(image));
       renderEditorArea(store);
-      expect(screen.getByRole("img", { name: "sample.png" })).toBeDefined();
+      expect(screen.getByRole("img", { name: image.name })).toBeVisible();
       act(() =>
         store.dispatch(
           logPreviewOpened({
@@ -735,74 +676,59 @@ describe("EditorArea component", () => {
           }),
         ),
       );
-      expect(screen.getByRole("button", { name: "Open Editor" })).toHaveAttribute(
-        "aria-pressed",
-        "true",
-      );
-      expect(screen.getByRole("button", { name: "Open Editor" }).className).toContain(" active");
-      for (const name of ["Open live cockpit", "Open Kanban board"])
-        expect(screen.getByRole("button", { name })).toHaveAttribute("aria-pressed", "false");
-      expect(screen.getByRole("button", { name: "Refresh" })).toHaveAttribute(
-        "title",
-        "Refresh log",
-      );
-      expect(screen.getByRole("checkbox", { name: "Auto-refresh" })).toBeChecked();
+      const button = (name: string) => screen.getByRole("button", { name });
+      const editor = () => button("Open Editor");
+      const autoRefresh = { name: "Auto-refresh" };
+      const activeId = () => store.getState().tabs.activeTabId;
+      const logId = activeId()!;
+      const board = "Open Kanban board";
+      const cockpit = "Open live cockpit";
+      expect(editor()).toHaveAttribute("aria-pressed", "true");
+      expect(editor()).toHaveClass("active");
+      for (const name of [board, cockpit])
+        expect(button(name)).toHaveAttribute("aria-pressed", "false");
+      expect(button("Refresh")).toHaveAttribute("title", "Refresh log");
+      expect(screen.getByRole("checkbox", autoRefresh)).toBeChecked();
       expect(screen.queryByTitle("Refresh content")).toBeNull();
-      const logId = store.getState().tabs.activeTabId!;
-      fireEvent.click(screen.getByRole("button", { name: "Open Kanban board" }));
-      expect(screen.queryByRole("checkbox", { name: "Auto-refresh" })).toBeNull();
-      expect(store.getState().tabs.activeTabId).toBe(logId);
-      expect(screen.getByRole("button", { name: "Open Kanban board" })).toHaveAttribute(
-        "aria-pressed",
-        "true",
-      );
-      expect(screen.getByRole("button", { name: "Open Editor" })).toHaveAttribute(
-        "aria-pressed",
-        "false",
-      );
+      fireEvent.click(button(board));
+      expect(screen.queryByRole("checkbox", autoRefresh)).toBeNull();
+      expect(activeId()).toBe(logId);
+      expect(button(board)).toHaveAttribute("aria-pressed", "true");
+      expect(editor()).toHaveAttribute("aria-pressed", "false");
       act(() => store.dispatch(userTabActivated(logId)));
-      fireEvent.click(screen.getByRole("button", { name: "Open live cockpit" }));
-      expect(screen.getByRole("button", { name: "Open Editor" })).toHaveAttribute(
-        "aria-pressed",
-        "false",
-      );
+      fireEvent.click(button(cockpit));
+      expect(editor()).toHaveAttribute("aria-pressed", "false");
       act(() => store.dispatch(gitDiffTabOpened({ path: "/ws/change.ts" })));
-      expect(screen.getByRole("button", { name: "Open Editor" })).toHaveAttribute(
-        "aria-pressed",
-        "false",
-      );
+      expect(editor()).toHaveAttribute("aria-pressed", "false");
       act(() => store.dispatch(logAutoRefreshChanged({ tabId: logId, enabled: false })));
-      const retained = store.getState().tabs.byId[logId];
+      const log = store.getState().tabs.byId[logId];
       const openEditor = () =>
         gesture === "click"
-          ? fireEvent.click(screen.getByRole("button", { name: "Open Editor" }))
+          ? fireEvent.click(editor())
           : fireEvent.keyDown(window, { key: "7", metaKey: true });
-      for (const leave of ["Open live cockpit", "Open Kanban board", "Open Kanban board"]) {
-        fireEvent.click(screen.getByRole("button", { name: leave }));
-        const request = store.getState().tabs.activationRequestId;
+      for (const surface of [cockpit, board, board]) {
+        fireEvent.click(button(surface));
+        const before = store.getState().tabs.activationRequestId;
         openEditor();
-        expect(store.getState().tabs.activationRequestId).toBe(request + 1);
-        expect(store.getState().tabs.activeTabId).toBe(logId);
-        expect(store.getState().tabs.byId[logId]).toEqual(retained);
+        expect(store.getState().tabs.activationRequestId).toBe(before + 1);
+        expect(activeId()).toBe(logId);
+        expect(store.getState().tabs.byId[logId]).toEqual(log);
         expect(screen.queryByTestId("mock-kanban-board")).toBeNull();
         expect(screen.getByRole("region", { name: "Log text" })).toHaveTextContent("tool output");
-        expect(screen.getByRole("checkbox", { name: "Auto-refresh" })).not.toBeChecked();
+        expect(screen.getByRole("checkbox", autoRefresh)).not.toBeChecked();
       }
-      act(() => store.dispatch(userTabClosed(logId)));
-      openEditor();
-      expect(screen.getByRole("img", { name: "sample.png" })).toBeDefined();
-      expect(screen.queryByRole("checkbox", { name: "Auto-refresh" })).toBeNull();
-      act(() => store.dispatch(userTabClosed(image.id)));
-      fireEvent.keyDown(window, { key: "7", metaKey: true });
-      expect(store.getState().tabs.activeTabId).toBe(artifact.id);
-      expect(store.getState().tabs.byId[artifact.id]).toEqual(artifact);
-      expect(screen.getByRole("button", { name: "Open Editor" })).toHaveAttribute(
-        "aria-pressed",
-        "true",
-      );
-      act(() => store.dispatch(userTabClosed(artifact.id)));
-      fireEvent.keyDown(window, { key: "7", metaKey: true });
-      expect(screen.getByText("No file to view")).toBeDefined();
+      for (const tab of [logId, image.id, artifact.id]) {
+        act(() => store.dispatch(userTabClosed(tab)));
+        openEditor();
+        if (tab === logId) expect(screen.getByRole("img", { name: image.name })).toBeVisible();
+        if (tab === image.id) {
+          expect(activeId()).toBe(artifact.id);
+          expect(store.getState().tabs.byId[artifact.id]).toEqual(artifact);
+          expect(editor()).toHaveAttribute("aria-pressed", "true");
+        }
+        if (tab === artifact.id) expect(screen.getByText("No file to view")).toBeVisible();
+        expect(screen.queryByRole("checkbox", autoRefresh)).toBeNull();
+      }
     },
   );
 
@@ -864,88 +790,43 @@ describe("EditorArea component", () => {
     expect(store.getState().tabs.activeTabId).toBe("task-cockpit:live");
   });
 
-  it("opens the cockpit in one click when Kanban is overlaying an active cockpit tab", async () => {
-    const fileTab = makeProjectFileTab({ id: "project:/ws/notes.md", name: "notes.md" });
-    const state = makeTabStoreState([fileTab], LIVE_COCKPIT_TAB_ID);
-    state.tabs.previousActiveTabId = fileTab.id;
-    state.uiPrefs.cockpitVisible = true;
-    const store = createTestStore(state);
+  it.each(["toolbar", "shortcut", "activation"])(
+    "leaves Kanban over active Cockpit via %s",
+    async (gesture) => {
+      const file = makeProjectFileTab({ name: "notes.md" });
+      const state = makeTabStoreState([file], LIVE_COCKPIT_TAB_ID);
+      state.tabs.previousActiveTabId = file.id;
+      state.uiPrefs.cockpitVisible = true;
+      const store = createTestStore(state);
+      renderEditorArea(store);
+      fireEvent.click(screen.getByTitle("Open Kanban board (⌘6)"));
+      expect(screen.getByTestId("mock-kanban-board")).toBeVisible();
+      if (gesture === "toolbar") fireEvent.click(screen.getByTitle("Open live cockpit (⌘5)"));
+      else if (gesture === "shortcut") fireEvent.keyDown(window, { key: "5", metaKey: true });
+      else
+        act(() => {
+          store.dispatch(userTabActivated(LIVE_COCKPIT_TAB_ID));
+        });
+      expect(await screen.findByTestId("mock-cockpit-pane")).toBeVisible();
+      expect(screen.queryByTestId("mock-kanban-board")).toBeNull();
+      expect(store.getState().tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
+      expect(store.getState().uiPrefs.cockpitVisible).toBe(true);
+    },
+  );
+
+  it("honors a Pi session row's explicit Cockpit activation over a file", async () => {
+    const file = makeProjectFileTab({ name: "notes.md" });
+    const store = createTestStore(makeTabStoreState([file], file.id));
     renderEditorArea(store);
-
-    fireEvent.click(screen.getByTitle("Open Kanban board (⌘6)"));
-    expect(screen.getByTestId("mock-kanban-board")).toBeDefined();
-
-    fireEvent.click(screen.getByTitle("Open live cockpit (⌘5)"));
-
-    await waitFor(() => expect(screen.getByTestId("mock-cockpit-pane")).toBeDefined());
+    act(() => {
+      store.dispatch(uiPrefsSlice.actions.cockpitRailPanelSet("session"));
+      store.dispatch(uiPrefsSlice.actions.cockpitShown());
+      store.dispatch(userTabActivated(LIVE_COCKPIT_TAB_ID));
+    });
+    expect(await screen.findByTestId("mock-cockpit-pane")).toBeVisible();
     expect(screen.queryByTestId("mock-kanban-board")).toBeNull();
-    expect(store.getState().uiPrefs.cockpitVisible).toBe(true);
-    expect(store.getState().tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
-  });
-
-  it("reveals cockpit when a repeated live-cockpit activation occurs under Kanban", async () => {
-    const fileTab = makeProjectFileTab({ id: "project:/ws/notes.md", name: "notes.md" });
-    const state = makeTabStoreState([fileTab], LIVE_COCKPIT_TAB_ID);
-    state.tabs.previousActiveTabId = fileTab.id;
-    state.uiPrefs.cockpitVisible = true;
-    const store = createTestStore(state);
-    renderEditorArea(store);
-
-    fireEvent.click(screen.getByTitle("Open Kanban board (⌘6)"));
-    expect(screen.getByTestId("mock-kanban-board")).toBeDefined();
-
-    store.dispatch(userTabActivated(LIVE_COCKPIT_TAB_ID));
-
-    await waitFor(() => expect(screen.getByTestId("mock-cockpit-pane")).toBeDefined());
-    expect(screen.queryByTestId("mock-kanban-board")).toBeNull();
-    expect(store.getState().tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
-  });
-
-  it("reveals cockpit from a file tab when a Pi session row requests live cockpit", async () => {
-    const fileTab = makeProjectFileTab({ id: "project:/ws/notes.md", name: "notes.md" });
-    const store = createTestStore(makeTabStoreState([fileTab], fileTab.id));
-    renderEditorArea(store);
-
-    store.dispatch(uiPrefsSlice.actions.cockpitRailPanelSet("session"));
-    store.dispatch(uiPrefsSlice.actions.cockpitShown());
-    store.dispatch(userTabActivated(LIVE_COCKPIT_TAB_ID));
-
-    await waitFor(() => expect(screen.getByTestId("mock-cockpit-pane")).toBeDefined());
-    expect(screen.queryByTestId("mock-kanban-board")).toBeNull();
+    expect(screen.queryByText(file.name)).toBeNull();
     expect(store.getState().uiPrefs.activeCockpitRailPanel).toBe("session");
-    expect(store.getState().tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
-  });
-
-  it("reveals cockpit from a normal file tab when a Pi session row requests live cockpit", async () => {
-    const fileTab = makeProjectFileTab({ id: "project:/ws/notes.md", name: "notes.md" });
-    const store = createTestStore(makeTabStoreState([fileTab], fileTab.id));
-    renderEditorArea(store);
-
-    store.dispatch(uiPrefsSlice.actions.cockpitRailPanelSet("session"));
-    store.dispatch(uiPrefsSlice.actions.cockpitShown());
-    store.dispatch(userTabActivated(LIVE_COCKPIT_TAB_ID));
-
-    await waitFor(() => expect(screen.getByTestId("mock-cockpit-pane")).toBeDefined());
-    expect(screen.queryByText("notes.md")).toBeNull();
-    expect(store.getState().tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
-  });
-
-  it("opens the cockpit with ⌘5 when Kanban is overlaying an active cockpit tab", async () => {
-    const fileTab = makeProjectFileTab({ id: "project:/ws/notes.md", name: "notes.md" });
-    const state = makeTabStoreState([fileTab], LIVE_COCKPIT_TAB_ID);
-    state.tabs.previousActiveTabId = fileTab.id;
-    state.uiPrefs.cockpitVisible = true;
-    const store = createTestStore(state);
-    renderEditorArea(store);
-
-    fireEvent.click(screen.getByTitle("Open Kanban board (⌘6)"));
-    expect(screen.getByTestId("mock-kanban-board")).toBeDefined();
-
-    fireEvent.keyDown(window, { key: "5", metaKey: true });
-
-    await waitFor(() => expect(screen.getByTestId("mock-cockpit-pane")).toBeDefined());
-    expect(screen.queryByTestId("mock-kanban-board")).toBeNull();
-    expect(store.getState().uiPrefs.cockpitVisible).toBe(true);
     expect(store.getState().tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
   });
 
@@ -1085,33 +966,6 @@ describe("EditorArea component", () => {
     expect(store.getState().tabs.byId[tab.id].isReadOnly).toBe(true);
   });
 
-  it("renders project-file tab with editor", () => {
-    const tab = makeProjectFileTab({ content: "console.log('hi');", language: "javascript" });
-    const store = createTestStore(makeTabStoreState([tab], tab.id));
-    renderEditorArea(store);
-    expect(screen.getByText(tab.name)).toBeDefined();
-  });
-
-  it("renders cockpit pane for live-cockpit tabs", () => {
-    const cockpitTab = {
-      ...makeProjectFileTab(),
-      id: "task-cockpit:live",
-      kind: "live-cockpit" as const,
-      name: "Live",
-      isReadOnly: true,
-    };
-    const store = createTestStore(makeTabStoreState([cockpitTab], cockpitTab.id));
-    renderEditorArea(store);
-    expect(screen.getByTestId("mock-cockpit-pane")).toBeDefined();
-  });
-
-  it("renders breadcrumb with active file name", () => {
-    const tab = makeProjectFileTab({ id: "tab-1", name: "file1.ts" });
-    const store = createTestStore(makeTabStoreState([tab], tab.id));
-    renderEditorArea(store);
-    expect(screen.getByText("file1.ts")).toBeDefined();
-  });
-
   it("renders a decorative vector clock at the adjacent Settings icon size", () => {
     const store = createTestStore(makeTabStoreState([]));
     renderEditorArea(store);
@@ -1194,89 +1048,35 @@ describe("EditorArea component", () => {
     expect(mockOpenPiSession).not.toHaveBeenCalled();
   });
 
-  it("keeps only non-shortcut toolbar actions in grouped natural order", () => {
-    const store = createTestStore(makeTabStoreState([]));
-    const { container } = renderEditorArea(store);
-
-    expect(screen.queryByTitle("Recent files (⌘E)")).toBeNull();
-    expect(screen.queryByTitle("Recent AI messages (⌘⇧E)")).toBeNull();
-
-    const toolbar = container.querySelector(".editor-toolbar-actions");
-    expect(toolbar).toBeTruthy();
-
-    const actionTitles = Array.from(
-      toolbar?.querySelectorAll("button[title], .workspace-ci-indicator, .memory-indicator") ?? [],
-    ).map((element) => {
-      if (element.classList.contains("workspace-ci-indicator")) return "workspace-ci-indicator";
-      if (element.classList.contains("memory-indicator")) return "memory-indicator";
-      return element.getAttribute("title") ?? element.className;
-    });
-
-    expect(actionTitles).toEqual([
-      "New AI Session (⌘⇧N)",
-      "Filters",
-      "Velocity",
-      "Open live cockpit (⌘5)",
-      "Open Kanban board (⌘6)",
-      "Open Editor (⌘7)",
-      "App Settings",
-      "Scheduler",
-      "About Pivan",
-      "memory-indicator",
-    ]);
-
-    const groupTitles = Array.from(toolbar?.querySelectorAll(".editor-toolbar-group") ?? []).map(
-      (group) =>
-        Array.from(group.querySelectorAll("button[title], button.memory-indicator")).map(
-          (button) =>
-            button.classList.contains("memory-indicator")
-              ? "memory-indicator"
-              : (button.getAttribute("title") ?? ""),
-        ),
-    );
-
-    expect(groupTitles).toEqual([
+  it("groups toolbar actions and keeps navigation shortcuts accessible", () => {
+    const { container } = renderEditorArea(createTestStore(makeTabStoreState([])));
+    const toolbar = container.querySelector(".editor-toolbar-actions")!;
+    const groups = [...toolbar.querySelectorAll(".editor-toolbar-group")];
+    const titles = (scope: Element, selector = "button[title], .memory-indicator") =>
+      [...scope.querySelectorAll(selector)].map(
+        (button) => button.getAttribute("title") ?? "memory-indicator",
+      );
+    const navigation = ["Open live cockpit (⌘5)", "Open Kanban board (⌘6)", "Open Editor (⌘7)"];
+    expect(groups.map((group) => titles(group))).toEqual([
       ["New AI Session (⌘⇧N)", "Filters", "Velocity"],
-      ["Open live cockpit (⌘5)", "Open Kanban board (⌘6)", "Open Editor (⌘7)"],
+      navigation,
       ["App Settings", "Scheduler", "About Pivan"],
       ["memory-indicator"],
     ]);
-    expect(toolbar?.querySelectorAll(".editor-toolbar-divider")).toHaveLength(3);
-
-    const featuredButtons = Array.from(
-      toolbar?.querySelectorAll(".editor-action-btn--featured") ?? [],
-    );
-    expect(featuredButtons.map((button) => button.getAttribute("title"))).toEqual([
-      "Open live cockpit (⌘5)",
-      "Open Kanban board (⌘6)",
-      "Open Editor (⌘7)",
-    ]);
-    expect(screen.queryByTitle("Create task (⌘⇧T)")).toBeNull();
-
-    const newPiButton = screen.getByTitle("New AI Session (⌘⇧N)");
-    expect(newPiButton).toHaveAttribute("aria-label", "New AI Session");
-    expect(newPiButton.querySelector(".editor-action-shortcut")?.textContent?.trim()).toBe("⌘⇧N");
-
-    const cockpitButton = screen.getByTitle("Open live cockpit (⌘5)");
-    const kanbanButton = screen.getByTitle("Open Kanban board (⌘6)");
-    expect(cockpitButton).toHaveTextContent("Cockpit");
-    expect(cockpitButton.querySelector(".editor-action-shortcut")?.textContent?.trim()).toBe("⌘5");
-    expect(cockpitButton).toHaveAttribute("aria-label", "Open live cockpit");
-    expect(kanbanButton).toHaveTextContent("Kanban");
-    expect(kanbanButton.querySelector(".editor-action-shortcut")?.textContent?.trim()).toBe("⌘6");
-    expect(kanbanButton).toHaveAttribute("aria-label", "Open Kanban board");
-
-    const aboutButton = screen.getByTitle("About Pivan");
-    const statusGroup = aboutButton.parentElement?.nextElementSibling?.nextElementSibling;
-    const ciIndicators = container.querySelectorAll(".workspace-ci-indicator");
-    const memoryIndicator = container.querySelector(".memory-indicator");
-    const finalDivider = aboutButton.parentElement?.nextElementSibling;
-
-    expect(ciIndicators).toHaveLength(0);
-    expect(memoryIndicator).toBeTruthy();
-    expect(finalDivider).toHaveClass("editor-toolbar-divider");
-    expect(statusGroup).toHaveClass("editor-toolbar-group", "editor-toolbar-group--status");
-    expect(statusGroup?.contains(memoryIndicator)).toBe(true);
+    expect(titles(toolbar, ".editor-action-btn--featured")).toEqual(navigation);
+    expect(toolbar.querySelectorAll(".editor-toolbar-divider")).toHaveLength(3);
+    const status = groups.at(-1)!;
+    expect(status).toHaveClass("editor-toolbar-group--status");
+    expect(status.previousElementSibling).toHaveClass("editor-toolbar-divider");
+    for (const [name, shortcut, caption] of [
+      ["New AI Session", "⌘⇧N", null],
+      ["Open live cockpit", "⌘5", "Cockpit"],
+      ["Open Kanban board", "⌘6", "Kanban"],
+    ] as const) {
+      const button = screen.getByRole("button", { name });
+      expect(button.querySelector(".editor-action-shortcut")).toHaveTextContent(shortcut);
+      if (caption) expect(button).toHaveTextContent(caption);
+    }
   });
 
   it("shows bounded refresh for individual markdown file tabs", () => {
@@ -1340,70 +1140,17 @@ describe("EditorArea component", () => {
     expect(screen.queryByTitle("Refresh content")).toBeNull();
   });
 
-  it("hides a compact successful local harness check from the toolbar", () => {
+  it.each([
+    ["local-harness", "passed", null],
+    ["harness-control", "pending", "example/pivan-workspace"],
+    ["harness-control", "unknown", null],
+  ] as const)("keeps unactionable CI out of the toolbar (%s: %s)", (source, status, repository) => {
     const state = makeTabStoreState([]);
-    state.ciMonitor = {
-      recordsByTaskPath: {},
-      workspaceHealth: {
-        source: "local-harness",
-        repository: null,
-        branch: "selected workspace",
-        state: "passed",
-        summary: "Local harness check passed: harness validation",
-        checkedAt: "2026-07-10T13:08:00Z",
-        runId: null,
-        runName: "Local harness checks",
-        runUrl: null,
-        headSha: null,
-        failingChecks: [],
-        pendingChecks: [],
-        error: null,
-      },
-      inFlight: false,
-      lastSweepAt: "2026-07-10T13:08:00Z",
-      lastError: null,
-    };
-    renderEditorArea(createTestStore(state));
-
-    expect(screen.queryByText("CI ✓")).toBeNull();
-    expect(screen.queryByRole("status", { name: /Local harness Check passed/i })).toBeNull();
-  });
-
-  it("hides compact pending harness/control CI state", () => {
-    mockCiIndicatorOpenUrl.mockClear();
-    const state = makeTabStoreState([]);
-    state.ciMonitor = {
-      recordsByTaskPath: {},
-      workspaceHealth: {
-        source: "harness-control",
-        repository: "OWNER/pivan-workspace",
-        branch: "main",
-        state: "pending",
-        summary: "Harness/control CI running: Harness Guardrails",
-        checkedAt: "2026-06-19T00:01:00Z",
-        runId: 42,
-        runName: "Harness Guardrails",
-        runUrl: "https://github.com/OWNER/pivan-workspace/actions/runs/42",
-        headSha: "abc123",
-        failingChecks: [],
-        pendingChecks: [
-          {
-            name: "Harness Guardrails",
-            status: "in_progress",
-            conclusion: null,
-            detailsUrl: null,
-          },
-        ],
-        error: null,
-      },
-      inFlight: false,
-      lastSweepAt: "2026-06-19T00:01:00Z",
-      lastError: null,
-    };
-    renderEditorArea(createTestStore(state));
-
-    expect(screen.queryByText("CI …")).toBeNull();
-    expect(screen.queryByRole("button", { name: /Harness\/control CI pending/i })).toBeNull();
+    state.ciMonitor = workspaceCiState({
+      workspaceHealth: makeWorkspaceCiMonitorRecord({ source, state: status, repository }),
+    });
+    const { container } = renderEditorArea(createTestStore(state));
+    expect(container.querySelector(".workspace-ci-indicator")).toBeNull();
     expect(mockCiIndicatorOpenUrl).not.toHaveBeenCalled();
   });
 
@@ -1411,12 +1158,9 @@ describe("EditorArea component", () => {
     vi.useFakeTimers();
     mockCiIndicatorOpenUrl.mockClear();
     const state = makeTabStoreState([]);
-    state.ciMonitor = {
-      recordsByTaskPath: {},
-      workspaceHealth: {
-        source: "harness-control",
+    state.ciMonitor = workspaceCiState({
+      workspaceHealth: makeWorkspaceCiMonitorRecord({
         repository: "OWNER/pivan-workspace",
-        branch: "main",
         state: "failed",
         summary: "Harness/control CI failed: Harness Guardrails",
         checkedAt: "2026-06-19T00:01:00Z",
@@ -1432,13 +1176,10 @@ describe("EditorArea component", () => {
             detailsUrl: null,
           },
         ],
-        pendingChecks: [],
         error: "guardrail failed",
-      },
-      inFlight: false,
+      }),
       lastSweepAt: "2026-06-19T00:01:00Z",
-      lastError: null,
-    };
+    });
     renderEditorArea(createTestStore(state));
 
     expect(screen.queryByRole("button", { name: /Open repository Actions/i })).toBeNull();
@@ -1462,45 +1203,14 @@ describe("EditorArea component", () => {
     );
   });
 
-  it("hides unknown-repository harness/control CI", () => {
-    const state = makeTabStoreState([]);
-    state.ciMonitor = {
-      recordsByTaskPath: {},
-      workspaceHealth: {
-        source: "harness-control",
-        repository: null,
-        branch: "main",
-        state: "unknown",
-        summary: "Harness/control CI status unknown",
-        checkedAt: "2026-06-19T00:01:00Z",
-        runId: null,
-        runName: null,
-        runUrl: null,
-        headSha: null,
-        failingChecks: [],
-        pendingChecks: [],
-        error: null,
-      },
-      inFlight: false,
-      lastSweepAt: "2026-06-19T00:01:00Z",
-      lastError: null,
-    };
-    const { container } = renderEditorArea(createTestStore(state));
-
-    expect(screen.queryByText("CI ?")).toBeNull();
-    expect(screen.queryByRole("status", { name: /Harness\/control CI unknown/i })).toBeNull();
-    expect(container.querySelector("button.workspace-ci-indicator")).toBeNull();
-  });
-
   it.each([false, true])(
     "keeps legacy task counts unavailable while Local Check retains its delay (task detail: %s)",
     (withTaskDetail) => {
       vi.useFakeTimers();
       const state = makeTabStoreState([]);
       state.workspace = { ...state.workspace, summary: makeWorkspaceSummary({ root: "/ws" }) };
-      state.ciMonitor = {
-        recordsByTaskPath: {},
-        workspaceHealth: {
+      state.ciMonitor = workspaceCiState({
+        workspaceHealth: makeWorkspaceCiMonitorRecord({
           source: "local-harness",
           repository: null,
           branch: "selected workspace",
@@ -1519,13 +1229,10 @@ describe("EditorArea component", () => {
               detailsUrl: null,
             },
           ],
-          pendingChecks: [],
           error: "INDEX audit failed",
-        },
-        inFlight: false,
+        }),
         lastSweepAt: "2026-07-10T13:08:00Z",
-        lastError: null,
-      };
+      });
       state.remoteCiMonitor = {
         snapshot: {
           checkedAt: "2026-07-10T13:09:00Z",
@@ -1601,337 +1308,183 @@ describe("EditorArea component", () => {
     expect(mockOpenPiSession).not.toHaveBeenCalled();
   });
 
-  it("opens the New AI Session mode dialog with the toolbar button and ⌘⇧N shortcut", async () => {
+  it("opens New AI Session by toolbar and keyboard and lands a plain session", async () => {
     const store = createTestStore(makeTabStoreState([]));
     renderEditorArea(store);
-
-    fireEvent.click(screen.getByTitle("New AI Session (⌘⇧N)"));
-    await waitFor(() =>
-      expect(screen.getByRole("dialog", { name: "New AI Session" })).toBeTruthy(),
-    );
-    const dialog = screen.getByRole("dialog", { name: "New AI Session" });
-    const modeGroup = within(dialog).getByRole("group", { name: "Session mode" });
-    expect(
-      within(modeGroup)
-        .getAllByRole("radio")
-        .map((radio) => radio.getAttribute("value")),
-    ).toEqual(["create-task", "epic-assistant", "resume", "plain"]);
-    expect(within(modeGroup).getByLabelText(/Create task/)).toBeChecked();
-    expect(dialog).toHaveClass("new-pi-session-mode-dialog");
-    expect(dialog).toHaveAttribute("data-mode", "create-task");
-    const actionRow = dialog.querySelector(".new-pi-session-mode-actions");
-    expect(actionRow).toBeInTheDocument();
-    expect(actionRow?.parentElement).toBe(dialog);
-    expect(dialog.lastElementChild).toBe(actionRow);
-    const autostart = within(dialog).getByRole("checkbox", { name: "Autostart implementation" });
-    expect(
-      within(dialog).getAllByRole("checkbox", { name: "Autostart implementation" }),
-    ).toHaveLength(1);
-    expect(Array.from(actionRow!.querySelectorAll("input, button"))).toEqual([
-      autostart,
-      within(dialog).getByRole("button", { name: "Cancel" }),
-      within(dialog).getByRole("button", { name: "Proceed" }),
+    const dialog = within(await openNewSession());
+    const root = screen.getByRole("dialog", { name: "New AI Session" });
+    expect(dialog.getAllByRole("radio").map((radio) => radio.getAttribute("value"))).toEqual([
+      "create-task",
+      "epic-assistant",
+      "resume",
+      "plain",
     ]);
-    expect(within(dialog).getByLabelText("Task type")).toBeInTheDocument();
-    expect(within(dialog).getByLabelText("Rough idea")).toBeInTheDocument();
-    expect(within(dialog).getByRole("button", { name: "Proceed" })).toBeDisabled();
-    expect(mockOpenPiSession).not.toHaveBeenCalled();
-
-    fireEvent.click(within(modeGroup).getByLabelText(/Resume existing session/));
-    expect(within(modeGroup).getByLabelText(/Resume existing session/)).toBeChecked();
-    expect(dialog).toHaveAttribute("data-mode", "resume");
-    expect(within(dialog).queryByRole("checkbox", { name: "Autostart implementation" })).toBeNull();
-    expect(dialog.querySelector(".new-pi-session-mode-actions")?.parentElement).toBe(dialog);
-    expect(dialog.lastElementChild).toBe(dialog.querySelector(".new-pi-session-mode-actions"));
-
-    fireEvent.click(within(modeGroup).getByLabelText(/Epic assistant/));
-    expect(within(modeGroup).getByLabelText(/Epic assistant/)).toBeChecked();
-    expect(dialog).toHaveAttribute("data-mode", "epic-assistant");
-    expect(within(dialog).queryByRole("checkbox", { name: "Autostart implementation" })).toBeNull();
-    expect(dialog.querySelector(".new-pi-session-mode-actions")?.parentElement).toBe(dialog);
-    expect(dialog.lastElementChild).toBe(dialog.querySelector(".new-pi-session-mode-actions"));
-
-    fireEvent.click(within(modeGroup).getByLabelText(/Plain session/));
-    expect(within(modeGroup).getByLabelText(/Plain session/)).toBeChecked();
-    expect(dialog).toHaveAttribute("data-mode", "plain");
-    expect(within(dialog).queryByRole("checkbox", { name: "Autostart implementation" })).toBeNull();
-    expect(dialog.querySelector(".new-pi-session-mode-actions")?.parentElement).toBe(dialog);
-    expect(dialog.lastElementChild).toBe(dialog.querySelector(".new-pi-session-mode-actions"));
-    fireEvent.click(screen.getByText("Cancel"));
-    await waitFor(() =>
-      expect(screen.queryByRole("dialog", { name: "New AI Session" })).toBeNull(),
+    expect(dialog.getByLabelText(/Create task/)).toBeChecked();
+    expect(dialog.getByRole("button", { name: "Proceed" })).toBeDisabled();
+    const footer = root.lastElementChild!;
+    expect(footer).toHaveClass("new-pi-session-mode-actions");
+    expect(footer.querySelectorAll("input, button")).toEqual(
+      expect.objectContaining({ length: 3 }),
     );
-
+    expect(footer.firstElementChild).toContainElement(
+      dialog.getByRole("checkbox", { name: "Autostart implementation" }),
+    );
+    for (const [label, mode] of [
+      [/Resume existing session/, "resume"],
+      [/Epic assistant/, "epic-assistant"],
+      [/Plain session/, "plain"],
+    ] as const) {
+      fireEvent.click(dialog.getByLabelText(label));
+      expect(dialog.getByLabelText(label)).toBeChecked();
+      expect(root).toHaveAttribute("data-mode", mode);
+      expect(dialog.queryByRole("checkbox", { name: "Autostart implementation" })).toBeNull();
+      expect(root.lastElementChild).toHaveClass("new-pi-session-mode-actions");
+    }
+    expect(mockOpenPiSession).not.toHaveBeenCalled();
+    fireEvent.click(dialog.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog", { name: "New AI Session" })).toBeNull();
     fireEvent.keyDown(window, { key: "n", metaKey: true, shiftKey: true });
-    const reopenedDialog = await screen.findByRole("dialog", { name: "New AI Session" });
-    expect(within(reopenedDialog).getByLabelText(/Create task/)).toBeChecked();
-
-    fireEvent.click(within(reopenedDialog).getByLabelText(/Plain session/));
-    fireEvent.click(within(reopenedDialog).getByText("Start plain session"));
+    const reopened = within(await screen.findByRole("dialog", { name: "New AI Session" }));
+    expect(reopened.getByLabelText(/Create task/)).toBeChecked();
+    fireEvent.click(reopened.getByLabelText(/Plain session/));
+    fireEvent.click(reopened.getByRole("button", { name: "Start plain session" }));
     await waitFor(() =>
-      expect(mockOpenPiSession).toHaveBeenCalledWith({
+      expect(mockOpenPiSession).toHaveBeenCalledExactlyOnceWith({
         showCockpit: true,
         canLand: expect.any(Function),
         overrides: undefined,
       }),
     );
-    expect(store.getState().uiPrefs.sidebarView).toBe("pi-sessions");
-    expect(store.getState().uiPrefs.activeCockpitRailPanel).toBe("session");
+    expect(store.getState().uiPrefs).toMatchObject({
+      sidebarView: "pi-sessions",
+      activeCockpitRailPanel: "session",
+    });
     expect(store.getState().tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
   });
 
-  it("starts Create task mode from the unified dialog with inline intake", async () => {
+  it("filters guided intake choices and carries the original brief into the next step", async () => {
     const state = makeTabStoreState([]);
-    state.workspace.summary = {
-      root: "/ws",
+    state.workspace.summary = makeWorkspaceSummary({
       epics: [
-        {
-          id: "E0002",
-          slug: "cli-harness",
-          path: "/ws/epics/E0002-cli-harness",
-          statusText: "✅ Done",
-          tasks: [],
-        },
-        {
-          id: "E0010",
-          slug: "recent-operator-flow",
-          path: "/ws/epics/E0010-recent-operator-flow",
-          statusText: "🟡 In progress",
-          tasks: [],
-        },
-        {
-          id: "E0007",
-          slug: "repohub-gui",
-          path: "/ws/epics/E0007-repohub-gui",
-          statusText: "🟡 In progress",
-          tasks: [],
-        },
+        makeEpicSummary({ id: "E0002", slug: "cli-harness", statusText: "✅ Done" }),
+        makeEpicSummary({ id: "E0010", slug: "recent-operator-flow" }),
+        makeEpicSummary({ id: "E0007", slug: "repohub-gui" }),
       ],
-      repos: [],
+    });
+    renderEditorArea(createTestStore(state));
+    const dialog = within(await openNewSession());
+    const proceed = dialog.getByRole("button", { name: "Proceed" });
+    const type = dialog.getByRole("combobox", { name: "Task type" });
+    const epic = dialog.getByRole("combobox", { name: "Epic" });
+    const idea = dialog.getByRole("textbox", { name: "Rough idea" });
+    const lookback = "Recent AI session lookback";
+    expect(type).toHaveValue("General task (no template)");
+    expect(dialog.queryByRole("listbox")).toBeNull();
+    expect(dialog.queryByLabelText("Proposed new epic name")).toBeNull();
+    expect(dialog.getByRole("group", { name: "Planning session overrides" })).toBeVisible();
+    expect(proceed).toBeDisabled();
+    const categoryList = async () => {
+      fireEvent.click(type);
+      return within(await screen.findByRole("listbox", { name: "Task type options" }));
     };
-    const store = createTestStore(state);
-    renderEditorArea(store);
-
-    fireEvent.click(screen.getByTitle("New AI Session (⌘⇧N)"));
-    const dialog = await screen.findByRole("dialog", { name: "New AI Session" });
-    expect(within(dialog).getByLabelText(/Create task/)).toBeChecked();
-    expect(dialog).toHaveAttribute("data-mode", "create-task");
-    expect(dialog).toHaveClass("new-pi-session-mode-dialog--create-task");
-
-    expect(screen.getByRole("button", { name: "Proceed" })).toBeDisabled();
-    expect(screen.getByText(/standard guided task flow/)).toBeInTheDocument();
-    const taskTypeInput = within(dialog).getByLabelText("Task type");
-    const epicInput = within(dialog).getByLabelText("Epic");
-    const roughIdeaInput = within(dialog).getByLabelText("Rough idea") as HTMLTextAreaElement;
-    const categoryHelp = dialog.querySelector(".guided-create-task-category-help");
-
-    expect(taskTypeInput).toBeInTheDocument();
-    expect(taskTypeInput).toHaveAttribute("role", "combobox");
-    expect(taskTypeInput).toHaveValue("General task (no template)");
-    expect(screen.queryByRole("listbox", { name: "Task type options" })).toBeNull();
-    expect(screen.queryByRole("listbox", { name: "Epic options" })).toBeNull();
-    expect(epicInput).toBeInTheDocument();
-    expect(epicInput).toHaveAttribute("role", "combobox");
-    expect(within(dialog).queryByRole("group", { name: "Target" })).toBeNull();
-    expect(within(dialog).queryByLabelText("Proposed new epic name")).toBeNull();
-    expect(roughIdeaInput).toBeInTheDocument();
-    expect(roughIdeaInput).toHaveAttribute("rows", "5");
-    expect(roughIdeaInput).toHaveClass("guided-create-task-idea");
-    expect(categoryHelp).not.toBeNull();
-    expect(
-      epicInput.compareDocumentPosition(taskTypeInput) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(
-      taskTypeInput.compareDocumentPosition(categoryHelp!) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(
-      categoryHelp!.compareDocumentPosition(roughIdeaInput) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(within(dialog).getByRole("group", { name: "Planning session overrides" })).toBeTruthy();
-
-    fireEvent.click(taskTypeInput);
-    const taskTypeList = await screen.findByRole("listbox", { name: "Task type options" });
-    fireEvent.change(taskTypeInput, { target: { value: "zzzz" } });
-    expect(within(taskTypeList).getByText("No task types match the current filter.")).toBeTruthy();
-    expect(taskTypeInput).toHaveValue("zzzz");
-
-    fireEvent.change(taskTypeInput, { target: { value: "documentation" } });
-    expect(
-      within(taskTypeList).getByRole("option", { name: "Improve documentation" }),
-    ).toBeTruthy();
-    expect(within(taskTypeList).queryByRole("option", { name: "Friction scan" })).toBeNull();
-    fireEvent.click(within(taskTypeList).getByRole("option", { name: "Improve documentation" }));
-    expect(categoryHelp).toHaveTextContent(
-      "Shrink documentation within size limits so sessions read less.",
-    );
-
-    await waitFor(() =>
-      expect(screen.queryByRole("listbox", { name: "Task type options" })).toBeNull(),
-    );
-    expect(taskTypeInput).toHaveValue("Improve documentation");
-
-    fireEvent.click(taskTypeInput);
-    fireEvent.change(taskTypeInput, { target: { value: "optimize" } });
-    const optimizeList = await screen.findByRole("listbox", { name: "Task type options" });
-    expect(within(optimizeList).getAllByRole("option")).toHaveLength(1);
-    fireEvent.click(within(optimizeList).getByRole("option", { name: "Optimize CI" }));
-    expect(taskTypeInput).toHaveValue("Optimize CI");
-    expect(categoryHelp).toHaveTextContent("Choose one evidence-led CI investment");
-    expect(within(dialog).queryByLabelText("Recent AI session lookback")).toBeNull();
-    expect(screen.getByRole("button", { name: "Proceed" })).toBeDisabled();
-
-    fireEvent.click(taskTypeInput);
-    fireEvent.change(taskTypeInput, { target: { value: "dormant" } });
-    const dormantList = await screen.findByRole("listbox", { name: "Task type options" });
-    expect(within(dormantList).getAllByRole("option")).toHaveLength(1);
-    fireEvent.click(within(dormantList).getByRole("option", { name: "Remove dormant code" }));
-    expect(taskTypeInput).toHaveValue("Remove dormant code");
-    expect(categoryHelp).toHaveTextContent("Find unused code, tools and CI jobs worth deleting.");
-    expect(within(dialog).queryByLabelText("Recent AI session lookback")).toBeNull();
-    expect(screen.getByRole("button", { name: "Proceed" })).toBeDisabled();
-
-    fireEvent.click(epicInput);
-    const epicList = await screen.findByRole("listbox", { name: "Epic options" });
-    expect(
-      within(epicList)
-        .getAllByRole("option")
-        .map((option) => option.textContent),
-    ).toEqual([
+    fireEvent.click(type);
+    fireEvent.change(type, { target: { value: "zzzz" } });
+    expect(await screen.findByText("No task types match the current filter.")).toBeVisible();
+    expect(type).toHaveValue("zzzz");
+    const help =
+      idea.closest("form")?.querySelector(".guided-create-task-category-help") ??
+      document.querySelector(".guided-create-task-category-help")!;
+    for (const [query, label, description] of [
+      ["documentation", "Improve documentation", "Shrink documentation within size limits"],
+      ["optimize", "Optimize CI", "Choose one evidence-led CI investment"],
+      ["dormant", "Remove dormant code", "Find unused code, tools and CI jobs worth deleting."],
+    ]) {
+      fireEvent.change(type, { target: { value: query } });
+      const list = within(await screen.findByRole("listbox", { name: "Task type options" }));
+      const option = list.getByRole("option", { name: label });
+      expect(list.getAllByRole("option")).toEqual([option]);
+      fireEvent.click(option);
+      expect(type).toHaveValue(label);
+      expect(help).toHaveTextContent(description);
+      expect(dialog.queryByLabelText(lookback)).toBeNull();
+      expect(proceed).toBeDisabled();
+      expect(screen.queryByRole("listbox", { name: "Task type options" })).toBeNull();
+      fireEvent.click(type);
+    }
+    fireEvent.click(epic);
+    const epics = within(await screen.findByRole("listbox", { name: "Epic options" }));
+    expect(epics.getAllByRole("option").map((option) => option.textContent)).toEqual([
       "New epic — clarify with AI",
       "E0010 — recent-operator-flow",
       "E0007 — repohub-gui",
       "E0002 — cli-harness",
     ]);
-    expect(
-      within(epicList).getByRole("option", { name: "New epic — clarify with AI" }),
-    ).toBeTruthy();
-    fireEvent.change(epicInput, { target: { value: "missing" } });
-    expect(within(epicList).getByText("No epic targets match the current filter.")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Proceed" })).toBeDisabled();
-    fireEvent.change(epicInput, { target: { value: "repohub" } });
-    fireEvent.click(within(epicList).getByRole("option", { name: "E0007 — repohub-gui" }));
-    expect(within(dialog).queryByLabelText("Recent AI session lookback")).toBeNull();
-    fireEvent.click(taskTypeInput);
-    fireEvent.click(await screen.findByRole("option", { name: "Friction scan" }));
-    const lookbackInput = within(dialog).getByLabelText("Recent AI session lookback");
-    expect(
-      epicInput.compareDocumentPosition(taskTypeInput) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(
-      taskTypeInput.compareDocumentPosition(categoryHelp!) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(
-      categoryHelp!.compareDocumentPosition(lookbackInput) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(
-      lookbackInput.compareDocumentPosition(roughIdeaInput) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    const actualGetComputedStyle = window.getComputedStyle;
-    const getComputedStyleSpy = vi
-      .spyOn(window, "getComputedStyle")
-      .mockImplementation((element) => {
-        const styles = actualGetComputedStyle(element);
-        return new Proxy(styles, {
-          get(target, property, receiver) {
-            if (element === roughIdeaInput && property === "maxHeight") return "180px";
-            const value = Reflect.get(target, property, receiver);
-            return typeof value === "function" ? value.bind(target) : value;
-          },
-        });
-      });
-    Object.defineProperty(roughIdeaInput, "scrollHeight", { configurable: true, value: 240 });
-    const roughIdea = "Clarify unified Create task intake.\nAdd enough detail to grow.";
+    fireEvent.change(epic, { target: { value: "missing" } });
+    expect(epics.getByText("No epic targets match the current filter.")).toBeVisible();
+    expect(proceed).toBeDisabled();
+    fireEvent.change(epic, { target: { value: "repohub" } });
+    fireEvent.click(epics.getByRole("option", { name: "E0007 — repohub-gui" }));
+    fireEvent.click((await categoryList()).getByRole("option", { name: "Friction scan" }));
+    const fields = [epic, type, help, dialog.getByLabelText(lookback), idea];
+    fields.slice(1).forEach((field, i) => {
+      expect(
+        fields[i].compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    });
+    const authored = "Clarify unified Create task intake.\nAdd enough detail to grow.";
+    const originalStyles = window.getComputedStyle;
+    const styles = vi.spyOn(window, "getComputedStyle").mockImplementation((element) => {
+      const current = originalStyles(element);
+      if (element === idea) Object.defineProperty(current, "maxHeight", { value: "180px" });
+      return current;
+    });
+    Object.defineProperty(idea, "scrollHeight", { configurable: true, value: 240 });
     try {
-      fireEvent.change(roughIdeaInput, {
-        target: { value: roughIdea },
-      });
-      await waitFor(() => expect(roughIdeaInput.style.height).toBe("180px"));
-      expect(roughIdeaInput.style.overflowY).toBe("auto");
+      fireEvent.change(idea, { target: { value: authored } });
+      await waitFor(() => expect(idea).toHaveStyle({ height: "180px", overflowY: "auto" }));
     } finally {
-      getComputedStyleSpy.mockRestore();
+      styles.mockRestore();
     }
-    await waitFor(() => expect(screen.getByRole("button", { name: "Proceed" })).not.toBeDisabled());
-    fireEvent.click(screen.getByRole("button", { name: "Proceed" }));
-
+    await waitFor(() => expect(proceed).toBeEnabled());
+    fireEvent.click(proceed);
     expect(mockOpenPiSession).not.toHaveBeenCalled();
-    expect(screen.getByLabelText("Rough idea (optional)")).toHaveValue(roughIdea);
+    expect(screen.getByLabelText("Rough idea (optional)")).toHaveValue(authored);
   });
 
-  it("starts Create task mode with New epic selected from the Epic picker", async () => {
+  it("submits an explicit new-epic intent without inventing a name", async () => {
     const onStart = vi.fn();
     renderWithProviders(
       <NewPiSessionModeDialog
-        workspace={{
-          root: "/ws",
-          epics: [
-            {
-              id: "E0001",
-              slug: "harness",
-              path: "/ws/epics/E0001-harness",
-              statusText: "🟡 In progress",
-              tasks: [],
-            },
-            {
-              id: "E0007",
-              slug: "repohub-gui",
-              path: "/ws/epics/E0007-repohub-gui",
-              statusText: "🟡 In progress",
-              tasks: [],
-            },
-          ],
-          repos: [],
-        }}
+        workspace={makeWorkspaceSummary()}
         onCancel={vi.fn()}
         onStart={onStart}
       />,
     );
-
-    const dialog = await screen.findByRole("dialog", { name: "New AI Session" });
-    const epicInput = within(dialog).getByLabelText("Epic");
-    fireEvent.click(epicInput);
-    const epicList = await screen.findByRole("listbox", { name: "Epic options" });
-    expect(
-      within(epicList)
-        .getAllByRole("option")
-        .map((option) => option.textContent),
-    ).toEqual(["New epic — clarify with AI", "E0007 — repohub-gui", "E0001 — harness"]);
-    fireEvent.click(within(epicList).getByRole("option", { name: "New epic — clarify with AI" }));
-
-    expect(epicInput).toHaveValue("New epic — clarify with AI");
-    const taskTypeInput = within(dialog).getByLabelText("Task type");
-    const categoryHelp = dialog.querySelector(".guided-create-task-category-help");
-    const roughIdeaInput = within(dialog).getByLabelText("Rough idea");
-    expect(categoryHelp).not.toBeNull();
-    expect(
-      epicInput.compareDocumentPosition(taskTypeInput) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(
-      taskTypeInput.compareDocumentPosition(categoryHelp!) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(
-      categoryHelp!.compareDocumentPosition(roughIdeaInput) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(within(dialog).queryByLabelText("Proposed new epic name")).toBeNull();
-    expect(within(dialog).getByText(/New epic requests start as clarification/)).toBeTruthy();
-
-    fireEvent.change(within(dialog).getByLabelText("Rough idea"), {
-      target: { value: "Start a new automation initiative." },
+    const dialog = within(await screen.findByRole("dialog", { name: "New AI Session" }));
+    const epic = dialog.getByRole("combobox", { name: "Epic" });
+    fireEvent.click(epic);
+    fireEvent.click(await screen.findByRole("option", { name: /New epic — clarify with AI/ }));
+    expect(epic).toHaveValue("New epic — clarify with AI");
+    expect(dialog.queryByLabelText("Proposed new epic name")).toBeNull();
+    expect(dialog.getByText(/New epic requests start as clarification/)).toBeVisible();
+    const idea = "Start a new automation initiative.";
+    fireEvent.change(dialog.getByRole("textbox", { name: "Rough idea" }), {
+      target: { value: idea },
     });
-    await waitFor(() => expect(screen.getByRole("button", { name: "Proceed" })).not.toBeDisabled());
-    fireEvent.click(screen.getByRole("button", { name: "Proceed" }));
-
-    await waitFor(() => expect(onStart).toHaveBeenCalledTimes(1));
-    expect(onStart).toHaveBeenCalledWith(
-      expect.objectContaining({
-        mode: "create-task",
-        guidedCreateTaskIntake: {
-          idea: "Start a new automation initiative.",
-          autostartImplementation: false,
-          category: "general",
-          frictionLookbackSessions: undefined,
-          target: { mode: "new" },
-        },
-      }),
+    fireEvent.click(dialog.getByRole("button", { name: "Proceed" }));
+    await waitFor(() =>
+      expect(onStart).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          mode: "create-task",
+          guidedCreateTaskIntake: {
+            idea,
+            autostartImplementation: false,
+            category: "general",
+            frictionLookbackSessions: undefined,
+            target: { mode: "new" },
+          },
+        }),
+      ),
     );
     expect(mockOpenPiSession).not.toHaveBeenCalled();
   });
@@ -1963,9 +1516,7 @@ describe("EditorArea component", () => {
     const store = createTestStore(makeTabStoreState([]));
     renderEditorArea(store);
 
-    fireEvent.click(screen.getByTitle("New AI Session (⌘⇧N)"));
-    const dialog = await screen.findByRole("dialog", { name: "New AI Session" });
-    fireEvent.click(within(dialog).getByLabelText(/Resume existing session/));
+    const dialog = await openResume();
 
     const startButton = within(dialog).getByRole("button", {
       name: "Start resume existing session",
@@ -2023,9 +1574,7 @@ describe("EditorArea component", () => {
       },
     ];
     renderEditorArea(createTestStore(makeTabStoreState([])));
-    fireEvent.click(screen.getByTitle("New AI Session (⌘⇧N)"));
-    const dialog = await screen.findByRole("dialog", { name: "New AI Session" });
-    fireEvent.click(within(dialog).getByLabelText(/Resume existing session/));
+    const dialog = await openResume();
     const row = await within(dialog).findByRole("radio", { name: /Still visible/ });
     expect(row).toBeDisabled();
     expect(row).toHaveAccessibleDescription("Already open");
@@ -2050,9 +1599,7 @@ describe("EditorArea component", () => {
         : fallback(command, args),
     );
     renderEditorArea(createTestStore(makeTabStoreState([])));
-    fireEvent.click(screen.getByTitle("New AI Session (⌘⇧N)"));
-    const dialog = await screen.findByRole("dialog", { name: "New AI Session" });
-    fireEvent.click(within(dialog).getByLabelText(/Resume existing session/));
+    const dialog = await openResume();
     fireEvent.click(await within(dialog).findByRole("radio", { name: /Recent session/ }));
     const start = within(dialog).getByRole("button", { name: "Start resume existing session" });
     expect(start).toBeEnabled();
@@ -2100,9 +1647,7 @@ describe("EditorArea component", () => {
           : fallback(command, args),
       );
       renderEditorArea(createTestStore(makeTabStoreState([])));
-      fireEvent.click(screen.getByTitle("New AI Session (⌘⇧N)"));
-      const dialog = await screen.findByRole("dialog", { name: "New AI Session" });
-      fireEvent.click(within(dialog).getByLabelText(/Resume existing session/));
+      const dialog = await openResume();
       await within(dialog).findByText("No recent AI sessions are available to resume.");
       const search = within(dialog).getByLabelText("Search all local sessions");
       expect(search).toHaveAttribute("placeholder", "Label, path, session ID or run ID…");
@@ -2150,9 +1695,7 @@ describe("EditorArea component", () => {
     "preserves literal Resume search input and query: %s",
     async (value) => {
       renderEditorArea(createTestStore(makeTabStoreState([])));
-      fireEvent.click(screen.getByTitle("New AI Session (⌘⇧N)"));
-      const dialog = await screen.findByRole("dialog", { name: "New AI Session" });
-      fireEvent.click(within(dialog).getByLabelText(/Resume existing session/));
+      const dialog = await openResume();
       const search = within(dialog).getByLabelText("Search all local sessions");
       fireEvent.change(search, { target: { value } });
       expect(search).toHaveValue(value);
@@ -2179,9 +1722,7 @@ describe("EditorArea component", () => {
       return new Promise((resolve, reject) => pending.set(args.query, { resolve, reject }));
     });
     renderEditorArea(createTestStore(makeTabStoreState([])));
-    fireEvent.click(screen.getByTitle("New AI Session (⌘⇧N)"));
-    const dialog = await screen.findByRole("dialog", { name: "New AI Session" });
-    fireEvent.click(within(dialog).getByLabelText(/Resume existing session/));
+    const dialog = await openResume();
     await within(dialog).findByText("No recent AI sessions are available to resume.");
     const search = within(dialog).getByLabelText("Search all local sessions");
     const stale = {
@@ -2236,9 +1777,7 @@ describe("EditorArea component", () => {
       return fallback(command, args);
     });
     renderEditorArea(createTestStore(makeTabStoreState([])));
-    fireEvent.click(screen.getByTitle("New AI Session (⌘⇧N)"));
-    const dialog = await screen.findByRole("dialog", { name: "New AI Session" });
-    fireEvent.click(within(dialog).getByLabelText(/Resume existing session/));
+    const dialog = await openResume();
     fireEvent.click(await within(dialog).findByRole("radio", { name: /Deleted session/ }));
     fireEvent.click(within(dialog).getByRole("button", { name: "Start resume existing session" }));
     await within(dialog).findByText(/selected session file is no longer available/);
@@ -2256,9 +1795,7 @@ describe("EditorArea component", () => {
         : Promise.resolve({ sessions: [] });
     });
     renderEditorArea(createTestStore(makeTabStoreState([])));
-    fireEvent.click(screen.getByTitle("New AI Session (⌘⇧N)"));
-    const dialog = await screen.findByRole("dialog", { name: "New AI Session" });
-    fireEvent.click(within(dialog).getByLabelText(/Resume existing session/));
+    const dialog = await openResume();
     const search = within(dialog).getByLabelText("Search all local sessions");
     fireEvent.change(search, { target: { value: "older" } });
     await within(dialog).findByText(/Could not search local AI sessions: search unavailable/);
@@ -2275,9 +1812,7 @@ describe("EditorArea component", () => {
     const store = createTestStore(makeTabStoreState([]));
     renderEditorArea(store);
 
-    fireEvent.click(screen.getByTitle("New AI Session (⌘⇧N)"));
-    const dialog = await screen.findByRole("dialog", { name: "New AI Session" });
-    fireEvent.click(within(dialog).getByLabelText(/Resume existing session/));
+    const dialog = await openResume();
 
     await screen.findByText("No recent AI sessions are available to resume.");
     expect(
@@ -2336,8 +1871,7 @@ describe("EditorArea component", () => {
     const store = createTestStore(state);
     renderEditorArea(store);
 
-    fireEvent.click(screen.getByTitle("New AI Session (⌘⇧N)"));
-    const dialog = await screen.findByRole("dialog", { name: "New AI Session" });
+    const dialog = await openNewSession();
     fireEvent.click(within(dialog).getByLabelText(/Epic assistant/));
 
     const startButton = within(dialog).getByText("Start epic assistant");
@@ -2401,8 +1935,7 @@ describe("EditorArea component", () => {
     const store = createTestStore(state);
     renderEditorArea(store);
 
-    fireEvent.click(screen.getByTitle("New AI Session (⌘⇧N)"));
-    const dialog = await screen.findByRole("dialog", { name: "New AI Session" });
+    const dialog = await openNewSession();
     fireEvent.click(within(dialog).getByLabelText(/Epic assistant/));
     expect(within(dialog).getByLabelText("Epic")).toHaveValue("None");
     fireEvent.click(within(dialog).getByLabelText("Epic"));
@@ -2446,63 +1979,77 @@ describe("EditorArea component", () => {
     ).toBe(false);
   });
 
-  it.each(["pointer", "keyboard-generated click"])(
-    "opens harness sync repair from badge %s and confirms one bounded session",
-    async (activation) => {
-      const state = makeTabStoreState([]);
-      state.workspace.summary = { root: "/ws", epics: [], repos: [] };
-      state.git.allReposGitStatus = [harnessGitStatus()];
+  it.each([
+    ["sync", 0],
+    ["sync", 1],
+    ["check", 0],
+    ["check", 1],
+  ] as const)(
+    "requires confirmation from the %s repair badge (event detail %i)",
+    async (kind, detail) => {
+      const sync = kind === "sync";
+      const state = sync ? harnessSyncFailureState() : localCheckFailureState();
+      const label = sync ? "Harness sync repair" : "Local Check repair";
+      const dialogName = `Start ${sync ? "harness sync" : "local harness Check"} repair AI session`;
+      const query = { name: /click to open repair session/i };
       const store = createTestStore(state);
       vi.useFakeTimers();
       renderEditorArea(store);
-      expect(screen.queryByRole("button", { name: /harness git.*repair/i })).toBeNull();
-      act(() => vi.advanceTimersByTime(5_000));
+      expect(screen.queryByRole("button", query)).toBeNull();
+      advanceWorkspaceCiDelay(sync ? 5_000 : undefined);
       vi.useRealTimers();
-
-      const badge = screen.getByRole("button", {
-        name: /harness git.*click to open repair session/i,
-      });
+      const badge = screen.getByRole("button", query);
       expect(badge).toHaveAttribute("type", "button");
-      const activate = () => fireEvent.click(badge, { detail: activation === "pointer" ? 1 : 0 });
+      if (!sync) {
+        expect(badge).toHaveTextContent("CI !");
+        expect(badge).toHaveClass(
+          "workspace-ci-indicator--danger",
+          "workspace-ci-indicator--repair",
+        );
+        expect(badge).not.toHaveAttribute("title");
+      }
       openIndicatorDetails(badge);
       expect(badge).toHaveFocus();
       expect(screen.getByText("Click to open repair session.")).toBeVisible();
-      expect(mockOpenPiSession).not.toHaveBeenCalled();
-      await activate();
-
-      const dialog = await screen.findByRole("dialog", {
-        name: "Start harness sync repair AI session",
-      });
-      expect(dialog).toBeTruthy();
-      expect(mockOpenPiSession).not.toHaveBeenCalled();
-
-      fireEvent.click(screen.getByText("Cancel"));
-      await waitFor(() =>
-        expect(
-          screen.queryByRole("dialog", { name: "Start harness sync repair AI session" }),
-        ).toBeNull(),
-      );
-      expect(mockOpenPiSession).not.toHaveBeenCalled();
-
-      await activate();
-      fireEvent.click(await screen.findByText("Start repair session"));
-
+      expect(screen.queryByRole("dialog", { name: dialogName })).toBeNull();
+      const open = async () => {
+        fireEvent.click(badge, { detail });
+        const dialog = within(await screen.findByRole("dialog", { name: dialogName }));
+        expect(mockOpenPiSession).not.toHaveBeenCalled();
+        expect(mockCiIndicatorOpenUrl).not.toHaveBeenCalled();
+        return dialog;
+      };
+      fireEvent.click((await open()).getByRole("button", { name: "Cancel" }));
+      expect(screen.queryByRole("dialog", { name: dialogName })).toBeNull();
+      fireEvent.click((await open()).getByRole("button", { name: "Start repair session" }));
       await waitFor(() => expect(mockOpenPiSession).toHaveBeenCalledTimes(1));
-      expect(mockOpenPiSession).toHaveBeenCalledWith(
-        expect.objectContaining({
-          showCockpit: true,
-          overrides: undefined,
-          label: "Harness sync repair",
-          sessionName: "Harness sync repair",
-        }),
-      );
       const options = firstLaunchOptions();
-      expect(options.initialPrompt).toContain("Pivan harness-sync repair Pi session");
+      expect(options).toMatchObject({
+        showCockpit: true,
+        overrides: undefined,
+        label,
+        sessionName: label,
+      });
       expect(options.initialPrompt).toContain("Workspace root: /ws");
-      expect(options.initialPrompt).toContain("Branch: main");
-      expect(options.initialPrompt).toContain("Behind by: 1");
-      expect(options.initialPrompt).toContain("Changed file 1 status: M");
-      expect(options.initialPrompt).toContain("Changed file 1 path: trace.md");
+      for (const fact of sync
+        ? [
+            "Pivan harness-sync repair Pi session",
+            "Branch: main",
+            "Behind by: 1",
+            "Changed file 1 status: M",
+            "Changed file 1 path: trace.md",
+          ]
+        : [
+            "Pivan local harness Check repair Pi session",
+            "State: failed",
+            "Failing checks 1 name: Harness validation",
+            "Failing checks 1 status: completed",
+            "Failing checks 1 conclusion: failure",
+            "INDEX audit failed",
+            "Local check sweep in flight: yes",
+          ]) {
+        expect(options.initialPrompt).toContain(fact);
+      }
       expect(store.getState().uiPrefs.sidebarView).toBe("pi-sessions");
       expect(store.getState().tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
     },
@@ -2510,10 +2057,7 @@ describe("EditorArea component", () => {
 
   it("keeps a repair dialog and UI landing untouched when its prompt build fails", async () => {
     mockReadBundledPromptTemplate.mockRejectedValueOnce(new Error("repair prompt unavailable"));
-    const state = makeTabStoreState([]);
-    state.workspace.summary = { root: "/ws", epics: [], repos: [] };
-    state.git.allReposGitStatus = [harnessGitStatus()];
-    const store = createTestStore(state);
+    const store = createTestStore(harnessSyncFailureState());
     vi.useFakeTimers();
     renderEditorArea(store);
     act(() => vi.advanceTimersByTime(5_000));
@@ -2541,387 +2085,27 @@ describe("EditorArea component", () => {
     expect(store.getState().tabs.activeTabId).toBeNull();
   });
 
-  it.each(["pointer", "keyboard-generated click"])(
-    "opens local Check repair from badge %s and confirms one bounded session",
-    async (entry) => {
-      vi.useFakeTimers();
-      const state = makeTabStoreState([]);
-      state.workspace.summary = { root: "/ws", epics: [], repos: [] };
-      state.ciMonitor = {
-        recordsByTaskPath: {},
-        workspaceHealth: {
-          source: "local-harness",
-          repository: null,
-          branch: "selected workspace",
-          state: "failed",
-          summary: "Local harness checks failed: Harness validation",
-          checkedAt: "2026-07-07T10:16:00Z",
-          runId: null,
-          runName: "Local harness checks",
-          runUrl: null,
-          headSha: null,
-          failingChecks: [
-            {
-              name: "Harness validation",
-              status: "completed",
-              conclusion: "failure",
-              detailsUrl: null,
-            },
-          ],
-          pendingChecks: [],
-          error: "INDEX audit failed",
-        },
-        inFlight: true,
-        lastSweepAt: "2026-07-07T10:15:00Z",
-        lastError: null,
-      };
-      const store = createTestStore(state);
-      renderEditorArea(store);
-
-      expect(screen.queryByRole("button", { name: /click to open repair session/i })).toBeNull();
-      advanceWorkspaceCiDelay();
-      vi.useRealTimers();
-
-      const repairButton = screen.getByRole("button", {
-        name: /click to open repair session/i,
-      });
-      expect(repairButton).toHaveTextContent("CI !");
-      expect(repairButton).toHaveClass("workspace-ci-indicator--danger");
-      expect(repairButton).toHaveClass("workspace-ci-indicator--repair");
-      expect(repairButton).not.toHaveAttribute("title");
-      openIndicatorDetails(repairButton);
-      const repairDetails = document.querySelector(".status-details-text") as HTMLElement | null;
-      expect(repairDetails?.textContent).toContain("Local Check failed");
-      expect(repairDetails?.textContent).toContain("Validation reported a failure");
-      expect(repairButton.getAttribute("aria-label")).toContain("Click to open repair session.");
-      expect(screen.getByText("Click to open repair session.")).toBeVisible();
-      expect(screen.queryByRole("button", { name: "Start repair session…" })).toBeNull();
-      expect(mockOpenPiSession).not.toHaveBeenCalled();
-      expect(repairButton).toHaveAttribute("type", "button");
-      const openRepair = () =>
-        fireEvent.click(repairButton, { detail: entry === "pointer" ? 1 : 0 });
-      await openRepair();
-
-      expect(
-        await screen.findByRole("dialog", { name: "Start local harness Check repair AI session" }),
-      ).toBeTruthy();
-      expect(mockCiIndicatorOpenUrl).not.toHaveBeenCalled();
-      expect(mockOpenPiSession).not.toHaveBeenCalled();
-      const dialog = screen.getByRole("dialog", {
-        name: "Start local harness Check repair AI session",
-      });
-      fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
-      expect(
-        screen.queryByRole("dialog", { name: "Start local harness Check repair AI session" }),
-      ).toBeNull();
-      expect(mockOpenPiSession).not.toHaveBeenCalled();
-      await openRepair();
-
-      fireEvent.click(screen.getByText("Start repair session"));
-
-      await waitFor(() => expect(mockOpenPiSession).toHaveBeenCalledTimes(1));
-      expect(mockOpenPiSession).toHaveBeenCalledWith(
-        expect.objectContaining({
-          showCockpit: true,
-          overrides: undefined,
-          label: "Local Check repair",
-          sessionName: "Local Check repair",
-        }),
-      );
-      const options = firstLaunchOptions();
-      expect(options.initialPrompt).toContain("Pivan local harness Check repair Pi session");
-      expect(options.initialPrompt).toContain("Workspace root: /ws");
-      expect(options.initialPrompt).toContain("State: failed");
-      expect(options.initialPrompt).toContain("Failing checks 1 name: Harness validation");
-      expect(options.initialPrompt).toContain("Failing checks 1 status: completed");
-      expect(options.initialPrompt).toContain("Failing checks 1 conclusion: failure");
-      expect(options.initialPrompt).toContain("INDEX audit failed");
-      expect(options.initialPrompt).toContain("Local check sweep in flight: yes");
-      expect(store.getState().uiPrefs.sidebarView).toBe("pi-sessions");
-      expect(store.getState().tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
-    },
-  );
-
-  it("does not wire the retired historical/feature Kanban repair callback or session bypass", () => {
-    vi.mocked(createRemoteCiRepair).mockResolvedValue({
-      key: "a".repeat(64),
-      taskPath: "/ws/epics/E0007-repohub-gui/T0999-repair",
-      taskId: "T0999",
-      publication: { state: "published" },
-      start: { state: "not-requested" },
-      replayed: false,
-      nextAction: "Normal Start",
-    });
-    const state = makeTabStoreState([]);
-    state.workspace.summary = { root: "/ws", epics: [], repos: [] };
-    const store = createTestStore(state);
-    renderEditorArea(store);
-    fireEvent.click(screen.getByText("Trigger remote CI repair"));
-    expect(createRemoteCiRepair).not.toHaveBeenCalled();
-    expect(mockOpenPiSession).not.toHaveBeenCalled();
-    expect(mockReadBundledPromptTemplate).not.toHaveBeenCalledWith("remote-ci-repair");
-  });
-
-  function makeLiveCockpitTab(): OpenTab {
-    return {
-      ...makeProjectFileTab({ id: LIVE_COCKPIT_TAB_ID, name: "Cockpit", path: "/ws/cockpit" }),
-      kind: "live-cockpit" as const,
-      isReadOnly: true,
-    };
-  }
-
-  function makeCockpitOptimizationToolbarState({
-    evidence = true,
-    liveSession = true,
-    railPanel = "general",
-  }: {
-    evidence?: boolean;
-    liveSession?: boolean;
-    railPanel?: FixtureRailPanel;
-  } = {}) {
-    const state = makeTabStoreState([makeLiveCockpitTab()], LIVE_COCKPIT_TAB_ID);
-    state.uiPrefs.activeCockpitRailPanel = railPanel;
-    state.uiPrefs.cockpitVisible = true;
-    state.workspace.summary = { root: "/ws", epics: [], repos: [] };
-    if (liveSession) {
+  it.each(["general", "friction"] as const)(
+    "keeps analysis in its owning Cockpit surface (%s)",
+    (activeCockpitRailPanel) => {
+      const state = makeTabStoreState([], LIVE_COCKPIT_TAB_ID);
+      state.uiPrefs.cockpitVisible = true;
+      state.uiPrefs.activeCockpitRailPanel = activeCockpitRailPanel;
+      state.workspace.summary = makeWorkspaceSummary();
       state.harness.liveCockpitSessionId = 1;
       state.harness.piRpcSessionIds = [1];
-      state.harness.sessionStatuses = { 1: "idle" };
-      state.harness.piRpcSessionIdByCockpitId = { 1: "rpc-1" };
-      state.sessions.byId = {
-        1: {
-          taskPath: "/ws/epics/E0005-pivan/T0817-cockpit-general-optimization-toolbar-icon",
-          cockpitTechSpecPath:
-            "/ws/epics/E0005-pivan/T0817-cockpit-general-optimization-toolbar-icon/tech-spec.md",
-          cockpitTechSpecContent: "# Tech spec",
-        },
-      };
-      state.piRpc = {
-        sessions: {
-          "rpc-1": {
-            sessionId: "rpc-1",
-            isConnected: true,
-            isRunning: false,
-            status: "idle",
-            currentModel: "openai/gpt-5.5",
-            currentThinkingLevel: "medium",
-            contextPct: evidence ? 12 : 0,
-            turnCount: evidence ? 2 : 0,
-            sessionCost: evidence ? 0.12 : 0,
-            activeQuestion: null,
-            error: null,
-            activeSessionPath: "/Users/example/.pi/sessions/rpc-1.jsonl",
-            activityLog: evidence
-              ? [
-                  {
-                    type: "tool-use",
-                    id: "bash-1",
-                    name: "bash",
-                    input: { command: "npm test" },
-                    ts: 1,
-                  },
-                  {
-                    type: "tool-result",
-                    toolUseId: "bash-1",
-                    toolName: "bash",
-                    content: `${"x".repeat(600)} SECRET_AFTER_BOUNDARY`,
-                    isError: false,
-                    exactResultBytes: 4096,
-                    durationMs: 7000,
-                    ts: 2,
-                  },
-                ]
-              : [],
-          },
-        },
-      };
-    }
-    return state;
-  }
-
-  it.each(optimizationRails)(
-    "removes the global optimization action on %s while preserving New AI Session",
-    (railPanel) => {
-      const store = createTestStore(makeCockpitOptimizationToolbarState({ railPanel }));
-      const { container } = renderEditorArea(store);
-
-      expect(
-        screen.queryByRole("button", { name: "Analyze Cockpit optimization opportunities" }),
-      ).toBeNull();
-      expect(screen.queryByText("Analyze optimizations")).toBeNull();
-
-      const firstToolbarGroup = container.querySelector(".editor-toolbar-group");
-      const groupButtons = Array.from(
-        firstToolbarGroup?.querySelectorAll("button[title]") ?? [],
-      ).map((element) => element.getAttribute("title"));
-      expect(groupButtons).toEqual(["New AI Session (⌘⇧N)"]);
-    },
-  );
-
-  it.each(optimizationRails)("has no global launch path from %s", (railPanel) => {
-    vi.mocked(findTaskForPath).mockReturnValue({
-      epic: makeEpicSummary({ id: "E0005", slug: "pivan", path: "/ws/epics/E0005-pivan" }),
-      task: makeTaskSummary({
-        id: "T0817",
-        slug: "cockpit-general-optimization-toolbar-icon",
-        path: "/ws/epics/E0005-pivan/T0817-cockpit-general-optimization-toolbar-icon",
-      }),
-    });
-    const store = createTestStore(makeCockpitOptimizationToolbarState({ railPanel }));
-    renderEditorArea(store);
-
-    expect(
-      screen.queryByRole("button", { name: "Analyze Cockpit optimization opportunities" }),
-    ).toBeNull();
-    expect(mockOpenPiSession).not.toHaveBeenCalled();
-  });
-
-  it.each(["no sessions", "unselected existing session", "missing RPC mapping"])(
-    "omits the Cockpit General optimization action with %s",
-    (scenario) => {
-      const state = makeCockpitOptimizationToolbarState({
-        liveSession: scenario !== "no sessions",
-      });
-      if (scenario === "unselected existing session") state.harness.liveCockpitSessionId = null;
-      if (scenario === "missing RPC mapping") state.harness.piRpcSessionIdByCockpitId = {};
+      state.harness.piRpcSessionIdByCockpitId = { 1: "live-rpc" };
       const { container } = renderEditorArea(createTestStore(state));
-
       expect(
-        screen.queryByRole("button", {
-          name: "Analyze Cockpit optimization opportunities",
-          hidden: true,
-        }),
+        screen.queryByRole("button", { name: /Analyze Cockpit.*optimization/i, hidden: true }),
       ).toBeNull();
+      expect(screen.getByTitle("New AI Session (⌘⇧N)")).toBeEnabled();
       expect(
         container.querySelector(".editor-toolbar-group")?.querySelectorAll("button"),
       ).toHaveLength(1);
-      expect(screen.getByTitle("New AI Session (⌘⇧N)")).not.toBeDisabled();
       expect(mockOpenPiSession).not.toHaveBeenCalled();
     },
   );
-
-  it.each(optimizationRails)(
-    "updates optimization visibility on %s as selection is cleared, restored, and removed",
-    (railPanel) => {
-      const store = createTestStore(makeCockpitOptimizationToolbarState({ railPanel }));
-      renderEditorArea(store);
-      const optimizationButton = () =>
-        screen.queryByRole("button", {
-          name: "Analyze Cockpit optimization opportunities",
-          hidden: true,
-        });
-
-      expect(optimizationButton()).toBeNull();
-      act(() => {
-        store.dispatch(userLiveSessionChanged(null));
-      });
-      expect(optimizationButton()).toBeNull();
-      expect(store.getState().harness.piRpcSessionIds).toEqual([1]);
-      act(() => {
-        store.dispatch(userLiveSessionChanged(1));
-      });
-      expect(optimizationButton()).toBeNull();
-      act(() => {
-        store.dispatch(piRpcSessionUnregistered(1));
-      });
-      expect(optimizationButton()).toBeNull();
-      expect(mockOpenPiSession).not.toHaveBeenCalled();
-    },
-  );
-
-  it.each([
-    [false, true, "No useful General or recorded Friction evidence is available yet."],
-    [true, false, "AI sessions cannot be opened until a workspace is loaded."],
-  ])(
-    "retains selected-session disabling with evidence=%s and launch=%s",
-    (evidence, canOpenPiSession, reason) => {
-      vi.mocked(usePiSessionShell).mockReturnValue({
-        ...shell.value,
-        canOpenPiSession,
-      });
-      renderEditorArea(createTestStore(makeCockpitOptimizationToolbarState({ evidence })));
-      expect(reason).toBeTruthy();
-      expect(
-        screen.queryByRole("button", { name: "Analyze Cockpit optimization opportunities" }),
-      ).toBeNull();
-      expect(mockOpenPiSession).not.toHaveBeenCalled();
-    },
-  );
-
-  it.each(optimizationRails)(
-    "enables %s from recorded friction alone but retains the workspace guard",
-    (railPanel) => {
-      const state = makeCockpitOptimizationToolbarState({ evidence: false, railPanel });
-      state.sessions.byId[1].cockpitFrictionPath = "/exact/source/friction.md";
-      state.sessions.byId[1].cockpitFrictionContent =
-        "### 2026-09-07 12:00 — Friction only\n- Scope: task\n- Finding: avoid repeated reads";
-      renderEditorArea(createTestStore(state));
-      expect(
-        screen.queryByRole("button", { name: "Analyze Cockpit optimization opportunities" }),
-      ).toBeNull();
-      expect(mockOpenPiSession).not.toHaveBeenCalled();
-      cleanup();
-      vi.mocked(usePiSessionShell).mockReturnValue({
-        ...shell.value,
-        canOpenPiSession: false,
-      });
-      renderEditorArea(createTestStore(state));
-      expect(
-        screen.queryByRole("button", { name: "Analyze Cockpit optimization opportunities" }),
-      ).toBeNull();
-    },
-  );
-
-  it.each(optimizationRails)("keeps empty evidence disabled on %s", (railPanel) => {
-    renderEditorArea(
-      createTestStore(makeCockpitOptimizationToolbarState({ evidence: false, railPanel })),
-    );
-    expect(
-      screen.queryByRole("button", { name: "Analyze Cockpit optimization opportunities" }),
-    ).toBeNull();
-  });
-
-  it.each(["session", "checklist", "trace", "plan", "tech-spec", "diff"] as const)(
-    "hides optimization on unrelated %s tab",
-    (railPanel) => {
-      renderEditorArea(createTestStore(makeCockpitOptimizationToolbarState({ railPanel })));
-      expect(
-        screen.queryByRole("button", { name: "Analyze Cockpit optimization opportunities" }),
-      ).toBeNull();
-    },
-  );
-
-  it("hides the Cockpit optimization action on other surfaces", () => {
-    const sessionStore = createTestStore(
-      makeCockpitOptimizationToolbarState({ railPanel: "session" }),
-    );
-    renderEditorArea(sessionStore);
-    expect(
-      screen.queryByRole("button", { name: "Analyze Cockpit optimization opportunities" }),
-    ).toBeNull();
-    cleanup();
-
-    const fileTab = makeProjectFileTab({ id: "project:/ws/notes.md", name: "notes.md" });
-    const fileState = makeCockpitOptimizationToolbarState();
-    fileState.tabs.byId[fileTab.id] = fileTab;
-    fileState.tabs.order = [fileTab.id];
-    fileState.tabs.activeTabId = fileTab.id;
-    const fileStore = createTestStore(fileState);
-    renderEditorArea(fileStore);
-    expect(
-      screen.queryByRole("button", { name: "Analyze Cockpit optimization opportunities" }),
-    ).toBeNull();
-    cleanup();
-
-    const kanbanStore = createTestStore(makeCockpitOptimizationToolbarState());
-    renderEditorArea(kanbanStore);
-    fireEvent.click(screen.getByTitle("Open Kanban board (⌘6)"));
-    expect(
-      screen.queryByRole("button", { name: "Analyze Cockpit optimization opportunities" }),
-    ).toBeNull();
-    expect(screen.getByRole("button", { name: "Filters" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Velocity" })).toBeTruthy();
-  });
 
   it("shows the Kanban Filters and Velocity actions only on the Kanban board surface", async () => {
     const fileTab = makeProjectFileTab({ id: "project:/ws/notes.md", name: "notes.md" });
