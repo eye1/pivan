@@ -61,7 +61,7 @@
     {
       "name": "task-state-rules",
       "layer": "domain",
-      "role": "Checklist and task-index rules, dependency and Goal brief, Kanban classification, schema and transition rules, creator slug, merge delegation and smoke-evidence record rules.",
+      "role": "Checklist and task-index rules, dependency and Goal brief, Kanban classification, schema, transition and completion rules, creator slug, merge delegation and smoke-evidence record rules.",
       "modules": [
         "checklist_dependencies",
         "checklist_goal",
@@ -71,6 +71,7 @@
         "kanban_classification",
         "kanban_schema",
         "kanban_transition_rules",
+        "task_completion_policy",
         "creator_slug",
         "merge_delegation",
         "local_smoke_evidence"
@@ -430,7 +431,7 @@
     {"module": "kanban_pr_disposition", "bytes": 3567, "reason": "Size when the ratchet was introduced."},
     {"module": "kanban_pr_record", "bytes": 2725, "reason": "Size when the ratchet was introduced."},
     {"module": "kanban_transition", "bytes": 29678, "reason": "Size when the ratchet was introduced."},
-    {"module": "pr_change_size", "bytes": 23717, "reason": "Size when the ratchet was introduced."},
+    {"module": "pr_change_size", "bytes": 23183, "reason": "Lowered after removing percentage formatting."},
     {"module": "remote_ci_observation", "bytes": 31065, "reason": "Size when the ratchet was introduced."},
     {"module": "repo_catalog", "bytes": 4744, "reason": "Size when the ratchet was introduced."},
     {"module": "repo_ci_expectations", "bytes": 7679, "reason": "Size when the ratchet was introduced."},
@@ -457,7 +458,7 @@
     {"module": "rh-task-ci-wait", "bytes": 14908, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-task-create-name", "bytes": 4120, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-task-create-session", "bytes": 3378, "reason": "Size when the ratchet was introduced."},
-    {"module": "rh-task-finalize", "bytes": 34093, "reason": "Size when the ratchet was introduced."},
+    {"module": "rh-task-finalize", "bytes": 34723, "reason": "Wire the optional close next action, its pre-write refusal and exact-argument recovery into the existing finalizer."},
     {"module": "rh-task-pr-brief", "bytes": 1078, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-task-pr-merge", "bytes": 20593, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-task-pr-outcomes", "bytes": 7658, "reason": "Size when the ratchet was introduced."},

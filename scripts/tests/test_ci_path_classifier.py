@@ -155,12 +155,13 @@ class TestCiPathClassifier(unittest.TestCase):
             harness=True,
         )
 
-    def test_harness_layer_paths_select_harness_only(self):
+    def test_harness_owned_exact_paths_select_harness_only(self):
         for path in ("scripts/check_harness_layers.py", "scripts/tests/test_check_harness_layers.py",
-                     "tools/pivan-harness/harness-layers.json"):
+                     "tools/pivan-harness/harness-layers.json", "scripts/python-dead-code.json"):
             with self.subTest(path=path):
                 self.assert_jobs([path, "docs/guide.md"], full=True, docs=False, harness=True)
-        for unknown in ("scripts/check_harness_layers_extra.py", "scripts/tests/test_check_harness_layers_extra.py"):
+        for unknown in ("scripts/check_harness_layers_extra.py", "scripts/tests/test_check_harness_layers_extra.py",
+                        "scripts/check_python_dead_code.py", "scripts/python-dead-code-requirements.txt"):
             with self.subTest(path=unknown):
                 result = self.assert_jobs([unknown], full=True, docs=False, node=True, rust=True, harness=True)
                 self.assertIn("fail closed", result.reason)

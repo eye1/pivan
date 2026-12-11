@@ -14,6 +14,7 @@ import {
   PINNED_SESSIONS_LIMIT,
   parsePinnedSessions,
   pinnableSession,
+  refreshPinnedSession,
   togglePinnedSession,
   type PinnedSession,
 } from "../domain/pinnedSessions";
@@ -78,7 +79,7 @@ export function usePinnedSessions() {
   return { workspaceRoot, read, toggle };
 }
 
-export function useSyncPinnedSessionLabels(
+export function useSyncPinnedSessionDetails(
   workspaceRoot: string | null,
   tabs: readonly PiSessionTabView[],
   paths: Readonly<Record<string, string | null>>,
@@ -90,14 +91,11 @@ export function useSyncPinnedSessionLabels(
     const openPins = new Map(
       tabs.flatMap((tab) => {
         const path = resumePathForTab(tab, paths[tab.sessionId]);
-        const pin = pinnableSession(tab.displayRole ?? "other", path, tab.label);
-        return pin ? [[pin.path, pin.label] as const] : [];
+        const pin = pinnableSession(tab.displayRole ?? "other", path, tab.label, tab.groupId);
+        return pin ? [[pin.path, pin] as const] : [];
       }),
     );
-    const entries = read.entries.map((pin) => {
-      const label = openPins.get(pin.path);
-      return label === undefined || label === pin.label ? pin : { ...pin, label };
-    });
+    const entries = read.entries.map((pin) => refreshPinnedSession(pin, openPins.get(pin.path)));
     if (entries.some((pin, index) => pin !== read.entries[index])) {
       savePinnedSessions(workspaceRoot, entries);
     }

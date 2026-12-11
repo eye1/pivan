@@ -7,9 +7,7 @@ function counts(charsAdded: number, charsRemoved: number) {
 }
 
 describe("compact change size", () => {
-  it.each(vectors)("formats $name", ({ added, removed, total, text }) => {
-    expect(
-      formatCharacterDelta(counts(added, removed), total === null ? undefined : counts(total, 0)),
-    ).toBe(text);
+  it.each(vectors)("formats $name", ({ added, removed, text }) => {
+    expect(formatCharacterDelta(counts(added, removed))).toBe(text);
   });
 });

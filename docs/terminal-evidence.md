@@ -9,9 +9,11 @@ Completion belongs to the operator or authorized session, not this reporting pro
 `task-finalize <task> --close-authorized [--judgment <explanation>]` records attribution
 without interpreting evidence, checkbox completeness, PR state or rationale wording.
 Absent, expired or malformed optional reports/selectors do not veto completion.
-Original failed/open/unknown observations, unchecked work, pending next actions and
-actual worker outcomes survive. The session must explain accepted unfinished delivery;
-Done is neither a passing-test certificate nor a merged-PR claim.
+Original failed/open/unknown observations, unchecked work and actual worker outcomes
+survive. The saved next action stays as-is unless the closing session supplies
+[`--next-action`](pivan-harness-cli.md#attributed-task-completion) on the Kanban close.
+The session must explain accepted unfinished delivery; Done is neither a passing-test
+certificate nor a merged-PR claim.
 
 This describes **runtime capability**. For agent close authority, including
 merged delivery, operator-accepted unfinished work and legitimate no-PR outcomes,

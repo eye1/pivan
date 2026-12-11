@@ -212,7 +212,7 @@ Resume has no model/thinking override controls and rejects old override effects 
 
 ## Pinned AI sessions
 
-The Sidebar's **Open** view shows live tabs; **Pinned** shows explicit bookmarks in pin order, with epic headings. Start and ⌘1 select Open. Only epic assistants and plain sessions with a known history file can be pinned. Rename refreshes the label while the file is open; closing a tab does not change its pin.
+The Sidebar's **Open** view shows live tabs; **Pinned** shows explicit bookmarks under one heading per epic, in epic-number order like Open, with **Other** last. Pins keep their pin order within each group. Start and ⌘1 select Open. Only epic assistants and plain sessions with a known history file can be pinned. While the session is open, its current label and any known epic shown in Open refresh the pin. An unknown epic does not clear a saved one, and closing the tab keeps the pin's last saved group.
 
 `pivan.pinned-ai-sessions.<encoded workspace root>` holds a versioned per-workspace list of exact history paths, labels, display kinds and optional epic IDs. It holds no transcript or draft content. A full record (64 pins) refuses the next pin without evicting any; unknown record versions are left untouched.
 

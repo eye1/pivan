@@ -19,6 +19,8 @@ import task_completion
 import task_scratch_hygiene
 from atomic_write import write_atomic
 from kanban_schema_runtime import validate as validate_kanban
+from task_closure import fact
+from task_completion_policy import KANBAN_CLOSE_REASON, kanban_close_recorded
 from task_start import COMPLETION_ACKNOWLEDGMENTS
 
 DONE_STATUS = "✅ Done"
@@ -185,7 +187,7 @@ def append_evidence_note(existing: str | None, note: str) -> str:
 
 def set_kanban_done(path: Path, *, actor: str = "caller", judgment: str | None = None,
                     expected: bytes | None = None, closed_at: str | None = None,
-                    record_close: bool = True) -> bool:
+                    record_close: bool = True, next_action: str | None = None) -> bool:
     before = task_completion.read_regular(path) if expected is None else expected
     text = before.decode("utf-8")
     metadata = json.loads(text) if text.strip() else {}
@@ -200,31 +202,9 @@ def set_kanban_done(path: Path, *, actor: str = "caller", judgment: str | None =
     note = f"Task completion accepted by {actor}; independent worker, validation and delivery observations are unchanged."
     if judgment:
         note = append_evidence_note(note, "Judgment: " + " ".join(judgment.split()))
-    transition_reason = "finalize helper — task closed"
-    def event_instant(item):
-        try:
-            at = datetime.fromisoformat(item["at"].replace("Z", "+00:00"))
-            return at if at.tzinfo is not None else None
-        except (KeyError, TypeError, AttributeError, ValueError):
-            return None
-
-    closes = [
-        (event_instant(item), index) for index, item in enumerate(transitions) if isinstance(item, dict)
-        and item.get("reason") == transition_reason and item.get("toLane") == "Done"
-    ]
-    latest_close, close_index = max(
-        ((at, index) for at, index in closes if at is not None), default=(None, -1)
-    )
-    already_recorded = metadata.get("currentLane") == "Done" and latest_close is not None
-    for index, item in enumerate(transitions):
-        if isinstance(item, dict) and item.get("toLane") not in (None, "Done"):
-            at = event_instant(item)
-            if latest_close is None or (at is None and index > close_index) or (at is not None and at > latest_close):
-                already_recorded = False
-    if closed_at is not None:
-        already_recorded = metadata.get("currentLane") == "Done" and any(
-            isinstance(item, dict) and item.get("reason") == transition_reason and item.get("at") == closed_at
-            and item.get("toLane") == "Done" for item in transitions)
+    already_recorded = kanban_close_recorded(metadata, closed_at)
+    if already_recorded and next_action is not None:
+        return False
     if record_close and not already_recorded:
         now = closed_at or (
             datetime.now(timezone.utc)
@@ -233,17 +213,20 @@ def set_kanban_done(path: Path, *, actor: str = "caller", judgment: str | None =
             .replace("+00:00", "Z")
         )
         from_lane = metadata.get("currentLane")
-        transitions.append(
-            {
-                "at": now,
-                "fromLane": from_lane if isinstance(from_lane, str) else None,
-                "toLane": "Done",
-                "reason": transition_reason,
-                "evidence": note,
-            }
-        )
+        transition = {
+            "at": now,
+            "fromLane": from_lane if isinstance(from_lane, str) else None,
+            "toLane": "Done",
+            "reason": KANBAN_CLOSE_REASON,
+            "evidence": note,
+        }
+        if next_action is not None:
+            transition["nextAction"] = next_action
+        transitions.append(transition)
         metadata["lastUpdated"] = now
         metadata["handoffEvidence"] = append_evidence_note(metadata.get("handoffEvidence"), note)
+    if next_action is not None:
+        metadata["handoffNextAction"] = next_action
     metadata["currentLane"] = "Done"
     metadata["substate"] = "Complete"
     task_completion.settle_kanban_run(metadata)
@@ -488,6 +471,7 @@ def finalize(
     dry_run: bool = False,
     current_owner: str | None = None,
     judgment: str | None = None,
+    next_action: str | None = None,
     resolve_closure: bool = False,
     recovery_justification: str | None = None,
 ) -> FinalizeResult:
@@ -497,6 +481,15 @@ def finalize(
         result.blockers.append("close authorization flag was not provided")
         result.next_action = "Supply the operator or authorized session's lifecycle judgment with --close-authorized."
         return result
+    if next_action is not None:
+        if not next_action.strip():
+            result.blockers.append("--next-action must not be empty or whitespace-only.")
+        elif resolve_closure:
+            result.blockers.append("--next-action cannot be used with --resolve-closure.")
+        elif ctx.kanban_path is None:
+            result.blockers.append("--next-action requires a task with kanban.json.")
+        if result.blockers:
+            return result
     try:
         with ExitStack() as stack:
             with task_completion.kanban_writer(ctx.task_dir):
@@ -521,8 +514,18 @@ def finalize(
                     ctx.workspace, task=ctx.task_dir,
                     purpose="task-finalize-dry-run" if dry_run else "task-finalize"))
                 if ctx.kanban_path is not None:
-                    validate_kanban(json.loads(before["kanban.json"]), profile="active")
+                    metadata = json.loads(before["kanban.json"])
+                    validate_kanban(metadata, profile="active")
                 task_completion.unchanged(ctx.task_dir, before, identity=identity)
+                if next_action is not None:
+                    closure = fact(before["checklist.md"].decode("utf-8")) if prior else None
+                    if (kanban_close_recorded(metadata, closure[0] if closure else None)
+                            and metadata.get("handoffNextAction") != next_action):
+                        result.outcome = "blocked"
+                        result.pending_tail = None
+                        result.blockers.append("Kanban close already recorded with a different next action.")
+                        result.next_action = "Use kanban-transition --bookkeeping for later next-action corrections."
+                        return result
                 git_state = task_completion.git_snapshot(ctx.workspace, index)
                 if not prior and not resolve_closure:
                     result.scratch_hygiene = task_scratch_hygiene.inspect(
@@ -563,12 +566,12 @@ def finalize(
                 result.pending_tail = "kanban"
                 before["checklist.md"] = task_completion.read_regular(ctx.checklist_path)
                 task_completion.unchanged(ctx.task_dir, before, identity=identity)
-                from task_closure import fact
                 closure = fact(before["checklist.md"].decode("utf-8"))
                 if ctx.kanban_path is not None and set_kanban_done(
                         ctx.kanban_path, actor=prior_actor if prior else actor,
                         judgment=prior_judgment if prior else judgment, expected=before["kanban.json"],
-                        closed_at=closure[0] if closure else None, record_close=closure is not None):
+                        closed_at=closure[0] if closure else None, record_close=closure is not None,
+                        next_action=next_action):
                     result.changed.append(f"updated {ctx.kanban_path.relative_to(ctx.workspace)}")
                 result.completed_tails.append("kanban")
                 closed = json.loads(task_completion.read_regular(ctx.kanban_path)) if ctx.kanban_path else None
@@ -623,12 +626,14 @@ def finalize(
         result.next_action = ("Completion persisted with a partial tail; reconcile the reported effect without rewriting the lifecycle."
                               if result.lifecycle_persisted else "Resolve the target, representation or concurrent-writer refusal; no completion was persisted.")
     finally:
-        if result.lifecycle_persisted and result.outcome != "finalized":
+        if result.lifecycle_persisted and result.pending_tail is not None and result.outcome != "finalized":
             recovery = f"pivan-harness task-finalize {shlex.quote(str(ctx.task_dir))} --close-authorized"
             if resolve_closure:
                 recovery += " --resolve-closure"
             if pr_json is not None:
                 recovery += f" --pr-json {shlex.quote(str(pr_json))}"
+            if next_action is not None:
+                recovery += f" --next-action={shlex.quote(next_action)}"
             result.next_action = (result.next_action or "Inspect the reported refusal.") + (
                 f" After resolving {result.pending_tail or 'the named tail'} under current ownership/controls, "
                 f"reconcile with {recovery}. Prior acceptance is retained; no native binding is fabricated.")
@@ -689,6 +694,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("path", type=Path, nargs="?", help="task directory, checklist.md, or kanban.json")
     parser.add_argument("--capabilities", action="store_true", help="report supported attributed-completion semantics without mutation")
     parser.add_argument("--judgment", help="optional explanatory lifecycle judgment; never parsed as approval or test results")
+    parser.add_argument("--next-action", help="nonblank next action saved verbatim on a Kanban close; requires --close-authorized")
     parser.add_argument("--pr-json", type=Path, help="optional merged PR metadata for separate base-CI enrollment; never completion admission")
     parser.add_argument(
         "--close-authorized",
@@ -715,7 +721,8 @@ def main(argv: list[str] | None = None) -> int:
         reminder = checklist_reminder.collect(ctx.task_dir, checklist_reminder.CLOSE)
         pr_json = args.pr_json.resolve() if args.pr_json else None
         result = finalize(ctx, close_authorized=args.close_authorized, pr_json=pr_json, dry_run=args.dry_run, judgment=args.judgment,
-                          resolve_closure=args.resolve_closure, recovery_justification=args.recovery_justification)
+                          next_action=args.next_action, resolve_closure=args.resolve_closure,
+                          recovery_justification=args.recovery_justification)
     except Exception as exc:
         result = FinalizeResult(outcome="failed", blockers=[str(exc)], next_action="Fix the reported finalization error, then rerun.")
     print_summary(result)

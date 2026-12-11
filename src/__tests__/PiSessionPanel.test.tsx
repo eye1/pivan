@@ -446,8 +446,45 @@ describe("PiSessionPanel", () => {
     expect(sessionTabs()).toHaveLength(sessions.length);
   });
 
-  it("reopens a renamed closed pin from its exact file with epic identity", async () => {
-    savePinnedSessions("/ws", [epicPin]);
+  it("renders a single heading for each interleaved epic and Other in Pinned", async () => {
+    const epics = ["E0005", "E0005", "E0007", undefined, "E0005", "E0009", "E0005", undefined];
+    savePinnedSessions(
+      "/ws",
+      epics.map((epicId, i) => ({
+        ...epicPin,
+        path: `/tmp/pin-${i}.jsonl`,
+        label: `Pin ${i}`,
+        epicId,
+      })),
+    );
+    mockPiRpcResolveSessionPath.mockImplementation(async (path) => path ?? null);
+    const store = createStore();
+    const workspace = pinnedWorkspace();
+    store.dispatch(
+      workspaceSlice.actions.workspaceLoaded({
+        ...workspace,
+        epics: [...workspace.epics, makeEpicSummary({ id: "E0007", slug: "second" })],
+      }),
+    );
+    renderPiSessionPanel(store);
+    const pinned = showPinnedSessions();
+    expect(pinned.getAllByRole("heading").map((heading) => heading.textContent)).toEqual([
+      "E0005 · smoke",
+      "E0007 · second",
+      "E0009",
+      "Other",
+    ]);
+    await waitFor(() =>
+      expect(
+        pinned
+          .getAllByRole("button", { name: /^Pin \d+$/, description: "Closed" })
+          .map((row) => row.getAttribute("aria-label")),
+      ).toEqual([0, 1, 4, 6, 2, 5, 3, 7].map((i) => `Pin ${i}`)),
+    );
+  });
+
+  it("reopens a renamed closed pin from its exact file with its refreshed epic", async () => {
+    savePinnedSessions("/ws", [{ ...epicPin, epicId: "E0007" }]);
     mockPiRpcResolveSessionPath.mockResolvedValue(epicPin.path);
     mockPiRpcLoadSessionActivity.mockResolvedValue({
       sessionPath: epicPin.path,
@@ -482,7 +519,11 @@ describe("PiSessionPanel", () => {
     fireEvent.click(openSessions().getByRole("button", { name: `Close ${label}` }));
     await waitFor(() => expect(openSessions().getByText("No AI sessions")).toBeVisible());
     const pinned = showPinnedSessions();
-    fireEvent.click(await pinned.findByRole("button", { name: label, description: "Closed" }));
+    const closed = await pinned.findByRole("button", { name: label, description: "Closed" });
+    expect(pinned.getAllByRole("heading").map((heading) => heading.textContent)).toEqual([
+      "E0005 · smoke",
+    ]);
+    fireEvent.click(closed);
     await waitFor(() =>
       expect(mockPiRpcStartSession).toHaveBeenCalledWith(expect.any(String), undefined, {
         sessionContext: null,

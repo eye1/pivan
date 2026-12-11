@@ -288,8 +288,52 @@ def test_close_then_descriptive_bookkeeping_public_cli(completion_task, tmp_path
         assert protected_snapshot() == protected
 
 
-@pytest.mark.parametrize("channels,worker", [("start", "running"), ("both", "failed")])
-def test_public_finalize_large_history_original_binding(completion_task, channels, worker):
+def test_public_finalize_next_action_retry(completion_task):
+    workspace, task = completion_task
+    action = "No remaining action."
+    args = ["--close-authorized", "--next-action", action]
+    closed = public_finalize(workspace, task, *args)
+    assert closed.returncode == 0, closed.stdout + closed.stderr
+    path = task / "kanban.json"
+    path.write_text(json.dumps(json.loads(path.read_text())))
+    before = snapshot(task)
+    repeated = public_finalize(workspace, task, *args)
+    assert repeated.returncode == 0, repeated.stdout + repeated.stderr
+    assert snapshot(task) == before
+    for flags in ([], ["--dry-run"]):
+        conflict = public_finalize(workspace, task, "--close-authorized", "--next-action", action + " ", *flags)
+        assert conflict.returncode == 3, conflict.stdout + conflict.stderr
+        assert "RESULT: blocked" in conflict.stdout
+        assert "Lifecycle preexisting: yes" in conflict.stdout
+        assert "kanban-transition --bookkeeping" in conflict.stdout
+        assert snapshot(task) == before
+
+
+def test_public_finalize_next_action_recovers_missing_kanban_tail(completion_task):
+    workspace, task = completion_task
+    checklist = task / "checklist.md"
+    assert mod.set_checklist_done(checklist, actor="first caller", judgment="Original close judgment.")
+    before = checklist.read_bytes()
+    closed_at, _ = mod.fact(before.decode("utf-8"))
+    action = "Reconcile the remaining accepted obligation."
+    result = public_finalize(workspace, task, "--close-authorized", "--next-action", action)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert checklist.read_bytes() == before
+    metadata = json.loads((task / "kanban.json").read_text())
+    assert metadata["currentLane"] == "Done"
+    assert metadata["handoffNextAction"] == action
+    assert metadata["transitions"][-1]["at"] == closed_at
+    assert "first caller" in metadata["handoffEvidence"]
+    assert "Original close judgment." in metadata["handoffEvidence"]
+    assert not (task / ".lock").exists()
+
+
+@pytest.mark.parametrize("channels,worker,next_action", [
+    ("start", "running", None),
+    ("both", "failed", None),
+    ("both", "running", "  Accepted follow-up — verify the report.\n  Owner: tester  "),
+])
+def test_public_finalize_large_history_original_binding(completion_task, channels, worker, next_action):
     from fixtures.task_completion_workspace import add_metadata_history
     wire = json.loads((HARNESS_ROOT / "tests/fixtures/task-successor-v1.json").read_text())
     workspace, task = completion_task
@@ -325,11 +369,16 @@ def test_public_finalize_large_history_original_binding(completion_task, channel
             (channel / name).write_text(json.dumps(successor_binding))
         env["PIVAN_TASK_SUCCESSOR_CHANNEL"] = str(channel)
         publications.append(("completion.json", successor_binding))
-    result = public_finalize(workspace, task, "--close-authorized", synthetic_channels=env)
+    args = ["--close-authorized"] + (["--next-action", next_action] if next_action is not None else [])
+    result = public_finalize(workspace, task, *args, synthetic_channels=env)
     assert result.returncode == 0, result.stdout + result.stderr
     assert "RESULT: finalized" in result.stdout
     after = json.loads((task / "kanban.json").read_text())
     assert after["currentLane"] == "Done" and after["substate"] == "Complete"
+    assert after["handoffNextAction"] == (metadata["handoffNextAction"] if next_action is None else next_action)
+    assert after["transitions"][-1].get("nextAction") == next_action
+    assert mod.task_completion.close_delta_only(metadata, after)
+    assert not mod.task_completion.close_delta_only(metadata, {**after, "handoffNextAction": "A later correction."})
     for key in ("futureField", "repositories", "guardrails"):
         assert after[key] == metadata[key]
     if worker == "running":
@@ -344,7 +393,7 @@ def test_public_finalize_large_history_original_binding(completion_task, channel
     for name, binding in publications:
         assert json.loads((channel / name).read_text()) == binding
     original = {name: ((channel / name).read_bytes(), (channel / name).stat().st_ino) for name, _ in publications}
-    repeated = public_finalize(workspace, task, "--close-authorized", synthetic_channels=env)
+    repeated = public_finalize(workspace, task, *args, synthetic_channels=env)
     assert repeated.returncode == 0, repeated.stdout + repeated.stderr
     assert original == {name: ((channel / name).read_bytes(), (channel / name).stat().st_ino) for name, _ in publications}
 

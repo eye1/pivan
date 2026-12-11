@@ -10,6 +10,7 @@ import threading
 
 from atomic_write import PersistedWriteError as PersistedWriteError, write_atomic
 from git_probe import run_git_probe
+from task_completion_policy import KANBAN_CLOSE_REASON
 from task_resource_fence import admission
 from task_scratch import (ACTIVE_DISPATCHER_STATES, WORKSPACE_SCRATCH_DIR, task_workspace,
                           no_symlink_components, TASK_ID, EPIC_ID)
@@ -112,6 +113,7 @@ CAPABILITY = {
     "protocol": "pivan-task-completion",
     "version": 1,
     "judgment": "caller-attributed",
+    "nextAction": "caller-supplied",
     "evidenceAdmission": False,
     "workerOutcomeMutation": False,
 }
@@ -212,9 +214,9 @@ def close_delta_only(before, current):
         if len(events) != len(old_events) + 1 or events[:-1] != old_events:
             return False
         event = events[-1]
-        if (not isinstance(event, dict) or set(event) != {"at", "fromLane", "toLane", "reason", "evidence"}
+        if (not isinstance(event, dict) or set(event) - {"nextAction"} != {"at", "fromLane", "toLane", "reason", "evidence"}
                 or event["fromLane"] != before.get("currentLane") or event["toLane"] != "Done"
-                or event["reason"] != "finalize helper — task closed"
+                or event["reason"] != KANBAN_CLOSE_REASON
                 or not isinstance(event["evidence"], str)
                 or not event["evidence"].startswith("Task completion accepted by ")):
             return False
@@ -224,6 +226,11 @@ def close_delta_only(before, current):
         note = event["evidence"]
         expected["handoffEvidence"] = note if not evidence or evidence == "pending" else (
             evidence if note in evidence else f"{evidence}; {note}")
+        if "nextAction" in event:
+            next_action = event["nextAction"]
+            if not isinstance(next_action, str) or not next_action.strip():
+                return False
+            expected["handoffNextAction"] = next_action
     return current == expected
 
 
