@@ -3,6 +3,7 @@ import {
   type PiSessionLaunchIdentity,
   type PiSessionDisplayType,
 } from "../../../shared/piSessionIdentity";
+import type { PiSessionHistory } from "../../../shared/piActivity";
 export type { PiSessionLaunchIdentity } from "../../../shared/piSessionIdentity";
 
 export interface PiSessionTabInfo {
@@ -153,6 +154,18 @@ export interface PiSessionIdentityFacts {
 export function epicAssistantLaunchIdentity(label: string): PiSessionLaunchIdentity | undefined {
   const match = label.match(/^Epic assistant(?: · (E\d{4}) · | (E\d{4}) )(?!·)\S.*$/);
   return match ? { role: "epic", epicId: match[1] ?? match[2] } : undefined;
+}
+
+export function validatedResumeGrouping(
+  grouping: PiSessionHistory["savedEpicGrouping"],
+  workspace: { root: string; epics: readonly { id: string }[] } | null,
+): PiSessionHistory["savedEpicGrouping"] {
+  if (!grouping || !workspace || grouping.workspaceRoot !== workspace.root) return undefined;
+  const { epicId } = grouping;
+  return epicId === null ||
+    (/^E\d{4}$/.test(epicId) && workspace.epics.some((epic) => epic.id === epicId))
+    ? grouping
+    : undefined;
 }
 
 function initialSessionIdentity(tab: PiSessionTabInfo): PiSessionLaunchIdentity {

@@ -21,3 +21,4 @@ Related guide: [Kanban workflows](../kanban-workflows.md).
 
 - `src-tauri/crates/pivan-domain/src/task/metadata.rs` — `KanbanExtensions`, `required_nullable`, `latest_trace_heading_completed_at`
 - `src/features/kanban/model/kanbanJson.ts`
+- `tools/pivan-harness/runtime/agent/kanban_schema.py` — `validate`

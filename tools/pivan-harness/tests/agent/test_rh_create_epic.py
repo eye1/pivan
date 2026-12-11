@@ -31,6 +31,10 @@ SCRIPT_NAMES = [
     "rh-sync-progress.py",
     "pr_delivery_feedback.py",
     "kanban_transition.py",
+    "kanban_transition_rules.py",
+    "kanban_schema.py",
+    "kanban_schema_runtime.py",
+    "kanban_terminal_verification.py",
     "rh-kanban-json-validate.py",
 ]
 PIVAN_ROOT_ENV_KEYS = (

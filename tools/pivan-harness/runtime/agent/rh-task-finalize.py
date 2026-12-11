@@ -18,6 +18,7 @@ import checklist_reminder
 import task_completion
 import task_scratch_hygiene
 from atomic_write import write_atomic
+from kanban_schema_runtime import validate as validate_kanban
 from terminal_gate_facts import owner as load_owner
 
 DONE_STATUS = "✅ Done"
@@ -520,7 +521,7 @@ def finalize(
                     ctx.workspace, task=ctx.task_dir,
                     purpose="task-finalize-dry-run" if dry_run else "task-finalize"))
                 if ctx.kanban_path is not None:
-                    load_owner("rh-kanban-json-validate").validate(json.loads(before["kanban.json"]), profile="active")
+                    validate_kanban(json.loads(before["kanban.json"]), profile="active")
                 task_completion.unchanged(ctx.task_dir, before, identity=identity)
                 git_state = task_completion.git_snapshot(ctx.workspace, index)
                 if not prior and not resolve_closure:

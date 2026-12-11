@@ -7,7 +7,8 @@ from unittest.mock import patch
 
 import pytest
 import test_rh_kanban_remote_ci as remote
-import test_rh_kanban_terminal_state as terminal
+from kanban_schema import parse_pr_item
+from kanban_terminal_verification import verify
 from fixtures import async_ci_native as native
 from incremental_ci_jobs import CHECKS
 
@@ -228,8 +229,8 @@ def test_lifecycle_inspection_does_not_adjudicate_supplied_or_missing_provider_f
     before = snapshot(task)
     for supplied in (False, True):
         with patch.object(subprocess, "run", side_effect=AssertionError("Lifecycle inspection must not query providers")):
-            result = terminal.mod.verify(task / "kanban.json", task / "checklist.md",
-                [terminal.mod.parse_pr_item(pr)] if supplied and fault != "unavailable" else None)
+            result = verify(task / "kanban.json", task / "checklist.md",
+                [parse_pr_item(pr)] if supplied and fault != "unavailable" else None)
         assert result.outcome == "close-eligible", (fault, supplied, result.findings)
         assert snapshot(task) == before
 
@@ -246,5 +247,5 @@ def test_active_scan_never_acquires_provider_and_late_failure_cannot_borrow_succ
     raw["scheduler"]["runState"] = "running"
     (task / "kanban.json").write_text(json.dumps(raw))
     with patch.object(subprocess, "run") as query:
-        terminal.mod.verify(task / "kanban.json", task / "checklist.md")
+        verify(task / "kanban.json", task / "checklist.md")
         query.assert_not_called()

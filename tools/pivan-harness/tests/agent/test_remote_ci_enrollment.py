@@ -11,6 +11,9 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+from kanban_classification import classification_issue
+from merge_delegation import validate as validate_merge_delegation
+from kanban_schema import validate
 import test_rh_kanban_remote_ci as fixtures
 import remote_ci_observation as observation
 
@@ -228,12 +231,12 @@ def test_identity_schema_rejects_scope_shrink_and_feature_enrichment():
             "version": 1, **{key: copy.deepcopy(original[key]) for key in ("repository", "workflow", "requiredChecks")}}}
         metadata = fixtures.canonical()
         metadata["remoteCi"] = {"activeRequests": [enriched], "runHistory": []}
-        mod.load_validator().validate(metadata, profile="active")
+        validate(metadata, profile="active", classify=classification_issue, validate_merge_delegation=validate_merge_delegation)
         for delta in ({"requiredChecks": []}, {"kind": "feature"}, {"enrollmentIdentity": None}):
             bad = copy.deepcopy(metadata)
             bad["remoteCi"]["activeRequests"][0].update(delta)
             try:
-                mod.load_validator().validate(bad, profile="active")
+                validate(bad, profile="active", classify=classification_issue, validate_merge_delegation=validate_merge_delegation)
             except ValueError:
                 pass
             else:
