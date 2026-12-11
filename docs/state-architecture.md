@@ -311,6 +311,8 @@ The `pullRequestStates` slice owns session-only GitHub observations for
 [recently closed cards](kanban-workflows.md#recorded-pr-delivery-feedback), separate
 from both CI monitors and persisted PR state.
 
+The `taskResources` slice owns transient availability and reveal state per mounted Task resources section. Sections share only in-flight directory reads within the store; request identities reject obsolete refreshes and closing a section discards its state. Workspace browsing still validates and publishes directory reveals.
+
 The `sourceBrowser` slice independently owns the nonpersisted Sources catalog, shallow listings, request/error/generation lifecycle and controlled expansion/selection. It resets on workspace identity changes and has no watcher listeners. See [Sources browser](sources-browser.md) for refresh and capability ownership.
 
 ### Model-choice preparation resource
