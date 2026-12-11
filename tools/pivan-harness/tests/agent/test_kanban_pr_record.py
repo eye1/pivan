@@ -163,3 +163,22 @@ def test_cli_dispatches_and_help_names_the_command():
                             capture_output=True, text=True, timeout=60)
     assert result.returncode == 0, result.stderr
     assert "--pr-url" in result.stdout and "--pr-state" in result.stdout
+
+
+@pytest.mark.parametrize("url, expected", [
+    ("https://github.com/eye1/pivan/pull/7", 0),
+    ("https://github.com/eye1/pivan-workspace/pull/8", 1),
+])
+def test_shared_branch_rows_resolve_by_pr_url_repository(url, expected):
+    rows = [repository("eye1/pivan", "shared", []), repository("eye1/pivan-workspace", "shared", [])]
+    metadata = {"repositories": rows}
+    pr = {"url": url, "headRefName": "shared"}
+    assert transition.repository_for_pull_request(metadata, pr) is rows[expected]
+
+
+@pytest.mark.parametrize("names", [("eye1/pivan", "eye1/pivan"), ("one", "two")])
+def test_shared_branch_rows_without_a_unique_name_match_still_refuse(names):
+    rows = [repository(name, "shared", []) for name in names]
+    pr = {"url": "https://github.com/eye1/pivan/pull/7", "headRefName": "shared"}
+    with pytest.raises(ValueError, match="ambiguous repository allocation"):
+        transition.repository_for_pull_request({"repositories": rows}, pr)

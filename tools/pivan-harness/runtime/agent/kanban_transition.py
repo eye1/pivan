@@ -281,9 +281,14 @@ def repository_for_pull_request(metadata, pr, *, repo=None, branch=None):
     else:
         head = pr.get("headRefName")
         name = pr["url"].rsplit("/", 3)[1].lower()
-        matches = ([row for row in rows if head and row["featureBranch"] == head]
-                   or [row for row in rows if row["name"].rsplit("/", 1)[-1].lower() == name]
-                   or rows)
+
+        def named(candidates):
+            return [row for row in candidates if row["name"].rsplit("/", 1)[-1].lower() == name]
+
+        matches = [row for row in rows if head and row["featureBranch"] == head]
+        if len(matches) > 1:
+            matches = named(matches) or matches
+        matches = matches or named(rows) or rows
     if len(matches) != 1:
         raise ValueError("no recorded repository allocation" if not matches else
                          "ambiguous repository allocation; reconcile repository names and feature branches")
