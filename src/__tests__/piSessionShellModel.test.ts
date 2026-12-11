@@ -436,28 +436,23 @@ describe("piSessionShellModel", () => {
     );
   });
 
-  it("derives live, active, status, and status-presentation facts", () => {
+  it("derives live, status, and status-presentation facts", () => {
     expect(findLiveRegisteredPiTab(registeredTabs, 12)?.sessionId).toBe("guided-create-task-2");
     expect(findLiveRegisteredPiTab(registeredTabs, 99)).toBeNull();
 
     const displayed = mergePiSessionTabs(registeredTabs, localTabs);
-    expect(
-      buildPiSessionTabViews(displayed, "pi-session-manual", { "pi-session-manual": "running" }),
-    ).toEqual([
+    expect(buildPiSessionTabViews(displayed, { "pi-session-manual": "running" })).toEqual([
       expect.objectContaining({
         sessionId: "kanban-task-workflow-1",
         status: "disconnected",
-        isActive: false,
       }),
       expect.objectContaining({
         sessionId: "guided-create-task-2",
         status: "disconnected",
-        isActive: false,
       }),
       expect.objectContaining({
         sessionId: "pi-session-manual",
         status: "running",
-        isActive: true,
       }),
     ]);
     expect(piSessionStatusClass("running")).toBe("pi-session-tab-status-busy");
@@ -478,7 +473,6 @@ describe("piSessionShellModel", () => {
     }));
     const views = buildPiSessionTabViews(
       tabs,
-      "task",
       { task: "running" },
       {
         byTaskPath: new Map([["/task", 43]]),
@@ -495,7 +489,7 @@ describe("piSessionShellModel", () => {
       ["task", 43],
       ["other", null],
     ]);
-    expect(views[2]).toMatchObject({ isActive: true, status: "running" });
+    expect(views[2]).toMatchObject({ status: "running" });
   });
 
   it.each([0, 37, 100, -10, 120, null, NaN, Infinity])(
@@ -506,7 +500,6 @@ describe("piSessionShellModel", () => {
       );
       const views = buildPiSessionTabViews(
         tabs,
-        "running",
         Object.fromEntries(tabs.map((tab) => [tab.sessionId, tab.sessionId])),
         {
           byTaskPath: new Map([["/ws/task", progress]]),
@@ -523,7 +516,6 @@ describe("piSessionShellModel", () => {
           : null;
       expect(views.map((tab) => tab.taskProgressPercent)).toEqual(tabs.map(() => expected));
       expect(views.map((tab) => tab.status)).toEqual(tabs.map((tab) => tab.sessionId));
-      expect(views.map((tab) => tab.isActive)).toEqual([true, false, false, false, false]);
     },
   );
 
@@ -541,7 +533,6 @@ describe("piSessionShellModel", () => {
     ];
     const views = buildPiSessionTabViews(
       tabs,
-      "chat",
       {},
       {
         byTaskPath: new Map([
@@ -572,9 +563,9 @@ describe("piSessionShellModel", () => {
       null,
       null,
     ]);
-    expect(
-      buildPiSessionTabViews(tabs, null, {}).every((tab) => tab.taskProgressPercent === null),
-    ).toBe(true);
+    expect(buildPiSessionTabViews(tabs, {}).every((tab) => tab.taskProgressPercent === null)).toBe(
+      true,
+    );
   });
 
   it("plans active and inactive close selection without mutating inputs", () => {

@@ -79,7 +79,10 @@ Source owners are listed in the [codebase guide](agent-codebase-guide.md#guided-
 
 Redux retains session facts and hydration settlement. React retains focus/scroll,
 local disclosure, transient credential input and draft callbacks. The launch provider
-remains the single per-session draft owner; component keys and lifetime are unchanged.
+is the single per-session draft owner. Moving between Cockpit and Kanban keeps the
+session panel mounted. Only the selected and immediately previous sessions keep a
+rendered transcript; hiding the previous transcript pauses its effects and releases
+its compact-original claims. Older and closed sessions discard their transcript views.
 A released compact entry rejects late hydration through reducer guards. Transient
 Session/Debug disclosure leases keep the body until the last active consumer releases
 it; claiming an existing original does not duplicate IO. Debug requests additionally

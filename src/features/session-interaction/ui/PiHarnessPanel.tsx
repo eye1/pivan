@@ -9,7 +9,7 @@ import type {
   TreeEntry,
 } from "../../../types/piRpc";
 
-import { useAppDispatch, useAppSelector } from "../../../store/hooks";
+import { useAppDispatch, useAppSelector, useAppStore } from "../../../store/hooks";
 import type { RootState } from "../../../store/store";
 import {
   piRpcLoadSessionActivity,
@@ -72,7 +72,7 @@ import {
   selectPiResponseMeasurementForSession,
   selectPiToolExecutionForSession,
 } from "../state/piRpcSelectors";
-import { ActivityFeed } from "./ActivityFeed";
+import { PiHarnessTranscript } from "./PiHarnessTranscript";
 import { createPiMarkdownFileReferenceResolver } from "../domain/piMarkdown";
 import { PiHarnessInputBar } from "./PiHarnessInputBar";
 import type { QuestionnaireDraft, QuestionnaireDraftsByInstance } from "../domain/questionnaire";
@@ -97,6 +97,7 @@ interface PiHarnessPanelProps {
   onClearQuestionnaireDraft?: (instanceKey: string) => void;
   onResponseListenerReady?: () => void;
   isActive?: boolean;
+  retainTranscript?: boolean;
 }
 
 export function PiHarnessPanel({
@@ -114,10 +115,12 @@ export function PiHarnessPanel({
   onClearQuestionnaireDraft,
   onResponseListenerReady,
   isActive = true,
+  retainTranscript = false,
   initializeName = true,
 }: PiHarnessPanelProps) {
   const dispatch = useAppDispatch();
-  const livePiRpcSessionId = useAppSelector(selectLivePiRpcSessionId);
+  const store = useAppStore();
+  const showTranscript = isActive || retainTranscript;
   const execution = useAppSelector((state) => selectPiToolExecutionForSession(state, sessionId));
   const responseMeasurement = useAppSelector((state) =>
     selectPiResponseMeasurementForSession(state, sessionId),
@@ -127,19 +130,19 @@ export function PiHarnessPanel({
   );
   const handleInspectTool = useCallback(
     (toolId: string) => {
-      if (!isActive || livePiRpcSessionId !== sessionId) return;
+      if (selectLivePiRpcSessionId(store.getState()) !== sessionId) return;
       dispatch(inspectCockpitAiTool({ sessionId, sessionPath: inspectionSessionPath, toolId }));
     },
-    [dispatch, isActive, livePiRpcSessionId, sessionId, inspectionSessionPath],
+    [dispatch, store, sessionId, inspectionSessionPath],
   );
   const handleInspectMessage = useCallback(
     (target: AiActivityMessageTarget) => {
-      if (!isActive || livePiRpcSessionId !== sessionId) return;
+      if (selectLivePiRpcSessionId(store.getState()) !== sessionId) return;
       dispatch(
         cockpitAiMessageInspected({ sessionId, sessionPath: inspectionSessionPath, ...target }),
       );
     },
-    [dispatch, isActive, livePiRpcSessionId, sessionId, inspectionSessionPath],
+    [dispatch, store, sessionId, inspectionSessionPath],
   );
   const [localInputText, setLocalInputText] = useState("");
   const inputText = draftText ?? localInputText;
@@ -288,9 +291,15 @@ export function PiHarnessPanel({
   );
   const { currentModel, contextWindow, currentThinkingLevel, contextPct, turnCount, sessionCost } =
     sessionStatusSnapshot;
-  const durableSessionPath = sessionState?.activeSessionPath ?? activeSessionPath;
+  const durableSessionPath = inspectionSessionPath ?? activeSessionPath;
   const activityLog = useAppSelector((s: RootState) =>
-    isActive ? selectPiRpcActivityLogForSession(s, sessionId) : EMPTY_ACTIVITY_LOG,
+    showTranscript ? selectPiRpcActivityLogForSession(s, sessionId) : EMPTY_ACTIVITY_LOG,
+  );
+  const transcriptIsRunning = useAppSelector(
+    (s) => showTranscript && Boolean(s.piRpc.sessions[sessionId]?.isRunning),
+  );
+  const transcriptStatus = useAppSelector((s) =>
+    showTranscript ? (s.piRpc.sessions[sessionId]?.status ?? "disconnected") : "disconnected",
   );
   const sessionElapsed = deriveSessionRangeElapsed(sessionState?.activityRange);
   const promptHistoryEntries = useMemo(
@@ -542,18 +551,7 @@ export function PiHarnessPanel({
     void piRpcSendRaw(sessionId, JSON.stringify({ type: "get_settings" }));
   }, [isActive, isConnected, sessionId, settingsData]);
 
-  const {
-    activityFeedRef,
-    activityFeedContentRef,
-    activityFeedBottomRef,
-    resumeActivityFollow,
-    handleScroll,
-    handleActivityWheel,
-    handleActivityPointerDown,
-    handleActivityTouchStart,
-    handleActivityTouchEnd,
-    handleActivityKeyDown,
-  } = useActivityAutoScroll({ activityVersion: activityLog, enabled: isActive });
+  const activityScroll = useActivityAutoScroll({ activityVersion: activityLog, enabled: isActive });
 
   useLayoutEffect(() => {
     const textarea = inputRef.current;
@@ -610,9 +608,17 @@ export function PiHarnessPanel({
     promptHistoryEntries,
     onRename: onCommandRename ?? onRename,
     onRequestSettings: openSettings,
-    onPromptSubmit: resumeActivityFollow,
+    onPromptSubmit: activityScroll.resumeActivityFollow,
     onAuthCommand: setAuthDialogRequest,
   });
+
+  const submitQuestionnaireRef = useRef<typeof handleQuestionnaireAnswers | null>(null);
+  useLayoutEffect(() => {
+    submitQuestionnaireRef.current = isActive ? handleQuestionnaireAnswers : null;
+  }, [handleQuestionnaireAnswers, isActive]);
+  const submitFromTranscript = useCallback((message: string) => {
+    submitQuestionnaireRef.current?.(message);
+  }, []);
 
   const handleAnswer = useCallback(
     (value: string) => {
@@ -623,16 +629,8 @@ export function PiHarnessPanel({
     [dispatch, activeQuestion, sessionId],
   );
 
-  if (!isActive) {
-    return (
-      <div className="pi-panel pi-panel-inactive" ref={panelRef} aria-hidden="true">
-        <div className="pi-session-inactive-placeholder">Inactive AI session paused</div>
-      </div>
-    );
-  }
-
-  return (
-    <div className="pi-panel" ref={panelRef}>
+  const banners = isActive && (
+    <>
       {activeQuestion && activeQuestion.method !== "select" && (
         <div className="pi-question-banner">
           <div className="pi-question-text">
@@ -703,67 +701,35 @@ export function PiHarnessPanel({
           </button>
         </div>
       )}
+    </>
+  );
+  const transcript = showTranscript && (
+    <PiHarnessTranscript
+      visible={isActive}
+      status={transcriptStatus}
+      hasModels={availableModels.length > 0}
+      scroll={activityScroll}
+      feed={{
+        onInspectMessage: handleInspectMessage,
+        onInspectTool: handleInspectTool,
+        activityLog,
+        isRunning: transcriptIsRunning,
+        hideThinking: settingsData?.hideThinking as boolean | undefined,
+        onOpenMarkdownLink: handleActivityMarkdownLinkClick,
+        resolveFileReference,
+        onSubmitQuestionnaireAnswers: submitFromTranscript,
+        onHydrateCompactEntry: handleHydrateCompactEntry,
+        onReleaseCompactEntry: handleReleaseCompactEntry,
+        canHydrateCompactEntry,
+        questionnaireDrafts,
+        onQuestionnaireDraftChange,
+        onClearQuestionnaireDraft,
+      }}
+    />
+  );
 
-      <div
-        className="pi-activity-feed"
-        ref={activityFeedRef}
-        onScroll={handleScroll}
-        onWheel={handleActivityWheel}
-        onPointerDown={handleActivityPointerDown}
-        onTouchStart={handleActivityTouchStart}
-        onTouchEnd={handleActivityTouchEnd}
-        onTouchCancel={handleActivityTouchEnd}
-        onKeyDown={handleActivityKeyDown}
-        tabIndex={0}
-      >
-        <div className="pi-activity-feed-content" ref={activityFeedContentRef}>
-          {activityLog.length === 0 && status === "disconnected" && (
-            <div className="pi-placeholder">
-              <div className="pi-placeholder-title">Pi Harness Panel</div>
-              <div className="pi-placeholder-text">
-                Connecting to AI session... Type a message below to begin.
-              </div>
-            </div>
-          )}
-          {activityLog.length === 0 && status === "connecting" && (
-            <div className="pi-placeholder">
-              <div className="pi-placeholder-text">Connecting to pi...</div>
-            </div>
-          )}
-          {activityLog.length === 0 && status === "connected" && (
-            <div className="pi-placeholder">
-              <div className="pi-placeholder-text">Type a message below to start.</div>
-              {availableModels.length === 0 ? (
-                <div className="pi-auth-onboarding-hint" role="note">
-                  <strong>No usable Pi models are currently available.</strong>
-                  <span>
-                    Type <code>/login</code> to sign in with OAuth/subscription or save an API key
-                    inside Pivan. This hint is informational and does not block the session.
-                  </span>
-                </div>
-              ) : null}
-            </div>
-          )}
-          <ActivityFeed
-            onInspectMessage={handleInspectMessage}
-            onInspectTool={handleInspectTool}
-            activityLog={activityLog}
-            isRunning={isRunning}
-            hideThinking={settingsData?.hideThinking as boolean | undefined}
-            onOpenMarkdownLink={handleActivityMarkdownLinkClick}
-            resolveFileReference={resolveFileReference}
-            onSubmitQuestionnaireAnswers={handleQuestionnaireAnswers}
-            onHydrateCompactEntry={handleHydrateCompactEntry}
-            onReleaseCompactEntry={handleReleaseCompactEntry}
-            canHydrateCompactEntry={canHydrateCompactEntry}
-            questionnaireDrafts={questionnaireDrafts}
-            onQuestionnaireDraftChange={onQuestionnaireDraftChange}
-            onClearQuestionnaireDraft={onClearQuestionnaireDraft}
-          />
-          <div ref={activityFeedBottomRef} aria-hidden="true" />
-        </div>
-      </div>
-
+  const controls = isActive && (
+    <>
       <PiHarnessStatusBar
         status={status}
         waitingForModel={isActive && sessionStatusSnapshot.waitingForModel}
@@ -935,6 +901,21 @@ export function PiHarnessPanel({
           onConfirm={forkConfirmation.confirm}
         />
       )}
+    </>
+  );
+
+  return (
+    <div
+      className={isActive ? "pi-panel" : "pi-panel pi-panel-inactive"}
+      ref={panelRef}
+      aria-hidden={isActive ? undefined : true}
+    >
+      {!isActive && (
+        <div className="pi-session-inactive-placeholder">Inactive AI session paused</div>
+      )}
+      {banners}
+      {transcript}
+      {controls}
     </div>
   );
 }

@@ -101,10 +101,6 @@ vi.mock("@monaco-editor/react", () => {
 
 const piSessionShellTestValue: PiSessionShellContextValue = {
   tabs: [],
-  activePiSessionId: null,
-  effectiveActivePiSessionId: null,
-  activeTab: null,
-  focusCounter: 0,
   canOpenPiSession: true,
   openPiSession: vi.fn(() => "pi-session-test"),
   selectPiSession: vi.fn(),

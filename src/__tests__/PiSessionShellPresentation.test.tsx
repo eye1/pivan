@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { PiSessionsSidebarPane } from "../features/session-launch/ui/PiSessionShellPresentation";
 import {
+  ActivePiSessionContext,
   PiSessionShellContext,
   type PiSessionTabView,
 } from "../features/session-launch/hooks/usePiSessionShell";
@@ -17,13 +18,14 @@ function fixture() {
     cockpitSessionId: index,
     label: sessionId,
     status: "idle",
-    isActive: index === 1,
     groupId: index < 2 ? "E0002" : null,
   }));
   const shell = createPiSessionShellMock({ tabs });
   const view = (next = tabs) => (
     <PiSessionShellContext.Provider value={{ ...shell.value, tabs: next }}>
-      <PiSessionsSidebarPane />
+      <ActivePiSessionContext.Provider value="b">
+        <PiSessionsSidebarPane />
+      </ActivePiSessionContext.Provider>
     </PiSessionShellContext.Provider>
   );
   const rendered = render(view());

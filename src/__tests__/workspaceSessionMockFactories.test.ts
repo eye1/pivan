@@ -8,7 +8,6 @@ const tab: PiSessionTabView = {
   cockpitSessionId: 1,
   label: "Task",
   status: "idle",
-  isActive: true,
 };
 
 describe("workspace mock factory", () => {
@@ -76,10 +75,6 @@ describe("Pi session shell mock factory", () => {
     const { value } = createPiSessionShellMock();
     expect(value).toMatchObject({
       tabs: [],
-      activePiSessionId: null,
-      effectiveActivePiSessionId: null,
-      activeTab: null,
-      focusCounter: 0,
       canOpenPiSession: true,
     });
     expect(value.openPiSession()).toBeNull();
@@ -92,11 +87,7 @@ describe("Pi session shell mock factory", () => {
   it("snapshots mutable state without sharing caller objects or another instance", () => {
     const overrides = {
       tabs: [tab],
-      activeTab: tab,
-      activePiSessionId: "pi-1",
-      effectiveActivePiSessionId: null,
       canOpenPiSession: false,
-      focusCounter: 3,
     };
     const a = createPiSessionShellMock(overrides);
     const b = createPiSessionShellMock(overrides);
@@ -107,12 +98,9 @@ describe("Pi session shell mock factory", () => {
     expect(overrides.tabs).toEqual([tab]);
     expect(b.value.openPiSession).not.toHaveBeenCalled();
     expect(a.value.canOpenPiSession).toBe(false);
-    expect(a.value.effectiveActivePiSessionId).toBeNull();
     a.reset();
     expect(a.value.tabs).toEqual([tab]);
-    expect(a.value.activeTab).toEqual(tab);
     expect(a.value.tabs).not.toBe(b.value.tabs);
-    expect(a.value.activeTab).not.toBe(b.value.activeTab);
   });
 
   it("restores state and all action spies without replacing registered references", async () => {

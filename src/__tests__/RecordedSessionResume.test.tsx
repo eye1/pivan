@@ -69,10 +69,6 @@ function shellValue(
 ): PiSessionShellContextValue {
   return {
     tabs: [],
-    activePiSessionId: null,
-    effectiveActivePiSessionId: null,
-    activeTab: null,
-    focusCounter: 0,
     canOpenPiSession: true,
     openPiSession: vi.fn(() => "pi-session-new"),
     selectPiSession: vi.fn(),
@@ -166,7 +162,6 @@ describe.each(["kanban", "cockpit"] as const)("%s Details recorded-session Resum
           cockpitSessionId: 3,
           label: "Recorded name",
           status: "idle",
-          isActive: false,
         },
       ],
     });
@@ -188,7 +183,6 @@ describe.each(["kanban", "cockpit"] as const)("%s Details recorded-session Resum
       label: "Anything",
       resumeSessionPath: PATH,
       status: "connecting",
-      isActive: true,
     };
     const store = makeStore();
     const { rerender } = renderWithProviders(ui(shellValue({ tabs: [pendingTab] }), PATH, mode), {

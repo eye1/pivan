@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Activity, useState } from "react";
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import { createTestStore } from "./factories/index";
@@ -2187,6 +2187,38 @@ describe("ActivityFeed", () => {
     expect(queryByText("Original entry")).toBeNull();
     expect(queryByText("full thinking")).toBeNull();
     expect(onRelease).toHaveBeenCalledWith("thinking:old");
+  });
+
+  it("releases an open compact original when the mounted transcript becomes hidden", () => {
+    const onRelease = vi.fn();
+    const log: PiRpcActivityEntry[] = [
+      {
+        type: "compact",
+        id: "thinking:retained",
+        title: "Retained thinking",
+        detail: "preview",
+        originalType: "thinking",
+        ts: 1,
+        hydrateStatus: "loaded",
+        hydratedEntry: { type: "thinking", delta: "full thinking", ts: 1, complete: true },
+      },
+    ];
+    const feed = (mode: "visible" | "hidden") => (
+      <Activity mode={mode}>
+        <ActivityFeed activityLog={log} isRunning={false} onReleaseCompactEntry={onRelease} />
+      </Activity>
+    );
+    const { rerender } = renderWithProviders(feed("visible"), { store: createTestStore() });
+    const details = screen.getByText("Retained thinking").closest("details")!;
+    details.open = true;
+    fireEvent(details, new Event("toggle"));
+    expect(screen.getByText("Original entry")).toBeVisible();
+    onRelease.mockClear();
+
+    rerender(feed("hidden"));
+    expect(details).toBeInTheDocument();
+    expect(details).not.toBeVisible();
+    expect(onRelease).toHaveBeenCalledExactlyOnceWith("thinking:retained");
   });
 
   it("does not activate unsafe or code-block Pi markdown links", () => {
