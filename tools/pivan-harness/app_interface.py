@@ -221,9 +221,9 @@ def execute(operation: str, workspace: Path, payload: dict, parent_stream=None) 
                 emit("refusal", exc)
                 rc = 1
         return dict(exitCode=rc, stdout=out.getvalue()[-12000:], stderr=err.getvalue()[-12000:])
-    domain = load_domain("hygiene/rh-dev-process-audit.py")
-    groups, errors = domain.build_audit()
-    applied = domain.apply_safe_only(groups, term_timeout=2.0)
+    sys.path.insert(0, str(RUNTIME_ROOT))
+    from dev_process_audit import cleanup_safe
+    groups, errors, applied = cleanup_safe(workspace)
     return {"errors": errors, "groups": [asdict(group) for group in groups], "apply": asdict(applied)}
 
 

@@ -526,16 +526,21 @@ def test_check_pins_nested_python_for_pr_bearing_terminal_verifier(tmp_path, mon
     assert not marker.exists()
 
 
-def test_safe_cleanup_preserves_partial_effect_result_without_live_termination(tmp_path):
+def test_safe_cleanup_preserves_partial_effect_result_without_live_termination(tmp_path, monkeypatch):
     root = workspace(tmp_path)
-    domain = app.load_domain("hygiene/rh-dev-process-audit.py")
-    partial = domain.ApplyResult("safe-only", [], [], ["permission denied"], 0)
-    with patch.object(app, "load_domain", return_value=domain), patch.object(domain, "build_audit", return_value=([], ["scan unavailable"])), patch.object(domain, "apply_safe_only", return_value=partial) as apply:
+    monkeypatch.syspath_prepend(str(app.RUNTIME_ROOT))
+    import dev_process_audit as audit
+    partial = audit.ApplyResult("safe-only", [], [], ["permission denied"], 0)
+    with patch.object(app, "load_domain", side_effect=AssertionError("command script loaded")), patch.object(
+        audit, "cleanup_safe", return_value=([], ["scan unavailable"], partial),
+    ) as cleanup:
         result = app.respond(request(root, "processes.cleanup-safe"), "test")
     assert result["ok"]
-    assert result["result"]["errors"] == ["scan unavailable"]
-    assert result["result"]["apply"]["errors"] == ["permission denied"]
-    apply.assert_called_once_with([], term_timeout=2.0)
+    assert result["effects"] == ["safe-stale-process-termination"]
+    assert result["result"] == {"errors": ["scan unavailable"], "groups": [], "apply": {
+        "mode": "safe-only", "stopped_groups": [], "skipped_groups": [], "errors": ["permission denied"], "reclaimed_rss_kb": 0,
+    }}
+    cleanup.assert_called_once_with(root.resolve())
 
 
 @pytest.mark.parametrize("payload", [
