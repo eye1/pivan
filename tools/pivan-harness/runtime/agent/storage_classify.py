@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import bisect
 import json
 import os
 from pathlib import Path
@@ -9,6 +8,7 @@ import shutil
 import stat
 import subprocess
 
+import storage_classification_rules as rules
 from storage_roots import EPIC_CONTAINER, TASK_SCRATCH, checkout_marker, locate, physical_directory
 from task_retention_policy import current_closure, instant, iso
 from task_scratch import rebuildable_bulk
@@ -18,22 +18,9 @@ TASK_DIRECTORY = re.compile(r"T[0-9]{4}-.+")
 WORKTREE_TASK_HINT = re.compile(r"(e[0-9]{4})-(t[0-9]{4})(?:-|$)", re.I)
 STATUS = re.compile(r"^(?:## Status:|\*\*Status:\*\*)[^\S\n]*(.+)$", re.M)
 CLOSED_AT = re.compile(r"^\*\*Closed at:\*\*[^\S\n]*([^\n]*)$", re.M)
-TERMINAL = ("✅ Done", "❌ Cancelled")
-BUILD_NAMES = frozenset(("target", "node_modules", ".next", "dist"))
-INTERNAL_SCRATCH = frozenset((".pivan-maintenance", ".remote-ci-observer", ".metadata_never_index",
-                              "task-id-reservation-locks", "task-scratch-legacy.json"))
-ARTIFACT_REFERENCE = re.compile(r"`(artifacts/[^`\s<>*?\[]+)`")
 TEXT_LIMIT = 1024 * 1024
 PROBE_SECONDS = 30
 MERGED_LIMIT = 300
-
-
-class Refusal(ValueError):
-    pass
-
-
-def verdict(value, *reasons):
-    return {"verdict": value, "reasons": [reason for reason in reasons if reason]}
 
 
 def read_text(path):
@@ -88,10 +75,6 @@ class Owner:
             return
         self.protection = protection(self.task, self.checklist, now)
 
-    @property
-    def terminal(self):
-        return self.status in TERMINAL
-
     def closed_at(self):
         dates = CLOSED_AT.findall(self.checklist or "")
         if len(dates) != 1:
@@ -108,19 +91,14 @@ class Owner:
                 "ageSeconds": int((now - closed).total_seconds()) if closed else None}
 
     def window(self, now, seconds):
-        if self.error:
-            return verdict("kept", self.error), None
-        if self.protection:
-            return verdict("kept", f"owner task protected: {self.protection}"), None
+        blocked = rules.owner_protection(self.error, self.protection)
+        if blocked:
+            return blocked, None
         try:
             decision = current_closure(self.checklist, now, seconds)
         except ValueError as exc:
-            return verdict("kept", str(exc)[:300]), None
-        if decision["state"] == "nonterminal":
-            return verdict("kept", "owner task is not Done or Cancelled"), None
-        if decision["state"] == "retained":
-            return verdict("kept", f"inside the retention window until {decision['eligibleAt']}"), decision["eligibleAt"]
-        return None, decision["eligibleAt"]
+            return rules.verdict("kept", str(exc)[:300]), None
+        return rules.owner_window(decision)
 
 
 def protection(task, checklist, now):
@@ -157,7 +135,7 @@ class Tasks:
     def find(self, epic, task):
         found = self.index.get((epic.upper(), task.upper()), [])
         if len(found) > 1:
-            raise Refusal(f"ambiguous task identity {epic}/{task}")
+            raise rules.Refusal(f"ambiguous task identity {epic}/{task}")
         return found[0] if found else None
 
     def owner(self, task):
@@ -198,22 +176,10 @@ class ProcessUse:
     def under(self, path):
         if self.error:
             return None
-        prefix = str(path)
-        pids = set()
-        for value, pid in self.paths[bisect.bisect_left(self.paths, (prefix, "")):]:
-            if not value.startswith(prefix):
-                break
-            if value == prefix or value.startswith(prefix + "/"):
-                pids.add(pid)
-        return [{"pid": int(pid), "command": self.commands.get(pid, "")} for pid in sorted(pids, key=int)]
+        return rules.users_under(str(path), self.paths, self.commands)
 
     def check(self, path):
-        users = self.under(path)
-        if users is None:
-            return verdict("kept", f"process use unknown: {self.error}"), "unknown"
-        if users:
-            return verdict("kept", "in use by a running process (open file, cwd or program)"), users
-        return None, []
+        return rules.process_verdict(self.under(path), self.error)
 
 
 class MergedPullRequests:
@@ -247,7 +213,7 @@ def shared_artifacts(workspace):
         text = read_text(Path(workspace) / "artifacts" / "README.md")
     except FileNotFoundError:
         return set()
-    return {Path(workspace) / match.rstrip("/") for match in ARTIFACT_REFERENCE.findall(text)}
+    return rules.listed_artifacts(Path(workspace), text)
 
 
 class Classifier:
@@ -263,14 +229,7 @@ class Classifier:
     def classify(self, path):
         path = Path(path)
         location = locate(self.roots, path)
-        if location is None:
-            raise Refusal("outside the workspace, repositories and worktree roots")
-        if not location.relative:
-            raise Refusal("a root or category root is never removed")
-        if location.category == "taskFiles":
-            raise Refusal("task files (epics/) are excluded")
-        if ".git" in location.relative:
-            raise Refusal("Git metadata is never removed")
+        rules.check_location(location.category if location else None, location.relative if location else ())
         handler = {"mainRepos": self.main_repo, "worktrees": self.worktree, "artifacts": self.artifact,
                    "sharedTools": self.shared_tool, "otherScratch": self.scratch}[location.category]
         item = {"path": str(path), "category": location.native_category, "owner": None, "unowned": None,
@@ -283,53 +242,42 @@ class Classifier:
 
     def with_use(self, path, result):
         use, users = self.processes.check(path)
-        result["inUse"] = users
-        if result["verdict"] == "candidate" and use:
-            result.update(use)
-        return result
+        return rules.with_process_use(result, use, users)
 
     def main_repo(self, path, location):
-        if len(location.relative) == 1:
-            raise Refusal("a Main repos checkout is never removed")
         checkout = location.category_root / location.relative[0]
-        if not checkout_marker(checkout):
-            return {"kind": "build-output", **verdict("kept", "not inside a Git checkout")}
-        inner = location.relative[1:]
-        if not any(part in BUILD_NAMES for part in inner):
-            return {"kind": "build-output", **verdict("kept", "not a rebuildable build-output subtree")}
-        problem = ignored_untracked(checkout, path)
-        if problem:
-            return {"kind": "build-output", **verdict("kept", problem)}
-        return self.with_use(path, {"kind": "build-output",
-                                    **verdict("candidate", "ignored, untracked rebuildable build output")})
+        problem = rules.build_output_scope(location.relative[1:], checkout_marker(checkout))
+        if not problem:
+            problem = ignored_untracked(checkout, path)
+        result = rules.build_output_verdict(problem)
+        return result if problem else self.with_use(path, result)
 
     def worktree(self, path, location):
-        if len(location.relative) != 2 or not physical_directory(path) or not checkout_marker(path):
-            if len(location.relative) > 2:
-                return {"kind": "worktree", **verdict("kept", "only a whole registered worktree checkout is removable")}
-            return {"kind": "worktree", **verdict("kept", "not a task worktree checkout")}
+        depth = len(location.relative)
+        checkout = depth == 2 and physical_directory(path) and checkout_marker(path)
+        problem = rules.worktree_scope(depth, checkout)
+        if problem:
+            return {"kind": "worktree", **rules.verdict("kept", problem)}
         facts = worktree_facts(path, self.merged)
-        result = {"kind": "worktree", "worktree": public_facts(facts)}
-        owner, problem = self.worktree_owner(path, facts)
+        result = {"kind": "worktree", "worktree": rules.public_worktree_facts(facts)}
+        owner, problem = self.worktree_owner(facts)
         if owner is None:
-            result.update(verdict("kept", problem))
+            result.update(rules.verdict("kept", problem))
             hint = self.hinted_owner(path)
             if hint is not None:
                 result["owner"] = {**hint.describe(self.now), "verified": False}
             return result
         result.update(self.owner_fields(owner))
-        result.update(self.worktree_verdict(owner, facts, path))
+        blocked, eligible_at = owner.window(self.now, self.policy.worktreeSeconds)
+        decision = rules.worktree_verdict(blocked, eligible_at, facts)
+        result.update(self.with_use(path, decision) if decision["verdict"] == "candidate" else decision)
         return result
 
-    def worktree_owner(self, path, facts):
-        if not facts["registered"]:
-            return None, "; ".join(facts["errors"]) or "not a registered linked worktree"
-        receipt = facts.get("receipt")
-        if receipt is None:
-            return None, "; ".join(facts["errors"]) or "owner unverified: no ownership receipt"
-        if receipt.get("workspace") != str(self.roots.workspace) or not isinstance(receipt.get("task"), str):
-            return None, "worktree is owned by another workspace or has a malformed receipt"
-        task = self.roots.workspace / receipt["task"]
+    def worktree_owner(self, facts):
+        relative, problem = rules.worktree_receipt_task(facts, str(self.roots.workspace))
+        if problem:
+            return None, problem
+        task = self.roots.workspace / relative
         if not (task / "checklist.md").is_file():
             return None, "receipt names a task that no longer exists"
         return self.tasks.owner(task), None
@@ -340,25 +288,9 @@ class Classifier:
             return None
         try:
             task = self.tasks.find(*match.groups())
-        except Refusal:
+        except rules.Refusal:
             return None
         return self.tasks.owner(task) if task else None
-
-    def worktree_verdict(self, owner, facts, path):
-        blocked, eligible_at = owner.window(self.now, self.policy.worktreeSeconds)
-        extra = {"eligibleAt": eligible_at} if eligible_at else {}
-        if blocked:
-            return {**blocked, **extra}
-        if facts["clean"] is not True:
-            return {**verdict("kept", "uncommitted or untracked changes" if facts["clean"] is False
-                              else "Git status unavailable"), **extra}
-        merged = facts["merged"]
-        if not merged_proof(merged):
-            if facts["pushed"]:
-                return {**verdict("kept", "pushed but not proven merged; worktree-only removal needs merged proof"), **extra}
-            return {**verdict("kept", f"no pushed or merged proof ({merged or 'no evidence'})"), **extra}
-        return self.with_use(path, {**verdict("candidate", f"closed owner past the worktree window; clean; {merged}"),
-                                    **extra})
 
     def artifact(self, path, location):
         result = {"kind": "artifact"}
@@ -368,64 +300,38 @@ class Classifier:
             if task is not None:
                 result.update(self.owner_fields(self.tasks.owner(task)))
             else:
-                result["unowned"] = "no-epic" if relative[0] not in self.tasks.epics else "no-task"
-        if path == self.roots.workspace / "artifacts" / "README.md":
-            return {**result, **verdict("kept", "artifacts/README.md is never removed")}
-        for entry in self.listed_artifacts:
-            if path == entry or entry in path.parents:
-                return {**result, **verdict("kept", "shared resource listed in artifacts/README.md")}
-            if path in entry.parents:
-                return {**result, **verdict("kept", "contains a shared resource listed in artifacts/README.md")}
-        return self.with_use(path, {**result, **verdict(
-            "candidate", "artifact: removable only when named exactly; never counted in gain")})
+                result["unowned"] = rules.unowned_reason(relative[0] in self.tasks.epics)
+        result.update(rules.artifact_verdict(path, self.roots.workspace / "artifacts", self.listed_artifacts))
+        return self.with_use(path, result) if result["verdict"] == "candidate" else result
 
     def shared_tool(self, path, location):
-        return {"kind": "shared-tool", **verdict("kept", "shared tool environment in .tools/")}
+        return rules.shared_tool_verdict()
 
     def scratch(self, path, location):
         relative = location.relative
-        if relative[0] in INTERNAL_SCRATCH:
-            return {"kind": "unowned-scratch", **verdict("kept", "Pivan internal state")}
+        if relative[0] in rules.INTERNAL_SCRATCH:
+            return rules.internal_scratch_verdict()
         epic_dir = EPIC_CONTAINER.fullmatch(relative[0]) and physical_directory(location.category_root / relative[0])
-        if epic_dir and relative[0] in self.tasks.epics:
-            if len(relative) == 1:
-                raise Refusal("an epic scratch container is never removed; name its task scratch items")
-            if TASK_SCRATCH.fullmatch(relative[1]):
-                task = self.tasks.find(relative[0], relative[1])
-                if task is not None:
-                    return self.task_scratch(path, relative[2:], self.tasks.owner(task))
-            return self.unowned(path, "no-task")
-        return self.unowned(path, "no-epic")
-
-    def unowned(self, path, reason):
-        return self.with_use(path, {"kind": "unowned-scratch", "unowned": reason,
-                                    **verdict("candidate", f"unowned scratch ({reason}) with no process use")})
+        known_epic = bool(epic_dir and relative[0] in self.tasks.epics)
+        rules.check_scratch_container(relative, known_epic)
+        if known_epic and TASK_SCRATCH.fullmatch(relative[1]):
+            task = self.tasks.find(relative[0], relative[1])
+            if task is not None:
+                return self.task_scratch(path, relative[2:], self.tasks.owner(task))
+        return self.with_use(path, rules.unowned_scratch_verdict(known_epic))
 
     def task_scratch(self, path, inner, owner):
         scratch_root = path.parents[len(inner) - 1] if inner else path
         bulk = next((scratch_root.joinpath(*inner[:index + 1]) for index in range(len(inner))
                      if bulk_directory(scratch_root.joinpath(*inner[:index + 1]))), None)
-        if bulk is not None:
-            kind, seconds, label = "scratch-bulk", 0, "rebuildable bulk of a closed task"
-        elif inner and inner[0] == "disposable":
-            kind, seconds, label = "task-scratch", self.policy.disposableScratchSeconds, "disposable scratch past its expiry"
-        else:
-            kind, seconds, label = "task-scratch", self.policy.evidenceScratchSeconds, "task scratch past its expiry"
+        kind, seconds, label = rules.scratch_retention(inner, bulk is not None, self.policy)
         result = {"kind": kind, **self.owner_fields(owner)}
         blocked, eligible_at = owner.window(self.now, seconds)
         if eligible_at:
             result["eligibleAt"] = eligible_at
         if blocked:
             return {**result, **blocked}
-        return self.with_use(path, {**result, **verdict("candidate", label)})
-
-
-def merged_proof(value):
-    return isinstance(value, str) and (value.startswith("merged PR") or value == "base contains HEAD")
-
-
-def public_facts(facts):
-    return {key: facts[key] for key in ("registered", "branch", "head", "clean", "upstream", "pushed", "merged")}
+        return self.with_use(path, {**result, **rules.verdict("candidate", label)})
 
 
 def worktree_facts(path, merged):
@@ -470,10 +376,4 @@ def ignored_untracked(checkout, path):
         tracked = run(["git", "-C", str(checkout), "ls-files", "-z", "--", relative])
     except (OSError, subprocess.SubprocessError):
         return "Git ignore/tracking evidence unavailable"
-    if ignored.returncode == 1:
-        return "not ignored by Git"
-    if ignored.returncode != 0 or tracked.returncode != 0:
-        return "Git ignore/tracking evidence unavailable"
-    if tracked.stdout.strip("\0"):
-        return "contains tracked files"
-    return None
+    return rules.build_output_git_problem(ignored.returncode, tracked.returncode, tracked.stdout)
