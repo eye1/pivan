@@ -102,6 +102,14 @@
       ]
     },
     {
+      "name": "friction-scan-rules",
+      "layer": "domain",
+      "role": "Pi session and friction entry parsing, redaction, aggregation and pure report formatting.",
+      "modules": [
+        "friction_scan_rules"
+      ]
+    },
+    {
       "name": "process-and-tools",
       "layer": "adapter",
       "role": "Managed Git/tool resolution, operation records, index-lock recovery, execution environment and Git probes.",
@@ -152,11 +160,12 @@
     {
       "name": "task-state-reads",
       "layer": "adapter",
-      "role": "Reads task identity, repository catalogs and checklist status for Kanban lifecycle profiles.",
+      "role": "Reads task identity, repository catalogs, checklist status, Pi sessions and task friction files.",
       "modules": [
         "task_ids",
         "repo_catalog",
-        "kanban_schema_runtime"
+        "kanban_schema_runtime",
+        "friction_scan_files"
       ]
     },
     {
@@ -245,6 +254,14 @@
         "storage_report",
         "storage_remove",
         "storage_disposable"
+      ]
+    },
+    {
+      "name": "friction-scan-use-case",
+      "layer": "application",
+      "role": "Discovers, reads and summarizes Pi sessions and task friction files in scan order.",
+      "modules": [
+        "friction_scan"
       ]
     },
     {
@@ -421,7 +438,7 @@
     {"module": "rh-kanban-terminal-state", "bytes": 2775, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-lock", "bytes": 4026, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-models", "bytes": 1477, "reason": "Size when the ratchet was introduced."},
-    {"module": "rh-pi-session-friction-scan", "bytes": 48714, "reason": "Size when the ratchet was introduced."},
+    {"module": "rh-pi-session-friction-scan", "bytes": 5461, "reason": "Keep argument handling and output in the shell after extracting the friction scan."},
     {"module": "rh-plan-checklist-lint", "bytes": 4520, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-pr-smoke-assets", "bytes": 6932, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-repo-catalog", "bytes": 833, "reason": "Size when the ratchet was introduced."},

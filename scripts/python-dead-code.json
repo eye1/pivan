@@ -36,15 +36,15 @@
     {
       "fingerprint": "ab9cb717dd77a186938f3791560dc8147b9a5df2b7bb293f5bdee49223a2f8fc",
       "kind": "variable",
-      "path": "tools/pivan-harness/runtime/agent/rh-pi-session-friction-scan.py",
+      "path": "tools/pivan-harness/runtime/agent/friction_scan_rules.py",
       "symbol": "SessionSummary.unique_reads",
       "disposition": "dynamic",
-      "reason": "SessionSummary is serialized by _session_public_dict via dataclasses.asdict; report formatting reads the resulting unique_reads key."
+      "reason": "SessionSummary is serialized by session_public_dict via dataclasses.asdict; report formatting reads the resulting unique_reads key."
     },
     {
       "fingerprint": "18ba3029204f82bb9b576643d3850935651591c9f76d0f19a9898547a843c584",
       "kind": "variable",
-      "path": "tools/pivan-harness/runtime/agent/rh-pi-session-friction-scan.py",
+      "path": "tools/pivan-harness/runtime/agent/friction_scan_rules.py",
       "symbol": "SessionSummary.skip_reason",
       "disposition": "dynamic",
       "reason": "SessionSummary is serialized by dataclasses.asdict; skipped-session reason is retained in exported JSON."
@@ -52,7 +52,7 @@
     {
       "fingerprint": "0ec81963120fffbeef6422974534df9485df9498747b54b22c402673e24954a2",
       "kind": "variable",
-      "path": "tools/pivan-harness/runtime/agent/rh-pi-session-friction-scan.py",
+      "path": "tools/pivan-harness/runtime/agent/friction_scan_rules.py",
       "symbol": "FrictionEntry.routed_to",
       "disposition": "dynamic",
       "reason": "FrictionEntry is serialized by dataclasses.asdict; report formatting reads the resulting routed_to key."
@@ -60,7 +60,7 @@
     {
       "fingerprint": "b87c0bf00ec70efeb36a2eb053e13d0f57b086b508606f392dd4eb00bfd68d10",
       "kind": "variable",
-      "path": "tools/pivan-harness/runtime/agent/rh-pi-session-friction-scan.py",
+      "path": "tools/pivan-harness/runtime/agent/friction_scan_rules.py",
       "symbol": "FrictionEntry.recurs",
       "disposition": "dynamic",
       "reason": "FrictionEntry is serialized by dataclasses.asdict; report formatting reads the resulting recurs key."
@@ -68,7 +68,7 @@
     {
       "fingerprint": "8baad82de413c61ebbe0aed5f48ff9ded48a08ff41ffb624cda2aa740f19bd1b",
       "kind": "variable",
-      "path": "tools/pivan-harness/runtime/agent/rh-pi-session-friction-scan.py",
+      "path": "tools/pivan-harness/runtime/agent/friction_scan_rules.py",
       "symbol": "AggregateSummary.friction_types",
       "disposition": "dynamic",
       "reason": "AggregateSummary is serialized by dataclasses.asdict; non-empty friction type counts are exported in JSON and read by report formatting."
@@ -76,16 +76,16 @@
     {
       "fingerprint": "6bb9e89bc4a12956fcecd5d2220decc7cac16205b159ae7567cb5fe706848901",
       "kind": "variable",
-      "path": "tools/pivan-harness/runtime/agent/rh-pi-session-friction-scan.py",
+      "path": "tools/pivan-harness/runtime/agent/friction_scan_rules.py",
       "symbol": "AggregateSummary.friction_layers",
       "disposition": "dynamic",
       "reason": "AggregateSummary is serialized by dataclasses.asdict; non-empty friction layer counts are exported in JSON and read by report formatting."
     },
     {
-      "fingerprint": "5501912917bf924a2bc99638867a0b069c9ed2d0834b518239d132b954fadc1a",
+      "fingerprint": "9a8beb3ee75c1838fde74b2206ccbf8134109903f12f153d4d0140b21a2187d5",
       "kind": "attribute",
-      "path": "tools/pivan-harness/runtime/agent/rh-pi-session-friction-scan.py",
-      "symbol": "cmd_scan.skip_reason",
+      "path": "tools/pivan-harness/runtime/agent/friction_scan_rules.py",
+      "symbol": "apply_min_tools.skip_reason",
       "disposition": "dynamic",
       "reason": "SessionSummary is serialized by dataclasses.asdict; skipped-session reason is retained in exported JSON."
     },
