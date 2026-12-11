@@ -3,6 +3,7 @@ import {
   type PiSessionLaunchIdentity,
   type PiSessionDisplayType,
 } from "../../../shared/piSessionIdentity";
+import type { PiSessionHistory } from "../../../shared/piActivity";
 export type { PiSessionLaunchIdentity } from "../../../shared/piSessionIdentity";
 
 export interface PiSessionTabInfo {
@@ -26,7 +27,6 @@ interface DisplayedPiSessionTab extends PiSessionTabInfo {
 
 export interface PiSessionTabView extends DisplayedPiSessionTab {
   status: string;
-  isActive: boolean;
   taskProgressPercent?: number | null;
 }
 
@@ -156,6 +156,18 @@ export function epicAssistantLaunchIdentity(label: string): PiSessionLaunchIdent
   return match ? { role: "epic", epicId: match[1] ?? match[2] } : undefined;
 }
 
+export function validatedResumeGrouping(
+  grouping: PiSessionHistory["savedEpicGrouping"],
+  workspace: { root: string; epics: readonly { id: string }[] } | null,
+): PiSessionHistory["savedEpicGrouping"] {
+  if (!grouping || !workspace || grouping.workspaceRoot !== workspace.root) return undefined;
+  const { epicId } = grouping;
+  return epicId === null ||
+    (/^E\d{4}$/.test(epicId) && workspace.epics.some((epic) => epic.id === epicId))
+    ? grouping
+    : undefined;
+}
+
 function initialSessionIdentity(tab: PiSessionTabInfo): PiSessionLaunchIdentity {
   if (tab.launchIdentity) return tab.launchIdentity;
   if (tab.resumeSessionPath) return { role: "other" };
@@ -254,10 +266,7 @@ export function reconcilePiSessionPlacement(
     );
   }
   const pending = (held || removalHold) && (semanticChange || previous.pending);
-  if (
-    previous.pending === pending &&
-    previous.removalHold === removalHold &&
-    previous.release === release &&
+  const sameRows =
     previous.rows.length === rows.length &&
     rows.every((row, i) => {
       const old = previous.rows[i];
@@ -267,10 +276,16 @@ export function reconcilePiSessionPlacement(
         old.launchIdentity === row.launchIdentity &&
         sameIdentity(old.identity, row.identity)
       );
-    })
-  )
+    });
+  if (
+    sameRows &&
+    previous.pending === pending &&
+    previous.removalHold === removalHold &&
+    previous.release === release
+  ) {
     return previous;
-  return { rows, removalHold, pending, release };
+  }
+  return { rows: sameRows ? previous.rows : rows, removalHold, pending, release };
 }
 
 export function findLiveRegisteredPiTab(
@@ -282,14 +297,12 @@ export function findLiveRegisteredPiTab(
 
 export function buildPiSessionTabViews(
   displayedTabs: DisplayedPiSessionTab[],
-  effectiveActivePiSessionId: string | null,
   statuses: Record<string, string>,
   taskProgress?: PiSessionTaskProgressFacts,
 ): PiSessionTabView[] {
   return displayedTabs.map((tab) => ({
     ...tab,
     status: statuses[tab.sessionId] ?? "disconnected",
-    isActive: effectiveActivePiSessionId === tab.sessionId,
     taskProgressPercent: taskProgressForTab(tab, taskProgress),
   }));
 }

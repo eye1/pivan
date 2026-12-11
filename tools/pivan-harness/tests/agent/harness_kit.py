@@ -15,7 +15,8 @@ CLASSIFICATION = ["--work-type", "  Fixture change  ", "--area", "Kanban & CI"]
 KINDS = {"workType": "test", "area": "kanban"}
 STUB_SCRIPTS = """atomic_write rh-create-task-stub kanban_classification workspace_mutation rh-reserve-task-id task_ids
 task_scratch checklist_progress checklist_rules checklist_dependencies rh-checklist rh-sync-progress pr_delivery_feedback
-kanban_transition rh-kanban-json-validate""".split()
+kanban_transition kanban_transition_rules kanban_schema kanban_schema_runtime kanban_terminal_verification
+rh-kanban-json-validate""".split()
 PUBLICATION_RACE_COMMANDS = ("push", "fetch", "merge-base", "reset", "merge")
 
 

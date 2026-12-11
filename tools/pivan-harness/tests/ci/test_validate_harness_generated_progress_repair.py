@@ -158,6 +158,9 @@ def write_workspace(ws: Path) -> None:
         "git_probe.py",
         "rh-checklist.py",
         "rh-kanban-json-validate.py",
+        "kanban_schema.py",
+        "kanban_schema_runtime.py",
+        "kanban_terminal_verification.py",
         "kanban_classification.py",
     ]:
         shutil.copy2(HARNESS_ROOT / "runtime" / "agent" / name, ws / "scripts" / "agent" / name)

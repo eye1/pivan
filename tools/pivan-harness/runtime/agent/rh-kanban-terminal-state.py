@@ -9,92 +9,13 @@ Optional reports and supplied provider observations are not admission controls.
 from __future__ import annotations
 
 import argparse
-from dataclasses import dataclass, field
 import json
 from pathlib import Path
-import re
 import sys
-from typing import Any
-
-from checklist_progress import visible_lines
-from checklist_rules import verify as verify_checklist
-from terminal_gate_facts import owner
-
-SUCCESSFUL_CHECK_CONCLUSIONS = {"success", "skipped", "neutral"}
-PENDING_CHECK_STATUSES = {"queued", "requested", "waiting", "pending", "in_progress", "in progress"}
-ACTIONS_RUN_RE = re.compile(r"/actions/runs/(\d+)(?:/|$)")
-
-
-@dataclass
-class Finding:
-    severity: str
-    message: str
-
-
-@dataclass
-class Result:
-    outcome: str
-    findings: list[Finding] = field(default_factory=list)
-    mode: str = "attributed"
-    version: int = 1
-
-
-@dataclass(frozen=True)
-class CheckRunRef:
-    name: str
-    run_id: str | None = None
-    conclusion: str | None = None
-
-
-@dataclass
-class PrState:
-    number: str | None = None
-    state: str | None = None
-    merged: bool | None = None
-    body: str = ""
-    url: str = ""
-    checks_failed: list[str] = field(default_factory=list)
-    checks_pending: list[str] = field(default_factory=list)
-    failed_check_runs: list[CheckRunRef] = field(default_factory=list)
-    pending_check_runs: list[CheckRunRef] = field(default_factory=list)
-
-
-def parse_actions_run_id(value):
-    match = ACTIONS_RUN_RE.search(str(value or ""))
-    return match.group(1) if match else None
-
-
-def parse_pr_item(item: dict[str, Any]) -> PrState:
-    pr = PrState(
-        number=str(item.get("number")) if item.get("number") is not None else None,
-        state=str(item.get("state")) if item.get("state") is not None else None,
-        merged=item.get("merged") if isinstance(item.get("merged"), bool) else None,
-        body=str(item.get("body") or ""),
-        url=str(item.get("url") or ""),
-    )
-    if pr.merged is None:
-        if item.get("mergedAt") or item.get("mergeCommit") or item.get("mergeCommitOid") or pr.state == "MERGED":
-            pr.merged = True
-        elif pr.state == "OPEN":
-            pr.merged = False
-    checks = item.get("statusCheckRollup") or item.get("checks") or []
-    if isinstance(checks, dict):
-        checks = checks.get("nodes", [])
-    for check in checks if isinstance(checks, list) else []:
-        if not isinstance(check, dict):
-            continue
-        name = str(check.get("name") or check.get("context") or check.get("workflowName") or "check")
-        conclusion = str(check.get("conclusion") or "").lower()
-        status = str(check.get("status") or check.get("state") or "").lower()
-        run_id = parse_actions_run_id(check.get("detailsUrl") or check.get("detailsURL") or check.get("url"))
-        if conclusion and conclusion not in SUCCESSFUL_CHECK_CONCLUSIONS:
-            pr.checks_failed.append(name)
-            pr.failed_check_runs.append(CheckRunRef(name, run_id, conclusion))
-        elif status in PENDING_CHECK_STATUSES or not conclusion:
-            pr.checks_pending.append(name)
-            pr.pending_check_runs.append(CheckRunRef(name, run_id))
-    return pr
-
+from kanban_schema import CheckRunRef as CheckRunRef, PrState as PrState, parse_actions_run_id as parse_actions_run_id
+from kanban_schema import parse_pr_item as parse_pr_item, kanban_requires_hosted_ci_gate as kanban_requires_hosted_ci_gate
+from kanban_terminal_verification import Finding as Finding, Result as Result
+from kanban_terminal_verification import parse_checklist_status as parse_checklist_status, verify as verify
 
 def load_pr_metadata(path: Path | None) -> list[PrState]:
     if path is None:
@@ -106,16 +27,6 @@ def load_pr_metadata(path: Path | None) -> list[PrState]:
     return [parse_pr_item(item) for item in items]
 
 
-def parse_checklist_status(path: Path) -> str | None:
-    if not path.is_file():
-        return None
-    for line in path.read_text().splitlines():
-        for prefix in ("## Status:", "**Status:**"):
-            if line.startswith(prefix):
-                return line[len(prefix):].strip()
-    return None
-
-
 def resolve_paths(path: Path) -> tuple[Path, Path]:
     path = path.absolute()
     if path.is_file():
@@ -123,43 +34,6 @@ def resolve_paths(path: Path) -> tuple[Path, Path]:
             raise ValueError("Expected task directory, kanban.json or checklist.md")
         path = path.parent
     return path / "kanban.json", path / "checklist.md"
-
-
-def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | None = None) -> Result:
-    findings = []
-    try:
-        if kanban_path.parent != checklist_path.parent or kanban_path.name != "kanban.json" or checklist_path.name != "checklist.md":
-            raise ValueError("Lifecycle files must identify the same canonical task")
-        for path in (kanban_path, checklist_path):
-            if path.is_symlink():
-                raise ValueError(f"Redirected lifecycle input: {path.name}")
-        raw = json.loads(kanban_path.read_text())
-        owner("rh-kanban-json-validate").validate(raw, profile="active")
-        content = checklist_path.read_text(encoding="utf-8")
-        errors = verify_checklist(visible_lines(content), checklist_path)
-        if errors:
-            raise ValueError("; ".join(errors))
-    except (OSError, ValueError, TypeError, KeyError) as error:
-        return Result("failed", [Finding("failed", str(error))])
-    status = parse_checklist_status(checklist_path)
-    completed = status == "✅ Done"
-    if (raw["currentLane"] == "Done") != completed:
-        findings.append(Finding("warn", "Checklist and Kanban lifecycle differ; reconcile the partial lifecycle write. This is not a test/provider result."))
-    scheduler = raw.get("scheduler") or {}
-    findings.append(Finding("warn", f"Worker observation: {scheduler.get('runState') or 'unknown'}; unchanged by lifecycle inspection."))
-    for pr in pr_states or []:
-        findings.append(Finding("warn", f"PR #{pr.number}: state={pr.state or 'unknown'}, merged={pr.merged}, failed={pr.checks_failed}, pending={pr.checks_pending}; independent observations, not lifecycle permission."))
-    pending = str(raw.get("substate") or "").lower() == "done evidence pending"
-    return Result("close-eligible" if completed or pending else "safe-to-continue", findings)
-
-
-def kanban_requires_hosted_ci_gate(raw: dict[str, Any]) -> bool:
-    tokens = {"hosted-ci", "hosted-ci-gate", "hosted ci", "hosted ci gate"}
-    if any(str(value or "").strip().lower() in tokens for value in raw.get("stopConditions") or []):
-        return True
-    return any(isinstance(guard, dict) and str(guard.get("label") or "").strip().lower() in tokens
-               and str(guard.get("status") or "").lower() not in {"not-required", "skipped"}
-               for guard in raw.get("guardrails") or [])
 
 
 def print_result(result):

@@ -1624,6 +1624,15 @@ fn test_create_workspace_scaffold_validates_and_uses_local_git_only() {
     assert!(run_git_command(&target, &["ls-files", "artifacts"])
         .unwrap()
         .is_empty());
+    assert!(target.join(".tools").is_dir());
+    assert_eq!(fs::read_dir(target.join(".tools")).unwrap().count(), 0);
+    fs::write(target.join(".tools/README.md"), b"shared tools").unwrap();
+    assert_eq!(
+        run_git_command(&target, &["check-ignore", ".tools/README.md"])
+            .unwrap()
+            .trim(),
+        ".tools/README.md"
+    );
     assert_eq!(
         run_git_command(&target, &["check-ignore", "scratch.noindex/.gitkeep"])
             .unwrap()

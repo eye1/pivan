@@ -20,6 +20,7 @@ import uuid
 
 from task_resource_fence import (AdmissionBusy, admission, maintenance, state_directory,
                                  revisions, verify_admission, verify_maintenance, DIRECTORY_FLAGS)
+import kanban_schema_runtime
 from task_retention_compat import validate_generation_records, validate_physical_records
 from task_retention_policy import plan_scratch, iso, instant, terminal_generation
 from task_retention_provenance import snapshot, terminal_transition
@@ -58,13 +59,8 @@ def legacy_safety():
     return module
 
 
-@lru_cache(maxsize=1)
 def kanban_validator():
-    spec = importlib.util.spec_from_file_location("retention_kanban_validator", Path(__file__).with_name("rh-kanban-json-validate.py"))
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
-    return module
+    return kanban_schema_runtime
 
 
 def read_ledger(root):
@@ -161,7 +157,7 @@ def read_task(root, task, now=None, provenance=None, *, scheduled=False, scratch
         if not isinstance(metadata, dict):
             raise ValueError("malformed lifecycle metadata")
         if not scratch:
-            kanban_validator().validate(metadata, profile="active")
+            kanban_schema_runtime.validate(metadata, profile="active")
     relative = str(task.relative_to(root))
     provenance = provenance if provenance is not None else (snapshot(root, [task], scratch=True) if scratch else snapshot(root, [task]))
     if not (scheduled or scratch) and relative in provenance["dirty"]:

@@ -6,7 +6,6 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
-  statSync,
   writeFileSync,
 } from "node:fs";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -141,14 +140,13 @@ describe("Pivan task helper scripts", () => {
     expect(result.status).toBe(0);
     expect(result.stdout).toContain("Feature branch: e0007-t0228-pivan-worktree-pr-helpers");
     expect(result.stdout).toContain(`${appWorktreeRoot}/e0007-t0228-pivan-worktree-pr-helpers`);
-    expect(result.stdout).toContain("Would ensure Spotlight marker:");
-    expect(result.stdout).toContain(".metadata_never_index");
+    expect(result.stdout).not.toContain(".metadata_never_index");
     expect(result.stdout).toContain("git -C");
     expect(result.stdout).toContain("worktree add -b e0007-t0228-pivan-worktree-pr-helpers");
     expect(result.stdout).not.toContain("repos/pivan/repos/_worktrees");
   });
 
-  it("creates metadata_never_index markers when allocating a default app-support worktree", () => {
+  it("allocates a default app-support worktree without Spotlight marker files", () => {
     const harnessRoot = tempHarness("pivan-task-marker-harness-");
     const homeRoot = tempHarness("pivan-task-marker-home With Spaces-");
     const primaryRepo = resolve(harnessRoot, "repos/pivan");
@@ -178,8 +176,8 @@ describe("Pivan task helper scripts", () => {
     const appRoot = resolve(homeRoot, "Library/Application Support/com.pivan.app/worktrees");
     const repoRoot = resolve(appRoot, "pivan");
     expect(result.status, result.stderr).toBe(0);
-    expect(existsSync(resolve(appRoot, ".metadata_never_index"))).toBe(true);
-    expect(existsSync(resolve(repoRoot, ".metadata_never_index"))).toBe(true);
+    expect(readdirSync(appRoot)).toEqual(["pivan"]);
+    expect(readdirSync(repoRoot)).toEqual(["e0007-t0531-spotlight-safe-app-support-worktrees"]);
     expect(result.stdout).toContain(`${repoRoot}/e0007-t0531-spotlight-safe-app-support-worktrees`);
   });
 
@@ -254,15 +252,9 @@ describe("Pivan task helper scripts", () => {
     });
     expect(first.status).toBe(0);
     const repoParent = resolve(appRoot, "km-payment");
-    const children = readdirSync(repoParent).filter((name) => name !== ".metadata_never_index");
+    const children = readdirSync(repoParent);
     expect(children).toHaveLength(1);
     expect(children[0]).toMatch(/^task-t0001-path-[a-f0-9]{8}$/);
-    const worktreePath = resolve(repoParent, children[0]);
-    expect(existsSync(resolve(appRoot, ".metadata_never_index"))).toBe(true);
-    expect(existsSync(resolve(repoParent, ".metadata_never_index"))).toBe(true);
-    expect(statSync(resolve(appRoot, ".metadata_never_index")).mtimeMs).toBeLessThanOrEqual(
-      statSync(resolve(worktreePath, "README.md")).mtimeMs,
-    );
 
     const second = spawnSync("/bin/bash", args, {
       cwd: tmpdir(),
@@ -271,9 +263,7 @@ describe("Pivan task helper scripts", () => {
     });
     expect(second.status).toBe(0);
     expect(second.stdout).toContain("Reusing existing worktree");
-    expect(readdirSync(repoParent).filter((name) => name !== ".metadata_never_index")).toEqual(
-      children,
-    );
+    expect(readdirSync(repoParent)).toEqual(children);
   }, 10_000);
 
   it("normalizes colliding branch spellings to distinct deterministic paths", () => {

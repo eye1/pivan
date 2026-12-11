@@ -52,6 +52,7 @@ vi.mock("../features/session-interaction/ui/PiHarnessPanel", () => ({
       <input
         data-testid={props.sessionId}
         data-mount={mountIdentity}
+        data-focus={props.focusCounter}
         value={props.draftText}
         onChange={(event) => props.onDraftTextChange?.(event.target.value)}
       />
@@ -161,7 +162,8 @@ describe("stable automatic placement through the real provider", () => {
     act(() => f.read().selectPiSession("b"));
     const input = screen.getByTestId("b");
     fireEvent.change(input, { target: { value: "unsent draft" } });
-    const focus = f.read().focusCounter;
+    const focus = input.getAttribute("data-focus");
+    expect(focus).not.toBeNull();
     act(() => {
       f.store.dispatch(
         piRpcSessionLabelChanged({
@@ -174,13 +176,12 @@ describe("stable automatic placement through the real provider", () => {
       f.assign(1, "T0003");
     });
     expect(f.ids()).toEqual(["a", "b", "c"]);
-    expect(f.read().effectiveActivePiSessionId).toBe("b");
-    expect(f.read().focusCounter).toBe(focus);
+    expect(screen.getByRole("tab", { selected: true })).toHaveAttribute("data-pi-session-id", "b");
+    expect(input).toHaveAttribute("data-focus", focus);
     expect(screen.getByTestId("b")).toBe(input);
     expect(input).toHaveValue("unsent draft");
     expect(f.read().tabs.find((tab) => tab.sessionId === "b")).toMatchObject({
       status: "running",
-      isActive: true,
       taskProgressPercent: 73,
       groupId: "E0002",
     });
@@ -273,7 +274,7 @@ describe("stable automatic placement through the real provider", () => {
         }),
       ),
     );
-    expect(f.read().effectiveActivePiSessionId).toBe("b");
+    expect(screen.getByRole("tab", { selected: true })).toHaveAttribute("data-pi-session-id", "b");
     expect(input).toHaveValue("retained draft");
     expect(f.read().tabs[0]).toMatchObject({
       sessionId: "guided-create-task-compact",
@@ -283,7 +284,7 @@ describe("stable automatic placement through the real provider", () => {
     await act(async () => f.read().closePiSession("guided-create-task-compact"));
     expect(piRpcCloseSession).toHaveBeenCalledWith("guided-create-task-compact");
     expect(f.store.getState().harness.piRpcSessionLaunchIdentityByCockpitId[11]).toBeUndefined();
-    expect(f.read().effectiveActivePiSessionId).toBe("b");
+    expect(screen.getByRole("tab", { selected: true })).toHaveAttribute("data-pi-session-id", "b");
   });
 
   it("keeps a pending epic launch's role/epic across registration and cosmetic rename", async () => {
@@ -321,7 +322,7 @@ describe("stable automatic placement through the real provider", () => {
     expect(input).toHaveValue("pending draft");
     await act(async () => f.read().closePiSession(pendingId));
     expect(f.ids()).toEqual(["b", "a", "c"]);
-    expect(f.read().effectiveActivePiSessionId).toBe("b");
+    expect(screen.getByRole("tab", { selected: true })).toHaveAttribute("data-pi-session-id", "b");
     expect(f.store.getState().harness.liveCockpitSessionId).toBe(2);
   });
 });

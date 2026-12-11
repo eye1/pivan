@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import copy
+from functools import partial
 import importlib.util
 import json
 import os
@@ -11,6 +12,11 @@ import unittest
 from pathlib import Path
 
 import pytest
+from kanban_classification import classification_issue
+from merge_delegation import validate as validate_merge_delegation
+import kanban_schema as schema
+
+validate = partial(schema.validate, classify=classification_issue, validate_merge_delegation=validate_merge_delegation)
 
 ROOT = Path(__file__).resolve().parents[4]
 HARNESS_ROOT = ROOT / "tools" / "pivan-harness"
@@ -298,90 +304,208 @@ def test_creation_check_public_cli_source_and_package_are_read_only(creation_tas
         assert {p.relative_to(workspace): p.read_bytes() for p in workspace.rglob("*") if p.is_file()} == before
 
 
+@pytest.mark.parametrize("profile", sorted(schema.VALIDATION_PROFILES))
+def test_writer_enums_and_null_scheduler(profile):
+    for lane in schema.CURRENT_LANES:
+        validate(canonical(currentLane=lane), profile=profile)
+    for state in schema.SCHEDULER_STATES:
+        record = canonical()
+        record["scheduler"]["runState"] = state
+        validate(record, profile=profile)
+    record["scheduler"]["runState"] = "pending"
+    with pytest.raises(schema.ValidationError, match="scheduler.runState"):
+        validate(record, profile=profile)
+    validate(canonical(currentLane="Intake", substate="Ready", scheduler=None, ownerSession=None), profile=profile)
+
+
+@pytest.mark.parametrize("start", [None, "2026-07-10T08:00:00Z", "2026-07-10T10:00:00+02:00"])
+def test_implementation_start_preserved(start):
+    data = canonical(implementationStartedAt=start)
+    before = copy.deepcopy(data)
+    for profile in ("active", "terminal", "strict"):
+        validate(data, profile=profile)
+    assert data == before
+
+
+@pytest.mark.parametrize("deadline", [None, "2000-01-01T00:00:00Z", "2099-01-01T00:00:00Z", "bad", 42, {"invalid": True}])
+def test_legacy_deadline_is_opaque(deadline):
+    data = json.loads((ROOT / "src/__tests__/fixtures/task-run-legacy.json").read_text())
+    data["scheduler"]["deadline"] = deadline
+    before = copy.deepcopy(data)
+    for profile in ("active", "terminal"):
+        validate(data, profile=profile)
+    assert data == before
+    del data["scheduler"]["deadline"]
+    validate(data, profile="terminal")
+    data["scheduler"]["lastHeartbeat"] = "bad"
+    with pytest.raises(schema.ValidationError):
+        validate(data, profile="terminal")
+
+
+@pytest.mark.parametrize("overrides,profile", [({}, "active"), ({"unexpected": True}, "strict"),
+    ({"planningSessionCostUsd": 0.012345}, "terminal"), ({"planningSessionCostUsd": None}, "active")])
+def test_valid_v1_and_optional_cost(overrides, profile):
+    validate(canonical(**overrides), profile=profile)
+
+
+MISSING = object()
+
+
+@pytest.mark.parametrize("path,value,diagnostic", [
+    ("schemaVersion", 0, "schemaVersion must be 1"),
+    ("returnCount", True, "returnCount"),
+    ("currentLane", "Waiting", "unsupported currentLane"),
+    ("allowedActions", [1], "allowedActions"),
+    ("lastUpdated", "2026-07-10", "ISO-8601"),
+    ("ownerSession", 3, "ownerSession"),
+    ("planningSessionCostUsd", -0.01, "planningSessionCostUsd"),
+    *(("implementationStartedAt", value, "implementationStartedAt") for value in
+      ("2026-02-30T10:00:00Z", "2026-07-10", "2026-07-10T10:00:00", 42)),
+    ("repositories/0/name", MISSING, r"repositories\[0\] schema drift"),
+    ("repositories/0/name", "", "name must be a non-empty string"),
+    ("repositories/0/pullRequests/0/number", True, "positive integer"),
+    ("repositories/0/pullRequests/0/url", "not-a-pr", "invalid pull-request URL"),
+    ("repositories/0/pullRequests/0/taskLink", MISSING, r"pullRequests\[0\] schema drift"),
+    ("guardrails/0/status", "green", r"guardrails\[0\].status"),
+    ("transitions/0/at", "yesterday", r"transitions\[0\].at"),
+    ("scheduler/runState", "working", "scheduler.runState"),
+    ("scheduler/pauseRequested", "no", "pauseRequested"),
+    ("historicalExecutionEvidence/0/reason", None, "field and reason must be strings"),
+])
+def test_refuses_bad_wire_fields(path, value, diagnostic):
+    data = canonical()
+    *parents, field = path.split("/")
+    item = data
+    for part in parents:
+        item = item[int(part) if isinstance(item, list) else part]
+    if value is MISSING:
+        del item[field]
+    else:
+        item[field] = value
+    before = copy.deepcopy(data)
+    with pytest.raises(schema.ValidationError, match=diagnostic):
+        validate(data)
+    assert data == before
+
+
+def test_unknown_gate_is_opaque_but_known_gate_remains_boolean():
+    data = canonical()
+    data["hitlGates"]["customApproval"] = {"granted": "opaque"}
+    for profile in schema.VALIDATION_PROFILES:
+        diagnostics = []
+        validate(data, profile=profile, diagnostics=diagnostics)
+        assert diagnostics == []
+    data["hitlGates"]["reviewPr"] = "yes"
+    with pytest.raises(schema.ValidationError, match="values must be booleans"):
+        validate(data, profile="active", diagnostics=[])
+
+
+META = {"phase": "review-pr", "evidence": "Opened PR #42.", "nextAction": "Watch PR checks."}
+
+
+@pytest.mark.parametrize("fields,metadata_only", [
+    (dict.fromkeys(META), False), (META, False), (META, True), ({"arbitraryFutureField": True}, False),
+])
+def test_transition_fields_are_preserved(fields, metadata_only):
+    data = canonical()
+    if metadata_only:
+        data["transitions"] = [{"at": "2026-07-20T11:19:12Z", **fields}]
+    else:
+        data["transitions"][0].update(fields)
+    before = copy.deepcopy(data)
+    validate(data)
+    assert data == before
+
+
+def test_empty_transition_metadata_refuses():
+    with pytest.raises(schema.ValidationError, match="transition metadata"):
+        validate(canonical(transitions=[{"at": "2026-07-20T11:19:12Z", "phase": None}]))
+
+
+@pytest.mark.parametrize("status,profile", [
+    ("🟡 In progress", "active"), ("🟡 Not started", "not-started"), ("🔵 Proposed", "not-started"),
+    ("✅ Done", "terminal"), ("❌ Cancelled", "terminal"), ("🔴 Blocked", "strict"), ("", "strict"),
+])
+def test_lifecycle_profile_by_status(status, profile):
+    assert schema.profile_for_status(status) == profile
+
+
+def test_checklist_reader_keeps_missing_and_multiple_statuses_fail_safe(tmp_path):
+    path = tmp_path / "kanban.json"
+    assert mod.lifecycle_profile(path) == "strict"
+    checklist = path.with_name("checklist.md")
+    checklist.write_text("# Task\n\n## Status: 🟡 In progress\n")
+    assert mod.lifecycle_profile(path) == "active"
+    checklist.write_text("## Status: 🟡 In progress\n## Status: ✅ Done\n")
+    assert mod.lifecycle_profile(path) == "strict"
+
+
+@pytest.mark.parametrize("repo_extension,pr_extension", [
+    ({"worktreePath": "/worktrees/repohub-gui/feature", "baseSha": "abc123"}, {}),
+    ({"arbitraryStateBlob": {"unsafe": True}}, {}),
+    ({"worktreePath": {"path": "/tmp/worktree"}}, {"statusCheckRollup": "pending"}),
+])
+def test_extensions_are_opaque_even_with_noise_policy(repo_extension, pr_extension):
+    data = canonical()
+    data["repositories"][0].update(repo_extension)
+    data["repositories"][0]["pullRequests"][0].update(pr_extension)
+    before = copy.deepcopy(data)
+    for profile, local in (("active", True), ("active", False), ("terminal", True)):
+        diagnostics = []
+        validate(data, profile=profile, diagnostics=diagnostics, local_check_noise_policy=local)
+        assert diagnostics == [] and data == before
+
+
+@pytest.mark.parametrize("profile,noise,warns", [("active", True, True), ("active", False, False), ("terminal", True, False)])
+def test_only_active_local_check_allows_structured_ci(profile, noise, warns):
+    data = canonical()
+    data["repositories"][0]["pullRequests"][0].update(
+        headSha="abc123", statusCheckRollup=[{"name": "CI", "status": "QUEUED"}],
+        ci={"state": "pending", "summary": "queued"},
+    )
+    diagnostics = []
+    if warns:
+        validate(data, profile=profile, local_check_noise_policy=noise, diagnostics=diagnostics)
+        assert any("structured CI metadata" in item for item in diagnostics)
+    else:
+        with pytest.raises(schema.ValidationError, match="ci must be a string or null"):
+            validate(data, profile=profile, local_check_noise_policy=noise, diagnostics=diagnostics)
+
+
+def test_optional_remote_ci_domain_is_valid_and_backward_compatible():
+    validate(canonical(), profile="active")
+    value = canonical(
+        remoteCi={
+            "activeRequests": [
+                {
+                    "requestId": "E0007-T0679-repohub-gui-feature-abc123",
+                    "epicId": "E0007",
+                    "epicPath": "epics/E0007-repohub-gui",
+                    "taskId": "T0679",
+                    "taskPath": "epics/E0007-repohub-gui/T0679-async-task-linked-remote-ci-hygiene",
+                    "repository": {"label": "repohub-gui", "owner": "example-org", "name": "repohub-gui"},
+                    "kind": "feature",
+                    "workflow": {"name": "CI", "path": ".github/workflows/ci.yaml", "id": None},
+                    "requiredChecks": ["Lint / Format / TS Build"],
+                    "targetBranch": "feature",
+                    "targetRef": "refs/heads/feature",
+                    "requiredSha": "abc123",
+                    "pullRequest": {"number": 42, "url": "https://github.com/example-org/repohub-gui/pull/42"},
+                    "registeredAt": "2026-07-22T11:00:00Z",
+                    "state": "pending",
+                    "lastObservation": None,
+                }
+            ],
+            "runHistory": [],
+        }
+    )
+    validate(value, profile="terminal")
+    value["remoteCi"]["activeRequests"][0]["state"] = "merge-pending"
+    validate(value, profile="active")
+
+
+
 class ValidationTests(unittest.TestCase):
-    def test_writer_choices_share_canonical_schema_enums(self):
-        for profile in mod.VALIDATION_PROFILES:
-            for lane in mod.CURRENT_LANES:
-                mod.validate(canonical(currentLane=lane), profile=profile)
-            for state in mod.SCHEDULER_STATES:
-                data = canonical()
-                data["scheduler"]["runState"] = state
-                mod.validate(data, profile=profile)
-            data = canonical()
-            data["scheduler"]["runState"] = "pending"
-            with self.assertRaisesRegex(mod.ValidationError, "scheduler.runState"):
-                mod.validate(data, profile=profile)
-            mod.validate(canonical(currentLane="Intake", substate="Ready", scheduler=None, ownerSession=None), profile=profile)
-
-    def test_optional_implementation_start_is_validated_without_mutation(self):
-        for start in (None, "2026-07-10T08:00:00Z", "2026-07-10T10:00:00+02:00"):
-            data = canonical(implementationStartedAt=start)
-            before = copy.deepcopy(data)
-            for profile in ("active", "terminal", "strict"):
-                mod.validate(data, profile=profile)
-            self.assertEqual(data, before)
-        for start in ("2026-02-30T10:00:00Z", "2026-07-10", "2026-07-10T10:00:00", 42):
-            with self.subTest(start=start), self.assertRaisesRegex(mod.ValidationError, "implementationStartedAt"):
-                mod.validate(canonical(implementationStartedAt=start))
-
-    def test_canonical_schema_v1_is_valid(self):
-        mod.validate(canonical(), profile="active")
-
-    def test_legacy_deadline_is_optional_inert_input_in_all_profiles(self):
-        fixture = json.loads((ROOT / "src/__tests__/fixtures/task-run-legacy.json").read_text())
-        for value in (None, "2000-01-01T00:00:00Z", "2099-01-01T00:00:00Z", "bad", 42, {"invalid": True}):
-            with self.subTest(value=value):
-                data = copy.deepcopy(fixture)
-                data["scheduler"]["deadline"] = value
-                before = copy.deepcopy(data)
-                for profile in ("active", "terminal"):
-                    mod.validate(data, profile=profile)
-                self.assertEqual(data, before)
-                del data["scheduler"]["deadline"]
-                mod.validate(data, profile="terminal")
-                data["scheduler"]["lastHeartbeat"] = "bad"
-                with self.assertRaises(mod.ValidationError):
-                    mod.validate(data, profile="terminal")
-
-    def test_optional_planning_session_cost_is_valid_and_backward_compatible(self):
-        mod.validate(canonical(), profile="active")
-        mod.validate(canonical(planningSessionCostUsd=0.012345), profile="terminal")
-        mod.validate(canonical(planningSessionCostUsd=None), profile="active")
-        invalid = canonical(planningSessionCostUsd=-0.01)
-        with self.assertRaisesRegex(mod.ValidationError, "planningSessionCostUsd"):
-            mod.validate(invalid, profile="active")
-
-    def test_optional_remote_ci_domain_is_valid_and_backward_compatible(self):
-        mod.validate(canonical(), profile="active")
-        value = canonical(
-            remoteCi={
-                "activeRequests": [
-                    {
-                        "requestId": "E0007-T0679-repohub-gui-feature-abc123",
-                        "epicId": "E0007",
-                        "epicPath": "epics/E0007-repohub-gui",
-                        "taskId": "T0679",
-                        "taskPath": "epics/E0007-repohub-gui/T0679-async-task-linked-remote-ci-hygiene",
-                        "repository": {"label": "repohub-gui", "owner": "example-org", "name": "repohub-gui"},
-                        "kind": "feature",
-                        "workflow": {"name": "CI", "path": ".github/workflows/ci.yaml", "id": None},
-                        "requiredChecks": ["Lint / Format / TS Build"],
-                        "targetBranch": "feature",
-                        "targetRef": "refs/heads/feature",
-                        "requiredSha": "abc123",
-                        "pullRequest": {"number": 42, "url": "https://github.com/example-org/repohub-gui/pull/42"},
-                        "registeredAt": "2026-07-22T11:00:00Z",
-                        "state": "pending",
-                        "lastObservation": None,
-                    }
-                ],
-                "runHistory": [],
-            }
-        )
-        mod.validate(value, profile="terminal")
-        value["remoteCi"]["activeRequests"][0]["state"] = "merge-pending"
-        mod.validate(value, profile="active")
-
     def test_run_is_read_only_and_reports_active_forward_compatibility(self):
         with tempfile.TemporaryDirectory() as tmp:
             version = Path(tmp)
@@ -396,142 +520,6 @@ class ValidationTests(unittest.TestCase):
 
             self.assertEqual(path.read_bytes(), before)
             self.assertEqual(result.warnings, ())
-
-    def test_non_v1_refuses_and_unknown_top_level_fields_are_opaque(self):
-        non_v1 = canonical(schemaVersion=0)
-        with self.assertRaisesRegex(mod.ValidationError, "schemaVersion must be 1"):
-            mod.validate(non_v1)
-
-        unknown = canonical()
-        unknown["unexpected"] = True
-        mod.validate(unknown)
-
-    def test_invalid_types_and_enums_fail_closed(self):
-        cases = []
-        value = canonical(returnCount=True)
-        cases.append(("return count", value, "returnCount"))
-        value = canonical(currentLane="Waiting")
-        cases.append(("lane", value, "unsupported currentLane"))
-        value = canonical(allowedActions=[1])
-        cases.append(("string array", value, "allowedActions"))
-        value = canonical(lastUpdated="2026-07-10")
-        cases.append(("timestamp", value, "ISO-8601"))
-        value = canonical(ownerSession=3)
-        cases.append(("nullable string", value, "ownerSession"))
-        for label, value, message in cases:
-            with self.subTest(label=label):
-                with self.assertRaisesRegex(mod.ValidationError, message):
-                    mod.validate(value)
-
-    def test_malformed_nested_repository_and_pull_request_fail_closed(self):
-        cases = []
-        value = canonical()
-        del value["repositories"][0]["name"]
-        cases.append(("missing repository field", value, "repositories\\[0\\] schema drift"))
-        value = canonical()
-        value["repositories"][0]["name"] = ""
-        cases.append(("empty repository name", value, "name must be a non-empty string"))
-        value = canonical()
-        value["repositories"][0]["pullRequests"][0]["number"] = True
-        cases.append(("boolean PR number", value, "positive integer"))
-        value = canonical()
-        value["repositories"][0]["pullRequests"][0]["url"] = "not-a-pr"
-        cases.append(("invalid PR URL", value, "invalid pull-request URL"))
-        value = canonical()
-        del value["repositories"][0]["pullRequests"][0]["taskLink"]
-        cases.append(("missing PR field", value, "pullRequests\\[0\\] schema drift"))
-        for label, value, message in cases:
-            with self.subTest(label=label):
-                with self.assertRaisesRegex(mod.ValidationError, message):
-                    mod.validate(value)
-
-    def test_unknown_gates_are_opaque_but_known_gates_remain_boolean(self):
-        value = canonical()
-        value["hitlGates"]["customApproval"] = {"granted": "opaque"}
-        for profile in mod.VALIDATION_PROFILES:
-            diagnostics = []
-            mod.validate(value, profile=profile, diagnostics=diagnostics)
-            self.assertEqual(diagnostics, [])
-        value["hitlGates"]["reviewPr"] = "yes"
-        with self.assertRaisesRegex(mod.ValidationError, "values must be booleans"):
-            mod.validate(value, profile="active", diagnostics=[])
-
-    def test_transition_known_metadata_with_canonical_fields_is_valid(self):
-        value = canonical()
-        value["transitions"][0].update({"phase": None, "evidence": None, "nextAction": None})
-        mod.validate(value)
-
-        value = canonical()
-        value["transitions"][0].update({
-            "phase": "review-pr",
-            "evidence": "Opened PR #42.",
-            "nextAction": "Watch PR checks.",
-        })
-        mod.validate(value)
-
-    def test_transition_metadata_only_record_preserves_known_fields(self):
-        value = canonical()
-        value["transitions"] = [
-            {
-                "at": "2026-07-20T11:19:12Z",
-                "phase": "review-pr",
-                "evidence": "Opened PR #42.",
-                "nextAction": "Watch PR checks.",
-            }
-        ]
-
-        mod.validate(value)
-        self.assertEqual(value["transitions"][0]["phase"], "review-pr")
-        self.assertEqual(value["transitions"][0]["evidence"], "Opened PR #42.")
-        self.assertEqual(value["transitions"][0]["nextAction"], "Watch PR checks.")
-
-    def test_transition_unknown_is_opaque_but_empty_known_metadata_refuses(self):
-        value = canonical()
-        value["transitions"][0]["arbitraryFutureField"] = True
-        mod.validate(value)
-
-        value = canonical()
-        value["transitions"] = [{"at": "2026-07-20T11:19:12Z", "phase": None}]
-        with self.assertRaisesRegex(mod.ValidationError, "transition metadata"):
-            mod.validate(value)
-
-    def test_checklist_lifecycle_profile_fails_safe(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            version = Path(tmp)
-            checklist = version / "checklist.md"
-            for status, expected in [
-                ("🟡 In progress", "active"),
-                ("🟡 Not started", "not-started"),
-                ("✅ Done", "terminal"),
-                ("❌ Cancelled", "terminal"),
-                ("🔴 Blocked", "strict"),
-            ]:
-                checklist.write_text(f"# Task\n\n## Status: {status}\n")
-                self.assertEqual(mod.lifecycle_profile(version / "kanban.json"), expected)
-            checklist.unlink()
-            self.assertEqual(mod.lifecycle_profile(version / "kanban.json"), "strict")
-
-    def test_guardrail_transition_scheduler_and_evidence_shapes_fail_closed(self):
-        cases = []
-        value = canonical()
-        value["guardrails"][0]["status"] = "green"
-        cases.append(("guardrail enum", value, "guardrails\\[0\\].status"))
-        value = canonical()
-        value["transitions"][0]["at"] = "yesterday"
-        cases.append(("transition timestamp", value, "transitions\\[0\\].at"))
-        value = canonical()
-        value["scheduler"]["runState"] = "working"
-        cases.append(("scheduler enum", value, "scheduler.runState"))
-        value = canonical()
-        value["scheduler"]["pauseRequested"] = "no"
-        cases.append(("scheduler boolean", value, "pauseRequested"))
-        value = canonical()
-        value["historicalExecutionEvidence"][0]["reason"] = None
-        cases.append(("evidence reason", value, "field and reason must be strings"))
-        for label, value, message in cases:
-            with self.subTest(label=label):
-                with self.assertRaisesRegex(mod.ValidationError, message):
-                    mod.validate(value)
 
     def test_cli_accepts_individual_file_and_rejects_malformed_json(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -743,65 +731,6 @@ class ValidationTests(unittest.TestCase):
             result = mod.run(v1 / "kanban.json", local_check_noise_policy=True)
             self.assertEqual(result.warnings, ())
 
-    def test_repository_extensions_are_opaque_without_local_check_warnings(self):
-        value = canonical()
-        value["repositories"][0]["worktreePath"] = "/worktrees/repohub-gui/feature"
-        value["repositories"][0]["baseSha"] = "abc123"
-        diagnostics: list[str] = []
-
-        mod.validate(
-            value,
-            profile="active",
-            diagnostics=diagnostics,
-            local_check_noise_policy=True,
-        )
-
-        self.assertEqual(diagnostics, [])
-        mod.validate(value, profile="active", diagnostics=[])
-        mod.validate(value, profile="terminal", diagnostics=[], local_check_noise_policy=True)
-
-    def test_repository_structured_extensions_are_opaque_in_local_check(self):
-        value = canonical()
-        value["repositories"][0]["arbitraryStateBlob"] = {"unsafe": True}
-
-        mod.validate(value, profile="active", diagnostics=[], local_check_noise_policy=True)
-
-    def test_local_check_policy_warns_for_bounded_active_pull_request_metadata_only(self):
-        value = canonical()
-        value["repositories"][0]["pullRequests"][0]["headSha"] = "abc123"
-        value["repositories"][0]["pullRequests"][0]["statusCheckRollup"] = [
-            {"name": "CI", "status": "QUEUED"}
-        ]
-        value["repositories"][0]["pullRequests"][0]["ci"] = {
-            "state": "pending",
-            "summary": "queued",
-        }
-        diagnostics: list[str] = []
-
-        mod.validate(
-            value,
-            profile="active",
-            diagnostics=diagnostics,
-            local_check_noise_policy=True,
-        )
-
-        self.assertTrue(any("structured CI metadata" in item for item in diagnostics))
-        strict_value = canonical()
-        strict_value["repositories"][0]["pullRequests"][0]["ci"] = {
-            "state": "pending",
-            "summary": "queued",
-        }
-        with self.assertRaisesRegex(mod.ValidationError, "ci must be a string or null"):
-            mod.validate(strict_value, profile="active", diagnostics=[])
-        with self.assertRaisesRegex(mod.ValidationError, "ci must be a string or null"):
-            mod.validate(value, profile="terminal", diagnostics=[], local_check_noise_policy=True)
-
-    def test_old_warning_only_extra_fields_are_now_opaque_json(self):
-        value = canonical()
-        value["repositories"][0]["worktreePath"] = {"path": "/tmp/worktree"}
-        value["repositories"][0]["pullRequests"][0]["statusCheckRollup"] = "pending"
-        mod.validate(value, profile="active", diagnostics=[], local_check_noise_policy=True)
-
 
 def locked_task(root, value, status="🟡 In progress", lock='{"owner":"tester","started":"2026-07-15T10:00:00Z"}\n'):
     task = root / "epics/E0001-fixture/T0003-active"
@@ -814,6 +743,22 @@ def locked_task(root, value, status="🟡 In progress", lock='{"owner":"tester",
 
 def task_bytes(task):
     return {name: (task / name).read_bytes() for name in (".lock", "checklist.md", "kanban.json")}
+
+
+def test_pending_lock_checks_the_selected_runtime_verifier(tmp_path, monkeypatch):
+    task = locked_task(tmp_path, canonical(substate="Done evidence pending"))
+    before = task_bytes(task)
+    runtime = tmp_path / "other runtime"
+    agent = runtime / "agent"
+    agent.mkdir(parents=True)
+    (agent / "kanban_terminal_verification.py").write_text(
+        "def verify(kanban, checklist):\n    raise ValueError('selected runtime verified the lock')\n"
+    )
+    monkeypatch.setattr(mod, "_terminal_state_module", None)
+    monkeypatch.setenv("PIVAN_HARNESS_RUNTIME_ROOT", str(runtime))
+    with pytest.raises(ValueError, match="selected runtime verified the lock"):
+        mod.run(task / "kanban.json")
+    assert task_bytes(task) == before
 
 
 @pytest.mark.parametrize("noise_policy", [False, True])
