@@ -2017,7 +2017,6 @@ describe("EditorArea component", () => {
         cockpitSessionId: null,
         label: "Different label",
         status: "disconnected",
-        isActive: false,
         resumeSessionPath: history.path,
       },
     ];

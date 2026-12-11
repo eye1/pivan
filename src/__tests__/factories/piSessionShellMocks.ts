@@ -13,10 +13,6 @@ export function createPiSessionShellMock(overrides: Partial<PiSessionShellContex
   } = overrides;
   const initialState = structuredClone({
     tabs: [],
-    activePiSessionId: null,
-    effectiveActivePiSessionId: null,
-    activeTab: null,
-    focusCounter: 0,
     canOpenPiSession: true,
     ...stateOverrides,
   });

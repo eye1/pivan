@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { assert, describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { combineReducers, configureStore } from "@reduxjs/toolkit";
 import { installResizeObserverMock, renderWithProviders } from "./test-utils";
 import {
@@ -813,6 +813,12 @@ describe("PiSessionPanel", () => {
     expect(store.getState().piRpc.sessions[sessionId]).toEqual(firstState);
   });
 
+  function activePiPanel() {
+    const panel = document.querySelector<HTMLElement>(".pi-session.active .pi-panel");
+    assert(panel, "Expected the selected session panel");
+    return within(panel);
+  }
+
   it("retains comment-only questionnaire drafts across rails, isolates sessions, and clears on close", async () => {
     const { store } = renderPiSessionPanelWithDockToggle();
     const delta = `~~~json\n${JSON.stringify({ type: "pivan-questionnaire", questions: [{ id: "scope", label: "Scope", prompt: "Choose scope", options: ["Minimal"] }] })}\n~~~`;
@@ -837,37 +843,37 @@ describe("PiSessionPanel", () => {
       });
     }
     register("comment-session-one", 41);
-    const comment = await screen.findByLabelText("Additional comments (optional)");
+    const comment = await activePiPanel().findByLabelText("Additional comments (optional)");
     fireEvent.change(comment, { target: { value: "Only commentary\nNo answers yet" } });
     expect(screen.getByRole("button", { name: "Send answers to Pi" })).toBeDisabled();
     fireEvent.click(screen.getByText("General rail"));
     fireEvent.click(screen.getByText("Session rail"));
-    expect(await screen.findByLabelText("Additional comments (optional)")).toHaveValue(
+    expect(await activePiPanel().findByLabelText("Additional comments (optional)")).toHaveValue(
       "Only commentary\nNo answers yet",
     );
     register("comment-session-two", 42);
     fireEvent.click(await screen.findByRole("tab", { name: /comment-session-two/ }));
-    expect(screen.getByLabelText("Additional comments (optional)")).toHaveValue("");
-    fireEvent.change(screen.getByLabelText("Additional comments (optional)"), {
+    expect(activePiPanel().getByLabelText("Additional comments (optional)")).toHaveValue("");
+    fireEvent.change(activePiPanel().getByLabelText("Additional comments (optional)"), {
       target: { value: "Second session context" },
     });
     fireEvent.click(screen.getByRole("tab", { name: /comment-session-one/ }));
-    expect(screen.getByLabelText("Additional comments (optional)")).toHaveValue(
+    expect(activePiPanel().getByLabelText("Additional comments (optional)")).toHaveValue(
       "Only commentary\nNo answers yet",
     );
     fireEvent.click(screen.getByRole("button", { name: "Close comment-session-one" }));
     await waitFor(() => expect(mockPiRpcCloseSession).toHaveBeenCalledWith("comment-session-one"));
-    expect(screen.getByLabelText("Additional comments (optional)")).toHaveValue(
+    expect(activePiPanel().getByLabelText("Additional comments (optional)")).toHaveValue(
       "Second session context",
     );
     register("comment-session-one", 41);
     fireEvent.click(await screen.findByRole("tab", { name: /comment-session-one/ }));
-    expect(screen.getByLabelText("Additional comments (optional)")).toHaveValue("");
+    expect(activePiPanel().getByLabelText("Additional comments (optional)")).toHaveValue("");
     fireEvent.click(screen.getByRole("tab", { name: /comment-session-two/ }));
-    fireEvent.change(screen.getByLabelText("Additional comments (optional)"), {
+    fireEvent.change(activePiPanel().getByLabelText("Additional comments (optional)"), {
       target: { value: "" },
     });
-    expect(screen.getByLabelText("Additional comments (optional)")).toHaveValue("");
+    expect(activePiPanel().getByLabelText("Additional comments (optional)")).toHaveValue("");
   });
 
   it("retains selections-only multi-select drafts across rails, isolates sessions and sends one message", async () => {
@@ -908,17 +914,17 @@ describe("PiSessionPanel", () => {
       });
     }
     register("multi-session-one", 51);
-    fireEvent.click(await screen.findByLabelText(/Readable axes/));
-    fireEvent.click(screen.getByLabelText(/Hover read-out/));
+    fireEvent.click(await activePiPanel().findByLabelText(/Readable axes/));
+    fireEvent.click(activePiPanel().getByLabelText(/Hover read-out/));
     fireEvent.click(screen.getByText("General rail"));
     fireEvent.click(screen.getByText("Session rail"));
-    expect(await screen.findByLabelText(/Readable axes/)).toBeChecked();
-    expect(screen.getByLabelText(/Hover read-out/)).toBeChecked();
+    expect(await activePiPanel().findByLabelText(/Readable axes/)).toBeChecked();
+    expect(activePiPanel().getByLabelText(/Hover read-out/)).toBeChecked();
     register("multi-session-two", 52);
     fireEvent.click(await screen.findByRole("tab", { name: /multi-session-two/ }));
-    expect(screen.getByLabelText(/Readable axes/)).not.toBeChecked();
+    expect(activePiPanel().getByLabelText(/Readable axes/)).not.toBeChecked();
     fireEvent.click(screen.getByRole("tab", { name: /multi-session-one/ }));
-    expect(screen.getByLabelText(/Readable axes/)).toBeChecked();
+    expect(activePiPanel().getByLabelText(/Readable axes/)).toBeChecked();
     fireEvent.click(screen.getByRole("button", { name: "Send answers to Pi" }));
     expect(mockPiRpcSendInput).toHaveBeenCalledTimes(1);
     expect(mockPiRpcSendInput).toHaveBeenLastCalledWith(
@@ -932,27 +938,42 @@ describe("PiSessionPanel", () => {
     await waitFor(() => expect(mockPiRpcCloseSession).toHaveBeenCalledWith("multi-session-one"));
     register("multi-session-one", 51);
     fireEvent.click(await screen.findByRole("tab", { name: /multi-session-one/ }));
-    expect(screen.getByLabelText(/Readable axes/)).not.toBeChecked();
+    expect(activePiPanel().getByLabelText(/Readable axes/)).not.toBeChecked();
   });
 
-  it("unmounts inactive session feed DOM while keeping session tabs mounted", async () => {
-    mockPiRpcStartSession.mockResolvedValueOnce(7).mockResolvedValueOnce(8);
+  it("keeps only the last-viewed feed warm and removes it when displaced or closed", async () => {
+    mockPiRpcStartSession
+      .mockResolvedValueOnce(7)
+      .mockResolvedValueOnce(8)
+      .mockResolvedValueOnce(9);
     renderPiSessionPanelWithDockToggle();
-
-    fireEvent.click(screen.getByTitle("New Pi Harness Session"));
-    await waitFor(() => expect(screen.getAllByRole("tab")).toHaveLength(1));
-    fireEvent.click(screen.getByTitle("New Pi Harness Session"));
-    await waitFor(() => expect(screen.getAllByRole("tab")).toHaveLength(2));
-
-    expect(document.querySelectorAll(".pi-activity-feed")).toHaveLength(1);
-    expect(document.querySelectorAll(".pi-panel-inactive")).toHaveLength(1);
+    const activeFeed = () => document.querySelector(".pi-session.active .pi-activity-feed");
+    const open = async (count: number) => {
+      fireEvent.click(screen.getByTitle("New Pi Harness Session"));
+      await waitFor(() => expect(screen.getAllByRole("tab")).toHaveLength(count));
+    };
+    await open(1);
+    const firstFeed = activeFeed();
+    expect(firstFeed).toBeVisible();
+    await open(2);
+    expect(firstFeed).toBeInTheDocument();
+    expect(firstFeed).not.toBeVisible();
 
     fireEvent.click(screen.getAllByRole("tab")[0]);
-    await waitFor(() =>
-      expect(screen.getAllByRole("tab")[0].getAttribute("aria-selected")).toBe("true"),
-    );
+    expect(activeFeed()).toBe(firstFeed);
+    fireEvent.click(screen.getAllByRole("tab")[1]);
+    const secondFeed = activeFeed();
+    await open(3);
+    expect(firstFeed).not.toBeInTheDocument();
+    expect(secondFeed).toBeInTheDocument();
+    expect(secondFeed).not.toBeVisible();
+    expect(document.querySelectorAll(".pi-activity-feed")).toHaveLength(2);
+    expect(document.querySelectorAll(".pi-panel-inactive")).toHaveLength(2);
+
+    const secondTab = screen.getAllByRole("tab")[1];
+    fireEvent.click(within(secondTab).getByRole("button", { name: /Close/ }));
+    expect(secondFeed).not.toBeInTheDocument();
     expect(document.querySelectorAll(".pi-activity-feed")).toHaveLength(1);
-    expect(document.querySelectorAll(".pi-panel-inactive")).toHaveLength(1);
   });
 
   it("restores independent draft selection ranges across session switches", async () => {

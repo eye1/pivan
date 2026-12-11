@@ -14,6 +14,10 @@
   opacity: 0;
 }
 
+.pi-session-portal-container {
+  display: contents;
+}
+
 .pi-sessions-sidebar-surface,
 .task-cockpit-session-tab,
 .pi-session-cockpit-dock {

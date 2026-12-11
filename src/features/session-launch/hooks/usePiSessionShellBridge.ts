@@ -7,10 +7,9 @@ export function usePiSessionShellBridge({
   closePiSession,
   effectiveActivePiSessionId,
   openPiSession,
-}: Pick<
-  PiSessionShellContextValue,
-  "closePiSession" | "effectiveActivePiSessionId" | "openPiSession"
->) {
+}: Pick<PiSessionShellContextValue, "closePiSession" | "openPiSession"> & {
+  effectiveActivePiSessionId: string | null;
+}) {
   useEffect(() => {
     let cancelled = false;
     let unlisten: (() => void) | null = null;

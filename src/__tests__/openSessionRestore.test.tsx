@@ -171,7 +171,7 @@ describe("restoring open AI sessions after a cold start", () => {
       { taskPath: "/ws/epics/E1/T2-y", runId: "run-2" },
       false,
     );
-    expect(app.shell().activePiSessionId).toBeNull();
+    expect(app.store.getState().harness.pendingPiRpcSessionId).toBeNull();
     expect(app.store.getState().harness.liveCockpitSessionId).toBeNull();
   });
 
