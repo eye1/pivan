@@ -1,5 +1,6 @@
 import type { PiResumeSessionSummary } from "../../types/piRpc";
 import type { PiSessionHistory } from "../../shared/piActivity";
+import type { PiSessionDisplayType } from "../../shared/piSessionIdentity";
 import type { WorkspaceSummary } from "../../types";
 import type { AppDispatch } from "../store";
 import {
@@ -121,6 +122,7 @@ export async function loadSelectedResumeSessionState({
   rpcSessionId,
   cockpitSessionId,
   session,
+  launchDisplayType,
   workspace,
   isCurrent = () => true,
 }: {
@@ -128,6 +130,7 @@ export async function loadSelectedResumeSessionState({
   rpcSessionId: string;
   cockpitSessionId?: number | null;
   session: PiResumeSessionSummary;
+  launchDisplayType?: PiSessionDisplayType;
   workspace: WorkspaceSummary | null;
   isCurrent?: () => boolean;
 }): Promise<void> {
@@ -140,6 +143,8 @@ export async function loadSelectedResumeSessionState({
   const inferredTask = inferTaskForResumedPiSession({
     workspace,
     session,
+    launchDisplayType,
+    savedGrouping: history.savedEpicGrouping,
     entries: history.entries,
   });
   if (inferredTask) {

@@ -48,6 +48,7 @@ import { loadSelectedResumeSessionState } from "../../../store/thunks/piResumeSe
 import { formatError } from "../../../lib/format";
 import {
   epicAssistantLaunchIdentity,
+  validatedResumeGrouping,
   type PiSessionTabInfo,
   type RegisteredPiSessionTab,
 } from "../domain/shellModel";
@@ -195,13 +196,8 @@ export function useOpenPiSession({
               savedSettings = history.savedSettings;
               resumedEntries = history.entries;
               if (!responseReadiness.isCurrent()) throw new Error("Resume cancelled.");
-              const grouping = history.savedEpicGrouping;
-              const validGrouping =
-                grouping?.workspaceRoot === workspaceRoot &&
-                (grouping.epicId === null ||
-                  (/^E\d{4}$/.test(grouping.epicId) &&
-                    workspaceSummary?.epics.some((epic) => epic.id === grouping.epicId)));
-              const knownSavedType = validGrouping && isPiSessionDisplayType(grouping.displayType);
+              const grouping = validatedResumeGrouping(history.savedEpicGrouping, workspaceSummary);
+              const knownSavedType = isPiSessionDisplayType(grouping?.displayType);
               if (knownSavedType && !options?.launchIdentity) {
                 delete selectedResumeSessionStartOptions.displayType;
               }
@@ -211,7 +207,7 @@ export function useOpenPiSession({
                     ? {
                         ...tab,
                         launchIdentity: knownSavedType ? options?.launchIdentity : launchIdentity,
-                        ...(validGrouping
+                        ...(grouping
                           ? { savedGrouping: { ...grouping, path: resumeSession.path } }
                           : {}),
                       }
@@ -272,6 +268,7 @@ export function useOpenPiSession({
               rpcSessionId: sid,
               cockpitSessionId,
               session: resumeSession!,
+              launchDisplayType: options?.launchIdentity?.role,
               workspace: workspaceSummary ?? null,
               isCurrent: responseReadiness.isCurrent,
             }),
