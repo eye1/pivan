@@ -21,7 +21,7 @@ import {
   type PiSessionTabView,
 } from "../hooks/usePiSessionShell";
 import { piSessionStatusClass } from "../domain/shellModel";
-import { pinnableSession, type PinnedSession } from "../domain/pinnedSessions";
+import { groupPinnedSessions, pinnableSession, type PinnedSession } from "../domain/pinnedSessions";
 import { usePinnedSessions, useSessionPathsByTab } from "../hooks/usePinnedSessions";
 import { SessionPinButton } from "./SessionPinButton";
 import { usePinnedSessionResume } from "../hooks/usePinnedSessionResume";
@@ -637,20 +637,23 @@ function PinnedSessionsList() {
     );
   return (
     <div className="pi-session-tab-list pi-session-sidebar-list">
-      {read.entries.map((pin, index, entries) => (
-        <Fragment key={JSON.stringify([workspaceRoot, pin.path])}>
-          {index === 0 || entries[index - 1].epicId !== pin.epicId ? (
-            <SessionGroupHeading epicId={pin.epicId} epicSlugsById={shell.epicSlugsById} />
-          ) : null}
+      {groupPinnedSessions(read.entries).flatMap(({ epicId, pins }) => [
+        <SessionGroupHeading
+          key={`heading:${epicId ?? "other"}`}
+          epicId={epicId}
+          epicSlugsById={shell.epicSlugsById}
+        />,
+        ...pins.map((pin) => (
           <PinnedSessionRow
+            key={JSON.stringify([workspaceRoot, pin.path])}
             pin={pin}
             workspaceRoot={workspaceRoot}
             openTab={openByPath.get(pin.path)}
             shell={shell}
             toggle={toggle}
           />
-        </Fragment>
-      ))}
+        )),
+      ])}
     </div>
   );
 }

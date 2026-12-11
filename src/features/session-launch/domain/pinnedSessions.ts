@@ -60,6 +60,31 @@ export function parsePinnedSessions(raw: string | null, workspaceRoot: string): 
   return { state: "ready", entries: [...pins.values()] };
 }
 
+export function groupPinnedSessions(entries: readonly PinnedSession[]) {
+  const groups = new Map<string, PinnedSession[]>();
+  const other: PinnedSession[] = [];
+  for (const pin of entries) {
+    if (!pin.epicId) {
+      other.push(pin);
+      continue;
+    }
+    const group = groups.get(pin.epicId);
+    if (group) group.push(pin);
+    else groups.set(pin.epicId, [pin]);
+  }
+  const ordered = [...groups]
+    .sort(([a], [b]) => Number(a.slice(1)) - Number(b.slice(1)))
+    .map(([epicId, pins]) => ({ epicId, pins }));
+  return other.length > 0 ? [...ordered, { epicId: undefined, pins: other }] : ordered;
+}
+
+export function refreshPinnedSession(pin: PinnedSession, openPin: PinnedSession | undefined) {
+  if (!openPin) return pin;
+  const epicId = openPin.epicId ?? pin.epicId;
+  if (openPin.label === pin.label && epicId === pin.epicId) return pin;
+  return { ...pin, label: openPin.label, ...(epicId ? { epicId } : {}) };
+}
+
 export function togglePinnedSession(entries: readonly PinnedSession[], pin: PinnedSession) {
   if (entries.some((entry) => entry.path === pin.path)) {
     return entries.filter((entry) => entry.path !== pin.path);
