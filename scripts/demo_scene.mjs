@@ -224,7 +224,7 @@ function launchDemo(args, logFile) {
 async function renderScene(loaded, options, context) {
   const { name, scene } = loaded;
   const instance = `scene${randomBytes(4).toString("hex")}`;
-  const stagingParent = options.scratch ? options.scratch : join(context.scratchRoot, "disposable");
+  const stagingParent = context.stagingRoot;
   const runDir = join(stagingParent, instance);
   const stagingDir = join(stagingParent, `${instance}shots`);
   mkdirSync(stagingDir, { recursive: true, mode: 0o700 });
@@ -308,6 +308,24 @@ function publish(outDir, loaded, described, receipt) {
   );
 }
 
+// Managed runs stage in the registered disposable category, the same allocation the launchers use.
+function registeredDisposable(taskPath) {
+  const result = spawnSync(
+    "pivan-harness",
+    ["task-scratch", "path", taskPath, "--category", "disposable", "--create"],
+    { encoding: "utf8" },
+  );
+  const folder = result.error || result.status !== 0 ? "" : result.stdout.trim();
+  if (!folder) {
+    const reason = (result.error?.message ?? result.stderr ?? "").trim();
+    throw new SceneRunError(
+      null,
+      `could not allocate the registered disposable scratch category for ${taskPath}${reason ? `: ${reason}` : ""}; nothing was staged or launched`,
+    );
+  }
+  return folder;
+}
+
 async function main() {
   const options = parseArguments(process.argv.slice(2));
   const loadedScenes = options.scenes.map(loadScene);
@@ -332,6 +350,7 @@ async function main() {
         encoding: "utf8",
       }).stdout.trim();
   if (!scratchRoot) throw new UsageError("could not resolve the task scratch folder");
+  const stagingRoot = options.scratch ?? registeredDisposable(options.taskPath);
   const outDir = options.out ?? join(scratchRoot, "evidence", "screenshots");
   for (const loaded of loadedScenes)
     for (const file of sceneOutputFiles(loaded.name, loaded.scene))
@@ -340,7 +359,10 @@ async function main() {
 
   for (const loaded of loadedScenes) {
     try {
-      const { captures, receipt } = await renderScene(loaded, options, { scratchRoot });
+      const { captures, receipt } = await renderScene(loaded, options, {
+        scratchRoot,
+        stagingRoot,
+      });
       const described = verifyAndDescribe(loaded, captures);
       publish(outDir, loaded, described, receipt);
       for (const item of described)
