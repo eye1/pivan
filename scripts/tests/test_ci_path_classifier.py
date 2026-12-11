@@ -133,9 +133,15 @@ class TestCiPathClassifier(unittest.TestCase):
                     self.assertIn(path, hosted.files)
                     self.assertTrue(hosted.harness_ci, hosted)
 
-    def test_rust_only_runs_rust_jobs_not_node_or_harness(self):
+    def test_rust_source_runs_rust_and_harness_jobs_not_node(self):
+        for path in ("src-tauri/src/lib.rs", "src-tauri/crates/pivan-domain/src/task/identity.rs"):
+            with self.subTest(path=path):
+                result = self.assert_jobs([path], full=True, docs=False, rust=True, harness=True)
+                self.assertIn("harness tooling", result.reason)
+
+    def test_rust_config_outside_source_keeps_rust_jobs_only(self):
         self.assert_jobs(
-            ["src-tauri/src/lib.rs", "src-tauri/Cargo.toml"],
+            ["src-tauri/Cargo.toml", "src-tauri/tauri.conf.json"],
             full=True,
             docs=False,
             rust=True,
@@ -156,6 +162,7 @@ class TestCiPathClassifier(unittest.TestCase):
             docs=False,
             node=True,
             rust=True,
+            harness=True,
         )
 
     def test_workflow_or_script_changes_fail_closed_to_all_heavy_jobs(self):
@@ -193,6 +200,7 @@ class TestCiPathClassifier(unittest.TestCase):
                         result = self.assert_jobs(
                             [spelling, *extra], full=True, docs=False,
                             release_notes=any(p.startswith("release-notes/") for p in extra),
+                            harness=source in extra and source.startswith("src-tauri/src/"),
                             **{domain: True},
                         )
                         self.assertIn("narrow allowlists", result.reason)
@@ -227,10 +235,11 @@ class TestCiPathClassifier(unittest.TestCase):
         for source, domain in [("src/App.tsx", "node"), ("src-tauri/src/lib.rs", "rust"),
                                ("tools/pivan-harness/cli.py", "harness")]:
             with self.subTest(source=source):
-                result = self.assert_jobs([*guidance, source], full=True, docs=False, **{domain: True})
+                jobs = {domain: True, "harness": domain in ("harness", "rust")}
+                result = self.assert_jobs([*guidance, source], full=True, docs=False, **jobs)
                 self.assertEqual(result.as_github_outputs()["scaffold_changed"], "true")
         self.assert_jobs([*guidance, "src/App.tsx", "src-tauri/src/lib.rs"],
-                         full=True, docs=False, node=True, rust=True)
+                         full=True, docs=False, node=True, rust=True, harness=True)
 
     def test_non_markdown_scaffold_inputs_remain_native(self):
         for path in ["scaffold-ownership.json", ".githooks/pre-commit", "config.json", "unknown.seed"]:
@@ -239,8 +248,8 @@ class TestCiPathClassifier(unittest.TestCase):
                                            "src-tauri/workspace-scaffold/AGENTS.md"],
                                           full=True, docs=False, rust=True)
                 self.assertEqual(result.as_github_outputs()["scaffold_changed"], "true")
-        for path in ["src-tauri/build.rs", "src-tauri/src/workspace_ops/lifecycle.rs"]:
-            self.assert_jobs([path], full=True, docs=False, rust=True)
+        self.assert_jobs(["src-tauri/build.rs"], full=True, docs=False, rust=True)
+        self.assert_jobs(["src-tauri/src/workspace_ops/lifecycle.rs"], full=True, docs=False, rust=True, harness=True)
 
     def test_scaffold_integrity_is_selected_even_for_pure_markdown(self):
         for path in ["AGENTS.md", "NEW.md", ".agents/skills/renamed/SKILL.md"]:
@@ -493,7 +502,7 @@ class TestMainPushDispatch(GitFixture, unittest.TestCase):
         result, outputs, summary, requests = self.dispatch(self.head, self.last_green())
         base = self.green
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.domains(outputs), ("true", "false", "true", "true", "false", "false", "false", "false"))
+        self.assertEqual(self.domains(outputs), ("true", "false", "true", "true", "true", "false", "false", "false"))
         self.assertIn(f"CI comparison: {base}..{self.head}\nCI base source: last-green run 101", result.stdout)
         self.assertIn(f"- Comparison: `{base}..{self.head}`\n- Base source: last-green run 101\n", summary)
         self.assertEqual(requests, [runs_path(1), jobs_path(101)])
