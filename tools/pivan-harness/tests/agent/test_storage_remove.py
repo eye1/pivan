@@ -174,13 +174,16 @@ def test_process_use_and_locked_owner_are_kept(closed):
 
 def test_artifact_rules(closed):
     root, _, _ = closed
-    blob(root / "artifacts/tools/shared/bin")
+    blob(root / "artifacts/skills/shared/SKILL.md")
     blob(root / "artifacts/E0005/T0001/output.bin")
-    (root / "artifacts/README.md").write_text("Shared: `artifacts/tools/shared/`\n")
-    result = run(root, [root / "artifacts/README.md", root / "artifacts/tools/shared", root / "artifacts/tools",
-                        root / "artifacts/E0005/T0001"])
-    assert [row["state"] for row in result["results"]] == ["kept", "kept", "kept", "removed"]
-    assert (root / "artifacts/tools/shared/bin").exists() and not (root / "artifacts/E0005/T0001").exists()
+    blob(root / ".tools/charts-python/bin/python")
+    (root / "artifacts/README.md").write_text("Shared: `artifacts/skills/shared/`\n")
+    result = run(root, [root / "artifacts/README.md", root / "artifacts/skills/shared", root / "artifacts/skills",
+                        root / ".tools/charts-python", root / ".tools", root / "artifacts/E0005/T0001"])
+    assert [row["state"] for row in result["results"]] == ["kept", "kept", "kept", "kept", "kept", "removed"]
+    assert "shared tool environment in .tools/" in result["results"][3]["reason"]
+    assert (root / "artifacts/skills/shared/SKILL.md").exists() and not (root / "artifacts/E0005/T0001").exists()
+    assert (root / ".tools/charts-python/bin/python").exists()
 
 
 def test_lease_contention_and_maintenance_refuse_without_effects(closed):

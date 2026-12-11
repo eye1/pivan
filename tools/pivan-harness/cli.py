@@ -6,6 +6,7 @@ from contextlib import nullcontext
 import difflib
 import json
 import os
+import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -108,7 +109,8 @@ BUILTIN_HELP = {
     "help": ("help [<command>]", "Show the command catalog, or one command's help."),
     "version": ("--version", "Print the harness version (aliases: version, -V)."),
     "doctor": ("doctor [--json]",
-               "Report harness, Python, workspace, git/gh and git-recording readiness.\n"
+               "Report harness, Python, workspace, workspace layout (.tools/), git/gh and git-recording\n"
+               "readiness. Read-only: it never creates or moves anything.\n"
                "Lists problems with a suggested fix and exits 1 when any are found; --json prints\n"
                "the full machine-readable report with the same exit status."),
     "run": ("run", "Retired: use the named command (see pivan-harness --help)."),
@@ -333,6 +335,43 @@ def python_version() -> str:
     return ".".join(str(part) for part in sys.version_info[:3])
 
 
+TOOLS_DIR = ".tools"
+LEGACY_TOOLS = Path("artifacts/tools")
+LEGACY_TOOLS_LIMIT = 20
+LAYOUT_DOC = "docs/workspace-artifacts.md (Shared local resources)"
+
+
+def tools_ignored(workspace: Path, git_tool: dict) -> bool | None:
+    if "path" not in git_tool:
+        return None
+    env = dict(os.environ, GIT_OPTIONAL_LOCKS="0", GIT_TERMINAL_PROMPT="0")
+    try:
+        result = subprocess.run([git_tool["path"], "-C", str(workspace), "check-ignore", "-q", TOOLS_DIR + "/"],
+                                env=env, capture_output=True, timeout=10, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return {0: True, 1: False}.get(result.returncode)
+
+
+def workspace_layout(workspace: Path, git_tool: dict) -> dict[str, object]:
+    try:
+        mode = os.lstat(workspace / TOOLS_DIR).st_mode
+        root = "present" if stat.S_ISDIR(mode) else "unsafe"
+    except FileNotFoundError:
+        root = "missing"
+    except OSError:
+        root = "unknown"
+    legacy = []
+    try:
+        if stat.S_ISDIR(os.lstat(workspace / LEGACY_TOOLS).st_mode):
+            with os.scandir(workspace / LEGACY_TOOLS) as entries:
+                legacy = sorted(entry.name for entry in entries)
+    except OSError:
+        pass
+    return {"toolsRoot": root, "toolsIgnored": tools_ignored(workspace, git_tool),
+            "legacyTools": legacy[:LEGACY_TOOLS_LIMIT], "legacyToolsCount": len(legacy)}
+
+
 def diagnostics(workspace: Path | None) -> dict[str, object]:
     tools = {}
     for tool in managed_tools.MINIMUMS:
@@ -340,7 +379,9 @@ def diagnostics(workspace: Path | None) -> dict[str, object]:
             tools[tool] = managed_tools.select(tool)
         except managed_tools.ToolUnavailable as error:
             tools[tool] = {"error": str(error)}
+    valid = bool(workspace and is_workspace(workspace))
     return {
+        "workspaceLayout": workspace_layout(workspace, tools.get("git", {})) if valid else None,
         "gitTools": tools,
         "gitOperationRecords": managed_tools.recording_health(dict(os.environ, PIVAN_WORKSPACE_ROOT=str(workspace))) if workspace else {"availability": "unavailable", "reason": "workspace-unavailable"},
         "cli": CLI_NAME,
@@ -351,7 +392,7 @@ def diagnostics(workspace: Path | None) -> dict[str, object]:
         "taskIdDigits": 4,
         "taskIdProtocolAvailable": (RUNTIME_ROOT / "task-identity-protocol.json").is_file(),
         "workspace": str(workspace) if workspace else None,
-        "workspaceValid": bool(workspace and is_workspace(workspace)),
+        "workspaceValid": valid,
         "python": sys.executable,
         "pythonVersion": python_version(),
         "pythonMinimum": ".".join(str(part) for part in PYTHON_MINIMUM),
@@ -377,7 +418,38 @@ def doctor_problems(report: dict[str, object]) -> list[str]:
     benign = records.get("availability") == "available" or records.get("category") == "storage-missing"
     if report["workspaceValid"] and not benign:
         problems.append(f"git operation records {records.get('availability')} ({records.get('reason')}): {records.get('recovery', '')}".rstrip(": "))
+    layout = report.get("workspaceLayout") if report["workspaceValid"] else None
+    if layout:
+        problems.extend(layout_problems(layout))
     return problems
+
+
+def layout_problems(layout: dict[str, object]) -> list[str]:
+    problems = []
+    if layout["toolsRoot"] == "missing":
+        problems.append(f".tools/ is missing: run {CLI_NAME} bootstrap to create it")
+    elif layout["toolsRoot"] == "unsafe":
+        problems.append(f".tools is a symlink or file, not a directory: replace it by hand; see {LAYOUT_DOC}")
+    if layout["toolsIgnored"] is False:
+        problems.append(f".tools/ is not Git-ignored: add /.tools/ to the workspace .gitignore; see {LAYOUT_DOC}")
+    if layout["legacyToolsCount"]:
+        names = ", ".join(layout["legacyTools"]) + (", ..." if layout["legacyToolsCount"] > len(layout["legacyTools"]) else "")
+        problems.append(f"artifacts/tools/ still holds {entry_count(layout['legacyToolsCount'])} ({names}): "
+                        f"move shared tools to .tools/; see {LAYOUT_DOC}")
+    return problems
+
+
+def entry_count(count: int) -> str:
+    return f"{count} entry" if count == 1 else f"{count} entries"
+
+
+def format_layout(layout: dict[str, object] | None) -> str:
+    if not layout:
+        return "not checked"
+    ignored = {True: "ignored", False: "not ignored", None: "ignore unknown"}[layout["toolsIgnored"]]
+    count = layout["legacyToolsCount"]
+    legacy = f"{entry_count(count)} left in artifacts/tools" if count else "no legacy artifacts/tools"
+    return f".tools/ {layout['toolsRoot']}, {ignored}; {legacy}"
 
 
 def format_doctor(report: dict[str, object], problems: list[str]) -> str:
@@ -403,6 +475,8 @@ def format_doctor(report: dict[str, object], problems: list[str]) -> str:
     elif state != "available" and records.get("reason"):
         state += f" ({records['reason']})"
     lines.append(f"  git operation records: {state}")
+    if report["workspaceValid"]:
+        lines.append(f"  layout:    {format_layout(report.get('workspaceLayout'))}")
     lines.append("Problems:" if problems else "No problems found.")
     lines.extend(f"  - {problem}" for problem in problems)
     return "\n".join(lines)

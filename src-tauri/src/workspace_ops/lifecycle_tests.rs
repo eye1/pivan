@@ -13,25 +13,35 @@ fn scaffold_artifacts_are_exclusive_and_do_not_follow_symlinks() {
     let root = tempfile::tempdir().unwrap();
     let outside = tempfile::tempdir().unwrap();
     fs::write(outside.path().join("sentinel"), b"retained").unwrap();
-    for kind in ["directory", "file", "symlink", "broken-symlink"] {
-        let target = root.path().join(kind);
-        fs::create_dir(&target).unwrap();
-        let artifacts = target.join("artifacts");
-        match kind {
-            "directory" => fs::create_dir(&artifacts).unwrap(),
-            "file" => fs::write(&artifacts, b"retained").unwrap(),
-            "symlink" => symlink(outside.path(), &artifacts).unwrap(),
-            _ => symlink(outside.path().join("missing"), &artifacts).unwrap(),
+    for name in ["artifacts", ".tools"] {
+        for kind in ["directory", "file", "symlink", "broken-symlink"] {
+            let target = root.path().join(format!("{name}-{kind}"));
+            fs::create_dir(&target).unwrap();
+            let collision = target.join(name);
+            match kind {
+                "directory" => fs::create_dir(&collision).unwrap(),
+                "file" => fs::write(&collision, b"retained").unwrap(),
+                "symlink" => symlink(outside.path(), &collision).unwrap(),
+                _ => symlink(outside.path().join("missing"), &collision).unwrap(),
+            }
+            let error = materialize_scaffold_artifacts(&target).unwrap_err();
+            assert!(error.contains("prior scaffold files were retained"));
+            assert!(error.contains(name));
+            assert!(fs::symlink_metadata(&collision).is_ok());
         }
-        assert!(materialize_scaffold_artifacts(&target)
-            .unwrap_err()
-            .contains("prior scaffold files were retained"));
-        assert!(fs::symlink_metadata(&artifacts).is_ok());
     }
+    let fresh = root.path().join("fresh");
+    fs::create_dir(&fresh).unwrap();
+    materialize_scaffold_artifacts(&fresh).unwrap();
+    assert!(fs::symlink_metadata(fresh.join("artifacts"))
+        .unwrap()
+        .is_dir());
+    assert!(fs::symlink_metadata(fresh.join(".tools")).unwrap().is_dir());
     let linked_root = root.path().join("linked-root");
     symlink(outside.path(), &linked_root).unwrap();
     assert!(materialize_scaffold_artifacts(&linked_root).is_err());
     assert!(!outside.path().join("artifacts").exists());
+    assert!(!outside.path().join(".tools").exists());
     assert_eq!(
         fs::read(outside.path().join("sentinel")).unwrap(),
         b"retained"

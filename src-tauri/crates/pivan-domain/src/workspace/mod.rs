@@ -5,6 +5,7 @@ pub mod task_templates;
 use serde::{Deserialize, Serialize};
 
 pub const WORKSPACE_SCRATCH_DIR: &str = "scratch.noindex";
+pub const WORKSPACE_TOOLS_DIR: &str = ".tools";
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]

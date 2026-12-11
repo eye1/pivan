@@ -71,24 +71,22 @@ def test_dry_run_absolute_spaced_path_and_default_branch_prefix(fixture):
     assert result.returncode == 0, result.stderr
     assert "Feature branch: e0007-t1009-helper" in result.stdout
     assert str(root / "pivan/e0007-t1009-helper") in result.stdout
-    assert "Would ensure Spotlight marker:" in result.stdout
-    assert ".metadata_never_index" in result.stdout
+    assert ".metadata_never_index" not in result.stdout
     assert "worktree add -b e0007-t1009-helper" in result.stdout
     assert "git -C" in result.stdout
     assert str(repo / "repos/_worktrees") not in result.stdout
     assert not root.exists()
 
 
-def test_allocation_creates_markers_before_worktree_content(fixture):
+def test_allocation_writes_no_spotlight_marker(fixture):
     _, root, git, run, _ = fixture
     result = run("--task", "T1009-helper")
     assert result.returncode == 0, result.stderr
     worktree = root / "pivan/e0007-t1009-helper"
     assert str(worktree) in result.stdout
     assert str(worktree) in git("worktree", "list", "--porcelain").stdout
-    for marker in (root / ".metadata_never_index", root / "pivan/.metadata_never_index"):
-        assert marker.is_file()
-        assert marker.stat().st_mtime_ns <= (worktree / "README.md").stat().st_mtime_ns
+    assert sorted(path.name for path in root.iterdir()) == ["pivan"]
+    assert sorted(path.name for path in (root / "pivan").iterdir()) == ["e0007-t1009-helper"]
 
 
 def fixture_cli(workspace):
@@ -407,7 +405,7 @@ def test_unmerged_index_cannot_be_overridden(fixture):
     assert not root.exists()
 
 
-@pytest.mark.parametrize("kind", ["direct-root", "aliased-root", "target-symlink", "marker-symlink", "foreign-target"])
+@pytest.mark.parametrize("kind", ["direct-root", "aliased-root", "target-symlink", "foreign-target"])
 def test_write_set_collisions_are_independent_of_dirt_override(fixture, tmp_path, kind):
     repo, root, git, run, _ = fixture
     branch = "t1354-refuse"
@@ -422,8 +420,6 @@ def test_write_set_collisions_are_independent_of_dirt_override(fixture, tmp_path
         args = ()
         if kind == "target-symlink":
             (root / "pivan" / branch).symlink_to(repo, target_is_directory=True)
-        elif kind == "marker-symlink":
-            (root / ".metadata_never_index").symlink_to(repo / "README.md")
         else:
             foreign = root / "pivan" / branch
             foreign.mkdir()
