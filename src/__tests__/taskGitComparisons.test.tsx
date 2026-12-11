@@ -87,22 +87,47 @@ function deferred<T>() {
   });
   return { promise, resolve };
 }
-function mount(value = observation()) {
-  vi.mocked(observeGitComparison).mockResolvedValue(value);
-  const store = createTestStore();
-  const reveal = vi.fn();
-  const result = render(
+const BRANCH = "same.txt · Merge-base → HEAD";
+const STAGED = "same.txt · HEAD → Index";
+const UNSTAGED = "same.txt · Index → Disk";
+const ROOTS = [{ root: "/repo", base: "main" }];
+const TWO_ROOTS = [...ROOTS, { root: "/second", base: "main" }];
+type PanelProps = Partial<Parameters<typeof TaskCockpitGitStateTab>[0]> & {
+  labels?: string[];
+};
+function panel(store: ReturnType<typeof createTestStore>, props: PanelProps = {}) {
+  const { labels = ["o/r"], ...rest } = props;
+  return (
     <Provider stabilityCheck="always" store={store}>
       <TaskCockpitGitStateTab
         taskPath="/task"
-        roots={[{ root: "/repo", base: "main" }]}
-        view={{ status: "clean", changedFileCount: 0, repos: [], repoLabels: ["o/r"] }}
-        onRevealFile={reveal}
+        roots={ROOTS}
+        view={{ status: "clean", changedFileCount: 0, repos: [], repoLabels: labels }}
+        onRevealFile={vi.fn()}
+        {...rest}
       />
-    </Provider>,
+    </Provider>
   );
-  return { ...result, store, reveal };
 }
+function renderPanel(props: PanelProps = {}, store = createTestStore()) {
+  return { ...render(panel(store, props)), store };
+}
+function mount(value = observation()) {
+  vi.mocked(observeGitComparison).mockResolvedValue(value);
+  const reveal = vi.fn();
+  return { ...renderPanel({ onRevealFile: reveal }), reveal };
+}
+function readByScope() {
+  vi.mocked(readGitComparisonFile).mockImplementation(async (_comparison, selected) => ({
+    original: `before ${selected.scope}`,
+    modified: `after ${selected.scope}`,
+    notice: null,
+  }));
+}
+const busy = () => screen.getByLabelText("Git comparison activity").getAttribute("aria-busy");
+const refreshGit = () => fireEvent.click(screen.getByRole("button", { name: "Refresh Git" }));
+const firstContext = (store: ReturnType<typeof createTestStore>) =>
+  Object.values(store.getState().git.comparisonContexts)[0];
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(observeLocalGitComparison).mockImplementation(async () => {
@@ -161,45 +186,40 @@ function BadgeLifetimeHarness({ visible }: { visible: boolean }) {
 
 describe("task comparison acquisition and presentation", () => {
   it.each([
-    ["working-tree", "Current image — saved working tree"],
-    ["index", "Current image — index"],
-    ["feature-head", "Current image — feature HEAD"],
-    ["head", "Deleted image — HEAD version"],
-    ["deleted-index", "Deleted image — index version"],
-    ["merge-base", "Deleted image — merge-base version"],
-  ] as const)(
-    "carries %s image content through acquisition and the pane",
-    async (source, label) => {
-      vi.mocked(readGitComparisonFile).mockResolvedValue({
-        original: null,
-        modified: null,
-        notice: null,
-        preview: { kind: "image", source, mime: "image/png", data: "aW1hZ2U=" },
-      });
+    ...(
+      [
+        ["working-tree", "Current image — saved working tree"],
+        ["index", "Current image — index"],
+        ["feature-head", "Current image — feature HEAD"],
+        ["head", "Deleted image — HEAD version"],
+        ["deleted-index", "Deleted image — index version"],
+        ["merge-base", "Deleted image — merge-base version"],
+      ] as const
+    ).map(([source, label]) => ({ source, label })),
+    ...(["unsupported", "too-large", "invalid", "unreadable", "missing"] as const).map(
+      (reason) => ({ reason }),
+    ),
+  ])("renders preview %o once without a diff", async (row) => {
+    vi.mocked(readGitComparisonFile).mockResolvedValue({
+      original: null,
+      modified: null,
+      notice: null,
+      preview:
+        "source" in row
+          ? { kind: "image", source: row.source, mime: "image/png", data: "aW1hZ2U=" }
+          : { kind: "fallback", reason: row.reason, message: `Preview ${row.reason}` },
+    });
+    if ("source" in row) {
       mount(observation({ localEntries: [], branchEntries: [{ ...entry, path: "icon.png" }] }));
-      const image = await screen.findByRole("img", { name: `icon.png — ${label}` });
+      const image = await screen.findByRole("img", { name: `icon.png — ${row.label}` });
       expect(image).toHaveAttribute("src", "data:image/png;base64,aW1hZ2U=");
-      expect(image).toHaveAccessibleName(`icon.png — ${label}`);
-      expect(screen.queryByText("Diff not loaded")).toBeNull();
-      expect(screen.queryByTestId("comparison-content")).toBeNull();
-    },
-  );
-
-  it.each(["unsupported", "too-large", "invalid", "unreadable", "missing"] as const)(
-    "renders %s fallback once without a misleading diff error",
-    async (reason) => {
-      vi.mocked(readGitComparisonFile).mockResolvedValue({
-        original: null,
-        modified: null,
-        notice: null,
-        preview: { kind: "fallback", reason, message: `Preview ${reason}` },
-      });
+    } else {
       mount();
-      expect(await screen.findAllByText(`Preview ${reason}`)).toHaveLength(1);
-      expect(screen.queryByText("Diff not loaded")).toBeNull();
-      expect(screen.queryByTestId("comparison-content")).toBeNull();
-    },
-  );
+      expect(await screen.findAllByText(`Preview ${row.reason}`)).toHaveLength(1);
+    }
+    expect(screen.queryByText("Diff not loaded")).toBeNull();
+    expect(screen.queryByTestId("comparison-content")).toBeNull();
+  });
 
   it("does not publish a stale image after selecting another comparison", async () => {
     const pending = deferred<GitComparisonContent>();
@@ -249,21 +269,16 @@ describe("task comparison acquisition and presentation", () => {
       });
     vi.mocked(observeGitComparison).mockImplementation(unavailableObservation);
     vi.mocked(observeLocalGitComparison).mockImplementation(unavailableObservation);
-    render(
-      <Provider stabilityCheck="always" store={createTestStore()}>
-        <TaskCockpitGitStateTab
-          taskPath="/labels"
-          roots={roots.map((root) => ({ root, base: "main" }))}
-          view={{
-            status: "clean",
-            changedFileCount: 0,
-            repos: [status(roots[1], "Beta"), status(roots[0], "Alpha"), status(roots[2], "  ")],
-            repoLabels: ["Alpha", "Beta", "unknown"],
-          }}
-          onRevealFile={vi.fn()}
-        />
-      </Provider>,
-    );
+    renderPanel({
+      taskPath: "/labels",
+      roots: roots.map((root) => ({ root, base: "main" })),
+      view: {
+        status: "clean",
+        changedFileCount: 0,
+        repos: [status(roots[1], "Beta"), status(roots[0], "Alpha"), status(roots[2], "  ")],
+        repoLabels: ["Alpha", "Beta", "unknown"],
+      },
+    });
     const a = within(await screen.findByRole("region", { name: roots[0] }));
     const b = within(await screen.findByRole("region", { name: roots[1] }));
     const c = within(await screen.findByRole("region", { name: roots[2] }));
@@ -282,122 +297,64 @@ describe("task comparison acquisition and presentation", () => {
     expect(a.getByRole("button", { name: "Expand Alpha · shared" })).toBeTruthy();
     expect(b.getByRole("heading", { name: "Uncommitted (1)" })).toBeTruthy();
   });
-  it("clicking nested filename text acquires focus for real-target arrows across scopes", async () => {
-    vi.mocked(readGitComparisonFile).mockImplementation(async (_comparison, selected) => ({
-      original: `before ${selected.scope}`,
-      modified: `after ${selected.scope}`,
-      notice: null,
-    }));
-    mount();
-    await waitFor(() =>
-      expect(screen.getAllByRole("button", { name: /^same\.txt ·/ })).toHaveLength(3),
-    );
-    const rows = screen.getAllByRole("button", { name: /^same\.txt ·/ });
-    const refresh = screen.getByRole("button", { name: "Refresh Git" });
-    refresh.focus();
-    fireEvent.click(rows[0].querySelector(".diff-file-filename")!);
-    expect(document.activeElement).toBe(rows[0]);
-    await waitFor(() =>
-      expect(screen.getByTestId("comparison-content").textContent).toContain("after staged"),
-    );
-    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
-    await waitFor(() =>
-      expect(screen.getByTestId("comparison-content").textContent).toContain("after unstaged"),
-    );
-    expect(document.activeElement).toBe(rows[1]);
-    expect(rows[1].getAttribute("aria-pressed")).toBe("true");
-    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown", repeat: true });
-    await waitFor(() =>
-      expect(screen.getByTestId("comparison-content").textContent).toContain("after branch"),
-    );
-    expect(document.activeElement).toBe(rows[2]);
-    fireEvent.keyDown(document.activeElement!, { key: "ArrowUp" });
-    await waitFor(() =>
-      expect(screen.getByTestId("comparison-content").textContent).toContain("after unstaged"),
-    );
-    expect(document.activeElement).toBe(rows[1]);
-  });
-
-  it("ArrowUp/ArrowDown selects adjacent rows by scope identity and previews them", async () => {
-    mount();
-    await waitFor(() =>
-      expect(screen.getAllByRole("button", { name: /^same\.txt ·/ })).toHaveLength(3),
-    );
-    const rows = screen.getAllByRole("button", { name: /^same\.txt ·/ });
-    expect(rows.map((row) => row.getAttribute("aria-label"))).toEqual([
-      "same.txt · HEAD → Index",
-      "same.txt · Index → Disk",
-      "same.txt · Merge-base → HEAD",
-    ]);
-    rows[0].focus();
-    fireEvent.keyDown(rows[0], { key: "ArrowDown" });
-    await waitFor(() => expect(rows[1].getAttribute("aria-pressed")).toBe("true"));
-    expect(document.activeElement).toBe(rows[1]);
-    fireEvent.keyDown(rows[1], { key: "ArrowDown" });
-    await waitFor(() => expect(rows[2].getAttribute("aria-pressed")).toBe("true"));
-    expect(rows[1].getAttribute("aria-pressed")).toBe("false");
-    await waitFor(() => expect(screen.getByTestId("comparison-content")).toBeTruthy());
-    fireEvent.keyDown(rows[2], { key: "ArrowDown" });
-    expect(rows[2].getAttribute("aria-pressed")).toBe("true");
-    fireEvent.keyDown(rows[2], { key: "ArrowUp" });
-    await waitFor(() => expect(rows[1].getAttribute("aria-pressed")).toBe("true"));
-  });
-
-  it("arrow navigation skips collapsed repositories and Reveal actions", async () => {
+  it("moves selection and focus by scope with arrows, ignoring Reveal and collapsed repositories", async () => {
+    readByScope();
     const { reveal } = mount();
-    const rows = await screen.findAllByRole("button", { name: /^same\.txt ·/ });
-    const revealButton = screen.getAllByRole("button", { name: /^Reveal same\.txt/ })[0];
-    fireEvent.keyDown(revealButton, { key: "ArrowDown" });
-    expect(rows[1].getAttribute("aria-pressed")).not.toBe("true");
+    await waitFor(() =>
+      expect(screen.getAllByRole("button", { name: /^same\.txt ·/ })).toHaveLength(3),
+    );
+    const rows = screen.getAllByRole("button", { name: /^same\.txt ·/ });
+    expect(rows.map((row) => row.getAttribute("aria-label"))).toEqual([STAGED, UNSTAGED, BRANCH]);
+    fireEvent.keyDown(screen.getAllByRole("button", { name: /^Reveal same\.txt/ })[0], {
+      key: "ArrowDown",
+    });
+    expect(rows[1]).not.toHaveAttribute("aria-pressed", "true");
+    screen.getByRole("button", { name: "Refresh Git" }).focus();
+    fireEvent.click(rows[0].querySelector(".diff-file-filename")!);
+    for (const [key, index, scope] of [
+      [null, 0, "staged"],
+      ["ArrowDown", 1, "unstaged"],
+      ["ArrowDown", 2, "branch"],
+      ["ArrowDown", 2, "branch"],
+      ["ArrowUp", 1, "unstaged"],
+    ] as const) {
+      if (key) fireEvent.keyDown(document.activeElement!, { key, repeat: index === 2 });
+      await waitFor(() =>
+        expect(screen.getByTestId("comparison-content")).toHaveTextContent(`after ${scope}`),
+      );
+      expect(document.activeElement).toBe(rows[index]);
+      expect(rows.map((row) => row.getAttribute("aria-pressed"))).toEqual(
+        [0, 1, 2].map((i) => String(i === index)),
+      );
+    }
     expect(reveal).not.toHaveBeenCalled();
     fireEvent.click(document.querySelector<HTMLElement>(".diff-repo-toggle")!);
     expect(screen.queryAllByRole("button", { name: /^same\.txt ·/ })).toHaveLength(0);
   });
 
-  it("projects connected partial and retained observations into the rail while metadata stays live", async () => {
+  it("keeps the rail badge and metadata live while hidden and reads content only when visible", async () => {
     vi.mocked(observeGitComparison).mockResolvedValue(
       observation({ target: null, branchEntries: [], branchError: "Provider unavailable" }),
     );
     const store = createTestStore();
-    const element = (visible: boolean) => (
+    const harness = (visible: boolean) => (
       <Provider stabilityCheck="always" store={store}>
         <BadgeLifetimeHarness visible={visible} />
       </Provider>
     );
-    const { rerender } = render(element(false));
+    const { rerender } = render(harness(false));
     const git = await screen.findByRole("button", { name: "Git 1+" });
     expect(git.textContent).toBe("🌿Git1+");
-    expect(readGitComparisonFile).not.toHaveBeenCalled();
     vi.mocked(observeGitComparison).mockResolvedValue(observation());
     act(() => store.dispatch(comparisonInvalidated("/repo/same.txt")));
     await screen.findByRole("button", { name: "Git 2" });
     expect(readGitComparisonFile).not.toHaveBeenCalled();
-    rerender(element(true));
-    await screen.findByRole("heading", { name: "Committed (1)" });
-    vi.mocked(observeGitComparison).mockRejectedValueOnce(new Error("offline"));
-    fireEvent.click(screen.getByRole("button", { name: "Refresh Git" }));
-    await screen.findByText(/Last-known \/ incomplete:.*offline/);
-    expect(await screen.findByRole("button", { name: "Git 2+" })).toBe(git);
-    expect(git.textContent).toBe("🌿Git2+");
-    expect(screen.getByRole("button", { name: "Refresh Git" })).toBeTruthy();
-  });
-  it("keeps metadata live without selected-content reads while hidden and revalidates on return", async () => {
-    vi.mocked(observeGitComparison).mockResolvedValue(observation());
-    const store = createTestStore();
-    const renderPanel = (visible: boolean) => (
-      <Provider stabilityCheck="always" store={store}>
-        <BadgeLifetimeHarness visible={visible} />
-      </Provider>
-    );
-    const { rerender } = render(renderPanel(false));
-    await screen.findByRole("heading", { name: "Committed (1)" });
-    expect(readGitComparisonFile).not.toHaveBeenCalled();
-    rerender(renderPanel(true));
-    fireEvent.click(await screen.findByRole("button", { name: "same.txt · Merge-base → HEAD" }));
+    rerender(harness(true));
+    fireEvent.click(await screen.findByRole("button", { name: BRANCH }));
     await screen.findByTestId("comparison-content");
-    rerender(renderPanel(false));
+    rerender(harness(false));
     await waitFor(() => {
-      const current = Object.values(store.getState().git.comparisonContexts)[0];
+      const current = firstContext(store);
       expect(current.requestId || current.targetRequestId || current.contentRequestId).toBeFalsy();
     });
     const reads = vi.mocked(readGitComparisonFile).mock.calls.length;
@@ -407,11 +364,17 @@ describe("task comparison acquisition and presentation", () => {
       expect(vi.mocked(observeGitComparison).mock.calls.length).toBeGreaterThan(scans),
     );
     expect(readGitComparisonFile).toHaveBeenCalledTimes(reads);
-    rerender(renderPanel(true));
+    rerender(harness(true));
     await waitFor(() =>
       expect(vi.mocked(readGitComparisonFile).mock.calls.length).toBeGreaterThan(reads),
     );
+    vi.mocked(observeGitComparison).mockRejectedValueOnce(new Error("offline"));
+    refreshGit();
+    await screen.findByText(/Last-known \/ incomplete:.*offline/);
+    expect(await screen.findByRole("button", { name: "Git 2+" })).toBe(git);
+    expect(git.textContent).toBe("🌿Git2+");
   });
+
   it("delivers local selection independently of pending provider validation and survives its completion", async () => {
     const branch = deferred<GitComparison>();
     const bytes = deferred<GitComparisonContent>();
@@ -421,11 +384,11 @@ describe("task comparison acquisition and presentation", () => {
       observation({ target: null, branchEntries: [], branchError: "Branch validation pending" }),
     );
     vi.mocked(readGitComparisonFile).mockReturnValue(bytes.promise);
-    fireEvent.click(await screen.findByRole("button", { name: "same.txt · Index → Disk" }));
+    fireEvent.click(await screen.findByRole("button", { name: UNSTAGED }));
     await waitFor(() => expect(readGitComparisonFile).toHaveBeenCalledTimes(1));
     expect(screen.getByRole("heading", { name: "Committed (Checking)" })).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Committed (0)" })).toBeNull();
-    expect(Object.values(store.getState().git.comparisonContexts)[0].targetRequestId).toBeTruthy();
+    expect(firstContext(store).targetRequestId).toBeTruthy();
     await act(async () =>
       branch.resolve(
         observation({
@@ -440,15 +403,11 @@ describe("task comparison acquisition and presentation", () => {
     await act(async () =>
       bytes.resolve({ original: "index bytes", modified: "current local bytes", notice: null }),
     );
-    expect((await screen.findByTestId("comparison-content")).textContent).toContain(
+    expect(await screen.findByTestId("comparison-content")).toHaveTextContent(
       "current local bytes",
     );
-    expect(
-      Object.values(store.getState().git.comparisonContexts)[0].contentObservation?.observedAt,
-    ).toBe(1);
-    expect(screen.getByLabelText("Git comparison activity").getAttribute("aria-busy")).toBe(
-      "false",
-    );
+    expect(firstContext(store).contentObservation?.observedAt).toBe(1);
+    expect(busy()).toBe("false");
   });
 
   it("publishes current local bytes before a delayed provider and rejects a detached late target", async () => {
@@ -458,14 +417,14 @@ describe("task comparison acquisition and presentation", () => {
     vi.mocked(observeLocalGitComparison).mockResolvedValue(
       observation({ target: null, branchEntries: [], branchError: "Branch validation pending" }),
     );
-    fireEvent.click(await screen.findByRole("button", { name: "same.txt · Index → Disk" }));
-    expect((await screen.findByTestId("comparison-content")).textContent).toContain("feature");
-    const id = Object.keys(store.getState().git.comparisonContexts)[0];
+    fireEvent.click(await screen.findByRole("button", { name: UNSTAGED }));
+    expect(await screen.findByTestId("comparison-content")).toHaveTextContent("feature");
     unmount();
     await act(async () => branch.resolve(observation()));
-    expect(store.getState().git.comparisonContexts[id].targetRequestId).toBeNull();
-    expect(store.getState().git.comparisonContexts[id].observations[0].target).toBeNull();
+    expect(firstContext(store).targetRequestId).toBeNull();
+    expect(firstContext(store).observations[0].target).toBeNull();
   });
+
   it("keeps committed clean-tree files, loads only selected content, and separates same-path local scopes", async () => {
     const { store, reveal } = mount();
     await screen.findByRole("heading", { name: "Committed (1)" });
@@ -480,16 +439,16 @@ describe("task comparison acquisition and presentation", () => {
       expect.objectContaining({ root: "/repo" }),
       { ...entry, scope: "staged" },
     );
-    fireEvent.click(screen.getByRole("button", { name: "same.txt · Merge-base → HEAD" }));
+    fireEvent.click(screen.getByRole("button", { name: BRANCH }));
     await waitFor(() =>
       expect(readGitComparisonFile).toHaveBeenLastCalledWith(observation(), entry),
     );
     expect(store.getState().git.selectedDiffPath).toBeNull();
     expect(screen.getByTestId("comparison-content")).toBeTruthy();
-    const stagedRow = screen.getByRole("button", { name: "same.txt · HEAD → Index" });
+    const stagedRow = screen.getByRole("button", { name: STAGED });
     expect(stagedRow.textContent).toContain("M · Staged");
     expect(stagedRow.textContent).not.toContain("HEAD → Index");
-    fireEvent.click(screen.getByRole("button", { name: "same.txt · Index → Disk" }));
+    fireEvent.click(screen.getByRole("button", { name: UNSTAGED }));
     await waitFor(() =>
       expect(readGitComparisonFile).toHaveBeenLastCalledWith(observation(), {
         ...entry,
@@ -506,33 +465,40 @@ describe("task comparison acquisition and presentation", () => {
       false,
     );
   });
-  it("keeps the selected review mounted and interactive throughout a pending refresh", async () => {
+  it("keeps a manual review mounted through pending and category-changing refreshes", async () => {
     mount();
-    fireEvent.click(await screen.findByRole("button", { name: "same.txt · Merge-base → HEAD" }));
+    fireEvent.click(await screen.findByRole("button", { name: BRANCH }));
     const viewer = await screen.findByTestId("comparison-content");
+    const selected = () =>
+      expect(screen.getByRole("button", { name: BRANCH })).toHaveAttribute("aria-pressed", "true");
     const pending = deferred<GitComparison>();
     vi.mocked(observeGitComparison).mockReturnValueOnce(pending.promise);
-    fireEvent.click(screen.getByRole("button", { name: "Refresh Git" }));
+    refreshGit();
     await waitFor(() => expect(observeGitComparison).toHaveBeenCalledTimes(2));
-    expect(screen.getByRole("button", { name: "same.txt · Merge-base → HEAD" })).toBeTruthy();
+    selected();
     expect(screen.getByTestId("comparison-content")).toBe(viewer);
     expect(screen.queryByText("Pick a changed file")).toBeNull();
     await act(async () => pending.resolve(observation({ observedAt: 2 })));
     expect(await screen.findByTestId("comparison-content")).toBe(viewer);
+    for (const [localEntries, uncommitted] of [
+      [[], false],
+      [observation().localEntries, true],
+    ] as const) {
+      vi.mocked(observeGitComparison).mockResolvedValue(
+        observation({ localEntries: [...localEntries] }),
+      );
+      refreshGit();
+      await waitFor(() =>
+        expect(Boolean(screen.queryByRole("region", { name: "Uncommitted" }))).toBe(uncommitted),
+      );
+      selected();
+      expect(screen.getByTestId("comparison-content")).toBeInTheDocument();
+    }
   });
 
   it("labels partial repository association and its incomplete counts", async () => {
     vi.mocked(observeGitComparison).mockResolvedValue(observation());
-    render(
-      <Provider stabilityCheck="always" store={createTestStore()}>
-        <TaskCockpitGitStateTab
-          taskPath="/partial-task"
-          roots={[{ root: "/repo", base: "main" }]}
-          view={{ status: "clean", changedFileCount: 0, repos: [], repoLabels: ["o/r", "missing"] }}
-          onRevealFile={vi.fn()}
-        />
-      </Provider>,
-    );
+    renderPanel({ taskPath: "/partial-task", labels: ["o/r", "missing"] });
     await screen.findByRole("heading", { name: "Committed (1)" });
     expect(screen.getByText(/1 recorded repository has no unique matching checkout/)).toBeTruthy();
   });
@@ -541,19 +507,14 @@ describe("task comparison acquisition and presentation", () => {
     vi.mocked(observeGitComparison).mockImplementation(async (root) =>
       observation({ root, localEntries: root === "/repo" ? [] : [{ ...entry, scope: "staged" }] }),
     );
-    render(
-      <Provider stabilityCheck="always" store={createTestStore()}>
-        <TaskCockpitGitStateTab
-          taskPath="/multi"
-          roots={[
-            { root: "/repo", base: "main" },
-            { root: "/second", base: "release" },
-          ]}
-          view={{ status: "clean", changedFileCount: 0, repos: [], repoLabels: ["one", "two"] }}
-          onRevealFile={vi.fn()}
-        />
-      </Provider>,
-    );
+    renderPanel({
+      taskPath: "/multi",
+      roots: [
+        { root: "/repo", base: "main" },
+        { root: "/second", base: "release" },
+      ],
+      labels: ["one", "two"],
+    });
     expect(await screen.findAllByRole("heading", { name: "Committed (1)" })).toHaveLength(2);
     expect(
       within(screen.getByRole("region", { name: "/repo" })).queryByRole("region", {
@@ -568,109 +529,80 @@ describe("task comparison acquisition and presentation", () => {
     expect(screen.queryByText("No uncommitted changes")).toBeNull();
   });
 
-  it("updates empty categories through refresh while preserving the sibling selection", async () => {
-    mount(observation({ localEntries: [] }));
-    const branchRow = await screen.findByRole("button", { name: "same.txt · Merge-base → HEAD" });
-    fireEvent.click(branchRow);
-    await screen.findByTestId("comparison-content");
-    vi.mocked(observeGitComparison).mockResolvedValue(observation());
-    fireEvent.click(screen.getByRole("button", { name: "Refresh Git" }));
-    await screen.findByRole("heading", { name: "Uncommitted (1)" });
-    expect(
-      screen
-        .getByRole("button", { name: "same.txt · Merge-base → HEAD" })
-        .getAttribute("aria-pressed"),
-    ).toBe("true");
-    vi.mocked(observeGitComparison).mockResolvedValue(observation({ localEntries: [] }));
-    fireEvent.click(screen.getByRole("button", { name: "Refresh Git" }));
-    await waitFor(() => expect(screen.queryByRole("region", { name: "Uncommitted" })).toBeNull());
-    expect(screen.getByTestId("comparison-content")).toBeTruthy();
-  });
-
-  it("never presents initial unknown or unavailable comparisons as proven empty", async () => {
+  it("never presents unknown or unavailable comparisons as empty and keeps Uncommitted usable", async () => {
     const pending = deferred<GitComparison>();
     vi.mocked(observeGitComparison).mockReturnValue(pending.promise);
-    const store = createTestStore();
-    render(
-      <Provider stabilityCheck="always" store={store}>
-        <TaskCockpitGitStateTab
-          taskPath="/task"
-          roots={[{ root: "/repo", base: "main" }]}
-          view={{ status: "clean", changedFileCount: 0, repos: [], repoLabels: ["o/r"] }}
-          onRevealFile={vi.fn()}
-        />
-      </Provider>,
-    );
+    renderPanel();
     expect(screen.queryByText("Reading comparison…")).toBeNull();
-    expect(screen.getByLabelText("Git comparison activity").getAttribute("aria-busy")).toBe("true");
+    expect(busy()).toBe("true");
     expect(screen.queryByText("Pick a changed file")).toBeNull();
     await act(async () =>
       pending.resolve(
         observation({ target: null, branchError: "Provider unavailable", branchEntries: [] }),
       ),
     );
-    await screen.findByText(/Branch comparison unavailable/);
-    expect(screen.queryByText("0 files")).toBeNull();
-    expect(screen.queryByText("No changed files.")).toBeNull();
-    expect(screen.queryByText("No new files.")).toBeNull();
+    await screen.findByText("Branch comparison unavailable");
+    expect(screen.getByText("Provider unavailable")).toBeTruthy();
+    for (const text of ["0 files", "No changed files.", "No new files."])
+      expect(screen.queryByText(text)).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Committed (0)" })).toBeNull();
+    expect(screen.getByRole("heading", { name: "Uncommitted (1)" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: STAGED })).toBeTruthy();
   });
-  it("omits a valid empty Committed section alongside local rows", async () => {
-    mount(
-      observation({
+  it.each<
+    [
+      string,
+      Partial<GitComparison>,
+      { headings: string[]; buttons: (string | RegExp)[]; text: RegExp[] },
+      string[],
+    ]
+  >([
+    [
+      "an empty unconfirmed Committed beside local rows",
+      {
         branchEntries: [],
         target: {
           ...observation().target!,
           source: "Recorded base · unpublished branch",
           confirmed: false,
         },
-      }),
-    );
-    await screen.findByRole("heading", { name: "Uncommitted (1)" });
-    await waitFor(() =>
-      expect(screen.getByLabelText("Git comparison activity").getAttribute("aria-busy")).toBe(
-        "false",
-      ),
-    );
-    expect(screen.queryByRole("region", { name: "Committed" })).toBeNull();
-    expect(screen.queryByText(/Recorded base · unpublished branch/)).toBeNull();
-    expect(screen.queryByText("No committed changes yet")).toBeNull();
-    expect(screen.queryByRole("button", { name: "View Uncommitted changes" })).toBeNull();
-    expect(screen.getByRole("button", { name: "same.txt · HEAD → Index" })).toBeTruthy();
-  });
-  it("omits both categories when both observations are complete and empty", async () => {
-    mount(observation({ localEntries: [], branchEntries: [] }));
-    await waitFor(() =>
-      expect(screen.getByLabelText("Git comparison activity").getAttribute("aria-busy")).toBe(
-        "false",
-      ),
-    );
-    expect(
-      screen.getByRole("button", { name: /Collapse Unknown repository · feature/ }),
-    ).toBeTruthy();
-    expect(screen.queryByRole("region", { name: "Uncommitted" })).toBeNull();
-    expect(screen.queryByRole("region", { name: "Committed" })).toBeNull();
-  });
-  it("preserves incomplete and unconfirmed empty comparisons", async () => {
-    mount(
-      observation({
+      },
+      { headings: ["Uncommitted (1)"], buttons: [STAGED], text: [] },
+      ["Committed"],
+    ],
+    [
+      "both empty and complete",
+      { localEntries: [], branchEntries: [] },
+      { headings: [], buttons: [/Collapse Unknown repository · feature/], text: [] },
+      ["Committed", "Uncommitted"],
+    ],
+    [
+      "incomplete and unconfirmed empties",
+      {
         branchEntries: [],
         localEntries: [],
         localLimited: true,
         target: { ...observation().target!, confirmed: false },
-      }),
-    );
-    await screen.findByText(/Last-known \/ unconfirmed/);
-    expect(screen.getByRole("heading", { name: "Uncommitted (0+) · incomplete" })).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Committed (0)" })).toBeTruthy();
+      },
+      {
+        headings: ["Uncommitted (0+) · incomplete", "Committed (0)"],
+        buttons: [],
+        text: [/Last-known \/ unconfirmed/],
+      },
+      [],
+    ],
+  ])("shows only proven categories for %s", async (_name, overrides, present, absent) => {
+    mount(observation(overrides));
+    await waitFor(() => expect(busy()).toBe("false"));
+    for (const name of present.headings) expect(screen.getByRole("heading", { name })).toBeTruthy();
+    for (const name of present.buttons) expect(screen.getByRole("button", { name })).toBeTruthy();
+    for (const text of present.text) expect(screen.getByText(text)).toBeTruthy();
+    for (const name of absent) expect(screen.queryByRole("region", { name })).toBeNull();
+    for (const text of [/Recorded base · unpublished branch/, "No committed changes yet"])
+      expect(screen.queryByText(text)).toBeNull();
+    expect(screen.queryByRole("button", { name: "View Uncommitted changes" })).toBeNull();
   });
-  it("shows unavailable target independently and keeps Uncommitted usable", async () => {
-    mount(observation({ target: null, branchError: "Provider unavailable", branchEntries: [] }));
-    await screen.findByText("Branch comparison unavailable");
-    expect(screen.getByText("Provider unavailable")).toBeTruthy();
-    expect(screen.queryByRole("heading", { name: "Committed (0)" })).toBeNull();
-    expect(screen.getByRole("heading", { name: "Uncommitted (1)" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "same.txt · HEAD → Index" })).toBeTruthy();
-  });
+
   it("orders Uncommitted as one A–Z filename list with status labels, and the default follows it", async () => {
     mount(
       observation({
@@ -711,45 +643,39 @@ describe("task comparison acquisition and presentation", () => {
     await waitFor(() => expect(rowsByName[1].getAttribute("aria-pressed")).toBe("true"));
   });
 
-  it("Show more windows over sorted names, so the first page holds the earliest A–Z paths", async () => {
+  it("windows sorted rows by 100 and labels incomplete and last-known facts", async () => {
     const paths = Array.from({ length: 120 }, (_, i) => `z${String(119 - i).padStart(3, "0")}.ts`);
-    mount(
-      observation({
-        branchEntries: [],
-        localEntries: [
-          ...paths.map((path) => ({ ...entry, path, scope: "unstaged" as const })),
-          { ...entry, path: "aaa.ts", scope: "unstaged" as const },
-        ],
-      }),
-    );
-    await screen.findByRole("button", { name: /^aaa\.ts ·/ });
-    expect(screen.getAllByRole("button", { name: /· Index → Disk$/ })).toHaveLength(100);
-    expect(screen.queryByRole("button", { name: /^z119\.ts ·/ })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Show more files" }));
-    expect(screen.getByRole("button", { name: /^z119\.ts ·/ })).toBeTruthy();
-  });
-
-  it("bounds initial list rendering and visibly labels incomplete and last-known facts", async () => {
     mount(
       observation({
         target: { ...observation().target!, confirmed: false },
         branchLimited: true,
         branchEntries: Array.from({ length: 200 }, (_, i) => ({ ...entry, path: `file-${i}` })),
+        localEntries: [...paths, "aaa.ts"].map((path) => ({
+          ...entry,
+          path,
+          scope: "unstaged" as const,
+        })),
       }),
     );
     await screen.findByRole("heading", { name: "Committed (200+) · incomplete" });
     expect(screen.getByText(/Last-known \/ unconfirmed/)).toBeTruthy();
-    expect(screen.getAllByRole("button", { name: /Merge-base → HEAD$/ })).toHaveLength(100);
-    fireEvent.click(screen.getByRole("button", { name: "Show more files" }));
-    expect(screen.getAllByRole("button", { name: /Merge-base → HEAD$/ })).toHaveLength(200);
+    await screen.findByRole("button", { name: /^aaa\.ts ·/ });
+    const count = (scope: RegExp) => screen.queryAllByRole("button", { name: scope }).length;
+    expect([count(/· Index → Disk$/), count(/Merge-base → HEAD$/)]).toEqual([100, 100]);
+    expect(screen.queryByRole("button", { name: /^z119\.ts ·/ })).toBeNull();
+    for (const button of screen.getAllByRole("button", { name: "Show more files" }))
+      fireEvent.click(button);
+    expect(screen.getByRole("button", { name: /^z119\.ts ·/ })).toBeTruthy();
+    expect(count(/Merge-base → HEAD$/)).toBe(200);
   });
+
   it("rejects same-path mode switches and ABA selection completions while bounding selected reads", async () => {
     const first = deferred<GitComparisonContent>();
     vi.mocked(readGitComparisonFile).mockReturnValueOnce(first.promise);
     mount();
-    fireEvent.click(await screen.findByRole("button", { name: "same.txt · Merge-base → HEAD" }));
+    fireEvent.click(await screen.findByRole("button", { name: BRANCH }));
     await waitFor(() => expect(readGitComparisonFile).toHaveBeenCalledTimes(1));
-    fireEvent.click(screen.getByRole("button", { name: "same.txt · HEAD → Index" }));
+    fireEvent.click(screen.getByRole("button", { name: STAGED }));
     expect(readGitComparisonFile).toHaveBeenCalledTimes(1);
     await act(async () =>
       first.resolve({ original: "wrong", modified: "stale branch", notice: null }),
@@ -834,21 +760,16 @@ describe("same-repository allocations (T1793)", () => {
       modified: `${observed.root.split("/").pop()} ${selected.scope} modified`,
       notice: null,
     }));
-    render(
-      <Provider stabilityCheck="always" store={createTestStore()}>
-        <TaskCockpitGitStateTab
-          taskPath="/allocations"
-          roots={roots}
-          view={{
-            status: "clean",
-            changedFileCount: 0,
-            repos: statuses,
-            repoLabels: ["pivan", "pivan"],
-          }}
-          onRevealFile={vi.fn()}
-        />
-      </Provider>,
-    );
+    renderPanel({
+      taskPath: "/allocations",
+      roots,
+      view: {
+        status: "clean",
+        changedFileCount: 0,
+        repos: statuses,
+        repoLabels: ["pivan", "pivan"],
+      },
+    });
     const group = async (leaf: string) =>
       within(await screen.findByRole("region", { name: `/wt/pivan/${leaf}` }));
     const a = await group("alloc-a");
@@ -862,19 +783,19 @@ describe("same-repository allocations (T1793)", () => {
     await waitFor(() =>
       expect(content()).toBe("alloc-a staged original → alloc-a staged modified"),
     );
-    fireEvent.click(await a.findByRole("button", { name: "same.txt · Merge-base → HEAD" }));
+    fireEvent.click(await a.findByRole("button", { name: BRANCH }));
     await waitFor(() =>
       expect(content()).toBe("alloc-a branch original → alloc-a branch modified"),
     );
-    fireEvent.click(b.getByRole("button", { name: "same.txt · Merge-base → HEAD" }));
+    fireEvent.click(b.getByRole("button", { name: BRANCH }));
     await waitFor(() =>
       expect(content()).toBe("alloc-b branch original → alloc-b branch modified"),
     );
-    fireEvent.click(b.getByRole("button", { name: "same.txt · Index → Disk" }));
+    fireEvent.click(b.getByRole("button", { name: UNSTAGED }));
     await waitFor(() =>
       expect(content()).toBe("alloc-b unstaged original → alloc-b unstaged modified"),
     );
-    fireEvent.click(a.getByRole("button", { name: "same.txt · Index → Disk" }));
+    fireEvent.click(a.getByRole("button", { name: UNSTAGED }));
     await waitFor(() =>
       expect(content()).toBe("alloc-a unstaged original → alloc-a unstaged modified"),
     );
@@ -885,14 +806,8 @@ describe("same-repository allocations (T1793)", () => {
       ["/wt/pivan/alloc-b", "unstaged"],
       ["/wt/pivan/alloc-a", "unstaged"],
     ]);
-    expect(a.getByRole("button", { name: "same.txt · Index → Disk" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-    expect(b.getByRole("button", { name: "same.txt · Index → Disk" })).toHaveAttribute(
-      "aria-pressed",
-      "false",
-    );
+    expect(a.getByRole("button", { name: UNSTAGED })).toHaveAttribute("aria-pressed", "true");
+    expect(b.getByRole("button", { name: UNSTAGED })).toHaveAttribute("aria-pressed", "false");
   });
 
   it("labels a missing same-repository allocation as an incomplete allocation", async () => {
@@ -905,16 +820,11 @@ describe("same-repository allocations (T1793)", () => {
       false,
     );
     expect("repoLabels" in view && view.repoLabels).toEqual(["pivan", "pivan"]);
-    render(
-      <Provider stabilityCheck="always" store={createTestStore()}>
-        <TaskCockpitGitStateTab
-          taskPath="/allocation-missing"
-          roots={taskComparisonRoots(allocations, [statuses[1]])}
-          view={view}
-          onRevealFile={vi.fn()}
-        />
-      </Provider>,
-    );
+    renderPanel({
+      taskPath: "/allocation-missing",
+      roots: taskComparisonRoots(allocations, [statuses[1]]),
+      view,
+    });
     expect(
       await screen.findByText(/1 recorded allocation has no unique matching checkout/),
     ).toBeTruthy();
@@ -943,23 +853,11 @@ describe("targeted comparison acquisition", () => {
         observation({ root, metadataPaths: [`${root}/.git/index`] }),
       );
       const store = createTestStore();
-      render(
-        <Provider stabilityCheck="always" store={store}>
-          <TaskCockpitGitStateTab
-            taskPath="/targeting"
-            roots={[
-              { root: "/repo", base: "main" },
-              { root: "/second", base: "main" },
-            ]}
-            view={{ status: "clean", changedFileCount: 0, repos: [], repoLabels: ["one", "two"] }}
-            onRevealFile={vi.fn()}
-          />
-        </Provider>,
-      );
+      renderPanel({ taskPath: "/targeting", roots: TWO_ROOTS, labels: ["one", "two"] }, store);
       await screen.findAllByRole("heading", { name: "Committed (1)" });
       fireEvent.click(
         screen.getAllByRole("button", {
-          name: scope === "branch" ? "same.txt · Merge-base → HEAD" : "same.txt · Index → Disk",
+          name: scope === "branch" ? BRANCH : UNSTAGED,
         })[0],
       );
       await waitFor(() =>
@@ -1069,13 +967,13 @@ describe("targeted dependency safety", () => {
     const { container } = mount();
     await screen.findByRole("heading", { name: "Committed (1)" });
     vi.mocked(observeGitComparison).mockRejectedValueOnce(new Error("root offline"));
-    fireEvent.click(screen.getByRole("button", { name: "Refresh Git" }));
+    refreshGit();
     await screen.findByText(/Last-known \/ incomplete:.*root offline/);
     const pending = deferred<GitComparison>();
     vi.mocked(observeGitComparison).mockReturnValueOnce(pending.promise);
-    fireEvent.click(screen.getByRole("button", { name: "Refresh Git" }));
+    refreshGit();
     await waitFor(() => expect(observeGitComparison).toHaveBeenCalledTimes(3));
-    expect(screen.getByLabelText("Git comparison activity").getAttribute("aria-busy")).toBe("true");
+    expect(busy()).toBe("true");
     expect(screen.getByText(/Last-known \/ incomplete:.*root offline/)).toBeTruthy();
     expect(screen.queryByText("Refreshing comparison…")).toBeNull();
     expect(container.querySelector(".task-cockpit-comparison-controls [aria-live]")).toBeNull();
@@ -1313,16 +1211,13 @@ describe("initial file default (T1839)", () => {
     screen
       .queryAllByRole("button", { pressed: true })
       .map((button) => button.getAttribute("aria-label"));
-  const props = (active = true, roots = [{ root: "/repo", base: "main" }]) => (
-    <Provider stabilityCheck="always" store={defaultStore}>
-      <TaskCockpitGitStateTab
-        taskPath="/default-task"
-        roots={roots}
-        view={{ status: "clean", changedFileCount: 0, repos: [], repoLabels: ["o/r"] }}
-        onRevealFile={defaultReveal}
-        active={active}
-      />
-    </Provider>
+  const props = (active = true, roots = ROOTS) =>
+    panel(defaultStore, { taskPath: "/default-task", roots, active, onRevealFile: defaultReveal });
+  const withOther = (label: string, active = true, roots = ROOTS) => (
+    <>
+      <button type="button">{label}</button>
+      {props(active, roots)}
+    </>
   );
   let defaultStore: ReturnType<typeof createTestStore>;
   const defaultReveal = vi.fn();
@@ -1330,360 +1225,175 @@ describe("initial file default (T1839)", () => {
     defaultStore = createTestStore();
   });
 
-  it("selects and reads the first displayed Committed row of a committed-only list", async () => {
-    vi.mocked(observeGitComparison).mockResolvedValue(observation({ localEntries: [] }));
-    render(props());
-    await screen.findByTestId("comparison-content");
-    expect(pressed()).toEqual(["same.txt · Merge-base → HEAD"]);
-    expect(readGitComparisonFile).toHaveBeenCalledTimes(1);
-    expect(readGitComparisonFile).toHaveBeenLastCalledWith(
-      observation({ localEntries: [] }),
-      entry,
+  it.each([
+    "committed-only",
+    "immediate",
+    "delayed",
+    "StrictMode",
+    "hidden first",
+    "provider late",
+  ])("defaults once to the first displayed row and focuses it (%s)", async (mode) => {
+    const late = deferred<GitComparison>();
+    const value = observation(mode === "committed-only" ? { localEntries: [] } : {});
+    if (mode === "delayed" || mode === "provider late")
+      vi.mocked(observeGitComparison).mockReturnValue(late.promise);
+    else vi.mocked(observeGitComparison).mockResolvedValue(value);
+    if (mode === "provider late")
+      vi.mocked(observeLocalGitComparison).mockResolvedValue({
+        ...value,
+        target: null,
+        branchEntries: [],
+        branchError: "Branch validation pending",
+      });
+    readByScope();
+    const view = render(
+      mode === "StrictMode" ? <StrictMode>{props()}</StrictMode> : props(mode !== "hidden first"),
+    );
+    if (mode === "hidden first") {
+      await waitFor(() => expect(defaultStore.getState().git.comparisonContexts).not.toEqual({}));
+      expect(observeGitComparison).not.toHaveBeenCalled();
+      view.rerender(props(true));
+    }
+    if (mode === "delayed") await act(async () => late.resolve(value));
+    const first = mode === "committed-only" ? BRANCH : STAGED;
+    await waitFor(() => expect(pressed()).toEqual([first]));
+    await waitFor(() => expect(readGitComparisonFile).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(readGitComparisonFile).mock.calls[0][1]).toEqual(
+      mode === "committed-only" ? entry : { ...entry, scope: "staged" },
     );
     expect(screen.queryByText("Pick a changed file")).toBeNull();
+    if (mode !== "hidden first")
+      expect(document.activeElement).toBe(screen.getByRole("button", { pressed: true }));
+    if (mode === "provider late") {
+      await act(async () => late.resolve(observation()));
+      await screen.findByRole("heading", { name: "Committed (1)" });
+      expect(pressed()).toEqual([STAGED]);
+    }
+    if (mode === "immediate" || mode === "delayed") {
+      fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+      await waitFor(() => expect(pressed()).toEqual([UNSTAGED]));
+      await waitFor(() =>
+        expect(screen.getByTestId("comparison-content")).toHaveTextContent("after unstaged"),
+      );
+    }
+    if (mode === "StrictMode") {
+      const refresh = screen.getByRole("button", { name: "Refresh Git" });
+      refresh.focus();
+      const reads = vi.mocked(observeGitComparison).mock.calls.length;
+      fireEvent.click(refresh);
+      await waitFor(() =>
+        expect(vi.mocked(observeGitComparison).mock.calls.length).toBeGreaterThan(reads),
+      );
+      expect(document.activeElement).toBe(refresh);
+    }
     expect(defaultReveal).not.toHaveBeenCalled();
-    expect(document.activeElement).toBe(screen.getByRole("button", { pressed: true }));
   });
 
-  it("opens on the selected row and navigates from actual focus to the matching preview", async () => {
-    vi.mocked(observeGitComparison).mockResolvedValue(observation());
-    vi.mocked(readGitComparisonFile).mockImplementation(async (_comparison, selected) => ({
-      original: `before ${selected.scope}`,
-      modified: `after ${selected.scope}`,
-      notice: null,
-    }));
-    render(props());
-    await waitFor(() => expect(pressed()).toEqual(["same.txt · HEAD → Index"]));
-    expect(document.activeElement).toBe(screen.getByRole("button", { pressed: true }));
-    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
-    await waitFor(() => expect(pressed()).toEqual(["same.txt · Index → Disk"]));
-    await waitFor(() =>
-      expect(screen.getByTestId("comparison-content")).toHaveTextContent("after unstaged"),
-    );
-    expect(defaultReveal).not.toHaveBeenCalled();
-  });
+  it.each(["non-first", "repeated path", "collapsed", "unavailable"])(
+    "restores a retained %s selection on return only when it is visible",
+    async (kind) => {
+      const roots = kind === "repeated path" || kind === "collapsed" ? TWO_ROOTS : ROOTS;
+      vi.mocked(observeGitComparison).mockImplementation(async (root) => observation({ root }));
+      readByScope();
+      const view = render(withOther("Other tab", true, roots));
+      const scope = within(await screen.findByRole("region", { name: roots.at(-1)!.root }));
+      const selected = await scope.findByRole("button", { name: UNSTAGED });
+      const contextId = () => Object.keys(defaultStore.getState().git.comparisonContexts)[0];
+      const missing = { root: "/repo", entry: { ...entry, path: "missing.txt" } };
+      if (kind !== "unavailable") fireEvent.click(selected);
+      else await screen.findByTestId("comparison-content");
+      if (kind === "collapsed") {
+        await waitFor(() =>
+          expect(defaultStore.getState().git.comparisonContexts[contextId()].selected?.root).toBe(
+            "/second",
+          ),
+        );
+        fireEvent.click(scope.getByRole("button", { name: /Collapse/ }));
+      }
+      view.rerender(withOther("Other tab", false, roots));
+      if (kind === "unavailable")
+        act(() =>
+          defaultStore.dispatch(
+            comparisonFileSelected({ contextId: contextId(), selected: missing }),
+          ),
+        );
+      const other = screen.getByRole("button", { name: "Other tab" });
+      other.focus();
+      view.rerender(withOther("Other tab", true, roots));
+      if (kind === "collapsed" || kind === "unavailable") {
+        expect(document.activeElement).toBe(other);
+        expect(pressed()).toEqual([]);
+        if (kind === "unavailable")
+          expect(defaultStore.getState().git.comparisonContexts[contextId()].selected).toEqual(
+            missing,
+          );
+        return;
+      }
+      expect(document.activeElement).toBe(selected);
+      expect(selected).toHaveAttribute("aria-pressed", "true");
+      if (kind !== "non-first") return;
+      fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+      await waitFor(() => expect(pressed()).toEqual([BRANCH]));
+      await waitFor(() =>
+        expect(screen.getByTestId("comparison-content")).toHaveTextContent("after branch"),
+      );
+      const refresh = screen.getByRole("button", { name: "Refresh Git" });
+      refresh.focus();
+      const reads = vi.mocked(observeGitComparison).mock.calls.length;
+      fireEvent.click(refresh);
+      await waitFor(() =>
+        expect(vi.mocked(observeGitComparison).mock.calls.length).toBeGreaterThan(reads),
+      );
+      expect(document.activeElement).toBe(refresh);
+    },
+  );
 
-  it("refocuses a retained non-first selection on return without stealing focus on refresh", async () => {
-    vi.mocked(observeGitComparison).mockResolvedValue(observation());
-    vi.mocked(readGitComparisonFile).mockImplementation(async (_comparison, selected) => ({
-      original: `before ${selected.scope}`,
-      modified: `after ${selected.scope}`,
-      notice: null,
-    }));
-    const view = render(
-      <>
-        <button type="button">Other tab</button>
-        {props()}
-      </>,
-    );
-    await screen.findByRole("button", { name: "same.txt · Index → Disk" });
-    fireEvent.click(screen.getByRole("button", { name: "same.txt · Index → Disk" }));
-    await waitFor(() => expect(pressed()).toEqual(["same.txt · Index → Disk"]));
-    view.rerender(
-      <>
-        <button type="button">Other tab</button>
-        {props(false)}
-      </>,
-    );
-    screen.getByRole("button", { name: "Other tab" }).focus();
-    view.rerender(
-      <>
-        <button type="button">Other tab</button>
-        {props(true)}
-      </>,
-    );
-    expect(document.activeElement).toBe(screen.getByRole("button", { pressed: true }));
-    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
-    await waitFor(() => expect(pressed()).toEqual(["same.txt · Merge-base → HEAD"]));
-    await waitFor(() =>
-      expect(screen.getByTestId("comparison-content")).toHaveTextContent("after branch"),
-    );
-    const refresh = screen.getByRole("button", { name: "Refresh Git" });
-    refresh.focus();
-    const readsBeforeRefresh = vi.mocked(observeGitComparison).mock.calls.length;
-    fireEvent.click(refresh);
-    await waitFor(() =>
-      expect(vi.mocked(observeGitComparison).mock.calls.length).toBeGreaterThan(readsBeforeRefresh),
-    );
-    expect(document.activeElement).toBe(refresh);
-  });
+  it.each(["moved elsewhere", "late association", "replaced association", "hidden panel"])(
+    "does not take focus from the operator after %s",
+    async (kind) => {
+      const pending = deferred<GitComparison>();
+      const target = kind === "replaced association" ? document.body : null;
+      if (kind === "late association")
+        vi.mocked(observeGitComparison).mockResolvedValue(observation());
+      else if (kind === "replaced association")
+        vi.mocked(observeGitComparison)
+          .mockReturnValueOnce(pending.promise)
+          .mockImplementation(async (root) => observation({ root }));
+      else vi.mocked(observeGitComparison).mockReturnValue(pending.promise);
+      const view = render(withOther("Elsewhere", true, kind === "late association" ? [] : ROOTS));
+      const elsewhere = screen.getByRole("button", { name: "Elsewhere" });
+      if (kind === "hidden panel") view.rerender(withOther("Elsewhere", false));
+      if (kind === "replaced association") {
+        await waitFor(() => expect(observeGitComparison).toHaveBeenCalled());
+        view.rerender(withOther("Elsewhere", true, [{ root: "/second", base: "main" }]));
+      } else elsewhere.focus();
+      if (kind === "late association") view.rerender(withOther("Elsewhere"));
+      if (kind !== "late association" && kind !== "replaced association")
+        await act(async () => pending.resolve(observation()));
+      if (kind !== "hidden panel") await waitFor(() => expect(pressed()).toEqual([STAGED]));
+      expect(document.activeElement).toBe(target ?? elsewhere);
+      if (kind === "replaced association") {
+        await act(async () => pending.resolve(observation()));
+        expect(document.activeElement).toBe(document.body);
+      }
+    },
+  );
 
-  it("focuses after delayed metadata and navigates from that focus", async () => {
-    const pending = deferred<GitComparison>();
-    vi.mocked(observeGitComparison).mockReturnValue(pending.promise);
-    vi.mocked(readGitComparisonFile).mockImplementation(async (_comparison, selected) => ({
-      original: `before ${selected.scope}`,
-      modified: `after ${selected.scope}`,
-      notice: null,
-    }));
-    render(props());
-    await act(async () => pending.resolve(observation()));
-    await waitFor(() => expect(pressed()).toEqual(["same.txt · HEAD → Index"]));
-    expect(document.activeElement).toBe(screen.getByRole("button", { pressed: true }));
-    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
-    await waitFor(() => expect(pressed()).toEqual(["same.txt · Index → Disk"]));
-    await waitFor(() =>
-      expect(screen.getByTestId("comparison-content")).toHaveTextContent("after unstaged"),
-    );
-  });
-
-  it("cancels delayed opening focus when the operator moves elsewhere", async () => {
-    const pending = deferred<GitComparison>();
-    vi.mocked(observeGitComparison).mockReturnValue(pending.promise);
-    render(
-      <>
-        <button type="button">Elsewhere</button>
-        {props()}
-      </>,
-    );
-    const elsewhere = screen.getByRole("button", { name: "Elsewhere" });
-    elsewhere.focus();
-    await act(async () => pending.resolve(observation()));
-    await waitFor(() => expect(pressed()).toEqual(["same.txt · HEAD → Index"]));
-    expect(document.activeElement).toBe(elsewhere);
-  });
-
-  it("does not steal focus when repository association arrives after interaction", async () => {
-    vi.mocked(observeGitComparison).mockResolvedValue(observation());
-    const view = render(
-      <>
-        <button type="button">Elsewhere</button>
-        {props(true, [])}
-      </>,
-    );
-    const elsewhere = screen.getByRole("button", { name: "Elsewhere" });
-    elsewhere.focus();
-    view.rerender(
-      <>
-        <button type="button">Elsewhere</button>
-        {props()}
-      </>,
-    );
-    await waitFor(() => expect(pressed()).toEqual(["same.txt · HEAD → Index"]));
-    expect(document.activeElement).toBe(elsewhere);
-  });
-
-  it("cancels pending focus when an existing association is replaced", async () => {
-    const pending = deferred<GitComparison>();
-    vi.mocked(observeGitComparison)
-      .mockReturnValueOnce(pending.promise)
-      .mockImplementation(async (root) => observation({ root }));
-    const view = render(
-      <>
-        <button type="button">Elsewhere</button>
-        {props(true, [{ root: "/repo", base: "main" }])}
-      </>,
-    );
-    await waitFor(() => expect(observeGitComparison).toHaveBeenCalled());
-    view.rerender(
-      <>
-        <button type="button">Elsewhere</button>
-        {props(true, [{ root: "/second", base: "main" }])}
-      </>,
-    );
-    await waitFor(() => expect(pressed()).toEqual(["same.txt · HEAD → Index"]));
-    expect(document.activeElement).toBe(document.body);
-    await act(async () => pending.resolve(observation()));
-    expect(document.activeElement).toBe(document.body);
-  });
-
-  it("does not focus a hidden panel when delayed data arrives", async () => {
-    const pending = deferred<GitComparison>();
-    vi.mocked(observeGitComparison).mockReturnValue(pending.promise);
-    const view = render(
-      <>
-        <button type="button">Other tab</button>
-        {props()}
-      </>,
-    );
-    view.rerender(
-      <>
-        <button type="button">Other tab</button>
-        {props(false)}
-      </>,
-    );
-    const other = screen.getByRole("button", { name: "Other tab" });
-    other.focus();
-    await act(async () => pending.resolve(observation()));
-    expect(document.activeElement).toBe(other);
-  });
-
-  it("returns to the selected root and scope when paths repeat", async () => {
-    vi.mocked(observeGitComparison).mockImplementation(async (root) => observation({ root }));
-    const roots = [
-      { root: "/repo", base: "main" },
-      { root: "/second", base: "main" },
-    ];
-    const view = render(
-      <>
-        <button type="button">Other tab</button>
-        {props(true, roots)}
-      </>,
-    );
-    const second = within(await screen.findByRole("region", { name: "/second" }));
-    const selected = await second.findByRole("button", { name: "same.txt · Index → Disk" });
-    fireEvent.click(selected);
-    view.rerender(
-      <>
-        <button type="button">Other tab</button>
-        {props(false, roots)}
-      </>,
-    );
-    screen.getByRole("button", { name: "Other tab" }).focus();
-    view.rerender(
-      <>
-        <button type="button">Other tab</button>
-        {props(true, roots)}
-      </>,
-    );
-    expect(document.activeElement).toBe(selected);
-    expect(selected).toHaveAttribute("aria-pressed", "true");
-  });
-
-  it("keeps a collapsed retained selection without focusing another row", async () => {
-    vi.mocked(observeGitComparison).mockImplementation(async (root) => observation({ root }));
-    const roots = [
-      { root: "/repo", base: "main" },
-      { root: "/second", base: "main" },
-    ];
-    const view = render(
-      <>
-        <button type="button">Other tab</button>
-        {props(true, roots)}
-      </>,
-    );
-    const second = within(await screen.findByRole("region", { name: "/second" }));
-    fireEvent.click(second.getByRole("button", { name: "same.txt · Index → Disk" }));
-    await waitFor(() =>
-      expect(
-        defaultStore.getState().git.comparisonContexts[
-          Object.keys(defaultStore.getState().git.comparisonContexts)[0]
-        ].selected?.root,
-      ).toBe("/second"),
-    );
-    fireEvent.click(second.getByRole("button", { name: /Collapse/ }));
-    view.rerender(
-      <>
-        <button type="button">Other tab</button>
-        {props(false, roots)}
-      </>,
-    );
-    const other = screen.getByRole("button", { name: "Other tab" });
-    other.focus();
-    view.rerender(
-      <>
-        <button type="button">Other tab</button>
-        {props(true, roots)}
-      </>,
-    );
-    expect(document.activeElement).toBe(other);
-    expect(pressed()).toEqual([]);
-  });
-
-  it("does not replace or focus an unavailable retained selection", async () => {
-    vi.mocked(observeGitComparison).mockResolvedValue(observation());
-    const view = render(
-      <>
-        <button type="button">Other tab</button>
-        {props()}
-      </>,
-    );
-    await screen.findByTestId("comparison-content");
-    view.rerender(
-      <>
-        <button type="button">Other tab</button>
-        {props(false)}
-      </>,
-    );
-    const contextId = Object.keys(defaultStore.getState().git.comparisonContexts)[0];
-    const missing = { root: "/repo", entry: { ...entry, path: "missing.txt" } };
-    act(() => defaultStore.dispatch(comparisonFileSelected({ contextId, selected: missing })));
-    const other = screen.getByRole("button", { name: "Other tab" });
-    other.focus();
-    view.rerender(
-      <>
-        <button type="button">Other tab</button>
-        {props(true)}
-      </>,
-    );
-    expect(document.activeElement).toBe(other);
-    expect(pressed()).toEqual([]);
-    expect(defaultStore.getState().git.comparisonContexts[contextId].selected).toEqual(missing);
-  });
-
-  it("does not repeat opening focus during StrictMode replay or later refresh", async () => {
-    vi.mocked(observeGitComparison).mockResolvedValue(observation());
-    render(<StrictMode>{props()}</StrictMode>);
-    await waitFor(() => expect(pressed()).toEqual(["same.txt · HEAD → Index"]));
-    expect(document.activeElement).toBe(screen.getByRole("button", { pressed: true }));
-    const refresh = screen.getByRole("button", { name: "Refresh Git" });
-    refresh.focus();
-    const reads = vi.mocked(observeGitComparison).mock.calls.length;
-    fireEvent.click(refresh);
-    await waitFor(() =>
-      expect(vi.mocked(observeGitComparison).mock.calls.length).toBeGreaterThan(reads),
-    );
-    expect(document.activeElement).toBe(refresh);
-  });
-
-  it("prefers the first Uncommitted row and keeps it when provider results arrive later", async () => {
-    const provider = deferred<GitComparison>();
-    vi.mocked(observeGitComparison).mockReturnValue(provider.promise);
-    vi.mocked(observeLocalGitComparison).mockResolvedValue({
-      ...observation(),
-      target: null,
-      branchEntries: [],
-      branchError: "Branch validation pending",
-    });
-    render(props());
-    await waitFor(() => expect(pressed()).toEqual(["same.txt · HEAD → Index"]));
-    await act(async () => provider.resolve(observation()));
-    await screen.findByRole("heading", { name: "Committed (1)" });
-    expect(pressed()).toEqual(["same.txt · HEAD → Index"]);
-  });
-
-  it("never replaces a manual choice when later facts arrive or the panel refreshes", async () => {
-    vi.mocked(observeGitComparison).mockResolvedValue(observation());
-    render(props());
-    await screen.findByRole("heading", { name: "Committed (1)" });
-    fireEvent.click(screen.getByRole("button", { name: "same.txt · Merge-base → HEAD" }));
-    await waitFor(() => expect(pressed()).toEqual(["same.txt · Merge-base → HEAD"]));
-    fireEvent.click(screen.getByRole("button", { name: "Refresh Git" }));
-    await waitFor(() => expect(observeGitComparison).toHaveBeenCalledTimes(2));
-    await waitFor(() => expect(pressed()).toEqual(["same.txt · Merge-base → HEAD"]));
-  });
-
-  it("does not select or read while hidden, then defaults once visible", async () => {
-    vi.mocked(observeGitComparison).mockResolvedValue(observation());
-    const view = render(props(false));
-    await waitFor(() => expect(defaultStore.getState().git.comparisonContexts).not.toEqual({}));
-    expect(observeGitComparison).not.toHaveBeenCalled();
-    expect(readGitComparisonFile).not.toHaveBeenCalled();
-    view.rerender(props(true));
-    await screen.findByTestId("comparison-content");
-    expect(pressed()).toEqual(["same.txt · HEAD → Index"]);
-    expect(readGitComparisonFile).toHaveBeenCalledTimes(1);
-  });
-
-  it("skips a collapsed first repository", async () => {
+  it("skips a collapsed first repository and leaves an empty comparison on its prompt", async () => {
     vi.mocked(observeGitComparison).mockImplementation(async (root) =>
       observation({ root, localEntries: [] }),
     );
-    const roots = [
-      { root: "/repo", base: "main" },
-      { root: "/second", base: "main" },
-    ];
-    render(props(true, roots));
+    const view = render(props(true, TWO_ROOTS));
     const contextId = Object.keys(defaultStore.getState().git.comparisonContexts)[0];
     act(() => {
       defaultStore.dispatch(comparisonReviewChanged({ contextId, collapsedRoots: ["/repo"] }));
     });
     await waitFor(() => expect(readGitComparisonFile).toHaveBeenCalledTimes(1));
     expect(vi.mocked(readGitComparisonFile).mock.calls[0][0].root).toBe("/second");
-    expect(pressed()).toEqual(["same.txt · Merge-base → HEAD"]);
-  });
-
-  it("leaves an empty comparison on its prompt without reading", async () => {
+    expect(pressed()).toEqual([BRANCH]);
+    view.unmount();
+    vi.mocked(readGitComparisonFile).mockClear();
+    defaultStore = createTestStore();
     vi.mocked(observeGitComparison).mockResolvedValue(
       observation({ branchEntries: [], localEntries: [] }),
     );
