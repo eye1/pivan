@@ -3,7 +3,9 @@ from pathlib import Path
 
 import pytest
 from task_start_policy import SelectionError, parse_selection, successor_reference
-from test_rh_kanban_json_validate import mod as validator, canonical
+from kanban_schema_runtime import validate as validate_runtime
+from kanban_schema import ValidationError
+from test_rh_kanban_json_validate import canonical
 
 WIRE = json.loads((Path(__file__).parent.parent / "fixtures/task-chain-v1.json").read_text())
 
@@ -11,16 +13,16 @@ WIRE = json.loads((Path(__file__).parent.parent / "fixtures/task-chain-v1.json")
 @pytest.mark.parametrize("reference", WIRE["valid"])
 def test_schema_roundtrip(reference):
     value = canonical(successor=reference)
-    validator.validate(value, profile="active")
-    validator.validate(value, profile="terminal")
+    validate_runtime(value, profile="active")
+    validate_runtime(value, profile="terminal")
     assert json.loads(json.dumps(value))["successor"] == reference
     assert successor_reference(value) == reference
 
 
 @pytest.mark.parametrize("reference", WIRE["invalid"])
 def test_invalid_declaration(reference):
-    with pytest.raises(validator.ValidationError):
-        validator.validate(canonical(successor=reference), profile="terminal")
+    with pytest.raises(ValidationError):
+        validate_runtime(canonical(successor=reference), profile="terminal")
     with pytest.raises(ValueError, match="Invalid successor declaration"):
         successor_reference({"successor": reference})
 

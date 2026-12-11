@@ -92,7 +92,7 @@ def test_same_lane_preserves_metadata_and_upserts_pr(installed):
     record["guardrails"] = [{"label": "Smoke", "checked": False, "status": "failed",
                              "group": "validation", "evidence": None, "reason": None, "command": None}]
     record["scheduler"].update(stopRequested=True, pauseRequested=True, sessionCostUsd=2.3)
-    validate = runpy.run_path(str(installed[0] / "runtime/agent/rh-kanban-json-validate.py"))["validate"]
+    validate = runpy.run_path(str(installed[0] / "runtime/agent/kanban_schema_runtime.py"))["validate"]
     validate(record, profile="active")
     path.write_text(json.dumps(record))
     result = transition(installed, "qa", "--repo", "sample", "--base-branch", "main",

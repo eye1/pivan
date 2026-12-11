@@ -4,7 +4,9 @@ from types import SimpleNamespace
 
 from hosted_check_fixtures import no_workflows
 from test_attributed_task_completion import completion_task, public_finalize
-from test_rh_task_pr_merge import POLICY, Fixture
+from test_rh_task_pr_merge import Fixture, SCRIPT
+from harness_kit import load_module
+import task_pr_merge_io as merge_io
 from test_required_hosted_checks import PR
 
 
@@ -18,7 +20,7 @@ def test_confirmed_foreground_delivery_closes_with_base_ci_still_pending(complet
     pr = {**PR, "headRefOid": git.head}
     state = dict(pr)
     calls = []
-    actual = POLICY.run
+    actual = merge_io.run
     def run(args, cwd, **kwargs):
         if args[0] != "gh": return actual(args, cwd, **kwargs)
         calls.append(args)
@@ -31,8 +33,8 @@ def test_confirmed_foreground_delivery_closes_with_base_ci_still_pending(complet
                 state.update(state="MERGED", mergedAt="2026-11-05T00:00:00Z", mergeCommit={"oid": git.head})
             value = state
         return SimpleNamespace(stdout=json.dumps(value), stderr="", returncode=0)
-    monkeypatch.setattr(POLICY, "run", run)
-    assert POLICY.main(["--repo", str(git.feature), "--pr", "42", "--head", git.head,
+    monkeypatch.setattr(merge_io, "run", run)
+    assert load_module(SCRIPT, "foreground_merge_shell").main(["--repo", str(git.feature), "--pr", "42", "--head", git.head,
                         "--base", "main", "--squash", "--skip-main-sync"]) == 0
     report = json.loads(capsys.readouterr().out)
     assert report["merge"]["status"] == "merged" and report["merge"]["state"] == "MERGED"

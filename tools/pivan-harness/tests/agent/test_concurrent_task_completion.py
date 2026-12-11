@@ -9,6 +9,7 @@ import pytest
 
 from test_attributed_task_completion import completion_task, public_finalize
 from test_rh_task_finalize import mod
+from kanban_validation import run as run_validation
 
 
 @pytest.fixture(autouse=True)
@@ -158,7 +159,6 @@ def test_already_done_failure_reports_prior_judgment_and_recovery_command(comple
 @pytest.mark.parametrize("lane,substate,mismatch", [("Review/PR", "Running", True),
     ("Done", "Incomplete", True), ("Done", "Complete", False)])
 def test_completion_warning_is_lock_independent(completion_task, locked, lane, substate, mismatch):
-    from test_rh_task_finalize import validate_mod
     _, task = completion_task
     mod.set_checklist_done(task / "checklist.md", actor="original")
     if not locked:
@@ -168,7 +168,7 @@ def test_completion_warning_is_lock_independent(completion_task, locked, lane, s
     saved.update(currentLane=lane, substate=substate)
     path.write_text(json.dumps(saved))
     before = path.read_bytes()
-    warnings = validate_mod.run(path).warnings
+    warnings = run_validation(path).warnings
     tail = [item for item in warnings if "incomplete completion tail" in item]
     assert len(tail) == int(mismatch)
     if mismatch:

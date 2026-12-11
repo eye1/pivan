@@ -10,7 +10,9 @@ import pytest
 from kanban_classification import classification_issue
 from merge_delegation import validate as validate_merge_delegation
 from kanban_schema import validate
-from test_rh_kanban_json_validate import ROOT, mod as validator
+from kanban_schema_runtime import validate as validate_runtime
+from kanban_schema import ValidationError, VALIDATION_PROFILES
+from test_rh_kanban_json_validate import ROOT
 from test_attributed_task_completion import completion_task, public_finalize, snapshot
 import kanban_transition as transition
 
@@ -27,12 +29,12 @@ def without_deadline(value):
     return value
 
 
-@pytest.mark.parametrize("profile", sorted(validator.VALIDATION_PROFILES))
+@pytest.mark.parametrize("profile", sorted(VALIDATION_PROFILES))
 def test_shared_extensions_are_valid_read_only_in_every_profile(profile):
     value = fixture()
     original = deepcopy(value)
     diagnostics = []
-    validator.validate(value, profile=profile, diagnostics=diagnostics)
+    validate_runtime(value, profile=profile, diagnostics=diagnostics)
     assert diagnostics == []
     assert value == original
 
@@ -50,13 +52,13 @@ def test_shared_known_invalid_fields_refuse_even_with_extensions(mutation):
         parent[parts[-1]] = mutation["value"]
     before = deepcopy(value)
     if mutation["pointer"].startswith("/classification"):
-        for profile in validator.VALIDATION_PROFILES:
+        for profile in VALIDATION_PROFILES:
             for local_check in (False, True):
-                with pytest.raises(validator.ValidationError, match=r"classification.*#classify-existing-tasks"):
-                    validator.validate(value, profile=profile, local_check_noise_policy=local_check)
+                with pytest.raises(ValidationError, match=r"classification.*#classify-existing-tasks"):
+                    validate_runtime(value, profile=profile, local_check_noise_policy=local_check)
     else:
-        with pytest.raises(validator.ValidationError):
-            validator.validate(value)
+        with pytest.raises(ValidationError):
+            validate_runtime(value)
     assert value == before
 
 

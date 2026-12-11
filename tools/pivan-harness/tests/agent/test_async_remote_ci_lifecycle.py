@@ -6,6 +6,7 @@ import pytest
 from fixtures import async_ci_native
 from fixtures.async_ci_workspace import fixture
 import test_rh_task_finalize as lifecycle
+from kanban_schema_runtime import validate
 from kanban_schema import parse_pr_item
 from kanban_terminal_verification import verify
 
@@ -39,7 +40,7 @@ def test_explicit_completion_preserves_worker_observation_and_remote_obligation(
         assert after["historicalExecutionEvidence"] == before["historicalExecutionEvidence"]
     assert after["remoteCi"]["activeRequests"][0]["state"] == "failed"
     assert verify(task / "kanban.json", task / "checklist.md", [parse_pr_item(pr)]).outcome == "close-eligible"
-    lifecycle.validate_mod.validate(after, profile="terminal")
+    validate(after, profile="terminal")
 
 
 @pytest.mark.parametrize("observation", ["hosted", "review", "pause", "stop", "local", "unregistered", "open", "draft", "guardrail"])

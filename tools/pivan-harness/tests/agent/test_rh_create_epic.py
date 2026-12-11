@@ -66,6 +66,9 @@ SCRIPT_NAMES = [
     "kanban_schema_runtime.py",
     "kanban_terminal_verification.py",
     "rh-kanban-json-validate.py",
+    "kanban_validation.py",
+    "kanban_validation_rules.py",
+    "kanban_validation_files.py",
 ]
 PIVAN_ROOT_ENV_KEYS = (
     "PIVAN_WORKSPACE_ROOT",

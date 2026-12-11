@@ -9,7 +9,8 @@ import subprocess
 import pytest
 from test_attributed_task_completion import completion_task, snapshot
 from test_kanban_v1_extensions import fixture
-from test_rh_kanban_json_validate import mod as validator
+from kanban_schema_runtime import validate as validate_runtime
+from kanban_schema import ValidationError
 from test_rh_task_finalize import HARNESS_ROOT
 import kanban_transition as transition
 import pr_delivery_feedback as feedback
@@ -63,8 +64,8 @@ def test_deduplicates_per_repository_not_per_number_and_orders():
 def test_known_disposition_is_validated_not_opaque(bad):
     value = fixture()
     value["repositories"] = [repository(disposition=bad)]
-    with pytest.raises(validator.ValidationError, match="deliveryDisposition"):
-        validator.validate(value)
+    with pytest.raises(ValidationError, match="deliveryDisposition"):
+        validate_runtime(value)
 
 
 def test_same_identity_refresh_preserves_disposition_only_on_selected_pr():

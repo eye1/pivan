@@ -7,7 +7,12 @@ from types import SimpleNamespace
 import pytest
 
 import required_hosted_checks as gate
-from test_rh_task_pr_merge import POLICY, Fixture
+from test_rh_task_pr_merge import Fixture
+from kanban_transition import PR_RECORD_FAILURE
+from task_pr_merge import MergeRequest, merge_pr
+from task_pr_merge_rules import exit_code
+import repo_ci_expectations
+import task_pr_merge_io as merge_io
 from remote_ci_fixture import canonical
 import remote_ci_observation as observation
 import remote_ci_registration as registration
@@ -140,7 +145,7 @@ def exercise_merge_entrypoints(tmp_path, monkeypatch, capsys, provider, state):
     provider.rebind_head(fixture.head)
     current = copy.deepcopy(provider.pr)
     calls = []
-    actual_run = POLICY.run
+    actual_run = merge_io.run
     def foreground(args, cwd, **kwargs):
         if args[0] != "gh": return actual_run(args, cwd, **kwargs)
         if args[1] == "api": return SimpleNamespace(stdout=json.dumps(provider.query(args[1:])), returncode=0)
@@ -149,13 +154,14 @@ def exercise_merge_entrypoints(tmp_path, monkeypatch, capsys, provider, state):
         if any(call[1:3] == ["pr", "merge"] for call in calls):
             response = {**current, "state": "MERGED", "mergedAt": "2026-11-04T00:00:00Z", "mergeCommit": {"oid": fixture.head}}
         return SimpleNamespace(stdout=json.dumps(response), stderr="", returncode=0)
-    monkeypatch.setattr(POLICY, "run", foreground)
+    monkeypatch.setattr(merge_io, "run", foreground)
     def recheck():
         if getattr(provider, 'setup_race', False):
             raise RuntimeError('saved CI setup changed during observation')
-    monkeypatch.setattr(POLICY.repo_ci_expectations, 'load', lambda *_: SimpleNamespace(record=provider.setup(), recheck=recheck))
-    code = POLICY.main(["--repo", str(fixture.feature), "--pr", "42", "--head", fixture.head, "--squash", "--skip-main-sync"])
-    report = json.loads(capsys.readouterr().out)
+    monkeypatch.setattr(repo_ci_expectations, 'load', lambda *_: SimpleNamespace(record=provider.setup(), recheck=recheck))
+    request = MergeRequest(fixture.feature, "42", fixture.head, "main", "squash", True, None)
+    report, record_failed = merge_pr(request, error_output=lambda text: pytest.fail(text))
+    code = exit_code(report, record_failed, pr_record_failure=PR_RECORD_FAILURE)
     assert report["merge"]["hostedChecks"]["state"] == state, report
     assert (code == 0) == (state == "success")
     assert sum(call[1:3] == ["pr", "merge"] for call in calls) == (state == "success")

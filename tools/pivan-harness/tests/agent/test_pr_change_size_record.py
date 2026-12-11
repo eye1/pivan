@@ -1,10 +1,8 @@
 from __future__ import annotations
 
-import importlib.util
 import json
 import os
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
@@ -13,18 +11,11 @@ from fixtures.task_completion_workspace import make_workspace
 import pr_change_size as engine
 import pr_change_size_record as record
 import task_finalize as finalize
+from kanban_schema_runtime import validate
+from task_pr_merge import record_change_size
 
-AGENT = Path(__file__).resolve().parents[2] / "runtime/agent"
 REPOSITORY = "example/fixture"
 PR_URL = f"https://github.com/{REPOSITORY}/pull/42"
-
-
-def load_script(name):
-    spec = importlib.util.spec_from_file_location(name.replace("-", "_"), AGENT / f"{name}.py")
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
-    return module
 
 
 def git(repo, *args):
@@ -161,12 +152,11 @@ def test_unknown_task_entry_warns_but_still_comments(scene):
 def test_recorded_kanban_still_validates_and_old_readers_ignore_the_field(scene):
     record.record_merge(scene.task, repository=REPOSITORY, number=42, merge_commit=scene.merge,
                         checkout=scene.source, strategy="squash", gh=FakeGh(merge_commit=scene.merge))
-    validator = load_script("rh-kanban-json-validate")
     data = json.loads((scene.task / "kanban.json").read_text())
-    validator.validate(data, profile="active")
+    validate(data, profile="active")
     again = json.loads(json.dumps(data))
     again["repositories"][0]["pullRequests"][0].pop("changeSize")
-    validator.validate(again, profile="active")
+    validate(again, profile="active")
 
 
 def test_rebase_merge_base_is_the_commit_before_the_replayed_series(tmp_path):
@@ -266,8 +256,8 @@ def test_finalize_backstop_never_blocks_completion_on_failure(scene, monkeypatch
 
 
 def test_task_pr_merge_records_after_confirmed_merge_and_failures_do_not_change_the_result(scene, monkeypatch):
-    merge = load_script("rh-task-pr-merge")
     seen = {}
+    warnings = []
 
     def fake_record(task, **kwargs):
         seen.update(kwargs, task=task)
@@ -275,10 +265,10 @@ def test_task_pr_merge_records_after_confirmed_merge_and_failures_do_not_change_
 
     monkeypatch.setattr(record, "record_merge", fake_record)
     args = type("Args", (), {"task": str(scene.task), "strategy": "squash"})
-    outcome = merge.record_change_size(args, scene.source, REPOSITORY, 42, scene.merge)
+    outcome = record_change_size(args, scene.source, REPOSITORY, 42, scene.merge, error_output=warnings.append)
     assert outcome["record"] == "recorded"
     assert seen["repository"] == REPOSITORY and seen["number"] == 42 and seen["merge_commit"] == scene.merge
     assert seen["checkout"] == scene.source and seen["strategy"] == "squash"
     monkeypatch.setattr(record, "record_merge", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("boom")))
-    failed = merge.record_change_size(args, scene.source, REPOSITORY, 42, scene.merge)
+    failed = record_change_size(args, scene.source, REPOSITORY, 42, scene.merge, error_output=warnings.append)
     assert failed["record"] == "failed"

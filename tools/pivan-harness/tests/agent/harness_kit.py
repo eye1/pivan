@@ -18,7 +18,7 @@ task_stub_rules task_stub_files task_stub_git task_stub_reservation task_stub_pu
 task_scratch checklist_progress checklist_rules checklist_dependencies rh-checklist rh-sync-progress pr_delivery_feedback
 task_index_rules task_index_checklist task_index_sync task_index_output
 kanban_transition kanban_transition_rules kanban_schema kanban_schema_runtime kanban_terminal_verification
-rh-kanban-json-validate""".split()
+rh-kanban-json-validate kanban_validation kanban_validation_files kanban_validation_rules""".split()
 PUBLICATION_RACE_COMMANDS = ("push", "fetch", "merge-base", "reset", "merge")
 
 

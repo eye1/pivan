@@ -3,13 +3,15 @@ from pathlib import Path
 
 import pytest
 import task_start as start
-from test_rh_kanban_json_validate import mod as validator, canonical
+from kanban_schema_runtime import validate as validate_runtime
+from kanban_schema import ValidationError
+from test_rh_kanban_json_validate import canonical
 
 ROOT = Path(__file__).resolve().parents[4]
 
 
 def write_record(task, value):
-    validator.validate(value, profile="active")
+    validate_runtime(value, profile="active")
     (task / "kanban.json").write_text(json.dumps(value))
 
 
@@ -22,7 +24,7 @@ def declare(root, members):
             raise ValueError("Unexpected existing edge")
         if expected is not None:
             value["successor"] = expected
-        validator.validate(value, profile="active")
+        validate_runtime(value, profile="active")
         records.append((task, value))
     for task, value in records:
         write_record(task, value)
@@ -32,7 +34,7 @@ def verify_recipe(root, members):
     if not members or len(set(members)) != len(members):
         raise ValueError("Duplicate or empty intended list")
     for index, task in enumerate(members):
-        validator.validate(json.loads((task / "kanban.json").read_text()), profile="active")
+        validate_runtime(json.loads((task / "kanban.json").read_text()), profile="active")
         if index:
             predecessor = members[index - 1]
             reference = f"{predecessor.parent.name.split('-')[0]}/{predecessor.name.split('-')[0]}"
@@ -119,7 +121,7 @@ def test_invalid_target_or_schema_rejected(chain, bad):
     value = json.loads((members[0] / "kanban.json").read_text())
     value["successor"] = bad
     (members[0] / "kanban.json").write_text(json.dumps(value))
-    with pytest.raises((validator.ValidationError, ValueError, OSError)):
+    with pytest.raises((ValidationError, ValueError, OSError)):
         verify_recipe(root, members)
 
 
@@ -156,7 +158,7 @@ def test_incomplete_or_incorrect_chain_rejected(chain, case):
         else:
             text = text.replace("Blocked by: E0001/T0001", "\n## Phase\nBlocked by: E0001/T0001")
         path.write_text(text)
-    with pytest.raises((validator.ValidationError, ValueError, OSError)):
+    with pytest.raises((ValidationError, ValueError, OSError)):
         verify_recipe(root, intended)
 
 
