@@ -1,0 +1,288 @@
+import json
+from pathlib import Path
+
+import pytest
+
+import friction_scan_rules as rules
+
+
+@pytest.mark.parametrize(("content", "expected"), [
+    pytest.param("hello", "hello", id="string"),
+    pytest.param([{"type": "thinking", "text": "hidden"}, {"type": "text", "text": "visible"}],
+                 "visible", id="skip-thinking"),
+    pytest.param(["raw"], "raw", id="non-dict"),
+])
+def test_text_of_content(content, expected):
+    assert rules.text_of_content(content) == expected
+
+
+@pytest.mark.parametrize(("part", "expected"), [
+    pytest.param({"thinking": "Need to read docs"}, ["Need to read docs"], id="direct"),
+    pytest.param({"thinkingSignature": '{"summary":"Maybe search files","encrypted_content":"private"}'},
+                 ["Maybe search files"], id="signature-summary-only"),
+    pytest.param({"thinkingSignature": "{not-json", "encrypted_content": "private"}, [], id="malformed-signature"),
+])
+def test_extract_thinking_texts(part, expected):
+    assert rules.extract_thinking_texts({"type": "thinking", **part}) == expected
+
+
+def test_thinking_signal_categories_and_redaction():
+    parts = [
+        {"type": "thinking", "thinking": "Need to read plan.md, maybe verify workflow tool gap with admin@example.com"},
+        {"type": "thinking", "thinkingSignature": "{not-json"},
+    ]
+    summary = rules.summarize_thinking_parts(parts)
+    assert summary["record_count"] == 2
+    assert summary["text_chars"] == len(parts[0]["thinking"])
+    assert summary["signals_by_category"] == dict.fromkeys(rules.THINKING_SIGNAL_CATEGORIES, 1)
+    assert all("admin@example.com" not in item["snippet"] and "[redacted]" in item["snippet"]
+               for item in summary["snippets"])
+
+
+@pytest.mark.parametrize(("tool", "error", "text", "expected"), [
+    pytest.param("bash", True, "Command exited with code 2", "bash_failure", id="bash-failure"),
+    pytest.param("bash", True, "no output here at all", "bash_nonzero_exit", id="bash-nonzero-only"),
+    pytest.param("bash", False, "fatal: not a git repository", None, id="bash-regex-without-error"),
+    pytest.param("bash", False, "test result: ok. 176 passed; 0 failed", None, id="bash-successful-tests"),
+    pytest.param("bash", False, "all tests passed", None, id="bash-clean"),
+    pytest.param("read", True, "ENOENT: no such file", "read_failure", id="read-failure"),
+    pytest.param("read", False, "the tests failed earlier\n" * 50, None, id="read-clean-contents"),
+    pytest.param("edit", True, "oldText did not match", "edit_failure", id="edit-failure"),
+    pytest.param("write", True, "", "edit_failure", id="write-failure"),
+    pytest.param("grep", True, "", "tool_failure", id="other-failure"),
+    pytest.param("grep", False, "ok", None, id="other-clean"),
+])
+def test_failure_categories(tool, error, text, expected):
+    assert rules.categorize_failure(tool, error, text) == expected
+
+
+@pytest.mark.parametrize(("text", "first", "expected"), [
+    pytest.param("stop everything", True, False, id="first-user"),
+    pytest.param("You are the single Pivan runner; retry if needed", False, False, id="run-prompt"),
+    pytest.param("Questionnaire answers: retry now", False, False, id="questionnaire"),
+    pytest.param("stop " * 300, False, False, id="too-long"),
+    pytest.param("stop, that is wrong", False, True, id="stop"),
+    pytest.param("no, do it the other way", False, True, id="no"),
+    pytest.param("try again, also create the task", False, True, id="again"),
+    pytest.param("actually, revert that change", False, True, id="actually"),
+    pytest.param("continue until you reach a real stop condition", False, False, id="stop-condition"),
+    pytest.param("no matches found in the index", False, False, id="no-matches"),
+])
+def test_correction_detection(text, first, expected):
+    assert rules.is_correction_message(text, first) is expected
+
+
+@pytest.mark.parametrize(("text", "limit", "expected"), [
+    pytest.param("value ghp_" + "Z" * 36 + " end", 200, "value [redacted] end", id="github-token"),
+    pytest.param("key sk-" + "Z" * 36 + " end", 200, "key [redacted] end", id="openai-key"),
+    pytest.param("contact admin@example.com now", 200, "contact [redacted] now", id="email"),
+    pytest.param("sha " + "a" * 50, 200, "sha [redacted]", id="long-hex"),
+    pytest.param("x" * 1000, 50, "[redacted]", id="long-token"),
+    pytest.param("x-" * 100, 5, "x-x-x", id="snippet-limit"),
+    pytest.param("line1\n\n   line2\tline3", 200, "line1 line2 line3", id="collapse-whitespace"),
+])
+def test_redaction(text, limit, expected):
+    assert rules.redact(text, limit) == expected
+
+
+@pytest.mark.parametrize(("name", "first_user", "task_id", "slug", "epic"), [
+    pytest.param("T0112 session", "Task path: epics/E0001-harness-improvements/T0112-foo",
+                 "T0112", "foo", "E0001", id="task-and-epic-from-path"),
+    pytest.param("", "Task: T0331 rust refactor", "T0331", "rust", "", id="task-only"),
+    pytest.param("", "just a regular session", "", "", "", id="no-task"),
+])
+def test_task_reference(name, first_user, task_id, slug, epic):
+    assert rules.detect_task_ref(name, first_user) == {"task_id": task_id, "slug": slug, "epic": epic}
+
+
+def message(role, content, **fields):
+    return {"type": "message", "message": {"role": role, "content": content, **fields}}
+
+
+@pytest.mark.parametrize("thinking", [False, True], ids=["default", "opt-in"])
+def test_parse_session(thinking):
+    rows = [
+        {"type": "session", "cwd": "/ws"},
+        {"type": "session_info", "name": "T0112 foo for epics/E0006-bar"},
+        message("user", "Task: T0112 foo"),
+        message("assistant", [
+            {"type": "thinking", "thinking": "Need to search docs and verify checklist workflow."},
+            {"type": "toolCall", "name": "read", "arguments": {"path": "/ws/INDEX.md"}},
+            {"type": "toolCall", "name": "bash", "arguments": {"command": "ls"}},
+        ]),
+        {"type": "message", "message": None},
+        message("toolResult", "file contents", toolName="read", isError=False),
+        message("toolResult", "Command exited with code 2", toolName="bash", isError=True),
+        message("user", "no, stop that is wrong"),
+    ]
+    summary = rules.parse_session(Path("session.jsonl"), rows, include_thinking_signals=thinking)
+    assert (summary.task_id, summary.epic) == ("T0112", "E0006")
+    assert summary.tool_count == 2
+    assert summary.read_count == summary.unique_reads == summary.bash_count == 1
+    assert summary.calls_by_tool == {"read": 1, "bash": 1}
+    assert summary.failure_count == summary.correction_count == 1
+    assert summary.failures_by_category == {"bash_failure": 1}
+    if thinking:
+        assert summary.thinking_signals["record_count"] == 1
+        assert summary.thinking_signals["signals_by_category"]["research_planning"] == 1
+    else:
+        assert summary.thinking_signals is None
+
+
+@pytest.mark.parametrize(("minimum", "skipped"), [(1, True), (0, False)], ids=["below", "at-limit"])
+def test_min_tools_skip(minimum, skipped):
+    session = rules.parse_session(Path("a.jsonl"), [])
+    rules.apply_min_tools(session, minimum)
+    assert session.skipped is skipped
+    assert session.skip_reason == ("tool_count 0 < min_tools 1" if skipped else "")
+    agg = rules.summarize([session], Path("/sessions"), Path("/ws"))
+    assert (agg.scanned, agg.skipped) == (int(not skipped), int(skipped))
+
+
+def test_aggregate_groups_by_epic_and_flags_candidates():
+    first = rules.parse_session(Path("a.jsonl"), [message("user", "epics/E0006-x/T0112-foo")])
+    first.tool_count = first.read_count = 10
+    first.calls_by_tool = {"read": 10}
+    first.top_reads = [("/ws/INDEX.md", 3)]
+    first.failure_count = 4
+    second = rules.parse_session(Path("b.jsonl"), [message("user", "epics/E0007-y/T0331-bar")])
+    second.tool_count = second.read_count = 2
+    second.calls_by_tool = {"read": 2}
+    second.top_reads = [("/ws/README.md", 2)]
+    report = rules.summarize([first, second], Path("/sessions"), Path("/ws"), top_reads=5)
+    assert report.scanned == 2
+    assert report.total_tools == 12
+    assert report.calls_by_tool == {"read": 12}
+    assert report.top_reads == [("INDEX.md", 3), ("README.md", 2)]
+    assert {hint["epic"] for hint in report.routing_hints if hint["kind"] == "epic"} == {"E0006", "E0007"}
+    candidates = next(hint for hint in report.routing_hints if hint["kind"] == "harness_candidates")
+    assert candidates["count"] == 1
+    assert candidates["items"][0]["task_id"] == "T0112"
+
+
+WORKSPACE = Path("/ws")
+FRICTION_PATH = WORKSPACE / "epics/E0005-pivan/T1868-release/friction.md"
+OLD_ENTRY = "### 2026-06-23 12:00 — old\n- Scope: task\n- Category: retry\n- Finding: Used token ghp_" + "Z" * 36
+NEW_ENTRY = """### 2026-11-24 12:36 — task-pr ignored the worktree branch
+
+- Scope: harness
+- Type: tooling-breakdown
+- Layer: cli
+- Finding: Read main; derive the head from the selected worktree.
+- Evidence: PR 1158 needed explicit --head.
+- Cost: Retry of stage a | b.
+- Recurs: epics/E0007-x/T0391-y/friction.md
+"""
+IMPROVEMENT_ENTRY = """### 2026-12-04 12:00 — reusable smoke recipe
+
+- Scope: harness
+- Type: improvement
+- Layer: repo-recipe
+- Finding: One documented smoke command would cover both apps.
+- Evidence: smoke run in session 22.
+- Cost: none (idea)
+- Recurs: none
+"""
+
+
+def test_parse_mixed_friction_file():
+    summary = rules.parse_friction_file(FRICTION_PATH, WORKSPACE, "\n\n".join([OLD_ENTRY, NEW_ENTRY, IMPROVEMENT_ENTRY]))
+    assert (summary.task_id, summary.epic, summary.version, summary.entry_count) == ("T1868", "E0005", "", 3)
+    assert summary.categories == {"retry": 1, "uncategorized": 2}
+    assert summary.layers == {"cli": 1, "repo-recipe": 1}
+    old, new, idea = summary.entries
+    assert (old["scope"], old["category"]) == ("task", "retry")
+    assert "ghp_" not in old["snippet"] and "[redacted]" in old["finding"]
+    assert (new["type"], new["layer"], new["cost"], new["routed_to"]) == (
+        "tooling-breakdown", "cli", "Retry of stage a | b.", "",
+    )
+    assert "T0391" in new["recurs"]
+    assert (idea["type"], idea["layer"]) == ("improvement", "repo-recipe")
+
+
+def test_new_friction_fields_are_redacted():
+    text = NEW_ENTRY.replace("Layer: cli", "Layer: cli ghp_" + "Z" * 36).replace(
+        "epics/E0007-x/T0391-y/friction.md", "admin@example.com").replace(
+        "Retry of stage a | b.", "Operator admin@example.com had to intervene.")
+    entry, = rules.parse_friction_entries(FRICTION_PATH, WORKSPACE, text)
+    assert entry.layer == "cli [redacted]"
+    assert entry.recurs == "[redacted]"
+    assert entry.cost == "Operator [redacted] had to intervene."
+
+
+def test_recent_entries_choose_newest_across_files():
+    a = WORKSPACE / "epics/E0001-x/T0001-a/friction.md"
+    b = WORKSPACE / "epics/E0002-y/T0002-b/friction.md"
+    entries = rules.parse_friction_entries(a, WORKSPACE, OLD_ENTRY + "\n" + IMPROVEMENT_ENTRY)
+    entries += rules.parse_friction_entries(b, WORKSPACE, NEW_ENTRY)
+    recent = rules.newest_friction_entries(entries, 2)
+    assert [entry["task_id"] for entry in recent] == ["T0001", "T0002"]
+    assert [entry["label"] for entry in recent] == ["reusable smoke recipe", "task-pr ignored the worktree branch"]
+    assert rules.newest_friction_entries(entries, 0) == []
+
+
+def report(friction_text, thinking=False):
+    session = rules.parse_session(Path("t.jsonl"), [
+        message("user", "Task: T0116 sample"),
+        message("assistant", [
+            {"type": "thinking", "thinking": "Need to read docs"},
+            {"type": "toolCall", "name": "read", "arguments": {"path": "/ws/INDEX.md"}},
+        ]),
+        message("toolResult", "error: fixture", toolName="bash", isError=True),
+    ], include_thinking_signals=thinking)
+    friction = rules.parse_friction_file(FRICTION_PATH, WORKSPACE, friction_text)
+    return rules.summarize([session], Path("/sessions"), WORKSPACE, friction_files=[friction])
+
+
+def test_default_renderers_and_legacy_json_shape():
+    agg = report(OLD_ENTRY)
+    data = json.loads(rules.render_json(agg))
+    assert data["scanned"] == data["friction_files_scanned"] == data["friction_entries"] == 1
+    assert data["sessions"][0]["task_id"] == "T0116"
+    assert data["friction_categories"] == {"retry": 1}
+    assert not {"friction_types", "friction_layers", "recent_friction_entries", "thinking_signals"} & data.keys()
+    assert "thinking_signals" not in data["sessions"][0]
+    friction_file, = data["friction_files"]
+    assert not {"types", "layers"} & friction_file.keys()
+    assert set(friction_file["entries"][0]) == {
+        "timestamp", "label", "scope", "category", "finding", "evidence", "routed_to", "snippet",
+        "file", "epic", "task_id", "slug", "version",
+    }
+    text = rules.render_text(agg)
+    assert all(part in text for part in ("Pi session friction scan", "Top read hotspots:", "INDEX.md", "bash_failure", "Friction files:"))
+    md = rules.render_markdown(agg)
+    assert all(part in md for part in ("# Pi Session Friction Scan", "| Tool | Count |", "| Path | Reads |", "## Friction files"))
+
+
+def test_renderers_include_opt_in_thinking():
+    agg = report(NEW_ENTRY, thinking=True)
+    data = json.loads(rules.render_json(agg))
+    assert data["thinking_signals"]["record_count"] == data["sessions"][0]["thinking_signals"]["record_count"] == 1
+    assert "Thinking signals" in rules.render_text(agg)
+    md = rules.render_markdown(agg)
+    assert "## Thinking signals" in md and "## Per-session thinking signals" in md
+
+
+def test_renderers_include_friction_fields_and_recent_entries():
+    text = "\n\n".join([OLD_ENTRY, NEW_ENTRY, IMPROVEMENT_ENTRY])
+    agg = report(text)
+    data = json.loads(rules.render_json(agg))
+    assert data["friction_layers"] == {"cli": 1, "repo-recipe": 1}
+    assert data["friction_types"] == {"tooling-breakdown": 1, "improvement": 1}
+    assert data["friction_files"][0]["entries"][1]["cost"] == "Retry of stage a | b."
+    assert "cost: Retry of stage a | b." in rules.render_text(agg)
+    assert "cost: Retry of stage a | b." in rules.render_markdown(agg)
+
+    entries = rules.parse_friction_entries(FRICTION_PATH, WORKSPACE, text)
+    agg.recent_friction_entries = rules.newest_friction_entries(entries, 3)
+    data = json.loads(rules.render_json(agg))
+    assert data["friction_entries"] == 3
+    assert data["recent_friction_entries"][0]["cost"] == "none (idea)"
+    assert "cost" not in data["recent_friction_entries"][-1]
+    md = rules.render_markdown(agg)
+    assert all(part in md for part in ("## Recent friction entries (newest 3)", "tooling-breakdown / cli",
+                                      "| Finding | Cost | Recurs / routed |", "| Retry of stage a \\| b. |"))
+    assert "## Friction files" not in md
+    rendered = rules.render_text(agg)
+    assert "Recent friction entries (newest 3):" in rendered
+    assert "(cost: Retry of stage a | b.)" in rendered
