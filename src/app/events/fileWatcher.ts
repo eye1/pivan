@@ -24,7 +24,7 @@ import {
   isGitSurfaceLive,
 } from "../../features/workspace/domain/fileWatcherRoutes";
 import { refreshOpenCleanTabsFromDisk } from "../../features/editor/commands";
-import { refreshWorkspaceSummary, ensureDirectoryLoaded } from "../../features/workspace";
+import { refreshWatchedWorkspaceSummary, ensureDirectoryLoaded } from "../../features/workspace";
 import { directoryUnavailable } from "../../features/workspace/state/workspaceSlice";
 import { loadAllGitStatus, loadDiff } from "../../features/git/commands";
 import {
@@ -312,6 +312,51 @@ export function startFileWatcherListener(
       },
     );
     const coalescedDispatch = queue.schedule;
+    let summaryBatch: { root: string; generation: number; paths: Set<string> | null } | null = null;
+    let summaryReadActive = false;
+    let summaryBatchReady = false;
+
+    const flushSummaryBatch = () => {
+      summaryBatchReady = true;
+      if (summaryReadActive || observation.signal.aborted) return;
+      const batch = summaryBatch;
+      summaryBatch = null;
+      summaryBatchReady = false;
+      const { summary, directoryGeneration } = getState().workspace;
+      if (!batch || summary?.root !== batch.root || directoryGeneration !== batch.generation)
+        return;
+      summaryReadActive = true;
+      void Promise.resolve(
+        dispatch(
+          refreshWatchedWorkspaceSummary({
+            root: batch.root,
+            paths: batch.paths ? [...batch.paths] : null,
+          }),
+        ),
+      ).finally(() => {
+        summaryReadActive = false;
+        if (summaryBatchReady) flushSummaryBatch();
+      });
+    };
+
+    const scheduleSummary = (
+      root: string,
+      generation: number,
+      path: string,
+      withCockpit: boolean,
+    ) => {
+      if (!summaryBatch || summaryBatch.root !== root || summaryBatch.generation !== generation) {
+        summaryBatch = { root, generation, paths: new Set() };
+      }
+      summaryBatch.paths?.add(path);
+      if (summaryBatch.paths && summaryBatch.paths.size > 256) summaryBatch.paths = null;
+      coalescedDispatch(
+        "refreshWorkspaceSummary",
+        flushSummaryBatch,
+        withCockpit ? 500 : 50,
+        withCockpit ? 1000 : 250,
+      );
+    };
 
     const refreshGitFromMetadata = () => {
       if (!isGitSurfaceLive(getState())) return;
@@ -380,10 +425,14 @@ export function startFileWatcherListener(
         }
       }
 
-      const skipDownstream = wasRecentlySaved(payload.path);
-      if (skipDownstream) return;
-
-      const root = getState().workspace.summary?.root;
+      const state = getState();
+      const root = state.workspace.summary?.root;
+      const routes = computeFileWatchRoutes(event, state);
+      if (wasRecentlySaved(payload.path)) {
+        if (root && routes.refreshWorkspaceSummary)
+          scheduleSummary(root, state.workspace.directoryGeneration, payload.path, false);
+        return;
+      }
       if (
         root &&
         eventKind === "directory-changed" &&
@@ -392,7 +441,6 @@ export function startFileWatcherListener(
       ) {
         dispatch(directoryUnavailable({ path: payload.path, removed: true }));
       }
-      const routes = computeFileWatchRoutes(event, getState());
       tracePerformance("fileWatcherRoutes", {
         eventKind,
         path: payload.path,
@@ -457,14 +505,12 @@ export function startFileWatcherListener(
           null,
         );
       }
-      if (routes.refreshWorkspaceSummary) {
-        coalescedDispatch(
-          "refreshWorkspaceSummary",
-          () => {
-            dispatch(refreshWorkspaceSummary());
-          },
-          cockpitArtifactRefreshQueued ? 500 : 50,
-          cockpitArtifactRefreshQueued ? 1000 : 250,
+      if (root && routes.refreshWorkspaceSummary) {
+        scheduleSummary(
+          root,
+          state.workspace.directoryGeneration,
+          payload.path,
+          cockpitArtifactRefreshQueued,
         );
       }
       if (routes.refreshGitData) {

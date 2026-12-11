@@ -71,12 +71,12 @@ concrete Git operations and summary-helper execution remain native.
 
 ## Task metadata and workspace scanning
 
-Static wiring: the existing `lib.rs::scan_current_workspace` command delegates to
-`workspace_ops::scan_current_workspace`. Selected-root resolution stays there;
-`scan_workspace_from_roots` calls application `workspace::scan_workspace` with
-`workspace_scan::FsWorkspaceCatalog`. Selection/scaffold/clone callers reuse this
-same scanner. Command names, arguments and root authority remain unchanged; the
-additive full-brief summary fields are described below.
+`transport::scan_current_workspace` and `refresh_workspace_summary_paths` run on
+the blocking pool. `workspace_ops` resolves the selected root, and the native
+`workspace_scan` adapter serializes observations against the application
+`workspace::SummaryCache`. Selection, scaffold and clone use the same scanner.
+Full scans keep the existing summary shape; targeted scans return scoped facts or
+request a full retry when the path cannot be routed safely.
 
 The application accepts explicit workspace/repository paths and `WorkspaceCatalog`
 (including `TaskRead`). Directory enumeration, native filename sorting before
@@ -124,16 +124,28 @@ Application `workspace::metadata` owns reads and their lazy precedence:
   task/association errors propagate, not partial success. Git user failure stays
   a summary value. Optional file failures retain their original defaults.
 
-Repeated reads are intentionally preserved, not replaced by an atomic snapshot
-or cached authorization. Scanning has no write capability and does not change
-selection, task-start authority or resource lifetimes.
+The selected root owns an in-memory cache of parsed task summaries. Each rebuild
+uses the same task assembly as an uncached scan and shares repeated text reads
+within that task. Full refreshes list the current epic/task directories but do not
+read or stat clean cached tasks. Startup, workspace selection and the hourly
+safety sweep compare presence, size and nanosecond mtime of the seven summary
+files; only changed, dirty or uncached tasks are rebuilt. A failed file read keeps
+its normal fallback value for that response, without caching the failure.
+
+Native watcher notices and successful task-file mutations dirty the affected task
+before a later scan can reuse it. Callers acting on a task after a CLI or native
+operation can supply its exact path via `freshTaskPaths`; no watcher round trip is
+required. Targeted requests read one task, one epic's own metadata, changed
+folder topology, or the affected root data. Neither summaries nor file signatures
+are atomic snapshots or authorization evidence. Scanning does not publish task
+state, change selection or authorize actions.
 
 Task summaries also carry additive read-only `briefSources`: complete
 cleaned checklist Goal/Notes and plan Goal/Approach text. Existing excerpt fields
 retain their 220-character/first-paragraph semantics. The frontend selects from
 those unchanged excerpts once, using the matching full candidate only in Details;
-older summaries without full candidates fall back to their existing text. No new
-command, persisted task field or lifecycle/state owner is introduced.
+older summaries without full candidates fall back to their existing text. There
+is no persisted cache or new task field.
 
 <a id="workspace-lifecycle-and-bounded-files-t0979"></a>
 

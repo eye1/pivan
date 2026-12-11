@@ -23,7 +23,7 @@ export function useRemoteCiRepair(): RemoteCiRepairHandler {
     const result = await createRemoteCiRepair(epicPath, selection, action);
     if (result.start.state !== "authorized") return result;
     try {
-      const fresh = await scanCurrentWorkspace();
+      const fresh = await scanCurrentWorkspace(result.taskPath ? [result.taskPath] : undefined);
       if (
         !mounted.current ||
         !isCurrent() ||

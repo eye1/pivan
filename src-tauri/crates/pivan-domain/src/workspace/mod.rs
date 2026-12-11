@@ -20,6 +20,20 @@ pub struct WorkspaceSummary {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct WorkspaceSummaryPatch {
+    pub root: String,
+    pub epics: Vec<EpicSummary>,
+    pub tasks: Vec<TaskSummary>,
+    pub removed_epic_paths: Vec<String>,
+    pub removed_task_paths: Vec<String>,
+    pub epic_order: Option<Vec<String>>,
+    pub task_orders: std::collections::BTreeMap<String, Vec<String>>,
+    pub repos: Option<Vec<RepoSummary>>,
+    pub historical_task_paths: Option<std::collections::BTreeMap<String, String>>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct WorkspaceCurrentUser {
     pub name: Option<String>,
     pub error: Option<String>,
@@ -35,14 +49,14 @@ pub struct EpicSummary {
     pub tasks: Vec<TaskSummary>,
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LockInfo {
     pub owner: String,
     pub started: String,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TaskBriefSources {
     pub goal_text: Option<String>,
@@ -51,7 +65,7 @@ pub struct TaskBriefSources {
     pub plan_summary_text: Option<String>,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TaskSummary {
     pub id: String,

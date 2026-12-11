@@ -1,6 +1,79 @@
-use pivan_application::workspace::{metadata::TaskRead, Directory, WorkspaceCatalog};
-use pivan_domain::workspace::{files::MAX_PREVIEW_FILE_SIZE, WorkspaceCurrentUser};
-use std::{collections::BTreeMap, fs, io::Read, path::Path};
+use pivan_application::workspace::{
+    metadata::TaskRead, task_path_for_hint, Directory, FileStamp, SummaryCache, WorkspaceCatalog,
+};
+use pivan_domain::workspace::{
+    files::MAX_PREVIEW_FILE_SIZE, WorkspaceCurrentUser, WorkspaceSummary, WorkspaceSummaryPatch,
+};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs,
+    io::{ErrorKind, Read},
+    path::{Path, PathBuf},
+    sync::{Mutex, OnceLock},
+    time::Instant,
+};
+
+static SCANNER: Mutex<Option<SummaryCache>> = Mutex::new(None);
+static DIRTY_TASKS: Mutex<BTreeSet<PathBuf>> = Mutex::new(BTreeSet::new());
+static CLOCK_ORIGIN: OnceLock<Instant> = OnceLock::new();
+
+pub(crate) fn note_task_change(root: &Path, path: &Path) {
+    if let Some(task) = task_path_for_hint(root, path) {
+        DIRTY_TASKS
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .insert(task);
+    }
+}
+
+pub(crate) fn clear_cache() {
+    *SCANNER.lock().unwrap_or_else(|error| error.into_inner()) = None;
+    DIRTY_TASKS
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .clear();
+}
+
+pub(crate) fn scan(
+    root: PathBuf,
+    repos: &Path,
+    fresh_tasks: &[String],
+    selected: bool,
+) -> Result<WorkspaceSummary, String> {
+    with_cache(root, |cache| {
+        for path in fresh_tasks {
+            cache.invalidate(Path::new(path));
+        }
+        let elapsed = CLOCK_ORIGIN.get_or_init(Instant::now).elapsed();
+        cache.scan(&FsWorkspaceCatalog, repos, elapsed, selected)
+    })
+}
+
+pub(crate) fn refresh(
+    root: PathBuf,
+    repos: &Path,
+    paths: &[String],
+) -> Result<Option<WorkspaceSummaryPatch>, String> {
+    with_cache(root, |cache| {
+        cache.refresh(&FsWorkspaceCatalog, repos, paths)
+    })
+}
+
+fn with_cache<T>(
+    root: PathBuf,
+    operation: impl FnOnce(&mut SummaryCache) -> Result<T, String>,
+) -> Result<T, String> {
+    let mut scanner = SCANNER.lock().map_err(|error| error.to_string())?;
+    if scanner.as_ref().is_some_and(|cache| cache.root() != root) {
+        *scanner = None;
+    }
+    let cache = scanner.get_or_insert_with(|| SummaryCache::new(root));
+    let dirty = std::mem::take(&mut *DIRTY_TASKS.lock().map_err(|error| error.to_string())?);
+    for path in dirty {
+        cache.invalidate(&path);
+    }
+    operation(cache)
+}
 
 pub(crate) struct FsWorkspaceCatalog;
 impl TaskRead for FsWorkspaceCatalog {
@@ -21,9 +94,30 @@ impl WorkspaceCatalog for FsWorkspaceCatalog {
     fn path_is_symlink(&self, path: &Path) -> bool {
         path.is_symlink()
     }
-    fn read_friction_text(&self, path: &Path) -> Option<String> {
-        if !fs::symlink_metadata(path).ok()?.is_file() {
-            return None;
+    fn file_stamp(&self, path: &Path) -> FileStamp {
+        let metadata = if path.file_name().is_some_and(|name| name == "friction.md") {
+            fs::symlink_metadata(path)
+        } else {
+            fs::metadata(path)
+        };
+        match metadata {
+            Ok(metadata) => metadata
+                .modified()
+                .map_or(FileStamp::Unavailable, |modified| FileStamp::Present {
+                    size: metadata.len(),
+                    modified,
+                    is_file: metadata.is_file(),
+                }),
+            Err(error) if error.kind() == ErrorKind::NotFound => FileStamp::Missing,
+            Err(_) => FileStamp::Unavailable,
+        }
+    }
+    fn read_friction_text(&self, path: &Path) -> Result<Option<String>, String> {
+        match fs::symlink_metadata(path) {
+            Ok(metadata) if metadata.is_file() => {}
+            Ok(_) => return Ok(None),
+            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
+            Err(error) => return Err(error.to_string()),
         }
         let mut options = fs::OpenOptions::new();
         options.read(true);
@@ -32,16 +126,16 @@ impl WorkspaceCatalog for FsWorkspaceCatalog {
             use std::os::unix::fs::OpenOptionsExt;
             options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
         }
-        let file = options.open(path).ok()?;
-        let metadata = file.metadata().ok()?;
+        let file = options.open(path).map_err(|error| error.to_string())?;
+        let metadata = file.metadata().map_err(|error| error.to_string())?;
         if !metadata.is_file() || metadata.len() > MAX_PREVIEW_FILE_SIZE {
-            return None;
+            return Ok(None);
         }
         let mut text = String::new();
         file.take(MAX_PREVIEW_FILE_SIZE + 1)
             .read_to_string(&mut text)
-            .ok()?;
-        (text.len() as u64 <= MAX_PREVIEW_FILE_SIZE).then_some(text)
+            .map_err(|error| error.to_string())?;
+        Ok((text.len() as u64 <= MAX_PREVIEW_FILE_SIZE).then_some(text))
     }
     fn sorted_directories(&self, path: &Path) -> Result<Vec<Directory>, String> {
         let mut entries = fs::read_dir(path)

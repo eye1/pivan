@@ -167,10 +167,26 @@ fn collect_about_info(resource_dir: Option<std::path::PathBuf>) -> AboutInfo {
 }
 
 #[tauri::command]
-pub(crate) async fn scan_current_workspace() -> Result<WorkspaceSummary, String> {
-    tauri::async_runtime::spawn_blocking(workspace_ops::scan_current_workspace)
-        .await
-        .map_err(|error| format!("Workspace scan task failed: {error}"))?
+pub(crate) async fn scan_current_workspace(
+    fresh_task_paths: Option<Vec<String>>,
+) -> Result<WorkspaceSummary, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        workspace_ops::scan_workspace_for_tasks(&fresh_task_paths.unwrap_or_default())
+    })
+    .await
+    .map_err(|error| format!("Workspace scan task failed: {error}"))?
+}
+
+#[tauri::command]
+pub(crate) async fn refresh_workspace_summary_paths(
+    workspace_root: String,
+    paths: Vec<String>,
+) -> Result<Option<pivan_domain::workspace::WorkspaceSummaryPatch>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        workspace_ops::refresh_workspace_summary_paths(&workspace_root, &paths)
+    })
+    .await
+    .map_err(|error| format!("Targeted workspace scan task failed: {error}"))?
 }
 
 #[tauri::command]

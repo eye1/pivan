@@ -130,6 +130,9 @@ impl FileWatcher {
             pivan_worktrees_root(),
         );
         Self::start_with_interests(scope, interests, move |name, payload| {
+            if matches!(name, "file-changed" | "directory-changed") {
+                crate::workspace_scan::note_task_change(&workspace_root, Path::new(&payload.path));
+            }
             if name == "file-changed" {
                 app_handle
                     .state::<crate::git_background::GitBackgroundState>()

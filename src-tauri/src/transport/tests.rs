@@ -130,7 +130,7 @@ fn cross_capability_commands_preserve_state_and_refuse_unowned_effects() {
     ]);
     let head = git(&["rev-parse", "HEAD"]);
     let index = git(&["ls-files", "--stage"]);
-    let scan = tauri::async_runtime::block_on(scan_current_workspace()).unwrap();
+    let scan = tauri::async_runtime::block_on(scan_current_workspace(None)).unwrap();
     assert_eq!(
         serde_json::to_value(scan).unwrap()["root"],
         workspace.to_str().unwrap()

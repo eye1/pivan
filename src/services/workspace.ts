@@ -11,6 +11,7 @@ import type {
   PivanWorktreeRootInfo,
   WorkspaceCloneResult,
   WorkspaceSummary,
+  WorkspaceSummaryPatch,
 } from "../types";
 import type {
   PrerequisiteCheckReport,
@@ -29,8 +30,17 @@ export function getMemorySnapshot() {
   return invoke<MemorySnapshot>("get_memory_snapshot");
 }
 
-export function scanCurrentWorkspace() {
-  return invoke<WorkspaceSummary>("scan_current_workspace");
+export function scanCurrentWorkspace(freshTaskPaths?: string[]) {
+  return freshTaskPaths?.length
+    ? invoke<WorkspaceSummary>("scan_current_workspace", { freshTaskPaths })
+    : invoke<WorkspaceSummary>("scan_current_workspace");
+}
+
+export function refreshWorkspaceSummaryPaths(workspaceRoot: string, paths: string[]) {
+  return invoke<WorkspaceSummaryPatch | null>("refresh_workspace_summary_paths", {
+    workspaceRoot,
+    paths,
+  });
 }
 
 export function getWorkspaceSetupState() {
