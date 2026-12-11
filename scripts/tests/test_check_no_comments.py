@@ -141,13 +141,15 @@ class AllowedForms(unittest.TestCase):
 
 
 class Entrypoint(unittest.TestCase):
-    def run_check(self, files):
+    def run_check(self, files, stage=True):
         with tempfile.TemporaryDirectory(prefix="comment check ") as directory:
             root = Path(directory)
             subprocess.run(["git", "init", "-q", str(root)], check=True)
             for name, text in files.items():
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
                 (root / name).write_text(text)
-            subprocess.run(["git", "-C", str(root), "add", "."], check=True)
+            if stage:
+                subprocess.run(["git", "-C", str(root), "add", "."], check=True)
             out, err = io.StringIO(), io.StringIO()
             with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
                 code = check.main(["--root", str(root)])
@@ -159,6 +161,17 @@ class Entrypoint(unittest.TestCase):
         self.assertIn("a.py:2: # note", out)
         self.assertIn("docs/adr", err)
 
+    def test_untracked_covered_file_is_checked(self):
+        code, out, _ = self.run_check({"new.py": "x = 1  # note\n"}, stage=False)
+        self.assertEqual(code, 1)
+        self.assertIn("new.py:1: # note", out)
+
+    def test_ignored_file_is_skipped(self):
+        files = {".gitignore": "build/\n", "build/out.py": "x = 1  # note\n", "a.py": "x = 1\n"}
+        code, out, _ = self.run_check(files, stage=False)
+        self.assertEqual(code, 0)
+        self.assertIn("No comments in 1 covered file(s).", out)
+
     def test_clean_tree_passes(self):
         code, out, _ = self.run_check({"a.py": "x = 1\n", "notes.md": "<!-- fine -->\n"})
         self.assertEqual(code, 0)
@@ -167,7 +180,7 @@ class Entrypoint(unittest.TestCase):
 
 class RepositoryIsClean(unittest.TestCase):
     def test_tracked_covered_files_have_no_comments(self):
-        paths = check.tracked_paths(ROOT)
+        paths = check.repository_paths(ROOT)
         self.assertGreater(len(paths), 1000)
         self.assertEqual(check.violations(ROOT, paths), [])
 
