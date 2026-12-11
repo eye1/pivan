@@ -9,7 +9,8 @@ import {
 import { useOpenSessionRestore } from "../features/session-launch/hooks/useOpenSessionRestore";
 import { restoreOpenSessionsSet } from "../store/slices/uiPrefsSlice";
 import { summaryRefreshed } from "../features/workspace/state/workspaceSlice";
-import { createTestStore } from "./factories/store";
+import { createTestStore, makePivanTask, makePivanWorkspaceWithTasks } from "./factories/index";
+import { piRpcUpdateSessionShellContext } from "../services/piRpc";
 import type { PiRpcActivityEntry } from "../shared/piActivity";
 import type { RememberedSession } from "../features/session-launch/domain/sessionRestore";
 
@@ -25,6 +26,7 @@ vi.mock("../services/piRpc", async (original) => ({
   ...(await original<typeof import("../services/piRpc")>()),
   piRpcStartSession: (...args: unknown[]) => io.start(...args),
   piRpcCloseSession: vi.fn(async () => undefined),
+  piRpcUpdateSessionShellContext: vi.fn(async () => undefined),
   piRpcLoadSessionActivity: (...args: unknown[]) => io.history(...args),
   piRpcResolveSessionPath: (...args: unknown[]) => io.resolve(...args),
   piRpcSendInput: (...args: unknown[]) => io.input(...args),
@@ -45,6 +47,11 @@ vi.mock("../services/piRpc", async (original) => ({
 vi.mock("../services/frontendRecovery", async (original) => ({
   ...(await original<typeof import("../services/frontendRecovery")>()),
   readNativeProcessId: () => io.nativeId(),
+}));
+vi.mock("../services/workspace", async (original) => ({
+  ...(await original<typeof import("../services/workspace")>()),
+  scanCurrentWorkspace: vi.fn(async () => workspace),
+  readWorkspaceFile: vi.fn(async () => "Fixture artifact"),
 }));
 vi.mock("../services/piRpcRefresh", () => ({ refreshPiRpcSessionSnapshot: vi.fn() }));
 vi.mock("../services/devBridgeEvents", () => ({
@@ -67,6 +74,8 @@ vi.mock("../features/session-launch/ui/PiSessionShellPresentation", () => ({
 }));
 
 const ROOT = "/ws";
+const task = makePivanTask({ id: "T2044", slug: "analytics-pilot" });
+const workspace = { ...makePivanWorkspaceWithTasks([task]), root: ROOT };
 const STORAGE_KEY = `pivan.open-ai-sessions.${encodeURIComponent(ROOT)}`;
 
 const entry = (name: string, overrides: Partial<RememberedSession> = {}): RememberedSession => ({
@@ -99,12 +108,10 @@ function Harness({
 
 function mount(restoreTask = vi.fn(async () => null as string | null)) {
   const store = createTestStore();
-  store.dispatch(
-    summaryRefreshed({ root: ROOT, epics: [], repos: [], currentUser: { name: "u", error: null } }),
-  );
+  store.dispatch(summaryRefreshed(workspace));
   let shell: PiSessionShellContextValue | undefined;
   const view = render(
-    <Provider store={store}>
+    <Provider store={store} stabilityCheck="always">
       <PiSessionShellProvider>
         <Harness restoreTask={restoreTask} onShell={(value) => (shell = value)} />
       </PiSessionShellProvider>
@@ -167,6 +174,42 @@ describe("restoring open AI sessions after a cold start", () => {
     expect(app.shell().activePiSessionId).toBeNull();
     expect(app.store.getState().harness.liveCockpitSessionId).toBeNull();
   });
+
+  it.each(["epic", "ordinary"] as const)(
+    "restores %s history without saved identity and only associates the ordinary session",
+    async (kind) => {
+      const restored = entry("analytics", { kind, label: "Code analytics" });
+      const prompt =
+        kind === "epic"
+          ? "You are a long-lived Pivan epic assistant focused on E0007 — repohub-gui."
+          : "Review analytics work.";
+      const entries: PiRpcActivityEntry[] = [
+        { type: "user-input", text: prompt, ts: 1 },
+        { type: "text", delta: `The pilot is ${task.path}.`, ts: 2 },
+      ];
+      io.history.mockResolvedValue({ sessionPath: restored.path, entries });
+      seed([restored]);
+      const app = mount();
+      await waitFor(() => {
+        expect(app.shell().tabs).toHaveLength(1);
+        const session = app.store.getState().piRpc.sessions[app.shell().tabs[0].sessionId];
+        expect(session?.isRestoringSession).toBe(false);
+        expect(session?.activityLog).toEqual(
+          expect.arrayContaining([expect.objectContaining(entries[1])]),
+        );
+      });
+      expect(app.store.getState().sessions.byId[101]?.taskPath ?? null).toBe(
+        kind === "ordinary" ? task.path : null,
+      );
+      if (kind === "epic") expect(piRpcUpdateSessionShellContext).not.toHaveBeenCalled();
+      else
+        expect(piRpcUpdateSessionShellContext).toHaveBeenCalledWith(
+          app.shell().tabs[0].sessionId,
+          expect.objectContaining({ taskPath: task.path }),
+        );
+      expect(io.input).not.toHaveBeenCalled();
+    },
+  );
 
   it("does not continue a running session whose history awaits operator input", async () => {
     io.history.mockResolvedValue(

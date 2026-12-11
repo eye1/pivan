@@ -17,7 +17,9 @@ import {
 import { CockpitCallStatistics } from "../features/cockpit/ui/CockpitCallStatistics";
 import { useAppSelector } from "../store/hooks";
 import { createSessionFacts } from "../features/session-events/events/factsAdapter";
-import type { PiRpcActivityEntry } from "../shared/piActivity";
+import type { PiRpcActivityEntry, PiSessionHistory } from "../shared/piActivity";
+import type { PiSessionLaunchIdentity } from "../shared/piSessionIdentity";
+import { piRpcUpdateSessionShellContext } from "../services/piRpc";
 import { createTestStore, makeWorkspaceSummary } from "./factories/index";
 import type { RootState } from "../store/store";
 import { installResizeObserverMock, renderWithProviders } from "./test-utils";
@@ -142,11 +144,17 @@ function resumedToolResults(state: RootState) {
     .filter((entry) => entry.type === "tool-result");
 }
 
-function Launcher() {
+function Launcher({
+  resumeSession = saved,
+  launchIdentity,
+}: {
+  resumeSession?: typeof saved;
+  launchIdentity?: PiSessionLaunchIdentity;
+}) {
   const { openPiSession, closePiSession, tabs } = usePiSessionShell();
   return (
     <>
-      <button onClick={() => openPiSession({ showCockpit: true, resumeSession: saved })}>
+      <button onClick={() => openPiSession({ showCockpit: true, resumeSession, launchIdentity })}>
         Resume saved
       </button>
       <button
@@ -175,6 +183,44 @@ beforeEach(() => {
 });
 
 describe("task-associated selected Resume through the real shell", () => {
+  it.each(["launch identity", "saved display type"] as const)(
+    "does not attach a task or its shell context to an epic assistant identified by %s",
+    async (identity) => {
+      const store = createTestStore();
+      store.dispatch(workspaceLoaded(workspace));
+      const label = "Code analytics";
+      const resumeSession = { ...saved, label };
+      const history: PiSessionHistory = { sessionPath: saved.path, entries };
+      if (identity === "saved display type") {
+        history.savedEpicGrouping = { workspaceRoot: "/ws", epicId: "E0005", displayType: "epic" };
+      }
+      io.history.mockResolvedValue(history);
+      io.raw.mockResolvedValue(undefined);
+      renderWithProviders(
+        <PiSessionShellProvider>
+          <Launcher
+            resumeSession={resumeSession}
+            launchIdentity={
+              identity === "launch identity" ? { role: "epic", epicId: "E0005" } : undefined
+            }
+          />
+        </PiSessionShellProvider>,
+        { store },
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Resume saved" }));
+      await waitFor(() =>
+        expect(io.raw.mock.calls.some(([, json]) => JSON.parse(json).type === "get_messages")).toBe(
+          true,
+        ),
+      );
+      expect(resumedToolResults(store.getState())).toHaveLength(2);
+      expect(store.getState().sessions.byId[42]?.taskPath ?? null).toBeNull();
+      expect(piRpcUpdateSessionShellContext).not.toHaveBeenCalled();
+      expect(io.read).toHaveBeenCalledWith("/ws/epics/E0005-pivan/trace.md");
+      expect(io.read.mock.calls.some(([path]) => path.startsWith(`${taskPath}/`))).toBe(false);
+    },
+  );
+
   it("refreshes authoritative saved counters after selected restoration before any input", async () => {
     const store = createTestStore();
     store.dispatch(workspaceLoaded(workspace));

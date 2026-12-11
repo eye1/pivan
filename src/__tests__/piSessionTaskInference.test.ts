@@ -76,6 +76,38 @@ describe("inferTaskForResumedPiSession", () => {
     expect(result?.taskPath).toBe(task356.path);
   });
 
+  it("uses valid saved types before falling back to the initial epic-assistant prompt", () => {
+    const summary = workspace();
+    const epicId = summary.epics[0].id;
+    const inputs = {
+      workspace: summary,
+      session: { label: "Renamed history" },
+      entries: [
+        {
+          type: "compact" as const,
+          id: "prompt",
+          originalType: "user-input" as const,
+          title: "User",
+          detail: `You are a long-lived Pivan epic assistant focused on ${epicId} — demo. Review ${task356.path}`,
+          ts: 1,
+        },
+      ],
+    };
+    expect(inferTaskForResumedPiSession(inputs)).toBeNull();
+    expect(
+      inferTaskForResumedPiSession({
+        ...inputs,
+        savedGrouping: { workspaceRoot: summary.root, epicId, displayType: "other" },
+      })?.taskPath,
+    ).toBe(task356.path);
+    expect(
+      inferTaskForResumedPiSession({
+        ...inputs,
+        savedGrouping: { workspaceRoot: "/foreign", epicId, displayType: "other" },
+      }),
+    ).toBeNull();
+  });
+
   it.each(["initial-prompt", "user-input"] as const)(
     "does not adopt Cockpit analysis provenance from persisted %s history",
     (type) => {
