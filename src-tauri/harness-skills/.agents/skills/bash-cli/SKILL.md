@@ -58,6 +58,16 @@ check > "${log}" 2>&1; echo "exit=$?"; tail -n 40 "${log}"
 
 `set -o pipefail` also works, but then `head` closing the pipe early can surface as exit 141.
 
+**Conditions switch off `set -e`.** Bash ignores `set -e` in anything tested by `if`, `while` or `!`, or placed before `&&` or `||`, even inside `( set -e; … )`. Such a group runs every step and returns only the last step's status, so an earlier failure stays hidden. Chain several checks with `&&`, then record the status:
+
+```bash
+rc=0
+{ check_a && check_b && check_c; } > "${log}" 2>&1 || rc=$?
+echo "exit=${rc}"; tail -n 40 "${log}"
+```
+
+The chain stops at the first failure, so the log ends at that step. This also works when the outer script uses `set -e`. Keep searches that may legitimately match nothing, such as `rg`, out of a pass/fail chain.
+
 If a tool lacks width limits, truncate per line before returning output, while saving full evidence to a task artifact when needed:
 
 ```bash
