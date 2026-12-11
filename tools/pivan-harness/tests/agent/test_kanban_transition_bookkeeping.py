@@ -9,6 +9,8 @@ import sys
 import pytest
 
 import kanban_transition as transition
+from kanban_schema_runtime import validate
+from kanban_transition_rules import normalize_metadata
 from harness_kit import HARNESS_ROOT, cli, minimal_workspace
 
 EXTENDED = (HARNESS_ROOT / "tests/fixtures/kanban-v1-extensions.json").read_text()
@@ -122,7 +124,16 @@ RECORD_FAULTS = {
 }
 
 
-@pytest.mark.parametrize("fault", RECORD_FAULTS)
+@pytest.mark.parametrize("fault", [name for name, mutate in RECORD_FAULTS.items() if mutate])
+def test_normalization_refuses_unsafe_records(fault):
+    data = RECORD_FAULTS[fault](adverse_record())
+    before = json.dumps(data)
+    with pytest.raises(SystemExit, match="schema"):
+        normalize_metadata(data, validate=validate, profile="active", bookkeeping=True)
+    assert json.dumps(data) == before
+
+
+@pytest.mark.parametrize("fault", ["unsupported-shape", "malformed", "missing", "other-workspace", "schema-3"])
 def test_invalid_missing_or_foreign_records_write_nothing(bookkeeping, tmp_path, fault):
     selected = None
     if fault == "malformed":

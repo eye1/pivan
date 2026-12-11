@@ -12,6 +12,9 @@ from test_rh_kanban_remote_ci import canonical, mod
 from test_attributed_task_completion import completion_task, public_finalize
 import branch_health
 from branch_health_provider import Provider
+from kanban_classification import classification_issue
+from merge_delegation import validate as validate_merge_delegation
+from kanban_schema import validate
 from branch_health_store import Store
 import remote_ci_observation as observation
 
@@ -85,7 +88,7 @@ def test_shared_control_wire_and_unsupported_shape(queued, version):
     assert history["mergeDelegation"] == wire and history["mergeError"] == observation["error"]
     data = stored(queued)
     data["remoteCi"]["runHistory"] = [history]
-    mod.load_validator().validate(data, profile="active")
+    validate(data, profile="active", classify=classification_issue, validate_merge_delegation=validate_merge_delegation)
 
 
 @pytest.mark.parametrize("version", [None, 1, 2])
