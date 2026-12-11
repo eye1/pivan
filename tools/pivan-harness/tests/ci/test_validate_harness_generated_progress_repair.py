@@ -147,6 +147,9 @@ def write_workspace(ws: Path) -> None:
     for name in [
         "atomic_write.py",
         "rh-index-audit.py",
+        "task_index_audit.py",
+        "task_index_rules.py",
+        "task_index_checklist.py",
         "task_ids.py",
         "checklist_progress.py",
         "checklist_dependencies.py",

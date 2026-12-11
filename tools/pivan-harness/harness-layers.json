@@ -61,12 +61,13 @@
     {
       "name": "task-state-rules",
       "layer": "domain",
-      "role": "Checklist status, dependency and Goal brief, Kanban classification, schema and transition rules, creator slug, merge delegation and smoke-evidence record rules.",
+      "role": "Checklist and task-index rules, dependency and Goal brief, Kanban classification, schema and transition rules, creator slug, merge delegation and smoke-evidence record rules.",
       "modules": [
         "checklist_dependencies",
         "checklist_goal",
         "checklist_progress",
         "checklist_rules",
+        "task_index_rules",
         "kanban_classification",
         "kanban_schema",
         "kanban_transition_rules",
@@ -160,9 +161,10 @@
     {
       "name": "task-state-reads",
       "layer": "adapter",
-      "role": "Reads task identity, repository catalogs, checklist status, Pi sessions and task friction files.",
+      "role": "Reads task identity, repository catalogs, checklist status for Kanban and task indexes, Pi sessions and task friction files.",
       "modules": [
         "task_ids",
+        "task_index_checklist",
         "repo_catalog",
         "kanban_schema_runtime",
         "friction_scan_files"
@@ -200,6 +202,18 @@
         "branch_health_legacy",
         "remote_ci_details"
       ]
+    },
+    {
+      "name": "task-index-output",
+      "layer": "adapter",
+      "role": "Write task summary notices to the legacy command output streams.",
+      "modules": ["task_index_output"]
+    },
+    {
+      "name": "task-index-use-cases",
+      "layer": "application",
+      "role": "Regenerate task and epic summaries or audit and repair task index tables in their established order.",
+      "modules": ["task_index_sync", "task_index_audit"]
     },
     {
       "name": "kanban-writing",
@@ -340,12 +354,6 @@
     },
     {
       "rule": "shell-to-shell",
-      "from": "app_interface",
-      "to": "rh-sync-progress",
-      "reason": "Regenerates task summaries and captures the command function’s output and status."
-    },
-    {
-      "rule": "shell-to-shell",
       "from": "rh-create-task-stub",
       "to": "rh-reserve-task-id",
       "reason": "Reuses reservation and release functions during task creation."
@@ -414,7 +422,7 @@
     }
   ],
   "sizes": [
-    {"module": "app_interface", "bytes": 17077, "reason": "Size when the ratchet was introduced."},
+    {"module": "app_interface", "bytes": 17075, "reason": "Summary regeneration calls the application use case."},
     {"module": "branch_health", "bytes": 13690, "reason": "Size when the ratchet was introduced."},
     {"module": "branch_health_monitor", "bytes": 4255, "reason": "Size when the ratchet was introduced."},
     {"module": "branch_health_store", "bytes": 19142, "reason": "Size when the ratchet was introduced."},
@@ -431,7 +439,7 @@
     {"module": "rh-create-epic", "bytes": 18322, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-create-task-stub", "bytes": 87023, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-dev-process-audit", "bytes": 23867, "reason": "Size when the ratchet was introduced."},
-    {"module": "rh-index-audit", "bytes": 17400, "reason": "Size when the ratchet was introduced."},
+    {"module": "rh-index-audit", "bytes": 2881, "reason": "Task index audit and repair moved into application and domain."},
     {"module": "rh-kanban-classification-values", "bytes": 4286, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-kanban-json-validate", "bytes": 16703, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-kanban-remote-ci", "bytes": 42172, "reason": "Size when the ratchet was introduced."},
@@ -445,7 +453,7 @@
     {"module": "rh-reserve-task-id", "bytes": 6961, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-storage-remove", "bytes": 2345, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-storage-report", "bytes": 2182, "reason": "Size when the ratchet was introduced."},
-    {"module": "rh-sync-progress", "bytes": 20864, "reason": "Size when the ratchet was introduced."},
+    {"module": "rh-sync-progress", "bytes": 1548, "reason": "Summary regeneration moved into application and domain."},
     {"module": "rh-task-ci-wait", "bytes": 14908, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-task-create-name", "bytes": 4120, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-task-create-session", "bytes": 3378, "reason": "Size when the ratchet was introduced."},
