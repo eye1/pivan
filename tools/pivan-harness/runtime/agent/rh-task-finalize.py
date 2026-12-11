@@ -19,7 +19,7 @@ import task_completion
 import task_scratch_hygiene
 from atomic_write import write_atomic
 from kanban_schema_runtime import validate as validate_kanban
-from terminal_gate_facts import owner as load_owner
+from task_start import COMPLETION_ACKNOWLEDGMENTS
 
 DONE_STATUS = "✅ Done"
 BLOCKED_STATUS = "🔴 Blocked"
@@ -600,12 +600,12 @@ def finalize(
                         raise ValueError("Lifecycle/control changed during close tail; lock release refused.")
                 remove_lock(ctx, result)
             result.completed_tails.append("lock release")
-            for variable, helper in (("PIVAN_TASK_SUCCESSOR_CHANNEL", "task-successor"), ("PIVAN_TASK_START_CHANNEL", "task-start")):
+            for variable, helper, complete in COMPLETION_ACKNOWLEDGMENTS:
                 if not os.environ.get(variable):
                     continue
                 result.pending_tail = helper + " acknowledgment"
                 try:
-                    load_owner("rh-" + helper).complete(ctx.task_dir)
+                    complete(ctx.task_dir)
                     result.completed_tails.append(result.pending_tail)
                 except (OSError, ValueError, KeyError, TypeError):
                     result.blockers.append("Completion persisted; successor acknowledgment refused. No launch authorized by completion.")

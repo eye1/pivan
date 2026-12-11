@@ -2,7 +2,8 @@ import json
 from pathlib import Path
 
 import pytest
-from test_rh_task_start import start, validator, canonical
+import task_start as start
+from test_rh_kanban_json_validate import mod as validator, canonical
 
 ROOT = Path(__file__).resolve().parents[4]
 

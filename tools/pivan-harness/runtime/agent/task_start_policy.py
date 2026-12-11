@@ -1,0 +1,73 @@
+import hashlib
+import json
+import re
+
+THINKING_LEVELS = ("off", "minimal", "low", "medium", "high", "xhigh", "max")
+TASK_PATH = re.compile(r"epics/E[0-9]{4}-[a-z0-9]+(?:-[a-z0-9]+)*/T(?!0000)[0-9]{4}-[a-z0-9]+(?:-[a-z0-9]+)*")
+
+
+class SelectionCapabilityUnavailable(ValueError):
+    pass
+
+
+class SelectionError(ValueError):
+    pass
+
+
+def parse_selection(model, thinking_level, operator_message, chain_action):
+    selection = {}
+    if model is not None:
+        provider, separator, identifier = model.partition("/")
+        if not separator or not re.fullmatch(r"[A-Za-z0-9._:@+-]{1,128}", provider) or not re.fullmatch(r"[A-Za-z0-9._/:@+-]{1,256}", identifier):
+            raise SelectionError("Use a nonempty provider/model identity with no whitespace.")
+        selection["model"] = {"provider": provider, "id": identifier}
+    if thinking_level is not None:
+        if thinking_level not in THINKING_LEVELS:
+            raise SelectionError("Choose a Pi thinking level: " + ", ".join(THINKING_LEVELS) + ".")
+        selection["thinkingLevel"] = thinking_level
+    if selection and (not operator_message or chain_action):
+        raise SelectionError("Model and thinking choices require an operator-message immediate start.")
+    return selection
+
+
+def check_selection_capability(binding, selection):
+    if selection is not None and (type(binding.get("startSelection")) is not int or binding["startSelection"] != 1):
+        raise SelectionCapabilityUnavailable("Task-start choices require a coordinated app/runtime upgrade")
+
+
+def validate_task_reference(relative):
+    if not TASK_PATH.fullmatch(relative):
+        raise ValueError("Use a canonical same-workspace task path")
+
+
+def check_snapshot_visit(nodes, task_path):
+    if len(nodes) >= 128 or any(node["taskPath"] == task_path for node in nodes):
+        raise ValueError("Successor chain is cyclic or exceeds 128 tasks")
+
+
+def successor_reference(metadata):
+    reference = metadata.get("successor")
+    if "successor" in metadata and (not isinstance(reference, str) or not TASK_PATH.fullmatch(reference)):
+        raise ValueError("Invalid successor declaration")
+    return reference
+
+
+def validate_operator_message(message):
+    if not isinstance(message, str) or not re.fullmatch(r"[0-9a-f]{64}", message):
+        raise ValueError("Cite a native-recorded operator message; generated prompts are not consent")
+
+
+def start_request(task_path, identity, message, action, snapshot, selection):
+    payload = {"taskStart": 1, "operatorMessageId": message, "target": task_path,
+               "targetIdentity": identity, "action": action, "snapshot": snapshot}
+    if selection is not None:
+        payload["selection"] = selection
+    payload["id"] = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
+    return payload
+
+
+def finalizer_released_run(metadata, binding):
+    scheduler = metadata.get("scheduler") or {}
+    return (metadata.get("currentLane") == "Done" and metadata.get("substate") == "Complete"
+            and scheduler.get("runId") == binding["runId"] and scheduler.get("piSessionPath") == binding["sessionPath"]
+            and not scheduler.get("pauseRequested") and not scheduler.get("stopRequested"))

@@ -76,6 +76,12 @@
       ]
     },
     {
+      "name": "start-record-rules",
+      "layer": "domain",
+      "role": "Start, readiness, successor, guided Create input and model catalog rules.",
+      "modules": ["task_start_policy", "task_ready_policy", "task_successor_policy", "task_create_input", "model_catalog"]
+    },
+    {
       "name": "ci-rules",
       "layer": "domain",
       "role": "Hosted-check gates, CI attempt association, receipt compatibility, repository catalog and branch-health event rules.",
@@ -123,6 +129,12 @@
         "checklist_items",
         "terminal_gate_facts"
       ]
+    },
+    {
+      "name": "start-record-io",
+      "layer": "adapter",
+      "role": "Native-channel file and lock mechanisms and readiness inputs and child process.",
+      "modules": ["task_channel_io", "task_channel_records", "task_ready_io"]
     },
     {
       "name": "paths-and-worktrees",
@@ -199,6 +211,12 @@
       ]
     },
     {
+      "name": "start-record-use-cases",
+      "layer": "application",
+      "role": "Task Start, readiness, successor, creator delegation and model discovery exchanges.",
+      "modules": ["task_start", "task_ready", "task_successor", "task_create_session", "creator_channel", "model_discovery"]
+    },
+    {
       "name": "retention-use-cases",
       "layer": "application",
       "role": "Retention planning and execution for worktrees, branches, orphans and scheduled runs; source worktree lifecycle; manual settlement; scratch closure and hygiene.",
@@ -250,16 +268,6 @@
   ],
   "baseline": [
     {
-      "rule": "computed-load",
-      "from": "rh-task-finalize",
-      "to": "'rh-' + helper",
-      "reason": "Legacy completion acknowledgments choose the successor or start helper at runtime.",
-      "targets": [
-        "rh-task-start",
-        "rh-task-successor"
-      ]
-    },
-    {
       "rule": "direction",
       "from": "local_smoke_evidence",
       "to": "task_scratch",
@@ -270,12 +278,6 @@
       "from": "remote_ci_repair_tasks",
       "to": "rh-create-task-stub",
       "reason": "Uses existing task creation functions to prepare the repair packet."
-    },
-    {
-      "rule": "direction",
-      "from": "remote_ci_repair_tasks",
-      "to": "rh-task-ready",
-      "reason": "Verifies the generated repair packet with the existing readiness checks."
     },
     {
       "rule": "direction",
@@ -327,45 +329,9 @@
     },
     {
       "rule": "shell-to-shell",
-      "from": "app_interface",
-      "to": "rh-task-ready",
-      "reason": "Answers readiness inspection and digest requests with the existing verifier."
-    },
-    {
-      "rule": "shell-to-shell",
       "from": "rh-create-task-stub",
       "to": "rh-reserve-task-id",
       "reason": "Reuses reservation and release functions during task creation."
-    },
-    {
-      "rule": "shell-to-shell",
-      "from": "rh-models",
-      "to": "rh-task-create-session",
-      "reason": "Reuses guided Create’s local protocol record reader when discovering models."
-    },
-    {
-      "rule": "shell-to-shell",
-      "from": "rh-sync-progress",
-      "to": "rh-task-ready",
-      "reason": "Verifies the guided handoff digest before updating summaries."
-    },
-    {
-      "rule": "shell-to-shell",
-      "from": "rh-task-create-session",
-      "to": "rh-task-successor",
-      "reason": "Reuses the successor command’s local channel record protocol."
-    },
-    {
-      "rule": "shell-to-shell",
-      "from": "rh-task-finalize",
-      "to": "rh-task-start",
-      "reason": "Calls the start helper’s legacy completion acknowledgment in process."
-    },
-    {
-      "rule": "shell-to-shell",
-      "from": "rh-task-finalize",
-      "to": "rh-task-successor",
-      "reason": "Calls the successor helper’s legacy completion acknowledgment in process."
     },
     {
       "rule": "shell-to-shell",
@@ -375,27 +341,9 @@
     },
     {
       "rule": "shell-to-shell",
-      "from": "rh-task-ready",
-      "to": "rh-task-start",
-      "reason": "Cross-checks start ownership and readiness facts during handoff verification."
-    },
-    {
-      "rule": "shell-to-shell",
       "from": "rh-task-reopen",
       "to": "rh-trace",
       "reason": "Resolves workspace context and writes the canonical reopen trace entry."
-    },
-    {
-      "rule": "shell-to-shell",
-      "from": "rh-task-start",
-      "to": "rh-task-ready",
-      "reason": "Uses the readiness verifier before handing the task to implementation."
-    },
-    {
-      "rule": "shell-to-shell",
-      "from": "rh-task-start",
-      "to": "rh-task-successor",
-      "reason": "Uses the successor command for chain approval and local protocol records."
     }
   ],
   "targets": [
@@ -449,7 +397,7 @@
     }
   ],
   "sizes": [
-    {"module": "app_interface", "bytes": 17083, "reason": "Size when the ratchet was introduced."},
+    {"module": "app_interface", "bytes": 17077, "reason": "Size when the ratchet was introduced."},
     {"module": "branch_health", "bytes": 13690, "reason": "Size when the ratchet was introduced."},
     {"module": "branch_health_monitor", "bytes": 4255, "reason": "Size when the ratchet was introduced."},
     {"module": "branch_health_store", "bytes": 19142, "reason": "Size when the ratchet was introduced."},
@@ -472,7 +420,7 @@
     {"module": "rh-kanban-remote-ci", "bytes": 42172, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-kanban-terminal-state", "bytes": 2775, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-lock", "bytes": 4026, "reason": "Size when the ratchet was introduced."},
-    {"module": "rh-models", "bytes": 6349, "reason": "Size when the ratchet was introduced."},
+    {"module": "rh-models", "bytes": 1477, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-pi-session-friction-scan", "bytes": 48714, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-plan-checklist-lint", "bytes": 4520, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-pr-smoke-assets", "bytes": 6932, "reason": "Size when the ratchet was introduced."},
@@ -480,21 +428,21 @@
     {"module": "rh-reserve-task-id", "bytes": 6961, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-storage-remove", "bytes": 2345, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-storage-report", "bytes": 2182, "reason": "Size when the ratchet was introduced."},
-    {"module": "rh-sync-progress", "bytes": 21061, "reason": "Size when the ratchet was introduced."},
+    {"module": "rh-sync-progress", "bytes": 20864, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-task-ci-wait", "bytes": 14908, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-task-create-name", "bytes": 4120, "reason": "Size when the ratchet was introduced."},
-    {"module": "rh-task-create-session", "bytes": 16054, "reason": "Size when the ratchet was introduced."},
-    {"module": "rh-task-finalize", "bytes": 34182, "reason": "Size when the ratchet was introduced."},
+    {"module": "rh-task-create-session", "bytes": 3378, "reason": "Size when the ratchet was introduced."},
+    {"module": "rh-task-finalize", "bytes": 34093, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-task-pr-brief", "bytes": 1078, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-task-pr-merge", "bytes": 20593, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-task-pr-outcomes", "bytes": 7658, "reason": "Size when the ratchet was introduced."},
-    {"module": "rh-task-ready", "bytes": 11498, "reason": "Size when the ratchet was introduced."},
+    {"module": "rh-task-ready", "bytes": 1376, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-task-reopen", "bytes": 17885, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-task-retention", "bytes": 1413, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-task-scratch", "bytes": 6523, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-task-source-setup", "bytes": 20016, "reason": "Size when the ratchet was introduced."},
-    {"module": "rh-task-start", "bytes": 10172, "reason": "Size when the ratchet was introduced."},
-    {"module": "rh-task-successor", "bytes": 6120, "reason": "Size when the ratchet was introduced."},
+    {"module": "rh-task-start", "bytes": 4074, "reason": "Size when the ratchet was introduced."},
+    {"module": "rh-task-successor", "bytes": 812, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-trace", "bytes": 8656, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-validate-harness", "bytes": 16088, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-workspace-publish", "bytes": 26441, "reason": "Size when the ratchet was introduced."},

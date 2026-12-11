@@ -189,14 +189,14 @@ def execute(operation: str, workspace: Path, payload: dict, parent_stream=None) 
         with redirect_stdout(io.StringIO()):
             return domain.reconcile_pending(Path(payload["requestPath"]), publish=True, native_origin=payload["origin"])
     if operation == "task.ready-inspect":
-        verifier = load_domain("agent/rh-task-ready.py")
+        verifier = load_domain("agent/task_ready.py")
         try:
             verifier.verify(Path(payload["taskPath"]), workspace)
         except ValueError as exc:
             return {"ready": False, "reason": str(exc)[:600]}
         return {"ready": True}
     if operation == "task.ready-verify":
-        return {"digest": load_domain("agent/rh-task-ready.py").verify(Path(payload["taskPath"]), workspace)}
+        return {"digest": load_domain("agent/task_ready.py").verify(Path(payload["taskPath"]), workspace)}
     if operation.startswith("workspace."):
         return validation_pipeline(workspace, operation == "workspace.check-and-repair")
     if operation in ("remote-ci.repair-inspect", "remote-ci.repair-create", "remote-ci.repair-start"):

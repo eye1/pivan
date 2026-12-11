@@ -1,0 +1,98 @@
+import json
+import re
+
+LIMIT = 32768
+FIELDS = {"epicId", "idea", "slug", "taskType", "frictionLookbackSessions", "planningOverrides", "autostartImplementation", "implementationOverrides"}
+
+
+class LocalError(ValueError):
+    pass
+
+
+def validate(value, *, valid_slug, slug_error):
+    if not isinstance(value, dict) or set(value) - FIELDS:
+        raise ValueError("Expected a creation input object with only documented fields")
+    if not isinstance(value.get("epicId"), str) or not re.fullmatch(r"E[0-9]{4}", value["epicId"]):
+        raise ValueError("epicId must identify an existing epic, e.g. E0005")
+    if not isinstance(value.get("idea"), str) or not value["idea"].strip() or len(value["idea"].encode()) > 24000:
+        raise ValueError("idea must be nonblank and at most 24000 UTF-8 bytes")
+    slug = value.get("slug")
+    if slug is not None and not valid_slug(slug):
+        raise ValueError(slug_error)
+    if "taskType" in value and (not isinstance(value["taskType"], str) or not 1 <= len(value["taskType"]) <= 128):
+        raise ValueError("taskType must be a supported creator type or epic preset ID")
+    if "autostartImplementation" in value and type(value["autostartImplementation"]) is not bool:
+        raise ValueError("autostartImplementation must be Boolean")
+    if "frictionLookbackSessions" in value and (type(value["frictionLookbackSessions"]) is not int or value["frictionLookbackSessions"] not in (5, 10, 20)):
+        raise ValueError("frictionLookbackSessions must be 5, 10 or 20")
+    if value.get("taskType") == "friction-scan" and "frictionLookbackSessions" not in value:
+        raise ValueError("friction-scan requires frictionLookbackSessions")
+    for key in ("planningOverrides", "implementationOverrides"):
+        selection = value.get(key)
+        if selection is None:
+            continue
+        if not isinstance(selection, dict) or set(selection) - {"model", "thinkingLevel"}:
+            raise ValueError(f"Invalid {key} shape")
+        model = selection.get("model")
+        if model is not None:
+            if not isinstance(model, dict) or set(model) != {"provider", "id"}:
+                raise ValueError(f"Invalid {key} model")
+            for field, size in (("provider", 128), ("id", 256)):
+                if not isinstance(model[field], str) or not re.fullmatch(r"[A-Za-z0-9._\-/:@+]{1," + str(size) + "}", model[field]):
+                    raise ValueError(f"Invalid {key} model identifier")
+        level = selection.get("thinkingLevel")
+        if level is not None and (not isinstance(level, str) or not re.fullmatch(r"[A-Za-z0-9._\-/:@+]{1,64}", level)):
+            raise ValueError(f"Invalid {key} thinkingLevel")
+    if value.get("implementationOverrides") is not None and value.get("autostartImplementation") is not True:
+        raise ValueError("implementationOverrides requires explicit autostartImplementation: true")
+    return value
+
+
+def validate_request_input(value, request_id, *, valid_slug, slug_error):
+    try:
+        validate(value, valid_slug=valid_slug, slug_error=slug_error)
+    except UnicodeError:
+        raise LocalError("Local input validation failed: text must be valid UTF-8") from None
+    except ValueError as error:
+        raise LocalError("Local input validation failed: " + str(error)) from None
+    if value.get("slug") is None:
+        value = {key: field for key, field in value.items() if key != "slug"}
+    if not re.fullmatch(r"[a-f0-9]{32}", request_id):
+        raise LocalError("Local input validation failed: request-id must be 32 lowercase hex characters")
+    return value
+
+
+def request_payload(value, request_id):
+    payload = {"version": 1, "id": request_id, "input": value}
+    encoded = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
+    if len(encoded) > LIMIT:
+        raise LocalError("Local input validation failed: Creation request exceeds 32768 UTF-8 bytes")
+    return payload
+
+
+def decode_input(raw):
+    if len(raw) > LIMIT:
+        raise LocalError("Local input size error: Input exceeds 32768 bytes; no request published by this invocation")
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeError:
+        raise LocalError("Local input encoding error: expected UTF-8 JSON; no request published by this invocation") from None
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError as error:
+        reasons = {
+            "Expecting value", "Extra data", "Expecting property name enclosed in double quotes",
+            "Expecting ':' delimiter", "Expecting ',' delimiter", "Invalid \\uXXXX escape",
+        }
+        reason = error.msg if error.msg in reasons else "invalid JSON syntax"
+        if error.msg.startswith("Invalid control character"):
+            reason = "unescaped control character (such as a literal newline) in a string"
+        elif error.msg.startswith("Unterminated string"):
+            reason = "unterminated string"
+        raise LocalError(
+            f"Local input error: invalid input JSON: {reason}; line {error.lineno}, column {error.colno}. "
+            "Serialize/escape strings (including newlines) with a JSON serializer such as Python json.dumps, "
+            "then validate the file. No request published by this invocation."
+        ) from None
+    except (ValueError, RecursionError):
+        raise LocalError("Local input JSON decoding limit exceeded; simplify nesting or numeric values and validate the file. No request published by this invocation.") from None

@@ -1569,7 +1569,7 @@ launch. Missing/unsupported capability requires a coordinated app/runtime upgrad
 
 The `task-ready` command is retired and refuses without effects: creators use
 `task-start <task>` (the same handoff), and read-only target inspection is the app's
-`task.ready-verify` operation. The internal `rh-task-ready.py` logic remains for both.
+`task.ready-verify` operation. Both use the shared verifier in `task_ready.py`.
 `origin-channel-missing` means the creator
 handoff channel is missing, not that an existing worker lacks authorization. Preserve
 the refusal and reconcile the exact recorded session and current controls; manual

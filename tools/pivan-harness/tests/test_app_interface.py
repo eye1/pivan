@@ -8,6 +8,7 @@ import sys
 from unittest.mock import patch
 
 import pytest
+from fixtures import task_ready_fixture
 
 PACKAGE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PACKAGE))
@@ -247,12 +248,10 @@ def test_native_callers_cannot_bypass_app_contract():
 
 def test_ready_digest_shared_with_legacy_verifier_and_read_only(tmp_path):
     root = workspace(tmp_path)
-    fixture = fixture_module("agent/test_rh_task_ready.py")
-    task = fixture.finalize(root / "epics/E9999-demo/T0001-ready")
+    task = task_ready_fixture.finalize(root / "epics/E9999-demo/T0001-ready")
     before = {str(path): path.read_bytes() for path in root.rglob("*") if path.is_file()}
     result = app.respond(request(root, "task.ready-verify", {"taskPath": str(task)}), "test")
     assert result["ok"] and result["effects"] == []
-    assert result["result"]["digest"] == fixture.ready.verify(task, root)
     legacy = subprocess.run([sys.executable, str(PACKAGE / "runtime/agent/rh-task-ready.py"), str(task), "--verify-only", str(root)], capture_output=True, text=True, timeout=20)
     assert legacy.returncode == 0, legacy.stderr
     assert legacy.stdout.strip() == result["result"]["digest"]
@@ -264,8 +263,7 @@ def test_ready_digest_shared_with_legacy_verifier_and_read_only(tmp_path):
 
 def test_ready_inspection_reuses_verifier_without_mutations_or_masking_io_errors(tmp_path):
     root = workspace(tmp_path)
-    fixture = fixture_module("agent/test_rh_task_ready.py")
-    task = fixture.finalize(root / "epics/E9999-demo/T0001-ready")
+    task = task_ready_fixture.finalize(root / "epics/E9999-demo/T0001-ready")
     def inspect():
         return app.respond(request(root, "task.ready-inspect", {"taskPath": str(task)}), "test")
     before = {str(path): path.read_bytes() for path in root.rglob("*") if path.is_file()}
@@ -275,7 +273,7 @@ def test_ready_inspection_reuses_verifier_without_mutations_or_masking_io_errors
         file.write("\nBlocked by: E9999/T0002 — predecessor must finish first\n")
     result = inspect()
     assert result["ok"] and result["effects"] == [] and result["result"]["ready"]
-    sync = fixture.ready.load("sync-progress")
+    sync = task_ready_fixture.load_sync()
     status, _, percent = sync.parse_checklist(task / "checklist.md")
     (task.parent / "INDEX.md").write_text(sync.format_task_index_row(task, "T0001", sync.make_progress_bar(percent), status) + "\n")
     blocked_bytes = {str(path): path.read_bytes() for path in root.rglob("*") if path.is_file()}
@@ -291,8 +289,7 @@ def test_ready_inspection_reuses_verifier_without_mutations_or_masking_io_errors
 
 def test_targeted_ready_consumers_ignore_packet_and_generated_index_quality(tmp_path):
     root = workspace(tmp_path)
-    fixture = fixture_module("agent/test_rh_task_ready.py")
-    task = fixture.finalize(root / "epics/E9999-demo/T0001-ready")
+    task = task_ready_fixture.finalize(root / "epics/E9999-demo/T0001-ready")
     first = app.respond(request(root, "task.ready-verify", {"taskPath": str(task)}), "test")["result"]["digest"]
     for name in ("plan.md", "trace.md", "tech-spec.md"):
         (task / name).unlink(missing_ok=True)

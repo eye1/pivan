@@ -291,7 +291,7 @@ def test_close_then_descriptive_bookkeeping_public_cli(completion_task, tmp_path
 @pytest.mark.parametrize("channels,worker", [("start", "running"), ("both", "failed")])
 def test_public_finalize_large_history_original_binding(completion_task, channels, worker):
     from fixtures.task_completion_workspace import add_metadata_history
-    from test_rh_task_successor import WIRE
+    wire = json.loads((HARNESS_ROOT / "tests/fixtures/task-successor-v1.json").read_text())
     workspace, task = completion_task
     target = task.parent / "T0998-successor"
     target.mkdir()
@@ -308,7 +308,7 @@ def test_public_finalize_large_history_original_binding(completion_task, channel
     start_binding = {"schemaVersion": 1, "workspaceRoot": str(workspace), "rpcSessionId": "synthetic-rpc",
                      "taskPath": str(task), "runId": metadata["scheduler"]["runId"],
                      "sessionPath": metadata["scheduler"]["piSessionPath"]}
-    successor_binding = {**WIRE["binding"], "workspaceRoot": str(workspace), "predecessor": str(task),
+    successor_binding = {**wire["binding"], "workspaceRoot": str(workspace), "predecessor": str(task),
                          "successor": str(target), "runId": start_binding["runId"],
                          "sessionPath": start_binding["sessionPath"]}
     for key in ("predecessor", "successor"):
