@@ -11,12 +11,14 @@ function Row({
   label,
   counts,
   total,
+  showLines,
   className,
   title,
 }: {
   label: string;
   counts: ChangeSizeCounts;
   total?: ChangeSizeCounts;
+  showLines: boolean;
   className?: string;
   title?: string;
 }) {
@@ -26,7 +28,7 @@ function Row({
         {label}
       </th>
       <td>{formatCount(counts.files)}</td>
-      <td>{formatDeltaCompact(counts.linesAdded, counts.linesRemoved)}</td>
+      {showLines ? <td>{formatDeltaCompact(counts.linesAdded, counts.linesRemoved)}</td> : null}
       <td>{formatCharacterDelta(counts, total)}</td>
     </tr>
   );
@@ -40,7 +42,15 @@ function sourceNote(size: ChangeSize) {
     : rules;
 }
 
-export function ChangeSizeTable({ size, caption }: { size: ChangeSize; caption: string }) {
+export function ChangeSizeTable({
+  size,
+  caption,
+  showLines = true,
+}: {
+  size: ChangeSize;
+  caption: string;
+  showLines?: boolean;
+}) {
   const notes = [
     size.truncated ? "Very large change: figures are incomplete." : null,
     size.renameCount ? `${formatCount(size.renameCount)} renamed, counted once.` : null,
@@ -57,6 +67,7 @@ export function ChangeSizeTable({ size, caption }: { size: ChangeSize; caption: 
             label={category.label}
             counts={category}
             total={category.headline ? total : undefined}
+            showLines={showLines}
             className="change-size-category"
           />
           {category.languages.map((language) => (
@@ -65,6 +76,7 @@ export function ChangeSizeTable({ size, caption }: { size: ChangeSize; caption: 
               label={language.language}
               counts={language}
               total={category.headline ? total : undefined}
+              showLines={showLines}
               className="change-size-language"
             />
           ))}
@@ -74,6 +86,7 @@ export function ChangeSizeTable({ size, caption }: { size: ChangeSize; caption: 
           label={`${category.label}${category.languages[0] ? ` · ${category.languages[0].language}` : ""}`}
           counts={category}
           total={category.headline ? total : undefined}
+          showLines={showLines}
           className="change-size-category"
         />
       )}
@@ -86,7 +99,7 @@ export function ChangeSizeTable({ size, caption }: { size: ChangeSize; caption: 
           <tr>
             <th scope="col">Category</th>
             <th scope="col">Files</th>
-            <th scope="col">Lines</th>
+            {showLines ? <th scope="col">Lines</th> : null}
             <th scope="col" title="Non-whitespace characters and share of the total">
               Characters
             </th>
@@ -98,13 +111,14 @@ export function ChangeSizeTable({ size, caption }: { size: ChangeSize; caption: 
             label="Total"
             counts={total}
             total={total}
+            showLines={showLines}
             className="change-size-total"
             title="Excludes lockfiles and generated files"
           />
           {excluded.length ? (
             <>
               <tr className="change-size-divider">
-                <th scope="colgroup" colSpan={4}>
+                <th scope="colgroup" colSpan={showLines ? 4 : 3}>
                   Not in total
                 </th>
               </tr>
