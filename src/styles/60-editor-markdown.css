@@ -564,7 +564,6 @@
   text-align: left;
 }
 
-.content-card,
 .empty-state {
   border-radius: 10px;
   border: 1px solid #393b40;
@@ -579,7 +578,6 @@
   background: #26282c;
 }
 
-.content-card p,
 .empty-state p {
   margin: 8px 0 0;
   color: var(--text-soft);

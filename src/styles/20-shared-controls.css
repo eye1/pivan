@@ -151,7 +151,6 @@
   color: #fecaca;
 }
 
-.guided-create-task-modal,
 .new-pi-session-mode-dialog {
   width: min(720px, calc(100vw - 32px));
   max-height: calc(100vh - 48px);
@@ -171,7 +170,6 @@
 .new-pi-session-mode-dialog > h2,
 .new-pi-session-mode-dialog > .new-pi-session-mode-fieldset,
 .new-pi-session-mode-dialog > .filterable-single-select-field,
-.new-pi-session-mode-dialog > .new-pi-session-resume-overrides,
 .new-pi-session-mode-dialog > .kanban-pushback-fields,
 .new-pi-session-mode-dialog > .manual-pi-session-overrides-help,
 .new-pi-session-mode-dialog > .modal-error,
@@ -183,7 +181,6 @@
   display: none;
 }
 
-.guided-create-task-modal h2,
 .new-pi-session-mode-dialog h2 {
   margin: 0;
   font-size: 16px;
@@ -204,17 +201,6 @@
   min-height: clamp(160px, calc(100vh - 600px), 340px);
   max-height: calc(100vh - 460px);
   overflow-y: hidden;
-}
-
-.guided-create-task-fieldset {
-  border: 1px solid var(--border-subtle);
-  border-radius: 10px;
-  padding: 10px;
-}
-
-.guided-create-task-fieldset {
-  display: flex;
-  gap: 14px;
 }
 
 .new-pi-session-mode-fieldset {
@@ -240,7 +226,6 @@
   white-space: nowrap;
 }
 
-.new-pi-session-mode-dialog .guided-create-task-fieldset legend,
 .new-pi-session-mode-dialog .manual-pi-session-overrides legend {
   color: var(--text-main);
   font-size: 12px;
@@ -248,7 +233,6 @@
   line-height: 1.2;
 }
 
-.guided-create-task-radio,
 .new-pi-session-mode-option {
   display: inline-flex;
   align-items: center;
@@ -308,10 +292,6 @@
   flex-direction: column;
   gap: 4px;
   min-height: 0;
-}
-
-.new-pi-session-mode-dialog .guided-create-task-fieldset {
-  padding: 5px 10px;
 }
 
 .new-pi-session-mode-dialog .kanban-pushback-fields.manual-pi-session-overrides {
@@ -579,55 +559,6 @@
 .new-pi-session-resume-option small[title] {
   flex: 0 1 auto;
   min-width: 0;
-}
-
-.new-pi-session-resume-overrides {
-  border: 1px solid var(--border-subtle);
-  border-radius: 9px;
-  background: rgba(30, 31, 34, 0.55);
-}
-
-.new-pi-session-resume-overrides summary {
-  padding: 7px 10px;
-  color: var(--text-muted);
-  cursor: pointer;
-  font-size: 12px;
-  font-weight: 650;
-  list-style: none;
-}
-
-.new-pi-session-resume-overrides summary::-webkit-details-marker {
-  display: none;
-}
-
-.new-pi-session-resume-overrides summary::before {
-  content: "▸";
-  display: inline-block;
-  width: 1em;
-  color: var(--text-dim);
-}
-
-.new-pi-session-resume-overrides[open] summary::before {
-  content: "▾";
-}
-
-.new-pi-session-resume-overrides:not([open]) > .manual-pi-session-overrides,
-.new-pi-session-resume-overrides:not([open]) > .manual-pi-session-overrides-help {
-  display: none;
-}
-
-.new-pi-session-resume-overrides[open] {
-  padding-bottom: 8px;
-}
-
-.new-pi-session-resume-overrides .manual-pi-session-overrides.compact {
-  margin: 0 8px;
-  padding: 8px;
-}
-
-.new-pi-session-resume-overrides .manual-pi-session-overrides-help.compact {
-  margin: 6px 10px 0;
-  font-size: 12px;
 }
 
 .modal-error-list {

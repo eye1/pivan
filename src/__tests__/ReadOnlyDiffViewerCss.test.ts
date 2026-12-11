@@ -5,16 +5,16 @@ import { describe, expect, it } from "vitest";
 describe("ReadOnlyDiffViewer syntax CSS", () => {
   const css = readFileSync(resolve(__dirname, "../styles/90-pi-panel.css"), "utf-8");
 
-  it("keeps wrapping and table sizing scoped to explicit opt-ins while retaining the shared pre default", () => {
+  it("keeps wrapping and table sizing scoped to the Git opt-in while retaining the shared pre default", () => {
     expect(css).toMatch(/\.read-only-diff-viewer pre\s*\{[^}]*white-space:\s*pre;/);
     expect(css).toMatch(
-      /\.read-only-diff-viewer--git-wrap table,\s*\.read-only-diff-viewer--wrap table\s*\{[^}]*width:\s*100%;[^}]*table-layout:\s*fixed;/,
+      /\.read-only-diff-viewer--git-wrap table\s*\{[^}]*width:\s*100%;[^}]*table-layout:\s*fixed;/,
     );
     expect(css).toMatch(
-      /\.read-only-diff-viewer--git-wrap \.read-only-diff-text pre,\s*\.read-only-diff-viewer--wrap \.read-only-diff-text pre\s*\{[^}]*white-space:\s*pre-wrap;[^}]*overflow-wrap:\s*anywhere;/,
+      /\.read-only-diff-viewer--git-wrap \.read-only-diff-text pre\s*\{[^}]*white-space:\s*pre-wrap;[^}]*overflow-wrap:\s*anywhere;/,
     );
     expect(css).toMatch(
-      /\.read-only-diff-viewer--wrap \.read-only-diff-marker\s*\{[^}]*vertical-align:\s*top;[^}]*white-space:\s*nowrap;/,
+      /\.read-only-diff-viewer--git-wrap \.read-only-diff-gutter,\s*\.read-only-diff-viewer--git-wrap \.read-only-diff-marker\s*\{[^}]*vertical-align:\s*top;[^}]*white-space:\s*nowrap;/,
     );
   });
 

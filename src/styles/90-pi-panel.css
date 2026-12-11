@@ -892,31 +892,25 @@
 }
 
 .diff-editor-pane > .pi-static-diff,
-.codemirror-diff-viewer,
-.read-only-diff-viewer,
-.pi-tool-diff-cockpit {
+.read-only-diff-viewer {
   height: 100%;
   max-height: none;
   border: 0;
   border-radius: 0;
 }
 
-.codemirror-diff-viewer,
-.read-only-diff-viewer,
-.pi-tool-diff-cockpit {
+.read-only-diff-viewer {
   overflow: auto;
   background: #101114;
 }
 
-.read-only-diff-viewer table,
-.pi-tool-diff-cockpit table {
+.read-only-diff-viewer table {
   width: 100%;
   border-collapse: collapse;
 }
 
 .read-only-diff-viewer--unified table,
-.read-only-diff-empty-side,
-.pi-tool-diff-cockpit table {
+.read-only-diff-empty-side {
   min-width: 100%;
   width: max-content;
 }
@@ -926,22 +920,18 @@
   white-space: pre;
 }
 
-.read-only-diff-viewer--git-wrap table,
-.read-only-diff-viewer--wrap table {
+.read-only-diff-viewer--git-wrap table {
   width: 100%;
   table-layout: fixed;
 }
 
 .read-only-diff-viewer--git-wrap .read-only-diff-gutter,
-.read-only-diff-viewer--git-wrap .read-only-diff-marker,
-.read-only-diff-viewer--wrap .read-only-diff-gutter,
-.read-only-diff-viewer--wrap .read-only-diff-marker {
+.read-only-diff-viewer--git-wrap .read-only-diff-marker {
   vertical-align: top;
   white-space: nowrap;
 }
 
-.read-only-diff-viewer--git-wrap .read-only-diff-text pre,
-.read-only-diff-viewer--wrap .read-only-diff-text pre {
+.read-only-diff-viewer--git-wrap .read-only-diff-text pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }

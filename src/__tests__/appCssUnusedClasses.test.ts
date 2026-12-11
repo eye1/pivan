@@ -1,9 +1,41 @@
 import { describe, test, expect } from "vitest";
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { join, extname, resolve, dirname } from "node:path";
 
 const SRC_DIR = resolve(__dirname, "..");
 const APP_CSS_PATH = join(SRC_DIR, "App.css");
+
+const DYNAMIC_CLASSES = [
+  {
+    name: "pi-tool-detail-code",
+    reason: "Pi tool and activity feed entries build pi-tool-detail-${detailKind}.",
+  },
+  {
+    name: "monaco-editor-background",
+    reason: "Monaco renders this element inside the editor pane.",
+  },
+  {
+    name: "tab-general",
+    reason: "TaskCockpitPane builds tab-${activeCockpitTab} for the General panel.",
+  },
+  {
+    name: "read-only-diff-old-side",
+    reason: "DiffTable builds read-only-diff-${side}-side for the old column.",
+  },
+  {
+    name: "read-only-diff-new-side",
+    reason: "DiffTable builds read-only-diff-${side}-side for the new column.",
+  },
+];
 
 function readCssWithImports(path: string, seen = new Set<string>()): string {
   const resolvedPath = resolve(path);
@@ -31,7 +63,7 @@ function extractClassNames(css: string): string[] {
   return [...seen].sort();
 }
 
-function collectTsFiles(dir: string): string[] {
+function collectProductionTsFiles(dir: string): string[] {
   const results: string[] = [];
   for (const entry of readdirSync(dir)) {
     const full = join(dir, entry);
@@ -39,8 +71,8 @@ function collectTsFiles(dir: string): string[] {
     if (entry === "node_modules") continue;
     const st = statSync(full);
     if (st.isDirectory()) {
-      results.push(...collectTsFiles(full));
-    } else if (st.isFile()) {
+      if (entry !== "__tests__") results.push(...collectProductionTsFiles(full));
+    } else if (st.isFile() && !/\.(?:test|spec)\./.test(entry)) {
       const ext = extname(entry);
       if (ext === ".tsx" || ext === ".ts") {
         results.push(full);
@@ -61,23 +93,11 @@ function escapeRegex(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-function findCompoundParents(css: string): Map<string, Set<string>> {
-  const parents = new Map<string, Set<string>>();
-  const blockRegex = /([^{]+)\{/g;
-  let blockMatch;
-  while ((blockMatch = blockRegex.exec(css)) !== null) {
-    const selector = blockMatch[1].trim();
-    const classNames = [...selector.matchAll(/\.([a-zA-Z_][\w-]*)/g)].map((m) => m[1]);
-    if (classNames.length >= 2) {
-      const child = classNames[classNames.length - 1];
-      for (let i = 0; i < classNames.length - 1; i++) {
-        const parent = classNames[i];
-        if (!parents.has(parent)) parents.set(parent, new Set());
-        parents.get(parent)!.add(child);
-      }
-    }
-  }
-  return parents;
+function findUnusedClasses(classes: readonly string[], srcDir: string): string[] {
+  const contents = collectProductionTsFiles(srcDir).map((file) => readFileSync(file, "utf-8"));
+  return classes.filter(
+    (cls) => !DYNAMIC_CLASSES.some(({ name }) => name === cls) && !classUsedInFiles(cls, contents),
+  );
 }
 
 describe("App.css dead-class detection", () => {
@@ -94,24 +114,45 @@ describe("App.css dead-class detection", () => {
     expect(classUsedInFiles(name, contents)).toBe(expected);
   });
 
+  test.each([
+    [
+      "test directory fixture",
+      ".orphan {} .demo-live-token {}",
+      "feature/__tests__/fixtures/setup.ts",
+    ],
+    ["test filename", ".orphan {} .demo-live-token {}", "feature/panel.test.tsx"],
+    ["spec filename", ".orphan {} .demo-live-token {}", "feature/panel.spec.ts"],
+    ["selector-list sibling", ".orphan, .demo-live-token {}", null],
+    ["compound class", ".orphan.demo-live-token {}", null],
+    ["descendant class", ".orphan .demo-live-token {}", null],
+  ] as const)("reports the orphan despite a %s", (_name, css, ignoredPath) => {
+    const srcDir = mkdtempSync(join(tmpdir(), "pivan-css-guard-"));
+    try {
+      mkdirSync(join(srcDir, "demo"));
+      writeFileSync(join(srcDir, "demo", "Scene.tsx"), 'className="demo-live-token"');
+      if (ignoredPath) {
+        const path = join(srcDir, ignoredPath);
+        mkdirSync(dirname(path), { recursive: true });
+        writeFileSync(path, '"orphan"');
+      }
+      expect(findUnusedClasses(extractClassNames(css), srcDir)).toEqual(["orphan"]);
+    } finally {
+      rmSync(srcDir, { recursive: true, force: true });
+    }
+  });
+
   test("no unused CSS classes in App.css", () => {
     const css = readCssWithImports(APP_CSS_PATH);
 
     const allClasses = extractClassNames(css);
-    const fileContents = collectTsFiles(SRC_DIR).map((file) => readFileSync(file, "utf-8"));
-    const compoundParents = findCompoundParents(css);
-    const directlyUsed = new Set(allClasses.filter((cls) => classUsedInFiles(cls, fileContents)));
-    const unused = allClasses.filter((cls) => {
-      if (cls.startsWith("--") || directlyUsed.has(cls)) return false;
-      return ![...(compoundParents.get(cls) ?? [])].some((child) => directlyUsed.has(child));
-    });
+    const unused = findUnusedClasses(allClasses, SRC_DIR);
 
     if (unused.length > 0) {
       const report = [
         `Found ${unused.length} unused CSS class(es) in App.css:`,
         ...unused.map((c) => `  - .${c}`),
         "",
-        "Remove them from App.css or add usage in a .tsx/.ts file.",
+        "Remove the dead selectors, reference them in production TypeScript, or document dynamic usage in DYNAMIC_CLASSES.",
       ].join("\n");
       expect.fail(report);
     } else {

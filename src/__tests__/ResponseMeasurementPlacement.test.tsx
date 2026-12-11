@@ -96,9 +96,7 @@ describe.each(["Session"] as const)("%s measurement placement", (kind) => {
       surface(kind, null, { toolId: "old", name: "bash", startedAt: Date.now() - 627_000 }),
     );
     const timer = screen.getByText("Executing 627s");
-    const primary = container.querySelector(
-      kind === "Session" ? ".pi-status-primary" : ".cockpit-general-session-status-primary",
-    )!;
+    const primary = container.querySelector(".pi-status-primary")!;
     const right = primary.nextElementSibling!;
     const originalRight = right.innerHTML;
     expect(primary.contains(timer)).toBe(true);
@@ -164,12 +162,8 @@ describe.each(["Session"] as const)("%s measurement placement", (kind) => {
   it("keeps exactly one complete measurement group after status, outside unchanged right metrics through transitions", () => {
     const { container, rerender } = render(surface(kind));
     expect(screen.queryByLabelText("Response delivery measurements")).toBeNull();
-    const primary = container.querySelector(
-      kind === "Session" ? ".pi-status-primary" : ".cockpit-general-session-status-primary",
-    )!;
-    const right = container.querySelector(
-      kind === "Session" ? ".pi-status-metrics" : ".cockpit-general-session-status-metrics",
-    )!;
+    const primary = container.querySelector(".pi-status-primary")!;
+    const right = container.querySelector(".pi-status-metrics")!;
     const originalRight = right.innerHTML;
     expect(Array.from(right.children).map((node) => node.textContent)).toEqual([
       "fixture/model",
