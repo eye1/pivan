@@ -57,6 +57,24 @@ function normalizeCloneColors(clone: Document, target: HTMLElement) {
   }
 }
 
+function normalizeClosedDisclosures(target: HTMLElement) {
+  const closedSelector = "details:not([open])";
+  const disclosures = Array.from(target.querySelectorAll(closedSelector));
+  if (target.matches(closedSelector)) disclosures.unshift(target);
+
+  for (const disclosure of disclosures) {
+    const summary = disclosure.querySelector(":scope > summary");
+    for (const child of Array.from(disclosure.childNodes)) {
+      if (child === summary) continue;
+      if ("style" in child) {
+        (child.style as CSSStyleDeclaration).setProperty("display", "none", "important");
+      } else {
+        child.remove();
+      }
+    }
+  }
+}
+
 async function captureSelfScreenshot(
   outputPath: string,
   selector?: string,
@@ -77,6 +95,7 @@ async function captureSelfScreenshot(
       windowHeight: window.innerHeight,
       onclone: (clone, clonedTarget) => {
         captureFrame.element = clone.defaultView?.frameElement ?? null;
+        normalizeClosedDisclosures(clonedTarget);
         normalizeCloneColors(clone, clonedTarget);
       },
     });
