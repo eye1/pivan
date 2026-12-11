@@ -56,9 +56,6 @@ def check_write_paths(repo: Path, target: Path, roots: list[Path]) -> None:
     for root in roots:
         if inside(root.resolve(), primary):
             raise ValueError("unsafe write-root overlap with primary checkout")
-        marker = root / ".metadata_never_index"
-        if marker.is_symlink() or (marker.exists() and not marker.is_file()):
-            raise ValueError("unsafe Spotlight marker at " + json.dumps(str(marker)))
     if target.exists():
         from task_worktree_owner import registration
         admin = registration(target)

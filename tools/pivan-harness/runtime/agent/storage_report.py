@@ -10,8 +10,8 @@ from types import SimpleNamespace
 from storage_classify import (BUILD_NAMES, INTERNAL_SCRATCH, Classifier, Refusal, bulk_directory,
                               run)
 from storage_measure import SKIP, Budget, measure
-from storage_roots import CATEGORY_LABELS, CATEGORY_ORDER, EPIC_CONTAINER, TASK_SCRATCH, checkout_marker, \
-    physical_directory, resolve_roots
+from storage_roots import CATEGORY_LABELS, CATEGORY_ORDER, EPIC_CONTAINER, TASK_SCRATCH, WORKSPACE_TOOLS_DIR, \
+    checkout_marker, physical_directory, resolve_roots
 from task_retention_policy import iso
 from task_scratch import WORKSPACE_SCRATCH_DIR
 
@@ -122,6 +122,11 @@ def artifacts(report, roots):
             EPIC_CONTAINER.fullmatch(entry.name) or any(entry in item.parents for item in listed))
         for path in (entries(entry) if expand else [entry]):
             report.add(path, report.measure(path)[0], "artifacts")
+
+
+def shared_tools(report, roots):
+    for entry in entries(roots.workspace / WORKSPACE_TOOLS_DIR):
+        report.add(entry, report.measure(entry)[0], "artifacts")
 
 
 def scratch(report, roots):
@@ -245,7 +250,7 @@ def build(workspace, *, top=DEFAULT_TOP, now=None, policy=None, classifier=None,
     roots = resolve_roots(workspace)
     classifier = classifier or Classifier(roots, now, policy)
     report = Report(classifier, Budget(TOTAL_SECONDS, TOTAL_ENTRIES))
-    for collect in (main_repos, worktrees, artifacts, scratch):
+    for collect in (main_repos, worktrees, artifacts, shared_tools, scratch):
         try:
             collect(report, roots)
         except OSError as exc:

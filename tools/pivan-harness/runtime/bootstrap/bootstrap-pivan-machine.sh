@@ -31,6 +31,8 @@ Usage: pivan-harness bootstrap [options]
 Default: operator profile (lightweight)
   - checks the selected Pivan workspace, or the clone it is run from when the
     app has no selection yet (first-time setup)
+  - creates the workspace's hidden shared tools folder .tools/ when missing and
+    warns when it is not Git-ignored (it never edits .gitignore)
   - checks Git, pi, optional gh, and the installed Pivan.app path
   - does NOT require the pivan source repo, Node/npm, Rust/Cargo, Tauri,
     or Xcode build tooling
@@ -149,8 +151,37 @@ echo "GUI source path:    $GUI_PATH"
 echo "Profile:            $(if [ "$GUI_DEV" -eq 1 ]; then echo "GUI contributor/source-build"; else echo "operator"; fi)"
 echo ""
 
+WORKSPACE_VALID=1
 if [ ! -d "$ROOT_DIR/epics" ] || [ ! -f "$ROOT_DIR/AGENTS.md" ] || [ ! -f "$ROOT_DIR/README.md" ]; then
+  WORKSPACE_VALID=0
   fail "This script must run from a Pivan workspace checkout with epics/, AGENTS.md, and README.md"
+fi
+
+check_tools_root() {
+  tools_root="$ROOT_DIR/.tools"
+  if [ -L "$tools_root" ] || { [ -e "$tools_root" ] && [ ! -d "$tools_root" ]; }; then
+    fail ".tools is a symlink or file, not a directory; replace it by hand (bootstrap never follows or replaces it)"
+    return
+  fi
+  if [ -d "$tools_root" ]; then
+    ok "Shared tools folder present: $tools_root"
+  elif mkdir "$tools_root" 2>/dev/null; then
+    ok "Created shared tools folder: $tools_root"
+  else
+    fail "Could not create $tools_root"
+    return
+  fi
+  git -C "$ROOT_DIR" check-ignore -q .tools/ >/dev/null 2>&1
+  case $? in
+    0) ok ".tools/ is Git-ignored" ;;
+    1) warn ".tools/ is not Git-ignored; add /.tools/ to the workspace .gitignore (bootstrap does not edit it)" ;;
+    *) warn "Could not check whether .tools/ is Git-ignored" ;;
+  esac
+}
+
+if [ "$WORKSPACE_VALID" -eq 1 ]; then
+  info "Checking workspace layout"
+  check_tools_root
 fi
 
 info "Checking operator prerequisites"

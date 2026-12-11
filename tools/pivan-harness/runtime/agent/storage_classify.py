@@ -272,7 +272,7 @@ class Classifier:
         if ".git" in location.relative:
             raise Refusal("Git metadata is never removed")
         handler = {"mainRepos": self.main_repo, "worktrees": self.worktree, "artifacts": self.artifact,
-                   "otherScratch": self.scratch}[location.category]
+                   "sharedTools": self.shared_tool, "otherScratch": self.scratch}[location.category]
         item = {"path": str(path), "category": location.native_category, "owner": None, "unowned": None,
                 "inUse": [], "measuredRoot": str(location.measured_root) if location.measured_root else None}
         item.update(handler(path, location))
@@ -378,6 +378,9 @@ class Classifier:
                 return {**result, **verdict("kept", "contains a shared resource listed in artifacts/README.md")}
         return self.with_use(path, {**result, **verdict(
             "candidate", "artifact: removable only when named exactly; never counted in gain")})
+
+    def shared_tool(self, path, location):
+        return {"kind": "shared-tool", **verdict("kept", "shared tool environment in .tools/")}
 
     def scratch(self, path, location):
         relative = location.relative
