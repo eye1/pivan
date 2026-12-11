@@ -80,6 +80,9 @@ const COCKPIT_TAB_TOOLTIPS: Partial<Record<CockpitTabId, string>> = {
   trace: "Task’s work history. In most cases not intended for operator.",
 };
 
+const EPIC_TRACE_TOOLTIP =
+  "Epic’s operational log: work, decisions and checkpoints that no task records.";
+
 function observeCockpitTabLayout(nav: HTMLElement) {
   const rail = nav.firstElementChild;
   if (!(rail instanceof HTMLElement)) return;
@@ -165,7 +168,10 @@ export function TaskCockpitTabs({
                   : tab.id === "checklist" && checklistProgress && checklistProgress.total > 0
                     ? `${checklistProgress.checked}/${checklistProgress.total}`
                     : null;
-          const tooltip = COCKPIT_TAB_TOOLTIPS[tab.id];
+          const tooltip =
+            tab.id === "trace" && !hasAssignedTask
+              ? EPIC_TRACE_TOOLTIP
+              : COCKPIT_TAB_TOOLTIPS[tab.id];
           return (
             <button
               key={tab.id}

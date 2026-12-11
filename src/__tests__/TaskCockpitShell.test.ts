@@ -172,6 +172,43 @@ describe("Friction and Smoke availability", () => {
       expect(resolveActiveCockpitTab(panel, hidden, true)).toBe(panel);
   });
 
+  describe("epic assistant sessions", () => {
+    const epicTrace = {
+      techSpec: false,
+      friction: false,
+      smoke: false,
+      git: false,
+      epicTrace: true,
+    };
+    it("adds only the Trace tab to the unassigned set", () => {
+      expect(visibleCockpitTabs(epicTrace, false).map((tab) => tab.id)).toEqual([
+        "session",
+        "general",
+        "ai",
+        "trace",
+      ]);
+      expect(resolveActiveCockpitTab("trace", epicTrace, false)).toBe("trace");
+      expect(resolveActiveCockpitTab("plan", epicTrace, false)).toBe("session");
+    });
+
+    it("keeps Trace hidden without an epic trace and for assigned tasks unchanged", () => {
+      expect(visibleCockpitTabs({ ...epicTrace, epicTrace: false }, false)).toHaveLength(3);
+      expect(visibleCockpitTabs(everything(true), true).map((tab) => tab.id)).toContain("trace");
+    });
+
+    it("derives availability from the epic trace flag", () => {
+      const base = {
+        activePanel: "trace",
+        hasReadableTechSpec: false,
+        friction: "empty",
+        smoke: "empty",
+        hasTaskFeatureBranch: false,
+      } as const;
+      expect(deriveCockpitTabAvailability({ ...base, hasEpicTrace: true }).epicTrace).toBe(true);
+      expect(deriveCockpitTabAvailability(base).epicTrace).toBe(false);
+    });
+  });
+
   describe("deriveCockpitTabAvailability", () => {
     const derive = (
       activePanel: string | null,
@@ -192,6 +229,7 @@ describe("Friction and Smoke availability", () => {
         friction: false,
         smoke: false,
         git: true,
+        epicTrace: false,
       });
       expect(derive("smoke-screenshots", "empty", "empty").smoke).toBe(false);
     });

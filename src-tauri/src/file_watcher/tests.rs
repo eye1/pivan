@@ -117,10 +117,12 @@ fn live_scratch_admission_rejects_aliases_foreign_paths_and_directories() {
     assert!(validate_live_file(&root, &root.join("scratch.noindex/../foreign.md")).is_err());
     assert!(validate_live_file(&root, Path::new("/foreign/file.md")).is_err());
     assert!(validate_live_file(&root, &root.join("epics/E0001-a/T0001-b/plan.md")).is_ok());
+    assert!(validate_live_file(&root, &root.join("epics/E0001-a/trace.md")).is_ok());
     for rejected in [
         "epics/E0001-a/T0001-b",
         "epics/E0001-a/T0001-b/evidence/log.txt",
         "epics/E0001-a/T0001-b/.git/HEAD",
+        "epics/E0001-a/notes.md",
         "README.md",
     ] {
         fs::create_dir_all(root.join("epics/E0001-a/T0001-b")).unwrap();

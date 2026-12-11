@@ -49,10 +49,13 @@ import {
 } from "../../store/staleDevProcessCleanupScheduler";
 
 const TASK_FOLDER_FILE = /^epics\/E\d{4}-[^/]+\/T[^/]+\/[^/]+$/;
+const EPIC_TRACE_FILE = /^epics\/E\d{4}-[^/]+\/trace\.md$/;
 
 function isLiveCandidate(path: string, root: string): boolean {
   if (path.startsWith(`${root}/${WORKSPACE_SCRATCH_DIR}/`)) return true;
-  return path.startsWith(`${root}/`) && TASK_FOLDER_FILE.test(path.slice(root.length + 1));
+  if (!path.startsWith(`${root}/`)) return false;
+  const relative = path.slice(root.length + 1);
+  return TASK_FOLDER_FILE.test(relative) || EPIC_TRACE_FILE.test(relative);
 }
 
 function liveWorkspaceFiles(

@@ -21,6 +21,7 @@ export interface CockpitTabAvailability {
   friction: boolean;
   smoke: boolean;
   git: boolean;
+  epicTrace?: boolean;
 }
 
 export function deriveCockpitTabAvailability(input: {
@@ -29,6 +30,7 @@ export function deriveCockpitTabAvailability(input: {
   friction: CockpitContentState;
   smoke: CockpitContentState;
   hasTaskFeatureBranch: boolean;
+  hasEpicTrace?: boolean;
 }): CockpitTabAvailability {
   const available = (state: CockpitContentState, tabId: CockpitTabId) =>
     state === "has-content" || (state === "unknown" && input.activePanel === tabId);
@@ -37,12 +39,20 @@ export function deriveCockpitTabAvailability(input: {
     friction: available(input.friction, "friction"),
     smoke: available(input.smoke, "smoke-screenshots"),
     git: input.hasTaskFeatureBranch,
+    epicTrace: input.hasEpicTrace ?? false,
   };
 }
 
 export function visibleCockpitTabs(availability: CockpitTabAvailability, hasAssignedTask: boolean) {
   return COCKPIT_TABS.filter((tab) => {
-    if (!hasAssignedTask) return tab.id === "session" || tab.id === "general" || tab.id === "ai";
+    if (!hasAssignedTask) {
+      return (
+        tab.id === "session" ||
+        tab.id === "general" ||
+        tab.id === "ai" ||
+        (tab.id === "trace" && availability.epicTrace === true)
+      );
+    }
     if (tab.id === "tech-spec") return availability.techSpec;
     if (tab.id === "friction") return availability.friction;
     if (tab.id === "smoke-screenshots") return availability.smoke;

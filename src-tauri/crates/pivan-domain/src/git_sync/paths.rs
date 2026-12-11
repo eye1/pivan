@@ -10,7 +10,7 @@ fn is_epic_state_path(rel: &str) -> bool {
     parts.len() == 3
         && parts[0] == "epics"
         && parts[1].starts_with('E')
-        && matches!(parts[2], "INDEX.md" | "epic.md" | "repos.json" | "notes.md")
+        && matches!(parts[2], "INDEX.md" | "epic.md" | "repos.json" | "notes.md" | "trace.md")
 }
 
 fn is_task_lock_path(rel: &str) -> bool {
