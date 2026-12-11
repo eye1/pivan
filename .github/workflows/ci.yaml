@@ -45,17 +45,7 @@ jobs:
         with:
           fetch-depth: 0
       - name: Lightweight routing and ownership contracts
-        run: >-
-          python3 -m unittest
-          scripts.tests.test_ci_path_classifier
-          scripts.tests.test_release_metadata
-          scripts.tests.test_local_full_ci_applicability.TestLocalFullCiApplicability
-          scripts.tests.test_scaffold_ownership
-          scripts.tests.test_required_ci
-          scripts.tests.test_check_no_comments
-          scripts.tests.test_check_adr_code_locations
-          scripts.tests.test_check_harness_layers
-          scripts.tests.test_install_script
+        run: python3 -m unittest scripts.tests.test_ci_path_classifier scripts.tests.test_release_metadata scripts.tests.test_local_full_ci_applicability.TestLocalFullCiApplicability scripts.tests.test_scaffold_ownership scripts.tests.test_required_ci scripts.tests.test_check_no_comments scripts.tests.test_check_adr_code_locations scripts.tests.test_check_harness_layers scripts.tests.test_install_script
       - name: No code comments
         run: python3 scripts/check_no_comments.py
       - name: ADR code locations
