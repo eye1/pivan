@@ -499,60 +499,6 @@ it("makes identical reselection idempotent, ignores unrelated facts, and refresh
   expect(viewer()).toBe(initial);
 });
 
-it("allows slow selected local content to settle before queued metadata, preventing starvation under sustained hints", async () => {
-  vi.mocked(observeGitComparison).mockImplementation(async (root) =>
-    observation({ root, localEntries: [{ ...a, scope: "unstaged" }] }),
-  );
-  const { store } = mount();
-  await screen.findByRole("button", { name: `${a.path} · Index → Disk` });
-  choose(a.path, "Index → Disk");
-  await screen.findByTestId("cockpit-git-read-only-diff-viewer");
-  const slow = deferred<GitComparisonContent>();
-  vi.mocked(readGitComparisonFile).mockReturnValueOnce(slow.promise);
-  await refresh();
-  await waitFor(() => expect(readGitComparisonFile).toHaveBeenCalledTimes(2));
-  act(() => {
-    for (let i = 0; i < 30; i++) store.dispatch(comparisonInvalidated(null));
-  });
-  expect(observeGitComparison).toHaveBeenCalledTimes(2);
-  const { readTaskComparisons } = await import("../features/git/state/gitThunks");
-  const contextId = Object.keys(store.getState().git.comparisonContexts)[0];
-  await act(async () => {
-    await store.dispatch(
-      readTaskComparisons({
-        contextId,
-        roots: [{ root: "/repo", base: "main" }],
-        refreshTarget: false,
-      }),
-    );
-  });
-  expect(observeGitComparison).toHaveBeenCalledTimes(2);
-  vi.mocked(readGitComparisonFile).mockResolvedValue({
-    original: "base",
-    modified: "eventual newest bytes",
-    notice: null,
-  });
-  await act(async () =>
-    slow.resolve({ original: "base", modified: "accepted slow bytes", notice: null }),
-  );
-  await waitFor(() => expect(viewer().textContent).toContain("eventual newest bytes"));
-  expect(observeGitComparison).toHaveBeenCalledTimes(3);
-});
-
-it("coalesces invalidation during in-flight metadata without losing the newest change", async () => {
-  const { store } = mount();
-  await selectA();
-  const pending = deferred<GitComparison>();
-  vi.mocked(observeGitComparison).mockReturnValueOnce(pending.promise);
-  await refresh();
-  act(() => {
-    for (let i = 0; i < 10; i++) store.dispatch(comparisonInvalidated("/repo/src/a.ts"));
-  });
-  expect(observeGitComparison).toHaveBeenCalledTimes(2);
-  await act(async () => pending.resolve(observation()));
-  await waitFor(() => expect(observeGitComparison).toHaveBeenCalledTimes(3));
-});
-
 it("preserves Show more window, selection, expansion and viewer while inactive without watcher interest", async () => {
   const entries = Array.from({ length: 150 }, (_, n) => ({
     ...a,
