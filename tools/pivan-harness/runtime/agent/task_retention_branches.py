@@ -2,31 +2,29 @@ from __future__ import annotations
 
 import hashlib
 import json
-import math
 import os
 from pathlib import Path
 import re
 import subprocess
 import sys
 import time
-from urllib.parse import urlparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from repository_paths import canonical_root, repository_path
 from worktree_paths import normalize_segment
 from task_completion import read_regular
 from task_resource_fence import verify_admission, verify_maintenance
+from task_retention_branch_rules import (
+    AGE_SECONDS, EFFECT_LIMIT, REPOSITORY_DIAGNOSTICS, SHA, candidate_repository,
+    candidate_window, group_associations, hourly_rotation, needs_reconciliation,
+    provider_repository, public, repository_names, select_candidates,
+    validate_effects as validate_effects,
+)
 from task_retention_policy import current_closure, iso
 from task_scratch import no_symlink_components, path_identity
 
-AGE_SECONDS = 604800
-CANDIDATE_LIMIT = 64
-REPOSITORY_DIAGNOSTICS = 64
-SHA = re.compile(r"[a-f0-9]{40}(?:[a-f0-9]{24})?")
 ERRORS = (OSError, ValueError, RuntimeError, TypeError, KeyError, AttributeError, IndexError,
           OverflowError, subprocess.SubprocessError)
-SHARED = {"main", "master", "trunk", "dev", "develop", "development", "staging", "stage",
-          "production", "prod", "release", "releases", "shared", "integration", "stable", "qa", "uat"}
 
 
 class Budget:
@@ -36,8 +34,6 @@ class Budget:
         self.candidate_deadline = None
         self.contexts = {}
         self.plans = {}
-        self.groups = {}
-        self.unresolved_claims = {}
 
     def start(self):
         if self.deadline is None:
@@ -85,27 +81,6 @@ def api(budget, primary, endpoint):
         return json.loads(body)
     except (ValueError, TypeError):
         raise ValueError("origin provider malformed repository JSON; preserve") from None
-
-
-def provider_repository(url):
-    if url.startswith("git@github.com:"):
-        path = url[len("git@github.com:"):]
-    else:
-        try:
-            parsed = urlparse(url)
-            port = parsed.port
-        except ValueError:
-            raise ValueError("origin provider identity unavailable or unsupported") from None
-        if (parsed.scheme not in ("https", "ssh") or parsed.hostname != "github.com"
-                or parsed.password or port or parsed.query or parsed.fragment
-                or (parsed.scheme == "https" and parsed.username)
-                or (parsed.scheme == "ssh" and parsed.username != "git")):
-            raise ValueError("origin provider identity unavailable or unsupported")
-        path = parsed.path.lstrip("/")
-    path = path.removesuffix(".git")
-    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", path):
-        raise ValueError("invalid origin repository identity")
-    return path
 
 
 def valid_ref(budget, primary, branch):
@@ -165,19 +140,6 @@ def catalog(root, retention, cache=None):
     return claims.records
 
 
-def base_branch(value):
-    return value.removeprefix("origin/") if isinstance(value, str) else value
-
-
-def task_tokens(branch):
-    return {"T" + value for value in re.findall(r"(?:^|[^A-Za-z0-9])[tT]([0-9]{4})(?=$|[^A-Za-z0-9])", branch)}
-
-
-def qualified_task_pairs(branch):
-    return {(epic.upper(), task.upper()) for epic, task in re.findall(
-        r"(?:^|[^A-Za-z0-9])([eE][0-9]{4})[^A-Za-z0-9]+([tT][0-9]{4})(?=$|[^A-Za-z0-9])", branch)}
-
-
 def remote_head(budget, primary, ref, origin="origin"):
     output = git(budget, primary, "ls-remote", "--refs", origin, ref)
     if not output:
@@ -200,21 +162,8 @@ def remote_heads(budget, primary):
     return heads
 
 
-def hourly_rotation(values, now):
-    count = max(1, len(values))
-    stride = CANDIDATE_LIMIT
-    while math.gcd(stride, count) != 1:
-        stride -= 1
-    start = (int(now.timestamp()) // 3600 * stride) % count
-    return values[start:] + values[:start]
-
-
-def live_candidates(root, associations, retention, budget, now):
-    names = sorted({repo.get("name") for _, repo in associations if isinstance(repo.get("name"), str) and repo["name"]}
-                 | getattr(budget, "pending_names", set()))
-    if len(names) > 64:
-        raise ValueError("configured branch repository bound exhausted")
-    inventories, candidates, diagnostics, seen = {}, [], [], set()
+def live_inventories(root, names, budget, now):
+    inventories, diagnostics, seen = {}, [], set()
     for name in hourly_rotation(names, now):
         budget.begin()
         try:
@@ -243,77 +192,7 @@ def live_candidates(root, associations, retention, budget, now):
             budget.contexts.pop(name, None)
             diagnostics.append({"task": None, "resource": "origin-branch", "repository": name,
                                 "remote": "origin", "state": "skipped", "reason": str(exc)[:500]})
-    for task, repo in associations:
-        name = repo.get("name")
-        if name in budget.contexts:
-            provider = budget.contexts[name]["provider"].lower()
-            group = budget.groups.setdefault(provider, {"features": {}, "tasks": {}, "hints": {}, "pairs": {}, "bases": set()})
-            feature, base = repo.get("featureBranch"), base_branch(repo.get("baseBranch"))
-            if isinstance(base, str) and base:
-                group["bases"].add(base)
-            if isinstance(feature, str) and feature:
-                group["features"].setdefault(feature, set()).add(task)
-            group["tasks"].setdefault(task, []).append(repo)
-            group["hints"].setdefault(task.name[:5].upper(), set()).add(task)
-            pair = (task.parent.name[:5].upper(), task.name[:5].upper())
-            group["pairs"].setdefault(pair, set()).add(task)
-        else:
-            for value in (repo.get("featureBranch"), base_branch(repo.get("baseBranch"))):
-                if isinstance(value, str) and value:
-                    budget.unresolved_claims.setdefault(value, set()).add(name)
-    for name, heads in inventories.items():
-        group = budget.groups.get(budget.contexts[name]["provider"].lower(), {})
-        for ref in sorted(heads):
-            branch = ref.removeprefix("refs/heads/")
-            if branch in group.get("features", {}) or task_tokens(branch):
-                candidates.append((name, ref))
-    return candidates, inventories, diagnostics
-
-
-def candidate_repository(root, name, ref, associations, budget):
-    context = budget.contexts[name]
-    branch = ref.removeprefix("refs/heads/")
-    group = budget.groups[context["provider"].lower()]
-    if branch in budget.unresolved_claims:
-        raise ValueError("incomplete essential repository/competing identity; preserve")
-    if branch == context["default"] or branch.lower().split("/", 1)[0] in SHARED:
-        raise ValueError("default/base/shared branch excluded")
-    if branch in group["bases"]:
-        raise ValueError("origin branch is a current shared base")
-    exact = group["features"].get(branch, set())
-    if len(exact) > 1:
-        raise ValueError("ambiguous/shared current branch association (explicit full owners); preserve")
-    owners = exact
-    if not owners:
-        tokens = task_tokens(branch)
-        pairs = qualified_task_pairs(branch)
-        raw_tokens = re.findall(r"[tT][0-9]+", branch)
-        bounded_tokens = re.findall(r"(?:^|[^A-Za-z0-9])[tT][0-9]{4}(?=$|[^A-Za-z0-9])", branch)
-        if len(tokens) != 1 or len(pairs) > 1 or len(raw_tokens) != len(bounded_tokens):
-            raise ValueError("conflicting/missing task-name tokens; preserve")
-        if re.search(r"[eE][0-9]{4}", branch):
-            epics = re.findall(r"[eE][0-9]{4}", branch)
-            if len(pairs) != 1 or len(epics) != 1:
-                raise ValueError("malformed/conflicting epic-qualified association; preserve")
-            owners = group["pairs"].get(next(iter(pairs)), set())
-        else:
-            owners = group["hints"].get(next(iter(tokens)), set())
-        if len(owners) > 1:
-            raise ValueError("ambiguous repository-backed task-name association; preserve")
-    if len(owners) != 1:
-        raise ValueError("missing current repository/task association; preserve")
-    task = next(iter(owners))
-    matches = [repo for repo in group["tasks"][task] if (repo.get("featureBranch") == branch if exact else True)]
-    if any(not isinstance(base_branch(repo.get("baseBranch")), str)
-           or not base_branch(repo.get("baseBranch"))
-           or (repo.get("featureBranch") is not None and not isinstance(repo["featureBranch"], str))
-           for repo in matches):
-        raise ValueError("malformed essential current repository association; preserve")
-    bases = {base_branch(repo["baseBranch"]) for repo in matches}
-    if len(bases) != 1:
-        raise ValueError("malformed essential current repository association; preserve")
-    repo = {**matches[0], "name": name, "featureBranch": branch}
-    return task, repo
+    return inventories, diagnostics
 
 
 def proof(root, task, repo, now, retention, budget, associations=None):
@@ -342,10 +221,6 @@ def final_fence(root, task, repo, proven, retention, budget):
         raise ValueError("origin identity changed before deletion")
 
 
-def public(proven):
-    return {key: proven[key] for key in ("repository", "remote", "ref", "head", "closedAt", "eligibleAt", "generation", "state", "reason") if key in proven}
-
-
 def inspect(root, now, ledger, retention, budget):
     return list(iter_inspect(root, now, ledger, retention, budget))
 
@@ -358,8 +233,11 @@ def iter_inspect(root, now, ledger, retention, budget):
             retention.claims = PlanningClaims(root, retention.canonical_tasks(root), reader=retention.read_task)
         associations = catalog(root, retention)
         budget.claims = retention.claims
-        budget.pending_names = {entry["repository"] for entry in ledger.get("originBranchEffects", {}).values()}
-        candidates, inventories, diagnostics = live_candidates(root, associations, retention, budget, now)
+        pending_names = {entry["repository"] for entry in ledger.get("originBranchEffects", {}).values()}
+        names = repository_names(associations, pending_names)
+        inventories, diagnostics = live_inventories(root, names, budget, now)
+        groups, unresolved_claims = group_associations(associations, budget.contexts)
+        candidates = select_candidates(inventories, budget.contexts, groups)
     except ERRORS as exc:
         yield {"task": None, "resource": "origin-branch", "state": "skipped", "reason": str(exc)[:500]}
         return
@@ -374,15 +252,17 @@ def iter_inspect(root, now, ledger, retention, budget):
             yield {"task": entry["task"], "repository": entry["repository"], "ref": entry["ref"],
                    "remote": "origin", "resource": "origin-branch", "state": "retained",
                    "reason": "prior uncertain branch effect needs authoritative reconciliation"}
-    candidates = hourly_rotation(sorted(candidate for candidate in candidates if candidate not in pending_refs), now)
+    window, exhausted = candidate_window(candidates, pending_refs, now)
     scope = getattr(budget, "smoke_scope", None)
-    for name, ref in candidates[:CANDIDATE_LIMIT]:
+    for name, ref in window:
         budget.begin()
         row = {"task": None, "resource": "origin-branch", "repository": name, "remote": "origin",
                "ref": ref, "head": inventories[name][ref], "state": "skipped"}
         try:
             budget.timeout()
-            task, repo = candidate_repository(root, name, ref, associations, budget)
+            context = budget.contexts[name]
+            group = groups[context["provider"].lower()]
+            task, repo = candidate_repository(name, ref, context["default"], group, unresolved_claims)
             row["task"] = str(task.relative_to(root))
             if scope is not None and not scope.admits_repo(task, repo):
                 continue
@@ -390,26 +270,9 @@ def iter_inspect(root, now, ledger, retention, budget):
         except ERRORS as exc:
             row["reason"] = str(exc)[:500]
         yield row
-    if len(candidates) > CANDIDATE_LIMIT:
+    if exhausted:
         yield {"task": None, "resource": "origin-branch", "state": "skipped",
                "reason": "bounded live branch candidate window exhausted; rotating next hourly sweep"}
-
-
-def validate_effects(records):
-    if not isinstance(records, dict) or len(records) > 100000:
-        raise ValueError("invalid/bounded origin branch effect journal")
-    for key, entry in records.items():
-        if (not isinstance(key, str) or not re.fullmatch(r"[a-f0-9]{64}", key) or not isinstance(entry, dict)
-                or entry.get("state") not in ("started", "uncertain")
-                or not SHA.fullmatch(str(entry.get("head", "")))
-                or any(not isinstance(entry.get(field), str) or not entry[field] for field in ("task", "repository", "ref", "at"))):
-            raise ValueError("corrupt origin branch effect journal; reconcile without resetting")
-
-
-def needs_reconciliation(ledger, row):
-    return row.get("resource") == "origin-branch" and any(
-        all(entry.get(field) == row.get(field) for field in ("task", "repository", "ref"))
-        for entry in ledger.get("originBranchEffects", {}).values())
 
 
 def apply(root, root_fd, fd, ledger, row, now, retention, budget):
@@ -443,7 +306,7 @@ def apply(root, root_fd, fd, ledger, row, now, retention, budget):
         if run(budget, primary, "git", "-C", str(primary), "config", "--get-regexp",
                rf"^remote\.{transport}\.", allowed=(0, 1)).returncode != 1:
             raise ValueError("isolated push remote namespace already configured; preserve")
-        if len(pending) >= 100000:
+        if len(pending) >= EFFECT_LIMIT:
             raise ValueError("origin branch effect journal exhausted")
         pending[key] = {"task": row["task"], "repository": row["repository"], "ref": ref,
                         "head": proven["head"], "at": iso(now), "state": "started"}
