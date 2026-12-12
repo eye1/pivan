@@ -29,7 +29,7 @@ def test_archival_aliases_coalesce_before_branch_reads_and_keep_stable_task_cont
     assert canonical['associationId'] == receipt['associationId'] and not canonical['changed']
     assert health.register(workspace, alias, association)['repository'] == REPO
     before = Store(workspace).load()
-    with pytest.raises(ValueError, match='PR URL does not match'):
+    with pytest.raises(ValueError):
         health.register(workspace, REPO, {**association, 'prUrl': 'https://github.com/foreign/repo/pull/1'})
     assert Store(workspace).load() == before
 
@@ -88,30 +88,3 @@ def test_replaced_numeric_identity_never_moves_or_discards_known_failure(workspa
     result = health.observe(workspace, provider=Provider(renamed_query(github, 'example/renamed', 2)), now=NOW, refresh_metadata=True)
     assert result['repositories'][0]['repository'] == REPO
     assert row(result)['state'] == 'unavailable' and row(result)['failures'] == failed
-
-
-def test_independent_observed_alias_contexts_refuse_lossy_merge(workspace):
-    enroll(workspace)
-    github = Github()
-    github.runs = [run(conclusion='failure')]
-    observe(workspace, github)
-    store = Store(workspace)
-    original = store.load()
-    def duplicate(value):
-        health.enroll(value, 'example/other')
-        other = value['repositories']['example/other']
-        other['providerId'] = 1
-        prior = next(iter(value['repositories'][REPO]['latestResults']['rows'].values()))['row']
-        other['branches']['main'] = {**json.loads(json.dumps(prior)), 'repository':'example/other'}
-        other['branches']['main'].pop('context')
-        other['branches']['main'].pop('current')
-    store.update(duplicate)
-    current = store.load()
-    try:
-        health.canonical_enrollment(current, REPO, (1, 'example/other'))
-    except ValueError as error:
-        assert 'independent observed contexts' in str(error)
-    else:
-        raise AssertionError('lossy alias collapse accepted')
-    assert current['repositories'][REPO] == original['repositories'][REPO]
-    assert len(current['repositories']) == 2

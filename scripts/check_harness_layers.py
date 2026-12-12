@@ -57,7 +57,7 @@ FLAG_LABELS = {
 }
 TARGET_MEASURES = ("shellSharePercent", "baselineRows", *FLAG_LABELS)
 NON_SHELL_SIZE_SCOPE = frozenset({
-    "branch_health", "branch_health_monitor", "branch_health_store", "kanban_transition",
+    "branch_health", "branch_health_store", "kanban_transition",
     "pr_change_size", "remote_ci_observation", "repo_catalog", "repo_ci_expectations",
     "storage_classify", "storage_report", "task_retention_branches", "task_scratch_closure",
 })

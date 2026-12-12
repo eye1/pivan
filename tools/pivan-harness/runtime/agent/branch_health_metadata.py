@@ -1,17 +1,32 @@
 from __future__ import annotations
 
 import copy
+from datetime import datetime, timezone
 import hashlib
 import json
+import re
 
-from branch_health_provider import Provider, instant
-from branch_health_store import require
+from branch_health_store_rules import require
 
 TTL_SECONDS = 30 * 60
 MAX_BYTES = 256 * 1024
 MAX_REFS = 64
 MAX_WORKFLOWS = 128
 MAX_RUNS = 256
+
+
+def instant(value):
+    require(isinstance(value, str), "provider timestamp unavailable")
+    parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    require(parsed.utcoffset() is not None, "provider timestamp has no timezone")
+    return parsed.timestamp()
+
+
+def definition_path(path):
+    return bool(isinstance(path, str) and re.fullmatch(r"\.github/workflows/[^/\s]+\.ya?ml", path)
+                and not any(part in {".", ".."} for part in path.split("/")))
+
+
 def digest(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
 
@@ -42,7 +57,7 @@ class DefinitionMetadata:
                     and all(isinstance(row, dict) and set(row) == {'id', 'name', 'path', 'state'}
                             and type(row['id']) is int and row['id'] > 0 and str(row['id']) == key
                             and isinstance(row['name'], str) and row['name'].strip()
-                            and Provider.definition_path(row['path']) and row['state'] in states
+                            and definition_path(row['path']) and row['state'] in states
                             for key, row in definitions.items()), 'definition metadata malformed')
             known = {row['path'] for row in definitions.values()}
             require(isinstance(refs, dict) and len(refs) <= MAX_REFS
@@ -58,7 +73,6 @@ class DefinitionMetadata:
 
     @classmethod
     def create(cls, repo, refs, workflows, now):
-        from datetime import datetime, timezone
         value = {'schemaVersion': 2, 'repository': repo['repository'], 'providerId': repo['providerId'],
                  'aliases': copy.deepcopy(repo.get('aliases', [])), 'validatedAt': now,
                  'expiresAt': datetime.fromtimestamp(instant(now) + TTL_SECONDS, timezone.utc).isoformat(),

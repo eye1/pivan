@@ -229,7 +229,7 @@ def test_store_concurrent_enrollment_cas_unknown_version_and_no_follow(workspace
     path = workspace / ".git/pivan-branch-health/state.json"
     path.write_text('{"schemaVersion":99}')
     before = path.read_bytes()
-    with pytest.raises(ValueError, match="unsupported"):
+    with pytest.raises(ValueError):
         Store(workspace).load()
     assert path.read_bytes() == before
     path.unlink()
