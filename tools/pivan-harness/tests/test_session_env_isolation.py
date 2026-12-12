@@ -42,3 +42,30 @@ def test_tests_never_inherit_live_pivan_session_context(tmp_path):
     )
     assert result.returncode == 0, result.stdout + result.stderr
     assert "2 passed" in result.stdout, result.stdout
+
+
+def test_background_pytest_spawns_children_with_default_signals(tmp_path):
+    child_probe = textwrap.dedent("""
+        import signal
+
+        sigint = signal.getsignal(signal.SIGINT)
+        sigquit = signal.getsignal(signal.SIGQUIT)
+        assert sigint is signal.default_int_handler, sigint
+        assert sigquit == signal.SIG_DFL, sigquit
+    """)
+    probe = tmp_path / "test_signal_probe.py"
+    probe.write_text(textwrap.dedent(f"""
+        import subprocess
+        import sys
+
+        def test_child_signals():
+            subprocess.run([sys.executable, "-c", {child_probe!r}], check=True, timeout=5)
+    """))
+    env = {key: value for key, value in os.environ.items() if not key.startswith(("PYTEST_", "PIVAN_"))}
+    env["PYTHONPATH"] = os.pathsep.join(filter(None, [str(TESTS_ROOT), env.get("PYTHONPATH")]))
+    result = subprocess.run(
+        ["/bin/bash", "-c", '"$@" & wait "$!"', "bash",
+         sys.executable, "-m", "pytest", "-p", "conftest", "-p", "no:cacheprovider", "-q", str(probe)],
+        cwd=tmp_path, env=env, capture_output=True, text=True, timeout=30,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
