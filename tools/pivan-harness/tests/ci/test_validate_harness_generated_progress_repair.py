@@ -161,6 +161,7 @@ def write_workspace(ws: Path) -> None:
         "harness_validation_io.py",
         "harness_validation_rules.py",
         "repo_catalog.py",
+        "repo_catalog_rules.py",
         "ci_expectation_rules.py",
         "repo_ci_expectations.py",
         "git_probe.py",
