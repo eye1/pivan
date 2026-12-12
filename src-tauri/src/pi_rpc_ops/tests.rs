@@ -239,12 +239,14 @@ fn session_command_preserves_args_environment_cwd_and_process_group() {
     let config = workspace.join("guard.json");
     let skills = workspace.join("skill package");
     let context = workspace.join("shell.sh");
+    let _marker = EnvVarGuard::set(shell_context::LOADED_SHELL_CONTEXT, &context);
     let repos = workspace.join("repositories");
     let worktrees = workspace.join("worktrees");
     let created = workspace.join("created");
     let successor = workspace.join("successor");
     let start = workspace.join("start");
-    let child_script = "exec /bin/ps -o pgid= -p \"$$\"";
+    let child_script =
+        "test -z \"${PIVAN_LOADED_SHELL_CONTEXT+x}\" && exec /bin/ps -o pgid= -p \"$$\"";
 
     for source in ["bundled", "system"] {
         for has_channels in [true, false] {
@@ -323,6 +325,7 @@ fn session_command_preserves_args_environment_cwd_and_process_group() {
                     Some(INSTALLED_HARNESS_PYTHON.into()),
                 ),
                 ("BASH_ENV", Some(context.as_os_str().to_owned())),
+                (shell_context::LOADED_SHELL_CONTEXT, None),
                 (
                     "PIVAN_TOOL_BOUNDARY_EXECUTION_CONTEXT",
                     Some(

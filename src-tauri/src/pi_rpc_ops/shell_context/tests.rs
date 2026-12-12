@@ -2,6 +2,24 @@ use super::*;
 use std::process::Command;
 use tempfile::tempdir;
 
+fn render_fixture_context(
+    path: &Path,
+    workspace_root: &Path,
+    repositories_root: &Path,
+    worktree_root: &Path,
+    context: Option<&PiRpcShellContextInput>,
+    harness_python: &str,
+) -> String {
+    let routing = routing_lines(
+        workspace_root,
+        repositories_root,
+        worktree_root,
+        context,
+        harness_python,
+    );
+    render_pi_rpc_shell_context(path, &routing, "/fixture/git-adapter")
+}
+
 #[test]
 fn pi_rpc_shell_context_rejects_legacy_paths_before_writing() {
     let temporary = tempfile::tempdir().unwrap();
@@ -62,7 +80,15 @@ fn pi_rpc_written_context_defaults_python_for_task_and_no_task() {
         let output = std::process::Command::new("/bin/bash")
             .args([
                 "-ec",
-                "python3; /bin/bash -ec 'python3'; test -n \"$PIVAN_WORKSPACE_ROOT\"",
+                r#"
+python3
+export original_path="$PATH"
+export original_git="$(command -v git)"
+export check_path='test "$PATH" = "$original_path"'
+/bin/bash -ec 'python3; /bin/bash -ec "$check_path"; test "$PATH" = "$original_path"'
+PATH=/usr/bin:/bin /bin/bash -ec 'test "$(command -v git)" = "$original_git"; python3'
+test -n "$PIVAN_WORKSPACE_ROOT"
+"#,
             ])
             .env("BASH_ENV", &path)
             .env("PATH", "/usr/bin:/bin")
@@ -76,14 +102,15 @@ fn pi_rpc_written_context_defaults_python_for_task_and_no_task() {
         );
         assert_eq!(
             String::from_utf8_lossy(&output.stdout),
-            "managed-default\nmanaged-default\n"
+            "managed-default\nmanaged-default\nmanaged-default\n"
         );
     }
 }
 
 #[test]
 fn pi_rpc_shell_context_exports_roots_and_known_task_facts_only() {
-    let content = render_pi_rpc_shell_context(
+    let content = render_fixture_context(
+        Path::new("/fixture/context.sh"),
         Path::new("/workspace root"),
         Path::new("/repos root"),
         Path::new("/worktrees root"),
@@ -94,6 +121,7 @@ fn pi_rpc_shell_context_exports_roots_and_known_task_facts_only() {
             repo_name: Some("repo's-name".to_string()),
             repo_path: Some("bad\npath".to_string()),
         }),
+        installed_harness_python(),
     );
 
     assert!(content.contains("export PIVAN_WORKSPACE_ROOT='/workspace root'"));
@@ -134,8 +162,16 @@ fn tool_boundary_context_manifest_matches_native_writer_and_literal_quoting() {
         value["startupSha256"],
         format!("{:x}", Sha256::digest(&script))
     );
-    assert_eq!(value["literals"]["PIVAN_REPO_NAME"], "repo's-name");
-    assert!(value["literals"].get("PIVAN_SOURCE_WORKTREE").is_none());
+    assert_eq!(
+        value["literals"],
+        serde_json::json!({
+            "PIVAN_WORKSPACE_ROOT": root.path(),
+            "PIVAN_REPOSITORIES_ROOT": root.path(),
+            "PIVAN_WORKTREE_ROOT": root.path(),
+            "PIVAN_HARNESS_PYTHON": installed_harness_python(),
+            "PIVAN_REPO_NAME": "repo's-name",
+        })
+    );
     assert!(Path::new(value["pathPrepend"].as_str().unwrap()).is_absolute());
     assert_eq!(
         value["pythonBin"],
@@ -163,7 +199,8 @@ fn tool_boundary_context_startup_preserves_cwd_and_source_exports_with_isolated_
     let startup = workspace.join("context.sh");
     fs::write(
         &startup,
-        render_pi_rpc_shell_context_with_harness_python(
+        render_fixture_context(
+            &startup,
             &workspace,
             &workspace.join("repos"),
             &workspace.join("trees"),
@@ -229,7 +266,8 @@ fn source_shell_context_env(task_path: &Path, command: &str) -> String {
     let context_file = test_task_scratch(task_path).join("context.sh");
     fs::write(
         &context_file,
-        render_pi_rpc_shell_context_with_harness_python(
+        render_fixture_context(
+            &context_file,
             task_path.ancestors().nth(3).unwrap(),
             Path::new("/repos root"),
             Path::new("/worktrees root"),
@@ -265,6 +303,102 @@ pub(in crate::pi_rpc_ops) fn write_kanban(task_path: &Path, repositories: serde_
 
 #[cfg(unix)]
 #[test]
+fn pi_rpc_shell_context_nested_bash_preserves_overrides_unsets_and_source_snapshot() {
+    let dir = tempdir().unwrap();
+    let task = dir.path().join("epics/E0005-pivan/T0825-task");
+    let scratch = test_task_scratch(&task);
+    fs::create_dir(scratch.join("source-worktree")).unwrap();
+    write_kanban(
+        &task,
+        serde_json::json!([{"name":"pivan","featureBranch":"fixture","pullRequests":[]}]),
+    );
+    let output = source_shell_context_env(
+        &task,
+        r#"
+set -e
+export expected_scratch="$PIVAN_TASK_SCRATCH"
+test "$PIVAN_SOURCE_REPO_1_NAME" = pivan
+unset PIVAN_TASK_PATH PIVAN_SOURCE_REPO_1_NAME
+PIVAN_WORKSPACE_ROOT='/fixture workspace' PIVAN_REPOSITORIES_ROOT='/fixture repos' PIVAN_WORKTREE_ROOT='/fixture trees' /bin/bash -ec '
+  test "$PIVAN_WORKSPACE_ROOT" = "/fixture workspace"
+  test "$PIVAN_REPOSITORIES_ROOT" = "/fixture repos"
+  test "$PIVAN_WORKTREE_ROOT" = "/fixture trees"
+  test "${PIVAN_TASK_PATH+set}" != set
+  test "${PIVAN_SOURCE_REPO_1_NAME+set}" != set
+  test "$PIVAN_SOURCE_REPO" = pivan
+  test "$PIVAN_SOURCE_REPO_COUNT" = 1
+  test "$PIVAN_TASK_SCRATCH" = "$expected_scratch"
+  printf "%s" "$PIVAN_SOURCE_FEATURE_BRANCH"
+'
+"#,
+    );
+    assert_eq!(output, "fixture");
+}
+
+#[cfg(unix)]
+#[test]
+fn pi_rpc_shell_context_child_with_a_different_startup_path_loads_full_context() {
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    let child_context = root.join("child's context.sh");
+    let parent_context = root.join("parent.sh");
+    let task = root.join("epics/E0005-pivan/T0825-child");
+    fs::create_dir(test_task_scratch(&task).join("source-worktree")).unwrap();
+    write_kanban(
+        &task,
+        serde_json::json!([{"name":"child-source","featureBranch":"fresh","pullRequests":[]}]),
+    );
+    let child_input = PiRpcShellContextInput {
+        task_path: Some(task.to_str().unwrap().into()),
+        ..Default::default()
+    };
+    for (startup, repos, trees, input) in [
+        (&parent_context, "/parent repos", "/parent trees", None),
+        (
+            &child_context,
+            "/child repos",
+            "/child trees",
+            Some(&child_input),
+        ),
+    ] {
+        let content = render_fixture_context(
+            startup,
+            root,
+            Path::new(repos),
+            Path::new(trees),
+            input,
+            &test_python3_path(),
+        );
+        fs::write(startup, content).unwrap();
+    }
+    let output = Command::new("/bin/bash")
+        .args([
+            "-ec",
+            r#"
+export PIVAN_REPO_NAME=stale
+BASH_ENV="$1" /bin/bash -ec '
+  test "$PIVAN_REPOSITORIES_ROOT" = "/child repos"
+  test "$PIVAN_WORKTREE_ROOT" = "/child trees"
+  test "${PIVAN_REPO_NAME+set}" != set
+  test "$PIVAN_LOADED_SHELL_CONTEXT" = "$BASH_ENV"
+  printf "%s|%s" "$PIVAN_TASK_PATH" "$PIVAN_SOURCE_REPO"
+'
+"#,
+            "parent",
+        ])
+        .arg(&child_context)
+        .env("BASH_ENV", &parent_context)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{:?}", output.stderr);
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap(),
+        format!("{}|child-source", task.display())
+    );
+}
+
+#[cfg(unix)]
+#[test]
 fn pi_rpc_shell_context_recovers_runtime_and_late_source_setup_without_restart() {
     use std::os::unix::fs::symlink;
     let dir = tempdir().unwrap();
@@ -274,7 +408,8 @@ fn pi_rpc_shell_context_recovers_runtime_and_late_source_setup_without_restart()
     let context = test_task_scratch(&task).join("context.sh");
     fs::write(
         &context,
-        render_pi_rpc_shell_context_with_harness_python(
+        render_fixture_context(
+            &context,
             dir.path(),
             dir.path(),
             dir.path(),
@@ -331,7 +466,8 @@ fn tool_log_origin_captures_actual_late_source_context_and_freezes_aliases() {
     let context = scratch.join("context.sh");
     fs::write(
         &context,
-        render_pi_rpc_shell_context_with_harness_python(
+        render_fixture_context(
+            &context,
             &workspace,
             &workspace.join("repos"),
             &workspace.join("trees"),

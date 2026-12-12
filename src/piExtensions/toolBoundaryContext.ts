@@ -148,6 +148,7 @@ export function bindBashContext(
       },
     };
   }
+  if (spawn.env.PIVAN_LOADED_SHELL_CONTEXT === startup) return unknown("startup-already-loaded");
   const manifestPath = options.manifestPath;
   if (!manifestPath || !isAbsolute(startup) || !isAbsolute(manifestPath))
     return unknown("startup-unbound");

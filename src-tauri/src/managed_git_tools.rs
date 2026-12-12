@@ -391,9 +391,9 @@ pub(crate) fn observe_index_lock(workspace: &std::path::Path) -> Result<serde_js
     serde_json::from_str(&raw).map_err(|error| format!("Invalid Git lock observation: {error}"))
 }
 
-pub(crate) fn shell_context() -> Result<String, String> {
-    Ok(format!(
+pub(crate) fn shell_context(git_bin: &str) -> String {
+    format!(
         "export PATH={}:\"$PATH\"\nhash -r 2>/dev/null || true\n",
-        quote(&adapters()?.to_string_lossy())
-    ))
+        quote(git_bin)
+    )
 }
