@@ -8,7 +8,7 @@ import pytest
 
 import required_hosted_checks as gate
 from test_rh_task_pr_merge import Fixture
-from kanban_transition import PR_RECORD_FAILURE
+from kanban_writer import PR_RECORD_FAILURE
 from task_pr_merge import MergeRequest, merge_pr
 from task_pr_merge_rules import exit_code
 import repo_ci_expectations

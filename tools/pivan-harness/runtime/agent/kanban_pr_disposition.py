@@ -3,7 +3,8 @@ import argparse
 import os
 from pathlib import Path
 
-import kanban_transition as transition
+import kanban_writer as board
+from kanban_transition_rules import PR_URL_RE
 from task_completion import task_writer, unchanged
 from task_resource_fence import invalidate
 from task_scratch import task_workspace
@@ -22,7 +23,7 @@ def main(selected_workspace=None):
     args = parser.parse_args()
     if not args.repo.strip() or (args.pr_number is not None and args.pr_number < 1):
         parser.error("repository must be nonempty and PR number positive")
-    if args.pr_url is not None and not transition.PR_URL_RE.fullmatch(args.pr_url):
+    if args.pr_url is not None and not PR_URL_RE.fullmatch(args.pr_url):
         parser.error("PR URL must be a canonical GitHub PR URL")
     if args.reason is not None and not args.reason.strip():
         parser.error("reason must be nonempty")
@@ -30,7 +31,7 @@ def main(selected_workspace=None):
     if path.name != "kanban.json":
         path /= "kanban.json"
     try:
-        workspace = transition.find_harness_workspace(path.parent)
+        workspace = board.find_harness_workspace(path.parent)
         if selected_workspace and workspace != Path(selected_workspace).resolve():
             raise ValueError("target is outside the selected workspace; pass the matching --workspace")
         for root in path.parents:
@@ -38,8 +39,8 @@ def main(selected_workspace=None):
                 path = workspace / path.relative_to(root)
                 break
         task_workspace(path.parent, workspace)
-        with task_writer(path.parent, workspace) as (snapshot, identity):
-            metadata = transition.read_metadata(path, bookkeeping=True)
+        with task_writer(path.parent, workspace) as (before, identity):
+            metadata = board.read_metadata(path, bookkeeping=True)
             matches = [pr for repo in metadata["repositories"] if repo["name"] == args.repo
                        for pr in repo["pullRequests"]
                        if (args.pr_number is not None and pr["number"] == args.pr_number)
@@ -51,10 +52,10 @@ def main(selected_workspace=None):
             else:
                 matches[0]["deliveryDisposition"] = {
                     "kind": "accepted-unmerged", "reason": args.reason.strip()}
-            transition.normalize_metadata(metadata, profile=transition.schema_validator().lifecycle_profile(path), bookkeeping=True)
-            unchanged(path.parent, snapshot, identity=identity)
+            board.normalize_metadata(metadata, profile=board.schema_validator().lifecycle_profile(path), bookkeeping=True)
+            unchanged(path.parent, before, identity=identity)
             invalidate(workspace, path.parent)
-            transition.write_metadata(path, metadata, bookkeeping=True, expected=snapshot["kanban.json"])
+            board.write_metadata(path, metadata, bookkeeping=True, expected=before["kanban.json"])
         print(f"updated {path}: PR delivery disposition {'cleared' if args.clear else 'accepted-unmerged'}; execution facts unchanged")
         return 0
     except (ValueError, OSError) as error:

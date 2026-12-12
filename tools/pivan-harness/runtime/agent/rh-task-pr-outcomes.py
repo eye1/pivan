@@ -5,7 +5,7 @@ import sys
 from urllib.parse import urlparse
 
 from kanban_schema import kanban_requires_hosted_ci_gate
-from kanban_transition import PR_RECORD_FAILURE, PullRequestRecordError, record_task_pull_request
+from kanban_writer import PR_RECORD_FAILURE, PullRequestRecordError, record_task_pull_request
 from remote_ci_receipt_compat import RecordRefusal, repository_equal, repository_from_pr_url
 from remote_ci_registration import has_enrolled_workflow, workflow_from_pr
 

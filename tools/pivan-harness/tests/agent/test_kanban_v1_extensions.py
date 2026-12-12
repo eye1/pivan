@@ -1,7 +1,6 @@
 import remote_ci_registration as registration
 from copy import deepcopy
 import json
-import sys
 
 import fcntl
 import os
@@ -14,7 +13,9 @@ from kanban_schema_runtime import validate as validate_runtime
 from kanban_schema import ValidationError, VALIDATION_PROFILES
 from test_rh_kanban_json_validate import ROOT
 from test_attributed_task_completion import completion_task, public_finalize, snapshot
-import kanban_transition as transition
+from harness_kit import HARNESS_ROOT, cli
+from kanban_transition_rules import normalize_repository, upsert_pull_request
+from kanban_writer import normalize_metadata
 
 FIXTURES = ROOT / "tools/pivan-harness/tests/fixtures"
 
@@ -64,25 +65,25 @@ def test_shared_known_invalid_fields_refuse_even_with_extensions(mutation):
 
 def test_normalizers_and_same_identity_upsert_retain_opaque_data():
     value = without_deadline(fixture())
-    assert transition.normalize_metadata(value) == value
-    repository = transition.normalize_repository(value["repositories"][0])
+    assert normalize_metadata(value) == value
+    repository = normalize_repository(value["repositories"][0])
     assert repository == value["repositories"][0]
     incoming = {key: repository["pullRequests"][1][key] for key in
                 ("number", "url", "state", "ci", "taskLink")}
     incoming["ci"] = "passed"
-    transition.upsert_pull_request(repository, incoming)
+    upsert_pull_request(repository, incoming)
     assert repository["pullRequests"][1]["future"] == {"id": "two"}
     assert repository["pullRequests"][0] == value["repositories"][0]["pullRequests"][0]
 
 
-def test_actual_bookkeeping_and_reordered_repository_update(completion_task, monkeypatch):
+def test_actual_bookkeeping_and_reordered_repository_update(completion_task):
     workspace, task = completion_task
     value = fixture()
     path = task / "kanban.json"
     path.write_text(json.dumps(value))
-    monkeypatch.setattr(sys, "argv", ["kanban-transition", str(task), "--bookkeeping",
-                                     "--next-action", "Unrelated note", "--evidence", "Observed"])
-    assert transition.main(str(workspace)) == 0
+    result = cli(HARNESS_ROOT / "cli.py", "--workspace", workspace, "kanban-transition", task, "--bookkeeping",
+                 "--next-action", "Unrelated note", "--evidence", "Observed")
+    assert result.returncode == 0, result.stderr
     after = json.loads(path.read_text())
     for key in ("classification", "scheduler", "repositories", "remoteCi", "hitlGates", "guardrails",
                 "pushback", "historicalExecutionEvidence", "future", "__proto__"):
@@ -93,10 +94,9 @@ def test_actual_bookkeeping_and_reordered_repository_update(completion_task, mon
     repository["pullRequests"].reverse()
     for pr in repository["pullRequests"]:
         pr.pop("future")
-    monkeypatch.setattr(sys, "argv", ["kanban-transition", str(task), "--phase", "qa",
-                                     "--next-action", "Validate", "--evidence", "Fixture",
-                                     "--repository-json", json.dumps(repository)])
-    assert transition.main(str(workspace)) == 0
+    result = cli(HARNESS_ROOT / "cli.py", "--workspace", workspace, "kanban-transition", task, "--phase", "qa",
+                 "--next-action", "Validate", "--evidence", "Fixture", "--repository-json", json.dumps(repository))
+    assert result.returncode == 0, result.stderr
     after = json.loads(path.read_text())
     assert after["repositories"][0]["future"] == value["repositories"][0]["future"]
     assert [pr["future"]["id"] for pr in after["repositories"][0]["pullRequests"]] == ["two", "one"]
@@ -150,17 +150,18 @@ def test_attributed_finalization_preserves_extensions_without_certifying_failure
 
 
 @pytest.mark.parametrize("refusal", ["foreign-workspace", "known-invalid"])
-def test_actual_transition_refusal_preserves_extended_bytes(completion_task, monkeypatch, refusal):
+def test_actual_transition_refusal_preserves_extended_bytes(completion_task, refusal):
     workspace, task = completion_task
     value = fixture()
     if refusal == "known-invalid":
         value["scheduler"]["stopRequested"] = "false"
     (task / "kanban.json").write_text(json.dumps(value))
     before = snapshot(task)
-    monkeypatch.setattr(sys, "argv", ["kanban-transition", str(task), "--bookkeeping",
-                                     "--next-action", "No write", "--evidence", "Refused"])
-    with pytest.raises(SystemExit):
-        transition.main(str(workspace / "foreign") if refusal == "foreign-workspace" else str(workspace))
+    selected = workspace / "foreign" if refusal == "foreign-workspace" else workspace
+    selected.mkdir(exist_ok=True)
+    result = cli(HARNESS_ROOT / "cli.py", "--workspace", selected, "kanban-transition", task, "--bookkeeping",
+                 "--next-action", "No write", "--evidence", "Refused")
+    assert result.returncode == 1
     assert snapshot(task) == before
 
 

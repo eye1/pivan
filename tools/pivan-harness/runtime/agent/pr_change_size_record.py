@@ -155,7 +155,7 @@ def same_pair(record: dict[str, Any], base: str, merge: str) -> bool:
 def write_record(task: Path, number: int, record: dict[str, Any]) -> str:
     if not kanban_path(task).is_file():
         return "no-entry"
-    import kanban_transition as writer
+    import kanban_writer as writer
     from task_completion import kanban_writer
     from task_resource_fence import admission, invalidate
     workspace = writer.find_harness_workspace(task)

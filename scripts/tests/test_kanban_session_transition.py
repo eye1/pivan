@@ -98,34 +98,20 @@ class TestKanbanSessionTransition(unittest.TestCase):
                     self.assertFalse((task / ".lock").exists())
                     self.assertEqual({p: p.read_bytes() for p in protected}, protected)
 
-    def test_invalid_candidate_refuses_before_invalidation_callback(self):
-        import importlib.util
-        spec = importlib.util.spec_from_file_location("transition_under_test", SCRIPT)
-        module = importlib.util.module_from_spec(spec)
-        sys.modules[spec.name] = module
-        spec.loader.exec_module(module)
+    def test_invalid_candidate_refuses_before_invalidation(self):
         with tempfile.TemporaryDirectory() as root:
             task = self.make_workspace(Path(root))
             path = task / "kanban.json"
             before = path.read_bytes()
-            args = module.build_parser().parse_args([
-                str(task), "--phase", "qa", "--next-action", "Continue.", "--evidence", "Read.",
-                "--repository-json", json.dumps({"name": "fixture", "baseBranch": "main",
-                    "featureBranch": "feature", "deployTarget": None, "pullRequests": [
-                        {"number": 1, "url": None, "state": "open", "ci": {"invalid": True}, "taskLink": None}]}),
-            ])
-            invalidations = []
-            with self.assertRaises(SystemExit):
-                module.apply_transition(args, path, before_write=lambda: invalidations.append(True))
-            self.assertEqual(invalidations, [])
+            repository = json.dumps({"name": "fixture", "baseBranch": "main", "featureBranch": "feature",
+                "deployTarget": None, "pullRequests": [
+                    {"number": 1, "url": None, "state": "open", "ci": {"invalid": True}, "taskLink": None}]})
+            result = self.run_transition(task, "qa", "--repository-json", repository)
+            self.assertEqual(result.returncode, 1)
+            self.assertFalse((Path(root) / "scratch.noindex/.pivan-maintenance").exists())
             self.assertEqual(path.read_bytes(), before)
 
-    def test_invalid_pr_identity_refuses_before_invalidation_callback(self):
-        import importlib.util
-        spec = importlib.util.spec_from_file_location("identity_transition_under_test", SCRIPT)
-        module = importlib.util.module_from_spec(spec)
-        sys.modules[spec.name] = module
-        spec.loader.exec_module(module)
+    def test_invalid_pr_identity_refuses_before_invalidation(self):
         for flags in (["--pr-ci", "success"], ["--pr-state", "merged"],
                       ["--pr-state", "merged", "--pr-ci", "success"],
                       ["--pr-number", "1", "--pr-url", "https://github.com/o/r/pull/2"]):
@@ -133,14 +119,10 @@ class TestKanbanSessionTransition(unittest.TestCase):
                 task = self.make_workspace(Path(root))
                 path = task / "kanban.json"
                 before = path.read_bytes()
-                args = module.build_parser().parse_args([
-                    str(task), "--phase", "qa", "--next-action", "Continue.", "--evidence", "Read.",
-                    "--repo", "fixture", *flags,
-                ])
-                invalidations = []
-                with self.assertRaisesRegex(SystemExit, "identity"):
-                    module.apply_transition(args, path, before_write=lambda: invalidations.append(True))
-                self.assertEqual(invalidations, [])
+                result = self.run_transition(task, "qa", "--repo", "fixture", *flags)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("identity", result.stderr)
+                self.assertFalse((Path(root) / "scratch.noindex/.pivan-maintenance").exists())
                 self.assertEqual(path.read_bytes(), before)
 
     def test_newer_records_refuse_without_field_loss(self):
@@ -160,37 +142,6 @@ class TestKanbanSessionTransition(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("not schemaVersion 1", result.stderr)
                 self.assertEqual({p.name: p.read_bytes() for p in task.iterdir()}, before)
-
-    def test_same_lane_reaffirmation_preserves_independent_safeguards(self):
-        with tempfile.TemporaryDirectory() as root:
-            task = self.make_workspace(Path(root))
-            record = canonical_kanban()
-            record["currentLane"] = "QA"
-            record["hitlGates"] = {"qaManualSmoke": True, "reviewPr": True, "deployRelease": True}
-            record["guardrails"] = [{"label": "Smoke", "checked": False, "status": "failed",
-                                     "group": "validation", "evidence": None, "reason": None, "command": None}]
-            record["scheduler"]["stopRequested"] = True
-            path = task / "kanban.json"
-            path.write_text(json.dumps(record))
-            result = self.run_transition(task, "qa")
-            self.assertEqual(result.returncode, 0, result.stderr)
-            saved = json.loads(path.read_text())
-            self.assertEqual(saved["currentLane"], "QA")
-            self.assertEqual(saved["handoffNextAction"], "Continue.")
-            self.assertEqual(saved["hitlGates"], record["hitlGates"])
-            self.assertEqual(saved["guardrails"], record["guardrails"])
-            self.assertEqual(saved["scheduler"]["stopRequested"], record["scheduler"]["stopRequested"])
-
-    def remote_request(self, kind):
-        return {
-            "requestId": kind, "epicId": "E9999", "epicPath": "epics/E9999-fixture",
-            "taskId": "T0999", "taskPath": "epics/E9999-fixture/T0999-fixture",
-            "repository": {"label": "fixture", "owner": "example", "name": "fixture"},
-            "kind": kind, "workflow": {"name": "CI", "path": None, "id": None},
-            "requiredChecks": [], "targetBranch": "main", "targetRef": "main", "requiredSha": "abc",
-            "pullRequest": None, "registeredAt": "2026-06-24T10:00:00Z", "state": "pending",
-            "lastObservation": None,
-        }
 
     def make_workspace(self, root: Path) -> Path:
         (root / "AGENTS.md").write_text("# Fixture policy\n")
@@ -233,37 +184,6 @@ class TestKanbanSessionTransition(unittest.TestCase):
         )
 
 
-    def test_stage_aliases_and_operational_updates_preserve_controls_and_history(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            task = self.make_workspace(Path(tmp))
-            record = canonical_kanban()
-            record.update(ownerSession="retained-owner", targetReturnLane="Integrate", future={"opaque": [1, 2]})
-            record["hitlGates"].update(qaManualSmoke=True, reviewPr=True, deployRelease=True)
-            record["scheduler"].update(pauseRequested=True, stopRequested=True)
-            (task / "kanban.json").write_text(json.dumps(record))
-            for phase, lane in (("validation", "QA"), ("delivery", "Review/PR"), ("qa", "QA"), ("review-pr", "Review/PR"), ("implementation", "Coding")):
-                result = self.run_transition(task, phase)
-                self.assertEqual(result.returncode, 0, result.stderr)
-                saved = json.loads((task / "kanban.json").read_text())
-                self.assertEqual(saved["currentLane"], lane)
-                self.assertEqual(saved["transitions"][-1]["toLane"], lane)
-            for lane in ("Intake", "Coding", "QA", "Review/PR", "Integrate"):
-                saved["currentLane"] = lane
-                (task / "kanban.json").write_text(json.dumps(saved))
-                for phase in ("blocked", "needs-operator", "ci-failed", "validation-failed", "runner-merge-pending", "done"):
-                    before = json.loads((task / "kanban.json").read_text())
-                    result = self.run_transition(task, phase)
-                    self.assertEqual(result.returncode, 0, result.stderr)
-                    after = json.loads((task / "kanban.json").read_text())
-                    self.assertEqual(after["currentLane"], lane)
-                    self.assertEqual(after["transitions"][:-1], before["transitions"])
-                    self.assertEqual(after["transitions"][-1]["fromLane"], lane)
-                    self.assertEqual(after["transitions"][-1]["toLane"], lane)
-                    for key in ("hitlGates", "ownerSession", "targetReturnLane", "future", "repositories", "guardrails"):
-                        self.assertEqual(after[key], before[key])
-                    self.assertTrue(after["scheduler"]["stopRequested"])
-                    self.assertTrue(after["scheduler"]["pauseRequested"])
-
     def test_implementation_phase_alias_writes_canonical_coding(self):
         with tempfile.TemporaryDirectory() as tmp:
             v1 = self.make_workspace(Path(tmp))
@@ -276,18 +196,6 @@ class TestKanbanSessionTransition(unittest.TestCase):
             self.assertEqual(kanban["scheduler"]["runState"], "running")
             self.assertEqual(kanban["transitions"][-1]["toLane"], "Coding")
             self.assertEqual(kanban["implementationStartedAt"], "2026-06-24T10:05:00Z")
-
-    def test_single_start_field_preserved_across_retries_and_non_start_updates(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            task = self.make_workspace(Path(tmp))
-            path = task / "kanban.json"
-            metadata = canonical_kanban()
-            metadata["transitions"] = [{"at": "2026-06-24T09:00:00Z", "fromLane": "Intake", "toLane": "Coding", "reason": "Started"}]
-            path.write_text(json.dumps(metadata))
-            for phase in ("implementation", "qa", "implementation", "needs-operator"):
-                result = self.run_transition(task, phase)
-                self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual(json.loads(path.read_text())["implementationStartedAt"], "2026-06-24T09:00:00Z")
 
     def test_reopen_only_history_is_not_an_original_start(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -304,21 +212,6 @@ class TestKanbanSessionTransition(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("original", result.stderr)
             self.assertEqual(path.read_bytes(), before)
-
-    def test_zero_duration_original_and_reordered_reopen_preserve_first_start(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            task = self.make_workspace(Path(tmp))
-            path = task / "kanban.json"
-            metadata = canonical_kanban()
-            metadata["transitions"] = [
-                {"at": "2026-06-24T09:00:00Z", "fromLane": "Done", "toLane": "Coding", "reason": "Reopened"},
-                {"at": "2026-06-24T08:00:00Z", "fromLane": "Done", "toLane": "Done", "reason": "Closed"},
-                {"at": "2026-06-24T08:00:00Z", "phase": "implementation", "toLane": "Coding"},
-            ]
-            path.write_text(json.dumps(metadata))
-            result = self.run_transition(task, "implementation")
-            self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual(json.loads(path.read_text())["implementationStartedAt"], "2026-06-24T08:00:00Z")
 
     def test_new_repository_sentinels_rejected_without_writes(self):
         for field, flag in (("baseBranch", "--base-branch"), ("featureBranch", "--feature-branch"), ("deployTarget", "--deploy-target")):
@@ -342,13 +235,6 @@ class TestKanbanSessionTransition(unittest.TestCase):
             result = self.run_transition(task, "implementation", "--repository-json", json.dumps(repo))
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(json.loads((task / "kanban.json").read_text())["repositories"], [repo])
-
-    def test_legacy_non_start_update_does_not_invent_start(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            task = self.make_workspace(Path(tmp))
-            result = self.run_transition(task, "needs-operator")
-            self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertNotIn("implementationStartedAt", json.loads((task / "kanban.json").read_text()))
 
     def test_new_start_rejects_timezone_less_and_invalid_instants(self):
         for at in ("2026-06-24 10:00", "2026-02-30T10:00:00Z"):
@@ -375,62 +261,6 @@ class TestKanbanSessionTransition(unittest.TestCase):
                     self.assertEqual(output[key], fixture[key])
                 result = self.run_transition(task, "needs-operator")
                 self.assertEqual(result.returncode, 0, result.stderr)
-
-    def test_transition_preserves_optional_planning_session_cost(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            v1 = self.make_workspace(Path(tmp))
-            kanban_path = v1 / "kanban.json"
-            metadata = json.loads(kanban_path.read_text())
-            metadata["planningSessionCostUsd"] = 0.012345
-            kanban_path.write_text(json.dumps(metadata, indent=2) + "\n")
-
-            result = self.run_transition(v1, "implementation")
-
-            self.assertEqual(result.returncode, 0, result.stderr)
-            kanban = json.loads(kanban_path.read_text())
-            self.assertEqual(kanban["planningSessionCostUsd"], 0.012345)
-
-    def test_review_pr_transition_keeps_autonomous_run_running(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            v1 = self.make_workspace(Path(tmp))
-            result = self.run_transition(v1, "review-pr")
-            self.assertEqual(result.returncode, 0, result.stderr)
-            kanban = json.loads((v1 / "kanban.json").read_text())
-            self.assertEqual(kanban["currentLane"], "Review/PR")
-            self.assertEqual(kanban["substate"], "PR open")
-            self.assertEqual(kanban["scheduler"]["runState"], "running")
-            self.assertEqual(kanban["transitions"][-1]["fromLane"], "Coding")
-
-    def test_runner_merge_pending_preserves_stage_and_is_non_operator_state(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            v1 = self.make_workspace(Path(tmp))
-            kanban_path = v1 / "kanban.json"
-            metadata = json.loads(kanban_path.read_text())
-            metadata["remoteCi"] = {
-                "activeRequests": [
-                    self.remote_request("feature"),
-                    self.remote_request("base"),
-                ],
-                "runHistory": [],
-            }
-            kanban_path.write_text(json.dumps(metadata, indent=2) + "\n")
-            result = self.run_transition(v1, "runner-merge-pending")
-            self.assertEqual(result.returncode, 0, result.stderr)
-            kanban = json.loads((v1 / "kanban.json").read_text())
-            self.assertEqual(kanban["currentLane"], "Coding")
-            self.assertEqual(kanban["substate"], "Runner merge pending")
-            self.assertEqual(kanban["scheduler"]["runState"], "running")
-            self.assertEqual(kanban["remoteCi"]["activeRequests"][0]["state"], "merge-pending")
-            self.assertEqual(kanban["remoteCi"]["activeRequests"][1]["state"], "pending")
-
-    def test_needs_operator_transition_remains_explicit_human_gate(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            v1 = self.make_workspace(Path(tmp))
-            result = self.run_transition(v1, "needs-operator")
-            self.assertEqual(result.returncode, 0, result.stderr)
-            kanban = json.loads((v1 / "kanban.json").read_text())
-            self.assertEqual(kanban["substate"], "Needs operator")
-            self.assertEqual(kanban["scheduler"]["runState"], "needs-operator")
 
     def test_multi_repo_and_multi_pr_updates_preserve_relationships(self):
         with tempfile.TemporaryDirectory() as tmp:

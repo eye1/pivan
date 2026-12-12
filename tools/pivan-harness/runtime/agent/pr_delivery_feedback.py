@@ -50,7 +50,7 @@ def emit_task_advisories(task, status):
     if not path.exists():
         return
     try:
-        from kanban_transition import schema_validator
+        from kanban_writer import schema_validator
         validator = schema_validator()
         metadata = json.loads(path.read_text(encoding="utf-8"))
         validator.validate(metadata, profile=validator.lifecycle_profile(path))

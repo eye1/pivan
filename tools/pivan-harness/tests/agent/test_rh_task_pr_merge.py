@@ -12,7 +12,7 @@ from unittest import mock
 import pytest
 import task_pr_merge as workflow
 import task_pr_merge_rules as POLICY
-from kanban_transition import PR_RECORD_FAILURE
+from kanban_writer import PR_RECORD_FAILURE
 from harness_kit import AGENT, recorded_calls, recording_proxy
 from hosted_check_fixtures import no_workflows
 from saved_ci_fixtures import catalog, record, workspace

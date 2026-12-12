@@ -2,7 +2,8 @@ from datetime import datetime
 import json
 from subprocess import TimeoutExpired
 
-import kanban_transition as kanban
+import kanban_writer as kanban
+from kanban_transition_rules import empty_scheduler, normalize_single_line
 import task_closure
 import task_completion as writer
 import task_reopen_rules as rules
@@ -45,7 +46,7 @@ def admit(task, before):
 def reopened_board(board, reason, at, evidence):
     if board is None:
         return None
-    scheduler = board["scheduler"] or kanban.empty_scheduler()
+    scheduler = board["scheduler"] or empty_scheduler()
     return normalize(rules.reopened_board(board, reason, at, evidence, scheduler), "active")
 
 
@@ -171,7 +172,7 @@ def reopen(task, workspace, reason, items, result):
 
 
 def run(requested, reason, items, result):
-    reason = kanban.normalize_single_line(rules.single_line(reason, "--reason"))
+    reason = normalize_single_line(rules.single_line(reason, "--reason"))
     items = rules.follow_up_items(items)
     workspace = workspace_root()
     task = target(requested, workspace)

@@ -9,7 +9,8 @@ import pytest
 from test_attributed_task_completion import completion_task, snapshot
 from test_kanban_v1_extensions import fixture
 from test_rh_task_finalize import HARNESS_ROOT
-import kanban_transition as transition
+import kanban_writer as transition
+from kanban_transition_rules import pull_request_recovery, repository_for_pull_request
 import kanban_pr_record as recorder
 
 URL = "https://github.com/eye1/pivan/pull/42"
@@ -147,7 +148,7 @@ def test_recovery_command_names_new_command_and_records_after_fix(completion_tas
     seed(task, [repository(branch=None), repository(branch=None)])
     with pytest.raises(SystemExit):
         invoke(monkeypatch, workspace, str(task), "--pr-url", URL, "--pr-state", "MERGED")
-    recovery = transition.pull_request_recovery(task, {"number": 42, "url": URL, "state": "MERGED"}, None, None)
+    recovery = pull_request_recovery(task, {"number": 42, "url": URL, "state": "MERGED"}, None, None)
     assert "kanban-transition" not in recovery
     command = shlex.split(recovery.split(": ", 1)[1].split("; add", 1)[0])
     assert command[:2] == ["pivan-harness", "kanban-pr-record"]
@@ -173,7 +174,7 @@ def test_shared_branch_rows_resolve_by_pr_url_repository(url, expected):
     rows = [repository("eye1/pivan", "shared", []), repository("eye1/pivan-workspace", "shared", [])]
     metadata = {"repositories": rows}
     pr = {"url": url, "headRefName": "shared"}
-    assert transition.repository_for_pull_request(metadata, pr) is rows[expected]
+    assert repository_for_pull_request(metadata, pr) is rows[expected]
 
 
 @pytest.mark.parametrize("names", [("eye1/pivan", "eye1/pivan"), ("one", "two")])
@@ -181,4 +182,4 @@ def test_shared_branch_rows_without_a_unique_name_match_still_refuse(names):
     rows = [repository(name, "shared", []) for name in names]
     pr = {"url": "https://github.com/eye1/pivan/pull/7", "headRefName": "shared"}
     with pytest.raises(ValueError, match="ambiguous repository allocation"):
-        transition.repository_for_pull_request({"repositories": rows}, pr)
+        repository_for_pull_request({"repositories": rows}, pr)

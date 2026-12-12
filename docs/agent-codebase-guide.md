@@ -121,7 +121,7 @@ Do not maintain per-file inventories here; they drift. Use these durable routes.
 - Board/scheduler/serialization projections: `src/features/kanban/model/` and `prompts/`.
 - Orchestration: `src/features/kanban/application/`, composed by `state/kanbanThunks.ts`; native-driven reconciliation lives in `events/`.
 - Parsed task metadata: `src-tauri/crates/pivan-domain/src/task/metadata.rs`; read orchestration in `pivan-application/src/workspace/metadata.rs`.
-- Task-run helper: `pivan-harness kanban-transition`, implemented in `tools/pivan-harness/runtime/agent/kanban_transition.py`. Local smoke evidence uses `pivan-harness smoke-evidence`; see the [CLI helper contract](pivan-harness-cli.md#gui-prompt-helper-commands).
+- Task-run helper: `pivan-harness kanban-transition` enters through `tools/pivan-harness/runtime/agent/kanban_transition.py`; `kanban_writer.py` sequences the write using `kanban_transition_rules.py`. Local smoke evidence uses `pivan-harness smoke-evidence`; see the [CLI helper contract](pivan-harness-cli.md#gui-prompt-helper-commands).
 
 **Cockpit**
 

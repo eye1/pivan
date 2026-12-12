@@ -55,6 +55,7 @@
         "rh-worktree-audit",
         "kanban_pr_disposition",
         "kanban_pr_record",
+        "kanban_transition",
         "resolve_scope"
       ]
     },
@@ -295,7 +296,7 @@
       "layer": "application",
       "role": "Canonical Kanban transition and PR-record writer; checklist reminder after writes. Delivery advisories printed after a write.",
       "modules": [
-        "kanban_transition",
+        "kanban_writer",
         "checklist_reminder",
         "pr_delivery_feedback"
       ]
@@ -455,9 +456,9 @@
     {"module": "branch_health", "bytes": 7783, "reason": "Enrollment and report rules moved to domain; locked sequencing stays in application."},
     {"module": "branch_health_store", "bytes": 6236, "reason": "Store validation moved to domain; file and lock mechanics stay in the adapter."},
     {"module": "cli", "bytes": 33641, "reason": "Size when the ratchet was introduced."},
-    {"module": "kanban_pr_disposition", "bytes": 3567, "reason": "Size when the ratchet was introduced."},
-    {"module": "kanban_pr_record", "bytes": 2725, "reason": "Size when the ratchet was introduced."},
-    {"module": "kanban_transition", "bytes": 29678, "reason": "Size when the ratchet was introduced."},
+    {"module": "kanban_pr_disposition", "bytes": 3562, "reason": "Size after retargeting the Kanban writer imports."},
+    {"module": "kanban_pr_record", "bytes": 2720, "reason": "Size after retargeting the Kanban writer imports."},
+    {"module": "kanban_transition", "bytes": 5731, "reason": "Thin command for the Kanban transition use case."},
     {"module": "pr_change_size", "bytes": 23183, "reason": "Lowered after removing percentage formatting."},
     {"module": "remote_ci_observation", "bytes": 23762, "reason": "Observation classification moved to domain; provider sequencing stays in application."},
     {"module": "repo_catalog", "bytes": 4737, "reason": "Use domain validation for saved CI expectations."},
@@ -487,8 +488,8 @@
     {"module": "rh-task-create-session", "bytes": 3458, "reason": "Public help names both accepted epic selector forms."},
     {"module": "rh-task-finalize", "bytes": 4997, "reason": "Size after extracting completion rules and orchestration."},
     {"module": "rh-task-pr-brief", "bytes": 1078, "reason": "Size when the ratchet was introduced."},
-    {"module": "rh-task-pr-merge", "bytes": 2942, "reason": "Size when the ratchet was introduced."},
-    {"module": "rh-task-pr-outcomes", "bytes": 7517, "reason": "Enrollment receipt checks import the domain and application owners directly."},
+    {"module": "rh-task-pr-merge", "bytes": 2938, "reason": "Size after retargeting the Kanban writer import."},
+    {"module": "rh-task-pr-outcomes", "bytes": 7513, "reason": "Enrollment receipt checks import the domain and application owners directly."},
     {"module": "rh-task-ready", "bytes": 1376, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-task-reopen", "bytes": 2032, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-task-retention", "bytes": 1413, "reason": "Size when the ratchet was introduced."},

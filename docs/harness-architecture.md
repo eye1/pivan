@@ -31,7 +31,7 @@ Shared helper modules are placed by what they do, not by how many callers they h
 
 - **Domain:** rule and value modules with no effects, for example `required_hosted_checks`, `remote_ci_attempts`, `checklist_progress`, `kanban_classification`, `task_retention_policy`.
 - **Adapter:** mechanism modules, for example `managed_tools` and `git_index_lock` (Git), `branch_health_provider` (`gh`), `atomic_write` and `task_resource_fence` (files and fences), `worktree_paths` and `repository_paths` (canonical paths).
-- **Application:** modules that sequence effects for one or more commands, for example `kanban_transition` (the canonical Kanban writer) and the retention planners.
+- **Application:** modules that sequence effects for one or more commands, for example `kanban_writer` (the canonical Kanban writer) and the retention planners.
 
 A module that mixes layers is declared at the outermost layer its code needs today. Extract inner code into a module of the appropriate layer rather than relabelling a mixed module. A module with its own `if __name__ == "__main__"` entry keeps that entry as a thin shell around its layer.
 

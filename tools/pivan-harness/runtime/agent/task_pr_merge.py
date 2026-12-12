@@ -3,7 +3,7 @@ from pathlib import Path
 
 import repo_ci_expectations
 import required_hosted_checks
-from kanban_transition import PullRequestRecordError, record_task_pull_request
+from kanban_writer import PullRequestRecordError, record_task_pull_request
 import task_pr_merge_io as io
 from task_pr_merge_rules import (
     CONFIRMED, SHA, MergeGateRefusal, OperationalSyncWait, Refusal, fetch_receipt, merge_gates,
