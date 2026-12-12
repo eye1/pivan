@@ -11,6 +11,7 @@ from branch_health_provider import Provider, repository_name
 from branch_health_references import read_file, names, FLAGS
 from repo_catalog import unique
 from repo_ci_expectations import parse, git
+from source_setup_io import repos_from_catalog
 from task_stub_git import run_command
 
 SCOPE = "protected-run-v2"
@@ -131,7 +132,7 @@ def eligible_epic(workspace, raw):
     return epic
 
 
-def bind_epic(workspace, raw, repository, base, module):
+def bind_epic(workspace, raw, repository, base):
     epic = eligible_epic(workspace, raw)
     catalog = epic / "repos.json"
     body = text(catalog)
@@ -143,7 +144,7 @@ def bind_epic(workspace, raw, repository, base, module):
             "chosen epic catalog must be committed clean primary/main setup")
     setup = parse(body, repository, base)
     require(setup["hostedCi"], "protected failed run contradicts saved CI=no; reconcile this repository/base setup")
-    candidates = declared_clones(workspace, epic, repository, module)
+    candidates = declared_clones(workspace, epic, repository)
     require(len(candidates) == 1, "chosen epic declared clone/provider binding is missing or ambiguous; configure source setup")
     name, primary = candidates[0]
     return {"epicPath": str(epic), "epicIdentity": identity(epic), "catalogRepo": name, "baseBranch": base,
@@ -151,7 +152,7 @@ def bind_epic(workspace, raw, repository, base, module):
             "clonePath": str(primary), "cloneIdentity": identity(primary)}
 
 
-def declared_clones(workspace, epic, repository, module):
+def declared_clones(workspace, epic, repository):
     sys_path = str(Path(__file__).resolve().parent.parent)
     import sys
     if sys_path not in sys.path:
@@ -159,7 +160,7 @@ def declared_clones(workspace, epic, repository, module):
     from repository_paths import repository_path
     from task_retention_branches import provider_repository
     candidates = []
-    for name in module("rh-task-source-setup").repos_from_catalog(epic):
+    for name in repos_from_catalog(epic):
         primary = repository_path(name)
         if (not primary.is_dir() or primary.resolve() != primary or not (primary / ".git").is_dir()
                 or (primary / ".git").is_symlink()):
@@ -190,7 +191,7 @@ def declared_repository(body, repository):
     return False
 
 
-def epics(workspace, repository, base, module):
+def epics(workspace, repository, base):
     descriptor = os.open(workspace / "epics", FLAGS)
     try:
         entries = names(descriptor, r"E[0-9]{4}-[A-Za-z0-9_-]+")
@@ -207,10 +208,10 @@ def epics(workspace, repository, base, module):
             body = text(epic / "repos.json")
             matched = declared_repository(body, repository)
             if not matched:
-                matched = bool(declared_clones(workspace, epic, repository, module))
+                matched = bool(declared_clones(workspace, epic, repository))
             if not matched:
                 continue
-            destination = bind_epic(workspace, str(epic), repository, base, module)
+            destination = bind_epic(workspace, str(epic), repository, base)
         except (ValueError, RuntimeError, OSError, KeyError, TypeError) as error:
             reason = (str(error).split(";", 1)[0][:240] + ". "
                       if matched and isinstance(error, (ValueError, RuntimeError)) else "")

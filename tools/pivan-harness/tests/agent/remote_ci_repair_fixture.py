@@ -19,9 +19,6 @@ def load(name):
 
 @pytest.fixture
 def repair():
-    for name in list(sys.modules):
-        if name.startswith("pivan_repair_"):
-            del sys.modules[name]
     return load("remote_ci_repair_tasks")
 
 
