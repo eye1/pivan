@@ -55,8 +55,9 @@ def test_racing_change_before_persistence_is_not_overwritten(completion_task, mo
 
 @pytest.mark.parametrize("change", ["metadata", "checklist", "lock", "directory"])
 def test_bookkeeping_stale_snapshot_refuses_before_invalidation(completion_task, monkeypatch, change):
-    import kanban_transition as transition
-    import sys
+    import kanban_writer as transition
+    from kanban_transition_rules import TransitionRefusal, TransitionRequest
+
     workspace, task = completion_task
     closed = public_finalize(workspace, task, "--close-authorized")
     assert closed.returncode == 0, closed.stdout + closed.stderr
@@ -85,10 +86,9 @@ def test_bookkeeping_stale_snapshot_refuses_before_invalidation(completion_task,
         concurrent = snapshot(task)
         return metadata
     monkeypatch.setattr(transition, "read_metadata", race)
-    monkeypatch.setattr(sys, "argv", ["kanban-transition", str(task), "--bookkeeping",
-                                    "--next-action", "Descriptive only.", "--evidence", "No overwrite."])
-    with pytest.raises(SystemExit):
-        transition.main(str(workspace))
+    request = TransitionRequest("Descriptive only.", "No overwrite.", "2026-06-24T10:05:00Z", bookkeeping=True)
+    with pytest.raises(TransitionRefusal):
+        transition.transition_task(task, request, selected_workspace=str(workspace), emit_update=lambda *_: None)
     assert snapshot(task) == concurrent
     assert (generation.read_bytes(), generation.stat().st_ino, generation.stat().st_mtime_ns) == generation_before
 

@@ -12,7 +12,8 @@ from test_kanban_v1_extensions import fixture
 from kanban_schema_runtime import validate as validate_runtime
 from kanban_schema import ValidationError
 from test_rh_task_finalize import HARNESS_ROOT
-import kanban_transition as transition
+import kanban_writer as transition
+from kanban_transition_rules import upsert_pull_request
 import pr_delivery_feedback as feedback
 import kanban_pr_disposition as writer
 
@@ -72,10 +73,10 @@ def test_same_identity_refresh_preserves_disposition_only_on_selected_pr():
     repo = repository(disposition={"kind": "accepted-unmerged", "reason": "Review separately"})
     original = deepcopy(repo)
     incoming = repository(state="merged")["pullRequests"][0]
-    transition.upsert_pull_request(repo, incoming)
+    upsert_pull_request(repo, incoming)
     assert repo["pullRequests"][0]["deliveryDisposition"] == original["pullRequests"][0]["deliveryDisposition"]
     incoming = {**incoming, "number": 43, "url": "https://github.com/eye1/pivan/pull/43"}
-    transition.upsert_pull_request(repo, incoming)
+    upsert_pull_request(repo, incoming)
     assert "deliveryDisposition" not in repo["pullRequests"][1]
 
 

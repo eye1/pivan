@@ -63,5 +63,5 @@ def test_exact_allocation_update_does_not_consume_unrelated_incomplete_row(resou
     assert upsert_kanban(task, repo="demo", base="main", branch="t0001-feature")
     saved = json.loads((task / "kanban.json").read_text())["repositories"]
     assert saved[0] == incomplete and len(saved) == 2
-    from kanban_transition import ensure_repository
+    from kanban_transition_rules import ensure_repository
     assert ensure_repository({"repositories": saved}, "demo", "t0001-feature") is saved[1]

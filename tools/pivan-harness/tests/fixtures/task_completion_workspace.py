@@ -44,7 +44,7 @@ def make_workspace(root, *, kanban=True, status="🟡 In progress", progress="�
         "# Epic — Task Index\n\n| # | Slug | Progress | Status |\n|---|---|---|---|\n| T0999 | [fixture](T0999-fixture/checklist.md) | ■■■■■■■■■□  90% | 🟡 In progress |\n")
     (task / "checklist.md").write_text(f"# Task T0999 — Fixture\n\n## Status: {status}\n**Epic:** E9999-fixture\n**Progress:** {progress}\n\n## Goal\n\nFixture task.\n\n## Phases\n\n### Phase 1 — Fixture\n- [{phase_box}] Fixture work complete.\n\n## Notes\n\nFixture notes.\n")
     if kanban:
-        from kanban_transition import empty_scheduler
+        from kanban_transition_rules import empty_scheduler
         scheduler = empty_scheduler()
         scheduler.update(runState=run_state, runId="run-1", attempt=1, controller="fixture", taskPath=str(task),
                          started="2026-06-19T11:00:00Z", lastHeartbeat="2026-06-19T12:00:00Z", lastOutcome=last_outcome)

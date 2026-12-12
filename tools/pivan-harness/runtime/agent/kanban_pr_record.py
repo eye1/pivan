@@ -2,7 +2,8 @@ import argparse
 import os
 from pathlib import Path
 
-import kanban_transition as transition
+import kanban_writer as writer
+from kanban_transition_rules import PR_URL_RE
 
 
 def nonempty(value, flag, parser):
@@ -20,11 +21,12 @@ def main(selected_workspace=None):
     parser.add_argument("--repo", help="exact existing repository name, when matching is ambiguous")
     parser.add_argument("--feature-branch", help="literal feature branch selecting the repository row")
     args = parser.parse_args()
-    if transition.PR_URL_RE.fullmatch(args.pr_url) is None:
+    match = PR_URL_RE.fullmatch(args.pr_url)
+    if match is None:
         parser.error("--pr-url must be a canonical GitHub PR URL (https://github.com/<owner>/<repo>/pull/<number>)")
     for flag in ("pr_state", "pr_ci", "repo", "feature_branch"):
         nonempty(getattr(args, flag), "--" + flag.replace("_", "-"), parser)
-    number = int(transition.PR_URL_RE.fullmatch(args.pr_url).group(1))
+    number = int(match.group(1))
     if number < 1:
         parser.error("--pr-url must carry a positive PR number")
     path = args.path.absolute()
@@ -32,14 +34,14 @@ def main(selected_workspace=None):
         path = path.parent
     pr = {"number": number, "url": args.pr_url, "state": args.pr_state.strip() if args.pr_state else None}
     try:
-        if selected_workspace and transition.find_harness_workspace(path) != Path(selected_workspace).resolve():
+        if selected_workspace and writer.find_harness_workspace(path) != Path(selected_workspace).resolve():
             raise ValueError("task is outside the selected workspace; pass the matching --workspace")
-        changed = transition.record_task_pull_request(
+        changed = writer.record_task_pull_request(
             path, pr, ci=args.pr_ci.strip() if args.pr_ci else None,
             repo=args.repo.strip() if args.repo else None,
             branch=args.feature_branch.strip() if args.feature_branch else None,
             require_kanban=True)
-    except transition.PullRequestRecordError as error:
+    except writer.PullRequestRecordError as error:
         raise SystemExit(f"kanban-pr-record: {error.reason}") from error
     except (ValueError, OSError) as error:
         raise SystemExit(f"kanban-pr-record: {error}") from error

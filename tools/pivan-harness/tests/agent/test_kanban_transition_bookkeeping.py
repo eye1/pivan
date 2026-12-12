@@ -1,14 +1,9 @@
-from contextlib import redirect_stderr, redirect_stdout
 import fcntl
-import io
 import json
 import os
 import shlex
-import sys
 
 import pytest
-
-import kanban_transition as transition
 from kanban_schema_runtime import validate
 from kanban_transition_rules import normalize_metadata
 from harness_kit import HARNESS_ROOT, cli, minimal_workspace
@@ -28,8 +23,7 @@ def adverse_record():
 
 
 class Fixture:
-    def __init__(self, root, monkeypatch):
-        self.monkeypatch = monkeypatch
+    def __init__(self, root):
         self.ws = minimal_workspace(root / "selected workspace", "epics/E9999-fixture/INDEX.md", GENERATION)
         self.task = self.ws / "epics/E9999-fixture/T0999-fixture"
         self.task.mkdir()
@@ -56,12 +50,7 @@ class Fixture:
                 "Packet inspected.", "--timestamp", "2026-10-06T10:05:00+02:00", *args]
 
     def invoke(self, *args, selected=None):
-        with self.monkeypatch.context() as patch, redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
-            patch.setattr(sys, "argv", self.argv(*args))
-            try:
-                return transition.main(str(selected or self.ws)) or 0
-            except SystemExit as error:
-                return error.code if isinstance(error.code, int) else 1
+        return cli(HARNESS_ROOT / "cli.py", "--workspace", selected or self.ws, *self.argv(*args)).returncode
 
     def changed(self, before):
         after = self.snapshot()
@@ -69,8 +58,8 @@ class Fixture:
 
 
 @pytest.fixture
-def bookkeeping(tmp_path, monkeypatch):
-    return Fixture(tmp_path, monkeypatch)
+def bookkeeping(tmp_path):
+    return Fixture(tmp_path)
 
 
 @pytest.mark.parametrize("scheduled", [False, True])

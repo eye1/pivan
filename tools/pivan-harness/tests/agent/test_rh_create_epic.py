@@ -62,7 +62,7 @@ SCRIPT_NAMES = [
     "task_index_sync.py",
     "task_index_output.py",
     "pr_delivery_feedback.py",
-    "kanban_transition.py",
+    "kanban_writer.py",
     "kanban_transition_rules.py",
     "kanban_schema.py",
     "kanban_schema_runtime.py",

@@ -5,42 +5,13 @@ import json
 import os
 import runpy
 import subprocess
-import sys
-
 import pytest
-import kanban_transition as transition_owner
 
-from fixtures.prompt_helpers import FIXTURE, command, installed as installed, transition_workspace as transition_workspace
+from fixtures.prompt_helpers import FIXTURE, PACKAGE, command, installed as installed, transition_workspace as transition_workspace
 
 def transition(installed, phase="qa", *args):
     return command(installed, "kanban-transition", installed[2], "--phase", phase,
                    "--next-action", "Continue.", "--evidence", "Fixture proof.", *args)
-
-
-@pytest.mark.parametrize("phase,expected", [
-    ("implementation", ("Coding", "Running", "running")),
-    ("coding", ("Coding", "Running", "running")),
-    ("qa", ("QA", "Running", "running")),
-    ("validation", ("QA", "Running", "running")),
-    ("review-pr", ("Review/PR", "PR open", "running")),
-    ("delivery", ("Review/PR", "Delivering", "running")),
-    ("runner-merge-pending", ("Coding", "Runner merge pending", "running")),
-    ("needs-operator", ("Coding", "Needs operator", "needs-operator")),
-    ("ci-failed", ("Coding", "CI failed", "failed")),
-    ("validation-failed", ("Coding", "Validation failed", "failed")),
-    ("blocked", ("Coding", "Blocked", "blocked")),
-    ("done", ("Coding", "Done evidence pending", "succeeded")),
-])
-def test_transition_preset_decisions_write_only_metadata(transition_workspace, monkeypatch, phase, expected):
-    workspace, task = transition_workspace
-    before = (task / "checklist.md").read_bytes()
-    monkeypatch.setenv("PIVAN_TASK_PATH", str(task))
-    monkeypatch.setattr(sys, "argv", ["kanban-transition", str(task), "--phase", phase,
-                                    "--next-action", "Continue.", "--evidence", "Fixture proof."])
-    assert transition_owner.main(selected_workspace=str(workspace)) == 0
-    saved = json.loads((task / "kanban.json").read_text())
-    assert (saved["currentLane"], saved["substate"], saved["scheduler"]["runState"]) == expected
-    assert (task / "checklist.md").read_bytes() == before
 
 
 @pytest.mark.parametrize("phase,expected", [
@@ -109,7 +80,7 @@ def test_same_lane_preserves_metadata_and_upserts_pr(installed):
 
 
 @pytest.mark.parametrize("case", ["newer", "bad-json", "bad-repo", "bad-phase", "missing-field", "bad-id"])
-def test_invalid_transition_does_not_write(transition_workspace, monkeypatch, case):
+def test_invalid_transition_does_not_write(transition_workspace, case):
     workspace, task = transition_workspace
     path = task / "kanban.json"
     extra = []
@@ -124,15 +95,11 @@ def test_invalid_transition_does_not_write(transition_workspace, monkeypatch, ca
     elif case == "bad-id":
         extra = ["--repo", "sample", "--base-branch", "pending"]
     before = path.read_bytes()
-    argv = ["kanban-transition", str(task), "--phase", "unknown" if case == "bad-phase" else "qa"]
+    argv = [str(task), "--phase", "unknown" if case == "bad-phase" else "qa"]
     if case != "missing-field":
         argv += ["--next-action", "Continue.", "--evidence", "Fixture proof.", *extra]
-    monkeypatch.setenv("PIVAN_TASK_PATH", str(task))
-    monkeypatch.setattr(sys, "argv", argv)
-    with pytest.raises((ValueError, SystemExit)) as error:
-        transition_owner.main(selected_workspace=str(workspace))
-    if isinstance(error.value, SystemExit):
-        assert error.value.code not in (None, 0)
+    result = command((PACKAGE, workspace, task), "kanban-transition", *argv)
+    assert result.returncode != 0
     assert path.read_bytes() == before
     assert not (workspace / "scratch.noindex/.pivan-maintenance").exists()
 

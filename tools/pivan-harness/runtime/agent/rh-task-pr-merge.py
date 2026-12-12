@@ -6,7 +6,7 @@ import json
 import sys
 from pathlib import Path
 
-from kanban_transition import PR_RECORD_FAILURE
+from kanban_writer import PR_RECORD_FAILURE
 from task_pr_merge import MergeRequest, merge_pr
 from task_pr_merge_rules import exit_code
 
