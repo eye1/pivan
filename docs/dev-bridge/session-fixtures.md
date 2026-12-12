@@ -2,7 +2,32 @@
 
 ← [Dev bridge runbook](../dev-bridge.md)
 
-Read this page when a task needs deterministic session content without a provider. Each fixture is an option of the [disposable launcher](../dev-bridge.md#disposable-development-smoke-recommended-for-task-fixtures); its fixture, isolation, readiness, stop and capture rules apply unchanged, and so does the [evidence contract](../dev-bridge.md#smoke-evidence-contract).
+Read this page when a task needs disposable Kanban metadata or deterministic session content without a provider. Use the [disposable launcher](../dev-bridge.md#disposable-development-smoke-recommended-for-task-fixtures); its fixture, isolation, readiness, stop and capture rules apply unchanged, and so does the [evidence contract](../dev-bridge.md#smoke-evidence-contract).
+
+## Kanban metadata for disposable fixtures
+
+From the source checkout, copy the [schema-v1 example](kanban-fixture.example.json) next to the fixture task's `checklist.md`. Set `FIXTURE` to the absolute disposable workspace path; replace `E9999-fixture` and `T0001-comparison` with your epic and task folder names, and match the task ID and epic in the checklist. The example is passive (`scheduler: null`), so there is no session task path to set.
+
+```bash
+TASK_DIR="$FIXTURE/epics/E9999-fixture/T0001-comparison"
+cp docs/dev-bridge/kanban-fixture.example.json "$TASK_DIR/kanban.json"
+```
+
+In `repositories[0]`, set `name` to the fixture repository name (the workspace directory name if the workspace itself is the repository). Set `baseBranch` and `featureBranch` to that repository's refs. Keep the required keys even when their values are empty or null; see the [Kanban schema](../../src-tauri/harness-skills/.agents/skills/task/kanban.schema.json). A record with missing required keys does not load in Cockpit.
+
+Before launch, pass the **exact file**, not its directory (scans exclude scratch):
+
+```bash
+pivan-harness kanban-json-validate "$TASK_DIR/kanban.json"
+```
+
+Expect exit 0, `files: 1` and `failures: 0`. If an older installed harness skips the scratch file (`files: 0`), use the updated source checkout instead:
+
+```bash
+python3 tools/pivan-harness/cli.py kanban-json-validate "$TASK_DIR/kanban.json"
+```
+
+To inspect the task in Cockpit without starting a worker, use the [Sidebar AI Session recipe](#sidebar-ai-session-row-states) to register and connect just the synthetic task row, using `TASK_DIR` as its `taskPath`. Select that row in Sidebar AI Sessions and open Cockpit. Opening Cockpit alone does not select a task.
 
 <a id="text-stream-measurement-smoke-t1626"></a>
 

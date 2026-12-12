@@ -289,6 +289,8 @@ or root replacement permits admitted cleanup but denies obsolete follow-up pull.
 
 ## Git comparison provider fixture
 
+To see Cockpit's Git tab, give the fixture task [valid Kanban metadata](session-fixtures.md#kanban-metadata-for-disposable-fixtures) with a repository whose `featureBranch` is nonblank.
+
 For credential-free comparison smoke, add `--git-comparison-fixture` to the
 ordinary disposable start command. It requires the exact AGENTS marker
 `# Disposable Git comparison fixture` (with newline) and a regular

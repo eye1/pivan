@@ -118,6 +118,11 @@ def canonical(**overrides):
     return value
 
 
+def test_documented_smoke_fixture_passes_current_schema():
+    example = ROOT / "docs/dev-bridge/kanban-fixture.example.json"
+    validate(json.loads(example.read_text(encoding="utf-8")))
+
+
 @pytest.fixture
 def creation_task(tmp_path):
     task = tmp_path / "epics/E0001-fixture/T0001-customized"
@@ -549,6 +554,22 @@ class ValidationTests(unittest.TestCase):
             self.assertEqual(path.read_text(), "{not json}\n")
             self.assertNotEqual(path.read_bytes(), before)
 
+    def test_exact_scratch_file_reports_a_missing_required_key(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "scratch.noindex/E0001/T0001/fixture/epics/E0001-example/T0001-task/kanban.json"
+            path.parent.mkdir(parents=True)
+            record = canonical()
+            record.pop("guardrails")
+            path.write_text(json.dumps(record))
+
+            result = validation.scan(
+                path, None, local_check_noise_policy=False, show_out_of_scope_warnings=False,
+            )
+
+            self.assertEqual((result.files, result.valid, result.ignored_scratch), (1, 0, 0))
+            self.assertEqual(len(result.failures), 1)
+            self.assertIn("missing=['guardrails']", result.failures[0])
+
     def test_paths_for_workspace_and_task_subtree_are_bounded(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -560,7 +581,7 @@ class ValidationTests(unittest.TestCase):
                 path.write_text("{}\n")
             self.assertEqual(files.paths_for(root), [first, second])
             self.assertEqual(files.paths_for(first.parent), [first])
-            self.assertEqual(files.paths_for(ignored), [])
+            self.assertEqual(files.paths_for(ignored), [ignored])
 
     def test_task_local_scratch_kanban_files_are_excluded_from_canonical_scan(self):
         with tempfile.TemporaryDirectory() as tmp:
