@@ -2,59 +2,22 @@ from __future__ import annotations
 
 import copy
 from datetime import datetime, timezone
-import hashlib
-import json
 from pathlib import Path
-import re
 import time
 
 import branch_health_legacy
-from branch_health_provider import PROVIDER_ERRORS, Provider, repository_name
-from branch_health_store import Store, require
+from branch_health_enrollment import association_key, canonical_enrollment, context_key, enroll, repository_name
+from branch_health_provider import PROVIDER_ERRORS, Provider
+from branch_health_store import Store
+from branch_health_store_rules import require
 from branch_health_references import MonitorCatalog, no_ci, reconcile
-from branch_health_events import current_contexts, monitored
-from branch_health_monitor import DefinitionMetadata
-from branch_health_latest import observe_latest_repository, project_latest, unavailable_latest
+from branch_health_metadata import DefinitionMetadata
+from branch_health_report import snapshot
+from branch_health_latest import observe_latest_repository, unavailable_latest
 
 
 def now_iso():
     return datetime.now(timezone.utc).isoformat()
-
-
-def association_key(repository, association):
-    identity = {key: association.get(key) for key in ("taskPath", "pr", "prUrl", "base", "kind")}
-    identity["repository"] = repository_name(repository)
-    return hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
-
-
-def context_key(value, name, association):
-    fields = ("taskPath", "pr", "base", "kind") if association.get("pr") else ("taskPath", "pr", "prUrl", "base", "kind")
-    return next((key for key, task in value["tasks"].items() if task["repository"] == name
-                 and all(task.get(field) == association.get(field) for field in fields)),
-                association_key(name, association))
-
-
-def enroll(value, repository, association=None):
-    requested = repository_name(repository)
-    name = next((key for key, repo in value["repositories"].items() if requested in repo.get("aliases", [])), requested)
-    value["repositories"].setdefault(name, {"repository": name, "providerId": None,
-                                           "branches": {}, "contexts": {}, "cursor": 0, "error": "Protected-branch discovery not observed yet"})
-    if association:
-        if association.get("prUrl"):
-            urls = {f"https://github.com/{repo}/pull/{association.get('pr')}"
-                    for repo in [name, *value["repositories"][name].get("aliases", [])]}
-            require(type(association.get("pr")) is int and association["pr"] > 0
-                    and isinstance(association["prUrl"], str) and association["prUrl"].lower() in urls, "Task PR URL does not match enrolled repository identity")
-        identity = context_key(value, name, association)
-        existing = value["tasks"].setdefault(identity, {"pr": None, "prUrl": None, "base": None, "revision": None,
-                                                    **association, "repository": name, "result": None})
-        if existing.get("prUrl") is None and association.get("prUrl"):
-            existing["prUrl"] = association["prUrl"]
-        revision = association.get("revision")
-        if revision:
-            require(existing.get("revision") in (None, revision), "Task delivered revision changed; retain original result")
-            existing["revision"] = revision
-    return name
 
 
 def register(workspace, repository, association):
@@ -75,60 +38,6 @@ def register(workspace, repository, association):
 
 def seed(workspace, value, *, deadline=None):
     branch_health_legacy.seed(workspace, value, enroll, deadline=deadline)
-
-
-def canonical_enrollment(value, name, identity):
-    provider_id, canonical = identity
-    repo = value["repositories"][name]
-    if canonical == name:
-        return name
-    target = value["repositories"].get(canonical)
-    observed = bool(repo['branches'] or repo.get('contexts') or repo.get('latestResults', {}).get('rows'))
-    target_observed = bool(target and (target['branches'] or target.get('contexts') or target.get('latestResults', {}).get('rows')))
-    require(not observed or repo.get('providerId') == provider_id,
-            'Repository alias lacks original provider identity; evidence retained')
-    require(target is None or target.get("providerId") in (None, provider_id),
-            "Canonical repository identity changed; evidence retained")
-    require(not (observed and target_observed),
-            "Canonical repository has independent observed contexts; evidence retained unavailable")
-    combined = copy.deepcopy(repo if observed or target is None else target)
-    combined.update(repository=canonical, providerId=provider_id,
-                    aliases=sorted((set(repo.get("aliases", [])) | set((target or {}).get("aliases", [])) | {name}) - {canonical}))
-    combined["eligibility"] = repo.get("eligibility", combined.get("eligibility"))
-    for row in [*combined['branches'].values(), *combined.get('contexts', {}).values(),
-                *(entry['row'] for entry in combined.get('latestResults', {}).get('rows', {}).values())]:
-        row["repository"] = canonical
-    value["repositories"][canonical] = combined
-    del value["repositories"][name]
-    for task in value["tasks"].values():
-        if task["repository"] == name:
-            task["repository"] = canonical
-    return canonical
-
-
-def snapshot(value, now, error=None):
-    repositories = copy.deepcopy(list(value["repositories"].values()))
-    for repo in repositories:
-        repo.setdefault("contexts", {})
-        repo.setdefault("eligibility", {"state": "unknown", "checkedAt": now, "references": []})
-        project_latest(repo)
-    eligible = [repo for repo in repositories if repo.get("eligibility", {}).get("state") == "active"]
-    active = [repo for repo in eligible if monitored(repo)]
-    branches = [row for repo in active for row in current_contexts(repo)]
-    retained = [row for repo in repositories if repo not in active
-                for row in [*repo["branches"].values(), *repo.get("contexts", {}).values()] if row["failures"]]
-    return {"schemaVersion": 2, "workspace": value["workspace"], "checkedAt": now,
-            "repositories": repositories, "tasks": list(value["tasks"].values()),
-            "diagnostics": value.get("referenceDiagnostics", []) + value.get("seedDiagnostics", []), "error": error,
-            "selectionIncomplete": value.get("selectionIncomplete", False),
-            "summary": {"enrolledRepositories": len(repositories), "activeRepositories": len(active),
-                        "retained": len(retained), "notConfigured": sum(row["state"] == "not-configured" for repo in eligible for row in repo["branches"].values()),
-                        "branches": len(branches),
-                        "attention": sum(bool(row["failures"]) or row["state"] == "failed" for row in branches),
-                        "pending": sum(row["state"] == "pending" for row in branches),
-                        "unavailable": int(value.get("selectionIncomplete", False)) + sum(row["state"] == "unavailable" for row in branches)
-                                       + sum(bool(repo.get("error") or repo.get("eventError")) for repo in active)
-                                       + sum(repo.get("eligibility", {}).get("state") == "unknown" for repo in repositories)}}
 
 
 def observe(workspace, *, provider=None, now=None, refresh_metadata=False):

@@ -93,7 +93,7 @@
     {
       "name": "ci-rules",
       "layer": "domain",
-      "role": "Hosted-check gates, saved CI expectations, remote CI records, observation classification, attempt and receipt compatibility, and branch-health event rules.",
+      "role": "Hosted-check gates, saved CI expectations, remote CI records, observation classification, attempt and receipt compatibility, and branch-health rules.",
       "modules": [
         "required_hosted_checks",
         "ci_wait_policy",
@@ -101,7 +101,11 @@
         "ci_expectation_rules",
         "remote_ci_attempts",
         "remote_ci_receipt_compat",
-        "branch_health_events"
+        "branch_health_events",
+        "branch_health_enrollment",
+        "branch_health_metadata",
+        "branch_health_report",
+        "branch_health_store_rules"
       ]
     },
     {
@@ -388,7 +392,6 @@
         "remote_ci_protected_repair",
         "branch_health",
         "branch_health_latest",
-        "branch_health_monitor",
         "branch_health_references",
         "pr_change_size",
         "pr_change_size_record",
@@ -449,9 +452,8 @@
   ],
   "sizes": [
     {"module": "app_interface", "bytes": 17021, "reason": "Safe-only dev-process cleanup calls its application use case."},
-    {"module": "branch_health", "bytes": 13690, "reason": "Size when the ratchet was introduced."},
-    {"module": "branch_health_monitor", "bytes": 4255, "reason": "Size when the ratchet was introduced."},
-    {"module": "branch_health_store", "bytes": 19142, "reason": "Size when the ratchet was introduced."},
+    {"module": "branch_health", "bytes": 7783, "reason": "Enrollment and report rules moved to domain; locked sequencing stays in application."},
+    {"module": "branch_health_store", "bytes": 6236, "reason": "Store validation moved to domain; file and lock mechanics stay in the adapter."},
     {"module": "cli", "bytes": 33641, "reason": "Size when the ratchet was introduced."},
     {"module": "kanban_pr_disposition", "bytes": 3567, "reason": "Size when the ratchet was introduced."},
     {"module": "kanban_pr_record", "bytes": 2725, "reason": "Size when the ratchet was introduced."},

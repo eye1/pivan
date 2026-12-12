@@ -5,10 +5,9 @@ import json
 import time
 from urllib.parse import quote
 
-from branch_health_events import context_key
-from branch_health_monitor import MAX_RUNS
+from branch_health_metadata import MAX_RUNS
 from branch_health_provider import ADVERSE, LATEST_PAGE_SIZE, MISSING, PENDING, PROVIDER_ERRORS
-from branch_health_store import require
+from branch_health_store_rules import require
 
 
 def winner_key(workflow, ref):
@@ -88,24 +87,6 @@ def observe_latest_repository(repository, repo, provider, metadata, configured, 
     repo['error'] = '; '.join(dict.fromkeys(errors))[:500] or None
     repo.pop('eventError', None)
     return not errors
-
-
-def project_latest(repo):
-    latest = repo.pop('latestResults', None)
-    if latest is None:
-        refs = [name for name, row in repo['branches'].items() if not row.get('detached')]
-        latest = {'refs': refs, 'rows': {}, 'notConfigured': {}}
-        if repo.get('eligibility', {}).get('state') == 'active':
-            repo['error'] = repo.get('error') or 'Latest workflow executions not observed yet'
-    repo['branches'] = {ref: {'repository': repo['repository'], 'branch': ref, 'state': 'unavailable',
-                             'current': False, 'revision': None, 'outcomes': {}, 'failures': {}, 'history': [],
-                             'error': None} for ref in latest['refs']}
-    for ref, configuration in latest['notConfigured'].items():
-        repo['branches'][ref].update(state='not-configured', configuration=configuration)
-    repo['contexts'] = {context_key(entry['row']['context']): entry['row'] for entry in latest['rows'].values()}
-    repo.pop('monitorMetadata', None)
-    repo.pop('eventError', None)
-    return repo
 
 
 def unavailable_latest(repo, error, now):
