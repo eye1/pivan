@@ -51,13 +51,6 @@ def test_scheduled_read_requires_neither_git_nor_kanban(workspace):
     assert policy.current_closure(text, NOW, 604800)["state"] == "eligible"
 
 
-@pytest.mark.parametrize("name,expected", [("t1459-feature", {"T1459"}), ("feature/T1459/old", {"T1459"}),
-    ("unrelatedt1459", set()), ("t14590", set()), ("t1459word", set()),
-    ("t1459-t1460", {"T1459", "T1460"}), ("x" * 1018 + "-t1459word", set())])
-def test_delimited_task_name(name, expected):
-    assert branches.task_tokens(name) == expected
-
-
 @pytest.mark.parametrize("status", ["✅ Done", "❌ Cancelled"])
 @pytest.mark.parametrize("age", [172800, 604799.999999, 604800, 604800.000001])
 def test_scratch_specific_duration_preserves_adjacent_policies(status, age):

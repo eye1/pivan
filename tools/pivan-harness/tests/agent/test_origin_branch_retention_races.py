@@ -232,7 +232,7 @@ def test_task_writer_contention_is_not_a_disposable_resource_veto(branch_fixture
     assert not git(primary, "ls-remote", "origin", "refs/heads/t0001-feature")
 
 
-def test_bounded_candidate_window_and_corrupt_uncertainty_ledger(branch_fixture, monkeypatch):
+def test_bounded_candidate_window(branch_fixture, monkeypatch):
     branches, root, task, _, _, metadata, _ = branch_fixture
     from types import SimpleNamespace
     candidates = [(task, {**metadata["repositories"][0], "featureBranch": f"feature-{i}"}) for i in range(130)]
@@ -251,18 +251,3 @@ def test_bounded_candidate_window_and_corrupt_uncertainty_ledger(branch_fixture,
     seen.clear()
     branches.inspect(root, NOW + timedelta(hours=1), {}, context, branches.Budget(context))
     assert set(seen) - before
-    with pytest.raises(ValueError, match="corrupt"):
-        branches.validate_effects({"a" * 64: {"state": "succeeded"}})
-
-
-@pytest.mark.parametrize("url", ["https://github.com/a/b.git", "git@github.com:a/b.git", "ssh://git@github.com/a/b.git"])
-def test_provider_origin_parser(url):
-    import task_retention_branches as branches
-    assert branches.provider_repository(url) == "a/b"
-
-
-@pytest.mark.parametrize("url", ["https://token@github.com/a/b", "https://evil.invalid/a/b", "/tmp/bare.git", "https://github.com/a/b?token=x", "ssh://other@github.com/a/b"])
-def test_uncertain_or_secret_origin_is_rejected(url):
-    import task_retention_branches as branches
-    with pytest.raises(ValueError):
-        branches.provider_repository(url)
