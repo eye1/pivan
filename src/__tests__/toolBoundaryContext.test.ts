@@ -72,6 +72,17 @@ describe("native-owned bounded startup contract", () => {
     expect(result.context.observationTime).toMatch(/^\d{4}-/);
   });
 
+  it("does not model a nested load as the full top-level startup", () => {
+    const f = fixture();
+    f.spawn.env.PIVAN_LOADED_SHELL_CONTEXT = `${f.startup}.other`;
+    expect(bindBashContext(f.spawn, f.options).outcome).toBe("complete");
+    f.spawn.env.PIVAN_LOADED_SHELL_CONTEXT = f.startup;
+    expect(bindBashContext(f.spawn, f.options)).toEqual({
+      outcome: "unknown",
+      reasonCode: "startup-already-loaded",
+    });
+  });
+
   it("binds the exact delegate command and the compiled observer prefix separately", () => {
     const f = fixture();
     const internalPrefix = "# authored observer fixture";

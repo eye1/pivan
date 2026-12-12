@@ -60,11 +60,22 @@ mismatched, missing, redirected, malformed or oversized pair is unknown. The
 manifest is a same-user native provenance contract, not cryptographic authentication
 against a malicious OS account. Hashing alone does not prove script semantics.
 
-The audited generator does not change cwd. Its fixed PATH adjustment and literal
-exports can be modeled without executing it. Native-owned Python helpers use
-`-I -B`, preserving late source exports while avoiding project/PYTHONPATH imports.
-Dynamic source aliases remain **unbound** for authorization; a later origin receipt
-is diagnostic, not retrospective permission. Existing startup still executes normally.
+The generated script does not change cwd. On the first load of a context file it
+exports or clears routing variables and derives current source facts. Nested Bash
+loads of the same file preserve the caller’s routing, including overrides and
+unsets. Changing the task path in a nested shell does not re-derive its inherited
+source facts. A different file, or no inherited `PIVAN_LOADED_SHELL_CONTEXT`
+marker, gets a full load. Native Pi launch and the top-level Bash delegate clear
+that marker, so each new tool call sees current context even when the file is
+rewritten in place. The dependency adapters and origin capture still run on nested
+loads; an existing Git adapter entry is not prepended again.
+
+The guard models the full load’s fixed PATH adjustment and literal exports without
+executing the script. It treats an unexpected matching marker as unknown rather
+than assuming a full load. Native-owned Python helpers use `-I -B`, preserving
+late source exports while avoiding project/PYTHONPATH imports. Dynamic source
+aliases remain **unbound** for authorization; a later origin receipt is diagnostic,
+not retrospective permission.
 
 Only the fixed system `/bin/bash` execution contract is supported. Custom shells,
 configured user prefixes, exported shell functions, effect-changing shell options

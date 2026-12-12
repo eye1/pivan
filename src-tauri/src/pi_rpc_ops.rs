@@ -642,6 +642,7 @@ fn assemble_session_command(
         .env("PIVAN_WORKTREE_ROOT", environment.worktree_root)
         .env("PIVAN_HARNESS_PYTHON", installed_harness_python())
         .env("BASH_ENV", environment.shell_context_path)
+        .env_remove(shell_context::LOADED_SHELL_CONTEXT)
         .env(
             "PIVAN_TOOL_BOUNDARY_EXECUTION_CONTEXT",
             crate::tool_boundary_context::manifest_path(environment.shell_context_path),

@@ -43,7 +43,7 @@ const capturePrefix = `{
   fi
 } >/dev/null 2>&1`;
 
-function freshDiagnosticEnvironment(env) {
+function freshBashEnvironment(env) {
   const result = { ...env };
   for (const name of [
     "PIVAN_GIT_DIAGNOSTIC_SESSION",
@@ -54,6 +54,7 @@ function freshDiagnosticEnvironment(env) {
     "PIVAN_LOG_ORIGIN_RECEIPT",
     "PIVAN_LOG_ORIGIN_INVOCATION",
     "PIVAN_LOG_OWNER_WORKSPACE",
+    "PIVAN_LOADED_SHELL_CONTEXT",
   ])
     delete result[name];
   return result;
@@ -97,7 +98,7 @@ export default function pivanLogOrigin(pi, beforeBashSpawn) {
           operations: guardedOperations(undefined),
           spawnHook: (context) => ({
             ...context,
-            env: freshDiagnosticEnvironment(context.env),
+            env: freshBashEnvironment(context.env),
           }),
         }).execute(toolCallId, args, signal, onUpdate, ctx);
       }
@@ -168,7 +169,7 @@ export default function pivanLogOrigin(pi, beforeBashSpawn) {
         spawnHook: (context) => ({
           ...context,
           env: {
-            ...freshDiagnosticEnvironment(context.env),
+            ...freshBashEnvironment(context.env),
             PIVAN_LOG_ORIGIN_RECEIPT: receipt,
             PIVAN_LOG_ORIGIN_CALL: toolCallId,
             PIVAN_LOG_ORIGIN_INVOCATION: invocationId,

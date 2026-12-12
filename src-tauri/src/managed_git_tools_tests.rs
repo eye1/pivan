@@ -224,7 +224,12 @@ fn native_gh_child_git_and_shell_context_use_the_same_adapter_without_reordering
         "selected-git|from gh\noriginal-node\n"
     );
     let context = root.join("BASH_ENV");
-    fs::write(&context, shell_context().unwrap()).unwrap();
+    let git_child_path = child_path("").unwrap();
+    fs::write(
+        &context,
+        shell_context(git_child_path.trim_end_matches(':')),
+    )
+    .unwrap();
     let output = Command::new("/bin/bash")
         .args(["-c", "git 'from Bash'; node --version"])
         .env("BASH_ENV", context)

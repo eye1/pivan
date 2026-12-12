@@ -8,7 +8,7 @@ Harness helpers must behave the same on every machine, whatever interpreter, `PY
 
 - The installed harness has one interpreter path. There is deliberately no environment override and no ambient-interpreter fallback.
 - Pi children get a session-local `python3` shim that points at the managed runtime and exposes none of the managed environment's other tools.
-- The shim is loaded through `BASH_ENV`. Repeated loads leave activation, deactivation and deliberate `PATH` overrides alone and restore the adapter only when shell startup removed it. `/bin/sh` does not load `BASH_ENV`, so forwarding must not load the context recursively.
+- The shim is loaded through `BASH_ENV`. Repeated loads leave activation, deactivation and deliberate `PATH` overrides alone and restore the Python adapter only when shell startup removed it. The [shell startup contract](../tool-boundary-guard.md#actual-execution-binding) preserves caller overrides and unsets on a nested load of the same context file, while each top-level Pi Bash call loads current routing facts. `/bin/sh` does not load `BASH_ENV`, so forwarding must not load the context recursively.
 - A portable source or test caller may explicitly keep its own source interpreter.
 - A readiness probe runs with `-I` so caller `PYTHONPATH` and user startup hooks are not imported. Only the probe is isolated; the real child keeps its requested environment.
 - External substitutes for Pi in tests use the interpreter that prepared them, because source and CI hosts may have no installed Pivan runtime.

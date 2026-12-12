@@ -100,6 +100,7 @@ const expected = await baseline.execute(
   ctx,
 );
 const updates = [];
+process.env.PIVAN_LOADED_SHELL_CONTEXT = bashEnv;
 const result = await tool.execute(
   "call-1",
   { command },
@@ -211,15 +212,18 @@ assert.equal(noParser.details.pivanInferredReads, undefined);
 process.env.PIVAN_TOOL_BOUNDARY_PARSER_ROOT = savedParserRoot;
 const privateCheck = await tool.execute(
   "private-env",
-  { command: 'printf "<%s>" "${PIVAN_LOG_ORIGIN_RECEIPT-unset}"' },
+  {
+    command:
+      'printf "<%s:%s>" "${PIVAN_LOG_ORIGIN_RECEIPT-unset}" "${PIVAN_LOADED_SHELL_CONTEXT-unset}"',
+  },
   new AbortController().signal,
   undefined,
   ctx,
 );
 assert.equal(
   privateCheck.content[0].text,
-  "<unset>",
-  "Private correlation is removed before the user command",
+  "<unset:unset>",
+  "Private correlation and any inherited load marker are removed for the top-level call",
 );
 const managedModule = join(repo, "tools/pivan-harness/managed_tools.py");
 const adapterDir = join(fixture, "adapters");
