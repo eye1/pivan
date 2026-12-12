@@ -111,10 +111,10 @@ def test_protected_repair_exact_binding(tmp_path, monkeypatch):
     (epic / 'epic.md').write_text('**Status:** 🟡 In progress\n')
     commit(task, record())
     monkeypatch.setattr(repair, 'declared_clones', lambda *_: [('fixture', root)])
-    result = repair.bind_epic(root, str(epic), 'example/fixture', 'main', None)
+    result = repair.bind_epic(root, str(epic), 'example/fixture', 'main')
     assert result['hostedCi'] and result['baseBranch'] == 'main'
     with pytest.raises(RuntimeError, match='absent'):
-        repair.bind_epic(root, str(epic), 'example/fixture', 'other', None)
+        repair.bind_epic(root, str(epic), 'example/fixture', 'other')
 
 
 def test_missing_context_does_not_read_provider_or_scan(monkeypatch):
