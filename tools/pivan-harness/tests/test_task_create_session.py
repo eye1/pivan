@@ -10,6 +10,14 @@ REQUEST_ID = "f" * 32
 VALUE = {"epicId": "E0005", "idea": 'escaped\n"quotes" \\ é `x` $(touch nope)'}
 
 
+@pytest.fixture(autouse=True)
+def workspace(tmp_path, monkeypatch):
+    root = tmp_path / "workspace"
+    (root / "epics/E0005-pivan").mkdir(parents=True)
+    monkeypatch.setenv("PIVAN_WORKSPACE_ROOT", str(root))
+    return root
+
+
 @pytest.fixture
 def channel(tmp_path, monkeypatch):
     monkeypatch.setenv("PIVAN_TASK_START_CHANNEL", str(tmp_path))
@@ -64,14 +72,43 @@ def test_built_in_type_identity_survives_immutable_request_readback_and_replay(c
     assert not list(channel.glob("epics/*"))
 
 
-def test_exact_replay_returns_retained_outcome_and_changed_payload_refuses(channel):
-    value = {"epicId": "E0005", "idea": "idea"}
-    creator.request(value, "b" * 32, wait=0)
-    outcome = {"requestId": "b" * 32, "status": "started", "creatorSessionId": "guided-create-task-request-" + "b" * 32}
-    (channel / ("create-outcome-" + "b" * 32 + ".json")).write_text(json.dumps(outcome))
-    assert creator.request(value, "b" * 32, wait=0) == outcome
-    with pytest.raises(ValueError, match="conflicts"):
-        creator.request({**value, "idea": "changed"}, "b" * 32, wait=0)
+@pytest.mark.parametrize("epic,alternate", [("E0005", "E0005-pivan"), ("E0005-pivan", "E0005")])
+def test_exact_replay_returns_retained_outcome_and_changed_payload_refuses(channel, epic, alternate):
+    value = {"epicId": epic, "idea": "idea"}
+    request_id = "b" * 32
+    path = channel / f"create-request-{request_id}.json"
+    assert creator.request(value, request_id, wait=0)["status"] == "unknown"
+    original = path.read_bytes()
+    assert json.loads(original)["input"] == {**value, "epicId": "E0005"}
+    outcome = {"requestId": request_id, "status": "started", "creatorSessionId": "guided-create-task-request-" + request_id}
+    (channel / f"create-outcome-{request_id}.json").write_text(json.dumps(outcome))
+    for selection in (epic, alternate):
+        same = {**value, "epicId": selection}
+        assert creator.request(same, request_id, wait=0) == outcome
+        assert creator.request(same, request_id, observe=True) == outcome
+    with pytest.raises(creator.LocalError, match="conflicts"):
+        creator.request({**value, "idea": "changed"}, request_id, wait=0)
+    with pytest.raises(creator.LocalError, match="differs"):
+        creator.request({**value, "idea": "changed"}, request_id, observe=True)
+    assert path.read_bytes() == original
+
+
+def test_epic_lookup_falls_back_to_current_directory(channel, workspace, monkeypatch):
+    monkeypatch.delenv("PIVAN_WORKSPACE_ROOT")
+    monkeypatch.chdir(workspace)
+    assert creator.request({**VALUE, "epicId": "E0005-pivan"}, REQUEST_ID, wait=0)["status"] == "unknown"
+    assert json.loads((channel / f"create-request-{REQUEST_ID}.json").read_text())["input"] == VALUE
+
+
+@pytest.mark.parametrize("epic", ["E0005", "E0005-pivan", "E0006", "E0006-link", "E0007-file"])
+def test_ambiguous_or_non_directory_epics_publish_nothing(channel, workspace, epic):
+    epics = workspace / "epics"
+    (epics / "E0005-other").mkdir()
+    (epics / "E0006-link").symlink_to(epics / "E0005-pivan", target_is_directory=True)
+    (epics / "E0007-file").touch()
+    with pytest.raises(creator.LocalError):
+        creator.request({**VALUE, "epicId": epic}, REQUEST_ID, wait=0)
+    assert not list(channel.glob("create-request-*"))
 
 
 def test_no_live_capability_reports_manual_recovery(monkeypatch):

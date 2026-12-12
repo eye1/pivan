@@ -481,7 +481,7 @@
     {"module": "rh-sync-progress", "bytes": 1548, "reason": "Summary regeneration moved into application and domain."},
     {"module": "rh-task-ci-wait", "bytes": 5256, "reason": "Thin command for foreground CI observation and setup discovery."},
     {"module": "rh-task-create-name", "bytes": 4120, "reason": "Size when the ratchet was introduced."},
-    {"module": "rh-task-create-session", "bytes": 3378, "reason": "Size when the ratchet was introduced."},
+    {"module": "rh-task-create-session", "bytes": 3458, "reason": "Public help names both accepted epic selector forms."},
     {"module": "rh-task-finalize", "bytes": 4997, "reason": "Size after extracting completion rules and orchestration."},
     {"module": "rh-task-pr-brief", "bytes": 1078, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-task-pr-merge", "bytes": 2942, "reason": "Size when the ratchet was introduced."},

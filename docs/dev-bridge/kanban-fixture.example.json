@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "classification": { "workType": "test", "area": "kanban" },
+  "modeType": "Dispatcher-managed",
+  "autonomyLevel": "A3",
+  "ownerSession": null,
+  "lastUpdated": "2026-06-24T10:00:00Z",
+  "allowedActions": [],
+  "forbiddenActions": [],
+  "timeBudget": null,
+  "stopConditions": [],
+  "lanePersona": null,
+  "hitlGates": { "qaManualSmoke": false, "reviewPr": false },
+  "currentLane": "Intake",
+  "substate": "Ready",
+  "returnCount": 0,
+  "targetReturnLane": null,
+  "repositories": [
+    {
+      "name": "comparison-fixture",
+      "baseBranch": "main",
+      "featureBranch": "fixture-change",
+      "deployTarget": null,
+      "pullRequests": []
+    }
+  ],
+  "guardrails": [],
+  "handoffNextAction": null,
+  "handoffResumePrompt": null,
+  "handoffEvidence": null,
+  "transitions": [],
+  "pushback": null,
+  "scheduler": null,
+  "warnings": [],
+  "historicalExecutionEvidence": []
+}

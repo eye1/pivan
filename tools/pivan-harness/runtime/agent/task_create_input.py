@@ -2,6 +2,7 @@ import json
 import re
 
 LIMIT = 32768
+EPIC_ERROR = "epicId must identify an existing, unambiguous epic by ID (e.g. E0005) or exact folder name (e.g. E0005-pivan)"
 FIELDS = {"epicId", "idea", "slug", "taskType", "frictionLookbackSessions", "planningOverrides", "autostartImplementation", "implementationOverrides"}
 
 
@@ -12,8 +13,10 @@ class LocalError(ValueError):
 def validate(value, *, valid_slug, slug_error):
     if not isinstance(value, dict) or set(value) - FIELDS:
         raise ValueError("Expected a creation input object with only documented fields")
-    if not isinstance(value.get("epicId"), str) or not re.fullmatch(r"E[0-9]{4}", value["epicId"]):
-        raise ValueError("epicId must identify an existing epic, e.g. E0005")
+    epic = value.get("epicId")
+    match = re.fullmatch(r"(E[0-9]{4})(?:-[A-Za-z0-9_.-]+)?", epic) if isinstance(epic, str) else None
+    if match is None:
+        raise ValueError(EPIC_ERROR)
     if not isinstance(value.get("idea"), str) or not value["idea"].strip() or len(value["idea"].encode()) > 24000:
         raise ValueError("idea must be nonblank and at most 24000 UTF-8 bytes")
     slug = value.get("slug")
@@ -45,12 +48,12 @@ def validate(value, *, valid_slug, slug_error):
             raise ValueError(f"Invalid {key} thinkingLevel")
     if value.get("implementationOverrides") is not None and value.get("autostartImplementation") is not True:
         raise ValueError("implementationOverrides requires explicit autostartImplementation: true")
-    return value
+    return {**value, "epicId": match[1]}
 
 
 def validate_request_input(value, request_id, *, valid_slug, slug_error):
     try:
-        validate(value, valid_slug=valid_slug, slug_error=slug_error)
+        value = validate(value, valid_slug=valid_slug, slug_error=slug_error)
     except UnicodeError:
         raise LocalError("Local input validation failed: text must be valid UTF-8") from None
     except ValueError as error:

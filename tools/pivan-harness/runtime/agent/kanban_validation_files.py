@@ -15,14 +15,14 @@ def is_scratch_kanban_path(path: Path) -> bool:
 
 def paths_for(root: Path) -> list[Path]:
     if root.is_file():
-        return [] if is_scratch_kanban_path(root) else [root]
+        return [root]
     pattern = "epics/*/T*/kanban.json" if (root / "epics").is_dir() else "**/kanban.json"
     return sorted(path for path in root.glob(pattern) if not is_scratch_kanban_path(path))
 
 
 def ignored_scratch_paths_for(root: Path) -> list[Path]:
     if root.is_file():
-        return [root] if is_scratch_kanban_path(root) else []
+        return []
     pattern = "epics/**/kanban.json" if (root / "epics").is_dir() else "**/kanban.json"
     return sorted(path for path in root.glob(pattern) if is_scratch_kanban_path(path))
 

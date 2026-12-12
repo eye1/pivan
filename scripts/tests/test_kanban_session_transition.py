@@ -9,31 +9,13 @@ REPO = Path(__file__).resolve().parents[2]
 SCRIPT = REPO / "tools/pivan-harness/runtime/agent/kanban_transition.py"
 
 def canonical_kanban():
-    return {
-        "schemaVersion": 1,
-        "classification": {"workType": "test", "area": "kanban"},
-        "modeType": "Dispatcher-managed",
-        "autonomyLevel": "A3",
-        "ownerSession": None,
-        "lastUpdated": "2026-06-24T10:00:00Z",
-        "allowedActions": [],
-        "forbiddenActions": [],
-        "timeBudget": None,
-        "stopConditions": [],
-        "lanePersona": None,
-        "hitlGates": {"qaManualSmoke": False, "reviewPr": False},
-        "currentLane": "Coding",
-        "substate": "Running",
-        "returnCount": 0,
-        "targetReturnLane": None,
-        "repositories": [],
-        "guardrails": [],
-        "handoffNextAction": "Finish.",
-        "handoffResumePrompt": None,
-        "handoffEvidence": None,
-        "transitions": [],
-        "pushback": None,
-        "scheduler": {
+    record = json.loads((REPO / "docs/dev-bridge/kanban-fixture.example.json").read_text(encoding="utf-8"))
+    record.update(
+        currentLane="Coding",
+        substate="Running",
+        repositories=[],
+        handoffNextAction="Finish.",
+        scheduler={
             "runState": "running",
             "runId": "run-1",
             "attempt": 1,
@@ -54,9 +36,8 @@ def canonical_kanban():
             "stopReason": None,
             "lastOutcome": None,
         },
-        "warnings": [],
-        "historicalExecutionEvidence": [],
-    }
+    )
+    return record
 
 
 class TestKanbanSessionTransition(unittest.TestCase):
