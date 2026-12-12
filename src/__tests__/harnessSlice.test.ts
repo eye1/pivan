@@ -6,6 +6,7 @@ import {
   harnessSessionEnded,
   userLiveSessionChanged,
   piRpcSessionRegistered,
+  piRpcSessionLabelChanged,
   piRpcSessionUnregistered,
 } from "../store/slices/harnessSlice";
 
@@ -146,6 +147,59 @@ describe("harnessSlice — session ID management", () => {
     expect(state.piRpcSessionLabelByCockpitId[3]).toBeUndefined();
     expect(state.piRpcSessionContextByCockpitId[3]).toBeUndefined();
     expect(state.liveCockpitSessionId).toBeNull();
+  });
+});
+
+describe("harnessSlice — Pi session labels", () => {
+  const register = (rpcSessionId: string, label?: string) =>
+    piRpcSessionRegistered({ cockpitSessionId: 1, rpcSessionId, label });
+  const operatorLabel = "Operator name";
+  const taskLabel = "T2111 Keep tab name";
+  const updatedLabel = "T2111 Updated task label";
+  const replacementLabel = "T2112 Replacement task";
+  const initialRegistration = register("sid-1", taskLabel);
+  const confirmName = piRpcSessionLabelChanged({ cockpitSessionId: 1, label: operatorLabel });
+
+  it.each([
+    {
+      name: "same-session re-registration keeps the confirmed name",
+      actions: [initialRegistration, confirmName, initialRegistration],
+      expected: operatorLabel,
+    },
+    {
+      name: "same-session re-registration updates an unconfirmed label",
+      actions: [initialRegistration, register("sid-1", updatedLabel)],
+      expected: updatedLabel,
+    },
+    {
+      name: "cockpit ID reuse applies the replacement session's label",
+      actions: [initialRegistration, confirmName, register("sid-2", replacementLabel)],
+      expected: replacementLabel,
+    },
+    {
+      name: "cockpit ID reuse does not protect the replacement session's unconfirmed label",
+      actions: [
+        initialRegistration,
+        confirmName,
+        register("sid-2", replacementLabel),
+        register("sid-2", updatedLabel),
+      ],
+      expected: updatedLabel,
+    },
+    {
+      name: "cockpit ID reuse without a label does not inherit the old confirmed name",
+      actions: [initialRegistration, confirmName, register("sid-2")],
+      expected: undefined,
+    },
+  ])("$name", ({ actions, expected }) => {
+    expect(reduce(emptyState, ...actions).piRpcSessionLabelByCockpitId[1]).toBe(expected);
+  });
+
+  it("unregister clears the confirmed label and its provenance", () => {
+    const state = reduce(emptyState, initialRegistration, confirmName, piRpcSessionUnregistered(1));
+    expect(state.piRpcSessionLabelByCockpitId[1]).toBeUndefined();
+    expect(state.piRpcSessionConfirmedLabelByCockpitId?.[1]).toBeUndefined();
+    expect(reduce(state, initialRegistration).piRpcSessionLabelByCockpitId[1]).toBe(taskLabel);
   });
 });
 

@@ -30,6 +30,7 @@ interface HarnessState {
   piRpcSessionIds: number[];
   piRpcSessionIdByCockpitId: Record<number, string>;
   piRpcSessionLabelByCockpitId: Record<number, string>;
+  piRpcSessionConfirmedLabelByCockpitId?: Record<number, true>;
   piRpcSessionLaunchIdentityByCockpitId: Record<number, RegisteredLaunchIdentity>;
   piRpcSessionContextByCockpitId: Record<number, PiRpcSessionContext>;
 }
@@ -44,6 +45,10 @@ const initialState: HarnessState = {
   piRpcSessionLaunchIdentityByCockpitId: {},
   piRpcSessionContextByCockpitId: {},
 };
+
+function selectHasConfirmedPiSessionLabel(state: HarnessState, cockpitSessionId: number): boolean {
+  return state.piRpcSessionConfirmedLabelByCockpitId?.[cockpitSessionId] === true;
+}
 
 export const harnessSlice = createSlice({
   name: "harness",
@@ -93,6 +98,10 @@ export const harnessSlice = createSlice({
       if (typeof action.payload !== "number") {
         if (state.piRpcSessionIdByCockpitId[cockpitSessionId] !== action.payload.rpcSessionId) {
           delete state.piRpcSessionLaunchIdentityByCockpitId?.[cockpitSessionId];
+          if (selectHasConfirmedPiSessionLabel(state, cockpitSessionId)) {
+            delete state.piRpcSessionLabelByCockpitId[cockpitSessionId];
+            delete state.piRpcSessionConfirmedLabelByCockpitId?.[cockpitSessionId];
+          }
         }
         state.piRpcSessionIdByCockpitId[cockpitSessionId] = action.payload.rpcSessionId;
         if (state.pendingPiRpcSessionId === action.payload.rpcSessionId) {
@@ -100,7 +109,7 @@ export const harnessSlice = createSlice({
           state.pendingPiRpcSessionId = null;
         }
         const label = action.payload.label?.trim();
-        if (label) {
+        if (label && !selectHasConfirmedPiSessionLabel(state, cockpitSessionId)) {
           state.piRpcSessionLabelByCockpitId[cockpitSessionId] = label;
         }
         if (action.payload.launchIdentity) {
@@ -129,7 +138,10 @@ export const harnessSlice = createSlice({
       const label = action.payload.label.trim();
       if (!label) return;
       state.piRpcSessionLabelByCockpitId ??= {};
-      state.piRpcSessionLabelByCockpitId[action.payload.cockpitSessionId] = label;
+      const { cockpitSessionId } = action.payload;
+      state.piRpcSessionLabelByCockpitId[cockpitSessionId] = label;
+      state.piRpcSessionConfirmedLabelByCockpitId ??= {};
+      state.piRpcSessionConfirmedLabelByCockpitId[cockpitSessionId] = true;
     },
 
     piRpcSessionUnregistered(state, action: PayloadAction<number>) {
@@ -139,6 +151,7 @@ export const harnessSlice = createSlice({
       state.piRpcSessionIds = state.piRpcSessionIds.filter((id) => id !== sid);
       delete state.piRpcSessionIdByCockpitId[sid];
       delete state.piRpcSessionLabelByCockpitId[sid];
+      delete state.piRpcSessionConfirmedLabelByCockpitId?.[sid];
       delete state.piRpcSessionLaunchIdentityByCockpitId?.[sid];
       delete state.piRpcSessionContextByCockpitId[sid];
       if (state.liveCockpitSessionId === sid) {
