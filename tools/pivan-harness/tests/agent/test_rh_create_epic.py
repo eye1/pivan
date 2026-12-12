@@ -37,6 +37,7 @@ SCRIPT_NAMES = [
     "epic_creation_io.py",
     "epic_creation_rules.py",
     "repo_catalog.py",
+    "repo_catalog_rules.py",
     "ci_expectation_rules.py",
     "repo_ci_expectations.py",
     "git_probe.py",

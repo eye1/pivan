@@ -94,7 +94,7 @@
     {
       "name": "ci-rules",
       "layer": "domain",
-      "role": "Hosted-check gates, saved CI expectations, remote CI records, observation classification, attempt and receipt compatibility, and branch-health rules.",
+      "role": "Hosted-check gates, saved CI expectations, remote CI records, observation classification, attempt and receipt compatibility, branch-health rules, PR change-size rules, and repository catalog validation.",
       "modules": [
         "required_hosted_checks",
         "ci_wait_policy",
@@ -106,7 +106,9 @@
         "branch_health_enrollment",
         "branch_health_metadata",
         "branch_health_report",
-        "branch_health_store_rules"
+        "branch_health_store_rules",
+        "change_size_rules",
+        "repo_catalog_rules"
       ]
     },
     {
@@ -459,9 +461,9 @@
     {"module": "kanban_pr_disposition", "bytes": 3562, "reason": "Size after retargeting the Kanban writer imports."},
     {"module": "kanban_pr_record", "bytes": 2720, "reason": "Size after retargeting the Kanban writer imports."},
     {"module": "kanban_transition", "bytes": 5731, "reason": "Thin command for the Kanban transition use case."},
-    {"module": "pr_change_size", "bytes": 23183, "reason": "Lowered after removing percentage formatting."},
+    {"module": "pr_change_size", "bytes": 10577, "reason": "Move change-size rules into domain; keep Git and script execution."},
     {"module": "remote_ci_observation", "bytes": 23762, "reason": "Observation classification moved to domain; provider sequencing stays in application."},
-    {"module": "repo_catalog", "bytes": 4737, "reason": "Use domain validation for saved CI expectations."},
+    {"module": "repo_catalog", "bytes": 517, "reason": "Move catalog validation into domain; keep bounded file reads."},
     {"module": "repo_ci_expectations", "bytes": 4885, "reason": "Extract saved CI expectation rules into domain."},
     {"module": "resolve_scope", "bytes": 1775, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-checklist", "bytes": 4967, "reason": "Size when the ratchet was introduced."},

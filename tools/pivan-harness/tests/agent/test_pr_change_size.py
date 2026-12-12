@@ -3,20 +3,10 @@ from __future__ import annotations
 import json
 import os
 import subprocess
-from pathlib import Path
 
 import pytest
 
 import pr_change_size as engine
-
-VECTORS = json.loads((Path(__file__).resolve().parents[4] / "test-fixtures/change-size-format.json").read_text())
-
-
-@pytest.mark.parametrize("case", VECTORS, ids=lambda case: case["name"])
-def test_compact_character_format(case):
-    counts = {"charsAdded": case["added"], "charsRemoved": case["removed"]}
-    assert engine.format_character_delta(counts) == case["text"]
-
 
 def git(repo, *args, env=None):
     base = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
@@ -342,7 +332,7 @@ def test_worktree_measurement_matches_the_committed_case_and_includes_working_ch
     assert engine.measure_worktree(repo, "origin/main") == dirty
 
 
-def test_markdown_comment_has_marker_headline_exclusions_and_fallback_note(repo):
+def test_git_measures_exact_chars_for_mixed_languages_and_lockfile(repo):
     write(repo, "src/a.ts", "b" * 320 + "\n")
     write(repo, "src/b.rs", "b" * 813 + "\n")
     base = commit(repo, "seed")
@@ -351,13 +341,12 @@ def test_markdown_comment_has_marker_headline_exclusions_and_fallback_note(repo)
     write(repo, "package-lock.json", "l" * 2500 + "\n")
     head = commit(repo, "x")
     result = engine.measure_commits(repo, base, head)
-    result["fallback"] = {"used": True, "reason": "rules script: timed out"}
-    text = engine.render_markdown(result)
-    assert text.startswith(engine.COMMENT_MARKER)
-    assert "| Production code | 2 | +2 / −2 | +7.5k / −1.1k |" in text
-    assert "|   ↳ TypeScript | 1 | +1 / −1 | +5.2k / −320 |" in text
-    assert "(excluded from total) | 1 | +1 / −0 | +2.5k / −0 |" in text
-    assert "|   ↳ JSON | 1 | +1 / −0 | +2.5k / −0 |" in text
-    assert "| **Total (excluding lockfiles / generated)** | **2** | **+2 / −2** | **+7.5k / −1.1k** |" in text
-    assert "_Whitespace-only changes are ignored. Characters exclude whitespace._" in text
-    assert "fell back to defaults — rules script: timed out" in text
+    production = category(result, "production")
+    lockfiles = category(result, "generated")
+    assert result["totals"]["headline"] == {"files": 2, "linesAdded": 2, "linesRemoved": 2,
+                                             "charsAdded": 7479, "charsRemoved": 1133}
+    assert [row["language"] for row in production["languages"]] == ["Rust", "TypeScript"]
+    assert [(row["charsAdded"], row["charsRemoved"]) for row in production["languages"]] == [(2279, 813), (5200, 320)]
+    assert not lockfiles["headline"] and lockfiles["languages"] == [
+        {"language": "JSON", "files": 1, "linesAdded": 1, "linesRemoved": 0, "charsAdded": 2500, "charsRemoved": 0},
+    ]
