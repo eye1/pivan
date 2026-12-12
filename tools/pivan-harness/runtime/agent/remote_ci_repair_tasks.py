@@ -2,13 +2,11 @@ from __future__ import annotations
 
 from functools import wraps
 import hashlib
-import importlib.util
 import json
 import os
 from pathlib import Path
 import re
 import stat
-import sys
 import tempfile
 
 import remote_ci_observation as observation
@@ -17,19 +15,6 @@ import remote_ci_protected_repair as protected
 from task_ready import verify as verify_target
 from task_stub_files import runtime_root
 from task_stub_publication import TaskStubPublication
-
-HERE = Path(__file__).resolve().parent
-
-
-def module(name):
-    key = "pivan_repair_" + name.replace("-", "_")
-    if key not in sys.modules:
-        spec = importlib.util.spec_from_file_location(key, HERE / (name + ".py"))
-        loaded = importlib.util.module_from_spec(spec)
-        sys.modules[key] = loaded
-        spec.loader.exec_module(loaded)
-    return sys.modules[key]
-
 
 def read_json(path):
     fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
@@ -48,11 +33,11 @@ def query_provider():
 
 
 def repair_epics(workspace, repository, base):
-    return protected.epics(workspace, repository, base, module)
+    return protected.epics(workspace, repository, base)
 
 
 def bind_repair_epic(workspace, epic_path, repository, base):
-    return protected.bind_epic(workspace, epic_path, repository, base, module)
+    return protected.bind_epic(workspace, epic_path, repository, base)
 
 
 def inspect_protected(workspace, locator, *, query=None):

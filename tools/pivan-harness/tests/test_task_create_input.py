@@ -53,10 +53,17 @@ def test_non_syntax_input_failures_are_bounded(raw, category):
     assert "No request published" in str(error.value) or "no request published" in str(error.value)
 
 
+@pytest.mark.parametrize("epic", ["E0005", "E0005-pivan"])
+def test_epic_selector_normalizes_without_mutating_input(epic):
+    value = {**VALUE, "epicId": epic}
+    assert validated(value) == VALUE
+    assert value["epicId"] == epic
+
+
 @pytest.mark.parametrize("value,expected", [
     ([], "only documented fields"),
     ({**VALUE, "unknown": SECRET}, "only documented fields"),
-    ({**VALUE, "epicId": SECRET}, "epicId must identify"),
+    ({**VALUE, "epicId": SECRET}, "ID (e.g. E0005) or exact folder name (e.g. E0005-pivan)"),
     ({**VALUE, "idea": " "}, "idea must be nonblank"),
     ({**VALUE, "idea": "é" * 12001}, "24000 UTF-8 bytes"),
     ({**VALUE, "autostartImplementation": 1}, "must be Boolean"),
@@ -74,7 +81,8 @@ def test_fixed_semantic_diagnostics_are_not_syntax_errors(value, expected):
 
 
 @pytest.mark.parametrize("extra", [
-    {"idea": " "}, {"epicId": "foreign"}, {"unknown": True},
+    {"idea": " "}, {"epicId": "E0005-"}, {"epicId": "E0005-pivan/.."},
+    {"epicId": "E0005-pivan\n"}, {"epicId": 5}, {"unknown": True},
     {"autostartImplementation": 1}, {"implementationOverrides": {}},
     {"planningOverrides": {"arbitrary": True}},
     {"planningOverrides": {"model": {"provider": "bad value", "id": "x"}}},

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import signal
 import subprocess
 import sys
 from pathlib import Path
@@ -9,7 +10,7 @@ import pytest
 
 from fixture_git import fixture_git_path, repository_seed_cache
 from fixtures.diagnostics_hooks import (
-    pytest_configure as pytest_configure,
+    pytest_configure as configure_diagnostics,
     pytest_terminal_summary as pytest_terminal_summary,
 )
 from fixtures.retention_git import repository_seed as repository_seed, workspace_seed as workspace_seed
@@ -35,6 +36,14 @@ def untracked_reservation_locks() -> set[str]:
         cwd=SOURCE_CHECKOUT,
     )
     return {os.fsdecode(path) for path in paths.split(b"\0") if path}
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    if signal.getsignal(signal.SIGINT) == signal.SIG_IGN:
+        signal.signal(signal.SIGINT, signal.default_int_handler)
+    if signal.getsignal(signal.SIGQUIT) == signal.SIG_IGN:
+        signal.signal(signal.SIGQUIT, signal.SIG_DFL)
+    configure_diagnostics(config)
 
 
 @pytest.hookimpl(tryfirst=True)
