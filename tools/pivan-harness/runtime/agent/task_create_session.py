@@ -1,11 +1,13 @@
+import os
 from pathlib import Path
 import time
 
 from creator_channel import RECORD_ERRORS, origins
 from creator_slug import SLUG_ERROR, valid_slug
+from epic_creation_io import workspace_root
 from task_channel_io import canonical_channel, channel_value, request_count
 import task_channel_records
-from task_create_input import LIMIT, LocalError, request_payload, validate_request_input
+from task_create_input import EPIC_ERROR, LIMIT, LocalError, request_payload, validate_request_input
 
 RECONCILE = "Reconcile this exact request ID and unchanged input; inspect its retained outcome/session before any new request. Never blindly retry with a new ID."
 UNAVAILABLE = ("Delegation unavailable: this conversation's identity changed (fork/new/switch) and the app has not "
@@ -14,8 +16,28 @@ UNAVAILABLE = ("Delegation unavailable: this conversation's identity changed (fo
                "runtime together if this persists.")
 
 
+def matching_epic_folder(selection, epic_id):
+    folder = None
+    try:
+        with os.scandir(workspace_root() / "epics") as entries:
+            for index, entry in enumerate(entries):
+                if index == 1024:
+                    return False
+                if not entry.name.startswith(epic_id + "-"):
+                    continue
+                if folder is not None or not entry.is_dir(follow_symlinks=False):
+                    return False
+                folder = entry.name
+    except (OSError, ValueError, RuntimeError):
+        return False
+    return folder is not None and selection in (epic_id, folder)
+
+
 def request(value, request_id, wait=15, observe=False):
-    value = validate_request_input(value, request_id, valid_slug=valid_slug, slug_error=SLUG_ERROR)
+    normalized = validate_request_input(value, request_id, valid_slug=valid_slug, slug_error=SLUG_ERROR)
+    if not matching_epic_folder(value["epicId"], normalized["epicId"]):
+        raise LocalError("Local input validation failed: " + EPIC_ERROR)
+    value = normalized
     root = channel_value("PIVAN_TASK_START_CHANNEL")
     if not root:
         raise LocalError("Creator request unavailable: upgrade app/runtime together or use New AI Session → Create task")

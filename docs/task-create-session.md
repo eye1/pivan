@@ -50,16 +50,16 @@ exit 1; other returned statuses exit 0. No native request/outcome fields are add
 }
 ```
 
-| Field                      | Contract                                                                                                                                                                              |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `epicId`                   | Required existing, unambiguous epic in the caller's selected workspace. No new epic creation.                                                                                         |
-| `idea`                     | Required nonblank text, preserved as data; at most 24000 UTF-8 bytes.                                                                                                                 |
+| Field                      | Contract                                                                                                                                                                               |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `epicId`                   | Required existing, unambiguous epic in the caller's selected workspace: use its ID (`E0005`) or exact folder name (`E0005-pivan`). Both are stored as the ID. No new epic creation.    |
+| `idea`                     | Required nonblank text, preserved as data; at most 24000 UTF-8 bytes.                                                                                                                  |
 | `slug`                     | Optional, recommended: 1–64 lowercase ASCII letters or digits, with optional single hyphens between groups. No task ID, edge hyphens or double hyphens. Omit or use `null` if unknown. |
-| `taskType`                 | Omitted → `general`; existing built-in types or a currently discoverable `epic:E0005:preset` ID. Preset guidance is resolved through trusted discovery, never supplied by the caller. |
-| `frictionLookbackSessions` | Required for `friction-scan`: 5, 10 or 20.                                                                                                                                            |
-| `planningOverrides`        | Optional `{model:{provider,id},thinkingLevel}`; either choice may be omitted/null. Existing capability checks/warnings apply.                                                         |
-| `autostartImplementation`  | Omitted → false, **regardless of remembered manual-dialog preference**. True captures existing verified creator-to-worker handoff consent; it grants no bypass of saved gates.        |
-| `implementationOverrides`  | Same optional selection shape, independent of planning; rejected unless autostart is explicitly true. No global preference writes.                                                    |
+| `taskType`                 | Omitted → `general`; existing built-in types or a currently discoverable `epic:E0005:preset` ID. Preset guidance is resolved through trusted discovery, never supplied by the caller.  |
+| `frictionLookbackSessions` | Required for `friction-scan`: 5, 10 or 20.                                                                                                                                             |
+| `planningOverrides`        | Optional `{model:{provider,id},thinkingLevel}`; either choice may be omitted/null. Existing capability checks/warnings apply.                                                          |
+| `autostartImplementation`  | Omitted → false, **regardless of remembered manual-dialog preference**. True captures existing verified creator-to-worker handoff consent; it grants no bypass of saved gates.         |
+| `implementationOverrides`  | Same optional selection shape, independent of planning; rejected unless autostart is explicitly true. No global preference writes.                                                     |
 
 A hint names the Sidebar tab `Create · <slug>` from launch. Guided Create receives
 it as separate launch metadata and can refine it. Without a hint, launch keeps

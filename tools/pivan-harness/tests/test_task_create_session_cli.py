@@ -29,7 +29,17 @@ def channel(tmp_path, monkeypatch):
 
 
 @pytest.fixture
-def main(tmp_path, monkeypatch, capsys):
+def workspace(tmp_path):
+    root = tmp_path / "workspace"
+    (root / "epics/E0005-pivan").mkdir(parents=True)
+    (root / "AGENTS.md").write_text("# Disposable workspace")
+    (root / "README.md").write_text("# Disposable workspace")
+    return root
+
+
+@pytest.fixture
+def main(tmp_path, monkeypatch, capsys, workspace):
+    monkeypatch.setenv("PIVAN_WORKSPACE_ROOT", str(workspace))
     request = creator.request
     monkeypatch.setattr(creator, "request", lambda value, request_id, **options: request(value, request_id, **options, wait=0))
 
@@ -62,6 +72,7 @@ def test_help_recommends_an_optional_refinable_slug_without_channel(monkeypatch)
     assert "optional slug" in result.stdout
     assert "Pass a proposed slug" in result.stdout
     assert "guided Create can refine it" in result.stdout
+    assert "epic ID (E0005) or exact folder name (E0005-pivan)" in result.stdout
 
 
 @pytest.mark.parametrize("kind", ["missing", "directory", "denied", "stdin"])
@@ -93,18 +104,14 @@ def test_native_terminal_results_pass_through_unchanged(status, code, channel, m
 
 
 @pytest.mark.parametrize("source", ["file", "stdin"])
-def test_public_cli_dispatch_malformed_and_valid_escaped_input(source, channel, tmp_path):
+def test_public_cli_dispatch_malformed_and_valid_escaped_input(source, channel, tmp_path, workspace):
     cli = MODULE.parents[2] / "cli.py"
     env = os.environ.copy()
     env["PIVAN_TASK_START_CHANNEL"] = str(channel)
-    workspace = tmp_path / "workspace"
-    workspace.mkdir()
-    (workspace / "AGENTS.md").write_text("# Disposable workspace")
-    (workspace / "README.md").write_text("# Disposable workspace")
-    (workspace / "epics").mkdir()
     path = tmp_path / "input.json"
     args = [sys.executable, str(cli), "--workspace", str(workspace), "task-create-session", "--input", "-" if source == "stdin" else str(path), "--request-id", REQUEST_ID]
-    for raw, expected in [(MALFORMED_INPUT, "rejected"), (json.dumps(VALUE).encode(), "started")]:
+    folder_input = json.dumps({**VALUE, "epicId": "E0005-pivan"}).encode()
+    for raw, expected in [(MALFORMED_INPUT, "rejected"), (folder_input, "started")]:
         path.write_bytes(raw)
         if expected == "started":
             (channel / f"create-outcome-{REQUEST_ID}.json").write_text(json.dumps({"requestId": REQUEST_ID, "status": "started", "creatorSessionId": "fixture", "message": "Started fixture"}))
@@ -117,6 +124,14 @@ def test_public_cli_dispatch_malformed_and_valid_escaped_input(source, channel, 
         else:
             assert json.loads((channel / f"create-request-{REQUEST_ID}.json").read_text())["input"] == VALUE
     assert not (channel / "nope").exists()
+
+
+@pytest.mark.parametrize("epic", ["E0005-typo", "E9999"])
+def test_unknown_epic_selectors_are_rejected_before_publication(epic, channel, main):
+    code, result = main(json.dumps({**VALUE, "epicId": epic}).encode())
+    assert code == 1 and result["status"] == "rejected"
+    assert "ID (e.g. E0005) or exact folder name (e.g. E0005-pivan)" in result["message"]
+    assert not list(channel.glob("create-request-*"))
 
 
 def test_observe_and_revoked_diagnostics_are_secret_safe_and_never_publish(channel, main):

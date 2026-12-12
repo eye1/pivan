@@ -55,7 +55,8 @@ def handle(workspace, root, message, emit, session, model, thinking):
         if scenario == "replay":
             saved = json.loads((root / "last-create-request.json").read_text())
         else:
-            value = {"epicId": "E1111" if scenario == "negative" else "E9999", "idea": "Delegated creator smoke " + scenario}
+            epic = {"negative": "E1111", "folder": "E9999-test-epic", "folder-typo": "E9999-typo"}.get(scenario, "E9999")
+            value = {"epicId": epic, "idea": "Delegated creator smoke " + scenario}
             if scenario == "hint":
                 value["slug"] = "billing-r2"
             elif scenario == "invalid-slug":
@@ -95,7 +96,7 @@ def handle(workspace, root, message, emit, session, model, thinking):
         name_creator(workspace, root, "late-name")
         assistant(emit, session, "Late naming record sent by the fixture.")
         return
-    assistant(emit, session, "Caller ready. Send delegate defaults, delegate hint, delegate invalid-slug, delegate self-name, delegate overrides, delegate replay or delegate negative.")
+    assistant(emit, session, "Caller ready. Send delegate defaults, delegate folder, delegate folder-typo, delegate hint, delegate invalid-slug, delegate self-name, delegate overrides, delegate replay or delegate negative.")
 
 
 if __name__ == "__main__":

@@ -8,6 +8,7 @@ name the tab from launch (1–64 lowercase letters or digits, optional single
 hyphens between words); guided Create can refine it. Overrides use
 {model: {provider, id}, thinkingLevel}; App defaults apply when omitted.
 Implementation overrides require explicit autostart true. No ticket is published.
+For epicId, use an existing epic ID (E0005) or exact folder name (E0005-pivan).
 Use --request-id to reconcile the SAME request; never use a new ID after unknown.
 --observe --request-id ID only reads that request's retained outcome; it never submits.
 Unsupported app/runtime: upgrade together or use New AI Session → Create task.
