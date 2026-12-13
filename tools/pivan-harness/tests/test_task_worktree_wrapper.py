@@ -78,6 +78,17 @@ def test_dry_run_absolute_spaced_path_and_default_branch_prefix(fixture):
     assert not root.exists()
 
 
+def test_allocation_writes_no_spotlight_marker(fixture):
+    _, root, git, run, _ = fixture
+    result = run("--task", "T1009-helper")
+    assert result.returncode == 0, result.stderr
+    worktree = root / "pivan/e0007-t1009-helper"
+    assert str(worktree) in result.stdout
+    assert str(worktree) in git("worktree", "list", "--porcelain").stdout
+    assert sorted(path.name for path in root.iterdir()) == ["pivan"]
+    assert sorted(path.name for path in (root / "pivan").iterdir()) == ["e0007-t1009-helper"]
+
+
 def fixture_cli(workspace):
     import shutil
     package = workspace.parent / "fixture harness package"
@@ -206,10 +217,6 @@ def test_unrelated_untracked_primary_is_preserved_and_not_inherited(fixture):
     result = run("--task", "T1009-dirty")
     assert result.returncode == 0, result.stderr
     worktree = root / "pivan/e0007-t1009-dirty"
-    assert str(worktree) in result.stdout
-    assert str(worktree) in git("worktree", "list", "--porcelain").stdout
-    assert [path.name for path in root.iterdir()] == ["pivan"]
-    assert [path.name for path in worktree.parent.iterdir()] == [worktree.name]
     assert "untracked=2" in result.stderr
     assert "committed base" in result.stderr
     assert primary_snapshot(repo, git) == before
