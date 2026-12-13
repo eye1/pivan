@@ -162,6 +162,34 @@ it("actual CLI keeps default-full/new-file enrollment, isolation, cleanup and fa
   }
 }, 60_000);
 
+it("the real Vitest projects collect each typed suffix once, in its declared environment", () => {
+  const f = fixture();
+  try {
+    const namesByProject = {
+      node: ["parse.rules.test.ts", "cancel.flow.test.ts", "lint.repo.test.ts"],
+      dom: ["open.journey.test.tsx", "focus.ui.test.tsx", "tab.ui.test.ts"],
+    };
+    for (const [project, names] of Object.entries(namesByProject)) {
+      for (const name of names) {
+        writeFileSync(
+          resolve(f.tests, name),
+          `import { test, expect } from 'vitest'; test('environment', () => expect(typeof document).toBe('${project === "node" ? "undefined" : "object"}'));`,
+        );
+      }
+      const listed = f.run("list", "--filesOnly", "--json", "--project", project);
+      expect(listed.status, listed.stdout + listed.stderr).toBe(0);
+      const files = JSON.parse(listed.stdout) as { file: string }[];
+      expect(files.map(({ file }) => file).sort()).toEqual(
+        names.map((name) => resolve(f.tests, name)).sort(),
+      );
+      const executed = f.run("run", "--project", project);
+      expect(executed.status, executed.stdout + executed.stderr).toBe(0);
+    }
+  } finally {
+    rmSync(f.root, { recursive: true, force: true });
+  }
+}, 30_000);
+
 it("actual cancelled CLI exits unsuccessfully, never reports the hanging test as passed", async () => {
   const f = fixture();
   try {

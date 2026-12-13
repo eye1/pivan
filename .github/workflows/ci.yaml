@@ -115,6 +115,18 @@ jobs:
           cache: "npm"
           cache-dependency-path: package-lock.json
       - run: npm ci --no-audit --no-fund
+      - name: Fetch frontend ratchet base
+        if: ${{ matrix.id == 'lint-format-ts' }}
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" == "refs/heads/main" ]]; then
+            git fetch --depth=2 origin "$GITHUB_SHA"
+            base=$(git rev-parse --verify HEAD^1)
+          else
+            git fetch --depth=1 origin refs/heads/main
+            base=$(git rev-parse --verify FETCH_HEAD)
+          fi
+          printf 'FRONTEND_TEST_TYPES_BASE=%s\n' "$base" >> "$GITHUB_ENV"
       - name: Run check
         run: ${{ matrix.command }}
       - name: Summary — Node checks / Build / Knip

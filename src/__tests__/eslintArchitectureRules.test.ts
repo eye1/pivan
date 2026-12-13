@@ -18,6 +18,27 @@ async function findings(code: string, filePath: string, ruleId: string) {
   return result.messages.filter((message) => message.ruleId === ruleId);
 }
 
+describe("frontend test type enforcement", () => {
+  const rule = "frontend-test-types/no-rendering";
+
+  it.each([
+    ["rules", "import '@testing-library/react';"],
+    ["flow", "import('../test-utils.tsx');"],
+    ["repo", "import { createRoot } from 'react-dom/client'; void createRoot;"],
+    ["rules", "render(null);"],
+    ["flow", "helpers['renderHook'](() => 1);"],
+  ])("rejects rendering in %s tests: %s", async (type, code) => {
+    expect(await findings(code, `src/__tests__/nested/probe.${type}.test.ts`, rule)).toEqual([
+      expect.objectContaining({ severity: 2, message: expect.stringContaining(`${type} tests`) }),
+    ]);
+  });
+
+  it.each(["ui", "journey", "component"])("does not ban rendering in %s suites", async (type) => {
+    const code = "import { render } from '@testing-library/react'; render(null);";
+    expect(await findings(code, `src/__tests__/probe.${type}.test.tsx`, rule)).toEqual([]);
+  });
+});
+
 const intentNames = [
   "tabActivated",
   "tabClosed",

@@ -1,6 +1,12 @@
 import { configDefaults, defineConfig } from "vitest/config";
-import { nodeTestFiles } from "./frontend-tooling/vitest-node-tests.ts";
+import testTypes from "./frontend-tooling/frontend-test-types.json" with { type: "json" };
+import { nodeTypeGlobs } from "./frontend-tooling/frontend-test-types.mjs";
 import FrontendSequencer from "./frontend-tooling/vitest-sequencer.ts";
+
+const legacyNodeFiles = Object.entries(testTypes.legacy)
+  .filter(([, project]) => project === "node")
+  .map(([file]) => file);
+const nodeTestFiles = [...nodeTypeGlobs, ...legacyNodeFiles];
 
 export default defineConfig({
   cacheDir: ".vitest-cache",

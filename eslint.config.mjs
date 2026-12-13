@@ -10,6 +10,7 @@ import {
   noRawTauriInvoke,
   nativeTransportOnlyThroughSeam,
 } from "./frontend-tooling/eslint/architecture.mjs";
+import { frontendTestTypeLint } from "./frontend-tooling/eslint/frontend-test-types.mjs";
 
 const noHarnessUiDispatch = {
   meta: {
@@ -114,6 +115,7 @@ export default tseslint.config(
       "no-restricted-syntax": ["error", ...a12Restrictions, restrictedTestMember("^skipIf$")],
     },
   },
+  frontendTestTypeLint,
   {
     name: "frontend-tests/a12-skip-if-exception",
     files: ["src/__tests__/bundledPiToolPromptWording.test.ts"],
