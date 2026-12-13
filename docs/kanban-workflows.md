@@ -611,8 +611,11 @@ Only an actual Done or Cancelled judgment ends with the level-two heading
 `## Task handoff <!-- pivan-task-handoff: done -->` or the `cancelled` token,
 making that message's handoff expanded by default. The [dispatcher](../src-tauri/harness-prompts/kanban-dispatcher.md#5-stopping-and-reporting)
 puts the outcome first, then a linked grid of all PRs and their states (or a reason
-there is no PR), what changed, **Needs you**, and **Worth knowing** only for
-consequential exceptions. A Done handoff with recorded merged-PR measurements ends
+there is no PR), what changed, and **Needs you**. If the task recorded any friction,
+a Done handoff then shows one **Friction recorded: N entries** line that links to
+`friction.md`, counted after closing. The line is absent for zero entries and on
+Cancelled handoffs. **Worth knowing** follows only for consequential exceptions.
+A Done handoff with recorded merged-PR measurements ends
 with a collapsed **Change size** section, one [compact breakdown](pivan-harness-cli.md#pr-change-size-breakdown)
 per recorded PR, titled by number. Pivan formats the exact copied records; the worker
 does not calculate the numbers. The section is absent without records and on Cancelled
