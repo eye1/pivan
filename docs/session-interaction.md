@@ -15,8 +15,10 @@ Service doubles establish no native credential-write or cancellation guarantee.
   comment-only draft/rail/close cases remain. The baseline story corrected its initial
   serialization guess to the unchanged formatter contract and assigned distinct native
   session IDs before passing; no production expectation was weakened.
-- `PiHarnessPanel.test.tsx`: real surface/controller/Redux hydration; ActivityFeed is a
-  component double, so these tests prove state/command composition, not full disclosure.
+- `PiHarnessPanel.journey.test.tsx`: real session event routing and Redux facts reach
+  the Session status bar; the connected feed also receives the stable inline-diff log.
+  The typed session effect and hydration suites verify intent, publication and stale
+  result guards without re-rendering the whole panel.
 - `ActivityFeed`, `QuestionnaireToolWidget`, `questionnaire`, streaming regression and
   input-controller suites retain real policies with transport/environment substitutions.
   Protect Other/incomplete answers, confirmation distinction, queued/steering commands,

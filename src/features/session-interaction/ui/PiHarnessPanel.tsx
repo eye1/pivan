@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { openUrl } from "@tauri-apps/plugin-opener";
 import { flushSessionTiming } from "../state/piTimingPersistence";
+import { createSessionNameInitialization } from "../application/sessionNameInitialization";
+import {
+  createActivityReferenceRefresh,
+  inspectLiveSessionActivity,
+  openSessionActivityLink,
+} from "../state/panelActivityEffects";
+import { createPanelSessionChangeGuard, startPanelResume } from "../state/panelSessionResume";
+import { refreshAfterSessionAuth, sessionStatusEvents } from "../state/panelSessionStatus";
 
 import type {
   AvailableModel,
@@ -9,26 +16,13 @@ import type {
   TreeEntry,
 } from "../../../types/piRpc";
 
-import { useAppDispatch, useAppSelector, useAppStore } from "../../../store/hooks";
+import { useAppDispatch, useAppSelector } from "../../../store/hooks";
 import type { RootState } from "../../../store/store";
-import {
-  piRpcLoadSessionActivity,
-  piRpcSendAnswer,
-  piRpcSendRaw,
-  piRpcSendRawAndWaitForResponse,
-} from "../../../services/piRpc";
+import { piRpcSendAnswer, piRpcSendRaw } from "../../../services/piRpc";
 import {
   questionAnswered,
   clearError,
-  activityHydrateRefsRestored,
-  sessionPathUpdated,
   sessionError,
-  sessionRestorationStarted,
-  sessionRestorationCompleted,
-  sessionStatusSnapshotUpdated,
-  sessionUsageReceived,
-  sessionCompactionCountReceived,
-  sessionUserMessageCountReceived,
   type PiRpcActivityEntry,
 } from "../state/piRpcSlice";
 
@@ -37,22 +31,9 @@ import { createCompactionRequestTracker } from "../../../shared/pi";
 import { deriveSessionRangeElapsed } from "../../../shared/piSessionStatus";
 import { usePiActivityHydration } from "../hooks/usePiActivityHydration";
 import { derivePromptHistoryEntriesFromActivityLog } from "../domain/piPromptHistory";
-import { resolveMarkdownLinkTarget } from "../../editor/domain/markdownLinks";
 import type { AiActivityMessageTarget } from "../../../shared/aiActivityMessageIdentity";
-import {
-  appSettingsOpened,
-  cockpitAiMessageInspected,
-  workspaceErrorSet,
-} from "../../../store/slices/uiPrefsSlice";
-import { selectLivePiRpcSessionId } from "../../../store/selectors/harnessSelectors";
-import { inspectCockpitAiTool } from "../../../store/thunks/cockpitAiInspectionThunks";
-import {
-  forkAndPublishSessionHistory,
-  loadSelectedResumeSessionState,
-} from "../../../store/thunks/piResumeSessionThunks";
-import { refreshPiRpcSessionSnapshot } from "../../../services/piRpcRefresh";
-import { restorePiResumePreferences } from "../adapters/resumePreferences";
-import { openFile } from "../../editor/commands";
+import { appSettingsOpened } from "../../../store/slices/uiPrefsSlice";
+import { forkAndPublishSessionHistory } from "../../../store/thunks/piResumeSessionThunks";
 
 import { SelectPickerModal } from "./PiSelectPickerModal";
 import { ModelPickerModal } from "./PiModelPickerModal";
@@ -119,7 +100,6 @@ export function PiHarnessPanel({
   initializeName = true,
 }: PiHarnessPanelProps) {
   const dispatch = useAppDispatch();
-  const store = useAppStore();
   const showTranscript = isActive || retainTranscript;
   const execution = useAppSelector((state) => selectPiToolExecutionForSession(state, sessionId));
   const responseMeasurement = useAppSelector((state) =>
@@ -129,20 +109,14 @@ export function PiHarnessPanel({
     (state) => state.piRpc.sessions[sessionId]?.activeSessionPath ?? null,
   );
   const handleInspectTool = useCallback(
-    (toolId: string) => {
-      if (selectLivePiRpcSessionId(store.getState()) !== sessionId) return;
-      dispatch(inspectCockpitAiTool({ sessionId, sessionPath: inspectionSessionPath, toolId }));
-    },
-    [dispatch, store, sessionId, inspectionSessionPath],
+    (toolId: string) =>
+      inspectLiveSessionActivity(dispatch, sessionId, inspectionSessionPath, toolId),
+    [dispatch, sessionId, inspectionSessionPath],
   );
   const handleInspectMessage = useCallback(
-    (target: AiActivityMessageTarget) => {
-      if (selectLivePiRpcSessionId(store.getState()) !== sessionId) return;
-      dispatch(
-        cockpitAiMessageInspected({ sessionId, sessionPath: inspectionSessionPath, ...target }),
-      );
-    },
-    [dispatch, store, sessionId, inspectionSessionPath],
+    (target: AiActivityMessageTarget) =>
+      inspectLiveSessionActivity(dispatch, sessionId, inspectionSessionPath, target),
+    [dispatch, sessionId, inspectionSessionPath],
   );
   const [localInputText, setLocalInputText] = useState("");
   const inputText = draftText ?? localInputText;
@@ -152,15 +126,19 @@ export function PiHarnessPanel({
     direction: "forward" | "backward" | "none";
   } | null>(null);
   const onDraftTextChangeRef = useRef(onDraftTextChange);
-  const onRenameRef = useRef(onRename);
-  const onCommandRenameRef = useRef(onCommandRename);
-  const generateDefaultSessionNameRef = useRef(generateDefaultSessionName);
+  const [nameInitialization] = useState(() =>
+    createSessionNameInitialization(initializeName, defaultSessionName),
+  );
   useEffect(() => {
     onDraftTextChangeRef.current = onDraftTextChange;
-    onRenameRef.current = onRename;
-    onCommandRenameRef.current = onCommandRename;
-    generateDefaultSessionNameRef.current = generateDefaultSessionName;
-  }, [generateDefaultSessionName, onCommandRename, onDraftTextChange, onRename]);
+    nameInitialization.setCallbacks({ onRename, onCommandRename, generateDefaultSessionName });
+  }, [
+    nameInitialization,
+    generateDefaultSessionName,
+    onCommandRename,
+    onDraftTextChange,
+    onRename,
+  ]);
   const setInputText = useCallback((value: string) => {
     if (!value) selectionRef.current = null;
     const updateDraft = onDraftTextChangeRef.current;
@@ -195,10 +173,7 @@ export function PiHarnessPanel({
     }
     return () => captureSelection(textarea);
   }, [captureSelection, isActive, sessionId]);
-  const wasRunningOrCompactingRef = useRef(false);
-  const nameInitializationInFlightRef = useRef(false);
-  const allowNameInitializationRef = useRef(initializeName);
-  const sessionNameFallbackRef = useRef(defaultSessionName?.trim() ?? "");
+  const [refreshActivityReferences] = useState(createActivityReferenceRefresh);
 
   const [availableModels, setAvailableModels] = useState<AvailableModel[]>([]);
   const [compactionRequests] = useState(createCompactionRequestTracker);
@@ -278,11 +253,10 @@ export function PiHarnessPanel({
     Boolean(s.piRpc.sessions[sessionId]?.isRestoringSession),
   );
   const isConnected = !isRestoringSession && Boolean(sessionState?.isConnected);
-  const resumeGeneration = useRef(0);
-  const invalidateResume = useCallback(() => {
-    resumeGeneration.current += 1;
-  }, []);
-  useEffect(() => invalidateResume, [invalidateResume, sessionId]);
+  const [sessionChangeGuard] = useState(createPanelSessionChangeGuard);
+  useEffect(() => sessionChangeGuard.invalidate, [sessionChangeGuard, sessionId]);
+  const beginSessionChange = () =>
+    sessionChangeGuard.begin(dispatch, sessionId, sessionState?.connectionGeneration);
   const defaultPiModel = useAppSelector((s: RootState) => s.uiPrefs.defaultPiModel);
   const defaultPiThinking = useAppSelector((s: RootState) => s.uiPrefs.defaultPiThinkingLevel);
   const status = sessionState?.status ?? "disconnected";
@@ -315,14 +289,7 @@ export function PiHarnessPanel({
       : (s.sessions.byId[cockpitSessionId] ?? null),
   );
   const runFork = (entryId: string) => {
-    const generation = ++resumeGeneration.current;
-    const connection = sessionState?.connectionGeneration;
-    const isCurrent = () =>
-      generation === resumeGeneration.current &&
-      dispatch(
-        (_dispatch, getState) =>
-          getState().piRpc.sessions[sessionId]?.connectionGeneration === connection,
-      );
+    const isCurrent = beginSessionChange();
     void (async () => {
       await flushSessionTiming(sessionId);
       if (!isCurrent()) return;
@@ -358,65 +325,29 @@ export function PiHarnessPanel({
     [cockpitTaskArtifacts],
   );
   const handleActivityMarkdownLinkClick = useCallback(
-    async (rawHref: string | undefined) => {
-      const target = resolveMarkdownLinkTarget(
-        `${workspaceRoot ?? ""}/__pi_rpc_activity__.md`,
-        rawHref,
-      );
-
-      if (target.type === "external") {
-        try {
-          await openUrl(target.href);
-          dispatch(workspaceErrorSet(null));
-        } catch (openError) {
-          dispatch(workspaceErrorSet(formatError(openError, `open URL ${target.href}`)));
-        }
-        return;
-      }
-
-      if (target.type === "unsupported") {
-        dispatch(workspaceErrorSet(`Unsupported Pi markdown link protocol: ${target.href}`));
-        return;
-      }
-
-      if (target.type === "ignore") return;
-
-      try {
-        await dispatch(openFile({ path: target.path, source: "project" })).unwrap();
-      } catch (openError) {
-        dispatch(workspaceErrorSet(formatError(openError, `open link ${rawHref}`)));
-      }
-    },
+    (rawHref: string | undefined) => openSessionActivityLink(dispatch, workspaceRoot, rawHref),
     [dispatch, workspaceRoot],
   );
 
-  useEffect(() => {
-    const wasRunningOrCompacting = wasRunningOrCompactingRef.current;
-    const isNowRunningOrCompacting = isRunning || isCompacting;
-    wasRunningOrCompactingRef.current = isNowRunningOrCompacting;
-    if (!isActive || !durableSessionPath || isNowRunningOrCompacting || !wasRunningOrCompacting)
-      return;
-
-    let cancelled = false;
-    void piRpcLoadSessionActivity(durableSessionPath)
-      .then((history) => {
-        if (cancelled) return;
-        dispatch(
-          activityHydrateRefsRestored({
-            sessionId,
-            entries: history.entries,
-            sessionPath: history.sessionPath,
-          }),
-        );
-      })
-      .catch((error: unknown) => {
-        console.warn("Failed to refresh Pi session activity hydration refs", error);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [dispatch, durableSessionPath, isActive, isCompacting, isRunning, sessionId]);
+  useEffect(
+    () =>
+      refreshActivityReferences(
+        dispatch,
+        sessionId,
+        durableSessionPath,
+        isActive,
+        isRunning || isCompacting,
+      ),
+    [
+      dispatch,
+      durableSessionPath,
+      isActive,
+      isCompacting,
+      isRunning,
+      refreshActivityReferences,
+      sessionId,
+    ],
+  );
 
   const { canHydrateCompactEntry, handleHydrateCompactEntry, handleReleaseCompactEntry } =
     usePiActivityHydration(sessionId, activityLog, durableSessionPath);
@@ -431,39 +362,14 @@ export function PiHarnessPanel({
     inputRef.current?.focus();
   }, [userClosedModelPicker, userClosedResumePicker, userClosedTree, thinkingPickerTarget]);
 
-  useEffect(() => {
-    const nextDefault = defaultSessionName?.trim();
-    if (nextDefault && !nameInitializationInFlightRef.current) {
-      sessionNameFallbackRef.current = nextDefault;
-    }
-  }, [defaultSessionName]);
-
-  const prepareSessionNameChange = useCallback(() => {
-    allowNameInitializationRef.current = true;
-    nameInitializationInFlightRef.current = false;
-    sessionNameFallbackRef.current =
-      generateDefaultSessionNameRef.current?.().trim() || sessionNameFallbackRef.current;
-  }, []);
+  useEffect(
+    () => nameInitialization.updateDefault(defaultSessionName),
+    [defaultSessionName, nameInitialization],
+  );
 
   const setConfirmedSessionName = useCallback(
     (name: string | null) => {
-      if (name) {
-        nameInitializationInFlightRef.current = false;
-        onRenameRef.current?.(name);
-        return;
-      }
-      const fallback = sessionNameFallbackRef.current;
-      const commandRename = onCommandRenameRef.current;
-      if (
-        !allowNameInitializationRef.current ||
-        !fallback ||
-        !commandRename ||
-        nameInitializationInFlightRef.current
-      )
-        return;
-      nameInitializationInFlightRef.current = true;
-      void commandRename(fallback).catch((error: unknown) => {
-        nameInitializationInFlightRef.current = false;
+      nameInitialization.confirm(name, (error) => {
         dispatch(
           sessionError({
             sessionId,
@@ -473,7 +379,7 @@ export function PiHarnessPanel({
         );
       });
     },
-    [dispatch, sessionId],
+    [dispatch, nameInitialization, sessionId],
   );
 
   useLayoutEffect(() => {
@@ -483,25 +389,7 @@ export function PiHarnessPanel({
 
   const rpcSetters = useMemo(
     (): PiRpcEventSetters => ({
-      setCurrentModel: (currentModel, contextWindow) =>
-        dispatch(sessionStatusSnapshotUpdated({ sessionId, currentModel, contextWindow })),
-      setCurrentThinkingLevel: (currentThinkingLevel) =>
-        dispatch(sessionStatusSnapshotUpdated({ sessionId, currentThinkingLevel })),
-      setContextPct: (contextPct) =>
-        dispatch(sessionStatusSnapshotUpdated({ sessionId, contextPct })),
-      setSessionCost: (sessionCost) =>
-        dispatch(sessionStatusSnapshotUpdated({ sessionId, sessionCost })),
-      setSessionUsage: (sessionUsage, sessionPath) =>
-        dispatch(sessionUsageReceived({ sessionId, sessionUsage, sessionPath })),
-      setSessionCompactionCount: (sessionCompactionCount, sessionPath) =>
-        dispatch(
-          sessionCompactionCountReceived({ sessionId, sessionCompactionCount, sessionPath }),
-        ),
-      setSessionUserMessageCount: (sessionUserMessageCount, sessionPath) =>
-        dispatch(
-          sessionUserMessageCountReceived({ sessionId, sessionUserMessageCount, sessionPath }),
-        ),
-      setTurnCount: (turnCount) => dispatch(sessionStatusSnapshotUpdated({ sessionId, turnCount })),
+      ...sessionStatusEvents(dispatch, sessionId),
       setAvailableModels: (models) => {
         setAvailableModels(models);
         setUserClosedModelPicker(false);
@@ -523,12 +411,12 @@ export function PiHarnessPanel({
       setIsCompacting,
       setCompactionLabel,
       setConfirmedSessionName,
-      prepareSessionNameChange,
+      prepareSessionNameChange: nameInitialization.prepareChange,
       inputRef,
     }),
     [
       dispatch,
-      prepareSessionNameChange,
+      nameInitialization,
       refreshThinkingCapabilities,
       sessionId,
       setConfirmedSessionName,
@@ -783,12 +671,9 @@ export function PiHarnessPanel({
           mode={authDialogRequest.mode}
           providerRef={authDialogRequest.providerRef}
           onClose={() => setAuthDialogRequest(null)}
-          onComplete={(message) => {
-            dispatch(sessionStatusSnapshotUpdated({ sessionId, currentModel }));
-            void piRpcSendRaw(sessionId, JSON.stringify({ type: "get_available_models" }));
-            void piRpcSendRaw(sessionId, JSON.stringify({ type: "get_state" }));
-            dispatch(workspaceErrorSet(message));
-          }}
+          onComplete={(message) =>
+            refreshAfterSessionAuth(dispatch, sessionId, currentModel, message)
+          }
         />
       ) : null}
 
@@ -821,60 +706,19 @@ export function PiHarnessPanel({
             return s.label.toLowerCase().includes(q);
           }}
           onSelect={(item) => {
-            const s = item as (typeof resumeSessions)[0];
-            if (isRestoringSession) return;
-            const generation = ++resumeGeneration.current;
-            const connection = sessionState?.connectionGeneration;
-            const isCurrent = () =>
-              generation === resumeGeneration.current &&
-              dispatch(
-                (_dispatch, getState) =>
-                  getState().piRpc.sessions[sessionId]?.connectionGeneration === connection,
-              );
-            dispatch(sessionRestorationStarted(sessionId));
-            void (async () => {
-              await flushSessionTiming(sessionId);
-              if (!isCurrent()) return;
-              const history = await piRpcLoadSessionActivity(s.path);
-              if (!isCurrent()) return;
-              await piRpcSendRawAndWaitForResponse(
-                sessionId,
-                JSON.stringify({
-                  type: "switch_session",
-                  sessionPath: s.path,
-                  id: crypto.randomUUID(),
-                }),
-                ["resume_session", "switch_session"],
-              );
-              if (!isCurrent()) return;
-              await restorePiResumePreferences({
-                sessionId,
-                savedSettings: history.savedSettings,
-                defaultModel: defaultPiModel,
-                defaultThinking: defaultPiThinking,
-                isCurrent,
-              });
-              if (!isCurrent()) return;
-              setActiveSessionPath(s.path);
-              dispatch(sessionPathUpdated({ sessionId, sessionPath: s.path }));
-              await loadSelectedResumeSessionState({
-                dispatch,
-                rpcSessionId: sessionId,
-                cockpitSessionId,
-                session: s,
-                workspace: workspaceSummary ?? null,
-                isCurrent,
-              });
-              if (isCurrent()) {
-                dispatch(sessionRestorationCompleted(sessionId));
-                refreshPiRpcSessionSnapshot(sessionId);
-              }
-            })().catch((error: unknown) => {
-              if (isCurrent())
-                dispatch(
-                  sessionError({ sessionId, message: formatError(error, "resume session") }),
-                );
+            const resume = startPanelResume({
+              dispatch,
+              sessionId,
+              cockpitSessionId,
+              session: item as PiResumeSessionSummary,
+              workspace: workspaceSummary ?? null,
+              defaultModel: defaultPiModel,
+              defaultThinking: defaultPiThinking,
+              isRestoringSession,
+              beginChange: beginSessionChange,
+              setActiveSessionPath,
             });
+            if (!resume) return;
             setUserClosedResumePicker(true);
             setResumeSessions([]);
           }}

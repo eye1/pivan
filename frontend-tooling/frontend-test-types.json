@@ -66,7 +66,6 @@
     "src/__tests__/NotificationBanner.test.tsx": "dom",
     "src/__tests__/PiAuthDialog.test.tsx": "dom",
     "src/__tests__/PiHarnessInputBar.test.tsx": "dom",
-    "src/__tests__/PiHarnessPanel.test.tsx": "dom",
     "src/__tests__/PiHarnessPanelForkConfirm.test.tsx": "dom",
     "src/__tests__/PiHarnessPanelStreamingRegression.test.tsx": "dom",
     "src/__tests__/PiMarkdown.test.tsx": "dom",
@@ -544,7 +543,6 @@
     "src/__tests__/NotificationBanner.test.tsx": 2133,
     "src/__tests__/PiAuthDialog.test.tsx": 19251,
     "src/__tests__/PiHarnessInputBar.test.tsx": 11182,
-    "src/__tests__/PiHarnessPanel.test.tsx": 66857,
     "src/__tests__/PiHarnessPanelForkConfirm.test.tsx": 8502,
     "src/__tests__/PiHarnessPanelStreamingRegression.test.tsx": 24876,
     "src/__tests__/PiMarkdown.test.tsx": 9677,
@@ -700,6 +698,7 @@
     "src/__tests__/worktreeRemoval.test.tsx": 11549
   },
   "journeys": {
+    "src/__tests__/PiHarnessPanel.journey.test.tsx": "session-interaction",
     "src/__tests__/PiSessionPanel.journey.test.tsx": "session-launch",
     "src/__tests__/editorArea.journey.test.tsx": "editor",
     "src/__tests__/kanbanBoardPane.journey.test.tsx": "kanban"
