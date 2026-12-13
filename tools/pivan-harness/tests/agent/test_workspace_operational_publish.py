@@ -14,7 +14,8 @@ def test_copied_cli_publishes_exact_selection_preserves_modes_staging_and_bytes(
     supplied = {f"{skill}/SKILL.md": "---\nname: supplied-skill\n---\n",
                 script: "#!/usr/bin/env python3\nprint('supplied')\n",
                 f"{skill}/scripts/requirements.txt": "example==1.0\n"}
-    for name, content in supplied.items():
+    odd_paths = {name: f"approved: {name}\n" for name in ("-leading.md", ":(glob)*.md", "space ü.md")}
+    for name, content in (supplied | odd_paths).items():
         path = root / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content)
@@ -29,32 +30,26 @@ def test_copied_cli_publishes_exact_selection_preserves_modes_staging_and_bytes(
     (root / "unrelated.md").write_text("foreign unstaged\n")
     (root / "untracked.md").write_text("foreign new\n")
     before = git(root, "ls-files", "--stage", "--", "unrelated.md")
-    selected = (REF, KEEP, *supplied)
+    selected = (REF, KEEP, *supplied, *odd_paths)
     result, data = invoke(root, "--message", "Approved maintenance", *(f"--path={name}" for name in selected), package=package)
     assert result.returncode == 0, data
     assert data["state"] == "published" and data["localCreated"] and data["indexReconciled"]
     commit = data["commit"]
     assert git(remote, "rev-parse", "refs/heads/main").decode() == commit
     assert git(remote, "show", f"{commit}:{REF}") == b"approved whole working file"
-    assert set(git(root, "diff-tree", "--no-commit-id", "--name-only", "-r", commit).decode().splitlines()) == set(selected)
+    changed = git(root, "diff-tree", "--no-commit-id", "--name-only", "-r", "-z", commit)
+    assert set(changed.decode().rstrip("\0").split("\0")) == set(selected)
     tree = git(remote, "ls-tree", "-r", commit, "--", skill).decode().splitlines()
     assert {row.split("\t")[1]: row.split()[0] for row in tree} == {
         name: "100755" if name == script else "100644" for name in supplied}
-    assert git(remote, "show", f"{commit}:{script}").decode() == supplied[script].strip()
+    for name, content in ({script: supplied[script]} | odd_paths).items():
+        assert git(remote, "show", f"{commit}:{name}").decode() == content.strip()
     assert git(root, "status", "--porcelain", "--", f"{skill}/LICENSE").decode().startswith("??")
     assert git(root, "ls-files", "--stage", "--", "unrelated.md") == before
     assert (root / "unrelated.md").read_text() == "foreign unstaged\n"
     assert (root / "untracked.md").read_text() == "foreign new\n"
     assert data["operationIds"]
-    again, noop = invoke(root, "--message", "Repeat", "--path", REF, "--path", KEEP, package=package)
-    assert again.returncode == 0 and noop["state"] == "no-op", noop
-    assert noop["pathProvenance"] == [
-        {"path": path, "commit": commit, "subject": "Approved maintenance", "remoteConfirmed": True}
-        for path in (REF, KEEP)
-    ]
     assert git(root, "rev-parse", "HEAD").decode() == commit
-    observed, observation = invoke(root, "--observe", commit, package=package)
-    assert observed.returncode == 0 and observation["state"] == "published"
 
 
 def test_rejected_push_observe_and_exact_resume_without_duplicate(repository):
@@ -80,22 +75,12 @@ def test_rejected_push_observe_and_exact_resume_without_duplicate(repository):
     assert git(remote, "rev-parse", "refs/heads/main").decode() == commit
 
 
-def test_literal_odd_paths(repository):
-    root, remote = repository
-    names = ("-leading.md", ":(glob)*.md", "space ü.md")
-    for name in names:
-        (root / name).write_text(f"approved: {name}\n")
-    result, data = invoke(root, "--message", "Literal", *(f"--path={name}" for name in names))
-    assert result.returncode == 0, data
-    for name in names:
-        assert git(remote, "show", f"main:{name}").decode() == f"approved: {name}"
-
-
 def test_noop_reports_each_path_history_without_effects(repository):
     root, remote = repository
     literal = ":(glob)*.md"
     (root / REF).write_text("first\n")
-    git(root, "add", "--", REF)
+    (root / KEEP).unlink()
+    git(root, "add", "--", REF, KEEP)
     git(root, "commit", "-m", "first change")
     first = git(root, "rev-parse", "HEAD").decode()
     (root / literal).write_text("literal\n")
@@ -112,13 +97,14 @@ def test_noop_reports_each_path_history_without_effects(repository):
     index = (root / ".git/index").read_bytes()
     head = git(root, "rev-parse", "HEAD")
     before = (root / REF).read_bytes(), (root / literal).read_bytes(), (root / "unrelated.md").read_bytes()
-    paths = [REF, literal, "never-existed.md"]
+    paths = [REF, KEEP, literal, "never-existed.md"]
     arguments = [value for path in paths for value in ("--path=" + path,)]
     result, data = invoke(root, "--message", "No change", *arguments)
     assert result.returncode == 0 and data["state"] == "no-op", data
     assert data["commit"] is None and not any(data[key] for key in ("localCreated", "pushAttempted", "indexReconciled"))
     assert data["pathProvenance"] == [
         {"path": REF, "commit": first, "subject": "first change", "remoteConfirmed": True},
+        {"path": KEEP, "commit": first, "subject": "first change", "remoteConfirmed": True},
         {"path": literal, "commit": second, "subject": "literal change", "remoteConfirmed": True},
         {"path": "never-existed.md", "commit": None, "subject": None, "remoteConfirmed": None},
     ]
@@ -126,6 +112,7 @@ def test_noop_reports_each_path_history_without_effects(repository):
         assert text in data["nextAction"]
     assert git(root, "rev-parse", "HEAD") == head == git(remote, "rev-parse", "refs/heads/main")
     assert (root / ".git/index").read_bytes() == index
+    assert not (root / KEEP).exists()
     assert ((root / REF).read_bytes(), (root / literal).read_bytes(), (root / "unrelated.md").read_bytes()) == before
 
 

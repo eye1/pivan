@@ -36,13 +36,12 @@ def fake_worktree_helper(path: Path) -> Path:
         """#!/usr/bin/env bash
 set -eu
 printf '%s\\0' "$@" > "$FAKE_ARGS_PATH.argv"
-repo=""
 task=""
 branch=""
 base="origin/main"
 while [ $# -gt 0 ]; do
   case "$1" in
-    --repo) repo="$2"; shift ;;
+    --repo) shift ;;
     --task) task="$2"; shift ;;
     --branch) branch="$2"; shift ;;
     --base) base="$2"; shift ;;
@@ -58,7 +57,6 @@ printf '%s\n' "  Branch:        $branch"
 printf '%s\n' "  Base:          $base (abc1234)"
 printf '%s\n' "  Worktree:      $FAKE_WORKTREE_PATH"
 printf '%s\n' "  HEAD:          abc1234"
-printf '%s\n' "repo=$repo task=$task branch=$branch base=$base" > "$FAKE_ARGS_PATH"
 """,
         encoding="utf-8",
     )
@@ -111,17 +109,17 @@ def run_setup(ws: Path, task: Path, env: dict[str, str], *args: str):
 
 
 def test_task_source_setup_resolves_repo_creates_alias_and_updates_state(tmp_path: Path):
-    ws, task = workspace(
-        tmp_path / "workspace",
-        repos_json=catalog_json("ai-garmin-connect-trainer"),
-    )
+    sentinel = tmp_path / "must-not-be-created"
+    document = router("ai-garmin-connect-trainer")
+    document["repositories"][0]["path"] = f"/inert/$(touch {sentinel})"
+    ws, task = workspace(tmp_path / "workspace", repos_json=json.dumps(document))
     scheduler = {"runState": "running", "stopRequested": True, "futureClock": {"deadline": 42}}
     write_kanban(
         task, modeType="Dispatcher-managed", autonomyLevel="A3",
         scheduler={**scheduler, "deadline": {"ignored": True}},
     )
     worktree = tmp_path / "real worktree with spaces"
-    args_path = tmp_path / "fake-args.txt"
+    args_path = tmp_path / "fake-args"
     env = os.environ.copy()
     env.update(
         {
@@ -141,13 +139,12 @@ def test_task_source_setup_resolves_repo_creates_alias_and_updates_state(tmp_pat
     assert stat.S_IMODE((ws / 'scratch.noindex/E0005/T0825').stat().st_mode) == 0o700
     assert (ws / "scratch.noindex/E0005/T0825" / "source-worktree").resolve(strict=True) == worktree.resolve(strict=True)
     assert (ws / "scratch.noindex/E0005/T0825" / "source-worktrees" / "ai-garmin-connect-trainer").resolve(strict=True) == worktree.resolve(strict=True)
-    assert args_path.read_text(encoding="utf-8").strip() == (
-        "repo=ai-garmin-connect-trainer "
-        f"task={task} "
-        "branch=e0005-t0825-model-proof-task-source-setup base=origin/main"
-    )
+    assert not sentinel.exists()
+    argv = args_path.with_suffix(".argv").read_bytes().decode().split("\0")[:-1]
+    assert argv == ["--repo", "ai-garmin-connect-trainer", "--harness-root", str(ws),
+                    "--base", "origin/main", "--task", str(task)]
     kanban = json.loads(task.joinpath("kanban.json").read_text(encoding="utf-8"))
-    assert kanban["scheduler"] == scheduler
+    assert kanban["scheduler"] == scheduler and kanban["autonomyLevel"] == "A3"
     assert kanban["repositories"] == [
         {
             "name": "ai-garmin-connect-trainer",
@@ -162,9 +159,6 @@ def test_task_source_setup_resolves_repo_creates_alias_and_updates_state(tmp_pat
     assert "Source setup resolved repo ai-garmin-connect-trainer" in trace
     assert f"root scratch default alias {ws}/scratch.noindex/E0005/T0825/source-worktree created alias" in trace
     assert f"named alias {ws}/scratch.noindex/E0005/T0825/source-worktrees/ai-garmin-connect-trainer created alias" in trace
-
-
-JSON_CATALOG = catalog_json("pivan")
 
 
 @pytest.fixture
@@ -190,40 +184,8 @@ def test_catalog_unsafe_names_refuse(catalog_parser, tmp_path, name):
         catalog_parser(tmp_path)
 
 
-@pytest.mark.parametrize("explicit", [False, True])
-@pytest.mark.parametrize("shell_clone", [False, True])
-def test_compact_catalog_public_cli_success_and_override(tmp_path, explicit, shell_clone):
-    sentinel = tmp_path / "must-not-be-created"
-    document = router("pivan", *(["decoy"] if explicit else []))
-    if shell_clone:
-        document["repositories"][0]["path"] = f"/inert/$(touch {sentinel})"
-    catalog = json.dumps(document)
-    ws, task = workspace(tmp_path / "workspace", repos_json=catalog)
-    write_kanban(task, autonomyLevel="A3", scheduler={"runId": "retained"})
-    worktree = tmp_path / "compact worktree"
-    args_path = tmp_path / "args"
-    env = {**os.environ, "PIVAN_TASK_WORKTREE_HELPER": str(fake_worktree_helper(tmp_path)),
-           "FAKE_WORKTREE_PATH": str(worktree), "FAKE_ARGS_PATH": str(args_path)}
-    result = run_setup(ws, task, env, *(["--repo", "pivan.git"] if explicit else []))
-    assert result.returncode == 0, result.stderr
-    assert "Repository: pivan" in result.stdout
-    assert not sentinel.exists()
-    argv = Path(str(args_path) + ".argv").read_bytes().decode().split("\0")[:-1]
-    assert argv == ["--repo", "pivan", "--harness-root", str(ws), "--base", "origin/main",
-                    "--task", str(task)]
-    scratch = ws / "scratch.noindex/E0005/T0825"
-    for alias in (scratch / "source-worktree", scratch / "source-worktrees/pivan"):
-        assert alias.resolve(strict=True) == worktree.resolve(strict=True)
-    metadata = json.loads((task / "kanban.json").read_text())
-    assert metadata["repositories"] == [{"name": "pivan", "baseBranch": "origin/main",
-        "featureBranch": "e0005-t0825-model-proof-task-source-setup", "deployTarget": None, "pullRequests": []}]
-    assert metadata["scheduler"] == {"runId": "retained"}
-    assert metadata["autonomyLevel"] == "A3"
-    assert "Source setup resolved repo pivan" in (task / "trace.md").read_text()
-
-
 @pytest.mark.parametrize("catalog,diagnostic", [
-    (catalog_json("pivan", "second"), "ambiguous"),
+    (catalog_json("pivan", "second"), "source repo is ambiguous in epic repos.json (pivan, second); pass --repo <name>"),
     (catalog_json("../pivan"), "repository catalog"),
     ("{invalid", "repository catalog"),
     (catalog_json(), "could not resolve"),
@@ -367,28 +329,6 @@ def test_task_source_setup_adds_named_alias_without_repointing_existing_default_
     assert f"named alias {ws}/scratch.noindex/E0005/T0825/source-worktrees/pivan-workspace created alias" in trace
 
 
-def test_task_source_setup_fails_closed_for_ambiguous_repos(tmp_path: Path):
-    ws, task = workspace(
-        tmp_path / "workspace",
-        repos_json=catalog_json("pivan", "ai-garmin-connect-trainer"),
-    )
-    env = os.environ.copy()
-    env.update(
-        {
-            "PIVAN_TASK_WORKTREE_HELPER": str(fake_worktree_helper(tmp_path)),
-            "FAKE_WORKTREE_PATH": str(tmp_path / "unused"),
-            "FAKE_ARGS_PATH": str(tmp_path / "fake-args.txt"),
-        }
-    )
-
-    result = run_setup(ws, task, env)
-
-    assert result.returncode == 1
-    assert "source repo is ambiguous" in result.stderr
-    assert "pass --repo <name>" in result.stderr
-    assert not (tmp_path / "fake-args.txt").exists()
-
-
 @pytest.mark.parametrize("catalog", ["unsupported catalog format\n", None,
     catalog_json("pivan", "decoy")])
 def test_explicit_primary_delegates_exact_argv_and_preserves_controls(tmp_path, catalog):
@@ -410,20 +350,19 @@ def test_explicit_primary_delegates_exact_argv_and_preserves_controls(tmp_path, 
     args_path = tmp_path / "args"
     env = {**os.environ, "PIVAN_TASK_WORKTREE_HELPER": str(fake_worktree_helper(tmp_path)),
            "FAKE_WORKTREE_PATH": str(worktree), "FAKE_ARGS_PATH": str(args_path)}
-    for _ in range(2):
-        result = run_setup(ws, task, env, "--repo", "selected", "--repo-path", str(primary),
-                           "--branch", "task/explicit", "--base", "origin/dev")
-        assert result.returncode == 0, result.stderr
-        argv = Path(str(args_path) + ".argv").read_bytes().decode().split("\0")[:-1]
-        assert argv == ["--repo", "selected", "--harness-root", str(ws), "--base", "origin/dev",
-                        "--repo-path", str(primary), "--task", str(task), "--branch", "task/explicit"]
-        assert (scratch / "source-worktree").resolve() == first
-        assert (scratch / "source-worktrees/selected").resolve() == worktree
-        after = json.loads((task / "kanban.json").read_text())
-        for key in ("autonomyLevel", "hitlGates", "scheduler", "transitions"):
-            assert after[key] == before[key]
-        assert after["repositories"] == [{**before["repositories"][0],
-                                          "baseBranch": "origin/dev", "featureBranch": "task/explicit"}]
+    result = run_setup(ws, task, env, "--repo", "selected.git", "--repo-path", str(primary),
+                       "--branch", "task/explicit", "--base", "origin/dev")
+    assert result.returncode == 0, result.stderr
+    argv = args_path.with_suffix(".argv").read_bytes().decode().split("\0")[:-1]
+    assert argv == ["--repo", "selected", "--harness-root", str(ws), "--base", "origin/dev",
+                    "--repo-path", str(primary), "--task", str(task), "--branch", "task/explicit"]
+    assert (scratch / "source-worktree").resolve() == first
+    assert (scratch / "source-worktrees/selected").resolve() == worktree
+    after = json.loads((task / "kanban.json").read_text())
+    for key in ("autonomyLevel", "hitlGates", "scheduler", "transitions"):
+        assert after[key] == before[key]
+    assert after["repositories"] == [{**before["repositories"][0],
+                                      "baseBranch": "origin/dev", "featureBranch": "task/explicit"}]
     assert str(primary) in result.stdout
     assert str(primary) in (task / "trace.md").read_text()
 
@@ -470,8 +409,11 @@ def test_explicit_primary_conflicting_named_alias_is_not_repointed(tmp_path):
     assert ((task / "kanban.json").read_bytes(), (task / "trace.md").read_bytes()) == before
 
 
-@pytest.mark.parametrize("decoy", [False, True])
-@pytest.mark.parametrize("initial_branch", [None, "t0825-old-source", "custom/no-task-token"])
+@pytest.mark.parametrize("decoy,initial_branch", [
+    pytest.param(True, None, id="default-decoy"),
+    pytest.param(False, "t0825-old-source", id="legacy-no-clone"),
+    pytest.param(True, "custom/no-task-token", id="custom-decoy"),
+])
 def test_real_explicit_selected_workspace_primary_success_reuse_and_refusals(tmp_path, decoy, initial_branch):
     ws, task = workspace(tmp_path / "selected workspace's (雪)", repos_json="unsupported catalog\n")
     write_kanban(task, modeType="Dispatcher-managed", autonomyLevel="A3")

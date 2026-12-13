@@ -38,8 +38,18 @@ def test_branch_qualified_aliases_are_independent_competing_claims(resources):
         worktrees.shared_reference(root, task, resource, [task, other])
 
 
-def test_setup_cas_preserves_concurrent_metadata_and_reports_conflict(resources, monkeypatch):
-    _, task, _, _, _, _ = resources
+@pytest.fixture
+def allocation_metadata(tmp_path):
+    task = tmp_path / "epics/E0005-demo/T0001-example"
+    task.mkdir(parents=True)
+    (task / "kanban.json").write_text(json.dumps({"schemaVersion": 1, "repositories": [
+        {"name": "demo", "featureBranch": "t0001-feature", "baseBranch": "origin/main"},
+    ]}))
+    return task
+
+
+def test_setup_cas_preserves_concurrent_metadata_and_reports_conflict(allocation_metadata, monkeypatch):
+    task = allocation_metadata
     original = task_completion.replace
     def concurrent(path, expected, content):
         value = json.loads(path.read_text())
@@ -54,14 +64,16 @@ def test_setup_cas_preserves_concurrent_metadata_and_reports_conflict(resources,
     assert len(saved["repositories"]) == 1
 
 
-def test_exact_allocation_update_does_not_consume_unrelated_incomplete_row(resources):
-    _, task, _, _, _, metadata = resources
+def test_exact_allocation_update_does_not_consume_unrelated_incomplete_row(allocation_metadata):
+    task = allocation_metadata
+    path = task / "kanban.json"
+    metadata = json.loads(path.read_text())
     incomplete = {"name": "demo", "featureBranch": None, "baseBranch": None,
                   "deployTarget": None, "pullRequests": [], "opaque": "retained"}
     metadata["repositories"].insert(0, incomplete)
-    (task / "kanban.json").write_text(json.dumps(metadata))
+    path.write_text(json.dumps(metadata))
     assert upsert_kanban(task, repo="demo", base="main", branch="t0001-feature")
-    saved = json.loads((task / "kanban.json").read_text())["repositories"]
+    saved = json.loads(path.read_text())["repositories"]
     assert saved[0] == incomplete and len(saved) == 2
     from kanban_transition_rules import ensure_repository
     assert ensure_repository({"repositories": saved}, "demo", "t0001-feature") is saved[1]
