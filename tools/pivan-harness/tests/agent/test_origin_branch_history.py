@@ -3,6 +3,7 @@ import json
 
 import pytest
 
+from harness_kit import build_epic, build_task, write_raw
 from origin_branch_fixture import rows
 from retention_workspace import git, retention
 
@@ -10,16 +11,14 @@ from retention_workspace import git, retention
 def null_records(fixture, count=11):
     _, root, task, _, _, metadata, _ = fixture
     tasks = []
+    history = build_epic(root, "E0001-history")
     for i in range(2, count + 2):
-        parent = root / "epics/E0001-history" if i % 2 else task.parent
+        parent = history if i % 2 else task.parent
         other = parent / f"T{i:04d}-historical"
-        other.mkdir(parents=True)
         saved = deepcopy(metadata)
         saved["ownerSession"] = "retained legacy session"
         saved["repositories"][0].update(featureBranch=None, baseBranch="origin/main", pullRequests=[])
-        (other / "checklist.md").write_text("## Status: ✅ Done\n")
-        (other / "kanban.json").write_text(json.dumps(saved))
-        tasks.append(other)
+        tasks.append(build_task(other, status="✅ Done", metadata=saved, items=(("x", "Fixture work complete."),)))
     git(root, "add", ".")
     git(root, "commit", "-m", "no-PR empty feature records")
     return tasks
@@ -33,7 +32,7 @@ def test_no_target_is_not_a_wildcard_feature_claim(branch_fixture, case):
     other = tasks[0]
     value = json.loads((other / "kanban.json").read_text())
     if case == "active-null":
-        (other / "checklist.md").write_text("## Status: 🟡 In progress\n")
+        write_raw(other / "checklist.md", "## Status: 🟡 In progress\n")
     elif case == "missing-clone":
         value["repositories"][0]["name"] = "unavailable-historical-clone"
     elif case == "empty-string":
@@ -50,7 +49,7 @@ def test_no_target_is_not_a_wildcard_feature_claim(branch_fixture, case):
         value["repositories"][0]["baseBranch"] = {"not": "a branch"}
     elif case == "invalid-feature":
         value["repositories"][0]["featureBranch"] = ["not a branch"]
-    (other / "kanban.json").write_text(json.dumps(value))
+    write_raw(other / "kanban.json", json.dumps(value))
     before = {p: p.read_bytes() for task in tasks for p in task.iterdir()}
     local = git(primary, "show-ref")
     result = rows(branch_fixture, apply=True)
@@ -77,7 +76,7 @@ def test_explicit_current_claims_still_preserve(branch_fixture, case):
             value["repositories"][0]["baseBranch"] = None
         if case == "unknown-relevant-clone":
             value["repositories"][0]["name"] = "unavailable-clone"
-    path.write_text(json.dumps(value))
+    write_raw(path, json.dumps(value))
     result = rows(branch_fixture, apply=True)
     assert not any(row["state"] == "deleted" for row in result), result
     assert git(primary, "ls-remote", "origin", "refs/heads/t0001-feature")

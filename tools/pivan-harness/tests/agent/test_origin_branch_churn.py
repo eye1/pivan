@@ -4,6 +4,7 @@ import json
 import pytest
 
 from origin_branch_fixture import rows
+from harness_kit import build_task
 from retention_workspace import git
 
 
@@ -17,9 +18,7 @@ def test_current_observation_is_not_reproved_after_plan(branch_fixture, monkeypa
         value = deepcopy(metadata)
         if change == "new-task":
             other = task.parent / "T0100-late"
-            other.mkdir()
-            (other / "checklist.md").write_text("## Status: 🟡 In progress\n")
-            (other / "kanban.json").write_text(json.dumps(value))
+            build_task(other, status="🟡 In progress", metadata={"repositories": value["repositories"]})
         elif change in ("reopen", "reclose"):
             text = (task / "checklist.md").read_text()
             (task / "checklist.md").write_text(text.replace("✅ Done", "🟡 In progress"))

@@ -8,8 +8,9 @@ from urllib.parse import unquote
 
 import pytest
 
+from harness_kit import build_epic, build_task, write_raw
 from origin_branch_fixture import rows
-from retention_workspace import git, NOW, retention
+from retention_workspace import git, NOW, retention, terminal_task
 
 
 class Probes:
@@ -102,8 +103,8 @@ def test_stale_associations_spend_no_live_candidate_slots(branch_fixture, monkey
             feature = "invalid ref " + str(number)
             malformed += 1
         saved["repositories"][0]["featureBranch"] = feature
-        (other / "checklist.md").write_text("## Status: ✅ Done\n")
-        (other / "kanban.json").write_text(json.dumps(saved))
+        write_raw(other / "checklist.md", "## Status: ✅ Done\n")
+        write_raw(other / "kanban.json", json.dumps(saved))
     git(root, "add", ".")
     git(root, "commit", "-m", "thousands of absent and malformed associations")
     local = git(primary, "show-ref")
@@ -171,12 +172,10 @@ def test_real_live_windows_progress_after_inventory_membership_shrinks(branch_fi
 @pytest.mark.parametrize("branch", ["t0001-feature", "custom-t0999-work", "custom-no-token", "custom-t0001-t0999"])
 def test_unique_exact_owner_wins_over_incidental_cross_epic_hints(branch_fixture, branch):
     _, root, task, primary, _, metadata, _ = branch_fixture
-    other = root / "epics/E0001-tools" / task.name
-    other.mkdir(parents=True)
-    (other / "checklist.md").write_text((task / "checklist.md").read_text())
+    other = build_epic(root, "E0001-tools") / task.name
     saved = deepcopy(metadata)
     saved["repositories"][0]["featureBranch"] = "other-branch"
-    (other / "kanban.json").write_text(json.dumps(saved))
+    terminal_task(other, NOW - timedelta(days=7), metadata=saved)
     if branch != "t0001-feature":
         git(primary, "branch", branch)
         git(primary, "push", "origin", branch)
@@ -193,12 +192,10 @@ def test_full_pair_fallback_and_conservative_legacy_collision(branch_fixture):
     refused = {"repair-t0001-old", "e0005-t00010-old", "xe0005-t0001-old", "e0005-t0001-e0001-t0001",
                "e0005-t0001-t0002", "e0005-other-t0001", "e9999-t0001-old"}
     _, root, task, primary, _, metadata, _ = branch_fixture
-    other = root / "epics/E0001-tools" / task.name
-    other.mkdir(parents=True)
-    (other / "checklist.md").write_text((task / "checklist.md").read_text())
+    other = build_epic(root, "E0001-tools") / task.name
     saved = deepcopy(metadata)
     saved["repositories"][0]["featureBranch"] = "other-branch"
-    (other / "kanban.json").write_text(json.dumps(saved))
+    terminal_task(other, NOW - timedelta(days=7), metadata=saved)
     refs = {f"refs/heads/{branch}" for branch in qualified | refused}
     git(primary, "push", "origin", *(f"HEAD:{ref}" for ref in sorted(refs)))
     before = git(primary, "ls-remote", "--heads", "origin"), (other / "kanban.json").read_bytes()
@@ -223,9 +220,8 @@ def test_same_origin_alias_exact_discovery_and_protective_claims(branch_fixture,
         metadata["repositories"].append(alias)
     else:
         metadata["repositories"][0]["featureBranch"] = branch
-        other = root / "epics/E0001-tools" / task.name
-        other.mkdir(parents=True)
-        (other / "checklist.md").write_text((task / "checklist.md").read_text())
+        other = build_epic(root, "E0001-tools") / task.name
+        terminal_task(other, NOW - timedelta(days=7))
         if claim == "base":
             alias.update(baseBranch="origin/" + branch, featureBranch=None)
         elif claim == "null-base":
@@ -233,7 +229,7 @@ def test_same_origin_alias_exact_discovery_and_protective_claims(branch_fixture,
         elif claim == "selected-null-base":
             metadata["repositories"][0]["baseBranch"] = None
             alias.update(featureBranch=None)
-        (other / "kanban.json").write_text(json.dumps({**metadata, "repositories": [alias]}))
+        write_raw(other / "kanban.json", json.dumps({**metadata, "repositories": [alias]}))
     (task / "kanban.json").write_text(json.dumps(metadata))
     before = git(primary, "show-ref"), (primary / ".git/config").read_bytes()
     packet = (task / "kanban.json").read_bytes()
@@ -250,14 +246,13 @@ def test_same_origin_alias_exact_discovery_and_protective_claims(branch_fixture,
 def test_competing_claims_preserve_exact_live_ref(branch_fixture, monkeypatch, claim):
     _, root, task, primary, _, metadata, _ = branch_fixture
     if claim == "epic-id-collision":
-        other = root / "epics/E0001-history/T0001-collision"
+        other = build_epic(root, "E0001-history") / "T0001-collision"
     else:
         other = task.parent / "T0002-owner"
-    other.mkdir(parents=True)
-    (other / "checklist.md").write_text("## Status: ✅ Done\n")
     saved = deepcopy(metadata)
     if claim == "base":
         saved["repositories"][0].update(baseBranch="origin/t0001-feature", featureBranch=None)
+    build_task(other, status="✅ Done", metadata=saved, items=(("x", "Fixture work complete."),))
     save(root, other, saved, "exact competing owner record")
     if claim == "historical-feature":
         saved["repositories"][0]["featureBranch"] = "t0002-followup"

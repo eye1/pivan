@@ -3,6 +3,7 @@ import json
 
 import pytest
 
+from harness_kit import init_repository, write_raw
 from origin_branch_fixture import rows
 from retention_workspace import git
 from test_origin_branch_history import null_records
@@ -22,7 +23,7 @@ def test_selected_incomplete_base_preserves(branch_fixture, association, base):
         del repo["baseBranch"]
     else:
         repo["baseBranch"] = base
-    (task / "kanban.json").write_text(json.dumps(metadata))
+    write_raw(task / "kanban.json", json.dumps(metadata))
     before = git(remote, "show-ref")
     result = rows(branch_fixture, apply=True)
     assert result and all(row["state"] == "skipped" for row in result), result
@@ -34,7 +35,7 @@ def test_selected_incomplete_base_preserves(branch_fixture, association, base):
 def test_named_selected_feature_type_is_validated(branch_fixture, feature):
     _, _, task, primary, remote, metadata, _ = branch_fixture
     metadata["repositories"][0]["featureBranch"] = feature
-    (task / "kanban.json").write_text(json.dumps(metadata))
+    write_raw(task / "kanban.json", json.dumps(metadata))
     before = git(remote, "show-ref")
     result = rows(branch_fixture, apply=True)
     valid = feature is None or isinstance(feature, str)
@@ -59,7 +60,7 @@ def test_incomplete_alias_is_exact_claim_conservative(branch_fixture, resolved, 
         metadata["repositories"][0]["featureBranch"] = "t0001-feature"
     elif claim == "base":
         metadata["repositories"][0]["baseBranch"] = "origin/t0001-feature"
-    path.write_text(json.dumps(metadata))
+    write_raw(path, json.dumps(metadata))
     before = path.read_bytes(), git(primary, "show-ref"), (primary / ".git/config").read_bytes()
     result = rows(branch_fixture, apply=True)
     candidate = next(row for row in result if row.get("ref") == "refs/heads/t0001-feature")
@@ -71,8 +72,7 @@ def test_incomplete_alias_is_exact_claim_conservative(branch_fixture, resolved, 
 @pytest.mark.parametrize("competing", [False, True])
 def test_independent_provider_groups_keep_local_claims(branch_fixture, monkeypatch, competing):
     branches, _, task, primary, remote, metadata, _ = branch_fixture
-    other_remote = remote.with_name("other.git")
-    git(primary.parent, "init", "--bare", str(other_remote))
+    other_remote = init_repository(remote.with_name("other.git"), bare=True)
     alias = primary.parent / "other"
     git(primary.parent, "clone", str(remote), str(alias))
     git(alias, "remote", "set-url", "origin", str(other_remote))
@@ -84,7 +84,7 @@ def test_independent_provider_groups_keep_local_claims(branch_fixture, monkeypat
     value = deepcopy(metadata)
     value["repositories"] = [{"name": "other", "baseBranch": None,
                                "featureBranch": "t0001-feature" if competing else None}]
-    (other / "kanban.json").write_text(json.dumps(value))
+    write_raw(other / "kanban.json", json.dumps(value))
     monkeypatch.setattr(branches, "provider_repository", lambda url: "example/other" if url == str(other_remote) else "example/demo")
     monkeypatch.setattr(branches, "api", lambda budget, repo, endpoint: {
         "id": 2 if repo == alias else 1, "full_name": endpoint.removeprefix("repos/"), "default_branch": "main"})

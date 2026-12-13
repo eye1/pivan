@@ -4,19 +4,14 @@ import json
 
 import pytest
 
+from harness_kit import FakeClock, write_raw
 from origin_branch_fixture import rows
-from retention_workspace import git, NOW, retention
+from retention_workspace import git, NOW, retention, terminal_task
 
 
-class Clock:
-    def __init__(self):
-        self.now = 0
-
+class Clock(FakeClock):
     def advance(self, seconds):
         self.now += seconds
-
-    def monotonic(self):
-        return self.now
 
 
 def costed_proofs(branches, monkeypatch, clock, seconds):
@@ -69,21 +64,21 @@ def mixed_catalog(fixture, count=160):
     present = {"t0001-feature"}
     for number in range(2, count + 1):
         other = task.parent / f"T{number:04d}-catalog"
-        other.mkdir()
         saved = deepcopy(metadata)
         feature = f"absent-{number}"
         if number % 5 == 0:
             feature = None
-        elif number % 17 == 0:
-            feature = "invalid ref " + str(number)
+        invalid_ref = feature is not None and number % 17 == 0
         if number in (40, 100, 150):
             feature = f"present-{number}"
             git(primary, "branch", feature)
             git(primary, "push", "origin", feature)
             present.add(feature)
         saved["repositories"][0]["featureBranch"] = feature
-        (other / "checklist.md").write_text(f"## Status: ✅ Done\n**Closed at:** {retention.iso(NOW - timedelta(days=7))}\n")
-        (other / "kanban.json").write_text(json.dumps(saved))
+        terminal_task(other, NOW - timedelta(days=7), metadata=saved)
+        if invalid_ref:
+            saved["repositories"][0]["featureBranch"] = f"invalid ref {number}"
+            write_raw(other / "kanban.json", json.dumps(saved))
     git(root, "add", ".")
     git(root, "commit", "-m", "mixed historical associations across candidate windows")
     original = branches.api
