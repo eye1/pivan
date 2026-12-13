@@ -6,7 +6,7 @@ import task_ready
 import task_start as start
 from task_ready_policy import Refusal, rejection
 from task_start_policy import SelectionCapabilityUnavailable
-from test_rh_task_finalize import mod as finalizer, make_workspace
+from test_rh_task_finalize import make_workspace
 
 
 @pytest.fixture
@@ -75,22 +75,6 @@ def test_approval_snapshot_and_cycle_rejection(fixture):
     (b / "kanban.json").write_text(json.dumps({"successor": a.relative_to(root).as_posix()}))
     with pytest.raises(ValueError, match="cyclic"):
         start.snapshot(a, root)
-
-
-@pytest.mark.parametrize("stage", ["dry-run", "verify", "dependents", "index", "success"])
-def test_automatic_completion_only_after_entire_finalizer_tail(fixture, monkeypatch, stage):
-    _, a, _, channel, binding = fixture
-    monkeypatch.setattr(finalizer, "register_base_remote_ci", lambda *args: True)
-    monkeypatch.setattr(finalizer, "verify_lock_owner", lambda *args: True)
-    monkeypatch.setattr(finalizer, "verify_checklist", lambda *args: stage != "verify")
-    monkeypatch.setattr(finalizer, "unblock_dependents", lambda *args: stage != "dependents")
-    monkeypatch.setattr(finalizer, "run_index_row_sync", lambda *args: stage != "index")
-    result = finalizer.finalize(finalizer.resolve_context(a), close_authorized=True, dry_run=stage == "dry-run")
-    assert (channel / "start-completion.json").exists() == (stage == "success")
-    if stage == "success":
-        assert result.outcome == "finalized"
-        assert json.loads((channel / "start-completion.json").read_text()) == binding
-    assert not list(channel.glob("request-*"))
 
 
 @pytest.mark.parametrize("minimum_bytes", [20611, 22888, 270000])

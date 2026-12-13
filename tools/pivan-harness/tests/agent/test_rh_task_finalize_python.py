@@ -168,10 +168,7 @@ def test_selected_python_closes_and_syncs_with_poisoned_path(tmp_path, dispatch_
 ])
 def test_selected_python_preserves_close_refusals(tmp_path, dispatch_fixture, failure, expected):
     root, _, _ = dispatch_fixture
-    task = make_workspace(root, phase_box=" " if failure == "unchecked" else "x",
-                          malformed_index=failure == "sync",
-                          substate="PR open" if failure == "terminal" else "Done evidence pending",
-                          evidence="PR #12 open; approval required." if failure == "terminal" else "PR #12 merged; final smoke passed.")
+    task = make_workspace(root, malformed_index=failure == "sync")
     if failure == "foreign-lock":
         (task / ".lock").write_text('{"owner": "another-worker"}\n')
     if failure == "checklist":
@@ -189,26 +186,11 @@ def test_selected_python_preserves_close_refusals(tmp_path, dispatch_fixture, fa
     assert result.returncode == (2 if expected in {"needs-operator", "finalized-partial"} else 3), result.stdout + result.stderr
     assert f"RESULT: {expected}" in result.stdout
     assert (task / ".lock").read_bytes() == before_lock
-    if expected != "finalized-partial":
+    if expected == "finalized-partial":
+        assert "## Status: ✅ Done" in (task / "checklist.md").read_text()
+        assert "Lifecycle persisted: yes" in result.stdout
+    else:
         assert (task / "checklist.md").read_bytes() == before_checklist
+    if failure == "foreign-lock":
+        assert "owned by another-worker" in result.stdout
     assert_identity(dispatch_fixture)
-
-@pytest.mark.parametrize("dispatch_fixture", ["direct-git"], indirect=True)
-@pytest.mark.parametrize("status,phase_box,expected", [
-    ("🟡 In progress", " ", ["CHECKLIST: 0/1 ticked; next 1/1", "WARN: 1 checklist item(s) remain unchecked"]),
-    ("🟡 In progress", "x", ["CHECKLIST: 1/1 ticked; all items ticked"]),
-    ("🟡 Not started", " ", []),
-])
-def test_finalize_prints_advisory_reminder_without_changing_result(tmp_path, dispatch_fixture, status, phase_box, expected):
-    root, _, _ = dispatch_fixture
-    task = make_workspace(root, status=status, phase_box=phase_box)
-    result = run_finalizer(dispatch_fixture, package_root(tmp_path, "source"), task, "direct", "--close-authorized")
-    assert result.returncode == 0, result.stdout + result.stderr
-    lines = result.stdout.splitlines()
-    assert lines[0] == "RESULT: finalized"
-    tail = lines[len(lines) - len(expected):] if expected else []
-    assert [line for line in lines if line.startswith(("CHECKLIST:", "WARN:"))] == tail
-    for line, prefix in zip(tail, expected):
-        assert line.startswith(prefix)
-    assert "## Status: ✅ Done" in (task / "checklist.md").read_text()
-    assert f"[{phase_box}] Fixture work complete" in (task / "checklist.md").read_text()

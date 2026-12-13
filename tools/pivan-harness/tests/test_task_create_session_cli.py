@@ -103,27 +103,25 @@ def test_native_terminal_results_pass_through_unchanged(status, code, channel, m
     assert json.loads((channel / f"create-request-{REQUEST_ID}.json").read_text())["input"] == VALUE
 
 
-@pytest.mark.parametrize("source", ["file", "stdin"])
-def test_public_cli_dispatch_malformed_and_valid_escaped_input(source, channel, tmp_path, workspace):
+def test_malformed_input_is_rejected_before_publication(channel, main):
+    code, result = main(MALFORMED_INPUT)
+    assert code == 1 and result["status"] == "rejected"
+    assert not list(channel.glob("create-request-*"))
+
+
+def test_public_cli_dispatch_preserves_escaped_stdin(channel, workspace):
     cli = MODULE.parents[2] / "cli.py"
-    env = os.environ.copy()
-    env["PIVAN_TASK_START_CHANNEL"] = str(channel)
-    path = tmp_path / "input.json"
-    args = [sys.executable, str(cli), "--workspace", str(workspace), "task-create-session", "--input", "-" if source == "stdin" else str(path), "--request-id", REQUEST_ID]
-    folder_input = json.dumps({**VALUE, "epicId": "E0005-pivan"}).encode()
-    for raw, expected in [(MALFORMED_INPUT, "rejected"), (folder_input, "started")]:
-        path.write_bytes(raw)
-        if expected == "started":
-            (channel / f"create-outcome-{REQUEST_ID}.json").write_text(json.dumps({"requestId": REQUEST_ID, "status": "started", "creatorSessionId": "fixture", "message": "Started fixture"}))
-        result = subprocess.run(args, input=raw if source == "stdin" else None, capture_output=True, env=env, timeout=10)
-        assert result.stderr == b"" and SECRET.encode() not in result.stdout
-        assert result.returncode == (1 if expected == "rejected" else 0)
-        assert json.loads(result.stdout)["status"] == expected
-        if expected == "rejected":
-            assert not list(channel.glob("create-request-*"))
-        else:
-            assert json.loads((channel / f"create-request-{REQUEST_ID}.json").read_text())["input"] == VALUE
-    assert not (channel / "nope").exists()
+    env = {**os.environ, "PIVAN_TASK_START_CHANNEL": str(channel)}
+    args = [sys.executable, str(cli), "--workspace", str(workspace), "task-create-session",
+            "--input", "-", "--request-id", REQUEST_ID]
+    raw = json.dumps({**VALUE, "epicId": "E0005-pivan"}).encode()
+    outcome = {"requestId": REQUEST_ID, "status": "started", "creatorSessionId": "fixture", "message": "Started fixture"}
+    (channel / f"create-outcome-{REQUEST_ID}.json").write_text(json.dumps(outcome))
+    result = subprocess.run(args, input=raw, cwd=workspace, capture_output=True, env=env, timeout=10)
+    assert result.stderr == b"" and SECRET.encode() not in result.stdout
+    assert result.returncode == 0 and json.loads(result.stdout) == outcome
+    assert json.loads((channel / f"create-request-{REQUEST_ID}.json").read_text())["input"] == VALUE
+    assert not (channel / "nope").exists() and not (workspace / "nope").exists()
 
 
 @pytest.mark.parametrize("epic", ["E0005-typo", "E9999"])

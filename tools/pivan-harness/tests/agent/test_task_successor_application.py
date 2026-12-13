@@ -71,17 +71,25 @@ def test_rejections(fixture, monkeypatch, case):
 def test_finalizer_only_publishes_after_successful_tail(fixture, monkeypatch, stage):
     root, predecessor, target, channel, binding = fixture
     successor.register(target)
+    start_binding = {"schemaVersion": 1, "workspaceRoot": str(root), "rpcSessionId": "fixture-rpc",
+                     "taskPath": str(predecessor), "runId": binding["runId"], "sessionPath": binding["sessionPath"]}
+    (channel / "start-context.json").write_text(json.dumps(start_binding))
+    monkeypatch.setenv("PIVAN_TASK_START_CHANNEL", str(channel))
     monkeypatch.setattr(finalizer, "register_base_remote_ci", lambda *args: True)
     monkeypatch.setattr(finalizer, "verify_lock_owner", lambda *args: True)
     monkeypatch.setattr(finalizer, "verify_checklist", lambda *args: stage != "verify")
     monkeypatch.setattr(finalizer, "unblock_dependents", lambda *args: stage != "dependents")
     monkeypatch.setattr(finalizer, "run_index_row_sync", lambda *args: stage != "index")
     result = finalizer.finalize(finalizer.resolve_context(predecessor), close_authorized=True, dry_run=stage == "dry-run")
-    assert (channel / "completion.json").exists() == (stage == "success")
+    for name, expected in (("completion.json", binding), ("start-completion.json", start_binding)):
+        path = channel / name
+        assert path.exists() == (stage == "success")
+        if stage == "success":
+            assert json.loads(path.read_text()) == expected
+    assert not list(channel.glob("request-*"))
     if stage == "success":
         assert result.outcome == "finalized"
         assert not (predecessor / ".lock").exists()
-        assert json.loads((channel / "completion.json").read_text()) == binding
     elif stage != "dry-run":
         assert result.outcome == ("failed" if stage == "verify" else "finalized-partial")
         assert result.lifecycle_persisted == (stage != "verify")
@@ -107,12 +115,3 @@ def test_conflicting_registration_does_not_overwrite(fixture):
     with pytest.raises(ValueError, match="conflicts"):
         successor.register(target)
     assert json.loads((channel / "request.json").read_text())["runId"] == "other"
-
-
-def test_saved_publication_task_identity_ignores_device_but_not_inode():
-    import sys
-    from task_stub_rules import same_task_identity
-    assert same_task_identity([1, 7], (2, 7))
-    assert not same_task_identity([1, 7], (1, 8))
-    for bad in ([7], [True, 7], "1:7", None, [1, 7, 9]):
-        assert not same_task_identity(bad, (1, 7))

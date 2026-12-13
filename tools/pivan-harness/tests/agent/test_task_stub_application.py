@@ -44,6 +44,32 @@ def publisher():
     return publication.TaskStubPublication(WORKSPACE, AGENT.parent, report=Mock())
 
 
+def test_missing_classification_does_not_enter_publication(publisher, monkeypatch):
+    validate, publish = Mock(), Mock()
+    monkeypatch.setattr(publisher, "validate_epic_in_workspace", validate)
+    monkeypatch.setattr(publisher, "create_and_publish", publish)
+    with pytest.raises(StubError, match=r"classification\.area"):
+        publisher.create(EPIC, "task", "Title", 3, classification={"workType": "fix", "area": None})
+    validate.assert_not_called()
+    publish.assert_not_called()
+
+
+def test_no_lock_merges_the_pinned_target_without_waiting(publisher, monkeypatch):
+    index = WORKSPACE / ".git/index"
+    run = Mock(side_effect=[command("main"), command(), command(REMOTE), command(BASE), command(),
+                            command(str(index)), command()])
+    snapshot, recovery = Mock(), Mock()
+    monkeypatch.setattr(publisher, "run", run)
+    monkeypatch.setattr(publication, "lock_exists", lambda path: False)
+    monkeypatch.setattr(publication, "InitialSyncInputs", snapshot)
+    assert publisher.fetch_and_fast_forward_main(recovery) == REMOTE
+    snapshot.assert_not_called()
+    recovery.wait_before_initial_sync.assert_not_called()
+    assert [args[0] for args, _ in run.call_args_list if args[0][:2] == ["git", "merge"]] == [
+        ["git", "merge", "--ff-only", REMOTE],
+    ]
+
+
 @pytest.mark.parametrize("mode,output,refusal", [
     ("clean", [command(BASE), command(), command(), command(), command()], None),
     ("parent", [command(REMOTE)], "pre-existing operational ancestry"),
