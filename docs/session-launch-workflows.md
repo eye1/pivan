@@ -144,9 +144,9 @@ scope, separate from catalog-bearing launch callbacks. Keep these boundaries whe
 changing dialog wiring: a callback need not read a catalog to retain its shared
 render environment. Dialog identity, proposal-review cancellation and render-captured
 launch inputs are unchanged; no latest-state indirection or GC trigger is added.
-`EditorPiSessionLaunchLifetime.test.tsx` checks mounted callbacks and the actual
-installed cleanup (using pinned React 19 effect storage), plus request/cancel behavior
-across catalog replacements. Existing EditorArea stories cover launch and cancellation.
+`EditorPiSessionLaunchLifetime.ui.test.tsx` checks mounted callbacks and the actual
+installed cleanup (using pinned React 19 effect storage), request/cancel behavior
+across catalog replacements and unchanged landing when prompt preparation fails.
 
 `PiSessionCallbackCapture.test.tsx` inspects actual callbacks in its own Node/V8 worker
 after alternating updates: the old provider exposes workspace/open bindings in rename

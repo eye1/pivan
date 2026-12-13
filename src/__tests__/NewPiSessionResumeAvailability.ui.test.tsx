@@ -145,6 +145,91 @@ describe("New AI Session Resume open-file availability", () => {
       sessionPath: pages[1][0].path,
     });
   });
+  it("refuses an exact history deleted before Start without picking a substitute", async () => {
+    const { rows, start } = await setup();
+    const normal = mocks.invoke.getMockImplementation()!;
+    mocks.invoke.mockImplementation((command, args) =>
+      command === "pi_rpc_resolve_session_path" ? Promise.resolve(null) : normal(command, args),
+    );
+    fireEvent.click(rows()[0]);
+    fireEvent.click(start);
+    expect(await screen.findByText(/selected session file is no longer available/)).toBeVisible();
+    expect(screen.getByRole("button", { name: "Retry" })).toBeEnabled();
+    expect(mocks.start).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    "  01A11A5B-26F9-75A4-B119-486B42EA7233  ",
+    "  WORKFLOW-20261007-133225-T1239-A2C7728D  ",
+    "work",
+    "wrkfloww",
+    "MiXeD-Case",
+    "/tmp/work-flow_01.jsonl",
+  ])("preserves literal input %j without selecting a match", async (value) => {
+    const { rows, start } = await setup();
+    const search = screen.getByLabelText("Search all local sessions");
+    expect(search).toHaveAttribute("placeholder", "Label, path, session ID or run ID…");
+    expect(search).toHaveAttribute("autocapitalize", "off");
+    expect(search).toHaveAttribute("autocorrect", "off");
+    expect(search).toHaveAttribute("spellcheck", "false");
+    fireEvent.click(rows()[0]);
+    fireEvent.paste(search, { clipboardData: { getData: () => value } });
+    fireEvent.change(search, { target: { value } });
+    expect(search).toHaveValue(value);
+    expect(search).toBeEnabled();
+    expect(start).toBeDisabled();
+    expect(screen.queryByRole("radio", { name: /Same name/ })).toBeNull();
+    await waitFor(() =>
+      expect(mocks.invoke).toHaveBeenCalledWith("pi_rpc_list_sessions_snapshot", {
+        query: value.trim(),
+        picker: expect.objectContaining({
+          scope: expect.any(String),
+          generation: expect.any(Number),
+        }),
+      }),
+    );
+    expect(await screen.findAllByRole("radio", { name: /Same name/ })).toHaveLength(2);
+    for (const row of rows()) expect(row).not.toBeChecked();
+    expect(search).toHaveValue(value);
+    expect(start).toBeDisabled();
+    expect(mocks.start).not.toHaveBeenCalled();
+  });
+
+  it("keeps Resume editable through empty, error and Retry states without a blank launch", async () => {
+    const { start } = await setup();
+    const search = screen.getByLabelText("Search all local sessions");
+    expect(screen.queryByRole("group", { name: "Optional AI session overrides" })).toBeNull();
+    expect(screen.queryByText("Optional model/thinking overrides")).toBeNull();
+    expect(screen.getByText(/Resume restores the session's last-used/)).toBeVisible();
+    const normal = mocks.invoke.getMockImplementation()!;
+    let fail = true;
+    mocks.invoke.mockImplementation((command, args) => {
+      if (
+        command !== "pi_rpc_list_sessions_snapshot" ||
+        (args?.picker as { cancel?: boolean })?.cancel
+      )
+        return normal(command, args);
+      if (fail) return Promise.reject(new Error("unavailable"));
+      return Promise.resolve({ sessions: [] });
+    });
+    fireEvent.change(search, { target: { value: "older" } });
+    expect(
+      await screen.findByText(/Could not search local AI sessions: unavailable/),
+    ).toBeVisible();
+    expect(search).toBeEnabled();
+    fail = false;
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByText("No local sessions match the current search.")).toBeVisible();
+    expect(start).toBeDisabled();
+    fireEvent.change(search, { target: { value: "" } });
+    expect(await screen.findByText("No recent AI sessions are available to resume.")).toBeVisible();
+    fail = true;
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByText(/Could not load recent AI sessions: unavailable/)).toBeVisible();
+    expect(start).toBeDisabled();
+    expect(mocks.start).not.toHaveBeenCalled();
+  });
+
   it("revokes selection on scope changes even if the same exact file reappears", async () => {
     const { rows, start } = await setup();
     fireEvent.click(rows()[1]);

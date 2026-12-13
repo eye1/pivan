@@ -199,6 +199,7 @@ export async function handleDevBridgeDom(
         | "press-escape-selector"
         | "press-enter-selector"
         | "press-arrow-selector"
+        | "press-editor-shortcut"
         | "click-selector"
         | "contextmenu-selector"
         | "pointer-selector"
@@ -218,6 +219,7 @@ export async function handleDevBridgeDom(
     case "press-escape-selector":
     case "press-enter-selector":
     case "press-arrow-selector":
+    case "press-editor-shortcut":
       return deliverKeyCommand(command);
     case "click-selector": {
       if (!command.selector) {

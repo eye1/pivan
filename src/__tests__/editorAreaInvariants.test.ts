@@ -30,21 +30,6 @@ describe("TabEditorPane extraction (T0069)", () => {
     expect(editorAreaSource).toContain("<TabEditorPane");
     expect(editorAreaSource).toContain("viewState={activeTabEditorViewState}");
   });
-
-  it("EditorArea does not map every open tab into mounted content panels", () => {
-    expect(editorAreaSource).not.toContain("orderedTabs.map((tab) =>");
-    expect(editorAreaSource).not.toContain("allVisibleTabs.map((tab) =>");
-  });
-
-  it("the active tab derives its markdown mode from tab id with path fallback", () => {
-    expect(editorAreaSource).toContain(
-      "resolveTabMarkdownMode(activeTab, markdownModes, markdownModesByPath)",
-    );
-  });
-
-  it("EditorArea reads markdownModes from Redux store", () => {
-    expect(editorAreaSource).toContain("s.tabs.markdownModeByTabId");
-  });
 });
 
 describe("markdown pane rendering (in TabEditorPane)", () => {

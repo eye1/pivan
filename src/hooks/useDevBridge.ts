@@ -56,6 +56,7 @@ export function useDevBridge() {
         case "press-escape-selector":
         case "press-enter-selector":
         case "press-arrow-selector":
+        case "press-editor-shortcut":
         case "click-selector":
         case "contextmenu-selector":
         case "pointer-selector":
