@@ -1,6 +1,11 @@
 import { isRecoveredSession } from "../app/recoveryIdentity";
 import { flushSessionTiming } from "../features/session-interaction/state/piTimingPersistence";
-import { closeSession, type LaunchLifetime } from "../features/session-launch/application/index";
+import type { LaunchLifetime } from "../features/session-launch/application/index";
+import {
+  closeShellSession,
+  selectActivePiSession,
+  selectShellSession,
+} from "../features/session-launch/state/sessionShellActions";
 import {
   generateDefaultSessionName,
   useOpenPiSession,
@@ -21,31 +26,11 @@ import { createSelector } from "@reduxjs/toolkit";
 import { shallowEqual } from "react-redux";
 import { useAppDispatch, useAppSelector, useAppStore } from "../store/hooks";
 import type { RootState } from "../store/store";
-import {
-  userLiveSessionChanged,
-  userPendingPiSessionSelected,
-  piRpcSessionUnregistered,
-  harnessSessionEnded,
-} from "../store/slices/harnessSlice";
-import { sessionRemoved as cockpitSessionRemoved } from "../store/slices/sessionsSlice";
 import { selectPiDisplayStatuses } from "../features/session-interaction/state/piRpcSelectors";
-import { selectLivePiRpcSessionId } from "../store/selectors/harnessSelectors";
-import { selectCockpitVisible } from "../store/selectors/uiPrefsSelectors";
-import { cockpitRailPanelSet, userCockpitShown } from "../store/slices/uiPrefsSlice";
-import {
-  userNavigated,
-  userSessionCockpitActivated,
-  userTabActivated,
-} from "../features/editor/state/tabsSlice";
 import { piRpcCloseSession } from "../services/piRpc";
-import {
-  sessionDisconnected,
-  sessionRemoved,
-} from "../features/session-interaction/state/piRpcSlice";
 import { usePiSessionShellBridge } from "../features/session-launch/hooks/usePiSessionShellBridge";
 import { isGuidedCreateTaskSessionReference } from "../features/session-launch/model/piSessionTaskAssociation";
 import { renameOperatorSession } from "../features/session-launch/adapters/sessionNaming";
-import { LIVE_COCKPIT_TAB_ID } from "../shared/editorTabs";
 import {
   ActivePiSessionContext,
   PiSessionShellContext,
@@ -57,7 +42,6 @@ import {
   findLiveRegisteredPiTab,
   mergePiSessionTabs,
   reconcilePiSessionPlacement,
-  planPiSessionClose,
   type PiSessionPlacementState,
   shouldAutoFocusRegisteredPiSession,
   type PiSessionTabInfo,
@@ -110,10 +94,6 @@ function useSessionIdentityCatalog(workspaceSummary: RootState["workspace"]["sum
     }),
     [workspaceSummary],
   );
-}
-
-function selectActivePiSession(state: RootState) {
-  return state.harness.pendingPiRpcSessionId ?? selectLivePiRpcSessionId(state);
 }
 
 function useShellContextValue({
@@ -406,74 +386,40 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
   useSessionShellLifetime(workspaceSummary, renamePiSession, openPiSession);
   useSyncPinnedSessionDetails(workspaceRoot, tabs, rpcSessionPaths);
 
-  const selectPiSession = useCallback(
-    (sessionId: string, options?: { showSession?: boolean }) => {
-      const tab = currentTabs.current.displayed.find((t) => t.sessionId === sessionId);
-      if (!tab) return;
-      const state = store.getState();
-      const alreadySelected =
-        selectActivePiSession(state) === sessionId &&
-        state.tabs.activeTabId === LIVE_COCKPIT_TAB_ID;
-      dispatch(
-        tab.cockpitSessionId === null
-          ? userPendingPiSessionSelected(sessionId)
-          : userLiveSessionChanged(tab.cockpitSessionId),
+  const selectPiSession = useCallback<PiSessionShellContextValue["selectPiSession"]>(
+    (sessionId, options) => {
+      selectShellSession(
+        store,
+        currentTabs.current.displayed,
+        sessionId,
+        Boolean(options?.showSession),
+        () => setPiFocusCounter((c) => c + 1),
       );
-      const cockpitVisible = selectCockpitVisible(state);
-      if (options?.showSession || !cockpitVisible) {
-        dispatch(cockpitRailPanelSet("session"));
-      }
-      if (!cockpitVisible) dispatch(userCockpitShown());
-      dispatch(
-        alreadySelected ? userSessionCockpitActivated() : userTabActivated(LIVE_COCKPIT_TAB_ID),
-      );
-      setPiFocusCounter((c) => c + 1);
     },
-    [dispatch, store],
+    [store],
   );
 
   const closePiSession = useCallback(
-    async (sessionId: string) => {
-      const { closingTab, remainingLocalTabs, wasActive, nextActiveTab } = planPiSessionClose(
+    (sessionId: string) =>
+      closeShellSession(
+        store,
+        currentTabs.current,
         sessionId,
-        currentTabs.current.local,
-        currentTabs.current.displayed,
-        selectActivePiSession(store.getState()),
-      );
-      if (!closingTab) return;
-      const closingCockpitSessionId = closingTab.cockpitSessionId;
-
-      await closeSession(responseReadinessBySessionIdRef.current.get(sessionId), {
-        preserveTiming: () => flushSessionTiming(sessionId),
-        clearPresentation: () => {
-          setPiTabs(remainingLocalTabs);
-          setInputDraftForSession(sessionId, "");
-          clearQuestionnaireDraftsForSession(sessionId);
-          if (wasActive) {
-            dispatch(userNavigated());
-            dispatch(
-              nextActiveTab?.cockpitSessionId === null
-                ? userPendingPiSessionSelected(nextActiveTab.sessionId)
-                : userLiveSessionChanged(nextActiveTab?.cockpitSessionId ?? null),
-            );
-          }
+        responseReadinessBySessionIdRef.current.get(sessionId),
+        {
+          preserveTiming: () => flushSessionTiming(sessionId),
+          clearPresentation: (remainingLocalTabs) => {
+            setPiTabs(remainingLocalTabs);
+            setInputDraftForSession(sessionId, "");
+            clearQuestionnaireDraftsForSession(sessionId);
+          },
+          closeNative: () => {
+            responseReadinessBySessionIdRef.current.delete(sessionId);
+            return piRpcCloseSession(sessionId);
+          },
         },
-        clearFacts: () => {
-          if (closingCockpitSessionId !== null && closingCockpitSessionId !== undefined) {
-            dispatch(harnessSessionEnded({ sessionId: closingCockpitSessionId }));
-            dispatch(cockpitSessionRemoved(closingCockpitSessionId));
-            dispatch(piRpcSessionUnregistered(closingCockpitSessionId));
-          }
-          dispatch(sessionDisconnected(sessionId));
-          dispatch(sessionRemoved(sessionId));
-        },
-        closeNative: () => {
-          responseReadinessBySessionIdRef.current.delete(sessionId);
-          return piRpcCloseSession(sessionId);
-        },
-      });
-    },
-    [dispatch, store, setInputDraftForSession, clearQuestionnaireDraftsForSession],
+      ),
+    [store, setInputDraftForSession, clearQuestionnaireDraftsForSession],
   );
 
   usePiSessionShellBridge({ closePiSession, effectiveActivePiSessionId, openPiSession });

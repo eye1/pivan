@@ -9,12 +9,12 @@ import {
   savePinnedSessions,
   subscribeToPinnedSessions,
 } from "../adapters/pinnedSessionsStorage";
-import { resumePathForTab } from "../domain/resumeAvailability";
 import {
   PINNED_SESSIONS_LIMIT,
   parsePinnedSessions,
-  pinnableSession,
-  refreshPinnedSession,
+  projectOpenSessionPins,
+  projectPinnedSessionGroups,
+  refreshOpenSessionPins,
   togglePinnedSession,
   type PinnedSession,
 } from "../domain/pinnedSessions";
@@ -31,21 +31,7 @@ const selectSessionPaths = createSelector(
 
 const selectWorkspaceRoot = (state: RootState) => state.workspace.summary?.root ?? null;
 
-export function useSessionPathsByTab(tabs: readonly PiSessionTabView[]) {
-  const paths = useAppSelector(selectSessionPaths);
-  return useMemo(
-    () =>
-      new Map(
-        tabs.flatMap((tab) => {
-          const path = resumePathForTab(tab, paths[tab.sessionId]);
-          return path ? [[tab.sessionId, path] as const] : [];
-        }),
-      ),
-    [tabs, paths],
-  );
-}
-
-export function usePinnedSessions() {
+function usePinnedSessions() {
   const workspaceRoot = useAppSelector(selectWorkspaceRoot);
   const dispatch = useAppDispatch();
   const store = useAppStore();
@@ -79,6 +65,26 @@ export function usePinnedSessions() {
   return { workspaceRoot, read, toggle };
 }
 
+export function useOpenSessionPins(tabs: readonly PiSessionTabView[]) {
+  const { workspaceRoot, read, toggle } = usePinnedSessions();
+  const paths = useAppSelector(selectSessionPaths);
+  const rows = useMemo(
+    () => projectOpenSessionPins(tabs, paths, workspaceRoot, read),
+    [tabs, paths, workspaceRoot, read],
+  );
+  return { rows, toggle };
+}
+
+export function usePinnedSessionGroups(tabs: readonly PiSessionTabView[]) {
+  const { workspaceRoot, read, toggle } = usePinnedSessions();
+  const paths = useAppSelector(selectSessionPaths);
+  const groups = useMemo(
+    () => (read.state === "ready" ? projectPinnedSessionGroups(read.entries, tabs, paths) : []),
+    [read, tabs, paths],
+  );
+  return { workspaceRoot, unavailable: read.state === "unsupported", groups, toggle };
+}
+
 export function useSyncPinnedSessionDetails(
   workspaceRoot: string | null,
   tabs: readonly PiSessionTabView[],
@@ -88,16 +94,7 @@ export function useSyncPinnedSessionDetails(
     if (!workspaceRoot) return;
     const read = parsePinnedSessions(readPinnedSessions(workspaceRoot), workspaceRoot);
     if (read.state !== "ready" || read.entries.length === 0) return;
-    const openPins = new Map(
-      tabs.flatMap((tab) => {
-        const path = resumePathForTab(tab, paths[tab.sessionId]);
-        const pin = pinnableSession(tab.displayRole ?? "other", path, tab.label, tab.groupId);
-        return pin ? [[pin.path, pin] as const] : [];
-      }),
-    );
-    const entries = read.entries.map((pin) => refreshPinnedSession(pin, openPins.get(pin.path)));
-    if (entries.some((pin, index) => pin !== read.entries[index])) {
-      savePinnedSessions(workspaceRoot, entries);
-    }
+    const entries = refreshOpenSessionPins(read.entries, tabs, paths);
+    if (entries !== read.entries) savePinnedSessions(workspaceRoot, entries);
   }, [paths, tabs, workspaceRoot]);
 }
