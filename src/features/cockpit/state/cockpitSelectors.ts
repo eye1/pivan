@@ -20,12 +20,19 @@ export const selectCockpitTaskPath = createSelector(
   },
 );
 
+const selectWorkspaceSummary = (state: RootState) => state.workspace.summary;
+
+export const selectCockpitTaskEntry = createSelector(
+  [selectCockpitTaskPath, selectWorkspaceSummary],
+  (taskPath, summary) =>
+    taskPath && summary ? (findTaskForPath(summary, taskPath) ?? null) : null,
+);
+
 export const selectCockpitKanbanCard = createSelector(
-  [selectCockpitTaskPath, (s: RootState) => s.workspace.summary],
-  (taskPath, summary) => {
+  [selectCockpitTaskPath, selectWorkspaceSummary, selectCockpitTaskEntry],
+  (taskPath, summary, entry) => {
     if (!taskPath || !summary) return null;
     retainTaskBriefs(summary.epics);
-    const entry = findTaskForPath(summary, taskPath);
     return entry ? deriveKanbanCard(entry.epic, entry.task) : null;
   },
 );

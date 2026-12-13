@@ -49,6 +49,19 @@ export interface AiActivityToolCallItem {
 
 export type AiActivityBrowserItem = AiActivityMessageItem | AiActivityToolCallItem;
 
+export function compactIdsForAiInspection(
+  isInspectingActivity: boolean,
+  item: AiActivityBrowserItem | null,
+): string[] {
+  if (!isInspectingActivity || !item) return [];
+  if (item.kind === "tool") {
+    return [item.inputCompactEntry?.id, item.resultCompactEntry?.id].filter((id): id is string =>
+      Boolean(id),
+    );
+  }
+  return item.compactId ? [item.compactId] : [];
+}
+
 export interface AiActivityBrowserModel {
   items: AiActivityBrowserItem[];
   counts: Record<AiActivityCategory, number>;
