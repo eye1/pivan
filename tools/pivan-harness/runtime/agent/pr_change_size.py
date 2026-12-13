@@ -198,20 +198,3 @@ def measure_commits(repo: Path, base: str, head: str, *, include_files: bool = F
         env = git_env(home, isolated_git_dir(home, common_objects(repo)))
         return measure_trees(repo, base_commit, head_commit, head_commit, head_commit[:12], env,
                              include_files=include_files)
-
-
-def measure_worktree(repo: Path, base_ref: str, *, include_files: bool = False) -> dict:
-    with tempfile.TemporaryDirectory(prefix="pivan-change-size-home-") as home:
-        probe = git_env(home)
-        head = resolve_commit(repo, "HEAD", probe)
-        base_commit = run_git(repo, ["merge-base", base_ref, head], probe).stdout.strip()
-        objects = common_objects(repo)
-        scratch_objects = Path(home) / "objects"
-        scratch_objects.mkdir()
-        build = {**probe, "GIT_INDEX_FILE": str(Path(home) / "index"),
-                 "GIT_OBJECT_DIRECTORY": str(scratch_objects), "GIT_ALTERNATE_OBJECT_DIRECTORIES": str(objects)}
-        run_git(repo, ["read-tree", head], build)
-        run_git(repo, ["add", "-A"], build)
-        tree = run_git(repo, ["write-tree"], build).stdout.strip()
-        env = git_env(home, isolated_git_dir(home, objects, scratch_objects))
-        return measure_trees(repo, base_commit, tree, None, "worktree", env, include_files=include_files)
