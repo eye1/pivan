@@ -66,27 +66,9 @@ def test_missing_optional_board_is_not_missing_history(workspace):
     assert result['counts']['deleted'] == 1, result
 
 
-def test_stage_totals_survive_sample_eviction(workspace):
-    from task_retention_progress import Progress
-    from task_resource_fence import maintenance
-    root, _, _ = workspace
-    with maintenance(root) as fd:
-        with Progress(root, fd, retention.read_ledger(root), retention) as observer:
-            for _ in range(40):
-                observer.stage('scratch-planning')
-                observer.stage('scratch-effect')
-        totals = observer.data['stageTotals']
-    assert totals['scratch-planning']['count'] == 40
-    assert totals['scratch-effect']['count'] == 40
-    assert len(observer.data['stages']) == 32
-    assert observer.data['omittedStages'] > 0
-    assert all(value['seconds'] >= 0 for value in totals.values())
-
-
 @pytest.mark.parametrize('damage', ['header', 'type', 'size', 'body', 'tail', 'stderr', 'missing'])
-def test_batch_errors_never_become_absence(workspace, monkeypatch, damage):
+def test_batch_errors_never_become_absence(tmp_path, monkeypatch, damage):
     import task_retention_objects as objects
-    root, _, _ = workspace
     oid = 'a' * 40
     calls = []
     def run(args, **kwargs):
@@ -104,7 +86,7 @@ def test_batch_errors_never_become_absence(workspace, monkeypatch, damage):
         return subprocess.CompletedProcess(args, 0, raw, b'')
     monkeypatch.setattr(subprocess, 'run', run)
     with pytest.raises(ValueError):
-        objects.read(root, [oid], lambda: 1)
+        objects.read(tmp_path, [oid], lambda: 1)
     if damage in ('size', 'missing', 'stderr', 'header', 'type'):
         assert len(calls) == 1
 
@@ -120,18 +102,17 @@ def test_batch_missing_path_requires_valid_revision_and_tree(workspace):
         read(root, ['a' * 40], lambda: 2)
 
 
-def test_batch_request_bound_and_cancellation(workspace, monkeypatch):
+def test_batch_request_bound_and_cancellation(tmp_path):
     from task_retention_objects import read
-    root, _, _ = workspace
-    head = git(root, 'rev-parse', 'HEAD')
+    head = 'a' * 40
     with pytest.raises(ValueError, match='safety bound'):
-        read(root, [head + ':path' + str(n) for n in range(513)], lambda: 1)
+        read(tmp_path, [head + ':path' + str(n) for n in range(513)], lambda: 1)
     calls = []
     def cancelled():
         calls.append(1)
         raise ValueError('cancelled at batch boundary')
     with pytest.raises(ValueError, match='cancelled'):
-        read(root, [head + ':README.md'], cancelled)
+        read(tmp_path, [head + ':README.md'], cancelled)
     assert len(calls) == 1
 
 

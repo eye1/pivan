@@ -31,6 +31,8 @@ def test_repeated_snapshot_reuses_only_history_not_status_or_head(workspace, mon
     (task / 'checklist.md').write_text('## Status: 🟡 In progress\n')
     assert str(task.relative_to(root)) in provenance.snapshot(root, [task], scratch=True)['dirty']
     assert sum('log' in c for c in calls) == 1
+    provenance.snapshot(root, [task], scratch=False)
+    assert sum('log' in c for c in calls) == 2
 
 
 def test_nonterminal_scratch_never_walks_history(workspace, monkeypatch):
@@ -44,9 +46,7 @@ def test_nonterminal_scratch_never_walks_history(workspace, monkeypatch):
 
 
 @pytest.mark.parametrize('text', ['## Status: mystery\n', '## Status: ✅ Done\n## Status: 🟡 In progress\n'])
-def test_ambiguous_or_unknown_status_is_not_an_early_exclusion(workspace, text):
-    root, task, _ = workspace
-    (task / 'checklist.md').write_text(text)
+def test_ambiguous_or_unknown_status_is_not_an_early_exclusion(text):
     with pytest.raises(ValueError):
         retention.plan_scratch(text, None, None, NOW)
 
@@ -99,21 +99,15 @@ def test_cached_snapshot_keeps_fresh_refusals(workspace, monkeypatch, mode):
             provenance.snapshot(root, [task], scratch=True)
 
 
-def test_history_reuse_keys_scope_and_mode_and_is_bounded(workspace, monkeypatch):
-    root, task, _ = workspace
-    proven_close(root, task, NOW - timedelta(days=8))
+def test_history_reuse_is_bounded(tmp_path, monkeypatch):
     clear_provenance_caches(provenance)
-    calls = children(monkeypatch)
-    provenance.snapshot(root, [task], scratch=True)
-    provenance.snapshot(root, [task], scratch=False)
-    assert sum('log' in c for c in calls) == 2
     monkeypatch.setattr(provenance, 'git', lambda *a, **kw: 'bounded history')
     for n in range(140):
-        provenance.history_walk(root, str(n), ['fixture'], '512', reusable=True)
+        provenance.history_walk(tmp_path, str(n), ['fixture'], '512', reusable=True)
     assert len(provenance._HISTORIES) <= 128
     assert sum(len(raw.encode()) for raw in provenance._HISTORIES.values()) <= 8 * 1024 * 1024
     monkeypatch.setattr(provenance, 'git', lambda *a, **kw: 'x' * (9 * 1024 * 1024))
-    provenance.history_walk(root, 'oversized', ['fixture'], '512', reusable=True)
+    provenance.history_walk(tmp_path, 'oversized', ['fixture'], '512', reusable=True)
     assert not any(key[1] == 'oversized' for key in provenance._HISTORIES)
 
 
