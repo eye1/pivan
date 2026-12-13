@@ -1,10 +1,9 @@
 import type { PayloadAction } from "@reduxjs/toolkit";
 import type { PiRpcActivityEntry } from "../../../shared/piActivity";
-import { piImageAttachmentActivityLabel } from "../../../services/piImageAttachments";
+import type { QueuedInputMode } from "../application/inputCommands";
+import { piImageAttachmentActivityLabel } from "../domain/piImageActivity";
 import { stripImageSourceContext } from "../domain/piImageSourceContext";
 import type { PiRpcSessionState, PiRpcState } from "./piRpcSlice";
-
-export type QueuedInputMode = "followUp" | "steer";
 
 export interface QueuedInput {
   requestId: string;

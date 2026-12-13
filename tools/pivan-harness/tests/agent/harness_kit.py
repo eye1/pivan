@@ -8,21 +8,35 @@ import subprocess
 import sys
 import textwrap
 
-from fixture_environment import SHELL_STARTUP_ENV_KEYS, ambient_session_env_keys
-
 HARNESS_ROOT = Path(__file__).resolve().parents[2]
 AGENT = HARNESS_ROOT / "runtime/agent"
 if str(AGENT) not in sys.path:
     sys.path.insert(0, str(AGENT))
 
-from harness_test_world import (
-    EPIC as EPIC, KINDS as KINDS, add_metadata_history as add_metadata_history, build_epic as build_epic,
-    build_task as build_task, build_workspace as build_workspace, pull_request_record as pull_request_record,
-    repo_catalog_data as repo_catalog_data, repository_record as repository_record, saved_ci_record as saved_ci_record,
-    scheduler_record as scheduler_record, snapshot as snapshot, task_metadata as task_metadata,
-    workspace_markers as workspace_markers, write_kanban as write_kanban, write_raw as write_raw,
-    write_repo_catalog as write_repo_catalog,
-)
+if __package__:
+    from . import harness_test_world as _world
+    from .fixture_environment import SHELL_STARTUP_ENV_KEYS, ambient_session_env_keys
+else:
+    import harness_test_world as _world
+    from fixture_environment import SHELL_STARTUP_ENV_KEYS, ambient_session_env_keys
+
+EPIC = _world.EPIC
+KINDS = _world.KINDS
+add_metadata_history = _world.add_metadata_history
+build_epic = _world.build_epic
+build_task = _world.build_task
+build_workspace = _world.build_workspace
+pull_request_record = _world.pull_request_record
+repo_catalog_data = _world.repo_catalog_data
+repository_record = _world.repository_record
+saved_ci_record = _world.saved_ci_record
+scheduler_record = _world.scheduler_record
+snapshot = _world.snapshot
+task_metadata = _world.task_metadata
+workspace_markers = _world.workspace_markers
+write_kanban = _world.write_kanban
+write_raw = _world.write_raw
+write_repo_catalog = _world.write_repo_catalog
 
 CLASSIFICATION = ["--work-type", "  Fixture change  ", "--area", "Kanban & CI"]
 STUB_SCRIPTS = """atomic_write rh-create-task-stub kanban_classification workspace_mutation rh-reserve-task-id task_ids

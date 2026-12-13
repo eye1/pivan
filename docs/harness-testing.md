@@ -66,8 +66,6 @@ Use [`harness_kit`](../tools/pivan-harness/tests/agent/harness_kit.py) when addi
 - Use `init_repository` or `init_repo_with_remote` for disposable Git. Use `run`, `git` and `cli` for subprocesses; `cli` also parses JSON stdout. Supply the test's workspace explicitly and use `isolated_env` for deliberate environment overrides, not a copy of the active session environment. Keep real process handles when the test itself observes cancellation or a race.
 - Use `fake_gh` and `recorded_calls` for subprocess provider replies and argument assertions. Apply [the pinning recipe](#fake-github-for-harness-smoke) at a source CLI or app boundary, or use `pinned_cli_driver` for a disposable CLI subprocess. Add shared helpers when a second test file needs the same setup.
 
-Retention and scratch tests are candidates for migration. Keep their deliberately partial workspace fixtures explicit.
-
 ## Retirement rule
 
 When a module is rewritten or removed, its tests are rewritten or removed in the same PR. When code moves to an inner layer, its process tests are replaced by tests at the new level in the same PR, keeping only the cases the CLI level still owns. A regression test for an incident becomes a row in the relevant decision table, or a case in the existing end-to-end test, rather than a new standalone test. Removing a duplicate is fine when another test still owns the protection; say which one in the PR.

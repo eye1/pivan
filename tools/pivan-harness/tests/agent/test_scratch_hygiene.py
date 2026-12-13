@@ -2,11 +2,10 @@ import json
 import os
 from pathlib import Path
 import stat
-import subprocess
-import sys
 
 import pytest
 
+from harness_kit import build_task, build_workspace, cli as invoke
 import task_scratch_hygiene as hygiene
 from task_scratch_categories import resolve, verify, receipt_name
 from task_scratch import task_scratch_path
@@ -14,9 +13,8 @@ from task_scratch import task_scratch_path
 
 @pytest.fixture
 def allocation(tmp_path):
-    task = tmp_path / "epics/E9999-fixture/T0999-fixture"
-    task.mkdir(parents=True)
-    (task / "checklist.md").write_text("## Status: 🟡 In progress\n")
+    epic = build_workspace(tmp_path, "E9999-fixture")
+    task = build_task(epic / "T0999-fixture", status="🟡 In progress")
     scratch = task_scratch_path(task, create=True)
     return tmp_path, task, scratch
 
@@ -404,12 +402,11 @@ def test_source_native_cli_is_read_only_and_rejects_mutation_flags(allocation):
     cargo(scratch / "target/debug")
     source = Path(__file__).resolve().parents[4]
     cli = source / "tools/pivan-harness/runtime/agent/rh-task-scratch.py"
-    environment = {**os.environ, "PIVAN_WORKSPACE_ROOT": str(root)}
     before = snapshot(root)
-    result = subprocess.run([sys.executable, str(cli), "hygiene", str(task), "--json"], env=environment, capture_output=True, text=True)
+    result = invoke(cli, "hygiene", task, "--json", workspace=root)
     assert result.returncode == 0, result.stderr
-    assert json.loads(result.stdout)["generatedTrees"][0]["kind"] == "cargo"
+    assert result.json["generatedTrees"][0]["kind"] == "cargo"
     assert snapshot(root) == before
-    result = subprocess.run([sys.executable, str(cli), "hygiene", str(task), "--create"], env=environment, capture_output=True, text=True)
+    result = invoke(cli, "hygiene", task, "--create", workspace=root)
     assert result.returncode != 0
     assert snapshot(root) == before

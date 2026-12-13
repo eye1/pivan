@@ -23,12 +23,13 @@ def run(root, action, advance_hours=0):
     task = root / "epics/E0005-test/T0001-task"
     scratch = root / "scratch.noindex/E0005/T0001"
     if action == "prepare":
-        task.mkdir(parents=True, exist_ok=True)
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "agent"))
+        from harness_kit import build_task, build_workspace
+
+        build_workspace(root, task.parent.name)
         (root / ".agents/skills").mkdir(parents=True, exist_ok=True)
-        (root / "README.md").write_text("Synthetic storage smoke only\n")
-        (root / "AGENTS.md").write_text("No workers or live resources\n")
-        (task / "checklist.md").write_text("## Status: ✅ Done\n**Closed at:** "
-            + retention.iso(datetime.now(timezone.utc) - timedelta(hours=7)) + "\n")
+        build_task(task, status="✅ Done", items=(("x", "Fixture work complete."),),
+                   closed_at=retention.iso(datetime.now(timezone.utc) - timedelta(hours=7)))
         disposable = resolve(task, "disposable", create=True, workspace=root)
         (disposable / "nested").mkdir()
         (disposable / "nested/gone").write_bytes(b"x" * 32768)
