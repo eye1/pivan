@@ -11,15 +11,15 @@ Related guides: [harness architecture](../harness-architecture.md), [harness tes
 - The harness has four layers: domain, application, adapter and CLI shell. Dependencies point inward, and running a command as a child process is not a dependency.
 - Layer membership is declared, not expressed in folders. Existing paths stay; a module is declared at the outermost layer its current code needs, and inner code is extracted into new modules rather than relabelling old ones.
 - Each layer has one test level, so each behavior is proven once at the cheapest level that can prove it.
-- Effect order, lock scope and race windows never change during a migration. A decision is extracted only when it can run on facts gathered before it; a condition between dependent effects stays in the application step.
+- Moving code between layers preserves effect order, lock scope and race windows. A decision is extracted only when it can run on facts gathered before it; a condition between dependent effects stays in the application step.
 - Not every operation needs every layer, a port or its own model.
-- The dependency check is lexical and baseline-ratcheted, because in-process `spec_from_file_location` and `runpy` loads and dash-named scripts are invisible to package-based import linters. A separate byte-size ratchet forces growth in covered modules to be made explicit in review. Architecture targets measure progress without gating CI.
+- The dependency check is lexical and baseline-ratcheted, because in-process `spec_from_file_location` and `runpy` loads and dash-named scripts are invisible to package-based import linters. A byte-size ratchet makes growth in covered modules explicit in review. Syntax-based layer flags catch responsibilities creeping into the wrong layers, with specific reviewed exceptions.
 - Rejected: one merged architecture-and-testing guide (the two change for different reasons); a harness section in the Rust backend guide (that guide owns the Rust crates and keeps harness policy out); moving files into layer folders first (breaks the path contracts above for no behavior gain).
 
 ## Consequences
 
-- The [placement rules](../harness-architecture.md) apply even when extending a legacy command. Existing modules move in [deliberate slices](../harness-architecture.md#migration-plan), each paired with its test rewrite.
-- The [layer check](../harness-architecture.md#enforcement) enforces membership, dependency and exact-size constraints in CI. The same check has an advisory report for progress against the migration targets.
+- The [placement rules](../harness-architecture.md#maintaining-the-boundaries) apply even when extending an existing command.
+- The [layer check](../harness-architecture.md#enforcement) enforces membership, dependency, exact-size and flag constraints in CI. Its report shows layer shares, baseline rows and flagged modules with exceptions marked.
 
 ## Code location
 

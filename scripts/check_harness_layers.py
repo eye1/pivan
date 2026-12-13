@@ -6,7 +6,6 @@ import argparse
 import ast
 from collections import Counter
 from dataclasses import dataclass
-from datetime import date
 import json
 from pathlib import Path
 import sys
@@ -55,7 +54,11 @@ FLAG_LABELS = {
     "domainInside": "Domain inside",
     "cliInside": "CLI inside",
 }
-TARGET_MEASURES = ("shellSharePercent", "baselineRows", *FLAG_LABELS)
+FLAG_HINTS = {
+    "useCaseInside": "move the use case to application and its effects to adapters",
+    "domainInside": "extract the pure rules into domain or document a reviewed exception in flagAllowlist",
+    "cliInside": "move argument parsing to a shell or document a reviewed exception in flagAllowlist",
+}
 NON_SHELL_SIZE_SCOPE = frozenset({
     "branch_health", "branch_health_store", "kanban_transition",
     "pr_change_size", "remote_ci_observation", "repo_catalog", "repo_ci_expectations",
@@ -84,27 +87,24 @@ def unique_fields(pairs):
     return result
 
 
-def read_targets(rows):
-    seen = set()
+def read_flag_allowlist(rows, modules):
+    allowed = set()
     for index, row in enumerate(rows, 1):
-        if (not isinstance(row, dict) or set(row) != {"name", "date", "slices", "limits"}
-                or not all(nonempty(row.get(key)) for key in ("name", "date", "slices"))):
-            raise ValueError(f"invalid target #{index}")
-        name = row["name"]
-        if name in seen:
-            raise ValueError(f"duplicate target {name}")
-        seen.add(name)
-        try:
-            if date.fromisoformat(row["date"]).isoformat() != row["date"]:
-                raise ValueError
-        except ValueError:
-            raise ValueError(f"target {name}: expected a YYYY-MM-DD date") from None
-        limits = row["limits"]
-        if (not isinstance(limits, dict) or set(limits) != set(TARGET_MEASURES)
-                or any(type(value) is not int or value < 0 for value in limits.values())
-                or limits["shellSharePercent"] > 100):
-            raise ValueError(f"target {name}: invalid measure limits")
-    return rows
+        fields = {"flag", "module", "reason"}
+        label = f"flagAllowlist row #{index}"
+        if not isinstance(row, dict) or set(row) != fields or not all(map(nonempty, row.values())):
+            raise ValueError(f"{label}: expected a flag, module stem and non-empty reason")
+        flag, stem = row["flag"], row["module"]
+        if flag not in FLAG_LABELS:
+            raise ValueError(f"{label}: unknown flag {flag!r}")
+        if flag == "useCaseInside":
+            raise ValueError(f"{label}: {FLAG_LABELS[flag]} does not allow exceptions")
+        if stem not in modules:
+            raise ValueError(f"{label}: {stem!r} is not a production module")
+        if (flag, stem) in allowed:
+            raise ValueError(f"{label}: duplicate exception for {FLAG_LABELS[flag]}: {stem}")
+        allowed.add((flag, stem))
+    return allowed
 
 
 def read_sizes(rows):
@@ -122,14 +122,14 @@ def read_sizes(rows):
     return sizes
 
 
-def read_manifest(path):
+def read_manifest(path, modules):
     try:
         doc = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_fields)
-        arrays = ("families", "baseline", "targets", "sizes")
+        arrays = ("families", "baseline", "flagAllowlist", "sizes")
         if (not isinstance(doc, dict) or tuple(doc) != ("schemaVersion", *arrays)
-                or type(doc["schemaVersion"]) is not int or doc["schemaVersion"] != 2
+                or type(doc["schemaVersion"]) is not int or doc["schemaVersion"] != 3
                 or any(not isinstance(doc[key], list) for key in arrays)):
-            raise ValueError("expected a version-2 manifest with families, baseline, targets and sizes arrays in that order")
+            raise ValueError("expected a version-3 manifest with families, baseline, flagAllowlist and sizes arrays in that order")
         names, entries = set(), set()
         for index, family in enumerate(doc["families"], 1):
             if (not isinstance(family, dict) or set(family) - {"name", "layer", "entry", "role", "modules"}
@@ -162,7 +162,7 @@ def read_manifest(path):
             if key in baseline:
                 raise ValueError(f"duplicate baseline row #{index}: {key}")
             baseline[key] = (index, targets or [])
-        return doc["families"], entries, baseline, read_targets(doc["targets"]), read_sizes(doc["sizes"])
+        return doc["families"], entries, baseline, read_flag_allowlist(doc["flagAllowlist"], modules), read_sizes(doc["sizes"])
     except (OSError, ValueError) as error:
         raise ValueError(f"{path}: {error}") from error
 
@@ -451,9 +451,17 @@ def size_violations(modules, layers, sizes):
                 yield f"stale size record: {stem} is {size} bytes, below {expected}; lower the record"
 
 
+def flag_violations(flags, allowlist):
+    flagged = {(flag, stem) for flag, stems in flags.items() for stem in stems}
+    for flag, stem in sorted(flagged - allowlist):
+        yield f"{FLAG_LABELS[flag]}: {stem}; {FLAG_HINTS[flag]}"
+    for flag, stem in sorted(allowlist - flagged):
+        yield f"stale flagAllowlist row: {FLAG_LABELS[flag]}: {stem} is no longer flagged; remove the row"
+
+
 def check(root):
-    families, entries, baseline, _, sizes = read_manifest(root / MANIFEST)
     modules = read_modules(root)
+    families, entries, baseline, allowlist, sizes = read_manifest(root / MANIFEST, modules)
     findings = {}
     layers = membership(families, modules, findings)
     for (source, target), location in scan_sources(modules, layers, baseline, findings).items():
@@ -475,12 +483,13 @@ def check(root):
         index, _ = baseline[rule, source, target]
         print(f"{rule}: {source} → {target} ({MANIFEST}:1); remove stale baseline row #{index}")
     size_errors = list(size_violations(modules, layers, sizes))
-    for message in size_errors:
+    flag_errors = list(flag_violations(layer_flags(modules, layers, entries), allowlist))
+    for message in size_errors + flag_errors:
         print(message)
-    if findings.keys() != baseline.keys() or size_errors:
+    if findings.keys() != baseline.keys() or size_errors or flag_errors:
         return 1
     print(f"Harness layers: {len(modules)} modules, {len(baseline)} baseline violations, "
-          f"{len(sizes)} size records, no new or stale entries.")
+          f"{len(sizes)} size records, {len(allowlist)} flag exceptions, no new or stale entries.")
     return 0
 
 
@@ -583,13 +592,11 @@ def function_bytes(modules):
     return pure, effectful
 
 
-def measure(modules, layers, entries, baseline):
-    bytes_by_layer = Counter(dict.fromkeys(ALLOWED, 0))
+def layer_flags(modules, layers, entries):
     flags = {name: [] for name in FLAG_LABELS}
     pure, effectful = function_bytes(modules)
     for stem, module in sorted(modules.items()):
         layer = layers.get(stem, "undeclared")
-        bytes_by_layer[layer] += module.size
         if (layer in {"shell", "application", "adapter"} and pure[stem] >= 3000
                 and 4 * pure[stem] >= pure[stem] + effectful[stem]):
             flags["domainInside"].append(stem)
@@ -597,29 +604,24 @@ def measure(modules, layers, entries, baseline):
             flags["useCaseInside"].append(stem)
         if layer in {"domain", "application", "adapter"} and "argparse" in module.source and "ArgumentParser" in module.source:
             flags["cliInside"].append(stem)
+    return flags
+
+
+def measure(modules, layers, entries, baseline, allowlist):
+    bytes_by_layer = Counter(dict.fromkeys(ALLOWED, 0))
+    for stem, module in modules.items():
+        bytes_by_layer[layers.get(stem, "undeclared")] += module.size
     total = sum(bytes_by_layer.values())
+    flags = layer_flags(modules, layers, entries)
     return {
         "productionBytes": total,
         "layers": {layer: {"bytes": size, "sharePercent": 100 * size / total if total else 0}
                    for layer, size in bytes_by_layer.items()},
         "baseline": {"total": len(baseline), "byRule": dict(sorted(Counter(rule for rule, _, _ in baseline).items()))},
-        "flags": {name: {"count": len(stems), "modules": stems} for name, stems in flags.items()},
+        "flags": {name: {"count": len(stems), "modules": stems,
+                         "allowlisted": [stem for stem in stems if (name, stem) in allowlist]}
+                  for name, stems in flags.items()},
     }
-
-
-def measure_targets(targets, data):
-    shell = data["layers"]["shell"]
-    total = data["productionBytes"]
-    actual = {"shellSharePercent": shell["sharePercent"], "baselineRows": data["baseline"]["total"],
-              **{name: flag["count"] for name, flag in data["flags"].items()}}
-    results = []
-    for target in targets:
-        limits = target["limits"]
-        misses = [name for name in TARGET_MEASURES if name != "shellSharePercent" and actual[name] > limits[name]]
-        if 100 * shell["bytes"] > limits["shellSharePercent"] * total:
-            misses.insert(0, "shellSharePercent")
-        results.append({**target, "status": "miss" if misses else "pass", "misses": misses})
-    return results
 
 
 def print_report(data):
@@ -630,21 +632,14 @@ def print_report(data):
     for rule, count in data["baseline"]["byRule"].items():
         print(f"  {rule}: {count}")
     for name, flag in data["flags"].items():
-        print(f"{FLAG_LABELS[name]}: {flag['count']} ({', '.join(flag['modules']) or 'none'})")
-    if data["targets"]:
-        print("Targets (advisory):")
-    labels = {"shellSharePercent": "shell share (%)", "baselineRows": "baseline rows", **FLAG_LABELS}
-    for target in data["targets"]:
-        missed = ", ".join(f"{labels[name]} > {target['limits'][name]}" for name in target["misses"])
-        suffix = f" — {missed}" if missed else ""
-        print(f"  {target['name']} ({target['date']}; {target['slices']}): {target['status']}{suffix}")
+        labels = [f"{stem} [allowlisted]" if stem in flag["allowlisted"] else stem for stem in flag["modules"]]
+        print(f"{FLAG_LABELS[name]}: {flag['count']} ({', '.join(labels) or 'none'})")
 
 
 def report(root, as_json):
-    families, entries, baseline, targets, _ = read_manifest(root / MANIFEST)
     modules = read_modules(root)
-    data = measure(modules, membership(families, modules, {}), entries, baseline)
-    data["targets"] = measure_targets(targets, data)
+    families, entries, baseline, allowlist, _ = read_manifest(root / MANIFEST, modules)
+    data = measure(modules, membership(families, modules, {}), entries, baseline, allowlist)
     if as_json:
         print(json.dumps(data, indent=2))
     else:
