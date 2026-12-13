@@ -61,8 +61,11 @@ describe("Session tool output", () => {
       rerender(
         <ActivityFeed activityLog={[result("custom_tool", 0, isError)]} isRunning={false} />,
       );
-      expect(container.querySelector(".pi-entry-body")).not.toBeNull();
+      expect(container.querySelector(".pi-entry-body")).toBeNull();
+      const details = container.querySelector("details")!;
+      toggle(details, true);
       expect(container.querySelector(".pi-entry-pre")).not.toBeNull();
+      toggle(details, false);
     }
   });
 
@@ -121,13 +124,18 @@ describe("Session tool output", () => {
   });
 
   it.each([undefined, "bash", "custom_tool"])("tails unpaired %s results and errors", (name) => {
-    const { container, rerender } = render(
-      <ActivityFeed activityLog={[result(name)]} isRunning={false} />,
-    );
-    expectTail(container);
-    rerender(<ActivityFeed activityLog={[result(name, 1005, true)]} isRunning={false} />);
-    expectTail(container);
-    expect(container.querySelector(".pi-tool-meta")?.textContent).toBe("error");
+    for (const isError of [false, true]) {
+      const { container, unmount } = render(
+        <ActivityFeed activityLog={[result(name, 1005, isError)]} isRunning={false} />,
+      );
+      const details = container.querySelector("details")!;
+      expect(details.open).toBe(false);
+      expect(details.querySelector(".pi-entry-pre")).toBeNull();
+      if (isError) expect(details.querySelector(".pi-tool-meta")).toHaveTextContent("error");
+      toggle(details, true);
+      expectTail(details);
+      unmount();
+    }
   });
 
   it("keeps an aged result lazy until reopening", () => {
@@ -173,6 +181,7 @@ describe("Session tool output", () => {
     const { container, rerender } = render(
       <ActivityFeed activityLog={[result(name)]} isRunning={false} />,
     );
+    toggle(container.querySelector("details")!, true);
     expect(container.querySelector(".pi-entry-pre")?.textContent).toBe(output(1005));
     rerender(<ActivityFeed activityLog={[streaming(1005, name)]} isRunning />);
     expect(container.querySelector(".pi-entry-pre")?.textContent).toBe(output(1005));

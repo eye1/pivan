@@ -143,10 +143,8 @@ export function ToolResultEntry({
     <LazyActivityDetails
       className="pi-entry-collapsible"
       summaryClassName="pi-entry-summary pi-tool-summary pi-tool-summary-has-route"
-      defaultOpen={
-        defaultExpandedToolContent && !collapsed ? true : !isFileDiffResult && !collapsed
-      }
-      lazy={isFileDiffResult && !(defaultExpandedToolContent && !collapsed)}
+      defaultOpen={!collapsed && (defaultExpandedToolContent || !isFileDiffResult)}
+      lazy={Boolean(collapsed) || (isFileDiffResult && !defaultExpandedToolContent)}
       summary={
         <>
           <span className="pi-tool-icon">{isWriteResult ? "✍️" : isReadResult ? "📖" : "🔧"}</span>
