@@ -156,10 +156,10 @@ describe.each(["widget", "friction"] as const)("%s connected prelaunch selection
     expect(readBundledPromptTemplate).not.toHaveBeenCalled();
     fireEvent.click(opener);
     fireEvent.click(screen.getByRole("button", { name: "Start session" }));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(opener).toHaveFocus());
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(openPiSession).toHaveBeenCalledTimes(1);
     expect(openPiSession.mock.calls[0][0]).toMatchObject({ overrides: undefined });
-    expect(opener).toHaveFocus();
   });
   it.each(["cancel", "unmount", "stale", "duplicate"] as const)(
     "handles %s while template IO is pending without reviving intent",
