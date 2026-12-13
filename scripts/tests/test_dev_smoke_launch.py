@@ -300,6 +300,17 @@ class SmokeLaunchTests(unittest.TestCase):
         self.assertNotIn("VITE_PIVAN_DEMO", env)
         self.assertNotIn("PIVAN_DEMO_MOCK_FILE", env)
 
+    def test_smoke_children_always_run_tauri_without_the_rust_watcher(self):
+        with patch.dict(os.environ, {**self.env, "PIVAN_DEV_NO_WATCH": "0"}, clear=True):
+            env = launcher.child_environment(self.fixture, self.scratch / "gate", "gate", [1234, 1235, 1236])
+        self.assertEqual(env["PIVAN_DEV_NO_WATCH"], "1")
+        self.env["PIVAN_DEV_NO_WATCH"] = "0"
+        result = self.start("nowatch")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        run = self.scratch / "nowatch"
+        self.assertEqual(json.loads((run / "child-env.json").read_text())["PIVAN_DEV_NO_WATCH"], "1")
+        self.assert_stop_succeeds(run)
+
     def test_native_git_opt_in_is_explicit_and_forwarded_without_credentials(self):
         with patch.dict(os.environ, self.env, clear=True):
             os.environ.pop('VITE_PIVAN_DEV_NATIVE_GIT_SYNC', None)
@@ -595,6 +606,7 @@ else:
         self.assertFalse(receipt['presentWindow'])
         env = json.loads((run / 'child-env.json').read_text())
         self.assertNotIn('PIVAN_DEV_PRESENT_WINDOW', env)
+        self.assertEqual(env['PIVAN_DEV_NO_WATCH'], '1')
         self.assertNotIn(token_key, env)
         self.assertEqual(hashlib.sha256(selection.read_bytes()).digest(), saved_hash)
         for directory in (run / 'home', run / 'tmp', run / 'repositories', run / 'worktrees', self.fixture):
