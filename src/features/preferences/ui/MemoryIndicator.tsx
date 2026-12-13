@@ -13,6 +13,12 @@ import { MemoryDetailsDialog } from "./MemoryDetailsDialog";
 import { MemoryHistoryChart } from "./MemoryHistoryChart";
 
 type MemoryIndicatorDisplay = ReturnType<typeof projectMemoryIndicator>;
+const STATE_CLASS: Record<MemoryIndicatorDisplay["state"], string> = {
+  stale: "memory-indicator--stale",
+  loading: "memory-indicator--loading",
+  unknown: "memory-indicator--unknown",
+  neutral: "memory-indicator--neutral",
+};
 
 function MemoryDetailsPresentation({
   children,
@@ -32,7 +38,7 @@ function MemoryDetailsPresentation({
     <>
       <button
         type="button"
-        className={`memory-indicator memory-indicator--${state}`}
+        className={`memory-indicator ${STATE_CLASS[state]}`}
         data-memory-state={state}
         aria-label={accessibleName}
         aria-haspopup="dialog"
