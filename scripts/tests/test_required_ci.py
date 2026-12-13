@@ -172,8 +172,10 @@ runpy.run_path(os.environ["SCRIPT"], run_name="__main__")
 '''
         for scenario in ("success", "failed-member", "missing-member", "missing-rust-member",
                          "cancelled-rust-member", "failed-repository", "cancelled-repository",
-                         "old-attempt", "bad-output", "truncated", "provider-error"):
+                         "old-attempt", "bad-output", "extra-output", "truncated", "provider-error"):
             needs, jobs = fixture([".github/workflows/ci.yaml"])
+            outputs = needs["classify-changes"]["outputs"]
+            outputs["branch_merge_base"] = "b" * 40
             payload = {"total_count": len(jobs), "jobs": jobs}
             third = next(job for job in jobs if job["name"] == "Frontend Tests (Vitest 3/3)")
             if scenario == "failed-member": third["conclusion"] = "failure"
@@ -188,7 +190,8 @@ runpy.run_path(os.environ["SCRIPT"], run_name="__main__")
             elif scenario == "failed-repository": jobs[0]["conclusion"] = "failure"
             elif scenario == "cancelled-repository": jobs[0]["conclusion"] = "cancelled"
             elif scenario == "old-attempt": third["run_attempt"] = 1
-            elif scenario == "bad-output": needs["classify-changes"]["outputs"]["node_ci"] = ""
+            elif scenario == "bad-output": outputs["node_ci"] = ""
+            elif scenario == "extra-output": outputs["new_policy"] = "false"
             elif scenario == "truncated": payload["total_count"] += 1
             elif scenario == "provider-error": payload = "provider-error"
             env = {**os.environ, "SCRIPT": str(ROOT / "scripts/required_ci.py"), "GITHUB_REPOSITORY": "example/repo",

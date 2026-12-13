@@ -35,9 +35,10 @@ def verdict(needs, jobs, *, run_id, attempt, head):
     require(all(isinstance(value, dict) for value in needs.values()), "malformed dependency")
     classification = needs["classify-changes"]
     require(classification.get("result") == "success", "classification did not succeed")
-    outputs = classification.get("outputs")
-    require(isinstance(outputs, dict) and set(outputs) == OUTPUTS,
-            "missing or changed classification outputs")
+    raw_outputs = classification.get("outputs")
+    require(isinstance(raw_outputs, dict), "malformed classification outputs")
+    outputs = {key: value for key, value in raw_outputs.items() if key != "branch_merge_base"}
+    require(set(outputs) == OUTPUTS, "missing or changed classification outputs")
     require(all(type(value) is str and value in {"true", "false"} for value in outputs.values()),
             "classification outputs must be explicit true/false strings")
     selected = {key: value == "true" for key, value in outputs.items()}

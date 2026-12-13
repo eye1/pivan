@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, resolve } from "node:path";
@@ -77,6 +78,80 @@ function withTestTypeFixture(run: (fixture: TestTypeFixture) => void) {
     rmSync(fixture.root, { recursive: true, force: true });
   }
 }
+
+function branchRatchetFixture({ root, write, current }: TestTypeFixture, behindMain: boolean) {
+  const git = (...args: string[]) =>
+    execFileSync(
+      "git",
+      ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.test", ...args],
+      { cwd: root, stdio: "pipe" },
+    );
+  const manifestPath = "frontend-tooling/frontend-test-types.json";
+  const commit = () => {
+    git("add", ".");
+    git("commit", "-qm", "fixture");
+  };
+  git("init", "-qb", "main");
+  write("frontend-tooling/frontend-ownership.json", '{"owners":{}}');
+  write(manifestPath, JSON.stringify(current));
+  commit();
+  git("branch", "topic");
+  if (behindMain) {
+    rmSync(resolve(root, renderFile));
+    write("src/__tests__/component.ui.test.tsx", renderSource);
+    write(manifestPath, JSON.stringify({ ...current, legacy: {}, renderBytes: {} }));
+    commit();
+  }
+  git("update-ref", "refs/remotes/origin/main", "main");
+  git("checkout", "-q", "topic");
+  return {
+    git,
+    commitChanges: () => {
+      write(manifestPath, JSON.stringify(current));
+      commit();
+    },
+    check: (base?: string): string[] => guard.checkFrontendTests(root, base),
+  };
+}
+
+it("uses the shared ancestor when main retired records, unless a baseline is explicit", () => {
+  withTestTypeFixture((fixture) => {
+    const { check, git } = branchRatchetFixture(fixture, true);
+    git("commit", "-q", "--allow-empty", "-m", "topic work");
+    expect(check()).toEqual([]);
+    expect(check("origin/main")).toEqual([
+      expect.stringContaining(`${renderFile}: new legacy entry`),
+      expect.stringContaining(`${renderFile}: raising the render byte limit`),
+    ]);
+  });
+});
+
+it.each([false, true])("rejects branch ratchet growth with main ahead = %s", (behindMain) => {
+  withTestTypeFixture((fixture) => {
+    const { current, write } = fixture;
+    const { check, commitChanges } = branchRatchetFixture(fixture, behindMain);
+    const added = "src/__tests__/added.test.ts";
+    write(added, "export {};\n");
+    current.legacy[added] = "dom";
+    write(renderFile, `${renderSource} `);
+    current.renderBytes[renderFile] = Buffer.byteLength(renderSource) + 1;
+    commitChanges();
+    expect(check()).toEqual([
+      expect.stringContaining(`${added}: new legacy entry`),
+      expect.stringContaining(`${renderFile}: raising the render byte limit`),
+    ]);
+  });
+});
+
+it("explains how to recover a missing merge-base and still accepts a valid explicit base", () => {
+  withTestTypeFixture((fixture) => {
+    const { check, git } = branchRatchetFixture(fixture, false);
+    git("update-ref", "-d", "refs/remotes/origin/main");
+    expect(() => check()).toThrow(/merge-base with origin\/main; fetch origin main and unshallow/);
+    expect(check("HEAD")).toEqual([]);
+    expect(() => check("missing-ref")).toThrow("Cannot resolve frontend test baseline missing-ref");
+  });
+});
 
 it("accepts exact legacy sizes, typed files and registered journeys", () => {
   withTestTypeFixture(({ write, current, check }) => {

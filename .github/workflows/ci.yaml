@@ -40,6 +40,7 @@ jobs:
       harness_ci: ${{ steps.classify.outputs.harness_ci }}
       scaffold_changed: ${{ steps.classify.outputs.scaffold_changed }}
       release_metadata_only: ${{ steps.classify.outputs.release_metadata_only }}
+      branch_merge_base: ${{ steps.classify.outputs.branch_merge_base }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -118,13 +119,23 @@ jobs:
       - name: Fetch frontend ratchet base
         if: ${{ matrix.id == 'lint-format-ts' }}
         shell: bash
+        env:
+          BRANCH_MERGE_BASE: ${{ needs.classify-changes.outputs.branch_merge_base }}
         run: |
           if [[ "$GITHUB_REF" == "refs/heads/main" ]]; then
             git fetch --depth=2 origin "$GITHUB_SHA"
             base=$(git rev-parse --verify HEAD^1)
           else
-            git fetch --depth=1 origin refs/heads/main
-            base=$(git rev-parse --verify FETCH_HEAD)
+            base="$BRANCH_MERGE_BASE"
+            if [[ ! "$base" =~ ^[0-9a-f]{40}$ || "$base" == 0000000000000000000000000000000000000000 ]]; then
+              echo 'Frontend test ratchet needs a valid branch merge-base from Change scope / Repository checks.' >&2
+              exit 1
+            fi
+            if ! git fetch --depth=1 origin "$base"; then
+              echo "Cannot fetch frontend test ratchet merge-base $base from origin." >&2
+              exit 1
+            fi
+            echo "Frontend test ratchet baseline: $base (branch merge-base)"
           fi
           printf 'FRONTEND_TEST_TYPES_BASE=%s\n' "$base" >> "$GITHUB_ENV"
       - name: Run check
