@@ -52,9 +52,7 @@ owned development instance, not the operator app. For repeatable isolation use t
    PIVAN_DEV_BRIDGE_PORT=18123 scripts/dev_bridge.sh open-pi-session
    PIVAN_DEV_BRIDGE_PORT=18123 scripts/dev_bridge.sh send-pi-input '/name SmokeBridge'
    ```
-5. **Capture evidence** as [Screenshot capture](#screenshot-capture) and the [evidence contract](#smoke-evidence-contract) describe:
-   - Visual change: capture the app with `scripts/capture_app_window.sh`, then open and inspect the PNG.
-   - Docs-only/non-visual change: record `Screenshot: not applicable — <reason>` plus alternate evidence such as link checks, grep output, rendered-doc inspection, bridge assertions, DOM snapshots, or command logs.
+5. **Record evidence** using [Screenshot capture](#screenshot-capture) and the [evidence contract](#smoke-evidence-contract), including its nonvisual route.
 
 Do not launch `src-tauri/target/debug/Pivan` directly for dev smoke; Vite will not be running and the webview can be blank. If DOM/capture works but animation or follow does not, use [Hidden WebView diagnosis and recovery](dev-bridge/live-rendering.md#hidden-webview-diagnosis-and-recovery) before requesting manual visibility.
 
@@ -85,8 +83,6 @@ Cold preparation uses the committed lock with `npm ci`; missing-lock bootstrap u
 caller-side `cd -P` or lockfile restoration is needed.
 
 Use `wait-health` immediately after launch. It waits for `/health` and for the frontend bridge handler to complete a safe `get-state`; this avoids the startup window where Rust is listening but the UI has not subscribed yet.
-
-Production launches and the operator-driven manual diagnostic instance have their own rules: see [Production bridge](dev-bridge/production.md) and [Memory diagnostics](dev-bridge/diagnostics.md#operator-driven-manual-diagnostic-instance).
 
 ## Disposable development smoke (recommended for task fixtures)
 
