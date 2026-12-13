@@ -81,7 +81,6 @@
     "src/__tests__/PiSessionCallbackCapture.test.tsx": "dom",
     "src/__tests__/PiSessionOrder.test.tsx": "dom",
     "src/__tests__/PiSessionOverridesFieldset.test.tsx": "dom",
-    "src/__tests__/PiSessionPanel.test.tsx": "dom",
     "src/__tests__/PiSessionShellCss.test.ts": "dom",
     "src/__tests__/PiSessionShellPresentation.test.tsx": "dom",
     "src/__tests__/PiSessionSwitchRenders.test.tsx": "dom",
@@ -347,7 +346,6 @@
     "src/__tests__/piTimingRecovery.test.ts": "dom",
     "src/__tests__/piToolDurationFidelity.test.ts": "dom",
     "src/__tests__/piToolEvidence.test.ts": "dom",
-    "src/__tests__/pinnedSessions.test.ts": "dom",
     "src/__tests__/pivanSessionCatalog.test.ts": "dom",
     "src/__tests__/pivanStorage.test.ts": "dom",
     "src/__tests__/pivanToolBoundaryGuard.test.ts": "node",
@@ -571,7 +569,6 @@
       "reason": "Exercise the sidebar and provider together: rows stay put until pointer leave after select or close, and release preserves selection, focus and drafts."
     },
     "src/__tests__/PiSessionOverridesFieldset.test.tsx": 8125,
-    "src/__tests__/PiSessionPanel.test.tsx": 67576,
     "src/__tests__/PiSessionShellPresentation.test.tsx": 10477,
     "src/__tests__/PiSessionSwitchRenders.test.tsx": 6556,
     "src/__tests__/PiSessionTaskProgress.test.tsx": 4575,
@@ -716,7 +713,8 @@
     "src/__tests__/worktreeRemoval.test.tsx": 11549
   },
   "journeys": {
-    "src/__tests__/PiHarnessPanel.journey.test.tsx": "session-interaction"
+    "src/__tests__/PiHarnessPanel.journey.test.tsx": "session-interaction",
+    "src/__tests__/PiSessionPanel.journey.test.tsx": "session-launch"
   },
   "milestones": [
     {

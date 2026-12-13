@@ -1,4 +1,6 @@
 import type { PiSessionDisplayType } from "../../../shared/piSessionIdentity";
+import { resumePathForTab } from "./resumeAvailability";
+import type { PiSessionTabView } from "./shellModel";
 
 export const PINNED_SESSIONS_VERSION = 1;
 export const PINNED_SESSIONS_LIMIT = 64;
@@ -14,7 +16,7 @@ export interface PinnedSession {
 export type PinnedSessionsRead =
   { state: "ready"; entries: readonly PinnedSession[] } | { state: "unsupported" };
 
-export function pinnableSession(
+function pinnableSession(
   role: PiSessionDisplayType,
   path: string | null | undefined,
   label: string,
@@ -60,7 +62,7 @@ export function parsePinnedSessions(raw: string | null, workspaceRoot: string): 
   return { state: "ready", entries: [...pins.values()] };
 }
 
-export function groupPinnedSessions(entries: readonly PinnedSession[]) {
+function groupPinnedSessions(entries: readonly PinnedSession[]) {
   const groups = new Map<string, PinnedSession[]>();
   const other: PinnedSession[] = [];
   for (const pin of entries) {
@@ -78,11 +80,82 @@ export function groupPinnedSessions(entries: readonly PinnedSession[]) {
   return other.length > 0 ? [...ordered, { epicId: undefined, pins: other }] : ordered;
 }
 
-export function refreshPinnedSession(pin: PinnedSession, openPin: PinnedSession | undefined) {
+function refreshPinnedSession(pin: PinnedSession, openPin: PinnedSession | undefined) {
   if (!openPin) return pin;
   const epicId = openPin.epicId ?? pin.epicId;
   if (openPin.label === pin.label && epicId === pin.epicId) return pin;
   return { ...pin, label: openPin.label, ...(epicId ? { epicId } : {}) };
+}
+
+export type PinFileLookup = "checking" | "ready" | "missing" | "error";
+
+export function pinnedResumePresentation(
+  openStatus: string | undefined,
+  pending: boolean,
+  lookup: PinFileLookup,
+) {
+  if (openStatus !== undefined) {
+    return { status: openStatus === "error" ? "Open · Session error" : "Open", disabled: false };
+  }
+  const statuses = {
+    checking: "Checking…",
+    missing: "Session file unavailable",
+    error: "Session lookup failed",
+    ready: "Closed",
+  };
+  return {
+    status: pending ? "Resuming…" : statuses[lookup],
+    disabled: pending || lookup === "checking" || lookup === "missing",
+  };
+}
+
+function pinForTab(tab: PiSessionTabView, path: string | undefined) {
+  return pinnableSession(tab.displayRole ?? "other", path, tab.label, tab.groupId);
+}
+
+type SessionPaths = Readonly<Record<string, string | null>>;
+
+export function projectOpenSessionPins(
+  tabs: readonly PiSessionTabView[],
+  paths: SessionPaths,
+  workspaceRoot: string | null,
+  read: PinnedSessionsRead,
+) {
+  const pinnedPaths = new Set(read.state === "ready" ? read.entries.map((pin) => pin.path) : []);
+  return tabs.map((tab) => {
+    const path = resumePathForTab(tab, paths[tab.sessionId]);
+    return {
+      tab,
+      pin: workspaceRoot && read.state === "ready" ? pinForTab(tab, path) : null,
+      isPinned: pinnedPaths.has(path ?? ""),
+    };
+  });
+}
+
+export function projectPinnedSessionGroups(
+  entries: readonly PinnedSession[],
+  tabs: readonly PiSessionTabView[],
+  paths: SessionPaths,
+) {
+  const openByPath = new Map(tabs.map((tab) => [resumePathForTab(tab, paths[tab.sessionId]), tab]));
+  return groupPinnedSessions(entries).map(({ epicId, pins }) => ({
+    epicId,
+    rows: pins.map((pin) => ({ pin, openTab: openByPath.get(pin.path) })),
+  }));
+}
+
+export function refreshOpenSessionPins(
+  entries: readonly PinnedSession[],
+  tabs: readonly PiSessionTabView[],
+  paths: SessionPaths,
+) {
+  const openPins = new Map<string, PinnedSession>();
+  for (const tab of tabs) {
+    const pin = pinForTab(tab, resumePathForTab(tab, paths[tab.sessionId]));
+    if (pin) openPins.set(pin.path, pin);
+  }
+  const refreshed = entries.map((pin) => refreshPinnedSession(pin, openPins.get(pin.path)));
+  return refreshed.some((pin, index) => pin !== entries[index]) ? refreshed : entries;
 }
 
 export function togglePinnedSession(entries: readonly PinnedSession[], pin: PinnedSession) {

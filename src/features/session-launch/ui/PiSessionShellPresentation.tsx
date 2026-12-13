@@ -21,8 +21,8 @@ import {
   type PiSessionTabView,
 } from "../hooks/usePiSessionShell";
 import { piSessionStatusClass } from "../domain/shellModel";
-import { groupPinnedSessions, pinnableSession, type PinnedSession } from "../domain/pinnedSessions";
-import { usePinnedSessions, useSessionPathsByTab } from "../hooks/usePinnedSessions";
+import type { PinnedSession } from "../domain/pinnedSessions";
+import { useOpenSessionPins, usePinnedSessionGroups } from "../hooks/usePinnedSessions";
 import { SessionPinButton } from "./SessionPinButton";
 import { usePinnedSessionResume } from "../hooks/usePinnedSessionResume";
 import { PiHarnessPanel } from "../../session-interaction/ui/PiHarnessPanel";
@@ -495,9 +495,7 @@ function OpenSessionsList({ visible }: { visible: boolean }) {
     setSessionListInteraction,
   } = usePiSessionShell();
   const activeSessionId = useContext(ActivePiSessionContext);
-  const { workspaceRoot, read, toggle } = usePinnedSessions();
-  const paths = useSessionPathsByTab(tabs);
-  const pinnedPaths = new Set(read.state === "ready" ? read.entries.map((pin) => pin.path) : []);
+  const { rows, toggle } = useOpenSessionPins(tabs);
   const listRef = useRef<HTMLDivElement>(null);
   const interaction = useSessionListInteraction(
     tabs,
@@ -525,7 +523,7 @@ function OpenSessionsList({ visible }: { visible: boolean }) {
           ref={listRef}
           {...interaction.handlers}
         >
-          {tabs.map((tab, index) => (
+          {rows.map(({ tab, pin, isPinned }, index) => (
             <Fragment key={tab.sessionId}>
               {index === 0 || tabs[index - 1].groupId !== tab.groupId ? (
                 <SessionGroupHeading epicId={tab.groupId} epicSlugsById={epicSlugsById} />
@@ -537,17 +535,8 @@ function OpenSessionsList({ visible }: { visible: boolean }) {
                 commit={interaction.commit}
                 selectPiSession={selectPiSession}
                 closePiSession={closePiSession}
-                pin={
-                  workspaceRoot && read.state === "ready"
-                    ? pinnableSession(
-                        tab.displayRole ?? "other",
-                        paths.get(tab.sessionId),
-                        tab.label,
-                        tab.groupId,
-                      )
-                    : null
-                }
-                isPinned={pinnedPaths.has(paths.get(tab.sessionId) ?? "")}
+                pin={pin}
+                isPinned={isPinned}
                 togglePin={toggle}
               />
             </Fragment>
@@ -575,17 +564,15 @@ function SessionGroupHeading({
 
 function PinnedSessionsList() {
   const shell = usePiSessionShell();
-  const { workspaceRoot, read, toggle } = usePinnedSessions();
-  const paths = useSessionPathsByTab(shell.tabs);
-  const openByPath = new Map(shell.tabs.map((tab) => [paths.get(tab.sessionId), tab]));
-  if (read.state === "unsupported")
+  const { workspaceRoot, unavailable, groups, toggle } = usePinnedSessionGroups(shell.tabs);
+  if (unavailable)
     return (
       <EmptyState
         title="Pinned sessions unavailable"
         body="This app could not read your saved pins."
       />
     );
-  if (!workspaceRoot || read.entries.length === 0)
+  if (!workspaceRoot || groups.length === 0)
     return (
       <EmptyState
         title="No pinned sessions"
@@ -594,18 +581,18 @@ function PinnedSessionsList() {
     );
   return (
     <div className="pi-session-tab-list pi-session-sidebar-list">
-      {groupPinnedSessions(read.entries).flatMap(({ epicId, pins }) => [
+      {groups.flatMap(({ epicId, rows }) => [
         <SessionGroupHeading
           key={`heading:${epicId ?? "other"}`}
           epicId={epicId}
           epicSlugsById={shell.epicSlugsById}
         />,
-        ...pins.map((pin) => (
+        ...rows.map(({ pin, openTab }) => (
           <PinnedSessionRow
             key={JSON.stringify([workspaceRoot, pin.path])}
             pin={pin}
             workspaceRoot={workspaceRoot}
-            openTab={openByPath.get(pin.path)}
+            openTab={openTab}
             shell={shell}
             toggle={toggle}
           />
