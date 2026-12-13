@@ -1,6 +1,7 @@
 import type { PiRpcActivityEntry } from "../../../shared/piActivity";
 import { isReadEquivalentTool } from "../../../shared/pi";
 import { parsePivanQuestionnaireMessageParts } from "./questionnaire";
+import { filePathFromToolInput, isSuccessfulReadFile } from "./readFilePresentation";
 
 export interface ActivityFeedRenderPlan {
   latestUserInputIdx: number;
@@ -17,7 +18,7 @@ export type QuestionnaireMessageParts = NonNullable<
   ReturnType<typeof parsePivanQuestionnaireMessageParts>
 >;
 
-export function buildActivityFeedExpansionPlan(
+function buildActivityFeedExpansionPlan(
   activityLog: PiRpcActivityEntry[],
   renderPlan: ActivityFeedRenderPlan,
   isRunning: boolean,
@@ -206,6 +207,145 @@ export function buildActivityFeedRenderPlan(
     hiddenStreamingToolIndexes,
     hiddenStatusIndexes,
   };
+}
+
+type ToolPair = {
+  tu: Extract<PiRpcActivityEntry, { type: "tool-use" }>;
+  tr: Extract<PiRpcActivityEntry, { type: "tool-result" }>;
+};
+
+type ActivityFeedRow = { index: number } & (
+  | ({ kind: "read-pair"; toolFilePath: string } & ToolPair)
+  | ({
+      kind: "tool-pair";
+      toolFilePath: string;
+      isReadTool: boolean;
+      expandCompletedResult: boolean;
+    } & ToolPair)
+  | ({ kind: "questionnaire-pair"; collapsed: boolean; instanceKey: string } & ToolPair)
+  | {
+      kind: "questionnaire-protocol";
+      entry: Extract<PiRpcActivityEntry, { type: "text" }>;
+      protocolParts: QuestionnaireMessageParts;
+      collapsed: boolean;
+    }
+  | {
+      kind: "entry";
+      entry: PiRpcActivityEntry;
+      collapsed: boolean;
+      isStreaming: boolean;
+      isPendingTool: boolean;
+      renderMarkdown: boolean;
+    }
+);
+
+export function buildActivityFeedPresentationPlan(
+  activityLog: PiRpcActivityEntry[],
+  renderPlan: ActivityFeedRenderPlan,
+  isRunning: boolean,
+  hideThinking = false,
+) {
+  const {
+    completedActivityIndex,
+    streamingIndexes,
+    protocolPartsByIndex,
+    recentAssistantIndexes,
+    recentVisibleNonUserIndexes,
+  } = buildActivityFeedExpansionPlan(activityLog, renderPlan, isRunning, hideThinking);
+  const rows: ActivityFeedRow[] = [];
+  const collapsedQuestionnaireKeys: string[] = [];
+  const currentTurnStart = Math.max(0, renderPlan.latestUserInputIdx);
+
+  for (const [index, entry] of activityLog.entries()) {
+    if (
+      renderPlan.hiddenStatusIndexes.has(index) ||
+      renderPlan.pairedResultIndexes.has(index) ||
+      renderPlan.hiddenStreamingToolIndexes.has(index) ||
+      (entry.type === "thinking" && hideThinking)
+    ) {
+      continue;
+    }
+
+    const recent = recentVisibleNonUserIndexes.has(index);
+    if (entry.type === "tool-use") {
+      const instanceKey = entry.name === "questionnaire" ? `tool:${entry.id}` : undefined;
+      if (instanceKey && !recent) collapsedQuestionnaireKeys.push(instanceKey);
+      const resultIndex = renderPlan.pairedResultIndexByToolUseIndex.get(index);
+      const result = resultIndex === undefined ? undefined : activityLog[resultIndex];
+      if (result?.type === "tool-result") {
+        const pair = { index, tu: entry, tr: result };
+        if (instanceKey) {
+          rows.push({ kind: "questionnaire-pair", ...pair, collapsed: !recent, instanceKey });
+        } else {
+          const toolFilePath = filePathFromToolInput(entry.input as Record<string, unknown>);
+          if (isSuccessfulReadFile(entry.name, result.isError, toolFilePath)) {
+            rows.push({ kind: "read-pair", ...pair, toolFilePath });
+          } else {
+            const isReadTool = isReadEquivalentTool(entry.name);
+            rows.push({
+              kind: "tool-pair",
+              ...pair,
+              toolFilePath,
+              isReadTool,
+              expandCompletedResult:
+                !isReadTool && recent && resultIndex === completedActivityIndex,
+            });
+          }
+        }
+        continue;
+      }
+    }
+
+    if (entry.type === "text") {
+      const protocolParts = protocolPartsByIndex.get(index);
+      if (protocolParts) {
+        if (!recent) {
+          protocolParts.forEach((part, partIndex) => {
+            if (part.type === "questionnaire") {
+              collapsedQuestionnaireKeys.push(
+                questionnaireProtocolInstanceKey(entry, index, partIndex),
+              );
+            }
+          });
+        }
+        rows.push({
+          kind: "questionnaire-protocol",
+          index,
+          entry,
+          protocolParts,
+          collapsed: !recent,
+        });
+        continue;
+      }
+    }
+
+    const isStreaming = streamingIndexes.has(index);
+    const renderMarkdown =
+      entry.type === "thinking"
+        ? index === completedActivityIndex
+        : recentAssistantIndexes.has(index);
+    let collapsed: boolean;
+    if (entry.type === "tool-result") {
+      collapsed = true;
+    } else if ((entry.type === "text" || entry.type === "thinking") && !isStreaming) {
+      collapsed = !renderMarkdown;
+    } else if (entry.type === "initial-prompt" || entry.type === "compact") {
+      collapsed = !recent;
+    } else {
+      collapsed =
+        entry.type !== "user-input" && index < currentTurnStart && !recent && !isStreaming;
+    }
+    rows.push({
+      kind: "entry",
+      index,
+      entry,
+      collapsed,
+      isStreaming,
+      renderMarkdown,
+      isPendingTool: isRunning && entry.type === "tool-use",
+    });
+  }
+  return { rows, collapsedQuestionnaireKeys };
 }
 
 export function questionnaireProtocolInstanceKey(

@@ -1,0 +1,625 @@
+import { Activity, useState, type ComponentProps } from "react";
+import { act, fireEvent, screen, within } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import { createPiMarkdownFileReferenceResolver } from "../features/session-interaction/domain/piMarkdown";
+import type { QuestionnaireDraftsByInstance } from "../features/session-interaction/domain/questionnaire";
+import { ActivityFeed } from "../features/session-interaction/ui/ActivityFeed";
+import type { PiRpcActivityEntry } from "../shared/piActivity";
+import type { PiRpcDiffPayload } from "../types/piRpcDiff";
+import { readAppCssWithImports, renderWithProviders } from "./test-utils";
+
+type FeedProps = Partial<ComponentProps<typeof ActivityFeed>>;
+const feed = (activityLog: PiRpcActivityEntry[], props?: FeedProps) => (
+  <ActivityFeed activityLog={activityLog} isRunning={false} {...props} />
+);
+const show = (log: PiRpcActivityEntry[], props?: FeedProps) =>
+  renderWithProviders(feed(log, props));
+const backlog = (): PiRpcActivityEntry[] =>
+  Array.from({ length: 40 }, (_, i) => ({
+    type: "compact",
+    id: `backlog-${i}`,
+    title: `History ${i}`,
+    originalType: "text",
+    ts: 10 + i,
+  }));
+const tool = (
+  id: string,
+  name: string,
+  input: unknown = { path: "example.ts", command: "echo ok" },
+) => ({ type: "tool-use", id, name, input, ts: 1 }) as const;
+const result = (toolUseId: string, content = "ok", isError = false) =>
+  ({ type: "tool-result", toolUseId, content, isError, ts: 2 }) as const;
+const stream = (id: string, name: string, partialArgs: string) =>
+  ({ type: "tool-call-streaming", id, name, partialArgs, startedAt: 1, ts: 1 }) as const;
+const text = (delta: string) => ({ type: "text", delta, ts: 1 }) as const;
+const user = (value: string, imageCount?: number) =>
+  ({
+    type: "user-input",
+    text: value,
+    imageCount,
+    ts: 1,
+  }) as const;
+const start = (value: string) =>
+  ({
+    type: "initial-prompt",
+    text: value,
+    source: "kanban-dispatcher",
+    runId: "workflow-1",
+    ts: 1,
+  }) as const;
+const open = (details: HTMLDetailsElement) => fireEvent.click(details.querySelector("summary")!);
+function toggle(details: HTMLDetailsElement, expanded: boolean) {
+  details.open = expanded;
+  fireEvent(details, new Event("toggle"));
+}
+
+afterEach(() => vi.useRealTimers());
+
+it.each([1, 2])("shows %i attached images once beside unchanged message text", (count) => {
+  const { container } = show([user("Original prompt", count)]);
+  expect(
+    screen
+      .getByText(`${count} ${count === 1 ? "image" : "images"} attached`)
+      .closest(".pi-entry-user"),
+  ).toHaveTextContent("Original prompt");
+  expect(container.querySelectorAll(".pi-entry-image-count")).toHaveLength(1);
+  expect(screen.queryByRole("button", { name: "Copy prompt" })).toBeNull();
+});
+
+it.each([undefined, 0, -1, 1.5, NaN, Infinity])(
+  "does not invent image metadata for %s",
+  (count) => {
+    const { container } = show([user("Legacy text", count)]);
+    expect(screen.getByText("Legacy text")).toBeVisible();
+    expect(container.querySelector(".pi-entry-image-count")).toBeNull();
+  },
+);
+
+it.each(["1 image attached", "2 images attached"])(
+  "keeps literal image-only text once: %s",
+  (label) => {
+    const { container } = show([user(label)]);
+    expect(screen.getAllByText(label)).toHaveLength(1);
+    expect(container.querySelector(".pi-entry-image-count")).toBeNull();
+  },
+);
+
+it("routes only resolved file references and safe links to Session", () => {
+  const onOpenMarkdownLink = vi.fn();
+  const pr = "https://github.com/o/r/pull/64";
+  show(
+    [
+      text(
+        `checklist.md unknown.md [safe](https://example.com) [unsafe](javascript:alert(1)) ${pr}.`,
+      ),
+    ],
+    {
+      onOpenMarkdownLink,
+      resolveFileReference: createPiMarkdownFileReferenceResolver(["/workspace/task/checklist.md"]),
+    },
+  );
+  for (const name of ["checklist.md", "safe", pr])
+    fireEvent.click(screen.getByRole("button", { name }));
+  expect(onOpenMarkdownLink.mock.calls).toEqual([
+    ["/workspace/task/checklist.md"],
+    ["https://example.com"],
+    [pr],
+  ]);
+  expect(screen.queryByRole("button", { name: /unknown.md|unsafe/ })).toBeNull();
+  expect(screen.getByText("unsafe").tagName).toBe("SPAN");
+});
+
+it("keeps route indicators trailing and shows live state without elapsed timers", () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(10_000);
+  const tools: PiRpcActivityEntry[] = [
+    stream("stream", "bash", '{"command":"echo start'),
+    ...["bash", "read", "edit", "write", "custom-tool"].map((name) => ({
+      ...tool(`run-${name}`, name),
+      startedAt: name === "custom-tool" ? -617_000 : 5_000,
+    })),
+    {
+      type: "tool-output-streaming",
+      toolUseId: "live",
+      toolName: "bash",
+      content: "working output",
+      startedAt: 100,
+      ts: 8,
+    },
+    tool("ok", "bash"),
+    result("ok"),
+    tool("bad", "edit"),
+    result("bad", "oldText not found", true),
+  ];
+  const { container, unmount } = show(tools, { isRunning: true });
+  for (const [label, value, count] of [
+    ["streaming arguments", "streaming", 2],
+    ["executing", "running", 5],
+    ["completed successfully", "done", 1],
+    ["completed with error", "error", 1],
+  ] as const) {
+    const indicators = screen.getAllByLabelText(`Tool route: ${label}`);
+    expect(indicators).toHaveLength(count);
+    for (const indicator of indicators) {
+      expect(indicator).toHaveTextContent(value);
+      if (indicator === indicators[0] || label !== "streaming arguments") {
+        expect(indicator).toHaveClass("pi-tool-route-slot");
+        expect(indicator.closest("summary")).toHaveClass("pi-tool-summary-has-route");
+        expect(indicator.closest("summary")?.lastElementChild).toBe(indicator);
+      }
+    }
+  }
+  expect(screen.getByText("working output")).toBeVisible();
+  act(() => vi.advanceTimersByTime(627_000));
+  expect(screen.getAllByLabelText("Tool route: executing")).toHaveLength(5);
+  expect(screen.queryByLabelText("Tool route: missing terminal result")).toBeNull();
+  expect(
+    screen.getByLabelText("Tool route: completed with error").closest("summary"),
+  ).not.toHaveTextContent("editing…");
+  expect(container).not.toHaveTextContent("⏱");
+  expect(container.querySelector(".pi-entry-status")).toBeNull();
+  unmount();
+  expect(show(tools, { isRunning: true }).container).not.toHaveTextContent("⏱");
+});
+
+it("renders actionable status and two compaction outcomes, not routine chatter", () => {
+  const outcome = "Context compacted";
+  const { container } = show([
+    { type: "status", status: "Compacting context...", ts: 1 },
+    { type: "status", status: "Compaction failed; manual recovery required", ts: 2 },
+    { type: "status", status: outcome, ts: 3 },
+    { type: "compact", id: "history", originalType: "status", title: outcome, ts: 4 },
+  ]);
+  expect(container).not.toHaveTextContent("Compacting context...");
+  expect(screen.getByText("Compaction failed; manual recovery required")).toBeVisible();
+  expect(screen.getAllByText(outcome)).toHaveLength(2);
+});
+
+it("bounds a long initial prompt summary and opens the original as Markdown", () => {
+  const prompt =
+    "# Task prompt\n\nUse **verbatim** [a link](https://example.com).\n\n```\nconst x = 1;\n```";
+  const { container } = show([start(prompt), ...backlog()]);
+  const details = container.querySelector<HTMLDetailsElement>(".pi-entry-initial-prompt")!;
+  const summary = details.querySelector("summary")!;
+  expect(summary).toHaveTextContent(
+    `Initial prompt${prompt.split("\n").length} lines · ${prompt.length} chars`,
+  );
+  expect(summary).not.toHaveTextContent("verbatim");
+  expect(details.open).toBe(false);
+  expect(details.querySelector(".pi-initial-prompt-body")).toBeNull();
+  open(details);
+  expect(details.querySelector(".pi-initial-prompt-body > .pi-entry-markdown")).not.toBeNull();
+  expect(details.querySelector(".pi-initial-prompt-body > .pi-entry-pre")).toBeNull();
+  expect(screen.getByRole("heading", { level: 3, name: "Task prompt" })).toBeVisible();
+  expect(screen.getByText("a link")).toHaveClass("pi-markdown-link-button");
+  expect(details.querySelector(".pi-entry-markdown-code")).toHaveTextContent("const x = 1;");
+  expect(details).toHaveTextContent("Kanban dispatcher prompt sent to Pi RPC · workflow-1");
+  expect(screen.queryByRole("button", { name: "Copy prompt" })).toBeNull();
+});
+
+it("switches text and thinking between Markdown and raw output without interpreting literal markers", () => {
+  const thinking = (delta: string, complete = false) =>
+    ({ type: "thinking", delta, complete, ts: 3 }) as const;
+  const quote = "> **Quote**\n> - item";
+  const log = [
+    text(quote),
+    user("next"),
+    text(quote),
+    thinking("<!-- —>\n**done thinking**", true),
+    thinking("still thinking"),
+  ];
+  const { container, rerender } = show(log, { isRunning: true });
+  expect(container.querySelectorAll("blockquote")).toHaveLength(1);
+  expect(
+    [...container.querySelectorAll(".pi-entry-pre")].map((entry) => entry.textContent),
+  ).toEqual([quote, "still thinking"]);
+  expect(screen.getByText("done thinking").tagName).toBe("STRONG");
+  expect(container).toHaveTextContent("<!-- —>");
+  rerender(feed(log));
+  expect(container.querySelectorAll("blockquote")).toHaveLength(2);
+  expect(screen.queryByText("done thinking")).toBeNull();
+  open(container.querySelector<HTMLDetailsElement>("details.pi-entry-thinking")!);
+  expect(screen.getByText(/done thinking/)).toBeVisible();
+  expect(screen.getByText("still thinking")).toBeVisible();
+});
+
+it("renders loose Markdown lists without falling back to a code block", () => {
+  const { container } = show([
+    text("- **Advanced memory**\n\n  - Open memory file\n  - Reveal in Finder"),
+  ]);
+  const body = container.querySelector(".pi-entry-markdown")!;
+  expect(body.querySelectorAll("li")).toHaveLength(3);
+  expect(body.querySelector("pre")).toBeNull();
+  const css = readAppCssWithImports();
+  expect(css).toMatch(/\.pi-entry-markdown\s*\{[^}]*white-space:\s*normal;/);
+  expect(css).toMatch(/\.pi-entry-markdown li > p:first-child\s*\{[^}]*display:\s*inline;/);
+});
+
+const scopeQuestion = {
+  id: "scope",
+  label: "Scope",
+  prompt: "What should be included?",
+  options: [{ value: "a", label: "Answer A" }],
+  allowOther: true,
+};
+function protocol(overrides = {}) {
+  return `~~~json\n${JSON.stringify({ type: "pivan-questionnaire", title: "Hidden protocol title", questions: [scopeQuestion], ...overrides })}\n~~~`;
+}
+function questions(source: "native" | "protocol" | "legacy") {
+  if (source === "native")
+    return [
+      tool("native-1", "questionnaire", { questions: [scopeQuestion] }),
+      result("native-1", "Cannot read properties of undefined (reading 'cancelled')", true),
+    ];
+  const legacy = protocol({ type: "repohub-questionnaire" });
+  return [text(source === "legacy" ? `Before\n${legacy}\nBetween\n${legacy}` : protocol())];
+}
+
+it.each(["native", "protocol"] as const)(
+  "opens and submits aged %s answers via accessible controls",
+  (source) => {
+    const onSubmitQuestionnaireAnswers = vi.fn();
+    const { container } = show([...questions(source), ...backlog()], {
+      onSubmitQuestionnaireAnswers,
+    });
+    const details = container.querySelector<HTMLDetailsElement>("details.pi-tool-questionnaire")!;
+    expect(details.querySelector("summary")).toHaveTextContent(/Questionnaire.*1 question/);
+    expect(details.open).toBe(false);
+    expect(screen.queryByText(scopeQuestion.prompt)).toBeNull();
+    open(details);
+    const option = screen.getByRole("radio", { name: /Answer A/ });
+    expect(option).toBeVisible();
+    fireEvent.click(option);
+    fireEvent.click(screen.getByRole("button", { name: "Send answers to Pi" }));
+    expect(onSubmitQuestionnaireAnswers).toHaveBeenCalledExactlyOnceWith(
+      "Questionnaire answers:\n- Scope (scope): user selected: Answer A [a]",
+    );
+    expect(details).not.toHaveTextContent(
+      /pivan-questionnaire|Hidden protocol title|needs answers|Pivan fallback UI is active|Native tool error|Cannot read properties of undefined/,
+    );
+    expect(details.querySelector(".pi-questionnaire-header")).toBeNull();
+  },
+);
+
+it.each([
+  ["protocol", "manual"],
+  ["protocol", "stale"],
+  ["native", "manual"],
+  ["native", "stale"],
+  ["legacy", "manual"],
+  ["legacy", "stale"],
+] as const)(
+  "clears separate %s drafts on %s collapse, not on a normal rerender",
+  (source, collapse) => {
+    const log = questions(source);
+    const clear = vi.fn();
+    function Controlled({ entries }: { entries: PiRpcActivityEntry[] }) {
+      const [drafts, setDrafts] = useState<QuestionnaireDraftsByInstance>({});
+      return feed(entries, {
+        questionnaireDrafts: drafts,
+        onQuestionnaireDraftChange: (key, draft) =>
+          setDrafts((value) => ({ ...value, [key]: draft })),
+        onClearQuestionnaireDraft: (key) => {
+          clear(key);
+          setDrafts(({ [key]: _, ...rest }) => rest);
+        },
+      });
+    }
+    const { container, rerender } = renderWithProviders(<Controlled entries={log} />);
+    const comments = () => screen.getAllByLabelText("Additional comments (optional)");
+    const otherAnswer = () => screen.getByLabelText("Other answer for Scope");
+    comments().forEach((input, i) => {
+      expect(input).toHaveValue("");
+      fireEvent.change(input, { target: { value: `Instance ${i} context\non two lines` } });
+    });
+    if (source === "protocol") {
+      fireEvent.click(screen.getByLabelText("Other"));
+      fireEvent.change(otherAnswer(), { target: { value: "Custom answer" } });
+    }
+    rerender(<Controlled entries={[...log]} />);
+    comments().forEach((input, i) =>
+      expect(input).toHaveValue(`Instance ${i} context\non two lines`),
+    );
+    if (source === "protocol") expect(otherAnswer()).toHaveValue("Custom answer");
+    const outer = container.querySelector<HTMLDetailsElement>(
+      source === "legacy" ? "details.pi-entry-assistant" : "details.pi-tool-questionnaire",
+    )!;
+    if (collapse === "manual") toggle(outer, false);
+    else rerender(<Controlled entries={[...log, ...backlog()]} />);
+    expect(outer.open).toBe(false);
+    if (source === "protocol") expect(clear).toHaveBeenCalledWith("protocol:0:1:part:0");
+    open(outer);
+    for (const widget of container.querySelectorAll<HTMLDetailsElement>(
+      "details.pi-tool-questionnaire",
+    )) {
+      if (!widget.open) open(widget);
+    }
+    expect(comments()).toHaveLength(source === "legacy" ? 2 : 1);
+    for (const input of comments()) expect(input).toHaveValue("");
+    if (source === "protocol") expect(otherAnswer()).toHaveValue("");
+  },
+);
+
+it.each([false, true])(
+  "routes confirmation without hiding neighboring Markdown (mixed: %s)",
+  (mixed) => {
+    const onSubmitQuestionnaireAnswers = vi.fn();
+    const confirmMessage = "Confirmation: create the task ticket as drafted.";
+    const block = protocol({
+      style: "confirmation",
+      confirmLabel: "Confirm",
+      confirmMessage,
+      questions: [{ ...scopeQuestion, prompt: "Create the task ticket as drafted?" }],
+    });
+    const delta = mixed
+      ? `## Final draft summary\n\n- **Goal:** Keep the draft visible.\n\n${block}\n\nAfter confirmation, create the canonical task files.`
+      : block;
+    const { container } = show([text(delta)], { onSubmitQuestionnaireAnswers });
+    expect(container.querySelector("details.pi-tool-questionnaire summary")).toHaveTextContent(
+      /Confirmation.*confirm or comment/,
+    );
+    expect(screen.getByText("Create the task ticket as drafted?")).toBeVisible();
+    expect(container).toHaveTextContent("Comment does not confirm.");
+    expect(container).not.toHaveTextContent(/pivan-questionnaire|Hidden protocol title/);
+    if (mixed) {
+      expect(screen.getByRole("heading", { name: "Final draft summary" })).toBeVisible();
+      expect(container).toHaveTextContent("Keep the draft visible.");
+      expect(container).toHaveTextContent("After confirmation, create the canonical task files.");
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    expect(onSubmitQuestionnaireAnswers).toHaveBeenCalledExactlyOnceWith(confirmMessage);
+  },
+);
+
+it.each([
+  ["src/App.tsx", "", "1 line · 17 chars"],
+  ["/ws/epics/E0007/plan.md", "# plan\nlarge content", "2 lines · 20 chars"],
+])("shows a static read of %s without mounting the file body", (path, content, resultMeta) => {
+  const { container } = show([
+    tool("read", "read", { path }),
+    { ...result("read", content), resultMeta },
+  ]);
+  const row = container.querySelector<HTMLElement>(".pi-tool-read.pi-read-row")!;
+  expect(row).toHaveTextContent("Read");
+  expect(screen.getAllByText(path)).toHaveLength(1);
+  expect(screen.getAllByText(resultMeta)).toHaveLength(1);
+  expect(screen.getByRole("button", { name: "Open read file" })).toBeVisible();
+  expect(
+    container.querySelector(
+      "details, summary, [aria-expanded], .pi-entry-body, [data-testid='pi-code-preview']",
+    ),
+  ).toBeNull();
+  fireEvent.click(row);
+  expect(container).not.toHaveTextContent("large content");
+});
+
+const hunk = {
+  path: "src/App.tsx",
+  beforeStartLine: 1,
+  beforeEndLine: 1,
+  afterStartLine: 1,
+  afterEndLine: 1,
+  oldText: "old",
+  newText: "new",
+};
+const diff = (before: string, after: string, hunks = [hunk]): PiRpcDiffPayload => ({
+  before,
+  after,
+  hunks,
+  source: "pi-rpc-tool-result-diff",
+});
+
+it.each(["pending edit", "standalone result"])(
+  "mounts a collapsed %s diff only when opened",
+  (kind) => {
+    const pending = kind === "pending edit";
+    const entry: PiRpcActivityEntry = pending
+      ? tool("edit-pending", "edit", { path: hunk.path, oldText: "old", newText: "new" })
+      : {
+          ...result("standalone"),
+          toolName: "edit",
+          filePath: hunk.path,
+          diffPayload: diff("old", "new"),
+        };
+    const { container } = show([entry], { isRunning: pending });
+    expect(container).toHaveTextContent(pending ? "editing…" : "Tool result");
+    expect(container).toHaveTextContent(hunk.path);
+    const details = container.querySelector("details")!;
+    expect(details.open).toBe(false);
+    expect(screen.queryByTestId("pi-static-diff")).toBeNull();
+    open(details);
+    expect(screen.getByTestId("pi-static-diff")).toHaveAttribute("data-language", "typescript");
+    expect(screen.getByTestId("pi-static-diff")).toHaveTextContent(/old.*new/);
+  },
+);
+
+const fullFile = (line: string) =>
+  Array.from({ length: 120 }, (_, i) => (i === 59 ? line : `line ${i + 1}`)).join("\n");
+it.each([
+  ["write", "", "const x = 1;", [], "pi-code-preview"],
+  [
+    "edit",
+    fullFile("old"),
+    fullFile("new"),
+    [
+      {
+        ...hunk,
+        path: "example.ts",
+        beforeStartLine: 60,
+        beforeEndLine: 60,
+        afterStartLine: 60,
+        afterEndLine: 60,
+        matchStatus: "exact" as const,
+      },
+    ],
+    "pi-static-diff",
+  ],
+  ["write", "const value = 8;", "const value = 9;", [], "pi-static-diff"],
+] as const)(
+  "renders %s with the right preview and inspection route (%#)",
+  (name, before, after, hunks, preview) => {
+    const onInspectTool = vi.fn();
+    const input =
+      name === "edit"
+        ? { path: "example.ts", oldText: "old", newText: "new" }
+        : { path: "example.ts", content: after };
+    const { container } = show(
+      [
+        tool("file", name, input),
+        { ...result("file"), diffPayload: { ...diff(before, after, [...hunks]), toolName: name } },
+      ],
+      { onInspectTool },
+    );
+    expect(container.querySelector("details.pi-tool-entry")).toHaveAttribute("open");
+    const shown = screen.getByTestId(preview);
+    for (const value of hunks.length
+      ? ["@@ -60 +60 @@", "old", "new"]
+      : [before, after].filter(Boolean)) {
+      expect(shown).toHaveTextContent(value);
+    }
+    if (preview === "pi-static-diff") expect(shown).toHaveAttribute("data-language", "typescript");
+    expect(
+      screen.queryByTestId(preview === "pi-code-preview" ? "pi-static-diff" : "pi-code-preview"),
+    ).toBeNull();
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Tool route: completed successfully. Inspect tool call in AI Trace",
+      }),
+    );
+    expect(onInspectTool).toHaveBeenCalledExactlyOnceWith("file");
+  },
+);
+
+it.each(["edit", "write"])("shows %s fallback previews without inventing diff history", (name) => {
+  const input =
+    name === "edit"
+      ? { path: "example.ts", edits: [{ oldText: "old fallback", newText: "new fallback" }] }
+      : { path: "example.ts", content: "new fallback" };
+  const { container } = show([
+    tool("file", name, input),
+    result("file", "file operation failed", true),
+  ]);
+  expect(container.querySelector("details.pi-tool-entry")).toHaveClass("pi-tool-error");
+  expect(
+    screen.getByTestId(name === "edit" ? "pi-static-diff" : "pi-code-preview"),
+  ).toHaveTextContent("new fallback");
+  expect(screen.getByLabelText("Tool route: completed with error")).toHaveTextContent("error");
+});
+
+it("keeps the finished Bash command summary while lazily mounting older output", () => {
+  const command = "npm test -- --runInBand";
+  const { container } = show([
+    stream("bash", "bash", JSON.stringify({ command })),
+    tool("bash", "bash", { command }),
+    result("bash", "ok\ndone"),
+    tool("read", "read"),
+    result("read"),
+  ]);
+  const details = container.querySelector<HTMLDetailsElement>("details.pi-tool-bash")!;
+  expect(details.querySelector("summary")).toHaveTextContent(`Bash${command}2 lines · 7 chars`);
+  expect(container).not.toHaveTextContent("streaming…");
+  expect(details.open).toBe(false);
+  expect(details.querySelector(".pi-bash-command")).toBeNull();
+  open(details);
+  expect(details.querySelector(".pi-bash-command")).toHaveTextContent(`$ ${command}`);
+  expect(details.textContent).toContain("ok\ndone");
+});
+
+it.each([
+  ["bash", '{"command":"npm test', "$ npm test", ".pi-bash-command", "streaming…"],
+  [
+    "write",
+    '{"path":"src/new.ts","content":"const x = 1;',
+    "const x = 1;",
+    "[data-testid='pi-code-preview']",
+    "src/new.ts",
+  ],
+  [
+    "edit",
+    '{"path":"src/App.tsx","oldText":"old","newText":"new',
+    "-old1+new",
+    "[data-testid='pi-static-diff']",
+    "src/App.tsx1 edit",
+  ],
+])(
+  "renders partial %s arguments in the specialized preview",
+  (name, args, preview, selector, summary) => {
+    const { container } = show([stream("pending", name, args)], { isRunning: true });
+    const row = container.querySelector(`.pi-tool-${name}`)!;
+    expect(row).toHaveTextContent(summary);
+    expect(row.querySelector(selector)?.textContent?.replace(/\s+/g, "")).toContain(
+      preview.replace(/\s+/g, ""),
+    );
+  },
+);
+
+it.each([
+  ["recent with ref", "text", true, true],
+  ["old with ref", "text", false, true],
+  ["old assistant", "text", false, false],
+  ["old initial prompt", "initial-prompt", false, false],
+  ["old user input", "user-input", false, false],
+] as const)(
+  "routes compact hydration and clears its body: %s",
+  (_label, originalType, recent, ref) => {
+    const onHydrateCompactEntry = vi.fn();
+    const marker: PiRpcActivityEntry = {
+      type: "compact",
+      id: "compact",
+      title: "Assistant",
+      detail: "short preview",
+      originalType,
+      ts: 1,
+      hydrateRef: ref
+        ? { sessionPath: "/tmp/session.jsonl", lineNumber: 1, messageId: "m1" }
+        : undefined,
+    };
+    show(recent ? [marker] : [marker, user("next turn"), ...backlog()], {
+      onHydrateCompactEntry,
+      canHydrateCompactEntry: () => true,
+    });
+    const details = screen.getByText("Assistant").closest("details")!;
+    const body = () => details.querySelector(".pi-compact-hydration-body");
+    expect(details.open).toBe(recent);
+    if (!recent) {
+      expect(body()).toBeNull();
+      expect(screen.getByText("short preview")).toBeVisible();
+      expect(onHydrateCompactEntry).not.toHaveBeenCalled();
+      toggle(details, true);
+    }
+    if (ref) fireEvent.click(within(details).getByText("Expand original"));
+    expect(onHydrateCompactEntry).toHaveBeenCalledWith("compact");
+    expect(body()).not.toBeNull();
+    expect(screen.queryByText("Original content unavailable.")).toBeNull();
+    toggle(details, false);
+    expect(body()).toBeNull();
+  },
+);
+
+it("releases a loaded compact original when the mounted transcript hides", () => {
+  const onReleaseCompactEntry = vi.fn();
+  const log: PiRpcActivityEntry[] = [
+    {
+      type: "compact",
+      id: "thinking:retained",
+      title: "Retained thinking",
+      detail: "preview",
+      originalType: "thinking",
+      ts: 1,
+      hydrateStatus: "loaded",
+      hydratedEntry: { type: "thinking", delta: "full thinking", ts: 1, complete: true },
+    },
+  ];
+  const transcript = (mode: "visible" | "hidden") => (
+    <Activity mode={mode}>{feed(log, { onReleaseCompactEntry })}</Activity>
+  );
+  const { rerender } = renderWithProviders(transcript("visible"));
+  const details = screen.getByText("Retained thinking").closest("details")!;
+  toggle(details, true);
+  expect(screen.getByText("Original entry")).toBeVisible();
+  expect(screen.getByText("full thinking")).toBeVisible();
+  onReleaseCompactEntry.mockClear();
+  rerender(transcript("hidden"));
+  expect(details).not.toBeVisible();
+  expect(onReleaseCompactEntry).toHaveBeenCalledExactlyOnceWith("thinking:retained");
+});
