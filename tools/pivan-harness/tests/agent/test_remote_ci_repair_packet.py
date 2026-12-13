@@ -1,18 +1,16 @@
 import json
 import re
-import subprocess
 import sys
 
 import pytest
+from harness_kit import build_task, build_workspace, run
 from remote_ci_repair_fixture import AGENT, load
 
 
 @pytest.fixture
 def packet(tmp_path, monkeypatch):
-    epic = tmp_path / "epics/E9999-test"
-    task = epic / "T0002-repair"
-    task.mkdir(parents=True)
-    (epic / "INDEX.md").write_text("# Fixture epic\n")
+    epic = build_workspace(tmp_path, "E9999-test")
+    created_at = "2026-11-04T08:00:00Z"
     facts = {
         "scope": "protected-run-v2", "runId": 100, "attempt": 2, "headSha": "a" * 40,
         "catalogRepo": "source", "baseBranch": "main",
@@ -21,19 +19,12 @@ def packet(tmp_path, monkeypatch):
                      {"jobId": 701, "name": "Required CI", "conclusion": "failure",
                       "jobUrl": "https://github.com/example/source/actions/runs/100/job/701"}],
     }
-    from task_stub_publication import TaskStubPublication
-    publisher = TaskStubPublication(tmp_path, AGENT.parent)
-    publisher.write_stub_files(epic, {"task_id": "T0002", "task_dir": str(task),
-        "version_dir": str(task)}, "Fixture repair", "repair", "Canonical Creator",
-        "2026-11-04T08:00:00Z", classification={"workType": "test", "area": "kanban"})
-    config_path = task / "kanban.json"
-    config = json.loads(config_path.read_text())
-    config.update(hitlGates={"qaManualSmoke": True, "reviewPr": True, "deployRelease": True},
-                  allowedActions=["diagnose"], forbiddenActions=["manual deploy"],
-                  stopConditions=["explicit full-profile requirement"])
-    config_path.write_text(json.dumps(config))
+    task = build_task(epic / "T0002-repair", title="Fixture repair", creator="Canonical Creator", created_at=created_at,
+                      metadata=dict(hitlGates={"qaManualSmoke": True, "reviewPr": True, "deployRelease": True},
+                                    allowedActions=["diagnose"], forbiddenActions=["manual deploy"],
+                                    stopConditions=["explicit full-profile requirement"]))
     producer = load("remote_ci_repair_packet").RepairPacket(facts, None)
-    producer.expand(task, "not canonical", "2026-11-04T08:00:00Z")
+    producer.expand(task, "not canonical", created_at)
     return task, facts, producer
 
 
@@ -160,12 +151,12 @@ def test_expansion_preserves_literal_provenance_canonical_metadata_and_controls(
 
 def test_disposable_generated_packet_passes_supported_validators_and_navigation(packet):
     task, _, producer = packet
-    def run(argv):
-        result = subprocess.run(argv, capture_output=True, text=True, timeout=20)
+    def invoke(argv):
+        result = run(argv, timeout=20)
         assert result.returncode == 0, result.stdout + result.stderr
-    producer.validate(task, sys.executable, run)
-    run([sys.executable, str(AGENT / "rh-checklist.py"), "verify", str(task / "checklist.md")])
-    run([sys.executable, str(AGENT / "rh-kanban-json-validate.py"), str(task), "--creation-ready"])
+    producer.validate(task, sys.executable, invoke)
+    invoke([sys.executable, str(AGENT / "rh-checklist.py"), "verify", str(task / "checklist.md")])
+    invoke([sys.executable, str(AGENT / "rh-kanban-json-validate.py"), str(task), "--creation-ready"])
     for name in ("checklist.md", "plan.md", "tech-spec.md", "trace.md"):
         for target in re.findall(r"\]\(([^)]+)\)", text(packet, name)):
             assert (task / target).is_file(), (name, target)

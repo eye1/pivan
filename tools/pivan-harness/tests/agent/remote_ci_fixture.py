@@ -1,37 +1,20 @@
-import json
 from pathlib import Path
-import subprocess
 
+from harness_kit import HARNESS_ROOT, build_task, build_workspace, init_repository, task_metadata
 from remote_ci_receipt_compat import build_request
-
-HARNESS_ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = HARNESS_ROOT / "runtime/agent/rh-kanban-remote-ci.py"
 
 
 def canonical():
-    return {
-        "schemaVersion": 1, "classification": {"workType": "test", "area": "kanban"}, "modeType": "Dispatcher-managed", "autonomyLevel": "A3", "ownerSession": None,
-        "lastUpdated": "2026-07-10T09:00:00Z", "allowedActions": [], "forbiddenActions": [], "timeBudget": None,
-        "stopConditions": [], "lanePersona": None,
-        "hitlGates": {"qaManualSmoke": False, "reviewPr": False, "deployRelease": False},
-        "currentLane": "Coding", "substate": "Running", "returnCount": 0, "targetReturnLane": None,
-        "repositories": [], "guardrails": [], "handoffNextAction": "continue", "handoffResumePrompt": None,
-        "handoffEvidence": "baseline", "transitions": [], "pushback": None, "scheduler": None,
-        "warnings": [], "historicalExecutionEvidence": [],
-    }
+    return task_metadata(lastUpdated="2026-07-10T09:00:00Z", currentLane="Coding", substate="Running",
+                         handoffNextAction="continue", handoffEvidence="baseline")
 
 
 def make_task(root: Path, *, hosted_gate=False) -> Path:
-    root.mkdir(parents=True, exist_ok=True)
-    subprocess.run(["git", "init", "-q", str(root)], check=True)
-    task = root / "epics/E0007-repohub-gui/T0679-async-task-linked-remote-ci-hygiene"
-    task.mkdir(parents=True)
-    (task / "checklist.md").write_text("# Task\n\n## Status: 🟡 In progress\n")
-    metadata = canonical()
-    if hosted_gate:
-        metadata["stopConditions"] = ["hosted-ci"]
-    (task / "kanban.json").write_text(json.dumps(metadata, indent=2) + "\n")
-    return task
+    epic = build_workspace(root, "E0007-repohub-gui")
+    init_repository(root)
+    metadata = {**canonical(), "stopConditions": ["hosted-ci"] if hosted_gate else []}
+    return build_task(epic / "T0679-async-task-linked-remote-ci-hygiene", status="🟡 In progress", metadata=metadata)
 
 
 def register_args(task: Path):

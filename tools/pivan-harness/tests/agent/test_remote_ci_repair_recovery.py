@@ -1,14 +1,13 @@
 import json
 import multiprocessing
 import os
-import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
 
 import pytest
 from remote_ci_repair_fixture import repair as repair, incident as incident, inspect, provider, create, AGENT
-from harness_kit import git
+from harness_kit import git, isolated_env, run
 from task_stub_git import CommandResult
 from test_remote_ci_protected_no_jobs import no_jobs
 
@@ -135,7 +134,8 @@ def test_explicit_new_owner_resources_and_own_closure_without_adoption(repair, i
     git(primary, "remote", "set-url", "origin", str(remote))
     import sys
     command = [sys.executable, str(AGENT / "rh-task-source-setup.py"), str(task), "--repo-path", str(primary), "--repo", "source", "--branch", "repair-owned", "--base", "origin/main"]
-    created = subprocess.run(command, cwd=ws, text=True, capture_output=True, timeout=30)
+    explicit = {key: os.environ[key] for key in ("PIVAN_TASK_PATH", "PIVAN_WORKTREE_ROOT", "PIVAN_REPOSITORIES_ROOT")}
+    created = run(command, cwd=ws, env=isolated_env(explicit), workspace=ws, timeout=30)
     assert created.returncode == 0, created.stdout + created.stderr
     path = tmp_path / "worktrees/source/repair-owned"
     assert worktrees.exclusive_owner(ws, task, path)["task"] == str(task.relative_to(ws))

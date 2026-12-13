@@ -110,6 +110,15 @@ def fake_gh(directory, body, log):
     return recording_proxy(directory, "gh", body, log)
 
 
+def pinned_cli_driver(path, fake, *prefix):
+    imports = [str(HARNESS_ROOT), str(HARNESS_ROOT / "tests")]
+    return write_raw(path, f"import sys\nsys.path[:0] = {imports!r}\n"
+                     "import cli, managed_tools\nfrom fixtures.fixture_git_cli import once_selected_git\n"
+                     "from fixtures.pinned_fake_gh import pinned_fake_gh\n"
+                     f"with once_selected_git(managed_tools), pinned_fake_gh({str(fake)!r}):\n"
+                     f"    raise SystemExit(cli.main({list(map(str, prefix))!r} + sys.argv[1:]))\n")
+
+
 def recorded_calls(log, fields=()):
     items = iter(Path(log).read_bytes().split(b"\0")[:-1] if Path(log).exists() else [])
     calls = []

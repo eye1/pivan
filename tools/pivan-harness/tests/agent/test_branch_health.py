@@ -1,12 +1,10 @@
 import copy
 import json
 from pathlib import Path
-import subprocess
-import sys
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).parents[2] / "runtime/agent"))
+from harness_kit import build_epic, build_task, init_repository, repository_record
 import branch_health as health
 from branch_health_provider import Provider
 from branch_health_store import Store
@@ -18,8 +16,7 @@ REPO = "example/source"
 
 @pytest.fixture
 def workspace(tmp_path):
-    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
-    return tmp_path
+    return init_repository(tmp_path)
 
 
 def run(sha=SHA, branch="main", conclusion="success", attempt=1, number=10, workflow=2,
@@ -112,11 +109,9 @@ def row(snapshot, branch="main"):
 
 
 def reference(workspace, repository=REPO, number=1, state="🟡 In progress", closed=None):
-    task = workspace / f"epics/E0001-test/T{number:04d}-reference"
-    task.mkdir(parents=True, exist_ok=True)
-    (task / "checklist.md").write_text(f"## Status: {state}\n" + (f"**Closed at:** {closed}\n" if closed else ""))
-    (task / "kanban.json").write_text(json.dumps({"repositories": [{"name": repository, "baseBranch": "main", "pullRequests": []}]}))
-    return task
+    epic = build_epic(workspace, "E0001-test")
+    return build_task(epic / f"T{number:04d}-reference", status=state, closed_at=closed,
+                      metadata={"repositories": [repository_record(repository)]})
 
 
 def enroll(workspace):
@@ -319,7 +314,7 @@ def test_store_rejects_ancestor_git_and_ignores_inherited_git_routing(workspace,
         Store(child)
     assert not (workspace / ".git/pivan-branch-health").exists()
     other = workspace / "other-repository"
-    subprocess.run(["git", "init", "-q", str(other)], check=True)
+    init_repository(other)
     monkeypatch.setenv("GIT_DIR", str(other / ".git"))
     monkeypatch.setenv("GIT_WORK_TREE", str(other))
     Store(workspace).update(lambda value: health.enroll(value, REPO))

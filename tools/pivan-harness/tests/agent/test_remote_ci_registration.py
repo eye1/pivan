@@ -9,18 +9,19 @@ import pr_change_size_record
 import remote_ci_observation as observation
 import remote_ci_registration as registration
 from remote_ci_receipt_compat import build_request
+from harness_kit import build_task, build_workspace, write_raw
 from remote_ci_fixture import make_task
 
 
 def packet(tmp_path, *, kind='base', **changes):
-    path = tmp_path / 'epics/E0001-demo/T1234-ci/kanban.json'
-    path.parent.mkdir(parents=True)
+    task = build_workspace(tmp_path, 'E0001-demo') / 'T1234-ci'
+    path = task / 'kanban.json'
     request = build_request(kanban_path=path, owner='acme', name='demo', repo_label=None, kind=kind,
                             workflow={'name': 'CI', 'path': None, 'id': None}, required_checks=['CI'],
                             target_branch='main', target_ref='refs/heads/main', required_sha='a'*40,
                             pull_request=None, registered_at='2026-07-22T11:00:00Z')
     metadata = {'remoteCi': {'activeRequests': [], 'runHistory': []}} | changes
-    path.write_text(json.dumps(metadata))
+    build_task(task, status='🟡 In progress', metadata=metadata)
     return path, request
 
 
@@ -82,7 +83,7 @@ def test_retirement_observes_before_receipt_and_does_not_write(tmp_path, monkeyp
     path, request = packet(tmp_path)
     prior = dict(runId=101, status='completed', conclusion='success', headSha='b'*40, branch='main', requestIds=[request['requestId']],
                  epicId=request['epicId'], taskId=request['taskId'], repository=request['repository'], workflow=request['workflow'])
-    path.write_text(json.dumps({'remoteCi': {'activeRequests': [], 'runHistory': [prior]}}))
+    write_raw(path, json.dumps({'remoteCi': {'activeRequests': [], 'runHistory': [prior]}}))
     before = path.read_bytes()
     calls = []
     validator(monkeypatch, calls)

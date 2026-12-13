@@ -6,7 +6,9 @@ import kanban_validation
 import repo_catalog
 from epic_creation_rules import readme_update
 from kanban_transition_rules import empty_scheduler
-from task_index_rules import TASK_TABLE_HEADER, TASK_TABLE_SEPARATOR, format_task_index_row, make_progress_bar
+from task_index_rules import (
+    TASK_TABLE_HEADER, TASK_TABLE_SEPARATOR, format_task_index_row, insert_task_row, make_progress_bar, replace_task_row,
+)
 from task_stub_rules import render_stub_files
 
 EPIC = "E9999-test-epic"
@@ -148,8 +150,12 @@ def build_task(task, *, title="Fixture", status="🟡 Not started", metadata=Non
     if index_task:
         index = task.parent / "INDEX.md"
         pct = round(100 * sum(mark.lower() == "x" for mark, _ in items) / len(items)) if items else 0
-        row = format_task_index_row(task.name, task.name.split("-", 1)[0], make_progress_bar(pct), status)
-        write_raw(index, index.read_text() + row + "\n")
+        task_id = task.name.split("-", 1)[0]
+        row = format_task_index_row(task.name, task_id, make_progress_bar(pct), status)
+        lines, added = insert_task_row(index.read_text().splitlines(), task_id, row)
+        if not added:
+            lines, _ = replace_task_row(lines, task_id, row)
+        write_raw(index, "\n".join(lines) + "\n")
     return task
 
 

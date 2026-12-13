@@ -1,9 +1,6 @@
 import copy
 import json
-import os
 from pathlib import Path
-import subprocess
-import sys
 
 import pytest
 
@@ -14,16 +11,15 @@ from saved_ci_fixtures import record, catalog, workspace
 from test_required_hosted_checks import Provider, PR, HEAD
 from test_task_ci_wait import cli
 from test_rh_task_pr_merge import Fixture, SCRIPT
-from harness_kit import load_module
+from harness_kit import git, load_module, pinned_cli_driver, recorded_calls, run as run_process, write_repo_catalog
 import task_pr_merge_io as merge_io
 
 
 def commit(task, value):
-    path = task.parent / 'repos.json'
-    path.write_text(catalog(value))
+    write_repo_catalog(task.parent, json.loads(catalog(value)))
     root = task.parents[2]
     for args in (('add', '.'), ('commit', '--allow-empty', '-m', 'reviewed explicit setup')):
-        subprocess.run(['git', '-C', str(root), *args], check=True, capture_output=True)
+        git(root, *args)
 
 
 @pytest.mark.parametrize('hosted', [True, False])
@@ -86,10 +82,10 @@ def test_primary_catalog_trust_and_rebinding(tmp_path, monkeypatch, fault):
     snapshot = setup.load(str(task), 'example/fixture', 'main')
     path = task.parent / 'repos.json'
     if fault == 'dirty': path.write_text(catalog(record(hosted=False, checks=[])))
-    if fault == 'feature-primary': subprocess.run(['git', '-C', str(root), 'switch', '-c', 'feature'], check=True, capture_output=True)
+    if fault == 'feature-primary': git(root, 'switch', '-c', 'feature')
     if fault == 'feature-worktree':
         feature = tmp_path / 'feature'
-        subprocess.run(['git', '-C', str(root), 'worktree', 'add', '-b', 'feature', str(feature)], check=True, capture_output=True)
+        git(root, 'worktree', 'add', '-b', 'feature', str(feature))
         monkeypatch.setenv('PIVAN_WORKSPACE_ROOT', str(feature))
         task = feature / task.relative_to(root)
     if fault == 'outside-task': task = tmp_path
@@ -192,7 +188,7 @@ def test_actual_public_cli_saved_setup_smoke(cli, mode, outcome):
         (root / 'provider/checks.json').write_text(json.dumps(dict(total_count=0, check_runs=[])))
     if mode == 'absent':
         (task.parent / 'repos.json').write_text('# no setup\n')
-        subprocess.run(['git', '-C', env['PIVAN_WORKSPACE_ROOT'], 'commit', '-am', 'reviewed absence'], check=True, capture_output=True)
+        git(env['PIVAN_WORKSPACE_ROOT'], 'commit', '-am', 'reviewed absence')
     if mode == 'missing':
         (root / 'provider/checks.json').write_text(json.dumps(dict(total_count=0, check_runs=[])))
     if mode in {'failed', 'skipped', 'neutral', 'wrong-app'}:
@@ -207,11 +203,10 @@ def test_actual_public_cli_saved_setup_smoke(cli, mode, outcome):
             path.write_text(json.dumps(data))
     for name in ('branch', 'protection', 'rules'):
         (root / f'provider/{name}.json').unlink()
-    result = subprocess.run([*command, '--max-seconds', '3', '--interval-seconds', '1'],
-                            env=env, capture_output=True, text=True, timeout=8)
+    result = run_process([*command, '--max-seconds', '3', '--interval-seconds', '1'], env=env, timeout=8)
     report = json.loads(result.stdout)
     assert report['outcome'] == outcome, (result.returncode, report, result.stderr)
-    calls = (root / 'calls').read_text() if (root / 'calls').exists() else ''
+    calls = '\n'.join(' '.join(call) for call in recorded_calls(root / 'calls'))
     assert 'pr merge' not in calls and '/branches/' not in calls
     if mode == 'no': assert report['checks']['hostedNotApplicable']
 
@@ -221,12 +216,11 @@ def test_actual_public_wait_refuses_v1_without_provider_calls(cli):
     task = Path(env['PIVAN_TASK_PATH'])
     value = {**record(), 'acquiredAt': '2026-01-01T00:00:00Z', 'source': 'legacy', 'limitations': ''}
     (task.parent / 'repos.json').write_text(catalog(value).replace('"schemaVersion": 2', '"schemaVersion": 1'))
-    subprocess.run(['git', '-C', env['PIVAN_WORKSPACE_ROOT'], 'commit', '-am', 'reviewed legacy setup'], check=True, capture_output=True)
-    result = subprocess.run([*command, '--max-seconds', '3', '--interval-seconds', '1'],
-                            env=env, capture_output=True, text=True, timeout=8)
+    git(env['PIVAN_WORKSPACE_ROOT'], 'commit', '-am', 'reviewed legacy setup')
+    result = run_process([*command, '--max-seconds', '3', '--interval-seconds', '1'], env=env, timeout=8)
     report = json.loads(result.stdout)
     assert report['outcome'] == 'unknown-scope' and 'unsupported CI setup schema' in report['reason']
-    calls = (root / 'calls').read_text() if (root / 'calls').exists() else ''
+    calls = '\n'.join(' '.join(call) for call in recorded_calls(root / 'calls'))
     assert '/branches/' not in calls and '/check-runs' not in calls and 'pr merge' not in calls
 
 
@@ -234,17 +228,17 @@ def test_actual_public_explicit_acquisition_success_and_refusal(cli):
     command, _, env, root = cli
     command = [*command[:5], '--repository', 'example/fixture', '--base', 'main', '--discover-setup']
     before = (Path(env['PIVAN_TASK_PATH']).parent / 'repos.json').read_bytes()
-    result = subprocess.run(command, env=env, capture_output=True, text=True, timeout=8)
+    result = run_process(command, env=env, timeout=8)
     report = json.loads(result.stdout)
     assert result.returncode == 0 and report['candidate']['hostedCi'] is True and not report['persisted']
     assert report['candidate']['origin'] == 'provider-discovered'
     assert report['schemaVersion'] == 2
     assert set(report['candidate']) == {'repository', 'base', 'hostedCi', 'checks', 'origin'}
     (root / 'provider/protection.json').unlink()
-    failed = subprocess.run(command, env=env, capture_output=True, text=True, timeout=8)
+    failed = run_process(command, env=env, timeout=8)
     report = json.loads(failed.stdout)
     assert failed.returncode == 5 and report['outcome'] == 'setup-unavailable' and not report['persisted']
-    assert 'candidate' not in report and 'pr ' not in (root / 'calls').read_text()
+    assert 'candidate' not in report and all(call[0] != 'pr' for call in recorded_calls(root / 'calls'))
     assert (Path(env['PIVAN_TASK_PATH']).parent / 'repos.json').read_bytes() == before
 
 
@@ -281,12 +275,8 @@ def test_wait_ready_is_not_merge_approval_and_final_setup_recheck(tmp_path, monk
     ('failed', False), ('review', False), ('protection', False), ('contradiction', False), ('legacy', False)])
 def test_actual_public_merge_smoke_zero_negative_effects(tmp_path, mode, allowed):
     fixture = Fixture(tmp_path)
-    root = Path(__file__).resolve().parents[4]
-    driver = tmp_path / 'public_merge.py'
-    driver.write_text('import contextlib, os, sys\nsys.path.insert(0, ' + repr(str(root / 'tools/pivan-harness'))
-        + ')\nimport cli\ncli.execution_environment=lambda *_: contextlib.nullcontext(os.environ.copy())\n'
-        + 'raise SystemExit(cli.main(["--workspace", os.environ["PIVAN_WORKSPACE_ROOT"], "task-pr-merge", *sys.argv[1:]]))\n')
-    fixture.script = driver
+    fixture.script = pinned_cli_driver(tmp_path / 'public_merge.py', fixture.root / 'bin/gh',
+                                       '--workspace', fixture.task.parents[2], 'task-pr-merge')
     value = record(checks=[dict(context='Fixture CI', appId=1)])
     env = {}
     if mode in {'no', 'contradiction'}: value = record(hosted=False, checks=[])
