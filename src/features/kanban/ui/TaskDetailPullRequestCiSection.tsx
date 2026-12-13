@@ -5,7 +5,7 @@ import {
   type ChangeSize,
 } from "../../../shared/changeSize";
 import type { KanbanRemoteCi, KanbanRemoteCiRequest } from "../../../shared/kanban";
-import { ChangeSizeTable } from "../../../shared/ui/ChangeSizeTable";
+import { ChangeSizeView } from "../../../shared/ui/ChangeSizeView";
 import type { CiMonitorRecord } from "../../../shared/monitoring";
 import type { selectTaskBranchCiResults } from "../../monitoring/state/remoteCiMonitorSelectors";
 import type { KanbanBranchPrSnapshot } from "../model/kanbanBranchPr";
@@ -91,7 +91,7 @@ function RecordedChangeSize({ size, label }: { size: ChangeSize; label: string }
         {formatDelta(total.linesAdded, total.linesRemoved)} lines · {formatCharacterDelta(total)}{" "}
         chars
       </summary>
-      <ChangeSizeTable size={size} caption={`Change size for ${label}`} />
+      <ChangeSizeView size={size} caption={`Change size for ${label}`} />
     </details>
   );
 }

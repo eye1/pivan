@@ -5,8 +5,10 @@ import shutil
 from unittest import mock
 
 import pytest
-from harness_kit import (EPIC, KINDS, StubWorkspace, create_stub, executable, git, head, publication_race_environment,
-                         receipts)
+from harness_kit import (
+    EPIC, KINDS, StubWorkspace, create_stub, executable, git, head, pending_capability,
+    publication_race_environment, receipts, write_raw,
+)
 
 ORIGIN = "publication-race"
 
@@ -22,7 +24,7 @@ class Pending(StubWorkspace):
     def create(self, mode, expected, capable=False, **env):
         environment = {**publication_race_environment(self.root, self.ws, mode), **env}
         if capable:
-            (self.channel / "pending-capability.json").write_text('{"schemaVersion": 1, "pendingPublication": 1}')
+            pending_capability(self.channel)
         result = create_stub(self.ws, "--allow-pending", "--max-retries", "1", env=environment)
         assert result.returncode == expected, result.stderr
         return result.json
@@ -176,7 +178,7 @@ def test_pending_refusals_never_push_or_renumber(pending, reason):
         task.rename(task.with_name("original-task"))
         shutil.copytree(task.with_name("original-task"), task)
     elif reason == "paused":
-        (task / "kanban.json").write_text(json.dumps({"scheduler": {"pauseRequested": "now"}}))
+        write_raw(task / "kanban.json", json.dumps({"scheduler": {"pauseRequested": "now"}}))
     elif reason == "remote-collision":
         pending.push_from_clone({f"epics/{EPIC}/T0001-other/checklist.md": "other identity\n"})
     before = head(pending.remote, "main")

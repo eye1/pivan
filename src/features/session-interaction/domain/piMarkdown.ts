@@ -1,4 +1,5 @@
-import { parseChangeSize, type ChangeSize } from "../../../shared/changeSize";
+import { parseChangeSize } from "../../../shared/changeSize";
+import type { HandoffChangeSize } from "./handoffChangeSizes";
 
 export type PiMarkdownFileReferenceResolver = (token: string) => string | null | undefined;
 
@@ -92,7 +93,7 @@ export function parsePiMarkdownTable(lines: readonly string[], start: number) {
   return { headers, alignments, rows, nextLine };
 }
 
-function parseHandoffChangeSizes(text: string): { number: number; size: ChangeSize }[] | null {
+function parseHandoffChangeSizes(text: string): HandoffChangeSize[] | null {
   try {
     const rows: unknown = JSON.parse(text);
     if (!Array.isArray(rows)) return null;
@@ -144,7 +145,8 @@ export function parsePiTaskHandoff(lines: readonly string[], start: number) {
       : null;
   return {
     text: lines.slice(start + 1, changeSizes ? changeSizeStart : nextLine).join("\n"),
-    changeSizes: changeSizes ?? [],
+    embeddedChangeSizes: changeSizes,
+    done: heading[1] === "done",
     defaultOpen: heading[1] === "done" || heading[1] === "cancelled",
     nextLine,
   };

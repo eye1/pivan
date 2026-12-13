@@ -5,7 +5,8 @@ from datetime import timedelta
 import pytest
 
 import scratch_filesystem as safety
-from retention_workspace import NOW, git, proven_close, retention
+from harness_kit import build_task, write_raw
+from retention_workspace import NOW, git, proven_close, retention, terminal_task
 
 def test_helper_does_not_duplicate_native_automatic_cadence(workspace, monkeypatch):
     import task_retention_scheduled as scheduled
@@ -29,7 +30,8 @@ def test_helper_does_not_duplicate_native_automatic_cadence(workspace, monkeypat
 def test_historical_receipt_sweep_preserves_resources_and_outcomes(workspace, monkeypatch, outcome):
     from task_resource_fence import state_directory
     root, task, scratch = workspace
-    (task / "checklist.md").write_text("## Status: 🟡 In progress\n")
+    build_task(task, status="🟡 In progress")
+    checklist = (task / "checklist.md").read_bytes()
     git(root, "add", ".")
     git(root, "commit", "-m", "protect nonterminal fixture")
     group = os.getpgrp() + 1000000
@@ -60,7 +62,7 @@ def test_historical_receipt_sweep_preserves_resources_and_outcomes(workspace, mo
     assert result["counts"]["failed"] == result["counts"]["deleted"] == 0
     assert path.read_bytes() == before
     assert (scratch / "evidence.log").read_text() == "intentional temporary evidence"
-    assert (task / "checklist.md").read_text() == "## Status: 🟡 In progress\n"
+    assert (task / "checklist.md").read_bytes() == checklist
     assert git(root, "show-ref") == refs
 
 
@@ -179,12 +181,10 @@ def test_cancellation_stops_before_mutation(workspace, monkeypatch):
 
 
 def test_old_transition_cannot_survive_a_reopen_before_first_observation(workspace):
-    from remote_ci_fixture import canonical
     root, task, scratch = workspace
-    metadata = canonical()
-    metadata["currentLane"] = "Done"
-    metadata["transitions"] = [{"at": retention.iso(NOW - timedelta(days=30)), "fromLane": "Coding", "toLane": "Done", "reason": "old close"}]
-    (task / "kanban.json").write_text(json.dumps(metadata))
+    stale_close = {"at": retention.iso(NOW - timedelta(days=30)), "fromLane": "Coding", "toLane": "Done", "reason": "old close"}
+    build_task(task, status="✅ Done", metadata={"transitions": [stale_close]}, items=(("x", "Fixture work complete."),))
+    write_raw(task / "checklist.md", "## Status: ✅ Done\n")
     git(root, "add", ".")
     git(root, "commit", "-m", "old terminal history")
     for status in ("🟡 In progress", "✅ Done"):
@@ -198,17 +198,14 @@ def test_old_transition_cannot_survive_a_reopen_before_first_observation(workspa
 
 
 def test_owner_closed_at_not_git_commit_time(workspace):
-    from remote_ci_fixture import canonical
     root, task, scratch = workspace
-    metadata = canonical()
-    (task / "checklist.md").write_text("## Status: 🟡 In progress\n")
-    (task / "kanban.json").write_text(json.dumps(metadata))
+    build_task(task, status="🟡 In progress")
     git(root, "add", ".")
     git(root, "commit", "-m", "active fixture")
-    metadata["currentLane"] = "Done"
-    metadata["transitions"] = [{"at": retention.iso(NOW - timedelta(days=8)), "fromLane": "Coding", "toLane": "Done", "reason": "fixture close"}]
-    (task / "checklist.md").write_text(f"## Status: ✅ Done\n**Closed at:** {retention.iso(NOW - timedelta(days=8))}\n")
-    (task / "kanban.json").write_text(json.dumps(metadata))
+    at = NOW - timedelta(days=8)
+    terminal_task(task, at, metadata={"transitions": [
+        {"at": retention.iso(at), "fromLane": "Coding", "toLane": "Done", "reason": "fixture close"},
+    ]})
     git(root, "add", ".")
     git(root, "commit", "-m", "terminal transition")
     result = retention.sweep(root, apply=True, now=NOW)

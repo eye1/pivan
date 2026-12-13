@@ -16,6 +16,11 @@ export type CockpitTabId = (typeof COCKPIT_TABS)[number]["id"];
 
 export type CockpitContentState = "has-content" | "empty" | "unknown";
 
+export function smokeContentState(known: boolean, count: number): CockpitContentState {
+  if (!known) return "unknown";
+  return count > 0 ? "has-content" : "empty";
+}
+
 export interface CockpitTabAvailability {
   techSpec: boolean;
   friction: boolean;

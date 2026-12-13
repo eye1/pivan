@@ -6,6 +6,7 @@ import sys
 
 import pytest
 
+from harness_kit import build_task, fake_gh, recorded_calls, write_raw
 from origin_branch_fixture import rows
 from retention_workspace import git
 
@@ -16,11 +17,8 @@ REAL_API = branches.api
 @pytest.fixture
 def gh_transport(tmp_path, monkeypatch):
     response = tmp_path / "gh-response.json"
-    binary = tmp_path / "bin"
-    binary.mkdir()
-    executable = binary / "gh"
-    script = binary / "gh_fixture.py"
-    script.write_text(
+    log = tmp_path / "gh-argv"
+    script = write_raw(tmp_path / "gh_fixture.py",
         "import json, os, sys\n"
         "entry = json.load(open(os.environ['TEST_GH_RESPONSE']))\n"
         "assert sys.argv[-1] == 'repos/example/demo', 'obsolete permission endpoint'\n"
@@ -29,21 +27,20 @@ def gh_transport(tmp_path, monkeypatch):
         "print(entry.get('raw', json.dumps(entry.get('body'))))\n"
         "print('credential-secret hostile stderr', file=sys.stderr)\n"
         "sys.exit(entry.get('exit', 0))\n")
-    executable.write_text(f'#!/bin/sh\nexec {shlex.quote(sys.executable)} {shlex.quote(str(script))} "$@"\n')
-    executable.chmod(0o700)
-    monkeypatch.setenv("PATH", str(binary) + os.pathsep + os.environ["PATH"])
+    executable = fake_gh(tmp_path / "bin", f'exec {shlex.quote(sys.executable)} {shlex.quote(str(script))} "$@"\n', log)
+    monkeypatch.setenv("PATH", str(executable.parent) + os.pathsep + os.environ["PATH"])
     monkeypatch.setenv("TEST_GH_RESPONSE", str(response))
     value = {"body": {"id": 1, "full_name": "example/demo", "default_branch": "main"}}
     def save():
         response.write_text(json.dumps(value))
     save()
-    return value, save
+    return value, save, log
 
 
 @pytest.mark.parametrize("fault", ["valid", "permission", "auth", "hidden", "server", "transport", "invalid", "oversize", "wrong-repo", "missing-default", "default", "invalid-id"])
 def test_essential_provider_identity_and_sanitized_failure(branch_fixture, gh_transport, monkeypatch, fault):
     _, _, _, primary, remote, *_ = branch_fixture
-    value, save = gh_transport
+    value, save, log = gh_transport
     if fault in ("permission", "auth", "hidden", "server"):
         value.update(status={"permission": 403, "auth": 401, "hidden": 404, "server": 503}[fault], exit=1)
     elif fault == "transport":
@@ -69,6 +66,7 @@ def test_essential_provider_identity_and_sanitized_failure(branch_fixture, gh_tr
     else:
         assert all(row["state"] != "deleted" for row in result), result
         assert git(remote, "show-ref") == origin
+    assert recorded_calls(log) == [["api", "--hostname", "github.com", "--include", "repos/example/demo"]]
     assert "credential-secret" not in json.dumps(result)
     assert git(primary, "show-ref") == local
 
@@ -130,12 +128,10 @@ def test_selected_workspace_same_origin_competing_clone_claim_preserves(branch_f
     root = select_workspace(branch_fixture)
     task = branch_fixture[2]
     other = task.parent / "T0002-other-clone"
-    other.mkdir()
     value = json.loads(json.dumps(branch_fixture[5]))
     value["repositories"][0]["name"] = "alias"
     git(root, "clone", str(branch_fixture[4]), str(branch_fixture[3].parent / "alias"))
-    (other / "kanban.json").write_text(json.dumps(value))
-    (other / "checklist.md").write_text("## Status: ✅ Done\n")
+    build_task(other, status="✅ Done", metadata=value, items=(("x", "Fixture work complete."),))
     before = git(branch_fixture[4], "show-ref")
     result = rows(branch_fixture, apply=True)
     assert all(row["state"] != "deleted" for row in result), result

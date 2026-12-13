@@ -1,16 +1,19 @@
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
 import { piRpcSendInput, piRpcSendRaw } from "../../../services/piRpc";
-import {
-  piImageAttachmentRefs,
-  type PendingPiImageAttachment,
-} from "../../../services/piImageAttachments";
+import type { PendingPiImageAttachment } from "../../../services/piImageAttachments";
 import { formatError } from "../../../lib/format";
 import type { AppDispatch } from "../../../store/store";
-import type {
-  QueuedInput,
-  QueuedInputMode,
-  QueuedInputReturn,
-} from "../state/piOperatorInputState";
+import {
+  createQueuedAttachmentHold,
+  type QueuedAttachmentOwner,
+} from "../application/composerAttachments";
+import type { QueuedInputMode } from "../application/inputCommands";
+import {
+  cancelQueuedInput,
+  requestQueuedInput,
+  restoreQueuedDraft,
+} from "../application/queuedInput";
+import type { QueuedInput, QueuedInputReturn } from "../state/piOperatorInputState";
 import {
   queueClearFailed,
   queuedInputCancelRequested,
@@ -20,14 +23,7 @@ import {
   sessionDiagnostic,
 } from "../state/piRpcSlice";
 
-const ALREADY_QUEUED_HINT = "One message is already queued — edit or press Esc to cancel it.";
-
 export type QueuedInputControls = ReturnType<typeof useQueuedInput>;
-
-export interface QueuedAttachmentOwner {
-  restore: (attachments: readonly PendingPiImageAttachment[]) => void;
-  release: (attachments: readonly PendingPiImageAttachment[]) => void;
-}
 
 export function useQueuedInput({
   sessionId,
@@ -44,12 +40,12 @@ export function useQueuedInput({
   inputText: string;
   setInputText: (text: string) => void;
   inputRef: MutableRefObject<HTMLTextAreaElement | null>;
-  attachmentOwner: QueuedAttachmentOwner;
+  attachmentOwner: QueuedAttachmentOwner<PendingPiImageAttachment>;
 }) {
   const { queuedInput, queuedInputReturn } = session ?? {};
   const [notice, setNotice] = useState<string | null>(null);
   const appliedReturnRef = useRef(0);
-  const heldRef = useRef(new Map<string, PendingPiImageAttachment[]>());
+  const [held] = useState(createQueuedAttachmentHold<PendingPiImageAttachment>);
   const ownerRef = useRef(attachmentOwner);
 
   useEffect(() => {
@@ -57,29 +53,18 @@ export function useQueuedInput({
   }, [attachmentOwner]);
 
   useEffect(() => {
-    const held = heldRef.current;
-    for (const [requestId, attachments] of [...held]) {
-      if (queuedInput?.requestId === requestId) continue;
-      held.delete(requestId);
-      if (queuedInputReturn?.requestId === requestId) ownerRef.current.restore(attachments);
-      else ownerRef.current.release(attachments);
-    }
-  }, [queuedInput?.requestId, queuedInputReturn]);
+    held.settle(queuedInput?.requestId, queuedInputReturn?.requestId, ownerRef.current);
+  }, [held, queuedInput?.requestId, queuedInputReturn]);
 
   useEffect(() => {
-    const held = heldRef.current;
-    return () => {
-      const attachments = [...held.values()].flat();
-      held.clear();
-      ownerRef.current.release(attachments);
-    };
-  }, [sessionId]);
+    return () => held.releaseAll(ownerRef.current.release);
+  }, [held, sessionId]);
 
   useEffect(() => {
     if (!queuedInputReturn || queuedInputReturn.id <= appliedReturnRef.current) return;
     appliedReturnRef.current = queuedInputReturn.id;
     dispatch(queuedInputReturnConsumed({ sessionId, id: queuedInputReturn.id }));
-    setInputText([queuedInputReturn.text, inputText].filter((part) => part.trim()).join("\n\n"));
+    setInputText(restoreQueuedDraft(queuedInputReturn.text, inputText));
     inputRef.current?.focus();
   }, [dispatch, inputRef, inputText, queuedInputReturn, sessionId, setInputText]);
 
@@ -90,54 +75,40 @@ export function useQueuedInput({
   );
 
   const queueMessage = useCallback(
-    (
-      text: string,
-      mode: QueuedInputMode,
-      attachments: readonly PendingPiImageAttachment[] = [],
-    ): boolean => {
-      if (queuedInput) {
-        setNotice(ALREADY_QUEUED_HINT);
-        return false;
-      }
-      const requestId = crypto.randomUUID();
-      setNotice(null);
-      if (attachments.length > 0) heldRef.current.set(requestId, [...attachments]);
-      dispatch(
-        queuedInputRequested({
-          sessionId,
-          requestId,
-          mode,
-          text,
-          ...(attachments.length > 0 ? { imageCount: attachments.length } : {}),
-        }),
-      );
-      setInputText("");
-      const images = attachments.length > 0 ? piImageAttachmentRefs(attachments) : undefined;
-      void Promise.resolve(piRpcSendInput(sessionId, text, images, true, requestId, mode)).catch(
-        (error: unknown) => {
-          dispatch(queuedInputRejected({ sessionId, requestId }));
-          diagnose(error, "queue Pi input");
+    (text: string, mode: QueuedInputMode, attachments: readonly PendingPiImageAttachment[] = []) =>
+      requestQueuedInput(
+        { occupied: Boolean(queuedInput), text, mode, attachments },
+        {
+          newRequestId: () => crypto.randomUUID(),
+          notice: setNotice,
+          hold: held.hold,
+          record: (input) => dispatch(queuedInputRequested({ sessionId, ...input })),
+          clearDraft: () => setInputText(""),
+          send: (text, images, id, mode) => piRpcSendInput(sessionId, text, images, true, id, mode),
+          rejected: (requestId, error) => {
+            dispatch(queuedInputRejected({ sessionId, requestId }));
+            diagnose(error, "queue Pi input");
+          },
         },
-      );
-      return true;
-    },
-    [diagnose, dispatch, queuedInput, sessionId, setInputText],
+      ),
+    [diagnose, dispatch, held, queuedInput, sessionId, setInputText],
   );
 
-  const cancelQueued = useCallback((): boolean => {
-    if (!queuedInput) return false;
-    if (queuedInput.status !== "queued") return true;
-    const cancelRequestId = crypto.randomUUID();
-    setNotice(null);
-    dispatch(queuedInputCancelRequested({ sessionId, cancelRequestId }));
-    void Promise.resolve(
-      piRpcSendRaw(sessionId, JSON.stringify({ id: cancelRequestId, type: "clear_queue" })),
-    ).catch((error: unknown) => {
-      dispatch(queueClearFailed({ sessionId, requestId: cancelRequestId }));
-      diagnose(error, "cancel queued Pi input");
-    });
-    return true;
-  }, [diagnose, dispatch, queuedInput, sessionId]);
+  const cancelQueued = useCallback(
+    () =>
+      cancelQueuedInput(queuedInput?.status, {
+        newRequestId: () => crypto.randomUUID(),
+        clearNotice: () => setNotice(null),
+        record: (cancelRequestId) =>
+          dispatch(queuedInputCancelRequested({ sessionId, cancelRequestId })),
+        send: (json) => piRpcSendRaw(sessionId, json),
+        rejected: (requestId, error) => {
+          dispatch(queueClearFailed({ sessionId, requestId }));
+          diagnose(error, "cancel queued Pi input");
+        },
+      }),
+    [diagnose, dispatch, queuedInput?.status, sessionId],
+  );
 
   return { entry: queuedInput, notice: queuedInput ? notice : null, queueMessage, cancelQueued };
 }

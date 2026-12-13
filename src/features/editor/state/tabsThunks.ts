@@ -9,7 +9,11 @@ import {
   type DocumentState,
   type SaveDocumentRequest,
 } from "../application/documents";
-import type { OpenDocumentRequest, RefreshRequest } from "../domain/documents";
+import {
+  projectLogRoute,
+  type OpenDocumentRequest,
+  type RefreshRequest,
+} from "../domain/documents";
 import { documentIO } from "../adapters/documentIO";
 import {
   tabOpened,
@@ -91,23 +95,13 @@ export const openFileWithSystemApp = command<void, { path: string; sourceCheckou
 export const openFile = command<void, OpenDocumentRequest>(
   "tabs/openFile",
   async (request, { dispatch, getState, signal }) => {
-    if (request.source === "project" && request.path.toLowerCase().endsWith(".log")) {
-      const current = getState() as RootState;
-      const workspace = current.workspace.summary?.root;
-      const checkout =
-        request.sourceCheckout ||
-        current.sourceBrowser?.catalog.find((entry) => request.path.startsWith(`${entry.path}/`))
-          ?.path;
-      if (workspace)
-        await dispatch(
-          userOpenLogPreview(
-            { workspace, path: request.path, allowFallback: !checkout },
-            { signal },
-          ),
-        ).unwrap();
+    const initial = getState() as RootState;
+    const log = projectLogRoute(request, initial.sourceBrowser?.catalog ?? []);
+    if (log) {
+      const workspace = initial.workspace.summary?.root;
+      if (workspace) await dispatch(userOpenLogPreview({ workspace, ...log }, { signal })).unwrap();
       return;
     }
-    const initial = getState() as RootState;
     if (initial.tabs.byId[buildTabId(request.path, request.source)])
       dispatch(fileReopenRequested());
     else dispatch(userTabActivated(initial.tabs.activeTabId));

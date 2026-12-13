@@ -1,6 +1,136 @@
-import type { PiCommandAction } from "../../../shared/pi";
+import {
+  routePiCommand,
+  type CompactionRequestTracker,
+  type PiCommandAction,
+} from "../../../shared/pi";
+import { piImageAttachmentActivityLabel } from "../domain/piImageActivity";
 
-type ImageRef = { tempPath: string; mimeType: string };
+export type ImageRef = { tempPath: string; mimeType: string };
+export type QueuedInputMode = "followUp" | "steer";
+
+export function composerImageRefs(attachments: readonly ImageRef[]): ImageRef[] | undefined {
+  return attachments.length
+    ? attachments.map(({ tempPath, mimeType }) => ({ tempPath, mimeType }))
+    : undefined;
+}
+
+type ComposerAvailability = { canSend: boolean; isRunning: boolean; isCompacting: boolean };
+
+function canSubmit({ canSend, isCompacting }: ComposerAvailability) {
+  return canSend && !isCompacting;
+}
+
+export function sendComposerInput<Attachment>(
+  input: ComposerAvailability & {
+    raw: string;
+    attachments: Attachment[];
+    queueMode: QueuedInputMode;
+  },
+  ports: {
+    clearDraft: () => void;
+    clearAttachments: () => void;
+    resetHistory: () => void;
+    queue: (text: string, mode: QueuedInputMode, attachments: Attachment[]) => boolean;
+    command: (action: PiCommandAction) => void;
+    prompt: (text: string, attachments: Attachment[]) => void;
+    reject: (message: string) => void;
+  },
+) {
+  const { attachments } = input;
+  const text = input.raw.trim();
+  if ((!text && !attachments.length) || !canSubmit(input)) return;
+
+  const action = text ? routePiCommand(text) : null;
+  if (action && action.type !== "send-prompt") {
+    if (attachments.length) {
+      ports.reject("Remove pasted image attachments before running a slash command.");
+    } else if (!input.isRunning) {
+      ports.clearDraft();
+      ports.resetHistory();
+      ports.command(action);
+    }
+  } else if (input.isRunning) {
+    if (ports.queue(text, input.queueMode, attachments)) {
+      ports.clearAttachments();
+      ports.resetHistory();
+    }
+  } else {
+    ports.clearDraft();
+    ports.resetHistory();
+    ports.prompt(text, attachments);
+  }
+}
+
+export function sendComposerQuestionnaire(
+  message: string,
+  availability: ComposerAvailability,
+  submit: (text: string) => void,
+) {
+  const text = message.trim();
+  if (text && canSubmit(availability) && !availability.isRunning) submit(text);
+}
+
+export function submitComposerPrompt<Attachment extends ImageRef>(
+  input: { sessionId: string; text: string; attachments: Attachment[] },
+  ports: {
+    clearAttachments: () => void;
+    beforeSubmit?: () => void;
+    newRequestId: () => string;
+    record: (text: string, requestId: string, imageCount?: number) => void;
+    send: Parameters<typeof submitSessionPrompt>[1]["send"];
+    fail: (error: unknown, action: string) => void;
+    release: (attachments: readonly Attachment[]) => void;
+  },
+) {
+  const { sessionId, text, attachments } = input;
+  ports.clearAttachments();
+  ports.beforeSubmit?.();
+  const requestId = ports.newRequestId();
+  const sent = submitSessionPrompt(
+    {
+      sessionId,
+      requestId,
+      text,
+      displayText: text || piImageAttachmentActivityLabel(attachments.length),
+      images: composerImageRefs(attachments),
+    },
+    {
+      recordInput: (displayText) =>
+        ports.record(
+          displayText,
+          requestId,
+          text && attachments.length ? attachments.length : undefined,
+        ),
+      send: ports.send,
+    },
+  );
+  return Promise.resolve(sent)
+    .catch((error: unknown) => ports.fail(error, "send Pi input"))
+    .finally(() => ports.release(attachments));
+}
+
+export function composerCompactionPorts(
+  tracker: CompactionRequestTracker,
+  ports: {
+    newRequestId: () => string;
+    setCompacting: (compacting: boolean, label: string | null) => void;
+    diagnose: (error: unknown, action: string) => void;
+  },
+) {
+  return {
+    compactionRequested: () => {
+      ports.setCompacting(true, "Compacting context...");
+      const requestId = ports.newRequestId();
+      tracker.requested(requestId);
+      return requestId;
+    },
+    compactionFailed: (error: unknown, requestId: string) => {
+      if (!tracker.failed(requestId)) return;
+      ports.setCompacting(false, null);
+      ports.diagnose(error, "compact context");
+    },
+  };
+}
 
 export function submitSessionPrompt(
   input: {

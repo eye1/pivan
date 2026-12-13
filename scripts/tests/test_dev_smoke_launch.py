@@ -1339,6 +1339,33 @@ if __name__ == "__main__":'''))
             with self.assertRaisesRegex(ValueError, 'distinct unprivileged'):
                 launcher.check_ports(ports)
 
+    def test_check_ports_admits_time_wait_but_refuses_listeners_on_either_family(self):
+        with socket.socket() as listener:
+            listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            listener.bind(('127.0.0.1', 0))
+            listener.listen()
+            port = listener.getsockname()[1]
+            with socket.create_connection(('127.0.0.1', port), timeout=1) as client:
+                with listener.accept()[0] as server:
+                    server.shutdown(socket.SHUT_WR)
+                    self.assertEqual(client.recv(1), b'')
+            listener.close()
+            others = [candidate for candidate in launcher.free_ports(3) if candidate != port][:2]
+            launcher.check_ports([port, *others])
+        for family, address in launcher.LOOPBACK:
+            with self.subTest(address=address), socket.socket(family) as listener:
+                if family == socket.AF_INET6:
+                    listener.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
+                try:
+                    listener.bind((address, 0))
+                except OSError:
+                    self.skipTest(f'{address} unavailable')
+                listener.listen()
+                busy = listener.getsockname()[1]
+                others = [candidate for candidate in launcher.free_ports(3) if candidate != busy][:2]
+                with self.assertRaisesRegex(ValueError, rf'endpoint unavailable: port {busy}: .*{address}'):
+                    launcher.check_ports([*others, busy])
+
     def test_missing_inputs_invalid_scratch_and_timeout(self):
         self.assertNotEqual(self.invoke('start').returncode, 0)
         self.assertNotEqual(self.start(extra=('--scratch', str(self.root / 'missing'))).returncode, 0)

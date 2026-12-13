@@ -60,13 +60,11 @@ Operator-facing text is checked in one `test_operator_wording` table per command
 
 ## Shared kit
 
-Use [`harness_kit`](../tools/pivan-harness/tests/agent/harness_kit.py) for new tests that need real files, Git, a CLI process or a fake GitHub command. Keep pure rule tests and prepared provider facts in process.
+Use [`harness_kit`](../tools/pivan-harness/tests/agent/harness_kit.py) when adding or migrating tests that need real files, Git, a CLI process or a fake GitHub command. Keep pure rule tests and prepared provider facts in process.
 
 - Use `build_workspace` and `build_task` for ordinary fixtures. The task builder starts from the real stub, validates the checklist and Kanban, and writes the epic's task index. Pass the state the test needs rather than copying the default board. Use `write_raw` or an explicit edit after building when malformed or legacy bytes are the input under test. Catalog tests use `write_repo_catalog` for reviewed setup and raw writes for deliberately invalid setup.
 - Use `init_repository` or `init_repo_with_remote` for disposable Git. Use `run`, `git` and `cli` for subprocesses; `cli` also parses JSON stdout. Supply the test's workspace explicitly and use `isolated_env` for deliberate environment overrides, not a copy of the active session environment. Keep real process handles when the test itself observes cancellation or a race.
 - Use `fake_gh` and `recorded_calls` for subprocess provider replies and argument assertions. Apply [the pinning recipe](#fake-github-for-harness-smoke) at a source CLI or app boundary, or use `pinned_cli_driver` for a disposable CLI subprocess. Add shared helpers when a second test file needs the same setup.
-
-Next migration candidates are retention/scratch (many shared workspace fixtures, some deliberately partial) and task PR publication/merge (repeated repo and command setup, with real checkout and race tests to keep).
 
 ## Retirement rule
 

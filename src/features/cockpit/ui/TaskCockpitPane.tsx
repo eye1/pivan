@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
+import { useCallback, useMemo, useRef, useState, type ComponentProps } from "react";
+import { shallowEqual } from "react-redux";
 import { ManualPiSessionDialog } from "../../../components/ManualPiSessionDialog";
 import { useCockpitWidgetAnalysisAction } from "../hooks/useCockpitWidgetAnalysisAction";
 import { useCockpitFrictionProposalAction } from "../hooks/useCockpitFrictionProposalAction";
@@ -7,9 +8,13 @@ import { useCockpitAiMessageBrowser } from "../hooks/useCockpitAiMessageBrowser"
 import { useAppDispatch, useAppSelector } from "../../../store/hooks";
 import { useCockpitCommands } from "../hooks/useCockpitCommands";
 import { useCockpitActivityHydration } from "../hooks/useCockpitActivityHydration";
+import { useCockpitDetailsDispatcher } from "../hooks/useCockpitDetailsDispatcher";
+import { useCockpitEpicTrace } from "../hooks/useCockpitEpicTrace";
+import { selectCockpitActivity } from "../state/cockpitActivitySelectors";
 import type { RootState } from "../../../store/store";
 import {
   selectCockpitTaskPath,
+  selectCockpitTaskEntry,
   selectCockpitKanbanCard,
   selectCockpitCreateRequest,
   selectCockpitIsPlanning,
@@ -21,26 +26,16 @@ import {
   selectCockpitArtifactView,
 } from "../state/cockpitSelectors";
 import {
-  selectPiRpcActivityLogForSession,
-  selectPiSessionStatusSnapshotForSession,
-  selectPiResponseMeasurementForSession,
-  selectPiSessionTimingForSession,
-} from "../../session-interaction/state/piRpcSelectors";
-import {
   selectActivePiRpcCockpitSessionIds,
   selectLiveCockpitSessionId,
-  selectLivePiRpcSessionId,
 } from "../../../store/selectors/harnessSelectors";
 import { openTaskArtifactForTask } from "../../editor/commands";
-import { resumeKanbanSchedulerDispatcher } from "../../kanban/state/kanbanThunks";
 import { revealFileInProjectBrowser } from "../../workspace";
 import {
   cockpitAiActivityCategoryEnabledSet,
   cockpitAiToolGroupEnabledSet,
   cockpitRailPanelSet,
 } from "../../../store/slices/uiPrefsSlice";
-import type { TaskSummary } from "../../../types";
-import { findTaskForPath } from "../../workspace/model/project-tree";
 import { getKanbanLaneTitle } from "../../kanban/model/kanbanBoard";
 import { EmptyState } from "../../../sharedComponents";
 import { CockpitAiTracePane } from "./CockpitAiTracePane";
@@ -50,7 +45,10 @@ import { useContextComposition } from "../../session-interaction/hooks/useContex
 import { KanbanTaskDetailContent } from "../../kanban/ui/KanbanTaskDetailContent";
 import { PiSessionHarnessDock } from "../../../surfaces/PiSessionPanel";
 import { deriveAiSessionContext } from "../../../shared/aiSessionContext";
-import type { AiActivityMessageCategory } from "../domain/aiActivityBrowser";
+import {
+  compactIdsForAiInspection,
+  type AiActivityMessageCategory,
+} from "../domain/aiActivityBrowser";
 import type { CockpitAiToolGroup } from "../../../shared/cockpitAiToolGroups";
 import { selectIsLoadingAllReposGitStatus } from "../../git/state/gitSelectors";
 import { selectCiMonitorRecordsByTaskPath } from "../../monitoring/state/ciMonitorSelectors";
@@ -61,8 +59,6 @@ import {
   TaskCockpitTechSpecTab,
   TaskCockpitTraceTab,
 } from "./TaskCockpitArtifactPanes";
-import { epicTracePathForSession } from "../domain/epicTrace";
-import { syncEpicAssistantTrace } from "../../../store/thunks/harnessThunks";
 import { SmokeScreenshots } from "./SmokeScreenshots";
 import { selectSmokeScreenshotSelection } from "../../../store/selectors/uiPrefsSelectors";
 import { chooseSmokeScreenshot } from "../state/smokeScreenshotThunks";
@@ -74,6 +70,7 @@ import { SessionToolBoundaryGuard } from "../../session-interaction/ui/SessionTo
 import {
   deriveCockpitTabAvailability,
   resolveActiveCockpitTab,
+  smokeContentState,
   type CockpitTabId,
 } from "../domain/taskCockpitShell";
 import {
@@ -141,13 +138,9 @@ export function TaskCockpitPane() {
   const isLoadingAllReposGitStatus = useAppSelector(selectIsLoadingAllReposGitStatus);
   const liveCockpitSessionIds = useAppSelector(selectActivePiRpcCockpitSessionIds);
   const ciMonitorRecordsByTaskPath = useAppSelector(selectCiMonitorRecordsByTaskPath);
-  const cockpitEntry = useMemo(
-    () =>
-      cockpitTaskPath && workspace ? (findTaskForPath(workspace, cockpitTaskPath) ?? null) : null,
-    [cockpitTaskPath, workspace],
-  );
+  const cockpitEntry = useAppSelector(selectCockpitTaskEntry);
   const cockpitKanbanCard = useAppSelector(selectCockpitKanbanCard);
-  const task: TaskSummary | null = cockpitEntry?.task ?? null;
+  const task = cockpitEntry?.task ?? null;
   const epic = cockpitEntry?.epic ?? null;
 
   const cockpitChecklist = useAppSelector(selectCockpitChecklist);
@@ -193,23 +186,11 @@ export function TaskCockpitPane() {
   );
 
   const activeCockpitRailPanel = useAppSelector((s: RootState) => s.uiPrefs.activeCockpitRailPanel);
-  const liveSessionIdForTrace = useAppSelector(selectLiveCockpitSessionId);
-  const epicTracePath = useMemo(
-    () =>
-      epicTracePathForSession({
-        liveCockpitSessionId: liveSessionIdForTrace,
-        taskPath: cockpitTaskPath,
-        tabs: piSessionTabs,
-        epics: workspace?.epics ?? [],
-      }),
-    [liveSessionIdForTrace, cockpitTaskPath, piSessionTabs, workspace?.epics],
-  );
-  useEffect(() => {
-    if (liveSessionIdForTrace === null) return;
-    void dispatch(
-      syncEpicAssistantTrace({ sessionId: liveSessionIdForTrace, path: epicTracePath }),
-    );
-  }, [dispatch, liveSessionIdForTrace, epicTracePath]);
+  const epicTracePath = useCockpitEpicTrace({
+    taskPath: cockpitTaskPath,
+    tabs: piSessionTabs,
+    epics: workspace?.epics,
+  });
   const workspaceRoot = workspace?.root ?? null;
   const smokeMetadata = useSmokeScreenshotList(workspaceRoot, cockpitTaskPath);
   const hasTaskFeatureBranch = taskHasRecordedFeatureBranch(cockpitKanbanCard?.task.kanban);
@@ -219,11 +200,7 @@ export function TaskCockpitPane() {
     hasTaskFeatureBranch,
     hasEpicTrace: epicTracePath !== null,
     friction: frictionContentState,
-    smoke: !smokeMetadata.known
-      ? "unknown"
-      : smokeMetadata.files.length > 0
-        ? "has-content"
-        : "empty",
+    smoke: smokeContentState(smokeMetadata.known, smokeMetadata.files.length),
   });
   const activeCockpitTab: CockpitTabId = resolveActiveCockpitTab(
     activeCockpitRailPanel,
@@ -235,62 +212,26 @@ export function TaskCockpitPane() {
   );
 
   const liveCockpitSessionId = useAppSelector(selectLiveCockpitSessionId);
-  const livePiRpcSessionId = useAppSelector(selectLivePiRpcSessionId);
+  const {
+    livePiRpcSessionId,
+    inspectionSessionPath,
+    inspectionActivityGeneration,
+    activityAvailable,
+    piRpcActivityLog,
+    activityRange,
+    piSessionStatusSnapshot,
+    timing,
+    timingIdentity,
+    timingBoundary,
+    responseMeasurement,
+    isLivePiRpcRunning,
+  } = useAppSelector(selectCockpitActivity, shallowEqual);
   const contextComposition = useContextComposition(
     livePiRpcSessionId,
     activeCockpitTab === "general",
   );
-  const inspectionSessionPath = useAppSelector((s) =>
-    livePiRpcSessionId ? (s.piRpc.sessions[livePiRpcSessionId]?.activeSessionPath ?? null) : null,
-  );
-  const inspectionActivityGeneration = useAppSelector((s) =>
-    livePiRpcSessionId ? (s.piRpc.sessions[livePiRpcSessionId]?.activityGeneration ?? 0) : 0,
-  );
-  const activityAvailable = useAppSelector((s) =>
-    Boolean(livePiRpcSessionId && s.piRpc.sessions[livePiRpcSessionId]),
-  );
-  const piRpcActivityLog = useAppSelector((s: RootState) =>
-    selectPiRpcActivityLogForSession(s, livePiRpcSessionId),
-  );
-  const activityRange = useAppSelector((s) =>
-    livePiRpcSessionId ? s.piRpc.sessions[livePiRpcSessionId]?.activityRange : null,
-  );
-  const piSessionStatusSnapshot = useAppSelector((s: RootState) =>
-    selectPiSessionStatusSnapshotForSession(s, livePiRpcSessionId),
-  );
-  const timing = useAppSelector((state) =>
-    selectPiSessionTimingForSession(state, livePiRpcSessionId),
-  );
-  const timingIdentity = useAppSelector((state) => {
-    const session = livePiRpcSessionId ? state.piRpc.sessions[livePiRpcSessionId] : undefined;
-    return JSON.stringify([
-      livePiRpcSessionId,
-      session?.activeSessionPath,
-      session?.connectionGeneration,
-      session?.activityIdentityGeneration,
-    ]);
-  });
-  const timingBoundary = useAppSelector((state) => {
-    const session = livePiRpcSessionId ? state.piRpc.sessions[livePiRpcSessionId] : undefined;
-    return JSON.stringify([
-      session?.isConnected,
-      session?.isRunning,
-      session?.error,
-      Object.entries(session?.liveResponse?.tools ?? {})
-        .filter(([, status]) => status === "completed")
-        .map(([id]) => id)
-        .sort(),
-    ]);
-  });
-  const responseMeasurement = useAppSelector((state) =>
-    selectPiResponseMeasurementForSession(state, livePiRpcSessionId),
-  );
-  const isLivePiRpcRunning = useAppSelector((s: RootState) =>
-    livePiRpcSessionId ? (s.piRpc.sessions[livePiRpcSessionId]?.isRunning ?? false) : false,
-  );
-
-  const [dispatcherSaving, setDispatcherSaving] = useState(false);
-  const [dispatcherError, setDispatcherError] = useState<string | null>(null);
+  const { dispatcherSaving, dispatcherError, resumeDetailsDispatcher } =
+    useCockpitDetailsDispatcher();
   const smokeSelection = useAppSelector((state) =>
     selectSmokeScreenshotSelection(
       state,
@@ -375,34 +316,11 @@ export function TaskCockpitPane() {
     inspectionActivityGeneration,
   });
 
-  const selectedCompactIds =
-    activeCockpitTab !== "ai"
-      ? []
-      : selectedAiMessage?.kind === "tool"
-        ? [
-            selectedAiMessage.inputCompactEntry?.id,
-            selectedAiMessage.resultCompactEntry?.id,
-          ].filter((id): id is string => Boolean(id))
-        : selectedAiMessage?.compactId
-          ? [selectedAiMessage.compactId]
-          : [];
   const hydrateCompactActivityEntry = useCockpitActivityHydration({
     sessionId: livePiRpcSessionId,
     sessionPath: inspectionSessionPath,
-    compactIds: selectedCompactIds,
+    compactIds: compactIdsForAiInspection(activeCockpitTab === "ai", selectedAiMessage),
   });
-
-  async function resumeDetailsDispatcher(nextTask: TaskSummary) {
-    setDispatcherSaving(true);
-    setDispatcherError(null);
-    try {
-      await dispatch(resumeKanbanSchedulerDispatcher({ task: nextTask })).unwrap();
-    } catch (error) {
-      setDispatcherError(error instanceof Error ? error.message : String(error));
-    } finally {
-      setDispatcherSaving(false);
-    }
-  }
 
   function renderAiTraceTab() {
     return (
@@ -503,7 +421,7 @@ export function TaskCockpitPane() {
           onOpenArtifact={(nextTask, fileName) =>
             dispatch(openTaskArtifactForTask({ task: nextTask, fileName, source: "task-cockpit" }))
           }
-          onResumeDispatcher={(nextTask) => resumeDetailsDispatcher(nextTask)}
+          onResumeDispatcher={resumeDetailsDispatcher}
           dispatcherSaving={dispatcherSaving}
           dispatcherError={dispatcherError}
           liveCockpitSessionIds={liveCockpitSessionIds}
@@ -612,12 +530,14 @@ export function TaskCockpitPane() {
         <ManualPiSessionDialog
           key={widgetAnalysisAction.confirmation.requestId}
           {...widgetAnalysisAction.confirmation}
+          restoreFocusOnStart
         />
       )}
       {frictionProposalAction.confirmation && (
         <ManualPiSessionDialog
           key={frictionProposalAction.confirmation.requestId}
           {...frictionProposalAction.confirmation}
+          restoreFocusOnStart
         />
       )}
       <TaskCockpitHeader

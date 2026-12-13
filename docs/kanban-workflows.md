@@ -612,13 +612,22 @@ Only an actual Done or Cancelled judgment includes a handoff. The
 opens it with `## Task handoff <!-- pivan-task-handoff: done -->` on its own line
 (`cancelled` for cancellation), making the handoff expanded by default. Below the
 heading come the outcome, a linked grid of all PRs and their states (or a reason
-there is no PR), what changed, **Needs you**, and **Worth knowing** only for
-consequential exceptions. A Done handoff with recorded merged-PR measurements puts
-the `pivan-change-size` fence last, after **Worth knowing** if present. It renders
-as a collapsed **Change size** section, one [compact breakdown](pivan-harness-cli.md#pr-change-size-breakdown)
-per recorded PR, titled by number. Pivan formats the exact copied records; the worker
-does not calculate the numbers. The section is absent without records and on Cancelled
-handoffs. Failures, unknowns and open obligations stay visible.
+there is no PR), what changed, and **Needs you**. If the task recorded any friction,
+a Done handoff then shows one **Friction recorded: N entries** line that links to
+`friction.md`, counted after closing. The line is absent for zero entries and on
+Cancelled handoffs. **Worth knowing** follows only for consequential exceptions.
+A Done handoff ends with a collapsed **Change size** section, one
+[breakdown](pivan-harness-cli.md#pr-change-size-breakdown) per merged PR with a
+recorded measurement, titled by number. Pivan reads the records from the session task's
+saved `kanban.json`; the worker prints nothing. Each breakdown is a diverging bar chart
+of added and removed amounts per category, with a **Characters** (default) / **Lines** /
+**Table** switch; the choice is not saved. Hovering a bar shows the per-language split.
+The total, the "Not in total" categories and the rules, fallback, truncation, rename
+and binary notes stay visible in every view. A handoff message that embeds a legacy
+`pivan-change-size` block renders that block instead. Because records are read when
+rendering, a reopened task's earlier Done handoffs show its later merged PRs too. The
+automatically attached section is absent without records, without a session task
+and on Cancelled handoffs. Failures, unknowns and open obligations stay visible.
 Read the cockpit's Git, Checklist, Trace and Smoke tabs for technical evidence;
 non-blocking warnings stay in the trace. Cancellation implies neither Done nor
 successful delivery. The token describes presentation, not canonical lifecycle or

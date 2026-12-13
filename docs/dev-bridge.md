@@ -2,7 +2,7 @@
 
 The bridge is Pivan's local HTTP control surface for development smoke tests. It lets scripts drive a live Tauri app, inspect state/DOM, set up UI state, and request app-owned screenshots without manual clicking.
 
-This file is the common smoke runbook: launch an owned development instance, confirm readiness and identity, drive and assert the behavior, capture, and record evidence. Read the introduction, [quick path](#quick-path-for-task-smoke), selected [launch mode](#launch-modes), [commands](#commands-and-results), [capture](#screenshot-capture), [evidence contract](#smoke-evidence-contract), [risk-selected recipe](#risk-selected-smoke-recipe) and [summary](#taskpr-evidence-summary) for app smoke; add diagnostics only when affected. Command syntax is not repeated here: `scripts/dev_bridge.sh help` lists the commands and `scripts/dev_bridge.sh help <command>` explains one. Specialized fixtures and diagnostics are on the [scenario pages](#scenario-pages); read one only when the task needs it.
+For app smoke, read this introduction, the [quick path](#quick-path-for-task-smoke), selected [launch mode](#launch-modes), [commands](#commands-and-results), [capture](#screenshot-capture), [evidence contract](#smoke-evidence-contract), [risk-selected recipe](#risk-selected-smoke-recipe) and [summary](#taskpr-evidence-summary). Use `scripts/dev_bridge.sh help` for syntax and `scripts/dev_bridge.sh help <command>` for one command. Read the [scenario pages](#scenario-pages) for fixtures or diagnostics only when needed.
 
 The bridge is local and opt-in:
 
@@ -13,7 +13,7 @@ The bridge is local and opt-in:
 
 ## Scenario pages
 
-Scenario pages add to the launch, isolation, stop and evidence rules here; they never relax them. Use this page for ordinary smoke and the matching scenario page for task-specific recipes. `tools/pivan-harness/tests/ci/test_contributor_docs.py` caps this runbook at 30,000 bytes so it fits one read.
+The launch, isolation, stop and evidence rules in this file apply to every page below. A page adds to them and never relaxes them. Nothing on these pages is needed for an ordinary launch, assertion, capture and evidence record. Put a new task-specific recipe on the matching page, not in this file: `tools/pivan-harness/tests/ci/test_contributor_docs.py` limits this file to 30,000 bytes so that it stays one complete read.
 
 Read a page when the task:
 

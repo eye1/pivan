@@ -156,13 +156,14 @@ describe("dispatcher prompt structure and routing", () => {
       .split("**Done or Cancelled:**");
     const handoff = terminal.split(sections[5])[0];
     expect(handoff.trimStart()).toMatch(
-      /^start the handoff with `## Task handoff <!-- pivan-task-handoff: done -->` on its own line, then write items 1–5 below it\./,
+      /^start the handoff with `## Task handoff <!-- pivan-task-handoff: done -->` on its own line; the items follow\./,
     );
     expect([...handoff.matchAll(/^\d\. \*\*(.+?):\*\*/gm)].map(([, label]) => label)).toEqual([
       "Headline",
       "PR grid",
       "What changed",
       "Needs you",
+      "Friction (Done only)",
       "Worth knowing",
     ]);
     expect(handoff).toContain("**TNNNN · <plain task name>: ✅ Done.**");
@@ -179,19 +180,32 @@ describe("dispatcher prompt structure and routing", () => {
     expect(handoff).toContain("technical evidence in task/PR state, not in the visible handoff");
     expect(handoff).toContain("Non-blocking warnings go only in trace");
     expect(handoff).toContain("No details footer");
-    expect(handoff).toContain("**Change size (Done only):**");
-    expect(handoff).toContain("read the recorded `changeSize` of each merged PR in `kanban.json`");
-    expect(handoff).toContain(
-      "put the fenced `pivan-change-size` block last, after item 5 (if present)",
-    );
-    expect(handoff).toContain("Do not calculate or format the numbers yourself");
-    expect(handoff).toContain("collapsed Change size section");
-    expect(handoff).toContain("Omit the block when no merged PR has a record or when Cancelled");
+    expect(handoff).toContain("Do not print change size");
+    expect(handoff).not.toContain("pivan-change-size");
     expect(handoff).not.toMatch(
       /PR: <url>|commit SHAs|repo, branch and base|validation commands|CI\/check state|smoke evidence or N\/A|release-note decision|task-finalize|RESULT|worktree\/branch state|lifecycle judgment separately/,
     );
     expect(unfinished).not.toContain("task-finalize");
+    expect(unfinished).not.toContain("Friction recorded");
     expect(prompt).not.toMatch(/terminal inspector/i);
+  });
+
+  it("copies the post-close friction count into a separate Done-only link", async () => {
+    const prompt = await renderWorkspaceSingleCardDispatcherPrompt({
+      task,
+      metadata: null,
+      runId: "friction-count",
+    });
+    const friction = prompt.split("**Friction (Done only):**")[1].split("\n")[0];
+    expect(friction).toContain("After closing, run");
+    expect(friction).toContain(
+      String.raw`f="$PIVAN_TASK_PATH/friction.md"; if [ -e "$f" ]; then awk '/^### [0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2} — [^[:space:]]/ {n++} END {print n+0}' "$f"; else printf '0\n'; fi`,
+    );
+    expect(friction).toContain("Copy the count; do not tally by hand.");
+    expect(friction).toContain("Only when N ≥ 1, add its own line after **Needs you**");
+    expect(friction).toContain("[Friction recorded: N entries](/absolute/task/path/friction.md)");
+    expect(friction).toContain("use “1 entry” for one");
+    expect(friction).toContain("Omit the line on Cancelled or when the count is zero.");
   });
 
   it("renders saved task prohibitions and stop conditions in the policy summary", async () => {

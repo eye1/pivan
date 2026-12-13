@@ -123,8 +123,6 @@ def test_independent_adapter_preserves_structured_domain_results(tmp_path, opera
         payload = {"runLocator": "exact-protected-run"}
     if operation == "remote-ci.repair-create":
         payload = {"epicPath": str(epic), "selection": "exact-complete-protected-run", "action": "create-only"}
-    if operation == "git.change-size":
-        payload = {"checkout": str(root / "checkout"), "base": "a" * 40}
     if operation == "retention.sweep":
         payload = {"parentPid": str(os.getppid())}
     if operation.startswith("source-worktree."):
@@ -541,43 +539,3 @@ def test_safe_cleanup_preserves_partial_effect_result_without_live_termination(t
         "mode": "safe-only", "stopped_groups": [], "skipped_groups": [], "errors": ["permission denied"], "reclaimed_rss_kb": 0,
     }}
     cleanup.assert_called_once_with(root.resolve())
-
-
-@pytest.mark.parametrize("payload", [
-    {"checkout": "relative/path", "base": "a" * 40},
-    {"checkout": "/abs/checkout", "base": "main"},
-    {"checkout": "/abs/checkout", "base": "A" * 40},
-    {"checkout": "/abs/checkout"},
-])
-def test_change_size_refuses_unbound_checkouts_and_refs_before_dispatch(tmp_path, payload):
-    root = workspace(tmp_path)
-    with patch.object(app, "execute", side_effect=AssertionError("must not dispatch")):
-        result = app.respond(request(root, "git.change-size", payload), "test")
-    assert result["ok"] is False and result["effects"] == []
-
-
-def test_change_size_measures_the_worktree_read_only(tmp_path):
-    import subprocess
-    root = workspace(tmp_path)
-    repo = tmp_path / "repo"
-    repo.mkdir()
-    def git(*args):
-        return subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True, text=True).stdout.strip()
-    git("init", "-q", "-b", "main")
-    git("config", "user.email", "t@example.invalid")
-    git("config", "user.name", "t")
-    git("config", "commit.gpgsign", "false")
-    (repo / "a.ts").write_text("a\n")
-    git("add", "-A")
-    git("commit", "-qm", "seed")
-    base = git("rev-parse", "HEAD")
-    (repo / "a.ts").write_text("a\nb\n")
-    (repo / "docs").mkdir()
-    (repo / "docs/x.md").write_text("doc\n")
-    before = git("status", "--porcelain")
-    response = app.respond(request(root, "git.change-size", {"checkout": str(repo), "base": base}), "test")
-    assert response["ok"] and response["effects"] == []
-    totals = response["result"]["totals"]["all"]
-    assert (totals["files"], totals["linesAdded"]) == (2, 2)
-    assert response["result"]["mergeCommit"] is None
-    assert git("status", "--porcelain") == before

@@ -1,22 +1,22 @@
 import remote_ci_receipt_compat as records
-import importlib.util
 import json
 import os
 import shutil
-import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 
-from remote_ci_fixture import canonical
+from harness_kit import (
+    AGENT, HARNESS_ROOT, build_task, build_workspace, git, init_repository, isolated_env, load_module,
+    recorded_calls, recording_proxy, repository_record, run, seeded_remote_checkout, write_raw,
+)
 
-ROOT = Path(__file__).resolve().parents[4]
-HARNESS_ROOT = ROOT / "tools" / "pivan-harness"
-SCRIPT = HARNESS_ROOT / "runtime" / "agent" / "rh-task-pr.sh"
+SCRIPT = AGENT / "rh-task-pr.sh"
 FIELDS = "number,url,state,mergeStateStatus,headRefName,baseRefName,headRefOid,isDraft,statusCheckRollup"
 REPO_URL = "https://github.com/eye1/pivan"
 REASON = "workflow identity unavailable and repository is not enrolled"
 BRIEF = "Operators see the task brief on top of each new PR."
+STUB_GOAL = "Task stub for `task-pr`. Expand this section with the real task goal before work begins."
 
 
 def checklist_text(goal, state="finalized"):
@@ -25,25 +25,20 @@ def checklist_text(goal, state="finalized"):
 
 
 def allocation(name="pivan", branch="task/quoted-path"):
-    return dict(name=name, baseBranch="main", featureBranch=branch, deployTarget=None, pullRequests=[])
+    return repository_record(name, feature=branch)
 
-_spec = importlib.util.spec_from_file_location("task_pr_outcomes_test", SCRIPT.with_name("rh-task-pr-outcomes.py"))
-outcomes = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(outcomes)
 
-FAKE_GH = r'''#!/usr/bin/env python3
-import json, os, sys
+def seed_source(repo):
+    write_raw(repo / "README.md", "fixture\n")
+
+
+outcomes = load_module(SCRIPT.with_name("rh-task-pr-outcomes.py"), "task_pr_outcomes_test")
+
+FAKE_GH = r'''import os, json, sys
 from pathlib import Path
 args = sys.argv[1:]
-log = Path(os.environ['GH_TEST_LOG'])
-with log.open('a') as f:
-    body = None
-    if '--body' in args:
-        body = args[args.index('--body') + 1]
-    elif '--body-file' in args:
-        body = Path(args[args.index('--body-file') + 1]).read_text()
-    f.write(json.dumps({'cwd': os.getcwd(), 'args': args, 'body': body}) + '\n')
-created = Path(str(log) + '.created')
+root = Path(os.environ['FIXTURE'])
+created = root / 'pr-created'
 repo = 'https://github.com/eye1/pivan'
 def pr(number, state='OPEN'):
     return dict(number=number, url=f'{repo}/pull/{number}', state=state,
@@ -61,6 +56,10 @@ if args[:2] == ['pr', 'create']:
         sys.exit('create transport failure; outcome uncertain')
     number = 43 if os.environ.get('GH_PR_STATE') == 'MERGED' else 42
     created.write_text(str(number))
+    if '--body' in args:
+        (root / 'created-body').write_text(args[args.index('--body') + 1])
+    elif '--body-file' in args:
+        (root / 'created-body').write_text(Path(args[args.index('--body-file') + 1]).read_text())
     print(os.environ.get('GH_CREATE_OUTPUT', f'{repo}/pull/{number}'))
     sys.exit(0)
 if args[:2] == ['pr', 'list']:
@@ -98,50 +97,30 @@ class TaskPrTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(prefix="pivan task pr ")
         self.root = Path(self.tmp.name)
-        self.workspace = self.root / 'workspace'
-        self.workspace.mkdir()
-        for name in ("README.md", "AGENTS.md"):
-            (self.workspace / name).touch()
-        subprocess.run(['git', 'init', '-q', str(self.workspace)], check=True, capture_output=True)
-        self.repo = self.root / "source repo with spaces"
-        self.repo.mkdir()
-        self.git("init", "-b", "main")
-        self.git("config", "user.email", "test@example.invalid")
-        self.git("config", "user.name", "Pivan Test")
-        (self.repo / "README.md").write_text("fixture\n")
-        self.git("add", "README.md")
-        self.git("commit", "-m", "fixture")
+        self.workspace = init_repository(self.root / "workspace")
+        self.epic = build_workspace(self.workspace, "E0007-fixture")
+        self.repo, _ = seeded_remote_checkout(self.root, "source repo with spaces", seed_source)
         self.git("switch", "-c", "task/quoted-path")
-        self.origin = self.root / "origin.git"
-        subprocess.run(["git", "init", "-q", "--bare", str(self.origin)], check=True, capture_output=True)
-        self.git("remote", "add", "origin", str(self.origin))
-        self.git("push", "-q", "origin", "main", "task/quoted-path")
+        self.git("push", "-q", "origin", "task/quoted-path")
         self.bin = self.root / "bin"
-        self.bin.mkdir()
         self.log = self.root / "gh.log"
-        gh = self.bin / "gh"
-        gh.write_text(FAKE_GH)
-        gh.chmod(0o755)
-        self.env = {**os.environ, "PATH": f"{self.bin}{os.pathsep}{os.environ['PATH']}",
-                    "GH_TEST_LOG": str(self.log)}
-        self.env.pop("BASH_ENV", None)
-        for key in list(self.env):
-            if key.startswith("PIVAN_"):
-                self.env.pop(key)
+        write_raw(self.root / "provider.py", FAKE_GH)
+        recording_proxy(self.bin, "gh", 'exec python3 "$FIXTURE/provider.py" "$@"', self.log, ("PWD",))
+        self.env = isolated_env({"FIXTURE": str(self.root)}, workspace=self.workspace,
+                                bin_dir=self.bin, drop_prefixes=("GIT_", "GH_"))
         self.script = SCRIPT
 
     def tearDown(self):
         self.tmp.cleanup()
 
     def git(self, *args):
-        return subprocess.run(["git", *args], cwd=self.repo, check=True, capture_output=True, text=True)
+        return git(self.repo, *args)
 
     def run_helper(self, *args, env=None, cwd=None):
-        return subprocess.run(["bash", str(self.script), *args], text=True, capture_output=True,
-                              env=env or self.env, cwd=cwd, check=False)
+        return run(["bash", str(self.script), *args], env=env or self.env, cwd=cwd)
 
     def calls(self):
-        return [json.loads(line) for line in self.log.read_text().splitlines()] if self.log.exists() else []
+        return recorded_calls(self.log, ("PWD",))
 
     def pr_calls(self):
         return [call for call in self.calls() if call["args"][0] == "pr"]
@@ -149,15 +128,9 @@ class TaskPrTest(unittest.TestCase):
     def create_count(self):
         return sum(call["args"][:2] == ["pr", "create"] for call in self.calls())
 
-    def task(self, metadata=None):
-        task = self.workspace / "epics" / "E0007-fixture" / "T0961-task-pr"
-        task.mkdir(parents=True, exist_ok=True)
-        value = canonical()
-        value["repositories"] = [allocation()]
-        value.update(metadata or {})
-        (task / "kanban.json").write_text(json.dumps(value) + "\n")
-        (task / "checklist.md").write_text("## Status: 🟡 In progress\n")
-        return task
+    def task(self, metadata=None, *, status="🟡 In progress", goal=STUB_GOAL, **checklist):
+        return build_task(self.epic / "T0961-task-pr", status=status, goal=goal,
+                          metadata={"repositories": [allocation()], **(metadata or {})}, **checklist)
 
     def pr(self, **overrides):
         return dict(number=42, url=f"{REPO_URL}/pull/42", state="OPEN", headRefName="task/quoted-path",
@@ -213,7 +186,7 @@ class TaskPrTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         calls = self.pr_calls()
         self.assertEqual([c["args"][1] for c in calls], ["list", "create", "view"])
-        self.assertTrue(all(c["cwd"] == os.path.realpath(self.repo) for c in self.calls()))
+        self.assertTrue(all(c["PWD"] == os.path.realpath(self.repo) for c in self.calls()))
         self.assertNotIn("--json", calls[1]["args"])
         self.assertEqual(calls[2]["args"][2], f"{REPO_URL}/pull/42")
         self.assertEqual(calls[2]["args"][-2:], ["--json", FIELDS])
@@ -319,7 +292,7 @@ class TaskPrTest(unittest.TestCase):
                          {"GH_CREATE_OUTPUT": "unrecognized response"},
                          {"GH_VIEW_RAW": json.dumps({**self.pr(), "state": "MERGED"})}]:
             with self.subTest(controls=controls):
-                Path(str(self.log) + ".created").unlink(missing_ok=True)
+                (self.root / "pr-created").unlink(missing_ok=True)
                 before = self.create_count()
                 result = self.run_helper("--repo", str(self.repo), "--title", "helper", env={**self.env, **controls})
                 self.assertNotEqual(result.returncode, 0)
@@ -404,7 +377,7 @@ class TaskPrTest(unittest.TestCase):
                     self.assertNotIn('remoteCi', json.loads((task / 'kanban.json').read_text()))
                 else:
                     self.assertIn('Kanban-only', result.stderr)
-                Path(str(self.log) + ".created").unlink(missing_ok=True)
+                (self.root / "pr-created").unlink(missing_ok=True)
 
     def test_reported_pr_prints_advisory_checklist_reminder_last(self):
         cases = [("🟡 In progress", " ", ["CHECKLIST: 0/1 ticked", "WARN: work has reached Validation/Delivery"]),
@@ -413,9 +386,8 @@ class TaskPrTest(unittest.TestCase):
         for status, box, expected in cases:
             for existing in ["0", "1"]:
                 with self.subTest(status=status, box=box, existing=existing):
-                    task = self.task()
+                    task = self.task(status=status, items=((box, "Ship it"),))
                     checklist = task / "checklist.md"
-                    checklist.write_text(f"## Status: {status}\n\n## Phases\n\n### Phase 1\n\n- [{box}] Ship it\n")
                     before = checklist.read_bytes()
                     result = self.run_helper("--repo", str(self.repo), "--task", str(task), "--title", "helper",
                                              env={**self.env, "GH_EXISTING": existing})
@@ -428,7 +400,7 @@ class TaskPrTest(unittest.TestCase):
                     for line, prefix in zip(advisory, expected):
                         self.assertTrue(line.startswith(prefix), line)
                     self.assertEqual(checklist.read_bytes(), before)
-                    Path(str(self.log) + ".created").unlink(missing_ok=True)
+                    (self.root / "pr-created").unlink(missing_ok=True)
         dry = self.run_helper("--repo", str(self.repo), "--task", str(task), "--title", "helper", "--dry-run")
         self.assertEqual(dry.returncode, 0, dry.stderr)
         self.assertNotIn("CHECKLIST:", dry.stdout)
@@ -471,16 +443,7 @@ class TaskPrTest(unittest.TestCase):
             self.assertIn("explicit hosted-CI gate", result.stderr)
 
     def test_real_durable_enrollment_and_receipt_survive_workflow_file_removal(self):
-        task = self.task({
-            "schemaVersion": 1, "modeType": "Dispatcher-managed", "autonomyLevel": "A3",
-            "ownerSession": None, "lastUpdated": "2026-09-21T09:00:00Z",
-            "allowedActions": [], "forbiddenActions": [], "timeBudget": None, "stopConditions": [],
-            "lanePersona": None, "hitlGates": {"qaManualSmoke": False, "reviewPr": False, "deployRelease": False},
-            "currentLane": "Coding", "substate": "Running", "returnCount": 0, "targetReturnLane": None,
-            "repositories": [allocation()], "guardrails": [], "handoffNextAction": "continue", "handoffResumePrompt": None,
-            "handoffEvidence": "fixture", "transitions": [], "pushback": None, "scheduler": None,
-            "warnings": [], "historicalExecutionEvidence": [],
-        })
+        task = self.task({"handoffNextAction": "continue", "handoffEvidence": "fixture"})
         workflow = self.repo / ".github" / "workflows" / "ci.yaml"
         workflow.parent.mkdir(parents=True)
         workflow.write_text("name: CI\non: push\n")
@@ -525,7 +488,7 @@ class TaskPrTest(unittest.TestCase):
         self.fake_registrar(json.dumps([success]))
         authoritative = {**self.pr(), 'number':43, 'url':f'{REPO_URL}/pull/43', 'headRefOid':'a' * 40}
         self.assertIsNone(outcomes.registration_result([success], authoritative, task, self.repo))
-        Path(str(self.log) + '.created').write_text('43')
+        (self.root / "pr-created").write_text('43')
         original = dict(requests[0])
         for field, wrong in [("requiredSha", "wrong"), ("kind", "base"), ("targetBranch", "other"),
                              ("pullRequest", {"number": 42, "url": f"{REPO_URL}/pull/42"}),
@@ -573,18 +536,20 @@ class TaskPrTest(unittest.TestCase):
 
     def task_with_checklist(self, text):
         task = self.task()
-        (task / "checklist.md").write_text(text)
+        write_raw(task / "checklist.md", text)
         return task
 
     def created_body(self, *args):
         self.log.unlink(missing_ok=True)
-        self.log.with_name(self.log.name + ".created").unlink(missing_ok=True)
+        (self.root / "created-body").unlink(missing_ok=True)
+        (self.root / "pr-created").unlink(missing_ok=True)
         result = self.run_helper("--repo", str(self.repo), "--title", "T0961 brief", *args)
         self.assertEqual(result.returncode, 0, result.stderr)
-        return next(c["body"] for c in self.calls() if c["args"][:2] == ["pr", "create"])
+        self.assertEqual(self.create_count(), 1)
+        return (self.root / "created-body").read_text()
 
     def test_new_pr_body_starts_with_goal_for_inline_file_and_default_bodies(self):
-        task = self.task_with_checklist(checklist_text(BRIEF))
+        task = self.task(goal=BRIEF)
         self.assertEqual(self.created_body("--task", str(task), "--body", "What changed\n\nWorker body."),
                          f"{BRIEF}\n\nWhat changed\n\nWorker body.")
         worker = self.root / "worker body.md"
@@ -596,7 +561,7 @@ class TaskPrTest(unittest.TestCase):
 
     def test_goal_links_reduce_to_labels_and_lines_collapse(self):
         goal = "Operators see the [task brief](plan.md)\non top of each new PR."
-        task = self.task_with_checklist(checklist_text(goal))
+        task = self.task(goal=goal)
         self.assertEqual(self.created_body("--task", str(task), "--body", "Body"),
                          "Operators see the task brief on top of each new PR.\n\nBody")
 
@@ -605,7 +570,7 @@ class TaskPrTest(unittest.TestCase):
         cases = {
             "no goal section": "## Status: 🟡 In progress\n**Task creation state:** finalized\n\n## Phases\n\n- [ ] Step.\n",
             "empty goal": checklist_text(""),
-            "creation not finalized": checklist_text("Task stub for `x`. Expand this section with the real task goal before work begins.", state="creating"),
+            "creation not finalized": checklist_text(STUB_GOAL, state="creating"),
         }
         for name, text in cases.items():
             with self.subTest(name):
@@ -613,12 +578,12 @@ class TaskPrTest(unittest.TestCase):
                 self.assertEqual(self.created_body("--task", str(task), "--body", "Plain body"), "Plain body")
 
     def test_existing_brief_is_not_added_twice(self):
-        task = self.task_with_checklist(checklist_text(BRIEF))
+        task = self.task(goal=BRIEF)
         body = f"{BRIEF}\n\nWorker body."
         self.assertEqual(self.created_body("--task", str(task), "--body", body), body)
 
     def test_dry_run_states_brief_without_github_calls(self):
-        task = self.task_with_checklist(checklist_text(BRIEF))
+        task = self.task(goal=BRIEF)
         result = self.run_helper("--repo", str(self.repo), "--title", "T0961 brief", "--task", str(task),
                                  "--body", "Body", "--dry-run")
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -626,7 +591,7 @@ class TaskPrTest(unittest.TestCase):
         self.assertEqual(self.calls(), [])
 
     def test_reused_open_pr_is_neither_recreated_nor_edited(self):
-        self.task_with_checklist(checklist_text(BRIEF))
+        self.task(goal=BRIEF)
         result = self.run_helper("--repo", str(self.repo), "--title", "T0961 brief", "--body", "Body",
                                  env={**self.env, "GH_EXISTING": "1"})
         self.assertEqual(result.returncode, 0, result.stderr)

@@ -255,8 +255,12 @@ and normal clarification remain intact.
 The selected-entry wrench still requires conversational approval before delegation
 and never adopts the source task. It implements a remedy only through the
 [prepared-change route](../src-tauri/harness-skills/.agents/skills/task/task-lifecycle.md#prepared-change-bookkeeping-delivery)
-after the operator confirms it, never in a repository or task worktree. Indicators provides five
-list-header wrenches instead of a global General/Friction toolbar action. Each opens
+after the operator confirms it, never in a repository or task worktree. Both Cockpit wrenches start
+in the background: the current view, selected session, Cockpit panel and focus stay put.
+The toolbar shows a labelled background start until the session connects or startup ends without
+connecting. The new session is available in Sidebar AI Sessions; no launch notice is shown.
+Indicators provides five list-header wrenches instead of a global General/Friction toolbar
+action. Each opens
 a fresh widget-named workspace-scoped ordinary session with null shell context and
 no source transcript resume. It snapshots complete threshold-qualified target evidence
 after model/thinking confirmation and template IO, revalidating workspace, registered

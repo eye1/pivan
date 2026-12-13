@@ -122,7 +122,6 @@
     "src/__tests__/TaskCockpitGitHiddenDetach.test.tsx": "dom",
     "src/__tests__/TaskCockpitHeader.test.tsx": "dom",
     "src/__tests__/TaskCockpitLane.component.test.tsx": "dom",
-    "src/__tests__/TaskCockpitPane.component.test.tsx": "dom",
     "src/__tests__/TaskCockpitShell.test.ts": "node",
     "src/__tests__/TaskCockpitTabs.test.tsx": "dom",
     "src/__tests__/TaskCockpitTraceCounter.test.tsx": "dom",
@@ -172,7 +171,6 @@
     "src/__tests__/cockpitPrelaunchSelection.test.tsx": "dom",
     "src/__tests__/cockpitReadModelLifetime.test.ts": "dom",
     "src/__tests__/cockpitRepositoryInspection.test.tsx": "dom",
-    "src/__tests__/cockpitSelectors.test.ts": "dom",
     "src/__tests__/cockpitTimingBreakdown.test.tsx": "dom",
     "src/__tests__/cockpitWorkflows.test.ts": "dom",
     "src/__tests__/comparisonAcquisitionScheduling.test.ts": "dom",
@@ -432,7 +430,6 @@
     "src/__tests__/toolBoundaryPolicy.test.ts": "dom",
     "src/__tests__/toolBoundaryProtected.test.ts": "dom",
     "src/__tests__/toolExecutionTimer.test.tsx": "dom",
-    "src/__tests__/toolLogPreview.test.tsx": "dom",
     "src/__tests__/toolLogReferences.test.ts": "node",
     "src/__tests__/toolOutputStreaming.test.ts": "node",
     "src/__tests__/trace-parser.test.ts": "node",
@@ -452,7 +449,6 @@
     "src/__tests__/usePanelResize.test.ts": "dom",
     "src/__tests__/usePiAuthDialogController.test.tsx": "dom",
     "src/__tests__/usePiAutocomplete.test.tsx": "dom",
-    "src/__tests__/usePiHarnessInputController.test.tsx": "dom",
     "src/__tests__/usePiRpcEvents.test.tsx": "dom",
     "src/__tests__/useRemoteCiMonitor.test.tsx": "dom",
     "src/__tests__/useResolveGitHubUrl.test.ts": "dom",
@@ -532,7 +528,7 @@
     "src/__tests__/KanbanStartFailure.test.tsx": 7929,
     "src/__tests__/KanbanStartPreference.test.tsx": 8373,
     "src/__tests__/KanbanStartTaskDialog.test.tsx": 9887,
-    "src/__tests__/KanbanTaskDetailContent.test.tsx": 42716,
+    "src/__tests__/KanbanTaskDetailContent.test.tsx": 42537,
     "src/__tests__/KanbanTaskDetailEvidence.test.tsx": 26029,
     "src/__tests__/KanbanVelocityDialog.test.tsx": 32827,
     "src/__tests__/LazyActivityDetails.test.tsx": 1296,
@@ -596,13 +592,12 @@
     "src/__tests__/TabEditorPane.test.tsx": 24656,
     "src/__tests__/TaskCockpitAvailability.test.tsx": 6079,
     "src/__tests__/TaskCockpitChecklistProgress.test.tsx": 7743,
-    "src/__tests__/TaskCockpitFriction.test.tsx": 11899,
+    "src/__tests__/TaskCockpitFriction.test.tsx": 11778,
     "src/__tests__/TaskCockpitGitDiffPreviewPane.test.tsx": 2668,
     "src/__tests__/TaskCockpitGitEligibility.test.tsx": 8226,
     "src/__tests__/TaskCockpitGitHiddenDetach.test.tsx": 6783,
     "src/__tests__/TaskCockpitHeader.test.tsx": 9488,
     "src/__tests__/TaskCockpitLane.component.test.tsx": 6247,
-    "src/__tests__/TaskCockpitPane.component.test.tsx": 73428,
     "src/__tests__/TaskCockpitTabs.test.tsx": 20205,
     "src/__tests__/TaskCockpitTraceCounter.test.tsx": 5035,
     "src/__tests__/TaskResources.component.test.tsx": 20164,
@@ -616,7 +611,10 @@
     "src/__tests__/builtInsBrowser.test.tsx": 10506,
     "src/__tests__/cockpitFrictionProposalAction.test.tsx": 5884,
     "src/__tests__/cockpitOptimizationSourceSession.test.tsx": 10045,
-    "src/__tests__/cockpitPrelaunchSelection.test.tsx": 8663,
+    "src/__tests__/cockpitPrelaunchSelection.test.tsx": {
+      "bytes": 8970,
+      "reason": "Verify both wrench confirmations request a labelled background start and restore the opener focus without overriding another focus target."
+    },
     "src/__tests__/cockpitReadModelLifetime.test.ts": 7661,
     "src/__tests__/cockpitRepositoryInspection.test.tsx": 6366,
     "src/__tests__/cockpitTimingBreakdown.test.tsx": 25293,
@@ -662,20 +660,16 @@
     "src/__tests__/storageLifecycleContracts.test.tsx": 8834,
     "src/__tests__/storageUsage.test.tsx": 37942,
     "src/__tests__/taskChainStart.test.tsx": 3837,
-    "src/__tests__/taskGitComparisons.test.tsx": 69241,
+    "src/__tests__/taskGitComparisons.test.tsx": 60823,
     "src/__tests__/taskGitInventory.test.tsx": 17066,
     "src/__tests__/taskGitReviewContinuity.test.tsx": 25790,
     "src/__tests__/taskHandoff.test.tsx": {
-      "bytes": 11737,
+      "bytes": 11567,
       "reason": "Prove that a legacy change-size-only handoff remains usable and a blank handoff leaves subsequent content visible."
     },
     "src/__tests__/timingPresentation.test.tsx": 20941,
     "src/__tests__/toolBoundaryGuardSetting.test.tsx": 12729,
     "src/__tests__/toolExecutionTimer.test.tsx": 8813,
-    "src/__tests__/toolLogPreview.test.tsx": {
-      "bytes": 61972,
-      "reason": "Exercise the Session disclosure before checking the preserved log-preview route."
-    },
     "src/__tests__/uiPrefsSelectors.test.ts": 4261,
     "src/__tests__/uiPrefsSlice.test.ts": 28327,
     "src/__tests__/useAppLifecycle.test.tsx": 13900,
@@ -695,7 +689,6 @@
     "src/__tests__/usePanelResize.test.ts": 3095,
     "src/__tests__/usePiAuthDialogController.test.tsx": 17662,
     "src/__tests__/usePiAutocomplete.test.tsx": 4016,
-    "src/__tests__/usePiHarnessInputController.test.tsx": 47456,
     "src/__tests__/usePiRpcEvents.test.tsx": {
       "bytes": 52860,
       "reason": "Check that the completed unpaired result preserves literal output on manual disclosure."
@@ -712,8 +705,13 @@
   "journeys": {
     "src/__tests__/PiHarnessPanel.journey.test.tsx": "session-interaction",
     "src/__tests__/PiSessionPanel.journey.test.tsx": "session-launch",
+    "src/__tests__/TaskCockpitActivity.journey.test.tsx": "cockpit",
+    "src/__tests__/TaskCockpitCreate.journey.test.tsx": "cockpit",
+    "src/__tests__/TaskCockpitDetails.journey.test.tsx": "cockpit",
+    "src/__tests__/composerImages.journey.test.tsx": "session-interaction",
     "src/__tests__/editorArea.journey.test.tsx": "editor",
-    "src/__tests__/kanbanBoardPane.journey.test.tsx": "kanban"
+    "src/__tests__/kanbanBoardPane.journey.test.tsx": "kanban",
+    "src/__tests__/toolLogPreview.journey.test.tsx": "session-interaction"
   },
   "milestones": [
     {

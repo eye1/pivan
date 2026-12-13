@@ -18,6 +18,7 @@ function detailCard(kanban = makeKanbanMetadata(), statusText = "🟡 In progres
 }
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+vi.mock("echarts/core", async () => (await import("./factories/memoryChartMock")).echartsCoreMock);
 
 function expectTaskFilesThenEvidenceBeforeRawDisclosure(container: HTMLElement) {
   const files = container.querySelectorAll(".kanban-task-files-section");
@@ -142,25 +143,15 @@ describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
     );
     expect(details[0]).not.toHaveAttribute("open");
     fireEvent.click(summary);
-    const table = within(details[0] as HTMLElement).getByRole("table");
-    expect(within(table).getByRole("columnheader", { name: "Lines" })).toBeVisible();
-    expect(within(table).getByRole("columnheader", { name: "Characters" })).toHaveAttribute(
-      "title",
-      "Non-whitespace characters",
-    );
-    for (const [label, delta] of [
-      [/Rust/, "+9.0k / −300"],
-      [/^Total/, "+12.0k / −400"],
-      [/Lockfiles/, "+20.0k / −0"],
-    ] as const) {
-      const row = within(table).getByRole("row", { name: label });
-      expect(within(row).getByRole("cell", { name: delta })).toBeVisible();
-    }
+    const body = within(details[0] as HTMLElement);
+    expect(body.getByRole("img", { name: /^Change size for .* #7, chars/ })).toBeVisible();
+    fireEvent.click(body.getByRole("button", { name: "Table" }));
+    const table = body.getByRole("table");
+    const total = within(table).getByRole("row", { name: /^Total/ });
+    expect(within(total).getByRole("cell", { name: "+12.0k / −400" })).toBeVisible();
     expect(within(table).getByText("Not in total")).toBeVisible();
-    expect(
-      within(details[0] as HTMLElement).getByText(/fell back to defaults: rules script: timed out/),
-    ).toBeVisible();
-    expect(within(details[0] as HTMLElement).getByText(/1 renamed, counted once/)).toBeVisible();
+    expect(body.getByText(/fell back to defaults: rules script: timed out/)).toBeVisible();
+    expect(body.getByText(/1 renamed, counted once/)).toBeVisible();
   });
   it.each([0, 1, 2])("boxes each repository context record (%i repositories)", (count) => {
     const repositories = Array.from({ length: count }, (_, index) => ({

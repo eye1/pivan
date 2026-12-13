@@ -8,8 +8,7 @@ from unittest.mock import patch
 
 import pytest
 
-from harness_kit import build_task, build_workspace, init_repository
-from remote_ci_fixture import canonical
+from harness_kit import build_task, build_workspace, init_repository, write_raw
 from test_attributed_task_completion import completion_task, public_finalize
 import branch_health
 from branch_health_provider import Provider
@@ -30,9 +29,9 @@ def queued(tmp_path, monkeypatch):
         target_branch="feature", target_ref="refs/heads/feature", required_sha="a" * 40,
         pull_request={"number": 42, "url": "https://github.com/example/fixture/pull/42"},
         registered_at="2026-10-07T00:00:00Z", state="merge-pending")
-    data = canonical()
-    data["remoteCi"] = {"activeRequests": [request], "runHistory": []}
-    build_task(task, status="🟡 In progress", metadata=data)
+    build_task(task, status="🟡 In progress", metadata={
+        "remoteCi": {"activeRequests": [request], "runHistory": []},
+    })
     pr = {"number": 42, "url": request["pullRequest"]["url"], "state": "OPEN", "headRefName": "feature",
           "headRefOid": request["requiredSha"], "baseRefName": "main", "isDraft": False, "statusCheckRollup": []}
     monkeypatch.setattr(observation, "_gh_json", lambda *_: pytest.fail("unexpected unmocked provider query"))
@@ -69,7 +68,7 @@ def seed(queued, version=1, state="granted", marker=False):
     wire["opaque"] = {"original": [None, True, "history"]}
     data = stored(queued)
     data["remoteCi"]["activeRequests"][0]["mergeDelegation"] = wire
-    queued[0].write_text(json.dumps(data, indent=2) + "\n")
+    write_raw(queued[0], json.dumps(data, indent=2) + "\n")
     return wire
 
 
@@ -108,8 +107,7 @@ def test_explicit_merged_enrollment_preserves_old_uncertain_control_without_repl
     wire = seed(queued, version, "executing", True)
     before = queued[0].read_bytes()
     merged = {**queued[2], "state": "MERGED", "mergedAt": "2026-11-05T00:00:00Z", "mergeCommit": {"oid": "b" * 40}}
-    pr = queued[0].parents[3] / "merged.json"
-    pr.write_text(json.dumps(merged))
+    pr = write_raw(queued[0].parents[3] / "merged.json", json.dumps(merged))
     args = SimpleNamespace(task=queued[0].parent, repo_path=None, repo_label=None, kind="base", pr_json=pr,
                            registered_at="2026-11-05T00:00:00Z", state="pending")
     result = registration.register_pr_json(**vars(args))
@@ -133,7 +131,7 @@ def test_public_completion_and_observation_preserve_history_not_effect_authority
     data = json.loads(path.read_text())
     data["scheduler"].update(runState=worker, lastOutcome="Original worker observation")
     data["remoteCi"] = {"activeRequests": [request], "runHistory": []}
-    path.write_text(json.dumps(data))
+    write_raw(path, json.dumps(data))
     queue = path, request, {"number": 42, "url": request["pullRequest"]["url"], "state": "OPEN"}
     if granted: seed(queue)
     before = stored(queue)

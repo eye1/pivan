@@ -1,5 +1,7 @@
 import React from "react";
-import { ChangeSizeTable } from "../../../shared/ui/ChangeSizeTable";
+import { ChangeSizeView } from "../../../shared/ui/ChangeSizeView";
+import type { HandoffChangeSize } from "../domain/handoffChangeSizes";
+import { HandoffChangeSizesContext } from "../hooks/useHandoffChangeSizes";
 import {
   hasUnsafePiMarkdownProtocol,
   parsePiMarkdownTable,
@@ -121,6 +123,29 @@ function TaskHandoff({
   );
 }
 
+function HandoffChangeSizes({
+  embedded,
+  done,
+}: {
+  embedded: readonly HandoffChangeSize[] | null;
+  done: boolean;
+}) {
+  const recorded = React.useContext(HandoffChangeSizesContext);
+  const records = embedded ?? (done ? recorded : []);
+  if (records.length === 0) return null;
+  return (
+    <details className="change-size-details">
+      <summary>Change size</summary>
+      {records.map(({ number, size }, index) => (
+        <React.Fragment key={index}>
+          <h5>PR #{number}</h5>
+          <ChangeSizeView size={size} caption={`Change size for PR #${number}`} />
+        </React.Fragment>
+      ))}
+    </details>
+  );
+}
+
 function SimplePiMarkdown({
   text,
   onOpenMarkdownLink,
@@ -209,17 +234,13 @@ function SimplePiMarkdown({
     const handoff = taskHandoff ? parsePiTaskHandoff(lines, index) : null;
     if (handoff) {
       flushList();
-      const changeSize = handoff.changeSizes.length ? (
-        <details key={`change-size:${index}`} className="change-size-details">
-          <summary>Change size</summary>
-          {handoff.changeSizes.map(({ number, size }, index) => (
-            <React.Fragment key={index}>
-              <h5>PR #{number}</h5>
-              <ChangeSizeTable size={size} caption={`Change size for PR #${number}`} />
-            </React.Fragment>
-          ))}
-        </details>
-      ) : null;
+      const changeSize = (
+        <HandoffChangeSizes
+          key={`change-size:${index}`}
+          embedded={handoff.embeddedChangeSizes}
+          done={handoff.done}
+        />
+      );
       if (handoff.text.trim()) {
         blocks.push(
           <TaskHandoff key={`handoff:${index}`} defaultOpen={handoff.defaultOpen}>
@@ -231,7 +252,7 @@ function SimplePiMarkdown({
             {changeSize}
           </TaskHandoff>,
         );
-      } else if (changeSize) {
+      } else {
         blocks.push(changeSize);
       }
       index = handoff.nextLine - 1;

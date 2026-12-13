@@ -4,100 +4,47 @@ import type { LogTailSnapshot } from "../../../shared/logTail";
 import { readLogTail, openOutsidePreviewInDefaultApp } from "../../../services/workspace";
 import { workspaceErrorSet } from "../../../store/slices/uiPrefsSlice";
 import { formatError } from "../../../lib/format";
+import { openLogPreview, readLogSnapshot, type LogPreviewRequest } from "../application/logPreview";
 import { logPreviewOpened, logSnapshotReceived, userTabActivated } from "./tabsSlice";
 import { fileOpened } from "./recentsSlice";
 let lifetime = 0;
 
-export async function logSnapshot(workspace: string, path: string): Promise<LogTailSnapshot> {
-  try {
-    return await readLogTail(workspace, path);
-  } catch (error) {
-    return {
-      state: "unavailable",
-      path,
-      text: "",
-      message: String(error),
-      size: 0,
-      start: 0,
-      version: "",
-      omittedPrefix: false,
-    };
-  }
-}
+export const logSnapshot = (workspace: string, path: string) =>
+  readLogSnapshot(readLogTail, workspace, path);
 
-export const userOpenLogPreview = createAsyncThunk<
-  void,
-  { workspace: string; path: string; allowFallback?: boolean }
->(
+export const userOpenLogPreview = createAsyncThunk<void, LogPreviewRequest>(
   "tabs/userOpenLogPreview",
-  async ({ workspace, path, allowFallback = true }, { dispatch, getState, signal }) => {
-    const initial = getState() as RootState;
-    if (initial.workspace.summary?.root !== workspace) return;
-    const existing = initial.tabs.order.find((id) => {
-      const tab = initial.tabs.byId[id];
-      return tab.kind === "log-preview" && tab.workspace === workspace && tab.path === path;
-    });
-    if (existing) {
-      dispatch(userTabActivated(existing));
-      const tab = (getState() as RootState).tabs.byId[existing];
-      if (tab?.kind === "log-preview" && tab.snapshot.state === "ready") {
-        dispatch(fileOpened({ path: tab.path, source: "project" }));
-        dispatch(workspaceErrorSet(null));
-      }
-      return;
-    }
-    dispatch(userTabActivated(initial.tabs.activeTabId));
-    const activation = (getState() as RootState).tabs.activationRequestId;
-    const snapshot = await logSnapshot(workspace, path);
-    const current = getState() as RootState;
-    if (
-      signal.aborted ||
-      current.workspace.summary !== initial.workspace.summary ||
-      current.tabs.activationRequestId !== activation ||
-      current.tabs.activeTabId !== initial.tabs.activeTabId
-    )
-      return;
-    if (snapshot.state === "rejected" && allowFallback) {
-      try {
-        const openedExternally = await openOutsidePreviewInDefaultApp(workspace, path, true);
-        const latest = getState() as RootState;
-        if (
-          signal.aborted ||
-          latest.workspace.summary !== initial.workspace.summary ||
-          latest.tabs.activationRequestId !== activation ||
-          latest.tabs.activeTabId !== initial.tabs.activeTabId
-        )
-          return;
-        if (openedExternally) {
-          dispatch(workspaceErrorSet(null));
-          return;
-        }
-      } catch (error) {
-        const latest = getState() as RootState;
-        if (
-          !signal.aborted &&
-          latest.workspace.summary === initial.workspace.summary &&
-          latest.tabs.activationRequestId === activation &&
-          latest.tabs.activeTabId === initial.tabs.activeTabId
-        )
-          dispatch(workspaceErrorSet(formatError(error, `open file ${path}`)));
-        return;
-      }
-    }
-    dispatch(logPreviewOpened({ workspace, snapshot, lifetime: `${Date.now()}:${++lifetime}` }));
-    const opened = getState() as RootState;
-    const tab = opened.tabs.activeTabId ? opened.tabs.byId[opened.tabs.activeTabId] : null;
-    if (
-      tab?.kind === "log-preview" &&
-      tab.workspace === workspace &&
-      tab.path === snapshot.path &&
-      tab.snapshot.state === "ready"
-    ) {
-      dispatch(fileOpened({ path: tab.path, source: "project" }));
-      dispatch(workspaceErrorSet(null));
-    }
-  },
+  (request, { dispatch, getState, signal }) =>
+    openLogPreview(request, {
+      state: () => {
+        const { workspace, tabs } = getState() as RootState;
+        return {
+          owner: workspace.summary,
+          activeTabId: tabs.activeTabId,
+          activation: tabs.activationRequestId,
+          order: tabs.order,
+          tabs: tabs.byId,
+          aborted: signal.aborted,
+        };
+      },
+      activate: (id) => dispatch(userTabActivated(id)),
+      read: readLogTail,
+      openOutside: (workspace, path) => openOutsidePreviewInDefaultApp(workspace, path, true),
+      opened: (snapshot) =>
+        dispatch(
+          logPreviewOpened({
+            workspace: request.workspace,
+            snapshot,
+            lifetime: `${Date.now()}:${++lifetime}`,
+          }),
+        ),
+      visited: (path) => dispatch(fileOpened({ path, source: "project" })),
+      clearError: () => dispatch(workspaceErrorSet(null)),
+      reportError: (error) =>
+        dispatch(workspaceErrorSet(formatError(error, `open file ${request.path}`))),
+    }),
 );
+
 export const publishLogSnapshot =
   (
     payload: {

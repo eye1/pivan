@@ -1,16 +1,15 @@
 import fcntl
-import json
 import os
 from datetime import timedelta
 from pathlib import Path
 import subprocess
-import sys
 
 import pytest
 
 import scratch_filesystem
 import storage_lease
 import storage_remove
+from harness_kit import cli
 from retention_workspace import NOW, git, retention
 from storage_roots import locate
 from task_resource_fence import maintenance
@@ -286,14 +285,9 @@ def test_cli_exit_codes_and_json(closed):
     root, _, scratch = closed
     (root / "AGENTS.md").write_text("# fixture\n")
     (root / "README.md").write_text("# fixture\n")
-    env = {**os.environ, "PIVAN_WORKSPACE_ROOT": str(root)}
-    usage = subprocess.run([sys.executable, str(CLI), "storage-remove"], capture_output=True, text=True,
-                           env=env, timeout=60)
+    usage = cli(CLI, "storage-remove", workspace=root, timeout=60)
     assert usage.returncode == 2
-    kept = subprocess.run([sys.executable, str(CLI), "storage-remove", "--json", str(root / "epics")],
-                          capture_output=True, text=True, env=env, timeout=120)
-    assert kept.returncode == 1 and json.loads(kept.stdout)["results"][0]["state"] == "kept"
-    dry = subprocess.run([sys.executable, str(CLI), "storage-remove", "--dry-run",
-                          str(root / "scratch.noindex/never-existed")], capture_output=True, text=True, env=env,
-                         timeout=120)
+    kept = cli(CLI, "storage-remove", "--json", root / "epics", workspace=root, timeout=120)
+    assert kept.returncode == 1 and kept.json["results"][0]["state"] == "kept"
+    dry = cli(CLI, "storage-remove", "--dry-run", root / "scratch.noindex/never-existed", workspace=root, timeout=120)
     assert dry.returncode == 0 and "Dry run" in dry.stdout

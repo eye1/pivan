@@ -3,10 +3,10 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
-import sys
 
 import pytest
 
+from agent.harness_kit import build_task, build_workspace, cli, git as repo_git, isolated_env, run as run_child, write_raw
 from fixture_git import copy_repository_layout
 
 
@@ -23,16 +23,12 @@ def fixture(tmp_path):
     repo = workspace / "repos/pivan"
     repo.parent.mkdir(parents=True)
     root = home / "Library/Application Support/com.pivan.app/worktrees"
-    env = {
-        key: value for key, value in os.environ.items()
-        if not key.startswith(("PIVAN_", "GIT_")) and key not in {"BASH_ENV", "ENV"}
-    }
+    env = {key: value for key, value in isolated_env().items() if not key.startswith("GIT_")}
     env.update(HOME=str(home), GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1",
                PIVAN_TASK_WORKTREE_DEFAULT_PREFIX="e0007-")
 
     def git(*args):
-        return subprocess.run(["git", "-C", str(repo), *map(str, args)], env=env,
-                              text=True, capture_output=True, check=True)
+        return repo_git(repo, *map(str, args), env=env)
 
     def initial_repository(layout):
         primary = layout / "pivan"
@@ -41,19 +37,18 @@ def fixture(tmp_path):
                      ("config", "maintenance.autoDetach", "false"),
                      ("config", "user.name", "Fixture"),
                      ("config", "user.email", "fixture@example.invalid")):
-            subprocess.run(["git", "-C", str(primary), *args], env=env, check=True, capture_output=True)
-        (primary / "README.md").write_text("fixture\n")
-        for args in (("add", "."), ("commit", "-qm", "fixture")):
-            subprocess.run(["git", "-C", str(primary), *args], env=env, check=True, capture_output=True)
+            repo_git(primary, *args, env=env)
+        write_raw(primary / "README.md", "fixture\n")
+        repo_git(primary, "add", ".", env=env)
+        repo_git(primary, "commit", "-qm", "fixture", env=env)
     if not copy_repository_layout(repo.parent, key="worktree-helper", build=initial_repository):
         initial_repository(repo.parent)
 
     def run(*args):
-        return subprocess.run(
+        return run_child(
             ["/bin/bash", str(HELPER), "--repo", "pivan", "--harness-root", str(workspace),
              "--repo-path", str(repo), "--root", str(root), "--base", "main",
-             "--no-fetch", *map(str, args)],
-            cwd=workspace, env=env, text=True, capture_output=True,
+             "--no-fetch", *map(str, args)], cwd=workspace, env=env,
         )
 
     return repo, root, git, run, env
@@ -108,11 +103,10 @@ def test_supported_cli_worktree_records_real_git_without_mutating_primary(fixtur
     (workspace / "README.md").write_text("# Fixture workspace\n")
     (workspace / "epics").mkdir()
     before = (git("rev-parse", "HEAD").stdout, (repo / ".git/index").read_bytes())
-    result = subprocess.run(
-        [sys.executable, str(fixture_cli(workspace)), "--workspace", str(workspace),
-         "fixture-task-worktree", "--harness-root", str(workspace), "--repo-path", str(repo),
-         "--root", str(root), "--base", "main", "--no-fetch", "--task", "T1406-recording"],
-        env=env, cwd=workspace, text=True, capture_output=True, timeout=30)
+    result = cli(fixture_cli(workspace), "--workspace", workspace,
+                 "fixture-task-worktree", "--harness-root", workspace, "--repo-path", repo,
+                 "--root", root, "--base", "main", "--no-fetch", "--task", "T1406-recording",
+                 env=env, cwd=workspace, timeout=30)
     assert result.returncode == 0, result.stderr
     records = [json.loads(p.read_text()) for p in (workspace / ".pivan-state-log/git-operations").glob("*.json")]
     assert any(r["category"] == "worktree" and r["exitCode"] == 0 for r in records)
@@ -124,10 +118,8 @@ def test_supported_cli_worktree_records_real_git_without_mutating_primary(fixtur
 def test_canonical_tasks_with_same_number_allocate_distinct_exclusive_worktrees(fixture):
     repo, root, _, run, env = fixture
     workspace = repo.parent.parent
-    tasks = [workspace / f"epics/{epic}/T0208-same-slug" for epic in ("E0001-tools", "E0005-pivan")]
-    for task in tasks:
-        task.mkdir(parents=True)
-        (task / "checklist.md").write_text("## Status: 🟡 In progress\n")
+    for epic in ("E0001-tools", "E0005-pivan"):
+        task = build_task(build_workspace(workspace, epic) / "T0208-same-slug", status="🟡 In progress")
         result = run("--task", task)
         assert result.returncode == 0, result.stderr
         branch = task.parent.name[:5].lower() + "-t0208-same-slug"
@@ -149,9 +141,7 @@ def test_canonical_tasks_with_same_number_allocate_distinct_exclusive_worktrees(
 def test_canonical_context_and_explicit_choices_reuse_existing_source(fixture, choice, expected):
     repo, root, git, run, env = fixture
     workspace = repo.parent.parent
-    task = workspace / "epics/E0001-tools/T0208-owner"
-    task.mkdir(parents=True)
-    (task / "checklist.md").write_text("## Status: 🟡 In progress\n")
+    task = build_task(build_workspace(workspace, "E0001-tools") / "T0208-owner", status="🟡 In progress")
     env["PIVAN_TASK_PATH"] = str(task)
     first = run("--task", task.name, *choice)
     assert first.returncode == 0, first.stderr
@@ -172,9 +162,7 @@ def test_unbound_worktree_cannot_be_adopted_by_canonical_task(fixture):
     repo, root, git, run, _ = fixture
     first = run("--branch", "custom-old")
     assert first.returncode == 0, first.stderr
-    task = repo.parent.parent / "epics/E0001-tools/T0208-owner"
-    task.mkdir(parents=True)
-    (task / "checklist.md").write_text("## Status: 🟡 In progress\n")
+    task = build_task(build_workspace(repo.parent.parent, "E0001-tools") / "T0208-owner", status="🟡 In progress")
     before = git("show-ref").stdout
     reuse = run("--task", task, "--branch", "custom-old")
     assert reuse.returncode != 0 and "nonexclusive" in reuse.stderr
@@ -290,9 +278,7 @@ def operational_workspace(repo, git):
         "epics/E0010-fixture/T0019-fixture/trace.md": "# Trace\n",
     }
     for name, text in files.items():
-        path = repo / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text)
+        write_raw(repo / name, text)
     git("add", ".")
     git("commit", "-qm", "operational workspace")
     return files

@@ -6,6 +6,7 @@ import subprocess
 import pytest
 
 from origin_branch_fixture import rows
+from harness_kit import build_task
 from retention_workspace import git, NOW, retention
 from task_retention_discovery import Inventory
 from task_retention_progress import planning
@@ -102,9 +103,7 @@ def test_uncertain_orphan_preserved(branch_fixture, change):
         receipt_path.symlink_to(saved)
     else:
         other = task.parent / "T0002-other"
-        other.mkdir()
-        (other / "checklist.md").write_text("## Status: 🟡 In progress\n")
-        (other / "kanban.json").write_text(json.dumps(metadata))
+        build_task(other, status="🟡 In progress", metadata={"repositories": metadata["repositories"]})
         git(root, "add", ".")
         git(root, "commit", "-m", "exact competing claim")
     retention.sweep(root, apply=True, now=NOW)

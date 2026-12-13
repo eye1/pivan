@@ -4,8 +4,6 @@ import json
 import os
 from pathlib import Path
 import shutil
-import subprocess
-import sys
 from time import time
 from unittest import mock
 
@@ -13,10 +11,12 @@ import pytest
 import task_pr_merge as workflow
 import task_pr_merge_rules as POLICY
 from kanban_writer import PR_RECORD_FAILURE
-from harness_kit import AGENT, recorded_calls, recording_proxy
+from harness_kit import (
+    AGENT, build_task, build_workspace, cli, git, init_repository, isolated_env, pull_request_record,
+    recorded_calls, recording_proxy, repo_catalog_data, repository_record, run, saved_ci_record as record,
+    seeded_remote_checkout, task_metadata, write_kanban, write_raw, write_repo_catalog,
+)
 from hosted_check_fixtures import no_workflows
-from saved_ci_fixtures import catalog, record, workspace
-from remote_ci_fixture import canonical
 
 SCRIPT = AGENT / "rh-task-pr-merge.py"
 
@@ -94,27 +94,28 @@ exit "$status"
 '''
 
 
+PRIMARY_PACKET = Path('epics/E0005-fixture/T1975-example')
+
+
+def seed_primary(primary):
+    write_raw(primary / 'file', 'before\n')
+
+
+def seed_workspace_primary(primary):
+    seed_primary(primary)
+    build_workspace(primary, PRIMARY_PACKET.parent.name)
+    build_task(primary / PRIMARY_PACKET, status='🟡 In progress')
+
+
 class Fixture:
-    packet = Path('epics/E0005-fixture/T1975-example')
+    packet = PRIMARY_PACKET
 
     def __init__(self, root, *, workspace_primary=False):
         self.root, self.real_git, self.script = root, shutil.which("git"), SCRIPT
-        p = self.primary = root / "primary with spaces"
-        self.feature, self.remote = root / "task worktree with spaces", root / "remote.git"
-        self.git(root, "init", "--bare", str(self.remote))
-        self.git(root, "clone", str(self.remote), str(p))
-        for args in (("switch", "-c", "main"), ("config", "user.name", "F"), ("config", "user.email", "f@example.invalid")):
-            self.git(p, *args)
-        (p / "file").write_text("before\n")
-        if workspace_primary:
-            (p / 'AGENTS.md').write_text('Synthetic workspace\n')
-            (p / self.packet).mkdir(parents=True)
-            for name in ('checklist', 'trace'):
-                (p / self.packet / f'{name}.md').write_text(f'Original {name}\n')
-        self.git(p, "add", ".")
-        self.git(p, "commit", "-m", "before")
+        p, self.remote = seeded_remote_checkout(root, "primary with spaces",
+            seed_workspace_primary if workspace_primary else seed_primary)
+        self.primary, self.feature = p, root / "task worktree with spaces"
         self.before = self.git(p, "rev-parse", "HEAD")
-        self.git(p, "push", "origin", "main")
         self.git(p, "worktree", "add", "-b", "task", str(self.feature))
         (self.feature / "file").write_text("merged\n")
         self.git(self.feature, "commit", "-am", "merged")
@@ -123,15 +124,20 @@ class Fixture:
         self.git(p, "remote", "set-url", "origin", "https://github.com/example/fixture.git")
         recording_proxy(root / "bin", "gh", FAKE_GH, root / "gh.log", GH_FIELDS)
         recording_proxy(root / "bin", "git", FAKE_GIT, root / "git.log")
-        self.task = workspace(root / 'workspace', record(checks=[dict(context='Fixture CI', appId=1)]))
-        self.env = {k: v for k, v in os.environ.items() if not k.startswith(("PIVAN_", "GIT_", "GH_")) and k != "BASH_ENV"}
-        self.env.update(PATH=f"{root / 'bin'}{os.pathsep}{os.environ['PATH']}", FIXTURE=str(root), REAL_GIT=self.real_git,
-                        MERGE_SHA=self.head, TASK_CHECKLIST=str(self.packet / 'checklist.md'),
-                        PIVAN_WORKSPACE_ROOT=str(self.task.parents[2]), PIVAN_TASK_PATH=str(self.task))
+        workspace = root / 'workspace'
+        epic = build_workspace(workspace, 'E0005-fixture', catalog=repo_catalog_data(
+            ci_expectations=[record(checks=[dict(context='Fixture CI', appId=1)])]))
+        self.task = build_task(epic / 'T1618-fixture', status='🟡 In progress')
+        (self.task / 'kanban.json').unlink()
+        init_repository(workspace, name='Fixture', email='fixture@example.invalid')
+        self.git(workspace, 'add', '.')
+        self.git(workspace, 'commit', '-m', 'reviewed fixture setup')
+        self.env = isolated_env(dict(FIXTURE=str(root), REAL_GIT=self.real_git, MERGE_SHA=self.head,
+                                     TASK_CHECKLIST=str(self.packet / 'checklist.md'), PIVAN_TASK_PATH=str(self.task)),
+                                workspace=workspace, bin_dir=root / 'bin', drop_prefixes=('GIT_', 'GH_'))
 
     def git(self, repo, *args):
-        return subprocess.run([self.real_git, "-C", str(repo), *args], capture_output=True,
-                              text=True, check=True).stdout.strip()
+        return git(repo, *args).stdout.strip()
 
     def invoke(self, *args, **env):
         environment = {**self.env, **env}
@@ -147,11 +153,13 @@ class Fixture:
                  (overrides.get('statusCheckRollup', []) or [{'name': 'Fixture CI'}])]
         value = (json.loads(environment['SAVED_SETUP']) if 'SAVED_SETUP' in environment else
                  record(base=overrides.get('baseRefName', 'main'), checks=[dict(context=name, appId=1) for name in names]))
-        text = catalog(value)
+        catalog = repo_catalog_data(ci_expectations=[value])
         if environment.get('SAVED_SETUP_LEGACY') == '1':
-            value = {**value, 'acquiredAt': '2026-01-01T00:00:00Z', 'source': 'legacy', 'limitations': ''}
-            text = catalog(value).replace('"schemaVersion": 2', '"schemaVersion": 1')
-        (self.task.parent / 'repos.json').write_text(text)
+            value.update(acquiredAt='2026-01-01T00:00:00Z', source='legacy', limitations='')
+            catalog['ciExpectations']['schemaVersion'] = 1
+            write_raw(self.task.parent / 'repos.json', json.dumps(catalog))
+        else:
+            write_repo_catalog(self.task.parent, catalog)
         self.git(self.task.parents[2], 'add', '.')
         self.git(self.task.parents[2], 'commit', '--allow-empty', '-m', 'reviewed fixture expectations')
         provider, commit = no_workflows(opened), f'commits/{self.head}/'
@@ -163,20 +171,17 @@ class Fixture:
             (self.root / f'provider-{name}.json').write_text(json.dumps(provider(['api', 'repos/example/fixture/' + endpoint])))
         if environment.get('CI_EMPTY'):
             (self.root / 'provider-checks.json').write_text(json.dumps(dict(total_count=0, check_runs=[])))
-        result = subprocess.run([sys.executable, str(self.script), "--repo", str(self.feature), "--pr", "42",
-                                 "--head", self.head, "--squash", *args], env=environment, capture_output=True, text=True)
-        assert result.stdout, result.stderr
+        result = cli(self.script, "--repo", self.feature, "--pr", "42", "--head", self.head, "--squash", *args,
+                     env=environment)
+        assert result.json is not None, result.stderr
         self.stderr = result.stderr
-        return result.returncode, json.loads(result.stdout)
+        return result.returncode, result.json
 
     def kanban(self, *, existing=False):
-        path = self.task / 'kanban.json'
-        self.recorded_pr = dict(number=42, url='https://github.com/example/fixture/pull/42',
-                                state='OPEN', ci='pending', taskLink=str(self.task))
-        row = dict(name='local-label', baseBranch='main', featureBranch='task', deployTarget=None,
-                   pullRequests=[self.recorded_pr] if existing else [])
-        path.write_text(json.dumps({**canonical(), 'repositories': [row]}))
-        return path
+        self.recorded_pr = pull_request_record('https://github.com/example/fixture/pull/42', state='OPEN',
+                                               ci='pending', task=self.task)
+        row = repository_record('local-label', feature='task', pull_requests=[self.recorded_pr] if existing else [])
+        return write_kanban(self.task, task_metadata(currentLane='Coding', substate='Running', repositories=[row]))
 
     def calls(self, name):
         return recorded_calls(self.root / f"{name}.log", GH_FIELDS if name == 'gh' else ())
@@ -390,7 +395,7 @@ def test_shared_branch_rows_record_the_merge_on_the_url_repository_row(fixture):
     value = json.loads(path.read_text())
     sibling = {**value['repositories'][0], 'name': 'example/sibling'}
     value['repositories'] = [sibling, {**value['repositories'][0], 'name': 'example/fixture'}]
-    path.write_text(json.dumps(value))
+    write_kanban(fixture.task, value)
     code, result = fixture.invoke('--task', str(fixture.task))
     assert code == 0 and result['merge']['status'] == 'merged', (result, fixture.stderr)
     saved = json.loads(path.read_text())['repositories']
@@ -401,7 +406,7 @@ def real_git_path(fixture):
     bin_dir = fixture.root / 'bin-real-git'
     recording_proxy(bin_dir, 'gh', FAKE_GH, fixture.root / 'gh.log', GH_FIELDS)
     (bin_dir / 'git').symlink_to(fixture.real_git)
-    return f"{bin_dir}{os.pathsep}{os.environ['PATH']}"
+    return isolated_env(bin_dir=bin_dir)['PATH']
 
 
 @pytest.mark.parametrize('mode', ['recorded-existing', 'recorded-new', 'failed'])
@@ -437,15 +442,14 @@ def test_record_write_failure_preserves_merge_and_sync(fixture):
 
 def test_git_proxy_preserves_empty_and_multiline_arguments_and_failure(fixture):
     arguments = ['-C', str(fixture.primary), 'rev-parse', '--verify', 'missing\nrevision', '']
-    result = subprocess.run([str(fixture.root / 'bin/git'), *arguments], env=fixture.env, capture_output=True, text=True)
+    result = run([str(fixture.root / 'bin/git'), *arguments], env=fixture.env)
     assert result.returncode != 0
     assert fixture.calls('git') == [arguments]
 
 
 def test_default_update_ignores_ambient_selectors_preserves_other_work_and_repeats_as_noop(fixture):
     (fixture.feature / "untracked").write_text("task work\n")
-    other = fixture.root / 'unrelated'
-    fixture.git(fixture.root, 'init', '-b', 'main', str(other))
+    other = init_repository(fixture.root / 'unrelated')
     (other / 'untracked').write_text('preserve\n')
     code, report = fixture.invoke(GH_REPO="wrong/repo", GH_HOST="wrong.example", GIT_DIR="/nonexistent",
                                   GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="core.worktree",

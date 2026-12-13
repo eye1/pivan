@@ -8,7 +8,7 @@ import sys
 from unittest import mock
 
 import pytest
-from harness_kit import (AGENT, CLASSIFICATION, EPIC, KINDS, git, head, init_repo_with_remote, receipts,
+from harness_kit import (CLASSIFICATION, EPIC, KINDS, StubWorkspace, git, head, pending_capability, receipts,
                          tool_env)
 from harness_kit import channel as origin_channel
 import task_stub_publication as publication
@@ -30,12 +30,11 @@ def test_actual_prompt_fixture_modes_use_only_operator_idea(monkeypatch):
 
 @pytest.fixture
 def attempt_workspace(tmp_path):
-    ws, remote = init_repo_with_remote(tmp_path.resolve())
-    channel = origin_channel(tmp_path, ws, "attempt-origin", "origin")
-    (channel / "pending-capability.json").write_text(json.dumps({"schemaVersion": 1, "pendingPublication": 1}))
-    stub = publication.TaskStubPublication(ws, AGENT.parent)
-    with mock.patch.dict(os.environ, {"PIVAN_TASK_CREATED_CHANNEL": str(channel), "PIVAN_WORKSPACE_ROOT": str(ws)}):
-        yield stub, ws, remote, channel
+    world = StubWorkspace(tmp_path.resolve())
+    channel = origin_channel(world.root, world.ws, "attempt-origin", "origin")
+    pending_capability(channel)
+    with mock.patch.dict(os.environ, {"PIVAN_TASK_CREATED_CHANNEL": str(channel), "PIVAN_WORKSPACE_ROOT": str(world.ws)}):
+        yield world.stub, world.ws, world.remote, channel
 
 
 def interrupted(stub, ws, mode):

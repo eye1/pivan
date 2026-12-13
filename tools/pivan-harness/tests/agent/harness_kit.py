@@ -8,21 +8,35 @@ import subprocess
 import sys
 import textwrap
 
-from fixture_environment import SHELL_STARTUP_ENV_KEYS, ambient_session_env_keys
-
 HARNESS_ROOT = Path(__file__).resolve().parents[2]
 AGENT = HARNESS_ROOT / "runtime/agent"
 if str(AGENT) not in sys.path:
     sys.path.insert(0, str(AGENT))
 
-from harness_test_world import (
-    EPIC as EPIC, KINDS as KINDS, add_metadata_history as add_metadata_history, build_epic as build_epic,
-    build_task as build_task, build_workspace as build_workspace, pull_request_record as pull_request_record,
-    repo_catalog_data as repo_catalog_data, repository_record as repository_record, saved_ci_record as saved_ci_record,
-    scheduler_record as scheduler_record, snapshot as snapshot, task_metadata as task_metadata,
-    workspace_markers as workspace_markers, write_kanban as write_kanban, write_raw as write_raw,
-    write_repo_catalog as write_repo_catalog,
-)
+if __package__:
+    from . import harness_test_world as _world
+    from .fixture_environment import SHELL_STARTUP_ENV_KEYS, ambient_session_env_keys
+else:
+    import harness_test_world as _world
+    from fixture_environment import SHELL_STARTUP_ENV_KEYS, ambient_session_env_keys
+
+EPIC = _world.EPIC
+KINDS = _world.KINDS
+add_metadata_history = _world.add_metadata_history
+build_epic = _world.build_epic
+build_task = _world.build_task
+build_workspace = _world.build_workspace
+pull_request_record = _world.pull_request_record
+repo_catalog_data = _world.repo_catalog_data
+repository_record = _world.repository_record
+saved_ci_record = _world.saved_ci_record
+scheduler_record = _world.scheduler_record
+snapshot = _world.snapshot
+task_metadata = _world.task_metadata
+workspace_markers = _world.workspace_markers
+write_kanban = _world.write_kanban
+write_raw = _world.write_raw
+write_repo_catalog = _world.write_repo_catalog
 
 CLASSIFICATION = ["--work-type", "  Fixture change  ", "--area", "Kanban & CI"]
 STUB_SCRIPTS = """atomic_write rh-create-task-stub kanban_classification workspace_mutation rh-reserve-task-id task_ids
@@ -34,9 +48,11 @@ rh-kanban-json-validate kanban_validation kanban_validation_files kanban_validat
 PUBLICATION_RACE_COMMANDS = ("push", "fetch", "merge-base", "reset", "merge")
 
 
-def isolated_env(overrides=None, *, workspace=None):
+def isolated_env(overrides=None, *, workspace=None, bin_dir=None, drop_prefixes=()):
     ambient = set(ambient_session_env_keys(os.environ))
-    env = {key: value for key, value in os.environ.items() if key not in ambient}
+    env = {key: value for key, value in os.environ.items() if key not in ambient and not key.startswith(drop_prefixes)}
+    if bin_dir is not None:
+        env["PATH"] = str(bin_dir) + os.pathsep + env.get("PATH", os.defpath)
     env.update(overrides or {})
     return _child_env(env, workspace)
 
@@ -172,6 +188,27 @@ def init_repository(root, *, name=None, email=None, bare=False, synchronous=Fals
     return root
 
 
+def seeded_remote_checkout(root, name, prepare):
+    def build(destination):
+        checkout = init_repository(destination / name, name="Fixture", email="fixture@example.invalid", synchronous=True)
+        remote = init_repository(destination / "remote.git", bare=True, synchronous=True)
+        prepare(checkout)
+        git(checkout, "add", ".")
+        git(checkout, "commit", "-m", "seed")
+        git(checkout, "remote", "add", "origin", str(remote))
+        git(checkout, "push", "-u", "origin", "main")
+        git(remote, "symbolic-ref", "HEAD", "refs/heads/main")
+
+    checkout, remote = root / name, root / "remote.git"
+    root.mkdir(parents=True, exist_ok=True)
+    fixture = sys.modules.get("fixture_git")
+    if fixture and fixture.copy_repository_layout(root, key=("remote-checkout", name, prepare), build=build):
+        git(checkout, "remote", "set-url", "origin", str(remote))
+    else:
+        build(root)
+    return checkout, remote
+
+
 def init_repo_with_remote(tmp, epic_slug=EPIC, *, prepare=None, _seeded=True):
     remote = tmp / "remote.git"
     fixture = sys.modules.get("fixture_git")
@@ -233,6 +270,37 @@ def channel(root, ws, origin, name="channel"):
     (path / "context.json").write_text(json.dumps({"schemaVersion": 1, "origin": origin,
                                                    "workspaceRoot": str(ws.resolve())}))
     return path
+
+
+def ready_capability(channel, *, enabled=True):
+    return write_raw(channel / "ready-capability.json", json.dumps({"taskReady": 1, "enabled": enabled}))
+
+
+def pending_capability(channel):
+    return write_raw(channel / "pending-capability.json", json.dumps({"schemaVersion": 1, "pendingPublication": 1}))
+
+
+def handoff_requests(channel):
+    return [p for p in channel.glob("ready-*.json") if p.name != "ready-capability.json"]
+
+
+def start_outcome(channel, publication_id):
+    outcome = {"status": "started", "message": "fixture transport acknowledgment only"}
+    write_raw(channel / f"outcome-{publication_id}.json", json.dumps(outcome))
+    return outcome
+
+
+def finalize_stub_checklist(task):
+    path = task / "checklist.md"
+    text = path.read_text()
+    marker = "**Task creation state:** creating"
+    assert marker in text
+    return write_raw(path, text.replace(marker, "**Task creation state:** finalized", 1))
+
+
+def publication_cli(workspace, env, *args):
+    return cli(HARNESS_ROOT / "tests/fixtures/fixture_git_cli.py", HARNESS_ROOT, "--workspace", workspace,
+               *args, cwd=workspace, env=env)
 
 
 def receipts(path):

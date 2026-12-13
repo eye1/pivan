@@ -4,6 +4,7 @@ from datetime import timedelta
 
 import pytest
 
+from harness_kit import build_task
 from retention_workspace import git, NOW
 from origin_branch_fixture import rows
 
@@ -83,11 +84,9 @@ def test_remote_tracked_base_alias_keeps_full_proofs_and_saved_bytes(branch_fixt
 def test_remote_tracked_competing_base_still_protects_exact_feature(branch_fixture):
     _, root, task, primary, _, metadata, _ = branch_fixture
     other = task.parent / "T0002-base-claim"
-    other.mkdir()
     other_metadata = json.loads(json.dumps(metadata))
     other_metadata["repositories"][0].update(baseBranch="origin/t0001-feature", featureBranch=None)
-    (other / "checklist.md").write_text("## Status: 🟡 In progress\n")
-    (other / "kanban.json").write_text(json.dumps(other_metadata))
+    build_task(other, status="🟡 In progress", metadata={"repositories": other_metadata["repositories"]})
     git(root, "add", ".")
     git(root, "commit", "-m", "remote-tracked exact competing base")
     result = rows(branch_fixture, apply=True)
@@ -109,9 +108,7 @@ def test_unsafe_or_unknown_preserves_origin(branch_fixture, monkeypatch, tmp_pat
         provider["default_branch"] = "t0001-feature"
     elif case == "shared":
         other = task.parent / "T0002-other"
-        other.mkdir()
-        (other / "checklist.md").write_text("## Status: 🟡 In progress\n")
-        (other / "kanban.json").write_text(json.dumps(metadata))
+        build_task(other, status="🟡 In progress", metadata={"repositories": metadata["repositories"]})
         git(root, "add", ".")
         git(root, "commit", "-m", "shared association")
     elif case in ("reopened", "disagree"):

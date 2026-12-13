@@ -201,6 +201,59 @@ describe("session row actions", () => {
 });
 
 describe("ordinary session assembly", () => {
+  it.each(["Starting Friction ticket proposal", "Starting analysis: failed tool calls"])(
+    "tracks %s until connect without landing or waiting for the prompt",
+    async (jobLabel) => {
+      const { actions, store, state, focus, tabs } = setup();
+      registered(store);
+      store.dispatch(uiPrefsSlice.actions.cockpitShown());
+      store.dispatch(uiPrefsSlice.actions.cockpitRailPanelSet("friction"));
+      store.dispatch(userTabActivated("project-file:/ws/README.md"));
+      const originalTabs = state().tabs;
+      const startup = deferred<number>();
+      const prompt = deferred<void>();
+      start.mockReturnValueOnce(startup.promise);
+      send.mockImplementationOnce(() => {
+        expect(state().backgroundTaskJobs.jobs).toEqual([]);
+        return prompt.promise;
+      });
+
+      const id = actions.open({ backgroundStartLabel: jobLabel, initialPrompt: "Analyze" });
+      expect(state().backgroundTaskJobs.jobs).toEqual([
+        expect.objectContaining({ id, label: jobLabel, workspaceRoot: home }),
+      ]);
+      expect(selectActivePiSession(state())).toBe(chosenTask.sessionId);
+      expect(state().tabs).toBe(originalTabs);
+      startup.resolve(7);
+      await vi.waitFor(() => expect(send).toHaveBeenCalledWith(id, "Analyze"));
+      expect(tabs()).toEqual([expect.objectContaining({ sessionId: id, cockpitSessionId: 7 })]);
+      expect(selectActivePiSession(state())).toBe(chosenTask.sessionId);
+      expect(state().tabs).toBe(originalTabs);
+      expect(state().uiPrefs).toMatchObject({
+        cockpitVisible: true,
+        activeCockpitRailPanel: "friction",
+      });
+      expect(focus).not.toHaveBeenCalled();
+      prompt.resolve(undefined);
+    },
+  );
+
+  it("leaves no background job after a synchronous refusal or native startup rejection", async () => {
+    const { actions, state } = setup();
+    const options = { backgroundStartLabel: "Starting Friction ticket proposal" };
+    expect(actions.open(options, { workspaceSummary: null })).toBeNull();
+    expect(state().backgroundTaskJobs.jobs).toEqual([]);
+    expect(start).not.toHaveBeenCalled();
+
+    const startup = deferred<number>();
+    start.mockReturnValueOnce(startup.promise);
+    const id = actions.open(options)!;
+    expect(state().backgroundTaskJobs.jobs).toHaveLength(1);
+    startup.reject(new Error("Native startup refused"));
+    await vi.waitFor(() => expect(state().backgroundTaskJobs.jobs).toEqual([]));
+    expect(state().piRpc.sessions[id].error).toContain("Native startup refused");
+    expect(state().harness.piRpcSessionIds).toEqual([]);
+  });
   it("requires a workspace and registers the pending selection as the live session", async () => {
     const { actions, state } = setup();
     expect(actions.open({}, { workspaceSummary: null })).toBeNull();

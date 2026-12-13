@@ -22,25 +22,23 @@ def git(path, *args, date=None):
 
 
 def prepare(root):
-    from remote_ci_fixture import canonical
+    from harness_kit import (
+        build_epic, build_task, build_workspace, executable, fake_gh, init_repository,
+        repository_record, task_metadata, write_kanban, write_raw,
+    )
     from test_scheduled_worktrees import positive_ci
     root = root.resolve()
     root.mkdir(parents=True, exist_ok=True)
     if any(root.iterdir()):
         raise ValueError("origin fixture must be empty")
     workspace = root / "workspace"
-    workspace.mkdir()
+    epic = build_workspace(workspace, "E0005-fixture")
+    history_epic = build_epic(workspace, "E0001-history")
     primary = root / "repositories/demo"
-    primary.mkdir(parents=True)
-    remote = root / "origin.git"
-    git(root, "init", "--bare", str(remote))
+    remote = init_repository(root / "origin.git", bare=True)
     for repo in (workspace, primary):
-        git(repo, "init", "-b", "main")
-        git(repo, "config", "user.name", "Disposable origin retention")
-        git(repo, "config", "user.email", "fixture@example.invalid")
-    (workspace / ".gitignore").write_text("scratch.noindex/\n.lock\n.test-bin/\n")
-    (workspace / "AGENTS.md").write_text("Disposable native origin fixture; no workers.\n")
-    (workspace / "README.md").write_text("Disposable native origin retention smoke\n")
+        init_repository(repo, name="Disposable origin retention", email="fixture@example.invalid")
+    write_raw(workspace / ".gitignore", "scratch.noindex/\n.lock\n.test-bin/\n")
     now = datetime.now(timezone.utc).replace(microsecond=0)
     old = (now - timedelta(days=8)).isoformat()
     (primary / "source.txt").write_text("primary preserved\n")
@@ -49,10 +47,8 @@ def prepare(root):
     git(primary, "remote", "add", "origin", str(remote))
     git(primary, "push", "origin", "main")
     for bare, refs in ((remote, ['t0006-protected']),):
-        hook = bare / 'hooks/update'
         patterns = '|'.join('refs/heads/' + ref + ':0000000000000000000000000000000000000000' for ref in refs)
-        hook.write_text('#!/bin/sh\ncase "$1:$3" in ' + patterns + ') exit 1;; esac\n')
-        hook.chmod(0o755)
+        executable(bare / 'hooks/update', 'case "$1:$3" in ' + patterns + ') exit 1;; esac\n')
     facts, tasks = {}, {}
     for number, label in enumerate(["done", "cancelled", "young", "open", "local-ahead", "protected", "conflict"], 1):
         branch = f"t{number:04d}-{label}"
@@ -67,13 +63,8 @@ def prepare(root):
             (primary / "source.txt").write_text("undelivered local work\n")
             git(primary, "commit", "-am", "local unpushed", date=old)
             git(primary, "switch", "main")
-        task = workspace / f"epics/E0005-fixture/T{number:04d}-{label}"
-        task.mkdir(parents=True)
-        metadata = canonical()
-        metadata["currentLane"] = "Cancelled" if label == "cancelled" else "Done"
-        metadata["substate"] = "Closed"
-        metadata["repositories"] = [{"name": "demo", "baseBranch": "main", "featureBranch": branch,
-                                     "deployTarget": None, "pullRequests": []}]
+        task = epic / f"T{number:04d}-{label}"
+        metadata = {"repositories": [repository_record("demo", feature=branch)]}
         if label in ("done", "open"):
             positive_ci(task, primary, metadata)
             if label == "done":
@@ -81,44 +72,38 @@ def prepare(root):
                 history["conclusion"] = "failure"
                 history["checks"][0]["conclusion"] = "failure"
                 metadata["repositories"][0]["pullRequests"][0]["ci"] = "failed"
-        (task / "checklist.md").write_text("## Status: " + ("❌ Cancelled" if label == "cancelled" else "✅ Done") + "\n**Closed at:** " + old + "\n")
-        (task / "kanban.json").write_text(json.dumps(metadata))
+        status = "❌ Cancelled" if label == "cancelled" else "✅ Done"
+        build_task(task, status=status, closed_at=old, metadata=metadata, items=(("x", "Fixture work complete."),))
         tasks[str(task.relative_to(workspace))] = {"checklist": (task / "checklist.md").read_text(),
                                                   "kanban": (task / "kanban.json").read_text()}
         facts[branch] = {"protected": label == "protected", "prs": [{"state": "open"}] if label == "open" else []}
     for number in range(100, 111):
-        task = workspace / f"epics/E0001-history/T{number:04d}-historical-null"
-        task.mkdir(parents=True)
-        metadata = canonical()
-        metadata["currentLane"], metadata["substate"] = "Done", "Closed"
+        task = history_epic / f"T{number:04d}-historical-null"
+        metadata = task_metadata(currentLane="Done", substate="Closed")
         metadata["ownerSession"] = "pi"
         metadata["repositories"] = [{"name": "demo", "featureBranch": None,
             "baseBranch": None if number % 2 else "origin/main",
             "deployTarget": None, "pullRequests": []}]
         metadata["historicalExecutionEvidence"] = [{"field": "featureBranch", "value": "ambiguous; retained",
             "reason": "repository association was not uniquely derivable"}]
-        (task / "checklist.md").write_text("## Status: ✅ Done\n")
-        (task / "kanban.json").write_text(json.dumps(metadata))
+        write_raw(task / "checklist.md", "## Status: ✅ Done\n")
+        write_raw(task / "kanban.json", json.dumps(metadata))
         tasks[str(task.relative_to(workspace))] = {"checklist": (task / "checklist.md").read_text(),
                                                   "kanban": (task / "kanban.json").read_text()}
     git(primary, "branch", "t0200-late")
     facts["t0200-late"] = {"protected": False, "prs": []}
     remaining = 1500 - 18
     for group in range(30):
-        task = workspace / f"epics/E0001-history/T{200 + group:04d}-backlog"
-        task.mkdir(parents=True)
-        metadata = canonical()
-        metadata["currentLane"], metadata["substate"] = "Done", "Closed"
-        metadata["repositories"] = []
+        task = history_epic / f"T{200 + group:04d}-backlog"
+        metadata = task_metadata(currentLane="Done", substate="Closed", repositories=[])
         for index in range(min(50, remaining)):
             number = group * 50 + index
             feature = "t0200-late" if number == 0 else (
                 f"absent-{number}" if number % 7 else f"invalid ref {number}")
-            metadata["repositories"].append({"name": "demo", "baseBranch": "main",
-                "featureBranch": feature, "deployTarget": None, "pullRequests": []})
+            metadata["repositories"].append(repository_record("demo", feature=feature))
         remaining -= len(metadata["repositories"])
-        (task / "checklist.md").write_text("## Status: ✅ Done\n**Closed at:** " + old + "\n")
-        (task / "kanban.json").write_text(json.dumps(metadata))
+        write_raw(task / "checklist.md", "## Status: ✅ Done\n**Closed at:** " + old + "\n")
+        write_raw(task / "kanban.json", json.dumps(metadata))
         tasks[str(task.relative_to(workspace))] = {"checklist": (task / "checklist.md").read_text(),
                                                   "kanban": (task / "kanban.json").read_text()}
     claimant = workspace / 'epics/E0001-history/T0100-historical-null/kanban.json'
@@ -127,23 +112,16 @@ def prepare(root):
     claimant.write_text(json.dumps(value))
     tasks[str(claimant.parent.relative_to(workspace))]['kanban'] = claimant.read_text()
     git(primary, "push", "origin", "main:unrelated")
-    workspace_remote = root / "workspace-origin.git"
-    git(root, "init", "--bare", str(workspace_remote))
-    hook = workspace_remote / 'hooks/update'
-    hook.write_text('#!/bin/sh\ncase "$1:$3" in refs/heads/t0010-protected:0000000000000000000000000000000000000000|refs/heads/t0011-permission:0000000000000000000000000000000000000000) exit 1;; esac\n')
-    hook.chmod(0o755)
+    workspace_remote = init_repository(root / "workspace-origin.git", bare=True)
+    executable(workspace_remote / 'hooks/update',
+               'case "$1:$3" in refs/heads/t0010-protected:0000000000000000000000000000000000000000|refs/heads/t0011-permission:0000000000000000000000000000000000000000) exit 1;; esac\n')
     git(workspace, "remote", "add", "origin", str(workspace_remote))
     workspace_facts = {}
     for number, label in [(9, "workspace"), (10, "protected"), (11, "permission")]:
         branch = f"t{number:04d}-{label}"
-        task = workspace / f"epics/E0005-fixture/T{number:04d}-{label}"
-        task.mkdir(parents=True)
-        metadata = canonical()
-        metadata["currentLane"], metadata["substate"] = "Done", "Closed"
-        metadata["repositories"] = [{"name": "workspace", "baseBranch": "main", "featureBranch": branch,
-                                     "deployTarget": None, "pullRequests": []}]
-        (task / "checklist.md").write_text("## Status: ✅ Done\n**Closed at:** " + old + "\n")
-        (task / "kanban.json").write_text(json.dumps(metadata))
+        task = build_task(epic / f"T{number:04d}-{label}", status="✅ Done", closed_at=old,
+                          metadata={"repositories": [repository_record("workspace", feature=branch)]},
+                          items=(("x", "Fixture work complete."),))
         tasks[str(task.relative_to(workspace))] = {"checklist": (task / "checklist.md").read_text(),
                                                   "kanban": (task / "kanban.json").read_text()}
         workspace_facts[branch] = {"protected": label == "protected", "permission": label == "permission", "prs": []}
@@ -163,18 +141,14 @@ def prepare(root):
     git(primary, "push", "origin", disputed)
     facts[disputed] = {"protected": False, "prs": []}
     for number in (12, 13):
-        owner = workspace / f"epics/E0005-fixture/T{number:04d}-history-owner"
-        owner.mkdir(parents=True)
-        saved = canonical()
-        saved["currentLane"], saved["substate"] = "Done", "Closed"
-        saved["repositories"] = [{"name": "demo", "baseBranch": "main", "featureBranch": disputed,
-                                   "deployTarget": None, "pullRequests": []}]
-        (owner / "checklist.md").write_text("## Status: ✅ Done\n**Closed at:** " + old + "\n")
-        (owner / "kanban.json").write_text(json.dumps(saved))
+        owner = build_task(epic / f"T{number:04d}-history-owner", status="✅ Done", closed_at=old,
+                           metadata={"repositories": [repository_record("demo", feature=disputed)]},
+                           items=(("x", "Fixture work complete."),))
+        saved = json.loads((owner / "kanban.json").read_text())
     git(workspace, "add", ".")
     git(workspace, "commit", "-m", "independent prior and conflicting ownership", date=old)
     saved["repositories"][0]["featureBranch"] = "t0013-absent-followup"
-    (owner / "kanban.json").write_text(json.dumps(saved))
+    write_kanban(owner, saved)
     git(workspace, "add", ".")
     git(workspace, "commit", "-m", "replace competing current association only", date=old)
     for number in (12, 13):
@@ -189,14 +163,10 @@ def prepare(root):
     (root / "provider.json").write_text(json.dumps(facts))
     (root / "outside.txt").write_text("outside preserved\n")
     test_bin = workspace / ".test-bin"
-    test_bin.mkdir()
-    adapter = test_bin / "pivan-harness"
-    adapter.write_text("#!/bin/bash\nexec " + shlex.quote(sys.executable) + " " + shlex.quote(str(Path(__file__).resolve()))
-                       + " --app " + shlex.quote(str(root)) + ' "$@"\n')
+    driver = f'{shlex.quote(sys.executable)} {shlex.quote(str(Path(__file__).resolve()))}'
+    adapter = executable(test_bin / "pivan-harness", f'exec {driver} --app {shlex.quote(str(root))} "$@"\n', "bash")
     adapter.chmod(0o700)
-    gh = test_bin / "gh"
-    gh.write_text("#!/bin/bash\nexec " + shlex.quote(sys.executable) + " " + shlex.quote(str(Path(__file__).resolve()))
-                  + " --gh " + shlex.quote(str(root)) + ' "${@: -1}"\n')
+    gh = fake_gh(test_bin, f'exec {driver} --gh {shlex.quote(str(root))} "${{@: -1}}"\n', root / "gh-argv")
     gh.chmod(0o700)
     before = {"root": str(root), "source": str(SOURCE), "preparedAt": now.isoformat(), "tasks": tasks,
               "localRefs": git(primary, "show-ref"), "originRefs": git(primary, "ls-remote", "--refs", "origin"),

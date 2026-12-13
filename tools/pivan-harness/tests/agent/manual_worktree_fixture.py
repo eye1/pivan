@@ -3,6 +3,7 @@ import sys
 
 import pytest
 
+from harness_kit import build_task, write_raw
 import source_worktree_lifecycle as lifecycle
 import task_manual_settlement as manual_settlement
 from retention_workspace import git, retention
@@ -27,10 +28,10 @@ def commit(root):
 
 def other_task(resources, records, *, terminal=False):
     root, task, _, _, _, metadata = resources
-    other = task.parent / 'T0002-other'
-    other.mkdir()
-    (other / 'checklist.md').write_text('## Status: ' + ('✅ Done' if terminal else '🟡 In progress') + '\n')
+    status = '✅ Done' if terminal else '🟡 In progress'
+    mark = 'x' if terminal else ' '
+    other = build_task(task.parent / 'T0002-other', status=status, items=((mark, 'Fixture work complete.'),))
     data = {**metadata, 'repositories': records, 'currentLane': 'Done' if terminal else 'Coding'}
-    (other / 'kanban.json').write_text(json.dumps(data))
+    write_raw(other / 'kanban.json', json.dumps(data))
     commit(root)
     return other, data

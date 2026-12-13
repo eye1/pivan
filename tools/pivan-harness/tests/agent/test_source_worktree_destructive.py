@@ -9,6 +9,7 @@ import pytest
 from task_pr_merge_io import sync_lock
 from task_pr_merge_rules import Refusal as MergeRefusal
 
+from harness_kit import isolated_env, run as run_process, write_raw
 from retention_workspace import git, retention
 import source_worktree_destructive as destructive
 import source_worktree_lifecycle as legacy
@@ -148,18 +149,19 @@ def test_fresh_packaged_cli_process_inspects_and_removes_without_test_import_pat
     root, task, _, primary, path, _ = resources
     (root / 'AGENTS.md').write_text('# Packaged operation fixture\n')
     (root / 'README.md').write_text('# Workspace\n')
-    (task / 'kanban.json').write_text('{malformed historical task}')
+    write_raw(task / 'kanban.json', '{malformed historical task}')
     duplicate = task.with_name(task.name[:5] + '-duplicate-history')
-    duplicate.mkdir()
-    (duplicate / 'checklist.md').write_text('invalid unrelated history')
+    write_raw(duplicate / 'checklist.md', 'invalid unrelated history')
     (path / 'untracked.txt').write_text('explicitly discarded')
     cli = Path(__file__).resolve().parents[2] / 'cli.py'
-    env = {key: value for key, value in os.environ.items() if key != 'PYTHONPATH'}
+    env = isolated_env({'PIVAN_WORKTREE_ROOT': str(path.parent.parent),
+                        'PIVAN_REPOSITORIES_ROOT': str(primary.parent)})
+    env.pop('PYTHONPATH', None)
     def call(operation, **intent):
         request = dict(version=1, id='fresh-process', operation=operation, workspace=str(root),
                        payload=dict(parentPid=str(os.getpid()), checkout=str(path), **intent))
-        result = subprocess.run([sys.executable, '-E', '-s', '-B', str(cli), 'app'], input=json.dumps(request),
-                                env=env, text=True, capture_output=True, timeout=30)
+        result = run_process([sys.executable, '-E', '-s', '-B', str(cli), 'app'], input=json.dumps(request),
+                             env=env, workspace=root, timeout=30)
         assert result.returncode == 0, result.stderr + result.stdout
         return json.loads(result.stdout)
     common = primary / '.git'

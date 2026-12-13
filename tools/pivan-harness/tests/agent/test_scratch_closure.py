@@ -6,6 +6,7 @@ import sys
 import pytest
 import task_finalize as finalizer
 
+from harness_kit import build_task, write_raw
 from retention_workspace import NOW, git, retention
 from remote_ci_fixture import canonical
 
@@ -24,9 +25,8 @@ def commit(root, message):
 
 
 def prepare(root, task):
-    metadata = canonical()
-    (task / "checklist.md").write_text("## Status: 🟡 In progress\n")
-    (task / "kanban.json").write_text(json.dumps(metadata))
+    build_task(task, status="🟡 In progress")
+    metadata = json.loads((task / "kanban.json").read_text())
     commit(root, "open lifecycle")
     return metadata
 
@@ -36,8 +36,8 @@ def legacy_close(root, task, order, at=NOW):
     metadata["currentLane"] = "Done"
     metadata["transitions"] = [{"fromLane": "Coding", "toLane": "Done", "at": retention.iso(at) if hasattr(at, "tzinfo") else at,
                                 "reason": "finalize helper — task closed"}]
-    actions = [lambda: (task / "kanban.json").write_text(json.dumps(metadata)),
-               lambda: (task / "checklist.md").write_text("## Status: ✅ Done\n")]
+    actions = [lambda: write_raw(task / "kanban.json", json.dumps(metadata)),
+               lambda: write_raw(task / "checklist.md", "## Status: ✅ Done\n")]
     if order == "status-first":
         actions.reverse()
     for action in actions:

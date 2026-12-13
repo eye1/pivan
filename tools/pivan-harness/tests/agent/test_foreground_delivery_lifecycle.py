@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from hosted_check_fixtures import no_workflows
 from test_attributed_task_completion import completion_task, public_finalize
 from test_rh_task_pr_merge import Fixture, SCRIPT
-from harness_kit import load_module
+from harness_kit import load_module, pull_request_record, repository_record, write_kanban, write_raw
 import task_pr_merge_io as merge_io
 from test_required_hosted_checks import PR
 
@@ -46,12 +46,11 @@ def test_confirmed_foreground_delivery_closes_with_base_ci_still_pending(complet
         target_branch="feature", target_ref="refs/heads/feature", required_sha=git.head,
         pull_request={"number":42,"url":pr["url"]}, registered_at="2026-11-05T00:00:00Z", state="pending")
     metadata["remoteCi"] = {"activeRequests":[feature],"runHistory":[]}
-    metadata["repositories"] = [{"name":"fixture","baseBranch":"main","featureBranch":"feature","deployTarget":None,
-        "pullRequests":[{"number":42,"url":pr["url"],"state":"MERGED","ci":"success","taskLink":str(task)}]}]
+    saved = pull_request_record(pr["url"], state="MERGED", ci="success", task=task)
+    metadata["repositories"] = [repository_record("fixture", feature="feature", pull_requests=[saved])]
     scheduler = metadata["scheduler"]
-    path.write_text(json.dumps(metadata))
-    proof = tmp_path / "merged-provider.json"
-    proof.write_text(json.dumps(state))
+    write_kanban(task, metadata)
+    proof = write_raw(tmp_path / "merged-provider.json", json.dumps(state))
     result = public_finalize(workspace, task, "--close-authorized", "--pr-json", str(proof),
                              "--judgment", "Fixture foreground delivery confirmed; base CI stays asynchronous.")
     assert result.returncode == 0, result.stdout + result.stderr

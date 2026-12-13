@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 
 from origin_branch_fixture import make_branch_fixture
+from harness_kit import build_task
 from retention_workspace import git, NOW, retention
 from task_retention_smoke_scope import Scope
 from task_scratch import path_identity
@@ -96,9 +97,7 @@ def test_scope_never_narrows_competitor_catalog(scoped):
     root, task, primary, metadata, manifest, _ = scoped
     scope = Scope(root, str(manifest))
     other = task.parent / "T0002-not-allowlisted"
-    other.mkdir()
-    (other / "checklist.md").write_text("## Status: 🟡 In progress\n")
-    (other / "kanban.json").write_text(json.dumps(metadata))
+    build_task(other, status="🟡 In progress", metadata={"repositories": metadata["repositories"]})
     git(root, "add", ".")
     git(root, "commit", "-m", "unlisted exact claimant")
     result = retention.sweep(root, apply=True, now=NOW, smoke_scope=scope)

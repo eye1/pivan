@@ -4,6 +4,7 @@ import type { AppDispatch, RootState } from "../../../store/store";
 import type { ToolLogOrigin } from "../../../shared/toolLogOrigin";
 import { openFile } from "../../editor/commands";
 import { toolLogReferences, type ToolLogReference } from "../domain/toolLogReferences";
+import { toolLogLinkUnavailable } from "../domain/toolLogLink";
 
 const noSubscribe = () => () => {};
 
@@ -40,11 +41,7 @@ function ToolLogLinks({
     () => (context?.store.getState() as RootState | undefined)?.workspace.summary?.root,
     () => undefined,
   );
-  const unavailable = !selectedRoot
-    ? "No workspace is selected"
-    : origin && origin.workspaceRoot !== selectedRoot
-      ? "Origin workspace is no longer selected"
-      : undefined;
+  const unavailable = toolLogLinkUnavailable(selectedRoot, origin?.workspaceRoot);
   const result = [];
   let offset = 0;
   for (const reference of references) {
@@ -62,8 +59,8 @@ function ToolLogLinks({
           onClick={(event) => {
             event.stopPropagation();
             const state = context.store.getState() as RootState;
-            const workspace = state.workspace.summary?.root;
-            if (!workspace || (origin && origin.workspaceRoot !== workspace)) return;
+            if (toolLogLinkUnavailable(state.workspace.summary?.root, origin?.workspaceRoot))
+              return;
             void (context.store.dispatch as AppDispatch)(
               openFile({ path: target, source: "project" }),
             );
