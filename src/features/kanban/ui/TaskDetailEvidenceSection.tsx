@@ -1,29 +1,18 @@
-function evidenceItems(evidence: string | null | undefined): string[] {
-  return (evidence ?? "")
-    .split(/\r?\n|;\s+/)
-    .map((item) => item.trim())
-    .filter(Boolean);
-}
+import type { projectTaskDetails } from "../model/taskDetailPresentation";
 
 export function TaskDetailEvidenceSection({
-  evidence,
-  fallback,
-}: {
-  evidence: string | null | undefined;
-  fallback: string | null | undefined;
-}) {
-  const items = evidenceItems(evidence);
+  items,
+  muted,
+}: ReturnType<typeof projectTaskDetails>["evidence"]) {
   return (
     <section className="kanban-detail-section kanban-detail-evidence-section">
       <h3>Evidence</h3>
       <ul className="kanban-detail-field kanban-detail-evidence-list" aria-label="Evidence items">
-        {items.length > 0 ? (
-          items.map((item, index) => <li key={`${index}:${item}`}>{item}</li>)
-        ) : (
-          <li className="kanban-branch-muted">
-            {fallback?.trim() || "No explicit evidence recorded yet."}
+        {items.map((item, index) => (
+          <li key={`${index}:${item}`} className={muted ? "kanban-branch-muted" : undefined}>
+            {item}
           </li>
-        )}
+        ))}
       </ul>
     </section>
   );

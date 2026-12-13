@@ -3,20 +3,13 @@ import type { KanbanMetadata } from "../../../shared/kanban";
 import type { CiMonitorRecord } from "../../../shared/monitoring";
 import { isProposedTask } from "../../../shared/taskCreation";
 import type { TaskSummary } from "../../../types";
-import { deriveTaskBrief, getKanbanGuardrailStatus, type KanbanCard } from "../model/kanbanBoard";
-import {
-  formatSchedulerSessionCost,
-  type KanbanSessionTraceability,
-} from "../model/kanbanScheduler";
-import {
-  deriveTaskExecutionTimeDurationMs,
-  formatTaskDetailsExecutionTime,
-} from "../model/kanbanVelocity";
-import { formatTaskModel } from "../model/modelIdentity";
+import type { KanbanCard } from "../model/kanbanBoard";
+import type { KanbanSessionTraceability } from "../model/kanbanScheduler";
+import type { projectTaskDetails } from "../model/taskDetailPresentation";
 import { CardSignalBadges } from "./KanbanCardView";
 import { AiSessionResume } from "./KanbanAiSessionField";
 import { DetailBoxGroup } from "./DetailBoxGroup";
-import { currentLaneLabel, metadataText, type ResumeDispatcherHandler } from "./kanbanBoardUi";
+import type { ResumeDispatcherHandler } from "./kanbanBoardUi";
 
 function DetailField({
   label,
@@ -37,24 +30,22 @@ function DetailField({
 
 export function TaskBriefSection({
   card,
-  scheduler,
+  brief,
   liveCockpitSessionIds,
   localResumeSessionPath,
   ciMonitorRecord,
 }: {
   card: KanbanCard;
-  scheduler: KanbanMetadata["scheduler"];
+  brief: ReturnType<typeof projectTaskDetails>["brief"];
   liveCockpitSessionIds?: number[];
   localResumeSessionPath: string | null;
   ciMonitorRecord?: CiMonitorRecord;
 }) {
-  const { task, metadata } = card;
-  const classification = metadata?.classification;
   return (
     <section className="kanban-detail-section kanban-task-brief">
       <h3>Task brief</h3>
-      <p className="kanban-detail-lede">{deriveTaskBrief(task, metadata)}</p>
-      {isProposedTask(task) ? (
+      <p className="kanban-detail-lede">{brief.text}</p>
+      {isProposedTask(card.task) ? (
         <p role="note">
           Historical proposed ticket: it cannot be started. New work uses ordinary task creation.
         </p>
@@ -70,39 +61,26 @@ export function TaskBriefSection({
       <DetailBoxGroup
         label="Task summary fields"
         className={
-          classification
+          brief.classified
             ? "kanban-detail-summary-group kanban-detail-summary-classified"
             : "kanban-detail-summary-group"
         }
       >
-        <DetailField label="Status">{metadataText(task.statusText, "unknown")}</DetailField>
-        <DetailField label="Progress">{task.progressPercent ?? 0}%</DetailField>
-        <DetailField label="Lane">{currentLaneLabel(card)}</DetailField>
-        <DetailField label="Planning cost">
-          {formatSchedulerSessionCost(metadata?.planningSessionCostUsd)}
-        </DetailField>
-        <DetailField
-          label="Impl. Cost"
-          className={classification ? undefined : "kanban-detail-summary-second-row-start"}
-        >
-          {formatSchedulerSessionCost(scheduler?.sessionCostUsd)}
-        </DetailField>
-        <DetailField
-          label="Execution"
-          className={classification ? "kanban-detail-summary-second-row-start" : undefined}
-        >
-          {formatTaskDetailsExecutionTime(deriveTaskExecutionTimeDurationMs(task))}
-        </DetailField>
-        <DetailField label="Planner model">{formatTaskModel(metadata?.plannerModel)}</DetailField>
-        <DetailField label="Execution model" className="kanban-detail-summary-execution-model">
-          {formatTaskModel(scheduler?.executionModel)}
-        </DetailField>
-        {classification ? (
-          <>
-            <DetailField label="Type">{classification.workType}</DetailField>
-            <DetailField label="Area">{classification.area}</DetailField>
-          </>
-        ) : null}
+        {brief.fields.map(({ label, value }) => (
+          <DetailField
+            key={label}
+            label={label}
+            className={
+              label === brief.secondRowStart
+                ? "kanban-detail-summary-second-row-start"
+                : label === "Execution model"
+                  ? "kanban-detail-summary-execution-model"
+                  : undefined
+            }
+          >
+            {value}
+          </DetailField>
+        ))}
       </DetailBoxGroup>
     </section>
   );
@@ -110,20 +88,18 @@ export function TaskBriefSection({
 
 export function TaskGeneralInfoSection({
   task,
-  metadata,
+  general,
   scheduler,
   traceability,
-  nextActionText,
   blockerItems,
   canResumeTask,
   onResumeDispatcher,
   dispatcherError,
 }: {
   task: TaskSummary;
-  metadata: KanbanMetadata | null;
+  general: ReturnType<typeof projectTaskDetails>["general"];
   scheduler: KanbanMetadata["scheduler"];
   traceability: KanbanSessionTraceability;
-  nextActionText: KanbanCard["nextAction"];
   blockerItems: string[];
   canResumeTask: boolean;
   onResumeDispatcher?: ResumeDispatcherHandler;
@@ -132,14 +108,14 @@ export function TaskGeneralInfoSection({
   return (
     <section className="kanban-detail-section kanban-detail-general-info">
       <h3>General info</h3>
-      <p className="kanban-detail-field kanban-detail-value">{nextActionText}</p>
+      <p className="kanban-detail-field kanban-detail-value">{general.nextAction}</p>
       <dl className="kanban-detail-grid kanban-detail-metadata-grid">
         <DetailField label="Last outcome" className="kanban-detail-field-wide">
-          {metadataText(scheduler?.lastOutcome)}
+          {general.lastOutcome}
         </DetailField>
         <DetailField label="AI session" className="kanban-detail-field-wide">
           <span className="kanban-ai-session-value">
-            <span>{metadataText(scheduler?.piSession ?? traceability.reason)}</span>
+            <span>{general.aiSession}</span>
             <AiSessionResume
               sessionPath={scheduler?.piSessionPath}
               sessionName={scheduler?.piSessionName}
@@ -149,16 +125,15 @@ export function TaskGeneralInfoSection({
         </DetailField>
       </dl>
       <DetailBoxGroup label="Run and version fields" className="kanban-detail-compact-group">
-        <DetailField label="Last updated">{metadataText(metadata?.lastUpdated)}</DetailField>
-        <DetailField label="Run ID" className="kanban-detail-field-noisy">
-          {metadataText(scheduler?.runId)}
-        </DetailField>
-        <DetailField label="Created with Pivan">
-          {metadata?.createdWithPivanVersion || "Unknown"}
-        </DetailField>
-        <DetailField label="Implemented with Pivan">
-          {metadata?.firstImplementationPivanVersion || "Unknown"}
-        </DetailField>
+        {general.runFields.map(({ label, value }) => (
+          <DetailField
+            key={label}
+            label={label}
+            className={label === "Run ID" ? "kanban-detail-field-noisy" : undefined}
+          >
+            {value}
+          </DetailField>
+        ))}
       </DetailBoxGroup>
       {blockerItems.length > 0 ? (
         <ul className="kanban-detail-list compact warning" aria-label="Current blockers and gates">
@@ -169,19 +144,15 @@ export function TaskGeneralInfoSection({
       ) : (
         <p className="kanban-branch-muted">No explicit blocker or operator gate is recorded.</p>
       )}
-      {metadata?.guardrails.length ? (
+      {general.observations.length > 0 ? (
         <div>
           <p>
             Engineering observations constrain their delivery actions, not authorized analysis or
             repair.
           </p>
           <ul className="kanban-detail-list compact" aria-label="Engineering observations">
-            {metadata.guardrails.map((guardrail, index) => (
-              <li key={`${index}:${guardrail.label}`}>
-                {guardrail.label}: {getKanbanGuardrailStatus(guardrail)}
-                {guardrail.reason ? ` — ${guardrail.reason}` : ""}
-                {guardrail.evidence ? ` (${guardrail.evidence})` : ""}
-              </li>
+            {general.observations.map(({ key, text }) => (
+              <li key={key}>{text}</li>
             ))}
           </ul>
         </div>
