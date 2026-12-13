@@ -20,7 +20,8 @@ export function deliverKeyCommand(
         | "focus-selector"
         | "press-escape-selector"
         | "press-enter-selector"
-        | "press-arrow-selector";
+        | "press-arrow-selector"
+        | "press-editor-shortcut";
     }
   >,
 ): DevBridgeResult {
@@ -58,8 +59,14 @@ export function deliverKeyCommand(
   ) {
     return fail(`${type} altKey must be boolean`, { index });
   }
+  if (
+    type === "press-editor-shortcut" &&
+    !["5", "6", "7", "N"].some((key) => key === command.key)
+  ) {
+    return fail(`${type} requires 5, 6, 7 or N`, { index });
+  }
   const key =
-    type === "press-arrow-selector"
+    type === "press-arrow-selector" || type === "press-editor-shortcut"
       ? command.key
       : type === "press-enter-selector"
         ? "Enter"
@@ -70,6 +77,7 @@ export function deliverKeyCommand(
     bubbles: true,
     cancelable: true,
     ...(type === "press-enter-selector" ? { altKey: command.altKey === true } : {}),
+    ...(type === "press-editor-shortcut" ? { metaKey: true, shiftKey: key === "N" } : {}),
   });
   target.dispatchEvent(event);
   return {

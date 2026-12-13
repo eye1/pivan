@@ -78,6 +78,17 @@ describe("Editor document/log return intent", () => {
     expect(store.getState().tabs.order.slice(0, 2)).toEqual([a.id, b.id]);
   });
 
+  it("opens Cockpit explicitly without toggling back to the file on repeat", async () => {
+    const store = setup();
+    store.dispatch(tabOpened(a));
+    for (let visit = 0; visit < 2; visit += 1) {
+      await store.dispatch(userOpenCockpit());
+      expect(selectActiveTab(store.getState())?.id).toBe(LIVE_COCKPIT_TAB_ID);
+      expect(store.getState().uiPrefs.cockpitVisible).toBe(true);
+      expect(store.getState().tabs.documentViewHistory).toEqual([a.id]);
+    }
+  });
+
   it("ignores content/save snapshots, background refresh and selector reads", () => {
     const store = setup();
     store.dispatch(tabOpened(a));

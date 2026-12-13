@@ -1,4 +1,4 @@
-import { useMemo, useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import {
   selectActiveTab,
@@ -14,21 +14,19 @@ import {
   selectIsLoadingDiff,
   selectDiffNotice,
 } from "../features/git/state/gitSelectors";
-import { refreshActiveTab, userOpenCockpit, userOpenEditor } from "../features/editor/commands";
-import { EDITOR_EMPTY_TAB_ID } from "../shared/editorTabs";
-import { requestHarnessGitCleanup } from "../features/git/state/explicitCleanup";
+import { refreshActiveTab } from "../features/editor/commands";
 import { tabMarkdownModeChanged } from "../features/editor/state/tabsSlice";
 import type { RootState } from "../store/store";
-import type { MarkdownMode, OpenTab } from "../shared/editorTabs";
 import { GitDiffViewer } from "../features/git/ui/GitDiffViewer";
 import { EditorKanbanBoard, EditorKanbanToolbar } from "../app/EditorKanban";
 import type { useEditorKanban } from "../app/hooks/useEditorKanban";
-import { EmptyState } from "../sharedComponents";
+import { projectEditorSurface } from "../app/editorSurface";
 import {
-  resolveTabMarkdownMode,
-  canChooseMarkdownSource,
-  showsContentRefresh,
-} from "../features/editor/domain/tabView";
+  useActiveDiffCleanup,
+  useEditorAbout,
+  useEditorSurfaceNavigation,
+} from "../app/hooks/useEditorSurfaceEffects";
+import { EmptyState } from "../sharedComponents";
 import { TaskCockpitPane } from "../features/cockpit/ui/TaskCockpitPane";
 import { usePiSessionShell } from "../features/session-launch/hooks/usePiSessionShell";
 import { TabEditorPane } from "../features/editor/ui/TabEditorPane";
@@ -53,28 +51,13 @@ import {
   selectRemoteCiMonitorLastError,
   selectRemoteCiMonitorSnapshot,
 } from "../features/monitoring/state/remoteCiMonitorSelectors";
-import { onShowAbout } from "../services/about";
 import { useEditorPiSessionLaunchActions } from "../features/session-launch/hooks/useEditorPiSessionLaunchActions";
-
-function selectedMainSurface(kanbanVisible: boolean, tab: OpenTab | null, activeId: string | null) {
-  if (kanbanVisible) return "kanban";
-  if (tab?.kind === "live-cockpit") return "cockpit";
-  if (
-    activeId === EDITOR_EMPTY_TAB_ID ||
-    tab?.kind === "project-file" ||
-    tab?.kind === "task-artifact" ||
-    tab?.kind === "built-in" ||
-    tab?.kind === "log-preview"
-  )
-    return "editor";
-  return null;
-}
 
 export function EditorArea({ kanban }: { kanban: ReturnType<typeof useEditorKanban> }) {
   const repairRemoteCi = useRemoteCiRepair();
   const dispatch = useAppDispatch();
   const { visible: showKanbanBoard, open: openKanbanBoard, hide: hideKanbanBoard } = kanban;
-  const [showAbout, setShowAbout] = useState(false);
+  const { showAbout, setShowAbout } = useEditorAbout();
   const [showScheduler, setShowScheduler] = useState(false);
   const appSettingsSection = useAppSelector((s) => s.uiPrefs.appSettingsSection);
   const showAppSettings = appSettingsSection != null;
@@ -93,11 +76,26 @@ export function EditorArea({ kanban }: { kanban: ReturnType<typeof useEditorKanb
 
   const activeTabId = useAppSelector(selectActiveTabId);
   const activeTab = useAppSelector(selectActiveTab);
-  const editorEmpty = activeTabId === EDITOR_EMPTY_TAB_ID;
-  const mainSurface = selectedMainSurface(showKanbanBoard, activeTab, activeTabId);
-
-  const markdownModes = useAppSelector((s: RootState) => s.tabs.markdownModeByTabId);
-  const markdownModesByPath = useAppSelector((s: RootState) => s.tabs.markdownModeByPath ?? {});
+  const markdownModes = useAppSelector((s) => s.tabs.markdownModeByTabId);
+  const markdownModesByPath = useAppSelector((s) => s.tabs.markdownModeByPath);
+  const workspaceRoot = workspaceSummary?.root ?? "";
+  const {
+    editorEmpty,
+    mainSurface,
+    breadcrumb,
+    activeGitDiffPath,
+    markdownMode,
+    markdownChoices,
+    showRefreshButton,
+  } = projectEditorSurface({
+    kanbanVisible: showKanbanBoard,
+    activeTab,
+    activeTabId,
+    workspaceRoot,
+    markdownModes,
+    markdownModesByPath: markdownModesByPath ?? {},
+  });
+  useActiveDiffCleanup(activeGitDiffPath);
 
   const selectedDiffPath = useAppSelector(selectSelectedDiffPath);
   const diffOriginalContent = useAppSelector(selectDiffOriginalContent);
@@ -105,39 +103,6 @@ export function EditorArea({ kanban }: { kanban: ReturnType<typeof useEditorKanb
   const diffPreview = useAppSelector((state) => state.git.diffPreview);
   const diffNotice = useAppSelector(selectDiffNotice);
   const isLoadingDiff = useAppSelector(selectIsLoadingDiff);
-  const activeGitDiffPath = activeTab?.kind === "git-diff" ? activeTab.path : null;
-
-  useEffect(() => {
-    if (!activeGitDiffPath) return;
-    requestHarnessGitCleanup(dispatch, activeGitDiffPath);
-  }, [dispatch, activeGitDiffPath]);
-
-  const handleRefreshTab = useCallback(() => {
-    dispatch(refreshActiveTab());
-  }, [dispatch]);
-
-  const markdownMode: MarkdownMode = useMemo(() => {
-    if (showKanbanBoard) return "preview";
-    if (!activeTab) return "preview";
-    if (!canChooseMarkdownSource(activeTab) || activeTab.kind === "live-cockpit") return "preview";
-    return resolveTabMarkdownMode(activeTab, markdownModes, markdownModesByPath);
-  }, [showKanbanBoard, activeTab, markdownModes, markdownModesByPath]);
-
-  const workspaceRoot = useAppSelector((s: RootState) => s.workspace.summary?.root ?? "");
-  const breadcrumb = useMemo(() => {
-    if (showKanbanBoard) return { filename: "Kanban board", trail: "" };
-    if (!activeTab || activeTab.kind === "live-cockpit") return null;
-    if (activeTab.kind === "built-in") return { filename: activeTab.name, trail: "" };
-    const path = activeTab.path;
-    const filename = activeTab.name;
-    const relPath =
-      workspaceRoot && path.startsWith(workspaceRoot)
-        ? path.slice(workspaceRoot.length).replace(/^\//, "")
-        : path;
-    const parts = relPath.split("/");
-    const trail = parts.length > 1 ? parts.slice(0, -1).join("/") : "";
-    return { filename, trail };
-  }, [showKanbanBoard, activeTab, workspaceRoot]);
 
   const activeTabEditorViewState = useAppSelector(selectActiveTabEditorViewState);
 
@@ -159,75 +124,19 @@ export function EditorArea({ kanban }: { kanban: ReturnType<typeof useEditorKanb
   const handleLocalHarnessCheckRepairSession =
     piSessionLaunchActions.localCheckRepairDialog.request;
 
-  useEffect(() => {
-    const openAbout = () => setShowAbout(true);
-    const unlistenPromise = onShowAbout(openAbout);
-    window.addEventListener("pivan-dev-bridge-open-about", openAbout);
-    return () => {
-      window.removeEventListener("pivan-dev-bridge-open-about", openAbout);
-      void unlistenPromise.then((unlisten) => unlisten());
-    };
-  }, []);
-
-  const handleCockpitOpen = useCallback(() => {
-    hideKanbanBoard();
-    dispatch(userOpenCockpit());
-  }, [dispatch, hideKanbanBoard]);
-
-  const handleEditorOpen = useCallback(() => {
-    hideKanbanBoard();
-    dispatch(userOpenEditor());
-  }, [dispatch, hideKanbanBoard]);
-
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      const isCommandOnly = event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey;
-      if (isCommandOnly && event.key === "7") {
-        event.preventDefault();
-        event.stopPropagation();
-        handleEditorOpen();
-        return;
-      }
-      if (isCommandOnly && event.key === "6") {
-        event.preventDefault();
-        event.stopPropagation();
-        openKanbanBoard();
-        return;
-      }
-      if (isCommandOnly && event.key === "5") {
-        event.preventDefault();
-        event.stopPropagation();
-        handleCockpitOpen();
-        return;
-      }
-      if (
-        event.metaKey &&
-        !event.ctrlKey &&
-        !event.altKey &&
-        event.shiftKey &&
-        event.key.toLowerCase() === "n"
-      ) {
-        event.preventDefault();
-        event.stopPropagation();
-        handleNewPiSession();
-        return;
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown, { capture: true });
-    return () => window.removeEventListener("keydown", handleKeyDown, { capture: true });
-  }, [handleCockpitOpen, handleEditorOpen, handleNewPiSession, openKanbanBoard]);
-
-  const showRefreshButton = !showKanbanBoard && showsContentRefresh(activeTab);
+  const { openCockpit: handleCockpitOpen, openEditor: handleEditorOpen } =
+    useEditorSurfaceNavigation({
+      hideKanban: hideKanbanBoard,
+      openKanban: openKanbanBoard,
+      openNewSession: handleNewPiSession,
+    });
 
   return (
     <section className="panel editor-panel">
       <div className="panel-header editor-tabs">
-        {!showKanbanBoard && activeTab?.isMarkdown && activeTab.kind !== "live-cockpit" ? (
+        {markdownChoices.length > 0 ? (
           <div className="tab-strip">
-            {(canChooseMarkdownSource(activeTab)
-              ? (["source", "preview"] as MarkdownMode[])
-              : (["preview"] as MarkdownMode[])
-            ).map((mode) => (
+            {markdownChoices.map((mode) => (
               <button
                 key={mode}
                 className={markdownMode === mode ? "tab active" : "tab"}
@@ -245,25 +154,11 @@ export function EditorArea({ kanban }: { kanban: ReturnType<typeof useEditorKanb
           className={`editor-breadcrumb editor-breadcrumb-grow${activeTab?.kind === "built-in" ? " editor-breadcrumb-built-in" : ""}`}
           title={activeTab?.kind === "built-in" ? activeTab.path : undefined}
         >
-          {breadcrumb ? (
-            <>
-              <span className="breadcrumb-filename">{breadcrumb.filename}</span>
-              {breadcrumb.trail ? (
-                <span className="breadcrumb-trail">— {breadcrumb.trail}</span>
-              ) : null}
-            </>
-          ) : activeTab?.kind === "live-cockpit" ? (
-            <span className="breadcrumb-filename">Cockpit</span>
-          ) : activeTab ? (
-            <span className="breadcrumb-filename">{activeTab.name}</span>
-          ) : (
-            <span className="breadcrumb-filename">
-              {editorEmpty ? "Editor" : "No surface selected"}
-            </span>
-          )}
+          <span className="breadcrumb-filename">{breadcrumb.filename}</span>
+          {breadcrumb.trail ? <span className="breadcrumb-trail">— {breadcrumb.trail}</span> : null}
         </div>
 
-        {!showKanbanBoard && activeTab?.isMarkdown && activeTab.kind !== "live-cockpit" ? (
+        {markdownChoices.length > 0 ? (
           <div className="tab-strip">
             <button
               className="tab"
@@ -283,7 +178,7 @@ export function EditorArea({ kanban }: { kanban: ReturnType<typeof useEditorKanb
             <div className="editor-toolbar-group">
               <button
                 className="tab"
-                onClick={handleRefreshTab}
+                onClick={() => dispatch(refreshActiveTab())}
                 title="Refresh content"
                 aria-label="Refresh content"
               >

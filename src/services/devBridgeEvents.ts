@@ -43,6 +43,12 @@ export type DevBridgeCommand = RequestFields &
         key?: "ArrowUp" | "ArrowDown";
         requireFocus?: boolean;
       }
+    | {
+        type: "press-editor-shortcut";
+        selector?: string;
+        index?: number;
+        key?: "5" | "6" | "7" | "N";
+      }
     | { type: "select-text"; selector?: string; index?: number; text?: string }
     | { type: "set-input-value"; selector?: string; index?: number; value?: string }
     | {

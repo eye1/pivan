@@ -65,6 +65,130 @@ function setup(workspace: WorkspaceSummary | null = workspaceA) {
 }
 
 describe("New AI Session epic memory", () => {
+  it("groups the mode controls and resets to guarded Create on a fresh dialog", () => {
+    const { dialog, onStart, rerender } = setup();
+    const root = screen.getByRole("dialog", { name: "New AI Session" });
+    const footer = root.lastElementChild!;
+    expect(screen.getAllByRole("radio").map((radio) => radio.getAttribute("value"))).toEqual([
+      "create-task",
+      "epic-assistant",
+      "resume",
+      "plain",
+    ]);
+    expect(screen.getByLabelText(/Create task/)).toBeChecked();
+    expect(screen.getByRole("button", { name: "Proceed" })).toBeDisabled();
+    expect(footer).toHaveClass("new-pi-session-mode-actions");
+    expect(footer.querySelectorAll("input, button")).toHaveLength(3);
+    expect(footer.firstElementChild).toContainElement(
+      screen.getByRole("checkbox", { name: "Autostart implementation" }),
+    );
+    for (const [label, mode] of [
+      [/Resume existing session/, "resume"],
+      [/Epic assistant/, "epic-assistant"],
+      [/Plain session/, "plain"],
+    ] as const) {
+      const radio = screen.getByRole("radio", { name: label });
+      fireEvent.click(radio);
+      expect(radio).toBeChecked();
+      expect(root).toHaveAttribute("data-mode", mode);
+      expect(screen.queryByRole("checkbox", { name: "Autostart implementation" })).toBeNull();
+      expect(root.lastElementChild).toHaveClass("new-pi-session-mode-actions");
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    rerender(dialog());
+    expect(screen.getByLabelText(/Create task/)).toBeChecked();
+    expect(onStart).not.toHaveBeenCalled();
+  });
+
+  it("filters intake options, keeps the capped field order and submits the literal brief", async () => {
+    const { onStart } = setup(
+      makeWorkspaceSummary({
+        epics: [
+          makeEpicSummary({ id: "E0002", slug: "cli-harness", statusText: "✅ Done" }),
+          makeEpicSummary({ id: "E0010", slug: "recent-operator-flow" }),
+          makeEpicSummary({ id: "E0007", slug: "repohub-gui" }),
+        ],
+      }),
+    );
+    const category = screen.getByRole("combobox", { name: "Task type" });
+    const epic = screen.getByRole("combobox", { name: "Epic" });
+    const idea = screen.getByRole("textbox", { name: "Rough idea" });
+    const proceed = screen.getByRole("button", { name: "Proceed" });
+    const lookback = "Recent AI session lookback";
+    expect(category).toHaveValue("General task (no template)");
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(screen.queryByLabelText("Proposed new epic name")).toBeNull();
+    expect(screen.getByRole("group", { name: "Planning session overrides" })).toBeVisible();
+    const help = document.querySelector(".guided-create-task-category-help")!;
+    fireEvent.click(category);
+    fireEvent.change(category, { target: { value: "zzzz" } });
+    expect(screen.getByText("No task types match the current filter.")).toBeVisible();
+    expect(category).toHaveValue("zzzz");
+    for (const [query, label, description] of [
+      ["documentation", "Improve documentation", "Shrink documentation within size limits"],
+      ["optimize", "Optimize CI", "Choose one evidence-led CI investment"],
+      ["dormant", "Remove dormant code", "Find unused code, tools and CI jobs worth deleting."],
+    ]) {
+      fireEvent.change(category, { target: { value: query } });
+      const option = screen.getByRole("option", { name: label });
+      expect(screen.getAllByRole("option")).toEqual([option]);
+      fireEvent.click(option);
+      expect(category).toHaveValue(label);
+      expect(help).toHaveTextContent(description);
+      expect(screen.queryByLabelText(lookback)).toBeNull();
+      expect(proceed).toBeDisabled();
+      expect(screen.queryByRole("listbox")).toBeNull();
+      fireEvent.click(category);
+    }
+    fireEvent.click(epic);
+    expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
+      "New epic — clarify with AI",
+      "E0010 — recent-operator-flow",
+      "E0007 — repohub-gui",
+      "E0002 — cli-harness",
+    ]);
+    fireEvent.change(epic, { target: { value: "missing" } });
+    expect(screen.getByText("No epic targets match the current filter.")).toBeVisible();
+    expect(proceed).toBeDisabled();
+    fireEvent.change(epic, { target: { value: "repohub" } });
+    fireEvent.click(screen.getByRole("option", { name: "E0007 — repohub-gui" }));
+    fireEvent.click(category);
+    fireEvent.click(screen.getByRole("option", { name: "Friction scan" }));
+    const fields = [epic, category, help, screen.getByLabelText(lookback), idea];
+    fields.slice(1).forEach((field, index) => {
+      expect(
+        fields[index].compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    });
+    const authored = "Clarify unified Create task intake.\nAdd enough detail to grow.";
+    const style = window.getComputedStyle;
+    const styles = vi.spyOn(window, "getComputedStyle").mockImplementation((element) => {
+      const result = style(element);
+      if (element === idea) Object.defineProperty(result, "maxHeight", { value: "180px" });
+      return result;
+    });
+    Object.defineProperty(idea, "scrollHeight", { configurable: true, value: 240 });
+    try {
+      fireEvent.change(idea, { target: { value: authored } });
+      await waitFor(() => expect(idea).toHaveStyle({ height: "180px", overflowY: "auto" }));
+    } finally {
+      styles.mockRestore();
+    }
+    fireEvent.click(proceed);
+    expect(screen.getByLabelText("Rough idea (optional)")).toHaveValue(authored);
+    expect(onStart).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        mode: "create-task",
+        guidedCreateTaskIntake: expect.objectContaining({
+          target: { mode: "existing", epicId: "E0007" },
+          category: "friction-scan",
+          idea: authored,
+        }),
+      }),
+    );
+  });
+
   it("defaults Resume to the remembered epic and keeps choosing All local to Resume", async () => {
     const { store, onStart, onCancel } = setup();
     chooseEpic("E0002 — second");
