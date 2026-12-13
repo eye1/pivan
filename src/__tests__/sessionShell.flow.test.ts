@@ -1,0 +1,488 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { userTabActivated } from "../features/editor/state/tabsSlice";
+import { piRpcSlice } from "../features/session-interaction/state/piRpcSlice";
+import {
+  openOrdinaryPiSession,
+  type OrdinarySessionBindings,
+} from "../features/session-launch/adapters/ordinaryPiSession";
+import type { PiSessionTabInfo } from "../features/session-launch/domain/shellModel";
+import {
+  closeShellSession,
+  selectActivePiSession,
+  selectShellSession,
+} from "../features/session-launch/state/sessionShellActions";
+import { workspaceSlice } from "../features/workspace/state/workspaceSlice";
+import * as rpc from "../services/piRpc";
+import { LIVE_COCKPIT_TAB_ID } from "../shared/editorTabs";
+import {
+  harnessSlice,
+  piRpcSessionRegistered,
+  userLiveSessionChanged,
+} from "../store/slices/harnessSlice";
+import { taskRemembered } from "../store/slices/sessionsSlice";
+import { uiPrefsSlice } from "../store/slices/uiPrefsSlice";
+import { makeEpicSummary } from "./factories/epic";
+import { createTestStore } from "./factories/store";
+import { makeWorkspaceSummary } from "./factories/workspace";
+
+vi.mock("../services/piRpc");
+const start = vi.mocked(rpc.piRpcStartSession);
+const close = vi.mocked(rpc.piRpcCloseSession);
+const response = vi.mocked(rpc.piRpcSendRawAndWaitForResponsePayload);
+const raw = vi.mocked(rpc.piRpcSendRaw);
+const ack = vi.mocked(rpc.piRpcSendRawAndWaitForResponse);
+const send = vi.mocked(rpc.piRpcSendInput);
+const history = vi.mocked(rpc.piRpcLoadSessionActivity);
+const models = vi.mocked(rpc.piRpcGetAvailableModelsSnapshot);
+const home = "/ws";
+const path = "/history/saved.jsonl";
+const overrides = { model: { provider: "openai", id: "gpt-5" }, thinkingLevel: "high" } as const;
+const savedSettings = { model: { provider: "fixture", id: "saved-B" }, thinkingLevel: "high" };
+const resumeSession = { id: "saved", path, label: "Saved", timestamp: "" };
+const chosenTask = { sessionId: "chosen", label: "Chosen task", cockpitSessionId: 3 };
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  start.mockResolvedValue(7);
+  close.mockResolvedValue(undefined);
+  send.mockResolvedValue(undefined);
+  raw.mockResolvedValue(undefined);
+  ack.mockResolvedValue(undefined);
+  response.mockImplementation(async (sessionId, json) => ({
+    sessionId,
+    command: JSON.parse(json).type,
+    success: true,
+    data:
+      JSON.parse(json).type === "get_available_thinking_levels"
+        ? { levels: ["off", "high"] }
+        : savedSettings,
+  }));
+  history.mockResolvedValue({ sessionPath: path, entries: [], savedSettings });
+  models.mockResolvedValue({ models: [overrides.model] });
+  vi.mocked(rpc.piRpcGetAvailableThinkingLevels).mockResolvedValue({ levels: ["off", "high"] });
+});
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (error: Error) => void;
+  const promise = new Promise<T>((yes, no) => {
+    resolve = yes;
+    reject = no;
+  });
+  return { promise, resolve, reject };
+}
+
+function setup() {
+  const store = createTestStore();
+  const workspace = makeWorkspaceSummary({ root: home, epics: [makeEpicSummary({ id: "E0007" })] });
+  store.dispatch(workspaceSlice.actions.workspaceLoaded(workspace));
+  let local: PiSessionTabInfo[] = [];
+  const lifetimes: OrdinarySessionBindings["lifetimes"] = new Map();
+  const focus = vi.fn();
+  const clearDrafts = vi.fn();
+  const actions = {
+    open(
+      options: Parameters<typeof openOrdinaryPiSession>[0] = {},
+      bindings: Partial<OrdinarySessionBindings> = {},
+    ) {
+      return openOrdinaryPiSession(
+        { showCockpit: true, ...options },
+        {
+          dispatch: store.dispatch,
+          getState: store.getState,
+          workspaceSummary: workspace,
+          defaultPiModel: null,
+          defaultPiThinkingLevel: null,
+          setPiTabs: (update) => {
+            local = update(local);
+          },
+          focus,
+          lifetimes,
+          ...bindings,
+        },
+      );
+    },
+    close(sessionId: string, displayed = local) {
+      return closeShellSession(store, { local, displayed }, sessionId, lifetimes.get(sessionId), {
+        preserveTiming: async () => {},
+        clearPresentation: (remaining) => {
+          local = remaining;
+          clearDrafts(sessionId);
+        },
+        closeNative: () => {
+          lifetimes.delete(sessionId);
+          return close(sessionId);
+        },
+      });
+    },
+    select(tab: PiSessionTabInfo, showSession = false) {
+      selectShellSession(store, [tab], tab.sessionId, showSession, focus);
+    },
+  };
+  return {
+    store,
+    lifetimes,
+    actions,
+    focus,
+    clearDrafts,
+    tabs: () => local,
+    state: store.getState,
+  };
+}
+
+function commands(sessionId: string) {
+  return [...ack.mock.calls, ...raw.mock.calls, ...response.mock.calls]
+    .filter(([id]) => id === sessionId)
+    .map(([, json]) => String(JSON.parse(json).type));
+}
+
+function registered(store: ReturnType<typeof createTestStore>, tab = chosenTask) {
+  store.dispatch(
+    piRpcSessionRegistered({
+      cockpitSessionId: tab.cockpitSessionId,
+      rpcSessionId: tab.sessionId,
+      label: tab.label,
+    }),
+  );
+  store.dispatch(taskRemembered({ sessionId: tab.cockpitSessionId, taskPath: "/ws/task" }));
+  store.dispatch(userLiveSessionChanged(tab.cockpitSessionId));
+}
+
+describe("session row actions", () => {
+  it.each([
+    { visible: false, requested: false, pending: false, rail: "session" },
+    { visible: true, requested: false, pending: false, rail: "trace" },
+    { visible: true, requested: true, pending: true, rail: "session" },
+  ])(
+    "routes a row with Cockpit visible=$visible, forced Session=$requested, pending=$pending",
+    ({ visible, requested, pending, rail }) => {
+      const { store, actions, state, focus } = setup();
+      registered(store);
+      store.dispatch(uiPrefsSlice.actions.cockpitRailPanelSet("trace"));
+      if (visible) store.dispatch(uiPrefsSlice.actions.cockpitShown());
+      const tab = pending
+        ? { sessionId: "pending", label: "Starting", cockpitSessionId: null }
+        : chosenTask;
+      actions.select(tab, requested);
+      expect(selectActivePiSession(state())).toBe(tab.sessionId);
+      expect(state().harness.pendingPiRpcSessionId).toBe(pending ? tab.sessionId : null);
+      expect(state().uiPrefs).toMatchObject({ cockpitVisible: true, activeCockpitRailPanel: rail });
+      expect(state().tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
+      const { focusIntentGeneration } = state().tabs;
+      actions.select(tab, requested);
+      expect(state().tabs.focusIntentGeneration).toBe(focusIntentGeneration);
+      expect(focus).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it("clears registered facts and drafts before native close and switches to the next row", async () => {
+    const { store, actions, state, clearDrafts, tabs } = setup();
+    const gate = deferred<number>();
+    start.mockReturnValueOnce(gate.promise);
+    const next = actions.open({})!;
+    registered(store);
+    store.dispatch(harnessSlice.actions.agentBusy({ sessionId: 3 }));
+    store.dispatch(piRpcSlice.actions.sessionConnecting(chosenTask.sessionId));
+    close.mockImplementationOnce(async () => {
+      expect(state().piRpc.sessions[chosenTask.sessionId]).toBeUndefined();
+      expect(state().harness.piRpcSessionIds).not.toContain(3);
+      expect(state().harness.piRpcSessionIdByCockpitId[3]).toBeUndefined();
+      expect(state().harness.piRpcSessionLabelByCockpitId[3]).toBeUndefined();
+      expect(state().sessions.byId[3]).toBeUndefined();
+      expect(clearDrafts).toHaveBeenCalledWith(chosenTask.sessionId);
+    });
+    await actions.close(chosenTask.sessionId, [chosenTask, ...tabs()]);
+    expect(selectActivePiSession(state())).toBe(next);
+    await actions.close(next);
+    expect(close.mock.calls).toEqual([[chosenTask.sessionId], [next]]);
+    expect(selectActivePiSession(state())).toBeNull();
+    gate.resolve(7);
+  });
+});
+
+describe("ordinary session assembly", () => {
+  it("requires a workspace and registers the pending selection as the live session", async () => {
+    const { actions, state } = setup();
+    expect(actions.open({}, { workspaceSummary: null })).toBeNull();
+    expect(start).not.toHaveBeenCalled();
+    const id = actions.open()!;
+    expect(state().harness.pendingPiRpcSessionId).toBe(id);
+    await vi.waitFor(() =>
+      expect(state().harness).toMatchObject({ piRpcSessionIds: [7], liveCockpitSessionId: 7 }),
+    );
+    expect(selectActivePiSession(state())).toBe(id);
+  });
+
+  it.each(["delayed", "failed"] as const)(
+    "keeps selected Resume restoring until %s preferences settle",
+    async (scenario) => {
+      const { actions, state, lifetimes } = setup();
+      const pref =
+        deferred<Awaited<ReturnType<typeof rpc.piRpcSendRawAndWaitForResponsePayload>>>();
+      response.mockReturnValueOnce(pref.promise);
+      const id = actions.open({ resumeSession })!;
+      await vi.waitFor(() => expect(response).toHaveBeenCalled());
+      expect(state().piRpc.sessions[id].isRestoringSession).toBe(true);
+      expect(state().harness.piRpcSessionIds).toEqual([]);
+      const ok = scenario === "delayed";
+      pref.resolve({
+        sessionId: id,
+        command: "get_state",
+        success: ok,
+        data: ok ? savedSettings : null,
+        ...(ok ? {} : { error: "transport admission failed" }),
+      });
+      lifetimes.get(id)?.ready();
+      await vi.waitFor(() => expect(lifetimes.has(id)).toBe(false));
+      if (ok) {
+        expect(state().piRpc.sessions[id].isRestoringSession).toBe(false);
+        expect(state().harness.piRpcSessionIds).toEqual([7]);
+      } else {
+        expect(state().piRpc.sessions[id].error).toContain("transport admission failed");
+        expect(state().harness.piRpcSessionIds).toEqual([]);
+        expect(close).not.toHaveBeenCalled();
+      }
+      expect(send).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([undefined, resumeSession])(
+    "keeps user-selected task when a launch connects behind it (%j)",
+    async (resume) => {
+      const { store, actions, state, lifetimes } = setup();
+      const gate = deferred<number>();
+      start.mockReturnValueOnce(gate.promise);
+      registered(store);
+      const sid = actions.open({ resumeSession: resume })!;
+      expect(selectActivePiSession(state())).toBe(sid);
+      actions.select(chosenTask);
+      gate.resolve(7);
+      lifetimes.get(sid)?.ready();
+      await vi.waitFor(() => expect(state().harness.piRpcSessionIds).toContain(7));
+      expect(selectActivePiSession(state())).toBe(chosenTask.sessionId);
+      expect(state().sessions.byId[3]?.taskPath).toBe("/ws/task");
+    },
+  );
+
+  it("does not steal editor navigation when the two starts settle out of order", async () => {
+    const { actions, store, state, tabs } = setup();
+    const first = deferred<number>();
+    const second = deferred<number>();
+    start.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    actions.open();
+    const newest = actions.open();
+    actions.select(tabs()[1]);
+    store.dispatch(userTabActivated("project-file:/ws/README.md"));
+    const activation = state().tabs.activationRequestId;
+    second.resolve(8);
+    await vi.waitFor(() => expect(state().harness.piRpcSessionIds).toEqual([8]));
+    first.resolve(7);
+    await vi.waitFor(() => expect(state().harness.piRpcSessionIds).toEqual([8, 7]));
+    expect(selectActivePiSession(state())).toBe(newest);
+    expect(state().tabs).toMatchObject({
+      activeTabId: "project-file:/ws/README.md",
+      activationRequestId: activation,
+    });
+  });
+
+  it.each(["rejects", "succeeds", "looks up capabilities"] as const)(
+    "drops late startup after close when it %s",
+    async (scenario) => {
+      const { actions, state, tabs, lifetimes } = setup();
+      const startup = deferred<number>();
+      const available = deferred<Awaited<ReturnType<typeof rpc.piRpcGetAvailableModelsSnapshot>>>();
+      if (scenario === "looks up capabilities") models.mockReturnValueOnce(available.promise);
+      else start.mockReturnValueOnce(startup.promise);
+      const sid = actions.open(
+        { openResumePicker: scenario !== "looks up capabilities" },
+        { defaultPiModel: overrides.model },
+      )!;
+      if (scenario === "looks up capabilities")
+        await vi.waitFor(() => expect(models).toHaveBeenCalled());
+      const lifetime = lifetimes.get(sid)!;
+      await actions.close(sid);
+      if (scenario === "rejects") startup.reject(new Error("late"));
+      else if (scenario === "succeeds") startup.resolve(7);
+      else available.resolve({ models: [overrides.model] });
+      await new Promise<void>((done) => setImmediate(done));
+      expect(lifetime.isCurrent()).toBe(false);
+      expect(tabs()).toEqual([]);
+      expect(state().piRpc.sessions).toEqual({});
+      expect(state().harness).toMatchObject({ piRpcSessionIds: [], liveCockpitSessionId: null });
+      expect(raw).not.toHaveBeenCalled();
+      expect(ack.mock.calls.map(([, json]) => JSON.parse(json).type)).toEqual(
+        scenario === "looks up capabilities" ? ["set_session_name"] : [],
+      );
+    },
+  );
+
+  it.each(["plain", "picker", "selected", "switched"] as const)(
+    "keeps startup rejection on the %s row without starting follow-ups",
+    async (mode) => {
+      const { actions, state } = setup();
+      const gate = deferred<number>();
+      start.mockReturnValueOnce(gate.promise);
+      const sid = actions.open({
+        openResumePicker: mode === "picker" || mode === "switched",
+        resumeSession: mode === "selected" ? resumeSession : undefined,
+      })!;
+      const other = mode === "switched" ? actions.open() : null;
+      gate.reject(new Error("Bundled Pi entrypoint missing: /diagnostic/cli.js"));
+      await vi.waitFor(() =>
+        expect(state().piRpc.sessions[sid]).toMatchObject({
+          status: "error",
+          isConnected: false,
+          isRunning: false,
+          error: expect.stringContaining("Bundled Pi entrypoint missing"),
+        }),
+      );
+      expect(state().harness.piRpcSessionIds).toEqual(other ? [7] : []);
+      expect(selectActivePiSession(state())).toBe(other ?? sid);
+      expect(commands(sid)).toEqual([]);
+      expect(send).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["plain", "picker", "selected"] as const)(
+    "assembles only %s startup effects",
+    async (mode) => {
+      const { actions, lifetimes } = setup();
+      const sid = actions.open({
+        label: "Repair",
+        initialPrompt: "  repair  ",
+        overrides,
+        openResumePicker: mode === "picker",
+        resumeSession: mode === "selected" ? resumeSession : undefined,
+      })!;
+      lifetimes.get(sid)?.ready();
+      await vi.waitFor(() => expect(lifetimes.has(sid)).toBe(false));
+      const issued = commands(sid);
+      if (mode === "plain") {
+        expect(issued).toEqual(["set_session_name", "set_model", "set_thinking_level"]);
+        expect(ack).toHaveBeenNthCalledWith(
+          1,
+          sid,
+          JSON.stringify({ type: "set_session_name", name: "Repair" }),
+          ["set_session_name"],
+        );
+        expect(send).toHaveBeenCalledExactlyOnceWith(sid, "repair");
+        expect(ack.mock.invocationCallOrder.at(-1)!).toBeLessThan(send.mock.invocationCallOrder[0]);
+      } else {
+        expect(send).not.toHaveBeenCalled();
+        for (const command of ["set_model", "set_thinking_level", "resume_session"])
+          expect(issued).not.toContain(command);
+        if (mode === "picker") expect(issued).toEqual(["set_session_name", "list_sessions"]);
+        else {
+          expect(issued).toEqual(expect.arrayContaining(["get_state", "get_messages"]));
+          expect(issued).not.toContain("set_session_name");
+          expect(issued).not.toContain("list_sessions");
+          expect(start).toHaveBeenCalledExactlyOnceWith(sid, undefined, {
+            sessionContext: null,
+            sessionPath: path,
+          });
+          expect(history).toHaveBeenCalledWith(path);
+          expect(history.mock.invocationCallOrder[0]).toBeLessThan(
+            start.mock.invocationCallOrder[0],
+          );
+        }
+      }
+    },
+  );
+
+  it.each([
+    { savedName: "Epic assistant · E0007 · garmin", kind: undefined, wireRole: "epic" },
+    { savedName: "Epic assistant E0007 garmin", kind: undefined, wireRole: "epic" },
+    { savedName: "Renamed epic", kind: "epic", wireRole: undefined },
+    { savedName: "Renamed creator", kind: "creator", wireRole: undefined },
+    { savedName: "Renamed task", kind: "task", wireRole: undefined },
+    { savedName: "Renamed ordinary", kind: "other", wireRole: undefined },
+    { savedName: "Epic assistant · E0007 · misleading label", kind: "other", wireRole: undefined },
+    { savedName: "V1 grouped only", kind: null, wireRole: undefined },
+  ] as const)(
+    "keeps $savedName's display identity separate from launch authority",
+    async ({ savedName, kind, wireRole }) => {
+      const { actions, state, lifetimes, tabs } = setup();
+      const savedEpicGrouping =
+        kind === undefined
+          ? undefined
+          : { workspaceRoot: home, epicId: "E0007", displayType: kind ?? undefined };
+      history.mockResolvedValue({
+        sessionPath: path,
+        entries: [],
+        savedSettings,
+        savedEpicGrouping,
+      });
+      const id = actions.open({
+        label: savedName,
+        resumeSession: { ...resumeSession, label: savedName },
+      })!;
+      lifetimes.get(id)?.ready();
+      await vi.waitFor(() => expect(lifetimes.has(id)).toBe(false));
+      expect(start).toHaveBeenCalledExactlyOnceWith(id, undefined, {
+        sessionContext: null,
+        sessionPath: path,
+        ...(wireRole ? { displayType: wireRole } : {}),
+      });
+      if (savedEpicGrouping)
+        expect(tabs()[0].savedGrouping).toEqual({ ...savedEpicGrouping, path });
+      expect(tabs()[0].launchIdentity).toEqual(
+        wireRole ? { role: wireRole, epicId: "E0007" } : undefined,
+      );
+      expect(state().sessions.byId[7]?.taskPath ?? null).toBeNull();
+      expect(send).not.toHaveBeenCalled();
+      expect(commands(id)).not.toContain("set_session_name");
+    },
+  );
+
+  it.each(["model", "thinking"] as const)(
+    "applies the %s default or override once and keeps warnings nonfatal",
+    async (kind) => {
+      const model = kind === "model";
+      const command = model ? "set_model" : "set_thinking_level";
+      const defaultModel = model ? overrides.model : null;
+      const defaultThinking = model ? null : "high";
+      for (const mode of ["default", "override", "rejected override"]) {
+        const { actions, state, lifetimes } = setup();
+        if (mode === "rejected override")
+          ack.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error("Unsupported"));
+        const id = actions.open(
+          {
+            overrides:
+              mode === "default"
+                ? undefined
+                : model
+                  ? { model: overrides.model }
+                  : { thinkingLevel: "high" },
+          },
+          {
+            defaultPiModel:
+              mode === "default"
+                ? defaultModel
+                : model
+                  ? { provider: "openai", id: "gpt-4" }
+                  : null,
+            defaultPiThinkingLevel: mode === "default" ? defaultThinking : model ? null : "off",
+          },
+        )!;
+        await vi.waitFor(() => expect(lifetimes.has(id)).toBe(false));
+        const matching = ack.mock.calls.filter(
+          ([sid, json]) => sid === id && JSON.parse(json).type === command,
+        );
+        expect(matching.map(([, json]) => JSON.parse(json))).toEqual([
+          model
+            ? { type: "set_model", provider: "openai", modelId: "gpt-5" }
+            : { type: "set_thinking_level", level: "high" },
+        ]);
+        expect(state().harness.piRpcSessionIds).toEqual([7]);
+        if (mode === "rejected override") {
+          expect(state().uiPrefs.workspaceError).toContain(
+            model
+              ? "Model override could not be applied"
+              : "Pi thinking override high could not be applied",
+          );
+          expect(close).not.toHaveBeenCalled();
+        } else expect(state().uiPrefs.workspaceError).toBeNull();
+      }
+    },
+  );
+});

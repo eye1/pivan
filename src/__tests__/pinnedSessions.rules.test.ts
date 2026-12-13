@@ -4,9 +4,14 @@ import {
   groupPinnedSessions,
   parsePinnedSessions,
   pinnableSession,
+  pinnedResumePresentation,
+  projectOpenSessionPins,
+  projectPinnedSessionGroups,
+  refreshOpenSessionPins,
   refreshPinnedSession,
   togglePinnedSession,
 } from "../features/session-launch/domain/pinnedSessions";
+import type { PiSessionTabView } from "../features/session-launch/domain/shellModel";
 
 const root = "/workspace";
 const pin = {
@@ -15,6 +20,16 @@ const pin = {
   kind: "epic",
   epicId: "E0005",
 } as const;
+
+const openTab: PiSessionTabView = {
+  sessionId: "open",
+  cockpitSessionId: 7,
+  label: "Renamed",
+  status: "idle",
+  displayRole: "epic",
+  groupId: "E0007",
+  resumeSessionPath: pin.path,
+};
 
 function parse(entries: unknown[], version = 1, workspaceRoot = root) {
   return parsePinnedSessions(JSON.stringify({ version, workspaceRoot, entries }), root);
@@ -92,6 +107,56 @@ describe("pinned AI sessions", () => {
     expect(togglePinnedSession(visible, visible[0])).toEqual(visible.slice(1));
     expect(togglePinnedSession(visible.slice(1), pin)).toEqual([...visible.slice(1), pin]);
   });
+
+  it("projects pin controls only for eligible Open rows in the selected workspace", () => {
+    const tabs: PiSessionTabView[] = [
+      openTab,
+      { ...openTab, sessionId: "plain", displayRole: "other" },
+      { ...openTab, sessionId: "task", displayRole: "task" },
+      { ...openTab, sessionId: "creator", displayRole: "creator" },
+      { ...openTab, sessionId: "no-file", resumeSessionPath: undefined },
+    ];
+    const ready = { state: "ready", entries: [pin] } as const;
+    const rows = projectOpenSessionPins(tabs, { plain: "/history/live.jsonl" }, root, ready);
+    expect(rows.map(({ pin }) => pin?.path ?? null)).toEqual([
+      pin.path,
+      "/history/live.jsonl",
+      null,
+      null,
+      null,
+    ]);
+    expect(rows.map(({ isPinned }) => isPinned)).toEqual([true, false, true, true, false]);
+    expect(projectOpenSessionPins([openTab], {}, null, ready)[0].pin).toBeNull();
+    expect(projectOpenSessionPins([openTab], {}, root, { state: "unsupported" })[0].pin).toBeNull();
+  });
+
+  it("matches a pin to an open exact file and preserves its last refreshed epic and label on close", () => {
+    expect(projectPinnedSessionGroups([pin], [openTab], {})).toEqual([
+      { epicId: "E0005", rows: [{ pin, openTab }] },
+    ]);
+    expect(
+      projectPinnedSessionGroups([pin], [openTab], { open: "/history/different.jsonl" })[0].rows[0]
+        .openTab,
+    ).toBeUndefined();
+    const updated = refreshOpenSessionPins([pin], [openTab], {});
+    expect(updated).toEqual([{ ...pin, label: "Renamed", epicId: "E0007" }]);
+    expect(refreshOpenSessionPins(updated, [], {})).toBe(updated);
+  });
+
+  it.each([
+    [undefined, false, "checking", "Checking…", true],
+    [undefined, false, "missing", "Session file unavailable", true],
+    [undefined, false, "error", "Session lookup failed", false],
+    [undefined, false, "ready", "Closed", false],
+    [undefined, true, "ready", "Resuming…", true],
+    ["idle", true, "missing", "Open", false],
+    ["error", false, "checking", "Open · Session error", false],
+  ] as const)(
+    "presents pin state (open=%s, pending=%s, lookup=%s)",
+    (open, pending, lookup, status, disabled) => {
+      expect(pinnedResumePresentation(open, pending, lookup)).toEqual({ status, disabled });
+    },
+  );
 
   it("admits only epic assistants and plain sessions with a known file", () => {
     expect(pinnableSession("epic", pin.path, pin.label, pin.epicId)).toEqual(pin);
