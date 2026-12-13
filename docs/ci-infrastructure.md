@@ -11,6 +11,8 @@ feature work uses the commands and completion contract in
 
 [`ci.yaml`](../.github/workflows/ci.yaml), `scripts/local-full-ci.sh`, `scripts/local_full_ci_applicability.py`, `scripts/ci_path_classifier.py`, `scripts/required_ci.py` and their tests under `scripts/tests/`. Inspect source before changing behavior; code is not authority to waive policy.
 
+`tools/pivan-harness/tests/ci/test_harness_workflow.py` pins workflow structure and job steps, the `package.json` test and build scripts, the Vitest include globs in `vitest.config.ts` and the local runner's stages. Hosted CI runs it only in the harness batches. A change limited to frontend paths (`src/`, `vitest.config.ts`) does not select them; a change to `package.json` or the workflow fails closed and selects every job, harness included. Before publishing a change to any of those files, run it with the [focused runner](development-testing.md#isolated-focused-checks-and-failure-recovery).
+
 ## Required CI
 
 The always-run `Required CI` job is the repository's completion verdict. Classification must succeed with explicit boolean outputs; every selected dependency (including each concrete Node/Rust matrix member, found by attempt-scoped job discovery) must succeed, and every inactive group must be skipped with positive classification evidence. Missing, failed, cancelled, neutral, ambiguous, stale or incomplete evidence fails it. Making it a required context is a separate settings operation (`Required CI` from GitHub Actions app `15368` on `eye1/pivan:main`); the verdict does not prove future workflow edits keep their validation meaning.
