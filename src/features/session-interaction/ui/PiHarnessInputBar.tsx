@@ -1,8 +1,6 @@
 import React from "react";
-import {
-  piImageAttachmentActivityLabel,
-  type PendingPiImageAttachment,
-} from "../../../services/piImageAttachments";
+import type { PendingPiImageAttachment } from "../../../services/piImageAttachments";
+import { piImageAttachmentActivityLabel } from "../domain/piImageActivity";
 import type { QueuedInputControls } from "../hooks/useQueuedInput";
 
 interface AutocompleteItem {

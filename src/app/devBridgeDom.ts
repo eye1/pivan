@@ -197,6 +197,7 @@ export async function handleDevBridgeDom(
       type:
         | "focus-selector"
         | "press-escape-selector"
+        | "press-ctrl-c-selector"
         | "press-enter-selector"
         | "press-arrow-selector"
         | "press-editor-shortcut"
@@ -217,6 +218,7 @@ export async function handleDevBridgeDom(
   switch (command.type) {
     case "focus-selector":
     case "press-escape-selector":
+    case "press-ctrl-c-selector":
     case "press-enter-selector":
     case "press-arrow-selector":
     case "press-editor-shortcut":
