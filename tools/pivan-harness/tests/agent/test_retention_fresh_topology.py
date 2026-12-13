@@ -110,14 +110,14 @@ def test_inventory_reobserves_both_primaries(resources, monkeypatch):
     assert all('--show-toplevel' in call and '--git-common-dir' in call for call in calls)
 
 
-def test_ownership_probe_failure_and_deadline_propagate(resources, monkeypatch):
-    _, _, _, _, target, _ = resources
+def test_ownership_probe_failure_and_deadline_propagate(tmp_path, monkeypatch):
     import task_retention_progress as progress
     def cancelled(*args):
         raise ValueError('ownership cancelled or budget exhausted')
     monkeypatch.setattr(progress, 'probe_timeout', cancelled)
+    (tmp_path / '.git').write_text('gitdir: unused\n')
     with pytest.raises(ValueError, match='cancelled or budget'):
-        ownership.registration(target)
+        ownership.registration(tmp_path)
 
 
 def test_no_topology_reuse_after_slow_work_or_at_remove(resources, monkeypatch):

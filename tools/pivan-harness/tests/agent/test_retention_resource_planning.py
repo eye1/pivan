@@ -93,8 +93,6 @@ def test_physical_discovery_avoids_resource_free_lifecycle_and_repeated_inventor
         (other / "checklist.md").write_text("## Status: ✅ Done\n")
         other_metadata = {**metadata, "repositories": [{**metadata["repositories"][0], "featureBranch": f"absent-{number}"}]}
         (other / "kanban.json").write_text(json.dumps(other_metadata))
-    git(root, "add", "epics")
-    git(root, "commit", "-m", "1971 repository associations, two drifted physical worktrees")
     identities, ownership = [], []
     original_read, original_run = retention.read_task, worktrees.subprocess.run
     def read(root, candidate, *args, **kwargs):
@@ -149,12 +147,11 @@ def test_final_physical_claim_fence_rediscovers_new_task_after_slow_boundary(res
     assert not target.exists()
 
 
-@pytest.mark.parametrize("size", [20, 1971])
-def test_zero_resources_launch_no_lifecycle_git(workspace, monkeypatch, size):
+def test_zero_resources_launch_no_lifecycle_git(workspace, monkeypatch):
     root, task, scratch = workspace
     (scratch / "evidence.log").unlink()
     scratch.rmdir()
-    for number in range(2, size + 1):
+    for number in range(2, 1972):
         other = task.parent / f"T{number:04d}-resource-free"
         other.mkdir()
         (other / "checklist.md").write_text("## Status: ✅ Done\n")
@@ -200,7 +197,8 @@ def test_progress_is_bounded_nonmutating_on_inspect_and_contender(workspace):
         observer = progress.Progress(root, fd, ledger, retention)
         with observer:
             for index in range(50):
-                observer.stage("bounded-stage", str(index))
+                stage = "scratch-planning" if index % 2 else "scratch-effect"
+                observer.stage(stage, str(index))
                 observer.effect({"task": str(task.relative_to(root)), "state": "deleted"})
             before = (state / "retention-v1.json").read_bytes()
             result = retention.sweep(root, apply=True, now=NOW)
@@ -210,6 +208,9 @@ def test_progress_is_bounded_nonmutating_on_inspect_and_contender(workspace):
     assert len(json.dumps(saved)) < 32768
     assert len(saved["stages"]) == 32 and len(saved["effects"]) == 16
     assert saved["omittedStages"] > 0 and saved["omittedEffects"] > 0
+    totals = saved["stageTotals"]
+    assert totals["scratch-planning"]["count"] == totals["scratch-effect"]["count"] == 25
+    assert all(data["seconds"] >= 0 for data in totals.values())
     assert saved["state"] == "complete"
     before = (state / "retention-v1.json").read_bytes()
     retention.sweep(root, now=NOW)
