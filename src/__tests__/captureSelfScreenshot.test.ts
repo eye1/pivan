@@ -306,6 +306,27 @@ describe("capture-self rendering boundary", () => {
     expect(captureNativeScreenshot).not.toHaveBeenCalled();
   });
 
+  it("refuses an over-budget whole window before rendering but still captures a selector", async () => {
+    const existing = document.querySelectorAll("*").length;
+    document.body.insertAdjacentHTML("beforeend", "<i></i>".repeat(8_000 - existing));
+    vi.mocked(html2canvas).mockResolvedValueOnce({ toDataURL } as unknown as HTMLCanvasElement);
+    await expect(captureSelfScreenshot("at-limit.png")).resolves.toBe(result);
+
+    document.body.append(document.createElement("i"));
+    vi.clearAllMocks();
+    for (const selector of [undefined, ""]) {
+      await expect(captureSelfScreenshot("too-large.png", selector)).rejects.toThrow(
+        /8000-element limit.*CSS selector.*native/,
+      );
+    }
+    expect(html2canvas).not.toHaveBeenCalled();
+    expect(writeSelfScreenshot).not.toHaveBeenCalled();
+    expect(captureNativeScreenshot).not.toHaveBeenCalled();
+
+    await expect(captureSelfScreenshot("targeted.png", "#footer")).resolves.toBe(result);
+    expect(writeSelfScreenshot).toHaveBeenCalledExactlyOnceWith("targeted.png", png);
+  });
+
   it("preserves writer rejection and still removes the capture frame", async () => {
     const error = new Error("invalid output path or PNG");
     vi.mocked(writeSelfScreenshot).mockRejectedValueOnce(error);

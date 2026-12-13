@@ -239,6 +239,7 @@ fn handle_request<R: Runtime>(
         .map(ToString::to_string)
         .unwrap_or_else(next_request_id);
     let response_timeout_ms = response_timeout_ms(&payload);
+    let timeout_guidance = capture_timeout_guidance(&payload);
 
     if mode == BridgeMode::CaptureOnly && !is_capture_only_safe_command(&command_type) {
         return Err((
@@ -260,7 +261,8 @@ fn handle_request<R: Runtime>(
         remove_pending_command(&request_id);
         (500, format!("emit failed: {err}"))
     })?;
-    let result = wait_for_command_result(&request_id, pending, response_timeout_ms)?;
+    let result =
+        wait_for_command_result(&request_id, pending, response_timeout_ms, timeout_guidance)?;
     let status = if result.get("ok").and_then(|value| value.as_bool()) == Some(false) {
         409
     } else {
@@ -327,6 +329,22 @@ fn response_timeout_ms(payload: &JsonValue) -> u64 {
         .clamp(1, MAX_RESPONSE_TIMEOUT_MS)
 }
 
+fn capture_timeout_guidance(payload: &JsonValue) -> Option<&'static str> {
+    let implicit_or_dom = payload
+        .get("method")
+        .is_none_or(|method| method == "self-dom");
+    let whole_window = match payload.get("selector") {
+        None | Some(JsonValue::Null) => true,
+        Some(value) => value.as_str() == Some(""),
+    };
+    (payload.get("type").and_then(JsonValue::as_str) == Some("capture-self")
+        && implicit_or_dom
+        && whole_window)
+        .then_some(
+            "Use a narrower CSS selector or the native method (macOS development builds only).",
+        )
+}
+
 fn register_pending_command(request_id: &str) -> Arc<PendingCommand> {
     let pending = Arc::new(PendingCommand {
         result: Mutex::new(None),
@@ -344,6 +362,7 @@ fn wait_for_command_result(
     request_id: &str,
     pending: Arc<PendingCommand>,
     timeout_ms: u64,
+    timeout_guidance: Option<&str>,
 ) -> Result<JsonValue, (u16, String)> {
     let guard = pending
         .result
@@ -363,7 +382,12 @@ fn wait_for_command_result(
         return Ok(result);
     }
     let reason = if wait_result.timed_out() {
-        format!("command {request_id} timed out after {timeout_ms}ms")
+        let mut reason = format!("command {request_id} timed out after {timeout_ms}ms");
+        if let Some(guidance) = timeout_guidance {
+            reason.push_str(". ");
+            reason.push_str(guidance);
+        }
+        reason
     } else {
         format!("command {request_id} completed without result")
     };

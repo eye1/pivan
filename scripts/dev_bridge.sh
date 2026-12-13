@@ -397,8 +397,11 @@ Arguments:
 Mode: full bridge or production capture-only for self-dom; native requires a macOS development build.
 Result: outputPath, captureMethod (self-dom or native-webkit), captureOwnerPid, fileSize and
   pngSignatureOk. Native also reports width and height in pixels. The wrapper waits 30000 ms.
-Failure: HTTP 409 on missing selectors or refused captures (including native crops outside the
-  viewport). A native error never falls back to self-dom.
+Failure: HTTP 409 on missing selectors or refused captures. A whole-window self-dom capture
+  over the 8,000-element limit is refused before rendering. For that refusal or a whole-window
+  self-dom timeout (HTTP 504), pass a narrower CSS selector or use native on macOS dev builds.
+  A 504 does not cancel rendering. A native crop must be inside the viewport; a native error
+  never falls back to self-dom.
 Limit: a PNG does not prove the window is visible or that frames advance. Open and inspect the
   image before citing it. scripts/capture_app_window.sh still uses self-dom.
 Example:
