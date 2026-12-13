@@ -36,9 +36,12 @@
     "src/piExtensions/pivanLogOrigin.mjs",
     "src-tauri/target/**",
     "scripts/check-version-consistency.mjs",
+    "scripts/check_frontend_test_types.mjs",
     "frontend-tooling/eslint/architecture.mjs",
+    "frontend-tooling/eslint/frontend-test-types.mjs",
     "frontend-tooling/frontend-boundaries.mjs",
-    "frontend-tooling/vitest-node-tests.ts",
+    "frontend-tooling/frontend-test-types.d.mts",
+    "frontend-tooling/frontend-test-types.mjs",
     "frontend-tooling/vitest-sequencer.ts"
   ],
   "ignoreDependencies": ["@tauri-apps/plugin-fs"],

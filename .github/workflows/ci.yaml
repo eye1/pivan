@@ -115,7 +115,14 @@ jobs:
           cache: "npm"
           cache-dependency-path: package-lock.json
       - run: npm ci --no-audit --no-fund
+      - name: Fetch frontend ratchet base
+        if: ${{ matrix.id == 'lint-format-ts' }}
+        env:
+          BASE: ${{ github.ref == 'refs/heads/main' && github.event.before || 'refs/heads/main' }}
+        run: git fetch --depth=1 origin "$BASE"
       - name: Run check
+        env:
+          FRONTEND_TEST_TYPES_BASE: FETCH_HEAD
         run: ${{ matrix.command }}
       - name: Summary — Node checks / Build / Knip
         if: ${{ success() && matrix.id == 'lint-format-ts' }}

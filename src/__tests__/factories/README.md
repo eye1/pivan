@@ -18,12 +18,9 @@ call site, return fresh state, and preserve deliberately partial fixtures (for
 example the four-reducer navigation store in `tabsThunks.test.ts`). A common
 fixture is not evidence that two integration scenarios are interchangeable.
 
-Browser-free suites may use the explicit Node project list in
-`frontend-tooling/vitest-node-tests.ts` after inspecting their dependency closures. Unlisted
-and new files default to jsdom; keep browser storage, hooks, DOM and lifetime
-integration there. Do not narrow the shared store or mock a browser dependency
-merely to qualify a test for Node. Both projects retain selector-warning failures;
-DOM suites retain matchers, canvas support and per-test cleanup.
+Choose the test suffix using [Frontend testing](../../../docs/frontend-testing.md#name-each-new-test-by-its-type).
+Both projects retain selector-warning failures; DOM suites retain matchers, canvas
+support and per-test cleanup.
 
 ## Catalog
 
