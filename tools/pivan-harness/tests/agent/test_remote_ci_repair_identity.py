@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 from remote_ci_repair_fixture import repair as repair, incident as incident, inspect, provider, locator, create, saved_catalog
-from harness_kit import git
+from harness_kit import build_epic, git, write_repo_catalog
 
 
 @pytest.mark.parametrize("field,value", [("repositoryId", 10), ("headSha", "b" * 40), ("branch", "other"),
@@ -65,10 +65,7 @@ def test_actual_catalog_clone_and_provider_binding(repair, incident, monkeypatch
 def test_single_multiple_zero_candidates_and_no_silent_default(repair, incident):
     ws, task, _ = incident
     assert len(inspect(repair, ws, task)["epics"]) == 1
-    other = ws / "epics/E8888-other"; other.mkdir()
-    (other / "epic.md").write_text("**Status:** 🔵 Active\n")
-    (other / "repos.json").write_text(saved_catalog())
-    (other / "INDEX.md").write_text("# Other\n")
+    other = build_epic(ws, "E8888-other", kind="ongoing", catalog=json.loads(saved_catalog()))
     git(ws, "add", "."); git(ws, "commit", "-m", "second explicit owning epic")
     assert len(inspect(repair, ws, task)["epics"]) == 2
     (task.parent / "repos.json").write_text(json.dumps({k: v for k, v in json.loads(saved_catalog()).items() if k != "ciExpectations"}))
@@ -113,10 +110,12 @@ def test_inspection_to_allocation_races_and_live_setup_contradiction_refuse(repa
         shutil.copytree(retained, task.parent)
     if change in {"catalog", "no-ci"}:
         catalog = task.parent / "repos.json"
-        body = catalog.read_text()
-        if change == "catalog": body = json.dumps({**json.loads(body), "references": ["[updated routing](epic.md)"]})
-        else: body = body.replace('"hostedCi": true', '"hostedCi": false').replace('[{"context": "Required CI", "appId": 15368}]', '[]')
-        catalog.write_text(body)
+        catalog_data = json.loads(catalog.read_text())
+        if change == "catalog":
+            catalog_data["references"] = ["[updated routing](epic.md)"]
+        else:
+            catalog_data["ciExpectations"]["repositories"][0].update(hostedCi=False, checks=[])
+        write_repo_catalog(task.parent, catalog_data)
         git(ws, "add", "."); git(ws, "commit", "-m", "fixture setup change")
     reads = []
     def query(args):

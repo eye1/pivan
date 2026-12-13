@@ -5,6 +5,8 @@ import branch_health as health
 from branch_health_store import Store
 from test_branch_health import Github, NOW, Provider, REPO, enroll, observe, reference, row, run, workspace
 from test_branch_health_selection import event
+from harness_kit import build_epic, git, write_repo_catalog
+import json
 
 
 def test_undated_terminal_batches_converge_and_reopen(workspace):
@@ -114,17 +116,14 @@ def test_catalog_validation_scales_with_distinct_trusted_scope_not_reference_cou
     (task.parent / "repos.json").write_text("dirty catalog")
     assert no_ci(workspace, repo) == {}
     assert len(calls) == 0
-    import subprocess
-    second = workspace / "epics/E0002-other"
-    second.mkdir()
-    (task.parent / "repos.json").write_text(catalog_text)
-    (second / "repos.json").write_text(catalog_text)
+    second = build_epic(workspace, "E0002-other", catalog=json.loads(catalog_text))
+    write_repo_catalog(task.parent, json.loads(catalog_text))
     for index in range(1, 68):
         moved = second / tasks[index].name
         tasks[index].rename(moved)
         tasks[index] = moved
     for args in (("add", "."), ("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "Second trusted catalog")):
-        subprocess.run(["git", "-C", str(workspace), *args], check=True, capture_output=True)
+        git(workspace, *args)
     calls.clear()
     repo["eligibility"]["references"] = [{"taskPath": str(task), "base": "main"} for task in tasks]
     assert no_ci(workspace, repo)["main"]["hostedCi"] is False

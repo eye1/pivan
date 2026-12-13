@@ -10,6 +10,7 @@ import time
 
 import pytest
 
+from harness_kit import fake_gh, git, isolated_env, pinned_cli_driver, recorded_calls, repo_catalog_data, run, write_repo_catalog
 from test_required_hosted_checks import Provider, HEAD, gate
 
 SPEC = importlib.util.spec_from_file_location("ci_wait", Path(gate.__file__).with_name("rh-task-ci-wait.py"))
@@ -20,15 +21,9 @@ SPEC.loader.exec_module(waiter)
 @pytest.fixture
 def cli(tmp_path):
     workspace = tmp_path / "workspace"
-    workspace.mkdir()
-    (workspace / "AGENTS.md").write_text("# Fixture\n")
-    (workspace / "README.md").write_text("# Fixture\n")
-    (workspace / "epics").mkdir()
     from saved_ci_fixtures import workspace as reviewed_workspace
     task = reviewed_workspace(workspace)
     binary = tmp_path / "bin"
-    binary.mkdir()
-    gh = binary / "gh"
     responses = tmp_path / "provider"
     responses.mkdir()
     provider = Provider()
@@ -43,9 +38,7 @@ def cli(tmp_path):
     provider.set_required("in_progress", None)
     for name in ("checks", "check-detail"):
         (responses / f"{name}-pending.json").write_text(json.dumps(provider.query(["api", "repos/example/fixture/" + endpoints[name]])))
-    gh.write_text('''#!/bin/sh
-printf '%s\\n' "$*" >> "$CALLS"
-if [ -n "${STALL:-}" ]; then sleep 20; fi
+    gh = fake_gh(binary, '''if [ -n "${STALL:-}" ]; then sleep 20; fi
 case "$1 $2" in
   'pr view') response=pr ;;
   'api '*)
@@ -66,23 +59,19 @@ case "$response" in
   checks|check-detail) if [ -n "${PENDING:-}" ]; then response="$response-pending"; fi ;;
 esac
 exec /bin/cat "$PROVIDER_FIXTURES/$response.json"
-''')
-    gh.chmod(0o755)
-    root = Path(__file__).resolve().parents[4]
-    driver = tmp_path / "public_cli.py"
-    driver.write_text("import contextlib, os, sys\nsys.path.insert(0, " + repr(str(root / "tools/pivan-harness")) + ")\nimport cli\ncli.execution_environment=lambda *_: contextlib.nullcontext(os.environ.copy())\nraise SystemExit(cli.main())\n")
+''', tmp_path / "calls")
+    driver = pinned_cli_driver(tmp_path / "public_cli.py", gh)
     command = [sys.executable, str(driver), "--workspace", str(workspace),
                "task-ci-wait", "--repository", "example/fixture", "--pr", "42", "--head", HEAD, "--base", "main"]
-    env = {**os.environ, "PATH": str(binary) + os.pathsep + os.environ["PATH"],
-           "CALLS": str(tmp_path / "calls"), "PROVIDER_FIXTURES": str(responses),
-           "PIVAN_WORKSPACE_ROOT": str(workspace), "PIVAN_TASK_PATH": str(task)}
+    env = isolated_env({"PATH": str(binary) + os.pathsep + os.environ["PATH"],
+                        "PROVIDER_FIXTURES": str(responses), "PIVAN_TASK_PATH": str(task)}, workspace=workspace)
     direct = [sys.executable, str(Path(waiter.__file__)), *command[5:]]
     return command, direct, env, tmp_path
 
 
 def test_actual_public_cli_ready_zero_effect_and_argument_routing(cli):
     command, _, env, root = cli
-    result = subprocess.run(command, env=env, capture_output=True, text=True, timeout=15)
+    result = run(command, env=env, timeout=15)
     assert result.returncode == 0, result.stdout + result.stderr
     report = json.loads(result.stdout)
     assert report["outcome"] == "ready" and "CI success" in result.stderr
@@ -94,10 +83,10 @@ def test_actual_public_cli_ready_zero_effect_and_argument_routing(cli):
     checks = f"{api}/commits/{HEAD}/check-runs?filter=latest&per_page=100&page=1"
     statuses = f"{api}/commits/{HEAD}/statuses?per_page=100&page=1"
     identity = "pr view 42 --repo example/fixture --json number,url,state,headRefOid,headRefName,baseRefName"
-    assert (root / "calls").read_text().splitlines() == [
+    assert recorded_calls(root / "calls") == [call.split() for call in (
         identity, pull, checks, statuses, f"{api}/check-runs/50", f"{api}/check-suites/40",
         checks, statuses, pull, identity,
-    ]
+    )]
 
 
 @pytest.mark.parametrize("case", ["budget", "refusal"])
@@ -105,10 +94,9 @@ def test_public_cli_final_read_distinguishes_timeout_from_process_refusal(cli, c
     command, _, env, root = cli
     provider = Provider(workflow=True)
     provider.set_required("in_progress", None)
-    from saved_ci_fixtures import catalog
     workspace = root / "workspace"
-    (workspace / "epics/E0005-fixture/repos.json").write_text(catalog(provider.setup()))
-    subprocess.run(["git", "-C", str(workspace), "commit", "-am", "Actions fixture setup"], check=True, capture_output=True)
+    write_repo_catalog(workspace / "epics/E0005-fixture", repo_catalog_data(ci_expectations=[provider.setup()]))
+    git(workspace, "commit", "-am", "Actions fixture setup")
     fixtures = root / "actions"
     fixtures.mkdir()
     endpoints = {"pull": "pulls/42", "checks": f"commits/{HEAD}/check-runs?filter=latest&per_page=100&page=1",
@@ -125,10 +113,7 @@ def test_public_cli_final_read_distinguishes_timeout_from_process_refusal(cli, c
     snapshot("first")
     provider.set_required("completed", "success")
     snapshot("ready")
-    gh = root / "bin/gh"
-    gh.write_text('''#!/bin/sh
-printf '%s\\n' "$*" >> "$CALLS"
-if [ "$1 $2" = 'pr view' ]; then exec /bin/cat "$PROVIDER_FIXTURES/pr.json"; fi
+    fake_gh(root / "bin", '''if [ "$1 $2" = 'pr view' ]; then exec /bin/cat "$PROVIDER_FIXTURES/pr.json"; fi
 [ "$1" = api ] || exit 97
 case "$2" in
   */pulls/42) response=pull ;;
@@ -153,13 +138,11 @@ fi
 suffix=first
 if [ "$count" -ge 3 ]; then suffix=ready; fi
 exec /bin/cat "$ACTIONS_FIXTURES/$response-$suffix.json"
-''')
-    gh.chmod(0o755)
+''', root / 'calls')
     budget = 8
     invocation = [*command, "--max-seconds", str(budget), "--interval-seconds", str(budget)]
     actions_env = {**env, "ACTIONS_FIXTURES": str(fixtures), "ACTIONS_COUNT": str(root / "count")}
-    result = subprocess.run(invocation, env={**actions_env, "CASE": case},
-                            capture_output=True, text=True, timeout=20)
+    result = run(invocation, env={**actions_env, "CASE": case}, timeout=20)
     report = json.loads(result.stdout)
     if case == "budget":
         assert (result.returncode, report["outcome"]) == (2, "pending-timeout"), report
@@ -168,47 +151,47 @@ exec /bin/cat "$ACTIONS_FIXTURES/$response-$suffix.json"
         assert pending["identityBinding"] and pending["sources"], report
         assert "actions/workflows/30" in report["incompleteObservation"], report
         assert budget <= report["elapsedSeconds"] <= budget + 0.2, report
-        ready = subprocess.run(invocation, env={**actions_env, "CASE": "recover"},
-                               capture_output=True, text=True, timeout=5)
+        ready = run(invocation, env={**actions_env, "CASE": "recover"}, timeout=5)
         assert ready.returncode == 0 and json.loads(ready.stdout)["outcome"] == "ready", ready
     else:
         assert (result.returncode, report["outcome"]) == (5, "provider-error"), report
         assert report["observations"] == 2 and report["finalObservation"], report
         assert "fixture workflow metadata unavailable" in report["reason"], report
-    assert all(line.startswith(("pr view ", "api repos/")) for line in (root / "calls").read_text().splitlines())
+    assert all(" ".join(call).startswith(("pr view ", "api repos/")) for call in recorded_calls(root / "calls"))
 
 
 def test_actual_process_pending_deadline_final_observation_and_useful_reinvocation(cli):
     command, _, env, root = cli
-    result = subprocess.run([*command, "--max-seconds", "5", "--interval-seconds", "1"],
-                            env={**env, "PENDING": "1"}, capture_output=True, text=True, timeout=8)
+    result = run([*command, "--max-seconds", "5", "--interval-seconds", "1"],
+                            env={**env, "PENDING": "1"}, timeout=8)
     report = json.loads(result.stdout)
     assert result.returncode == 2 and report["outcome"] == "pending-timeout"
     assert report["observations"] >= 2 and report["finalObservation"]
     assert 4 <= report["elapsedSeconds"] <= 5.2
     assert result.stderr.count("CI pending") == report["observations"]
-    ready = subprocess.run(command, env=env, capture_output=True, text=True, timeout=5)
+    ready = run(command, env=env, timeout=5)
     assert ready.returncode == 0 and json.loads(ready.stdout)["outcome"] == "ready"
-    assert all(line.startswith(("pr view ", "api repos/")) for line in (root / "calls").read_text().splitlines())
+    assert all(" ".join(call).startswith(("pr view ", "api repos/")) for call in recorded_calls(root / "calls"))
 
 
 def test_actual_process_deadline_and_cancellation(cli):
     _, direct, env, root = cli
     started = time.monotonic()
-    result = subprocess.run([*direct, "--max-seconds", "0.3"], env={**env, "STALL": "1"}, capture_output=True, text=True, timeout=4)
+    result = run([*direct, "--max-seconds", "0.3"], env={**env, "STALL": "1"}, timeout=4)
     assert time.monotonic() - started < 3
     assert result.returncode == 5 and json.loads(result.stdout)["outcome"] == "provider-error"
-    entered = root / "cancellation-provider-entered"
-    process = subprocess.Popen(direct, env={**env, "STALL": "1", "CALLS": str(entered)},
+    entered = root / "calls"
+    previous_size = entered.stat().st_size
+    process = subprocess.Popen(direct, env={**env, "STALL": "1"},
                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     try:
         deadline = time.monotonic() + 5
         while time.monotonic() < deadline:
-            if entered.exists() and entered.stat().st_size:
+            if entered.stat().st_size > previous_size:
                 break
             assert process.poll() is None, "observer exited before provider entry"
             time.sleep(0.01)
-        assert entered.exists() and entered.stat().st_size, "provider did not enter within fixture startup bound"
+        assert entered.stat().st_size > previous_size, "provider did not enter within fixture startup bound"
         process.send_signal(signal.SIGTERM)
         out, _ = process.communicate(timeout=3)
         assert process.returncode == 130 and json.loads(out)["outcome"] == "cancelled"

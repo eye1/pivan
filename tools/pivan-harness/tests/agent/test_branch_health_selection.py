@@ -1,12 +1,12 @@
 import copy
 import json
-import subprocess
 
 import pytest
 import branch_health as health
 from branch_health_provider import Provider
 from branch_health_store import Store
 from test_branch_health import Github, NOW, REPO, SHA, enroll, observe, reference, row, run, workspace
+from harness_kit import git, repo_catalog_data, saved_ci_record, scheduler_record, write_kanban, write_repo_catalog
 
 
 def test_exact_72h_union_reopen_removed_reference_and_no_provider_when_inactive(workspace):
@@ -30,7 +30,8 @@ def test_invalid_or_absent_closed_date_is_not_a_candidate(workspace, closed):
 @pytest.mark.parametrize('state', ['🟡 Not started','🔴 Blocked','🔵 Proposed','🟡 In progress'])
 def test_canonical_open_observation_never_mutates_pause_stop_or_task(workspace, state):
     task = reference(workspace, state=state); path = task/'kanban.json'; metadata = json.loads(path.read_text())
-    metadata['scheduler'] = {'stopRequested':True,'pauseRequested':True,'runState':'failed'}; path.write_text(json.dumps(metadata))
+    metadata['scheduler'] = scheduler_record(stopRequested=True, pauseRequested=True, runState='failed')
+    write_kanban(task, metadata)
     original = {file.name:file.read_bytes() for file in task.iterdir()}
     assert observe(workspace, Github())['summary']['activeRepositories'] == 1
     assert original == {file.name:file.read_bytes() for file in task.iterdir()}
@@ -136,11 +137,9 @@ def test_validated_v1_upgrade_preserves_original_evidence(workspace):
 
 
 def save_no_ci(workspace, task):
-    from saved_ci_fixtures import record, catalog
-    value = record(hosted=False,checks=[]); value['repository'] = REPO
-    (task.parent/'repos.json').write_text(catalog(value))
+    write_repo_catalog(task.parent, repo_catalog_data(ci_expectations=[saved_ci_record(REPO, hosted=False)]))
     for args in (('symbolic-ref','HEAD','refs/heads/main'),('add','.'),('-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','-qm','reviewed no CI')):
-        subprocess.run(['git','-C',str(workspace),*args],check=True,capture_output=True)
+        git(workspace, *args)
 
 
 def test_exact_committed_no_ci_is_neutral_but_actions_contradiction_refuses(workspace):

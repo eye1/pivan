@@ -2,86 +2,46 @@
 import json
 import os
 from pathlib import Path
-import subprocess
 import sys
 from urllib.parse import parse_qs, urlsplit
 
 REPO = Path(__file__).resolve().parents[4]
 PACKAGE = REPO / "tools/pivan-harness"
-sys.path.insert(0, str(PACKAGE))
+sys.path[:0] = [str(PACKAGE), str(PACKAGE / "tests/agent")]
+
+from harness_kit import build_epic, build_task, git, head, init_repository, repo_catalog_data, repository_record, saved_ci_record, write_repo_catalog
 
 
-def git(root, *args):
-    return subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True, text=True).stdout.strip()
-
-
-def catalog():
-    setup = {"schemaVersion": 2, "repositories": [{"repository": "codexa-fixture/repair-fixture", "base": "main",
-        "hostedCi": True, "checks": [{"context": "Required CI", "appId": 15368}], "origin": "operator-declared"}]}
-    return json.dumps({"schemaVersion": 1, "repositories": [{"name": "repair-fixture",
-        "path": "${PIVAN_REPOSITORIES_ROOT}/repair-fixture", "remote": "codexa-fixture/repair-fixture",
-        "base": "main", "protected": "main"}], "ciExpectations": setup}) + "\n"
+def catalog(name="repair-fixture"):
+    remote = f"codexa-fixture/{name}"
+    ci = saved_ci_record(remote, checks=[{"context": "Required CI", "appId": 15368}])
+    result = repo_catalog_data(name, ci_expectations=[ci])
+    result["repositories"][0].update(remote=remote, protected="main")
+    return result
 
 
 def second_epic(workspace):
     assert (workspace / "AGENTS.md").read_text() == "# Disposable task-created smoke workspace\n"
-    epic = workspace / "epics/E8888-second"
-    epic.mkdir()
-    (epic / "epic.md").write_text("# Second fixture epic\n\n**Status:** ✅ Done\n")
-    (epic / "INDEX.md").write_text("← [README](../../README.md)\n\n# E8888-second — Task Index\n\n| # | Slug | Progress | Status |\n|---|---|---|---|\n")
-    (epic / "repos.json").write_text(catalog())
-    return epic
+    return build_epic(workspace, "E8888-second", title="Second fixture epic", status="✅ Done", catalog=catalog())
 
 
 def environment(run, workspace):
     assert (workspace / "AGENTS.md").read_text() == "# Disposable task-created smoke workspace\n"
     prepare_model_catalog(run)
-    source = run / "repositories/repair-fixture"; source.mkdir()
-    git(source, "init", "-b", "main"); git(source, "config", "user.name", "Fixture"); git(source, "config", "user.email", "fixture@example.invalid")
+    source = init_repository(run / "repositories/repair-fixture", name="Fixture", email="fixture@example.invalid")
     (source / "README.md").write_text("# Synthetic source; no real provider\n")
     git(source, "add", "."); git(source, "commit", "-m", "fixture source")
     git(source, "remote", "add", "origin", "https://github.com/codexa-fixture/repair-fixture.git")
-    sha = git(source, "rev-parse", "HEAD")
-    epic = workspace / "epics/E9999-test-epic"; task = epic / "T0001-original-failure"; task.mkdir()
+    sha = head(source)
+    epic = workspace / "epics/E9999-test-epic"
     (epic / "epic.md").write_text("# Test epic\n\n**Status:** ✅ Done\n")
-    unrelated = workspace / "epics/E7777-unrelated"
-    unrelated.mkdir()
-    (unrelated / "epic.md").write_text("# Unrelated active epic\n\n**Status:** 🔵 Active\n")
-    (unrelated / "INDEX.md").write_text("# Unrelated fixture epic\n")
-    (unrelated / "repos.json").write_text(catalog().replace("repair-fixture", "unrelated"))
-    (epic / "repos.json").write_text(catalog())
-    sys.path.insert(0, str(PACKAGE / "runtime/agent"))
-    from task_stub_publication import TaskStubPublication
-    publisher = TaskStubPublication(workspace, PACKAGE / "runtime")
-    publisher.write_stub_files(epic, {"task_id": "T0001", "task_dir": str(task), "version_dir": str(task)}, "Observation reference", "original-failure", "Fixture", "2026-11-01T00:00:00Z", classification={"workType": "test", "area": "kanban"})
-    (task / "checklist.md").write_text("""# Task T0001 — Observation reference
-← [epic](../INDEX.md)
-→ [plan](plan.md) · [trace](trace.md)
-
-## Status: ✅ Done
-**Epic:** E9999-test-epic
-**Created by:** Fixture
-**Created at:** 2026-11-01T00:00:00Z
-**Closed at:** 2026-11-01T01:00:00Z
-**Task creation state:** finalized
-**Technical specification:** not applicable — synthetic reference fixture
-
-## Goal
-Reference the synthetic repository for observation only, without any run receipt or repair association.
-
-## Phases
-### Phase 1 — Reference
-- [x] Retain repository observation reference.
-
-## Notes
-Lane/state: Done / Complete. Next action: independent observation, never automatic repair.
-""")
-    (task / "plan.md").write_text("← [checklist](checklist.md)\n\n# Plan\n\nSynthetic repository reference, not a failed-run receipt.\n")
-    (task / "trace.md").write_text("← [checklist](checklist.md)\n\n# Trace\n\nNo run receipt or repair association.\n")
-    config = json.loads((task / "kanban.json").read_text()); config.update(currentLane="Done", substate="Complete")
-    config["repositories"] = [{"name": "repair-fixture", "baseBranch": "main", "featureBranch": None, "deployTarget": None, "pullRequests": []}]
-    config["remoteCi"] = {"activeRequests": [], "runHistory": []}
-    (task / "kanban.json").write_text(json.dumps(config, indent=2) + "\n")
+    build_epic(workspace, "E7777-unrelated", title="Unrelated fixture epic", kind="ongoing", catalog=catalog("unrelated"))
+    write_repo_catalog(epic, catalog())
+    task = build_task(epic / "T0001-original-failure", title="Observation reference", status="✅ Done", creator="Fixture",
+                      created_at="2026-11-01T00:00:00Z", closed_at="2026-11-01T01:00:00Z",
+                      goal="Reference the synthetic repository for observation only, without any receipt or repair association.",
+                      items=(("x", "Retain repository observation reference."),), metadata=dict(
+                          repositories=[repository_record("repair-fixture")], remoteCi={"activeRequests": [], "runHistory": []}))
     root = workspace.parent.parent
     (root / "provider.json").write_text(json.dumps({"sha": sha}))
     (root / "original-before.json").write_text(json.dumps({p.name: p.read_text() for p in task.iterdir()}))

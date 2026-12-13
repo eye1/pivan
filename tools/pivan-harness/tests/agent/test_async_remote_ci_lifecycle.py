@@ -1,10 +1,10 @@
 import json
-import subprocess
 import sys
 
 import pytest
 from fixtures import async_ci_native
 from fixtures.async_ci_workspace import fixture
+from harness_kit import run
 import test_rh_task_finalize as lifecycle
 from kanban_schema_runtime import validate
 from kanban_schema import parse_pr_item
@@ -14,9 +14,8 @@ from kanban_terminal_verification import verify
 def test_native_fixture_cli_needs_no_site_packages(tmp_path, monkeypatch):
     (tmp_path / "cli.py").write_text("raise AssertionError('ambient cli imported')\n")
     monkeypatch.setenv("PYTHONPATH", str(tmp_path))
-    result = subprocess.run([sys.executable, "-S", str(async_ci_native.__file__), "--cli", "--version"],
-                            cwd=tmp_path, env=async_ci_native.environment(tmp_path),
-                            capture_output=True, text=True, timeout=30)
+    result = run([sys.executable, "-S", str(async_ci_native.__file__), "--cli", "--version"],
+                 cwd=tmp_path, env=async_ci_native.environment(tmp_path), timeout=30)
     assert result.returncode == 0, result.stdout + result.stderr
     assert "pivan-harness" in result.stdout
 

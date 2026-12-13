@@ -150,8 +150,7 @@ def test_derived_error_cache_is_bounded_validated_and_authoritatively_removed(wo
         malformed["taskReferenceErrors"] = bad
         with pytest.raises(ValueError):
             validate(malformed, workspace)
-    (invalid / "checklist.md").unlink()
-    (invalid / "kanban.json").unlink()
-    invalid.rmdir()
+    from shutil import rmtree
+    rmtree(invalid)
     observe(workspace, Github())
     assert Store(workspace).load()["taskReferenceErrors"] == {}

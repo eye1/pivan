@@ -13,6 +13,7 @@ from task_pr_merge import MergeRequest, merge_pr
 from task_pr_merge_rules import exit_code
 import repo_ci_expectations
 import task_pr_merge_io as merge_io
+from harness_kit import build_task, build_workspace
 from remote_ci_fixture import canonical
 import remote_ci_observation as observation
 import remote_ci_registration as registration
@@ -165,16 +166,15 @@ def exercise_merge_entrypoints(tmp_path, monkeypatch, capsys, provider, state):
     assert report["merge"]["hostedChecks"]["state"] == state, report
     assert (code == 0) == (state == "success")
     assert sum(call[1:3] == ["pr", "merge"] for call in calls) == (state == "success")
-    path = tmp_path / "epics/E0005-fixture/T1230-fixture/kanban.json"
-    path.parent.mkdir(parents=True)
+    task = build_workspace(tmp_path, "E0005-fixture") / "T1230-fixture"
+    path = task / "kanban.json"
     owner, name = repository.split("/")
     request = records.build_request(kanban_path=path, owner=owner, name=name, repo_label=name, kind="feature",
         workflow={"name": "CI", "path": None, "id": None}, required_checks=[], target_branch="feature",
         target_ref="refs/heads/feature", required_sha=fixture.head, pull_request={"number": 42, "url": current["url"]},
         registered_at="2026-11-04T00:00:00Z", state="merge-pending")
     request["mergeDelegation"] = {"state": "granted", "headSha": fixture.head, "baseBranch": "main", "version": 1}
-    data = canonical()
-    path.write_text(json.dumps(data))
+    build_task(task, status="🟡 In progress", metadata=canonical())
     assert not hasattr(registration, "gh_command")
     monkeypatch.setattr(observation, "_gh_json", provider.query)
     before = path.read_bytes()

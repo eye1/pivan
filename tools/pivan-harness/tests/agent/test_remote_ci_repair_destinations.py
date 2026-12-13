@@ -3,7 +3,7 @@ import shutil
 
 import pytest
 from remote_ci_repair_fixture import repair as repair, incident as incident, inspect, provider, locator, saved_catalog, create
-from harness_kit import git
+from harness_kit import build_epic, git
 
 
 def commit_catalog(ws, epic, body):
@@ -16,9 +16,7 @@ def commit_catalog(ws, epic, body):
 def test_done_owner_excludes_active_unrelated_without_mutation(repair, incident):
     ws, task, _ = incident
     (task.parent / "epic.md").write_text("**Status:** ✅ Done\n")
-    other = ws / "epics/E8888-unrelated"
-    other.mkdir()
-    (other / "epic.md").write_text("**Status:** 🔵 Active\n")
+    other = build_epic(ws, "E8888-unrelated", kind="ongoing")
     commit_catalog(ws, other, saved_catalog(("unrelated",)).replace("example/source", "example/unrelated"))
     before = {str(p.relative_to(ws)): p.read_bytes() for p in (ws / "epics").rglob("*") if p.is_file()}
     result = inspect(repair, ws, task)
@@ -120,9 +118,7 @@ def test_catalog_acquisition_or_trust_never_admits_a_choice(repair, incident, da
 
 def test_ready_owner_and_setup_diagnostic_remain_separate(repair, incident):
     ws, task, _ = incident
-    other = ws / "epics/E8888-incomplete"
-    other.mkdir()
-    (other / "epic.md").write_text("**Status:** ✅ Done\n")
+    other = build_epic(ws, "E8888-incomplete", status="✅ Done")
     commit_catalog(ws, other, saved_catalog().replace('"base": "main"', '"base": "release/x"'))
     result = inspect(repair, ws, task)
     assert result["epics"] == [{"path": str(task.parent), "label": task.parent.name}]

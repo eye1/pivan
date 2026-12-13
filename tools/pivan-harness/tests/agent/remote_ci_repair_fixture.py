@@ -1,20 +1,12 @@
-import importlib.util
 import json
-import sys
-from pathlib import Path
 
 import pytest
 
-AGENT = Path(__file__).resolve().parents[2] / "runtime/agent"
+from harness_kit import AGENT as AGENT, build_task, git, init_repo_with_remote, load_module, repo_catalog_data, saved_ci_record, write_repo_catalog
 
 
 def load(name):
-    spec = importlib.util.spec_from_file_location(name.replace("-", "_"), AGENT / (name + ".py"))
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
-    return module
+    return load_module(AGENT / f"{name}.py", name.replace("-", "_"))
 
 
 @pytest.fixture
@@ -22,28 +14,26 @@ def repair():
     return load("remote_ci_repair_tasks")
 
 
+def repair_catalog(*names):
+    ci = saved_ci_record("example/source", checks=[{"context": "Required CI", "appId": 15368}])
+    return repo_catalog_data(*names, ci_expectations=[ci])
+
+
 def saved_catalog(names=("source",)):
-    setup = {"schemaVersion": 2, "repositories": [{"repository": "example/source", "base": "main",
-        "hostedCi": True, "checks": [{"context": "Required CI", "appId": 15368}],
-        "origin": "operator-declared"}]}
-    from saved_ci_fixtures import router
-    return json.dumps({**router(*names), "ciExpectations": setup}) + "\n"
+    return json.dumps(repair_catalog(*names)) + "\n"
 
 
 @pytest.fixture
 def incident(tmp_path, monkeypatch):
-    from harness_kit import git, init_repo_with_remote
-
     ws, remote = init_repo_with_remote(tmp_path)
-    task = ws / "epics/E9999-test-epic/T0001-original"
-    task.mkdir()
+    epic = ws / "epics/E9999-test-epic"
+    task = build_task(epic / "T0001-original", title="Original", status="✅ Done", closed_at="2026-10-01T00:00:00Z",
+                      metadata={"remoteCi": {"activeRequests": [], "runHistory": []}})
     (ws / "AGENTS.md").write_text("# Fixture workspace\n")
     with (ws / ".gitignore").open("a") as handle:
         handle.write("scratch.noindex/\n")
     (task.parent / "epic.md").write_text("# Fixture epic\n\n**Status:** 🔵 Active — ongoing\n")
-    (task.parent / "repos.json").write_text(saved_catalog())
-    (task / "checklist.md").write_text("# Task T0001 — Original\n\n## Status: ✅ Done\n**Closed at:** 2026-10-01T00:00:00Z\n")
-    (task / "kanban.json").write_text(json.dumps({"schemaVersion": 1, "remoteCi": {"activeRequests": [], "runHistory": []}}))
+    write_repo_catalog(epic, repair_catalog("source"))
     git(ws, "add", ".")
     git(ws, "commit", "-m", "disposable protected repair setup")
     git(ws, "push", "origin", "main")
