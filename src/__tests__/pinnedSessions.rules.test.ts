@@ -1,14 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   PINNED_SESSIONS_LIMIT,
-  groupPinnedSessions,
   parsePinnedSessions,
-  pinnableSession,
   pinnedResumePresentation,
   projectOpenSessionPins,
   projectPinnedSessionGroups,
   refreshOpenSessionPins,
-  refreshPinnedSession,
   togglePinnedSession,
 } from "../features/session-launch/domain/pinnedSessions";
 import type { PiSessionTabView } from "../features/session-launch/domain/shellModel";
@@ -63,37 +60,42 @@ describe("pinned AI sessions", () => {
         (epicId, index) => ({ ...pin, path: `/history/${index}.jsonl`, epicId }),
       ),
     );
-    expect(groupPinnedSessions(entries)).toEqual([
+    expect(
+      projectPinnedSessionGroups(entries, [], {}).map(({ epicId, rows }) => ({
+        epicId,
+        pins: rows.map((row) => row.pin),
+      })),
+    ).toEqual([
       { epicId: "E0005", pins: [entries[2], entries[3], entries[5], entries[7]] },
       { epicId: "E0007", pins: [entries[4]] },
       { epicId: "E0009", pins: [entries[1]] },
       { epicId: undefined, pins: [entries[0], entries[6]] },
     ]);
-    expect(groupPinnedSessions([pin])).toEqual([{ epicId: pin.epicId, pins: [pin] }]);
   });
 
   it("refreshes a missing or stale epic from the open tab without changing the saved kind", () => {
-    const open = pinnableSession("other", pin.path, "Renamed", "E0007")!;
+    const renamed = { ...openTab, displayRole: "other" } as const;
     for (const saved of [pin, { ...pin, epicId: undefined }]) {
-      expect(refreshPinnedSession(saved, open)).toEqual({
-        ...pin,
-        label: "Renamed",
-        epicId: "E0007",
-      });
+      expect(refreshOpenSessionPins([saved], [renamed], {})).toEqual([
+        { ...pin, label: "Renamed", epicId: "E0007" },
+      ]);
     }
   });
 
-  it.each([null, "invalid"])("keeps the saved epic when the open epic is %s", (epicId) => {
-    const open = pinnableSession("epic", pin.path, "Renamed", epicId)!;
-    expect(refreshPinnedSession(pin, open)).toEqual({ ...pin, label: "Renamed" });
+  it.each([null, "invalid"])("keeps the saved epic when the open epic is %s", (groupId) => {
+    expect(refreshOpenSessionPins([pin], [{ ...openTab, groupId }], {})).toEqual([
+      { ...pin, label: "Renamed" },
+    ]);
   });
 
   it("keeps the same pin when nothing changes or the session is closed", () => {
-    expect(refreshPinnedSession(pin, pin)).toBe(pin);
-    expect(refreshPinnedSession(pin, undefined)).toBe(pin);
-    expect(refreshPinnedSession(pin, pinnableSession("epic", pin.path, pin.label, null)!)).toBe(
-      pin,
-    );
+    const entries = [pin];
+    for (const groupId of [pin.epicId, null]) {
+      expect(refreshOpenSessionPins(entries, [{ ...openTab, groupId, label: pin.label }], {})).toBe(
+        entries,
+      );
+    }
+    expect(refreshOpenSessionPins(entries, [], {})).toBe(entries);
   });
 
   it("bounds the record and refuses to evict a pin when it is full", () => {
@@ -158,15 +160,19 @@ describe("pinned AI sessions", () => {
     },
   );
 
-  it("admits only epic assistants and plain sessions with a known file", () => {
-    expect(pinnableSession("epic", pin.path, pin.label, pin.epicId)).toEqual(pin);
-    expect(pinnableSession("other", pin.path, "Plain")).toEqual({
-      path: pin.path,
-      label: "Plain",
-      kind: "ordinary",
-    });
-    expect(pinnableSession("other", null, "Plain")).toBeNull();
-    expect(pinnableSession("task", pin.path, pin.label)).toBeNull();
-    expect(pinnableSession("creator", pin.path, pin.label)).toBeNull();
+  it("captures the label, display kind and known epic for eligible Open rows", () => {
+    const actual = projectOpenSessionPins(
+      [
+        { ...openTab, label: pin.label, groupId: pin.epicId },
+        { ...openTab, label: "Plain", displayRole: "other", groupId: null },
+      ],
+      {},
+      root,
+      { state: "ready", entries: [] },
+    );
+    expect(actual.map((row) => row.pin)).toEqual([
+      pin,
+      { path: pin.path, label: "Plain", kind: "ordinary" },
+    ]);
   });
 });

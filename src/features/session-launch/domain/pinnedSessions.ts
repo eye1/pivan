@@ -16,7 +16,7 @@ export interface PinnedSession {
 export type PinnedSessionsRead =
   { state: "ready"; entries: readonly PinnedSession[] } | { state: "unsupported" };
 
-export function pinnableSession(
+function pinnableSession(
   role: PiSessionDisplayType,
   path: string | null | undefined,
   label: string,
@@ -62,7 +62,7 @@ export function parsePinnedSessions(raw: string | null, workspaceRoot: string): 
   return { state: "ready", entries: [...pins.values()] };
 }
 
-export function groupPinnedSessions(entries: readonly PinnedSession[]) {
+function groupPinnedSessions(entries: readonly PinnedSession[]) {
   const groups = new Map<string, PinnedSession[]>();
   const other: PinnedSession[] = [];
   for (const pin of entries) {
@@ -80,7 +80,7 @@ export function groupPinnedSessions(entries: readonly PinnedSession[]) {
   return other.length > 0 ? [...ordered, { epicId: undefined, pins: other }] : ordered;
 }
 
-export function refreshPinnedSession(pin: PinnedSession, openPin: PinnedSession | undefined) {
+function refreshPinnedSession(pin: PinnedSession, openPin: PinnedSession | undefined) {
   if (!openPin) return pin;
   const epicId = openPin.epicId ?? pin.epicId;
   if (openPin.label === pin.label && epicId === pin.epicId) return pin;
