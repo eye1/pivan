@@ -13,13 +13,26 @@ export type OpenDocumentRequest = {
 };
 export type RefreshRequest = string | { sourcePath: string } | void;
 
+function documentCheckout(request: OpenDocumentRequest, catalog: readonly { path: string }[]) {
+  return (
+    request.sourceCheckout ||
+    (request.source === "project"
+      ? catalog.find((checkout) => request.path.startsWith(`${checkout.path}/`))?.path
+      : undefined)
+  );
+}
+
+export function projectLogRoute(
+  request: OpenDocumentRequest,
+  catalog: readonly { path: string }[],
+) {
+  if (request.source !== "project" || !request.path.toLowerCase().endsWith(".log")) return null;
+  return { path: request.path, allowFallback: !documentCheckout(request, catalog) };
+}
+
 export function documentRoute(request: OpenDocumentRequest, catalog: readonly { path: string }[]) {
   const { path, source } = request;
-  const sourceCheckout =
-    request.sourceCheckout ||
-    (source === "project"
-      ? catalog.find((checkout) => path.startsWith(`${checkout.path}/`))?.path
-      : undefined);
+  const sourceCheckout = documentCheckout(request, catalog);
   const image = isImagePath(path);
   return {
     ...request,

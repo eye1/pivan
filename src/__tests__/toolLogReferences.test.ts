@@ -296,6 +296,15 @@ describe("tool log references", () => {
     expect(last.target).toBe(target);
     if (!target) expect(last.reason).toMatch(/Can't tell which file/);
   });
+  it("keeps every occurrence unresolved after scratch is explicitly overwritten with an unknown value", () => {
+    const label = '"$PIVAN_TASK_SCRATCH/run.log"';
+    const text = `PIVAN_TASK_SCRATCH="$UNKNOWN"; some-new-cli > ${label}; another-new-cli ${label}`;
+    const refs = toolLogReferences(text, "input", origin);
+    expect(refs.map(({ start, end, target }) => [text.slice(start, end), target])).toEqual([
+      [label, undefined],
+      [label, undefined],
+    ]);
+  });
   it("links the same derivable path wherever it appears", () => {
     const text =
       'LOG="$PIVAN_TASK_SCRATCH/a directory/日本語.log"; some-new-cli "$LOG"; another-new-cli "$LOG"';

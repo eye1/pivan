@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import type { LogPreviewTab } from "../../../shared/editorTabs";
 import { useAppDispatch, useAppSelector } from "../../../store/hooks";
 import { isWindowDisplayed } from "../../../services/window";
-import { startLogRefresh } from "../application/logRefresh";
+import { observeLogRefresh, wantsLogRefresh } from "../application/logRefresh";
 import { logSnapshot, publishLogSnapshot } from "../state/logPreviewThunks";
 import { logRefreshCancelled } from "../state/tabsSlice";
 
@@ -10,51 +10,25 @@ export function useLogPreviewRefresh(tab: LogPreviewTab) {
   const dispatch = useAppDispatch();
   const owner = useAppSelector((state) => state.workspace.summary);
   const { workspace, path, lifetime, id, autoRefresh, refreshRequest } = tab;
-  const shouldRead = autoRefresh || refreshRequest !== tab.refreshSettled;
-  useEffect(() => {
-    if (!shouldRead || owner?.root !== workspace) return;
-    let dispose: (() => void) | undefined;
-    let cancelled = false;
-    let disposed = false;
-    let reportedVisibilityFailure = false;
-    const nativeVisible = async () => {
-      try {
-        return await isWindowDisplayed();
-      } catch (error) {
-        if (!reportedVisibilityFailure) {
-          reportedVisibilityFailure = true;
-          console.warn("Unable to determine log viewer window visibility", error);
-        }
-        return false;
-      }
-    };
-    const visible = () => document.visibilityState === "visible";
-    const stop = () => {
-      dispose?.();
-      dispose = undefined;
-      cancelled = true;
-      dispatch(logRefreshCancelled({ tabId: id, lifetime, request: refreshRequest }));
-    };
-    const reconcile = () => {
-      if (disposed) return;
-      if (!visible()) {
-        stop();
-        return;
-      }
-      if (dispose || (!autoRefresh && cancelled)) return;
-      let stopped = false;
-      const stopRefresh = startLogRefresh({
+  const shouldRead = wantsLogRefresh(tab);
+  useEffect(
+    () =>
+      observeLogRefresh({
         key: lifetime,
         automatic: autoRefresh,
-        read: async () => {
-          if (!(await nativeVisible()) || stopped || !visible()) return null;
-          const snapshot = await logSnapshot(workspace, path);
-          if (stopped || !visible()) return null;
-          if (!(await nativeVisible()) || stopped || !visible()) return null;
-          return snapshot;
+        shouldRead,
+        workspace,
+        selectedRoot: owner?.root,
+        documentVisible: () => document.visibilityState === "visible",
+        subscribe: (listener) => {
+          document.addEventListener("visibilitychange", listener);
+          return () => document.removeEventListener("visibilitychange", listener);
         },
+        windowDisplayed: isWindowDisplayed,
+        visibilityFailed: (error) =>
+          console.warn("Unable to determine log viewer window visibility", error),
+        read: () => logSnapshot(workspace, path),
         publish: (snapshot) => {
-          if (!visible()) return;
           void dispatch(
             publishLogSnapshot(
               {
@@ -69,20 +43,11 @@ export function useLogPreviewRefresh(tab: LogPreviewTab) {
             ),
           );
         },
+        cancelled: () =>
+          dispatch(logRefreshCancelled({ tabId: id, lifetime, request: refreshRequest })),
         schedule: (callback, delay) => setTimeout(callback, delay),
         cancel: (timer) => clearTimeout(timer),
-      });
-      dispose = () => {
-        stopped = true;
-        stopRefresh();
-      };
-    };
-    document.addEventListener("visibilitychange", reconcile);
-    reconcile();
-    return () => {
-      disposed = true;
-      document.removeEventListener("visibilitychange", reconcile);
-      stop();
-    };
-  }, [dispatch, id, lifetime, path, workspace, owner, shouldRead, autoRefresh, refreshRequest]);
+      }),
+    [dispatch, id, lifetime, path, workspace, owner, shouldRead, autoRefresh, refreshRequest],
+  );
 }
