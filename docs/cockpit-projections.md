@@ -216,6 +216,7 @@ The selected Friction entry action uses the same confirmation UI but keeps its o
 entry/role owner: ordinal, heading and body must still match at confirmation and
 after template IO. Launching its proposal session grants no ticket-publication or
 implementation approval. Existing conversational approval/delegation remains separate.
+Both confirmations use [background wrench launch](session-launch-workflows.md#improvement-intake-and-historical-review-t1381).
 No selected source hides the actions; each empty eligible list independently disables
 its own action, including when its count badge is absent. No summary-strip/per-row
 analysis action is added. File opening, AI Trace controls and Friction proposals keep

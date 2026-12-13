@@ -593,7 +593,7 @@
     "src/__tests__/TabEditorPane.test.tsx": 24656,
     "src/__tests__/TaskCockpitAvailability.test.tsx": 6079,
     "src/__tests__/TaskCockpitChecklistProgress.test.tsx": 7743,
-    "src/__tests__/TaskCockpitFriction.test.tsx": 11899,
+    "src/__tests__/TaskCockpitFriction.test.tsx": 11778,
     "src/__tests__/TaskCockpitGitDiffPreviewPane.test.tsx": 2668,
     "src/__tests__/TaskCockpitGitEligibility.test.tsx": 8226,
     "src/__tests__/TaskCockpitGitHiddenDetach.test.tsx": 6783,
@@ -613,7 +613,10 @@
     "src/__tests__/builtInsBrowser.test.tsx": 10506,
     "src/__tests__/cockpitFrictionProposalAction.test.tsx": 5884,
     "src/__tests__/cockpitOptimizationSourceSession.test.tsx": 10045,
-    "src/__tests__/cockpitPrelaunchSelection.test.tsx": 8663,
+    "src/__tests__/cockpitPrelaunchSelection.test.tsx": {
+      "bytes": 8970,
+      "reason": "Verify both wrench confirmations request a labelled background start and restore the opener focus without overriding another focus target."
+    },
     "src/__tests__/cockpitReadModelLifetime.test.ts": 7661,
     "src/__tests__/cockpitRepositoryInspection.test.tsx": 6366,
     "src/__tests__/cockpitTimingBreakdown.test.tsx": 25293,

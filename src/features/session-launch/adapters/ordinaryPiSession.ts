@@ -1,3 +1,4 @@
+import { startBackgroundSessionJob } from "../../../app/commands/backgroundSessionStart";
 import type { AppDispatch, RootState } from "../../../store/store";
 import type { WorkspaceSummary } from "../../../types";
 import {
@@ -91,7 +92,8 @@ export function openOrdinaryPiSession(
   const workspaceRoot = workspaceSummary?.root ?? null;
   if (!workspaceRoot) return null;
   const restore = options?.resumeSession ? options.restore : undefined;
-  const background = Boolean(restore);
+  const backgroundStartLabel = options?.backgroundStartLabel;
+  const background = Boolean(restore || backgroundStartLabel);
   const canLand = background
     ? undefined
     : (options?.canLand ?? captureSessionLaunchFocus(dispatch, getState));
@@ -142,6 +144,9 @@ export function openOrdinaryPiSession(
     ...(launchIdentity ? { displayType: launchIdentity.role } : {}),
     ...(resumeSession ? { sessionPath: resumeSession.path } : {}),
   };
+  const finishBackgroundStart = backgroundStartLabel
+    ? startBackgroundSessionJob(dispatch, sid, workspaceRoot, backgroundStartLabel)
+    : undefined;
   void launchOrdinarySession(
     {
       sessionId: sid,
@@ -214,6 +219,7 @@ export function openOrdinaryPiSession(
         dispatch(
           piRpcSessionRegistered({ cockpitSessionId, rpcSessionId: sid, label: sessionName }),
         );
+        finishBackgroundStart?.();
         if (!background || warnings.length > 0) {
           dispatch(workspaceErrorSet(warnings.length > 0 ? warnings.join(" ") : null));
         }
@@ -257,6 +263,7 @@ export function openOrdinaryPiSession(
         ),
     },
   ).finally(() => {
+    finishBackgroundStart?.();
     if (resumeSession && responseReadiness.isCurrent()) {
       dispatch(sessionRestorationCompleted(sid));
       refreshPiRpcSessionSnapshot(sid);

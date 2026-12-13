@@ -189,7 +189,7 @@ export function useCockpitFrictionProposalAction({
       let sessionId;
       try {
         sessionId = openPiSession({
-          showCockpit: true,
+          backgroundStartLabel: "Starting Friction ticket proposal",
           label: "Friction ticket proposal",
           sessionName: "Friction ticket proposal",
           initialPrompt,
