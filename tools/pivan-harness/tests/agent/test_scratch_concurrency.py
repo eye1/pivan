@@ -9,6 +9,7 @@ import sys
 
 import pytest
 
+from harness_kit import build_task, build_workspace, cli as invoke, isolated_env, repo_catalog_data, run, write_raw
 from retention_workspace import NOW, retention, AGENT
 from test_scratch_categories import categories, snapshot
 from task_scratch_categories import resolve, verify
@@ -19,7 +20,8 @@ from task_resource_fence import admission, maintenance
 def child(task, body):
     program = "import sys\nsys.path.insert(0, sys.argv[1])\nfrom pathlib import Path\ntask = Path(sys.argv[2])\n" + body
     process = subprocess.Popen([sys.executable, "-u", "-c", program, str(AGENT), str(task)],
-                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                               env=isolated_env())
     try:
         yield process
     finally:
@@ -70,11 +72,8 @@ resolve(task, 'disposable', create=True)
 """
 
 
-def peer(task):
-    other = task.parent / "T0002-peer"
-    other.mkdir()
-    (other / "checklist.md").write_text("## Status: 🟡 In progress\n")
-    return other
+def peer(task, *, metadata=None):
+    return build_task(task.parent / "T0002-peer", status="🟡 In progress", metadata=metadata)
 
 
 def test_unrelated_allocation_finishes_while_first_is_paused(workspace):
@@ -243,32 +242,29 @@ def test_waiting_task_replacement_refuses_without_publication(workspace):
 
 @pytest.mark.parametrize("holder", ["maintenance", "allocation"])
 def test_real_cli_and_git_setup_and_direct_wrapper_progress(tmp_path, holder):
-    from test_rh_task_source_setup import workspace as setup_workspace, write_kanban, catalog_json, CLI, ROOT
-    root, task = setup_workspace(tmp_path / "workspace", repos_json=catalog_json("pivan"))
-    other = peer(task)
-    (other / "trace.md").write_text("# Trace\n")
-    write_kanban(other, modeType="Dispatcher-managed", autonomyLevel="A3")
+    from test_rh_task_source_setup import CLI, ROOT
+    root = tmp_path / "workspace"
+    epic = build_workspace(root, "E0005-pivan", catalog=repo_catalog_data("pivan"))
+    task = build_task(epic / "T0825-model-proof-task-source-setup", status="🟡 In progress")
+    other = peer(task, metadata={"modeType": "Dispatcher-managed", "autonomyLevel": "A3"})
     repo = tmp_path / "repositories/pivan"
     repo.mkdir(parents=True)
-    env = {key: value for key, value in os.environ.items()
-           if not key.startswith(("PIVAN_", "GIT_")) and key not in ("BASH_ENV", "ENV")}
+    env = {key: value for key, value in isolated_env().items() if not key.startswith("GIT_")}
     env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1",
                PIVAN_REPOSITORIES_ROOT=str(repo.parent), PIVAN_WORKTREE_ROOT=str(tmp_path / "worktrees"))
     def git(*args):
-        return subprocess.run(["git", "-C", str(repo), *map(str, args)], env=env,
-                              text=True, capture_output=True, check=True, timeout=15)
+        return run(["git", "-C", str(repo), *map(str, args)], env=env, check=True, timeout=15)
     for args in (("init", "-b", "main"), ("config", "user.name", "Fixture"),
                  ("config", "user.email", "fixture@example.invalid")):
         git(*args)
-    (repo / "source.txt").write_text("committed source\n")
+    write_raw(repo / "source.txt", "committed source\n")
     git("add", ".")
     git("commit", "-qm", "base")
     origin = tmp_path / "origin.git"
     git("clone", "--bare", repo, origin)
     git("remote", "add", "origin", origin)
     before = (repo / ".git/index").read_bytes(), git("rev-parse", "HEAD").stdout
-    cli = [sys.executable, str(CLI.parent / "tests/fixtures/fixture_git_cli.py"), str(CLI.parent),
-           "--workspace", str(root)]
+    cli = (CLI.parent / "tests/fixtures/fixture_git_cli.py", CLI.parent, "--workspace", root)
     @contextmanager
     def held():
         if holder == "maintenance":
@@ -282,24 +278,22 @@ def test_real_cli_and_git_setup_and_direct_wrapper_progress(tmp_path, holder):
                 release(process)
     with held():
         for category in ("evidence", "disposable", "evidence"):
-            result = subprocess.run(cli + ["task-scratch", "path", str(other), "--category", category, "--create"],
-                                    cwd=root, env=env, text=True, capture_output=True, timeout=15)
+            result = invoke(*cli, "task-scratch", "path", other, "--category", category, "--create",
+                            cwd=root, env=env, timeout=15)
             assert result.returncode == 0, result.stderr
             assert Path(result.stdout.strip()) == resolve(other, category)
             verify(other, category)
         for _ in range(2):
-            result = subprocess.run(cli + ["task-source-setup", str(other)], cwd=root, env=env,
-                                    text=True, capture_output=True, timeout=30)
+            result = invoke(*cli, "task-source-setup", other, cwd=root, env=env, timeout=30)
             assert result.returncode == 0, result.stderr
         alias = root / "scratch.noindex/E0005/T0002/source-worktrees/pivan"
         assert alias.is_symlink() and (alias / "source.txt").read_text() == "committed source\n"
-        result = subprocess.run(["/bin/bash", str(ROOT / "tools/pivan-harness/runtime/agent/rh-task-worktree.sh"), "--harness-root", str(root),
-                                 "--task", str(task), "--repo-path", str(repo), "--base", "origin/main", "--no-fetch"],
-                                cwd=root, env=env, text=True, capture_output=True, timeout=30)
+        result = run(["/bin/bash", str(ROOT / "tools/pivan-harness/runtime/agent/rh-task-worktree.sh"), "--harness-root", str(root),
+                      "--task", str(task), "--repo-path", str(repo), "--base", "origin/main", "--no-fetch"],
+                     cwd=root, env=env, timeout=30)
         assert result.returncode == 0, result.stderr
         assert "Worktree:" in result.stdout
-        collision = subprocess.run(cli + ["task-source-setup", str(task), "--branch", "e0005-t0002-peer"],
-                                   cwd=root, env=env, text=True, capture_output=True, timeout=30)
+        collision = invoke(*cli, "task-source-setup", task, "--branch", "e0005-t0002-peer", cwd=root, env=env, timeout=30)
         assert collision.returncode != 0
         assert alias.is_symlink()
     assert ((repo / ".git/index").read_bytes(), git("rev-parse", "HEAD").stdout) == before

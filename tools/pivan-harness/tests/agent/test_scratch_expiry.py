@@ -7,15 +7,15 @@ import sys
 import pytest
 
 import scratch_filesystem as safety
+from harness_kit import task_metadata, write_raw
 from retention_workspace import NOW, git, retention
 from test_terminal_worktree_retention import close
-from remote_ci_fixture import canonical
 from task_resource_fence import state_directory
 
 
 def closed(workspace, at=None, status="✅ Done"):
     root, task, scratch = workspace
-    metadata = canonical()
+    metadata = task_metadata()
     close(root, task, metadata, at or NOW - timedelta(days=8), status)
     return root, task, scratch, metadata
 
@@ -37,7 +37,7 @@ def test_t1239_shaped_global_and_local_activity_cannot_veto(workspace, monkeypat
     metadata["ownerSession"] = "retained-live-session"
     metadata["scheduler"] = {"runState": "running"}
     metadata["remoteCi"] = {"activeRequests": ["unresolved observation"]}
-    (task / "kanban.json").write_text(json.dumps(metadata))
+    write_raw(task / "kanban.json", json.dumps(metadata))
     (task / ".lock").write_text("active fixture lock")
     with state_directory(root, create=True):
         (root / "scratch.noindex/.pivan-maintenance/participant-unknown.json").write_text("{malformed activity receipt")
@@ -227,7 +227,7 @@ def test_partial_error_does_not_block_sibling_and_next_opportunity_retries(works
     root, task, scratch, metadata = closed(workspace)
     sibling = task.parent / "T0002-sibling"
     sibling.mkdir()
-    close(root, sibling, canonical(), NOW - timedelta(days=8))
+    close(root, sibling, task_metadata(), NOW - timedelta(days=8))
     other = root / "scratch.noindex/E0005/T0002"
     other.mkdir()
     (other / "temporary").write_text("expired")
@@ -247,7 +247,7 @@ def test_partial_error_does_not_block_sibling_and_next_opportunity_retries(works
 
 def test_actual_close_after_preclose_done_lane_not_later_same_lane_update(workspace):
     root, task, scratch = workspace
-    metadata = canonical()
+    metadata = task_metadata()
     metadata["currentLane"] = "Done"
     metadata["transitions"] = [{"fromLane": "Coding", "toLane": "Done", "at": retention.iso(NOW - timedelta(days=30)), "reason": "preclose lane only"}]
     (task / "checklist.md").write_text("## Status: 🟡 In progress\n")

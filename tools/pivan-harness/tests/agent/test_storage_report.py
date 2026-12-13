@@ -2,8 +2,6 @@ import json
 import os
 from datetime import timedelta
 from pathlib import Path
-import subprocess
-import sys
 from types import SimpleNamespace
 
 import pytest
@@ -12,7 +10,8 @@ import storage_classify
 import storage_measure
 import storage_report
 from storage_classification_rules import Refusal
-from retention_workspace import NOW, git, retention
+from harness_kit import cli, write_raw
+from retention_workspace import NOW, git, retention, terminal_task
 from storage_roots import resolve_roots
 from task_cleanup_configuration import Policy
 
@@ -34,7 +33,7 @@ class NoPullRequests:
 
 
 def close(task, at=NOW, status="✅ Done"):
-    (task / "checklist.md").write_text(f"## Status: {status}\n**Closed at:** {retention.iso(at)}\n")
+    terminal_task(task, at, status=status)
 
 
 def classifier(root, now=LATER, uses=()):
@@ -97,7 +96,7 @@ def test_task_scratch_bulk_is_kept_for_active_locked_or_unproven_owners(workspac
 
 
 def save_running_owner(task, heartbeat):
-    (task / "kanban.json").write_text(json.dumps({
+    write_raw(task / "kanban.json", json.dumps({
         "schemaVersion": 1, "currentLane": "Done", "ownerSession": "legacy-owner",
         "scheduler": {"runState": "running", "lastHeartbeat": retention.iso(heartbeat)},
     }))
@@ -331,15 +330,12 @@ def test_cli_json_and_usage(resources):
     root, task, _, _, path, _ = resources
     (root / "AGENTS.md").write_text("# fixture\n")
     (root / "README.md").write_text("# fixture\n")
-    env = {**os.environ, "PIVAN_WORKSPACE_ROOT": str(root)}
-    result = subprocess.run([sys.executable, str(CLI), "storage-report", "--json", "--top", "3"],
-                            capture_output=True, text=True, env=env, timeout=300)
+    result = cli(CLI, "storage-report", "--json", "--top", "3", workspace=root, timeout=300)
     assert result.returncode == 0, result.stderr
-    report = json.loads(result.stdout)
+    report = result.json
     assert report["schemaVersion"] == 1 and report["top"] == 3
     assert set(report["categories"]) == {"mainRepos", "worktrees", "artifacts", "disposableScratch", "otherScratch"}
     assert "Allocated bytes are not reclaimable" in report["allocatedBytesNote"]
     assert not any("scheduler worktree retention view unavailable" in note for note in report["notes"])
-    usage = subprocess.run([sys.executable, str(CLI), "storage-report", "--top", "0"],
-                           capture_output=True, text=True, env=env, timeout=60)
+    usage = cli(CLI, "storage-report", "--top", "0", workspace=root, timeout=60)
     assert usage.returncode == 2 and "--top must be between 1 and 50" in usage.stderr

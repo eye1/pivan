@@ -5,15 +5,15 @@ import json
 
 import pytest
 
-from retention_workspace import NOW, git, retention
+from harness_kit import pull_request_record, write_raw
+from retention_workspace import NOW, git, retention, terminal_task
 import task_retention_policy as policy
 import task_retention_worktrees as worktrees
 import task_worktree_owner as ownership
 
 
 def positive_ci(task, path, metadata):
-    pr = {"number": 1, "url": "https://github.com/example/demo/pull/1", "state": "MERGED",
-          "ci": "passed", "taskLink": str(task / "checklist.md")}
+    pr = pull_request_record("https://github.com/example/demo/pull/1", state="MERGED", ci="passed", task=task / "checklist.md")
     metadata["repositories"][0]["pullRequests"] = [pr]
     request = records.build_request(kanban_path=task / "kanban.json", owner="example", name="demo", repo_label="demo",
         kind="feature", workflow={"name": "CI", "path": ".github/workflows/ci.yaml", "id": None},
@@ -27,7 +27,7 @@ def positive_ci(task, path, metadata):
 
 
 def save_task(root, task, metadata):
-    (task / "kanban.json").write_text(json.dumps(metadata))
+    write_raw(task / "kanban.json", json.dumps(metadata))
     git(root, "add", ".")
     git(root, "commit", "-m", "fixture CI/lifecycle")
 
@@ -36,8 +36,11 @@ def save_task(root, task, metadata):
 def test_positive_ci_waits_six_hours_without_touching_scratch(resources, status):
     root, task, scratch, primary, path, metadata = resources
     request = positive_ci(task, path, metadata)
-    (task / "checklist.md").write_text(f"## Status: {status}\n**Closed at:** {policy.iso(NOW)}\n")
-    save_task(root, task, metadata)
+    lane = "Done" if status == "✅ Done" else "Cancelled"
+    metadata.update(currentLane=lane, substate="Complete" if lane == "Done" else "Cancelled")
+    terminal_task(task, metadata=metadata, status=status)
+    git(root, "add", ".")
+    git(root, "commit", "-m", "fixture CI/lifecycle")
     original = (task / "kanban.json").read_bytes()
     refs = git(primary, "show-ref")
     before = retention.sweep(root, apply=True, now=NOW)

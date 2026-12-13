@@ -3,10 +3,11 @@ import os
 from pathlib import Path
 import re
 import stat
-import subprocess
 import sys
 
 import pytest
+
+from harness_kit import build_task, build_workspace, cli as invoke, run, write_raw
 
 ROOT = Path(__file__).resolve().parents[4]
 AGENT = ROOT / "tools/pivan-harness/runtime/agent"
@@ -14,12 +15,11 @@ sys.path.insert(0, str(AGENT))
 import task_scratch as policy
 
 
-def task(ws, identity="E0005-epic/T0001-task", status="✅ Done"):
-    path = ws / "epics" / identity
-    path.mkdir(parents=True)
-    (path / "checklist.md").write_text(f"## Status: {status}\n")
-    (path / "tmp").mkdir()
-    (path / "tmp/evidence.txt").write_text("intentional disposable evidence")
+def task(ws, status="✅ Done"):
+    epic = build_workspace(ws, "E0005-epic")
+    mark = "x" if status == "✅ Done" else " "
+    path = build_task(epic / "T0001-task", status=status, items=((mark, "Fixture work complete."),))
+    write_raw(path / "tmp/evidence.txt", "intentional disposable evidence")
     return path
 
 
@@ -28,8 +28,10 @@ def probes():
     pass
 
 def test_resolution_is_id_only_and_isolated(tmp_path):
-    one = task(tmp_path, "E0005-first/T0001-task with spaces")
-    two = task(tmp_path, "E0006-second/T0001-other slug")
+    one = tmp_path / "epics/E0005-first/T0001-task with spaces"
+    two = tmp_path / "epics/E0006-second/T0001-other slug"
+    for legacy in (one, two):
+        write_raw(legacy / "checklist.md", "## Status: ✅ Done\n")
     assert policy.task_scratch_path(one) == tmp_path / "scratch.noindex/E0005/T0001"
     assert policy.task_scratch_path(two) == tmp_path / "scratch.noindex/E0006/T0001"
     assert not (tmp_path / "scratch.noindex").exists()
@@ -55,8 +57,7 @@ assert stat.S_IMODE(scratch.stat().st_mode) == 0o700
 assert os.umask(mask) == mask
 print(scratch)
 """
-    result = subprocess.run([sys.executable, "-c", script, str(AGENT), str(path), str(mask)],
-                            text=True, capture_output=True)
+    result = invoke("-c", script, AGENT, path, mask)
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == str(scratch)
 
@@ -64,14 +65,10 @@ print(scratch)
 def test_public_cli_creates_private_scratch(tmp_path):
     ws = tmp_path / "workspace with spaces"
     path = task(ws)
-    (ws / "AGENTS.md").write_text("# Fixture rules\n")
-    (ws / "README.md").write_text("# Fixture workspace\n")
     scratch = ws / "scratch.noindex/E0005/T0001"
     cli = ROOT / "tools/pivan-harness/cli.py"
-    result = subprocess.run(
-        [sys.executable, "-c", "import os,sys; os.umask(0); os.execv(sys.executable, [sys.executable, *sys.argv[1:]])",
-         str(cli), "--workspace", str(ws), "task-scratch", "path", str(path), "--create"],
-        text=True, capture_output=True)
+    result = invoke("-c", "import os,sys; os.umask(0); os.execv(sys.executable, [sys.executable, *sys.argv[1:]])",
+                    cli, "--workspace", ws, "task-scratch", "path", path, "--create")
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == str(scratch)
     assert stat.S_IMODE(scratch.stat().st_mode) == 0o700
@@ -232,9 +229,7 @@ def embedded_context(path, ws):
     prefix, inline = section.split('r#"', 1)
     includes = re.findall(r'include_str!\("([^\"]+)"\)', prefix)
     script = "".join((rust.parent / relative).read_text() for relative in includes) + inline.rsplit('"#', 1)[0]
-    env = {**os.environ, "PIVAN_WORKSPACE_ROOT": str(ws)}
-    result = subprocess.run([sys.executable, "-I", "-B", "-", str(path)], input=script, env=env,
-                            text=True, capture_output=True)
+    result = run([sys.executable, "-I", "-B", "-", str(path)], input=script, workspace=ws)
     assert result.returncode == 0, result.stderr
     return result.stdout
 

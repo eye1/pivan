@@ -5,6 +5,7 @@ import stat
 
 import pytest
 
+from harness_kit import build_task, cli, isolated_env, task_metadata
 from retention_workspace import NOW, retention
 from test_scratch_expiry import closed
 from task_scratch import task_scratch_path
@@ -266,12 +267,9 @@ def test_submitted_images_use_real_resolver_and_configured_evidence_expiry(works
     import base64
     import hashlib
     from pathlib import Path
-    import subprocess
-    import sys
     from test_task_scratch import ROOT
     from test_task_retention import git
     from test_terminal_worktree_retention import close
-    from remote_ci_fixture import canonical
     from task_cleanup_configuration import Policy
 
     root, first, scratch = workspace
@@ -281,7 +279,6 @@ def test_submitted_images_use_real_resolver_and_configured_evidence_expiry(works
     (root / ".agents/skills").mkdir(parents=True)
     (root / ".gitignore").write_text("/scratch.noindex/\n/artifacts/\n")
     second = first.parent / "T0002-second"
-    second.mkdir()
     tasks = [first, second]
     png = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aD1sAAAAASUVORK5CYII=")
     staging = root / "session-staging.png"
@@ -290,13 +287,12 @@ def test_submitted_images_use_real_resolver_and_configured_evidence_expiry(works
     artifact.parent.mkdir(parents=True)
     artifact.write_bytes(b"historical artifact sentinel")
     destinations = []
-    cli = ROOT / "tools/pivan-harness/cli.py"
+    entry = ROOT / "tools/pivan-harness/cli.py"
+    env = isolated_env({"PIVAN_TASK_PATH": str(first), "PIVAN_TASK_SCRATCH": str(scratch)})
     for task in tasks:
-        (task / "checklist.md").write_text("## Status: 🟡 In progress\n")
-        env = {**os.environ, "PIVAN_TASK_PATH": str(first), "PIVAN_TASK_SCRATCH": str(scratch)}
-        result = subprocess.run([sys.executable, str(cli), "--workspace", str(root),
-            "task-scratch", "path", str(task), "--category", "evidence", "--create"],
-            env=env, capture_output=True, text=True)
+        build_task(task, status="🟡 In progress")
+        result = cli(entry, "--workspace", root, "task-scratch", "path", task,
+                     "--category", "evidence", "--create", env=env)
         assert result.returncode == 0, result.stderr
         evidence = Path(result.stdout.strip())
         assert evidence == task_scratch_path(task) / "evidence"
@@ -330,7 +326,7 @@ def test_submitted_images_use_real_resolver_and_configured_evidence_expiry(works
     retention.sweep(root, apply=True, now=NOW + timedelta(days=20), policy=policy)
     assert all(path.read_bytes() == png for path in destinations)
     for task in tasks:
-        close(root, task, canonical(), NOW)
+        close(root, task, task_metadata(), NOW)
     retention.sweep(root, apply=True, now=NOW + timedelta(hours=6), policy=policy)
     assert all(path.read_bytes() == png for path in destinations)
     assert all(not (task_scratch_path(task) / "disposable").exists() for task in tasks)
@@ -342,21 +338,18 @@ def test_submitted_images_use_real_resolver_and_configured_evidence_expiry(works
 
 
 def test_real_source_category_cli_and_retired_preserve_refusal(workspace):
-    import subprocess
-    import sys
     from test_task_scratch import ROOT
     root, task, scratch = workspace
     scratch.chmod(0o700)
     (root / "README.md").write_text("# Disposable workspace\n")
     (root / "AGENTS.md").write_text("# Disposable guidance\n")
     (root / ".agents/skills").mkdir(parents=True)
-    cli = ROOT / "tools/pivan-harness/cli.py"
-    command = [sys.executable, str(cli), "--workspace", str(root), "task-scratch"]
-    result = subprocess.run(command + ["path", str(task), "--category", "disposable", "--create"], capture_output=True, text=True)
+    command = (ROOT / "tools/pivan-harness/cli.py", "--workspace", root, "task-scratch")
+    result = cli(*command, "path", task, "--category", "disposable", "--create")
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == str(scratch / "disposable")
     before = snapshot(root)
-    result = subprocess.run(command + ["preserve", str(task), "--category", "disposable"], capture_output=True, text=True)
+    result = cli(*command, "preserve", task, "--category", "disposable")
     assert result.returncode != 0 and "invalid choice" in result.stderr
     assert not result.stdout
     assert snapshot(root) == before
