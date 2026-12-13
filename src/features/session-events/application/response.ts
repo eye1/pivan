@@ -14,13 +14,14 @@ import type {
   PiRpcResponsePayload,
   TreeEntry,
 } from "../../../types/piRpc";
+import {
+  contextPercentFromState,
+  contextReadFreshness,
+  isForeignUsageIdentity,
+  matchesUsageIdentity,
+  usageIdentity,
+} from "../domain/responseValidity";
 import type { SessionEventContext, SessionRoutingState } from "./contracts";
-
-function usageIdentity(data: unknown) {
-  const fields = isRecord(data) ? data : {};
-  const literal = (value: unknown) => (typeof value === "string" && value.trim() ? value : null);
-  return { id: literal(fields.sessionId), path: literal(fields.sessionFile) };
-}
 
 function updateResponseIdentity(
   data: unknown,
@@ -55,14 +56,7 @@ function projectSessionUsageResponse(
     present({ kind: "sessionUserMessageCount", value: null });
   };
   if (payload.success === false) {
-    const received = usageIdentity(data);
-    const expected = state?.usageIdentity;
-    if (
-      expected &&
-      ((received.id && expected.id && received.id !== expected.id) ||
-        (received.path && expected.path && received.path !== expected.path))
-    )
-      return;
+    if (isForeignUsageIdentity(usageIdentity(data), state?.usageIdentity)) return;
     if (command === "get_session_stats") clear();
     return;
   }
@@ -83,15 +77,8 @@ function projectSessionUsageResponse(
   if (command !== "get_session_stats" || !state.usageIdentity) return;
   const received = usageIdentity(data);
   const expected = state.usageIdentity;
-  if (
-    (received.id && expected.id && received.id !== expected.id) ||
-    (received.path && expected.path && received.path !== expected.path)
-  )
-    return;
-  const matches =
-    Boolean(expected.id || expected.path) &&
-    (!expected.id || received.id === expected.id) &&
-    (!expected.path || received.path === expected.path);
+  if (isForeignUsageIdentity(received, expected)) return;
+  const matches = matchesUsageIdentity(received, expected);
   present({
     kind: "sessionUsage",
     sessionPath: expected.path,
@@ -115,62 +102,13 @@ function projectSessionUsageResponse(
   });
 }
 
-function contextReadFreshness(
-  payload: PiRpcResponsePayload,
-  state?: SessionRoutingState,
-): { sample: boolean; identity: boolean } {
-  const unrestricted = { sample: true, identity: true };
-  const stale = { sample: false, identity: false };
-  if (payload.command !== "get_state" && payload.command !== "get_session_stats")
-    return unrestricted;
-  const reads = state?.contextUsageReads;
-  if (reads?.after === null || reads?.after === undefined) return unrestricted;
-  const match =
-    typeof payload.responseId === "string"
-      ? /^context-usage-(\d+)$/.exec(payload.responseId)
-      : null;
-  const sequence = match ? Number(match[1]) : null;
-  if (
-    sequence === null ||
-    !Number.isSafeInteger(sequence) ||
-    sequence <= reads.after ||
-    (payload.command === "get_state" && sequence <= reads.latestState)
-  )
-    return stale;
-  const received = usageIdentity(payload.data);
-  const expected = state?.usageIdentity;
-  if (
-    payload.command === "get_session_stats" &&
-    expected &&
-    ((received.id && expected.id && received.id !== expected.id) ||
-      (received.path && expected.path && received.path !== expected.path))
-  )
-    return stale;
-  if (payload.command === "get_state") reads.latestState = sequence;
-  const sample = sequence > reads.latest;
-  const data = payload.data as { contextUsage?: { percent?: unknown } } | null;
-  const percent =
-    payload.command === "get_session_stats"
-      ? normalizeContextPct(data?.contextUsage?.percent)
-      : contextPercentFromState(payload.data);
-  if (sample && payload.success !== false && percent !== null) reads.latest = sequence;
-  return { sample, identity: true };
-}
-
 function publishStatsResponse(
   data: unknown,
   state: SessionRoutingState | undefined,
   present: SessionEventContext["present"],
   contextSampleFresh: boolean,
 ): void {
-  const received = usageIdentity(data);
-  const expected = state?.usageIdentity;
-  if (
-    state?.usageDisconnected ||
-    (expected &&
-      ((received.id && expected.id && received.id !== expected.id) ||
-        (received.path && expected.path && received.path !== expected.path)))
-  )
+  if (state?.usageDisconnected || isForeignUsageIdentity(usageIdentity(data), state?.usageIdentity))
     return;
   const stats = data as {
     cost?: number;
@@ -307,15 +245,6 @@ function publishCurrentModel(model: unknown, present: SessionEventContext["prese
   if (modelLabel) present({ kind: "thinkingCapabilitiesRequested", value: modelLabel });
 }
 
-function contextPercentFromState(data: unknown): number | null {
-  if (!isRecord(data)) return null;
-  const used = normalizeContextPct(data.tokensUsed);
-  const ctx = data.contextWindow;
-  return used !== null && typeof ctx === "number" && Number.isFinite(ctx) && ctx > 0
-    ? normalizeContextPct(Math.round((used / ctx) * 100))
-    : null;
-}
-
 function publishStateResponse(
   data: unknown,
   sessionId: string,
@@ -428,6 +357,14 @@ function publishQueueCleared(
   });
 }
 
+function recordContextRead(payload: PiRpcResponsePayload, state?: SessionRoutingState) {
+  const reads = state?.contextUsageReads;
+  const freshness = contextReadFreshness(payload, reads, state?.usageIdentity);
+  if (reads && freshness.latest !== undefined) reads.latest = freshness.latest;
+  if (reads && freshness.latestState !== undefined) reads.latestState = freshness.latestState;
+  return freshness;
+}
+
 export function handlePiRpcResponse({
   payload,
   sessionId,
@@ -447,7 +384,7 @@ export function handlePiRpcResponse({
 }): void {
   const { command, data } = payload;
   if (state?.usageDisconnected && payload.success !== false) return;
-  const freshness = contextReadFreshness(payload, state);
+  const freshness = recordContextRead(payload, state);
   if (command === "get_state" && payload.success !== false && !freshness.identity) return;
   projectSessionUsageResponse(payload, state, present);
   if (command === "compact") return;

@@ -1,15 +1,17 @@
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createSessionEventMemory,
   createSessionEventWorkflow,
   type SessionEffects,
-  type SessionEventSource,
 } from "../features/session-events/application";
 import { createStartGitSync } from "../features/session-events/application/startGitSync";
 import { createSessionFacts } from "../features/session-events/events/factsAdapter";
 import { selectWorkspaceAutoSyncRequest } from "../store/selectors/uiPrefsSelectors";
 import {
   activityLoaded,
+  piRpcSlice,
+  promptSubmitted,
+  userInputSent,
   sessionConnecting,
 } from "../features/session-interaction/state/piRpcSlice";
 import { gitSyncDiagnosticSet } from "../features/git/state/gitSlice";
@@ -18,9 +20,16 @@ import { resolveAutoSyncFixture } from "./factories/workspaceAutoSync";
 import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
 import { makeWorkspaceSummary } from "./factories/workspace";
 
+import {
+  deferred,
+  openSessionWorkflow,
+  sessionEventSourceFixture,
+  settleWorkflowEffects,
+} from "./factories/sessionEventAdapterHarness";
+import { measurementFixture } from "./factories/piResponseMeasurement";
+
 const sessionId = "session-a";
 const origin = { sessionId };
-type Handlers = { [K in keyof SessionEventSource]: Parameters<SessionEventSource[K]>[0] };
 const releases: Array<() => void> = [];
 
 beforeEach(() => vi.useFakeTimers());
@@ -35,36 +44,7 @@ async function open(cockpitSessionId: number | null = 7) {
   store.dispatch(sessionConnecting(sessionId));
   store.dispatch(workspaceLoaded(makeWorkspaceSummary({ root: "/ws" })));
   resolveAutoSyncFixture(store.dispatch);
-  const handlers: Partial<Handlers> = {};
-  const listen =
-    <K extends keyof Handlers>(key: K) =>
-    async (handler: Handlers[K]) => {
-      handlers[key] = handler;
-      return () => {};
-    };
-  const source: SessionEventSource = {
-    handlePublicationAvailable: listen("handlePublicationAvailable"),
-    handleStatus: listen("handleStatus"),
-    handleText: listen("handleText"),
-    handleThinking: listen("handleThinking"),
-    handleThinkingEnd: listen("handleThinkingEnd"),
-    handleMessageEnd: listen("handleMessageEnd"),
-    handleToolUse: listen("handleToolUse"),
-    handleToolResult: listen("handleToolResult"),
-    handleQuestion: listen("handleQuestion"),
-    handleDone: listen("handleDone"),
-    handleAgentStart: listen("handleAgentStart"),
-    handleAgentEnd: listen("handleAgentEnd"),
-    handleToolOutputUpdate: listen("handleToolOutputUpdate"),
-    handleQueueUpdate: listen("handleQueueUpdate"),
-    handleProgress: listen("handleProgress"),
-    handleCompactionStart: listen("handleCompactionStart"),
-    handleCompactionEnd: listen("handleCompactionEnd"),
-    handleResponse: listen("handleResponse"),
-    handleError: listen("handleError"),
-    handleToolCallUpdate: listen("handleToolCallUpdate"),
-    handleWorkspaceCommands: listen("handleWorkspaceCommands"),
-  };
+  const { handlers, retained, source } = sessionEventSourceFixture();
   const ports: Parameters<typeof createStartGitSync>[0] = {
     readRequest: () => selectWorkspaceAutoSyncRequest(store.getState()),
     readDiagnostic: () => store.getState().git.currentGitSyncDiagnostic,
@@ -124,13 +104,23 @@ async function open(cockpitSessionId: number | null = 7) {
     const { selection, tabs, harness, uiPrefs } = store.getState();
     return [selection, tabs, harness.liveCockpitSessionId, uiPrefs.cockpitVisible];
   };
-  return { store, handlers, effects, ports, dispose: workflow.dispose, session, intent, present };
+  return {
+    store,
+    handlers,
+    retained,
+    effects,
+    ports,
+    dispose: workflow.dispose,
+    session,
+    intent,
+    present,
+  };
 }
 
 it.each(["sessionUserMessageCount", "sessionCompactionCount"] as const)(
   "publishes saved %s only for the confirmed session identity",
   async (kind) => {
-    const { handlers: h, session, present, effects, dispose } = await open();
+    const { handlers: h, retained, session, present, effects, dispose } = await open();
     const saved = { sessionId: "saved", sessionFile: "/saved" };
     const reply = (command: string, data: unknown, success = true) =>
       h.handleResponse!({ ...origin, command, data, success });
@@ -185,7 +175,12 @@ it.each(["sessionUserMessageCount", "sessionCompactionCount"] as const)(
     }
     const before = totals();
     dispose();
-    stats(99, next);
+    retained.handleResponse!({
+      ...origin,
+      command: "get_session_stats",
+      success: true,
+      data: { ...next, [kind]: 99 },
+    });
     expect(totals()).toEqual(before);
   },
 );
@@ -508,7 +503,7 @@ it("classifies a start-sync index.lock collision as retryable", async () => {
 });
 
 it("publishes a Kanban stop notice and refreshes originating thinking without restarting or navigating", async () => {
-  const { handlers: h, session, intent, dispose, effects, present } = await open();
+  const { handlers: h, retained, session, intent, dispose, effects, present } = await open();
   const before = intent();
   effects.refreshSnapshot.mockClear();
   const snapshot = {
@@ -535,8 +530,8 @@ it("publishes a Kanban stop notice and refreshes originating thinking without re
   });
   dispose();
   const count = present.mock.calls.length;
-  h.handleResponse!({ ...origin, ...snapshot });
-  h.handleProgress!({ ...origin, ...thinking });
+  retained.handleResponse!({ ...origin, ...snapshot });
+  retained.handleProgress!({ ...origin, ...thinking });
   expect(present).toHaveBeenCalledTimes(count);
   expect(effects.refreshSnapshot).toHaveBeenCalledExactlyOnceWith(sessionId);
   expect(intent()).toEqual(before);
@@ -618,3 +613,425 @@ it.each([
     expect(entry.sessionContent).toBe(empty ? "" : undefined);
   },
 );
+
+describe("event ingress and publication", () => {
+  it("invalidates the activity identity epoch on confirmed same-path Resume, never cancelled navigation", async () => {
+    const f = await openSessionWorkflow();
+    f.handlers.handleStatus!({ sessionId: "s1", status: "connected" });
+    f.handlers.handleAgentStart!({ sessionId: "s1", eventType: "turn_start" });
+    f.handlers.handleResponse!({
+      sessionId: "s1",
+      command: "get_state",
+      success: true,
+      data: { sessionFile: "/saved" },
+    });
+    f.store.dispatch(
+      piRpcSlice.actions.activityHistoryRequested({
+        sessionId: "s1",
+        requestId: "old-read",
+        sessionPath: "/saved",
+      }),
+    );
+    const response = {
+      sessionId: "s1",
+      command: "resume_session",
+      success: true,
+      data: { sessionFile: "/saved", cancelled: true },
+    };
+    f.handlers.handleResponse!(response);
+    expect(f.session().activityHistoryRequest?.requestId).toBe("old-read");
+    f.handlers.handleResponse!({ ...response, data: { ...response.data, cancelled: false } });
+    expect(f.session().activityHistoryRequest).toBeUndefined();
+    expect(f.session().activityRange).toBeUndefined();
+    f.workflow.dispose();
+  });
+  it.each(["before", "after", "none"])(
+    "correlates handled input with extension activity %s acknowledgment",
+    async (extension) => {
+      const f = await openSessionWorkflow();
+      const { store } = f;
+      store.dispatch(sessionConnecting("s2"));
+      f.handlers.handleStatus!({ sessionId: "s1", status: "connected" });
+      store.dispatch(userInputSent({ sessionId: "s1", text: "/handled" }));
+      store.dispatch(promptSubmitted({ sessionId: "s1", requestId: "input-1" }));
+      const response = {
+        sessionId: "s1",
+        command: "prompt",
+        responseId: "input-1",
+        success: true,
+        data: { disposition: "handled" },
+      };
+      for (const change of [
+        { responseId: "foreign" },
+        { sessionId: "s2" },
+        { command: "steer" },
+        { data: {} },
+        { data: { disposition: "unknown" } },
+      ]) {
+        f.handlers.handleResponse!({ ...response, ...change });
+        expect(store.getState().piRpc.sessions.s1.isRunning).toBe(true);
+      }
+      if (extension === "before") f.handlers.handleAgentStart!({ sessionId: "s1" });
+      f.handlers.handleResponse!(response);
+      expect(store.getState().piRpc.sessions.s1.isRunning).toBe(extension === "before");
+      if (extension === "after") f.handlers.handleAgentStart!({ sessionId: "s1" });
+      f.handlers.handleResponse!(response);
+      expect(store.getState().piRpc.sessions.s1.isRunning).toBe(extension !== "none");
+      expect(
+        store
+          .getState()
+          .piRpc.sessions.s1.activityLog.some(
+            (e) => e.type === "user-input" && e.text === "/handled",
+          ),
+      ).toBe(true);
+      expect(f.effects.flushGitSync).not.toHaveBeenCalled();
+      if (extension === "none") {
+        store.dispatch(promptSubmitted({ sessionId: "s1", requestId: "input-2" }));
+        f.handlers.handleResponse!(response);
+        expect(store.getState().piRpc.sessions.s1.pendingInputId).toBe("input-2");
+      }
+      f.workflow.dispose();
+      f.retained.handleResponse!({ ...response, responseId: "input-2" });
+      if (extension === "none")
+        expect(store.getState().piRpc.sessions.s1.pendingInputId).toBe("input-2");
+      expect(store.getState().piRpc.sessions.s2.isRunning).toBe(false);
+    },
+  );
+
+  it.each(["started", "queued"])(
+    "%s acceptance is not completion or queue arithmetic",
+    async (disposition) => {
+      const f = await openSessionWorkflow();
+      const { store } = f;
+      store.dispatch(promptSubmitted({ sessionId: "s1", requestId: "input" }));
+      f.handlers.handleResponse!({
+        sessionId: "s1",
+        command: "prompt",
+        responseId: "input",
+        success: true,
+        data: { disposition },
+      });
+      expect(store.getState().piRpc.sessions.s1.isRunning).toBe(true);
+      expect(f.effects.flushGitSync).not.toHaveBeenCalled();
+      expect(store.getState().piRpc.sessions.s1.activityLog).toEqual([]);
+      f.workflow.dispose();
+    },
+  );
+
+  it("settled cancellation uses the existing abort projection once and flushes once", async () => {
+    const f = await openSessionWorkflow();
+    f.handlers.handleStatus!({ sessionId: "s1", status: "connected" });
+    f.handlers.handleAgentStart!({ sessionId: "s1", eventType: "turn_start" });
+    f.handlers.handleDone!({ sessionId: "s2", aborted: true });
+    expect(f.session().isRunning).toBe(true);
+    f.handlers.handleDone!({ sessionId: "s1", aborted: true });
+    f.handlers.handleDone!({ sessionId: "s1", aborted: true });
+    f.handlers.handleStatus!({ sessionId: "s1", status: "idle" });
+    expect(f.session().isRunning).toBe(false);
+    expect(
+      f
+        .session()
+        .activityLog.filter((e) => e.type === "status" && e.status === "Operation aborted"),
+    ).toHaveLength(1);
+    expect(f.effects.flushGitSync).toHaveBeenCalledTimes(1);
+    f.workflow.dispose();
+  });
+  it.each(["new_session", "switch_session", "resume_session", "fork", "clone"])(
+    "clears context on %s and explicit same-path logical identity replacement",
+    async (command) => {
+      const f = await openSessionWorkflow();
+      const respond = (command: string, data: unknown, success = true) =>
+        f.handlers.handleResponse!({ sessionId: "s1", command, data, success });
+      const samples = () => f.present.filter((event) => event.kind === "contextPct");
+      respond("get_state", { sessionId: "A", sessionFile: "/same" });
+      respond("get_session_stats", { contextUsage: { percent: 42 } });
+      respond(command, {}, false);
+      expect(samples()).toEqual([{ kind: "contextPct", value: 42 }]);
+      respond(command, {});
+      expect(samples().at(-1)).toEqual({ kind: "contextPct", value: 0 });
+      respond("get_session_stats", {
+        sessionId: "A",
+        sessionFile: "/same",
+        contextUsage: { percent: 99 },
+      });
+      respond("get_state", undefined);
+      respond("get_session_stats", { contextUsage: { percent: 99 } });
+      expect(samples().at(-1)).toEqual({ kind: "contextPct", value: 0 });
+      respond("get_state", { sessionId: "A", sessionFile: "/same" });
+      respond("get_session_stats", { contextUsage: { percent: 42 } });
+      respond("get_state", { sessionId: "B", sessionFile: "/same" });
+      expect(samples().at(-1)).toEqual({ kind: "contextPct", value: 0 });
+      f.workflow.dispose();
+    },
+  );
+
+  it("retains a stats-first sample through initial identity discovery and partial state refresh", async () => {
+    const f = await openSessionWorkflow();
+    const respond = (command: string, data: unknown) =>
+      f.handlers.handleResponse!({ sessionId: "s1", command, data, success: true });
+    respond("get_session_stats", { contextUsage: { percent: 42 } });
+    respond("get_state", { sessionId: "A", sessionFile: "/A" });
+    respond("get_state", undefined);
+    respond("get_state", { sessionId: "A" });
+    respond("get_state", { sessionFile: "/A" });
+    respond("get_session_stats", {
+      sessionId: "foreign",
+      sessionFile: "/A",
+      contextUsage: { percent: 99 },
+    });
+    respond("get_session_stats", undefined);
+    expect(f.present.filter((event) => event.kind === "contextPct")).toEqual([
+      { kind: "contextPct", value: 42 },
+    ]);
+    f.workflow.dispose();
+  });
+
+  it("publishes matching saved usage, replaces malformed totals and rejects stale/disposed identities", async () => {
+    const f = await openSessionWorkflow();
+    const usage = { input: 100, cacheRead: 300, cacheWrite: 100 };
+    const response = (command: string, data: unknown, sessionId = "s1", success = true) =>
+      f.handlers.handleResponse!({ sessionId, command, success, data });
+    const values = () => f.present.filter((p) => p.kind === "sessionUsage");
+    const lastUsage = () => {
+      const entries = values();
+      return entries[entries.length - 1];
+    };
+    response("get_session_stats", { sessionId: "old", tokens: usage });
+    expect(values()).toHaveLength(0);
+    response("get_state", { sessionId: "saved", sessionFile: "/saved" });
+    response("get_session_stats", { sessionId: "saved", sessionFile: "/saved", tokens: usage });
+    expect(lastUsage()).toEqual({ kind: "sessionUsage", sessionPath: "/saved", value: usage });
+    response("get_session_stats", { sessionId: "saved", sessionFile: "/saved", tokens: usage });
+    expect(lastUsage()?.value).toEqual(usage);
+    const count = values().length;
+    const costsBeforeForeign = f.present.filter((p) => p.kind === "sessionCost").length;
+    response("get_session_stats", {
+      sessionId: "foreign",
+      sessionFile: "/foreign",
+      tokens: usage,
+      cost: 999,
+    });
+    expect(f.present.filter((p) => p.kind === "sessionCost")).toHaveLength(costsBeforeForeign);
+    response(
+      "get_session_stats",
+      { sessionId: "saved", sessionFile: "/saved", tokens: usage },
+      "other-rpc",
+    );
+    expect(values()).toHaveLength(count);
+    response("get_session_stats", {
+      sessionId: "saved",
+      sessionFile: "/saved",
+      tokens: { input: 1 },
+    });
+    expect(lastUsage()?.value).toBeNull();
+    response("get_session_stats", {});
+    expect(lastUsage()?.value).toBeNull();
+    response("get_session_stats", {}, "s1", false);
+    expect(lastUsage()?.value).toBeNull();
+    expect(f.published.some((p) => p.kind === "sessionError")).toBe(false);
+
+    for (const command of ["new_session", "switch_session", "resume_session", "fork", "clone"]) {
+      response(command, {});
+      expect(lastUsage()?.value).toBeNull();
+      const awaiting = values().length;
+      response("get_session_stats", { sessionId: "saved", sessionFile: "/saved", tokens: usage });
+      expect(values()).toHaveLength(awaiting);
+      response("get_state", { sessionId: command, sessionFile: `/${command}` });
+      response("get_session_stats", { sessionId: "saved", sessionFile: "/saved", tokens: usage });
+      expect(lastUsage()?.value).toBeNull();
+      response("get_session_stats", {
+        sessionId: command,
+        sessionFile: `/${command}`,
+        tokens: usage,
+      });
+      expect(lastUsage()?.value).toEqual(usage);
+    }
+    response("get_state", { sessionId: "ephemeral" });
+    response("get_session_stats", { sessionId: "ephemeral", tokens: usage });
+    expect(lastUsage()?.value).toEqual(usage);
+    response("get_state", { sessionId: "next-ephemeral" });
+    response("get_session_stats", { sessionId: "ephemeral", tokens: usage });
+    expect(lastUsage()?.value).toBeNull();
+    f.handlers.handleStatus!({ sessionId: "s1", status: "disconnected" });
+    const disconnected = values().length;
+    response("get_state", { sessionId: "next-ephemeral" });
+    response("get_session_stats", { sessionId: "next-ephemeral", tokens: usage });
+    expect(values()).toHaveLength(disconnected);
+    const retained = f.retained.handleResponse!;
+    f.workflow.dispose();
+    retained({
+      sessionId: "s1",
+      command: "get_session_stats",
+      success: true,
+      data: { tokens: usage },
+    });
+    expect(values()).toHaveLength(disconnected);
+  });
+
+  it("routes measurement facts without phase/settlement effects and rejects foreign/disposed facts", async () => {
+    const f = await openSessionWorkflow();
+    const payload = {
+      sessionId: "s1",
+      eventType: "response_measurement",
+      measurement: measurementFixture(),
+    };
+    f.handlers.handleProgress!(payload);
+    f.handlers.handleProgress!({
+      ...payload,
+      measurement: measurementFixture({ sequence: 2, lastMs: 4499 }),
+    });
+    const receivedAt = f.context.clock.now();
+    expect(f.published).toHaveLength(0);
+    await f.clock.advance(16);
+    expect(f.published.map((e) => e.kind)).toEqual(["responseMeasurementReceived"]);
+    expect(f.published[0].payload).toMatchObject({
+      receivedAt,
+      measurement: { sequence: 2, lastMs: 4499 },
+    });
+    f.handlers.handleProgress!({ ...payload, sessionId: "foreign" });
+    f.workflow.dispose();
+    f.retained.handleProgress!(payload);
+    expect(f.published).toHaveLength(1);
+  });
+  it("flushes ordered streams before finalization and settles once; foreign/late input publishes nothing", async () => {
+    const f = await openSessionWorkflow();
+    expect(f.order.slice(0, 3)).toEqual(["handleResponse:s1", "ready", "handleStatus:s1"]);
+    f.handlers.handleText!({ sessionId: "s1", delta: "a" });
+    f.handlers.handleText!({ sessionId: "s1", delta: "b" });
+    f.handlers.handleThinking!({ sessionId: "s1", delta: "why" });
+    f.handlers.handleMessageEnd!({
+      sessionId: "s1",
+      data: { role: "assistant", content: [{ type: "text", text: "abc" }] },
+    });
+    expect(f.published.map((e) => e.kind)).toEqual([
+      "turnRunning",
+      "textReceived",
+      "textReceived",
+      "thinkingReceived",
+      "responsePhaseChanged",
+      "messageFinalized",
+    ]);
+    expect(f.published[1].payload).toEqual({ sessionId: "s1", delta: "a" });
+    expect(f.published[2].payload).toEqual({ sessionId: "s1", delta: "b" });
+    expect(f.published[5].payload).toMatchObject({
+      text: "abc",
+      thinking: "",
+      appendIfMissing: true,
+    });
+    f.handlers.handleAgentEnd!({ sessionId: "s1" });
+    expect(f.published.some((e) => e.kind === "turnIdle")).toBe(false);
+    f.handlers.handleDone!({ sessionId: "s1" });
+    f.handlers.handleDone!({ sessionId: "s1" });
+    f.handlers.handleStatus!({ sessionId: "s1", status: "idle" });
+    expect(f.published.filter((e) => e.kind === "turnIdle")).toHaveLength(1);
+    expect(f.effects.flushGitSync).toHaveBeenCalledTimes(1);
+    const before = [...f.published];
+    f.handlers.handleText!({ sessionId: "foreign", delta: "wrong" });
+    f.workflow.dispose();
+    f.retained.handleResponse!({ sessionId: "s1", command: "get_state", data: {} });
+    f.retained.handleDone!({ sessionId: "s1" });
+    await f.clock.advance(60_000);
+    expect(f.published).toEqual(before);
+    expect(f.clock.jobs.size).toBe(0);
+    expect(Object.keys(f.handlers)).toEqual([]);
+    expect(f.effects.flushGitSync).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps model-output-start liveness facts without publishing synthetic status activity", async () => {
+    const f = await openSessionWorkflow();
+    f.handlers.handleProgress!({
+      sessionId: "s1",
+      eventType: "model_output_start",
+      message: "Model output started",
+    });
+    f.handlers.handleProgress!({ sessionId: "s1", eventType: "model_output_start" });
+    f.handlers.handleProgress!({
+      sessionId: "s1",
+      eventType: "model_output_start",
+      message: "Thinking started",
+    });
+    expect(f.published).toContainEqual({ kind: "turnRunning", payload: "s1" });
+    expect(f.published).toContainEqual({
+      kind: "responsePhaseChanged",
+      payload: { sessionId: "s1", phase: "output" },
+    });
+    expect(f.published.filter((entry) => entry.kind === "statusReceived")).toEqual([]);
+    f.workflow.dispose();
+  });
+
+  it("distinguishes explicit timing waits from unknown pauses without changing run settlement", async () => {
+    const f = await openSessionWorkflow();
+    f.handlers.handleAgentStart!({ sessionId: "s1", eventType: "turn_start" });
+    for (const eventType of [
+      "auto_retry_start",
+      "auto_retry_end",
+      "summarization_retry_scheduled",
+    ]) {
+      f.handlers.handleProgress!({ sessionId: "s1", eventType });
+    }
+    f.handlers.handleAgentEnd!({ sessionId: "s1", willRetry: true });
+    expect(
+      f.published.filter(
+        (entry) =>
+          entry.kind === "responsePhaseChanged" &&
+          (entry.payload as { timingWait?: boolean }).timingWait,
+      ),
+    ).toHaveLength(4);
+    f.handlers.handleProgress!({ sessionId: "s1", eventType: "unknown_event" });
+    expect(f.published).toContainEqual({
+      kind: "responsePhaseChanged",
+      payload: { sessionId: "s1", phase: "paused" },
+    });
+    expect(f.published.some((entry) => entry.kind === "turnIdle")).toBe(false);
+    f.workflow.dispose();
+  });
+
+  it("coalesces tool previews and carries the result diff inline", async () => {
+    const f = await openSessionWorkflow({}, 7);
+    for (const input of ["{", '{"path":"a"}'])
+      f.handlers.handleToolCallUpdate!({ sessionId: "s1", id: "tool", name: "write", input });
+    await f.clock.advance(16);
+    expect(f.published.filter((e) => e.kind === "toolCallUpdate")).toEqual([
+      {
+        kind: "toolCallUpdate",
+        payload: { sessionId: "s1", id: "tool", name: "write", input: "{" },
+      },
+      {
+        kind: "toolCallUpdate",
+        payload: { sessionId: "s1", id: "tool", name: "write", input: '{"path":"a"}' },
+      },
+    ]);
+    const diffPayload = { before: "", after: "a" };
+    f.handlers.handleToolResult!({
+      sessionId: "s1",
+      cockpitSessionId: 7,
+      toolUseId: "tool",
+      content: "ok",
+      isError: false,
+      diffPayload,
+    });
+    expect(f.published).toContainEqual({
+      kind: "toolUseEnded",
+      payload: expect.objectContaining({ diffPayload }),
+    });
+    f.workflow.dispose();
+  });
+
+  it.each(["success", "failure"] as const)(
+    "rejects late Git %s and cancels turn retry on disposal",
+    async (outcome) => {
+      const pending = deferred<string>();
+      const f = await openSessionWorkflow({ startGitSync: () => pending.promise });
+      f.handlers.handleStatus!({ sessionId: "s1", status: "connected" });
+      f.handlers.handleDone!({ sessionId: "s1" });
+      f.workflow.dispose();
+      if (outcome === "success") pending.resolve("clean");
+      else pending.reject(new Error("old"));
+      await settleWorkflowEffects();
+      await f.clock.advance(150);
+      expect(f.effects.gitSucceeded).not.toHaveBeenCalled();
+      expect(f.effects.gitFailed).not.toHaveBeenCalled();
+      expect(f.effects.flushGitSync).toHaveBeenCalledTimes(1);
+    },
+  );
+});

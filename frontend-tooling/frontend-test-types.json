@@ -377,7 +377,6 @@
     "src/__tests__/selectionThunks.test.ts": "dom",
     "src/__tests__/serviceInvokeWrappers.test.ts": "node",
     "src/__tests__/sessionContextCapacity.test.ts": "dom",
-    "src/__tests__/sessionEventWorkflow.test.ts": "node",
     "src/__tests__/sessionInteractionWorkflows.test.ts": "node",
     "src/__tests__/sessionRestore.test.ts": "dom",
     "src/__tests__/sessionShellLifetime.test.ts": "dom",
