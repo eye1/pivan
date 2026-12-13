@@ -3038,30 +3038,30 @@ fn status_scan_runs_git_directly_without_python_or_records() {
     let workspace = init_workspace(true);
     let _selection =
         crate::test_support::IsolatedWorkspaceRootGuard::set(workspace.path(), home.path());
-    let log = home.path().join("python-launches");
-    let shim = home.path().join("python3");
-    let (python, _) = crate::managed_git_tools::python().unwrap();
-    fs::write(
-        &shim,
-        format!(
-            "#!/bin/sh\nprintf '%s\\n' \"$5\" >> '{}'\nexec '{}' \"$@\"\n",
-            log.display(),
-            python
-        ),
-    )
-    .unwrap();
-    fs::set_permissions(&shim, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
-    let _python = crate::test_support::EnvVarGuard::set("PIVAN_HARNESS_PYTHON", &shim);
     let repo = init_nested_repo(workspace.path(), "direct");
     fs::write(repo.join("src/main.ts"), "dirty\n").unwrap();
     let store = home.path().join("state-log");
     let _store = crate::test_support::EnvVarGuard::set("PIVAN_STATE_LOG_DIR", &store);
-    let launches = || fs::read_to_string(&log).unwrap_or_default();
+    let selected = crate::managed_git_tools::select("git").unwrap();
+    let direct = crate::managed_git_tools::direct_query().unwrap();
+    assert_eq!(direct.get_program(), std::ffi::OsStr::new(&selected.path));
+    assert_ne!(
+        crate::managed_git_tools::command("git").get_program(),
+        std::ffi::OsStr::new(&selected.path)
+    );
     let statuses = list_all_git_changes(true).unwrap();
     assert_eq!(statuses.len(), 2);
     assert_eq!(statuses[1].files.len(), 1);
-    assert!(!launches().contains("native-run"), "{}", launches());
     assert!(!store.join("git-operations").exists());
-    run_git(&repo, ["fetch", "--dry-run"]).ok();
-    assert!(launches().contains("native-run"));
+    run_git(
+        &repo,
+        ["-c", "diff.autoRefreshIndex=false", "diff", "--quiet"],
+    )
+    .ok();
+    let records = fs::read_dir(store.join("git-operations"))
+        .unwrap()
+        .filter_map(Result::ok)
+        .filter(|entry| entry.path().extension().is_some_and(|ext| ext == "json"))
+        .count();
+    assert_eq!(records, 1);
 }
