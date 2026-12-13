@@ -1,5 +1,3 @@
-from remote_ci_receipt_compat import history_from_observation
-from remote_ci_receipt_compat import deterministic_request_id
 import json
 import os
 import shlex
@@ -7,9 +5,11 @@ from pathlib import Path
 import subprocess
 import sys
 
-from fixtures.async_ci_workspace import fixture
-
 HARNESS = Path(__file__).resolve().parents[2]
+sys.path[:0] = [str(HARNESS), str(HARNESS / "runtime/agent"), str(HARNESS / "tests/agent"), str(HARNESS / "tests")]
+from fixtures.async_ci_workspace import fixture
+from harness_kit import executable, isolated_env, write_raw
+from remote_ci_receipt_compat import deterministic_request_id, history_from_observation
 
 
 def setup(root, *, matrix=False):
@@ -35,14 +35,13 @@ def setup(root, *, matrix=False):
         pr["statusCheckRollup"] = [{**check, "status": "COMPLETED", "conclusion": check["conclusion"].upper(),
             "workflowName": "CI", "detailsUrl": "https://github.com/example-org/repohub-gui/actions/runs/100/job/1"}
             for check in original]
-        (task / "kanban.json").write_text(json.dumps(metadata))
-        (root / "pr.json").write_text(json.dumps(pr))
-        (root / "jobs.json").write_text(json.dumps({"100": original, "200": original, "201": repair}))
+        write_raw(task / "kanban.json", json.dumps(metadata))
+        write_raw(root / "pr.json", json.dumps(pr))
+        write_raw(root / "jobs.json", json.dumps({"100": original, "200": original, "201": repair}))
     (root / ".agents/skills").mkdir(parents=True)
     provider = root / ".test-bin/gh"
-    provider.parent.mkdir(exist_ok=True)
     script = provider.with_name("fixture-gh.py")
-    script.write_text('''
+    write_raw(script, '''
 import json, pathlib, sys
 args = sys.argv[1:]
 with pathlib.Path('queries.jsonl').open('a') as log:
@@ -91,23 +90,20 @@ else:
     print('Unexpected GitHub operation', file=sys.stderr)
     sys.exit(2)
 ''')
-    provider.write_text("#!/bin/sh\n"
+    executable(provider,
         "if [ \"$#\" -eq 1 ] && [ \"$1\" = --version ]; then\n"
         "  printf '%s\\n' '[\"--version\"]' >> queries.jsonl\n"
         "  printf '%s\\n' 'gh version 2.98.0'\n  exit 0\nfi\n"
         'exec ' + shlex.join([sys.executable, '-I', '-S', '-B', str(script)]) + ' "$@"\n')
-    provider.chmod(0o755)
 
 
 def environment(root):
-    env = {key: value for key, value in os.environ.items() if not key.startswith("PIVAN_") and key not in (
-        "BASH_ENV", "ENV", "GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN", "GH_CONFIG_DIR")}
-    env["PYTHONPATH"] = os.pathsep.join(
-        str(HARNESS / path) for path in (".", "tests/agent", "tests", "runtime/agent")
-    )
-    env["PIVAN_HARNESS_RUNTIME_ROOT"] = str(HARNESS / "runtime")
-    env["PIVAN_WORKSPACE_ROOT"] = str(root)
-    env["PATH"] = str(root / ".test-bin") + os.pathsep + env["PATH"]
+    env = isolated_env({
+        "PYTHONPATH": os.pathsep.join(str(HARNESS / path) for path in (".", "tests/agent", "tests", "runtime/agent")),
+        "PIVAN_HARNESS_RUNTIME_ROOT": str(HARNESS / "runtime"),
+    }, workspace=root, bin_dir=root / ".test-bin")
+    for key in ("GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN", "GH_CONFIG_DIR"):
+        env.pop(key, None)
     return env
 
 

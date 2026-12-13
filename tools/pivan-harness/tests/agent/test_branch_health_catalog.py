@@ -4,6 +4,7 @@ import pytest
 
 import branch_health as health
 import branch_health_references as references
+from harness_kit import git, head, write_raw
 from test_branch_health import NOW, Provider, observe, reference, workspace
 from test_branch_health_latest import LatestGithub
 from test_branch_health_selection import save_no_ci
@@ -23,8 +24,7 @@ def test_no_ci_cross_catalog_conflicts(workspace, kind, omits):
     from saved_ci_fixtures import catalog, record
     first = reference(workspace)
     second = workspace / 'epics/E0002-other/T0002-reference'
-    second.mkdir(parents=True)
-    (second / 'checklist.md').write_text('## Status: 🟡 In progress\n')
+    write_raw(second / 'checklist.md', '## Status: 🟡 In progress\n')
     value = record(hosted=False, checks=[])
     value['repository'] = 'example/fixture'
     other = dict(value)
@@ -35,15 +35,14 @@ def test_no_ci_cross_catalog_conflicts(workspace, kind, omits):
             item = {**item, 'acquiredAt': '2026-01-01T00:00:00Z', 'source': 'legacy', 'limitations': ''}
         text = catalog(item)
         return text.replace('"schemaVersion": 2', '"schemaVersion": 1') if legacy else text
-    (first.parent / 'repos.json').write_text(render(value, kind in ('equal-v1', 'metadata-v1', 'mixed')))
+    write_raw(first.parent / 'repos.json', render(value, kind in ('equal-v1', 'metadata-v1', 'mixed')))
     second_text = render(other, kind in ('equal-v1', 'metadata-v1'))
     if kind == 'metadata-v1':
         second_text = second_text.replace('"source": "legacy"', '"source": "other"')
-    (second.parent / 'repos.json').write_text(second_text)
-    subprocess.run(['git', '-C', str(workspace), 'symbolic-ref', 'HEAD', 'refs/heads/main'], check=True, capture_output=True)
-    subprocess.run(['git', '-C', str(workspace), 'add', '.'], check=True, capture_output=True)
-    subprocess.run(['git', '-C', str(workspace), '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
-                    'commit', '-qm', 'review catalogs'], check=True, capture_output=True)
+    write_raw(second.parent / 'repos.json', second_text)
+    git(workspace, 'symbolic-ref', 'HEAD', 'refs/heads/main')
+    git(workspace, 'add', '.')
+    git(workspace, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'review catalogs')
     repo = {'repository': 'example/fixture', 'eligibility': {'references': [
         {'taskPath': str(first), 'base': 'main'}, {'taskPath': str(second), 'base': 'main'}]}}
     assert bool(references.no_ci(workspace, repo)) is omits
@@ -84,14 +83,14 @@ def test_complete_observation_uses_two_identity_processes_not_six(workspace, mon
 ])
 def test_malformed_or_unsafe_combined_identity_cannot_omit_ci(workspace, monkeypatch, identity):
     _, github = no_ci_fixture(workspace)
-    head = subprocess.check_output(['git', '-C', str(workspace), 'rev-parse', 'HEAD'], text=True).strip()
+    revision = head(workspace)
     original = references.git
     calls = []
 
     def replaced(root, *args, **kwargs):
         if args == ('rev-parse', '--show-toplevel', 'HEAD', '--symbolic-full-name', 'HEAD'):
             calls.append(args)
-            return identity.format(root=root, head=head)
+            return identity.format(root=root, head=revision)
         return original(root, *args, **kwargs)
 
     monkeypatch.setattr(references, 'git', replaced)
@@ -111,20 +110,20 @@ def test_final_fresh_catalog_proof_refuses_changes_after_provider_read(workspace
         if '/actions/workflows/2/runs?' in endpoint and not changed:
             changed.append(endpoint)
             if mutation == 'dirty':
-                catalog.write_text(catalog.read_text() + '\nunreviewed\n')
+                write_raw(catalog, catalog.read_text() + '\nunreviewed\n')
             elif mutation == 'deleted':
                 catalog.unlink()
             elif mutation == 'untracked':
-                subprocess.run(['git', '-C', str(workspace), 'rm', '--cached', str(catalog)], check=True, capture_output=True)
+                git(workspace, 'rm', '--cached', str(catalog))
             elif mutation == 'symlink':
                 target = catalog.with_name('replacement.md')
                 catalog.rename(target)
                 catalog.symlink_to(target.name)
             elif mutation == 'head':
-                subprocess.run(['git', '-C', str(workspace), '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
-                                'commit', '--allow-empty', '-qm', 'Changed HEAD during acquisition'], check=True, capture_output=True)
+                git(workspace, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+                    'commit', '--allow-empty', '-qm', 'Changed HEAD during acquisition')
             else:
-                subprocess.run(['git', '-C', str(workspace), 'switch', '-qc', 'feature'], check=True, capture_output=True)
+                git(workspace, 'switch', '-qc', 'feature')
         return github(endpoint)
 
     result = health.observe(workspace, provider=Provider(query), now=NOW)

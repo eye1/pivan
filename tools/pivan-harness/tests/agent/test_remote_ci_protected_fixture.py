@@ -1,10 +1,9 @@
 import json
-import os
 from pathlib import Path
-import subprocess
 import sys
 
 import pytest
+from harness_kit import git, isolated_env, run
 
 PACKAGE = Path(__file__).resolve().parents[2]
 FIXTURES = PACKAGE / "tests/fixtures"
@@ -13,15 +12,15 @@ FIXTURES = PACKAGE / "tests/fixtures"
 @pytest.mark.parametrize("no_jobs", [False, True])
 def test_receiptless_fixture_observation_and_canonical_publication_without_worker(tmp_path, no_jobs):
     root = tmp_path / "repair"
-    env = {key: value for key, value in os.environ.items() if not key.startswith(("PIVAN_", "GIT_")) and key not in {"BASH_ENV", "ENV"}}
-    subprocess.run([sys.executable, str(FIXTURES / "task_created_rpc_driver.py"), "--prepare", str(root)],
-                   check=True, capture_output=True, text=True, env=env)
+    env = isolated_env(drop_prefixes=("GIT_",))
+    run([sys.executable, str(FIXTURES / "task_created_rpc_driver.py"), "--prepare", str(root)], check=True, env=env)
     ws = root / "scenario/ws"
-    run = root / "fixture-run"; (run / "repositories").mkdir(parents=True)
-    env.update(PIVAN_WORKSPACE_ROOT=str(ws), PIVAN_REPOSITORIES_ROOT=str(run / "repositories"))
+    run_dir = root / "fixture-run"
+    repositories = run_dir / "repositories"
+    repositories.mkdir(parents=True)
+    env = isolated_env({"PIVAN_REPOSITORIES_ROOT": str(repositories)}, workspace=ws, drop_prefixes=("GIT_",))
     driver = FIXTURES / "remote_ci_repair_app.py"
-    seeded = subprocess.run([sys.executable, str(driver), "--environment", str(run), str(ws)],
-                            capture_output=True, text=True, cwd=ws, env=env)
+    seeded = run([sys.executable, str(driver), "--environment", str(run_dir), str(ws)], cwd=ws, env=env)
     assert seeded.returncode == 0, seeded.stderr
     if no_jobs:
         provider = root / "provider.json"
@@ -29,14 +28,13 @@ def test_receiptless_fixture_observation_and_canonical_publication_without_worke
     import runpy
     second = runpy.run_path(str(driver))["second_epic"](ws)
     for arguments in (("add", "."), ("commit", "-m", "second canonical fixture epic"), ("push", "origin", "HEAD:main")):
-        subprocess.run(["git", "-C", str(ws), *arguments], check=True, capture_output=True, env=env)
+        git(ws, *arguments, env=env)
     original = ws / "epics/E9999-test-epic/T0001-original-failure"
     before = {path.name: path.read_bytes() for path in original.iterdir()}
     assert json.loads(before["kanban.json"])["remoteCi"] == {"activeRequests": [], "runHistory": []}
     def app(operation, payload):
-        result = subprocess.run([sys.executable, str(driver), "app"], input=json.dumps({"version": 1, "id": "fixture",
-            "operation": operation, "workspace": str(ws), "payload": payload}), env=env, cwd=ws,
-            text=True, capture_output=True, timeout=30)
+        result = run([sys.executable, str(driver), "app"], input=json.dumps({"version": 1, "id": "fixture",
+            "operation": operation, "workspace": str(ws), "payload": payload}), env=env, cwd=ws, timeout=30)
         assert result.returncode == 0, result.stderr
         response = json.loads(result.stdout)
         assert response["ok"], response

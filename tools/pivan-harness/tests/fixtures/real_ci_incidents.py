@@ -13,8 +13,11 @@ import json
 import shlex
 from pathlib import Path
 
-sys.path[:0] = [str(Path(__file__).resolve().parents[1]),
-                str(Path(__file__).resolve().parents[2] / "runtime/agent")]
+TESTS = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(TESTS), str(TESTS / "agent"), str(TESTS.parent / "runtime/agent")]
+from harness_kit import build_epic, build_task, write_raw
+from task_index_sync import sync_progress
+
 DATA = Path(__file__).with_name("remote_ci_incidents.json.gz")
 
 
@@ -70,26 +73,27 @@ def captured_query(args, root=Path('.')):
     return query(args, {key: entry['receipt']})
 
 
-def setup(root, *, dataset=None):
+def build_replay_packet(task):
+    return build_task(task, title="Incident fixture", status="✅ Done", items=(("x", "Frozen incident."),),
+                      goal="Frozen source-only replay.", notes="No workers.")
+
+
+def setup(root, *, dataset=None, kind="ongoing"):
     from fixtures.task_completion_workspace import make_workspace
     seed = make_workspace(root, run_state="failed", substate="CI failed")
     template = json.loads((seed / "kanban.json").read_text())
+    epic = build_epic(root, "E0005-pivan", title="Incident proof replay", kind=kind)
     dataset = load() if dataset is None else dataset
-    tasks = {}
+    tasks = {task_id: build_replay_packet(epic / (task_id + "-incident")) for task_id in dataset["contracts"]}
+    if tasks:
+        sync_progress(root, epic.name, next(iter(tasks)), lambda *_: None)
     for task_id, incident in dataset["contracts"].items():
-        task = root / "epics/E0005-pivan" / (task_id + "-incident")
-        task.mkdir(parents=True)
+        task = tasks[task_id]
         metadata = copy.deepcopy(template)
         metadata.update(copy.deepcopy(incident))
         metadata["scheduler"]["taskPath"] = str(task)
         metadata["handoffEvidence"] = "Sentinel unrelated control: preserve this exact value."
-        (task / "kanban.json").write_text(json.dumps(metadata, indent=2) + "\n")
-        (task / "checklist.md").write_text(f"# Task {task_id} — Incident fixture\n\n## Status: ✅ Done\n**Epic:** E0005-pivan\n\n## Phases\n\n### Phase 1 — Fixture\n- [x] Frozen incident.\n\n## Notes\n\nNo workers.\n")
-        tasks[task_id] = task
-    epic = root / "epics/E0005-pivan"
-    (epic / "epic.md").write_text("# Epic — Incident proof replay\n\n**Status:** 🔵 Active — ongoing\n")
-    rows = [f"| {key} | [incident]({key}-incident/checklist.md) | ✅ Done |" for key in tasks]
-    (epic / "INDEX.md").write_text("# Incident fixtures\n\n| # | Slug | Status |\n|---|---|---|\n" + "\n".join(rows) + "\n")
+        write_raw(task / "kanban.json", json.dumps(metadata, indent=2) + "\n")
     (root / ".agents/skills").mkdir(parents=True)
     (root / "responses.json").write_text(json.dumps(dataset["responses"]))
     captures = root / 'responses'
