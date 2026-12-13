@@ -41,6 +41,22 @@ describe("single-entry friction proposal prompt", () => {
     expect(prompt).toContain("**Friction scan** task type");
   });
 
+  it("requests one live-catalog launch questionnaire and maps only approved choices to delegation", () => {
+    const prompt = bundledPrompt("cockpit-friction-proposal").content;
+    expect(prompt).toContain("one `pivan-questionnaire` JSON block");
+    expect(prompt).toContain("approve as a prepared change only when eligible");
+    expect(prompt).toContain(
+      "App default, the newest model of each family from a fresh `pivan-harness models` live catalog",
+    );
+    expect(prompt).toContain("offer App default and Other only and say why");
+    expect(prompt).toContain("Yes first, then No");
+    expect(prompt).toContain("No option is preselected");
+    expect(prompt).toContain("App default omits the corresponding override");
+    expect(prompt).toContain("Pass an implementation override only when autostart is Yes");
+    expect(prompt).toContain("if No, ignore the implementation answer and say so");
+    expect(prompt).toContain("No-ticket outcomes end in prose without a questionnaire");
+  });
+
   it("carries a new-format selected entry with its Type, Layer, Cost and Recurs lines and no routing", () => {
     const body =
       "- Scope: harness\n- Type: tooling-breakdown\n- Layer: cli\n- Finding: head detection\n- Cost: Two failed CI rounds.\n- Recurs: epics/E0007-x/T0391-y/friction.md";
