@@ -18,7 +18,8 @@ The launch, isolation, stop and evidence rules in this file apply to every page 
 Read a page when the task:
 
 - needs disposable Kanban metadata or deterministic session content without a provider (text-stream measurements, Sidebar AI Session row states, saved operator-message counts, Indicators widget evidence, a nonpublishing guided Create capture): [Session and Cockpit fixtures](dev-bridge/session-fixtures.md).
-- changes Remote CI monitoring or repair, the Scheduler report, native Git background sync or Git comparison, or needs fake GitHub (`gh`) responses: [Git and CI fixtures](dev-bridge/git-ci-fixtures.md).
+- changes Remote CI monitoring or repair, the Scheduler report, native Git background sync or Git comparison, or needs fake GitHub (`gh`) responses in the dev app: [Git and CI fixtures](dev-bridge/git-ci-fixtures.md).
+- needs fake GitHub (`gh`) responses for the harness CLI or app operations without the GUI: [Fake GitHub for harness smoke](harness-testing.md#fake-github-for-harness-smoke).
 - changes frame-dependent behavior such as animation, follow or scrolling, needs `--present-window` or `get-rendering-status`, or has a required assertion failing although capture works: [Live rendering and hidden WebView](dev-bridge/live-rendering.md).
 - must capture from a production build: [Production bridge](dev-bridge/production.md).
 - investigates memory growth or needs a manual diagnostic instance on a real workspace: [Memory diagnostics](dev-bridge/diagnostics.md).

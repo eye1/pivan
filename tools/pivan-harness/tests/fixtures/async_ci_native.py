@@ -121,21 +121,15 @@ def main():
         import managed_tools
         cli.COMMANDS.setdefault("kanban-remote-ci", "agent/rh-kanban-remote-ci.py")
         cli.COMMANDS.setdefault("kanban-terminal-state", "agent/rh-kanban-terminal-state.py")
-        original = managed_tools.write_adapters
-        os.environ['PIVAN_FIXTURE_GH'] = str(Path.cwd() / '.test-bin/gh')
         if mode == "--provider-cli":
-            selected_git = managed_tools.select("git")["path"]
-            provider = Path.cwd() / ".test-bin/gh"
-            if provider.is_symlink() or not provider.is_file() or not os.access(provider, os.X_OK):
-                raise ValueError("missing owned fixture provider; no ambient gh fallback")
-            def direct_adapters(directory, module, python):
-                (directory / "git").symlink_to(selected_git)
-                (directory / "gh").symlink_to(provider)
-            managed_tools.write_adapters = direct_adapters
-        else:
-            managed_tools.write_adapters = lambda directory, module, python: original(
-                directory, Path(__file__).with_name('fixture_managed_tools.py'), python,
-                root=Path.cwd() / ".fixture-managed-tools")
+            from fixtures.pinned_fake_gh import pinned_fake_gh
+            with pinned_fake_gh(Path.cwd() / ".test-bin/gh"):
+                return cli.main(args)
+        os.environ['PIVAN_FIXTURE_GH'] = str(Path.cwd() / '.test-bin/gh')
+        original = managed_tools.write_adapters
+        managed_tools.write_adapters = lambda directory, module, python: original(
+            directory, Path(__file__).with_name('fixture_managed_tools.py'), python,
+            root=Path.cwd() / ".fixture-managed-tools")
         return cli.main(args)
     if mode == "app":
         request = sys.stdin.read()

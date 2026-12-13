@@ -34,6 +34,26 @@ Keep end to end, per command:
 - argument wiring and one success path;
 - each safety, race, lock, partial-effect and recovery behavior that an in-process test cannot reproduce, such as concurrent publishers, an uncertain push, pending reconciliation, a held index lock, a merged-but-unsynced exit 2 or a changed origin.
 
+## Fake GitHub for harness smoke
+
+For source harness CLI or app-operation smoke, putting a fake `gh` on the caller's `PATH` is not enough: `runtime_context.execution_environment()` prepends fresh managed adapters, which take precedence. Run the source entry point in the same Python process as the test-only `pinned_fake_gh` context manager:
+
+```python
+import app_interface
+from fixtures.pinned_fake_gh import pinned_fake_gh
+from harness_kit import recorded_calls, recording_proxy
+
+fake = recording_proxy(tmp_path / "bin", "gh", scripted_replies, log)
+with pinned_fake_gh(fake):
+    response = app_interface.respond(request, version="test")
+assert response["ok"]
+assert recorded_calls(log) == expected_argv
+```
+
+Use a disposable workspace and an absolute, executable, non-symlink fake that supplies the expected replies; use `cli.main(args)` instead for CLI commands. The helper keeps managed `git` and checks that the new `gh` adapter resolves to the fake before dispatch. Invalid paths or a failed check stop the invocation without trying another `gh`. Assert the recorder's arguments as well as the operation result; see the [`remote-ci.observe` example](../tools/pivan-harness/tests/agent/test_pinned_fake_gh.py).
+
+The patch is local to this process and restored on exit. Don't launch a new harness process or overlap unrelated invocations inside the context. This pins `gh`, not other provider transports; choose a scenario that uses `gh` and cannot make live network calls through another path.
+
 ## Assert structure; check wording once
 
 Operator-facing text is checked in one `test_operator_wording` table per command, with one row per refusal kind that an operator or agent acts on. No other test matches stderr or message text. When wording changes, one row changes.
