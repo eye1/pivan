@@ -277,6 +277,7 @@ class SmokeLaunchTests(unittest.TestCase):
         receipt = launcher.read_receipt(run)
         env = json.loads((run / "child-env.json").read_text())
         self.assertEqual(env["VITE_PIVAN_DEMO"], "1")
+        self.assertRegex(env["VITE_PIVAN_DISPOSABLE_DEV_START"], r"^[0-9a-f]{32}$")
         self.assertEqual(env["PIVAN_DEMO_MOCK_FILE"], str(run / "demo-mock.json"))
         composed = json.loads((run / "demo-mock.json").read_text())
         self.assertEqual(composed["mock"]["schema"], "pivan.demo-mock.v1")
@@ -555,11 +556,15 @@ else:
         self.assertEqual(launcher.relaunch_ports([origin, *other]), [origin, *other])
 
     def test_relaunch_keeps_profile_and_origin_changes_busy_bridge_and_can_restart_again(self):
+        token_key = 'VITE_PIVAN_DISPOSABLE_DEV_START'
+        self.env[token_key] = 'ambient-token-must-not-leak'
         start = self.start(extra=('--present-window',))
         self.assertEqual(start.returncode, 0, start.stderr)
         run = self.scratch / 'one'
         original = launcher.read_receipt(run)
         self.assertEqual(original['generation'], 1)
+        first_token = json.loads((run / 'child-env.json').read_text())[token_key]
+        self.assertRegex(first_token, r'^[0-9a-f]{32}$')
         selection = launcher.workspace_selection(run)
         selection.write_text(json.dumps({'workspaceRoot': str(self.fixture), 'saved': [1, 2]}, indent=4))
         saved_hash = hashlib.sha256(selection.read_bytes()).digest()
@@ -588,7 +593,9 @@ else:
         self.assertEqual(receipt['workspace'], original['workspace'])
         self.assertNotEqual(receipt['appPid'], original['appPid'])
         self.assertFalse(receipt['presentWindow'])
-        self.assertNotIn('PIVAN_DEV_PRESENT_WINDOW', json.loads((run / 'child-env.json').read_text()))
+        env = json.loads((run / 'child-env.json').read_text())
+        self.assertNotIn('PIVAN_DEV_PRESENT_WINDOW', env)
+        self.assertNotIn(token_key, env)
         self.assertEqual(hashlib.sha256(selection.read_bytes()).digest(), saved_hash)
         for directory in (run / 'home', run / 'tmp', run / 'repositories', run / 'worktrees', self.fixture):
             self.assertEqual((directory / 'saved').read_bytes(), b'saved state\x00')
@@ -611,6 +618,13 @@ else:
         (run / 'quit').touch()
         self.assert_stop_succeeds(run, '--expect-exit')
         self.assertEqual(launcher.read_receipt(run)['status'], 'exited')
+        next_start = self.start('anotherfresh')
+        self.assertEqual(next_start.returncode, 0, next_start.stderr)
+        next_run = self.scratch / 'anotherfresh'
+        next_token = json.loads((next_run / 'child-env.json').read_text())[token_key]
+        self.assertRegex(next_token, r'^[0-9a-f]{32}$')
+        self.assertNotEqual(next_token, first_token)
+        self.assert_stop_succeeds(next_run)
 
     def test_relaunch_claim_is_exclusive_even_without_a_shared_build_lease(self):
         run = self.scratch / 'one'

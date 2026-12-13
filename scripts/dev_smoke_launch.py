@@ -14,6 +14,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from cargo_worktree import FD, acquire, lease
@@ -692,6 +693,7 @@ def install_launch_adapters(run: Path, env: dict, receipt: dict, rpc_driver: Pat
         adapter.write_text(f"#!/bin/sh\nexec {shlex.quote(str(Path(sys.executable).resolve()))} -B {shlex.quote(str(rpc_driver.resolve()))} \"$@\"\n")
         adapter.chmod(0o700)
     if fresh:
+        env["VITE_PIVAN_DISPOSABLE_DEV_START"] = uuid.uuid4().hex
         selection = workspace_selection(run)
         selection.parent.mkdir(parents=True)
         selection.write_text(json.dumps({"workspaceRoot": str(fixture)}) + "\n", encoding="utf-8")

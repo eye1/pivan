@@ -80,6 +80,7 @@
         "src/app/useRemoteCiRepair.ts",
         "src/app/frontendRecovery.ts",
         "src/app/recoveryIdentity.ts",
+        "src/app/resetDisposableDevStorage.ts",
         "src/app/SessionRestore.tsx",
         "src/app/editorSurface.ts",
         "src/app/hooks/useEditorKanban.ts",
