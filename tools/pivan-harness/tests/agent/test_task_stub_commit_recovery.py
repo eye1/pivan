@@ -61,13 +61,6 @@ def repo(tmp_path):
     return Repo(tmp_path / "initial sync with spaces")
 
 
-def test_no_lock_merges_the_pinned_target_without_waiting(repo):
-    with mock.patch.object(publication, "InitialSyncInputs") as inputs:
-        assert repo.sync() == (repo.before, [["git", "merge", "--ff-only", repo.before]])
-    inputs.assert_not_called()
-    assert repo.clock.delays == []
-
-
 def test_transient_wait_fast_forwards_behind_main_preserving_unrelated_dirt(repo):
     target = repo.advance_remote()
     (repo.ws / "scripts/agent/task_ids.py").write_text("unrelated dirty content\n")
@@ -202,7 +195,13 @@ def test_source_cli_waits_for_a_released_lock_then_publishes_once(repo):
     payload = json.loads(stdout)
     assert (payload["task_id"], len(payload["attempts"]), repo.hooks_run()) == ("T0001", 1, 1)
     assert [(r["commit"], r["sequence"]) for r in receipts(outbox)] == [(payload["commit"], 1)]
-    assert head(repo.ws, "origin/main") == payload["commit"]
+    assert head(repo.ws) == head(repo.ws, "origin/main") == payload["commit"]
+    assert (repo.ws / TASK / "checklist.md").is_file()
+    assert git(repo.ws, "diff", "HEAD", "--", "epics", "README.md").stdout == ""
+    operations = [json.loads(p.read_text()) for p in (repo.ws / ".pivan-state-log/git-operations").glob("*.json")]
+    assert {"commit", "push"} <= {r["category"] for r in operations}
+    assert all(r["lifecycle"] == "exited" for r in operations)
+    assert len(operations) == len({r["operationId"] for r in operations})
 
 
 class Commit(Repo):

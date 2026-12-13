@@ -216,12 +216,11 @@ def test_main_repo_build_output_needs_ignored_untracked_unused_subtrees(resource
     pytest.param(0, "tracked\0", ["check-ignore", "ls-files"], id="tracked-skips-process-check"),
     pytest.param(0, "", ["check-ignore", "ls-files", "process"], id="candidate-checks-process-last"),
 ])
-def test_main_repo_probe_order(workspace, tmp_path, monkeypatch, ignored, tracked, expected_probes):
-    root, _, _ = workspace
-    checkout = tmp_path / "primary"
-    path = checkout / "target"
+def test_main_repo_probe_order(tmp_path, monkeypatch, ignored, tracked, expected_probes):
+    (tmp_path / "epics").mkdir()
+    path = tmp_path / "primary/target"
     calls = []
-    check = classifier(root)
+    check = storage_classify.Classifier(SimpleNamespace(workspace=tmp_path), LATER, POLICY, processes=Uses())
 
     def git_probe(args):
         calls.append(args[3])

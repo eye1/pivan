@@ -2,9 +2,12 @@ from __future__ import annotations
 
 import json
 import os
+import runpy
 import subprocess
 import sys
 from pathlib import Path
+
+import pytest
 
 
 HARNESS = Path(__file__).resolve().parents[2]
@@ -123,11 +126,12 @@ def test_external_canonical_repository_is_registered_and_cleanup_is_qualified(tm
     )
 
 
-def test_removal_options_are_gone_and_nothing_is_removed(tmp_path: Path):
-    workspace = tmp_path / "workspace"
-    init_workspace(workspace)
-    env = dict(os.environ, PIVAN_WORKSPACE_ROOT=str(workspace), PIVAN_WORKTREE_ROOT=str(tmp_path / "canonical"))
-    for option in ("--apply", "--commands", "--safe-only", "--migration-plan", "--legacy-only"):
-        result = subprocess.run([sys.executable, str(SCRIPT), option], env=env, text=True,
-                                capture_output=True, check=False)
-        assert result.returncode == 2 and "unrecognized arguments" in result.stderr, option
+@pytest.mark.parametrize("option", ["--apply", "--commands", "--safe-only", "--migration-plan", "--legacy-only"])
+def test_retired_removal_options_are_rejected(monkeypatch, capsys, option):
+    monkeypatch.syspath_prepend(str(SCRIPT.parent))
+    monkeypatch.setattr(sys, "argv", [str(SCRIPT), option])
+    main = runpy.run_path(str(SCRIPT))["main"]
+    with pytest.raises(SystemExit) as exc:
+        main()
+    assert exc.value.code == 2
+    assert f"unrecognized arguments: {option}" in capsys.readouterr().err

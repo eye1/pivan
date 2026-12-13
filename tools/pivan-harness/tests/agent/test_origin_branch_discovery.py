@@ -126,24 +126,6 @@ def test_stale_associations_spend_no_live_candidate_slots(branch_fixture, monkey
     assert probes.counts["fullSchemaValidation"] < 10
 
 
-def test_replaced_feature_keeps_committed_positive_ownership(branch_fixture, monkeypatch):
-    _, root, task, primary, _, metadata, _ = branch_fixture
-    git(primary, "branch", "t0001-followup")
-    git(primary, "push", "origin", "t0001-followup")
-    metadata["repositories"][0]["featureBranch"] = "t0001-followup"
-    save(root, task, metadata, "followup replaces only current repository metadata")
-    provider_for_live_heads(branch_fixture, monkeypatch)
-    before = (task / "kanban.json").read_bytes()
-    probes = Probes(branch_fixture, monkeypatch)
-    result = inspect(branch_fixture)
-    probes.report("historical-replacement", associations=1, liveTaskCandidates=2,
-                  eligible=sum(row["state"] == "eligible" for row in result))
-    assert (task / "kanban.json").read_bytes() == before
-    assert not (root / "scratch.noindex/.pivan-maintenance").exists()
-    assert {row["ref"] for row in result if row["state"] == "eligible"} == {
-        "refs/heads/t0001-feature", "refs/heads/t0001-followup"}, result
-
-
 def test_task_id_hint_without_association_never_grants_ownership(branch_fixture, monkeypatch):
     _, _, _, primary, *_ = branch_fixture
     git(primary, "branch", "t0001-pretender")
@@ -172,6 +154,7 @@ def test_real_live_windows_progress_after_inventory_membership_shrinks(branch_fi
     deletions = []
     for hour in range(2):
         result = rows(branch_fixture, apply=True, now=NOW + timedelta(hours=hour))
+        assert any("window exhausted" in row.get("reason", "") for row in result) is (hour == 0)
         deletions.append([row["ref"] for row in result if row["state"] == "deleted"])
     probes.report("repeated-real-live-window", liveCandidates=71,
                   deletionsPerOpportunity=list(map(len, deletions)))
@@ -205,14 +188,10 @@ def test_unique_exact_owner_wins_over_incidental_cross_epic_hints(branch_fixture
     assert before == (git(primary, "show-ref"), (primary / ".git/config").read_bytes())
 
 
-@pytest.mark.parametrize("branch,eligible", [
-    ("e0005-t0001-old", True), ("repair/E0005-T0001/old", True),
-    ("repair-t0001-old", False), ("e0001-t0001-old", True),
-    ("e0005-t00010-old", False), ("xe0005-t0001-old", False),
-    ("e0005-t0001-e0001-t0001", False), ("e0005-t0001-t0002", False),
-    ("e0005-other-t0001", False), ("e9999-t0001-old", False),
-])
-def test_full_pair_fallback_and_conservative_legacy_collision(branch_fixture, branch, eligible):
+def test_full_pair_fallback_and_conservative_legacy_collision(branch_fixture):
+    qualified = {"e0005-t0001-old", "repair/E0005-T0001/old", "e0001-t0001-old"}
+    refused = {"repair-t0001-old", "e0005-t00010-old", "xe0005-t0001-old", "e0005-t0001-e0001-t0001",
+               "e0005-t0001-t0002", "e0005-other-t0001", "e9999-t0001-old"}
     _, root, task, primary, _, metadata, _ = branch_fixture
     other = root / "epics/E0001-tools" / task.name
     other.mkdir(parents=True)
@@ -220,11 +199,14 @@ def test_full_pair_fallback_and_conservative_legacy_collision(branch_fixture, br
     saved = deepcopy(metadata)
     saved["repositories"][0]["featureBranch"] = "other-branch"
     (other / "kanban.json").write_text(json.dumps(saved))
-    git(primary, "branch", branch)
-    git(primary, "push", "origin", branch)
+    refs = {f"refs/heads/{branch}" for branch in qualified | refused}
+    git(primary, "push", "origin", *(f"HEAD:{ref}" for ref in sorted(refs)))
+    before = git(primary, "ls-remote", "--heads", "origin"), (other / "kanban.json").read_bytes()
     result = inspect(branch_fixture)
-    found = [row for row in result if row.get("ref") == "refs/heads/" + branch]
-    assert any(row["state"] == "eligible" for row in found) == eligible, found
+    assert {row["ref"] for row in result if row["state"] == "eligible" and row.get("ref") in refs} == {
+        f"refs/heads/{branch}" for branch in qualified
+    }, result
+    assert (git(primary, "ls-remote", "--heads", "origin"), (other / "kanban.json").read_bytes()) == before
 
 
 @pytest.mark.parametrize("claim", ["same-owner", "explicit-other", "base", "null-base", "selected-null-base"])

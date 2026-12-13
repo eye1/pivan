@@ -230,24 +230,3 @@ def test_task_writer_contention_is_not_a_disposable_resource_veto(branch_fixture
         result = rows(branch_fixture, apply=True)
     assert result[0]["state"] == "deleted", result
     assert not git(primary, "ls-remote", "origin", "refs/heads/t0001-feature")
-
-
-def test_bounded_candidate_window(branch_fixture, monkeypatch):
-    branches, root, task, _, _, metadata, _ = branch_fixture
-    from types import SimpleNamespace
-    candidates = [(task, {**metadata["repositories"][0], "featureBranch": f"feature-{i}"}) for i in range(130)]
-    monkeypatch.setattr(branches, "catalog", lambda *_: candidates)
-    monkeypatch.setattr(branches, "remote_heads", lambda *_: {
-        "refs/heads/" + repo["featureBranch"]: "a" * 40 for _, repo in candidates})
-    seen = []
-    def prove(_root, _task, repo, *_args):
-        seen.append(repo["featureBranch"])
-        return {"state": "retained", "reason": "fixture candidate", "ref": "refs/heads/" + repo["featureBranch"]}
-    monkeypatch.setattr(branches, "proof", prove)
-    context = SimpleNamespace(**retention.__dict__)
-    first = branches.inspect(root, NOW, {}, context, branches.Budget(context))
-    assert len(seen) == 64 and "window exhausted" in first[-1]["reason"]
-    before = set(seen)
-    seen.clear()
-    branches.inspect(root, NOW + timedelta(hours=1), {}, context, branches.Budget(context))
-    assert set(seen) - before

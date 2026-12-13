@@ -9,7 +9,7 @@ import task_stub_rules as rules
 
 @pytest.mark.parametrize("slug,refusal", [
     ("z", None), ("9-c", None), ("-a", "start or end"), ("a-", "start or end"),
-    ("a--b", "consecutive hyphens"), ("A", "lowercase"), ("", "lowercase"), ("a/b", "lowercase"),
+    ("a--b", "consecutive hyphens"), ("Bad_Slug", "Invalid slug.*lowercase"), ("", "lowercase"), ("a/b", "lowercase"),
 ])
 def test_reservation_slug(slug, refusal):
     if refusal:

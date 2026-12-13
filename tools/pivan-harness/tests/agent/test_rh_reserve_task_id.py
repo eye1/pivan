@@ -6,6 +6,9 @@ from pathlib import Path
 
 import pytest
 
+from task_stub_reservation import allocate_next_task_id, reserve
+from task_stub_rules import ReservationError
+
 ROOT = Path(__file__).resolve().parents[4]
 SCRIPT = ROOT / "tools/pivan-harness/runtime/agent/rh-reserve-task-id.py"
 
@@ -40,49 +43,26 @@ def test_folder_and_index_numbers_reserve_gaps(tmp_path):
     epic = make_epic(tmp_path)
     (epic / "T0001-existing").mkdir()
     (epic / "INDEX.md").write_text("| T0007 | indexed | 0% | Not started |\n")
-    result = run_reserve(epic)
-    assert result.returncode == 0, result.stderr
-    assert json.loads(result.stdout)["task_id"] == "T0008"
+    assert allocate_next_task_id(epic) == "T0008"
 
 
-@pytest.mark.parametrize("existing", ["T001", "T0000", "T10000", "T٠٠٠١", "T0001junk"])
+@pytest.mark.parametrize("ids,diagnostic", [
+    *(([task_id], "migration required") for task_id in ("T001", "T0000", "T10000", "T٠٠٠١", "T0001junk")),
+    pytest.param(["T001", "T0001"], "migration required", id="mixed-width"),
+    pytest.param(["T0005", "T0005"], "Duplicate task IDs found", id="duplicate"),
+])
 @pytest.mark.parametrize("domain", ["folder", "index"])
-def test_invalid_workspace_refused_without_task_mutation(tmp_path, existing, domain):
+def test_unsafe_ids_refused_without_task_mutation(tmp_path, ids, diagnostic, domain):
     epic = make_epic(tmp_path)
     if domain == "folder":
-        (epic / f"{existing}-old").mkdir()
+        for index, task_id in enumerate(ids):
+            (epic / f"{task_id}-old-{index}").mkdir()
     else:
-        (epic / "INDEX.md").write_text(f"| {existing} | old | 0% | Not started |\n")
+        (epic / "INDEX.md").write_text("".join(f"| {task_id} | old |\n" for task_id in ids))
     before = sorted(epic.iterdir())
-    result = run_reserve(epic)
-    assert result.returncode == 1
-    assert "migration required" in result.stderr
-    assert not result.stdout
+    with pytest.raises(ReservationError, match=diagnostic):
+        reserve(epic, "new-task", workspace=tmp_path)
     assert sorted(epic.iterdir()) == before
-
-
-def test_mixed_width_alias_is_refused(tmp_path):
-    epic = make_epic(tmp_path)
-    (epic / "T001-old").mkdir()
-    (epic / "T0001-canonical").mkdir()
-    result = run_reserve(epic)
-    assert result.returncode == 1
-    assert "migration required" in result.stderr
-    assert not (epic / "T0002-new-task").exists()
-
-
-@pytest.mark.parametrize("domain", ["folder", "index"])
-def test_duplicate_ids_fail(tmp_path, domain):
-    epic = make_epic(tmp_path)
-    if domain == "folder":
-        (epic / "T0005-one").mkdir()
-        (epic / "T0005-two").mkdir()
-    else:
-        (epic / "INDEX.md").write_text("| T0005 | one |\n| T0005 | two |\n")
-    result = run_reserve(epic)
-    assert result.returncode == 1
-    assert "Duplicate task IDs found" in result.stderr
-    assert not (epic / "T0006-new-task").exists()
 
 
 def test_exhaustion_and_concurrent_last_reservation(tmp_path):
@@ -109,10 +89,10 @@ def test_concurrent_reservations_are_unique(tmp_path):
     ]
 
 
-def test_invalid_slug_and_epic(tmp_path):
-    epic = make_epic(tmp_path)
-    assert "Invalid slug" in run_reserve(epic, "Bad_Slug").stderr
-    assert "Invalid epic path" in run_reserve(tmp_path / "not-an-epic").stderr
+def test_invalid_epic_cli_refusal(tmp_path):
+    result = run_reserve(tmp_path / "not-an-epic")
+    assert result.returncode == 1 and not result.stdout
+    assert "Invalid epic path" in result.stderr
 
 
 def test_symlink_task_refused(tmp_path):

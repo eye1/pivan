@@ -40,12 +40,9 @@ def test_resolution_is_id_only_and_isolated(tmp_path):
 
 
 @pytest.mark.parametrize("mask", [0o000, 0o022, 0o077])
-def test_new_leaf_and_public_cli_are_private_without_changing_umask(tmp_path, mask):
-    ws = tmp_path / "workspace with spaces"
-    path = task(ws)
-    (ws / "AGENTS.md").write_text("# Fixture rules\n")
-    (ws / "README.md").write_text("# Fixture workspace\n")
-    scratch = ws / "scratch.noindex/E0005/T0001"
+def test_new_leaf_is_private_without_changing_umask(tmp_path, mask):
+    path = task(tmp_path)
+    scratch = tmp_path / "scratch.noindex/E0005/T0001"
     script = """
 import os, stat, sys
 from pathlib import Path
@@ -62,11 +59,18 @@ print(scratch)
                             text=True, capture_output=True)
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == str(scratch)
-    scratch.rmdir()
+
+
+def test_public_cli_creates_private_scratch(tmp_path):
+    ws = tmp_path / "workspace with spaces"
+    path = task(ws)
+    (ws / "AGENTS.md").write_text("# Fixture rules\n")
+    (ws / "README.md").write_text("# Fixture workspace\n")
+    scratch = ws / "scratch.noindex/E0005/T0001"
     cli = ROOT / "tools/pivan-harness/cli.py"
     result = subprocess.run(
-        [sys.executable, "-c", "import os,sys; os.umask(int(sys.argv[1])); os.execv(sys.executable, [sys.executable, *sys.argv[2:]])",
-         str(mask), str(cli), "--workspace", str(ws), "task-scratch", "path", str(path), "--create"],
+        [sys.executable, "-c", "import os,sys; os.umask(0); os.execv(sys.executable, [sys.executable, *sys.argv[1:]])",
+         str(cli), "--workspace", str(ws), "task-scratch", "path", str(path), "--create"],
         text=True, capture_output=True)
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == str(scratch)

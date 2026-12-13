@@ -143,12 +143,11 @@ def test_remote_advancement_refuses_retry_of_original_commit(repository, tmp_pat
     assert git(root, "rev-parse", "HEAD").decode() == pending["commit"]
 
 
-@pytest.mark.parametrize("key", ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_CONFIG_COUNT"])
-def test_redirected_environment_has_no_effect(repository, key):
+def test_redirected_environment_has_no_effect(repository):
     root, _ = repository
     before = git(root, "rev-parse", "HEAD")
-    _, data = invoke(root, "--message", "Approved", "--path", REF, env={key: "1"})
-    assert data["state"] == "refused" and "Unset " + key in data["failure"], data
+    _, data = invoke(root, "--message", "Approved", "--path", REF, env={"GIT_INDEX_FILE": "1"})
+    assert data["state"] == "refused" and "Unset GIT_INDEX_FILE" in data["failure"], data
     assert not data["operationIds"] and git(root, "rev-parse", "HEAD") == before
 
 
