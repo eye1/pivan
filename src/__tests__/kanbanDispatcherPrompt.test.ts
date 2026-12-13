@@ -160,6 +160,7 @@ describe("dispatcher prompt structure and routing", () => {
       "PR grid",
       "What changed",
       "Needs you",
+      "Friction (Done only)",
       "Worth knowing",
     ]);
     expect(handoff).toContain("**TNNNN · <plain task name>: ✅ Done.**");
@@ -186,7 +187,26 @@ describe("dispatcher prompt structure and routing", () => {
       /PR: <url>|commit SHAs|repo, branch and base|validation commands|CI\/check state|smoke evidence or N\/A|release-note decision|task-finalize|RESULT|worktree\/branch state|lifecycle judgment separately/,
     );
     expect(unfinished).not.toContain("task-finalize");
+    expect(unfinished).not.toContain("Friction recorded");
     expect(prompt).not.toMatch(/terminal inspector/i);
+  });
+
+  it("copies the post-close friction count into a separate Done-only link", async () => {
+    const prompt = await renderWorkspaceSingleCardDispatcherPrompt({
+      task,
+      metadata: null,
+      runId: "friction-count",
+    });
+    const friction = prompt.split("**Friction (Done only):**")[1].split("\n")[0];
+    expect(friction).toContain("After closing, run");
+    expect(friction).toContain(
+      String.raw`f="$PIVAN_TASK_PATH/friction.md"; if [ -e "$f" ]; then awk '/^### [0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2} — [^[:space:]]/ {n++} END {print n+0}' "$f"; else printf '0\n'; fi`,
+    );
+    expect(friction).toContain("Copy the count; do not tally by hand.");
+    expect(friction).toContain("Only when N ≥ 1, add its own line after **Needs you**");
+    expect(friction).toContain("[Friction recorded: N entries](/absolute/task/path/friction.md)");
+    expect(friction).toContain("use “1 entry” for one");
+    expect(friction).toContain("Omit the line on Cancelled or when the count is zero.");
   });
 
   it("renders saved task prohibitions and stop conditions in the policy summary", async () => {
