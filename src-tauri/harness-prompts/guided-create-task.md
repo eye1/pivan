@@ -45,6 +45,7 @@ Do not create the task until each item is gathered, resolved or explicitly marke
 - Repos, files, docs and tasks analyzed; duplicate/overlap result; implementation constraints.
 - Open assumptions with their resolutions.
 - Requested pre-decision work (mockups, spikes, comparisons) done here, with the operator's choice recorded.
+- If local smoke needs a real operator credential (a provider key or token), ask once how the worker may use one the operator already has, such as a file path they name or a value already saved, and record that answer in the packet. Plan for the operator to type it in only if they ask for that. The worker passes it by reference only: never printed, logged, copied, committed or put in fixtures or evidence.
 - No unresolved material ambiguity, overlap uncertainty, policy gate or high-impact scope concern.
 
 Once complete, do not ask for a separate final approval: create the task. First run `pivan-harness kanban-classification-values <epic-path>`. Choose one work type and one area from the suggestions or use your own values, then pass `--work-type` and `--area` to `create-task-stub` as described in `task/task-lifecycle.md`.
