@@ -14,7 +14,6 @@ import sys
 import xml.etree.ElementTree as ET
 
 
-# A full release (x.y.z) or a local release candidate (x.y.z-rc.N, N >= 1).
 RELEASE_VERSION = re.compile(r"\d+\.\d+\.\d+(?:-rc\.[1-9]\d*)?")
 
 

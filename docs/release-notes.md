@@ -2,7 +2,7 @@
 
 Pivan uses [`../RELEASE_NOTES.md`](../RELEASE_NOTES.md) as the lightweight published release-note index. Feature branches add fragments under [`../release-notes/unreleased/`](../release-notes/unreleased/); release cuts promote them into one file per version under [`../release-notes/releases/`](../release-notes/releases/).
 
-Feature/docs tasks read only [Close-time checklist](#close-time-checklist-for-agents) and the [fragment format](../release-notes/README.md). Version/release/sign/package/publish tasks read version ownership and the **entire** [Release/version cut runbook](#releaseversion-cut-runbook), including nested commands and collapsed details; a collapsed block does not reduce required reading. Release tooling changes also need their applicable implementation validation. These routes change reading granularity, not release or installation authority.
+Feature/docs tasks read only [Close-time checklist](#close-time-checklist-for-agents) and the [fragment format](../release-notes/README.md). Version/release/sign/package/publish tasks read version ownership and the **entire** [Release/version cut runbook](#releaseversion-cut-runbook), including nested commands and collapsed details; a collapsed block does not reduce required reading. Local release-candidate tasks read version ownership, the [Signing contract](#signing-contract) and the whole [Release candidate (local) build](#release-candidate-local-build) section. Release tooling changes also need their applicable implementation validation. These routes change reading granularity, not release or installation authority.
 
 ## App version source of truth
 
@@ -205,3 +205,32 @@ The verifier requires both assets on the latest release, the PKG asset digest to
 Finish with the release URL, checksum, signing status, exact source/PR provenance, registered remote-CI state and task evidence. Clean task worktrees according to normal policy, then perform the authorized evidence-backed lifecycle close described above without adding a separate confirmation. Preserve any explicit human gate or unfinished release work. **Do not open the installer or alter the running application.**
 
 </details>
+
+## Release candidate (local) build
+
+A release candidate (RC) is a local, signed build of exact current `origin/main` that the operator installs to try before the next full release. It is never committed, tagged, published or given release notes; the next full release absorbs it. Everything not stated here follows the [Release/version cut runbook](#releaseversion-cut-runbook) and its [Signing contract](#signing-contract).
+
+| Item | RC rule |
+| --- | --- |
+| Version | Next patch of `origin/main`'s `package.json` version plus `-rc.N`, for example `0.5.17-rc.1`. `N` ≥ 1 is one more than the highest RC already built for that patch (from the RC tasks' recorded evidence); start at 1. Installer compares only `x.y.z`: any `0.5.17-rc.N` and `0.5.17` replace each other and an installed `0.5.16`, but never an installed `0.5.18` or later. |
+| Source | Exact current `origin/main` in a clean, exclusive checkout; never a branch, PR or other commit. |
+| Version stamp | `scripts/package-unified-installer-pkg.sh --version` stamps the five version mirrors only for the build and restores them on exit. Never use `--persist-version`. A failed restore or a dirty checkout afterwards is a stop. |
+| Signing | The same pinned app identity and unsigned, non-notarized PKG as a full release. |
+| Retained PKG | `artifacts/<epic>/<rc-task>/` in the primary workspace, so it survives scratch disposal until installed. |
+| Release notes | None: no fragment consumption, version notes or release body. Record `Release notes: not required — local release candidate`. |
+
+**Build and verify.** Run [step 1](#1-exact-main-source-and-signing-readiness) for exact source and signing readiness, record its `RELEASE_SHA`, and confirm a clean checkout at that commit. Then, with `VERSION` set to the RC version, `IDENTITY` and `ARCH` as in [step 3](#3-build-once-sign-the-payload-app-package-unsigned), and `RC_ARTIFACTS` the RC task's absolute artifacts folder:
+
+```bash
+set -e
+test "$(git rev-parse HEAD)" = "$RELEASE_SHA" && test -z "$(git status --porcelain)"
+PKG="$RC_ARTIFACTS/Install.Pivan_${VERSION}_${ARCH}.pkg"
+scripts/prepare_dev_checkout.sh
+PIVAN_GIT_SHA="$RELEASE_SHA" scripts/package-unified-installer-pkg.sh \
+  --version "$VERSION" --sign-app "$IDENTITY" --unsigned-installer --pkg-path "$PKG"
+test "$(git rev-parse HEAD)" = "$RELEASE_SHA" && test -z "$(git status --porcelain)"
+```
+
+Without `--skip-build`, the helper builds the app (`build-prod.sh --bundles app`) after stamping, so the bundle carries the RC version. `PIVAN_GIT_SHA` keeps the build identity at the exact source commit instead of marking it dirty because of the temporary stamp. Then run step 3's `verify_release_artifact.py` command with `--version "$VERSION"` and a fresh output directory in task scratch; it accepts `x.y.z-rc.N`. A failed build, restore or verification is a stop; never open an unverified PKG.
+
+**Open in Installer.** As the RC task's last step, after verification passes and the PKG's SHA-256 still matches the verified digest, run `open "$PKG"`. The operator clicks through Installer. The agent does not advance Installer prompts, install, run install helpers, or quit or launch Pivan. RCs never commit, tag, publish, upload or consume release notes.
