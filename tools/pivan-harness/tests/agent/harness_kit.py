@@ -8,11 +8,23 @@ import subprocess
 import sys
 import textwrap
 
+from fixture_environment import SHELL_STARTUP_ENV_KEYS, ambient_session_env_keys
+
 HARNESS_ROOT = Path(__file__).resolve().parents[2]
 AGENT = HARNESS_ROOT / "runtime/agent"
-EPIC = "E9999-test-epic"
+if str(AGENT) not in sys.path:
+    sys.path.insert(0, str(AGENT))
+
+from harness_test_world import (
+    EPIC as EPIC, KINDS as KINDS, add_metadata_history as add_metadata_history, build_epic as build_epic,
+    build_task as build_task, build_workspace as build_workspace, pull_request_record as pull_request_record,
+    repo_catalog_data as repo_catalog_data, repository_record as repository_record, saved_ci_record as saved_ci_record,
+    scheduler_record as scheduler_record, snapshot as snapshot, task_metadata as task_metadata,
+    workspace_markers as workspace_markers, write_kanban as write_kanban, write_raw as write_raw,
+    write_repo_catalog as write_repo_catalog,
+)
+
 CLASSIFICATION = ["--work-type", "  Fixture change  ", "--area", "Kanban & CI"]
-KINDS = {"workType": "test", "area": "kanban"}
 STUB_SCRIPTS = """atomic_write rh-create-task-stub kanban_classification workspace_mutation rh-reserve-task-id task_ids
 task_stub_rules task_stub_files task_stub_git task_stub_reservation task_stub_publication
 scratch_layout task_scratch checklist_progress checklist_rules checklist_dependencies rh-checklist rh-sync-progress pr_delivery_feedback
@@ -22,16 +34,33 @@ rh-kanban-json-validate kanban_validation kanban_validation_files kanban_validat
 PUBLICATION_RACE_COMMANDS = ("push", "fetch", "merge-base", "reset", "merge")
 
 
-def run(args, cwd=None, check=False, env=None):
-    return subprocess.run(args, cwd=cwd, text=True, capture_output=True, check=check, env=env)
+def isolated_env(overrides=None, *, workspace=None):
+    ambient = set(ambient_session_env_keys(os.environ))
+    env = {key: value for key, value in os.environ.items() if key not in ambient}
+    env.update(overrides or {})
+    return _child_env(env, workspace)
 
 
-def git(cwd, *args, check=True):
-    return run(["git", *args], cwd=cwd, check=check)
+def _child_env(env, workspace):
+    result = {key: value for key, value in env.items() if key not in SHELL_STARTUP_ENV_KEYS}
+    result.setdefault("PATH", os.defpath)
+    if workspace is not None:
+        result["PIVAN_WORKSPACE_ROOT"] = str(Path(workspace).resolve())
+    return result
 
 
-def cli(*argv, cwd=None, env=None):
-    result = run([sys.executable, *map(str, argv)], cwd=cwd, env=env)
+def run(args, cwd=None, check=False, env=None, *, workspace=None, timeout=None, input=None):
+    child_env = isolated_env(workspace=workspace) if env is None else _child_env(env, workspace)
+    return subprocess.run(args, cwd=cwd, text=True, capture_output=True, check=check,
+                          env=child_env, timeout=timeout, input=input)
+
+
+def git(cwd, *args, check=True, env=None):
+    return run(["git", *args], cwd=cwd, check=check, env=env)
+
+
+def cli(*argv, cwd=None, env=None, workspace=None, timeout=None):
+    result = run([sys.executable, *map(str, argv)], cwd=cwd, env=env, workspace=workspace, timeout=timeout)
     try:
         result.json = json.loads(result.stdout)
     except ValueError:
@@ -77,6 +106,10 @@ def recording_proxy(directory, name, body, log, fields=()):
     return executable(Path(directory) / name, f"printf '%s\\0' \"$#\"{extra} \"$@\" >> {shlex.quote(str(log))}\n{body}", "bash")
 
 
+def fake_gh(directory, body, log):
+    return recording_proxy(directory, "gh", body, log)
+
+
 def recorded_calls(log, fields=()):
     items = iter(Path(log).read_bytes().split(b"\0")[:-1] if Path(log).exists() else [])
     calls = []
@@ -94,41 +127,57 @@ def minimal_workspace(root, *files):
     return root
 
 
-def write_workspace_skeleton(ws, epic_slug=EPIC):
-    (ws / ".gitignore").write_text(".pivan-state-log/\n")
-    scripts = ws / "scripts/agent"
-    scripts.mkdir(parents=True)
-    for name in STUB_SCRIPTS:
+def copy_agent_scripts(workspace, names):
+    scripts = workspace / "scripts/agent"
+    scripts.mkdir(parents=True, exist_ok=True)
+    for name in names:
         shutil.copy2(AGENT / f"{name}.py", scripts / f"{name}.py")
-    epic = ws / "epics" / epic_slug
-    epic.mkdir(parents=True)
-    (epic / "INDEX.md").write_text(f"← [README](../../README.md)\n\n# {epic_slug} — Task Index\n\n"
-                                   "| # | Slug | Progress | Status |\n|---|---|---|---|\n")
-    (epic / "epic.md").write_text(f"# {epic_slug}\n\n**Status:** 🟡 In progress\n")
-    (ws / "README.md").write_text("# Pivan\n\n## Ongoing\n\n| Epic | Tasks |\n|---|---|\n"
-                                  f"| [{epic_slug}](epics/{epic_slug}/INDEX.md) | 0 done |\n")
 
 
-def init_repo_with_remote(tmp, epic_slug=EPIC, *, _seeded=True):
+def write_workspace_skeleton(ws, epic_slug=EPIC):
+    workspace_markers(ws)
+    write_raw(ws / ".gitignore", ".pivan-state-log/\n")
+    copy_agent_scripts(ws, STUB_SCRIPTS)
+    if epic_slug is not None:
+        build_epic(ws, epic_slug, kind="ongoing", status="🟡 In progress")
+
+
+def init_repository(root, *, name=None, email=None, bare=False, synchronous=False):
+    if (root / ".git").exists():
+        return root
+    fixture = sys.modules.get("fixture_git")
+    if not bare:
+        root.mkdir(parents=True, exist_ok=True)
+    if fixture and fixture.copy_repository_seed(root, name=name, email=email, bare=bare, synchronous=synchronous):
+        return root
+    if bare:
+        git(root.parent, "init", "--bare", str(root))
+    else:
+        git(root, "init", "-b", "main")
+    if name is not None:
+        for key, value in (("user.name", name), ("user.email", email), ("commit.gpgsign", "false")):
+            git(root, "config", key, value)
+    if synchronous:
+        for key in (("receive.autogc",) if bare else ("gc.autoDetach", "maintenance.autoDetach")):
+            git(root, "config", key, "false")
+    return root
+
+
+def init_repo_with_remote(tmp, epic_slug=EPIC, *, prepare=None, _seeded=True):
     remote = tmp / "remote.git"
     fixture = sys.modules.get("fixture_git")
     if _seeded and fixture and fixture.copy_repository_layout(
-            tmp, key=("publication", epic_slug),
-            build=lambda seed: init_repo_with_remote(seed, epic_slug, _seeded=False)):
+            tmp, key=("publication", epic_slug, prepare),
+            build=lambda seed: init_repo_with_remote(seed, epic_slug, prepare=prepare, _seeded=False)):
         ws = tmp / "ws"
         git(ws, "remote", "set-url", "origin", str(remote))
         return ws, remote
-    if not (fixture and fixture.copy_repository_seed(remote, bare=True, synchronous=True)):
-        git(tmp, "init", "--bare", str(remote))
-        git(remote, "config", "receive.autogc", "false")
+    init_repository(remote, bare=True, synchronous=True)
     ws = tmp / "ws"
-    ws.mkdir()
     write_workspace_skeleton(ws, epic_slug)
-    if not (fixture and fixture.copy_repository_seed(ws, name="Test User", email="test@example.com", synchronous=True)):
-        git(ws, "init", "-b", "main")
-        for key, value in (("gc.autoDetach", "false"), ("maintenance.autoDetach", "false"),
-                           ("user.email", "test@example.com"), ("user.name", "Test User")):
-            git(ws, "config", key, value)
+    if prepare is not None:
+        prepare(ws)
+    init_repository(ws, name="Test User", email="test@example.com", synchronous=True)
     git(ws, "add", ".")
     git(ws, "commit", "-m", "initial")
     git(ws, "remote", "add", "origin", str(remote))

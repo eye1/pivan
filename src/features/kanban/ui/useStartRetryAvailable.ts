@@ -1,3 +1,4 @@
+import { canShowKanbanCardStart } from "../model/kanbanCardEligibility";
 import { useEffect, useState } from "react";
 import { scanCurrentWorkspace } from "../../../services/workspace";
 import { piRpcResolveSessionPath } from "../../../services/piRpc";
@@ -7,7 +8,6 @@ import type { TaskSummary, WorkspaceSummary } from "../../../types";
 import { deriveKanbanSessionTraceability } from "../model/kanbanScheduler";
 import type { KanbanStartFailure } from "../state/kanbanStartDialogSlice";
 import { selectKanbanSessionPaths } from "../state/kanbanSessionSelectors";
-import { canShowKanbanCardStart } from "./kanbanBoardUi";
 
 function findTask(summary: WorkspaceSummary | null, target: KanbanStartFailure) {
   if (!target.workspaceRoot || summary?.root !== target.workspaceRoot) return null;

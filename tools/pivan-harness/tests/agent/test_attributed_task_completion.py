@@ -2,41 +2,28 @@ import fcntl
 import shlex
 import shutil
 import json
-import os
-import subprocess
-import sys
 
 import pytest
 
 import task_completion
 import task_finalize
+from harness_kit import HARNESS_ROOT, cli, isolated_env, snapshot as snapshot
 from task_closure import fact
-from test_rh_task_finalize import HARNESS_ROOT, make_workspace
+from test_rh_task_finalize import make_workspace
+
+FIXTURE_CLI = HARNESS_ROOT / "tests/fixtures/fixture_git_cli.py"
 
 
 @pytest.fixture
 def completion_task(tmp_path):
     task = make_workspace(tmp_path)
-    (tmp_path / ".agents" / "skills").mkdir(parents=True)
-    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
-    subprocess.run(["git", "-C", str(tmp_path), "config", "user.name", "tester"], check=True)
+    (tmp_path / ".agents/skills").mkdir(parents=True)
     return tmp_path, task
 
 
 def public_finalize(workspace, task, *arguments, synthetic_channels=None):
-    env = {key: value for key, value in os.environ.items()
-           if key not in {"PIVAN_TASK_START_CHANNEL", "PIVAN_TASK_SUCCESSOR_CHANNEL",
-                          "PIVAN_TASK_CREATED_CHANNEL", "PIVAN_TASK_PATH"}}
-    env.update(synthetic_channels or {})
-    return subprocess.run(
-        [sys.executable, str(HARNESS_ROOT / "tests/fixtures/fixture_git_cli.py"), str(HARNESS_ROOT),
-         "--workspace", str(workspace), "task-finalize", str(task), *arguments],
-        cwd=workspace, env=env, capture_output=True, text=True, timeout=30,
-    )
-
-
-def snapshot(task):
-    return {path.name: path.read_bytes() for path in task.iterdir() if path.is_file()}
+    return cli(FIXTURE_CLI, HARNESS_ROOT, "--workspace", workspace, "task-finalize", task, *arguments,
+               cwd=workspace, env=isolated_env(synthetic_channels), timeout=30)
 
 
 def test_explicit_completion_preserves_accepted_observations(completion_task):
@@ -73,7 +60,6 @@ def test_public_completion_creates_verified_notes(completion_task):
     workspace, task = completion_task
     checklist = task / "checklist.md"
     original = checklist.read_text().split("\n\n## Notes\n", 1)[0] + "\n"
-    original = original.replace("**Epic:** E9999-fixture", "**Epic:** E9999-fixture\n**Created at:** 2026-01-01T00:00:00Z")
     checklist.write_text(original.replace("[x] Fixture", "[ ] Fixture"))
     before = json.loads((task / "kanban.json").read_text())
     result = public_finalize(workspace, task, "--close-authorized")
@@ -90,12 +76,10 @@ def test_public_completion_creates_verified_notes(completion_task):
     assert text.index("## Notes\n") > text.index("### Phase 1")
     assert text.endswith("Task completion accepted by tester.\n")
     assert json.loads((task / "kanban.json").read_text())["scheduler"] == before["scheduler"]
-    verify = subprocess.run([sys.executable, str(HARNESS_ROOT / "runtime/agent/rh-checklist.py"),
-                             "verify", str(checklist)], capture_output=True, text=True)
+    verify = cli(HARNESS_ROOT / "runtime/agent/rh-checklist.py", "verify", checklist)
     assert verify.returncode == 0, verify.stdout + verify.stderr
-    validation = subprocess.run([sys.executable, str(HARNESS_ROOT / "tests/fixtures/fixture_git_cli.py"),
-                                 str(HARNESS_ROOT), "--workspace", str(workspace), "validate-harness",
-                                 "--scope", str(task)], cwd=workspace, capture_output=True, text=True, timeout=60)
+    validation = cli(FIXTURE_CLI, HARNESS_ROOT, "--workspace", workspace, "validate-harness", "--scope", task,
+                     cwd=workspace, timeout=60)
     assert validation.returncode == 0, validation.stdout + validation.stderr
     closed = snapshot(task)
     repeated = public_finalize(workspace, task, "--close-authorized", "--judgment", "Different judgment")
@@ -124,12 +108,8 @@ def test_close_then_descriptive_bookkeeping_public_cli(completion_task, tmp_path
             "state": "open", "ci": "failure", "taskLink": str(task)}]}]
     metadata["successor"] = "epics/E9999-fixture/T0998-successor"
     path.write_text(json.dumps(metadata))
-    env = {k: v for k, v in os.environ.items() if k not in {
-        "PIVAN_TASK_START_CHANNEL", "PIVAN_TASK_SUCCESSOR_CHANNEL", "PIVAN_TASK_CREATED_CHANNEL", "PIVAN_TASK_PATH"}}
     def invoke(command, *args):
-        return subprocess.run([sys.executable, str(HARNESS_ROOT / "tests/fixtures/fixture_git_cli.py"),
-                               str(package), "--workspace", str(workspace), command, str(task), *args], cwd=workspace, env=env,
-                              capture_output=True, text=True, timeout=30)
+        return cli(FIXTURE_CLI, package, "--workspace", workspace, command, task, *args, cwd=workspace, timeout=30)
     closed = invoke("task-finalize", "--close-authorized", "--judgment", "Fixture lifecycle accepted.")
     assert closed.returncode == 0, closed.stdout + closed.stderr
     assert not (task / ".lock").exists()

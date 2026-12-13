@@ -2,15 +2,14 @@ from __future__ import annotations
 
 import json
 import os
-import shutil
-import subprocess
 import tempfile
-import textwrap
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 from epic_creation_rules import EpicError, validate_request
+from harness_kit import copy_agent_scripts, git, init_repo_with_remote, isolated_env, repo_catalog_data, run
 
 
 @pytest.mark.parametrize("slug,title,retries,diagnostic", [
@@ -28,116 +27,13 @@ def test_epic_request_rules(slug, title, retries, diagnostic):
             validate_request(slug, title, retries)
 
 
-ROOT = Path(__file__).resolve().parents[4]
-HARNESS_ROOT = ROOT / "tools" / "pivan-harness"
-SCRIPT_NAMES = [
-    "atomic_write.py",
-    "rh-create-epic.py",
-    "epic_creation.py",
-    "epic_creation_io.py",
-    "epic_creation_rules.py",
-    "repo_catalog.py",
-    "repo_catalog_rules.py",
-    "ci_expectation_rules.py",
-    "repo_ci_expectations.py",
-    "git_probe.py",
-    "rh-create-task-stub.py",
-    "task_stub_rules.py",
-    "task_stub_files.py",
-    "task_stub_git.py",
-    "task_stub_reservation.py",
-    "task_stub_publication.py",
-    "kanban_classification.py",
-    "workspace_mutation.py",
-    "rh-reserve-task-id.py",
-    "task_ids.py",
-    "task_scratch.py",
-    "scratch_layout.py",
-    "checklist_progress.py",
-    "checklist_rules.py",
-    "checklist_dependencies.py",
-    "rh-checklist.py",
-    "rh-sync-progress.py",
-    "task_index_rules.py",
-    "task_index_checklist.py",
-    "task_index_sync.py",
-    "task_index_output.py",
-    "pr_delivery_feedback.py",
-    "kanban_writer.py",
-    "kanban_transition_rules.py",
-    "kanban_schema.py",
-    "kanban_schema_runtime.py",
-    "kanban_terminal_verification.py",
-    "rh-kanban-json-validate.py",
-    "kanban_validation.py",
-    "kanban_validation_rules.py",
-    "kanban_validation_files.py",
-]
-PIVAN_ROOT_ENV_KEYS = (
-    "PIVAN_WORKSPACE_ROOT",
-    "PIVAN_WORKTREE_ROOT",
-    "PIVAN_REPOSITORIES_ROOT",
-)
+def with_epic_creation_scripts(workspace):
+    copy_agent_scripts(workspace, """rh-create-epic epic_creation epic_creation_io epic_creation_rules
+    repo_catalog repo_catalog_rules ci_expectation_rules repo_ci_expectations git_probe""".split())
 
 
-def isolated_env(extra: dict[str, str] | None = None) -> dict[str, str]:
-    env = os.environ.copy()
-    if extra:
-        env.update(extra)
-    for key in PIVAN_ROOT_ENV_KEYS:
-        env.pop(key, None)
-    return env
-
-
-def run(args, cwd=None, check=False, env=None):
-    return subprocess.run(
-        args,
-        cwd=cwd,
-        text=True,
-        capture_output=True,
-        check=check,
-        env=isolated_env(env),
-    )
-
-
-def git(cwd: Path, *args: str, check: bool = True):
-    return run(["git", *args], cwd=cwd, check=check)
-
-
-def write_workspace_skeleton(ws: Path) -> None:
-    scripts = ws / "scripts" / "agent"
-    scripts.mkdir(parents=True)
-    for name in SCRIPT_NAMES:
-        shutil.copy2(HARNESS_ROOT / "runtime" / "agent" / name, scripts / name)
-    (ws / "epics").mkdir(parents=True)
-    (ws / "AGENTS.md").write_text("# rules\n", encoding="utf-8")
-    (ws / "README.md").write_text(
-        "# Pivan\n\n"
-        "## Ongoing\n\n"
-        "| Epic | Tasks |\n"
-        "|---|---|\n\n"
-        "## Initiatives\n\n"
-        "| Epic | Progress | Status | Tasks |\n"
-        "|---|---|---|---|\n",
-        encoding="utf-8",
-    )
-
-
-def init_repo_with_remote(tmp: Path) -> tuple[Path, Path]:
-    remote = tmp / "remote.git"
-    git(tmp, "init", "--bare", str(remote))
-    ws = tmp / "ws"
-    ws.mkdir()
-    write_workspace_skeleton(ws)
-    git(ws, "init", "-b", "main")
-    git(ws, "config", "user.email", "test@example.com")
-    git(ws, "config", "user.name", "Test User")
-    git(ws, "add", ".")
-    git(ws, "commit", "-m", "initial")
-    git(ws, "remote", "add", "origin", str(remote))
-    git(ws, "push", "-u", "origin", "main")
-    run(["git", "--git-dir", str(remote), "symbolic-ref", "HEAD", "refs/heads/main"], check=True)
-    return ws, remote
+def empty_workspace_with_remote(tmp):
+    return init_repo_with_remote(tmp, epic_slug=None, prepare=with_epic_creation_scripts)
 
 
 def body_files(root: Path, *, repos: bool = False) -> dict[str, Path]:
@@ -153,7 +49,7 @@ def body_files(root: Path, *, repos: bool = False) -> dict[str, Path]:
     paths["scope"].write_text("- One\n- Two\n", encoding="utf-8")
     if repos:
         paths["repos"] = bodies / "repos.json"
-        paths["repos"].write_text('{"schemaVersion": 1, "repositories": []}\n', encoding="utf-8")
+        paths["repos"].write_text(json.dumps(repo_catalog_data()) + "\n", encoding="utf-8")
     return paths
 
 
@@ -195,12 +91,12 @@ class TestCreateEpic(unittest.TestCase):
     def test_invalid_catalog_refuses_before_any_write_or_commit(self):
         with tempfile.TemporaryDirectory() as tmp_name:
             tmp = Path(tmp_name)
-            ws, _remote = init_repo_with_remote(tmp)
+            ws, _remote = empty_workspace_with_remote(tmp)
             paths = body_files(tmp, repos=True)
             paths["repos"].write_text("# Repo catalog — E0001 New Epic\n\nprose\n")
             before = git(ws, "rev-parse", "HEAD").stdout
             readme = (ws / "README.md").read_bytes()
-            result = run(create_epic_cmd(paths), cwd=ws, env={"PYTHONDONTWRITEBYTECODE": "1"})
+            result = run(create_epic_cmd(paths), cwd=ws, env=isolated_env({"PYTHONDONTWRITEBYTECODE": "1"}))
             self.assertEqual(result.returncode, 1, result.stdout)
             self.assertIn(str(paths["repos"]) + ":1:", result.stderr)
             self.assertEqual(before, git(ws, "rev-parse", "HEAD").stdout)
@@ -211,7 +107,7 @@ class TestCreateEpic(unittest.TestCase):
     def test_successfully_creates_initiative_epic_and_canonical_index(self):
         with tempfile.TemporaryDirectory() as tmp_name:
             tmp = Path(tmp_name)
-            ws, _remote = init_repo_with_remote(tmp)
+            ws, _remote = empty_workspace_with_remote(tmp)
             result = run(create_epic_cmd(body_files(tmp)), cwd=ws)
 
             self.assertEqual(result.returncode, 0, result.stderr)
@@ -234,7 +130,7 @@ class TestCreateEpic(unittest.TestCase):
     def test_successfully_creates_ongoing_epic_with_repos_catalog(self):
         with tempfile.TemporaryDirectory() as tmp_name:
             tmp = Path(tmp_name)
-            ws, _remote = init_repo_with_remote(tmp)
+            ws, _remote = empty_workspace_with_remote(tmp)
             result = run(create_epic_cmd(body_files(tmp, repos=True), slug="ongoing-work", kind="ongoing"), cwd=ws)
 
             self.assertEqual(result.returncode, 0, result.stderr)
@@ -249,12 +145,13 @@ class TestCreateEpic(unittest.TestCase):
     def test_ambient_pivan_roots_do_not_redirect_initiative_fixture(self):
         with tempfile.TemporaryDirectory() as tmp_name:
             tmp = Path(tmp_name)
-            ws, _remote = init_repo_with_remote(tmp)
+            ws, _remote = empty_workspace_with_remote(tmp)
             ambient = tmp / "ambient"
             ambient_ws = Path(ambient_pivan_roots(ambient)["PIVAN_WORKSPACE_ROOT"])
             (ambient_ws / "epics").mkdir(parents=True)
 
-            result = run(create_epic_cmd(body_files(tmp)), cwd=ws, env=ambient_pivan_roots(ambient))
+            with patch.dict(os.environ, ambient_pivan_roots(ambient)):
+                result = run(create_epic_cmd(body_files(tmp)), cwd=ws)
 
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertTrue((ws / "epics" / "E0001-new-epic" / "epic.md").is_file())
@@ -263,16 +160,13 @@ class TestCreateEpic(unittest.TestCase):
     def test_ambient_pivan_roots_do_not_redirect_ongoing_fixture(self):
         with tempfile.TemporaryDirectory() as tmp_name:
             tmp = Path(tmp_name)
-            ws, _remote = init_repo_with_remote(tmp)
+            ws, _remote = empty_workspace_with_remote(tmp)
             ambient = tmp / "ambient"
             ambient_ws = Path(ambient_pivan_roots(ambient)["PIVAN_WORKSPACE_ROOT"])
             (ambient_ws / "epics").mkdir(parents=True)
 
-            result = run(
-                create_epic_cmd(body_files(tmp, repos=True), slug="ongoing-work", kind="ongoing"),
-                cwd=ws,
-                env=ambient_pivan_roots(ambient),
-            )
+            with patch.dict(os.environ, ambient_pivan_roots(ambient)):
+                result = run(create_epic_cmd(body_files(tmp, repos=True), slug="ongoing-work", kind="ongoing"), cwd=ws)
 
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertTrue((ws / "epics" / "E0001-ongoing-work" / "repos.json").is_file())
@@ -281,7 +175,7 @@ class TestCreateEpic(unittest.TestCase):
     def test_helper_created_epic_accepts_first_task_stub_without_index_repair(self):
         with tempfile.TemporaryDirectory() as tmp_name:
             tmp = Path(tmp_name)
-            ws, _remote = init_repo_with_remote(tmp)
+            ws, _remote = empty_workspace_with_remote(tmp)
             first = run(create_epic_cmd(body_files(tmp)), cwd=ws)
             self.assertEqual(first.returncode, 0, first.stderr)
 
@@ -308,11 +202,11 @@ class TestCreateEpic(unittest.TestCase):
     def test_fails_without_git_user_name_before_mutation(self):
         with tempfile.TemporaryDirectory() as tmp_name:
             tmp = Path(tmp_name)
-            ws, _remote = init_repo_with_remote(tmp)
+            ws, _remote = empty_workspace_with_remote(tmp)
             git(ws, "config", "--unset", "user.name")
             empty_global = tmp / "empty-gitconfig"
             empty_global.write_text("", encoding="utf-8")
-            env = os.environ.copy()
+            env = isolated_env()
             env["GIT_CONFIG_NOSYSTEM"] = "1"
             env["GIT_CONFIG_GLOBAL"] = str(empty_global)
             env["HOME"] = str(tmp / "empty-home")
@@ -327,7 +221,7 @@ class TestCreateEpic(unittest.TestCase):
     def test_fails_on_existing_target_path_without_deleting_it(self):
         with tempfile.TemporaryDirectory() as tmp_name:
             tmp = Path(tmp_name)
-            ws, _remote = init_repo_with_remote(tmp)
+            ws, _remote = empty_workspace_with_remote(tmp)
             existing = ws / "epics" / "E0001-new-epic"
             existing.mkdir(parents=True)
             (existing / "keep.txt").write_text("operator content\n", encoding="utf-8")
@@ -341,7 +235,7 @@ class TestCreateEpic(unittest.TestCase):
     def test_fails_on_non_main_branch(self):
         with tempfile.TemporaryDirectory() as tmp_name:
             tmp = Path(tmp_name)
-            ws, _remote = init_repo_with_remote(tmp)
+            ws, _remote = empty_workspace_with_remote(tmp)
             git(ws, "checkout", "-b", "feature")
 
             result = run(create_epic_cmd(body_files(tmp)), cwd=ws)
@@ -353,7 +247,7 @@ class TestCreateEpic(unittest.TestCase):
     def test_unrelated_untracked_files_are_not_committed(self):
         with tempfile.TemporaryDirectory() as tmp_name:
             tmp = Path(tmp_name)
-            ws, _remote = init_repo_with_remote(tmp)
+            ws, _remote = empty_workspace_with_remote(tmp)
             (ws / "scratch.txt").write_text("leave me\n", encoding="utf-8")
 
             result = run(create_epic_cmd(body_files(tmp)), cwd=ws)
@@ -366,7 +260,7 @@ class TestCreateEpic(unittest.TestCase):
     def test_pre_staged_unrelated_files_fail_closed(self):
         with tempfile.TemporaryDirectory() as tmp_name:
             tmp = Path(tmp_name)
-            ws, _remote = init_repo_with_remote(tmp)
+            ws, _remote = empty_workspace_with_remote(tmp)
             (ws / "AGENTS.md").write_text("# changed\n", encoding="utf-8")
             git(ws, "add", "AGENTS.md")
 
@@ -379,7 +273,7 @@ class TestCreateEpic(unittest.TestCase):
     def test_remote_movement_retries_with_next_epic_id(self):
         with tempfile.TemporaryDirectory() as tmp_name:
             tmp = Path(tmp_name)
-            ws, remote = init_repo_with_remote(tmp)
+            ws, remote = empty_workspace_with_remote(tmp)
             marker = tmp / "hook-ran"
             race_script = tmp / "race_remote.py"
             race_script.write_text(

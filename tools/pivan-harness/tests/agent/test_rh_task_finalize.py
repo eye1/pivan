@@ -3,24 +3,19 @@ from pathlib import Path
 
 import pytest
 import task_finalize as mod
-from fixtures.task_completion_workspace import make_workspace
+from fixtures.task_completion_workspace import make_workspace as make_workspace
+from harness_kit import HARNESS_ROOT as HARNESS_ROOT, build_epic, build_task, write_raw
 
 ROOT = Path(__file__).resolve().parents[4]
-HARNESS_ROOT = ROOT / "tools/pivan-harness"
 
 
 def add_dependent_task(root, *, epic_slug="E9998-dependent", task_dir_name="T0123-dependent", status="🔴 Blocked",
                        progress="□□□□□□□□□□   0%", blockers=None, notes="Dependent notes.", malformed_index=False):
-    epic = root / "epics" / epic_slug
-    task = epic / task_dir_name
-    task.mkdir(parents=True)
-    if not (epic / "epic.md").exists():
-        (epic / "epic.md").write_text("# Epic — Dependent\n\n**Status:** 🟡 In progress\n")
-    if malformed_index or not (epic / "INDEX.md").exists():
-        (epic / "INDEX.md").write_text("# Broken dependent index\n" if malformed_index else
-            f"# Epic — Task Index\n\n| # | Slug | Progress | Status |\n|---|---|---|---|\n| {task_dir_name.split('-', 1)[0]} | [dependent]({task_dir_name}/checklist.md) | {progress} | {status} |\n")
-    blocked = "".join(f"Blocked by: {value}\n" for value in blockers or [])
-    (task / "checklist.md").write_text(f"# Task {task_dir_name.split('-', 1)[0]} — Dependent\n\n## Status: {status}\n{blocked}**Epic:** {epic_slug}\n**Progress:** {progress}\n\n## Goal\n\nDependent task.\n\n## Phases\n\n### Phase 1 — Dependent\n- [ ] Dependent work.\n\n## Notes\n\n{notes}\n")
+    epic = build_epic(root, epic_slug)
+    task = build_task(epic / task_dir_name, title="Dependent", status=status, progress=progress,
+                      blocked_by=blockers or (), items=((" ", "Dependent work."),), notes=notes)
+    if malformed_index:
+        write_raw(epic / "INDEX.md", "# Broken dependent index\n")
     return task
 
 

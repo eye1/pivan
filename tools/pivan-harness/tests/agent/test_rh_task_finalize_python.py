@@ -4,12 +4,12 @@ import importlib.util
 import json
 import os
 import shutil
-import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 
+from harness_kit import executable, git, isolated_env, run
 from test_rh_task_finalize import HARNESS_ROOT, add_dependent_task, make_workspace
 
 
@@ -18,10 +18,7 @@ def dispatch_fixture(tmp_path, request):
     root = tmp_path / "workspace with spaces"
     root.mkdir()
     poison = tmp_path / "ambient bin"
-    poison.mkdir()
-    shim = poison / "python3"
-    shim.write_text('#!/bin/sh\nprintf "ambient python3 invoked\\n" >> "$PYTHON_POISON_LOG"\nexit 97\n')
-    shim.chmod(0o755)
+    shim = executable(poison / "python3", 'printf "ambient python3 invoked\\n" >> "$PYTHON_POISON_LOG"\nexit 97\n')
     selected = tmp_path / "selected python with spaces"
     selected.symlink_to(sys.executable)
     audit = tmp_path / "audit"
@@ -31,8 +28,7 @@ def dispatch_fixture(tmp_path, request):
         "with open(os.environ['PYTHON_IDENTITY_LOG'], 'a') as log:\n"
         "    log.write(json.dumps({'python': sys.executable, 'argv': sys.argv, 'path': os.environ['PATH']}) + '\\n')\n"
     )
-    env = {key: value for key, value in os.environ.items()
-           if not key.startswith(("PIVAN_", "GIT_")) and key != "BASH_ENV"}
+    env = {key: value for key, value in isolated_env().items() if not key.startswith("GIT_")}
     env.update({
         "PATH": str(poison) + os.pathsep + os.environ.get("PATH", ""),
         "PYTHONDONTWRITEBYTECODE": "1",
@@ -52,9 +48,8 @@ def dispatch_fixture(tmp_path, request):
     else:
         tools.write_adapters(git_bin, policy, str(selected))
     env["PATH"] = str(git_bin) + os.pathsep + env["PATH"]
-    subprocess.run(["git", "init", str(root)], env=env, check=True, capture_output=True)
-    subprocess.run(["git", "-C", str(root), "config", "user.name", "tester"],
-                   env=env, check=True, capture_output=True)
+    git(root, "init", env=env)
+    git(root, "config", "user.name", "tester", env=env)
     env.update(PYTHONPATH=str(audit), PYTHON_IDENTITY_LOG=str(tmp_path / "identity.jsonl"))
     return root, selected, env
 
@@ -78,8 +73,7 @@ def run_finalizer(fixture, package, task, entrypoint, *args):
         command = [str(package / "cli.py"), "--workspace", str(root), "task-finalize"]
     else:
         command = [str(package / "runtime/agent/rh-task-finalize.py")]
-    return subprocess.run([str(selected), *command, str(task), *args], cwd=root,
-                          env=env, text=True, capture_output=True, check=False, timeout=30)
+    return run([selected, *command, task, *args], cwd=root, env=env, timeout=30)
 
 
 def assert_identity(fixture, *, registrar_path=None):

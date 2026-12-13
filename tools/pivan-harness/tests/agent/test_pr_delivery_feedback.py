@@ -4,14 +4,13 @@ import json
 import os
 import sys
 import shutil
-import subprocess
 
 import pytest
 from test_attributed_task_completion import completion_task, snapshot
 from test_kanban_v1_extensions import fixture
 from kanban_schema_runtime import validate as validate_runtime
 from kanban_schema import ValidationError
-from test_rh_task_finalize import HARNESS_ROOT
+from harness_kit import HARNESS_ROOT, cli, pull_request_record, repository_record, write_kanban
 import kanban_writer as transition
 from kanban_transition_rules import upsert_pull_request
 import pr_delivery_feedback as feedback
@@ -19,10 +18,10 @@ import kanban_pr_disposition as writer
 
 
 def repository(name="pivan", state="open", disposition=None):
-    return {"name": name, "baseBranch": "main", "featureBranch": "feature", "deployTarget": None,
-            "pullRequests": [{"number": 42, "url": "https://github.com/eye1/pivan/pull/42",
-                              "state": state, "ci": "failed", "taskLink": None,
-                              **({"deliveryDisposition": disposition} if disposition is not None else {})}]}
+    pr = pull_request_record("https://github.com/eye1/pivan/pull/42", state=state, ci="failed")
+    if disposition is not None:
+        pr["deliveryDisposition"] = disposition
+    return repository_record(name, feature="feature", pull_requests=[pr])
 
 
 @pytest.mark.parametrize("status,lane,state,accepted,count", [
@@ -89,10 +88,11 @@ def seed(task, done=False):
     value = fixture()
     value["repositories"] = [repository(), repository("other")]
     if done:
-        (task / "checklist.md").write_text("## Status: ✅ Done\n")
+        checklist = task / "checklist.md"
+        checklist.write_text(checklist.read_text().replace("## Status: 🟡 In progress", "## Status: ✅ Done", 1))
         value.update(currentLane="Done", substate="Complete")
         (task / ".lock").unlink(missing_ok=True)
-    (task / "kanban.json").write_text(json.dumps(value))
+    write_kanban(task, value)
     return value
 
 
@@ -145,10 +145,8 @@ def test_public_package_writer_and_successful_sync_advisory(completion_task, cop
     if copied:
         package = tmp_path / "copied package"
         shutil.copytree(HARNESS_ROOT, package, ignore=shutil.ignore_patterns("tests", "__pycache__", ".pytest_cache"))
-    env = {key: value for key, value in os.environ.items() if not key.startswith("PIVAN_TASK_")}
     def command(*args):
-        return subprocess.run([sys.executable, str(package / "cli.py"), "--workspace", str(workspace), *args],
-                              env=env, capture_output=True, text=True, timeout=30)
+        return cli(package / "cli.py", "--workspace", workspace, *args, timeout=30)
     for _ in range(2):
         result = command("sync-progress", task.parent.name, task.name[:5])
         assert result.returncode == 0, result.stdout + result.stderr

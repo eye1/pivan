@@ -1,13 +1,10 @@
+import { canShowKanbanCardStart } from "../model/kanbanCardEligibility";
 import { useContext, type ReactNode } from "react";
 import { useStore } from "react-redux";
 import type { RootState } from "../../../store/store";
 import { PiSessionSelectionContext } from "../../session-launch/hooks/usePiSessionShell";
 import type { CiMonitorRecord } from "../../../shared/monitoring";
-import {
-  canShowKanbanCardStart,
-  type ResumeDispatcherHandler,
-  type StartDispatcherHandler,
-} from "./kanbanBoardUi";
+import { type ResumeDispatcherHandler, type StartDispatcherHandler } from "./kanbanBoardUi";
 import type { KanbanCard } from "../model/kanbanBoard";
 import { shouldShowFrictionBadge } from "../model/frictionBadge";
 import { deriveKanbanSessionTraceability } from "../model/kanbanScheduler";

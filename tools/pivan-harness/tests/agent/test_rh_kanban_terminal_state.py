@@ -1,17 +1,16 @@
 import json
-import subprocess
-import sys
 
 import pytest
 from kanban_schema import kanban_requires_hosted_ci_gate, parse_pr_item
 from kanban_terminal_verification import verify
-from test_rh_kanban_json_validate import canonical, locked_task, HARNESS_ROOT
+from harness_kit import HARNESS_ROOT, build_task, build_workspace, cli, scheduler_record, snapshot
 
 
 def terminal_task(root, *, substate="Done evidence pending", lane="Review/PR", run_state="succeeded", evidence="fixture"):
-    record = canonical(currentLane=lane, substate=substate, handoffEvidence=evidence)
-    record["scheduler"]["runState"] = run_state
-    return locked_task(root, record)
+    epic = build_workspace(root, "E9999-fixture")
+    return build_task(epic / "T0999-fixture", status="🟡 In progress", lock_owner="tester",
+                      metadata=dict(currentLane=lane, substate=substate, handoffEvidence=evidence,
+                                    scheduler=scheduler_record(runState=run_state)))
 
 
 @pytest.mark.parametrize("record,held", [
@@ -31,12 +30,12 @@ def test_optional_reports_and_worker_observations_do_not_adjudicate_lifecycle(tm
     if report is not None:
         (task / "terminal-readiness.json").write_text(report)
         (task / "terminal-evidence.json").write_text(report)
-    before = {path.name: path.read_bytes() for path in task.iterdir() if path.is_file()}
+    before = snapshot(task)
     result = verify(task / "kanban.json", task / "checklist.md")
     assert result.outcome == "close-eligible"
     assert result.mode == "attributed"
     assert any(worker in finding.message for finding in result.findings)
-    assert {path.name: path.read_bytes() for path in task.iterdir() if path.is_file()} == before
+    assert snapshot(task) == before
 
 
 @pytest.mark.parametrize("state", ["OPEN", "MERGED", "CLOSED", "UNKNOWN"])
@@ -89,13 +88,13 @@ def test_in_progress_remains_in_progress_and_partial_write_is_not_test_failure(t
 @pytest.mark.parametrize("soft", [False, True])
 def test_public_cli_result_and_strict_representation_failure(tmp_path, soft):
     task = terminal_task(tmp_path, evidence="Pending human review is not failed validation.")
-    command = [sys.executable, str(HARNESS_ROOT / "runtime/agent/rh-kanban-terminal-state.py"), str(task)]
+    command = [HARNESS_ROOT / "runtime/agent/rh-kanban-terminal-state.py", task]
     if soft:
         command.append("--soft-exit")
-    good = subprocess.run(command, capture_output=True, text=True, timeout=15)
+    good = cli(*command, timeout=15)
     assert good.returncode == 0 and "RESULT: close-eligible" in good.stdout
     assert "evidence certification: none" in good.stdout
     (task / "kanban.json").write_text("broken")
-    bad = subprocess.run(command, capture_output=True, text=True, timeout=15)
+    bad = cli(*command, timeout=15)
     assert bad.returncode == (0 if soft else 3)
     assert "RESULT: failed" in bad.stdout

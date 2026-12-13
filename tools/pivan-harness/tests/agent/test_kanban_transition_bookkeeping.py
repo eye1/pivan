@@ -6,7 +6,7 @@ import shlex
 import pytest
 from kanban_schema_runtime import validate
 from kanban_transition_rules import normalize_metadata
-from harness_kit import HARNESS_ROOT, cli, minimal_workspace
+from harness_kit import HARNESS_ROOT, build_task, build_workspace, cli, minimal_workspace, write_raw
 
 EXTENDED = (HARNESS_ROOT / "tests/fixtures/kanban-v1-extensions.json").read_text()
 HANDOFF_FIELDS = {"lastUpdated", "handoffNextAction", "handoffEvidence", "transitions"}
@@ -24,19 +24,21 @@ def adverse_record():
 
 class Fixture:
     def __init__(self, root):
-        self.ws = minimal_workspace(root / "selected workspace", "epics/E9999-fixture/INDEX.md", GENERATION)
-        self.task = self.ws / "epics/E9999-fixture/T0999-fixture"
-        self.task.mkdir()
-        for name in ("checklist.md", "plan.md", "trace.md"):
-            (self.task / name).write_text("## Status: 🟡 In progress\n")
-        self.path = self.task / "kanban.json"
+        self.ws = root / "selected workspace"
+        epic = build_workspace(self.ws, "E9999-fixture")
+        write_raw(self.ws / GENERATION, "# fixture\n")
         self.record = adverse_record()
-        self.write(self.record)
+        self.task = build_task(epic / "T0999-fixture", status="🟡 In progress", metadata=self.record)
+        self.path = self.task / "kanban.json"
 
-    def write(self, record, status=None):
-        self.path.write_text(json.dumps(record))
+    def write_case(self, record, status=None):
+        write_raw(self.path, json.dumps(record))
         if status is not None:
-            (self.task / "checklist.md").write_text(f"## Status: {status}\n")
+            path = self.task / "checklist.md"
+            lines = path.read_text().splitlines(keepends=True)
+            line = next(i for i, value in enumerate(lines) if value.startswith("## Status: "))
+            lines[line] = f"## Status: {status}\n"
+            write_raw(path, "".join(lines))
 
     def saved(self):
         return json.loads(self.path.read_text())
@@ -67,7 +69,7 @@ def test_bookkeeping_changes_only_handoff_fields(bookkeeping, scheduled):
     record = bookkeeping.record
     if not scheduled:
         record = {**record, "scheduler": None, "currentLane": "Intake", "substate": "Ready"}
-    bookkeeping.write(record, "🟡 In progress" if scheduled else "🟡 Not started")
+    bookkeeping.write_case(record, "🟡 In progress" if scheduled else "🟡 Not started")
     before = bookkeeping.snapshot()
     lane = (record["currentLane"], record["substate"])
     assert bookkeeping.invoke("--bookkeeping", "--lane", lane[0], "--substate", lane[1]) == 0
@@ -132,7 +134,7 @@ def test_invalid_missing_or_foreign_records_write_nothing(bookkeeping, tmp_path,
     elif fault == "other-workspace":
         selected = minimal_workspace(tmp_path / "other workspace")
     else:
-        bookkeeping.write(RECORD_FAULTS[fault](bookkeeping.record))
+        bookkeeping.write_case(RECORD_FAULTS[fault](bookkeeping.record))
     before = bookkeeping.snapshot()
     assert bookkeeping.invoke("--bookkeeping", selected=selected) != 0
     assert bookkeeping.snapshot() == before
@@ -145,7 +147,7 @@ def test_invalid_missing_or_foreign_records_write_nothing(bookkeeping, tmp_path,
     ("✅ Done\n## Status: ✅ Done", "Done", "Complete"),
 ])
 def test_lifecycle_status_and_lane_must_agree(bookkeeping, status, lane, substate):
-    bookkeeping.write({**bookkeeping.record, "currentLane": lane, "substate": substate}, status)
+    bookkeeping.write_case({**bookkeeping.record, "currentLane": lane, "substate": substate}, status)
     before = bookkeeping.snapshot()
     assert bookkeeping.invoke("--bookkeeping") != 0
     assert bookkeeping.snapshot() == before
@@ -159,7 +161,7 @@ def test_done_bookkeeping_appends_evidence_and_keeps_lifecycle(bookkeeping, work
                  "transitions": [{"at": "2026-10-06T10:00:00Z", "fromLane": "Review/PR", "toLane": "Done",
                                   "reason": "finalize helper — task closed", "evidence": "tester accepted"}],
                  "scheduler": None if worker is None else {**record["scheduler"], "runState": worker}}
-    bookkeeping.write(completed, "✅ Done")
+    bookkeeping.write_case(completed, "✅ Done")
     before = bookkeeping.snapshot()
     assert bookkeeping.invoke("--bookkeeping", "--lane", "Done", "--substate", "Complete") == 0
     saved = bookkeeping.saved()
@@ -181,7 +183,7 @@ def test_timestamp_phase_and_custom_run_state(bookkeeping):
     saved = bookkeeping.saved()
     assert (saved["currentLane"], saved["substate"], saved["scheduler"]["runState"]) == ("QA", "Running", "running")
     assert "deadline" not in saved["scheduler"]
-    bookkeeping.write({**record, "scheduler": None, "currentLane": "Intake", "substate": "Ready"})
+    bookkeeping.write_case({**record, "scheduler": None, "currentLane": "Intake", "substate": "Ready"})
     assert bookkeeping.invoke("--lane", "Intake", "--substate", "Ready", "--run-state", "idle") == 0
     assert bookkeeping.saved()["scheduler"]["runState"] == "idle"
 
