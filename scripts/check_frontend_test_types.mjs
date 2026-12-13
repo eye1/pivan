@@ -114,15 +114,25 @@ function readBaseManifest(root, baseRef) {
       stdio: ["ignore", "pipe", "pipe"],
     }).trim();
   let revision;
-  try {
-    revision = git("rev-parse", "--verify", "--end-of-options", `${baseRef}^{commit}`);
-  } catch {
-    throw new Error(
-      `Cannot resolve frontend test baseline ${baseRef}; fetch the base before checking.`,
-    );
+  if (baseRef === undefined) {
+    try {
+      revision = git("merge-base", "origin/main", "HEAD");
+    } catch {
+      throw new Error(
+        "Cannot resolve frontend test merge-base with origin/main; fetch origin main and unshallow the checkout if needed. If the histories are unrelated, set FRONTEND_TEST_TYPES_BASE to the intended baseline commit.",
+      );
+    }
+  } else {
+    try {
+      revision = git("rev-parse", "--verify", "--end-of-options", `${baseRef}^{commit}`);
+    } catch {
+      throw new Error(
+        `Cannot resolve frontend test baseline ${baseRef}; fetch the base before checking.`,
+      );
+    }
   }
   if (!git("ls-tree", revision, "--", manifestPath)) return null;
-  return parseManifest(git("show", `${revision}:${manifestPath}`), `${baseRef}:${manifestPath}`);
+  return parseManifest(git("show", `${revision}:${manifestPath}`), `${revision}:${manifestPath}`);
 }
 
 function checkLegacy(tests, current, previous, problems) {
@@ -241,7 +251,7 @@ function main() {
   }
   if (args.length !== 0)
     throw new Error("Usage: node scripts/check_frontend_test_types.mjs [--report]");
-  const problems = checkFrontendTests(root, process.env.FRONTEND_TEST_TYPES_BASE ?? "origin/main");
+  const problems = checkFrontendTests(root, process.env.FRONTEND_TEST_TYPES_BASE);
   if (problems.length) {
     console.error(problems.join("\n"));
     process.exitCode = 1;

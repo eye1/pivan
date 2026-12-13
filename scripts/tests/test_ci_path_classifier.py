@@ -478,6 +478,8 @@ class TestMainPushDispatch(GitFixture, unittest.TestCase):
         cls.broken_head, = cls.branch("broken", broken)
         cls.git("checkout", "-q", "main")
         *_, cls.feature_head = cls.branch("feature", {"src/App.tsx": "feature source"}, {"docs/guide.md": "feature"})
+        cls.git("checkout", "-q", "main")
+        cls.commit({"src-tauri/src/lib.rs": "main-only change"})
 
     def dispatch(self, after, provider, ref="refs/heads/main", token="fixture-only"):
         scratch = Path(tempfile.mkdtemp(dir=self.root.parent))
@@ -516,6 +518,7 @@ class TestMainPushDispatch(GitFixture, unittest.TestCase):
         self.assertEqual(self.domains(outputs), ("true", "false", "true", "true", "true", "false", "false", "false"))
         self.assertIn(f"CI comparison: {base}..{self.head}\nCI base source: last-green run 101", result.stdout)
         self.assertIn(f"- Comparison: `{base}..{self.head}`\n- Base source: last-green run 101\n", summary)
+        self.assertNotIn("branch_merge_base", outputs)
         self.assertEqual(requests, [runs_path(1), jobs_path(101)])
 
     def test_unavailable_base_runs_every_domain_and_conditional_check_successfully(self):
@@ -556,7 +559,15 @@ class TestMainPushDispatch(GitFixture, unittest.TestCase):
         self.assertEqual(requests, [])
         self.assertIn(f"{self.green}..{self.feature_head}", result.stdout)
         self.assertIn("- Base source: merge-base with origin/main", summary)
+        self.assertEqual(outputs["branch_merge_base"], self.green)
         self.assertEqual((outputs["node_ci"], outputs["rust_ci"]), ("true", "false"))
+
+    def test_unresolvable_branch_base_fails_without_emitting_a_pin(self):
+        result, outputs, summary, requests = self.dispatch("f" * 40, {}, ref="refs/heads/feature")
+        self.assertEqual(result.returncode, 1)
+        self.assertNotIn("branch_merge_base", outputs)
+        self.assertIn("Cannot resolve branch merge-base with origin/main", summary)
+        self.assertEqual(requests, [])
 
 if __name__ == "__main__":
     unittest.main()
