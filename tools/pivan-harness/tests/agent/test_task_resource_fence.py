@@ -1,10 +1,9 @@
 import importlib.util
-import os
 from pathlib import Path
-import subprocess
 import sys
 
 import pytest
+from harness_kit import build_task, build_workspace, run
 
 MODULE = Path(__file__).resolve().parents[2] / "runtime/agent/task_resource_fence.py"
 SPEC = importlib.util.spec_from_file_location("task_resource_fence", MODULE)
@@ -27,8 +26,8 @@ except RuntimeError:
     identity = tmp_path.stat().st_ino
     with fence.admission(tmp_path):
         with fence.admission(tmp_path):
-            assert subprocess.run(command, check=False).returncode == 23
-    assert subprocess.run(command, check=False).returncode == 0
+            assert run(command, workspace=tmp_path).returncode == 23
+    assert run(command, workspace=tmp_path).returncode == 0
     assert tmp_path.stat().st_ino == identity
     assert list(tmp_path.iterdir()) == []
     with fence.admission(tmp_path, exclusive=True):
@@ -70,9 +69,8 @@ def test_direct_shell_wrapper_inherits_the_actual_workspace_inode(tmp_path):
 
 
 def test_generation_token_is_durable_and_changes_without_task_scratch(tmp_path):
-    task = tmp_path / "epics/E0005-demo/T0001-example"
-    task.mkdir(parents=True)
-    (task / "checklist.md").write_text("## Status: ✅ Done\n")
+    epic = build_workspace(tmp_path, "E0005-demo")
+    task = build_task(epic / "T0001-example", status="✅ Done", items=(("x", "Fixture work complete."),))
     fence.invalidate(tmp_path, task)
     first = fence.revisions(tmp_path, task)
     fence.invalidate(tmp_path, task)
