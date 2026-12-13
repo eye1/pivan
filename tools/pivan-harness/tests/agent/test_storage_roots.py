@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 
 import storage_roots
+from harness_kit import build_task, build_workspace, write_raw
 from task_scratch import WORKSPACE_SCRATCH_DIR
 
 SOURCE = Path(__file__).resolve().parents[4] / "src-tauri/src/storage_usage"
@@ -20,17 +21,19 @@ def squash(text):
 @pytest.fixture
 def layout(tmp_path):
     roots = storage_roots.Roots(tmp_path / "workspace", tmp_path / "repositories", tmp_path / "worktrees")
+    epic = build_workspace(roots.workspace, "E0005-demo")
+    build_task(epic / "T0001-task")
     directories = [
         "repositories/checkout/.git", "repositories/plain-directory",
         "worktrees/repo/checkout", "worktrees/repo/not-a-checkout",
-        "workspace/epics/E0005-demo/T0001-task", "workspace/artifacts/E0005/T0001",
+        "workspace/artifacts/E0005/T0001",
         "workspace/.tools/charts-python/bin",
         "workspace/scratch.noindex/E0005/T0001/disposable/nested/target", "workspace/scratch.noindex/E0005/T0001/evidence",
         "workspace/scratch.noindex/E0005-pivan/session", "workspace/scratch.noindex/loose-directory/deep",
     ]
     for directory in directories:
         (tmp_path / directory).mkdir(parents=True)
-    (tmp_path / "worktrees/repo/checkout/.git").write_text("gitdir: elsewhere\n")
+    write_raw(tmp_path / "worktrees/repo/checkout/.git", "gitdir: elsewhere\n")
     (tmp_path / "worktrees/stray.log").write_text("x")
     (tmp_path / "workspace/artifacts/loose-file.txt").write_text("x")
     (tmp_path / "workspace/scratch.noindex/loose-file.log").write_text("x")
