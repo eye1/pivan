@@ -117,6 +117,10 @@ ordinary. The task row's `taskPath` must be the scanned fixture task folder,
 or it shows no fill. Only epic and ordinary rows with a session path can be
 pinned; the path is not opened unless you resume it. `chat-c` stays Connecting.
 Wait for the rows (`wait-for-selector`), then capture `.pi-sessions-sidebar-surface`.
+For order-on-leave smoke, `raw '{"type":"pointer-selector","selector":".pi-session-sidebar-list","event":"pointerover"}'`
+enters the list in React. Use `pointerdown` and `pointerup` on the row or close control
+before `click-selector`, then `pointerout` on the list to leave. These development-only
+synthetic events do not move the OS pointer, update CSS hover or generate clicks or focus.
 
 ## Wake and connectivity recovery
 

@@ -135,9 +135,7 @@ interface PiSessionPlacement {
 
 export interface PiSessionPlacementState {
   rows: PiSessionPlacement[];
-  removalHold: boolean;
   pending: boolean;
-  release: number;
 }
 
 export interface PiSessionIdentityFacts {
@@ -226,10 +224,8 @@ export function reconcilePiSessionPlacement(
   tabs: PiSessionTabInfo[],
   facts: PiSessionIdentityFacts,
   held: boolean,
-  release: number,
 ): PiSessionPlacementState {
   const byId = new Map(tabs.map((tab) => [tab.sessionId, tab]));
-  const removed = previous.rows.some((row) => !byId.has(row.sessionId));
   const order = reconcilePiSessionOrder(
     previous.rows.map((row) => row.sessionId),
     [...byId.keys()],
@@ -247,11 +243,8 @@ export function reconcilePiSessionPlacement(
     if (!sameSession || !sameIdentity(prior.identity, identity)) semanticChange = true;
     return { sessionId, cockpitSessionId: tab.cockpitSessionId, launchIdentity, identity };
   });
-  const removalHold =
-    (previous.removalHold && previous.release === release) ||
-    (removed && (previous.pending || semanticChange));
   let rows = desired;
-  if (held || removalHold) {
+  if (held) {
     rows = desired.map((row) => {
       const prior = priorById.get(row.sessionId);
       return { ...row, identity: prior?.identity ?? { ...row.identity, epicId: null } };
@@ -265,7 +258,7 @@ export function reconcilePiSessionPlacement(
         (a.identity.taskNumber ?? Infinity) - (b.identity.taskNumber ?? Infinity),
     );
   }
-  const pending = (held || removalHold) && (semanticChange || previous.pending);
+  const pending = held && (semanticChange || previous.pending);
   const sameRows =
     previous.rows.length === rows.length &&
     rows.every((row, i) => {
@@ -277,15 +270,8 @@ export function reconcilePiSessionPlacement(
         sameIdentity(old.identity, row.identity)
       );
     });
-  if (
-    sameRows &&
-    previous.pending === pending &&
-    previous.removalHold === removalHold &&
-    previous.release === release
-  ) {
-    return previous;
-  }
-  return { rows: sameRows ? previous.rows : rows, removalHold, pending, release };
+  if (sameRows && previous.pending === pending) return previous;
+  return { rows: sameRows ? previous.rows : rows, pending };
 }
 
 export function findLiveRegisteredPiTab(

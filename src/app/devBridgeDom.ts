@@ -42,6 +42,30 @@ function setInputValue(target: HTMLElement, value: string): boolean {
   return true;
 }
 
+function pointerSelector({
+  event,
+  selector,
+}: Extract<DevBridgeCommand, { type: "pointer-selector" }>): DevBridgeResult {
+  if (!import.meta.env.DEV) return fail("pointer-selector requires development mode");
+  if (!["pointerover", "pointerout", "pointerdown", "pointerup"].includes(event)) {
+    return fail("pointer-selector requires pointerover, pointerout, pointerdown or pointerup");
+  }
+  if (!selector) return fail("pointer-selector requires selector");
+  const target = selectorTarget(selector);
+  if (!target) return fail("pointer-selector target not found", { selector });
+  target.dispatchEvent(
+    new PointerEvent(event, {
+      bubbles: true,
+      cancelable: true,
+      pointerId: 1,
+      pointerType: "mouse",
+      isPrimary: true,
+      buttons: Number(event === "pointerdown"),
+    }),
+  );
+  return { ok: true, selector, event };
+}
+
 function scrollSelector(
   command: Extract<DevBridgeCommand, { type: "scroll-selector" }>,
 ): DevBridgeResult {
@@ -177,6 +201,7 @@ export async function handleDevBridgeDom(
         | "press-arrow-selector"
         | "click-selector"
         | "contextmenu-selector"
+        | "pointer-selector"
         | "select-text"
         | "set-input-value"
         | "paste-test-image"
@@ -230,6 +255,8 @@ export async function handleDevBridgeDom(
       );
       return { ok: true, selector: command.selector, index };
     }
+    case "pointer-selector":
+      return pointerSelector(command);
     case "select-text": {
       if (!command.selector) {
         return fail("select-text requires selector");

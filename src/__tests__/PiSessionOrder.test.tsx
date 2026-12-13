@@ -198,32 +198,87 @@ describe("stable automatic placement through the real provider", () => {
     expect(piRpcSendRaw).not.toHaveBeenCalled();
   });
 
-  it("coalesces reassignments while pointer and focus hold independently; removal never flushes", async () => {
+  it.each(["select", "close", "close with focus on a surviving row"])(
+    "releases queued placement on pointer leave after %s",
+    async (action) => {
+      const f = mountShell();
+      const list = openSessions().getByRole("tablist");
+      const [b, a] = openSessions().getAllByRole("tab");
+      const closing = action !== "select";
+      if (closing) act(() => f.read().selectPiSession("b"));
+      const target = closing ? within(b).getByRole("button") : b;
+      fireEvent.pointerEnter(list);
+      act(() => {
+        f.assign(1, "T0003");
+        f.register("d", 4, "T0003");
+        f.store.dispatch(piRpcSessionLabelChanged({ cockpitSessionId: 1, label: "Renamed a" }));
+        f.store.dispatch(sessionConnecting("a"));
+        f.store.dispatch(turnRunning("a"));
+        target.focus();
+      });
+      expect(f.ids()).toEqual(["b", "a", "c", "d"]);
+      expect(f.read().tabs.find((tab) => tab.sessionId === "d")?.groupId).toBeNull();
+      expect(a).toHaveAccessibleName("Renamed a running");
+      expect(a).toHaveAccessibleDescription("Implementation task · Task checklist progress: 73%");
+      fireEvent.pointerDown(target, { pointerId: 1 });
+      fireEvent.pointerUp(target, { pointerId: 1 });
+      fireEvent.click(target);
+      await waitFor(() =>
+        expect(f.ids()).toEqual(closing ? ["a", "c", "d"] : ["b", "a", "c", "d"]),
+      );
+      const selectedId = closing ? "a" : "b";
+      const input = screen.getByTestId(selectedId);
+      fireEvent.change(input, { target: { value: "unsent draft" } });
+      const focus = input.getAttribute("data-focus");
+      if (action === "close with focus on a surviving row") a.focus();
+      const activeElement = document.activeElement;
+      fireEvent.pointerLeave(list);
+      expect(f.ids()).toEqual(closing ? ["a", "d", "c"] : ["a", "d", "b", "c"]);
+      expect(openSessions().getAllByRole("tab")[0]).toBe(a);
+      expect(openSessions().getByRole("tab", { selected: true })).toHaveAttribute(
+        "data-pi-session-id",
+        selectedId,
+      );
+      expect(screen.getByTestId(selectedId)).toBe(input);
+      expect(input).toHaveValue("unsent draft");
+      expect(input.getAttribute("data-focus")).toBe(focus);
+      expect(document.activeElement).toBe(activeElement);
+      if (closing) expect(piRpcCloseSession).toHaveBeenCalledExactlyOnceWith("b");
+      else expect(piRpcCloseSession).not.toHaveBeenCalled();
+    },
+  );
+
+  it("does not hold or trigger placement on focus or keyboard navigation outside hover", () => {
     const f = mountShell();
-    const list = openSessions().getByRole("tablist");
     const [b, a] = openSessions().getAllByRole("tab");
     const close = within(b).getByRole("button");
-    fireEvent.pointerEnter(list);
     act(() => close.focus());
-    act(() => {
-      f.assign(1, "T0003");
-      f.register("d", 4, "T0003");
-    });
-    expect(f.ids()).toEqual(["b", "a", "c", "d"]);
-    expect(f.read().tabs.find((tab) => tab.sessionId === "d")?.groupId).toBeNull();
-    fireEvent.pointerLeave(list);
-    expect(f.ids()).toEqual(["b", "a", "c", "d"]);
-    fireEvent.pointerDown(close);
-    fireEvent.click(close);
-    await waitFor(() => expect(f.ids()).toEqual(["a", "c", "d"]));
-    fireEvent.blur(close, { relatedTarget: document.body });
-    fireEvent.pointerLeave(list);
-    expect(f.ids()).toEqual(["a", "c", "d"]);
-    expect(piRpcCloseSession).toHaveBeenCalledExactlyOnceWith("b");
-    expect(a).toBe(openSessions().getAllByRole("tab")[0]);
-    fireEvent.pointerDown(document.body);
-    expect(f.ids()).toEqual(["a", "d", "c"]);
+    fireEvent.keyDown(close, { key: " " });
+    expect(f.ids()).toEqual(["b", "a", "c"]);
+    act(() => f.assign(1, "T0003"));
+    expect(f.ids()).toEqual(["a", "b", "c"]);
+    expect(document.activeElement).toBe(close);
+    fireEvent.keyDown(close, { key: "Tab" });
+    act(() => a.focus());
+    expect(f.ids()).toEqual(["a", "b", "c"]);
+    expect(piRpcCloseSession).not.toHaveBeenCalled();
   });
+
+  it.each(["pointerUp", "pointerCancel"] as const)(
+    "holds a press across pointer leave and flushes on outside %s",
+    (endPress) => {
+      const f = mountShell();
+      const list = openSessions().getByRole("tablist");
+      const [b] = openSessions().getAllByRole("tab");
+      fireEvent.pointerEnter(list);
+      fireEvent.pointerDown(b, { pointerId: 1 });
+      act(() => f.assign(1, "T0003"));
+      fireEvent.pointerLeave(list);
+      expect(f.ids()).toEqual(["b", "a", "c"]);
+      fireEvent[endPress](document.body, { pointerId: 1 });
+      expect(f.ids()).toEqual(["a", "b", "c"]);
+    },
+  );
 
   it("current assignment wins over launch fallback, including stale identities; hidden list does not remount drafts", () => {
     const f = mountShell();

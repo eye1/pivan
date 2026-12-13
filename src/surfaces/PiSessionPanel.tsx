@@ -242,20 +242,8 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
     [piTabs, registeredPiTabs],
   );
   const identityCatalog = useSessionIdentityCatalog(workspaceSummary);
-  const [placementControl, setPlacementControl] = useState({ held: false, release: 0 });
-  const setSessionListInteraction = useCallback((held: boolean, safeRelease = false) => {
-    setPlacementControl((previous) =>
-      previous.held === held && !safeRelease
-        ? previous
-        : { held, release: previous.release + Number(safeRelease) },
-    );
-  }, []);
-  const [placement, setPlacement] = useState<PiSessionPlacementState>({
-    rows: [],
-    removalHold: false,
-    pending: false,
-    release: 0,
-  });
+  const [placementHeld, setSessionListInteraction] = useState(false);
+  const [placement, setPlacement] = useState<PiSessionPlacementState>({ rows: [], pending: false });
   const nextPlacement = reconcilePiSessionPlacement(
     placement,
     mergedPiTabs,
@@ -266,8 +254,7 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
       sessionsById: cockpitSessionsById,
       contextByCockpitId: piSessionContextByCockpitId,
     },
-    placementControl.held,
-    placementControl.release,
+    placementHeld,
   );
   if (nextPlacement !== placement) setPlacement(nextPlacement);
   const placementRows = nextPlacement.rows;

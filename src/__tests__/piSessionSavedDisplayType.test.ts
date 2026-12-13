@@ -7,7 +7,7 @@ import {
 } from "../features/session-launch/domain/shellModel";
 import type { PiSessionDisplayType } from "../shared/piSessionIdentity";
 
-const empty: PiSessionPlacementState = { rows: [], pending: false, removalHold: false, release: 0 };
+const empty: PiSessionPlacementState = { rows: [], pending: false };
 const facts: PiSessionIdentityFacts = {
   workspaceRoot: "/ws",
   rpcSessionPaths: { resumed: "/saved" },
@@ -24,7 +24,7 @@ const resumed = (displayType?: PiSessionDisplayType): PiSessionTabInfo => ({
   savedGrouping: { workspaceRoot: "/ws", path: "/saved", epicId: "E0007", displayType },
 });
 const place = (tab = resumed("epic"), changes: Partial<PiSessionIdentityFacts> = {}) =>
-  reconcilePiSessionPlacement(empty, [tab], { ...facts, ...changes }, false, 0).rows[0].identity;
+  reconcilePiSessionPlacement(empty, [tab], { ...facts, ...changes }, false).rows[0].identity;
 
 describe("saved display types", () => {
   it.each(["epic", "creator", "task", "other"] as const)(
@@ -59,13 +59,13 @@ describe("saved display types", () => {
     cleared.savedGrouping!.epicId = null;
     expect(place(cleared).epicId).toBeNull();
   });
-  it("uses existing role ranks and delays late type through interaction/removal holds", () => {
+  it("uses existing role ranks and delays late type while the list is held", () => {
     const tabs = (["other", "task", "creator", "epic"] as const).map((role, index) => ({
       ...resumed(role),
       sessionId: `role-${role}`,
       cockpitSessionId: index + 1,
     }));
-    const ranked = reconcilePiSessionPlacement(empty, tabs, facts, false, 0);
+    const ranked = reconcilePiSessionPlacement(empty, tabs, facts, false);
     expect(ranked.rows.map((row) => row.identity.role)).toEqual([
       "epic",
       "creator",
@@ -73,13 +73,13 @@ describe("saved display types", () => {
       "other",
     ]);
     const initial = [resumed(), { ...resumed("task"), sessionId: "peer", cockpitSessionId: 8 }];
-    const base = reconcilePiSessionPlacement(empty, initial, facts, false, 0);
+    const base = reconcilePiSessionPlacement(empty, initial, facts, false);
     const changed = [resumed("epic"), initial[1]];
-    const held = reconcilePiSessionPlacement(base, changed, facts, true, 0);
+    const held = reconcilePiSessionPlacement(base, changed, facts, true);
     expect(held.rows.map((row) => row.sessionId)).toEqual(["peer", "resumed"]);
-    const removed = reconcilePiSessionPlacement(held, changed.slice(0, 1), facts, false, 0);
+    const removed = reconcilePiSessionPlacement(held, changed.slice(0, 1), facts, true);
     expect(removed.rows[0].identity.role).toBe("other");
-    const released = reconcilePiSessionPlacement(removed, changed.slice(0, 1), facts, false, 1);
+    const released = reconcilePiSessionPlacement(removed, changed.slice(0, 1), facts, false);
     expect(released.rows[0].identity.role).toBe("epic");
     const switched = reconcilePiSessionPlacement(
       released,
@@ -89,7 +89,6 @@ describe("saved display types", () => {
         rpcSessionPaths: { resumed: "/different" },
       },
       false,
-      2,
     );
     expect(switched.rows[0].identity.role).toBe("other");
   });
