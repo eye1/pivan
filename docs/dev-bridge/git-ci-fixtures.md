@@ -291,6 +291,16 @@ or root replacement permits admitted cleanup but denies obsolete follow-up pull.
 
 To see Cockpit's Git tab, give the fixture task [valid Kanban metadata](session-fixtures.md#kanban-metadata-for-disposable-fixtures) with a repository whose `featureBranch` is nonblank.
 
+Git comparison reads the repository identity only from a GitHub-shaped `origin`
+fetch URL, such as `https://github.com/fixture/<name>.git`; any other origin,
+including the local bare origin from the [fixture rules](../dev-bridge.md#disposable-development-smoke-recommended-for-task-fixtures),
+shows "PR target provider unavailable or ambiguous for this origin" and no
+merge-base. Fetch the base from the local bare origin first, then
+`git remote set-url origin https://github.com/fixture/<name>.git`: the local
+`refs/remotes/origin/<base>` still supplies the merge-base, and the fake `gh`
+never contacts that URL. Its `owner/name` is the key for a `repositories` map
+entry.
+
 For credential-free comparison smoke, add `--git-comparison-fixture` to the
 ordinary disposable start command. It requires the exact AGENTS marker
 `# Disposable Git comparison fixture` (with newline) and a regular
