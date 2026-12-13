@@ -1075,7 +1075,7 @@ fn discover_git_repo_candidates(
     let mut candidates = Vec::new();
     let mut seen_roots = HashSet::new();
 
-    if let Some(workspace_repo_root) = resolve_git_root(workspace_root)? {
+    if let Some(workspace_repo_root) = enclosing_git_root(workspace_root) {
         push_candidate(
             &mut candidates,
             &mut seen_roots,
@@ -1128,12 +1128,9 @@ fn discover_direct_repo_candidate(
     candidates: &mut Vec<GitRepoCandidate>,
     seen_roots: &mut HashSet<PathBuf>,
 ) -> Result<(), String> {
-    let Some(repo_root) = resolve_git_root(path)? else {
+    let Some(repo_root) = git_entry_root(path) else {
         return Ok(());
     };
-    if repo_root != path.canonicalize().unwrap_or_else(|_| path.to_path_buf()) {
-        return Ok(());
-    }
     push_candidate(
         candidates,
         seen_roots,
@@ -1163,12 +1160,9 @@ fn discover_worktree_candidates(
         for worktree_entry in read_sorted_dirs(&repo_entry.path())? {
             let worktree_path = worktree_entry.path();
             let worktree_name = worktree_entry.file_name().to_string_lossy().to_string();
-            let Some(repo_root) = resolve_git_root(&worktree_path)? else {
+            let Some(repo_root) = git_entry_root(&worktree_path) else {
                 continue;
             };
-            if repo_root != worktree_path.canonicalize().unwrap_or(worktree_path) {
-                continue;
-            }
             push_candidate(
                 candidates,
                 seen_roots,
@@ -1211,6 +1205,54 @@ fn read_sorted_dirs(path: &Path) -> Result<Vec<fs::DirEntry>, String> {
     Ok(entries)
 }
 
+fn enclosing_git_root(path: &Path) -> Option<PathBuf> {
+    for directory in path.ancestors() {
+        let entry = directory.join(".git");
+        if fs::metadata(&entry).is_err() {
+            continue;
+        }
+        if let Some(root) = git_entry_root(directory) {
+            return Some(root);
+        }
+        if entry.is_file() {
+            return None;
+        }
+    }
+    None
+}
+
+fn git_entry_root(path: &Path) -> Option<PathBuf> {
+    use std::os::unix::fs::MetadataExt;
+    let entry = path.join(".git");
+    let metadata = fs::metadata(&entry).ok()?;
+    let git_dir = if metadata.is_dir() {
+        entry
+    } else {
+        let text = fs::read_to_string(&entry).ok()?;
+        let target = text
+            .strip_prefix("gitdir: ")?
+            .trim_end_matches(['\n', '\r']);
+        path.join(target)
+    };
+    let common = match fs::read_to_string(git_dir.join("commondir")) {
+        Ok(relative) => git_dir.join(relative.trim_end_matches(['\n', '\r'])),
+        Err(_) => git_dir.clone(),
+    };
+    let head = fs::read_to_string(git_dir.join("HEAD")).ok()?;
+    let head = head.trim_end();
+    let valid_head = head.starts_with("ref: refs/")
+        || (matches!(head.len(), 40 | 64) && head.bytes().all(|byte| byte.is_ascii_hexdigit()));
+    let owner = unsafe { libc::geteuid() };
+    let owned = |candidate: &Path| fs::metadata(candidate).is_ok_and(|info| info.uid() == owner);
+    (valid_head
+        && common.join("objects").is_dir()
+        && common.join("refs").is_dir()
+        && owned(path)
+        && owned(&git_dir))
+    .then(|| path.canonicalize().ok())
+    .flatten()
+}
+
 pub(crate) fn resolve_git_root(path: &Path) -> Result<Option<PathBuf>, String> {
     let mut working_dir = if path.is_dir() {
         path.to_path_buf()
@@ -1245,8 +1287,32 @@ pub(crate) fn resolve_git_root(path: &Path) -> Result<Option<PathBuf>, String> {
     Ok(Some(PathBuf::from(repo_root)))
 }
 
-fn current_upstream(repo_root: &Path) -> Option<String> {
-    run_git(
+fn run_git_query<const N: usize>(repo_root: &Path, args: [&str; N]) -> Result<String, String> {
+    reject_redirected_git_environment()?;
+    let output = crate::managed_git_tools::direct_query()?
+        .arg("-C")
+        .arg(repo_root)
+        .args(args)
+        .output()
+        .map_err(|err| format!("Failed to run git in {}: {}", repo_root.display(), err))?;
+    if !output.status.success() {
+        return Err(format!(
+            "Git command failed in {}: {}",
+            repo_root.display(),
+            String::from_utf8_lossy(&output.stderr).trim()
+        ));
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).to_string())
+}
+
+fn query_branch(repo_root: &Path) -> Result<Option<String>, String> {
+    let branch = run_git_query(repo_root, ["rev-parse", "--abbrev-ref", "HEAD"])?;
+    let trimmed = branch.trim();
+    Ok((!trimmed.is_empty() && trimmed != "HEAD").then(|| trimmed.to_string()))
+}
+
+fn query_upstream(repo_root: &Path) -> Option<String> {
+    run_git_query(
         repo_root,
         ["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"],
     )
@@ -1255,8 +1321,8 @@ fn current_upstream(repo_root: &Path) -> Option<String> {
     .filter(|value| !value.is_empty())
 }
 
-fn upstream_ahead_behind(repo_root: &Path) -> Result<(Option<u32>, Option<u32>), String> {
-    let output = run_git(
+fn query_ahead_behind(repo_root: &Path) -> Result<(Option<u32>, Option<u32>), String> {
+    let output = run_git_query(
         repo_root,
         ["rev-list", "--left-right", "--count", "HEAD...@{u}"],
     )?;

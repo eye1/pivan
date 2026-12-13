@@ -173,3 +173,46 @@ def test_missing_store_corrupt_record_and_inaccessible_parent_are_unknown_not_su
     store.close()
     monkeypatch.setattr(tools, "_directory", lambda path: (_ for _ in ()).throw(PermissionError()))
     assert observe(checkout)["presence"] == "unknown"
+
+
+def fake_git(root, body):
+    script = root / "fake-git"
+    script.write_text('#!/bin/sh\ncase "$1" in rev-parse) exec git "$@";; esac\n' + body)
+    script.chmod(0o755)
+    return script
+
+
+def test_running_lock_capable_command_is_still_a_candidate(checkout):
+    root, env = checkout
+    lock = root / ".git/index.lock"
+    script = fake_git(root, ': > .git/index.lock\necho ready\nexec sleep 30\n')
+    program = "import runpy,sys; sys.exit(runpy.run_path(sys.argv[1])['run_git'](sys.argv[2],['add','file']))"
+    child = subprocess.Popen([sys.executable, "-I", "-B", "-c", program, tools.__file__, str(script)],
+                             env=env, cwd=root, stdout=subprocess.PIPE, text=True)
+    try:
+        assert child.stdout.readline() == "ready\n"
+        observed = observe(checkout)
+        assert observed["presence"] == "present" and observed["confidence"] == "candidate"
+        reference = observed["operations"][0]
+        assert reference["relation"] == "candidate"
+        assert tools.read_operation(reference["operationId"], env)["record"]["category"] == "add"
+    finally:
+        child.terminate()
+        child.communicate(timeout=10)
+        lock.unlink()
+
+
+def test_lock_refused_read_only_query_is_historical_failure_never_candidate(checkout, monkeypatch):
+    root, env = checkout
+    lock = root / ".git/index.lock"
+    lock.write_bytes(b"held")
+    script = fake_git(root, "echo \"fatal: Unable to create '.git/index.lock': File exists.\" >&2\nexit 128\n")
+    monkeypatch.setattr(tools.os, "environ", env)
+    assert tools.run_git(str(script), ["status", "--porcelain"]) == 128
+    observed = observe(checkout)
+    assert observed["presence"] == "present" and observed["confidence"] == "unknown"
+    [reference] = observed["operations"]
+    assert reference["relation"] == "historical-failure"
+    record = tools.read_operation(reference["operationId"], env)["record"]
+    assert (record["category"], record["lifecycle"], record["exitCode"]) == ("status", "exited", 128)
+    assert lock.read_bytes() == b"held"

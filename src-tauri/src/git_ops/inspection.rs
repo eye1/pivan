@@ -1,7 +1,7 @@
 use super::{
-    current_branch, current_upstream, discover_git_repo_candidates,
-    ensure_git_diff_path_allow_missing_from_roots, git_scan_pool, resolve_git_root, run_git,
-    upstream_ahead_behind,
+    current_branch, discover_git_repo_candidates, ensure_git_diff_path_allow_missing_from_roots,
+    git_scan_pool, query_ahead_behind, query_branch, query_upstream, resolve_git_root, run_git,
+    run_git_query,
 };
 use pivan_application::git_inspection::{self, GitCatalog, GitDiffRead, GitPaths, GitStatusRead};
 use pivan_domain::git_inspection::{GitRepoCandidate, GitRepoStatus};
@@ -43,17 +43,25 @@ impl GitCatalog for NativeCatalog {
 }
 
 impl GitStatusRead for NativeCatalog {
+    fn branch_status(&self, root: &Path) -> Result<String, String> {
+        run_git_query(
+            root,
+            [
+                "status",
+                "--porcelain=v1",
+                "--branch",
+                "--untracked-files=all",
+            ],
+        )
+    }
     fn branch(&self, root: &Path) -> Result<Option<String>, String> {
-        current_branch(root)
+        query_branch(root)
     }
     fn upstream(&self, root: &Path) -> Option<String> {
-        current_upstream(root)
+        query_upstream(root)
     }
     fn ahead_behind(&self, root: &Path) -> Result<(Option<u32>, Option<u32>), String> {
-        upstream_ahead_behind(root)
-    }
-    fn porcelain(&self, root: &Path) -> Result<String, String> {
-        run_git(root, ["status", "--porcelain=v1", "--untracked-files=all"])
+        query_ahead_behind(root)
     }
 }
 

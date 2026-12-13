@@ -355,6 +355,86 @@ CATEGORIES = frozenset("add am apply archive bisect blame branch bundle cat-file
 INSPECTION_CATEGORIES = frozenset("status rev-parse rev-list ls-files ls-tree diff log show cat-file for-each-ref merge-base ls-remote check-ignore check-attr check-ref-format describe blame grep show-ref".split())
 
 
+QUERY_CATEGORIES = frozenset("status rev-parse rev-list ls-files ls-tree log show cat-file for-each-ref merge-base ls-remote check-ignore check-attr check-ref-format describe blame grep show-ref".split())
+QUERY_WRITE_OPTIONS = {"log": ("--output",), "show": ("--output",), "grep": ("-O", "--open-files-in-pager"),
+                       "describe": ("--dirty", "--broken")}
+CONFIG_FLAGS = frozenset("--local --global --system --worktree --includes --no-includes -z --null --name-only --show-origin --show-scope --bool --int --bool-or-int --path --expiry-date --fixed-value".split())
+CONFIG_VALUED = frozenset(("--type", "--default", "--file", "-f", "--blob"))
+CONFIG_ACTIONS = {"--get": (1, 2), "--get-all": (1, 2), "--get-regexp": (1, 2), "--get-urlmatch": (2, 2),
+                  "--list": (0, 0), "-l": (0, 0)}
+BRANCH_FLAGS = frozenset("-a --all -r --remotes -v -vv --verbose --show-current --no-color --color --no-column --column --omit-empty -i --ignore-case --list -l".split())
+
+
+def _operands(rest: list[str], flags, valued=frozenset(), assigned=frozenset()):
+    options, operands = [], []
+    i = 0
+    while i < len(rest):
+        arg = rest[i]
+        if arg in valued:
+            if i + 1 >= len(rest):
+                return None
+            i += 2
+            continue
+        if arg in flags or (arg.startswith("--") and "=" in arg and arg.split("=", 1)[0] in valued | assigned):
+            options.append(arg)
+        elif arg.startswith("-"):
+            return None
+        else:
+            operands.append(arg)
+        i += 1
+    return options, operands
+
+
+def _config_query(rest: list[str]) -> bool:
+    if rest[:1] == ["list"]:
+        parsed = _operands(rest[1:], CONFIG_FLAGS, CONFIG_VALUED)
+        return parsed is not None and not parsed[1]
+    if rest[:1] == ["get"]:
+        parsed = _operands(rest[1:], CONFIG_FLAGS | {"--all", "--regexp", "--show-names", "--no-show-names"},
+                           CONFIG_VALUED | {"--value", "--url"})
+        return parsed is not None and len(parsed[1]) == 1
+    parsed = _operands(rest, CONFIG_FLAGS | CONFIG_ACTIONS.keys(), CONFIG_VALUED)
+    if parsed is None:
+        return False
+    actions = [option for option in parsed[0] if option in CONFIG_ACTIONS]
+    if len(actions) > 1:
+        return False
+    if not actions:
+        return len(parsed[1]) == 1 and "." in parsed[1][0]
+    low, high = CONFIG_ACTIONS[actions[0]]
+    return low <= len(parsed[1]) <= high
+
+
+def _query_form(category: str, rest: list[str]) -> bool:
+    if category in QUERY_CATEGORIES:
+        unsafe = QUERY_WRITE_OPTIONS.get(category, ())
+        return not any(arg == option or arg.startswith(option + "=") for arg in rest for option in unsafe)
+    if category == "config":
+        return _config_query(rest)
+    if category == "remote":
+        if rest[:1] == ["get-url"]:
+            parsed = _operands(rest[1:], {"--push", "--all"})
+            return parsed is not None and len(parsed[1]) == 1
+        parsed = _operands(rest, {"-v", "--verbose"})
+        return parsed is not None and not parsed[1]
+    if category == "symbolic-ref":
+        parsed = _operands(rest, {"-q", "--quiet", "--short", "--no-short", "--recurse", "--no-recurse"})
+        return parsed is not None and len(parsed[1]) == 1
+    if category == "branch":
+        parsed = _operands(rest, BRANCH_FLAGS, {"--sort", "--format"}, {"--color", "--column", "--abbrev"})
+        if parsed is None:
+            return False
+        listing = any(option in ("--list", "-l") for option in parsed[0])
+        return not parsed[1] or (listing and "--show-current" not in parsed[0])
+    return False
+
+
+def read_only_query(args: list[str], env: dict) -> bool:
+    prefix, category, supported = operation_prefix(args)
+    optional_locks_off = "--no-optional-locks" in prefix or env.get("GIT_OPTIONAL_LOCKS") == "0"
+    return supported and optional_locks_off and _query_form(category, args[len(prefix) + 1:])
+
+
 def _routine_inspection(record: dict) -> bool:
     return (record.get("producer") in ("managed-adapter", "native")
             and isinstance(record.get("category"), str)
@@ -611,21 +691,35 @@ class OperationStore:
         if remaining >= RECORD_LIMIT:
             raise RecordingUnavailable("active-capacity")
 
+    def _admit(self, operation_id: str):
+        self._prune()
+        try:
+            os.stat(operation_id + ".json", dir_fd=self.fd, follow_symlinks=False)
+        except FileNotFoundError:
+            return
+        raise RecordingUnavailable("id-collision")
+
+    def record_exited(self, category: str, repository: dict, context: dict, parent: str | None,
+                      *, producer: str, operation_id: str | None, git: dict | None, started: float,
+                      returncode: int | None):
+        record = _operation_record(category, repository, context, parent, producer, operation_id or uuid.uuid4().hex)
+        now = time.time()
+        if git is not None:
+            record["git"] = git
+        record.update(intentAt=started, startedAt=started if git is not None else None, updatedAt=now, finishedAt=now,
+                      lifecycle="spawn-failed" if returncode is None else "exited",
+                      exitCode=returncode if returncode is not None and returncode >= 0 else None,
+                      signal=-returncode if returncode is not None and returncode < 0 else None)
+        with self.transaction():
+            self._admit(record["operationId"])
+            self._snapshot(record)
+        return record
+
     def begin(self, category: str, repository: dict, context: dict, parent: str | None,
               *, producer: str = "managed-adapter", operation_id: str | None = None,
               helper_purpose: str | None = None):
-        operation_id = operation_id or uuid.uuid4().hex
-        if not OPERATION_ID.fullmatch(operation_id):
-            raise RecordingUnavailable("invalid-id")
-        now = time.time()
-        record = {"schemaVersion": RECORD_SCHEMA, "operationId": operation_id, "revision": 0,
-                  "producer": producer if producer in ("managed-adapter", "native", "helper-index-lock") else "managed-adapter",
-                  "category": "index-lock" if producer == "helper-index-lock" else category if category in CATEGORIES else "redacted",
-                  "repository": _repository_projection(repository), "context": _context_projection(context),
-                  "parentOperationId": parent if isinstance(parent, str) and OPERATION_ID.fullmatch(parent) else None,
-                  "launcher": process_identity(os.getpid()), "git": {"pid": None, "reason": "not-observed"},
-                  "intentAt": now, "startedAt": None, "updatedAt": now, "finishedAt": None,
-                  "lifecycle": "intent", "exitCode": None, "signal": None}
+        record = _operation_record(category, repository, context, parent, producer, operation_id or uuid.uuid4().hex)
+        operation_id = record["operationId"]
         if producer == "helper-index-lock":
             record["helper"] = {"purpose": helper_purpose if helper_purpose in HELPER_PURPOSES else "unspecified",
                                 "process": process_identity(os.getpid()), "acquiredAt": None, "physical": None,
@@ -633,13 +727,7 @@ class OperationStore:
         lease = -1
         try:
             with self.transaction():
-                self._prune()
-                try:
-                    os.stat(operation_id + ".json", dir_fd=self.fd, follow_symlinks=False)
-                except FileNotFoundError:
-                    pass
-                else:
-                    raise RecordingUnavailable("id-collision")
+                self._admit(operation_id)
                 lease = self._file(operation_id + ".lease", create=True, exclusive=True)
                 fcntl.flock(lease, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 self._snapshot(record)
@@ -656,6 +744,21 @@ class OperationStore:
             self._sync_directory()
         except (OSError, RecordingUnavailable):
             pass
+
+
+def _operation_record(category: str, repository: dict, context: dict, parent: str | None,
+                      producer: str, operation_id: str) -> dict:
+    if not OPERATION_ID.fullmatch(operation_id):
+        raise RecordingUnavailable("invalid-id")
+    now = time.time()
+    return {"schemaVersion": RECORD_SCHEMA, "operationId": operation_id, "revision": 0,
+            "producer": producer if producer in ("managed-adapter", "native", "helper-index-lock") else "managed-adapter",
+            "category": "index-lock" if producer == "helper-index-lock" else category if category in CATEGORIES else "redacted",
+            "repository": _repository_projection(repository), "context": _context_projection(context),
+            "parentOperationId": parent if isinstance(parent, str) and OPERATION_ID.fullmatch(parent) else None,
+            "launcher": process_identity(os.getpid()), "git": {"pid": None, "reason": "not-observed"},
+            "intentAt": now, "startedAt": None, "updatedAt": now, "finishedAt": None,
+            "lifecycle": "intent", "exitCode": None, "signal": None}
 
 
 class OperationWriter:
@@ -1216,23 +1319,51 @@ def helper_git_environment(env: dict, *, private_index=False) -> dict:
     return env
 
 
-def run_git(executable: str, args: list[str], *, producer: str = "managed-adapter",
-            operation_id: str | None = None) -> int:
-    store = writer = None
-    env = os.environ.copy()
-    env.setdefault("GIT_OPTIONAL_LOCKS", "0")
+def _record_failed_query(executable: str, args: list[str], env: dict, *,
+                         producer: str, operation_id: str | None, git: dict | None, started: float,
+                         returncode: int | None) -> None:
+    store = None
     try:
         store = OperationStore(env)
         prefix, category, supported = operation_prefix(args)
         repository = repository_identity(executable, prefix, supported, env)
         if not outside_managed_roots(repository, env):
-            writer = store.begin(category, repository, operation_context(env),
-                                 env.get("PIVAN_GIT_PARENT_OPERATION"),
-                                 producer=producer, operation_id=operation_id)
-            env["PIVAN_GIT_PARENT_OPERATION"] = writer.record["operationId"]
+            store.record_exited(category, repository, operation_context(env), None, producer=producer,
+                                operation_id=operation_id, git=git, started=started, returncode=returncode)
     except Exception:
         if store:
             store.unavailable()
+    finally:
+        if store:
+            store.close()
+
+
+def run_git(executable: str, args: list[str], *, producer: str = "managed-adapter",
+            operation_id: str | None = None, record_queries: bool = False) -> int:
+    store = writer = None
+    env = os.environ.copy()
+    env.setdefault("GIT_OPTIONAL_LOCKS", "0")
+    parent = env.get("PIVAN_GIT_PARENT_OPERATION")
+    query = not (record_queries or parent) and read_only_query(args, env)
+    if not query:
+        try:
+            store = OperationStore(env)
+            prefix, category, supported = operation_prefix(args)
+            repository = repository_identity(executable, prefix, supported, env)
+            if not outside_managed_roots(repository, env):
+                writer = store.begin(category, repository, operation_context(env), parent,
+                                     producer=producer, operation_id=operation_id)
+                env["PIVAN_GIT_PARENT_OPERATION"] = writer.record["operationId"]
+        except Exception:
+            if store:
+                store.unavailable()
+
+    def record_query(git, returncode):
+        _record_failed_query(executable, args, env, producer=producer, operation_id=operation_id,
+                             git=git, started=started, returncode=returncode)
+
+    started = time.time()
+    observed = None
     child = None
     pending = []
     previous = {}
@@ -1257,6 +1388,8 @@ def run_git(executable: str, args: list[str], *, producer: str = "managed-adapte
                     writer.finish(spawn_failed=True)
                 except Exception:
                     store.unavailable()
+            elif query:
+                record_query(None, None)
             raise
         for number in pending:
             forward(number, None)
@@ -1265,12 +1398,16 @@ def run_git(executable: str, args: list[str], *, producer: str = "managed-adapte
                 writer.update(pid=child.pid)
             except Exception:
                 store.unavailable()
+        elif query:
+            observed = process_identity(child.pid)
         status = child.wait()
         if writer:
             try:
                 writer.finish(returncode=status)
             except Exception:
                 store.unavailable()
+        elif query and (status < 0 or status >= 128):
+            record_query(observed, status)
     finally:
         if writer:
             writer.close()
@@ -1312,7 +1449,7 @@ def main(argv: list[str] | None = None) -> int:
     if action == "helper-run" and tool == "git":
         operation_id, *arguments = rest
         selected = select("git")
-        return run_git(selected["path"], arguments, operation_id=operation_id)
+        return run_git(selected["path"], arguments, operation_id=operation_id, record_queries=True)
     if action == "native-run" and tool == "git":
         executable, operation_id, *arguments = rest
         return run_git(executable, arguments, producer="native", operation_id=operation_id)

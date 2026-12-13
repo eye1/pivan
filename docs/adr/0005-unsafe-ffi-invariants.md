@@ -75,7 +75,7 @@ Every production `unsafe` block relies on the invariant stated here for its call
 - `src-tauri/src/file_watcher/scoped.rs` — `fcntl`, `from_raw_fd`, `kevent`, `kqueue`, `null`, `zeroed`
 - `src-tauri/src/file_watcher/scoped/descriptor_capacity.rs` — `getrlimit`, `null_mut`, `setrlimit`, `sysctlbyname`, `zeroed`
 - `src-tauri/src/file_watcher/startup_capacity_tests.rs`
-- `src-tauri/src/git_ops.rs` — `flock`
+- `src-tauri/src/git_ops.rs` — `flock`, `geteuid`
 - `src-tauri/src/git_ops/comparison.rs` — `kill`
 - `src-tauri/src/lib.rs` — `set_app_dock_icon_from_png`, `set_dev_dock_badge`
 - `src-tauri/src/lifecycle_diagnostics.rs` — `pivan_lifecycle_observe`, `pivan_lifecycle_os_version`

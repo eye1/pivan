@@ -405,11 +405,20 @@ and binary text rejection. There is no duplicate transport DTO or shell-runner
 port in the core.
 
 - `GitCatalog` supplies canonical candidate identities and the bounded native
-  scan. `NativeCatalog` takes explicit configured repository/worktree roots;
-  shallow discovery and canonical deduplication remain native filesystem/Git
-  mechanisms, including legacy worktree discovery and exclusion of legacy clones.
-  The unchanged eight-thread Rayon pool calls `inspect_candidate` for each root.
-  Application owns branch/upstream/divergence sequencing, result assembly,
+  scan. `NativeCatalog` takes explicit configured repository/worktree roots.
+  Discovery reads `.git` entries without running Git: the workspace's nearest
+  ancestor with a valid entry, and a `.git` entry directly in each clone or
+  worktree folder. A valid entry is a `.git` directory, or a `gitdir:` file whose
+  target exists, with a well-formed `HEAD`, `objects/` and `refs/` (through
+  `commondir` for linked worktrees), owned by the current user. Stale or malformed
+  entries are skipped; nothing is cached. Canonical deduplication, legacy worktree
+  discovery and exclusion of legacy clones are unchanged. The eight-thread Rayon
+  pool calls `inspect_candidate` for each root, and its queries run the selected
+  Git directly and unrecorded ([native coverage](pivan-harness-cli.md#native-coverage-and-current-index-lock-observations-t1407)).
+  Application reads branch, upstream and divergence from one
+  `status --porcelain=v1 --branch --untracked-files=all` header (domain
+  `parse_branch_header`); an unborn or unparseable header falls back to the
+  separate branch, upstream and `rev-list` queries. It also owns result assembly,
   changed-only filtering and final case-insensitive basename sorting. Changed-only
   inventories suppress unreadable roots; complete inventories fail with the
   existing root-specific error. Clean divergence is retained only for control roots.

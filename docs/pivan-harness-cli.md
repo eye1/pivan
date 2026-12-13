@@ -41,15 +41,15 @@ Every command, grouped as `pivan-harness --help` shows them. For the options of 
 
 **Source and PR delivery**
 
-| Command                 | What it does                                                                |
-| ----------------------- | --------------------------------------------------------------------------- |
-| `task-source-setup`     | Create the task's source worktree and record it in Kanban (one-step setup). |
-| `task-pr`               | Open or inspect a task PR and register task-linked CI.                      |
-| `task-pr-merge`         | Merge a specific checked PR and safely reconcile the primary checkout.      |
-| `task-ci-wait`          | Observe exact-current-head required CI within a bounded foreground wait.    |
-| `kanban-pr-disposition` | Record descriptive PR delivery intent without executing it.                 |
+| Command                 | What it does                                                                             |
+| ----------------------- | ---------------------------------------------------------------------------------------- |
+| `task-source-setup`     | Create the task's source worktree and record it in Kanban (one-step setup).              |
+| `task-pr`               | Open or inspect a task PR and register task-linked CI.                                   |
+| `task-pr-merge`         | Merge a specific checked PR and safely reconcile the primary checkout.                   |
+| `task-ci-wait`          | Observe exact-current-head required CI within a bounded foreground wait.                 |
+| `kanban-pr-disposition` | Record descriptive PR delivery intent without executing it.                              |
 | `kanban-pr-record`      | Record or correct one task PR's URL, state and CI without changing task execution state. |
-| `smoke-evidence`        | Record an inspected local smoke screenshot as task evidence (no upload).    |
+| `smoke-evidence`        | Record an inspected local smoke screenshot as task evidence (no upload).                 |
 
 **Kanban state and diagnostics**
 
@@ -914,6 +914,26 @@ commands) are still recorded with their uncertainty. Pivan's harness pytest
 sessions route their own store into session temp, so an inherited real workspace
 is never written.
 
+**Read-only queries are recorded only when they fail.** `read_only_query` in
+`managed_tools.py` admits an exact allowlist of argv forms that cannot take a Git
+lock under their actual environment: the inspection categories below except `diff`
+(whose worktree refresh ignores optional locks), and excluding `log`/`show --output`,
+`grep -O` and `describe --dirty`/`--broken`; `config` only in get/list forms;
+`remote` with no subcommand, `-v` or `get-url`; `symbolic-ref` reading one name;
+`branch` only listing or `--show-current`. It also requires optional locks to be
+off: effective `GIT_OPTIONAL_LOCKS=0` (the adapter default) or `--no-optional-locks`.
+Unknown options, aliases, redacted categories, an explicit caller value other than
+`0`, a recorded parent (`PIVAN_GIT_PARENT_OPERATION`, including helper intervals)
+and `helper-run` callers with pre-assigned IDs all keep the up-front record. A
+qualifying query runs with no store transaction, identity probe or lease. Exit 0
+or 1 writes nothing. Exit 128 or higher, a signal or a spawn failure writes one
+terminal schema-v1 snapshot after the fact: identity is resolved then, the child's
+PID/birth observed at spawn is kept, and no lease exists. Such a record describes
+an ended process and is never a lock `candidate`; a lock-refused query becomes a
+`historical-failure` reference. A still-running read-only query holds no lock, so
+missing records for running queries lose no lock evidence. Every other command
+keeps the up-front intent, live lease, running snapshot and terminal result.
+
 No producer adds Git ignores/configuration or changes the target repository. No global discovery,
 hooks, daemon, content logging or Git-lock mutation is introduced.
 
@@ -1016,9 +1036,18 @@ interval updates keep their separate, non-retrying lifecycle.
 `managed_git_tools::command("git")` preserves native Command configuration and
 streaming through the same signal-aware supervisor, using the already selected
 backing executable. Native sync/manual/run helpers (`git_ops.rs`, `git_ops/sync.rs`),
-read-only inspection (`git_ops/inspection.rs`), image object/size/streaming reads
+diff/head reads (`git_ops/inspection.rs`), image object/size/streaming reads
 (`git_image.rs`), workspace initialization (`workspace_ops.rs`) and task publication
-checks (`task_created/publication.rs`) all join this boundary. Direct Git matches
+checks (`task_created/publication.rs`) all join this boundary, and their read-only
+queries follow the recorder's failure-only rule above.
+
+The Git status scan (`list_all_git_changes`) is the exception: it is direct and
+unrecorded. Discovery reads `.git` entries without running Git, and each repository's
+status query runs the selected backing executable through
+`managed_git_tools::direct_query()`, with no Python supervisor, no record, the
+adapter `PATH` for children, `GIT_OPTIONAL_LOCKS=0` and the existing refusal of
+redirected `GIT_DIR`/`GIT_WORK_TREE`/`GIT_COMMON_DIR`/`GIT_INDEX_FILE`. Scan errors
+still reach the Git panel. Direct Git matches
 in native test modules are fixture setup, not production bypasses. Selection and
 identity probes remain intentionally unrecorded; unsupported/non-checkout commands
 still receive a record with unresolved repository identity. No selected workspace
@@ -1116,9 +1145,11 @@ historical private-index reconciliation retain their actual effect facts; retire
 
 | Surface                                                                                                | Canonical recording / attribution                                                                              |
 | ------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
-| Managed CLI and Pi Bash actual Git                                                                     | One managed-adapter process record per actual execution                                                        |
+| Managed CLI and Pi Bash actual Git                                                                     | One managed-adapter process record per actual execution, except read-only queries below                        |
+| Allowlisted lock-free read-only queries (adapter and native)                                           | Not recorded on exit 0/1; one after-the-fact record on exit ≥128, signal or spawn failure                      |
+| Native Git status scan discovery and per-repository status queries                                     | Not recorded; discovery spawns no Git, queries run the selected Git directly                                   |
 | Inherited gh/hook/nested Git                                                                           | Separate child record only when actually adapter-routed; parent references where available                     |
-| Native sync/manual execution and read-only inspection                                                  | Same embedded recorder, native producer; background operations do not invent task ownership                    |
+| Native sync/manual execution and diff/head inspection                                                  | Same embedded recorder, native producer; background operations do not invent task ownership                    |
 | Native image/object/streaming, workspace initialization, task publication checks                       | Existing native Command boundary; publication supplies its known task                                          |
 | Content status/commit and finalizer/dry-run/refused/partial helper intervals                           | One helper interval across distinct Git children, explicit object/process facts and candidate-only correlation |
 | Selection/version/internal identity probes                                                             | Intentionally excluded; no recursion or caller Trace2 pollution                                                |
@@ -1132,7 +1163,11 @@ attribution. Rollback preserves readable records.
 ## Atomicity, bounds and failure semantics
 
 A bounded cross-process flock serializes snapshot replacement/pruning; lifetime
-per-ID leases prevent eviction of current writers. Snapshot bytes are written to a
+per-ID leases prevent eviction of current writers. An up-front record writes three
+snapshots (intent, running, terminal) because each is reader-visible: intent shows a
+pre-spawn crash, running carries the PID/birth that lock correlation needs, and the
+terminal snapshot carries the result. An after-the-fact query record writes one
+snapshot and no lease. Snapshot bytes are written to a
 private temporary file, flushed/fsynced, atomically renamed, then the directory is
 fsynced where supported. Readers see an old complete snapshot or a new complete
 snapshot. Interrupted intent/spawn/identity/wait/finalization leaves incomplete

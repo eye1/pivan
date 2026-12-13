@@ -32,7 +32,7 @@ impl Selection {
     }
 }
 
-fn python() -> Result<(String, bool), String> {
+pub(crate) fn python() -> Result<(String, bool), String> {
     let installed = crate::harness_runtime::INSTALLED_HARNESS_PYTHON;
     if cfg!(debug_assertions) {
         if let Ok(selected) = std::env::var("PIVAN_HARNESS_PYTHON") {
@@ -354,6 +354,19 @@ pub(crate) fn command(tool: &str) -> Command {
             command
         }
     }
+}
+
+pub(crate) fn direct_query() -> Result<Command, String> {
+    let selected = select("git")?;
+    let mut command = Command::new(&selected.path);
+    command
+        .env(
+            "PATH",
+            child_path(&crate::exec_env::startup_safe_augmented_path())?,
+        )
+        .env("GIT_OPTIONAL_LOCKS", "0")
+        .env_remove("PIVAN_GIT_PARENT_OPERATION");
+    Ok(command)
 }
 
 thread_local! {

@@ -137,3 +137,59 @@ pub fn parse_git_status_line(
         status,
     }])
 }
+
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct BranchHeader {
+    pub branch: Option<String>,
+    pub upstream: Option<String>,
+    pub ahead_by: Option<u32>,
+    pub behind_by: Option<u32>,
+    pub unborn: bool,
+}
+
+pub fn parse_branch_header(line: &str) -> Option<BranchHeader> {
+    let header = line.strip_prefix("## ")?;
+    if header == "HEAD (no branch)" {
+        return Some(BranchHeader::default());
+    }
+    let (header, unborn) = match header.strip_prefix("No commits yet on ") {
+        Some(rest) => (rest, true),
+        None => (header, false),
+    };
+    let (names, tracking) = match header.split_once(" [") {
+        Some((names, tracking)) => (names, tracking.strip_suffix(']')?),
+        None => (header, ""),
+    };
+    let (branch, upstream) = match names.split_once("...") {
+        Some((branch, upstream)) => (branch, Some(upstream)),
+        None => (names, None),
+    };
+    if branch.is_empty() || branch.contains(' ') {
+        return None;
+    }
+    let mut parsed = BranchHeader {
+        branch: Some(branch.to_string()),
+        unborn,
+        ..BranchHeader::default()
+    };
+    if tracking == "gone" {
+        return Some(parsed);
+    }
+    parsed.upstream = upstream.map(str::to_string);
+    if parsed.upstream.is_some() {
+        let (mut ahead, mut behind) = (0, 0);
+        for part in tracking.split(", ").filter(|part| !part.is_empty()) {
+            match part.split_once(' ')? {
+                ("ahead", count) => ahead = count.parse().ok()?,
+                ("behind", count) => behind = count.parse().ok()?,
+                _ => return None,
+            }
+        }
+        parsed.ahead_by = Some(ahead);
+        parsed.behind_by = Some(behind);
+    }
+    Some(parsed)
+}
+
+#[cfg(test)]
+mod tests;
