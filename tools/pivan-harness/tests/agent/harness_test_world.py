@@ -48,7 +48,8 @@ def build_epic(root, name=EPIC, *, title=None, kind="initiative", status=None, c
     epic_md = epic / "epic.md"
     if not epic_md.exists():
         status = status or ("🔵 Active — ongoing" if kind == "ongoing" else "🟡 In progress")
-        write_raw(epic_md, f"# Epic — {title or name}\n\n**Status:** {status}\n")
+        heading = f"Epic — {title}" if title else name
+        write_raw(epic_md, f"# {heading}\n\n**Status:** {status}\n")
     readme = root / "README.md"
     if readme.exists() and f"](epics/{name}/INDEX.md)" not in readme.read_text():
         write_raw(readme, readme_update(readme.read_text(), name, kind))
