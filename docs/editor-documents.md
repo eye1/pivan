@@ -260,4 +260,6 @@ offline SDK tests supply separate authority/capture evidence. Run the production
 SDK fixture with `npm run smoke:tool-log-origin -- <fresh-task-scratch-child>`;
 optionally append an explicit installed SDK package root when the prepared source
 bundle is unavailable. It uses a private home/settings and no provider call.
-Actual dev-app smoke is still required for delivery.
+Actual dev-app smoke is still required for delivery: use the provider-free
+[`pi-fidelity` tool-links fixture](dev-bridge/session-fixtures.md#tool-log-links-and-previews),
+which also covers Debug's tool filter; Refresh needs an explicitly authorized visible window.
