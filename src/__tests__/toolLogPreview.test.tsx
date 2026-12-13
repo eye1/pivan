@@ -597,6 +597,10 @@ describe("production tool event → shared rendering → editor command", () => 
           </>
         ),
       );
+      if (surface === "Session") {
+        expect(container.querySelector(".tool-log-link")).toBeNull();
+        fireEvent.click(container.querySelector("details:last-child summary")!);
+      }
       expect(container.querySelectorAll(".tool-log-link")).toHaveLength(1);
       expect(container.querySelectorAll(".tool-log-unresolved")).toHaveLength(0);
       fireEvent.click(screen.getByRole("button", { name: "/tmp/standalone.log" }));

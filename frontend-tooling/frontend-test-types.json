@@ -577,7 +577,10 @@
     "src/__tests__/SchedulerDialog.maintenance.test.tsx": 4243,
     "src/__tests__/SchedulerDialog.test.tsx": 32211,
     "src/__tests__/SessionIndicatorSet.test.tsx": 9129,
-    "src/__tests__/SessionToolOutput.test.tsx": 7115,
+    "src/__tests__/SessionToolOutput.test.tsx": {
+      "bytes": 7458,
+      "reason": "Open standalone results before checking the preserved previews and error tails."
+    },
     "src/__tests__/SessionTraceControls.test.tsx": 5046,
     "src/__tests__/Sidebar.test.tsx": 23371,
     "src/__tests__/SidebarDiffOpen.test.tsx": 3761,
@@ -666,7 +669,10 @@
     "src/__tests__/timingPresentation.test.tsx": 20941,
     "src/__tests__/toolBoundaryGuardSetting.test.tsx": 12729,
     "src/__tests__/toolExecutionTimer.test.tsx": 8813,
-    "src/__tests__/toolLogPreview.test.tsx": 61778,
+    "src/__tests__/toolLogPreview.test.tsx": {
+      "bytes": 61972,
+      "reason": "Exercise the Session disclosure before checking the preserved log-preview route."
+    },
     "src/__tests__/uiPrefsSelectors.test.ts": 4261,
     "src/__tests__/uiPrefsSlice.test.ts": 28327,
     "src/__tests__/useAppLifecycle.test.tsx": 13900,
@@ -674,8 +680,8 @@
     "src/__tests__/useClosedTaskPullRequests.test.tsx": 3957,
     "src/__tests__/useCommitAndPushAction.test.ts": 4121,
     "src/__tests__/useDevBridgeKeyboard.test.tsx": {
-      "bytes": 22187,
-      "reason": "Verify that the bridge dispatches supported synthetic pointer events only in development, against an actual DOM target."
+      "bytes": 23469,
+      "reason": "Verify that the retained bridge subscription opens the Cockpit from hidden, file-active and Kanban-covered states without redispatching when already active."
     },
     "src/__tests__/useDevBridgeMemoryExport.test.tsx": 6102,
     "src/__tests__/useDevBridgeQuit.test.tsx": 2222,
@@ -687,7 +693,10 @@
     "src/__tests__/usePiAuthDialogController.test.tsx": 17662,
     "src/__tests__/usePiAutocomplete.test.tsx": 4016,
     "src/__tests__/usePiHarnessInputController.test.tsx": 47456,
-    "src/__tests__/usePiRpcEvents.test.tsx": 52737,
+    "src/__tests__/usePiRpcEvents.test.tsx": {
+      "bytes": 52860,
+      "reason": "Check that the completed unpaired result preserves literal output on manual disclosure."
+    },
     "src/__tests__/useRemoteCiMonitor.test.tsx": 10165,
     "src/__tests__/useResolveGitHubUrl.test.ts": 2440,
     "src/__tests__/useTaskRetention.test.tsx": 2386,

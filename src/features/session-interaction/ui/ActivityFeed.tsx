@@ -236,7 +236,7 @@ function ActivityFeedView({
         onInspectTool={onInspectTool}
         onInspectMessage={onInspectMessage}
         isStreaming={isStreaming}
-        collapsed={collapse}
+        collapsed={entry.type === "tool-result" || collapse}
         isPendingTool={isPendingTool}
         isRunning={isRunning}
         renderMarkdown={

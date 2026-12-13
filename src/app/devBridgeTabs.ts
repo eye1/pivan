@@ -3,11 +3,13 @@ import { fail } from "./devBridgeFailure";
 import type { AppDispatch } from "../store/store";
 import type { selectOpenTabs } from "../features/editor/state/tabsSelectors";
 import { gitDiffTabOpened, userTabClosed } from "../features/editor/state/tabsSlice";
-import { userToggleCockpit } from "../features/editor/commands";
+import { userOpenCockpit, userToggleCockpit } from "../features/editor/commands";
+import { LIVE_COCKPIT_TAB_ID } from "../shared/editorTabs";
 
 interface TabsContext {
   activeTabId: string | null;
   cockpitVisible: boolean;
+  kanbanVisible: boolean;
   openTabs: ReturnType<typeof selectOpenTabs>;
   dispatch: AppDispatch;
 }
@@ -27,11 +29,13 @@ export function handleDevBridgeTabs(
   >,
   context: TabsContext,
 ): DevBridgeResult {
-  const { activeTabId, cockpitVisible, openTabs, dispatch } = context;
+  const { activeTabId, cockpitVisible, kanbanVisible, openTabs, dispatch } = context;
   switch (command.type) {
     case "open-cockpit":
-      if (!cockpitVisible) void dispatch(userToggleCockpit());
-      return { ok: true, cockpitVisible: true };
+      if (!cockpitVisible || activeTabId !== LIVE_COCKPIT_TAB_ID || kanbanVisible) {
+        void dispatch(userOpenCockpit());
+      }
+      return { ok: true, cockpitVisible: true, cockpitActive: true };
     case "toggle-cockpit":
       void dispatch(userToggleCockpit());
       return { ok: true, toggled: "cockpit" };
