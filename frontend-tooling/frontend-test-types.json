@@ -231,7 +231,6 @@
     "src/__tests__/gitThunks.test.ts": "dom",
     "src/__tests__/gitWorkflowRuntime.test.ts": "node",
     "src/__tests__/guidedCreateTaskPromptStructure.test.ts": "dom",
-    "src/__tests__/guidedTaskCreation.test.ts": "node",
     "src/__tests__/guidedTaskCreationAssociation.test.ts": "dom",
     "src/__tests__/guidedTaskCreationThunks.test.ts": "dom",
     "src/__tests__/guidedTaskImages.test.tsx": "dom",

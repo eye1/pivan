@@ -1,7 +1,10 @@
 import type { ClipboardEventHandler, ReactNode, RefObject } from "react";
 import { isEpicTaskTemplateId } from "../domain/epicTaskTemplates";
-import type { GuidedCreateTaskTemplateId } from "../prompts/guidedTaskCreation";
-import { GUIDED_CREATE_TASK_FRICTION_LOOKBACKS } from "../prompts/guidedTaskCreation";
+import {
+  GUIDED_CREATE_TASK_FRICTION_CATEGORY,
+  GUIDED_CREATE_TASK_FRICTION_LOOKBACKS,
+  type GuidedCreateTaskTemplateId,
+} from "../model/guidedCreateTaskIntake";
 import { formatRelativeTime } from "../../../lib/format";
 import type { NewPiSessionMode } from "../domain/newPiSessionModes";
 import type { EpicSummary } from "../../../types";
@@ -263,7 +266,7 @@ export function NewPiSessionCreateTaskFields({
         {selectedTaskTypeOption.description}
       </p>
 
-      {createTaskCategory === "friction-scan" ? (
+      {createTaskCategory === GUIDED_CREATE_TASK_FRICTION_CATEGORY ? (
         <label
           className="modal-label guided-create-task-friction-lookback-field"
           htmlFor="guided-task-friction-lookback"

@@ -3,14 +3,15 @@ import { useStore } from "react-redux";
 import type { RootState } from "../../../store/store";
 import { openResumeSessionPaths } from "../domain/resumeAvailability";
 import type { PiSessionTabInfo } from "../domain/shellModel";
-import type {
-  GuidedCreateTaskIntake,
-  GuidedCreateTaskTemplateId,
-} from "../prompts/guidedTaskCreation";
 import {
-  GUIDED_CREATE_TASK_CATEGORIES,
+  GUIDED_CREATE_TASK_FRICTION_CATEGORY,
   roughIdeaOptional,
   validateGuidedCreateTaskIntake,
+  type GuidedCreateTaskTemplateId,
+} from "../model/guidedCreateTaskIntake";
+import {
+  GUIDED_CREATE_TASK_CATEGORIES,
+  type GuidedCreateTaskIntake,
 } from "../prompts/guidedTaskCreation";
 import type { NewPiSessionMode } from "../domain/newPiSessionModes";
 import { piRpcResolveSessionPath } from "../../../services/piRpc";
@@ -239,7 +240,9 @@ export function NewPiSessionModeDialog({
       category: createTaskCategory,
       epicTemplate: isEpicTaskTemplateId(createTaskCategory) ? activeTemplate : undefined,
       frictionLookbackSessions:
-        createTaskCategory === "friction-scan" ? frictionLookbackSessions : undefined,
+        createTaskCategory === GUIDED_CREATE_TASK_FRICTION_CATEGORY
+          ? frictionLookbackSessions
+          : undefined,
       target:
         targetMode === "existing" ? { mode: "existing", epicId: existingEpicId } : { mode: "new" },
     }),

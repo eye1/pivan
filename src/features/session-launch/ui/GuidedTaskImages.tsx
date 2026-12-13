@@ -1,4 +1,5 @@
 import type { GuidedImageDraft } from "../hooks/useGuidedTaskImages";
+import { GUIDED_TASK_IMAGE_LIMIT } from "../model/guidedCreateTaskIntake";
 
 export function GuidedTaskImages({
   entries,
@@ -17,7 +18,7 @@ export function GuidedTaskImages({
         not uploaded to GitHub. Keep the creator session open until it confirms retention; copies
         expire with task scratch cleanup.
       </p>
-      {entries.length >= 8 ? (
+      {entries.length >= GUIDED_TASK_IMAGE_LIMIT ? (
         <p role="status">Screenshot limit reached. Remove an image before pasting more.</p>
       ) : null}
       <ul aria-label="Task screenshots">
