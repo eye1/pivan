@@ -1,12 +1,11 @@
 import importlib.util
 import io
 import json
-import os
 from pathlib import Path
-import subprocess
 import sys
 
 import pytest
+from agent.harness_kit import build_workspace, isolated_env, run
 
 MODULE = Path(__file__).resolve().parents[1] / "runtime/agent/rh-task-create-session.py"
 spec = importlib.util.spec_from_file_location("creator_cli", MODULE)
@@ -31,9 +30,7 @@ def channel(tmp_path, monkeypatch):
 @pytest.fixture
 def workspace(tmp_path):
     root = tmp_path / "workspace"
-    (root / "epics/E0005-pivan").mkdir(parents=True)
-    (root / "AGENTS.md").write_text("# Disposable workspace")
-    (root / "README.md").write_text("# Disposable workspace")
+    build_workspace(root, "E0005-pivan")
     return root
 
 
@@ -68,7 +65,7 @@ def main(tmp_path, monkeypatch, capsys, workspace):
 
 def test_help_recommends_an_optional_refinable_slug_without_channel(monkeypatch):
     monkeypatch.delenv("PIVAN_TASK_START_CHANNEL", raising=False)
-    result = subprocess.run([sys.executable, str(MODULE), "--help"], capture_output=True, text=True, check=True)
+    result = run([sys.executable, str(MODULE), "--help"], check=True)
     assert "optional slug" in result.stdout
     assert "Pass a proposed slug" in result.stdout
     assert "guided Create can refine it" in result.stdout
@@ -110,15 +107,15 @@ def test_malformed_input_is_rejected_before_publication(channel, main):
 
 
 def test_public_cli_dispatch_preserves_escaped_stdin(channel, workspace):
-    cli = MODULE.parents[2] / "cli.py"
-    env = {**os.environ, "PIVAN_TASK_START_CHANNEL": str(channel)}
-    args = [sys.executable, str(cli), "--workspace", str(workspace), "task-create-session",
+    entry = MODULE.parents[2] / "cli.py"
+    env = isolated_env({"PIVAN_TASK_START_CHANNEL": str(channel)}, workspace=workspace)
+    args = [sys.executable, str(entry), "--workspace", str(workspace), "task-create-session",
             "--input", "-", "--request-id", REQUEST_ID]
-    raw = json.dumps({**VALUE, "epicId": "E0005-pivan"}).encode()
+    raw = json.dumps({**VALUE, "epicId": "E0005-pivan"})
     outcome = {"requestId": REQUEST_ID, "status": "started", "creatorSessionId": "fixture", "message": "Started fixture"}
     (channel / f"create-outcome-{REQUEST_ID}.json").write_text(json.dumps(outcome))
-    result = subprocess.run(args, input=raw, cwd=workspace, capture_output=True, env=env, timeout=10)
-    assert result.stderr == b"" and SECRET.encode() not in result.stdout
+    result = run(args, input=raw, cwd=workspace, env=env, timeout=10)
+    assert result.stderr == "" and SECRET not in result.stdout
     assert result.returncode == 0 and json.loads(result.stdout) == outcome
     assert json.loads((channel / f"create-request-{REQUEST_ID}.json").read_text())["input"] == VALUE
     assert not (channel / "nope").exists() and not (workspace / "nope").exists()

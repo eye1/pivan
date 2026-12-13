@@ -1,18 +1,15 @@
 from pathlib import Path
-import json
-import subprocess
-import sys
 
-from fixtures.task_ready_fixture import finalize
+from harness_kit import build_task, build_workspace, cli
 
 AGENT = Path(__file__).resolve().parents[2] / "runtime/agent"
 
 
 def test_verify_only_cli_keeps_safe_target_classification(tmp_path):
-    ticket = finalize(tmp_path / "epics/E0005-test/T0951-ready")
+    ticket = build_task(build_workspace(tmp_path, "E0005-test") / "T0951-ready")
     (ticket / "checklist.md").write_bytes(b"\xffMARKER-SECRET")
-    result = subprocess.run([sys.executable, str(AGENT / "rh-task-ready.py"), str(ticket), "--verify-only", str(tmp_path)], capture_output=True, text=True, timeout=10)
+    result = cli(AGENT / "rh-task-ready.py", ticket, "--verify-only", tmp_path, workspace=tmp_path, timeout=10)
     assert result.returncode == 1
-    assert json.loads(result.stdout)["reason"] == "target-rejected"
+    assert result.json["reason"] == "target-rejected"
     assert "MARKER-SECRET" not in result.stdout + result.stderr
     assert result.stderr == ""
