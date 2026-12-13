@@ -4,11 +4,11 @@ import {
 } from "../../../lib/bundledPromptRenderer";
 import type { BundledPromptTemplate } from "../../../services/promptTemplates";
 import type { EpicSummary, WorkspaceSummary } from "../../../types";
+import { validateGuidedCreateTaskIntake } from "../model/guidedCreateTaskIntake";
 import {
   guidedCreateTaskCategoryGuidance,
   guidedCreateTaskCategoryLabel,
   guidedCreateTaskCategorySpec,
-  validateGuidedCreateTaskIntake,
   type GuidedCreateTaskIntake,
 } from "./guidedTaskCreation";
 import {

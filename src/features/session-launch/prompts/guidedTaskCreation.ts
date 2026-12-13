@@ -1,6 +1,11 @@
-import type { WorkspaceSummary } from "../../../types";
-import { validCreatorSlug } from "../../../lib/piSessionName";
 import { isEpicTaskTemplateId, type EpicTaskTemplate } from "../domain/epicTaskTemplates";
+import {
+  GUIDED_CREATE_TASK_FRICTION_CATEGORY,
+  isGuidedCreateTaskCategoryId,
+  type GuidedCreateTaskCategoryId,
+  type GuidedCreateTaskInput,
+  type GuidedCreateTaskTemplateId,
+} from "../model/guidedCreateTaskIntake";
 import frictionScanGuidance from "./categories/friction-scan.md?raw";
 import dependencyAuditGuidance from "./categories/dependency-audit.md?raw";
 import guardrailsGuidance from "./categories/improve-architectural-guardrails.md?raw";
@@ -8,23 +13,6 @@ import refactoringGuidance from "./categories/improve-code-abstraction-refactori
 import documentationGuidance from "./categories/improve-documentation.md?raw";
 import optimizeCiGuidance from "./categories/optimize-ci.md?raw";
 import removeDormantCodeGuidance from "./categories/remove-dormant-code.md?raw";
-
-type GuidedCreateTaskTarget =
-  { mode: "existing"; epicId: string } | { mode: "new"; proposedEpicName?: string };
-
-const GUIDED_CREATE_TASK_CATEGORY_IDS = [
-  "friction-scan",
-  "improve-code-abstraction-refactoring",
-  "improve-documentation",
-  "improve-architectural-guardrails",
-  "optimize-ci",
-  "remove-dormant-code",
-  "dependency-audit",
-] as const;
-
-type GuidedCreateTaskCategoryId = (typeof GUIDED_CREATE_TASK_CATEGORY_IDS)[number];
-export type GuidedCreateTaskTemplateId =
-  "general" | GuidedCreateTaskCategoryId | EpicTaskTemplate["id"];
 
 type GuidedCreateTaskCategoryGuidanceInput = {
   frictionLookbackSessions?: number;
@@ -46,7 +34,7 @@ const fillLookback = (text: string, sessions?: number) =>
 
 export const GUIDED_CREATE_TASK_CATEGORIES = [
   {
-    id: "friction-scan",
+    id: GUIDED_CREATE_TASK_FRICTION_CATEGORY,
     label: "Friction scan",
     description: "Find task ideas from recent AI-session friction.",
     requiresFrictionLookback: true,
@@ -91,41 +79,9 @@ export const GUIDED_CREATE_TASK_CATEGORIES = [
   },
 ] as const satisfies readonly GuidedCreateTaskCategorySpec[];
 
-export const GUIDED_CREATE_TASK_FRICTION_LOOKBACKS = [5, 10, 20] as const;
-
-type GuidedTaskImage = {
-  id: string;
-  name: string | null;
-  mimeType: string;
-  byteSize: number;
-  tempPath: string;
-};
-
-export type GuidedCreateTaskIntake = {
-  images?: readonly GuidedTaskImage[];
+export type GuidedCreateTaskIntake = GuidedCreateTaskInput & {
   autostartImplementation?: boolean;
-  idea: string;
-  proposedSlug?: string;
-  category: GuidedCreateTaskTemplateId;
-  epicTemplate?: EpicTaskTemplate;
-  frictionLookbackSessions?: number;
-  target: GuidedCreateTaskTarget;
 };
-
-export type GuidedCreateTaskValidation = {
-  valid: boolean;
-  errors: string[];
-};
-
-function compact(value: string): string {
-  return value.replace(/\s+/g, " ").trim();
-}
-
-function isGuidedCreateTaskCategoryId(
-  category: GuidedCreateTaskTemplateId,
-): category is GuidedCreateTaskCategoryId {
-  return GUIDED_CREATE_TASK_CATEGORY_IDS.some((categoryId) => categoryId === category);
-}
 
 export function guidedCreateTaskCategorySpec(
   category: GuidedCreateTaskTemplateId,
@@ -156,87 +112,6 @@ export function guidedCreateTaskCategoryGuidance({
     guidedCreateTaskCategorySpec(category)?.guidance({ frictionLookbackSessions }) ??
     "Category-specific analysis: unavailable — stop and ask the operator to select a quick task category."
   );
-}
-
-export function roughIdeaOptional(
-  { category, target, epicTemplate }: GuidedCreateTaskIntake,
-  workspace: WorkspaceSummary | null,
-): boolean {
-  if (target.mode !== "existing") return false;
-  if (isGuidedCreateTaskCategoryId(category)) return true;
-  return (
-    isEpicTaskTemplateId(category) &&
-    epicTemplate?.id === category &&
-    epicTemplate.workspaceRoot === workspace?.root &&
-    epicTemplate.epicId === target.epicId &&
-    epicTemplate.id.startsWith(`epic:${epicTemplate.epicId}:`) &&
-    Boolean(
-      epicTemplate.name.trim() && epicTemplate.description.trim() && epicTemplate.guidance.trim(),
-    )
-  );
-}
-
-export function validateGuidedCreateTaskIntake(
-  intake: GuidedCreateTaskIntake,
-  workspace: WorkspaceSummary | null,
-): GuidedCreateTaskValidation {
-  const errors: string[] = [];
-  if (intake.proposedSlug !== undefined && !validCreatorSlug(intake.proposedSlug))
-    errors.push(
-      "slug must be 1–64 lowercase letters or digits separated by optional single hyphens",
-    );
-  const ideaOptional = roughIdeaOptional(intake, workspace);
-  if (!compact(intake.idea) && !intake.images?.length && !ideaOptional)
-    errors.push("Describe the task idea before starting clarification.");
-  if (
-    intake.images &&
-    (intake.images.length > 8 ||
-      intake.images.some(
-        (image) =>
-          !image.id ||
-          !image.tempPath ||
-          !["image/png", "image/jpeg", "image/gif", "image/webp"].includes(
-            image.mimeType.toLowerCase(),
-          ) ||
-          image.byteSize <= 0 ||
-          image.byteSize > 50 * 1024 * 1024 ||
-          !Number.isInteger(image.byteSize),
-      ))
-  )
-    errors.push("Remove invalid screenshots before starting clarification.");
-
-  const category = guidedCreateTaskCategorySpec(intake.category);
-  if (isEpicTaskTemplateId(intake.category)) {
-    if (!ideaOptional) {
-      errors.push(
-        "Selected epic template is unavailable for this target. Choose a valid task type.",
-      );
-    }
-  } else if (intake.category !== "general" && !category) {
-    errors.push("Select a task type before starting clarification.");
-  } else if (intake.epicTemplate) {
-    errors.push("Epic template does not match the selected task type.");
-  }
-  if (
-    category?.requiresFrictionLookback &&
-    !GUIDED_CREATE_TASK_FRICTION_LOOKBACKS.some(
-      (lookback) => lookback === intake.frictionLookbackSessions,
-    )
-  ) {
-    errors.push("Choose a bounded recent-session lookback for the friction scan.");
-  }
-
-  const { target } = intake;
-  if (target.mode === "existing") {
-    const { epicId } = target;
-    if (!epicId) {
-      errors.push("Select an existing epic or choose new epic.");
-    } else if (!workspace?.epics.some((epic) => epic.id === epicId)) {
-      errors.push(`Selected epic ${epicId} is not in the current workspace summary.`);
-    }
-  }
-
-  return { valid: errors.length === 0, errors };
 }
 
 function categoryForIntake(intake: GuidedCreateTaskIntake) {
