@@ -1,6 +1,6 @@
 use pivan_domain::git_inspection::{
-    git_text_content, normalize_git_hub_remote, parse_git_status_line, repo_sort_key,
-    GitImagePreview, GitRepoCandidate, GitRepoStatus, GitRootKind,
+    git_text_content, normalize_git_hub_remote, parse_branch_header, parse_git_status_line,
+    repo_sort_key, BranchHeader, GitImagePreview, GitRepoCandidate, GitRepoStatus, GitRootKind,
 };
 use std::path::{Path, PathBuf};
 
@@ -25,10 +25,10 @@ pub fn list_changes(
 }
 
 pub trait GitStatusRead {
+    fn branch_status(&self, root: &Path) -> Result<String, String>;
     fn branch(&self, root: &Path) -> Result<Option<String>, String>;
     fn upstream(&self, root: &Path) -> Option<String>;
     fn ahead_behind(&self, root: &Path) -> Result<(Option<u32>, Option<u32>), String>;
-    fn porcelain(&self, root: &Path) -> Result<String, String>;
 }
 
 pub fn inspect_candidate(
@@ -62,17 +62,21 @@ fn build_status(
     reader: &impl GitStatusRead,
     candidate: &GitRepoCandidate,
 ) -> Result<GitRepoStatus, String> {
-    let branch = reader.branch(&candidate.repo_root)?;
-    let upstream = reader.upstream(&candidate.repo_root);
-    let (ahead_by, behind_by) = match upstream.as_deref() {
-        Some(_) => reader
-            .ahead_behind(&candidate.repo_root)
-            .unwrap_or((None, None)),
-        None => (None, None),
+    let output = reader.branch_status(&candidate.repo_root)?;
+    let mut lines = output.lines();
+    let header = match lines.next().and_then(parse_branch_header) {
+        Some(header) if !header.unborn => header,
+        _ => separate_branch_queries(reader, &candidate.repo_root)?,
     };
-    let output = reader.porcelain(&candidate.repo_root)?;
+    let BranchHeader {
+        branch,
+        upstream,
+        ahead_by,
+        behind_by,
+        ..
+    } = header;
     let mut files = Vec::new();
-    for line in output.lines() {
+    for line in lines {
         files.extend(parse_git_status_line(
             &candidate.repo_root,
             line,
@@ -91,6 +95,25 @@ fn build_status(
         ahead_by,
         behind_by,
         files,
+    })
+}
+
+fn separate_branch_queries(
+    reader: &impl GitStatusRead,
+    root: &Path,
+) -> Result<BranchHeader, String> {
+    let branch = reader.branch(root)?;
+    let upstream = reader.upstream(root);
+    let (ahead_by, behind_by) = match upstream.as_deref() {
+        Some(_) => reader.ahead_behind(root).unwrap_or((None, None)),
+        None => (None, None),
+    };
+    Ok(BranchHeader {
+        branch,
+        upstream,
+        ahead_by,
+        behind_by,
+        unborn: false,
     })
 }
 

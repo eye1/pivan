@@ -2835,3 +2835,233 @@ fn git_ok(path: &Path, args: &[&str]) {
 fn canonical_display(path: &Path) -> String {
     path.canonicalize().unwrap().display().to_string()
 }
+
+fn old_scan_query_status(
+    root: &Path,
+) -> (
+    Option<String>,
+    Option<String>,
+    Option<u32>,
+    Option<u32>,
+    usize,
+) {
+    let branch = current_branch(root).ok().flatten();
+    let upstream = run_git(
+        root,
+        ["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"],
+    )
+    .ok()
+    .map(|value| value.trim().to_string());
+    let (ahead, behind) = match upstream {
+        Some(_) => run_git(root, ["rev-list", "--left-right", "--count", "HEAD...@{u}"])
+            .ok()
+            .map(|counts| {
+                let mut parts = counts.split_whitespace().map(|v| v.parse::<u32>().ok());
+                (parts.next().flatten(), parts.next().flatten())
+            })
+            .unwrap_or((None, None)),
+        None => (None, None),
+    };
+    let files = run_git(root, ["status", "--porcelain=v1", "--untracked-files=all"])
+        .unwrap()
+        .lines()
+        .count();
+    (branch, upstream, ahead, behind, files)
+}
+
+#[test]
+fn merged_status_scan_matches_separate_queries_for_branch_states() {
+    let _env_guard = crate::test_support::env_guard();
+    let home = tempfile::tempdir().unwrap();
+    let _home = crate::test_support::HomeGuard::set(home.path());
+    let workspace = init_workspace(true);
+    let remote = attach_bare_origin(workspace.path());
+    let repo = pivan_repositories_root().unwrap().join("states");
+    let clone_output = Command::new("git")
+        .args([
+            "clone",
+            "-q",
+            "--branch",
+            "main",
+            remote.path().to_str().unwrap(),
+        ])
+        .arg(&repo)
+        .output()
+        .unwrap();
+    assert!(clone_output.status.success());
+    git_ok(&repo, &["config", "user.email", "test@example.com"]);
+    git_ok(&repo, &["config", "user.name", "Pivan Tests"]);
+    git_ok(&repo, &["push", "-q", "origin", "HEAD:refs/heads/gone"]);
+    git_ok(&repo, &["branch", "-q", "gone", "origin/gone"]);
+    git_ok(&repo, &["push", "-q", "origin", "--delete", "gone"]);
+    git_ok(&repo, &["fetch", "-q", "--prune"]);
+    git_ok(&repo, &["branch", "-q", "noup", "HEAD"]);
+    git_ok(&repo, &["branch", "-q", "--track", "local-track", "main"]);
+    fs::write(repo.join("ahead.md"), "ahead\n").unwrap();
+    git_commit_all(&repo, "ahead");
+    git_ok(
+        workspace.path(),
+        &["commit", "--allow-empty", "-m", "behind"],
+    );
+    git_ok(workspace.path(), &["push", "-q", "origin", "HEAD:main"]);
+    git_ok(&repo, &["fetch", "-q"]);
+    let unborn = pivan_repositories_root().unwrap().join("unborn");
+    fs::create_dir_all(&unborn).unwrap();
+    init_git_repo(&unborn);
+    fs::write(unborn.join("first.md"), "first\n").unwrap();
+    let catalog = inspection::NativeCatalog {
+        repositories: pivan_repositories_root(),
+        worktrees: pivan_worktrees_root(),
+    };
+    let mut observed = Vec::new();
+    for checkout in ["main", "gone", "noup", "local-track", "--detach", "unborn"] {
+        let root = if checkout == "unborn" {
+            unborn.canonicalize().unwrap()
+        } else {
+            git_ok(&repo, &["checkout", "-q", checkout]);
+            fs::write(repo.join("dirty.md"), checkout).unwrap();
+            repo.canonicalize().unwrap()
+        };
+        let candidate = GitRepoCandidate {
+            repo_root: root.clone(),
+            display_name: "fixture".into(),
+            root_kind: GitRootKind::HarnessControl,
+            repo_name: None,
+            worktree_name: None,
+            display_prefix: None,
+        };
+        if checkout == "unborn" {
+            let error = git_inspection::inspect_candidate(&catalog, &candidate, true).unwrap_err();
+            assert!(
+                current_branch(&root).is_err() && error.contains("HEAD"),
+                "{error}"
+            );
+            assert!(
+                git_inspection::inspect_candidate(&catalog, &candidate, false)
+                    .unwrap()
+                    .is_none()
+            );
+            continue;
+        }
+        let merged = git_inspection::inspect_candidate(&catalog, &candidate, true)
+            .unwrap()
+            .unwrap();
+        let merged = (
+            merged.branch,
+            merged.upstream,
+            merged.ahead_by,
+            merged.behind_by,
+            merged.files.len(),
+        );
+        assert_eq!(merged, old_scan_query_status(&root), "{checkout}");
+        observed.push((merged.1, merged.2, merged.3));
+    }
+    assert_eq!(observed[0], (Some("origin/main".into()), Some(1), Some(1)));
+    assert_eq!(observed[3], (Some("main".into()), Some(0), Some(1)));
+}
+
+#[test]
+fn git_entry_discovery_matches_toplevel_without_spawning_git() {
+    let _env_guard = crate::test_support::env_guard();
+    let home = tempfile::tempdir().unwrap();
+    let _home = crate::test_support::HomeGuard::set(home.path());
+    let workspace = init_workspace(true);
+    let repositories = pivan_repositories_root().unwrap();
+    let worktrees = pivan_worktrees_root().unwrap();
+    let primary = init_nested_repo(workspace.path(), "primary");
+    let live = worktrees.join("primary/live");
+    let stale = worktrees.join("primary/stale");
+    fs::create_dir_all(live.parent().unwrap()).unwrap();
+    for (path, branch) in [(&live, "live"), (&stale, "stale")] {
+        git_ok(
+            &primary,
+            &[
+                "worktree",
+                "add",
+                "-q",
+                "-b",
+                branch,
+                path.to_str().unwrap(),
+            ],
+        );
+    }
+    fs::remove_dir_all(primary.join(".git/worktrees/stale")).unwrap();
+    fs::create_dir_all(repositories.join("plain/src")).unwrap();
+    fs::create_dir_all(repositories.join("empty-git/.git")).unwrap();
+    fs::create_dir_all(repositories.join("bad-file")).unwrap();
+    fs::write(repositories.join("bad-file/.git"), "not a gitdir\n").unwrap();
+    let nested = repositories.join("plain/src/inner");
+    init_repo_with_src(&nested, "a.md", "a\n");
+    let roots = [
+        primary.clone(),
+        live.clone(),
+        stale.clone(),
+        repositories.join("plain"),
+        repositories.join("empty-git"),
+        repositories.join("bad-file"),
+        workspace.path().join("epics"),
+    ];
+    for path in &roots {
+        let expected = resolve_git_root(path)
+            .unwrap()
+            .filter(|root| *root == path.canonicalize().unwrap());
+        assert_eq!(git_entry_root(path), expected, "{}", path.display());
+    }
+    assert_eq!(
+        enclosing_git_root(&workspace.path().join("epics")),
+        resolve_git_root(&workspace.path().join("epics")).unwrap()
+    );
+    let _path = crate::test_support::EnvVarGuard::set("PATH", "/nonexistent");
+    let candidates =
+        discover_git_repo_candidates(workspace.path(), Some(&repositories), Some(&worktrees))
+            .unwrap();
+    let names: Vec<_> = candidates.iter().map(|c| c.display_name.clone()).collect();
+    assert_eq!(
+        names,
+        [
+            workspace
+                .path()
+                .file_name()
+                .unwrap()
+                .to_string_lossy()
+                .to_string(),
+            "primary".into(),
+            "primary / live".into()
+        ]
+    );
+}
+
+#[test]
+fn status_scan_runs_git_directly_without_python_or_records() {
+    let _env_guard = crate::test_support::env_guard();
+    let home = tempfile::tempdir().unwrap();
+    let workspace = init_workspace(true);
+    let _selection =
+        crate::test_support::IsolatedWorkspaceRootGuard::set(workspace.path(), home.path());
+    let log = home.path().join("python-launches");
+    let shim = home.path().join("python3");
+    let (python, _) = crate::managed_git_tools::python().unwrap();
+    fs::write(
+        &shim,
+        format!(
+            "#!/bin/sh\nprintf '%s\\n' \"$5\" >> '{}'\nexec '{}' \"$@\"\n",
+            log.display(),
+            python
+        ),
+    )
+    .unwrap();
+    fs::set_permissions(&shim, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    let _python = crate::test_support::EnvVarGuard::set("PIVAN_HARNESS_PYTHON", &shim);
+    let repo = init_nested_repo(workspace.path(), "direct");
+    fs::write(repo.join("src/main.ts"), "dirty\n").unwrap();
+    let store = home.path().join("state-log");
+    let _store = crate::test_support::EnvVarGuard::set("PIVAN_STATE_LOG_DIR", &store);
+    let launches = || fs::read_to_string(&log).unwrap_or_default();
+    let statuses = list_all_git_changes(true).unwrap();
+    assert_eq!(statuses.len(), 2);
+    assert_eq!(statuses[1].files.len(), 1);
+    assert!(!launches().contains("native-run"), "{}", launches());
+    assert!(!store.join("git-operations").exists());
+    run_git(&repo, ["fetch", "--dry-run"]).ok();
+    assert!(launches().contains("native-run"));
+}

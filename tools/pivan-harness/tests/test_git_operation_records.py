@@ -37,6 +37,9 @@ def adapters(root, env):
     return dict(env, PATH=str(directory) + os.pathsep + env["PATH"])
 
 
+RECORDED_READ = ("-c", "diff.autoRefreshIndex=false", "diff", "--quiet")
+
+
 def git(env, *args, **kwargs):
     return subprocess.run(["git", *args], env=env, capture_output=True, timeout=20, **kwargs)
 
@@ -407,14 +410,14 @@ def test_real_git_worktree_index_routing_redaction_and_trace2(tmp_path):
     assert git(env, "-C", str(repo), "worktree", "add", "-b", "linked", str(worktree)).returncode == 0
     trace = tmp_path / "trace2"
     index = worktree / "alternate index"
-    result = git(dict(env, GIT_TRACE2_EVENT=str(trace), GIT_INDEX_FILE=str(index)), "-C", str(worktree), "status", "--porcelain")
+    result = git(dict(env, GIT_TRACE2_EVENT=str(trace), GIT_INDEX_FILE=str(index)), "-C", str(worktree), *RECORDED_READ)
     assert result.returncode == 0, result.stderr
     records = snapshots(tmp_path)
     assert len(records) == 5
     initial = next(r for r in records if r["category"] == "init")
     assert initial["repository"]["reason"] == "unsupported-routing"
     assert "gitDir" not in initial["repository"]
-    status = next(r for r in records if r["category"] == "status")
+    status = next(r for r in records if r["category"] == "diff")
     identity = status["repository"]
     assert identity["checkout"] == str(worktree.resolve())
     assert identity["index"]["path"] == str(index.resolve())
@@ -431,9 +434,9 @@ def test_explicit_gitdir_relative_index_and_redacted_alias(tmp_path):
     env = adapters(tmp_path, environment(tmp_path))
     repo = tmp_path / "checkout"
     assert git(env, "init", str(repo)).returncode == 0
-    result = git(dict(env, GIT_INDEX_FILE="relative-index"), "-C", str(repo), "--git-dir=.git", "--work-tree=.", "status", "--porcelain")
+    result = git(dict(env, GIT_INDEX_FILE="relative-index"), "-C", str(repo), "--git-dir=.git", "--work-tree=.", *RECORDED_READ)
     assert result.returncode == 0, result.stderr
-    status = next(r for r in snapshots(tmp_path) if r["category"] == "status")
+    status = next(r for r in snapshots(tmp_path) if r["category"] == "diff")
     assert status["repository"]["index"]["path"] == str((repo / "relative-index").resolve())
     assert status["repository"]["checkout"] == str(repo.resolve())
     assert git(env, "-C", str(repo), "-c", "alias.sentinel-secret=status", "sentinel-secret", "--porcelain").returncode == 0
@@ -513,7 +516,7 @@ def test_gh_nested_bash_and_hook_children_are_actual_distinct_git_records(tmp_pa
     backing = tmp_path / "backing"
     backing.mkdir()
     gh = backing / "gh"
-    gh.write_text('#!/bin/sh\nif [ "$1" = --version ]; then echo "gh version 2.98.0"; else exec /bin/bash -c \'git -C "$1" status --porcelain\' fixture "$1"; fi\n')
+    gh.write_text('#!/bin/sh\nif [ "$1" = --version ]; then echo "gh version 2.98.0"; else exec /bin/bash -c \'git -C "$1" diff --quiet\' fixture "$1"; fi\n')
     gh.chmod(0o755)
     env["PATH"] = str(tmp_path / "adapters") + os.pathsep + str(backing) + os.pathsep + env["PATH"]
     repo = tmp_path / "checkout"
@@ -731,7 +734,7 @@ def test_outside_managed_roots_is_not_recorded_but_managed_roots_are(tmp_path):
         assert git(env, "init", str(checkout)).returncode == 0
     before = {r["operationId"] for r in snapshots(workspace)}
     for checkout in checkouts.values():
-        result = git(env, "-C", str(checkout), "status", "--porcelain")
+        result = git(env, "-C", str(checkout), *RECORDED_READ)
         assert result.returncode == 0, result.stderr
     foreign_add = git(env, "-C", str(checkouts["foreign"]), "add", "--all")
     assert foreign_add.returncode == 0, foreign_add.stderr
@@ -761,3 +764,145 @@ def test_store_stays_inside_a_spotlight_skipped_directory(tmp_path):
     skipped = [part for part in store.relative_to(tmp_path.resolve()).parts
                if part.startswith(".") or part.endswith(".noindex")]
     assert skipped == [".pivan-state-log"]
+
+
+@pytest.mark.parametrize("args,env,query", [
+    (["status", "--porcelain"], {}, True),
+    (["--no-optional-locks", "-C", "/repo", "log", "--oneline", "-n", "5"], {}, True),
+    (["-c", "core.fsmonitor=", "ls-files", "--error-unmatch", "--", ":(icase)x"], {}, True),
+    (["rev-parse", "--show-toplevel"], {}, True),
+    (["config", "user.name"], {}, True),
+    (["config", "--worktree", "--includes", "-z", "--list"], {}, True),
+    (["config", "--type=bool", "--get", "core.bare"], {}, True),
+    (["config", "get", "--all", "user.name"], {}, True),
+    (["config", "list", "--show-origin"], {}, True),
+    (["remote"], {}, True),
+    (["remote", "-v"], {}, True),
+    (["remote", "get-url", "--push", "origin"], {}, True),
+    (["symbolic-ref", "--short", "-q", "HEAD"], {}, True),
+    (["branch"], {}, True),
+    (["branch", "--show-current"], {}, True),
+    (["branch", "-a", "--list", "feature/*"], {}, True),
+    (["status"], {"GIT_OPTIONAL_LOCKS": "0"}, True),
+    (["--no-optional-locks", "status"], {"GIT_OPTIONAL_LOCKS": "1"}, True),
+    (["status"], {"GIT_OPTIONAL_LOCKS": "1"}, False),
+    (["status"], {"GIT_OPTIONAL_LOCKS": "false"}, False),
+    (["diff", "--quiet"], {}, False),
+    (["-c", "diff.autoRefreshIndex=false", "diff"], {}, False),
+    (["describe", "--dirty"], {}, False),
+    (["log", "--output=patch"], {}, False),
+    (["grep", "-O", "x"], {}, False),
+    (["config", "user.name", "Fixture"], {}, False),
+    (["config", "--unset", "user.name"], {}, False),
+    (["config", "set", "user.name", "Fixture"], {}, False),
+    (["config", "--get", "user.name", "--add"], {}, False),
+    (["remote", "add", "origin", "url"], {}, False),
+    (["remote", "set-url", "origin", "url"], {}, False),
+    (["symbolic-ref", "HEAD", "refs/heads/main"], {}, False),
+    (["symbolic-ref", "-d", "HEAD"], {}, False),
+    (["branch", "feature"], {}, False),
+    (["branch", "-D", "feature"], {}, False),
+    (["branch", "--set-upstream-to=origin/main"], {}, False),
+    (["-c", "alias.st=status", "st"], {}, False),
+    (["--unknown-global", "status"], {}, False),
+    (["fetch"], {}, False),
+    (["clone", "url"], {}, False),
+])
+def test_read_only_query_classification(args, env, query):
+    assert tools.read_only_query(args, dict(env, GIT_OPTIONAL_LOCKS=env.get("GIT_OPTIONAL_LOCKS", "0"))) is query
+
+
+def run_counted(tmp_path, monkeypatch, executable, args, extra=None):
+    env = dict(environment(tmp_path), **(extra or {}))
+    probes = []
+    probe = tools._identity_probe
+    monkeypatch.setattr(tools, "_identity_probe", lambda argv, env: probes.append(argv) or probe(argv, env))
+    monkeypatch.setattr(tools.os, "environ", env)
+    status = tools.run_git(executable, args)
+    monkeypatch.undo()
+    return status, probes
+
+
+@pytest.mark.parametrize("args,status", [
+    (["status", "--porcelain"], 0),
+    (["ls-files", "--error-unmatch", "--", "missing"], 1),
+    (["config", "--get", "fixture.missing"], 1),
+    (["symbolic-ref", "--short", "HEAD"], 0),
+])
+def test_successful_read_only_queries_leave_no_record_or_probe(tmp_path, monkeypatch, args, status):
+    assert git(environment(tmp_path), "init", "-b", "main", str(tmp_path)).returncode == 0
+    monkeypatch.chdir(tmp_path)
+    before = snapshots(tmp_path)
+    result, probes = run_counted(tmp_path, monkeypatch, shutil.which("git"), args)
+    assert (result, probes) == (status, [])
+    assert snapshots(tmp_path) == before
+
+
+@pytest.mark.parametrize("args,extra", [
+    (["config", "fixture.key", "value"], None),
+    (["symbolic-ref", "HEAD", "refs/heads/other"], None),
+    (["status", "--porcelain"], {"GIT_OPTIONAL_LOCKS": "1"}),
+    (["diff", "--quiet"], None),
+])
+def test_lock_capable_forms_keep_the_up_front_record(tmp_path, monkeypatch, args, extra):
+    assert git(environment(tmp_path), "init", "-b", "main", str(tmp_path)).returncode == 0
+    monkeypatch.chdir(tmp_path)
+    original = tools.OperationStore.begin
+    leases = []
+    def begin(self, *a, **kw):
+        writer = original(self, *a, **kw)
+        leases.append((self.path / (writer.record["operationId"] + ".lease")).exists())
+        return writer
+    monkeypatch.setattr(tools.OperationStore, "begin", begin)
+    result, probes = run_counted(tmp_path, monkeypatch, shutil.which("git"), args, extra)
+    assert result == 0 and len(probes) == 2 and leases == [True]
+    record = snapshots(tmp_path)[0]
+    assert record["revision"] == 2 and record["lifecycle"] == "exited" and record["git"]["pid"]
+
+
+def test_failed_read_only_query_writes_one_after_the_fact_record(tmp_path, monkeypatch):
+    assert git(environment(tmp_path), "init", "-b", "main", str(tmp_path)).returncode == 0
+    monkeypatch.chdir(tmp_path)
+    original = tools.OperationStore._snapshot
+    writes = []
+    monkeypatch.setattr(tools.OperationStore, "_snapshot", lambda self, record: writes.append(record) or original(self, record))
+    result, probes = run_counted(tmp_path, monkeypatch, shutil.which("git"), ["rev-parse", "--verify", "refs/heads/missing"])
+    assert result == 128 and len(probes) == 2 and len(writes) == 1
+    store = tools.record_root(environment(tmp_path))
+    assert sorted(p.suffix for p in store.iterdir() if not p.name.startswith(".")) == [".json"]
+    lookup = tools.read_operation(writes[0]["operationId"], environment(tmp_path))
+    record = lookup["record"]
+    assert lookup["observation"]["terminalOutcome"] == "observed"
+    assert (record["revision"], record["lifecycle"], record["exitCode"], record["signal"]) == (0, "exited", 128, None)
+    assert record["category"] == "rev-parse" and record["producer"] == "managed-adapter"
+    assert record["repository"]["checkout"] == str(tmp_path.resolve())
+    assert record["git"]["pid"] and record["startedAt"] <= record["finishedAt"]
+
+
+def test_signalled_and_unspawned_queries_are_recorded_once(tmp_path, monkeypatch):
+    fake = tmp_path / "git"
+    fake.write_text("#!/bin/sh\nkill -TERM $$\n")
+    fake.chmod(0o755)
+    program = "import runpy,sys; sys.exit(runpy.run_path(sys.argv[1])['run_git'](sys.argv[2],['status']))"
+    result = subprocess.run([sys.executable, "-I", "-B", "-c", program, str(PACKAGE / "managed_tools.py"), str(fake)],
+                            env=environment(tmp_path), capture_output=True, timeout=20)
+    assert result.returncode == -signal.SIGTERM, result.stderr
+    signalled = snapshots(tmp_path)
+    assert [(r["lifecycle"], r["signal"], r["exitCode"]) for r in signalled] == [("exited", signal.SIGTERM, None)]
+    monkeypatch.setattr(tools.os, "environ", environment(tmp_path))
+    with pytest.raises(FileNotFoundError):
+        tools.run_git(str(tmp_path / "missing"), ["status"])
+    unspawned = [r for r in snapshots(tmp_path) if r["lifecycle"] == "spawn-failed"]
+    assert len(unspawned) == 1 and unspawned[0]["git"]["pid"] is None
+
+
+def test_queries_under_a_recorded_parent_or_helper_stay_recorded(tmp_path, monkeypatch):
+    assert git(environment(tmp_path), "init", "-b", "main", str(tmp_path)).returncode == 0
+    monkeypatch.chdir(tmp_path)
+    result, probes = run_counted(tmp_path, monkeypatch, shutil.which("git"), ["status"],
+                                 {"PIVAN_GIT_PARENT_OPERATION": "a" * 32})
+    assert result == 0 and len(probes) == 2
+    assert snapshots(tmp_path)[0]["parentOperationId"] == "a" * 32
+    monkeypatch.setattr(tools.os, "environ", environment(tmp_path))
+    assert tools.run_git(shutil.which("git"), ["-C", str(tmp_path), "status"], record_queries=True) == 0
+    assert len(snapshots(tmp_path)) == 2

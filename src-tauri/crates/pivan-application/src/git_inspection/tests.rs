@@ -5,6 +5,7 @@ fn json(text: &str) -> serde_json::Value {
 }
 
 struct Observations {
+    status: String,
     upstream: Option<String>,
     branch: Result<Option<String>, String>,
     head: Result<Option<Vec<u8>>, String>,
@@ -14,6 +15,7 @@ struct Observations {
 impl Default for Observations {
     fn default() -> Self {
         Self {
+            status: String::new(),
             upstream: None,
             branch: Ok(Some("main".into())),
             head: Ok(None),
@@ -23,6 +25,9 @@ impl Default for Observations {
     }
 }
 impl GitStatusRead for Observations {
+    fn branch_status(&self, _: &Path) -> Result<String, String> {
+        Ok(self.status.clone())
+    }
     fn branch(&self, _: &Path) -> Result<Option<String>, String> {
         self.branch.clone()
     }
@@ -35,9 +40,6 @@ impl GitStatusRead for Observations {
             "absent upstream must not query divergence"
         );
         Ok((Some(1), Some(2)))
-    }
-    fn porcelain(&self, _: &Path) -> Result<String, String> {
-        Ok(String::new())
     }
 }
 impl GitPaths for Observations {
@@ -229,4 +231,37 @@ fn working_limits_detached_url_and_image_wire() {
             r#"{"kind":"fallback", "reason":"missing", "message":"Image is missing from the working tree and HEAD."}"#
         )
     );
+}
+
+#[test]
+fn merged_branch_status_replaces_separate_queries_except_when_unborn() {
+    let mut observations = Observations {
+        status: "## main...origin/main [ahead 3]\n M src/a.ts\n?? new.txt\n".into(),
+        branch: Err("separate query must not run".into()),
+        ..Observations::default()
+    };
+    let root = candidate(GitRootKind::HarnessControl);
+    let status = inspect_candidate(&observations, &root, true)
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        (
+            status.branch.as_deref(),
+            status.upstream.as_deref(),
+            status.ahead_by,
+            status.behind_by,
+            status.files.len()
+        ),
+        (Some("main"), Some("origin/main"), Some(3), Some(0), 2)
+    );
+    observations.status = "## No commits yet on main\n?? new.txt\n".into();
+    assert_eq!(
+        inspect_candidate(&observations, &root, true).unwrap_err(),
+        "Git status unavailable for /repo: separate query must not run"
+    );
+    observations.branch = Ok(None);
+    let unborn = inspect_candidate(&observations, &root, true)
+        .unwrap()
+        .unwrap();
+    assert_eq!((unborn.branch, unborn.files.len()), (None, 1));
 }
