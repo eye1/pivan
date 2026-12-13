@@ -96,7 +96,11 @@ function setup(kind: "widget" | "friction") {
         </button>
         <button>Destination input</button>
         {action.confirmation && (
-          <ManualPiSessionDialog key={action.confirmation.requestId} {...action.confirmation} />
+          <ManualPiSessionDialog
+            key={action.confirmation.requestId}
+            {...action.confirmation}
+            restoreFocusOnStart
+          />
         )}
       </>
     );
@@ -121,6 +125,10 @@ describe.each(["widget", "friction"] as const)("%s connected prelaunch selection
     fireEvent.click(screen.getByRole("button", { name: "Start session" }));
     await waitFor(() => expect(openPiSession).toHaveBeenCalledTimes(1));
     expect(openPiSession.mock.calls[0][0]).toMatchObject({
+      backgroundStartLabel:
+        kind === "widget"
+          ? "Starting analysis: failed tool calls"
+          : "Starting Friction ticket proposal",
       shellContext: null,
       overrides: { model: { provider: "fixture", id: "chosen" }, thinkingLevel: "high" },
     });
@@ -148,8 +156,10 @@ describe.each(["widget", "friction"] as const)("%s connected prelaunch selection
     expect(readBundledPromptTemplate).not.toHaveBeenCalled();
     fireEvent.click(opener);
     fireEvent.click(screen.getByRole("button", { name: "Start session" }));
-    await waitFor(() => expect(openPiSession).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(openPiSession).toHaveBeenCalledTimes(1);
     expect(openPiSession.mock.calls[0][0]).toMatchObject({ overrides: undefined });
+    expect(opener).toHaveFocus();
   });
   it.each(["cancel", "unmount", "stale", "duplicate"] as const)(
     "handles %s while template IO is pending without reviving intent",

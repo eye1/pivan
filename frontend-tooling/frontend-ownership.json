@@ -85,6 +85,7 @@
         "src/app/editorSurface.ts",
         "src/app/hooks/useEditorKanban.ts",
         "src/app/hooks/useEditorSurfaceEffects.ts",
+        "src/app/commands/backgroundSessionStart.ts",
         "src/app/commands/fileEntryThunks.ts",
         "src/app/events/fileWatcher.ts",
         "src/app/hooks/useTaskRetention.ts",
@@ -497,6 +498,7 @@
   ],
   "appEntrypoints": [
     "src/app/recoveryIdentity.ts",
+    "src/app/commands/backgroundSessionStart.ts",
     "src/app/commands/fileEntryThunks.ts",
     "src/store/thunks/harnessThunks.ts",
     "src/store/thunks/cockpitAiInspectionThunks.ts",

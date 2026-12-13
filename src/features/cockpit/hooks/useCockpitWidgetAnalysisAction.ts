@@ -162,7 +162,7 @@ export function useCockpitWidgetAnalysisAction({
       let id;
       try {
         id = openPiSession({
-          showCockpit: true,
+          backgroundStartLabel: `Starting analysis: ${WIDGET_ANALYSES[pending.widget].label.toLowerCase()}`,
           label,
           sessionName: label,
           initialPrompt: model.prompt,

@@ -612,12 +612,14 @@ export function TaskCockpitPane() {
         <ManualPiSessionDialog
           key={widgetAnalysisAction.confirmation.requestId}
           {...widgetAnalysisAction.confirmation}
+          restoreFocusOnStart
         />
       )}
       {frictionProposalAction.confirmation && (
         <ManualPiSessionDialog
           key={frictionProposalAction.confirmation.requestId}
           {...frictionProposalAction.confirmation}
+          restoreFocusOnStart
         />
       )}
       <TaskCockpitHeader
