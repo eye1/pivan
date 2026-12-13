@@ -106,14 +106,8 @@ def validate_port_numbers(ports: list[int]) -> None:
 def check_ports(ports: list[int]) -> None:
     validate_port_numbers(ports)
     for port in ports:
-        for family, address in LOOPBACK:
-            with socket.socket(family, socket.SOCK_STREAM) as sock:
-                if family == socket.AF_INET6:
-                    sock.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
-                try:
-                    sock.bind((address, port))
-                except OSError as error:
-                    raise ValueError(f"endpoint unavailable: {address}:{port}: {error}") from error
+        if obstruction := port_obstruction(port):
+            raise ValueError(f"endpoint unavailable: port {port}: {obstruction}")
 
 
 def child_environment(fixture: Path, run: Path, instance: str, ports: list[int]) -> dict[str, str]:
