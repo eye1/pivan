@@ -446,8 +446,12 @@ def classify_push(after: str, ref: str, environ: Mapping[str, str]) -> tuple[CiC
     if not SHA.fullmatch(after):
         raise ValueError("unusable head SHA")
     if ref != MAIN_REF:
-        git_output("fetch", "--no-tags", "origin", "main")
-        base, source = git_output("merge-base", "origin/main", after).strip(), "merge-base with origin/main"
+        try:
+            git_output("fetch", "--no-tags", "origin", "main")
+            base = git_output("merge-base", "origin/main", after).strip()
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise BaseUnavailable("Cannot resolve branch merge-base with origin/main; check the fetch and full history.") from exc
+        source = "merge-base with origin/main"
     else:
         try:
             base, source = main_base(after, environ)
@@ -461,10 +465,12 @@ def classify_push(after: str, ref: str, environ: Mapping[str, str]) -> tuple[CiC
 
 
 def write_github_outputs(classification: CiClassification, output_path: Path, summary_path: Path,
-                         comparison: tuple[str, str] | None = None) -> None:
+                         comparison: tuple[str, str] | None = None, *, branch_merge_base: str = "") -> None:
     with output_path.open("a", encoding="utf-8") as output:
         for key, value in classification.as_github_outputs().items():
             output.write(f"{key}={value}\n")
+        if branch_merge_base:
+            output.write(f"branch_merge_base={branch_merge_base}\n")
 
     with summary_path.open("a", encoding="utf-8") as summary:
         summary.write("### CI path classification\n\n")
@@ -497,19 +503,24 @@ def main() -> int:
 
     status = 0
     comparison = None
+    branch_merge_base = ""
     classification = classify_paths(args.files)
     if args.push:
         try:
-            after = os.environ.get("AFTER", "")
-            classification, base, source = classify_push(after, os.environ.get("REF", ""), os.environ)
+            after, ref = os.environ.get("AFTER", ""), os.environ.get("REF", "")
+            classification, base, source = classify_push(after, ref, os.environ)
+            if ref != MAIN_REF:
+                branch_merge_base = base
             comparison = (f"{base}..{after}", source)
             print(f"CI comparison: {comparison[0]}")
             print(f"CI base source: {source}")
-        except (OSError, ValueError, subprocess.SubprocessError) as exc:
-            classification = fail_closed([], "Git/content proof unavailable: " + type(exc).__name__ + "; fail closed to all domains.")
+        except (OSError, ValueError, subprocess.SubprocessError, BaseUnavailable) as exc:
+            detail = str(exc) if isinstance(exc, BaseUnavailable) else type(exc).__name__
+            classification = fail_closed([], "Git/content proof unavailable: " + detail + "; fail closed to all domains.")
+            print(classification.reason)
             status = 1
     if args.github_output and args.summary:
-        write_github_outputs(classification, args.github_output, args.summary, comparison)
+        write_github_outputs(classification, args.github_output, args.summary, comparison, branch_merge_base=branch_merge_base)
     else:
         for key, value in classification.as_github_outputs().items():
             print(f"{key}={value}")

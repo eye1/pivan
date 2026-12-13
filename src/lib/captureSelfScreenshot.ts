@@ -7,6 +7,19 @@ import {
 
 import { captureCompatibleColor } from "./captureColor";
 
+const MAX_WHOLE_WINDOW_ELEMENTS = 8_000;
+
+function assertWholeWindowCaptureBudget() {
+  const elements = document.createTreeWalker(document, NodeFilter.SHOW_ELEMENT);
+  for (let count = 0; elements.nextNode(); count += 1) {
+    if (count === MAX_WHOLE_WINDOW_ELEMENTS) {
+      throw new Error(
+        `capture-self: whole-window self-dom capture exceeds the ${MAX_WHOLE_WINDOW_ELEMENTS}-element limit. Use a narrower CSS selector or the native method (macOS development builds only).`,
+      );
+    }
+  }
+}
+
 function selectorRect(selector: string) {
   if (typeof selector !== "string" || !selector.trim())
     throw new Error("native-snapshot: selector must be a non-empty string");
@@ -80,6 +93,7 @@ async function captureSelfScreenshot(
   selector?: string,
   options: { scale?: number } = {},
 ) {
+  if (!selector) assertWholeWindowCaptureBudget();
   const target = selector ? document.querySelector<HTMLElement>(selector) : document.body;
   if (!target) throw new Error(`capture-self target not found: ${selector}`);
   const captureFrame: { element: Element | null } = { element: null };

@@ -62,6 +62,38 @@ fn native_snapshots_have_transport_headroom_without_changing_dom_defaults() {
 }
 
 #[test]
+fn whole_window_dom_timeouts_keep_the_deadline_and_offer_capture_alternatives() {
+    use super::{
+        capture_timeout_guidance, next_request_id, register_pending_command,
+        wait_for_command_result,
+    };
+    use serde_json::json;
+
+    for payload in [
+        json!({"type": "capture-self"}),
+        json!({"type": "capture-self", "method": "self-dom", "selector": ""}),
+    ] {
+        let id = next_request_id();
+        let pending = register_pending_command(&id);
+        let (status, error) =
+            wait_for_command_result(&id, pending, 1, capture_timeout_guidance(&payload))
+                .expect_err("unanswered capture must time out");
+        assert_eq!(status, 504);
+        assert!(error.starts_with(&format!("command {id} timed out after 1ms")));
+        assert!(error.contains("CSS selector"));
+        assert!(error.contains("native"));
+    }
+
+    for payload in [
+        json!({"type": "capture-self", "selector": ".app-shell"}),
+        json!({"type": "capture-self", "method": "native"}),
+        json!({"type": "get-state"}),
+    ] {
+        assert_eq!(capture_timeout_guidance(&payload), None, "{payload}");
+    }
+}
+
+#[test]
 fn capture_only_endpoint_list_is_narrow() {
     assert_eq!(
         bridge_endpoints(BridgeMode::CaptureOnly),

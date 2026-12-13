@@ -128,11 +128,11 @@ env -u BASH_ENV -u ENV scripts/launch_dev_smoke.sh relaunch \
   --scratch "$SCRATCH" --instance t0123smoke --timeout 180
 ```
 
-For managed runs, also pass the original `--task-path`. Relaunch needs a finished run with confirmed cleanup and no live process group; old receipts without saved options need a fresh start. It keeps HOME, workspace and the browser origin and reuses the saved options without reseeding or inheriting `--present-window`. A busy origin refuses; read the actual HMR and bridge ports from the new receipt. Earlier receipts and standalone logs move to `history/`; managed logs stay in their own evidence directories.
+For managed runs, also pass the original `--task-path`. Relaunch needs a finished run with confirmed cleanup and no live process group; old receipts without saved options need a fresh start. It keeps HOME, workspace, browser origin and saved WebView preferences; saved options are reused except `--present-window`, without reseeding. A busy origin refuses; read the actual HMR and bridge ports from the new receipt. Earlier receipts and standalone logs move to `history/`; managed logs stay in their own evidence directories.
 
 **`--present-window`** makes the development window visible and focused and may take focus. It needs explicit authorization for the exact owned instance and is never required by default: see [step 5 of the recipe](#risk-selected-smoke-recipe) and [Live rendering](dev-bridge/live-rendering.md#explicitly-authorized-visible-window).
 
-**Isolation.** Git and `gh` use the managed tool root before `PATH`; use the [comparison fixture](dev-bridge/git-ci-fixtures.md#git-comparison-provider-fixture-t1633) for fake GitHub replies. Fresh starts isolate HOME, workspace selection, config, temp, state logs, repositories and worktrees. They copy no operator settings or sessions. The child allows PATH, locale, Apple SDK settings and resolved Cargo/Rustup roots, with a Python-only interpreter adapter. It excludes shell hooks, stale `TAURI_CONFIG`, task/epic/source/GUI routing and credentials. `env -u` prevents BASH_ENV/ENV hooks, not ones already run by the caller. This is **not a security sandbox**: never run live task content or touch the operator app. Keep npm and bundled Pi [checkout-local](task-scratch.md#explicit-recovery-and-disposable-categories); prepare dependencies first.
+**Isolation.** Git and `gh` use the managed tool root before `PATH`; use the [comparison fixture](dev-bridge/git-ci-fixtures.md#git-comparison-provider-fixture-t1633) for fake GitHub replies. Fresh starts isolate HOME, workspace selection, config, temp, state logs, repositories and worktrees, and copy no operator settings or sessions. They clear the dev origin's `localStorage` once before preferences load, even on a reused port. Page reloads keep in-run edits. The child allows PATH, locale, Apple SDK settings and resolved Cargo/Rustup roots, with a Python-only adapter. It excludes shell hooks, stale `TAURI_CONFIG`, task/epic/source/GUI routing and credentials. `env -u` does not undo hooks already run. This is **not a security sandbox**: never run live task content or touch the operator app. Keep npm and bundled Pi [checkout-local](task-scratch.md#explicit-recovery-and-disposable-categories); prepare dependencies first.
 
 **Build and admission.** Every launch runs Tauri/Cargo against current source, including dirty inputs; there is no skip-build or binary reuse. Preparation, non-focused local CI, production assembly and dev launch hold an exclusive nonblocking lease on the checkout's `src-tauri` inode; the smoke supervisor keeps it through process settlement. A competing supported writer or same-worktree run refuses (it does not wait or kill), so use separate worktrees for simultaneous runs. Raw Cargo/npm commands outside this scheme must not overlap a supported run. Compiler-writing diagnostics use the admission adapter in [development/testing](development-testing.md#checkout-local-compiler-reuse-and-admission).
 
@@ -150,12 +150,20 @@ Use `scripts/dev_bridge.sh` instead of hand-written `curl` for routine work. Run
 
 Selector, click, key, scroll and value commands deliver synthetic DOM events, never trusted native input. The raw `press-arrow-selector` command accepts `requireFocus: true` to refuse unless its selected target is the actual `document.activeElement`; it does not move focus. `send-pi-input` can depend on model/API availability unless the input is local, such as `/name`.
 
-If a smoke assertion fails, the bridge returns HTTP `409` and `curl -f`/the wrapper exits non-zero. Inspect the result error: native permission refusals also surface as command failures, not necessarily failed UI assertions. If no frontend result arrives before `responseTimeoutMs`/`timeoutMs`, it returns HTTP `504`; that is a missing acknowledgement, not proof of an assertion failure or that an effect did not occur. Preserve the original body/log before further commands. `capture-self` is available in production capture-only mode and writes an in-app DOM-rendered PNG without macOS Screen Recording.
+HTTP `409` means the frontend reported failure (for example, a failed assertion or
+refused capture). HTTP `504` means no result arrived before
+`responseTimeoutMs`/`timeoutMs`; it does not establish the outcome or cancel the work.
+The wrapper exits non-zero on either. Preserve the response before trying again.
 
 ## Screenshot capture
 
 Normal task screenshots use `capture-self` with its unchanged `self-dom` default.
 It reconstructs the live app DOM, including in production capture-only mode.
+Whole-window DOM capture refuses documents with more than 8,000 elements before
+cloning, including hidden elements. Use a narrower CSS selector or, in macOS
+development builds, `native`. The element limit bounds DOM work, not elapsed time:
+if an admitted whole-window `capture-self` still times out, its `504` points to the
+same alternatives and the original render may still finish.
 Closed native disclosures show only their summary; open disclosures retain their content.
 `capture-self <out> [css-selector] native` opts into [native WebKit stills](dev-bridge/live-rendering.md#native-webkit-stills)
 in macOS development builds only; pass `""` to omit the selector. Native results say

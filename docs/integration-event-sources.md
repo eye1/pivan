@@ -525,9 +525,9 @@ Preparation initializes only an empty local Git scaffold/bare origin and one
 synthetic literal template. The repeatable scenario uses the actual Create dialog
 for General opt-out, literal template plus operator additions, synthetic PNG plus
 autostart opt-in, an inert follow-up, and a later ordinary-composer image send.
-Fixture setup explicitly seeds the disposable app's remembered autostart preference
-Off through its bridge, then asserts the real opt-in gesture; fresh process HOME
-alone is not proof of fresh WebView preferences. Native-generated guided and ordinary
+A [fresh disposable start](dev-bridge.md#disposable-development-smoke-recommended-for-task-fixtures)
+resets WebView preferences; relaunch keeps them. Fixture setup still seeds autostart
+Off through the bridge before asserting the opt-in gesture. Native-generated guided and ordinary
 source manifests are checked literally for canonical/no-symlink components, intact
 inline bytes and independent source ownership. It checks exact payloads and unchanged
 workspace/remote Git, no tasks, receipts, Start/delegation requests or worker
