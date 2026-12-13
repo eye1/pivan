@@ -9,6 +9,8 @@ import time
 
 import pytest
 
+import model_discovery
+
 PACKAGE = Path(__file__).resolve().parents[1]
 MODULE = PACKAGE / "runtime/agent/rh-models.py"
 CLI = PACKAGE / "cli.py"
@@ -74,15 +76,11 @@ def test_active_client_protects_slot(origin):
     assert request.read_text() == "existing"
 
 
-@pytest.mark.parametrize("native, expected, compact", [
-    ({"status": "ok", "models": MODELS, "warnings": []}, "ok",
-     {"status": "ok", "models": ["fixture/scope/model"], "thinkingLevels": {"fixture/scope/model": ["low", "high"]}, "warnings": []}),
-    ({"status": "ok", "models": MIXED, "warnings": ["Claude Code choices unavailable"]}, "ok",
-     {"status": "ok", "models": ["fixture/scope/model", "fixture/plain"], "thinkingLevels": {"fixture/scope/model": ["low", "high"]}, "warnings": ["Claude Code choices unavailable"]}),
-    ({"status": "unavailable", "message": "Check runtime and provider setup"}, "unavailable",
-     {"status": "unavailable", "message": "Check runtime and provider setup"}),
-])
-def test_fresh_origin_correlates_then_cleans_response(origin, native, expected, compact):
+def test_fresh_origin_correlates_then_cleans_response(origin):
+    warnings = ["Claude Code choices unavailable"]
+    native = {"status": "ok", "models": MIXED, "warnings": warnings}
+    compact = {"status": "ok", "models": ["fixture/scope/model", "fixture/plain"],
+               "thinkingLevels": {"fixture/scope/model": ["low", "high"]}, "warnings": warnings}
     fresh = origin.with_name("session-fresh")
     fresh.mkdir()
     for name in ("models-context.json", "models-client.lock"):
@@ -106,10 +104,7 @@ def test_fresh_origin_correlates_then_cleans_response(origin, native, expected, 
         temporary.replace(outcome)
         stdout, stderr = process.communicate(timeout=3)
         actual = result(subprocess.CompletedProcess(process.args, process.returncode, stdout, stderr))
-        assert actual["status"] == expected
-        if expected != "unknown":
-            assert actual == compact
-            assert SECRET not in json.dumps(actual)
+        assert actual == compact
         assert not request.exists() and not outcome.exists()
         assert not (origin / request.name).exists()
     finally:
@@ -118,8 +113,25 @@ def test_fresh_origin_correlates_then_cleans_response(origin, native, expected, 
             process.communicate()
 
 
-def test_compact_shape_keeps_thinking_levels_key_when_none_report_levels():
-    helper = runpy.run_path(str(MODULE))
-    plain = {**MODELS[0], "thinkingLevels": []}
-    actual = helper["compact"]({"status": "ok", "models": [plain], "warnings": []})
-    assert actual == {"status": "ok", "models": ["fixture/scope/model"], "thinkingLevels": {}, "warnings": []}
+@pytest.mark.parametrize("levels", [[], ["low", "high"]], ids=["no-levels", "all-report-levels"])
+def test_compact_includes_only_reported_levels(levels):
+    compact = runpy.run_path(str(MODULE))["compact"]
+    native = {"status": "ok", "models": [{**MODELS[0], "thinkingLevels": levels}], "warnings": []}
+    assert compact(native) == {"status": "ok", "models": ["fixture/scope/model"],
+                               "thinkingLevels": {"fixture/scope/model": levels} if levels else {}, "warnings": []}
+
+
+def test_correlated_native_failure_passes_through(origin, monkeypatch, capsys):
+    unavailable = {"status": "unavailable", "message": "Check runtime and provider setup"}
+    publish = model_discovery.task_channel_records.publish
+
+    def reply(path, payload, *, limit):
+        publish(path, payload, limit=limit)
+        (origin / "models-outcome.json").write_text(json.dumps({"requestId": payload["id"], "result": unavailable}))
+
+    monkeypatch.setattr(model_discovery.task_channel_records, "publish", reply)
+    assert runpy.run_path(str(MODULE))["main"]([]) == 1
+    captured = capsys.readouterr()
+    assert not captured.err and SECRET not in captured.out
+    assert json.loads(captured.out) == unavailable
+    assert not (origin / "models-request.json").exists() and not (origin / "models-outcome.json").exists()

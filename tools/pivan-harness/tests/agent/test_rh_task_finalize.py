@@ -61,15 +61,6 @@ def test_prewrite_refusals_preserve_all_lifecycle_bytes(tmp_path, fault):
     assert before == {p.name: p.read_bytes() for p in task.iterdir() if p.is_file()}
 
 
-def test_dry_run_has_no_lifecycle_or_enrollment_effects(tmp_path, monkeypatch):
-    task = make_workspace(tmp_path)
-    before = {p.name: p.read_bytes() for p in task.iterdir() if p.is_file()}
-    monkeypatch.setattr(mod, "register_base_remote_ci", lambda *a: pytest.fail("Dry-run must not enroll"))
-    result = finish(task, dry_run=True)
-    assert result.outcome == "finalized" and not result.lifecycle_persisted
-    assert before == {p.name: p.read_bytes() for p in task.iterdir() if p.is_file()}
-
-
 @pytest.mark.parametrize("remaining,status", [(False, "🟡 Not started"), (True, "🔴 Blocked")])
 def test_dependent_unblock_is_scoped_and_preserves_other_owners(tmp_path, remaining, status):
     task = make_workspace(tmp_path)

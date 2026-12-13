@@ -179,7 +179,8 @@ def test_pending_result_shape(change, issue):
 
 @pytest.mark.parametrize("saved,current,same", [
     ([1, 2], (9, 2), True), ([1, 2], (1, 3), False), ([1, -2], (1, -2), False), ([1, True], (1, True), False),
-    ([1], (1, 2), False), ("12", (1, 2), False),
+    ([1], (1, 2), False), ("12", (1, 2), False), ("1:2", (1, 2), False),
+    ([True, 2], (1, 2), False), (None, (1, 2), False), ([1, 2, 3], (1, 2), False),
 ])
 def test_task_identity_comparison(saved, current, same):
     assert rules.same_task_identity(saved, current) is same

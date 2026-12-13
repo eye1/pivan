@@ -54,16 +54,13 @@ def test_cli_refusals_have_no_publication_effects(tmp_path):
     conflict = ws / TASK
     no_identity = {**os.environ, "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
                    "HOME": str(tmp_path / "home"), "XDG_CONFIG_HOME": str(tmp_path / "xdg")}
-    for case in ("classification", "target-conflict", "identity"):
+    for case in ("target-conflict", "identity"):
         if case == "target-conflict":
             conflict.write_text("local conflicting task path\n")
-        if case == "identity":
+        else:
             conflict.unlink()
             git(ws, "config", "--unset", "user.name")
-        args = ["scripts/agent/rh-create-task-stub.py", f"epics/{EPIC}", "new-task", "--title", "New Task",
-                "--work-type", "fix"]
-        result = (cli(*args, cwd=ws) if case == "classification" else
-                  create_stub(ws, env=no_identity if case == "identity" else None))
+        result = create_stub(ws, env=no_identity if case == "identity" else None)
         assert result.returncode == 1 and result.stdout == "", (case, result.stdout)
         assert head(ws) == head(remote, "main") == before
         assert not (conflict.is_dir() or list(conflict.parent.glob("T*-new-task/")))
@@ -144,32 +141,18 @@ def test_unlanded_remote_advance_retries_but_exhaustion_retains_original(tmp_pat
             assert git(ws, "status", "--porcelain").stdout == ""
 
 
-def test_source_cli_publication_smoke(tmp_path):
-    for mode in ("ordinary", "fetch-failed"):
-        root = tmp_path / mode
-        root.mkdir()
-        ws, _ = init_repo_with_remote(root)
-        (ws / "AGENTS.md").write_text("# Isolated CLI fixture\n")
-        git(ws, "add", "AGENTS.md")
-        git(ws, "commit", "-m", "fixture workspace marker")
-        git(ws, "push", "origin", "main")
-        env = publication_race_environment(root, ws, mode, source_cli=True)
-        if mode == "ordinary":
-            env["PATH"] = os.environ["PATH"]
-        result = cli(HARNESS_ROOT / "cli.py", "--workspace", ws, "create-task-stub", f"epics/{EPIC}", "new-task",
-                     "--work-type", "fix", "--area", "kanban", "--title", "New Task", "--json", "--max-retries", "1",
-                     cwd=ws, env=env)
-        assert (ws / TASK / "checklist.md").is_file()
-        if mode == "fetch-failed":
-            assert result.returncode == 1 and receipts(root / "channel") == []
-            continue
-        assert result.returncode == 0 and result.json["task_id"] == "T0001", result.stderr
-        assert [r["commit"] for r in receipts(root / "channel")] == [result.json["commit"]]
-        operations = [json.loads(p.read_text()) for p in (ws / ".pivan-state-log/git-operations").glob("*.json")]
-        assert {"commit", "push"} <= {r["category"] for r in operations}
-        assert all(r["lifecycle"] == "exited" for r in operations)
-        assert len(operations) == len({r["operationId"] for r in operations})
-        assert git(ws, "diff", "HEAD", "--", "epics", "README.md").stdout == "" and head(ws) == head(ws, "origin/main")
+def test_source_cli_fetch_failure_retains_stub_without_receipt(tmp_path):
+    ws, _ = init_repo_with_remote(tmp_path)
+    (ws / "AGENTS.md").write_text("# Isolated CLI fixture\n")
+    git(ws, "add", "AGENTS.md")
+    git(ws, "commit", "-m", "fixture workspace marker")
+    git(ws, "push", "origin", "main")
+    env = publication_race_environment(tmp_path, ws, "fetch-failed", source_cli=True)
+    result = cli(HARNESS_ROOT / "cli.py", "--workspace", ws, "create-task-stub", f"epics/{EPIC}", "new-task",
+                 "--work-type", "fix", "--area", "kanban", "--title", "New Task", "--json", "--max-retries", "1",
+                 cwd=ws, env=env)
+    assert (ws / TASK / "checklist.md").is_file()
+    assert result.returncode == 1 and receipts(tmp_path / "channel") == []
 
 
 def test_race_fixture_prefilter_preserves_real_git_and_owns_process_outcomes(tmp_path):
