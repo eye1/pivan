@@ -58,6 +58,10 @@ PIVAN_WORKSPACE_ROOT=/absolute/compatible/workspace ./launch-dev.sh
 
 It prepares bundled Pi; wait for bridge/frontend readiness before claiming success.
 Ports/labels alone do not isolate HOME or remembered workspace selection.
+A direct launch watches `src-tauri` and rebuilds and restarts on Rust changes. Set
+`PIVAN_DEV_NO_WATCH=1` to add `--no-watch` instead, so the app keeps running until you
+relaunch it (`0` or unset keeps the watch; any other value exits 2). Frontend hot reload
+is unaffected.
 For explicit dev-instance ports:
 
 ```bash

@@ -150,13 +150,13 @@ head -n 1 "$1"`,
     PIVAN_DEV_BRIDGE_PORT: "18865",
     PIVAN_DEV_PRESENT_WINDOW: "0",
   };
-  const run = (script: string, extra = {}) =>
-    spawnSync("/bin/bash", [resolve(checkout, script)], {
+  const run = (script: string, extra = {}, args: string[] = []) =>
+    spawnSync("/bin/bash", [resolve(checkout, script), ...args], {
       cwd: checkout,
       env: { ...env, ...extra },
       encoding: "utf8",
     });
-  const launch = (extra = {}) => run("launch-dev.sh", extra);
+  const launch = (extra = {}, args: string[] = []) => run("launch-dev.sh", extra, args);
   const prepare = (extra = {}) => run("scripts/prepare-bundled-pi-cli.sh", extra);
   const inputs = () =>
     ["package.json", "package-lock.json", "claude-code-resource.json"].map((name) =>
@@ -228,6 +228,36 @@ describe.each([false, true])("isolated dev launcher (alias=%s)", (useAlias) => {
     expect(base.app.windows[0]).not.toHaveProperty("alwaysOnTop");
     expect(config.app).not.toHaveProperty("security");
     expect(config).not.toHaveProperty("capabilities");
+  });
+
+  it("adds --no-watch to foreground and detached launches only when opted in", async () => {
+    const { root, launch } = fixture(useAlias);
+    const config = resolve(root, "pivan-tauri-dev-t0865.json");
+    const launched = () => readFileSync(resolve(root, "launched"), "utf8").trim().split("\n");
+    const waitForLaunch = () =>
+      vi.waitFor(() => expect(existsSync(resolve(root, "launched"))).toBe(true), { timeout: 5000 });
+    const cases: [Record<string, string | undefined>, string[], string[]][] = [
+      [{}, [], []],
+      [{ PIVAN_DEV_NO_WATCH: "0" }, [], []],
+      [{ PIVAN_DEV_NO_WATCH: "1" }, ["--no-watch"], []],
+      [{ PIVAN_DEV_NO_WATCH: "1" }, ["--no-watch"], ["--foreground"]],
+    ];
+    for (const [env, flags, args] of cases) {
+      rmSync(resolve(root, "launched"), { force: true });
+      const result = launch(env, args);
+      expect(result.status, result.stderr).toBe(0);
+      await waitForLaunch();
+      expect(launched()).toEqual(["tauri", "dev", ...flags, "--config", config]);
+    }
+  }, 30_000);
+
+  it("rejects an invalid no-watch value before preparing or launching", () => {
+    const { root, launch } = fixture(useAlias);
+    const result = launch({ PIVAN_DEV_NO_WATCH: "yes" });
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain("PIVAN_DEV_NO_WATCH must be 0 or 1");
+    expect(existsSync(resolve(root, "installs"))).toBe(false);
+    expect(existsSync(resolve(root, "launched"))).toBe(false);
   });
 
   it("rejects malformed dev presentation controls before preparing or launching", () => {
