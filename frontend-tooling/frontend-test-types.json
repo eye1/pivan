@@ -432,7 +432,6 @@
     "src/__tests__/toolBoundaryPolicy.test.ts": "dom",
     "src/__tests__/toolBoundaryProtected.test.ts": "dom",
     "src/__tests__/toolExecutionTimer.test.tsx": "dom",
-    "src/__tests__/toolLogPreview.test.tsx": "dom",
     "src/__tests__/toolLogReferences.test.ts": "node",
     "src/__tests__/toolOutputStreaming.test.ts": "node",
     "src/__tests__/trace-parser.test.ts": "node",
@@ -672,10 +671,6 @@
     "src/__tests__/timingPresentation.test.tsx": 20941,
     "src/__tests__/toolBoundaryGuardSetting.test.tsx": 12729,
     "src/__tests__/toolExecutionTimer.test.tsx": 8813,
-    "src/__tests__/toolLogPreview.test.tsx": {
-      "bytes": 61972,
-      "reason": "Exercise the Session disclosure before checking the preserved log-preview route."
-    },
     "src/__tests__/uiPrefsSelectors.test.ts": 4261,
     "src/__tests__/uiPrefsSlice.test.ts": 28327,
     "src/__tests__/useAppLifecycle.test.tsx": 13900,
@@ -713,7 +708,8 @@
     "src/__tests__/PiHarnessPanel.journey.test.tsx": "session-interaction",
     "src/__tests__/PiSessionPanel.journey.test.tsx": "session-launch",
     "src/__tests__/editorArea.journey.test.tsx": "editor",
-    "src/__tests__/kanbanBoardPane.journey.test.tsx": "kanban"
+    "src/__tests__/kanbanBoardPane.journey.test.tsx": "kanban",
+    "src/__tests__/toolLogPreview.journey.test.tsx": "session-interaction"
   },
   "milestones": [
     {

@@ -253,9 +253,9 @@ or anchor eviction restores the closest retained position without enabling Follo
 the limited-history notice explains the reset. Closing destroys the transient
 setting, while ordinary tab switches retain it.
 
-Connected `toolLogPreview.test.tsx` covers real event/fact/reducer/render/editor
-command collaborators, final-only provenance, streaming tokens and view lifecycle;
-only native transport, time and DOM geometry are replaced. Native filesystem and
+`toolLogPreview.journey.test.tsx` covers real event-to-card-to-editor wiring,
+including final-only provenance. Typed flow, rules and UI tests cover admission,
+refresh lifetimes, reference resolution and the rendered view separately. Native filesystem and
 offline SDK tests supply separate authority/capture evidence. Run the production
 SDK fixture with `npm run smoke:tool-log-origin -- <fresh-task-scratch-child>`;
 optionally append an explicit installed SDK package root when the prepared source
