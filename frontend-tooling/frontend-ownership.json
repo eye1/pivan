@@ -379,7 +379,6 @@
       "src/features/git/domain/gitSync.ts",
       "src/features/git/domain/taskGitState.ts",
       "src/features/git/hooks/useDiffPathSync.ts",
-      "src/features/git/hooks/useLiveChangeSize.ts",
       "src/features/git/hooks/useGitAutoLoad.ts",
       "src/features/git/hooks/useTaskGitInventory.ts",
       "src/features/git/state/gitSelectors.ts",

@@ -2026,23 +2026,3 @@ button.task-inline-link {
   letter-spacing: 0.05em;
   text-transform: uppercase;
 }
-
-.task-cockpit-change-size {
-  margin: 4px 8px;
-}
-
-.task-cockpit-change-size .change-size {
-  margin-left: 0;
-}
-
-.task-cockpit-change-size .change-size-table th:first-child {
-  min-width: 10ch;
-}
-
-.task-cockpit-change-size .change-size-table td:last-child {
-  white-space: normal;
-}
-
-.change-size-unsaved {
-  color: var(--warning-fg);
-}

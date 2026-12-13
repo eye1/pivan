@@ -315,23 +315,6 @@ def test_oversized_diffs_are_marked_truncated_not_dropped_silently(repo, monkeyp
     assert "truncated" in engine.render_markdown(result)
 
 
-def test_worktree_measurement_matches_the_committed_case_and_includes_working_changes(repo):
-    write(repo, "src/a.ts", "a\n")
-    base = commit(repo, "seed")
-    git(repo, "update-ref", "refs/remotes/origin/main", base)
-    write(repo, "src/a.ts", "a\nb\n")
-    committed_head = commit(repo, "feature")
-    committed = engine.measure_commits(repo, base, committed_head)
-    live = engine.measure_worktree(repo, "origin/main")
-    assert live["totals"] == committed["totals"] and live["categories"] == committed["categories"]
-    write(repo, "docs/new.md", "doc line\n")
-    write(repo, "src/a.ts", "a\nb\nc\n")
-    dirty = engine.measure_worktree(repo, "origin/main")
-    assert dirty["totals"]["all"]["files"] == 2 and dirty["totals"]["all"]["linesAdded"] == 3
-    assert git(repo, "status", "--porcelain").count("\n") == 1
-    assert engine.measure_worktree(repo, "origin/main") == dirty
-
-
 def test_git_measures_exact_chars_for_mixed_languages_and_lockfile(repo):
     write(repo, "src/a.ts", "b" * 320 + "\n")
     write(repo, "src/b.rs", "b" * 813 + "\n")

@@ -14,7 +14,6 @@ import { TaskCockpitGitStateTab } from "../features/cockpit/ui/TaskCockpitGitSta
 import { useTaskComparisons } from "../features/git/hooks/useTaskGitInventory";
 import { isGitSurfaceLive } from "../features/workspace/domain/fileWatcherRoutes";
 import {
-  observeChangeSize,
   observeGitComparison,
   observeLocalGitComparison,
   readGitComparisonFile,
@@ -38,7 +37,6 @@ vi.mock("../services/git", async (original) => ({
   observeGitComparison: vi.fn(),
   observeLocalGitComparison: vi.fn(),
   readGitComparisonFile: vi.fn(),
-  observeChangeSize: vi.fn(),
 }));
 vi.mock("../shared/ui/ReadOnlyDiffViewer", () => ({
   ReadOnlyDiffViewer: ({ original, modified }: { original: string; modified: string }) => (
@@ -139,9 +137,6 @@ beforeEach(() => {
     modified: "feature",
     notice: null,
   });
-  vi.mocked(observeChangeSize)
-    .mockReset()
-    .mockImplementation(() => new Promise(() => {}));
 });
 afterEach(cleanup);
 
@@ -1383,212 +1378,11 @@ describe("initial file default (T1839)", () => {
   });
 });
 
-const counts = (files: number, added: number, removed: number) => ({
-  files,
-  linesAdded: added,
-  linesRemoved: removed,
-  charsAdded: added * 100,
-  charsRemoved: removed * 100,
-});
-function liveSize(files = 2) {
-  return {
-    schemaVersion: 1,
-    baseCommit: "c".repeat(40),
-    mergeCommit: null,
-    rulesSource: "default",
-    rulesVersion: "default-1",
-    fallback: { used: false, reason: null },
-    truncated: false,
-    totals: { headline: counts(files, 12, 3), all: counts(files + 1, 14, 3) },
-    categories: [
-      {
-        ...counts(files, 12, 3),
-        id: "production",
-        label: "Production code",
-        headline: true,
-        languages: [
-          { ...counts(1, 8, 1), language: "Rust" },
-          { ...counts(1, 4, 2), language: "TypeScript" },
-        ],
-      },
-      {
-        ...counts(1, 2, 0),
-        id: "generated",
-        label: "Lockfiles / generated",
-        headline: false,
-        languages: [{ ...counts(1, 2, 0), language: "JSON" }],
-      },
-    ],
-    renameCount: 0,
-    binaryFiles: 0,
-  };
-}
-
-describe("live change-size breakdown in the Git tab", () => {
-  async function toggle(summary: HTMLElement) {
-    const details = summary.parentElement!;
-    await act(async () => {
-      const toggled = new Promise<void>((resolve) => {
-        details.addEventListener("toggle", () => resolve(), { once: true });
-      });
-      fireEvent.click(summary);
-      await toggled;
-    });
-  }
-
-  const findSummary = () => screen.findByText(/^Change size/, { selector: "summary" });
-  const summaryTotals = "Change size · 2 files · +1.2k / −300 chars · not saved";
-
-  it("measures against the merge-base only on open and shows files and characters without lines", async () => {
-    const first = deferred<unknown>();
-    vi.mocked(observeChangeSize).mockReturnValueOnce(first.promise);
+describe("Git tab without a change-size panel", () => {
+  it("shows no change size for a task checkout with a merge-base", async () => {
     mount();
-    const summary = await findSummary();
-    const details = summary.parentElement!;
-    expect(details).not.toHaveAttribute("open");
-    expect(summary).toHaveTextContent(/^Change size · not saved$/);
-    expect(observeChangeSize).not.toHaveBeenCalled();
-
-    await toggle(summary);
-    expect(observeChangeSize).toHaveBeenCalledExactlyOnceWith("/repo", "c".repeat(40));
-    expect(summary).toHaveTextContent("measuring…");
-    expect(details).toHaveAttribute("aria-busy", "true");
-    await act(async () => first.resolve(liveSize()));
-    expect(summary).toHaveTextContent(summaryTotals);
-    expect(summary).not.toHaveTextContent(/lines/i);
-    const table = within(details).getByRole("table", {
-      name: "Live change size for Unknown repository",
-    });
-    expect(
-      within(within(table).getAllByRole("row")[0])
-        .getAllByRole("columnheader")
-        .map((header) => header.textContent),
-    ).toEqual(["Category", "Files", "Characters"]);
-    for (const [label, delta] of [
-      [/^Production code/, "+1.2k / −300"],
-      [/^Rust/, "+800 / −100"],
-      [/^TypeScript/, "+400 / −200"],
-      [/^Total/, "+1.2k / −300"],
-      [/^Lockfiles/, "+200 / −0"],
-    ] as const) {
-      const row = within(table).getByRole("row", { name: label });
-      expect(within(row).getAllByRole("cell")).toHaveLength(2);
-      expect(within(row).getByRole("cell", { name: delta })).toBeVisible();
-    }
-    expect(within(table).getByRole("rowheader", { name: "Total" })).toHaveAttribute(
-      "title",
-      "Excludes lockfiles and generated files",
-    );
-    expect(within(table).getByText("Not in total")).toHaveAttribute("colspan", "3");
-    expect(within(table).getByRole("rowheader", { name: /Lockfiles \/ generated/ })).toBeVisible();
-  });
-
-  it("keeps the last totals when closed and refreshes on reopen only if Git changed", async () => {
-    vi.mocked(observeChangeSize)
-      .mockResolvedValueOnce(liveSize())
-      .mockResolvedValueOnce(liveSize(3));
-    const { store } = mount();
-    const summary = await findSummary();
-    await toggle(summary);
-    await toggle(summary);
-    expect(summary).toHaveTextContent(summaryTotals);
-    expect(summary.parentElement).not.toHaveAttribute("open");
-    await toggle(summary);
-    expect(observeChangeSize).toHaveBeenCalledTimes(1);
-    await toggle(summary);
-
-    const before = vi.mocked(observeGitComparison).mock.calls.length;
-    act(() => {
-      store.dispatch(comparisonInvalidated("/repo/same.txt"));
-    });
-    await waitFor(() => expect(observeGitComparison).toHaveBeenCalledTimes(before + 1));
-    expect(observeChangeSize).toHaveBeenCalledTimes(1);
-    expect(summary).toHaveTextContent(summaryTotals);
-    await toggle(summary);
-    expect(observeChangeSize).toHaveBeenCalledTimes(2);
-    expect(summary).toHaveTextContent("Change size · 3 files");
-  });
-
-  it("does not start duplicate work when a pending measurement is closed and reopened", async () => {
-    const first = deferred<unknown>();
-    vi.mocked(observeChangeSize).mockReturnValueOnce(first.promise);
-    mount();
-    const summary = await findSummary();
-    await toggle(summary);
-    expect(summary).toHaveTextContent("measuring…");
-    await toggle(summary);
-    expect(summary).toHaveTextContent(/^Change size · not saved$/);
-    await toggle(summary);
-    expect(observeChangeSize).toHaveBeenCalledTimes(1);
-    await toggle(summary);
-    await act(async () => first.resolve(liveSize()));
-    expect(summary).toHaveTextContent(summaryTotals);
-  });
-
-  it("refreshes on a Git change while open and keeps the last result when refresh fails", async () => {
-    vi.mocked(observeChangeSize).mockResolvedValueOnce(liveSize());
-    const { store } = mount();
-    const summary = await findSummary();
-    await toggle(summary);
-    expect(summary).toHaveTextContent(summaryTotals);
-    vi.mocked(observeChangeSize).mockRejectedValueOnce(new Error("git unavailable"));
-    await act(async () => {
-      store.dispatch(comparisonInvalidated("/repo/same.txt"));
-    });
-    expect(await screen.findByText("Could not measure: git unavailable")).toBeVisible();
-    expect(observeChangeSize).toHaveBeenCalledTimes(2);
-    expect(summary).toHaveTextContent(`${summaryTotals} · last result`);
-    expect(screen.getByRole("table")).toBeVisible();
-  });
-
-  it("says so when the worktree has no changes and rejects an unreadable result", async () => {
-    vi.mocked(observeChangeSize).mockResolvedValue({
-      ...liveSize(0),
-      totals: { headline: counts(0, 0, 0), all: counts(0, 0, 0) },
-      categories: [],
-    });
-    mount();
-    const summary = await findSummary();
-    await toggle(summary);
-    expect(summary).toHaveTextContent("Change size · 0 files");
-    expect(screen.getByText("No changes against the base.")).toBeVisible();
-    cleanup();
-    vi.mocked(observeChangeSize).mockResolvedValue({ nonsense: true });
-    mount();
-    await toggle(await findSummary());
-    expect(
-      await screen.findByText(/Could not measure: Unreadable change-size result./),
-    ).toBeVisible();
-  });
-
-  it("does not refresh an open disclosure while its Git tab is inactive", async () => {
-    vi.mocked(observeGitComparison).mockResolvedValue(observation());
-    vi.mocked(observeChangeSize).mockResolvedValue(liveSize());
-    const store = createTestStore();
-    const panel = (visible: boolean) => (
-      <Provider store={store}>
-        <BadgeLifetimeHarness visible={visible} />
-      </Provider>
-    );
-    const { rerender } = render(panel(true));
-    const summary = await findSummary();
-    await toggle(summary);
-    expect(summary).toHaveTextContent(summaryTotals);
-    rerender(panel(false));
-
-    const before = vi.mocked(observeGitComparison).mock.calls.length;
-    act(() => {
-      store.dispatch(comparisonInvalidated("/repo/same.txt"));
-    });
-    await waitFor(() => expect(observeGitComparison).toHaveBeenCalledTimes(before + 1));
-    expect(observeChangeSize).toHaveBeenCalledTimes(1);
-  });
-
-  it("asks for nothing while there is no comparison merge-base", async () => {
-    mount(observation({ target: null, branchError: "Branch validation pending" }));
     await screen.findByLabelText("Task Git State");
     await waitFor(() => expect(vi.mocked(observeGitComparison)).toHaveBeenCalled());
-    expect(vi.mocked(observeChangeSize)).not.toHaveBeenCalled();
     expect(screen.queryByText(/Change size/)).toBeNull();
   });
 });
