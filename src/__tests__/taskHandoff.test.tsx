@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { ActivityFeed } from "../features/session-interaction/ui/ActivityFeed";
 import { PiTextBody } from "../features/session-interaction/ui/PiMarkdown";
@@ -81,7 +81,7 @@ describe("Task handoff presentation", () => {
     },
   );
 
-  it("keeps Done expanded and its recorded PR tables behind one collapsed disclosure", () => {
+  it("keeps Done expanded and its embedded PR charts behind one collapsed disclosure", () => {
     const block = changeSizeBlock(
       JSON.stringify([
         { number: 7, changeSize },
@@ -97,10 +97,7 @@ describe("Task handoff presentation", () => {
     fireEvent.click(summary);
     expect(screen.getByRole("heading", { name: "PR #7" })).toBeVisible();
     expect(screen.getByRole("heading", { name: "PR #8" })).toBeVisible();
-    const table = screen.getByRole("table", { name: "Change size for PR #8" });
-    expect(within(table).getByRole("columnheader", { name: "Lines" })).toBeVisible();
-    const total = within(table).getByRole("row", { name: /^Total/ });
-    expect(within(total).getByRole("cell", { name: "+7.5k / −1.1k" })).toBeVisible();
+    expect(screen.getByRole("img", { name: /^Change size for PR #8, chars/ })).toBeVisible();
     expect(container.querySelector("pre")).toBeNull();
     rerender(feed(text));
     expect(summary.closest("details")).toHaveAttribute("open");

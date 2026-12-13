@@ -241,6 +241,8 @@
         "src/shared/taskArtifacts.ts",
         "src/shared/taskCreation.ts",
         "src/shared/ui/ChangeSizeTable.tsx",
+        "src/shared/ui/ChangeSizeView.tsx",
+        "src/shared/ui/changeSizeChartOption.ts",
         "src/shared/ui/DiffTable.tsx",
         "src/shared/ui/MarkdownSearchBar.tsx",
         "src/shared/ui/MermaidPreview.tsx",

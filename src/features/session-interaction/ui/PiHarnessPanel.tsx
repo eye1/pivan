@@ -54,6 +54,10 @@ import {
   selectPiToolExecutionForSession,
 } from "../state/piRpcSelectors";
 import { PiHarnessTranscript } from "./PiHarnessTranscript";
+import {
+  HandoffChangeSizesContext,
+  useTaskHandoffChangeSizes,
+} from "../hooks/useHandoffChangeSizes";
 import { createPiMarkdownFileReferenceResolver } from "../domain/piMarkdown";
 import { PiHarnessInputBar } from "./PiHarnessInputBar";
 import type { QuestionnaireDraft, QuestionnaireDraftsByInstance } from "../domain/questionnaire";
@@ -307,6 +311,7 @@ export function PiHarnessPanel({
     setUserClosedTree(true);
     setTreeEntries([]);
   };
+  const handoffChangeSizes = useTaskHandoffChangeSizes(cockpitSessionId);
   const forkConfirmation = usePiForkConfirmation({
     ...{ rpcSessionId: sessionId, cockpitSessionId, transcript: durableSessionPath },
     connection: sessionState?.connectionGeneration,
@@ -593,28 +598,30 @@ export function PiHarnessPanel({
     </>
   );
   const transcript = showTranscript && (
-    <PiHarnessTranscript
-      visible={isActive}
-      status={transcriptStatus}
-      hasModels={availableModels.length > 0}
-      scroll={activityScroll}
-      feed={{
-        onInspectMessage: handleInspectMessage,
-        onInspectTool: handleInspectTool,
-        activityLog,
-        isRunning: transcriptIsRunning,
-        hideThinking: settingsData?.hideThinking as boolean | undefined,
-        onOpenMarkdownLink: handleActivityMarkdownLinkClick,
-        resolveFileReference,
-        onSubmitQuestionnaireAnswers: submitFromTranscript,
-        onHydrateCompactEntry: handleHydrateCompactEntry,
-        onReleaseCompactEntry: handleReleaseCompactEntry,
-        canHydrateCompactEntry,
-        questionnaireDrafts,
-        onQuestionnaireDraftChange,
-        onClearQuestionnaireDraft,
-      }}
-    />
+    <HandoffChangeSizesContext value={handoffChangeSizes}>
+      <PiHarnessTranscript
+        visible={isActive}
+        status={transcriptStatus}
+        hasModels={availableModels.length > 0}
+        scroll={activityScroll}
+        feed={{
+          onInspectMessage: handleInspectMessage,
+          onInspectTool: handleInspectTool,
+          activityLog,
+          isRunning: transcriptIsRunning,
+          hideThinking: settingsData?.hideThinking as boolean | undefined,
+          onOpenMarkdownLink: handleActivityMarkdownLinkClick,
+          resolveFileReference,
+          onSubmitQuestionnaireAnswers: submitFromTranscript,
+          onHydrateCompactEntry: handleHydrateCompactEntry,
+          onReleaseCompactEntry: handleReleaseCompactEntry,
+          canHydrateCompactEntry,
+          questionnaireDrafts,
+          onQuestionnaireDraftChange,
+          onClearQuestionnaireDraft,
+        }}
+      />
+    </HandoffChangeSizesContext>
   );
 
   const controls = isActive && (

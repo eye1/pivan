@@ -1,5 +1,6 @@
 import { Fragment } from "react";
 import {
+  changeSizeNote,
   formatCharacterDelta,
   formatCount,
   formatDeltaCompact,
@@ -32,14 +33,6 @@ function Row({
   );
 }
 
-function sourceNote(size: ChangeSize) {
-  const rules =
-    size.rulesSource === "default" ? "Default rules" : `Repo rules ${size.rulesVersion}`;
-  return size.fallback.used
-    ? `${rules} · fell back to defaults: ${size.fallback.reason ?? "unknown reason"}`
-    : rules;
-}
-
 export function ChangeSizeTable({
   size,
   caption,
@@ -49,11 +42,6 @@ export function ChangeSizeTable({
   caption: string;
   showLines?: boolean;
 }) {
-  const notes = [
-    size.truncated ? "Very large change: figures are incomplete." : null,
-    size.renameCount ? `${formatCount(size.renameCount)} renamed, counted once.` : null,
-    size.binaryFiles ? `${formatCount(size.binaryFiles)} binary, files only.` : null,
-  ].filter(Boolean);
   const headline = size.categories.filter((category) => category.headline);
   const excluded = size.categories.filter((category) => !category.headline);
   const body = (category: ChangeSize["categories"][number]) => (
@@ -120,7 +108,7 @@ export function ChangeSizeTable({
           ) : null}
         </tbody>
       </table>
-      <p className="change-size-note">{[sourceNote(size), ...notes].join(" · ")}</p>
+      <p className="change-size-note">{changeSizeNote(size)}</p>
     </div>
   );
 }

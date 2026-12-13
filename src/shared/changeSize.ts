@@ -115,10 +115,25 @@ export function formatDeltaCompact(added: number, removed: number): string {
   return `+${NUMBER.format(added)}/−${NUMBER.format(removed)}`;
 }
 
-function formatCharacters(count: number): string {
+export function formatCompactCount(count: number): string {
   return count < 1_000 ? formatCount(count) : `${THOUSANDS.format(count / 1_000)}k`;
 }
 
 export function formatCharacterDelta({ charsAdded, charsRemoved }: ChangeSizeCounts): string {
-  return `+${formatCharacters(charsAdded)} / −${formatCharacters(charsRemoved)}`;
+  return `+${formatCompactCount(charsAdded)} / −${formatCompactCount(charsRemoved)}`;
+}
+
+export function changeSizeNote(size: ChangeSize): string {
+  const rules =
+    size.rulesSource === "default" ? "Default rules" : `Repo rules ${size.rulesVersion}`;
+  return [
+    size.fallback.used
+      ? `${rules} · fell back to defaults: ${size.fallback.reason ?? "unknown reason"}`
+      : rules,
+    size.truncated ? "Very large change: figures are incomplete." : null,
+    size.renameCount ? `${formatCount(size.renameCount)} renamed, counted once.` : null,
+    size.binaryFiles ? `${formatCount(size.binaryFiles)} binary, files only.` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }

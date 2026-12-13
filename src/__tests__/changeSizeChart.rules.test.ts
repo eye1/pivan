@@ -1,0 +1,173 @@
+import { describe, expect, it } from "vitest";
+import type { ChangeSize } from "../shared/changeSize";
+import type { KanbanPullRequest } from "../shared/kanban";
+import {
+  buildChangeSizeChartOption,
+  changeSizeChartHeight,
+  changeSizeChartLabel,
+  changeSizeTotalText,
+} from "../shared/ui/changeSizeChartOption";
+import {
+  findTaskKanban,
+  recordedHandoffChangeSizes,
+} from "../features/session-interaction/domain/handoffChangeSizes";
+import { parsePiTaskHandoff } from "../features/session-interaction/domain/piMarkdown";
+
+const counts = (files: number, lines: [number, number], chars: [number, number]) => ({
+  files,
+  linesAdded: lines[0],
+  linesRemoved: lines[1],
+  charsAdded: chars[0],
+  charsRemoved: chars[1],
+});
+
+const size: ChangeSize = {
+  schemaVersion: 1,
+  baseCommit: "a".repeat(40),
+  mergeCommit: "b".repeat(40),
+  rulesSource: "default",
+  rulesVersion: "default-1",
+  fallback: { used: false, reason: null },
+  truncated: false,
+  totals: {
+    headline: counts(3, [60, 20], [2500, 1000]),
+    all: counts(4, [460, 20], [9500, 1000]),
+  },
+  categories: [
+    {
+      ...counts(2, [50, 20], [2000, 1000]),
+      id: "production",
+      label: "Production code",
+      headline: true,
+      languages: [
+        { ...counts(1, [30, 0], [1200, 0]), language: "Rust" },
+        { ...counts(1, [20, 20], [800, 1000]), language: "TypeScript" },
+      ],
+    },
+    {
+      ...counts(1, [10, 0], [500, 0]),
+      id: "test",
+      label: "Tests",
+      headline: true,
+      languages: [{ ...counts(1, [10, 0], [500, 0]), language: "TypeScript" }],
+    },
+    {
+      ...counts(1, [400, 0], [7000, 0]),
+      id: "generated",
+      label: "Lockfiles / generated",
+      headline: false,
+      languages: [{ ...counts(1, [400, 0], [7000, 0]), language: "JSON" }],
+    },
+  ],
+  renameCount: 0,
+  binaryFiles: 0,
+};
+
+type Series = { name: string; data: Array<number | null> };
+type Option = {
+  series: Series[];
+  yAxis: { data: string[]; inverse: boolean };
+  xAxis: { min: number; max: number };
+};
+
+function option(metric: "characters" | "lines", value: ChangeSize = size) {
+  return buildChangeSizeChartOption(value, metric) as unknown as Option;
+}
+
+describe("change-size chart option", () => {
+  it.each([
+    ["characters", [2000, 500, null, 7000], [-1000, -0, null, -0]],
+    ["lines", [50, 10, null, 400], [-20, -0, null, -0]],
+  ] as const)(
+    "draws %s as added right and removed left, in table order",
+    (metric, added, removed) => {
+      const chart = option(metric);
+      expect(chart.yAxis.inverse).toBe(true);
+      expect(chart.yAxis.data).toEqual([
+        "Production code (2)",
+        "Tests · TypeScript (1)",
+        "Not in total",
+        "Lockfiles / generated · JSON (1)",
+      ]);
+      expect(chart.series.map(({ name }) => name)).toEqual(["Added", "Removed"]);
+      expect(chart.series[0].data).toEqual(added);
+      expect(chart.series[1].data).toEqual(removed);
+      expect(chart.xAxis.min).toBe(-chart.xAxis.max);
+    },
+  );
+
+  it.each([
+    ["only added", { ...size.categories[1], linesRemoved: 0, charsRemoved: 0 }],
+    ["only removed", { ...size.categories[1], linesAdded: 0, charsAdded: 0, charsRemoved: 300 }],
+  ])("keeps zero centred for a single category with %s", (_, category) => {
+    const chart = option("characters", { ...size, categories: [category] });
+    expect(chart.yAxis.data).toEqual(["Tests · TypeScript (1)"]);
+    expect(chart.xAxis.min).toBe(-chart.xAxis.max);
+    expect(chart.xAxis.max).toBeGreaterThan(0);
+  });
+
+  it("states totals, height and an accessible summary per metric", () => {
+    expect(changeSizeTotalText(size, "characters")).toBe("Total · 3 files · +2.5k / −1.0k chars");
+    expect(changeSizeTotalText(size, "lines")).toBe("Total · 3 files · +60 / −20 lines");
+    expect(changeSizeChartHeight(4)).toBeGreaterThan(changeSizeChartHeight(1));
+    expect(changeSizeChartLabel("Change size for PR #7", size, "characters")).toBe(
+      "Change size for PR #7, chars added and removed by category: Production code (2) +2.0k −1.0k; Tests · TypeScript (1) +500 −0; Not in total:; Lockfiles / generated · JSON (1) +7.0k −0. Total · 3 files · +2.5k / −1.0k chars.",
+    );
+  });
+});
+
+describe("handoff change-size records", () => {
+  const pr = (number: number | null, state: string | null, changeSize?: unknown) =>
+    ({
+      number,
+      url: null,
+      state,
+      ci: null,
+      taskLink: null,
+      ...(changeSize === undefined ? {} : { changeSize }),
+    }) as KanbanPullRequest;
+  const kanban = (...pullRequests: ReturnType<typeof pr>[]) => ({
+    repositories: [
+      { name: "r", baseBranch: "main", featureBranch: "f", deployTarget: null, pullRequests },
+    ],
+  });
+
+  it.each([
+    ["merged with a record", [pr(7, "MERGED", size)], [7]],
+    ["lower-case merged", [pr(7, "merged", size)], [7]],
+    ["open with a record", [pr(7, "OPEN", size)], []],
+    ["merged without a record", [pr(7, "MERGED")], []],
+    ["merged with an unreadable record", [pr(7, "MERGED", { schemaVersion: 2 })], []],
+    ["merged without a number", [pr(null, "MERGED", size)], []],
+    ["two merged in order", [pr(8, "MERGED", size), pr(9, "MERGED", size)], [8, 9]],
+  ] as const)("selects %s", (_, pullRequests, numbers) => {
+    expect(recordedHandoffChangeSizes(kanban(...pullRequests)).map(({ number }) => number)).toEqual(
+      numbers,
+    );
+  });
+
+  it("finds the session task's Kanban record by exact path", () => {
+    const record = kanban(pr(7, "MERGED", size));
+    const summary = { epics: [{ tasks: [{ path: "/w/T1" }, { path: "/w/T2", kanban: record }] }] };
+    expect(findTaskKanban(summary, "/w/T2")).toBe(record);
+    expect(findTaskKanban(summary, "/w/T1")).toBeNull();
+    expect(findTaskKanban(summary, null)).toBeNull();
+    expect(recordedHandoffChangeSizes(null)).toEqual([]);
+  });
+
+  it.each([
+    ["no fence", "", null, true],
+    [
+      "a legacy fence",
+      `\n\`\`\`pivan-change-size\n${JSON.stringify([{ number: 4, changeSize: size }])}\n\`\`\``,
+      [4],
+      true,
+    ],
+  ] as const)("parses a Done handoff with %s", (_, tail, numbers, done) => {
+    const lines = `## Task handoff <!-- pivan-task-handoff: done -->\nDone.${tail}`.split("\n");
+    const parsed = parsePiTaskHandoff(lines, 0)!;
+    expect(parsed.done).toBe(done);
+    expect(parsed.text).toBe("Done.");
+    expect(parsed.embeddedChangeSizes?.map(({ number }) => number) ?? null).toEqual(numbers);
+  });
+});
