@@ -234,16 +234,27 @@ function SimplePiMarkdown({
     const handoff = taskHandoff ? parsePiTaskHandoff(lines, index) : null;
     if (handoff) {
       flushList();
-      blocks.push(
-        <TaskHandoff key={`handoff:${index}`} defaultOpen={handoff.defaultOpen}>
-          <SimplePiMarkdown
-            text={handoff.text}
-            onOpenMarkdownLink={onOpenMarkdownLink}
-            resolveFileReference={resolveFileReference}
-          />
-          <HandoffChangeSizes embedded={handoff.embeddedChangeSizes} done={handoff.done} />
-        </TaskHandoff>,
+      const changeSize = (
+        <HandoffChangeSizes
+          key={`change-size:${index}`}
+          embedded={handoff.embeddedChangeSizes}
+          done={handoff.done}
+        />
       );
+      if (handoff.text.trim()) {
+        blocks.push(
+          <TaskHandoff key={`handoff:${index}`} defaultOpen={handoff.defaultOpen}>
+            <SimplePiMarkdown
+              text={handoff.text}
+              onOpenMarkdownLink={onOpenMarkdownLink}
+              resolveFileReference={resolveFileReference}
+            />
+            {changeSize}
+          </TaskHandoff>,
+        );
+      } else {
+        blocks.push(changeSize);
+      }
       index = handoff.nextLine - 1;
       continue;
     }
