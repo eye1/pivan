@@ -2,16 +2,13 @@ from unittest import mock
 
 import pytest
 
-from harness_kit import AGENT, create_stub, git, init_repo_with_remote
+from harness_kit import KINDS, StubWorkspace, create_stub, git, init_repo_with_remote, write_raw
 from task_stub_git import CommitSafetyError
-from task_stub_publication import TaskStubPublication
 from task_stub_rules import StubError
 
 
 def commit(ws, path, text, title="Actual local change"):
-    target = ws / path
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(text)
+    write_raw(ws / path, text)
     git(ws, "add", "--", path)
     git(ws, "commit", "-qm", title)
     return git(ws, "rev-parse", "HEAD").stdout.strip()
@@ -86,9 +83,10 @@ def test_supported_publication_pushes_only_admitted_ancestry(tmp_path, kind):
 
 @pytest.mark.parametrize("when", ["before-commit", "after-commit", "at-push"])
 def test_concurrent_authored_commit_cannot_ride_stub_push(tmp_path, when):
-    ws, remote = init_repo_with_remote(tmp_path)
+    world = StubWorkspace(tmp_path)
+    ws, remote = world.ws, world.remote
     base = git(remote, "rev-parse", "main").stdout
-    stub = TaskStubPublication(ws, AGENT.parent)
+    stub = world.stub
     original_commit, original_verify, original_run = stub.commit_stub, stub.verify_and_sync, stub.run
     outsider = []
 
@@ -114,12 +112,12 @@ def test_concurrent_authored_commit_cannot_ride_stub_push(tmp_path, when):
 
     with mock.patch.object(stub, "verify_and_sync", verify), mock.patch.object(stub, "commit_stub", committed), mock.patch.object(stub, "run", run):
         if when == "at-push":
-            result = stub.create_and_publish(ws / "epics/E9999-test-epic", "new-task", "New Task", 1, classification={"workType": "test", "area": "kanban"})
+            result = stub.create_and_publish(ws / "epics/E9999-test-epic", "new-task", "New Task", 1, classification=KINDS)
             assert result["push_status"] == "pushed"
             assert git(remote, "rev-parse", "main").stdout.strip() == result["commit"]
         else:
             with pytest.raises(CommitSafetyError, match="HEAD changed|snapshot changed"):
-                stub.create_and_publish(ws / "epics/E9999-test-epic", "new-task", "New Task", 1, classification={"workType": "test", "area": "kanban"})
+                stub.create_and_publish(ws / "epics/E9999-test-epic", "new-task", "New Task", 1, classification=KINDS)
             assert git(remote, "rev-parse", "main").stdout == base
     assert git(ws, "rev-parse", "HEAD").stdout.strip() == outsider[0]
     assert (ws / "concurrent.md").read_text() == "unrelated writer\n"
@@ -128,8 +126,9 @@ def test_concurrent_authored_commit_cannot_ride_stub_push(tmp_path, when):
 
 
 def test_unreadable_history_stops_before_reservation(tmp_path):
-    ws, remote = init_repo_with_remote(tmp_path)
-    stub = TaskStubPublication(ws, AGENT.parent)
+    world = StubWorkspace(tmp_path)
+    ws = world.ws
+    stub = world.stub
     original = stub.run
 
     def run(args, **kwargs):
@@ -139,7 +138,7 @@ def test_unreadable_history_stops_before_reservation(tmp_path):
 
     before = snapshot(ws)
     with mock.patch.object(stub, "run", run), pytest.raises(StubError, match="unreadable ancestry"):
-        stub.create_and_publish(ws / "epics/E9999-test-epic", "new-task", "New Task", 1, classification={"workType": "test", "area": "kanban"})
+        stub.create_and_publish(ws / "epics/E9999-test-epic", "new-task", "New Task", 1, classification=KINDS)
     assert snapshot(ws) == before
     assert not (ws / "scratch.noindex/task-id-reservation-locks").exists()
 
@@ -201,13 +200,14 @@ def test_squash_equivalent_publication_is_not_primary_ancestry_alignment(tmp_pat
 
 
 def test_remote_collision_never_resets_preexisting_operational_ancestry(tmp_path):
-    ws, remote = init_repo_with_remote(tmp_path)
+    world = StubWorkspace(tmp_path)
+    ws, remote = world.ws, world.remote
     retained = commit(ws, "epics/E9999-test-epic/T0999-retained/trace.md", "operational local commit\n")
     peer = tmp_path / "peer"
     git(ws, "clone", str(remote), str(peer))
     git(peer, "config", "user.name", "Peer")
     git(peer, "config", "user.email", "peer@example.com")
-    stub = TaskStubPublication(ws, AGENT.parent)
+    stub = world.stub
     original = stub.run
     pushed = []
 
@@ -219,7 +219,7 @@ def test_remote_collision_never_resets_preexisting_operational_ancestry(tmp_path
         return original(args, **kwargs)
 
     with mock.patch.object(stub, "run", run), pytest.raises(StubError, match="pre-existing operational ancestry must be retained"):
-        stub.create_and_publish(ws / "epics/E9999-test-epic", "new-task", "New Task", 3, classification={"workType": "test", "area": "kanban"})
+        stub.create_and_publish(ws / "epics/E9999-test-epic", "new-task", "New Task", 3, classification=KINDS)
     assert len(pushed) == 1
     assert git(ws, "merge-base", "--is-ancestor", retained, "HEAD").returncode == 0
     assert (ws / "epics/E9999-test-epic/T0999-retained/trace.md").read_text() == "operational local commit\n"

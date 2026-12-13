@@ -6,11 +6,13 @@ import sys
 import shutil
 
 import pytest
-from test_attributed_task_completion import completion_task, snapshot
-from test_kanban_v1_extensions import fixture
+from test_attributed_task_completion import completion_task
 from kanban_schema_runtime import validate as validate_runtime
 from kanban_schema import ValidationError
-from harness_kit import HARNESS_ROOT, cli, pull_request_record, repository_record, write_kanban
+from harness_kit import (
+    HARNESS_ROOT, build_task, cli, pull_request_record, repository_record, scheduler_record, snapshot,
+    task_metadata, write_kanban, write_raw,
+)
 import kanban_writer as transition
 from kanban_transition_rules import upsert_pull_request
 import pr_delivery_feedback as feedback
@@ -31,7 +33,7 @@ def repository(name="pivan", state="open", disposition=None):
     *[("✅ Done", "QA", state, False, 0) for state in (None, "unknown", "draft", "merged", "closed")],
 ])
 def test_rule_matrix_is_read_only_and_repeats(status, lane, state, accepted, count):
-    value = fixture()
+    value = task_metadata()
     value["currentLane"] = lane
     value["repositories"] = [repository(state=state, disposition=(
         {"kind": "accepted-unmerged", "reason": "Review separately"} if accepted else None))]
@@ -50,7 +52,7 @@ def test_rule_matrix_is_read_only_and_repeats(status, lane, state, accepted, cou
 
 
 def test_deduplicates_per_repository_not_per_number_and_orders():
-    value = fixture()
+    value = task_metadata()
     one = repository("z")
     value["repositories"] = [one, repository("a"), deepcopy(one)]
     messages = feedback.advisories("✅ Done", value)
@@ -62,7 +64,7 @@ def test_deduplicates_per_repository_not_per_number_and_orders():
                                 {"kind": "accepted-unmerged", "reason": "  "},
                                 {"kind": "accepted-unmerged", "reason": 4}])
 def test_known_disposition_is_validated_not_opaque(bad):
-    value = fixture()
+    value = task_metadata()
     value["repositories"] = [repository(disposition=bad)]
     with pytest.raises(ValidationError, match="deliveryDisposition"):
         validate_runtime(value)
@@ -85,14 +87,18 @@ def invoke(monkeypatch, workspace, task, *args):
 
 
 def seed(task, done=False):
-    value = fixture()
-    value["repositories"] = [repository(), repository("other")]
+    value = task_metadata(
+        currentLane="Done" if done else "Review/PR",
+        substate="Complete" if done else "Needs operator",
+        repositories=[repository(), repository("other")],
+        scheduler=scheduler_record(runState="failed", stopRequested=True, lastOutcome="Known failure",
+                                   future={"runState": "succeeded", "stopRequested": False}),
+    )
     if done:
-        checklist = task / "checklist.md"
-        checklist.write_text(checklist.read_text().replace("## Status: 🟡 In progress", "## Status: ✅ Done", 1))
-        value.update(currentLane="Done", substate="Complete")
+        build_task(task, status="✅ Done", items=(("x", "Fixture work complete."),), metadata=value)
         (task / ".lock").unlink(missing_ok=True)
-    write_kanban(task, value)
+    else:
+        write_kanban(task, value)
     return value
 
 
@@ -123,7 +129,10 @@ def test_refusal_preserves_bytes(completion_task, monkeypatch, failure):
         value["repositories"][0]["pullRequests"] *= 2
     if failure == "malformed":
         value["repositories"][0]["pullRequests"][0]["deliveryDisposition"] = {"kind": "wrong"}
-    (task / "kanban.json").write_text(json.dumps(value))
+    if failure in {"ambiguous", "malformed"}:
+        write_raw(task / "kanban.json", json.dumps(value))
+    else:
+        write_kanban(task, value)
     before = snapshot(task)
     fd = os.open(task, os.O_RDONLY | os.O_DIRECTORY)
     try:
