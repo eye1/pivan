@@ -1,14 +1,12 @@
 from copy import deepcopy
 import json
-import os
 import shlex
-import subprocess
 import sys
 
 import pytest
 from test_attributed_task_completion import completion_task, snapshot
 from test_kanban_v1_extensions import fixture
-from test_rh_task_finalize import HARNESS_ROOT
+from harness_kit import HARNESS_ROOT, cli, isolated_env, pull_request_record, repository_record, write_kanban
 import kanban_writer as transition
 from kanban_transition_rules import pull_request_recovery, repository_for_pull_request
 import kanban_pr_record as recorder
@@ -17,19 +15,19 @@ URL = "https://github.com/eye1/pivan/pull/42"
 
 
 def repository(name="pivan", branch="feature", pull_requests=None):
-    return {"name": name, "baseBranch": "main", "featureBranch": branch, "deployTarget": None,
-            "pullRequests": pull_requests if pull_requests is not None else [
-                {"number": 42, "url": URL, "state": "OPEN", "ci": "failed", "taskLink": None,
-                 "futureField": {"kept": True}}]}
+    if pull_requests is None:
+        pull_requests = [{**pull_request_record(URL, state="OPEN", ci="failed"), "futureField": {"kept": True}}]
+    return repository_record(name, feature=branch, pull_requests=pull_requests)
 
 
 def seed(task, repositories=None):
     value = fixture()
     value["repositories"] = repositories if repositories is not None else [repository(), repository("other", None, [])]
     value.update(currentLane="Done", substate="Complete")
-    (task / "checklist.md").write_text("## Status: ✅ Done\n")
+    checklist = task / "checklist.md"
+    checklist.write_text(checklist.read_text().replace("## Status: 🟡 In progress", "## Status: ✅ Done", 1))
     (task / ".lock").unlink(missing_ok=True)
-    (task / "kanban.json").write_text(json.dumps(value))
+    write_kanban(task, value)
     return value
 
 
@@ -39,10 +37,7 @@ def invoke(monkeypatch, workspace, *args):
 
 
 def run_cli(package, workspace, *args, env_extra=None):
-    env = {key: value for key, value in os.environ.items() if not key.startswith("PIVAN_TASK_")}
-    env.update(env_extra or {})
-    return subprocess.run([sys.executable, str(package / "cli.py"), "--workspace", str(workspace), *args],
-                          env=env, capture_output=True, text=True, timeout=60)
+    return cli(package / "cli.py", "--workspace", workspace, *args, env=isolated_env(env_extra), timeout=60)
 
 
 def test_state_and_ci_patches_change_only_the_target_pr(completion_task, monkeypatch):
@@ -160,8 +155,7 @@ def test_recovery_command_names_new_command_and_records_after_fix(completion_tas
 
 
 def test_cli_dispatches_and_help_names_the_command():
-    result = subprocess.run([sys.executable, str(HARNESS_ROOT / "cli.py"), "help", "kanban-pr-record"],
-                            capture_output=True, text=True, timeout=60)
+    result = cli(HARNESS_ROOT / "cli.py", "help", "kanban-pr-record", timeout=60)
     assert result.returncode == 0, result.stderr
     assert "--pr-url" in result.stdout and "--pr-state" in result.stdout
 

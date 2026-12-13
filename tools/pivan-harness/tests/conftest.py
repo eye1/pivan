@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from agent.fixture_environment import ambient_session_env_keys
 from fixture_git import fixture_git_path, repository_seed_cache
 from fixtures.diagnostics_hooks import (
     pytest_configure as configure_diagnostics,
@@ -16,13 +17,6 @@ from fixtures.diagnostics_hooks import (
 from fixtures.retention_git import repository_seed as repository_seed, workspace_seed as workspace_seed
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "runtime" / "agent"))
-
-
-SHELL_STARTUP_ENV_KEYS = frozenset({"BASH_ENV", "ENV"})
-
-
-def ambient_session_env_keys(environment) -> list[str]:
-    return [key for key in environment if key.startswith("PIVAN_") or key in SHELL_STARTUP_ENV_KEYS]
 
 
 RESERVATION_LOCK_BASELINE = pytest.StashKey[set[str]]()

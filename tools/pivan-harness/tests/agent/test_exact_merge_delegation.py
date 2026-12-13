@@ -2,13 +2,13 @@ import remote_ci_receipt_compat as rules
 import remote_ci_receipt_compat as records
 import remote_ci_registration as registration
 import json
-import subprocess
 from types import SimpleNamespace
 from pathlib import Path
 from unittest.mock import patch
 
 import pytest
 
+from harness_kit import build_task, build_workspace, init_repository
 from remote_ci_fixture import canonical
 from test_attributed_task_completion import completion_task, public_finalize
 import branch_health
@@ -22,11 +22,9 @@ import remote_ci_observation as observation
 
 @pytest.fixture
 def queued(tmp_path, monkeypatch):
-    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
-    task = tmp_path / "epics/E0005-fixture/T1230-fixture"
-    task.mkdir(parents=True)
+    task = build_workspace(tmp_path, "E0005-fixture") / "T1230-fixture"
+    init_repository(tmp_path)
     path = task / "kanban.json"
-    (task / "checklist.md").write_text("## Status: 🟡 In progress\n")
     request = records.build_request(kanban_path=path, owner="example", name="fixture", repo_label="fixture",
         kind="feature", workflow={"name": "CI", "path": None, "id": None}, required_checks=[],
         target_branch="feature", target_ref="refs/heads/feature", required_sha="a" * 40,
@@ -34,7 +32,7 @@ def queued(tmp_path, monkeypatch):
         registered_at="2026-10-07T00:00:00Z", state="merge-pending")
     data = canonical()
     data["remoteCi"] = {"activeRequests": [request], "runHistory": []}
-    path.write_text(json.dumps(data, indent=2) + "\n")
+    build_task(task, status="🟡 In progress", metadata=data)
     pr = {"number": 42, "url": request["pullRequest"]["url"], "state": "OPEN", "headRefName": "feature",
           "headRefOid": request["requiredSha"], "baseRefName": "main", "isDraft": False, "statusCheckRollup": []}
     monkeypatch.setattr(observation, "_gh_json", lambda *_: pytest.fail("unexpected unmocked provider query"))

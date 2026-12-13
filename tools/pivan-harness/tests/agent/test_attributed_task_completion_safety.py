@@ -95,9 +95,7 @@ def test_bookkeeping_stale_snapshot_refuses_before_invalidation(completion_task,
 
 @pytest.mark.parametrize("redirect", ["kanban.json", "checklist.md", "task"])
 def test_done_bookkeeping_rejects_redirected_components(completion_task, redirect):
-    import subprocess
-    import sys
-    from test_rh_task_finalize import HARNESS_ROOT
+    from harness_kit import HARNESS_ROOT, cli
     workspace, task = completion_task
     result = public_finalize(workspace, task, "--close-authorized")
     assert result.returncode == 0, result.stdout + result.stderr
@@ -114,9 +112,8 @@ def test_done_bookkeeping_rejects_redirected_components(completion_task, redirec
         protected = task
     before = snapshot(protected)
     original = moved.read_bytes() if moved.is_file() else None
-    result = subprocess.run([sys.executable, str(HARNESS_ROOT / "cli.py"), "--workspace", str(workspace),
-                             "kanban-transition", str(task), "--bookkeeping", "--next-action", "No redirect.",
-                             "--evidence", "Refuse."], capture_output=True, text=True, timeout=30)
+    result = cli(HARNESS_ROOT / "cli.py", "--workspace", workspace, "kanban-transition", task,
+                 "--bookkeeping", "--next-action", "No redirect.", "--evidence", "Refuse.", timeout=30)
     assert result.returncode != 0
     assert snapshot(protected) == before
     if original is not None:

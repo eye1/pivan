@@ -1,6 +1,5 @@
 import json
 from pathlib import Path
-import subprocess
 import sys
 
 import pytest
@@ -11,6 +10,7 @@ import trace_append
 
 from checklist_progress import derived_progress_percent
 from fixtures.task_completion_workspace import HARNESS_ROOT, make_workspace
+from harness_kit import git
 from kanban_schema_runtime import validate
 from task_closure import fact, record
 from task_retention_policy import current_closure, instant
@@ -112,7 +112,7 @@ def test_refuses_unsafe_targets_without_writing(task, capsys, case):
     elif case == "missing-trace":
         (task / "trace.md").unlink()
     elif case == "missing-actor":
-        subprocess.run(["git", "-C", str(task.parents[2]), "config", "user.name", " "], check=True)
+        git(task.parents[2], "config", "user.name", " ")
     elif case == "noncanonical":
         target = task / "trace.md"
     elif case == "symlink":
