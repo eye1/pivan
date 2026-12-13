@@ -27,6 +27,8 @@ ESLint rejects Testing Library, `test-utils`, `react-dom`, and calls to `render`
 
 `npm run lint` checks the current files and compares legacy enrollment and byte limits with the base manifest. Fetch `origin/main` before checking in a local checkout. Run `node scripts/check_frontend_test_types.mjs --report` for advisory counts and bytes, the test/production ratio, journey counts and milestone status. Test bytes include only `*.test.ts(x)`; helper bytes are reported separately and do not enter the ratio. Missing a milestone does not fail CI.
 
+Changing `vitest.config.ts`, the `package.json` test scripts or the frontend steps in the CI workflow also needs the contract file `tools/pivan-harness/tests/ci/test_harness_workflow.py`; run it with the [focused runner](development-testing.md#isolated-focused-checks-and-failure-recovery) before publishing (see [Owners](ci-infrastructure.md#owners)).
+
 ## Assert outcomes, not copies of the screen
 
 Query controls by role and accessible name when identifying a control. Assert visibility, enabled state, focus, callback arguments or store effects where those are the contract. Check operator-facing wording that matters in one named table per component; don't make unrelated stories repeat whole messages, tooltip text or accessible descriptions. Keep ongoing safety and absence invariants; retire one-time assertions that a removed element stays removed.
