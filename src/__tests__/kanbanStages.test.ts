@@ -5,7 +5,7 @@ import {
   formatKanbanLane,
   groupKanbanCardsByLane,
 } from "../features/kanban/model/kanbanBoard";
-import { normalizePersistedLaneIds, ALL_LANE_IDS } from "../features/kanban/ui/kanbanBoardUi";
+import { ALL_LANE_IDS, initialKanbanFilters } from "../features/kanban/model/kanbanBoardFilters";
 import { buildKanbanSchedulerFiles } from "../features/kanban/model/kanbanMetadataWriter";
 import { parseKanbanJsonContent } from "../features/kanban/model/kanbanJson";
 import {
@@ -116,9 +116,9 @@ describe("five compatible Kanban stages", () => {
     [[], ALL_LANE_IDS],
     [["unknown"], ALL_LANE_IDS],
   ])("normalizes persisted filters idempotently: %j", (input, expected) => {
-    const normalized = normalizePersistedLaneIds(input);
-    expect(normalized).toEqual(expected);
-    expect(normalizePersistedLaneIds(normalized)).toEqual(expected);
+    const normalized = initialKanbanFilters({ selectedLaneIds: input });
+    expect(normalized.selectedLaneIds).toEqual(expected);
+    expect(initialKanbanFilters(normalized).selectedLaneIds).toEqual(expected);
   });
 
   it.each(["Intake", "Coding", "QA", "Review/PR", "Integrate", "Done", "Cancelled"] as const)(
