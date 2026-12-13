@@ -86,19 +86,6 @@ describe("grouped AI sessions presentation", () => {
     ]);
   });
 
-  it("holds pointer and keyboard focus independently, including traversal within the list", () => {
-    const f = fixture();
-    fireEvent.pointerEnter(f.list);
-    expect(f.shell.value.setSessionListInteraction).toHaveBeenLastCalledWith(true, false);
-    act(() => f.rows[0].focus());
-    fireEvent.pointerLeave(f.list);
-    expect(f.shell.value.setSessionListInteraction).toHaveBeenLastCalledWith(true, false);
-    act(() => f.rows[1].focus());
-    expect(f.shell.value.setSessionListInteraction).toHaveBeenLastCalledWith(true, false);
-    fireEvent.blur(f.rows[1], { relatedTarget: document.body });
-    expect(f.shell.value.setSessionListInteraction).toHaveBeenLastCalledWith(false, true);
-  });
-
   it("does not infer menu dismissal from leave/blur; preserves the existing no-default-menu contract", () => {
     const f = fixture();
     expect(fireEvent.contextMenu(f.rows[0])).toBe(false);
@@ -117,23 +104,6 @@ describe("grouped AI sessions presentation", () => {
     f.update([{ ...f.tabs[1], cockpitSessionId: 99 }, f.tabs[2]]);
     fireEvent.click(openSessions().getAllByRole("tab")[0]);
     expect(f.shell.value.selectPiSession).not.toHaveBeenCalled();
-  });
-
-  it("close and its blur/leave cannot release queued order; fresh input can", () => {
-    const f = fixture();
-    const close = within(f.rows[0]).getByRole("button");
-    act(() => close.focus());
-    fireEvent.pointerEnter(f.list);
-    fireEvent.pointerDown(close);
-    fireEvent.click(close);
-    fireEvent.blur(close, { relatedTarget: document.body });
-    fireEvent.pointerLeave(f.list);
-    expect(f.shell.value.setSessionListInteraction).toHaveBeenLastCalledWith(true, false);
-    fireEvent.pointerDown(document.body);
-    expect(f.shell.value.setSessionListInteraction).toHaveBeenLastCalledWith(true, false);
-    fireEvent.blur(close, { relatedTarget: document.body });
-    expect(f.shell.value.setSessionListInteraction).toHaveBeenLastCalledWith(false, true);
-    expect(f.shell.value.closePiSession).toHaveBeenCalledExactlyOnceWith("a");
   });
 
   it.each(["Enter", " "])("binds keyboard close %s to its original identity", (key) => {
@@ -164,12 +134,15 @@ describe("grouped AI sessions presentation", () => {
     expect(f.shell.value.selectPiSession).not.toHaveBeenCalled();
   });
 
-  it("retains a conservative hold through window loss and disposal", () => {
+  it("retains a hover hold on window blur but releases it when the list is disposed", () => {
     const f = fixture();
+    fireEvent(window, new Event("blur"));
+    expect(f.shell.value.setSessionListInteraction).toHaveBeenLastCalledWith(false);
+    fireEvent.pointerEnter(f.list);
     fireEvent(window, new Event("blur"));
     expect(f.shell.value.setSessionListInteraction).toHaveBeenLastCalledWith(true);
     f.unmount();
-    expect(f.shell.value.setSessionListInteraction).toHaveBeenLastCalledWith(true);
+    expect(f.shell.value.setSessionListInteraction).toHaveBeenLastCalledWith(false);
   });
 
   it.each([true, false])(

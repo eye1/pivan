@@ -27,7 +27,7 @@ export interface PiSessionShellContextValue {
     restore?: { sendContinue: boolean };
   }) => string | null;
   selectPiSession: (sessionId: string, options?: { showSession?: boolean }) => void;
-  setSessionListInteraction: (held: boolean, safeRelease?: boolean) => void;
+  setSessionListInteraction: (held: boolean) => void;
   renamePiSession: (sessionId: string, newName: string) => void;
   closePiSession: (sessionId: string) => Promise<void>;
   registerHarnessHost: (node: HTMLDivElement | null) => void;

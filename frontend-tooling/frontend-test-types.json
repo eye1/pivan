@@ -568,10 +568,13 @@
     "src/__tests__/PiReadinessPanel.test.tsx": 2699,
     "src/__tests__/PiSelectPickerModal.test.tsx": 3344,
     "src/__tests__/PiSessionCallbackCapture.test.tsx": 11061,
-    "src/__tests__/PiSessionOrder.test.tsx": 12582,
+    "src/__tests__/PiSessionOrder.test.tsx": {
+      "bytes": 15105,
+      "reason": "Exercise the sidebar and provider together: rows stay put until pointer leave after select or close, and release preserves selection, focus and drafts."
+    },
     "src/__tests__/PiSessionOverridesFieldset.test.tsx": 8125,
     "src/__tests__/PiSessionPanel.test.tsx": 67576,
-    "src/__tests__/PiSessionShellPresentation.test.tsx": 11852,
+    "src/__tests__/PiSessionShellPresentation.test.tsx": 10477,
     "src/__tests__/PiSessionSwitchRenders.test.tsx": 6556,
     "src/__tests__/PiSessionTaskProgress.test.tsx": 4575,
     "src/__tests__/PiSessionToolOutput.test.tsx": 8825,
@@ -689,7 +692,10 @@
     "src/__tests__/useCiFailureMonitor.test.tsx": 9631,
     "src/__tests__/useClosedTaskPullRequests.test.tsx": 3957,
     "src/__tests__/useCommitAndPushAction.test.ts": 4121,
-    "src/__tests__/useDevBridgeKeyboard.test.tsx": 21230,
+    "src/__tests__/useDevBridgeKeyboard.test.tsx": {
+      "bytes": 22187,
+      "reason": "Verify that the bridge dispatches supported synthetic pointer events only in development, against an actual DOM target."
+    },
     "src/__tests__/useDevBridgeMemoryExport.test.tsx": 6102,
     "src/__tests__/useDevBridgeQuit.test.tsx": 2222,
     "src/__tests__/useDevBridgeWindowBounds.test.tsx": 4650,

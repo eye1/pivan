@@ -181,42 +181,24 @@ export const PiSessionHarnessStack = memo(function PiSessionHarnessStack({
 
 function useSessionListInteraction(
   tabs: PiSessionTabView[],
-  setInteraction: (held: boolean, safeRelease?: boolean) => void,
+  setInteraction: (held: boolean) => void,
   list: RefObject<HTMLDivElement | null>,
   visible: boolean,
 ) {
-  const interaction = useRef({ pointer: false, focus: false, action: false, closing: false });
+  const pointerInside = useRef(false);
+  const pressedPointer = useRef<number | null>(null);
   const actionTarget = useRef<string | null>(null);
-  const publish = useCallback(
-    (safeRelease = false) => {
-      const current = interaction.current;
-      setInteraction(
-        current.pointer || current.focus || current.action || current.closing,
-        safeRelease,
-      );
-    },
-    [setInteraction],
-  );
-  const begin = useCallback(
-    (identity: string) => {
-      actionTarget.current = identity;
-      interaction.current.action = true;
-      interaction.current.closing = false;
-      publish();
-    },
-    [publish],
-  );
-  const commit = useCallback(
-    (identity: string, closing: boolean) => {
-      const valid = actionTarget.current === null || actionTarget.current === identity;
-      actionTarget.current = null;
-      interaction.current.action = false;
-      if (valid && closing) interaction.current.closing = true;
-      publish();
-      return valid;
-    },
-    [publish],
-  );
+  const publish = useCallback(() => {
+    setInteraction(pointerInside.current || pressedPointer.current !== null);
+  }, [setInteraction]);
+  const begin = useCallback((identity: string) => {
+    actionTarget.current = identity;
+  }, []);
+  const commit = useCallback((identity: string) => {
+    const valid = actionTarget.current === null || actionTarget.current === identity;
+    actionTarget.current = null;
+    return valid;
+  }, []);
 
   useEffect(() => {
     if (
@@ -228,83 +210,53 @@ function useSessionListInteraction(
   }, [tabs]);
 
   useEffect(() => {
-    if (!visible) {
-      interaction.current = { pointer: false, focus: false, action: false, closing: false };
-      actionTarget.current = null;
-      setInteraction(false, true);
-      return () => setInteraction(true);
-    }
-    const outside = (event: Event) => {
-      if (event.target instanceof Node && list.current?.contains(event.target)) return;
-      const focus = !!list.current?.contains(document.activeElement);
-      interaction.current = { pointer: false, focus, action: false, closing: false };
-      actionTarget.current = null;
-      setInteraction(focus, !focus);
+    if (!visible) return;
+    const endPress = (event: PointerEvent) => {
+      if (pressedPointer.current === null || pressedPointer.current !== event.pointerId) return;
+      if (event.type === "pointercancel") actionTarget.current = "cancelled";
+      pressedPointer.current = null;
+      publish();
     };
     const windowBlur = () => {
-      interaction.current.closing = true;
       actionTarget.current = "cancelled";
-      setInteraction(true);
+      pressedPointer.current = null;
+      publish();
     };
-    interaction.current.pointer = list.current?.matches(":hover") ?? false;
-    interaction.current.focus = !!list.current?.contains(document.activeElement);
-    setInteraction(interaction.current.pointer || interaction.current.focus);
-    document.addEventListener("pointerdown", outside, true);
-    document.addEventListener("keydown", outside, true);
+    pointerInside.current = list.current?.matches(":hover") ?? false;
+    publish();
+    window.addEventListener("pointerup", endPress, true);
+    window.addEventListener("pointercancel", endPress, true);
     window.addEventListener("blur", windowBlur);
     return () => {
-      document.removeEventListener("pointerdown", outside, true);
-      document.removeEventListener("keydown", outside, true);
+      window.removeEventListener("pointerup", endPress, true);
+      window.removeEventListener("pointercancel", endPress, true);
       window.removeEventListener("blur", windowBlur);
-      setInteraction(true);
+      pointerInside.current = false;
+      pressedPointer.current = null;
+      actionTarget.current = null;
+      setInteraction(false);
     };
-  }, [setInteraction, list, visible]);
+  }, [list, publish, setInteraction, visible]);
 
   return {
     begin,
     commit,
     handlers: {
       onPointerEnter() {
-        interaction.current.pointer = true;
-        publish();
-      },
-      onPointerMove(event: React.PointerEvent<HTMLDivElement>) {
-        if (event.buttons === 0 && !interaction.current.action) interaction.current.closing = false;
-        interaction.current.pointer = true;
+        pointerInside.current = true;
         publish();
       },
       onPointerLeave() {
-        interaction.current.pointer = false;
-        publish(
-          !interaction.current.closing && !interaction.current.action && !interaction.current.focus,
-        );
-      },
-      onFocusCapture() {
-        interaction.current.focus = true;
+        pointerInside.current = false;
         publish();
       },
-      onBlurCapture(event: React.FocusEvent<HTMLDivElement>) {
-        if (
-          event.relatedTarget instanceof Node &&
-          event.currentTarget.contains(event.relatedTarget)
-        )
-          return;
-        interaction.current.focus = false;
-        if (!event.relatedTarget) interaction.current.closing = true;
-        publish(
-          !interaction.current.closing && !interaction.current.action && !!event.relatedTarget,
-        );
+      onPointerDownCapture(event: React.PointerEvent<HTMLDivElement>) {
+        actionTarget.current = null;
+        pressedPointer.current = event.pointerId;
+        publish();
       },
       onKeyDownCapture(event: React.KeyboardEvent<HTMLDivElement>) {
-        if (event.key !== "Escape") return;
-        actionTarget.current = "cancelled";
-        interaction.current.action = false;
-        publish();
-      },
-      onPointerCancel() {
-        actionTarget.current = "cancelled";
-        interaction.current.action = false;
-        publish();
+        if (event.key === "Escape") actionTarget.current = "cancelled";
       },
       onContextMenu(event: React.MouseEvent<HTMLDivElement>) {
         event.preventDefault();
@@ -374,7 +326,7 @@ const SidebarSessionRow = memo(function SidebarSessionRow({
   isPinned: boolean;
   togglePin: (pin: PinnedSession) => void;
   begin: (identity: string) => void;
-  commit: (identity: string, closing: boolean) => boolean;
+  commit: (identity: string) => boolean;
 }) {
   const identity = `${tab.sessionId}:${tab.cockpitSessionId}`;
   const titleId = useId();
@@ -392,7 +344,7 @@ const SidebarSessionRow = memo(function SidebarSessionRow({
           if (event.key === "Enter" || event.key === " ") begin(identity);
         }}
         onClick={() => {
-          if (commit(identity, false)) selectPiSession(tab.sessionId);
+          if (commit(identity)) selectPiSession(tab.sessionId);
         }}
         role="tab"
         aria-selected={isActive}
@@ -428,11 +380,11 @@ const SidebarSessionRow = memo(function SidebarSessionRow({
             if (event.key !== "Enter" && event.key !== " ") return;
             event.preventDefault();
             event.stopPropagation();
-            if (commit(identity, true)) void closePiSession(tab.sessionId);
+            if (commit(identity)) void closePiSession(tab.sessionId);
           }}
           onClick={(event) => {
             event.stopPropagation();
-            if (commit(identity, true)) void closePiSession(tab.sessionId);
+            if (commit(identity)) void closePiSession(tab.sessionId);
           }}
         >
           ×
@@ -463,7 +415,7 @@ const SidebarSessionRow = memo(function SidebarSessionRow({
               if (event.key === "Enter" || event.key === " ") begin(identity);
             }}
             onClick={() => {
-              if (commit(identity, false)) togglePin(pin);
+              if (commit(identity)) togglePin(pin);
             }}
           />
         ) : null}
@@ -547,7 +499,12 @@ function OpenSessionsList({ visible }: { visible: boolean }) {
   const paths = useSessionPathsByTab(tabs);
   const pinnedPaths = new Set(read.state === "ready" ? read.entries.map((pin) => pin.path) : []);
   const listRef = useRef<HTMLDivElement>(null);
-  const interaction = useSessionListInteraction(tabs, setSessionListInteraction, listRef, visible);
+  const interaction = useSessionListInteraction(
+    tabs,
+    setSessionListInteraction,
+    listRef,
+    visible && tabs.length > 0,
+  );
 
   return (
     <>

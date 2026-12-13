@@ -96,6 +96,28 @@ describe("full bridge keyboard commands", () => {
       [{ type: "showTip", seriesIndex: 0, dataIndex: 8 }],
     ]);
   });
+  it("dispatches only supported synthetic pointer events to a matching dev selector", async () => {
+    const received = vi.fn();
+    const target = document.querySelector(".target")!;
+    target.addEventListener("pointerout", received);
+    const payload = { type: "pointer-selector", selector: ".target", event: "pointerout" };
+    expect(await command({ ...payload, event: "click" })).toMatchObject({ ok: false });
+    expect(await command({ ...payload, selector: ".missing" })).toMatchObject({ ok: false });
+    vi.stubEnv("DEV", false);
+    expect(await command(payload)).toMatchObject({ ok: false });
+    vi.unstubAllEnvs();
+    expect(received).not.toHaveBeenCalled();
+    expect(await command(payload)).toMatchObject({ ok: true });
+    expect(received).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        type: "pointerout",
+        pointerType: "mouse",
+        isTrusted: false,
+        bubbles: true,
+      }),
+    );
+  });
+
   it("reads selector geometry and computed spacing without interaction or state effects", async () => {
     const target = document.querySelector<HTMLElement>(".target")!;
     target.style.cssText = "padding: 6px 12px; font-size: 13px; row-gap: 4px";

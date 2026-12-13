@@ -28,6 +28,11 @@ export type DevBridgeCommand = RequestFields &
     | { type: "open-pi-auth-dialog"; mode?: "login" | "logout"; providerRef?: string }
     | { type: "click-selector"; selector?: string; index?: number }
     | { type: "contextmenu-selector"; selector?: string; index?: number }
+    | {
+        type: "pointer-selector";
+        selector: string;
+        event: "pointerover" | "pointerout" | "pointerdown" | "pointerup";
+      }
     | { type: "focus-selector"; selector?: string; index?: number }
     | { type: "press-escape-selector"; selector?: string; index?: number }
     | { type: "press-enter-selector"; selector?: string; index?: number; altKey?: boolean }

@@ -58,6 +58,7 @@ export function useDevBridge() {
         case "press-arrow-selector":
         case "click-selector":
         case "contextmenu-selector":
+        case "pointer-selector":
         case "select-text":
         case "set-input-value":
         case "paste-test-image":
