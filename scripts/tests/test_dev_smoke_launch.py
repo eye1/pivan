@@ -1,4 +1,5 @@
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
 import errno
 import hashlib
 import importlib.util
@@ -90,6 +91,44 @@ faulthandler.cancel_dump_traceback_later()
 print('fake app: server bound', flush=True)
 server.serve_forever()
 '''
+
+
+class FixturePorts:
+    def __init__(self, worker):
+        block_size = 256
+        if worker is None:
+            index = 0
+        elif worker.startswith('gw') and worker[2:].isascii() and worker[2:].isdigit():
+            index = int(worker[2:]) + 1
+        else:
+            raise ValueError(f'not an xdist worker ID: {worker!r}')
+        start = 20000 + index * block_size
+        if start + block_size > 32768:
+            raise ValueError(f'no fixture port block for {worker!r} below the default ephemeral ranges')
+        self.block = range(start, start + block_size)
+        self.cursor = 0
+
+    def allocate(self):
+        ports = []
+        for _ in self.block:
+            port = self.block[self.cursor]
+            self.cursor = (self.cursor + 1) % len(self.block)
+            with socket.socket() as ipv4, socket.socket(socket.AF_INET6, socket.SOCK_STREAM) as ipv6:
+                ipv6.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
+                try:
+                    ipv4.bind(('127.0.0.1', port))
+                    ipv6.bind(('::1', port))
+                except OSError as error:
+                    if error.errno != errno.EADDRINUSE:
+                        raise
+                    continue
+            ports.append(port)
+            if len(ports) == 3:
+                return ports
+        raise RuntimeError(f'fewer than three dual-family fixture ports free in block {self.block}')
+
+
+FIXTURE_PORTS = FixturePorts(os.environ.get('PYTEST_XDIST_WORKER'))
 
 
 class SmokeLaunchTests(unittest.TestCase):
@@ -385,30 +424,7 @@ else:
 
     def start(self, instance="one", mode="ready", extra=(), *, timeout=8):
         (self.repo / "mode").write_text(mode)
-        sockets, ports = [], []
-        try:
-            for _ in range(32):
-                ipv4 = socket.socket()
-                ipv6 = socket.socket(socket.AF_INET6, socket.SOCK_STREAM)
-                try:
-                    ipv4.bind(("127.0.0.1", 0))
-                    port = ipv4.getsockname()[1]
-                    ipv6.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
-                    ipv6.bind(("::1", port))
-                except OSError as error:
-                    ipv4.close()
-                    ipv6.close()
-                    if error.errno != errno.EADDRINUSE:
-                        raise
-                    continue
-                sockets.extend((ipv4, ipv6))
-                ports.append(port)
-                if len(ports) == 3:
-                    break
-            self.assertEqual(len(ports), 3, "could not reserve three dual-family fixture ports")
-        finally:
-            for sock in sockets:
-                sock.close()
+        ports = FIXTURE_PORTS.allocate()
         self.runs.append(self.scratch / instance)
         result = self.invoke("start", "--workspace", str(self.fixture), "--scratch", str(self.scratch), "--instance", instance, "--port", str(ports[0]), "--hmr-port", str(ports[1]), "--bridge-port", str(ports[2]), "--timeout", str(timeout), *extra)
         if result.returncode:
@@ -1261,22 +1277,111 @@ if __name__ == "__main__":'''))
         self.assert_process_not_running(receipt['appPid'])
         self.assertTrue((run / 'about.json').is_file())
 
-    def test_ipv6_only_ephemeral_collision_selects_another_fixture_port(self):
-        real_socket = socket.socket
-        collided = False
-        def allocate(*args, **kwargs):
-            nonlocal collided
-            if args and args[0] == socket.AF_INET6 and not collided:
-                collided = True
-                busy = Mock()
-                busy.bind.side_effect = OSError(errno.EADDRINUSE, 'IPv6-only client owns this port')
-                return busy
-            return real_socket(*args, **kwargs)
-        with patch.object(socket, 'socket', side_effect=allocate):
+    def test_fixture_port_blocks_are_disjoint_and_below_ephemeral_ranges(self):
+        assigned = set()
+        for worker in [None, *(f'gw{i}' for i in range(8))]:
+            with self.subTest(worker=worker):
+                block = set(FixturePorts(worker).block)
+                self.assertGreaterEqual(len(block), 3)
+                self.assertGreaterEqual(min(block), 1024)
+                self.assertLess(max(block), 32768)
+                self.assertTrue(block.isdisjoint(assigned))
+                assigned.update(block)
+
+    def test_fixture_allocator_skips_collisions_and_advances_between_starts(self):
+        allocator = FixturePorts('gw0')
+        first = allocator.block.start
+        ipv4, ipv6 = Mock(), Mock()
+        ipv4.bind.side_effect = [OSError(errno.EADDRINUSE, 'IPv4 collision'), *([None] * 7)]
+        ipv6.bind.side_effect = [OSError(errno.EADDRINUSE, 'IPv6 collision'), *([None] * 6)]
+        with patch.object(socket, 'socket') as create_socket:
+            create_socket.return_value.__enter__.side_effect = [ipv4, ipv6] * 8
+            self.assertEqual(allocator.allocate(), [first + 2, first + 3, first + 4])
+            self.assertEqual(allocator.allocate(), [first + 5, first + 6, first + 7])
+        ipv6.setsockopt.assert_called_with(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
+
+    def test_ipv6_only_collision_selects_another_fixture_port(self):
+        bind = socket.socket.bind
+        collided = []
+
+        def collide_once(sock, endpoint):
+            if sock.family == socket.AF_INET6 and not collided:
+                collided.append(endpoint[1])
+                raise OSError(errno.EADDRINUSE, 'IPv6-only client owns this port')
+            return bind(sock, endpoint)
+
+        with patch.object(socket.socket, 'bind', collide_once):
             result = self.start()
         self.assertTrue(collided)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(launcher.read_receipt(self.scratch / 'one')['status'], 'ready')
+        receipt = launcher.read_receipt(self.scratch / 'one')
+        self.assertEqual(receipt['status'], 'ready')
+        self.assertNotIn(collided[0], receipt['ports'])
+
+    def test_stop_attributes_foreign_listener_without_killing_it(self):
+        result = self.start()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        run = self.scratch / 'one'
+        ready = launcher.read_receipt(run)
+        port = ready['ports'][0]
+        with socket.socket() as foreign:
+            foreign.bind(('127.0.0.1', port))
+            foreign.listen()
+            stopped = self.invoke('stop', '--run-dir', str(run))
+            self.assertNotEqual(stopped.returncode, 0)
+            receipt = launcher.read_receipt(run)
+            self.assertEqual(receipt['status'], 'failed')
+            endpoint, = receipt['remainingEndpoints']
+            self.assertEqual((endpoint['role'], endpoint['address'], endpoint['port']), ('dev', '127.0.0.1', port))
+            self.assertIn(f'dev [127.0.0.1]:{port}', receipt['cleanup'])
+            self.assertIn('no foreign process was killed', receipt['cleanup'])
+            owner = endpoint['owner']
+            if owner.get('status') == 'unavailable':
+                self.assertTrue(owner['reason'])
+                self.assertIn(f"unavailable: {owner['reason']}", receipt['cleanup'])
+            else:
+                self.assertEqual(owner['pid'], os.getpid())
+                self.assertTrue(owner['command'])
+                self.assertIs(owner['ownedGroup'], False)
+                self.assertIn(f"PID {os.getpid()} {owner['command']!r}, ownedGroup=False", receipt['cleanup'])
+            self.assert_process_not_running(ready['appPid'])
+            with socket.create_connection(('127.0.0.1', port), timeout=1):
+                pass
+
+    def test_cleanup_fails_when_listener_lookup_is_unavailable(self):
+        receipt = {'ports': [25000, 25001, 25002]}
+
+        def connect(endpoint, *, timeout):
+            if endpoint == ('::1', 25001):
+                return nullcontext()
+            raise ConnectionRefusedError
+
+        failures = ((FileNotFoundError(), 'not found'), (subprocess.TimeoutExpired('lsof', 1), 'timed out'))
+        for failure, reason in failures:
+            with (self.subTest(reason=reason),
+                  patch.object(sys, 'platform', 'darwin'),
+                  patch.object(os, 'getpgrp', return_value=os.getpid()),
+                  patch.object(os, 'killpg') as kill_group,
+                  patch.object(signal, 'signal'),
+                  patch.object(launcher, 'group_members', return_value=[]),
+                  patch.object(socket, 'create_connection', side_effect=connect),
+                  patch.object(subprocess, 'run', side_effect=failure) as lookup):
+                with self.assertRaisesRegex(RuntimeError, rf'hmr \[::1\]:25001.*unavailable: lsof {reason}'):
+                    launcher.cleanup(None, receipt)
+                self.assertEqual(receipt['remainingEndpoints'], [dict(role='hmr', address='::1', port=25001,
+                                      owner=dict(status='unavailable', reason=f'lsof {reason}'))])
+                kill_group.assert_called_once_with(os.getpid(), signal.SIGTERM)
+                self.assertEqual(lookup.call_args.kwargs['timeout'], 1)
+
+    def test_linux_listener_lookup_matches_local_address_or_wildcard(self):
+        listing = ('LISTEN 0 128 192.0.2.1:25000 0.0.0.0:* users:(("unrelated",pid=7,fd=3))\n'
+                   'LISTEN 0 128 *:25000 *:* users:(("fixture listener",pid=42,fd=4))\n')
+        with (patch.object(sys, 'platform', 'linux'),
+              patch.object(subprocess, 'run', return_value=subprocess.CompletedProcess([], 0, listing)),
+              patch.object(os, 'getpgid', return_value=os.getpid()) as group):
+            self.assertEqual(launcher.listener_owner(socket.AF_INET6, '::1', 25000),
+                             dict(pid=42, command='fixture listener', ownedGroup=True))
+            group.assert_called_once_with(42)
 
     def test_two_instances_stop_independently_and_reject_reuse(self):
         self.source_package()
