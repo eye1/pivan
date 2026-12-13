@@ -13,7 +13,7 @@ The bridge is local and opt-in:
 
 ## Scenario pages
 
-The launch, isolation, stop and evidence rules in this file apply to every page below. A page adds to them and never relaxes them. Nothing on these pages is needed for an ordinary launch, assertion, capture and evidence record. Put a new task-specific recipe on the matching page, not in this file: `tools/pivan-harness/tests/ci/test_contributor_docs.py` limits this file to 30,000 bytes so that it stays one complete read.
+Scenario pages add to the launch, isolation, stop and evidence rules here; they never relax them. Use this page for ordinary smoke and the matching scenario page for task-specific recipes. `tools/pivan-harness/tests/ci/test_contributor_docs.py` caps this runbook at 30,000 bytes so it fits one read.
 
 Read a page when the task:
 
