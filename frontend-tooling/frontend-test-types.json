@@ -1,7 +1,6 @@
 {
   "legacy": {
     "src/__tests__/AboutDialog.test.tsx": "dom",
-    "src/__tests__/ActivityFeed.test.tsx": "dom",
     "src/__tests__/ActivityFeedExpansion.test.tsx": "dom",
     "src/__tests__/ActivityFeedHistory.test.tsx": "dom",
     "src/__tests__/ActivityFeedRecentResults.test.tsx": "dom",
@@ -476,7 +475,6 @@
   },
   "renderBytes": {
     "src/__tests__/AboutDialog.test.tsx": 29701,
-    "src/__tests__/ActivityFeed.test.tsx": 40471,
     "src/__tests__/ActivityFeedExpansion.test.tsx": 6137,
     "src/__tests__/ActivityFeedHistory.test.tsx": 9971,
     "src/__tests__/ActivityFeedRecentResults.test.tsx": 12816,
