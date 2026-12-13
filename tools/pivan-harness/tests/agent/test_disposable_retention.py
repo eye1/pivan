@@ -27,8 +27,11 @@ def test_elapsed_boundary_without_closure_id_or_board(status, seconds):
 @pytest.mark.parametrize("suffix", ["", "**Closed at:** bad\n", "**Closed at:** 2026-01-01T00:00:00\n",
     "**Closed at:** 2099-01-01T00:00:00Z\n", "**Closed at:** 2020-01-01T00:00:00Z\n**Closed at:** 2020-01-01T00:00:00Z\n"])
 def test_missing_malformed_duplicate_future_date_retains(suffix):
+    text = "## Status: ✅ Done\n" + suffix
     with pytest.raises(ValueError):
-        policy.current_closure("## Status: ✅ Done\n" + suffix, NOW, 21600)
+        policy.current_closure(text, NOW, 21600)
+    with pytest.raises(ValueError):
+        policy.plan_scratch(text, None, None, NOW)
 
 
 def test_open_status_ignores_leftover_date():
@@ -72,13 +75,6 @@ def test_scratch_specific_duration_preserves_adjacent_policies(status, age):
 @pytest.mark.parametrize("status", ["🟡 Not started", "🟡 In progress", "🔴 Blocked"])
 def test_scratch_nonterminal_old_closure_retains(status):
     assert policy.plan_scratch(closed(NOW - timedelta(days=30), status), None, None, NOW)["state"] == "nonterminal"
-
-
-@pytest.mark.parametrize("suffix", ["", "**Closed at:** bad\n", "**Closed at:** 2026-01-01T00:00:00\n",
-    "**Closed at:** 2099-01-01T00:00:00Z\n", "**Closed at:** 2020-01-01T00:00:00Z\n**Closed at:** 2020-01-01T00:00:00Z\n"])
-def test_scratch_missing_malformed_duplicate_future_date_retains(suffix):
-    with pytest.raises(ValueError):
-        policy.plan_scratch("## Status: ✅ Done\n" + suffix, None, None, NOW)
 
 
 def test_six_hour_disposable_expiry_preserves_default_and_origin(branch_fixture):

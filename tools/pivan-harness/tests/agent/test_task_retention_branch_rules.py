@@ -97,15 +97,19 @@ def test_repository_names_include_pending_and_bound_unique_names(total):
 
 def test_select_candidates_uses_only_live_exact_or_delimited_heads_in_inventory_order():
     groups, _ = rules.group_associations([
-        association(name="alias", feature="custom"), association(feature="not-live"),
+        association(name="alias", feature="custom"), association(feature="t1459-renamed"),
+        association(feature="not-live"),
         association(name="missing", feature="unresolved"),
     ], CONTEXTS)
     inventories = {
         "other": {REF + "t1459-old": "a" * 40, REF + "custom": "b" * 40},
-        "repo": {REF + branch: "a" * 40 for branch in ["t1459-old", "not1459", "custom", "Custom", "unresolved", "xt1459"]},
+        "repo": {REF + branch: "a" * 40 for branch in [
+            "t1459-old", "not1459", "custom", "Custom", "unresolved", "xt1459", "t1459-renamed",
+        ]},
     }
     assert rules.select_candidates(inventories, CONTEXTS, groups) == [
         ("other", REF + "t1459-old"), ("repo", REF + "custom"), ("repo", REF + "t1459-old"),
+        ("repo", REF + "t1459-renamed"),
     ]
 
 
