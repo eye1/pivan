@@ -8,6 +8,7 @@ import { buildKanbanAutonomyPolicy } from "../model/kanbanAutonomy";
 import { buildKanbanBranchPrSnapshot } from "../model/kanbanBranchPr";
 import { deriveKanbanBlockerPresentation } from "../model/kanbanBlockerPresentation";
 import { deriveKanbanSessionTraceability } from "../model/kanbanScheduler";
+import { projectTaskDetails } from "../model/taskDetailPresentation";
 import { deriveSingleCardDispatcherEligibility } from "../index";
 import { deriveStartWorkflowEligibility } from "../model/kanbanWorkflow";
 import { selectKanbanSessionPaths } from "../state/kanbanSessionSelectors";
@@ -93,7 +94,7 @@ export function KanbanTaskDetailContent({
   const canResumeTask = Boolean(
     onResumeDispatcher && !dispatcherSaving && traceability.resumeAvailable,
   );
-  const nextActionText = metadata?.handoffNextAction ?? card.nextAction;
+  const details = projectTaskDetails(card, traceability.reason);
   const blockerPresentation = deriveKanbanBlockerPresentation({
     workflowEligibilityReasons: !metadata ? workflowEligibility.reasons : [],
     dispatcherEligibilityReasons:
@@ -118,7 +119,7 @@ export function KanbanTaskDetailContent({
     >
       <TaskBriefSection
         card={card}
-        scheduler={scheduler}
+        brief={details.brief}
         liveCockpitSessionIds={liveCockpitSessionIds}
         localResumeSessionPath={localResumeSessionPath}
         ciMonitorRecord={ciMonitorRecord}
@@ -134,10 +135,9 @@ export function KanbanTaskDetailContent({
       />
       <TaskGeneralInfoSection
         task={task}
-        metadata={metadata}
+        general={details.general}
         scheduler={scheduler}
         traceability={traceability}
-        nextActionText={nextActionText}
         blockerItems={blockerItems}
         canResumeTask={canResumeTask}
         onResumeDispatcher={onResumeDispatcher}
@@ -163,10 +163,7 @@ export function KanbanTaskDetailContent({
         hasMetadata={Boolean(metadata)}
         onOpenArtifact={onOpenArtifact}
       />
-      <TaskDetailEvidenceSection
-        evidence={metadata?.handoffEvidence}
-        fallback={scheduler?.lastOutcome}
-      />
+      <TaskDetailEvidenceSection {...details.evidence} />
       <TaskDetailRawTransitions
         transitions={metadata?.transitions}
         warnings={task.kanbanReadWarnings}

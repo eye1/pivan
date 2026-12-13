@@ -1,5 +1,4 @@
 import type { TaskSummary } from "../../../types";
-import { getKanbanLaneTitle, type KanbanCard } from "../model/kanbanBoard";
 import type { KanbanFilterPrefs } from "../model/kanbanBoardFilters";
 import { getPivanStorageItem, setPivanStorageItem } from "../../../lib/pivanStorage";
 const KANBAN_FILTER_PREF_KEY = "kanban-filters";
@@ -34,13 +33,4 @@ function serializeKanbanFilterPrefs(prefs: KanbanFilterPrefs): string | null {
 export function persistKanbanFilterPrefs(prefs: KanbanFilterPrefs) {
   const serialized = serializeKanbanFilterPrefs(prefs);
   if (serialized !== null) setPivanStorageItem(KANBAN_FILTER_PREF_KEY, serialized);
-}
-
-export function metadataText(value: string | number | null | undefined, fallback = "—") {
-  if (value === null || value === undefined || value === "") return fallback;
-  return String(value);
-}
-
-export function currentLaneLabel(card: KanbanCard): string {
-  return getKanbanLaneTitle(card.laneId);
 }
