@@ -3,6 +3,7 @@ import remote_ci_receipt_compat as records
 import json
 
 import pytest
+from harness_kit import build_task, build_workspace, repository_record
 
 import task_retention_worktrees as worktrees
 import task_completion
@@ -23,9 +24,7 @@ def test_pr_base_is_allocation_specific_not_first_repository_name():
 
 def test_branch_qualified_aliases_are_independent_competing_claims(resources):
     root, task, _, primary, target, _ = resources
-    other = task.parent / "T0002-competing"
-    other.mkdir()
-    (other / "checklist.md").write_text("## Status: 🟡 In progress\n")
+    other = build_task(task.parent / "T0002-competing", status="🟡 In progress")
     aliases = root / "scratch.noindex/E0005/T0002/source-allocations/demo"
     aliases.mkdir(parents=True)
     (aliases / "claim").symlink_to(target)
@@ -40,12 +39,10 @@ def test_branch_qualified_aliases_are_independent_competing_claims(resources):
 
 @pytest.fixture
 def allocation_metadata(tmp_path):
-    task = tmp_path / "epics/E0005-demo/T0001-example"
-    task.mkdir(parents=True)
-    (task / "kanban.json").write_text(json.dumps({"schemaVersion": 1, "repositories": [
-        {"name": "demo", "featureBranch": "t0001-feature", "baseBranch": "origin/main"},
-    ]}))
-    return task
+    epic = build_workspace(tmp_path, "E0005-demo")
+    return build_task(epic / "T0001-example", status="🟡 In progress", metadata={
+        "repositories": [repository_record("demo", feature="t0001-feature", base="origin/main")],
+    })
 
 
 def test_setup_cas_preserves_concurrent_metadata_and_reports_conflict(allocation_metadata, monkeypatch):
