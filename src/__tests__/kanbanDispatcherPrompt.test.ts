@@ -155,6 +155,9 @@ describe("dispatcher prompt structure and routing", () => {
       .split("**Unfinished:**")[1]
       .split("**Done or Cancelled:**");
     const handoff = terminal.split(sections[5])[0];
+    expect(handoff.trimStart()).toMatch(
+      /^start the handoff with `## Task handoff <!-- pivan-task-handoff: done -->` on its own line, then write items 1–5 below it\./,
+    );
     expect([...handoff.matchAll(/^\d\. \*\*(.+?):\*\*/gm)].map(([, label]) => label)).toEqual([
       "Headline",
       "PR grid",
@@ -178,7 +181,9 @@ describe("dispatcher prompt structure and routing", () => {
     expect(handoff).toContain("No details footer");
     expect(handoff).toContain("**Change size (Done only):**");
     expect(handoff).toContain("read the recorded `changeSize` of each merged PR in `kanban.json`");
-    expect(handoff).toContain("fenced `pivan-change-size` block");
+    expect(handoff).toContain(
+      "put the fenced `pivan-change-size` block last, after item 5 (if present)",
+    );
     expect(handoff).toContain("Do not calculate or format the numbers yourself");
     expect(handoff).toContain("collapsed Change size section");
     expect(handoff).toContain("Omit the block when no merged PR has a record or when Cancelled");

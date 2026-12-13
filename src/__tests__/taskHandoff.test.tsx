@@ -106,6 +106,29 @@ describe("Task handoff presentation", () => {
     expect(summary.closest("details")).toHaveAttribute("open");
   });
 
+  it("keeps a legacy summary visible and puts its Change size disclosure on its own", () => {
+    const text =
+      "**T2132 · Guided Create setup: ✅ Done.**\n\n**Needs you:** Nothing.\n\n" +
+      "## Task handoff <!-- pivan-task-handoff: done -->" +
+      changeSizeBlock(JSON.stringify([{ number: 7, changeSize }]));
+    const { container } = render(feed(text));
+    expect(screen.getByText("T2132 · Guided Create setup: ✅ Done.")).toBeVisible();
+    expect(container.querySelector(".pi-task-handoff")).toBeNull();
+    const summary = screen.getByText("Change size", { selector: "summary" });
+    expect(summary.closest("details")).not.toHaveAttribute("open");
+    fireEvent.click(summary);
+    expect(screen.getByRole("table", { name: "Change size for PR #7" })).toBeVisible();
+    expect(container.querySelector("pre")).toBeNull();
+  });
+
+  it("renders no disclosure for a whitespace-only handoff before another heading", () => {
+    const text = "## Task handoff <!-- pivan-task-handoff: done -->\n\n \t\n## Next\nStill here.";
+    const { container } = render(feed(text));
+    expect(container.querySelector(".pi-task-handoff, .change-size-details")).toBeNull();
+    expect(screen.getByRole("heading", { name: "Next" })).toBeVisible();
+    expect(screen.getByText("Still here.")).toBeVisible();
+  });
+
   it.each([
     ["no record", handoff("done")],
     ["empty record list", handoff("done") + changeSizeBlock("[]")],

@@ -665,7 +665,10 @@
     "src/__tests__/taskGitComparisons.test.tsx": 69241,
     "src/__tests__/taskGitInventory.test.tsx": 17066,
     "src/__tests__/taskGitReviewContinuity.test.tsx": 25790,
-    "src/__tests__/taskHandoff.test.tsx": 10421,
+    "src/__tests__/taskHandoff.test.tsx": {
+      "bytes": 11737,
+      "reason": "Prove that a legacy change-size-only handoff remains usable and a blank handoff leaves subsequent content visible."
+    },
     "src/__tests__/timingPresentation.test.tsx": 20941,
     "src/__tests__/toolBoundaryGuardSetting.test.tsx": 12729,
     "src/__tests__/toolExecutionTimer.test.tsx": 8813,
