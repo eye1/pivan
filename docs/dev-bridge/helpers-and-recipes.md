@@ -60,6 +60,10 @@ The full development bridge accepts `raw '{"type":"press-enter-selector","select
 
 The full development bridge accepts `raw '{"type":"press-arrow-selector","selector":".target","key":"ArrowDown"}'` (or `ArrowUp`, with optional zero-based `index`). It delivers a bubbling, cancelable synthetic keydown without moving focus; `keyDispatched`, `defaultPrevented` and `isTrusted: false` report delivery, not application behavior. Focus the target first and assert the resulting selection separately. This is not trusted/native input or accessibility certification.
 
+## Editor shortcut smoke
+
+Use `raw '{"type":"press-editor-shortcut","selector":".editor-panel","key":"7"}'` in the full development bridge. Only `5`, `6`, `7` (command only) and `N` (shift-command) are accepted. It uses the same synthetic keydown semantics as the arrow command. Assert the resulting pressed surface or New AI Session dialog separately.
+
 ## Synthetic image paste
 
 The raw `paste-test-image` command dispatches a synthetic paste event carrying image bytes to the textarea at `selector`/`index`; `name`, `mimeType` and `dataBase64` are optional. It accepts optional `clipboardText` with synthetic image bytes and reports `defaultPrevented` and the textarea `value`: it tests the real paste owner, not an OS clipboard keystroke.

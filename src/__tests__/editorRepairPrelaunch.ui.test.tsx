@@ -39,6 +39,24 @@ describe.each(["harnessSyncRepairDialog", "localCheckRepairDialog"] as const)(
       hook.store.dispatch(workspaceLoaded(makeWorkspaceSummary({ root: "/ws" })));
       return { ...hook, openPiSession };
     }
+    it("keeps the confirmation open and landing unchanged when prompt construction fails", async () => {
+      const { result, openPiSession, store } = setup();
+      const builder =
+        name === "harnessSyncRepairDialog"
+          ? buildWorkspaceHarnessSyncRepairPrompt
+          : buildWorkspaceLocalHarnessCheckRepairPrompt;
+      const failure = new Error("Prompt unavailable");
+      vi.mocked(builder).mockRejectedValueOnce(failure);
+      act(() => result.current[name].request());
+      const landing = store.getState();
+      await act(async () => {
+        await expect(result.current[name].start()).rejects.toBe(failure);
+      });
+      expect(result.current[name].open).toBe(true);
+      expect(openPiSession).not.toHaveBeenCalled();
+      expect(store.getState()).toEqual(landing);
+    });
+
     it.each([undefined, { model: { provider: "fixture", id: "repair" }, thinkingLevel: "high" }])(
       "forwards only confirmed choices %j",
       async (overrides) => {
@@ -46,9 +64,18 @@ describe.each(["harnessSyncRepairDialog", "localCheckRepairDialog"] as const)(
         act(() => result.current[name].request());
         expect(openPiSession).not.toHaveBeenCalled();
         await act(async () => result.current[name].start(overrides));
+        const label =
+          name === "harnessSyncRepairDialog" ? "Harness sync repair" : "Local Check repair";
         expect(openPiSession).toHaveBeenCalledExactlyOnceWith(
-          expect.objectContaining({ overrides, initialPrompt: "repair prompt" }),
+          expect.objectContaining({
+            overrides,
+            initialPrompt: "repair prompt",
+            label,
+            sessionName: label,
+            showCockpit: true,
+          }),
         );
+        expect(result.current[name].open).toBe(false);
       },
     );
     it.each(["cancel", "unmount", "workspace"] as const)(

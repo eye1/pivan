@@ -140,6 +140,7 @@ function mountActions() {
 
 afterEach(() => {
   for (const dispose of disposals.splice(0)) dispose();
+  vi.clearAllMocks();
 });
 
 describe("editor launch callback lifetime", () => {
@@ -159,6 +160,49 @@ describe("editor launch callback lifetime", () => {
       }
     },
   );
+
+  it("keeps the Epic dialog and landing unchanged when prompt construction rejects", async () => {
+    const { store, read, hideKanbanBoard, setPiTabs } = mountActions();
+    const error = new Error("prompt unavailable");
+    vi.mocked(buildWorkspaceEpicAssistantPrompt).mockRejectedValueOnce(error);
+    const epic = makeEpicSummary();
+    act(() => read().actions.newSessionDialog.request());
+    const { tabs, uiPrefs, harness } = store.getState();
+    await act(async () => {
+      await expect(
+        read().actions.newSessionDialog.start({ mode: "epic-assistant", epic }),
+      ).rejects.toBe(error);
+    });
+    expect(buildWorkspaceEpicAssistantPrompt).toHaveBeenCalledWith({
+      epic,
+      workspaceRoot: "/editor-lifetime-fixture",
+    });
+    expect(read().actions.newSessionDialog.open).toBe(true);
+    expect(store.getState().tabs).toEqual({
+      ...tabs,
+      focusIntentGeneration: tabs.focusIntentGeneration + 1,
+    });
+    expect(store.getState().uiPrefs).toBe(uiPrefs);
+    expect(store.getState().harness).toBe(harness);
+    expect(piRpcStartSession).not.toHaveBeenCalled();
+    expect(hideKanbanBoard).not.toHaveBeenCalled();
+    expect(setPiTabs).not.toHaveBeenCalled();
+  });
+
+  it("lands a confirmed plain session without preparing a prompt", async () => {
+    const { store, read, hideKanbanBoard } = mountActions();
+    act(() => read().actions.newSessionDialog.request());
+    await act(async () => read().actions.newSessionDialog.start({ mode: "plain" }));
+    expect(read().actions.newSessionDialog.open).toBe(false);
+    expect(piRpcStartSession).toHaveBeenCalledOnce();
+    expect(buildWorkspaceEpicAssistantPrompt).not.toHaveBeenCalled();
+    expect(hideKanbanBoard).toHaveBeenCalledOnce();
+    expect(store.getState().tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
+    expect(store.getState().uiPrefs).toMatchObject({
+      sidebarView: "pi-sessions",
+      activeCockpitRailPanel: "session",
+    });
+  });
 
   it.each([false, true])(
     "captures Epic assistant focus before preparing its prompt (navigation=%s)",

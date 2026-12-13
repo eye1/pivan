@@ -11,6 +11,7 @@ vi.mock("../services/piRpc", () => ({ piRpcListSessionsSnapshot: list }));
 afterEach(() => {
   cleanup();
   list.mockReset();
+  vi.useRealTimers();
 });
 const row = (label: string) => ({ id: label, path: `/${label}.jsonl`, label, timestamp: "" });
 
@@ -97,6 +98,44 @@ it.each(["success", "failure"])(
         .filter(([, request]) => request?.workspaceRoot === "/b" && !request.cancel)
         .every(([, request]) => !request?.cursor),
     ).toBe(true);
+  },
+);
+
+it.each(["replace", "clear", "exit", "unmount"] as const)(
+  "does not publish an in-flight search after %s",
+  async (change) => {
+    vi.useFakeTimers();
+    let finish!: () => void;
+    list.mockImplementation(async (query, request) => {
+      if (request?.cancel) return { sessions: [] };
+      if (query === "first")
+        return new Promise((resolve, reject) => {
+          finish = () =>
+            change === "clear"
+              ? reject(new Error("obsolete failure"))
+              : resolve({ sessions: [row("stale")] });
+        });
+      return { sessions: query ? [row(query)] : [] };
+    });
+    const { result, rerender, unmount } = renderHook(({ active }) => useResumePicker(active), {
+      initialProps: { active: true },
+    });
+    await act(async () => {});
+    act(() => result.current.changeFilter("first"));
+    await act(async () => vi.advanceTimersByTimeAsync(250));
+    expect(finish).toBeTypeOf("function");
+    if (change === "replace") act(() => result.current.changeFilter("second"));
+    if (change === "clear") act(() => result.current.changeFilter("  "));
+    if (change === "exit") rerender({ active: false });
+    if (change === "unmount") unmount();
+    expect(list.mock.calls.at(-1)?.[1]?.cancel).toBe(true);
+    expect(list.mock.calls.some(([query]) => query === "second")).toBe(false);
+    await act(async () => finish());
+    if (change === "unmount") return;
+    if (change === "exit") rerender({ active: true });
+    await act(async () => vi.advanceTimersByTimeAsync(250));
+    expect(result.current.sessions).toEqual(change === "replace" ? [row("second")] : []);
+    expect(result.current.error).toBeNull();
   },
 );
 
