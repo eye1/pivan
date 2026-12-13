@@ -16,6 +16,7 @@ export interface PiSessionShellContextValue {
   openPiSession: (options?: {
     showCockpit?: boolean;
     canLand?: () => boolean;
+    backgroundStartLabel?: string;
     overrides?: PiSessionOverrides;
     label?: string;
     sessionName?: string;

@@ -86,7 +86,7 @@ beforeEach(() => {
 });
 
 describe("Cockpit Friction counter integration", () => {
-  it("launches the clicked duplicate/tied card with a source snapshot before destination navigation", async () => {
+  it("starts the clicked duplicate/tied card in the background without leaving Friction", async () => {
     const { store, load } = setup();
     const heading = "### 2026-10-20 13:39 — Duplicate";
     const sourceFile = "/Pi sessions/source [1];'literal'.jsonl";
@@ -100,15 +100,7 @@ describe("Cockpit Friction counter integration", () => {
         `${heading}\n- Finding: FIRST_SENTINEL\n\n${heading}\n- Finding: LAST_SELECTED\n- Routed to: E0001/T0123`,
       );
     });
-    shell.value.openPiSession.mockImplementation(() => {
-      load(
-        2,
-        "/ws/epics/E0001-harness/T0123-destination",
-        `${heading}\n- Finding: DESTINATION_SENTINEL`,
-      );
-      store.dispatch(userLiveSessionChanged(2));
-      return "destination";
-    });
+    shell.value.openPiSession.mockReturnValue("destination");
     fireEvent.click(screen.getByRole("button", { name: /Friction/ }));
     const buttons = screen.getAllByRole("button", { name: /Propose ticket for friction entry/ });
     expect(buttons[0].getAttribute("aria-label")).toContain("entry 2");
@@ -125,17 +117,17 @@ describe("Cockpit Friction counter integration", () => {
     await act(async () => {});
     const options = shell.value.openPiSession.mock.calls[0]?.[0];
     expect(options).toMatchObject({
-      showCockpit: true,
+      backgroundStartLabel: "Starting Friction ticket proposal",
       sessionName: "Friction ticket proposal",
       shellContext: null,
     });
     expect(options?.initialPrompt).toContain("LAST_SELECTED");
     expect(options?.initialPrompt).toContain(sourceFile);
     expect(options?.initialPrompt).toContain(`${taskPath}/friction.md`);
-    expect(options?.initialPrompt).not.toMatch(
-      /FIRST_SENTINEL|DESTINATION_SENTINEL|General metrics:/,
-    );
-    expect(store.getState().harness.liveCockpitSessionId).toBe(2);
+    expect(options?.initialPrompt).not.toMatch(/FIRST_SENTINEL|General metrics:/);
+    expect(store.getState().harness.liveCockpitSessionId).toBe(1);
+    expect(frictionTab()).toHaveAttribute("aria-pressed", "true");
+    expect(buttons[0]).toHaveFocus();
   });
 
   it("uses refreshed evidence, disables absent launch prerequisites and exposes launch refusal", async () => {

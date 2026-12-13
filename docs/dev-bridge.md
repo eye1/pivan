@@ -2,7 +2,7 @@
 
 The bridge is Pivan's local HTTP control surface for development smoke tests. It lets scripts drive a live Tauri app, inspect state/DOM, set up UI state, and request app-owned screenshots without manual clicking.
 
-This file is the common smoke runbook: launch an owned development instance, confirm readiness and identity, drive and assert the behavior, capture, and record evidence. Read the introduction, [quick path](#quick-path-for-task-smoke), selected [launch mode](#launch-modes), [commands](#commands-and-results), [capture](#screenshot-capture), [evidence contract](#smoke-evidence-contract), [risk-selected recipe](#risk-selected-smoke-recipe) and [summary](#taskpr-evidence-summary) for app smoke; add diagnostics only when affected. Command syntax is not repeated here: `scripts/dev_bridge.sh help` lists the commands and `scripts/dev_bridge.sh help <command>` explains one. Specialized fixtures and diagnostics are on the [scenario pages](#scenario-pages); read one only when the task needs it.
+For app smoke, read this introduction, the [quick path](#quick-path-for-task-smoke), selected [launch mode](#launch-modes), [commands](#commands-and-results), [capture](#screenshot-capture), [evidence contract](#smoke-evidence-contract), [risk-selected recipe](#risk-selected-smoke-recipe) and [summary](#taskpr-evidence-summary). Use `scripts/dev_bridge.sh help` for syntax and `scripts/dev_bridge.sh help <command>` for one command. Read the [scenario pages](#scenario-pages) for fixtures or diagnostics only when needed.
 
 The bridge is local and opt-in:
 

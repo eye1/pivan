@@ -74,7 +74,8 @@ Before stopping with unfinished work, record the reason with `kanban-transition`
 2. **PR grid:** one row per PR, even for one PR: `PR | What it delivered | State`. Link each `#number` and show Merged, Open or Closed as verified. With no PR, use `PR: N/A — <concrete reason>` instead.
 3. **What changed:** one or two plain sentences on the user-visible result.
 4. **Needs you:** name the action or say “nothing”.
-5. **Worth knowing:** omit unless an exception matters, such as a repair, deviation, failed-then-fixed check, skipped or weaker validation, accepted unmerged work, risk or unticketed follow-up. Keep failures, refusals and open obligations visible here or in the grid; label unknowns and never call pending green.
+5. **Friction (Done only):** After closing, run `f="$PIVAN_TASK_PATH/friction.md"; if [ -e "$f" ]; then awk '/^### [0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2} — [^[:space:]]/ {n++} END {print n+0}' "$f"; else printf '0\n'; fi`. Copy the count; do not tally by hand. Only when N ≥ 1, add its own line after **Needs you**: `[Friction recorded: N entries](/absolute/task/path/friction.md)` (use “1 entry” for one; substitute the actual absolute file path). Omit the line on Cancelled or when the count is zero.
+6. **Worth knowing:** omit unless an exception matters, such as a repair, deviation, failed-then-fixed check, skipped or weaker validation, accepted unmerged work, risk or unticketed follow-up. Keep failures, refusals and open obligations visible here or in the grid; label unknowns and never call pending green.
 
 Keep technical evidence in task/PR state, not in the visible handoff. Non-blocking warnings go only in trace. No details footer other than the Done-only section below.
 
