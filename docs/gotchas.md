@@ -104,6 +104,8 @@ Runtime overrides still work after restart: `localStorage.setItem("pivan.state-l
 
 ## App restart — isolated dev process / stale port cleanup
 
+**Rust edits not picked up:** managed smoke instances and any launch with `PIVAN_DEV_NO_WATCH=1` run `tauri dev --no-watch`, so a `src-tauri` change needs a stop and relaunch; this is expected, not a hung rebuild.
+
 **One instance:** Only kill the specific `tauri dev` instance. Never use a broad product-name `pkill` — it can kill production builds too. `launch-dev.sh` prints the temp config path and ports for the instance.
 
 ```bash

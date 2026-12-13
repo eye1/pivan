@@ -6,6 +6,11 @@ import {
   type PendingPiImageAttachment,
 } from "../../../services/piImageAttachments";
 import { piRpcDeleteTempImageAttachment } from "../../../services/piRpc";
+import {
+  GUIDED_TASK_IMAGE_BYTE_LIMIT,
+  GUIDED_TASK_IMAGE_LIMIT,
+  isGuidedTaskImageMimeType,
+} from "../model/guidedCreateTaskIntake";
 
 export type GuidedImageDraft = {
   id: number;
@@ -63,7 +68,7 @@ class ImageDraftOwner {
   }
 
   rejectUnsupported() {
-    if (this.entries.length >= 8) return;
+    if (this.entries.length >= GUIDED_TASK_IMAGE_LIMIT) return;
     this.entries.push({
       id: ++this.sequence,
       name: "Unsupported screenshot",
@@ -74,10 +79,10 @@ class ImageDraftOwner {
 
   add(files: File[]) {
     for (const file of files) {
-      if (this.entries.length >= 8) break;
+      if (this.entries.length >= GUIDED_TASK_IMAGE_LIMIT) break;
       const entry: GuidedImageDraft = { id: ++this.sequence, name: file.name || "Screenshot" };
       this.entries.push(entry);
-      if (!file.size || file.size > 50 * 1024 * 1024) {
+      if (!file.size || file.size > GUIDED_TASK_IMAGE_BYTE_LIMIT) {
         entry.error = "Image must be nonempty and at most 50 MiB. Remove it and paste another.";
         continue;
       }
@@ -140,9 +145,7 @@ export function useGuidedTaskImages(workspaceRoot: string | undefined) {
       ];
       if (
         types.some(
-          (type) =>
-            type.toLowerCase().startsWith("image/") &&
-            !["image/png", "image/jpeg", "image/gif", "image/webp"].includes(type.toLowerCase()),
+          (type) => type.toLowerCase().startsWith("image/") && !isGuidedTaskImageMimeType(type),
         )
       )
         owner.rejectUnsupported();

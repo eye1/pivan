@@ -19,45 +19,32 @@ import { gitSyncDiagnosticCleared, gitSyncDiagnosticSet } from "../../git/state/
 import { flushPendingGitSync, loadAllGitStatus } from "../../git/commands";
 import { syncWorkspaceOnPiStart } from "../../../services/git";
 import { selectWorkspaceAutoSyncRequest } from "../../../store/selectors/uiPrefsSelectors";
-import {
-  AUTO_SYNC_SKIPPED,
-  type WorkspaceAutoSyncPreference,
-} from "../../../shared/workspaceAutoSync";
-function isGitIndexLockContention(message: string): boolean {
-  const normalized = message.replace(/\\/g, "/").toLowerCase();
-  return (
-    normalized.includes("unable to create") &&
-    normalized.includes(".git/index.lock") &&
-    normalized.includes("file exists")
-  );
-}
+import { createStartGitSync } from "../application/startGitSync";
 
 export function createSessionEffects(
   dispatch: AppDispatch,
   workspaceRoot?: string | null,
 ): SessionEffects {
-  const admission = () =>
-    dispatch((_dispatch, getState) => {
-      const request = selectWorkspaceAutoSyncRequest(getState());
-      return workspaceRoot == null || request?.workspaceRoot === workspaceRoot ? request : null;
-    });
-  let startedAdmission: WorkspaceAutoSyncPreference | null = null;
-  const currentDiagnostic = () =>
-    dispatch((_dispatch, getState) => getState().git.currentGitSyncDiagnostic);
-  let diagnosticAtStart: ReturnType<typeof currentDiagnostic> = null;
-  const routeGitSyncIssue = (message: string) => {
-    dispatch(
-      gitSyncDiagnosticSet({
-        source: "pi-start",
-        severity: message.startsWith("⚠️") ? "warning" : "error",
-        message,
-        retryable: isGitIndexLockContention(message),
-        updatedAt: Date.now(),
-      }),
-    );
-  };
-
   return {
+    ...createStartGitSync(
+      {
+        readRequest: () =>
+          dispatch((_dispatch, getState) => selectWorkspaceAutoSyncRequest(getState())),
+        readDiagnostic: () =>
+          dispatch((_dispatch, getState) => getState().git.currentGitSyncDiagnostic),
+        start: syncWorkspaceOnPiStart,
+        publishIssue: (issue) => {
+          dispatch(gitSyncDiagnosticSet({ source: "pi-start", ...issue, updatedAt: Date.now() }));
+        },
+        clearDiagnostic: () => {
+          dispatch(gitSyncDiagnosticCleared());
+        },
+        refreshStatus: () => {
+          void dispatch(loadAllGitStatus({ background: true }));
+        },
+      },
+      workspaceRoot,
+    ),
     contextUsageInvalidated: (sessionId) =>
       dispatch((_dispatch, getState) => getState().piRpc?.sessions[sessionId]?.contextPct === null),
     refreshSnapshot: refreshPiRpcSessionSnapshot,
@@ -94,32 +81,8 @@ export function createSessionEffects(
         }),
       );
     },
-    gitEnabled: () => !!admission(),
-    startGitSync: () => {
-      startedAdmission = admission();
-      diagnosticAtStart = currentDiagnostic();
-      return startedAdmission
-        ? syncWorkspaceOnPiStart(startedAdmission)
-        : Promise.resolve(AUTO_SYNC_SKIPPED);
-    },
     flushGitSync: (sessionId) => {
       void dispatch(flushPendingGitSync({ sessionId }));
-    },
-    gitSucceeded: (message) => {
-      if (!startedAdmission || admission() !== startedAdmission || message === AUTO_SYNC_SKIPPED)
-        return;
-      if (currentDiagnostic() === diagnosticAtStart) {
-        if (message.startsWith("⚠️")) routeGitSyncIssue(message);
-        else dispatch(gitSyncDiagnosticCleared());
-      }
-      void dispatch(loadAllGitStatus({ background: true }));
-    },
-    gitFailed: (error) => {
-      if (!startedAdmission || admission() !== startedAdmission) return;
-      const message = error instanceof Error ? error.message : String(error);
-      if (currentDiagnostic() === diagnosticAtStart)
-        routeGitSyncIssue(`Pi git sync failed: ${message}`);
-      void dispatch(loadAllGitStatus({ background: true }));
     },
   };
 }

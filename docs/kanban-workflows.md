@@ -607,10 +607,11 @@ fact when it helps the decision and keeps remaining delivery obligations visible
 technical evidence remains in task/PR state. Clarification keeps the existing
 questionnaire-only transport, without an appended handoff.
 
-Only an actual Done or Cancelled judgment ends with the level-two heading
-`## Task handoff <!-- pivan-task-handoff: done -->` or the `cancelled` token,
-making that message's handoff expanded by default. The [dispatcher](../src-tauri/harness-prompts/kanban-dispatcher.md#5-stopping-and-reporting)
-puts the outcome first, then a linked grid of all PRs and their states (or a reason
+Only an actual Done or Cancelled judgment includes a handoff. The
+[dispatcher](../src-tauri/harness-prompts/kanban-dispatcher.md#5-stopping-and-reporting)
+opens it with `## Task handoff <!-- pivan-task-handoff: done -->` on its own line
+(`cancelled` for cancellation), making the handoff expanded by default. Below the
+heading come the outcome, a linked grid of all PRs and their states (or a reason
 there is no PR), what changed, and **Needs you**. If the task recorded any friction,
 a Done handoff then shows one **Friction recorded: N entries** line that links to
 `friction.md`, counted after closing. The line is absent for zero entries and on
@@ -625,15 +626,17 @@ The total, the "Not in total" categories and the rules, fallback, truncation, re
 and binary notes stay visible in every view. A handoff message that embeds a legacy
 `pivan-change-size` block renders that block instead. Because records are read when
 rendering, a reopened task's earlier Done handoffs show its later merged PRs too. The
-section is absent without records, without a session task and on Cancelled handoffs. Failures, unknowns and open obligations stay visible.
+automatically attached section is absent without records, without a session task
+and on Cancelled handoffs. Failures, unknowns and open obligations stay visible.
 Read the cockpit's Git, Checklist, Trace and Smoke tabs for technical evidence;
 non-blocking warnings stay in the trace. Cancellation implies neither Done nor
 successful delivery. The token describes presentation, not canonical lifecycle or
 permission. Session Markdown recognizes
 this heading (bare/unknown context defaults collapsed), ends it at the next
 level-one/two heading, and leaves quoted/fenced examples, raw/streaming output,
-initial prompts and Debug access unchanged. Manual toggles survive ordinary
-rerenders. Task status is not looked up retroactively for old replies; a session
+initial prompts and Debug access unchanged. Without handoff text, the disclosure
+is omitted and valid Change size records render on their own. Manual toggles survive
+ordinary rerenders. Task status is not looked up retroactively for old replies; a session
 ending, phase completion or merged PR does not establish Done. Current controls,
 completion requirements and authorized diagnosis/repair are unchanged.
 

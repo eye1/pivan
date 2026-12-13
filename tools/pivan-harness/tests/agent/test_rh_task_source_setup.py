@@ -3,11 +3,13 @@ from __future__ import annotations
 import json
 import os
 import stat
-import subprocess
-import sys
 from pathlib import Path
 
 import pytest
+from harness_kit import (
+    build_task, build_workspace, cli, executable, git, isolated_env, pull_request_record,
+    repository_record, seeded_remote_checkout, write_kanban, write_raw,
+)
 from saved_ci_fixtures import router
 
 
@@ -18,23 +20,22 @@ ROOT = Path(__file__).resolve().parents[4]
 CLI = ROOT / "tools" / "pivan-harness" / "cli.py"
 
 
-def workspace(root: Path, *, repos_json: str) -> tuple[Path, Path]:
-    (root / "epics" / "E0005-pivan" / "T0825-model-proof-task-source-setup").mkdir(parents=True)
-    (root / "AGENTS.md").write_text("# rules\n", encoding="utf-8")
-    (root / "README.md").write_text("# tasks\n", encoding="utf-8")
-    epic = root / "epics" / "E0005-pivan"
-    epic.joinpath("repos.json").write_text(repos_json, encoding="utf-8")
-    task = epic / "T0825-model-proof-task-source-setup"
-    task.joinpath("checklist.md").write_text("# Task\n\n## Status: 🟡 In progress\n", encoding="utf-8")
-    task.joinpath("trace.md").write_text("# Trace\n", encoding="utf-8")
+TASK_PATH = "epics/E0005-pivan/T0825-model-proof-task-source-setup"
+
+
+def workspace(root: Path, *, catalog=None, metadata=None) -> tuple[Path, Path]:
+    build_workspace(root, "E0005-pivan", catalog=catalog)
+    task = build_task(root / TASK_PATH, status="🟡 In progress", metadata=metadata)
     return root, task
 
 
+def overlay_legacy_board(task, **fields):
+    path = task / "kanban.json"
+    write_raw(path, json.dumps({**json.loads(path.read_text()), **fields}) + "\n")
+
+
 def fake_worktree_helper(path: Path) -> Path:
-    helper = path / "fake-task-worktree.sh"
-    helper.write_text(
-        """#!/usr/bin/env bash
-set -eu
+    return executable(path / "fake-task-worktree.sh", """set -eu
 printf '%s\\0' "$@" > "$FAKE_ARGS_PATH.argv"
 task=""
 branch=""
@@ -57,77 +58,42 @@ printf '%s\n' "  Branch:        $branch"
 printf '%s\n' "  Base:          $base (abc1234)"
 printf '%s\n' "  Worktree:      $FAKE_WORKTREE_PATH"
 printf '%s\n' "  HEAD:          abc1234"
-""",
-        encoding="utf-8",
-    )
-    return helper
+""", shell="bash")
 
 
-def write_kanban(task: Path, **overrides):
-    metadata = {
-        "schemaVersion": 1,
-        "modeType": None,
-        "autonomyLevel": None,
-        "ownerSession": None,
-        "lastUpdated": None,
-        "allowedActions": [],
-        "forbiddenActions": [],
-        "timeBudget": None,
-        "stopConditions": [],
-        "lanePersona": None,
-        "hitlGates": None,
-        "currentLane": "Coding",
-        "substate": "Running",
-        "returnCount": None,
-        "targetReturnLane": None,
-        "repositories": [],
-        "guardrails": [],
-        "handoffNextAction": None,
-        "handoffResumePrompt": None,
-        "handoffEvidence": None,
-        "transitions": [],
-        "pushback": None,
-        "scheduler": None,
-        "warnings": [],
-        "historicalExecutionEvidence": [],
-        **overrides,
-    }
-    task.joinpath("kanban.json").write_text(json.dumps(metadata) + "\n", encoding="utf-8")
+def fake_allocator_env(tmp_path, ws, worktree, args_path):
+    return isolated_env({
+        "PIVAN_TASK_WORKTREE_HELPER": str(fake_worktree_helper(tmp_path)),
+        "FAKE_WORKTREE_PATH": str(worktree),
+        "FAKE_ARGS_PATH": str(args_path),
+    }, workspace=ws, drop_prefixes=("GIT_",))
+
+
+def real_allocator_env(tmp_path, ws):
+    return isolated_env({
+        "PIVAN_REPOSITORIES_ROOT": str(tmp_path / "repositories"),
+        "PIVAN_WORKTREE_ROOT": str(tmp_path / "worktrees"),
+        "GIT_CONFIG_GLOBAL": os.devnull,
+        "GIT_CONFIG_NOSYSTEM": "1",
+    }, workspace=ws, drop_prefixes=("GIT_",))
 
 
 def run_setup(ws: Path, task: Path, env: dict[str, str], *args: str):
-    return subprocess.run(
-        [sys.executable, str(CLI.parent / "tests/fixtures/fixture_git_cli.py"), str(CLI.parent),
-         "--workspace", str(ws), "task-source-setup", str(task), *args],
-        cwd=ws,
-        env=env,
-        text=True,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        check=False,
-    )
+    return cli(CLI.parent / "tests/fixtures/fixture_git_cli.py", CLI.parent,
+               "--workspace", ws, "task-source-setup", task, *args, cwd=ws, env=env, workspace=ws)
 
 
 def test_task_source_setup_resolves_repo_creates_alias_and_updates_state(tmp_path: Path):
     sentinel = tmp_path / "must-not-be-created"
     document = router("ai-garmin-connect-trainer")
     document["repositories"][0]["path"] = f"/inert/$(touch {sentinel})"
-    ws, task = workspace(tmp_path / "workspace", repos_json=json.dumps(document))
+    ws, task = workspace(tmp_path / "workspace", metadata={"modeType": "Dispatcher-managed", "autonomyLevel": "A3"})
+    write_raw(task.parent / "repos.json", json.dumps(document))
     scheduler = {"runState": "running", "stopRequested": True, "futureClock": {"deadline": 42}}
-    write_kanban(
-        task, modeType="Dispatcher-managed", autonomyLevel="A3",
-        scheduler={**scheduler, "deadline": {"ignored": True}},
-    )
+    overlay_legacy_board(task, scheduler={**scheduler, "deadline": {"ignored": True}})
     worktree = tmp_path / "real worktree with spaces"
     args_path = tmp_path / "fake-args"
-    env = os.environ.copy()
-    env.update(
-        {
-            "PIVAN_TASK_WORKTREE_HELPER": str(fake_worktree_helper(tmp_path)),
-            "FAKE_WORKTREE_PATH": str(worktree),
-            "FAKE_ARGS_PATH": str(args_path),
-        }
-    )
+    env = fake_allocator_env(tmp_path, ws, worktree, args_path)
 
     result = run_setup(ws, task, env)
 
@@ -192,10 +158,12 @@ def test_catalog_unsafe_names_refuse(catalog_parser, tmp_path, name):
     (None, "could not resolve"),
 ])
 def test_catalog_refusal_does_not_mutate_state_or_aliases(tmp_path, catalog, diagnostic):
-    ws, task = workspace(tmp_path / "workspace", repos_json=catalog or "")
+    ws, task = workspace(tmp_path / "workspace", metadata={"autonomyLevel": "A3"})
     if catalog is None:
         (task.parent / "repos.json").unlink()
-    write_kanban(task, autonomyLevel="A3", scheduler={"runId": "retained"})
+    else:
+        write_raw(task.parent / "repos.json", catalog)
+    overlay_legacy_board(task, scheduler={"runId": "retained"})
     scratch = ws / "scratch.noindex/E0005/T0825"
     scratch.mkdir(parents=True)
     target = tmp_path / "retained worktree"
@@ -207,8 +175,7 @@ def test_catalog_refusal_does_not_mutate_state_or_aliases(tmp_path, catalog, dia
     before = {p: (p.read_bytes(), preserved_entry_metadata(p)) for p in task.iterdir()}
     alias_before = preserved_entry_metadata(alias)
     scratch_before = sorted(scratch.iterdir())
-    env = {**os.environ, "PIVAN_TASK_WORKTREE_HELPER": str(fake_worktree_helper(tmp_path)),
-           "FAKE_WORKTREE_PATH": str(tmp_path / "unused"), "FAKE_ARGS_PATH": str(tmp_path / "args")}
+    env = fake_allocator_env(tmp_path, ws, tmp_path / "unused", tmp_path / "args")
     result = run_setup(ws, task, env)
     assert result.returncode == 1
     assert diagnostic in result.stderr
@@ -230,10 +197,10 @@ def preserved_entry_metadata(path: Path):
 
 @pytest.mark.parametrize("mode", [0o755, 0o700])
 def test_task_source_setup_is_idempotent_for_existing_alias_and_preserves_prs(tmp_path: Path, mode):
-    ws, task = workspace(
-        tmp_path / "workspace",
-        repos_json=catalog_json("pivan"),
-    )
+    pr = pull_request_record("https://github.com/eye1/pivan/pull/7", state="OPEN")
+    ws, task = workspace(tmp_path / "workspace", catalog=router("pivan"), metadata={"repositories": [
+        repository_record("pivan", base="old", feature="custom-branch", deploy="local", pull_requests=[pr]),
+    ]})
     worktree = tmp_path / "worktree"
     worktree.mkdir()
     (ws / "scratch.noindex/E0005/T0825").mkdir(parents=True)
@@ -245,23 +212,7 @@ def test_task_source_setup_is_idempotent_for_existing_alias_and_preserves_prs(tm
     alias.symlink_to(worktree, target_is_directory=True)
     os.utime(alias, ns=(1_000_000_000, alias.lstat().st_mtime_ns), follow_symlinks=False)
     before = scratch.stat(), preserved_entry_metadata(sentinel), preserved_entry_metadata(alias)
-    write_kanban(task, repositories=[{
-        "name": "pivan",
-        "baseBranch": "old",
-        "featureBranch": "custom-branch",
-        "deployTarget": "local",
-        "pullRequests": [
-            {"number": 7, "url": "https://github.com/eye1/pivan/pull/7", "state": "OPEN", "ci": None, "taskLink": None}
-        ],
-    }])
-    env = os.environ.copy()
-    env.update(
-        {
-            "PIVAN_TASK_WORKTREE_HELPER": str(fake_worktree_helper(tmp_path)),
-            "FAKE_WORKTREE_PATH": str(worktree),
-            "FAKE_ARGS_PATH": str(tmp_path / "fake-args.txt"),
-        }
-    )
+    env = fake_allocator_env(tmp_path, ws, worktree, tmp_path / "fake-args.txt")
 
     result = run_setup(ws, task, env, "--branch", "custom-branch", "--base", "origin/dev")
 
@@ -292,30 +243,15 @@ def test_task_source_setup_is_idempotent_for_existing_alias_and_preserves_prs(tm
 
 
 def test_task_source_setup_adds_named_alias_without_repointing_existing_default_alias(tmp_path: Path):
-    ws, task = workspace(
-        tmp_path / "workspace",
-        repos_json=catalog_json("pivan", "workspace-source"),
-    )
+    ws, task = workspace(tmp_path / "workspace", catalog=router("pivan", "workspace-source"), metadata={
+        "repositories": [repository_record("pivan", base="origin/main", feature="pivan-branch")],
+    })
     first_worktree = tmp_path / "pivan-worktree"
     second_worktree = tmp_path / "workspace-worktree"
     first_worktree.mkdir()
     (ws / "scratch.noindex/E0005/T0825").mkdir(parents=True)
     (ws / "scratch.noindex/E0005/T0825" / "source-worktree").symlink_to(first_worktree, target_is_directory=True)
-    write_kanban(task, repositories=[{
-        "name": "pivan",
-        "baseBranch": "origin/main",
-        "featureBranch": "pivan-branch",
-        "deployTarget": None,
-        "pullRequests": [],
-    }])
-    env = os.environ.copy()
-    env.update(
-        {
-            "PIVAN_TASK_WORKTREE_HELPER": str(fake_worktree_helper(tmp_path)),
-            "FAKE_WORKTREE_PATH": str(second_worktree),
-            "FAKE_ARGS_PATH": str(tmp_path / "fake-args.txt"),
-        }
-    )
+    env = fake_allocator_env(tmp_path, ws, second_worktree, tmp_path / "fake-args.txt")
 
     result = run_setup(ws, task, env, "--repo", "pivan-workspace")
 
@@ -332,9 +268,11 @@ def test_task_source_setup_adds_named_alias_without_repointing_existing_default_
 @pytest.mark.parametrize("catalog", ["unsupported catalog format\n", None,
     catalog_json("pivan", "decoy")])
 def test_explicit_primary_delegates_exact_argv_and_preserves_controls(tmp_path, catalog):
-    ws, task = workspace(tmp_path / "workspace", repos_json=catalog or "")
+    ws, task = workspace(tmp_path / "workspace", metadata={"autonomyLevel": "A3"})
     if catalog is None:
         (task.parent / "repos.json").unlink()
+    else:
+        write_raw(task.parent / "repos.json", catalog)
     primary = tmp_path / "authorized primary's (雪) checkout"
     worktree = tmp_path / "feature worktree"
     first = tmp_path / "other repo worktree"
@@ -342,14 +280,14 @@ def test_explicit_primary_delegates_exact_argv_and_preserves_controls(tmp_path, 
     scratch = ws / "scratch.noindex/E0005/T0825"
     scratch.mkdir(parents=True)
     (scratch / "source-worktree").symlink_to(first, target_is_directory=True)
-    write_kanban(task, autonomyLevel="A3", hitlGates={"reviewPr": True},
-                 scheduler={"runId": "retained"}, transitions=[{"reason": "retained"}],
-                 repositories=[{"name": "selected", "baseBranch": "old", "featureBranch": "task/explicit",
-                                "deployTarget": "local", "pullRequests": [{"number": 7}]}])
+    overlay_legacy_board(task, hitlGates={"reviewPr": True}, scheduler={"runId": "retained"},
+                         transitions=[{"reason": "retained"}], repositories=[repository_record(
+                             "selected", base="old", feature="task/explicit", deploy="local",
+                             pull_requests=[{"number": 7}],
+                         )])
     before = json.loads((task / "kanban.json").read_text())
     args_path = tmp_path / "args"
-    env = {**os.environ, "PIVAN_TASK_WORKTREE_HELPER": str(fake_worktree_helper(tmp_path)),
-           "FAKE_WORKTREE_PATH": str(worktree), "FAKE_ARGS_PATH": str(args_path)}
+    env = fake_allocator_env(tmp_path, ws, worktree, args_path)
     result = run_setup(ws, task, env, "--repo", "selected.git", "--repo-path", str(primary),
                        "--branch", "task/explicit", "--base", "origin/dev")
     assert result.returncode == 0, result.stderr
@@ -376,11 +314,9 @@ def test_explicit_primary_delegates_exact_argv_and_preserves_controls(tmp_path, 
     (["--repo", "pivan", "--repo-path", "relative/primary"], "--repo-path must be a nonempty absolute path"),
 ])
 def test_explicit_primary_invalid_arguments_preserve_metadata_and_aliases(tmp_path, args, diagnostic):
-    ws, task = workspace(tmp_path / "workspace", repos_json=catalog_json("pivan"))
-    write_kanban(task)
+    ws, task = workspace(tmp_path / "workspace", catalog=router("pivan"))
     before = (task / "kanban.json").read_bytes(), (task / "trace.md").read_bytes()
-    env = {**os.environ, "PIVAN_TASK_WORKTREE_HELPER": str(fake_worktree_helper(tmp_path)),
-           "FAKE_WORKTREE_PATH": str(tmp_path / "unused"), "FAKE_ARGS_PATH": str(tmp_path / "args")}
+    env = fake_allocator_env(tmp_path, ws, tmp_path / "unused", tmp_path / "args")
     result = run_setup(ws, task, env, *args)
     assert result.returncode != 0
     assert diagnostic in result.stderr
@@ -391,16 +327,15 @@ def test_explicit_primary_invalid_arguments_preserve_metadata_and_aliases(tmp_pa
 
 
 def test_explicit_primary_conflicting_named_alias_is_not_repointed(tmp_path):
-    ws, task = workspace(tmp_path / "workspace", repos_json="")
-    write_kanban(task)
+    ws, task = workspace(tmp_path / "workspace")
+    write_raw(task.parent / "repos.json", "")
     first = tmp_path / "original worktree"
     first.mkdir()
     aliases = ws / "scratch.noindex/E0005/T0825/source-worktrees"
     aliases.mkdir(parents=True)
     (aliases / "selected").symlink_to(first, target_is_directory=True)
     before = (task / "kanban.json").read_bytes(), (task / "trace.md").read_bytes()
-    env = {**os.environ, "PIVAN_TASK_WORKTREE_HELPER": str(fake_worktree_helper(tmp_path)),
-           "FAKE_WORKTREE_PATH": str(tmp_path / "different worktree"), "FAKE_ARGS_PATH": str(tmp_path / "args")}
+    env = fake_allocator_env(tmp_path, ws, tmp_path / "different worktree", tmp_path / "args")
     result = run_setup(ws, task, env, "--repo", "selected", "--repo-path", str(tmp_path / "primary"))
     assert result.returncode != 0
     assert "alias already points elsewhere" in result.stderr
@@ -409,40 +344,30 @@ def test_explicit_primary_conflicting_named_alias_is_not_repointed(tmp_path):
     assert ((task / "kanban.json").read_bytes(), (task / "trace.md").read_bytes()) == before
 
 
+def seed_selected_workspace(ws):
+    _, task = workspace(ws, metadata={"modeType": "Dispatcher-managed", "autonomyLevel": "A3"})
+    write_raw(task.parent / "repos.json", "unsupported catalog\n")
+    write_raw(ws / ".gitignore", "scratch.noindex/\n.pivan/\n")
+    write_raw(ws / "source.txt", "selected primary source\n")
+
+
 @pytest.mark.parametrize("decoy,initial_branch", [
     pytest.param(True, None, id="default-decoy"),
     pytest.param(False, "t0825-old-source", id="legacy-no-clone"),
     pytest.param(True, "custom/no-task-token", id="custom-decoy"),
 ])
 def test_real_explicit_selected_workspace_primary_success_reuse_and_refusals(tmp_path, decoy, initial_branch):
-    ws, task = workspace(tmp_path / "selected workspace's (雪)", repos_json="unsupported catalog\n")
-    write_kanban(task, modeType="Dispatcher-managed", autonomyLevel="A3")
-    env = {key: value for key, value in os.environ.items()
-           if not key.startswith(("PIVAN_", "GIT_")) and key not in ("BASH_ENV", "ENV")}
-    env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1",
-               PIVAN_REPOSITORIES_ROOT=str(tmp_path / "repositories"),
-               PIVAN_WORKTREE_ROOT=str(tmp_path / "worktrees"))
-    def git(*args):
-        return subprocess.run(["git", "-C", str(ws), *map(str, args)], env=env,
-                              text=True, capture_output=True, check=True)
-    git("init", "-b", "main")
-    git("config", "user.name", "Fixture")
-    git("config", "user.email", "fixture@example.invalid")
-    (ws / ".gitignore").write_text("scratch.noindex/\n.pivan/\n")
-    (ws / "source.txt").write_text("selected primary source\n")
-    git("add", ".")
-    git("commit", "-qm", "base")
-    origin = tmp_path / "origin.git"
-    git("clone", "--bare", ws, origin)
-    git("remote", "add", "origin", origin)
+    ws, origin = seeded_remote_checkout(tmp_path, "selected workspace's (雪)", seed_selected_workspace)
+    task = ws / TASK_PATH
+    env = real_allocator_env(tmp_path, ws)
     if decoy:
         clone = tmp_path / "repositories/selected"
         clone.parent.mkdir()
-        git("clone", origin, clone)
+        git(ws, "clone", origin, clone, env=env)
         (clone / "source.txt").write_text("decoy must not be selected\n")
     dirty = ws / "unrelated.bin"
     dirty.write_bytes(b"preserved\0\xff")
-    before = (ws / ".git/index").read_bytes(), git("rev-parse", "HEAD").stdout
+    before = (ws / ".git/index").read_bytes(), git(ws, "rev-parse", "HEAD", env=env).stdout
     args = ("--repo", "selected", "--repo-path", str(ws))
     expected_branch = initial_branch or "e0005-" + task.name.lower()
     for iteration in range(2):
@@ -454,16 +379,18 @@ def test_real_explicit_selected_workspace_primary_success_reuse_and_refusals(tmp
         assert (ws / "scratch.noindex/E0005/T0825/source-worktree").resolve() == alias.resolve()
         assert (alias / "source.txt").read_text() == "selected primary source\n"
         assert not (alias / dirty.name).exists()
-        assert ((ws / ".git/index").read_bytes(), git("rev-parse", "HEAD").stdout) == before
+        assert ((ws / ".git/index").read_bytes(), git(ws, "rev-parse", "HEAD", env=env).stdout) == before
         assert dirty.read_bytes() == b"preserved\0\xff"
-        assert git("branch", "--show-current").stdout.strip() == "main"
+        assert git(ws, "branch", "--show-current", env=env).stdout.strip() == "main"
         metadata = json.loads((task / "kanban.json").read_text())
         assert metadata["repositories"][0]["name"] == "selected"
         assert metadata["repositories"][0]["featureBranch"] == expected_branch
         assert metadata["repositories"][0]["baseBranch"] == ("main" if initial_branch else "origin/main")
         if iteration == 0:
-            metadata["repositories"][0]["pullRequests"] = [{"number": 7, "url": "https://github.com/example/selected/pull/7", "state": "OPEN", "ci": "pending", "taskLink": str(task)}]
-            (task / "kanban.json").write_text(json.dumps(metadata))
+            metadata["repositories"][0]["pullRequests"] = [pull_request_record(
+                "https://github.com/example/selected/pull/7", state="OPEN", ci="pending", task=task,
+            )]
+            write_kanban(task, metadata)
             alias_identity = preserved_entry_metadata(alias)
         else:
             assert metadata["repositories"][0]["pullRequests"][0]["ci"] == "pending"
@@ -490,48 +417,35 @@ def test_real_explicit_selected_workspace_primary_success_reuse_and_refusals(tmp
     assert result.returncode != 0 and "tracked-unclassified=1" in result.stderr
     assert ((task / "kanban.json").read_bytes(), (task / "trace.md").read_bytes(), os.readlink(alias)) == retained
     (ws / "source.txt").write_text("selected primary source\n")
-    git("switch", "-c", "wrong-primary")
+    git(ws, "switch", "-c", "wrong-primary", env=env)
     result = run_setup(ws, task, env, *args)
     assert result.returncode != 0 and "primary" in result.stderr.lower()
     assert ((task / "kanban.json").read_bytes(), (task / "trace.md").read_bytes(), os.readlink(alias)) == retained
 
 
+def seed_source(repo):
+    write_raw(repo / "source.txt", "committed source\n")
+
+
 def test_real_source_setup_preserves_untracked_and_forwards_preflight_diagnostics(tmp_path):
-    ws, task = workspace(tmp_path / "workspace", repos_json=catalog_json("pivan"))
-    write_kanban(task, modeType="Dispatcher-managed", autonomyLevel="A3")
-    repo = tmp_path / "repositories/pivan"
-    repo.mkdir(parents=True)
-    env = {key: value for key, value in os.environ.items()
-           if not key.startswith(("PIVAN_", "GIT_")) and key not in ("BASH_ENV", "ENV")}
-    env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1",
-               PIVAN_REPOSITORIES_ROOT=str(repo.parent),
-               PIVAN_WORKTREE_ROOT=str(tmp_path / "worktrees"))
-    def git(*args):
-        return subprocess.run(["git", "-C", str(repo), *map(str, args)], env=env,
-                              text=True, capture_output=True, check=True)
-    git("init", "-b", "main")
-    git("config", "user.name", "Fixture")
-    git("config", "user.email", "fixture@example.invalid")
-    (repo / "source.txt").write_text("committed source\n")
-    git("add", ".")
-    git("commit", "-qm", "base")
-    origin = tmp_path / "origin.git"
-    git("clone", "--bare", repo, origin)
-    git("remote", "add", "origin", origin)
+    ws, task = workspace(tmp_path / "workspace", catalog=router("pivan"),
+                         metadata={"modeType": "Dispatcher-managed", "autonomyLevel": "A3"})
+    repo, _ = seeded_remote_checkout(tmp_path / "repositories", "pivan", seed_source)
+    env = real_allocator_env(tmp_path, ws)
     dirty = repo / 'unrelated 雪 "quote"\tline\nend.bin'
     dirty.write_bytes(b"synthetic\x00\xff")
-    before = ((repo / ".git/index").read_bytes(), git("rev-parse", "HEAD").stdout)
+    before = ((repo / ".git/index").read_bytes(), git(repo, "rev-parse", "HEAD", env=env).stdout)
     result = run_setup(ws, task, env)
     assert result.returncode == 0, result.stderr
     assert "untracked=1" in result.stderr
     assert "committed base" in result.stderr
     assert "\\n" in result.stderr and "\\t" in result.stderr
     assert dirty.read_bytes() == b"synthetic\x00\xff"
-    assert ((repo / ".git/index").read_bytes(), git("rev-parse", "HEAD").stdout) == before
+    assert ((repo / ".git/index").read_bytes(), git(repo, "rev-parse", "HEAD", env=env).stdout) == before
     alias = ws / "scratch.noindex/E0005/T0825/source-worktrees/pivan"
     assert alias.is_symlink()
     assert not (alias / dirty.name).exists()
-    assert git("branch", "--show-current").stdout.strip() == "main"
+    assert git(repo, "branch", "--show-current", env=env).stdout.strip() == "main"
     assert json.loads((task / "kanban.json").read_text())["repositories"][0]["featureBranch"] == "e0005-" + task.name.lower()
 
     (repo / "source.txt").write_text("unclassified tracked edit\n")

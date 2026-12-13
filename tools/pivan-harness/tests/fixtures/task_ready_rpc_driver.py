@@ -12,6 +12,9 @@ from datetime import datetime, timezone
 from task_created_rpc_driver import prepare, REPO
 from task_ready_fixture import finalize
 
+sys.path.insert(0, str(REPO / "tools/pivan-harness/tests/agent"))
+from harness_kit import git
+
 
 def append(path, value):
     with path.open("a") as stream:
@@ -19,11 +22,11 @@ def append(path, value):
 
 
 def persist_fixture(workspace):
-    subprocess.run(["git", "add", "--", "epics", "README.md"], cwd=workspace, check=True, capture_output=True)
-    dirty = subprocess.run(["git", "diff", "--cached", "--quiet"], cwd=workspace)
+    git(workspace, "add", "--", "epics", "README.md", env=os.environ)
+    dirty = git(workspace, "diff", "--cached", "--quiet", check=False, env=os.environ)
     if dirty.returncode:
-        subprocess.run(["git", "commit", "-m", "Persist isolated smoke state"], cwd=workspace, check=True, capture_output=True)
-        subprocess.run(["git", "push", "origin", "HEAD:main"], cwd=workspace, check=True, capture_output=True)
+        git(workspace, "commit", "-m", "Persist isolated smoke state", env=os.environ)
+        git(workspace, "push", "origin", "HEAD:main", env=os.environ)
 
 
 def rough_idea(message):

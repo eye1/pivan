@@ -13,12 +13,25 @@ from datetime import datetime, timezone
 from task_created_rpc_driver import prepare, REPO
 from task_ready_fixture import finalize as ready_fixture
 
+sys.path.insert(0, str(REPO / "tools/pivan-harness/tests/agent"))
+from harness_kit import cli, git, task_metadata, write_raw
+
 NAMES = ["first", "second", "end", "race", "manual", "blocked", "waiting", "partial", "unreleased", "uncertain", "ambiguous", "gated", "gate-held"]
 
 
 def append(path, value):
     with path.open("a") as stream:
         stream.write(json.dumps(value) + "\n")
+
+
+def successor_metadata(*, gated=False):
+    value = task_metadata(
+        classification={"workType": "test", "area": "successors"}, lastUpdated=None,
+        hitlGates={"qaManualSmoke": gated, "reviewPr": gated, "deployRelease": gated},
+        handoffNextAction="Saved fixture gates",
+    )
+    del value["createdWithPivanVersion"], value["plannerModel"]
+    return value
 
 
 def setup(root):
@@ -43,14 +56,13 @@ def setup(root):
     path = Path(tasks[6]) / "checklist.md"
     path.write_text(path.read_text().replace("**Epic:**", "Blocked by: E9999/T0999 — retained second blocker\n**Epic:**", 1))
     (root / "tasks.json").write_text(json.dumps(tasks))
-    env = {**os.environ, "PIVAN_WORKSPACE_ROOT": str(workspace)}
     for task in tasks:
-        subprocess.run([sys.executable, str(REPO / "tools/pivan-harness/cli.py"), "--workspace", str(workspace), "sync-progress", epic.name, Path(task).name[:5]], env=env, check=True, capture_output=True)
-    path = Path(tasks[12]) / "kanban.json"
-    path.write_text(json.dumps({"schemaVersion":1,"classification":{"workType":"test","area":"successors"},"modeType":"Dispatcher-managed","autonomyLevel":"A3","ownerSession":None,"lastUpdated":None,"allowedActions":[],"forbiddenActions":[],"timeBudget":None,"stopConditions":[],"lanePersona":None,"hitlGates":{"qaManualSmoke":True,"reviewPr":True,"deployRelease":True},"currentLane":"Intake","substate":"Ready","returnCount":0,"targetReturnLane":None,"repositories":[],"guardrails":[],"handoffNextAction":"Saved fixture gates","handoffResumePrompt":None,"handoffEvidence":None,"transitions":[],"pushback":None,"scheduler":None,"warnings":[],"historicalExecutionEvidence":[]}))
-    subprocess.run(["git", "add", "."], cwd=workspace, check=True, capture_output=True)
-    subprocess.run(["git", "commit", "-m", "Prepare disposable successor chain"], cwd=workspace, check=True, capture_output=True)
-    subprocess.run(["git", "push", "origin", "HEAD:main"], cwd=workspace, check=True, capture_output=True)
+        cli(REPO / "tools/pivan-harness/cli.py", "--workspace", workspace, "sync-progress", epic.name,
+            Path(task).name[:5], workspace=workspace, env=os.environ).check_returncode()
+    write_raw(Path(tasks[12]) / "kanban.json", json.dumps(successor_metadata(gated=True)))
+    git(workspace, "add", ".", env=os.environ)
+    git(workspace, "commit", "-m", "Prepare disposable successor chain", env=os.environ)
+    git(workspace, "push", "origin", "HEAD:main", env=os.environ)
 
 
 def run():

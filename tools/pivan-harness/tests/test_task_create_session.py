@@ -3,6 +3,7 @@ import json
 import pytest
 import task_create_session as creator
 import task_channel_records as records
+from agent.harness_kit import build_epic, build_workspace
 from task_create_input import LIMIT
 
 SECRET = "SENSITIVE_IDEA_PATH_CAPABILITY_SENTINEL"
@@ -13,7 +14,7 @@ VALUE = {"epicId": "E0005", "idea": 'escaped\n"quotes" \\ é `x` $(touch nope)'}
 @pytest.fixture(autouse=True)
 def workspace(tmp_path, monkeypatch):
     root = tmp_path / "workspace"
-    (root / "epics/E0005-pivan").mkdir(parents=True)
+    build_workspace(root, "E0005-pivan")
     monkeypatch.setenv("PIVAN_WORKSPACE_ROOT", str(root))
     return root
 
@@ -103,7 +104,7 @@ def test_epic_lookup_falls_back_to_current_directory(channel, workspace, monkeyp
 @pytest.mark.parametrize("epic", ["E0005", "E0005-pivan", "E0006", "E0006-link", "E0007-file"])
 def test_ambiguous_or_non_directory_epics_publish_nothing(channel, workspace, epic):
     epics = workspace / "epics"
-    (epics / "E0005-other").mkdir()
+    build_epic(workspace, "E0005-other")
     (epics / "E0006-link").symlink_to(epics / "E0005-pivan", target_is_directory=True)
     (epics / "E0007-file").touch()
     with pytest.raises(creator.LocalError):

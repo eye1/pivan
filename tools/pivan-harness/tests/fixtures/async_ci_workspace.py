@@ -1,7 +1,7 @@
-from remote_ci_receipt_compat import history_from_observation
-from remote_ci_receipt_compat import build_request
 import json
-import subprocess
+
+from harness_kit import pull_request_record, repository_record, write_kanban, write_raw
+from remote_ci_receipt_compat import build_request, history_from_observation
 
 from .task_completion_workspace import make_workspace
 
@@ -23,11 +23,10 @@ def fixture(root, *, failed_scheduler=False):
         "checks": [{"name": "CI", "status": "completed", "conclusion": "failure", "detailsUrl": None}]}
     request["lastObservation"] = observation
     metadata = json.loads((task / "kanban.json").read_text())
-    metadata["repositories"] = [{"name": "repohub-gui", "featureBranch": "feature", "baseBranch": "main", "deployTarget": None,
-        "pullRequests": [{"number": 12, "url": pr["url"], "state": "merged", "ci": "hosted CI failed", "taskLink": str(task)}]}]
+    metadata["repositories"] = [repository_record("repohub-gui", feature="feature", pull_requests=[
+        pull_request_record(pr["url"], state="merged", ci="hosted CI failed", task=task),
+    ])]
     metadata["remoteCi"] = {"activeRequests": [request], "runHistory": [history_from_observation(request, observation)]}
-    (task / "kanban.json").write_text(json.dumps(metadata))
-    (root / "pr.json").write_text(json.dumps(pr))
-    subprocess.run(["git", "init", "-q", str(root)], check=True)
-    subprocess.run(["git", "-C", str(root), "config", "user.name", "tester"], check=True)
+    write_kanban(task, metadata, indent=None)
+    write_raw(root / "pr.json", json.dumps(pr))
     return task, metadata, pr

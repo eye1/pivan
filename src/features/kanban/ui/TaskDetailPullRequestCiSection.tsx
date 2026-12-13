@@ -1,14 +1,10 @@
-import {
-  formatCharacterDelta,
-  formatCount,
-  formatDelta,
-  type ChangeSize,
-} from "../../../shared/changeSize";
+import type { ChangeSize } from "../../../shared/changeSize";
 import type { KanbanRemoteCi, KanbanRemoteCiRequest } from "../../../shared/kanban";
 import { ChangeSizeView } from "../../../shared/ui/ChangeSizeView";
 import type { CiMonitorRecord } from "../../../shared/monitoring";
 import type { selectTaskBranchCiResults } from "../../monitoring/state/remoteCiMonitorSelectors";
 import type { KanbanBranchPrSnapshot } from "../model/kanbanBranchPr";
+import { formatRecordedChangeSizeSummary } from "../model/taskDetailPresentation";
 import {
   pullRequestProviderState,
   type PullRequestStateCheck,
@@ -83,14 +79,9 @@ function GitHubPullRequestState({
 }
 
 function RecordedChangeSize({ size, label }: { size: ChangeSize; label: string }) {
-  const total = size.totals.headline;
   return (
     <details className="change-size-details">
-      <summary>
-        Change size · {formatCount(total.files)} {total.files === 1 ? "file" : "files"} ·{" "}
-        {formatDelta(total.linesAdded, total.linesRemoved)} lines · {formatCharacterDelta(total)}{" "}
-        chars
-      </summary>
+      <summary>{formatRecordedChangeSizeSummary(size)}</summary>
       <ChangeSizeView size={size} caption={`Change size for ${label}`} />
     </details>
   );

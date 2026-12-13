@@ -4,10 +4,8 @@ import {
   creatorRequestOperation,
 } from "../../../services/taskCreateSession";
 import { scanCurrentWorkspace } from "../../../services/workspace";
-import {
-  validateGuidedCreateTaskIntake,
-  type GuidedCreateTaskIntake,
-} from "../prompts/guidedTaskCreation";
+import { validateGuidedCreateTaskIntake } from "../model/guidedCreateTaskIntake";
+import type { GuidedCreateTaskIntake } from "../prompts/guidedTaskCreation";
 import { isEpicTaskTemplateId } from "../domain/epicTaskTemplates";
 import { listEpicTaskTemplates } from "../adapters/epicTaskTemplates";
 import { startGuidedCreateTaskSession } from "./guidedTaskCreationThunks";

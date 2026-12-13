@@ -200,7 +200,14 @@ total, live and after reopen. The real Bash delegate is covered separately by
 
 **`pi-fidelity` inline diffs.** `inline-diffs` runs an `edit`, a `write` over an existing file and a `write` that creates a file, against fixture files in the workspace root, with real tool-result diff shapes. The Session feed shows each diff inline, live and after Resume; the created file renders the code preview rather than a diff.
 
-**`pi-fidelity` tool links.** `tool-links` runs six real Bash calls under `/bin/bash` in the fixture workspace (scratch logs, a heredoc and `$(…)`, a group redirect, a `.json` and `.png`, a missing log and a `mktemp` result) and reports the recorded origin as the Pi extension does: origin-only while running, then on the final result. The last call waits for `release-tool-links` in the fixture root, so the running state can be inspected. Use it to check link rendering and clicks in Session and Debug; it contacts no provider.
+<a id="tool-log-links-and-previews"></a>
+
+**`pi-fidelity` tool links.** With `--source-harness --rpc-fixture pi-fidelity`, send `tool-links` in a new session. It runs six real Bash calls under `/bin/bash` in the fixture workspace (scratch logs, a heredoc and `$(…)`, a group redirect, a `.json` and `.png`, a missing log and a `mktemp` result) and reports the recorded origin as the Pi extension does: origin-only while running, then on the final result. The last call waits for `release-tool-links` in the fixture root, so the running state can be inspected. Use it to check link rendering and clicks in Session and Debug, and the read-only log preview; it contacts no provider.
+
+- Session shows the links in the feed without opening a disclosure. Select the fixture's AI session row in Sidebar AI Sessions if its feed is not showing.
+- Debug hides Bash calls until its **Other tools** filter is checked; all tool filters start unchecked.
+- The logs are real files under `scratch.noindex/E0001/T0001/` in the fixture workspace; append to `x.log` there to check Refresh and Auto-refresh.
+- Refresh and Auto-refresh do not pick up appended lines while the development WebView is hidden, so a quiet run cannot pass refresh assertions. Use an [explicitly authorized visible window](live-rendering.md#explicitly-authorized-visible-window); link and open assertions pass quietly.
 
 ## Workspace source availability
 

@@ -17,7 +17,7 @@ The launch, isolation, stop and evidence rules in this file apply to every page 
 
 Read a page when the task:
 
-- needs disposable Kanban metadata or deterministic session content without a provider (text-stream measurements, Sidebar AI Session row states, saved operator-message counts, Indicators widget evidence, a nonpublishing guided Create capture): [Session and Cockpit fixtures](dev-bridge/session-fixtures.md).
+- needs disposable Kanban metadata or deterministic session content without a provider (text-stream measurements, Sidebar AI Session row states, saved operator-message counts, Indicators widget evidence, tool-log links and previews, a nonpublishing guided Create capture): [Session and Cockpit fixtures](dev-bridge/session-fixtures.md).
 - changes Remote CI monitoring or repair, the Scheduler report, native Git background sync or Git comparison, or needs fake GitHub (`gh`) responses in the dev app: [Git and CI fixtures](dev-bridge/git-ci-fixtures.md).
 - needs fake GitHub (`gh`) responses for the harness CLI or app operations without the GUI: [Fake GitHub for harness smoke](harness-testing.md#fake-github-for-harness-smoke).
 - changes frame-dependent behavior such as animation, follow or scrolling, needs `--present-window` or `get-rendering-status`, or has a required assertion failing although capture works: [Live rendering and hidden WebView](dev-bridge/live-rendering.md).
@@ -52,9 +52,7 @@ owned development instance, not the operator app. For repeatable isolation use t
    PIVAN_DEV_BRIDGE_PORT=18123 scripts/dev_bridge.sh open-pi-session
    PIVAN_DEV_BRIDGE_PORT=18123 scripts/dev_bridge.sh send-pi-input '/name SmokeBridge'
    ```
-5. **Capture evidence** as [Screenshot capture](#screenshot-capture) and the [evidence contract](#smoke-evidence-contract) describe:
-   - Visual change: capture the app with `scripts/capture_app_window.sh`, then open and inspect the PNG.
-   - Docs-only/non-visual change: record `Screenshot: not applicable — <reason>` plus alternate evidence such as link checks, grep output, rendered-doc inspection, bridge assertions, DOM snapshots, or command logs.
+5. **Record evidence** using [Screenshot capture](#screenshot-capture) and the [evidence contract](#smoke-evidence-contract), including its nonvisual route.
 
 Do not launch `src-tauri/target/debug/Pivan` directly for dev smoke; Vite will not be running and the webview can be blank. If DOM/capture works but animation or follow does not, use [Hidden WebView diagnosis and recovery](dev-bridge/live-rendering.md#hidden-webview-diagnosis-and-recovery) before requesting manual visibility.
 
@@ -85,8 +83,6 @@ Cold preparation uses the committed lock with `npm ci`; missing-lock bootstrap u
 caller-side `cd -P` or lockfile restoration is needed.
 
 Use `wait-health` immediately after launch. It waits for `/health` and for the frontend bridge handler to complete a safe `get-state`; this avoids the startup window where Rust is listening but the UI has not subscribed yet.
-
-Production launches and the operator-driven manual diagnostic instance have their own rules: see [Production bridge](dev-bridge/production.md) and [Memory diagnostics](dev-bridge/diagnostics.md#operator-driven-manual-diagnostic-instance).
 
 ## Disposable development smoke (recommended for task fixtures)
 
@@ -134,7 +130,7 @@ For managed runs, also pass the original `--task-path`. Relaunch needs a finishe
 
 **Isolation.** Git and `gh` use the managed tool root before `PATH`; use the [comparison fixture](dev-bridge/git-ci-fixtures.md#git-comparison-provider-fixture-t1633) for fake GitHub replies. Fresh starts isolate HOME, workspace selection, config, temp, state logs, repositories and worktrees, and copy no operator settings or sessions. They clear the dev origin's `localStorage` once before preferences load, even on a reused port. Page reloads keep in-run edits. The child allows PATH, locale, Apple SDK settings and resolved Cargo/Rustup roots, with a Python-only adapter. It excludes shell hooks, stale `TAURI_CONFIG`, task/epic/source/GUI routing and credentials. `env -u` does not undo hooks already run. This is **not a security sandbox**: never run live task content or touch the operator app. Keep npm and bundled Pi [checkout-local](task-scratch.md#explicit-recovery-and-disposable-categories); prepare dependencies first.
 
-**Build and admission.** Every launch runs Tauri/Cargo against current source, including dirty inputs; there is no skip-build or binary reuse. Preparation, non-focused local CI, production assembly and dev launch hold an exclusive nonblocking lease on the checkout's `src-tauri` inode; the smoke supervisor keeps it through process settlement. A competing supported writer or same-worktree run refuses (it does not wait or kill), so use separate worktrees for simultaneous runs. Raw Cargo/npm commands outside this scheme must not overlap a supported run. Compiler-writing diagnostics use the admission adapter in [development/testing](development-testing.md#checkout-local-compiler-reuse-and-admission).
+**Build and admission.** Every launch runs Tauri/Cargo against current source, including dirty inputs; there is no skip-build or binary reuse. Smoke launches always run `tauri dev --no-watch` (not overridable): `src-tauri` edits do not rebuild a live instance, so stop and relaunch; Vite hot reload still applies. Preparation, non-focused local CI, production assembly and dev launch hold an exclusive nonblocking lease on the checkout's `src-tauri` inode; the smoke supervisor keeps it through process settlement. A competing supported writer or same-worktree run refuses (it does not wait or kill), so use separate worktrees for simultaneous runs. Raw Cargo/npm commands outside this scheme must not overlap a supported run. Compiler-writing diagnostics use the admission adapter in [development/testing](development-testing.md#checkout-local-compiler-reuse-and-admission).
 
 **Receipt, readiness and stop.** `receipt.json` records status, paths, instance, ports and supervisor/launch/app PIDs. Readiness requires `wait-health` and matching `get-about-info` (workspace, development mode, instance, ports and app PID in the supervisor's group), not visibility, focus or animation. Logs and About evidence stay on failure. `stop` asks the live supervisor to stop its own group; stored PIDs never authorize kills. App exits after readiness record `launchExitCode` and `exitPhase` as failed. If the scenario itself quits the app, `stop --expect-exit` allows 30 seconds and succeeds only for exit 0 after readiness with confirmed cleanup; early, nonzero, unconfirmed or no exit stays failed. After a killed supervisor, inspect the receipt and process ownership manually. Do not start Pi/provider workers in this smoke.
 

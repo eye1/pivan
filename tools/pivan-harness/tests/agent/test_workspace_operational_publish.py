@@ -3,7 +3,9 @@ import shutil
 
 import pytest
 
+from harness_kit import init_repository
 from workspace_publish_fixture import KEEP, PACKAGE, REF, git, invoke, repository as repository
+
 
 def test_copied_cli_publishes_exact_selection_preserves_modes_staging_and_bytes(repository, tmp_path):
     root, remote = repository
@@ -140,8 +142,7 @@ def test_unsafe_states_refuse_without_commit(repository, kind):
         (root / "alias").symlink_to(root / "epics", target_is_directory=True)
         path = "alias/E0005-example/content/reference.md"
     elif kind == "nested":
-        (root / "nested").mkdir()
-        git(root / "nested", "init")
+        init_repository(root / "nested")
         (root / "nested/file.md").write_text("other repository\n")
         path = "nested/file.md"
     elif kind == "ignored":

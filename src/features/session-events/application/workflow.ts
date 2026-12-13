@@ -8,6 +8,7 @@ import {
   type SessionEventMemory,
 } from "./contracts";
 import { TURN_DONE_GIT_SYNC_RETRY_DELAY_MS } from "../domain/routing";
+import { livenessSnapshot } from "../domain/responseValidity";
 
 type SessionEventRouter = ReturnType<typeof createPiRpcEventRouter>;
 export type SessionEventSource = {
@@ -318,22 +319,6 @@ export function createSessionEventWorkflow(
       bufferedStreamUpdates.push({ kind: "tool-call", ...payload });
     }
     scheduleBufferedStreamFlush();
-  };
-
-  const livenessSnapshot = (data: unknown): "active" | "inactive" | "unknown" => {
-    if (!data || typeof data !== "object" || Array.isArray(data)) return "unknown";
-    const snapshot = data as Record<string, unknown>;
-    if (
-      typeof snapshot.isStreaming !== "boolean" ||
-      typeof snapshot.isCompacting !== "boolean" ||
-      typeof snapshot.pendingMessageCount !== "number" ||
-      !Number.isSafeInteger(snapshot.pendingMessageCount) ||
-      snapshot.pendingMessageCount < 0
-    )
-      return "unknown";
-    return snapshot.isStreaming || snapshot.isCompacting || snapshot.pendingMessageCount > 0
-      ? "active"
-      : "inactive";
   };
 
   const handleCompactionEnd = (payload: Parameters<typeof router.handleCompactionEnd>[0]) => {

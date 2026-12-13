@@ -1,35 +1,39 @@
 from datetime import timedelta
 import json
 import os
-from pathlib import Path
 
 import pytest
 
+from harness_kit import build_task, init_repository, isolated_env, write_raw
 from retention_workspace import retention, NOW, git
 from test_terminal_worktree_retention import close
 from test_rh_task_source_setup import run_setup
 import task_worktree_owner as ownership
 
 
-def setup(resources, *args, prepare_trace=True):
+def setup(resources, *args):
     root, task, _, primary, _, _ = resources
-    (root / "AGENTS.md").write_text("# Synthetic workspace\n")
-    (root / "README.md").write_text("# Synthetic workspace\n")
-    if prepare_trace and not (task / "trace.md").exists():
-        (task / "trace.md").write_text("# Trace\n")
-    env = {key: value for key, value in os.environ.items()
-           if not key.startswith(("PIVAN_", "GIT_")) and key not in ("BASH_ENV", "ENV")}
-    env.update(PIVAN_REPOSITORIES_ROOT=str(primary.parent),
-               PIVAN_WORKTREE_ROOT=str(Path(os.environ["PIVAN_WORKTREE_ROOT"])),
-               GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+    env = isolated_env({
+        "PIVAN_REPOSITORIES_ROOT": str(primary.parent),
+        "PIVAN_WORKTREE_ROOT": os.environ["PIVAN_WORKTREE_ROOT"],
+        "GIT_CONFIG_GLOBAL": os.devnull,
+        "GIT_CONFIG_NOSYSTEM": "1",
+    }, workspace=root, drop_prefixes=("GIT_",))
     return run_setup(root, task, env, "--repo", "demo", *args)
 
 
 def reopen(resources):
     _, task, _, _, _, metadata = resources
-    (task / "checklist.md").write_text("## Status: 🟡 In progress\n")
-    metadata["currentLane"] = "Coding"
-    (task / "kanban.json").write_text(json.dumps(metadata))
+    build_task(task, status="🟡 In progress", index_task=False, metadata={
+        **metadata, "currentLane": "Coding", "substate": "Running",
+    })
+
+
+def legacy_pr_history(task, pull_requests):
+    path = task / "kanban.json"
+    board = json.loads(path.read_text())
+    board["repositories"][0]["pullRequests"] = pull_requests
+    write_raw(path, json.dumps(board))
 
 
 @pytest.mark.parametrize("remote_only", [False, True])
@@ -49,7 +53,10 @@ def test_scheduler_disposed_alias_recovery_exact_head_and_repeat(resources, remo
     if remote_only:
         git(primary, "branch", "-D", "t0001-feature")
         git(primary, "update-ref", "-d", "refs/remotes/origin/t0001-feature")
+    pull_requests = metadata["repositories"][0]["pullRequests"]
+    metadata["repositories"][0]["pullRequests"] = []
     reopen(resources)
+    legacy_pr_history(task, pull_requests)
     for _ in range(2):
         restored = setup(resources)
         assert restored.returncode == 0, restored.stderr
@@ -57,14 +64,14 @@ def test_scheduler_disposed_alias_recovery_exact_head_and_repeat(resources, remo
         assert (target / "feature-only").read_text() == "surviving feature history\n"
         assert (scratch / "source-worktree").resolve(strict=True) == target
         assert ownership.owner(target)["exclusive"] is True
-        assert json.loads((task / "kanban.json").read_text())["repositories"][0]["pullRequests"] == metadata["repositories"][0]["pullRequests"]
+        assert json.loads((task / "kanban.json").read_text())["repositories"][0]["pullRequests"] == pull_requests
 
 
 def test_explicit_two_allocations_preserve_default_prs_and_retention_claims(resources):
-    root, task, scratch, primary, target, metadata = resources
+    root, task, scratch, _, target, _ = resources
     reopen(resources)
-    metadata["repositories"][0]["pullRequests"] = [{"number": 7, "state": "MERGED", "opaque": "retained"}]
-    (task / "kanban.json").write_text(json.dumps(metadata))
+    pull_requests = [{"number": 7, "state": "MERGED", "opaque": "retained"}]
+    legacy_pr_history(task, pull_requests)
     default_link = os.readlink(scratch / "source-worktree")
     receipt = (ownership.registration(target) / ownership.NAME).read_bytes()
     for _ in range(2):
@@ -78,7 +85,7 @@ def test_explicit_two_allocations_preserve_default_prs_and_retention_claims(reso
     assert (scratch / "source-worktrees/demo").resolve() == target
     records = json.loads((task / "kanban.json").read_text())["repositories"]
     assert [row["featureBranch"] for row in records] == ["t0001-feature", "second-allocation"]
-    assert records[0]["pullRequests"] == metadata["repositories"][0]["pullRequests"]
+    assert records[0]["pullRequests"] == pull_requests
     assert records[1]["pullRequests"] == []
     default = setup(resources)
     assert default.returncode == 0 and "Branch:     t0001-feature" in default.stdout, default.stderr
@@ -116,10 +123,8 @@ def test_recovery_alias_shapes_and_other_repository_default_preserved(resources,
         (scratch / "source-worktree").unlink()
     elif alias_case == "other-repo-default":
         other = root / "another-repository"
-        other_primary = root / "another-primary"
-        other_primary.mkdir()
-        git(other_primary, "init", "-b", "main")
-        git(other_primary, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "--allow-empty", "-m", "base")
+        other_primary = init_repository(root / "another-primary", name="Fixture", email="fixture@example.invalid")
+        git(other_primary, "commit", "--allow-empty", "-m", "base")
         git(other_primary, "worktree", "add", "-b", "other-feature", str(other))
         (scratch / "source-worktree").unlink()
         (scratch / "source-worktree").symlink_to(other)
@@ -180,12 +185,14 @@ def test_absent_registration_residue_refuses_without_prune(resources):
 def test_interrupted_after_git_allocation_retries_same_owner_without_history_loss(resources):
     _, task, scratch, _, target, _ = resources
     reopen(resources)
-    assert not (task / "trace.md").exists()
-    result = setup(resources, "--branch", "interrupted-branch", prepare_trace=False)
+    trace = task / "trace.md"
+    trace.unlink()
+    assert not trace.exists()
+    result = setup(resources, "--branch", "interrupted-branch")
     assert result.returncode == 1 and "allocation effect retained" in result.stderr, result.stderr
     second = target.parent / "interrupted-branch"
     receipt = ownership.owner(second)
-    (task / "trace.md").write_text("# Trace\n")
+    write_raw(trace, "# Trace\n")
     result = setup(resources, "--branch", "interrupted-branch")
     assert result.returncode == 0, result.stderr
     assert ownership.owner(second) == receipt
@@ -255,10 +262,8 @@ def test_secondary_competing_base_claim_preserves_only_that_allocation(resources
     reopen(resources)
     assert setup(resources, "--branch", "second-allocation").returncode == 0
     second = target.parent / "second-allocation"
-    other = task.parent / "T0002-competing"
-    other.mkdir()
-    (other / "checklist.md").write_text("## Status: 🟡 In progress\n")
-    (other / "kanban.json").write_text(json.dumps({"schemaVersion": 1, "repositories": [
+    other = build_task(task.parent / "T0002-competing", status="🟡 In progress")
+    write_raw(other / "kanban.json", json.dumps({"schemaVersion": 1, "repositories": [
         {"name": "demo", "baseBranch": "second-allocation", "featureBranch": "unrelated"}
     ]}))
     closed = json.loads((task / "kanban.json").read_text())

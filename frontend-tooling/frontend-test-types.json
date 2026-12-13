@@ -1,7 +1,6 @@
 {
   "legacy": {
     "src/__tests__/AboutDialog.test.tsx": "dom",
-    "src/__tests__/ActivityFeed.test.tsx": "dom",
     "src/__tests__/ActivityFeedExpansion.test.tsx": "dom",
     "src/__tests__/ActivityFeedHistory.test.tsx": "dom",
     "src/__tests__/ActivityFeedRecentResults.test.tsx": "dom",
@@ -54,13 +53,11 @@
     "src/__tests__/KanbanStartFailure.test.tsx": "dom",
     "src/__tests__/KanbanStartPreference.test.tsx": "dom",
     "src/__tests__/KanbanStartTaskDialog.test.tsx": "dom",
-    "src/__tests__/KanbanTaskDetailContent.test.tsx": "dom",
     "src/__tests__/KanbanTaskDetailEvidence.test.tsx": "dom",
     "src/__tests__/KanbanVelocityDialog.test.tsx": "dom",
     "src/__tests__/LazyActivityDetails.test.tsx": "dom",
     "src/__tests__/MarkdownPreviewPane.test.tsx": "dom",
     "src/__tests__/MarkdownSearchBar.test.tsx": "dom",
-    "src/__tests__/MemoryIndicator.test.tsx": "dom",
     "src/__tests__/MemoryIndicatorCss.test.ts": "dom",
     "src/__tests__/MermaidPreview.test.tsx": "dom",
     "src/__tests__/NotificationBanner.test.tsx": "dom",
@@ -234,7 +231,6 @@
     "src/__tests__/gitThunks.test.ts": "dom",
     "src/__tests__/gitWorkflowRuntime.test.ts": "node",
     "src/__tests__/guidedCreateTaskPromptStructure.test.ts": "dom",
-    "src/__tests__/guidedTaskCreation.test.ts": "node",
     "src/__tests__/guidedTaskCreationAssociation.test.ts": "dom",
     "src/__tests__/guidedTaskCreationThunks.test.ts": "dom",
     "src/__tests__/guidedTaskImages.test.tsx": "dom",
@@ -379,7 +375,6 @@
     "src/__tests__/selectionThunks.test.ts": "dom",
     "src/__tests__/serviceInvokeWrappers.test.ts": "node",
     "src/__tests__/sessionContextCapacity.test.ts": "dom",
-    "src/__tests__/sessionEventWorkflow.test.ts": "node",
     "src/__tests__/sessionInteractionWorkflows.test.ts": "node",
     "src/__tests__/sessionRestore.test.ts": "dom",
     "src/__tests__/sessionShellLifetime.test.ts": "dom",
@@ -449,7 +444,6 @@
     "src/__tests__/usePanelResize.test.ts": "dom",
     "src/__tests__/usePiAuthDialogController.test.tsx": "dom",
     "src/__tests__/usePiAutocomplete.test.tsx": "dom",
-    "src/__tests__/usePiRpcEvents.test.tsx": "dom",
     "src/__tests__/useRemoteCiMonitor.test.tsx": "dom",
     "src/__tests__/useResolveGitHubUrl.test.ts": "dom",
     "src/__tests__/useTaskRetention.test.tsx": "dom",
@@ -477,7 +471,6 @@
   },
   "renderBytes": {
     "src/__tests__/AboutDialog.test.tsx": 29701,
-    "src/__tests__/ActivityFeed.test.tsx": 40471,
     "src/__tests__/ActivityFeedExpansion.test.tsx": 6137,
     "src/__tests__/ActivityFeedHistory.test.tsx": 9971,
     "src/__tests__/ActivityFeedRecentResults.test.tsx": 12816,
@@ -528,13 +521,11 @@
     "src/__tests__/KanbanStartFailure.test.tsx": 7929,
     "src/__tests__/KanbanStartPreference.test.tsx": 8373,
     "src/__tests__/KanbanStartTaskDialog.test.tsx": 9887,
-    "src/__tests__/KanbanTaskDetailContent.test.tsx": 42537,
     "src/__tests__/KanbanTaskDetailEvidence.test.tsx": 26029,
     "src/__tests__/KanbanVelocityDialog.test.tsx": 32827,
     "src/__tests__/LazyActivityDetails.test.tsx": 1296,
     "src/__tests__/MarkdownPreviewPane.test.tsx": 7388,
     "src/__tests__/MarkdownSearchBar.test.tsx": 5740,
-    "src/__tests__/MemoryIndicator.test.tsx": 45949,
     "src/__tests__/MermaidPreview.test.tsx": 4680,
     "src/__tests__/NotificationBanner.test.tsx": 2133,
     "src/__tests__/PiAuthDialog.test.tsx": 19251,
@@ -649,7 +640,10 @@
     "src/__tests__/remoteCiIdleWork.test.tsx": 6516,
     "src/__tests__/remoteCiNamedLinks.test.tsx": 12754,
     "src/__tests__/remoteCiProtectedRepair.test.tsx": 11056,
-    "src/__tests__/remoteCiRepairComposition.test.tsx": 9379,
+    "src/__tests__/remoteCiRepairComposition.test.tsx": {
+      "bytes": 10718,
+      "reason": "Prove the no-effect refusal message and that a second gesture reaches Start in the existing connected flow."
+    },
     "src/__tests__/remoteCiRepairTasks.test.tsx": 14910,
     "src/__tests__/selectedResumeInlineDiffStory.test.tsx": 6503,
     "src/__tests__/selectedResumeTaskStory.test.tsx": 17222,
@@ -663,7 +657,10 @@
     "src/__tests__/taskGitComparisons.test.tsx": 60823,
     "src/__tests__/taskGitInventory.test.tsx": 17066,
     "src/__tests__/taskGitReviewContinuity.test.tsx": 25790,
-    "src/__tests__/taskHandoff.test.tsx": 10183,
+    "src/__tests__/taskHandoff.test.tsx": {
+      "bytes": 11567,
+      "reason": "Prove that a legacy change-size-only handoff remains usable and a blank handoff leaves subsequent content visible."
+    },
     "src/__tests__/timingPresentation.test.tsx": 20941,
     "src/__tests__/toolBoundaryGuardSetting.test.tsx": 12729,
     "src/__tests__/toolExecutionTimer.test.tsx": 8813,
@@ -686,10 +683,6 @@
     "src/__tests__/usePanelResize.test.ts": 3095,
     "src/__tests__/usePiAuthDialogController.test.tsx": 17662,
     "src/__tests__/usePiAutocomplete.test.tsx": 4016,
-    "src/__tests__/usePiRpcEvents.test.tsx": {
-      "bytes": 52860,
-      "reason": "Check that the completed unpaired result preserves literal output on manual disclosure."
-    },
     "src/__tests__/useRemoteCiMonitor.test.tsx": 10165,
     "src/__tests__/useResolveGitHubUrl.test.ts": 2440,
     "src/__tests__/useTaskRetention.test.tsx": 2386,
@@ -708,7 +701,8 @@
     "src/__tests__/composerImages.journey.test.tsx": "session-interaction",
     "src/__tests__/editorArea.journey.test.tsx": "editor",
     "src/__tests__/kanbanBoardPane.journey.test.tsx": "kanban",
-    "src/__tests__/toolLogPreview.journey.test.tsx": "session-interaction"
+    "src/__tests__/toolLogPreview.journey.test.tsx": "session-interaction",
+    "src/__tests__/sessionEvents.journey.test.tsx": "session-events"
   },
   "milestones": [
     {

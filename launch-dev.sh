@@ -82,6 +82,13 @@ case "${PIVAN_DEV_PRESENT_WINDOW:-0}" in
   *) echo "PIVAN_DEV_PRESENT_WINDOW must be 0 or 1" >&2; exit 2 ;;
 esac
 
+TAURI_WATCH_ARGS=()
+case "${PIVAN_DEV_NO_WATCH:-0}" in
+  0) ;;
+  1) TAURI_WATCH_ARGS=(--no-watch) ;;
+  *) echo "PIVAN_DEV_NO_WATCH must be 0 or 1" >&2; exit 2 ;;
+esac
+
 if [ -n "${VITE_PIVAN_DEMO:-}" ] && { [ "$VITE_PIVAN_DEMO" != 1 ] || [ ! -f "${PIVAN_DEMO_MOCK_FILE:-}" ]; }; then
   echo "VITE_PIVAN_DEMO is set outside a demo launch; use scripts/launch_dev_smoke.sh demo-open" >&2
   exit 2
@@ -124,13 +131,13 @@ npm run bundled-node:prepare
 npm run bundled-pi:prepare
 
 if [ "${1:-}" = "--foreground" ]; then
-  exec npx tauri dev --config "$CONFIG_FILE"
+  exec npx tauri dev "${TAURI_WATCH_ARGS[@]}" --config "$CONFIG_FILE"
 fi
 
 PIVAN_WORKSPACE_ROOT="$PIVAN_WORKSPACE_ROOT" \
 PIVAN_DEV_BRIDGE_PORT="$PIVAN_DEV_BRIDGE_PORT" \
 PIVAN_STATE_LOG_DIR="$PIVAN_STATE_LOG_DIR" \
-nohup npx tauri dev --config "$CONFIG_FILE" > "$LOG_FILE" 2>&1 &
+nohup npx tauri dev "${TAURI_WATCH_ARGS[@]}" --config "$CONFIG_FILE" > "$LOG_FILE" 2>&1 &
 
 cat <<EOF
 🚀 Pivan launching...

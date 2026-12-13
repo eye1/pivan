@@ -1,12 +1,10 @@
-import json
-import os
 import shlex
 import shutil
-import subprocess
 import sys
 
 import pytest
 
+from harness_kit import cli, git as setup_git, isolated_env, write_raw
 from workspace_publish_fixture import PACKAGE, REF, git, invoke
 from workspace_publish_fixture import publish_module as publish_module, repository as repository
 
@@ -77,21 +75,22 @@ def test_pre_push_rejection_is_real_failure_and_managed_records_are_readable(rep
     _, data = invoke(root, "--message", "Approved", "--path", REF)
     assert data["state"] == "pending" and "pre-push-refusal" in data["failure"]
     operation = data["operationIds"][-1]
-    record = subprocess.run([sys.executable, str(PACKAGE / "cli.py"), "--workspace", str(root), "git-record", operation],
-                            capture_output=True, text=True)
+    record = cli(PACKAGE / "cli.py", "--workspace", root, "git-record", operation, cwd=root,
+                 env=isolated_env(workspace=root, drop_prefixes=("GIT_",)))
     assert record.returncode == 0, record.stderr
-    assert json.loads(record.stdout)["availability"] == "available"
+    assert record.json["availability"] == "available"
 
 
 def test_remote_accepted_but_client_unknown_is_observed_without_repush(repository, tmp_path):
     root, remote = repository
     bin_dir = root / "fixture-bin"
     bin_dir.mkdir()
-    real_git = subprocess.check_output(["which", "git"], text=True).strip()
+    real_git = shutil.which("git")
+    assert real_git is not None
     wrapper = bin_dir / "git"
     marker = bin_dir / "pushed"
     body = tmp_path / "git-fixture.py"
-    body.write_text(f'''import os, subprocess, sys
+    write_raw(body, f'''import subprocess, sys
 from pathlib import Path
 args = sys.argv[1:]
 marker = Path({str(marker)!r})
@@ -111,8 +110,9 @@ sys.exit(result.returncode)
     module.write_text(module.read_text().replace('MANAGED_ROOT = Path("/Library/Pivan/git-tools")',
                                                'MANAGED_ROOT = Path(' + repr(str(tmp_path / "absent managed root")) + ')'))
     (root / REF).write_text("approved\n")
+    wrapper_path = isolated_env(bin_dir=bin_dir)["PATH"]
     _, data = invoke(root, "--message", "Approved", "--path", REF, package=package,
-                     env={"PATH": str(bin_dir) + os.pathsep + os.environ["PATH"]})
+                     env={"PATH": wrapper_path})
     assert data["state"] == "unknown" and data["commit"], data
     commit = data["commit"]
     assert git(remote, "rev-parse", "refs/heads/main").decode() == commit
@@ -131,13 +131,13 @@ def test_remote_advancement_refuses_retry_of_original_commit(repository, tmp_pat
     _, pending = invoke(root, "--message", "Approved", "--path", REF)
     hook.unlink()
     peer = tmp_path / "peer"
-    git(root, "clone", str(remote), str(peer))
-    git(peer, "config", "user.email", "peer@example.invalid")
-    git(peer, "config", "user.name", "Peer")
-    (peer / "remote.md").write_text("advanced\n")
-    git(peer, "add", ".")
-    git(peer, "commit", "-m", "remote advancement")
-    git(peer, "push", "origin", "main")
+    setup_git(tmp_path, "clone", str(remote), str(peer))
+    setup_git(peer, "config", "user.email", "peer@example.invalid")
+    setup_git(peer, "config", "user.name", "Peer")
+    write_raw(peer / "remote.md", "advanced\n")
+    setup_git(peer, "add", ".")
+    setup_git(peer, "commit", "-m", "remote advancement")
+    setup_git(peer, "push", "origin", "main")
     _, data = invoke(root, "--resume", pending["commit"], "--path", REF)
     assert data["state"] == "local" and not data["pushAttempted"] and "advanced/diverged" in data["failure"], data
     assert git(root, "rev-parse", "HEAD").decode() == pending["commit"]

@@ -68,7 +68,7 @@ Before stopping with unfinished work, record the reason with `kanban-transition`
 
 **Unfinished:** give one concise visible reply under the shared stop-message rule, without a separate Task handoff heading, presentation token or disclosure. Keep remaining obligations visible; include progress, a PR link or a failed check only when it helps the decision. Keep technical evidence and inventories in task/PR state. Preserve questionnaire-only transport for clarification.
 
-**Done or Cancelled:** put the handoff last under `## Task handoff <!-- pivan-task-handoff: done -->` (use `cancelled` instead of `done` for an actual Cancelled judgment). The handoff defaults expanded. The token is not lifecycle evidence or authority; a session ending, finished phase or merged PR does not establish Done. Cancelled is not Done and implies neither passing tests nor merged delivery.
+**Done or Cancelled:** start the handoff with `## Task handoff <!-- pivan-task-handoff: done -->` on its own line; the items follow. Use `cancelled` instead of `done` if cancelled. The handoff defaults expanded. The token is not lifecycle evidence or authority; a session end, phase end or PR merge does not establish Done. Cancelled is not Done and implies neither passing tests nor merged delivery.
 
 1. **Headline:** `**TNNNN · <plain task name>: ✅ Done.**` (or `❌ Cancelled.`), then the PR count and overall state. Say why if cancelled.
 2. **PR grid:** one row per PR, even for one PR: `PR | What it delivered | State`. Link each `#number` and show Merged, Open or Closed as verified. With no PR, use `PR: N/A — <concrete reason>` instead.

@@ -3,16 +3,11 @@ from pathlib import Path
 
 import pytest
 import task_start as start
+from harness_kit import build_epic, build_task, build_workspace, task_metadata, write_kanban, write_raw
 from kanban_schema_runtime import validate as validate_runtime
 from kanban_schema import ValidationError
-from test_rh_kanban_json_validate import canonical
 
 ROOT = Path(__file__).resolve().parents[4]
-
-
-def write_record(task, value):
-    validate_runtime(value, profile="active")
-    (task / "kanban.json").write_text(json.dumps(value))
 
 
 def declare(root, members):
@@ -27,7 +22,7 @@ def declare(root, members):
         validate_runtime(value, profile="active")
         records.append((task, value))
     for task, value in records:
-        write_record(task, value)
+        write_kanban(task, value)
 
 
 def verify_recipe(root, members):
@@ -56,20 +51,22 @@ def verify_recipe(root, members):
 @pytest.fixture
 def chain(tmp_path, monkeypatch):
     root = tmp_path.resolve()
+    epics = (build_workspace(root, "E0001-fixture"), build_epic(root, "E0002-fixture"))
+    metadata = task_metadata()
+    metadata["hitlGates"]["reviewPr"] = True
     members = []
     for index in range(13):
-        task = root / f"epics/E{1 + index % 2:04d}-fixture/T{index + 1:04d}-member"
-        task.mkdir(parents=True)
-        checklist = "# Fixture\n\n## Status: 🟡 Not started\n"
+        blockers = []
         if members:
             previous = members[-1]
             reference = f"{previous.parent.name.split('-')[0]}/{previous.name.split('-')[0]}"
-            checklist += f"Blocked by: {reference} — predecessor required\n"
-        checklist += "Blocked by: E0003/T0099 — unrelated legitimate blocker\n\n## Goal\nFixture\n"
-        (task / "checklist.md").write_text(checklist)
-        value = canonical()
-        value["hitlGates"]["reviewPr"] = True
-        write_record(task, value)
+            blockers.append(f"{reference} — predecessor required")
+        blockers.append("E0003/T0099 — unrelated legitimate blocker")
+        task = build_task(epics[index % 2] / f"T{index + 1:04d}-member", metadata=metadata, blocked_by=blockers)
+        path = task / "checklist.md"
+        block = "".join(f"Blocked by: {value}\n" for value in blockers)
+        status = "## Status: 🟡 Not started\n"
+        write_raw(path, path.read_text().replace(block, "", 1).replace(status, status + block, 1))
         members.append(task)
     def forbidden(*args, **kwargs):
         pytest.fail("Declaration/validation invoked an authority side effect")
@@ -135,7 +132,7 @@ def test_incomplete_or_incorrect_chain_rejected(chain, case):
         task = members[0] if case == "self" else members[-1]
         value = json.loads((task / "kanban.json").read_text())
         value["successor"] = members[0].relative_to(root).as_posix()
-        write_record(task, value)
+        write_kanban(task, value)
     elif case in {"missing-edge", "wrong-order", "partial-record"}:
         if case == "missing-edge":
             first.pop("successor")
@@ -174,7 +171,7 @@ def test_symlink_escape_and_unexpected_edge_are_not_repaired(chain):
     alias.symlink_to(target, target_is_directory=True)
     value = json.loads((members[0] / "kanban.json").read_text())
     value["successor"] = alias.relative_to(root).as_posix()
-    write_record(members[0], value)
+    write_kanban(members[0], value)
     with pytest.raises(ValueError, match="canonical"):
         verify_recipe(root, members)
 

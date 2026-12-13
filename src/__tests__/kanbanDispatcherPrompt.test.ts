@@ -155,6 +155,9 @@ describe("dispatcher prompt structure and routing", () => {
       .split("**Unfinished:**")[1]
       .split("**Done or Cancelled:**");
     const handoff = terminal.split(sections[5])[0];
+    expect(handoff.trimStart()).toMatch(
+      /^start the handoff with `## Task handoff <!-- pivan-task-handoff: done -->` on its own line; the items follow\./,
+    );
     expect([...handoff.matchAll(/^\d\. \*\*(.+?):\*\*/gm)].map(([, label]) => label)).toEqual([
       "Headline",
       "PR grid",

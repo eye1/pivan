@@ -43,6 +43,7 @@ export type RemoteCiRepairResult = {
     message?: string;
   };
   replayed: boolean;
+  retryable?: boolean;
   nextAction: string;
 };
 export type RemoteCiRepairHandler = (

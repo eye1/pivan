@@ -1,5 +1,6 @@
 import type { AvailableModel, PiResumeSessionSummary, TreeEntry } from "../../../types/piRpc";
 import type { PiRpcToolInfoMap } from "../domain/toolMetadata";
+import type { ContextUsageReads, UsageIdentity } from "../domain/responseValidity";
 import type { SessionFacts } from "./facts";
 import type { PiSessionUsage } from "../../../shared/piSessionStatus";
 
@@ -80,7 +81,7 @@ export interface SessionClock {
 export function createSessionEventMemory() {
   return {
     toolInfoMap: new Map() as PiRpcToolInfoMap,
-    contextUsageReads: { after: null as number | null, latest: 0, latestState: 0 },
+    contextUsageReads: { after: null, latest: 0, latestState: 0 } as ContextUsageReads,
   };
 }
 export type SessionEventMemory = ReturnType<typeof createSessionEventMemory>;
@@ -94,7 +95,7 @@ export function createSessionRoutingState(memory = createSessionEventMemory()) {
     compactionActive: false,
     compactionReason: null as string | null,
     lastCompactionSequence: -1,
-    usageIdentity: null as { id: string | null; path: string | null } | null,
+    usageIdentity: null as UsageIdentity | null,
     usageDisconnected: false,
     contextIdentityPending: false,
   };

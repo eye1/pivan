@@ -7,9 +7,10 @@ import subprocess
 import sys
 import time
 from datetime import datetime, timezone
-from task_successor_rpc_driver import setup as setup_legacy, append, REPO
+from task_successor_rpc_driver import setup as setup_legacy, append, REPO, successor_metadata
 from task_ready_fixture import finalize as ready_fixture
 from task_ready_rpc_driver import persist_fixture
+from harness_kit import write_raw
 
 HOLD = {"T0016", "T0019", "T0020", "T0022", "T0024", "T0025", "T0026", "T0027"}
 
@@ -34,22 +35,21 @@ def setup(root):
     setup_legacy(root)
     workspace = root / "scenario/ws"
     tasks = [Path(p) for p in json.loads((root / "tasks.json").read_text())]
-    template = json.loads((tasks[12] / "kanban.json").read_text())
-    template["hitlGates"] = {key: False for key in template["hitlGates"]}
+    template = successor_metadata()
     for index, name in enumerate(["task-only", "not-started", "running-edit", "old-link", "revoked-link", "caller-one", "caller-two", "immediate-target", "running-add", "added-target"], 14):
         task = tasks[0].parent / f"T{index:04d}-{name}"
         task_packet(task)
         tasks.append(task)
     for task in tasks:
         if task != tasks[12]:
-            (task / "kanban.json").write_text(json.dumps(template))
+            write_raw(task / "kanban.json", json.dumps(template))
         checklist = task / "checklist.md"
         checklist.write_text(checklist.read_text().replace("Verify fixture and register authorized successor, or record chain end.", "Verify disposable fixture behavior; automatic continuation needs no registration."))
     for previous, following in [(1, 2), (2, 3), (4, 5), (6, 7), (8, 9), (10, 11), (12, 13), (14, 15)]:
         path = tasks[previous - 1] / "kanban.json"
         value = json.loads(path.read_text())
         value["successor"] = tasks[following - 1].relative_to(workspace).as_posix()
-        path.write_text(json.dumps(value))
+        write_raw(path, json.dumps(value))
     (root / "tasks.json").write_text(json.dumps([str(p) for p in tasks]))
     (root / "chain-v2").touch()
     for task in tasks:
@@ -65,7 +65,7 @@ def setup_selection(root):
     for index, slug in enumerate(("both", "model-only", "thinking-only", "defaults", "missing-model", "unsupported-thinking"), 24):
         task = tasks[0].parent / f"T{index:04d}-selection-{slug}"
         task_packet(task)
-        (task / "kanban.json").write_text(json.dumps(template))
+        write_raw(task / "kanban.json", json.dumps(template))
         tasks.append(task)
         cli(workspace, root, task, "sync-progress", task.parent.name, task.name[:5])
     (root / "tasks.json").write_text(json.dumps([str(task) for task in tasks]))

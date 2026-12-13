@@ -116,7 +116,14 @@ export function useRemoteCiRepair() {
         created.start.state === "authorized"
           ? await startPublishedRepair(created, root, jobId, sessionOverrides)
           : created;
-      if (result.start.state !== "confirmed") {
+      if (result.retryable) {
+        const firstLine = Array.from(result.start.message?.split(/\r?\n/, 1)[0].trim() ?? "");
+        const reason =
+          firstLine.length > 200 ? `${firstLine.slice(0, 199).join("")}…` : firstLine.join("");
+        const nextStep =
+          "No repair task was created. Click Repair again once the cause is resolved.";
+        fail(reason ? `${nextStep}\n\nReason: ${reason}` : nextStep);
+      } else if (result.start.state !== "confirmed") {
         fail(
           `${result.taskId ?? `Request ${result.key}`} · ${result.publication.state} · ${result.start.state}: ${result.start.message ?? result.nextAction}`,
         );
