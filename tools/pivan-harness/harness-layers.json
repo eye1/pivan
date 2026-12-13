@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "families": [
     {
       "name": "cli-shell",
@@ -403,55 +403,14 @@
     }
   ],
   "baseline": [],
-  "targets": [
-    {
-      "name": "A",
-      "date": "2026-12-11",
-      "slices": "Slices 1–4",
-      "limits": {
-        "shellSharePercent": 35,
-        "baselineRows": 12,
-        "useCaseInside": 11,
-        "domainInside": 16,
-        "cliInside": 6
-      }
-    },
-    {
-      "name": "B",
-      "date": "2026-12-12",
-      "slices": "Slices 5–8",
-      "limits": {
-        "shellSharePercent": 25,
-        "baselineRows": 6,
-        "useCaseInside": 7,
-        "domainInside": 13,
-        "cliInside": 6
-      }
-    },
-    {
-      "name": "C",
-      "date": "2026-12-14",
-      "slices": "Slices 9–11 + direction rows",
-      "limits": {
-        "shellSharePercent": 18,
-        "baselineRows": 0,
-        "useCaseInside": 0,
-        "domainInside": 12,
-        "cliInside": 6
-      }
-    },
-    {
-      "name": "D",
-      "date": "2026-12-15",
-      "slices": "Slices 12–14 + kanban_transition",
-      "limits": {
-        "shellSharePercent": 18,
-        "baselineRows": 0,
-        "useCaseInside": 0,
-        "domainInside": 2,
-        "cliInside": 5
-      }
-    }
+  "flagAllowlist": [
+    {"flag": "domainInside", "module": "cli", "reason": "Command routing, help and doctor output formatting belong to the public entry point."},
+    {"flag": "domainInside", "module": "task_scratch_closure", "reason": "Legacy closure reconciliation stays with the application step that reads and interprets historical lifecycle evidence."},
+    {"flag": "cliInside", "module": "git_index_lock", "reason": "Release verification expects this installer and runtime entry path."},
+    {"flag": "cliInside", "module": "repository_paths", "reason": "Bootstrap, development launch and worktree scripts call this resolver by path; release verification checks it."},
+    {"flag": "cliInside", "module": "task_source_identity", "reason": "The shell worktree allocator calls this entry by path to resolve task and branch identity."},
+    {"flag": "cliInside", "module": "task_worktree_preflight", "reason": "The shell worktree allocator calls this entry by path to check primary checkout safety."},
+    {"flag": "cliInside", "module": "worktree_paths", "reason": "The shell worktree allocator calls this path resolver directly; release verification checks it."}
   ],
   "sizes": [
     {"module": "app_interface", "bytes": 17021, "reason": "Safe-only dev-process cleanup calls its application use case."},

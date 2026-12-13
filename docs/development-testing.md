@@ -178,8 +178,8 @@ npm run -s format:js    # Cacheless Prettier check for JS/TS/CSS/MD as configure
 npm run -s lint
 python3 scripts/check_no_comments.py   # No code comments; decisions go to docs/adr/README.md
 python3 scripts/check_adr_code_locations.py  # ADR paths, symbols and index
-python3 scripts/check_harness_layers.py  # Harness layers and byte-size ratchet
-python3 scripts/check_harness_layers.py --report  # Advisory progress against architecture targets
+python3 scripts/check_harness_layers.py  # Harness layer gates and byte-size ratchet
+python3 scripts/check_harness_layers.py --report  # Layer shares, baseline rows and flags (informational)
 npm run -s build
 npm test                # Vitest; do not use Jest-only flags
 npx knip --production

@@ -24,10 +24,8 @@ def size_record(module, size, reason="Fixture byte count"):
     return {"module": module, "bytes": size, "reason": reason}
 
 
-def milestone(name, **limits):
-    return {"name": name, "date": "2026-12-31", "slices": "Slices 1–4",
-            "limits": {"shellSharePercent": 100, "baselineRows": 1,
-                       "useCaseInside": 1, "domainInside": 1, "cliInside": 1, **limits}}
+def flag_exception(flag, module, reason="Existing fixture exception"):
+    return {"flag": flag, "module": module, "reason": reason}
 
 
 class TestHarnessLayers(unittest.TestCase):
@@ -45,13 +43,13 @@ class TestHarnessLayers(unittest.TestCase):
         path.write_bytes(dedent(content).encode("utf-8"))
         return path
 
-    def declare(self, *families, baseline=(), targets=(), sizes=None):
+    def declare(self, *families, baseline=(), allowlist=(), sizes=None):
         if sizes is None:
             shell = {stem for item in families if item["layer"] == "shell" for stem in item["modules"]}
             sizes = [size_record(path.stem, path.stat().st_size) for path in layers.python_paths(self.harness)
                      if path.stem in shell]
-        self.manifest.write_text(json.dumps({"schemaVersion": 2, "families": families, "baseline": baseline,
-                                             "targets": targets, "sizes": sizes}), encoding="utf-8")
+        self.manifest.write_text(json.dumps({"schemaVersion": 3, "families": families, "baseline": baseline,
+                                             "flagAllowlist": allowlist, "sizes": sizes}), encoding="utf-8")
 
     def check(self, code, *findings):
         output = io.StringIO()
@@ -246,10 +244,10 @@ class TestHarnessLayers(unittest.TestCase):
         self.check(2, "duplicate stem core", "nested/core.py")
 
     def test_malformed_manifest_and_unreadable_source_exit_two(self):
-        for content in ('{"schemaVersion": 2',
-                        '{"schemaVersion": true, "families": [], "baseline": [], "targets": [], "sizes": []}',
-                        '{"schemaVersion": 2, "families": [], "baseline": [], "targets": [], "sizes": [], "sizes": []}',
-                        '{"schemaVersion": 2, "families": [], "baseline": [], "sizes": [], "targets": []}'):
+        manifest = '{"schemaVersion": 3, "families": [], "baseline": [], "flagAllowlist": [], "sizes": []}'
+        for content in (manifest[:-1], manifest.replace('3', 'true', 1), manifest.replace('3', '2', 1),
+                        manifest[:-1] + ', "sizes": []}',
+                        manifest.replace('"flagAllowlist": [], "sizes": []', '"sizes": [], "flagAllowlist": []')):
             with self.subTest(content=content):
                 self.manifest.write_text(content, encoding="utf-8")
                 self.check(2, "harness-layers.json")
@@ -300,7 +298,7 @@ class TestHarnessLayers(unittest.TestCase):
     def test_current_tree_passes(self):
         self.assertEqual(layers.main([]), 0)
 
-    def test_report_flags_measures_and_milestone_misses_do_not_gate(self):
+    def test_report_keeps_measurements_without_targets_and_marks_exceptions(self):
         adapter = self.source("effects", "from argparse import ArgumentParser\ndef perform():\n    print('ok')\n")
         rule = self.source("rule", "def decide():\n    return '" + "é" * 1500 + "'\n")
         effect_body = "def run():\n    perform()\n    return '" + "x" * 8000 + "'\n"
@@ -309,8 +307,7 @@ class TestHarnessLayers(unittest.TestCase):
         baseline = [row("direction", "effects", "rule")]
         self.declare(family("adapter", "effects"), family("application", "rule"),
                      family("shell", "command"), family("shell", "cli", entry=True), baseline=baseline,
-                     targets=[milestone("pass"), milestone("miss", shellSharePercent=0, baselineRows=0,
-                                                          useCaseInside=0, domainInside=0, cliInside=0)], sizes=[])
+                     allowlist=[flag_exception("domainInside", "rule")], sizes=[])
         output = io.StringIO()
         with redirect_stdout(output):
             self.assertEqual(layers.main(["--root", str(self.root), "--report", "--json"]), 0)
@@ -320,19 +317,52 @@ class TestHarnessLayers(unittest.TestCase):
         self.assertEqual(report["productionBytes"], total)
         self.assertEqual(report["layers"]["shell"], {"bytes": shell_bytes, "sharePercent": 100 * shell_bytes / total})
         self.assertEqual(report["baseline"], {"total": 1, "byRule": {"direction": 1}})
-        self.assertEqual(report["flags"], {"useCaseInside": {"count": 1, "modules": ["command"]},
-                                          "domainInside": {"count": 1, "modules": ["rule"]},
-                                          "cliInside": {"count": 1, "modules": ["effects"]}})
-        self.assertEqual([(target["status"], target["misses"]) for target in report["targets"]],
-                         [("pass", []), ("miss", list(layers.TARGET_MEASURES))])
+        self.assertNotIn("targets", report)
+        self.assertEqual(report["flags"], {"useCaseInside": {"count": 1, "modules": ["command"], "allowlisted": []},
+                                          "domainInside": {"count": 1, "modules": ["rule"], "allowlisted": ["rule"]},
+                                          "cliInside": {"count": 1, "modules": ["effects"], "allowlisted": []}})
+        output = io.StringIO()
+        with redirect_stdout(output):
+            self.assertEqual(layers.main(["--root", str(self.root), "--report"]), 0)
+        self.assertNotIn("targets", output.getvalue().lower())
+        self.assertIn("Domain inside: 1 (rule [allowlisted])", output.getvalue())
+        self.assertIn("CLI inside: 1 (effects)", output.getvalue())
 
-    def test_missed_target_does_not_fail_check_but_invalid_target_is_an_input_error(self):
-        self.source("cli", "\n")
-        cli = family("shell", "cli", entry=True)
-        self.declare(cli, targets=[milestone("A", shellSharePercent=0)])
+    def test_unallowlisted_flags_fail_even_with_valid_membership_and_sizes(self):
+        self.source("command", "def run():\n    print('" + "x" * 8000 + "')\n")
+        self.source("rule", "def decide():\n    return '" + "é" * 1500 + "'\n")
+        self.source("parser", "from argparse import ArgumentParser\n")
+        inner_families = family("application", "rule"), family("adapter", "parser")
+        self.declare(*inner_families, family("shell", "command"))
+        self.check(1, "Use case inside: command; move the use case to application",
+                   "Domain inside: rule; extract the pure rules into domain",
+                   "CLI inside: parser; move argument parsing to a shell")
+        self.source("command", "")
+        self.declare(*inner_families, family("shell", "command"),
+                     allowlist=[flag_exception("domainInside", "rule"), flag_exception("cliInside", "parser")])
         self.check(0)
-        self.declare(cli, targets=[milestone("A", shellSharePercent=101)])
-        self.check(2, "target A: invalid measure limits")
+
+    def test_exception_for_a_different_flag_is_stale_and_does_not_hide_regression(self):
+        self.source("parser", "from argparse import ArgumentParser\n")
+        self.declare(family("adapter", "parser"), allowlist=[flag_exception("domainInside", "parser")])
+        self.check(1, "CLI inside: parser; move argument parsing to a shell",
+                   "stale flagAllowlist row: Domain inside: parser is no longer flagged; remove the row")
+
+    def test_flag_allowlist_rejects_malformed_rows_and_disallowed_exceptions(self):
+        self.source("parser", "from argparse import ArgumentParser\n")
+        valid = flag_exception("cliInside", "parser")
+        for rows, diagnostic in (
+            ([None], "expected a flag, module stem and non-empty reason"),
+            ([{"flag": "cliInside", "module": "parser"}], "non-empty reason"),
+            ([{**valid, "reason": " "}], "non-empty reason"),
+            ([{**valid, "flag": "other"}], "unknown flag 'other'"),
+            ([{**valid, "flag": "useCaseInside"}], "Use case inside does not allow exceptions"),
+            ([{**valid, "module": "missing"}], "'missing' is not a production module"),
+            ([valid, valid], "duplicate exception for CLI inside: parser"),
+        ):
+            with self.subTest(rows=rows):
+                self.declare(family("adapter", "parser"), allowlist=rows)
+                self.check(2, "flagAllowlist row #", diagnostic)
 
     def test_cli_exit_status_and_source_is_never_imported(self):
         self.source("core", "raise RuntimeError('must not execute the fixture')\n")
