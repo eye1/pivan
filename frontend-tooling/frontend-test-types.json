@@ -648,7 +648,10 @@
     "src/__tests__/remoteCiIdleWork.test.tsx": 6516,
     "src/__tests__/remoteCiNamedLinks.test.tsx": 12754,
     "src/__tests__/remoteCiProtectedRepair.test.tsx": 11056,
-    "src/__tests__/remoteCiRepairComposition.test.tsx": 9379,
+    "src/__tests__/remoteCiRepairComposition.test.tsx": {
+      "bytes": 10718,
+      "reason": "Prove the no-effect refusal message and that a second gesture reaches Start in the existing connected flow."
+    },
     "src/__tests__/remoteCiRepairTasks.test.tsx": 14910,
     "src/__tests__/selectedResumeInlineDiffStory.test.tsx": 6503,
     "src/__tests__/selectedResumeTaskStory.test.tsx": 17222,

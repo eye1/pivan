@@ -101,6 +101,7 @@
         "task_pr_merge_rules",
         "ci_expectation_rules",
         "remote_ci_attempts",
+        "remote_ci_repair_rules",
         "remote_ci_receipt_compat",
         "branch_health_events",
         "branch_health_enrollment",

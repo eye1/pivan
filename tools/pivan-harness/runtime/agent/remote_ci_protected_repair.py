@@ -9,12 +9,12 @@ import re
 import remote_ci_attempts as attempts
 from branch_health_provider import Provider, repository_name
 from branch_health_references import read_file, names, FLAGS
+from remote_ci_repair_rules import PROTECTED_REPAIR_SCOPE as SCOPE
 from repo_catalog import unique
 from repo_ci_expectations import parse, git
 from source_setup_io import repos_from_catalog
 from task_stub_git import run_command
 
-SCOPE = "protected-run-v2"
 FIELDS = {"scope", "repository", "repositoryId", "runId", "attempt", "headSha", "branch",
           "event", "workflowId", "workflowPath", "workflowName"}
 
