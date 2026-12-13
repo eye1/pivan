@@ -1043,6 +1043,8 @@ describe("usePiRpcEvents", () => {
     expect(container.querySelector(".pi-entry-pre")?.textContent).toBe("next output");
     emit("toolResult", { toolUseId: "tool-empty", content: '{"content":[]}', isError: false });
     rerender(feed());
+    expect(container.querySelector(".pi-entry-pre")).toBeNull();
+    fireEvent.click(container.querySelector("summary")!);
     expect(container.querySelector(".pi-entry-pre")?.textContent).toBe('{"content":[]}');
     expect(sessionOf(store).activityLog.some((item) => item.type === "tool-output-streaming")).toBe(
       false,
