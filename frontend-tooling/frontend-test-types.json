@@ -665,7 +665,7 @@
     "src/__tests__/storageLifecycleContracts.test.tsx": 8834,
     "src/__tests__/storageUsage.test.tsx": 37942,
     "src/__tests__/taskChainStart.test.tsx": 3837,
-    "src/__tests__/taskGitComparisons.test.tsx": 61179,
+    "src/__tests__/taskGitComparisons.test.tsx": 60823,
     "src/__tests__/taskGitInventory.test.tsx": 17066,
     "src/__tests__/taskGitReviewContinuity.test.tsx": 25790,
     "src/__tests__/taskHandoff.test.tsx": 10421,

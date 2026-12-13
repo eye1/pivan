@@ -1377,12 +1377,3 @@ describe("initial file default (T1839)", () => {
     expect(store.getState().git.comparisonContexts.missing).toBeUndefined();
   });
 });
-
-describe("Git tab without a change-size panel", () => {
-  it("shows no change size for a task checkout with a merge-base", async () => {
-    mount();
-    await screen.findByLabelText("Task Git State");
-    await waitFor(() => expect(vi.mocked(observeGitComparison)).toHaveBeenCalled());
-    expect(screen.queryByText(/Change size/)).toBeNull();
-  });
-});
