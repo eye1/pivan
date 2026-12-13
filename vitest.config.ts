@@ -1,6 +1,6 @@
 import { configDefaults, defineConfig } from "vitest/config";
 import testTypes from "./frontend-tooling/frontend-test-types.json" with { type: "json" };
-import { nodeTypeGlobs, testGlobs } from "./frontend-tooling/frontend-test-types.mjs";
+import { nodeTypeGlobs } from "./frontend-tooling/frontend-test-types.mjs";
 import FrontendSequencer from "./frontend-tooling/vitest-sequencer.ts";
 
 const legacyNodeFiles = Object.entries(testTypes.legacy)
@@ -24,7 +24,7 @@ export default defineConfig({
         extends: true,
         test: {
           name: "dom",
-          include: testGlobs,
+          include: ["src/__tests__/**/*.test.ts", "src/__tests__/**/*.test.tsx"],
           exclude: [...configDefaults.exclude, ...nodeTestFiles],
         },
       },

@@ -117,12 +117,17 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - name: Fetch frontend ratchet base
         if: ${{ matrix.id == 'lint-format-ts' }}
-        env:
-          BASE: ${{ github.ref == 'refs/heads/main' && github.event.before || 'refs/heads/main' }}
-        run: git fetch --depth=1 origin "$BASE"
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" == "refs/heads/main" ]]; then
+            git fetch --depth=2 origin "$GITHUB_SHA"
+            base=$(git rev-parse --verify HEAD^1)
+          else
+            git fetch --depth=1 origin refs/heads/main
+            base=$(git rev-parse --verify FETCH_HEAD)
+          fi
+          printf 'FRONTEND_TEST_TYPES_BASE=%s\n' "$base" >> "$GITHUB_ENV"
       - name: Run check
-        env:
-          FRONTEND_TEST_TYPES_BASE: FETCH_HEAD
         run: ${{ matrix.command }}
       - name: Summary — Node checks / Build / Knip
         if: ${{ success() && matrix.id == 'lint-format-ts' }}

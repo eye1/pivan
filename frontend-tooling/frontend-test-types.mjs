@@ -4,7 +4,6 @@ export const testTypes = ["rules", "flow", "journey", "ui", "repo"];
 export const nonRenderingTypes = ["rules", "flow", "repo"];
 export const nodeTypes = nonRenderingTypes;
 
-export const testGlobs = [`${testRoot}**/*.test.ts`, `${testRoot}**/*.test.tsx`];
 export const nodeTypeGlobs = nodeTypes.map((type) => `${testRoot}**/*.${type}.test.ts`);
 export const isTestFile = (file) => /\.test\.tsx?$/.test(file);
 
