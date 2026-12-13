@@ -9,11 +9,6 @@ export type PendingPiImageAttachment = {
   previewUrl: string;
 };
 
-export type PiRpcImageAttachmentRef = {
-  tempPath: string;
-  mimeType: string;
-};
-
 type ClipboardItemLike = {
   kind?: string;
   type?: string;
@@ -94,17 +89,4 @@ export async function createPendingPiImageAttachment(
     await piRpcDeleteTempImageAttachment(temp.tempPath);
     throw new Error("Could not prepare image preview.");
   }
-}
-
-export function piImageAttachmentRefs(
-  attachments: readonly PendingPiImageAttachment[],
-): PiRpcImageAttachmentRef[] {
-  return attachments.map((attachment) => ({
-    tempPath: attachment.tempPath,
-    mimeType: attachment.mimeType,
-  }));
-}
-
-export function piImageAttachmentActivityLabel(count: number): string {
-  return count === 1 ? "1 image attached" : `${count} images attached`;
 }

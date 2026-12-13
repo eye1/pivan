@@ -10,11 +10,27 @@ import {
 } from "react";
 import {
   createCompactionRequestTracker,
-  routePiCommand,
   type CompactionRequestTracker,
   type PiCommandAction,
 } from "../../../shared/pi";
-import { executeSessionCommand, submitSessionPrompt } from "../application/inputCommands";
+import {
+  composerCompactionPorts,
+  executeSessionCommand,
+  sendComposerInput,
+  sendComposerQuestionnaire,
+  submitComposerPrompt,
+  type QueuedInputMode,
+} from "../application/inputCommands";
+import {
+  prepareComposerAttachments,
+  type QueuedAttachmentOwner,
+} from "../application/composerAttachments";
+import {
+  navigatePromptHistory,
+  promptHistoryPriority,
+  retainPromptHistoryPosition,
+  type PromptHistoryPosition,
+} from "../domain/piPromptHistory";
 import {
   piRpcDeleteTempImageAttachment,
   piRpcSendAbort,
@@ -22,13 +38,10 @@ import {
   piRpcSendRaw,
 } from "../../../services/piRpc";
 import { formatError } from "../../../lib/format";
-import { useQueuedInput, type QueuedAttachmentOwner } from "./useQueuedInput";
-import type { QueuedInputMode } from "../state/piOperatorInputState";
+import { useQueuedInput } from "./useQueuedInput";
 import {
   createPendingPiImageAttachment,
   imageFilesFromClipboardPaste,
-  piImageAttachmentActivityLabel,
-  piImageAttachmentRefs,
   type PendingPiImageAttachment,
 } from "../../../services/piImageAttachments";
 import type { AppDispatch } from "../../../store/store";
@@ -94,8 +107,7 @@ export function usePiHarnessInputController({
 }: UsePiHarnessInputControllerArgs) {
   const [fallbackCompactionRequests] = useState(createCompactionRequestTracker);
   const compactRequests = compactionRequests ?? fallbackCompactionRequests;
-  const promptHistoryCursorRef = useRef<number | null>(null);
-  const draftBeforeHistoryNavigationRef = useRef("");
+  const historyPosition = useRef<PromptHistoryPosition>(null);
   const [pendingImageAttachments, setPendingImageAttachments] = useState<
     PendingPiImageAttachment[]
   >([]);
@@ -115,8 +127,7 @@ export function usePiHarnessInputController({
   }, [inputRef]);
 
   const resetPromptHistoryNavigation = useCallback(() => {
-    promptHistoryCursorRef.current = null;
-    draftBeforeHistoryNavigationRef.current = "";
+    historyPosition.current = null;
   }, []);
 
   useEffect(() => {
@@ -128,11 +139,11 @@ export function usePiHarnessInputController({
   }, [pendingImageAttachments]);
 
   useEffect(() => {
-    const cursor = promptHistoryCursorRef.current;
-    if (cursor !== null && cursor >= promptHistoryEntries.length) {
-      resetPromptHistoryNavigation();
-    }
-  }, [promptHistoryEntries.length, resetPromptHistoryNavigation]);
+    historyPosition.current = retainPromptHistoryPosition(
+      historyPosition.current,
+      promptHistoryEntries.length,
+    );
+  }, [promptHistoryEntries.length]);
 
   const surfaceRpcSendFailure = useCallback(
     (error: unknown, action: string) => {
@@ -186,22 +197,13 @@ export function usePiHarnessInputController({
       if (files.length === 0) return;
       event.preventDefault();
       const generation = pasteGenerationRef.current;
-      void Promise.allSettled(files.map((file) => createPendingPiImageAttachment(file))).then(
-        (results) => {
-          const attachments = results.flatMap((result) =>
-            result.status === "fulfilled" ? [result.value] : [],
-          );
-          const failure = results.find((result) => result.status === "rejected");
-          if (generation !== pasteGenerationRef.current || failure) {
-            cleanupImageAttachments(attachments);
-            if (generation === pasteGenerationRef.current && failure?.status === "rejected") {
-              surfaceAttachmentError(failure.reason, "attach pasted image");
-            }
-            return;
-          }
-          setPendingImageAttachments((current) => [...current, ...attachments]);
-        },
-      );
+      void prepareComposerAttachments(files, {
+        prepare: createPendingPiImageAttachment,
+        isCurrent: () => generation === pasteGenerationRef.current,
+        release: cleanupImageAttachments,
+        failed: (error) => surfaceAttachmentError(error, "attach pasted image"),
+        add: (attachments) => setPendingImageAttachments((current) => [...current, ...attachments]),
+      });
     },
     [cleanupImageAttachments, surfaceAttachmentError],
   );
@@ -225,82 +227,38 @@ export function usePiHarnessInputController({
     };
   }, [sessionId]);
 
-  const applyPromptHistoryText = useCallback(
-    (text: string) => {
-      setInputText(text);
-      moveInputCaretToEnd();
-    },
-    [moveInputCaretToEnd, setInputText],
-  );
-
-  const canStartPromptHistoryFromInput = useCallback(
-    (event: KeyboardEvent): boolean => {
-      if (event.key !== "ArrowUp") return false;
-      if (inputText.trim() === "") return true;
-
-      const firstLineBreak = inputText.indexOf("\n");
-      if (firstLineBreak === -1) return true;
-
-      const target = event.currentTarget as HTMLTextAreaElement;
-      return target.selectionStart <= firstLineBreak;
-    },
-    [inputText],
-  );
-
   const handlePromptHistoryNavigation = useCallback(
     (event: KeyboardEvent): boolean => {
       if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return false;
-      const entries = promptHistoryEntries;
-      if (entries.length === 0) return false;
-
-      const currentCursor = promptHistoryCursorRef.current;
-      if (event.key === "ArrowUp") {
-        event.preventDefault();
-        const nextCursor =
-          currentCursor === null ? entries.length - 1 : Math.max(0, currentCursor - 1);
-        if (currentCursor === null) draftBeforeHistoryNavigationRef.current = inputText;
-        promptHistoryCursorRef.current = nextCursor;
-        applyPromptHistoryText(entries[nextCursor]);
-        return true;
-      }
-
-      if (currentCursor === null) return false;
+      const step = navigatePromptHistory(
+        promptHistoryEntries,
+        historyPosition.current,
+        event.key,
+        inputText,
+      );
+      if (!step) return false;
       event.preventDefault();
-      if (currentCursor >= entries.length - 1) {
-        promptHistoryCursorRef.current = null;
-        const draft = draftBeforeHistoryNavigationRef.current;
-        draftBeforeHistoryNavigationRef.current = "";
-        applyPromptHistoryText(draft);
-        return true;
-      }
-
-      const nextCursor = currentCursor + 1;
-      promptHistoryCursorRef.current = nextCursor;
-      applyPromptHistoryText(entries[nextCursor]);
+      historyPosition.current = step.position;
+      setInputText(step.text);
+      moveInputCaretToEnd();
       return true;
     },
-    [applyPromptHistoryText, inputText, promptHistoryEntries],
+    [inputText, moveInputCaretToEnd, promptHistoryEntries, setInputText],
   );
 
   const executeAction = useCallback(
     (action: PiCommandAction | null) => {
       executeSessionCommand(action, {
         sendRaw: (json) => piRpcSendRaw(sessionId, json),
-        compactionRequested: () => {
-          setIsCompacting(true);
-          setCompactionLabel("Compacting context...");
-          const requestId = crypto.randomUUID();
-          compactRequests.requested(requestId);
-          return requestId;
-        },
-        compactionFailed: (error, requestId) => {
-          if (!compactRequests.failed(requestId)) return;
-          setIsCompacting(false);
-          setCompactionLabel(null);
-          dispatch(
-            sessionDiagnostic({ sessionId, message: formatError(error, "compact context") }),
-          );
-        },
+        ...composerCompactionPorts(compactRequests, {
+          newRequestId: () => crypto.randomUUID(),
+          setCompacting: (compacting, label) => {
+            setIsCompacting(compacting);
+            setCompactionLabel(label);
+          },
+          diagnose: (error, action) =>
+            dispatch(sessionDiagnostic({ sessionId, message: formatError(error, action) })),
+        }),
         turnStarted: () => dispatch(turnRunning(sessionId)),
         inputRecorded: (text) => dispatch(userInputSent({ sessionId, text })),
         rejected: (message) => dispatch(sessionError({ sessionId, message, quiet: true })),
@@ -331,53 +289,48 @@ export function usePiHarnessInputController({
     ],
   );
 
+  const clearAttachments = useCallback(() => {
+    pendingImageAttachmentsRef.current = [];
+    setPendingImageAttachments([]);
+  }, []);
+
   const submitPrompt = useCallback(
     (text: string, attachments: PendingPiImageAttachment[]) => {
-      pendingImageAttachmentsRef.current = [];
-      setPendingImageAttachments([]);
-      onPromptSubmit?.();
-      const hasAttachments = attachments.length > 0;
-      const displayText = text || piImageAttachmentActivityLabel(attachments.length);
-      const requestId = crypto.randomUUID();
-      const sendPromise = submitSessionPrompt(
+      void submitComposerPrompt(
+        { sessionId, text, attachments },
         {
-          sessionId,
-          requestId,
-          text,
-          displayText,
-          images: hasAttachments ? piImageAttachmentRefs(attachments) : undefined,
-        },
-        {
-          recordInput: (value) => {
-            dispatch(
-              userInputSent({
-                sessionId,
-                text: value,
-                ...(text && hasAttachments ? { imageCount: attachments.length } : {}),
-              }),
-            );
+          clearAttachments,
+          beforeSubmit: onPromptSubmit,
+          newRequestId: () => crypto.randomUUID(),
+          record: (text, requestId, imageCount) => {
+            dispatch(userInputSent({ sessionId, text, ...(imageCount ? { imageCount } : {}) }));
             dispatch(promptSubmitted({ sessionId, requestId }));
           },
           send: piRpcSendInput,
+          fail: surfaceRpcSendFailure,
+          release: cleanupImageAttachments,
         },
       );
-      void Promise.resolve(sendPromise)
-        .catch((error: unknown) => surfaceRpcSendFailure(error, "send Pi input"))
-        .finally(() => cleanupImageAttachments(attachments));
     },
-    [cleanupImageAttachments, dispatch, onPromptSubmit, sessionId, surfaceRpcSendFailure],
+    [
+      cleanupImageAttachments,
+      clearAttachments,
+      dispatch,
+      onPromptSubmit,
+      sessionId,
+      surfaceRpcSendFailure,
+    ],
   );
 
   const handleQuestionnaireAnswers = useCallback(
-    (message: string) => {
-      const text = message.trim();
-      if (!text || !canSend || isRunning || isCompacting) return;
-      submitPrompt(text, pendingImageAttachmentsRef.current);
-    },
+    (message: string) =>
+      sendComposerQuestionnaire(message, { canSend, isRunning, isCompacting }, (text) =>
+        submitPrompt(text, pendingImageAttachmentsRef.current),
+      ),
     [canSend, isRunning, isCompacting, submitPrompt],
   );
 
-  const queuedAttachmentOwner = useMemo<QueuedAttachmentOwner>(
+  const queuedAttachmentOwner = useMemo<QueuedAttachmentOwner<PendingPiImageAttachment>>(
     () => ({
       restore: (attachments) =>
         setPendingImageAttachments((current) => [...current, ...attachments]),
@@ -398,64 +351,38 @@ export function usePiHarnessInputController({
 
   const { queueMessage, cancelQueued } = queue;
 
-  const rejectSlashCommandWithAttachments = useCallback(
-    () =>
-      dispatch(
-        sessionError({
-          sessionId,
-          message: "Remove pasted image attachments before running a slash command.",
-          quiet: true,
-        }),
-      ),
-    [dispatch, sessionId],
-  );
-
   const handleSend = useCallback(
-    (forceText?: string, queueMode: QueuedInputMode = "followUp") => {
-      const raw = forceText ?? inputText;
-      const text = raw.trim();
-      const attachments = pendingImageAttachmentsRef.current;
-      const hasAttachments = attachments.length > 0;
-      if ((!text && !hasAttachments) || !canSend || isCompacting) return;
-      if (isRunning) {
-        const route = text ? routePiCommand(text) : null;
-        if (route && route.type !== "send-prompt") {
-          if (hasAttachments) rejectSlashCommandWithAttachments();
-          return;
-        }
-        if (queueMessage(text, queueMode, attachments)) {
-          pendingImageAttachmentsRef.current = [];
-          setPendingImageAttachments([]);
-          resetPromptHistoryNavigation();
-        }
-        return;
-      }
-
-      const action = text ? routePiCommand(text) : null;
-      if (action && action.type !== "send-prompt") {
-        if (hasAttachments) {
-          rejectSlashCommandWithAttachments();
-          return;
-        }
-        setInputText("");
-        resetPromptHistoryNavigation();
-        executeAction(action);
-        return;
-      }
-
-      setInputText("");
-      resetPromptHistoryNavigation();
-      submitPrompt(text, attachments);
-    },
+    (forceText?: string, queueMode: QueuedInputMode = "followUp") =>
+      sendComposerInput(
+        {
+          raw: forceText ?? inputText,
+          queueMode,
+          attachments: pendingImageAttachmentsRef.current,
+          canSend,
+          isRunning,
+          isCompacting,
+        },
+        {
+          clearDraft: () => setInputText(""),
+          clearAttachments,
+          resetHistory: resetPromptHistoryNavigation,
+          queue: queueMessage,
+          command: executeAction,
+          prompt: submitPrompt,
+          reject: (message) => dispatch(sessionError({ sessionId, message, quiet: true })),
+        },
+      ),
     [
       canSend,
+      clearAttachments,
+      dispatch,
       executeAction,
       inputText,
       isCompacting,
       isRunning,
       queueMessage,
-      rejectSlashCommandWithAttachments,
       resetPromptHistoryNavigation,
+      sessionId,
       setInputText,
       submitPrompt,
     ],
@@ -473,18 +400,17 @@ export function usePiHarnessInputController({
 
   const handleKeyDown = useCallback(
     (event: KeyboardEvent) => {
-      const isPromptHistoryKey = event.key === "ArrowUp" || event.key === "ArrowDown";
-      const shouldPreferHistoryBeforeAutocomplete =
-        isPromptHistoryKey &&
-        (promptHistoryCursorRef.current !== null ||
-          (event.key === "ArrowUp" && inputText.trim() === ""));
-      if (shouldPreferHistoryBeforeAutocomplete && handlePromptHistoryNavigation(event)) return;
-
+      const historyPriority = () =>
+        promptHistoryPriority(
+          event.key,
+          historyPosition.current,
+          inputText,
+          (event.currentTarget as HTMLTextAreaElement).selectionStart,
+        );
+      if (historyPriority() === "before-autocomplete" && handlePromptHistoryNavigation(event))
+        return;
       if (autocomplete.handleAutocompleteKeyDown(event, handleSend, setInputText)) return;
-      const canUseHistoryAfterAutocomplete =
-        isPromptHistoryKey &&
-        (promptHistoryCursorRef.current !== null || canStartPromptHistoryFromInput(event));
-      if (canUseHistoryAfterAutocomplete && handlePromptHistoryNavigation(event)) return;
+      if (historyPriority() && handlePromptHistoryNavigation(event)) return;
       if (event.key.toLowerCase() === "c" && event.ctrlKey && !event.metaKey && !event.altKey) {
         const target = event.currentTarget as HTMLTextAreaElement;
         const hasInputSelection = target.selectionStart !== target.selectionEnd;
@@ -523,7 +449,6 @@ export function usePiHarnessInputController({
     [
       autocomplete,
       cancelQueued,
-      canStartPromptHistoryFromInput,
       dispatch,
       handlePromptHistoryNavigation,
       cleanupImageAttachments,

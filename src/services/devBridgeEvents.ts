@@ -35,6 +35,7 @@ export type DevBridgeCommand = RequestFields &
       }
     | { type: "focus-selector"; selector?: string; index?: number }
     | { type: "press-escape-selector"; selector?: string; index?: number }
+    | { type: "press-ctrl-c-selector"; selector?: string; index?: number }
     | { type: "press-enter-selector"; selector?: string; index?: number; altKey?: boolean }
     | {
         type: "press-arrow-selector";

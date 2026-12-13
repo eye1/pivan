@@ -19,6 +19,7 @@ export function deliverKeyCommand(
       type:
         | "focus-selector"
         | "press-escape-selector"
+        | "press-ctrl-c-selector"
         | "press-enter-selector"
         | "press-arrow-selector"
         | "press-editor-shortcut";
@@ -65,18 +66,24 @@ export function deliverKeyCommand(
   ) {
     return fail(`${type} requires 5, 6, 7 or N`, { index });
   }
+  if (type === "press-ctrl-c-selector" && !(target instanceof HTMLTextAreaElement)) {
+    return fail(`${type} target is not a textarea`, { index });
+  }
   const key =
     type === "press-arrow-selector" || type === "press-editor-shortcut"
       ? command.key
       : type === "press-enter-selector"
         ? "Enter"
-        : "Escape";
+        : type === "press-ctrl-c-selector"
+          ? "c"
+          : "Escape";
   const event = new KeyboardEvent("keydown", {
     key,
-    code: key,
+    code: type === "press-ctrl-c-selector" ? "KeyC" : key,
     bubbles: true,
     cancelable: true,
     ...(type === "press-enter-selector" ? { altKey: command.altKey === true } : {}),
+    ...(type === "press-ctrl-c-selector" ? { ctrlKey: true } : {}),
     ...(type === "press-editor-shortcut" ? { metaKey: true, shiftKey: key === "N" } : {}),
   });
   target.dispatchEvent(event);
