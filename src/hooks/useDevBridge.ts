@@ -15,7 +15,7 @@ import { selectCockpitVisible } from "../store/selectors/uiPrefsSelectors";
 import { selectActiveTabId, selectOpenTabs } from "../features/editor/state/tabsSelectors";
 import { selectSelectedDiffPath } from "../features/git/state/gitSelectors";
 
-export function useDevBridge() {
+export function useDevBridge(kanbanVisible = false) {
   const store = useAppStore();
   const dispatch = useAppDispatch();
   const cockpitVisible = useAppSelector(selectCockpitVisible);
@@ -44,7 +44,7 @@ export function useDevBridge() {
       dispatch,
       store,
     };
-    const tabs = { activeTabId, cockpitVisible, openTabs, dispatch };
+    const tabs = { activeTabId, cockpitVisible, kanbanVisible, openTabs, dispatch };
     const smoke = { store, dispatch };
     const handleCommand = async (command: DevBridgeCommand): Promise<DevBridgeResult | null> => {
       switch (command.type) {
@@ -108,6 +108,7 @@ export function useDevBridge() {
     cockpitSessionRecords,
     cockpitVisible,
     dispatch,
+    kanbanVisible,
     openTabs,
     piRpcSessions,
     registeredCockpitSessionIds,

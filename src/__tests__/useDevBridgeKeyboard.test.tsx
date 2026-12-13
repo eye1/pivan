@@ -7,6 +7,11 @@ import { onDevBridgeCommand, type DevBridgeCommand } from "../services/devBridge
 import { useDevBridge } from "../hooks/useDevBridge";
 import { readBundledPromptTemplate } from "../services/promptTemplates";
 import { getAboutInfo } from "../services/about";
+import * as editorCommands from "../features/editor/commands";
+import { selectActiveTabId } from "../features/editor/state/tabsSelectors";
+import { selectCockpitVisible } from "../store/selectors/uiPrefsSelectors";
+import { LIVE_COCKPIT_TAB_ID } from "../shared/editorTabs";
+import type { RootState } from "../store/store";
 vi.mock("../services/about", () => ({ getAboutInfo: vi.fn() }));
 vi.mock("../services/promptTemplates", () => ({ readBundledPromptTemplate: vi.fn() }));
 
@@ -14,7 +19,8 @@ const bridge = vi.hoisted(() => ({
   handler: null as ((command: DevBridgeCommand) => void) | null,
   report: vi.fn(),
   dispatch: vi.fn(),
-  selectorValue: undefined as unknown,
+  cockpitVisible: false,
+  activeTabId: null as string | null,
   chartByDom: vi.fn(),
 }));
 vi.mock("echarts/core", () => ({ getInstanceByDom: bridge.chartByDom }));
@@ -27,7 +33,11 @@ vi.mock("../services/devBridgeEvents", () => ({
 }));
 vi.mock("../store/hooks", () => ({
   useAppDispatch: () => bridge.dispatch,
-  useAppSelector: () => bridge.selectorValue,
+  useAppSelector: (selector: (state: RootState) => unknown) => {
+    if (selector === selectCockpitVisible) return bridge.cockpitVisible;
+    if (selector === selectActiveTabId) return bridge.activeTabId;
+    return undefined;
+  },
   useAppStore: () => ({ getState: () => ({ tabs: { byId: {} } }) }),
 }));
 
@@ -42,7 +52,8 @@ async function command(payload: Record<string, unknown>) {
 }
 
 beforeEach(async () => {
-  bridge.selectorValue = undefined;
+  bridge.cockpitVisible = false;
+  bridge.activeTabId = null;
   vi.spyOn(console, "warn");
   document.body.innerHTML =
     '<button class="target">First</button><button class="target">Second</button><button disabled>Disabled</button><div id="plain"></div><svg></svg>';
@@ -279,20 +290,39 @@ describe("full bridge keyboard commands", () => {
   it("keeps one native subscription across fact changes while reading the latest committed snapshot", async () => {
     cleanup();
     vi.mocked(onDevBridgeCommand).mockClear();
-    bridge.dispatch.mockClear();
-    bridge.selectorValue = false;
-    const view = renderHook(() => useDevBridge());
+    const openCockpit = vi.spyOn(editorCommands, "userOpenCockpit");
+    const view = renderHook((kanbanVisible: boolean) => useDevBridge(kanbanVisible), {
+      initialProps: false,
+    });
     await act(async () => {});
     const handler = bridge.handler!;
-    expect(await command({ type: "open-cockpit" })).toMatchObject({ ok: true });
-    expect(bridge.dispatch).toHaveBeenCalledOnce();
-    bridge.selectorValue = true;
-    view.rerender();
+    for (const [scenario, visible, tabId, kanbanVisible, shouldOpen] of [
+      ["hidden", false, LIVE_COCKPIT_TAB_ID, false, true],
+      ["file active", true, "fixture.md", false, true],
+      ["Cockpit active", true, LIVE_COCKPIT_TAB_ID, false, false],
+      ["Kanban covering Cockpit", true, LIVE_COCKPIT_TAB_ID, true, true],
+    ] as const) {
+      bridge.cockpitVisible = visible;
+      bridge.activeTabId = tabId;
+      view.rerender(kanbanVisible);
+      openCockpit.mockClear();
+      bridge.dispatch.mockClear();
+      expect(await command({ type: "open-cockpit" }), scenario).toMatchObject({
+        ok: true,
+        cockpitVisible: true,
+        cockpitActive: true,
+      });
+      if (shouldOpen) {
+        expect(openCockpit, scenario).toHaveBeenCalledOnce();
+        expect(bridge.dispatch, scenario).toHaveBeenCalledExactlyOnceWith(
+          openCockpit.mock.results[0].value,
+        );
+      } else {
+        expect(bridge.dispatch, scenario).not.toHaveBeenCalled();
+      }
+    }
     expect(bridge.handler).toBe(handler);
     expect(onDevBridgeCommand).toHaveBeenCalledOnce();
-    bridge.dispatch.mockClear();
-    expect(await command({ type: "open-cockpit" })).toMatchObject({ ok: true });
-    expect(bridge.dispatch).not.toHaveBeenCalled();
     view.unmount();
     bridge.report.mockClear();
     await act(async () =>
