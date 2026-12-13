@@ -1,7 +1,6 @@
 import { composerImageRefs, type ImageRef, type QueuedInputMode } from "./inputCommands";
 
-export const ALREADY_QUEUED_HINT =
-  "One message is already queued — edit or press Esc to cancel it.";
+const ALREADY_QUEUED_HINT = "One message is already queued — edit or press Esc to cancel it.";
 
 export function requestQueuedInput<Attachment extends ImageRef>(
   input: {
