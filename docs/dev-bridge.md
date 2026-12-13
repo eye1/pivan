@@ -150,12 +150,20 @@ Use `scripts/dev_bridge.sh` instead of hand-written `curl` for routine work. Run
 
 Selector, click, key, scroll and value commands deliver synthetic DOM events, never trusted native input. The raw `press-arrow-selector` command accepts `requireFocus: true` to refuse unless its selected target is the actual `document.activeElement`; it does not move focus. `send-pi-input` can depend on model/API availability unless the input is local, such as `/name`.
 
-If a smoke assertion fails, the bridge returns HTTP `409` and `curl -f`/the wrapper exits non-zero. Inspect the result error: native permission refusals also surface as command failures, not necessarily failed UI assertions. If no frontend result arrives before `responseTimeoutMs`/`timeoutMs`, it returns HTTP `504`; that is a missing acknowledgement, not proof of an assertion failure or that an effect did not occur. Preserve the original body/log before further commands. `capture-self` is available in production capture-only mode and writes an in-app DOM-rendered PNG without macOS Screen Recording.
+HTTP `409` means the frontend reported failure (for example, a failed assertion or
+refused capture). HTTP `504` means no result arrived before
+`responseTimeoutMs`/`timeoutMs`; it does not establish the outcome or cancel the work.
+The wrapper exits non-zero on either. Preserve the response before trying again.
 
 ## Screenshot capture
 
 Normal task screenshots use `capture-self` with its unchanged `self-dom` default.
 It reconstructs the live app DOM, including in production capture-only mode.
+Whole-window DOM capture refuses documents with more than 8,000 elements before
+cloning, including hidden elements. Use a narrower CSS selector or, in macOS
+development builds, `native`. The element limit bounds DOM work, not elapsed time:
+if an admitted whole-window `capture-self` still times out, its `504` points to the
+same alternatives and the original render may still finish.
 Closed native disclosures show only their summary; open disclosures retain their content.
 `capture-self <out> [css-selector] native` opts into [native WebKit stills](dev-bridge/live-rendering.md#native-webkit-stills)
 in macOS development builds only; pass `""` to omit the selector. Native results say
