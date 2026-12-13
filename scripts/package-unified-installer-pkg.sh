@@ -359,10 +359,10 @@ apply_version_override
 rm -rf "$TMP_ROOT"
 mkdir -p "$TMP_ROOT" "$(dirname "$PKG_PATH")"
 
-INSTALL_ARGS=""
-if [ "$SKIP_BUILD" -eq 1 ]; then
-  INSTALL_ARGS="$INSTALL_ARGS --skip-build"
+if [ "$SKIP_BUILD" -eq 0 ]; then
+  ./build-prod.sh --bundles app
 fi
+INSTALL_ARGS=" --skip-build"
 if [ "$NO_SIGN" -eq 1 ]; then
   INSTALL_ARGS="$INSTALL_ARGS --no-sign"
 elif [ -n "$APP_SIGN_IDENTITY" ]; then

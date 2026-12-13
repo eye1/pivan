@@ -14,6 +14,9 @@ import sys
 import xml.etree.ElementTree as ET
 
 
+RELEASE_VERSION = re.compile(r"\d+\.\d+\.\d+(?:-rc\.[1-9]\d*)?")
+
+
 class VerificationError(RuntimeError):
     pass
 
@@ -147,7 +150,7 @@ def verify_signature(app: Path, output: Path, authority: str, fingerprint: str) 
 
 def verify(pkg: Path, version: str, authority: str, fingerprint: str,
            scripts_root: Path, output: Path) -> tuple[str, str]:
-    require(bool(re.fullmatch(r"\d+\.\d+\.\d+", version)), "expected version must be x.y.z")
+    require(bool(RELEASE_VERSION.fullmatch(version)), "expected version must be x.y.z or x.y.z-rc.N (N >= 1)")
     fingerprint = fingerprint.replace(":", "").upper()
     require(bool(re.fullmatch(r"[0-9A-F]{64}", fingerprint)), "certificate SHA-256 must contain 64 hex digits")
     require(bool(authority.strip()) and "\n" not in authority, "expected authority is required")

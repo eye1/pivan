@@ -214,3 +214,25 @@ def test_malformed_metadata_and_cli_failure_are_not_success(package, monkeypatch
     captured = capsys.readouterr()
     assert "Artifact NOT verified" in captured.err
     assert "Artifact verified:" not in captured.out
+
+
+@pytest.mark.parametrize("version", ["0.5.17", "0.5.17-rc.1", "0.5.17-rc.12"])
+def test_accepts_release_and_release_candidate_versions(package, version):
+    tree = package[1]
+    (tree / "PackageInfo").write_text(
+        f'<?xml version="1.0"?><pkg-info identifier="com.pivan.installer" version="{version}" install-location="/"/>')
+    plist = tree / "Payload/Applications/Pivan.app/Contents/Info.plist"
+    value = plistlib.loads(plist.read_bytes())
+    value.update(CFBundleVersion=version, CFBundleShortVersionString=version)
+    plist.write_bytes(plistlib.dumps(value))
+    (tree / "Payload/Library/Pivan/harness/VERSION").write_text(f"{version}\n")
+    sha, _ = verify(package, version=version)
+    assert sha == artifact.digest(package[3])
+
+
+@pytest.mark.parametrize("version", ["0.5.17-rc", "0.5.17-rc.0", "0.5.17-rc.01", "0.5.17-beta.1",
+                                     "0.5.17-rc.1+x", "0.5.17-RC.1", "0.5", "v0.5.17"])
+def test_rejects_other_version_shapes_before_native_effects(package, version):
+    with pytest.raises(artifact.VerificationError, match="x.y.z-rc.N"):
+        verify(package, version=version)
+    assert not package[5]
