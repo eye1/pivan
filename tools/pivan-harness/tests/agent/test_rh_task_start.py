@@ -1,11 +1,10 @@
 import json
-import os
 from pathlib import Path
 import runpy
-import subprocess
 import sys
 
 import pytest
+from harness_kit import build_task, build_workspace, cli, isolated_env, scheduler_record
 
 AGENT = Path(__file__).resolve().parents[2] / "runtime/agent"
 
@@ -17,24 +16,15 @@ def start(monkeypatch):
 
 
 def test_missing_creator_origin_does_not_adjudicate_recorded_worker(tmp_path):
-    from fixtures.task_ready_fixture import finalize
-    task = finalize(tmp_path / "epics/E0005-test/T0951-ready")
-    (tmp_path / "AGENTS.md").write_text("# Disposable workspace\n")
-    (tmp_path / "README.md").write_text("# Disposable tasks\n")
-    (task / ".lock").write_text('{"owner": "fixture-worker"}')
-    (task / "kanban.json").write_text(json.dumps({
-        "schemaVersion": 1, "currentLane": "Coding", "substate": "Running",
-        "scheduler": {"runState": "running", "runId": "fixture-run",
-                      "piSession": "fixture-session", "stopRequested": None},
-    }))
+    epic = build_workspace(tmp_path, "E0005-test")
+    task = build_task(epic / "T0951-ready", status="🟡 In progress", lock_owner="fixture-worker",
+                      metadata={"scheduler": scheduler_record(runState="running", runId="fixture-run",
+                                                              piSession="fixture-session")})
     before = {str(p.relative_to(tmp_path)): p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()}
-    env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
-    env.pop("PIVAN_TASK_CREATED_CHANNEL", None)
-    cli = AGENT.parents[1] / "cli.py"
-    result = subprocess.run([sys.executable, str(cli), "--workspace", str(tmp_path), "task-start", str(task)],
-                            env=env, capture_output=True, text=True, timeout=10)
+    env = isolated_env({"PYTHONDONTWRITEBYTECODE": "1"}, workspace=tmp_path)
+    result = cli(AGENT.parents[1] / "cli.py", "--workspace", tmp_path, "task-start", task, env=env, timeout=10)
     assert result.returncode == 1 and result.stderr == ""
-    payload = json.loads(result.stdout)
+    payload = result.json
     assert set(payload) == {"status", "message", "reason", "stage", "recovery"}
     assert (payload["status"], payload["reason"], payload["stage"], payload["recovery"]) == (
         "rejected", "origin-channel-missing", "origin", "inspect-kanban")

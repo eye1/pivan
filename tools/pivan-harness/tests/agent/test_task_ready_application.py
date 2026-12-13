@@ -5,13 +5,13 @@ import subprocess
 
 import pytest
 import task_ready as ready
-from fixtures.task_ready_fixture import checklist_index_row, finalize
+from harness_kit import build_task, build_workspace, channel as origin_channel, ready_capability
 from task_ready_policy import rejection
 
 
 @pytest.fixture
 def ticket(tmp_path):
-    return finalize(tmp_path / "epics/E0005-test/T0951-ready")
+    return build_task(build_workspace(tmp_path, "E0005-test") / "T0951-ready")
 
 
 def test_digest_binds_directory_not_editorial_bytes(ticket, tmp_path):
@@ -51,12 +51,10 @@ def test_missing_finalization_spec_navigation_and_checklist_style_are_advisory(t
 
 
 @pytest.mark.parametrize("status", ["🔴 Blocked", "🟡 In progress"])
-def test_unfinished_engineering_state_is_not_a_ready_veto(ticket, tmp_path, status):
-    checklist = ticket / "checklist.md"
-    checklist.write_text(checklist.read_text().replace("🟡 Not started", status))
-    if status == "🔴 Blocked":
-        checklist.write_text(checklist.read_text().replace("## Status: 🔴 Blocked", "## Status: 🔴 Blocked\nBlocked by: E0005/T0001 — delivery approval pending"))
-    (ticket.parent / "INDEX.md").write_text(checklist_index_row(ticket) + "\n")
+def test_unfinished_engineering_state_is_not_a_ready_veto(tmp_path, status):
+    blockers = ("E0005/T0001 — delivery approval pending",) if status == "🔴 Blocked" else ()
+    epic = build_workspace(tmp_path, "E0005-test")
+    ticket = build_task(epic / "T0951-ready", status=status, blocked_by=blockers)
     before = {p: p.read_bytes() for p in ticket.iterdir() if p.is_file()}
     assert len(ready.verify(ticket, tmp_path)) == 64
     assert {p: p.read_bytes() for p in before} == before
@@ -125,15 +123,12 @@ def test_replay_reads_outcome_without_reverify_or_republishing(ticket, tmp_path,
 
 @pytest.fixture
 def origin(ticket, tmp_path, monkeypatch):
-    channel = tmp_path / "channel"
-    channel.mkdir()
+    channel = origin_channel(tmp_path, tmp_path, "test")
+    ready_capability(channel)
     event = "a" * 40
-    for name, value in {
-        "context.json": {"origin": "test", "workspaceRoot": str(tmp_path)},
-        "ready-capability.json": {"taskReady": 1, "enabled": True},
-        "receipt-1.json": {"taskPath": str(ticket.relative_to(tmp_path)), "origin": "test", "eventId": event},
-    }.items():
-        (channel / name).write_text(json.dumps(value))
+    (channel / "receipt-1.json").write_text(json.dumps({
+        "taskPath": str(ticket.relative_to(tmp_path)), "origin": "test", "eventId": event,
+    }))
     monkeypatch.setenv("PIVAN_TASK_CREATED_CHANNEL", str(channel))
     return ticket, channel, event
 

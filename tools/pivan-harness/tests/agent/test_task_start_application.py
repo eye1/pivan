@@ -1,25 +1,25 @@
 import json
-import os
 
 import pytest
 import task_ready
 import task_start as start
+from harness_kit import (
+    add_metadata_history, build_task, build_workspace, ready_capability, scheduler_record, write_kanban, write_raw,
+)
 from task_ready_policy import Refusal, rejection
 from task_start_policy import SelectionCapabilityUnavailable
-from test_rh_task_finalize import make_workspace
 
 
 @pytest.fixture
 def fixture(tmp_path, monkeypatch):
     root = tmp_path.resolve()
-    a = make_workspace(root)
-    b = a.parent / "T0002-next"
-    b.mkdir()
+    epic = build_workspace(root, "E9999-fixture")
+    a = epic / "T0999-fixture"
+    scheduler = scheduler_record(runState="running", runId="run-1", piSessionPath="/session/a.jsonl", taskPath=str(a))
+    build_task(a, status="🟡 In progress", lock_owner="tester", metadata={"scheduler": scheduler})
+    b = build_task(epic / "T0002-next")
     channel = root / "channel"
     channel.mkdir()
-    metadata = json.loads((a / "kanban.json").read_text())
-    metadata["scheduler"].update(runId="run-1", piSessionPath="/session/a.jsonl")
-    (a / "kanban.json").write_text(json.dumps(metadata))
     binding = {"schemaVersion": 1, "workspaceRoot": str(root), "rpcSessionId": "rpc-1", "taskPath": str(a), "runId": "run-1", "sessionPath": "/session/a.jsonl"}
     (channel / "start-context.json").write_text(json.dumps(binding))
     (channel / "operator-message.json").write_text(json.dumps({"id": "b" * 64}))
@@ -67,25 +67,26 @@ def test_approval_snapshot_and_cycle_rejection(fixture):
     root, a, b, channel, _ = fixture
     metadata = json.loads((a / "kanban.json").read_text())
     metadata["successor"] = b.relative_to(root).as_posix()
-    (a / "kanban.json").write_text(json.dumps(metadata))
+    write_kanban(a, metadata)
     result = start.request(a, "latest", "approve-chain", wait=0)
     request = json.loads((channel / f"request-{result['requestId']}.json").read_text())
     assert len(request["snapshot"]) == 2
     assert request["snapshot"][0]["successor"] == str(b)
-    (b / "kanban.json").write_text(json.dumps({"successor": a.relative_to(root).as_posix()}))
+    metadata = json.loads((b / "kanban.json").read_text())
+    metadata["successor"] = a.relative_to(root).as_posix()
+    write_kanban(b, metadata)
     with pytest.raises(ValueError, match="cyclic"):
         start.snapshot(a, root)
 
 
 @pytest.mark.parametrize("minimum_bytes", [20611, 22888, 270000])
 def test_metadata_history_snapshot_and_completion(fixture, minimum_bytes):
-    from fixtures.task_completion_workspace import add_metadata_history
     root, task, _, channel, binding = fixture
     metadata = add_metadata_history(task, minimum_bytes=minimum_bytes)
     assert start.snapshot(task, root)[0]["taskPath"] == str(task)
     metadata.update(currentLane="Done", substate="Complete")
     metadata["scheduler"]["runState"] = "failed"
-    (task / "kanban.json").write_text(json.dumps(metadata))
+    write_raw(task / "kanban.json", json.dumps(metadata))
     (task / ".lock").unlink()
     before = (task / "kanban.json").read_bytes()
     start.complete(task)
@@ -99,6 +100,7 @@ def test_metadata_completion_at_one_mib_never_widens_context(fixture, excess):
     root, task, _, channel, binding = fixture
     metadata = json.loads((task / "kanban.json").read_text())
     metadata.update(currentLane="Done", substate="Complete")
+    metadata["scheduler"]["runState"] = "succeeded"
     raw = json.dumps(metadata).encode("utf-8")
     (task / "kanban.json").write_bytes(raw + b" " * (1048576 + excess - len(raw)))
     (task / ".lock").unlink()
@@ -140,21 +142,19 @@ def test_metadata_completion_at_one_mib_never_widens_context(fixture, excess):
     ("alias", "target-rejected", "target"),
 ])
 def test_guided_refusals_are_classified_private_and_nonmutating(tmp_path, monkeypatch, case, reason, stage):
-    from fixtures.task_ready_fixture import finalize
-    task = finalize(tmp_path / "epics/E0005-test/T0951-ready")
+    task = build_task(build_workspace(tmp_path, "E0005-test") / "T0951-ready")
     channel = tmp_path / "private-MARKER-SECRET"
     channel.mkdir()
     context = {"origin": "MARKER-SECRET", "workspaceRoot": str(tmp_path)}
-    capability = {"taskReady": 1, "enabled": True}
     receipt = {"origin": context["origin"], "taskPath": str(task.relative_to(tmp_path)), "eventId": "b" * 40}
     (channel / "context.json").write_text(json.dumps(context))
-    (channel / "ready-capability.json").write_text(json.dumps(capability))
+    ready_capability(channel)
     (channel / "receipt-1.json").write_text(json.dumps(receipt))
-    env = {**os.environ, "PIVAN_TASK_CREATED_CHANNEL": str(channel)}
+    monkeypatch.setenv("PIVAN_TASK_CREATED_CHANNEL", str(channel))
     if case == "no-channel":
-        env.pop("PIVAN_TASK_CREATED_CHANNEL")
+        monkeypatch.delenv("PIVAN_TASK_CREATED_CHANNEL")
     elif case == "unavailable-channel":
-        env["PIVAN_TASK_CREATED_CHANNEL"] = str(channel / "missing-MARKER-SECRET")
+        monkeypatch.setenv("PIVAN_TASK_CREATED_CHANNEL", str(channel / "missing-MARKER-SECRET"))
     elif case == "missing-context":
         (channel / "context.json").unlink()
     elif case == "malformed-context":
@@ -193,10 +193,6 @@ def test_guided_refusals_are_classified_private_and_nonmutating(tmp_path, monkey
         alias.symlink_to(task, target_is_directory=True)
         task = alias
     before = {str(p.relative_to(tmp_path)): p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()}
-    if "PIVAN_TASK_CREATED_CHANNEL" in env:
-        monkeypatch.setenv("PIVAN_TASK_CREATED_CHANNEL", env["PIVAN_TASK_CREATED_CHANNEL"])
-    else:
-        monkeypatch.delenv("PIVAN_TASK_CREATED_CHANNEL", raising=False)
     with pytest.raises(Refusal) as refused:
         task_ready.handoff(task)
     payload = rejection(refused.value)
