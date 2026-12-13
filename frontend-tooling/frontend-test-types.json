@@ -449,7 +449,6 @@
     "src/__tests__/usePanelResize.test.ts": "dom",
     "src/__tests__/usePiAuthDialogController.test.tsx": "dom",
     "src/__tests__/usePiAutocomplete.test.tsx": "dom",
-    "src/__tests__/usePiRpcEvents.test.tsx": "dom",
     "src/__tests__/useRemoteCiMonitor.test.tsx": "dom",
     "src/__tests__/useResolveGitHubUrl.test.ts": "dom",
     "src/__tests__/useTaskRetention.test.tsx": "dom",
@@ -686,10 +685,6 @@
     "src/__tests__/usePanelResize.test.ts": 3095,
     "src/__tests__/usePiAuthDialogController.test.tsx": 17662,
     "src/__tests__/usePiAutocomplete.test.tsx": 4016,
-    "src/__tests__/usePiRpcEvents.test.tsx": {
-      "bytes": 52860,
-      "reason": "Check that the completed unpaired result preserves literal output on manual disclosure."
-    },
     "src/__tests__/useRemoteCiMonitor.test.tsx": 10165,
     "src/__tests__/useResolveGitHubUrl.test.ts": 2440,
     "src/__tests__/useTaskRetention.test.tsx": 2386,
@@ -708,7 +703,8 @@
     "src/__tests__/composerImages.journey.test.tsx": "session-interaction",
     "src/__tests__/editorArea.journey.test.tsx": "editor",
     "src/__tests__/kanbanBoardPane.journey.test.tsx": "kanban",
-    "src/__tests__/toolLogPreview.journey.test.tsx": "session-interaction"
+    "src/__tests__/toolLogPreview.journey.test.tsx": "session-interaction",
+    "src/__tests__/sessionEvents.journey.test.tsx": "session-events"
   },
   "milestones": [
     {
