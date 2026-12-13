@@ -1,9 +1,7 @@
 from datetime import datetime, timedelta, timezone
-import json
 import os
 from pathlib import Path
 import shlex
-import subprocess
 import sys
 from threading import Event
 
@@ -14,44 +12,29 @@ sys.path.insert(0, str(SOURCE / "tools/pivan-harness/tests/agent"))
 
 
 def prepare(root, completed):
-    from remote_ci_fixture import canonical
+    from harness_kit import build_task, build_workspace, executable, git, init_repository, write_raw
+
     root.mkdir(exist_ok=True)
     if any(root.iterdir()):
         raise ValueError("termination fixture must be fresh")
-    (root / "epics/E0005-fixture").mkdir(parents=True)
-    (root / "AGENTS.md").write_text("Disposable timeout fixture\n")
-    (root / "README.md").write_text("Disposable timeout fixture\n")
-    (root / ".gitignore").write_text("scratch.noindex/\n.test-bin/\n")
-    def git(*args):
-        subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
-    git("init", "-b", "main")
-    git("config", "user.name", "Fixture")
-    git("config", "user.email", "fixture@example.invalid")
+    epic = build_workspace(root, "E0005-fixture")
+    write_raw(root / ".gitignore", "scratch.noindex/\n.test-bin/\n")
+    init_repository(root, name="Fixture", email="fixture@example.invalid")
     tasks = []
     for number in (1, 2):
-        task = root / f"epics/E0005-fixture/T{number:04d}-example"
-        task.mkdir()
-        metadata = canonical()
-        (task / "checklist.md").write_text("## Status: 🟡 In progress\n")
-        (task / "kanban.json").write_text(json.dumps(metadata))
-        tasks.append((task, metadata))
-        scratch = root / f"scratch.noindex/E0005/T{number:04d}"
-        scratch.mkdir(parents=True)
-        (scratch / "sentinel").write_text("disposable")
-    git("add", ".")
-    git("commit", "-m", "active")
-    for task, metadata in tasks:
-        metadata["currentLane"] = "Done"
-        metadata["transitions"] = [{"fromLane": "Coding", "toLane": "Done", "reason": "fixture", "at":
-                                    (datetime.now(timezone.utc) - timedelta(days=8)).isoformat()}]
-        (task / "checklist.md").write_text("## Status: ✅ Done\n**Closed at:** " + metadata["transitions"][0]["at"] + "\n")
-        (task / "kanban.json").write_text(json.dumps(metadata))
-    git("add", ".")
-    git("commit", "-m", "closed")
-    (root / ".test-bin").mkdir()
-    adapter = root / ".test-bin/pivan-harness"
-    adapter.write_text("#!/bin/sh\nexec " + shlex.quote(sys.executable) + " " + shlex.quote(str(Path(__file__).resolve()))
-                       + " --run " + str(completed) + " \"$@\"\n")
+        tasks.append(build_task(epic / f"T{number:04d}-example", status="🟡 In progress"))
+        write_raw(root / f"scratch.noindex/E0005/T{number:04d}/sentinel", "disposable")
+    git(root, "add", ".")
+    git(root, "commit", "-m", "active")
+    for task in tasks:
+        at = (datetime.now(timezone.utc) - timedelta(days=8)).isoformat(timespec="seconds")
+        build_task(task, status="✅ Done", closed_at=at, items=(("x", "Fixture work complete."),), metadata={
+            "transitions": [{"fromLane": "Coding", "toLane": "Done", "reason": "fixture", "at": at}],
+        })
+    git(root, "add", ".")
+    git(root, "commit", "-m", "closed")
+    adapter = executable(root / ".test-bin/pivan-harness", "exec " + shlex.quote(sys.executable) + " "
+                         + shlex.quote(str(Path(__file__).resolve())) + f' --run {completed} "$@"\n')
     adapter.chmod(0o700)
 
 

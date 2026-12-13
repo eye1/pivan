@@ -8,10 +8,10 @@ import subprocess
 import sys
 from datetime import datetime, timedelta, timezone
 
+from harness_kit import build_task, build_workspace, executable, init_repository, repository_record, task_metadata, write_raw
 from task_closure import record
 from task_retention_policy import iso
 from task_worktree_owner import claim_new
-from remote_ci_fixture import canonical
 from test_scheduled_worktrees import positive_ci
 
 SOURCE = Path(__file__).resolve().parents[4]
@@ -27,12 +27,9 @@ def prepare(root):
     if any(root.iterdir()):
         raise ValueError("native retention fixture must be fresh")
     workspace = root / "workspace"
-    workspace.mkdir()
-    (workspace / "epics/E0005-fixture").mkdir(parents=True)
+    epic = build_workspace(workspace, "E0005-fixture")
     (workspace / ".agents/skills").mkdir(parents=True)
-    (workspace / "README.md").write_text("Disposable native retention fixture\n")
-    (workspace / "AGENTS.md").write_text("Fixture only; no worker launches.\n")
-    (workspace / ".gitignore").write_text("scratch.noindex/\n.lock\n.test-bin/\n")
+    write_raw(workspace / ".gitignore", "scratch.noindex/\n.lock\n.test-bin/\n")
     repositories = root / "repositories"
     primary = repositories / "demo"
     primary.mkdir(parents=True)
@@ -40,9 +37,7 @@ def prepare(root):
     (worktrees / "demo").mkdir(parents=True)
     os.environ.update(PIVAN_REPOSITORIES_ROOT=str(repositories), PIVAN_WORKTREE_ROOT=str(worktrees))
     for repo in (workspace, primary):
-        git(repo, "init", "-b", "main")
-        git(repo, "config", "user.name", "Disposable retention fixture")
-        git(repo, "config", "user.email", "fixture@example.invalid")
+        init_repository(repo, name="Disposable retention fixture", email="fixture@example.invalid")
     (primary / "source.txt").write_text("primary preserved\n")
     git(primary, "add", ".")
     git(primary, "commit", "-m", "fixture base")
@@ -50,12 +45,11 @@ def prepare(root):
     now = datetime.now(timezone.utc).replace(microsecond=0)
     for number, label, hours in [(1, "expired", 7), (2, "recent", 5), (3, "live", 7),
                                  (4, "reopened", 7), (5, "unsafe", 7), (6, "failure", 7)]:
-        task = workspace / f"epics/E0005-fixture/T{number:04d}-{label}"
-        task.mkdir()
         branch = f"t{number:04d}-{label}"
+        metadata = {"repositories": [repository_record("demo", feature=branch)]}
+        task = build_task(epic / f"T{number:04d}-{label}", status="🟡 In progress", metadata=metadata)
         path = worktrees / "demo" / branch
         git(primary, "worktree", "add", "-b", branch, str(path), "main")
-        (task / "checklist.md").write_text("## Status: 🟡 In progress\n")
         claim_new(path, task, created=True)
         if label in ("expired", "live", "failure"):
             from task_worktree_owner import registration, NAME
@@ -65,15 +59,10 @@ def prepare(root):
             for field in ("workspaceIdentity", "taskIdentity", "identity", "registration"):
                 receipt[field][0] += 1
             receipt_path.write_text(json.dumps(receipt))
-        metadata = canonical()
-        metadata["repositories"] = [{"name": "demo", "baseBranch": "main", "featureBranch": branch,
-            "deployTarget": None, "pullRequests": []}]
-        (task / "kanban.json").write_text(json.dumps(metadata))
         git(workspace, "add", ".")
         git(workspace, "commit", "-m", f"{label} active")
-        metadata["currentLane"] = "Done"
-        metadata["substate"] = "Closed"
-        metadata["transitions"] = [{"fromLane": "Coding", "toLane": "Done", "at": iso(now - timedelta(hours=hours)), "reason": "fixture close"}]
+        closed_at = iso(now - timedelta(hours=hours))
+        metadata["transitions"] = [{"fromLane": "Coding", "toLane": "Done", "at": closed_at, "reason": "fixture close"}]
         if label == "expired":
             positive_ci(task, path, metadata)
             history = metadata["remoteCi"]["runHistory"][0]
@@ -89,15 +78,13 @@ def prepare(root):
         metadata["repositories"][0]["featureBranch"] = branch + "-follow-up"
         if label == "live":
             git(path, "switch", "-c", branch + "-checked-out-drift")
-        (task / "checklist.md").write_text(record("## Status: ✅ Done\n", (iso(now - timedelta(hours=hours)), f"{number:032x}")))
-        (task / "kanban.json").write_text(json.dumps(metadata))
+        build_task(task, status="✅ Done", closed_at=closed_at, closure_id=f"{number:032x}", metadata=metadata,
+                   items=(("x", "Fixture work complete."),))
         git(workspace, "add", ".")
         git(workspace, "commit", "-m", f"{label} terminal")
         if label == "reopened":
-            metadata["currentLane"] = "Coding"
             metadata["transitions"].append({"fromLane": "Done", "toLane": "Coding", "at": iso(now), "reason": "fixture reopen"})
-            (task / "checklist.md").write_text("## Status: 🟡 In progress\n")
-            (task / "kanban.json").write_text(json.dumps(metadata))
+            build_task(task, status="🟡 In progress", metadata=metadata)
             git(workspace, "add", ".")
             git(workspace, "commit", "-m", "reopened fixture")
         elif label == "unsafe":
@@ -118,8 +105,8 @@ def prepare(root):
                                   (13, "nonkanban-recent", 48), (14, "nonkanban-reopened", 192)]:
         task = workspace / f"epics/E0005-fixture/T{number:04d}-{label}"
         task.mkdir()
-        metadata = canonical()
-        (task / "checklist.md").write_text("## Status: 🟡 In progress\n")
+        metadata = task_metadata(currentLane="Coding", substate="Running")
+        write_raw(task / "checklist.md", "## Status: 🟡 In progress\n")
         if number < 12:
             (task / "kanban.json").write_text(json.dumps(metadata))
         git(workspace, "add", ".")
@@ -228,10 +215,8 @@ def prepare(root):
             "uid": package.stat().st_uid, "directoryMode": oct(stat.S_IMODE(package.stat().st_mode)),
             "fileMode": oct(stat.S_IMODE(license.stat().st_mode))})
     (root / "outside.txt").write_text("outside protected\n")
-    test_bin = workspace / ".test-bin"
-    test_bin.mkdir()
-    adapter = test_bin / "pivan-harness"
-    adapter.write_text("#!/bin/bash\nexec " + shlex.quote(sys.executable) + " " + shlex.quote(str(SOURCE / "tools/pivan-harness/cli.py")) + ' "$@"\n')
+    adapter = executable(workspace / ".test-bin/pivan-harness", "exec " + shlex.quote(sys.executable) + " "
+                         + shlex.quote(str(SOURCE / "tools/pivan-harness/cli.py")) + ' "$@"\n', "bash")
     adapter.chmod(0o700)
     before = {"paths": paths, "refs": git(primary, "show-ref"),
         "task": (workspace / "epics/E0005-fixture/T0001-expired/kanban.json").read_text(),

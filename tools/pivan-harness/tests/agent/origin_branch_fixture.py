@@ -1,27 +1,23 @@
 import importlib
-import json
 from datetime import timedelta
 
 import pytest
 
-from retention_workspace import NOW, git, retention
+from harness_kit import executable, init_repository, repository_record, write_raw
+from retention_workspace import NOW, git, retention, terminal_task
 
 
 def make_branch_fixture(workspace, tmp_path, monkeypatch, name="demo"):
-    from remote_ci_fixture import canonical
-
     branches = importlib.import_module("task_retention_branches")
     root, task, scratch = workspace
     repositories = tmp_path / "repositories"
     repositories.mkdir()
     primary = repositories / name
     remote = tmp_path / "origin.git"
-    git(tmp_path, "init", "--bare", str(remote))
-    git(tmp_path, "clone", str(remote), str(primary))
-    git(primary, "config", "user.name", "Retention test")
-    git(primary, "config", "user.email", "retention@example.invalid")
-    git(primary, "switch", "-c", "main")
-    (primary / "source.txt").write_text("delivered\n")
+    init_repository(remote, bare=True, synchronous=True)
+    init_repository(primary, name="Retention test", email="retention@example.invalid", synchronous=True)
+    git(primary, "remote", "add", "origin", str(remote))
+    write_raw(primary / "source.txt", "delivered\n")
     date = (NOW - timedelta(days=7)).isoformat()
     monkeypatch.setenv("GIT_COMMITTER_DATE", date)
     monkeypatch.setenv("GIT_AUTHOR_DATE", date)
@@ -31,17 +27,13 @@ def make_branch_fixture(workspace, tmp_path, monkeypatch, name="demo"):
     git(primary, "push", "origin", "main", "t0001-feature")
     monkeypatch.setenv("PIVAN_REPOSITORIES_ROOT", str(repositories))
     monkeypatch.setenv("PIVAN_WORKTREE_ROOT", str(tmp_path / "worktrees"))
-    metadata = canonical()
-    metadata["currentLane"] = "Done"
-    metadata["repositories"] = [{"name": name, "baseBranch": "main", "featureBranch": "t0001-feature",
-                                 "deployTarget": None, "pullRequests": []}]
-    (task / "kanban.json").write_text(json.dumps(metadata))
-    (task / "checklist.md").write_text(f"## Status: ✅ Done\n**Closed at:** {date}\n")
+    metadata = terminal_task(task, NOW - timedelta(days=7), metadata={
+        "repositories": [repository_record(name, feature="t0001-feature")],
+    })
     git(root, "add", ".")
     git(root, "commit", "-m", "terminal branch association")
-    hook = remote / "hooks/update"
-    hook.write_text('#!/bin/sh\nif test "$3" = "0000000000000000000000000000000000000000" && test -f "hooks/deny-delete"; then exit 1; fi\n')
-    hook.chmod(0o755)
+    executable(remote / "hooks/update",
+               'if test "$3" = "0000000000000000000000000000000000000000" && test -f "hooks/deny-delete"; then exit 1; fi\n')
     provider = {"default_branch": "main", "protected": False, "rules": [], "prs": []}
     monkeypatch.setattr(branches, "provider_repository", lambda _url: "example/demo")
     def api(_budget, _primary, endpoint):

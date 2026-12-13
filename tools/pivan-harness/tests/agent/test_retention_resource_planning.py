@@ -4,6 +4,7 @@ import time
 
 import pytest
 
+from harness_kit import build_task
 from retention_workspace import retention, proven_close, NOW, git, clear_provenance_caches
 import task_retention_provenance as provenance
 import task_retention_scheduled as scheduled
@@ -119,9 +120,7 @@ def test_dirty_committed_competing_physical_claim_is_not_hidden(resources, chang
     root, task, scratch, primary, target, metadata = resources
     close(root, task, metadata, NOW - timedelta(hours=7))
     other = task.parent / "T0002-claimant"
-    other.mkdir()
-    (other / "checklist.md").write_text("## Status: 🟡 In progress\n")
-    (other / "kanban.json").write_text(json.dumps(metadata))
+    build_task(other, status="🟡 In progress", metadata={"repositories": metadata["repositories"]})
     git(root, "add", "epics")
     git(root, "commit", "-m", "committed exact competing claim")
     if change == "edit":
@@ -140,9 +139,7 @@ def test_final_physical_claim_fence_rediscovers_new_task_after_slow_boundary(res
     proof = worktrees.inspect(root, task, resource, claims, scheduled=True)
     def late_claim():
         other = task.parent / "T0002-late-claim"
-        other.mkdir(exist_ok=True)
-        (other / "checklist.md").write_text("## Status: 🟡 In progress\n")
-        (other / "kanban.json").write_text(json.dumps(metadata))
+        build_task(other, status="🟡 In progress", metadata={"repositories": metadata["repositories"]})
     worktrees.remove(root, task, resource, proof, claims, scheduled=True, before_remove=late_claim)
     assert not target.exists()
 

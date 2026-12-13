@@ -3,22 +3,29 @@ import json
 
 import pytest
 
+from harness_kit import build_task, write_raw
 from retention_workspace import NOW, git, retention
-from test_scheduled_worktrees import positive_ci, save_task
+from test_scheduled_worktrees import positive_ci
 import task_retention_policy as policy
 import task_retention_scheduled as scheduled
 import task_retention_worktrees as worktrees
 
 
 def close(root, task, metadata, at, status="✅ Done"):
-    metadata["currentLane"] = "Coding"
-    metadata["transitions"] = []
-    (task / "checklist.md").write_text("## Status: 🟡 In progress\n")
-    save_task(root, task, metadata)
-    metadata["currentLane"] = "Done" if status == "✅ Done" else "Cancelled"
-    metadata["transitions"] = [{"fromLane": "Coding", "toLane": metadata["currentLane"], "at": policy.iso(at), "reason": "fixture close"}]
-    (task / "checklist.md").write_text(f"## Status: {status}\n**Closed at:** {policy.iso(at)}\n")
-    save_task(root, task, metadata)
+    def commit_preserving_historical_board(owner_status, closed_at=None):
+        marks = (("x" if closed_at else " ", "Fixture work complete."),)
+        build_task(task, status=owner_status, closed_at=closed_at, items=marks, index_task=False)
+        write_raw(task / "kanban.json", json.dumps(metadata))
+        git(root, "add", ".")
+        git(root, "commit", "-m", "fixture CI/lifecycle")
+
+    metadata.update(currentLane="Coding", substate="Running", transitions=[])
+    commit_preserving_historical_board("🟡 In progress")
+    lane = "Done" if status == "✅ Done" else "Cancelled"
+    metadata.update(currentLane=lane, substate="Complete" if lane == "Done" else "Cancelled", transitions=[
+        {"fromLane": "Coding", "toLane": lane, "at": policy.iso(at), "reason": "fixture close"},
+    ])
+    commit_preserving_historical_board(status, policy.iso(at))
 
 
 @pytest.mark.parametrize("status", ["✅ Done", "❌ Cancelled"])
@@ -68,7 +75,7 @@ def test_legacy_physical_records_preserved_but_never_inherited(resources):
         "tasks": {}, "worktrees": legacy, "worktreeTerminals": {identity: grace}, "reports": []}))
     checklist = task / "checklist.md"
     dated = checklist.read_text()
-    checklist.write_text("## Status: ✅ Done\n")
+    write_raw(checklist, "## Status: ✅ Done\n")
     undated = retention.sweep(root, apply=True, now=NOW)
     assert path.exists() and undated["counts"]["deleted"] == 0
     assert any(row.get("target") == str(path) and row["state"] == "skipped" and "Closed at" in row["reason"]
@@ -94,7 +101,7 @@ def test_unreadable_interval_invalidates_old_terminal_permission(resources):
     close(root, task, metadata, NOW)
     retention.sweep(root, apply=True, now=NOW)
     original = (task / "checklist.md").read_text()
-    (task / "checklist.md").write_text("uncommitted uncertain state")
+    write_raw(task / "checklist.md", "uncommitted uncertain state")
     retention.sweep(root, apply=True, now=NOW + timedelta(hours=5))
     (task / "checklist.md").write_text(original)
     result = retention.sweep(root, apply=True, now=NOW + timedelta(hours=6))

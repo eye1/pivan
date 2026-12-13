@@ -6,6 +6,7 @@ import subprocess
 
 import pytest
 
+from harness_kit import build_task
 from retention_workspace import git, NOW, retention
 import task_retention_worktrees as worktrees
 import task_worktree_owner as ownership
@@ -99,9 +100,7 @@ def test_fallback_discards_contents_but_never_overrides_ownership(resources, pro
         git(root, "commit", "-m", "closed unmerged PR")
     else:
         other = task.parent / "T0002-other"
-        other.mkdir()
-        (other / "checklist.md").write_text("## Status: 🟡 In progress\n")
-        (other / "kanban.json").write_text(json.dumps(metadata))
+        build_task(other, status="🟡 In progress", metadata={"repositories": metadata["repositories"]})
         git(root, "add", ".")
         git(root, "commit", "-m", "conflicting reference")
     retention.sweep(root, apply=True, now=NOW)

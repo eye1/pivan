@@ -16,15 +16,17 @@ def synchronous_maintenance(root):
 
 @pytest.fixture(scope="session")
 def workspace_seed(tmp_path_factory):
+    from agent.harness_test_world import build_workspace, write_raw
+
     root = tmp_path_factory.mktemp("retention-workspace-seed")
     git(root, "init", "-b", "main")
     synchronous_maintenance(root)
     git(root, "config", "user.name", "Retention test")
     git(root, "config", "user.email", "retention@example.invalid")
-    (root / ".gitignore").write_text("scratch.noindex/\n.lock\n")
-    task = root / "epics/E0005-demo/T0001-example"
-    task.mkdir(parents=True)
-    (task / "checklist.md").write_text("## Status: ✅ Done\n")
+    epic = build_workspace(root, "E0005-demo")
+    write_raw(root / ".gitignore", "scratch.noindex/\n.lock\n")
+    legacy_task = epic / "T0001-example"
+    write_raw(legacy_task / "checklist.md", "## Status: ✅ Done\n")
     git(root, "add", ".")
     git(root, "commit", "-m", "terminal fixture")
     return root
