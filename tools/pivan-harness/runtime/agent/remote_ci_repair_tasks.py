@@ -11,6 +11,7 @@ import tempfile
 
 import remote_ci_observation as observation
 from remote_ci_repair_packet import RepairPacket
+from remote_ci_repair_rules import is_retryable_refusal
 import remote_ci_protected_repair as protected
 from task_ready import verify as verify_target
 from task_stub_files import runtime_root
@@ -159,6 +160,7 @@ def create_protected(workspace, epic_path, selection, action, *, query=None):
             raise ValueError("selected workspace directory changed")
         directory = record_directory(publisher)
         path = find_record(directory, key)
+        record = None
         if path.exists():
             record = read_json(path)
             if not valid_key(record) or path.stem != record["key"]:
@@ -166,21 +168,26 @@ def create_protected(workspace, epic_path, selection, action, *, query=None):
             normalized = {**chosen, "failures": sorted(chosen["failures"], key=lambda job: job["jobId"])}
             if without_device(normalized) != without_device(record["facts"]):
                 raise ValueError("same repair identity has changed immutable failure inventory; retain existing owner")
-            if record.get("attemptPath") and record.get("result", {}).get("publication", {}).get("state") != "published":
-                try:
-                    record["result"] = publisher.reconcile_creation_attempt_under_lock(Path(record["attemptPath"]))
-                except (OSError, ValueError, RuntimeError) as exc:
-                    record["reconciliationError"] = str(exc)[:1200]
-                store(path, record)
-            return outcome(record, replay=True)
+            if not is_retryable_refusal(record):
+                if record.get("attemptPath") and record.get("result", {}).get("publication", {}).get("state") != "published":
+                    try:
+                        record["result"] = publisher.reconcile_creation_attempt_under_lock(Path(record["attemptPath"]))
+                    except (OSError, ValueError, RuntimeError) as exc:
+                        record["reconciliationError"] = str(exc)[:1200]
+                    store(path, record)
+                return outcome(record, replay=True)
         retained = sorted(directory.glob("*.json"))
         if len(retained) > 10000:
             raise ValueError("repair owner inventory exceeds bound; no allocation")
         for existing in retained:
+            if existing == path:
+                continue
             prior = read_json(existing)
             facts = prior.get("facts")
             if not valid_key(prior) or existing.stem != prior["key"]:
                 raise ValueError("retained repair record incompatible; overlap cannot be excluded")
+            if is_retryable_refusal(prior):
+                continue
             if (facts.get("workspace") == str(workspace) and facts.get("repository") == chosen["repository"]
                     and facts.get("runId") == chosen["runId"]):
                 raise ValueError(f"retained repair owner overlaps this run/attempt: request {prior['key']}, task {prior.get('taskPath')}; reconcile known owner, no new allocation")
@@ -191,8 +198,17 @@ def create_protected(workspace, epic_path, selection, action, *, query=None):
         expected = destinations.get(epic_path) if isinstance(destinations, dict) else None
         if expected != destination:
             raise ValueError("chosen epic/catalog changed since inspection; refresh before allocation")
-        record = {"version": 1, "key": key, "facts": facts, "destination": destination,
-                  "start": {"state": "not-requested"}, "result": {}, "taskPath": None, "attemptPath": None}
+        history = {}
+        record_facts = facts
+        if record is not None:
+            if record["key"] != key:
+                key = record["key"]
+                record_facts = {**facts, "workspaceIdentity": record["facts"]["workspaceIdentity"]}
+            errors = [entry["error"] for entry in record.get("refusals", [])[-4:]]
+            history = {"refusals": [{"error": error[:1200]} for error in [*errors, record["error"]]]}
+        record = {"version": 1, "key": key, "facts": record_facts, "destination": destination,
+                  "start": {"state": "not-requested"}, "result": {}, "taskPath": None, "attemptPath": None,
+                  **history}
         store(path, record)
         def bind(reservation, attempt_path):
             record["taskPath"] = reservation["task_dir"]
@@ -265,10 +281,13 @@ def begin_start(workspace, key, task_path, rpc_session_id, session_path, *, quer
 def outcome(record, replay=False):
     result = record.get("result") or {}
     next_action = "Inspect the retained exact task/publication/session; Resume a recorded worker, never recreate or blindly retry."
-    if result.get("publication", {}).get("state") == "published" and record["start"]["state"] == "not-requested":
+    retryable = is_retryable_refusal(record)
+    if retryable:
+        next_action = "Nothing was created. Click Repair again once the cause is resolved."
+    elif result.get("publication", {}).get("state") == "published" and record["start"]["state"] == "not-requested":
         next_action = "Task created without a worker. Use its normal Kanban Start when implementation is intended."
     return {"key": record["key"], "taskPath": record.get("taskPath"), "taskId": result.get("task_id"),
             "publication": result.get("publication") or {"state": "uncertain", "owner": "creator", "failure": record.get("error")},
             "start": ({"state": "uncertain", "message": record["start"].get("message")}
                       if record["start"]["state"] == "prepared" else record["start"]),
-            "replayed": replay, "nextAction": next_action}
+            "replayed": replay, "nextAction": next_action, **({"retryable": True} if retryable else {})}

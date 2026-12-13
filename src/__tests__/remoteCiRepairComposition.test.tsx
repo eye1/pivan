@@ -137,6 +137,35 @@ describe("protected repair composes with one ordinary Start owner", () => {
     );
   });
 
+  it("explains a no-effect refusal and lets the next Repair gesture reach Start", async () => {
+    vi.mocked(createRemoteCiRepair).mockResolvedValueOnce({
+      ...published,
+      taskId: null,
+      taskPath: null,
+      publication: { state: "uncertain" },
+      start: { state: "refused", message: `Git index is locked ${"x".repeat(220)}\nMore detail` },
+      retryable: true,
+    });
+    const { repair, result, store } = hook();
+    renderWithProviders(<RemoteCiRepairFailureDialog />, { store });
+    await act(repair);
+    const dialog = within(failureDialog());
+    const message = dialog.getByRole("region");
+    expect(message).toHaveTextContent(
+      "No repair task was created. Click Repair again once the cause is resolved.",
+    );
+    expect(message).toHaveTextContent(`Reason: Git index is locked ${"x".repeat(179)}…`);
+    expect(message).not.toHaveTextContent(/Request|uncertain|More detail/);
+    expect(dialog.getAllByRole("button")).toHaveLength(1);
+    expect(started).not.toHaveBeenCalled();
+    expect(result.current.isRepairRunning(run)).toBe(false);
+    fireEvent.click(dialog.getByRole("button", { name: "Close" }));
+    await act(repair);
+    expect(createRemoteCiRepair).toHaveBeenCalledTimes(2);
+    expect(started).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
   it.each(["pending", "uncertain"] as const)(
     "shows the exact %s publication without a retry action",
     async (state) => {
