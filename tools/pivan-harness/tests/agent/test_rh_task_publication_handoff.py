@@ -1,21 +1,13 @@
 import json
 from pathlib import Path
-import subprocess
 import sys
 
 import pytest
 
 from harness_kit import (
-    HARNESS_ROOT,
-    git,
-    init_repo_with_remote,
-    publication_race_environment,
-    run,
+    CLASSIFICATION, EPIC, HARNESS_ROOT, finalize_stub_checklist, git, handoff_requests, init_repo_with_remote,
+    publication_cli, publication_race_environment, ready_capability, run, start_outcome,
 )
-
-
-def handoff_requests(channel):
-    return [p for p in channel.glob("ready-*.json") if p.name != "ready-capability.json"]
 
 
 @pytest.mark.parametrize("mode,refusal", [
@@ -24,17 +16,11 @@ def handoff_requests(channel):
 ])
 def test_supported_cli_recovered_publication_handoff(tmp_path, mode, refusal):
     ws, remote = init_repo_with_remote(tmp_path)
-    (ws / "AGENTS.md").write_text("# Isolated CLI fixture\n")
-    git(ws, "add", "AGENTS.md")
-    git(ws, "commit", "-m", "fixture workspace marker")
-    git(ws, "push", "origin", "main")
     env = publication_race_environment(tmp_path, ws, mode, source_cli=True)
-    cli = [sys.executable, str(HARNESS_ROOT / "tests/fixtures/fixture_git_cli.py"),
-           str(HARNESS_ROOT), "--workspace", str(ws)]
-    published = run([*cli, "create-task-stub", "epics/E9999-test-epic", "new-task",
-                     "--work-type", "  Fixture change  ", "--area", "Kanban & CI", "--title", "New Task", "--json", "--max-retries", "1"], cwd=ws, env=env)
+    published = publication_cli(ws, env, "create-task-stub", f"epics/{EPIC}", "new-task", *CLASSIFICATION,
+                                "--title", "New Task", "--json", "--max-retries", "1")
     assert published.returncode == 0, published.stderr
-    publication = json.loads(published.stdout)
+    publication = published.json
     original = (tmp_path / "attempted").read_text().strip()
     assert publication["commit"] == original
     assert publication["attempts"][0]["result"] == "already-published"
@@ -46,23 +32,20 @@ def test_supported_cli_recovered_publication_handoff(tmp_path, mode, refusal):
     receipt_bytes = receipts[0].read_bytes()
     assert json.loads(receipt_bytes)["eventId"] == original
     assert (channel / "sequence").read_text() == "1"
-    checklist = task / "checklist.md"
-    checklist.write_text(checklist.read_text().replace("**Task creation state:** creating", "**Task creation state:** finalized"))
-    capability = channel / "ready-capability.json"
-    capability.write_text(json.dumps({"taskReady": 1, "enabled": refusal != "disabled"}))
+    checklist = finalize_stub_checklist(task)
+    capability = ready_capability(channel, enabled=refusal != "disabled")
     if refusal == "no-receipt":
         receipts[0].unlink()
     elif refusal == "unavailable":
         capability.unlink()
-    outcome = {"status": "started", "message": "fixture transport acknowledgment only"}
     if refusal is None:
-        (channel / f"outcome-{original}.json").write_text(json.dumps(outcome))
+        outcome = start_outcome(channel, original)
     local_head = git(ws, "rev-parse", "HEAD").stdout
     remote_head = git(remote, "rev-parse", "main").stdout
     before = {str(p.relative_to(ws)): p.read_bytes() for p in (ws / "epics").rglob("*") if p.is_file()}
     channel_before = {p.name: p.read_bytes() for p in channel.iterdir() if p.is_file()}
-    result = run([*cli, "task-start", str(task)], cwd=ws, env=env)
-    payload = json.loads(result.stdout)
+    result = publication_cli(ws, env, "task-start", task)
+    payload = result.json
     assert result.stderr == ""
     if refusal:
         assert result.returncode == 1
@@ -80,8 +63,8 @@ def test_supported_cli_recovered_publication_handoff(tmp_path, mode, refusal):
         (task / ".lock").touch()
         checklist.write_text("already handed off\n")
         replay_before = {str(p.relative_to(ws)): p.read_bytes() for p in (ws / "epics").rglob("*") if p.is_file()}
-        replay = run([*cli, "task-start", str(task)], cwd=ws, env=env)
-        assert replay.returncode == 0 and json.loads(replay.stdout) == outcome
+        replay = publication_cli(ws, env, "task-start", task)
+        assert replay.returncode == 0 and replay.json == outcome
         assert (request.stat().st_ino, request.read_bytes()) == request_identity
         assert {str(p.relative_to(ws)): p.read_bytes() for p in (ws / "epics").rglob("*") if p.is_file()} == replay_before
         assert receipts[0].read_bytes() == receipt_bytes
@@ -111,7 +94,7 @@ def test_publication_fixture_consumers_work_without_site_packages(tmp_path, cons
                    str(HARNESS_ROOT / "tests/fixtures/task_created_rpc_driver.py"),
                    "--prepare", str(root)]
         workspace = root / "scenario/ws"
-    result = subprocess.run(command, capture_output=True, text=True, timeout=30)
+    result = run(command, timeout=30)
     assert result.returncode == 0, result.stdout + result.stderr
     assert (workspace / "epics/E9999-test-epic/INDEX.md").is_file()
     assert git(workspace, "rev-parse", "HEAD").stdout == git(workspace, "rev-parse", "origin/main").stdout

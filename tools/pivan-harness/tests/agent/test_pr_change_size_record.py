@@ -1,12 +1,11 @@
 from __future__ import annotations
 
 import json
-import os
-import subprocess
-from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
-from fixtures.task_completion_workspace import make_workspace
+from harness_kit import (build_task, build_workspace, git, head, init_repository, pull_request_record,
+                         repository_record, write_kanban)
 
 import pr_change_size as engine
 import pr_change_size_record as record
@@ -16,12 +15,6 @@ from task_pr_merge import record_change_size
 
 REPOSITORY = "example/fixture"
 PR_URL = f"https://github.com/{REPOSITORY}/pull/42"
-
-
-def git(repo, *args):
-    base = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-    return subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True, text=True,
-                          env=base).stdout.strip()
 
 
 class FakeGh:
@@ -59,29 +52,24 @@ class FakeGh:
 
 @pytest.fixture
 def scene(tmp_path):
-    source = tmp_path / "source"
-    source.mkdir()
-    git(source, "init", "-q", "-b", "main")
-    git(source, "config", "user.email", "t@example.invalid")
-    git(source, "config", "user.name", "t")
-    git(source, "config", "commit.gpgsign", "false")
+    source = init_repository(tmp_path / "source", name="t", email="t@example.invalid")
     git(source, "remote", "add", "origin", f"https://github.com/{REPOSITORY}.git")
     (source / "src").mkdir()
     (source / "src/a.ts").write_text("a\n")
     git(source, "add", "-A")
     git(source, "commit", "-qm", "seed")
-    base = git(source, "rev-parse", "HEAD")
+    base = head(source)
     (source / "src/a.ts").write_text("a\nb\nc\n")
     (source / "docs").mkdir()
     (source / "docs/x.md").write_text("doc\n")
     git(source, "add", "-A")
     git(source, "commit", "-qm", "Squashed change")
-    merge = git(source, "rev-parse", "HEAD")
-    pr = {"number": 42, "url": PR_URL, "state": "MERGED", "ci": "success", "taskLink": None}
-    (tmp_path / "ws").mkdir()
-    task = make_workspace(tmp_path / "ws", repositories=[
-        {"name": "fixture", "baseBranch": "main", "featureBranch": "t", "deployTarget": None, "pullRequests": [pr]}])
-    return type("Scene", (), {"source": source, "base": base, "merge": merge, "task": task})
+    merge = head(source)
+    epic = build_workspace(tmp_path / "ws", "E9999-fixture")
+    pr = pull_request_record(PR_URL, state="MERGED", ci="success")
+    task = build_task(epic / "T0999-fixture", status="🟡 In progress", metadata={
+        "repositories": [repository_record("fixture", feature="t", pull_requests=[pr])]})
+    return SimpleNamespace(source=source, base=base, merge=merge, task=task)
 
 
 def stored(task):
@@ -160,30 +148,20 @@ def test_recorded_kanban_still_validates_and_old_readers_ignore_the_field(scene)
 
 
 def test_rebase_merge_base_is_the_commit_before_the_replayed_series(tmp_path):
-    repo = tmp_path / "r"
-    repo.mkdir()
-    git(repo, "init", "-q", "-b", "main")
-    git(repo, "config", "user.email", "t@example.invalid")
-    git(repo, "config", "user.name", "t")
-    git(repo, "config", "commit.gpgsign", "false")
+    repo = init_repository(tmp_path / "r", name="t", email="t@example.invalid")
     for name in ("seed", "one", "two"):
         (repo / f"{name}.txt").write_text(name)
         git(repo, "add", "-A")
         git(repo, "commit", "-qm", name)
-    tip = git(repo, "rev-parse", "HEAD")
-    seed = git(repo, "rev-parse", "HEAD~2")
+    tip = head(repo, "HEAD")
+    seed = head(repo, "HEAD~2")
     assert record.base_commit_for(repo, tip, lambda: ["one", "two"], "rebase") == seed
-    assert record.base_commit_for(repo, tip, lambda: ["one"], "rebase") == git(repo, "rev-parse", "HEAD~1")
-    assert record.base_commit_for(repo, tip, lambda: ["one", "two"], "squash") == git(repo, "rev-parse", "HEAD~1")
+    assert record.base_commit_for(repo, tip, lambda: ["one"], "rebase") == head(repo, "HEAD~1")
+    assert record.base_commit_for(repo, tip, lambda: ["one", "two"], "squash") == head(repo, "HEAD~1")
 
 
 def test_merge_commit_base_is_the_first_parent(tmp_path):
-    repo = tmp_path / "r"
-    repo.mkdir()
-    git(repo, "init", "-q", "-b", "main")
-    git(repo, "config", "user.email", "t@example.invalid")
-    git(repo, "config", "user.name", "t")
-    git(repo, "config", "commit.gpgsign", "false")
+    repo = init_repository(tmp_path / "r", name="t", email="t@example.invalid")
     (repo / "a").write_text("a")
     git(repo, "add", "-A")
     git(repo, "commit", "-qm", "a")
@@ -195,9 +173,9 @@ def test_merge_commit_base_is_the_first_parent(tmp_path):
     (repo / "c").write_text("c")
     git(repo, "add", "-A")
     git(repo, "commit", "-qm", "c")
-    first_parent = git(repo, "rev-parse", "HEAD")
+    first_parent = head(repo, "HEAD")
     git(repo, "merge", "--no-ff", "-qm", "merge", "feature")
-    merge = git(repo, "rev-parse", "HEAD")
+    merge = head(repo, "HEAD")
     assert record.base_commit_for(repo, merge, lambda: ["b"], "merge") == first_parent
     result = engine.measure_commits(repo, first_parent, merge)
     assert result["totals"]["all"]["files"] == 1
@@ -209,7 +187,7 @@ def test_monitor_sweep_records_provider_merged_prs_lacking_a_record(scene, monke
     metadata = json.loads((scene.task / "kanban.json").read_text())
     metadata["repositories"][0]["pullRequests"][0]["state"] = "OPEN"
     metadata["currentLane"], metadata["substate"] = "Review/PR", "PR open"
-    (scene.task / "kanban.json").write_text(json.dumps(metadata))
+    write_kanban(scene.task, metadata)
     workspace = scene.task.parents[2]
     outcomes = record.sweep_merged(workspace, gh=gh, rotation=0)
     assert [o["record"] for o in outcomes] == ["recorded"] and outcomes[0]["comment"] == "created"
@@ -224,7 +202,7 @@ def test_monitor_hook_never_raises_and_skips_unmerged_prs(scene, monkeypatch):
     monkeypatch.setattr(record, "default_gh", gh)
     metadata = json.loads((scene.task / "kanban.json").read_text())
     metadata["currentLane"], metadata["substate"] = "Review/PR", "PR open"
-    (scene.task / "kanban.json").write_text(json.dumps(metadata))
+    write_kanban(scene.task, metadata)
     remote.record_merged_change_sizes(scene.task.parents[2])
     assert stored(scene.task) is None
     monkeypatch.setattr(record, "sweep_merged", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("boom")))

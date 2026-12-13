@@ -9,8 +9,11 @@ import textwrap
 import time
 from unittest import mock
 
-from harness_kit import (EPIC, HARNESS_ROOT, PUBLICATION_RACE_COMMANDS, channel, cli, create_stub, executable, git, head,
-                         init_repo_with_remote, publication_race_environment, receipts, run, tool_env)
+from harness_kit import (
+    EPIC, HARNESS_ROOT, PUBLICATION_RACE_COMMANDS, build_task, build_workspace, channel, cli, create_stub,
+    executable, git, head, init_repo_with_remote, isolated_env, publication_race_environment,
+    receipts, recorded_calls, recording_proxy, run, tool_env,
+)
 
 TASK = f"epics/{EPIC}/T0001-new-task"
 
@@ -21,10 +24,11 @@ def committed_paths(ws):
 
 def test_cli_publishes_stub_with_receipt_metadata_and_pinned_fast_forward(tmp_path):
     ws, _ = init_repo_with_remote(tmp_path)
-    executable(tmp_path / "bin/git", 'printf "%s\\n" "$*" >> "$GIT_LOG"\n[ "$1" = pull ] && exit 93\nexec "$REAL_GIT" "$@"\n')
+    log = tmp_path / "git.log"
+    recording_proxy(tmp_path / "bin", "git", '[ "$1" = pull ] && exit 93\nexec "$REAL_GIT" "$@"\n', log)
     executable(tmp_path / "bin/python3", "exit 88\n")
     outbox = channel(tmp_path, ws, "origin-test")
-    env = tool_env(tmp_path, ws, outbox, GIT_LOG=str(tmp_path / "git.log"), PIVAN_HARNESS_VERSION="2.7.0-creator")
+    env = tool_env(tmp_path, ws, outbox, PIVAN_HARNESS_VERSION="2.7.0-creator")
     result = create_stub(ws, env=env, json_output=False)
     assert result.returncode == 0, result.stderr
     fields = dict(line.split("=", 1) for line in result.stdout.splitlines())
@@ -44,16 +48,16 @@ def test_cli_publishes_stub_with_receipt_metadata_and_pinned_fast_forward(tmp_pa
     assert set(receipt) == set(contract)
     assert (receipt["taskId"], receipt["eventId"], receipt["sequence"]) == ("T0001", fields["COMMIT"], 1)
     assert not list(outbox.glob("ready-*.json")) and not (ws / ".pivan").exists()
-    commands = (tmp_path / "git.log").read_text().splitlines()
-    assert "fetch origin main" in commands and f"merge --ff-only {head(ws, 'HEAD^')}" in commands
+    commands = recorded_calls(log)
+    assert ["fetch", "origin", "main"] in commands and ["merge", "--ff-only", head(ws, "HEAD^")] in commands
 
 
 def test_cli_refusals_have_no_publication_effects(tmp_path):
     ws, remote = init_repo_with_remote(tmp_path)
     before = head(ws)
     conflict = ws / TASK
-    no_identity = {**os.environ, "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
-                   "HOME": str(tmp_path / "home"), "XDG_CONFIG_HOME": str(tmp_path / "xdg")}
+    no_identity = isolated_env({"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
+                                "HOME": str(tmp_path / "home"), "XDG_CONFIG_HOME": str(tmp_path / "xdg")}, workspace=ws)
     for case in ("target-conflict", "identity"):
         if case == "target-conflict":
             conflict.write_text("local conflicting task path\n")
@@ -143,10 +147,6 @@ def test_unlanded_remote_advance_retries_but_exhaustion_retains_original(tmp_pat
 
 def test_source_cli_fetch_failure_retains_stub_without_receipt(tmp_path):
     ws, _ = init_repo_with_remote(tmp_path)
-    (ws / "AGENTS.md").write_text("# Isolated CLI fixture\n")
-    git(ws, "add", "AGENTS.md")
-    git(ws, "commit", "-m", "fixture workspace marker")
-    git(ws, "push", "origin", "main")
     env = publication_race_environment(tmp_path, ws, "fetch-failed", source_cli=True)
     result = cli(HARNESS_ROOT / "cli.py", "--workspace", ws, "create-task-stub", f"epics/{EPIC}", "new-task",
                  "--work-type", "fix", "--area", "kanban", "--title", "New Task", "--json", "--max-retries", "1",
@@ -195,9 +195,8 @@ def test_race_fixture_prefilter_preserves_real_git_and_owns_process_outcomes(tmp
 
 
 def contention_environment(root, ws, mode):
-    executable(root / "bin/git", textwrap.dedent('''\
+    recording_proxy(root / "bin", "git", textwrap.dedent('''\
         if [ "$1" = add ]; then
-          printf "add\\n" >> "$LOCK_TEST_ROOT/add-attempts"
           if [ ! -f "$LOCK_TEST_ROOT/lock-created" ]; then
             (set -C; printf "fixture-owned\\n" > .git/index.lock) || exit 99
             touch "$LOCK_TEST_ROOT/lock-created"
@@ -207,7 +206,7 @@ def contention_environment(root, ws, mode):
           fi
         fi
         exec "$REAL_GIT" "$@"
-        '''))
+        '''), root / "git.log")
     return tool_env(root, ws, channel(root, ws, "lock-test"), LOCK_TEST_ROOT=str(root), LOCK_TEST_MODE=mode)
 
 
@@ -218,7 +217,7 @@ def test_transient_index_lock_publishes_once_without_operator_retry(tmp_path):
     assert (result.json["task_id"], len(result.json["attempts"]), result.json["commit"]) == ("T0001", 1, head(ws, "origin/main"))
     assert git(ws, "rev-list", "--count", "origin/main").stdout.strip() == "2"
     assert len(receipts(tmp_path / "channel")) == 1
-    assert (tmp_path / "add-attempts").read_text().splitlines() == ["add", "add"]
+    assert [args[0] for args in recorded_calls(tmp_path / "git.log") if args and args[0] == "add"] == ["add", "add"]
 
 
 def test_concurrent_staging_after_lock_clears_is_not_committed(tmp_path):
@@ -233,20 +232,20 @@ def test_concurrent_staging_after_lock_clears_is_not_committed(tmp_path):
 
 
 def competing_publisher_hook(remote, marker, task_id):
-    other, task = marker.parent / "other", f"epics/{EPIC}/{task_id}-other-task"
+    other = marker.parent / "other"
+    epic = build_workspace(marker.parent / "competing-packet")
+    source = build_task(epic / f"{task_id}-other-task", title="Other Task", creator="Other User")
+    task = f"epics/{EPIC}/{source.name}"
     return textwrap.dedent(f"""\
         set -eu
         unset PIVAN_WORKSPACE_ROOT PIVAN_TASK_CREATED_CHANNEL
-        [ -f {marker} ] && exit 0
-        touch {marker}
-        git clone --branch main {remote} {other} >/dev/null 2>&1
-        cd {other}
+        [ -f {shlex.quote(str(marker))} ] && exit 0
+        touch {shlex.quote(str(marker))}
+        git clone --branch main {shlex.quote(str(remote))} {shlex.quote(str(other))} >/dev/null 2>&1
+        cd {shlex.quote(str(other))}
         git config user.email test@example.com
         git config user.name 'Other User'
-        mkdir -p {task}
-        printf '# Task {task_id} — Other Task\\n← [{EPIC}](../INDEX.md)\\n\\n## Status: 🟡 Not started\\n' > {task}/checklist.md
-        printf 'plan\\n' > {task}/plan.md
-        printf 'trace\\n' > {task}/trace.md
+        cp -R {shlex.quote(str(source))} {shlex.quote(task)}
         python3 scripts/agent/rh-sync-progress.py {EPIC} {task_id} >/dev/null
         git add README.md epics/{EPIC}
         git commit -m 'task-stub({task_id}): create other-task' >/dev/null
