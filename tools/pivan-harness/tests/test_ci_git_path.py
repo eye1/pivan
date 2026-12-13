@@ -5,33 +5,26 @@ import subprocess
 import sys
 
 import pytest
+from harness_kit import executable, isolated_env
 
 REPO = Path(__file__).resolve().parents[3]
 SCRIPT = REPO / "scripts/prepare-ci-git.sh"
 POLICY = REPO / "tools/pivan-harness/managed_tools.py"
 
 
-def executable(path, body):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("#!/bin/sh\n" + body + "\n")
-    path.chmod(0o755)
-    return path
-
-
 def fixture(tmp_path, later):
     preferred = tmp_path / "preferred"
     preferred.mkdir()
     (preferred / "python3").symlink_to(sys.executable)
-    executable(preferred / "node", "echo preferred-node")
-    selected = executable(tmp_path / "system/git", "echo 'git version 2.55.0'")
-    executable(selected.parent / "python3", "echo WRONG-PYTHON; exit 91")
-    executable(selected.parent / "node", "echo WRONG-NODE; exit 91")
+    executable(preferred / "node", "echo preferred-node\n")
+    selected = executable(tmp_path / "system/git", "echo 'git version 2.55.0'\n")
+    executable(selected.parent / "python3", "echo WRONG-PYTHON; exit 91\n")
+    executable(selected.parent / "node", "echo WRONG-NODE; exit 91\n")
     paths = [preferred]
     if later:
-        paths.append(executable(tmp_path / "old/git", "echo 'git version 2.24.3'").parent)
+        paths.append(executable(tmp_path / "old/git", "echo 'git version 2.24.3'\n").parent)
     paths.extend([selected.parent, Path("/usr/bin"), Path("/bin")])
-    env = {**os.environ, "PATH": os.pathsep.join(map(str, paths))}
-    env.pop("BASH_ENV", None)
+    env = isolated_env({"PATH": os.pathsep.join(map(str, paths))})
     return preferred, selected, env
 
 

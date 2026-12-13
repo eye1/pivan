@@ -3,11 +3,11 @@ import remote_ci_registration as registration
 from fixtures.retained_ci_contract import retained_contract_passed
 import copy
 import json
-import subprocess
 from unittest.mock import patch
 
 import pytest
 from fixtures import async_ci_native, captured_process, real_ci_incidents as incidents
+from harness_kit import executable, run
 import remote_ci_observation as observation
 
 
@@ -188,13 +188,11 @@ def test_indexed_provider_refuses_foreign_query_binding(tmp_path):
 
 def test_captured_provider_does_not_reenter_path_python_adapter(tmp_path):
     incidents.setup(tmp_path)
-    trap = tmp_path / '.test-bin/python3'
-    trap.write_text('#!/bin/sh\necho unexpected PATH Python adapter >&2\nexit 91\n')
-    trap.chmod(0o755)
+    executable(tmp_path / '.test-bin/python3', 'echo unexpected PATH Python adapter >&2\nexit 91\n')
     provider = str(tmp_path / '.test-bin/gh')
     environment = async_ci_native.environment(tmp_path)
     def invoke(args):
-        return subprocess.run([provider, *args], cwd=tmp_path, env=environment, capture_output=True, text=True, timeout=5)
+        return run([provider, *args], cwd=tmp_path, env=environment, timeout=5)
     version = invoke(['--version'])
     assert version.returncode == 0 and version.stdout.strip() == 'gh version 2.98.0'
     responses = incidents.load()['responses']

@@ -3,21 +3,28 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import subprocess
 import sys
 import time
 from urllib.parse import parse_qs, unquote, urlsplit
 
 HERE = Path(__file__).resolve().parent
 HARNESS = HERE.parents[1]
-sys.path[:0] = [str(HARNESS), str(HARNESS / "runtime/agent")]
+sys.path[:0] = [str(HARNESS), str(HARNESS / "runtime/agent"), str(HARNESS / "tests/agent")]
 import app_interface
 import branch_health
 from branch_health_provider import Provider
+from harness_kit import (
+    build_epic, build_task, git, init_repository, pull_request_record, repo_catalog_data, repository_record,
+    saved_ci_record, workspace_markers, write_raw, write_repo_catalog,
+)
 
 REPOSITORY = "codexa-bh/ai-garmin-trainer"
 REVISION = "9f8bdb3241f813f4037cb37d5d170b2ae6d13444"
 NOW = "2026-11-05T20:00:00Z"
+MARKER = "# Disposable protected-branch fixture\n"
+TITLE = "Protected branch incident fixture"
+GOAL = "Retain receipt-less historical input without a branch alarm."
+ITEMS = (("x", "Retain source-shaped evidence."),)
 
 
 def setup(root, task_scoped=False, correction=False, current_report=False, incremental_monitor=False, *, semantic_monitor=False, cursor_monitor=False):
@@ -26,47 +33,35 @@ def setup(root, task_scoped=False, correction=False, current_report=False, incre
     if type(cursor_monitor) is not bool or (cursor_monitor and any((task_scoped, correction, current_report, incremental_monitor))):
         raise ValueError("cursor_monitor must be a boolean exclusive fixture mode")
     current_report = current_report or incremental_monitor or semantic_monitor or cursor_monitor
-    if not (root / ".git").exists():
-        subprocess.run(["git", "init", "-q", str(root)], check=True)
-    for name in ("AGENTS.md", "README.md"):
-        if not (root / name).exists():
-            (root / name).write_text("# Disposable protected-branch fixture\n")
-    assert (root / "AGENTS.md").read_text() == "# Disposable protected-branch fixture\n", "Never adopt a live workspace"
+    agents = root / "AGENTS.md"
+    if agents.exists():
+        assert agents.read_text() == MARKER, "Never adopt a live workspace"
     os.environ["PIVAN_WORKSPACE_ROOT"] = str(root)
-    (root / ".agents/skills").mkdir(parents=True, exist_ok=True)
     task = root / "epics/E0007-fixture/T0280-incident"
-    task.mkdir(parents=True, exist_ok=True)
-    path = task / "kanban.json"
-    if not path.exists():
-        incident = json.loads((HERE / "protected-branch-incident.json").read_text())
-        from task_stub_publication import TaskStubPublication
-        publisher = TaskStubPublication(root, HARNESS / "runtime")
-        publisher.write_stub_files(task.parent, {"task_id": "T0280", "task_dir": str(task), "version_dir": str(task)},
-                                   "Protected branch incident fixture", "incident", "Fixture", NOW, classification={"workType": "test", "area": "kanban"})
-        config = json.loads(path.read_text())
-        config.update(currentLane="Done", substate="Complete")
-        config["stopConditions"] = ["no-start-fixture"]
-        config["remoteCi"] = incident["remoteCi"]
-        request = config["remoteCi"]["activeRequests"][0]
+    if not (task / "kanban.json").exists():
+        workspace_markers(root, agents=MARKER)
+        build_epic(root, task.parent.name, title="Protected branch monitoring fixture")
+        remote_ci = json.loads((HERE / "protected-branch-incident.json").read_text())["remoteCi"]
+        request = remote_ci["activeRequests"][0]
         request.update(epicId="E0007", epicPath=str(task.parent), taskId="T0280", taskPath=str(task),
             workflow={"name": "CI", "path": ".github/workflows/ci.yml", "id": None},
             requiredChecks=["Validate"], targetBranch="main", targetRef="e0007-t0280-catalog-model-memory-and-chat-titles",
             pullRequest={"number": 149, "url": f"https://github.com/{REPOSITORY}/pull/149"},
             registeredAt="2026-11-05T18:20:21Z")
-        receipt = config["remoteCi"]["runHistory"][0]
+        receipt = remote_ci["runHistory"][0]
         receipt.update(epicId="E0007", taskId="T0280", requestIds=["E0007-T0280-codexa-bh-ai-garmin-trainer-base-4dee6972502f44d0"],
             checks=[{"name": "Validate", "status": "completed", "conclusion": "success", "detailsUrl": receipt["runUrl"] + "/job/127447347779"}])
         for item in (request, receipt):
             item["repository"]["label"] = "incident-fixture"
-        config["repositories"] = [{"name": "incident-fixture", "baseBranch": "main", "featureBranch": None,
-            "deployTarget": None, "pullRequests": [{"number": 149, "url": f"https://github.com/{REPOSITORY}/pull/149",
-            "state": "MERGED", "ci": None, "taskLink": str(task / "checklist.md")}]}]
-        path.write_text(json.dumps(config, indent=2))
-        (task / "checklist.md").write_text("# Task T0280 — Protected branch incident fixture\n← [epic](../INDEX.md)\n\n## Status: ✅ Done\n**Closed at:** 2026-11-05T20:00:00Z\n**Epic:** E0007-fixture\n**Task creation state:** finalized\n**Technical specification:** not applicable — synthetic fixture\n\n## Goal\nRetain receipt-less historical input without a branch alarm.\n\n## Phases\n### Phase 1 — Fixture\n- [x] Retain source-shaped evidence.\n\n## Notes\nLane/state: Done / Complete. Next action: no worker launch.\n")
-        (task.parent / "epic.md").write_text("# E0007 — Protected branch monitoring fixture\n\n## Status: 🟡 In progress\n")
-        (task.parent / "INDEX.md").write_text("# E0007 — Fixture\n\n| ID | Name | Status | Progress |\n| --- | --- | --- | --- |\n| [T0280](T0280-incident/checklist.md) | Protected branch incident fixture | ✅ Done | 100% |\n")
+        pr = pull_request_record(request["pullRequest"]["url"], state="MERGED", task=task / "checklist.md")
+        build_task(task, title=TITLE, goal=GOAL, items=ITEMS, notes="No worker launch.",
+                   created_at=NOW, creator="Fixture", status="✅ Done", closed_at=NOW,
+                   metadata={"stopConditions": ["no-start-fixture"], "remoteCi": remote_ci,
+                             "repositories": [repository_record("incident-fixture", pull_requests=[pr])]})
+    init_repository(root)
+    (root / ".agents/skills").mkdir(parents=True, exist_ok=True)
     if task_scoped or correction or current_report:
-        (root / "task-scoped-fixture").write_text("synthetic task-scoped monitoring\n")
+        write_raw(root / "task-scoped-fixture", "synthetic task-scoped monitoring\n")
         setup_task_scoped(root, task)
     if correction or current_report:
         setup_correction(root, task, semantic_monitor=semantic_monitor)
@@ -86,40 +81,35 @@ def setup_task_scoped(root, task):
         (284, "example/unknown", "🟡 In progress", None),
     ]:
         target = task.parent / f"T{number:04d}-monitoring"
-        target.mkdir(exist_ok=True)
-        text = (task / "checklist.md").read_text().replace("T0280", f"T{number:04d}")
-        text = text.replace("## Status: ✅ Done", f"## Status: {status}").replace("**Closed at:** 2026-11-05T20:00:00Z\n", "")
-        if closed:
-            text = text.replace(f"## Status: {status}", f"## Status: {status}\n**Closed at:** {closed}")
-        (target / "checklist.md").write_text(text)
-        config = json.loads((task / "kanban.json").read_text())
-        config.pop("remoteCi", None)
-        config["currentLane"] = "Done" if closed else "Coding"
-        config["substate"] = "Complete" if closed else "Ready"
-        config["repositories"] = [{"name": repository, "baseBranch": "main", "featureBranch": None, "deployTarget": None, "pullRequests": []}]
-        (target / "kanban.json").write_text(json.dumps(config))
-    record = {"repository": "example/not-configured", "base": "main", "hostedCi": False, "checks": [],
-        "origin": "operator-declared"}
-    (task.parent / "repos.json").write_text(json.dumps({"schemaVersion": 1, "repositories": [],
-        "ciExpectations": {"schemaVersion": 2, "repositories": [record]}}) + "\n")
-    for args in (("symbolic-ref", "HEAD", "refs/heads/main"), ("add", "."),
-                 ("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "Synthetic monitoring fixture")):
-        subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
+        build_task(target, title=TITLE, goal=GOAL, items=ITEMS, notes="No worker launch.",
+                   created_at=NOW, creator="Fixture", status=status, closed_at=closed,
+                   metadata={"stopConditions": ["no-start-fixture"], "substate": "Complete" if closed else "Ready",
+                             "repositories": [repository_record(repository)]})
+    record = saved_ci_record("example/not-configured", hosted=False, checks=[])
+    write_repo_catalog(task.parent, repo_catalog_data(ci_expectations=[record]))
+    git(root, "symbolic-ref", "HEAD", "refs/heads/main")
+    commit_fixture(root, "Synthetic monitoring fixture")
+
+
+def commit_fixture(root, subject):
+    git(root, "add", ".")
+    git(root, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", subject)
 
 
 def setup_correction(root, task, *, semantic_monitor=False):
     from branch_health_store import Store
-    (root / "correction-fixture").write_text("synthetic protected-only correction\n")
+    write_raw(root / "correction-fixture", "synthetic protected-only correction\n")
     for number in (282, 284):
         path = task.parent / f"T{number:04d}-monitoring/checklist.md"
-        path.write_text(path.read_text().replace("## Status: 🟡 In progress", "## Status: ✅ Done"))
+        write_raw(path, path.read_text().replace("## Status: 🟡 In progress", "## Status: ✅ Done"))
+    checklist = (task / "checklist.md").read_text().replace(f"**Closed at:** {NOW}\n", "")
     for number in range(1000, 1002 if semantic_monitor else 1270):
         target = task.parent / f"T{number:04d}-undated"
-        target.mkdir()
-        (target / "checklist.md").write_text((task / "checklist.md").read_text().replace("T0280", f"T{number:04d}").replace("**Closed at:** 2026-11-05T20:00:00Z\n", ""))
-        (target / "kanban.json").write_text(json.dumps({"repositories": [{"name": "example/archival", "baseBranch": "main", "pullRequests": []}]}))
-    catalog = task.parent / "repos.json"
-    catalog.write_text(catalog.read_text().replace("Synthetic operator explicitly configured no CI for main", "PRIVATE_CHAT_PROVENANCE T0001 operator approval: do not display"))
+        write_raw(target / "checklist.md", checklist.replace("T0280", f"T{number:04d}"))
+        write_raw(target / "kanban.json", json.dumps({"repositories": [{"name": "example/archival", "baseBranch": "main", "pullRequests": []}]}))
+    catalog = json.loads((task.parent / "repos.json").read_text())
+    catalog["references"] = ["[PRIVATE_CHAT_PROVENANCE T0001 operator approval: do not display](INDEX.md)"]
+    write_repo_catalog(task.parent, catalog)
     def legacy(value):
         branch_health.enroll(value, REPOSITORY)
         branch_health.enroll(value, "example/archival")
@@ -135,24 +125,24 @@ def setup_correction(root, task, *, semantic_monitor=False):
                 "state": "unavailable", "revision": "c" * 40, "failures": {"workflow:2": failed},
                 "outcomes": {"workflow:2": failed}, "history": []}
     Store(root).update(legacy)
-    for args in (("add", "."), ("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "Synthetic combined corrective fixture")):
-        subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
-    (root / "provider-state").write_text("healthy")
+    commit_fixture(root, "Synthetic combined corrective fixture")
+    write_raw(root / "provider-state", "healthy")
 
 
 def setup_current_report(root, task):
     from branch_health_store import Store
-    (root / "current-report-fixture").write_text("synthetic current report\n")
+    write_raw(root / "current-report-fixture", "synthetic current report\n")
     mixed = task.parent / "T1000-undated/checklist.md"
-    mixed.write_text(mixed.read_text().replace("## Status: ✅ Done", "## Status: ❌ Cancelled") +
-                     "\n### Original proposal metadata\n**Status:** 🔵 Proposed — historical\n")
+    write_raw(mixed, mixed.read_text().replace("## Status: ✅ Done", "## Status: ❌ Cancelled") +
+              "\n### Original proposal metadata\n**Status:** 🔵 Proposed — historical\n")
     invalid = task.parent / "T1001-undated/checklist.md"
-    invalid.write_text(invalid.read_text() + "\n## Status: 🟡 In progress\n")
+    write_raw(invalid, invalid.read_text() + "\n## Status: 🟡 In progress\n")
     for number, name in enumerate(("zulu", "alpha", "echo", "bravo"), 300):
         target = task.parent / f"T{number:04d}-report"
-        target.mkdir()
-        (target / "checklist.md").write_text((task / "checklist.md").read_text().replace("T0280", f"T{number:04d}").replace("## Status: ✅ Done", "## Status: 🟡 In progress").replace("**Closed at:** 2026-11-05T20:00:00Z\n", ""))
-        (target / "kanban.json").write_text(json.dumps({"schemaVersion": 1, "repositories": [{"name": f"example/report-{name}", "baseBranch": "main", "featureBranch": None, "deployTarget": None, "pullRequests": []}]}))
+        build_task(target, title=TITLE, goal=GOAL, items=ITEMS, notes="No worker launch.",
+                   created_at=NOW, creator="Fixture", status="🟡 In progress",
+                   metadata={"repositories": [repository_record(f"example/report-{name}")]})
+        write_raw(target / "kanban.json", json.dumps({"schemaVersion": 1, "repositories": [repository_record(f"example/report-{name}")]}))
     def large_history(value):
         contexts = value["repositories"][REPOSITORY]["contexts"]
         for number in range(7, 196):
@@ -161,27 +151,23 @@ def setup_current_report(root, task):
             contexts[key] = {"repository": REPOSITORY, "branch": context["ref"], "context": context,
                 "current": True, "state": "unavailable", "revision": "c" * 40, "failures": {}, "outcomes": {}, "history": []}
     Store(root).update(large_history)
-    for args in (("add", "."), ("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "Synthetic complete current report")):
-        subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
+    commit_fixture(root, "Synthetic complete current report")
 
 
 def setup_incremental_monitor(root, task, *, population):
     from branch_health_store import Store
-    (root / 'incremental-monitor-fixture').write_text('synthetic incremental monitoring\n')
+    write_raw(root / 'incremental-monitor-fixture', 'synthetic incremental monitoring\n')
     existing = len(list(task.parent.glob('T*')))
     for number in range(0 if population is None else population - existing):
         target = task.parent / f'T{3000 + number:04d}-undated'
-        target.mkdir()
-        (target / 'checklist.md').write_text('## Status: ✅ Done\n')
-        (target / 'kanban.json').write_text('{"repositories": [{"name": "example/archival", "baseBranch": "main"}]}')
+        write_raw(target / 'checklist.md', '## Status: ✅ Done\n')
+        write_raw(target / 'kanban.json', '{"repositories": [{"name": "example/archival", "baseBranch": "main"}]}')
     def finite(value):
         for name in ('T0280-incident', 'T0300-report', 'T0301-report', 'T0302-report', 'T0303-report', 'T0283-monitoring'):
             branch_health.enroll(value, REPOSITORY, {'taskPath': str(task.parent / name), 'base': 'main',
                                 'revision': REVISION, 'kind': 'requested-revision'})
     Store(root).update(finite)
-    for args in (('add', '.'), ('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
-                               'commit', '-qm', 'Synthetic semantic monitor' if population is None else f'Synthetic {population}-reference monitor workload')):
-        subprocess.run(['git', '-C', str(root), *args], check=True, capture_output=True)
+    commit_fixture(root, 'Synthetic semantic monitor' if population is None else f'Synthetic {population}-reference monitor workload')
 
 
 class Github:
@@ -453,7 +439,7 @@ class Github:
 def main():
     if sys.argv[1:2] == ["--gh"]:
         root = Path(os.environ["PIVAN_WORKSPACE_ROOT"]).resolve()
-        assert (root / "AGENTS.md").read_text() == "# Disposable protected-branch fixture\n"
+        assert (root / "AGENTS.md").read_text() == MARKER
         args = sys.argv[2:]
         assert len(args) == 2 and args[0] == "api", "Synthetic GitHub accepts read-only exact API calls; no live fallback"
         scenario = (root / "provider-state").read_text().strip() if (root / "provider-state").exists() else "failure"
@@ -472,7 +458,7 @@ def main():
         print(json.dumps(app_interface.respond(request, "source-fixture")))
         return
     root = Path(request["workspace"]).resolve()
-    assert (root / "AGENTS.md").read_text() == "# Disposable protected-branch fixture\n"
+    assert (root / "AGENTS.md").read_text() == MARKER
     from task_ids import validate_workspace_ids
     validate_workspace_ids(root)
     setup(root)
