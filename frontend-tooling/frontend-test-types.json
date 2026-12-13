@@ -48,7 +48,6 @@
     "src/__tests__/HarnessDivergenceIndicator.test.tsx": "dom",
     "src/__tests__/KanbanBoardClickAway.test.tsx": "dom",
     "src/__tests__/KanbanBoardClickAwayPortal.test.tsx": "dom",
-    "src/__tests__/KanbanBoardPane.test.tsx": "dom",
     "src/__tests__/KanbanConnectedIdle.test.tsx": "dom",
     "src/__tests__/KanbanDispatcherStatus.test.tsx": "dom",
     "src/__tests__/KanbanQaBadge.test.tsx": "dom",
@@ -535,7 +534,6 @@
     "src/__tests__/HarnessDivergenceIndicator.test.tsx": 12815,
     "src/__tests__/KanbanBoardClickAway.test.tsx": 6558,
     "src/__tests__/KanbanBoardClickAwayPortal.test.tsx": 1857,
-    "src/__tests__/KanbanBoardPane.test.tsx": 84154,
     "src/__tests__/KanbanConnectedIdle.test.tsx": 9375,
     "src/__tests__/KanbanDispatcherStatus.test.tsx": 11808,
     "src/__tests__/KanbanQaBadge.test.tsx": 4472,
@@ -715,7 +713,8 @@
     "src/__tests__/worktreeRemoval.test.tsx": 11549
   },
   "journeys": {
-    "src/__tests__/PiSessionPanel.journey.test.tsx": "session-launch"
+    "src/__tests__/PiSessionPanel.journey.test.tsx": "session-launch",
+    "src/__tests__/kanbanBoardPane.journey.test.tsx": "kanban"
   },
   "milestones": [
     {
