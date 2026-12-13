@@ -319,10 +319,10 @@ HELP
       cat <<'HELP'
 Usage: scripts/dev_bridge.sh open-cockpit
 
-Show the Cockpit if it is hidden. Does nothing when it is already visible.
+Show and activate the live Cockpit. Does nothing if it is already the active surface.
 
 Mode: full bridge only.
-Result: {"ok":true,"cockpitVisible":true}.
+Result: {"ok":true,"cockpitVisible":true,"cockpitActive":true}.
 Example:
   scripts/dev_bridge.sh open-cockpit
 HELP

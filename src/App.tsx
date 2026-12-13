@@ -77,7 +77,7 @@ function App() {
   useDiffPathSync();
   useFileSearchAutoFocus(isFileSearchVisible, fileSearchInputRef);
   useAppLifecycle();
-  useDevBridge();
+  useDevBridge(kanban.visible);
   useCiFailureMonitor(backgroundJobsEnabled);
   useRemoteCiMonitor(backgroundJobsEnabled);
   useClosedTaskPullRequests(backgroundJobsEnabled);

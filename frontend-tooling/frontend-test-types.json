@@ -674,8 +674,8 @@
     "src/__tests__/useClosedTaskPullRequests.test.tsx": 3957,
     "src/__tests__/useCommitAndPushAction.test.ts": 4121,
     "src/__tests__/useDevBridgeKeyboard.test.tsx": {
-      "bytes": 22187,
-      "reason": "Verify that the bridge dispatches supported synthetic pointer events only in development, against an actual DOM target."
+      "bytes": 23469,
+      "reason": "Verify that the retained bridge subscription opens the Cockpit from hidden, file-active and Kanban-covered states without redispatching when already active."
     },
     "src/__tests__/useDevBridgeMemoryExport.test.tsx": 6102,
     "src/__tests__/useDevBridgeQuit.test.tsx": 2222,
