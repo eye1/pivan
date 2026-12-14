@@ -87,6 +87,7 @@ def main(argv=None):
         print(json.dumps({"outcome": "unknown-scope", "reason": str(exc)}, sort_keys=True))
         return exit_code("unknown-scope")
     old = {sig: signal.signal(sig, cancellation.request) for sig in (signal.SIGINT, signal.SIGTERM)}
+    setup.deadline = time.monotonic() + args.max_seconds
     try:
         result = wait(args.repository, args.pr, args.head, args.base, max_seconds=args.max_seconds,
                       interval=args.interval_seconds, clock=time.monotonic, pause=cancellation.pause,
