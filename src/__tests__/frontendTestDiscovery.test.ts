@@ -54,6 +54,8 @@ function testTypeFixture() {
       string,
       number | { bytes: number; reason: string }
     >,
+    nonRenderBytes: {} as Record<string, number | { bytes: number; reason: string }>,
+    helperBytes: {},
     journeys: {} as Record<string, string>,
     milestones: [],
   };
@@ -139,6 +141,7 @@ it.each([false, true])("rejects branch ratchet growth with main ahead = %s", (be
     expect(check()).toEqual([
       expect.stringContaining(`${added}: new legacy entry`),
       expect.stringContaining(`${renderFile}: raising the render byte limit`),
+      expect.stringContaining(`${added}: missing non-render byte record`),
     ]);
   });
 });
@@ -214,8 +217,10 @@ it("rejects a new untyped file, even when it uses a legacy infix", () => {
 it("does not let the manifest add a fresh path to the legacy Node list", () => {
   withTestTypeFixture(({ write, current, check }) => {
     const file = "src/__tests__/new-node.test.ts";
-    write(file, "export {};\n");
+    const source = "export {};\n";
+    write(file, source);
     current.legacy[file] = "node";
+    current.nonRenderBytes[file] = { bytes: Buffer.byteLength(source), reason: "Fixture" };
     expect(check()).toEqual([expect.stringContaining(`${file}: legacy Node list growth`)]);
   });
 });

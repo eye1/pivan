@@ -4,6 +4,7 @@ import { join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import ts from "typescript";
 import {
+  helperExclusions,
   isTestFile,
   manifestPath,
   nodeTypes,
@@ -15,17 +16,24 @@ import {
 
 export function scanFrontendTests(root) {
   const tests = new Map();
-  const helpers = [];
+  const helpers = new Map();
+  const excludedHelpers = new Map();
   let productionBytes = 0;
   const source = join(root, "src");
   for (const entry of readdirSync(source, { recursive: true, withFileTypes: true })) {
     const path = join(entry.parentPath, entry.name);
     const file = relative(root, path).split(sep).join("/");
-    if (entry.isSymbolicLink() && isTestFile(file)) {
-      throw new Error(`${file}: test files must not be symbolic links`);
+    const testFile = isTestFile(file);
+    const inTestRoot = file.startsWith(testRoot);
+    const excluded = helperExclusions.includes(file);
+    if (entry.isSymbolicLink()) {
+      if (testFile) throw new Error(`${file}: test files must not be symbolic links`);
+      if (inTestRoot && !excluded) {
+        throw new Error(`${file}: helpers must not be symbolic links`);
+      }
     }
     if (!entry.isFile()) continue;
-    if (isTestFile(file)) {
+    if (testFile) {
       const content = readFileSync(path);
       const text = content.toString();
       const render = ts
@@ -35,28 +43,29 @@ export function scanFrontendTests(root) {
         );
       const environment = /@(?:vitest|jest)-environment\s+(\S+)/.exec(text)?.[1];
       tests.set(file, { bytes: content.length, render, typed: testType(file), environment });
-    } else if (file.startsWith(testRoot)) {
-      helpers.push(readFileSync(path).length);
+    } else if (inTestRoot) {
+      const inventory = excluded ? excludedHelpers : helpers;
+      inventory.set(file, readFileSync(path).length);
     } else if (/(?<!\.d)\.tsx?$/.test(file)) {
       productionBytes += readFileSync(path).length;
     }
   }
-  return { tests, helpers, productionBytes };
+  return { tests, helpers, excludedHelpers, productionBytes };
 }
 
-export function frontendTestReport({ tests, helpers, productionBytes }, manifest) {
+export function frontendTestReport({ tests, helpers, excludedHelpers, productionBytes }, manifest) {
   const groups = Object.fromEntries(
     [...testTypes, "untyped render", "untyped non-render"].map((label) => [
       label,
       { count: 0, bytes: 0 },
     ]),
   );
-  let total = 0;
+  let testBytes = 0;
   for (const { bytes, render, typed } of tests.values()) {
     const group = groups[typed?.type ?? (render ? "untyped render" : "untyped non-render")];
     group.count++;
     group.bytes += bytes;
-    total += bytes;
+    testBytes += bytes;
   }
   const journeys = new Map();
   for (const [file, { typed }] of tests) {
@@ -64,14 +73,18 @@ export function frontendTestReport({ tests, helpers, productionBytes }, manifest
     const feature = manifest.journeys[file] ?? "unregistered";
     journeys.set(feature, (journeys.get(feature) ?? 0) + 1);
   }
+  const helperBytes = [...helpers.values()].reduce((sum, bytes) => sum + bytes, 0);
+  const total = testBytes + helperBytes;
   const ratio = productionBytes ? total / productionBytes : Infinity;
   const renderBytes = groups["untyped render"].bytes;
   return [
     ...Object.entries(groups).map(
       ([label, { count, bytes }]) => `${label}: ${count} files, ${bytes} B`,
     ),
-    `Tests: ${tests.size} files, ${total} B`,
-    `Helpers (excluded): ${helpers.length} files, ${helpers.reduce((sum, bytes) => sum + bytes, 0)} B`,
+    `Test files: ${tests.size} files, ${testBytes} B`,
+    `Helpers: ${helpers.size} files, ${helperBytes} B`,
+    `Tests incl. helpers: ${tests.size + helpers.size} files, ${total} B`,
+    ...[...excludedHelpers].sort().map(([file, bytes]) => `Excluded: ${file}, ${bytes} B`),
     `Production: ${productionBytes} B; test/prod ratio: ${ratio.toFixed(2)}`,
     `Journeys by feature: ${
       [...journeys]
@@ -92,7 +105,7 @@ const byteLimit = (entry) => (record(entry) ? entry.bytes : entry);
 const hasReason = (entry) =>
   record(entry) && typeof entry.reason === "string" && !!entry.reason.trim();
 
-function parseManifest(text, label) {
+function parseManifest(text, label, { baseline = false } = {}) {
   const manifest = JSON.parse(text);
   if (
     !record(manifest) ||
@@ -102,6 +115,10 @@ function parseManifest(text, label) {
     !Array.isArray(manifest.milestones)
   ) {
     throw new Error(`${label}: expected legacy, renderBytes, journeys and milestones`);
+  }
+  for (const key of ["nonRenderBytes", "helperBytes"]) {
+    if (baseline && !Object.hasOwn(manifest, key)) continue;
+    if (!record(manifest[key])) throw new Error(`${label}: expected ${key} to be an object`);
   }
   return manifest;
 }
@@ -132,7 +149,9 @@ function readBaseManifest(root, baseRef) {
     }
   }
   if (!git("ls-tree", revision, "--", manifestPath)) return null;
-  return parseManifest(git("show", `${revision}:${manifestPath}`), `${revision}:${manifestPath}`);
+  return parseManifest(git("show", `${revision}:${manifestPath}`), `${revision}:${manifestPath}`, {
+    baseline: true,
+  });
 }
 
 function checkLegacy(tests, current, previous, problems) {
@@ -151,33 +170,47 @@ function checkLegacy(tests, current, previous, problems) {
       problems.push(`${file}: legacy project cannot change; migrate to a typed filename instead`);
     }
   }
-  for (const [file, entry] of Object.entries(current.renderBytes)) {
+}
+
+function checkByteRecords(sizes, entries, key, label, baselineEntry, problems) {
+  const helper = key === "helperBytes";
+  for (const file of sizes.keys()) {
+    if (!Object.hasOwn(entries, file)) {
+      const fix = helper ? "; add { bytes, reason }" : "";
+      problems.push(`${file}: missing ${label} byte record in ${key}${fix}`);
+    }
+  }
+  for (const [file, entry] of Object.entries(entries)) {
     const limit = byteLimit(entry);
-    const test = tests.get(file);
+    const actual = sizes.get(file);
     if (!Number.isSafeInteger(limit) || limit < 0 || (record(entry) && !hasReason(entry))) {
-      problems.push(`${file}: invalid render byte record`);
+      problems.push(`${file}: invalid ${label} byte record in ${key}`);
       continue;
     }
-    if (!test?.render || test.typed || !Object.hasOwn(current.legacy, file)) {
-      problems.push(`${file}: stale render byte record; remove it from renderBytes`);
-    } else if (test.bytes !== limit) {
-      if (test.bytes > limit) {
-        problems.push(
-          `${file}: render test grew from ${limit} B to ${test.bytes} B; shrink it, type it, or record a reason for growth`,
-        );
-      } else {
-        problems.push(
-          `${file}: stale render byte record (${limit} B, actual ${test.bytes} B); lower it to the actual size`,
-        );
-      }
+    if (actual === undefined) {
+      problems.push(`${file}: stale ${label} byte record; remove it from ${key}`);
+      continue;
     }
-    const old = previous?.renderBytes[file];
-    if (
-      previous &&
+    if (actual > limit) {
+      const subject = helper ? label : `${label} test`;
+      const fix = helper ? "shrink it" : "shrink it, type it";
+      problems.push(
+        `${file}: ${subject} grew from ${limit} B to ${actual} B; ${fix}, or record a reason in ${key}`,
+      );
+    } else if (actual < limit) {
+      problems.push(
+        `${file}: stale ${label} byte record in ${key} (${limit} B, actual ${actual} B); lower it to the actual size`,
+      );
+    }
+    if (!baselineEntry) continue;
+    const old = baselineEntry(file);
+    if (helper && old === undefined) {
+      if (!hasReason(entry)) problems.push(`${file}: new helper requires a reason in ${key}`);
+    } else if (
       limit > (byteLimit(old) ?? 0) &&
       (!hasReason(entry) || (record(old) && old.reason === entry.reason))
     ) {
-      problems.push(`${file}: raising the render byte limit requires a new reason in the manifest`);
+      problems.push(`${file}: raising the ${label} byte limit requires a new reason in ${key}`);
     }
   }
 }
@@ -200,16 +233,18 @@ function checkJourneys(tests, journeys, owners, problems) {
   }
 }
 
-export function frontendTestProblems({ tests }, current, previous, owners) {
+export function frontendTestProblems({ tests, helpers }, current, previous, owners) {
   const problems = [];
-  for (const [file, { render, typed, environment }] of [...tests].sort()) {
+  const renderSizes = new Map();
+  const nonRenderSizes = new Map();
+  for (const [file, { bytes, render, typed, environment }] of [...tests].sort()) {
     if (!file.startsWith(testRoot)) {
       problems.push(`${file}: frontend tests belong in ${testRoot}`);
     } else if (!typed && !Object.hasOwn(current.legacy, file)) {
       problems.push(`${file}: new untyped test; use one of ${testTypes.join(", ")}`);
-    } else if (!typed && render && !Object.hasOwn(current.renderBytes, file)) {
-      problems.push(`${file}: missing render byte record`);
-    } else if (typed) {
+    } else if (!typed) {
+      (render ? renderSizes : nonRenderSizes).set(file, bytes);
+    } else {
       const { type, extension } = typed;
       if (nonRenderingTypes.includes(type) && extension !== "ts") {
         problems.push(`${file}: ${type} tests must use .ts, not .tsx`);
@@ -228,6 +263,31 @@ export function frontendTestProblems({ tests }, current, previous, owners) {
     }
   }
   checkLegacy(tests, current, previous, problems);
+  const legacyBaseline = (file) => previous.renderBytes[file] ?? previous.nonRenderBytes?.[file];
+  checkByteRecords(
+    renderSizes,
+    current.renderBytes,
+    "renderBytes",
+    "render",
+    previous ? legacyBaseline : undefined,
+    problems,
+  );
+  checkByteRecords(
+    nonRenderSizes,
+    current.nonRenderBytes,
+    "nonRenderBytes",
+    "non-render",
+    previous?.nonRenderBytes ? legacyBaseline : undefined,
+    problems,
+  );
+  checkByteRecords(
+    helpers,
+    current.helperBytes,
+    "helperBytes",
+    "helper",
+    previous?.helperBytes ? (file) => previous.helperBytes[file] : undefined,
+    problems,
+  );
   checkJourneys(tests, current.journeys, owners, problems);
   return problems;
 }
@@ -256,7 +316,7 @@ function main() {
     console.error(problems.join("\n"));
     process.exitCode = 1;
   } else {
-    console.log("Frontend test types and render byte records are valid.");
+    console.log("Frontend test types and byte records are valid.");
   }
 }
 

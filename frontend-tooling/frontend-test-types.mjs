@@ -1,4 +1,5 @@
 export const testRoot = "src/__tests__/";
+export const helperExclusions = ["src/__tests__/factories/README.md"];
 export const manifestPath = "frontend-tooling/frontend-test-types.json";
 export const testTypes = ["rules", "flow", "journey", "ui", "repo"];
 export const nonRenderingTypes = ["rules", "flow", "repo"];
