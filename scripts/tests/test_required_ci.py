@@ -68,8 +68,8 @@ class RequiredCiTests(unittest.TestCase):
 
     def test_consolidated_contract_has_exact_concrete_members(self):
         self.assertEqual(ci.DEPENDENCIES['node-checks'][1], (
-            'Node checks / Build / Knip', 'Frontend Tests (Vitest 1/3)',
-            'Frontend Tests (Vitest 2/3)', 'Frontend Tests (Vitest 3/3)'))
+            'Node checks / Build / Knip', 'Frontend Tests (Vitest 1/2)',
+            'Frontend Tests (Vitest 2/2)'))
         self.assertEqual(ci.DEPENDENCIES['rust-checks'][1], (
             'Rust checks', 'Rust Tests (1/2)', 'Rust Tests (2/2)'))
         needs, jobs = fixture(['.github/workflows/ci.yaml'])
@@ -81,11 +81,11 @@ class RequiredCiTests(unittest.TestCase):
         with self.assertRaisesRegex(ci.InvalidVerdict, 'missing or ambiguous applicable job'):
             evaluate(needs, jobs)
 
-    def test_old_two_shard_success_cannot_replace_current_frontend_members(self):
+    def test_old_three_shard_success_cannot_replace_current_frontend_members(self):
         needs, jobs = fixture(["src/App.tsx"])
         jobs = [job for job in jobs if not job["name"].startswith("Frontend Tests (Vitest")]
-        for index in (1, 2):
-            jobs.append(dict(name=f"Frontend Tests (Vitest {index}/2)", status="completed",
+        for index in (1, 2, 3):
+            jobs.append(dict(name=f"Frontend Tests (Vitest {index}/3)", status="completed",
                              conclusion="success", id=100 + index, run_id=42, run_attempt=2, head_sha=HEAD))
         with self.assertRaisesRegex(ci.InvalidVerdict, "missing or ambiguous applicable job"):
             evaluate(needs, jobs)
@@ -177,10 +177,10 @@ runpy.run_path(os.environ["SCRIPT"], run_name="__main__")
             outputs = needs["classify-changes"]["outputs"]
             outputs["branch_merge_base"] = "b" * 40
             payload = {"total_count": len(jobs), "jobs": jobs}
-            third = next(job for job in jobs if job["name"] == "Frontend Tests (Vitest 3/3)")
-            if scenario == "failed-member": third["conclusion"] = "failure"
+            shard = next(job for job in jobs if job["name"] == "Frontend Tests (Vitest 2/2)")
+            if scenario == "failed-member": shard["conclusion"] = "failure"
             elif scenario == "missing-member":
-                jobs.remove(third)
+                jobs.remove(shard)
                 payload["total_count"] = len(jobs)
             elif scenario == "missing-rust-member":
                 jobs.remove(next(job for job in jobs if job["name"] == "Rust Tests (1/2)"))
@@ -189,7 +189,7 @@ runpy.run_path(os.environ["SCRIPT"], run_name="__main__")
                 next(job for job in jobs if job["name"] == "Rust Tests (2/2)")["conclusion"] = "cancelled"
             elif scenario == "failed-repository": jobs[0]["conclusion"] = "failure"
             elif scenario == "cancelled-repository": jobs[0]["conclusion"] = "cancelled"
-            elif scenario == "old-attempt": third["run_attempt"] = 1
+            elif scenario == "old-attempt": shard["run_attempt"] = 1
             elif scenario == "bad-output": outputs["node_ci"] = ""
             elif scenario == "extra-output": outputs["new_policy"] = "false"
             elif scenario == "truncated": payload["total_count"] += 1

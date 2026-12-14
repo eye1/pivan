@@ -155,7 +155,7 @@ it("actual CLI keeps default-full/new-file enrollment, isolation, cleanup and fa
       };
     };
     expect(execute().numPassedTests).toBe(5);
-    const shards = [1, 2, 3].map((index) => execute(`--shard=${index}/3`));
+    const shards = [1, 2].map((index) => execute(`--shard=${index}/2`));
     expect(shards.every((shard) => shard.numPassedTests > 0)).toBe(true);
     expect(shards.reduce((sum, shard) => sum + shard.numPassedTests, 0)).toBe(5);
     const names = shards.flatMap((shard) => shard.testResults.map((spec) => spec.name));
