@@ -1,6 +1,7 @@
 import pytest
 
 import ci_wait
+from ci_wait_failure import JOB_LIMIT
 from ci_wait_policy import BudgetExpired, Cancelled, ProviderError
 from test_ci_wait_policy import DRIFT, HEAD, PENDING, PR
 
@@ -22,7 +23,7 @@ class Clock:
 @pytest.fixture
 def scenario(monkeypatch):
     def run(observations, *, identity_reads=None, provider_errors=None, pause_error=None,
-            setup_errors=None, **options):
+            setup_errors=None, detail=None, **options):
         clock, effects = Clock(), []
         identities = iter(identity_reads or [])
         errors = iter(provider_errors or [])
@@ -37,7 +38,8 @@ def scenario(monkeypatch):
 
             def query(self, args):
                 effects.append(tuple(args))
-                assert clock() < self.deadline
+                if clock() >= self.deadline:
+                    raise BudgetExpired("observation budget exhausted")
                 if args == IDENTITY:
                     response = next(identities, PR)
                     if isinstance(response, BudgetExpired):
@@ -45,8 +47,10 @@ def scenario(monkeypatch):
                     if isinstance(response, BaseException):
                         raise response
                     return response
-                assert args == CHECK
-                return next(prepared)
+                if args == CHECK:
+                    return next(prepared)
+                assert detail is not None
+                return detail(self.deadline, clock, args)
 
         class Setup:
             record = object()
@@ -164,3 +168,34 @@ def test_post_evaluation_recheck_precedes_progress(scenario, last, changed):
     outcome = "changed-target" if changed == "head" else ("failed" if last is FAILED else "unknown-scope")
     assert report["outcome"] == outcome and report["checks"] == last and report["observations"] == 0
     assert effects == observation(285, "", 0, "")[:6 + (changed == "setup")]
+    assert ("failure" in report) == (outcome == "failed")
+
+
+def failures(count):
+    return {**FAILED, "jobs": [dict(id=i, name="job", status="completed", conclusion="failure",
+                                    html_url="", run_id=None, run_attempt=None) for i in range(1, count + 1)]}
+
+
+def test_failure_limits_jobs_and_uses_remaining_original_budget(scenario):
+    def detail(deadline, clock, args):
+        assert deadline == 5
+        assert args[1].endswith("/annotations?per_page=6&page=1")
+        clock.now = deadline
+        return []
+
+    report, effects = scenario([failures(JOB_LIMIT + 10)], max_seconds=5, detail=detail)
+    failure = report["failure"]
+    assert report["outcome"] == "failed" and report["observations"] == 1
+    assert effects.count(("provider", 5)) == 1 and report["elapsedSeconds"] == 5
+    assert failure["jobsTruncated"] and len(failure["jobs"]) == JOB_LIMIT
+    assert failure["jobs"][0]["annotations"] == []
+    assert all("annotationsUnavailable" in job for job in failure["jobs"][1:])
+
+
+def test_cancelling_optional_details_keeps_observed_failure(scenario):
+    def detail(*_):
+        raise Cancelled()
+
+    report, effects = scenario([failures(2)], detail=detail)
+    assert report["outcome"] == "failed" and report["failure"]["reason"]
+    assert len([effect for effect in effects if effect[0] == "api" and "/annotations?" in effect[1]]) == 1

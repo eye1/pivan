@@ -388,6 +388,7 @@
       "role": "Remote CI registration, observation and repair; protected-branch monitoring; PR change size; saved CI expectations.",
       "modules": [
         "ci_wait",
+        "ci_wait_failure",
         "task_pr_merge",
         "remote_ci_observation",
         "remote_ci_registration",
@@ -445,7 +446,7 @@
     {"module": "rh-storage-remove", "bytes": 2345, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-storage-report", "bytes": 2161, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-sync-progress", "bytes": 1548, "reason": "Summary regeneration moved into application and domain."},
-    {"module": "rh-task-ci-wait", "bytes": 5256, "reason": "Thin command for foreground CI observation and setup discovery."},
+    {"module": "rh-task-ci-wait", "bytes": 5552, "reason": "Foreground CI help describes failure-only diagnostics and unchanged exit semantics."},
     {"module": "rh-task-create-name", "bytes": 4120, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-task-create-session", "bytes": 5224, "reason": "Parse the read-only launch questionnaire mode and document its answer mapping."},
     {"module": "rh-task-finalize", "bytes": 4997, "reason": "Size after extracting completion rules and orchestration."},
