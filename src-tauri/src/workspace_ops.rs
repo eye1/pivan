@@ -3,7 +3,11 @@ use crate::app_paths::{
     pivan_worktrees_root, PIVAN_APP_SUPPORT_RELATIVE_DIR, PIVAN_WORKTREES_DIR_NAME,
 };
 mod adapters;
+mod dropped_entries;
+pub(crate) mod entries;
 pub(crate) mod storage_change;
+#[cfg(test)]
+use entries::{create_workspace_directory, create_workspace_file, delete_workspace_entry};
 pub(crate) use storage_change::{begin_storage_change, remove_storage_entry};
 pub(crate) mod external_fallback;
 pub(crate) mod log_tail;
@@ -303,34 +307,6 @@ pub(crate) fn write_workspace_file(
         &content,
         expected_content.as_deref(),
     )
-}
-
-pub(crate) fn create_workspace_directory(
-    parent_path: String,
-    name: String,
-) -> Result<String, String> {
-    let root = current_workspace_root()?;
-    files::create_directory(&NativeWorkspace, &root, &parent_path, &name)
-}
-
-pub(crate) fn create_workspace_file(
-    parent_path: String,
-    name: String,
-    content: Option<String>,
-) -> Result<String, String> {
-    let root = current_workspace_root()?;
-    files::create_file(
-        &NativeWorkspace,
-        &root,
-        &parent_path,
-        &name,
-        content.as_deref(),
-    )
-}
-
-pub(crate) fn delete_workspace_entry(path: String) -> Result<(), String> {
-    let root = current_workspace_root()?;
-    files::delete_entry(&NativeWorkspace, &root, &path)
 }
 
 pub(crate) fn current_workspace_root() -> Result<PathBuf, String> {

@@ -11,6 +11,9 @@ import { Tree, type NodeApi, type TreeApi } from "react-arborist";
 import type { ProjectTreeNode } from "../../../types";
 import { dirnamePath } from "../../../parsers/path-helpers";
 import { useFileContextMenu } from "../hooks/useFileContextMenu";
+import { useWorkspaceDropEvents } from "../hooks/useWorkspaceDropEvents";
+import { useWorkspaceFileImport } from "../hooks/useWorkspaceFileImport";
+import { DropConflictDialog } from "./DropConflictDialog";
 import { FileContextMenu } from "./FileContextMenu";
 
 type ProjectTreePanelProps = {
@@ -32,6 +35,7 @@ type ProjectTreePanelProps = {
   worktreePaths?: string[];
   onRemoveWorktree?: (path: string) => void;
   contextMenuDisabledPaths?: string[];
+  surfaceRef?: RefObject<HTMLDivElement | null>;
 };
 
 function ProjectTreeNodeRow({
@@ -64,6 +68,8 @@ function ProjectTreeNodeRow({
   return (
     <div style={style} ref={dragHandle}>
       <button
+        data-workspace-path={node.data.path}
+        data-workspace-kind={node.data.isDirectory ? "directory" : "file"}
         className={[
           "tree-button",
           "arborist-node-button",
@@ -114,8 +120,7 @@ function ProjectTreeNodeRow({
   );
 }
 
-function useProjectTreeSize() {
-  const containerRef = useRef<HTMLDivElement | null>(null);
+function useProjectTreeSize(containerRef: RefObject<HTMLDivElement | null>) {
   const [size, setSize] = useState({ width: 280, height: 320 });
   useEffect(() => {
     const container = containerRef.current;
@@ -130,8 +135,8 @@ function useProjectTreeSize() {
     });
     observer.observe(container);
     return () => observer.disconnect();
-  }, []);
-  return { containerRef, size };
+  }, [containerRef]);
+  return size;
 }
 
 function ProjectTreePanelComponent({
@@ -153,8 +158,11 @@ function ProjectTreePanelComponent({
   worktreePaths = [],
   onRemoveWorktree,
   contextMenuDisabledPaths = [],
+  surfaceRef,
 }: ProjectTreePanelProps) {
-  const { containerRef, size } = useProjectTreeSize();
+  const innerRef = useRef<HTMLDivElement | null>(null);
+  const containerRef = surfaceRef ?? innerRef;
+  const size = useProjectTreeSize(containerRef);
   const { contextMenu, openFileContextMenu, closeFileContextMenu } = useFileContextMenu();
 
   function openContextMenu(menu: {
@@ -277,5 +285,33 @@ function ProjectTreePanelComponent({
   );
 }
 
-export const ProjectTreePanel = memo(ProjectTreePanelComponent);
-ProjectTreePanel.displayName = "ProjectTreePanel";
+const StableTreePanel = memo(ProjectTreePanelComponent);
+type PublicTreeProps = Omit<ProjectTreePanelProps, "surfaceRef"> & { fileDropsEnabled?: boolean };
+
+export const ProjectTreePanel = memo(function ProjectTreePanel({
+  fileDropsEnabled,
+  ...props
+}: PublicTreeProps) {
+  return fileDropsEnabled === undefined ? (
+    <StableTreePanel {...props} />
+  ) : (
+    <WorkspaceProjectTreePanel {...props} fileDropsEnabled={fileDropsEnabled} />
+  );
+});
+
+function WorkspaceProjectTreePanel({ fileDropsEnabled, ...props }: PublicTreeProps) {
+  const surfaceRef = useRef<HTMLDivElement | null>(null);
+  const { fileDrops, prompt } = useWorkspaceFileImport(props.rootPath);
+  useWorkspaceDropEvents({
+    tree: surfaceRef,
+    enabled: !!fileDropsEnabled,
+    root: props.rootPath,
+    ...fileDrops,
+  });
+  return (
+    <>
+      <StableTreePanel {...props} surfaceRef={surfaceRef} />
+      {fileDropsEnabled && prompt ? <DropConflictDialog prompt={prompt} /> : null}
+    </>
+  );
+}

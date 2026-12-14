@@ -527,28 +527,6 @@ pub(crate) fn write_workspace_file(
     workspace_ops::write_workspace_file(path, content, expected_content)
 }
 
-#[tauri::command]
-pub(crate) fn create_workspace_directory(
-    parent_path: String,
-    name: String,
-) -> Result<String, String> {
-    workspace_ops::create_workspace_directory(parent_path, name)
-}
-
-#[tauri::command]
-pub(crate) fn create_workspace_file(
-    parent_path: String,
-    name: String,
-    content: Option<String>,
-) -> Result<String, String> {
-    workspace_ops::create_workspace_file(parent_path, name, content)
-}
-
-#[tauri::command]
-pub(crate) fn delete_workspace_entry(path: String) -> Result<(), String> {
-    workspace_ops::delete_workspace_entry(path)
-}
-
 async fn run_git_job<T, F>(label: &'static str, job: F) -> Result<T, String>
 where
     T: Send + 'static,
@@ -1263,6 +1241,7 @@ pub(crate) async fn frontend_recovery_attach(
 }
 
 pub(crate) mod pi_rpc;
+pub(crate) mod workspace_entries;
 
 #[cfg(test)]
 mod tests;

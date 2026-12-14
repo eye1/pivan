@@ -581,7 +581,8 @@
     "src/__tests__/editorArea.journey.test.tsx": "editor",
     "src/__tests__/kanbanBoardPane.journey.test.tsx": "kanban",
     "src/__tests__/toolLogPreview.journey.test.tsx": "session-interaction",
-    "src/__tests__/sessionEvents.journey.test.tsx": "session-events"
+    "src/__tests__/sessionEvents.journey.test.tsx": "session-events",
+    "src/__tests__/workspaceDrop.journey.test.tsx": "workspace"
   },
   "milestones": [
     {

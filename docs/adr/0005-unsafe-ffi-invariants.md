@@ -9,7 +9,7 @@ The backend calls libc, kernel and Objective-C interfaces directly: descriptor-r
 Every production `unsafe` block relies on the invariant stated here for its call. Similar calls share one invariant, grouped by pattern; Code location lists, per file, the names called inside its `unsafe` blocks.
 
 - **Path and descriptor-relative file calls** (`openat`, `mkdirat`, `unlinkat`, `renameat`, `renameatx_np`, `renameat2`, `fstatat`, `access`):
-  - A directory descriptor comes from a `File` that the caller holds for the whole call. The temp observer opens its root using `AT_FDCWD` with an absolute path, so the current directory is not consulted.
+  - The caller holds each directory `File` through the call. A path passed with `AT_FDCWD` is absolute, so the current directory is not consulted.
   - Every name or path is a `CString` or `c"…"` literal that outlives the call, so the pointer is valid and NUL-terminated.
   - Flags and modes are plain integers; `openat` ignores its mode argument unless `O_CREAT` is set.
   - `fstatat` writes a complete `stat` into a `MaybeUninit` buffer, and `assume_init` is reached only after it returned 0.
@@ -103,6 +103,7 @@ Every production `unsafe` block relies on the invariant stated here for its call
 - `src-tauri/src/task_start/retention.rs` — `fcntl`, `flock`, `from_raw_fd`, `last_os_error`, `openat`
 - `src-tauri/src/task_successor.rs` — `flock`
 - `src-tauri/src/workspace_ops.rs` — `from_raw_fd`, `mkdirat`, `openat`
+- `src-tauri/src/workspace_ops/dropped_entries.rs` — `renameat2`, `renameatx_np`
 - `src-tauri/src/workspace_ops/log_tail.rs` — `from_raw_fd`, `openat`
 - `src-tauri/src/workspace_ops/screenshots.rs` — `close`, `closedir`, `dup`, `fdopendir`, `from_ptr`, `from_raw_fd`, `openat`, `readdir`
 - `src-tauri/src/workspace_ops/storage_change.rs` — `flock`, `from_raw_fd`, `geteuid`, `openat`

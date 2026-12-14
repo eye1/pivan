@@ -94,6 +94,21 @@ Use `raw '{"type":"press-editor-shortcut","selector":".editor-panel","key":"7"}'
 
 The raw `paste-test-image` command dispatches a synthetic paste event carrying image bytes to the textarea at `selector`/`index`; `name`, `mimeType` and `dataBase64` are optional. It accepts optional `clipboardText` with synthetic image bytes and reports `defaultPrevented` and the textarea `value`: it tests the real paste owner, not an OS clipboard keystroke.
 
+## Synthetic Workspace file drop
+
+Use a fresh [disposable dev launch](disposable-launcher.md), then open Files → Workspace.
+Put real test entries in the fixture’s `artifacts/.drop-smoke/`; for a cross-volume
+copy, mount a disposable volume at `artifacts/.drop-smoke/volume/`. Send the raw
+`workspace-drop-smoke` command with `expectedInstance`, `expectedWorkspace`
+(the absolute fixture root), `action` (`enter`, `over`, `drop` or `leave`),
+`row` (the workspace-relative path of a visible row, e.g. `scratch.noindex`),
+and `sources` (up to 16 simple names, optionally prefixed `volume/`). Use an empty
+`sources` list for a pathless drop. `leave` needs no row or sources.
+
+The command sends a synthetic Tauri event to the normal drop listener. Assert
+highlight and clash controls, final bytes and which originals remain. Inspect
+and record the captures; this does not prove a trusted Finder drag.
+
 ## Kanban analytics chart probe
 
 With analytics open in the expected isolated development instance, send

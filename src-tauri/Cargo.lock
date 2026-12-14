@@ -2708,6 +2708,8 @@ dependencies = [
  "image",
  "libc",
  "notify",
+ "objc2",
+ "objc2-foundation",
  "pivan-application",
  "pivan-domain",
  "rayon",

@@ -75,6 +75,14 @@ export type DevBridgeCommand = RequestFields &
         workspaceRoot?: string;
         enabled?: boolean;
       }
+    | {
+        type: "workspace-drop-smoke";
+        expectedInstance: string;
+        expectedWorkspace: string;
+        action: "enter" | "over" | "drop" | "leave";
+        row?: string;
+        sources?: string[];
+      }
     | { type: "scheduler-smoke"; storageScenario?: StorageSmokeScenario }
     | { type: "protected-report-smoke"; expectedInstance: string }
     | {

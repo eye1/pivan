@@ -93,6 +93,7 @@ export function useDevBridge(kanbanVisible = false) {
         case "close-active-tab":
         case "close-all-diff-tabs":
           return handleDevBridgeTabs(command, tabs);
+        case "workspace-drop-smoke":
         case "scheduler-smoke":
         case "git-background-smoke":
         case "protected-report-smoke":

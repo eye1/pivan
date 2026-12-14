@@ -500,6 +500,9 @@ export function Sidebar({
                     />
                   ) : (
                     <ProjectTreePanel
+                      fileDropsEnabled={
+                        sidebarView === "project" && filesSubtab === "workspace" && !sidebarHidden
+                      }
                       treeRef={projectTreeRef}
                       data={projectTreeData}
                       rootPath={workspaceRoot!}

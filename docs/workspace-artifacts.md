@@ -12,6 +12,8 @@ may publish genuinely approved exact-path non-code epic reference maintenance wi
 a new task/PR; it does not publish ignored artifacts, revive task-content or authorize
 migration, policy/safety changes, source delivery or automatic content sync.
 
+To add a file from Finder, see [Drop in files and folders](workspace-browsing.md#drop-in-files-and-folders).
+
 Guided Create screenshots are temporary evidence, not retained artifacts. See
 [task scratch](task-scratch.md#explicit-recovery-and-disposable-categories) for
 where the separate copies go and when they expire.

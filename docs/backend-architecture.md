@@ -184,6 +184,12 @@ no duplicate DTOs. The scan capability above is reused by lifecycle selection.
   passing a single path argument to the OS default opener. It grants no file read or
   mutation authority; uncertain classification does not launch. Limits, root-delete refusal, exclusive creation and errors retain
   their existing order. Canonical paths are observations, not reusable permits.
+- `transport/workspace_entries.rs` delegates entry creation, deletion and drag-in
+  imports to `workspace_ops/entries.rs`. The drop application separately admits
+  canonical scratch/artifacts targets; it is not an extension of editor write
+  admission. Native publication never overwrites an entry by rename, and the
+  Replace path uses the macOS Trash without a deletion fallback. See [the drop
+  workflow](workspace-browsing.md#drop-in-files-and-folders).
 - `SearchCatalog` retains native entry ordering, lazy metadata and PathBuf values
   until display. Application owns depth-first traversal, exclusions, trimmed query,
   1–500 result cap and final sorting. Root read errors fail; child errors log and

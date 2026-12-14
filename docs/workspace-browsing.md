@@ -1,9 +1,8 @@
 # Workspace browsing and watcher ownership
 
 The workspace feature groups Workspace/Sources browsing, file-entry operations, task selection and
-controlled trees in `src/features/workspace/`. Existing Redux slice names, action
-payloads and state owners are unchanged. No new persistence, recursive source
-watching, native cancellation or backend admission is introduced.
+controlled trees in `src/features/workspace/`. Workspace listings are shallow;
+Sources browsing does not drive recursive watchers.
 
 <a id="built-in-asset-browsing-t1708"></a>
 
@@ -81,6 +80,23 @@ Onboarding, Monitoring and Preferences own their named feature APIs; app owns
 cross-feature wiring, platform owns typed transport and shared owns reused leaves.
 The mixed `parsers/index.ts` barrel is removed. Consumers import the public Workspace
 model or exact shared parser leaf directly; no moved-source forwarding module remains.
+
+## Drop in files and folders
+
+On macOS, drag an item from Finder or another app onto a folder in **Files → Workspace**.
+Only `scratch.noindex`, `artifacts`, and folders inside them accept drops. A file
+row targets its parent folder. The outline shows the candidate; Pivan checks the
+actual folder before transferring and refuses paths that resolve outside those roots.
+
+Items on the same volume move; items from a different volume copy and leave the
+originals in place. A folder brings its contents, and symbolic links stay links.
+Pivan refuses a same-volume move out of other folders in the selected workspace.
+Apps that offer an attachment but no local file path cannot drop it here.
+
+For each name conflict, **Replace** sends the existing item to the Trash, **Keep both**
+picks the next free numbered name, and **Skip** (including Escape) leaves both items
+alone. Successful transfers remain in place if another item fails. The tree refreshes
+and selects the last item placed without opening it.
 
 <a id="workspace-listing-freshness-t1694"></a>
 
