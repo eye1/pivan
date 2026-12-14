@@ -134,15 +134,15 @@ function HandoffChangeSizes({
   const records = embedded ?? (done ? recorded : []);
   if (records.length === 0) return null;
   return (
-    <details className="change-size-details">
-      <summary>Change size</summary>
+    <section className="pi-handoff-change-size">
+      <h4>Change size</h4>
       {records.map(({ number, size }, index) => (
         <React.Fragment key={index}>
           <h5>PR #{number}</h5>
           <ChangeSizeView size={size} caption={`Change size for PR #${number}`} />
         </React.Fragment>
       ))}
-    </details>
+    </section>
   );
 }
 

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { ActivityFeed } from "../features/session-interaction/ui/ActivityFeed";
 import {
@@ -47,20 +47,17 @@ const prHeadings = () => screen.queryAllByRole("heading", { level: 5 }).map((h) 
 describe("Done handoff change size from saved records", () => {
   it("attaches the session task's merged-PR records to a Done handoff without a block", () => {
     renderFeed(handoff("done"));
-    const summary = screen.getByText("Change size", { selector: "summary" });
-    expect(summary.closest("details")).not.toHaveAttribute("open");
-    fireEvent.click(summary);
+    const label = screen.getByRole("heading", { name: "Change size", level: 4 });
+    expect(label).toBeVisible();
+    expect(label.closest("details")).toHaveClass("pi-task-handoff");
     expect(prHeadings()).toEqual(["PR #11"]);
-    expect(screen.getByRole("button", { name: "Characters" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    expect(screen.getByRole("img", { name: /^Change size for PR #11, chars/ })).toBeVisible();
   });
 
   it("prefers a legacy embedded block and still hides its fence", () => {
     const { container } = renderFeed(handoff("done", fence));
-    fireEvent.click(screen.getByText("Change size", { selector: "summary" }));
     expect(prHeadings()).toEqual(["PR #4"]);
+    expect(screen.getByRole("img", { name: /^Change size for PR #4, chars/ })).toBeVisible();
     expect(container.textContent).not.toContain("pivan-change-size");
   });
 
@@ -70,7 +67,7 @@ describe("Done handoff change size from saved records", () => {
     ["no records", handoff("done"), []],
   ] as const)("shows no section for %s", (_, text, records) => {
     renderFeed(text, records);
-    expect(screen.queryByText("Change size", { selector: "summary" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Change size", hidden: true })).toBeNull();
   });
 
   it("resolves records from the cockpit session's task in the workspace summary", () => {

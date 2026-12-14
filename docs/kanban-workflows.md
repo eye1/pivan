@@ -616,9 +616,10 @@ there is no PR), what changed, and **Needs you**. If the task recorded any frict
 a Done handoff then shows one **Friction recorded: N entries** line that links to
 `friction.md`, counted after closing. The line is absent for zero entries and on
 Cancelled handoffs. **Worth knowing** follows only for consequential exceptions.
-A Done handoff ends with a collapsed **Change size** section, one
+A Done handoff ends with a plain **Change size** label and one visible
 [breakdown](pivan-harness-cli.md#pr-change-size-breakdown) per merged PR with a
-recorded measurement, titled by number. Pivan reads the records from the session task's
+recorded measurement, titled by number. There is no separate toggle; Change size
+in Task Details remains collapsible. Pivan reads the records from the session task's
 saved `kanban.json`; the worker prints nothing. Each breakdown is a diverging bar chart
 of added and removed amounts per category, with a **Characters** (default) / **Lines** /
 **Table** switch; the choice is not saved. Hovering a bar shows the per-language split.
