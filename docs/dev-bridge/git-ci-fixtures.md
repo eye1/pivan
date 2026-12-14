@@ -12,8 +12,8 @@ The explicit `--source-harness --branch-health-fixture` opt-in substitutes only
 synthetic read-only GitHub responses for the actual source app/helper/store/native/UI.
 It requires the exact `# Disposable protected-branch fixture` AGENTS marker created
 by `tools/pivan-harness/tests/fixtures/protected_branch_native.py setup <fresh-root>`.
-Initialize the fixture's local bare origin as the [fixture rules](../dev-bridge.md#disposable-development-smoke-recommended-for-task-fixtures) require; never point this driver
-at a live workspace. The launcher pins the in-source driver and refuses source or
+Initialize the fixture's local bare origin as the [fixture rules](disposable-launcher.md#fixture-rules) require;
+never point this driver at a live workspace. The launcher pins the in-source driver and refuses source or
 marker aliases/incompatible mode. It starts no Pi worker and has no live-provider
 fallback.
 
@@ -293,7 +293,7 @@ To see Cockpit's Git tab, give the fixture task [valid Kanban metadata](session-
 
 Git comparison reads the repository identity only from a GitHub-shaped `origin`
 fetch URL, such as `https://github.com/fixture/<name>.git`; any other origin,
-including the local bare origin from the [fixture rules](../dev-bridge.md#disposable-development-smoke-recommended-for-task-fixtures),
+including the local bare origin from the [fixture rules](disposable-launcher.md#fixture-rules),
 shows "PR target provider unavailable or ambiguous for this origin" and no
 merge-base. Fetch the base from the local bare origin first, then
 `git remote set-url origin https://github.com/fixture/<name>.git`: the local
