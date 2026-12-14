@@ -1,4 +1,8 @@
+#[path = "recovery/grouping.rs"]
+mod grouping;
+
 use super::{PiRpcShellContextInput, RpcGlobalState};
+use grouping::GroupingCapture;
 use pivan_domain::pi_live::measurement::Snapshot;
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -23,8 +27,7 @@ pub(crate) struct LiveRecovery {
     connection_model: Option<(String, String, Option<String>)>,
     connection_path: Option<String>,
     timing_closed: bool,
-    grouping: crate::pi_session_grouping::LiveGrouping,
-    grouping_path: Option<String>,
+    grouping: GroupingCapture,
     grouping_reads: std::collections::VecDeque<(Option<String>, u64)>,
     pub(crate) timing: Arc<Mutex<super::timing_storage::TimingStore>>,
     partial: Option<Value>,
@@ -106,14 +109,12 @@ impl LiveRecovery {
         })
     }
 
-    pub(crate) fn invalidate_timing(&mut self) {
+    fn invalidate_timing(&mut self) {
         self.identity_epoch = self.identity_epoch.saturating_add(1);
         self.connection.invalidate();
         self.connection_model = None;
         self.connection_path = None;
         self.session_path = None;
-        self.grouping.invalidate();
-        self.grouping_path = None;
     }
 
     pub(crate) fn update_grouping_context(&mut self, context: Option<PiRpcShellContextInput>) {
@@ -127,15 +128,9 @@ impl LiveRecovery {
                 .is_some_and(|c| c.epic_id.is_some() || c.task_path.is_some()),
         );
         self.context = context;
-        self.publish_grouping();
-    }
-
-    fn publish_grouping(&mut self) {
         if !self.timing_closed {
-            if let (Some(workspace), Some(path)) = (&self.workspace, &self.grouping_path) {
-                if let Err(error) = self.grouping.observe(workspace, path) {
-                    eprintln!("[session grouping] {error}");
-                }
+            if let Some(workspace) = &self.workspace {
+                self.grouping.publish(workspace);
             }
         }
     }
@@ -143,6 +138,11 @@ impl LiveRecovery {
     pub(crate) fn close_timing(&mut self) {
         self.timing_closed = true;
         self.invalidate_timing();
+        self.grouping.invalidate();
+    }
+
+    pub(super) fn project_grouping(&self, event: &mut pivan_domain::pi_live::PiRpcEvent) {
+        self.grouping.project(event);
     }
 
     pub(crate) fn timing_binding(&self, path: &str) -> Result<(String, u64), String> {
@@ -213,9 +213,18 @@ impl LiveRecovery {
             {
                 self.question = None
             }
-            "switch_session" | "resume_session" | "new_session" | "clone" | "fork"
-            | "session_branch" | "navigate_tree" => {
+            "clone" | "fork" | "session_branch" => {
                 self.invalidate_timing();
+                let command = if value["type"] == "clone" {
+                    "clone"
+                } else {
+                    "fork"
+                };
+                self.grouping.copying(command, value["id"].clone());
+            }
+            "switch_session" | "resume_session" | "new_session" | "navigate_tree" => {
+                self.invalidate_timing();
+                self.grouping.invalidate();
             }
             _ => {}
         }
@@ -230,6 +239,9 @@ impl LiveRecovery {
         let healthy = self.auto_continue_healthy();
         self.auto_continue.turn.observe(&value, healthy);
         self.connection.observe(&value);
+        if value["type"] == "response" {
+            self.grouping.response(&value);
+        }
         if value["type"] == "response"
             && value["command"] == "get_state"
             && value["success"] == true
@@ -261,12 +273,10 @@ impl LiveRecovery {
                 }
             }
             self.session_path = path;
-            if epoch == Some(self.identity_epoch) {
-                if self.grouping_path.is_some() && self.grouping_path != self.session_path {
-                    self.grouping.invalidate();
+            if epoch == Some(self.identity_epoch) && !self.timing_closed {
+                if let Some(workspace) = &self.workspace {
+                    self.grouping.observe(workspace, self.session_path.clone());
                 }
-                self.grouping_path = self.session_path.clone();
-                self.publish_grouping();
             }
         }
         if value["type"] == "response"

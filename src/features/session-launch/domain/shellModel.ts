@@ -141,6 +141,7 @@ export interface PiSessionPlacementState {
 export interface PiSessionIdentityFacts {
   workspaceRoot?: string | null;
   rpcSessionPaths?: Readonly<Record<string, string | null>>;
+  forkGroupingSourcePaths?: Readonly<Record<string, string | undefined>>;
   tasks: ReadonlyMap<string, { epicId: string; taskId: string }>;
   epicIds: ReadonlySet<string>;
   sessionsById: Readonly<Record<number, { taskPath: string | null }>>;
@@ -190,10 +191,11 @@ function semanticIdentity(
   const task = taskPath ? facts.tasks.get(taskPath) : null;
   const saved = tab.savedGrouping;
   const currentPath = facts.rpcSessionPaths?.[tab.sessionId];
+  const forkSourcePath = facts.forkGroupingSourcePaths?.[tab.sessionId];
   const validSaved =
     saved &&
     saved.workspaceRoot === facts.workspaceRoot &&
-    (!currentPath || currentPath === saved.path) &&
+    (!currentPath || currentPath === saved.path || forkSourcePath === saved.path) &&
     (saved.epicId === null || facts.epicIds.has(saved.epicId));
   const fallbackEpic = saved ? (validSaved ? saved.epicId : undefined) : launch.epicId;
   const savedType =

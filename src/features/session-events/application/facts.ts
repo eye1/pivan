@@ -100,5 +100,6 @@ export interface SessionFacts {
     sessionId: string;
     sessionPath: string | null;
     savedSessionId?: string | null;
+    forkedFromSessionFile?: string;
   }): void;
 }

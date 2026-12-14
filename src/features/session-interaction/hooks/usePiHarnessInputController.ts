@@ -112,6 +112,14 @@ export function usePiHarnessInputController({
     PendingPiImageAttachment[]
   >([]);
   const pendingImageAttachmentsRef = useRef<PendingPiImageAttachment[]>([]);
+  const updatePendingImageAttachments = useCallback(
+    (update: (current: PendingPiImageAttachment[]) => PendingPiImageAttachment[]) => {
+      const next = update(pendingImageAttachmentsRef.current);
+      pendingImageAttachmentsRef.current = next;
+      setPendingImageAttachments(next);
+    },
+    [],
+  );
   const pasteGenerationRef = useRef(0);
   const cleanupImageAttachmentRef = useRef<(attachment: PendingPiImageAttachment) => void>(
     () => {},
@@ -133,10 +141,6 @@ export function usePiHarnessInputController({
   useEffect(() => {
     resetPromptHistoryNavigation();
   }, [resetPromptHistoryNavigation, sessionId]);
-
-  useEffect(() => {
-    pendingImageAttachmentsRef.current = pendingImageAttachments;
-  }, [pendingImageAttachments]);
 
   useEffect(() => {
     historyPosition.current = retainPromptHistoryPosition(
@@ -182,13 +186,13 @@ export function usePiHarnessInputController({
 
   const handleRemoveImageAttachment = useCallback(
     (id: string) => {
-      setPendingImageAttachments((current) => {
+      updatePendingImageAttachments((current) => {
         const removed = current.find((attachment) => attachment.id === id);
         if (removed) cleanupImageAttachment(removed);
         return current.filter((attachment) => attachment.id !== id);
       });
     },
-    [cleanupImageAttachment],
+    [cleanupImageAttachment, updatePendingImageAttachments],
   );
 
   const handlePaste = useCallback(
@@ -202,10 +206,11 @@ export function usePiHarnessInputController({
         isCurrent: () => generation === pasteGenerationRef.current,
         release: cleanupImageAttachments,
         failed: (error) => surfaceAttachmentError(error, "attach pasted image"),
-        add: (attachments) => setPendingImageAttachments((current) => [...current, ...attachments]),
+        add: (attachments) =>
+          updatePendingImageAttachments((current) => [...current, ...attachments]),
       });
     },
-    [cleanupImageAttachments, surfaceAttachmentError],
+    [cleanupImageAttachments, surfaceAttachmentError, updatePendingImageAttachments],
   );
 
   useEffect(() => {
@@ -215,7 +220,7 @@ export function usePiHarnessInputController({
   useEffect(() => {
     let cancelled = false;
     globalThis.queueMicrotask(() => {
-      if (!cancelled) setPendingImageAttachments([]);
+      if (!cancelled) updatePendingImageAttachments(() => []);
     });
     return () => {
       cancelled = true;
@@ -225,7 +230,7 @@ export function usePiHarnessInputController({
       });
       pendingImageAttachmentsRef.current = [];
     };
-  }, [sessionId]);
+  }, [sessionId, updatePendingImageAttachments]);
 
   const handlePromptHistoryNavigation = useCallback(
     (event: KeyboardEvent): boolean => {
@@ -290,9 +295,8 @@ export function usePiHarnessInputController({
   );
 
   const clearAttachments = useCallback(() => {
-    pendingImageAttachmentsRef.current = [];
-    setPendingImageAttachments([]);
-  }, []);
+    updatePendingImageAttachments(() => []);
+  }, [updatePendingImageAttachments]);
 
   const submitPrompt = useCallback(
     (text: string, attachments: PendingPiImageAttachment[]) => {
@@ -333,10 +337,10 @@ export function usePiHarnessInputController({
   const queuedAttachmentOwner = useMemo<QueuedAttachmentOwner<PendingPiImageAttachment>>(
     () => ({
       restore: (attachments) =>
-        setPendingImageAttachments((current) => [...current, ...attachments]),
+        updatePendingImageAttachments((current) => [...current, ...attachments]),
       release: cleanupImageAttachments,
     }),
-    [cleanupImageAttachments],
+    [cleanupImageAttachments, updatePendingImageAttachments],
   );
 
   const queue = useQueuedInput({
@@ -425,7 +429,7 @@ export function usePiHarnessInputController({
         if (inputText.length > 0) setInputText("");
         if (pendingImageAttachments.length > 0) {
           cleanupImageAttachments(pendingImageAttachments);
-          setPendingImageAttachments([]);
+          updatePendingImageAttachments(() => []);
         }
         return;
       }
@@ -460,6 +464,7 @@ export function usePiHarnessInputController({
       pendingImageAttachments,
       sessionId,
       setInputText,
+      updatePendingImageAttachments,
     ],
   );
 

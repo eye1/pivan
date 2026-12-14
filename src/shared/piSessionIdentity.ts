@@ -8,3 +8,21 @@ export interface PiSessionLaunchIdentity {
   role: PiSessionDisplayType;
   epicId?: string | null;
 }
+
+export function sessionPathFact(data: unknown) {
+  if (!data || typeof data !== "object" || !("sessionFile" in data)) return undefined;
+  const sessionPath =
+    typeof data.sessionFile === "string" && data.sessionFile.trim() ? data.sessionFile : null;
+  return {
+    sessionPath,
+    ...("sessionId" in data && typeof data.sessionId === "string" && data.sessionId.trim()
+      ? { savedSessionId: data.sessionId }
+      : {}),
+    ...(sessionPath &&
+    "forkedFromSessionFile" in data &&
+    typeof data.forkedFromSessionFile === "string" &&
+    data.forkedFromSessionFile.startsWith("/")
+      ? { forkedFromSessionFile: data.forkedFromSessionFile }
+      : {}),
+  };
+}

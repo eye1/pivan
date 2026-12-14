@@ -1,3 +1,4 @@
+use super::stream_read::decoded_stream_item;
 use super::*;
 
 pub(super) fn handle_stdout_line<R: Runtime>(

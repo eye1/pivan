@@ -63,6 +63,15 @@ const selectSessionPaths = createSelector(
   { memoizeOptions: { resultEqualityCheck: shallowEqual } },
 );
 
+const selectForkGroupingSourcePaths = createSelector(
+  [(state: RootState) => state.piRpc.sessions],
+  (sessions) =>
+    Object.fromEntries(
+      Object.entries(sessions).map(([id, session]) => [id, session.forkedFromSessionFile]),
+    ),
+  { memoizeOptions: { resultEqualityCheck: shallowEqual } },
+);
+
 function useTaskProgressByPath(workspaceSummary: RootState["workspace"]["summary"]) {
   return useMemo(
     () =>
@@ -147,6 +156,7 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
   );
   const piStatuses = useAppSelector(selectPiDisplayStatuses);
   const rpcSessionPaths = useAppSelector(selectSessionPaths);
+  const forkGroupingSourcePaths = useAppSelector(selectForkGroupingSourcePaths);
   const registeredCockpitSessionIds = useAppSelector((s: RootState) => s.harness.piRpcSessionIds);
   const rpcSessionIdByCockpitId = useAppSelector(
     (s: RootState) => s.harness.piRpcSessionIdByCockpitId,
@@ -231,6 +241,7 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
       ...identityCatalog,
       workspaceRoot,
       rpcSessionPaths,
+      forkGroupingSourcePaths,
       sessionsById: cockpitSessionsById,
       contextByCockpitId: piSessionContextByCockpitId,
     },

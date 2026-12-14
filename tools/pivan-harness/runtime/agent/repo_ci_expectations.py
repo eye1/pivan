@@ -7,6 +7,7 @@ import re
 import subprocess
 import time
 
+from ci_wait_policy import BudgetExpired
 from ci_expectation_rules import ACTION, REPOSITORY as REPOSITORY, require, validate_document
 from git_probe import run_git_probe
 
@@ -23,10 +24,13 @@ def parse(text, repository, base):
 def git(workspace, *args, deadline=None):
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
     remaining = 10 if deadline is None else min(10, deadline - time.monotonic())
-    require(remaining > 0, "CI catalog observation budget exhausted")
+    if remaining <= 0:
+        raise BudgetExpired("CI catalog observation budget exhausted")
     try:
         result = run_git_probe(workspace, *args, env=env, text=True, timeout=remaining)
     except subprocess.TimeoutExpired as error:
+        if remaining < 10:
+            raise BudgetExpired("CI catalog observation budget exhausted") from error
         raise RuntimeError("CI catalog observation read timed out; retain unknown setup") from error
     require(result.returncode == 0, "reviewed primary CI catalog Git read unavailable")
     return result.stdout.rstrip("\n")
