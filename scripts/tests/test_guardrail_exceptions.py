@@ -240,8 +240,8 @@ class GuardrailExceptions(unittest.TestCase):
         self.assertEqual((self.git("status", "--porcelain"), self.git("rev-parse", "HEAD"),
                           self.git("stash", "list")), before)
 
-    def test_count_file_ignores_unsupported_languages(self):
-        self.assertEqual(suppressions.count_file("notes.md", "# noqa\n"), {})
+    def test_directives_ignore_unsupported_languages(self):
+        self.assertEqual(suppressions.directives("notes.md", "# noqa\n"), [])
 
 
 if __name__ == "__main__":

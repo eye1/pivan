@@ -99,6 +99,8 @@ def _rule_and_reason(kind: str, body: str) -> tuple[str, str]:
 
 def directives(path: str, text: str) -> list[dict]:
     language = LANGUAGES.get(PurePosixPath(path).suffix)
+    if language not in LANGUAGE_NAMES:
+        return []
     found = _rust_attributes(text) if language == "rust" else _comment_directives(path, text, language)
     result = []
     for kind, line, body in sorted(found, key=lambda item: item[1]):
@@ -106,14 +108,6 @@ def directives(path: str, text: str) -> list[dict]:
         result.append({"path": path, "line": line, "language": LANGUAGE_NAMES[language], "type": kind,
                        "rule": rule, "reason": reason})
     return result
-
-
-def count_file(path: str, text: str) -> Counter:
-    return Counter(item["type"] for item in directives(path, text)) if path_language(path) else Counter()
-
-
-def path_language(path: str) -> str | None:
-    return LANGUAGE_NAMES.get(LANGUAGES.get(PurePosixPath(path).suffix))
 
 
 def _scan_tree(root: Path, commit: str | None) -> tuple[list[dict], list[str]]:
