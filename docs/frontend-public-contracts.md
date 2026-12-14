@@ -15,7 +15,7 @@ complete file ownership and typed test discovery remain separately checked.
 ## Current public surface
 
 `frontend-tooling/frontend-ownership.json` lists every admitted public module and feature
-dependency; `frontendFeatureBoundaries.test.ts` requires each admitted module to have
+dependency; `frontendFeatureBoundaries.repo.test.ts` requires each admitted module to have
 a foreign production consumer and each declared feature edge to match actual resolved
 imports. The Kanban Start gesture is exposed to the app only through the pure type
 module `features/kanban/domain/startIntent.ts` (Start gates, model/thinking overrides,

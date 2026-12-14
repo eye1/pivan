@@ -117,7 +117,7 @@ coverage; source aliases and external Sources remain unwatched. Typed interests 
 partial refusal outcomes are documented in the [event contract](integration-event-sources.md#file-watcher-artifact-and-git-metadata-refresh).
 
 Regression evidence: `workspaceFreshness.test.ts`, `workspaceRefreshControl.test.tsx`,
-`fileWatcherScope.test.ts` and native shallow plan/admission/topology fixtures cover
+`fileWatcherScope.flow.test.ts` and native shallow plan/admission/topology fixtures cover
 bursts, slow reads/final follow-up, stale lifetimes, manual busy/error handling,
 no-follow refusal and independent owners. Actual macOS smoke separately proves vnode
 behavior and inspected changed/adjacent rendering; mocks are not OS-event evidence.

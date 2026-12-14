@@ -351,10 +351,10 @@ transport, helper React/JSX and existing exact complexity limits.
 
 ## Evidence interpretation
 
-`sessionInteractionWorkflows.test.ts` exercises live auth cancellation/failure,
+`sessionInteractionWorkflows.flow.test.ts` exercises live auth cancellation/failure,
 input/steering payload ordering, durable reference recovery/missing references and
 real reducer rejection of a late released hydration while another session stays unchanged.
-`piAuthAdapter.test.ts` verifies actual native command/event serialization with Tauri
-replaced; `piRpcService.test.ts` retains RPC contracts. Neither implies native credential
+`piAuthAdapter.flow.test.ts` verifies actual native command/event serialization with Tauri
+replaced; `piRpcService.flow.test.ts` retains RPC contracts. Neither implies native credential
 writes. Existing connected suites retain their collaborators and expected outcomes.
 Final isolated app smoke and post-sync local profile are recorded in the task/PR.

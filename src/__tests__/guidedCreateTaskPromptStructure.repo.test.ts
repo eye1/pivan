@@ -102,7 +102,7 @@ function literal(section: string, language = "text") {
 
 for (const path of ["direct", "compiled asset"] as const) {
   describe(`guided Create hierarchy — ${path}`, () => {
-    function render(intake: GuidedCreateTaskIntake) {
+    function renderCreatePrompt(intake: GuidedCreateTaskIntake) {
       const input = { intake, workspace, now };
       return path === "direct"
         ? buildGuidedCreateTaskPrompt(bundledGuidedCreatePrompts(), input)
@@ -153,7 +153,7 @@ for (const path of ["direct", "compiled asset"] as const) {
       "Materially change push CI against recorded targets",
       "Run the established repository validation recipe",
     ])("keeps CI design routing conditional for %s", (idea) => {
-      const prompt = render({ idea, category: "general", target: { mode: "new" } });
+      const prompt = renderCreatePrompt({ idea, category: "general", target: { mode: "new" } });
       const prereads = sections(prompt).find(({ title }) => title === "Before drafting")!;
       expect(prereads.body).toContain("Before establishing or materially changing CI");
       expect(prereads.body).toContain("including Optimize CI work and new-epic CI design");
@@ -178,7 +178,7 @@ for (const path of ["direct", "compiled asset"] as const) {
             target: { mode: "new" },
             autostartImplementation,
           };
-          const prompt = render(intake);
+          const prompt = renderCreatePrompt(intake);
           const parts = sections(prompt);
           expectRoutesResolve(prompt);
           const title = (prefix: string) => parts.find(({ title }) => title.startsWith(prefix))!;
@@ -219,7 +219,7 @@ for (const path of ["direct", "compiled asset"] as const) {
     it.each(["Clarify a UI label and its error state", "Repair a non-UI file parser"])(
       "keeps UI discovery conditional without reclassifying operator intent: %s",
       (idea) => {
-        const prompt = render({ idea, category: "general", target: { mode: "new" } });
+        const prompt = renderCreatePrompt({ idea, category: "general", target: { mode: "new" } });
         expect(prompt).toContain(
           "UI work: read `ui-design` plus the repository's own UI design/copy guidance",
         );
@@ -234,7 +234,7 @@ for (const path of ["direct", "compiled asset"] as const) {
     it.each([false, true])(
       "bounds the manifest separately from retention (autostart=%s)",
       (autostartImplementation) => {
-        const prompt = render({
+        const prompt = renderCreatePrompt({
           idea: " ",
           category: "general",
           target: { mode: "new", proposedEpicName: "Name ' {{inputContextBlock}} ````" },
@@ -370,7 +370,7 @@ for (const path of ["direct", "compiled asset"] as const) {
     });
 
     it("routes improvements before drafting instead of defaulting to E0001", () => {
-      const prompt = render({
+      const prompt = renderCreatePrompt({
         idea: "Improve harness guidance",
         category: "general",
         target: { mode: "new" },
@@ -382,7 +382,11 @@ for (const path of ["direct", "compiled asset"] as const) {
     });
 
     it("routes packet authoring and standing policy to their owners", () => {
-      const prompt = render({ idea: "Fixture", category: "general", target: { mode: "new" } });
+      const prompt = renderCreatePrompt({
+        idea: "Fixture",
+        category: "general",
+        target: { mode: "new" },
+      });
       const packet = sections(prompt).find(({ title }) => title === "Writing the packet")!;
       for (const owner of ["`plan.md`", "`checklist.md`", "`trace.md`", "`tech-spec.md`"]) {
         expect(packet.body).toContain(owner);
@@ -393,7 +397,11 @@ for (const path of ["direct", "compiled asset"] as const) {
     });
 
     it("keeps requested pre-decision work in the Create session", () => {
-      const prompt = render({ idea: "Fixture", category: "general", target: { mode: "new" } });
+      const prompt = renderCreatePrompt({
+        idea: "Fixture",
+        category: "general",
+        target: { mode: "new" },
+      });
       const formation = sections(prompt).find(
         ({ title }) => title === "Execution-first task formation",
       )!;
@@ -448,19 +456,19 @@ it("resolves Pivan planning, presentation and smoke routes to one UI owner", () 
 });
 
 it("fails closed for missing or unknown compiled layout keys", () => {
-  const render = prepareWorkspaceGuidedCreateTaskPrompt({
+  const renderCreatePrompt = prepareWorkspaceGuidedCreateTaskPrompt({
     workspace,
     now,
     intake: { idea: "Bounded follow-up", category: "general", target: { mode: "new" } },
   });
   expect(() =>
-    render({
+    renderCreatePrompt({
       ...bundledGuidedCreatePrompts(),
       task: { ...asset, content: asset.content.replace("{{launchContextBlock}}", "") },
     }),
   ).toThrow("required placeholder");
   expect(() =>
-    render({
+    renderCreatePrompt({
       ...bundledGuidedCreatePrompts(),
       task: { ...asset, content: `${asset.content}\n{{unknown}}` },
     }),

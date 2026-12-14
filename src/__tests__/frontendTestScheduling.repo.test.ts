@@ -69,7 +69,7 @@ function fixture() {
     resolve(tests, "setup.ts"),
     `import ${JSON.stringify(pathToFileURL(resolve(sourceRoot, "src/__tests__/setup.ts")).href)};`,
   );
-  const nodeFile = resolve(tests, "path-helpers.test.ts");
+  const nodeFile = resolve(tests, "frontendTestDiscovery.test.ts");
   const domFile = resolve(tests, "new-component.test.tsx");
   const env = { ...process.env };
   for (const key of Object.keys(env)) if (key.startsWith("VITEST")) delete env[key];
@@ -146,7 +146,7 @@ it("actual CLI keeps default-full/new-file enrollment, isolation, cleanup and fa
       f.nodeFile,
       `import { test, expect } from 'vitest'; test('red', () => expect(1).toBe(2));`,
     );
-    const red = f.run("run", "path-helpers");
+    const red = f.run("run", f.nodeFile);
     expect(red.status, red.stdout + red.stderr).toBe(1);
     expect(red.stdout + red.stderr).toContain("AssertionError");
     expect(f.run("run", "missing-test-file").status).toBe(1);
@@ -154,7 +154,7 @@ it("actual CLI keeps default-full/new-file enrollment, isolation, cleanup and fa
       f.nodeFile,
       `import { test } from 'vitest'; test.skip('explicit skip', () => {});`,
     );
-    const skipped = f.run("run", "path-helpers");
+    const skipped = f.run("run", f.nodeFile);
     expect(skipped.status).toBe(0);
     expect(skipped.stdout).toContain("skipped");
   } finally {
