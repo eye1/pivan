@@ -1,0 +1,247 @@
+import contextlib
+import io
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+
+from scripts import guardrail_exceptions as report
+from scripts import guardrail_suppressions as suppressions
+
+LAYERS = "tools/pivan-harness/harness-layers.json"
+BUDGETS = "docs/doc-budgets.json"
+SIZES = "scripts/production-file-sizes.json"
+DEAD = "scripts/python-dead-code.json"
+LINT = "scripts/python-lint.json"
+SPECIFIC = "Existing parser keeps its grammar tables together."
+
+
+def why(subject):
+    return f"Existing {subject} keeps its grammar tables together."
+
+
+def size_row(path, size=40_000, reason=None):
+    return {"path": path, "bytes": size, "reason": reason if reason is not None else why(path)}
+
+
+class GuardrailExceptions(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.git("init", "-q")
+        self.git("config", "user.email", "test@example.invalid")
+        self.git("config", "user.name", "Test")
+        self.write_json(LAYERS, {"flagAllowlist": [{"flag": "domainInside", "module": "cli", "reason": why("flag")}],
+                                 "sizes": [{"module": "cli", "bytes": 9000, "reason": why("cli")}]})
+        self.write_json(BUDGETS, {"procedurePrompts": [{"path": "p.md", "reason": why("prompt")}],
+                                  "exceptions": [{"path": "a.md", "section": "## A", "bytes": 7000, "reason": why("a")},
+                                                 {"path": "b.md", "bytes": 9000, "reason": why("b")}]})
+        self.write_json(SIZES, {"entries": [size_row("big.rs")]})
+        self.write_json(DEAD, {"entries": [
+            {"fingerprint": "f" * 64, "kind": "function", "path": "x.py", "symbol": "hook", "reason": why("x")},
+            {"fingerprint": "f" * 64, "kind": "function", "path": "y.py", "symbol": "hook", "reason": why("y")}]})
+        self.write_json(LINT, {"entries": [{"path": "x.py", "rule": "B007", "count": 1, "reason": SPECIFIC}]})
+
+    def git(self, *args):
+        return subprocess.run(["git", "-C", str(self.root), *args], check=True, capture_output=True,
+                              text=True).stdout.strip()
+
+    def write(self, name, content):
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8")
+
+    def write_json(self, name, data):
+        self.write(name, json.dumps(data))
+
+    def commit(self, message="change", date="2026-01-01T00:00:00"):
+        self.git("add", "-A")
+        subprocess.run(["git", "-C", str(self.root), "commit", "-q", "-m", message], check=True,
+                       env={**os.environ, "GIT_COMMITTER_DATE": date, "GIT_AUTHOR_DATE": date})
+        return self.git("rev-parse", "HEAD")
+
+    def run_report(self, *args):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            status = report.main(list(args), root=self.root)
+        return status, out.getvalue(), err.getvalue()
+
+    def json_report(self, *args):
+        status, out, err = self.run_report("--json", *args)
+        self.assertEqual(status, 0, err)
+        return json.loads(out)
+
+    def registry(self, data, file, name):
+        return next(item for item in data["registries"] if item["file"] == file and item["list"] == name)
+
+    def test_counts_every_registry_and_names_uncovered_sources(self):
+        self.commit()
+        data = self.json_report()
+        counts = {(item["file"], item["list"]): item["count"] for item in data["registries"]}
+        self.assertEqual(counts, {(LAYERS, "flagAllowlist"): 1, (LAYERS, "sizes"): 1, (BUDGETS, "exceptions"): 2,
+                                  (BUDGETS, "procedurePrompts"): 1, (SIZES, "entries"): 1, (DEAD, "entries"): 2,
+                                  (LINT, "entries"): 1})
+        self.assertIsNone(data["ref"])
+        self.assertIsNone(self.registry(data, SIZES, "entries")["netDelta"])
+        self.assertIn("eslint.config.mjs", [item["source"] for item in data["uncovered"]])
+        status, text, _ = self.run_report()
+        self.assertEqual(status, 0)
+        self.assertTrue(text.startswith("Guardrail exceptions: 9 registry rows in 7 lists\n"))
+        self.assertIn("Not read by this report", text)
+
+    def test_since_reports_added_removed_and_changed_rows_with_net_delta(self):
+        base = self.commit()
+        self.write_json(SIZES, {"entries": [size_row("big.rs", 39_000), size_row("new.ts"), size_row("other.py")]})
+        self.write_json(LINT, {"entries": []})
+        data = self.json_report("--since", base)
+        sizes = self.registry(data, SIZES, "entries")
+        self.assertEqual([item["identity"] for item in sizes["added"]], ["new.ts", "other.py"])
+        self.assertEqual(sizes["changed"], [{"identity": "big.rs", "fields": {"bytes": [40_000, 39_000]}}])
+        self.assertEqual(sizes["netDelta"], 2)
+        lint = self.registry(data, LINT, "entries")
+        self.assertEqual([item["identity"] for item in lint["removed"]], ["x.py :: B007"])
+        self.assertEqual(lint["netDelta"], -1)
+        self.assertEqual(self.registry(data, DEAD, "entries")["netDelta"], 0)
+        _, text, _ = self.run_report("--since", base)
+        self.assertIn(f"since {base}: +2 -1 ~1, net +1", text.splitlines()[0])
+        self.assertIn(f"  + {SIZES}:entries  new.ts", text)
+        self.assertIn(f"  - {LINT}:entries  x.py :: B007", text)
+        self.assertIn(f"  ~ {SIZES}:entries  big.rs  (bytes 40000 -> 39000)", text)
+
+    def test_optional_identity_fields_and_shared_fingerprints_stay_distinct(self):
+        base = self.commit()
+        self.write_json(BUDGETS, {"procedurePrompts": [{"path": "p.md", "reason": SPECIFIC}],
+                                  "exceptions": [{"path": "a.md", "section": "## A", "bytes": 7000, "reason": SPECIFIC},
+                                                 {"path": "a.md", "bytes": 9000, "reason": SPECIFIC},
+                                                 {"path": "b.md", "bytes": 9000, "reason": SPECIFIC}]})
+        data = self.json_report("--since", base)
+        budgets = self.registry(data, BUDGETS, "exceptions")
+        self.assertEqual([item["identity"] for item in budgets["added"]], ["a.md"])
+        self.assertEqual(budgets["removed"], [])
+        self.assertEqual(self.registry(data, DEAD, "entries")["count"], 2)
+
+    def test_registry_or_list_missing_at_ref_counts_current_rows_as_added(self):
+        self.git("add", LINT)
+        self.git("commit", "-q", "-m", "only the lint registry")
+        base = self.git("rev-parse", "HEAD")
+        data = self.json_report("--since", base)
+        sizes = self.registry(data, SIZES, "entries")
+        self.assertEqual(([item["identity"] for item in sizes["added"]], sizes["netDelta"]), (["big.rs"], 1))
+        self.assertEqual(self.registry(data, LINT, "entries")["netDelta"], 0)
+        self.write_json(LAYERS, {"sizes": [{"module": "cli", "bytes": 9000, "reason": SPECIFIC}]})
+        older = self.commit("older schema without flagAllowlist")
+        self.write_json(LAYERS, {"flagAllowlist": [{"flag": "domainInside", "module": "cli", "reason": SPECIFIC}],
+                                 "sizes": [{"module": "cli", "bytes": 9000, "reason": SPECIFIC}]})
+        data = self.json_report("--since", older)
+        self.assertEqual(self.registry(data, LAYERS, "flagAllowlist")["netDelta"], 1)
+        self.assertEqual(self.registry(data, LAYERS, "sizes")["netDelta"], 0)
+
+    def test_weak_reasons_flag_missing_generic_short_and_repeated_rows(self):
+        repeated = "Size when the ratchet began."
+        self.write_json(SIZES, {"entries": [size_row("empty.rs", reason="   "), size_row("legacy.rs", reason="Legacy."),
+                                            size_row("todo.rs", reason="TODO split this parser module later"),
+                                            size_row("short.rs", reason="Big parser."), size_row("fine.rs")]})
+        self.write_json(LAYERS, {"flagAllowlist": [], "sizes": [{"module": f"m{index}", "bytes": 1, "reason": repeated}
+                                                                for index in range(report.REPEATED_REASON_ROWS)]})
+        long_reason = "ctypes declaration consumed by ctypes on every native invocation of this helper."
+        self.write_json(LINT, {"entries": [{"path": f"l{index}.py", "rule": "B007", "count": 1, "reason": long_reason}
+                                           for index in range(report.REPEATED_REASON_ROWS)]})
+        problems = {item["identity"]: item["problem"] for item in self.json_report()["weakRows"]}
+        self.assertEqual(problems["empty.rs"], "missing reason")
+        self.assertTrue(problems["legacy.rs"].startswith("generic reason"))
+        self.assertTrue(problems["todo.rs"].startswith("generic reason"))
+        self.assertTrue(problems["short.rs"].startswith("short reason"))
+        self.assertTrue(problems["m0"].startswith(f"repeated reason ({report.REPEATED_REASON_ROWS} rows)"))
+        self.assertNotIn("fine.rs", problems)
+        self.assertNotIn("l0.py :: B007", problems)
+        _, text, _ = self.run_report()
+        self.assertIn(f"{LAYERS}:sizes  {report.REPEATED_REASON_ROWS} rows: repeated reason", text)
+
+    def test_oldest_rows_use_first_commit_that_introduced_each_identity(self):
+        first = self.commit("first", "2025-03-04T00:00:00")
+        self.write_json(SIZES, {"entries": [size_row("big.rs", 39_000), size_row("new.ts")]})
+        self.commit("second", "2025-06-07T00:00:00")
+        self.write_json(LINT, {"entries": [{"path": "x.py", "rule": "B007", "count": 1, "reason": SPECIFIC},
+                                           {"path": "z.py", "rule": "F841", "count": 1, "reason": SPECIFIC}]})
+        oldest = self.json_report("--oldest", "100")["oldest"]
+        by_identity = {(item["registry"], item["identity"]): item for item in oldest}
+        self.assertEqual(by_identity[(f"{SIZES}:entries", "big.rs")]["date"], "2025-03-04")
+        self.assertEqual(by_identity[(f"{SIZES}:entries", "big.rs")]["firstCommit"], first[:12])
+        self.assertEqual(by_identity[(f"{SIZES}:entries", "new.ts")]["date"], "2025-06-07")
+        self.assertIsNone(by_identity[(f"{LINT}:entries", "z.py :: F841")]["date"])
+        self.assertEqual(oldest[-1]["identity"], "z.py :: F841")
+        self.assertEqual(len(self.json_report("--oldest", "2")["oldest"]), 2)
+        self.assertEqual(self.json_report("--oldest", "0")["oldest"], [])
+
+    def test_suppressions_count_directives_by_type_and_file_with_delta(self):
+        self.write("src/a.ts", "// eslint-disable-next-line no-console -- why\nconsole.log(1);\n"
+                               "// @ts-ignore\nconst a = 1;\n// @ts-expect-error\nconst b = 2;\n"
+                               "const text = '// eslint-disable';\n")
+        self.write("src/b.tsx", "/* eslint-disable react/no-danger */\nexport const B = () => <div/>;\n")
+        self.write("tool.py", "import os  # noqa: F401\nx = 1  # type: ignore\nif x:  # pragma: no cover\n    pass\n"
+                              "s = '# noqa'\n")
+        self.write("lib.rs", "#![allow(dead_code)]\n#[allow(unused)]\nfn f() {}\nconst S: &str = \"#[allow(x)]\";\n")
+        base = self.commit()
+        self.write("tool.py", "x = 1\n")
+        self.write("src/c.ts", "// eslint-disable-next-line\nlet c = 1;\n")
+        data = self.json_report("--since", base)["suppressions"]
+        self.assertEqual(data["byType"], {"eslint-disable": 3, "@ts-ignore": 1, "@ts-expect-error": 1, "noqa": 0,
+                                          "type: ignore": 0, "pragma: no cover": 0, "rust allow": 2})
+        self.assertEqual(data["byFile"]["src/a.ts"], {"eslint-disable": 1, "@ts-ignore": 1, "@ts-expect-error": 1})
+        self.assertNotIn("tool.py", data["byFile"])
+        self.assertEqual(data["delta"]["byType"]["noqa"], -1)
+        self.assertEqual(data["delta"]["byType"]["eslint-disable"], 1)
+        self.assertEqual(data["delta"]["byFile"]["tool.py"], {"noqa": -1, "type: ignore": -1, "pragma: no cover": -1})
+        self.assertEqual(data["delta"]["byFile"]["src/c.ts"], {"eslint-disable": 1})
+        _, text, _ = self.run_report("--since", base)
+        self.assertIn("tool.py: none now", text)
+        self.assertIsNone(self.json_report()["suppressions"]["delta"])
+
+    def test_unparseable_source_is_listed_not_fatal(self):
+        self.write("broken.py", "def f(:\n    pass  # noqa\n")
+        self.commit()
+        data = self.json_report()["suppressions"]
+        self.assertEqual(data["unscanned"], ["broken.py"])
+
+    def test_bad_ref_malformed_registry_and_non_checkout_fail_with_one_line(self):
+        self.commit()
+        status, out, err = self.run_report("--since", "no-such-ref")
+        self.assertEqual((status, out), (1, ""))
+        self.assertEqual(err, "guardrail_exceptions: unknown Git ref 'no-such-ref'\n")
+        self.write(SIZES, "{")
+        status, _, err = self.run_report()
+        self.assertEqual(status, 1)
+        self.assertIn(f"{SIZES}: malformed JSON", err)
+        self.write_json(SIZES, {"entries": [{"bytes": 1}]})
+        _, _, err = self.run_report()
+        self.assertIn(f"{SIZES}: entries row 1 lacks string path", err)
+        self.write_json(SIZES, {"entries": []})
+        (self.root / LINT).unlink()
+        _, _, err = self.run_report()
+        self.assertIn("cannot read", err)
+        with tempfile.TemporaryDirectory() as empty:
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                status = report.main([], root=Path(empty))
+            self.assertEqual(status, 1)
+            self.assertIn("not a Git checkout", err.getvalue())
+
+    def test_report_never_changes_the_checkout(self):
+        base = self.commit()
+        self.write("src/a.ts", "// @ts-ignore\nconst a = 1;\n")
+        self.git("add", "src/a.ts")
+        before = (self.git("status", "--porcelain"), self.git("rev-parse", "HEAD"), self.git("stash", "list"))
+        self.json_report("--since", base)
+        self.run_report()
+        self.assertEqual((self.git("status", "--porcelain"), self.git("rev-parse", "HEAD"),
+                          self.git("stash", "list")), before)
+
+    def test_count_file_ignores_unsupported_languages(self):
+        self.assertEqual(suppressions.count_file("notes.md", "# noqa\n"), {})
+
+
+if __name__ == "__main__":
+    unittest.main()
