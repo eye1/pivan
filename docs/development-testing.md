@@ -240,6 +240,29 @@ Git version. Use managed Git for delivery, index-lock diagnosis and any
 operation where provenance matters. Report which route was timed; compare the
 same workload and Git executable when measuring adapter overhead.
 
+## Guardrail exception report
+
+`python3 scripts/guardrail_exceptions.py` shows, in one read-only report, every
+row in the guardrail exception registries named in its `REGISTRIES` table
+(harness layers, doc budgets, production file sizes, Python dead code and
+Python lint), with a count per list. It also flags rows whose reason is missing,
+generic, very short or shared by many rows, lists the oldest rows by the date
+of the commit that added them, and counts inline suppressions (`eslint-disable`,
+`@ts-ignore`, `@ts-expect-error`, `noqa`, `type: ignore`, `pragma: no cover` and
+Rust `allow`) by type and file. A footer names exception sources it does not
+read, such as rule overrides in `eslint.config.mjs`.
+
+```bash
+python3 scripts/guardrail_exceptions.py                  # current tree
+python3 scripts/guardrail_exceptions.py --since v0.5.18  # rows and suppressions added, removed or changed
+python3 scripts/guardrail_exceptions.py --json --oldest 20
+```
+
+The report enforces nothing: the checks above own each registry's rules, and
+the flags are advice for review. It exits nonzero only when a registry, the ref
+or the checkout cannot be read. A registry file or list missing at the `--since`
+ref counts all its current rows as added.
+
 ## Early behavior feedback and stable-head validation
 
 Use the [delivery-engineering sequence](../src-tauri/harness-skills/.agents/skills/delivery-engineering/SKILL.md#early-smoke-and-stable-head-validation)
