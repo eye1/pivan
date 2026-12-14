@@ -10,6 +10,9 @@ import unittest
 from scripts import check_no_comments as check
 
 ROOT = Path(__file__).resolve().parents[2]
+BUDGETED_DOCS = ("README.md", "src-tauri/workspace-scaffold/AGENTS.md", "docs/pivan-overview.md",
+                 "docs/dev-bridge.md", "docs/dev-bridge/scenario.md",
+                 "src-tauri/harness-skills/.agents/skills/task/SKILL.md", "src-tauri/harness-prompts/role.md")
 
 
 def found(path, text):
@@ -194,11 +197,20 @@ class PrePushHook(unittest.TestCase):
         self.git("config", "user.name", "Fixture")
         self.git("config", "user.email", "fixture@example.invalid")
         self.git("config", "core.hooksPath", ".githooks")
-        for path in (".githooks/pre-push", "scripts/check_no_comments.py"):
+        for path in (".githooks/pre-push", "scripts/check_no_comments.py", "scripts/check_doc_budgets.py"):
             destination = self.repo / path
             destination.parent.mkdir(exist_ok=True)
             shutil.copy2(ROOT / path, destination)
+        for path in BUDGETED_DOCS:
+            self.write(path, "# Doc\n")
+        self.write("docs/doc-budgets.json",
+                   '{"schemaVersion": 1, "procedurePrompts": [], "exceptions": []}\n')
         self.commit("guard")
+
+    def write(self, path, text):
+        destination = self.repo / path
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_text(text)
 
     def git(self, *args, cwd=None, check=True):
         return subprocess.run(["git", *args], cwd=cwd or self.repo, env=self.env,
@@ -225,6 +237,22 @@ class PrePushHook(unittest.TestCase):
                 file.unlink()
                 self.commit(f"remove {path}")
 
+    def test_oversized_doc_section_is_refused_with_file_and_section(self):
+        self.write("docs/guide.md", "## Contract\n" + "x" * 6_144)
+        self.commit("oversized")
+        result = self.push("HEAD:refs/heads/topic")
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("docs/guide.md [## Contract]: new violation", result.stderr)
+        self.assertEqual(self.git("for-each-ref", cwd=self.remote).stdout, "")
+
+    def test_both_guards_report_in_one_refused_push(self):
+        self.write("bad.py", "x = 1\n# note\n")
+        self.write("docs/guide.md", "## Contract\n" + "x" * 6_144)
+        result = self.push("HEAD:refs/heads/topic")
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("bad.py:2:", result.stdout + result.stderr)
+        self.assertIn("docs/guide.md [## Contract]", result.stderr)
+
     def test_clean_push_succeeds(self):
         result = self.push("HEAD:refs/heads/topic")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -245,6 +273,7 @@ class PrePushHook(unittest.TestCase):
     def test_deletion_only_push_skips_guard(self):
         self.git("push", str(self.remote), "HEAD:refs/heads/old")
         (self.repo / "untracked.py").write_text("# note\n")
+        self.write("docs/guide.md", "## Contract\n" + "x" * 6_144)
         result = self.push(":refs/heads/old")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(self.git("for-each-ref", cwd=self.remote).stdout, "")

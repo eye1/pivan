@@ -8,5 +8,8 @@ while read -r local_ref local_oid remote_ref remote_oid; do
 done
 
 if [ "$has_update" -eq 1 ]; then
-  exec python3 scripts/check_no_comments.py
+  status=0
+  python3 scripts/check_no_comments.py || status=1
+  python3 scripts/check_doc_budgets.py || status=1
+  exit "$status"
 fi
