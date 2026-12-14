@@ -799,7 +799,10 @@
     "src/__tests__/kanbanBlockerPresentation.test.ts": 6188,
     "src/__tests__/kanbanBoard.test.ts": 34565,
     "src/__tests__/kanbanBranchPr.test.ts": 19172,
-    "src/__tests__/kanbanCompletionBreakdown.test.ts": 5937,
+    "src/__tests__/kanbanCompletionBreakdown.test.ts": {
+      "bytes": 8168,
+      "reason": "Exercise the area stacks, sparse markers and preserved bucket tooltips in the existing breakdown suite."
+    },
     "src/__tests__/kanbanCoverage.test.ts": 3479,
     "src/__tests__/kanbanDispatcherPrompt.test.ts": 13085,
     "src/__tests__/kanbanEligibility.test.ts": 7024,
