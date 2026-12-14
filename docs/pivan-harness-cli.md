@@ -785,10 +785,8 @@ authentication, request configuration or other per-model fields are included.
 Disabled Claude Code adds neither models nor a warning; an unavailable enabled
 source adds a warning when a partial catalog is available.
 
-Use a ref with `task-start --model` for an operator-authorized Start. For a
-[guided Create override](task-create-session.md#public-helper), split the ref into
-`provider` and `id`. Provider ids may themselves contain `/`, so take the longest
-provider name from the catalog's refs that prefixes the ref followed by `/`; the rest is `id`.
+Use a ref with `task-start --model` for an operator-authorized Start, or pass it
+unchanged as the `model` in a [guided Create override](task-create-session.md#public-helper).
 
 Exit 1 returns `{status, message}`. `unavailable` means there is no compatible
 channel or no usable catalog, or another read already occupies this session's slot.
@@ -798,6 +796,9 @@ it is safe to retry this read-only command. Run from the current GUI session and
 upgrade the app and runtime together if the capability is missing.
 
 ## Background guided Create session
+
+Use `pivan-harness task-create-session --questionnaire` for unstated launch choices;
+see the [questionnaire and answer mapping](task-create-session.md#launch-questionnaire).
 
 `pivan-harness task-create-session --input <UTF-8 JSON file|-> [--request-id <32 lowercase hex>]`
 requests an attendable background creator from a supported live GUI session, without

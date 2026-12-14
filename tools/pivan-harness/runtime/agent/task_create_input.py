@@ -4,10 +4,42 @@ import re
 LIMIT = 32768
 EPIC_ERROR = "epicId must identify an existing, unambiguous epic by ID (e.g. E0005) or exact folder name (e.g. E0005-pivan)"
 FIELDS = {"epicId", "idea", "slug", "taskType", "frictionLookbackSessions", "planningOverrides", "autostartImplementation", "implementationOverrides"}
+OVERRIDES = ("planningOverrides", "implementationOverrides")
 
 
 class LocalError(ValueError):
     pass
+
+
+def validate_model(model, key):
+    if not isinstance(model, dict) or set(model) != {"provider", "id"}:
+        raise ValueError(f"Invalid {key} model")
+    for field, size in (("provider", 128), ("id", 256)):
+        if not isinstance(model[field], str) or not re.fullmatch(r"[A-Za-z0-9._\-/:@+]{1," + str(size) + "}", model[field]):
+            raise ValueError(f"Invalid {key} model identifier")
+
+
+def model_refs(value):
+    for key in OVERRIDES:
+        model = (value.get(key) or {}).get("model")
+        if isinstance(model, str):
+            yield key, model
+
+
+def resolve_model_refs(value, refs, models):
+    normalized = dict(value)
+    for key, ref in refs.items():
+        match = max((model for model in models if model["ref"] == ref),
+                    key=lambda model: len(model["provider"]), default=None)
+        if match is None:
+            raise LocalError(f"Local input validation failed: {key} model ref is not in the live catalog; choose a listed provider/id.")
+        model = {"provider": match["provider"], "id": match["id"]}
+        try:
+            validate_model(model, key)
+        except ValueError as error:
+            raise LocalError("Local input validation failed: " + str(error)) from None
+        normalized[key] = {**value[key], "model": model}
+    return normalized
 
 
 def validate(value, *, valid_slug, slug_error):
@@ -30,19 +62,18 @@ def validate(value, *, valid_slug, slug_error):
         raise ValueError("frictionLookbackSessions must be 5, 10 or 20")
     if value.get("taskType") == "friction-scan" and "frictionLookbackSessions" not in value:
         raise ValueError("friction-scan requires frictionLookbackSessions")
-    for key in ("planningOverrides", "implementationOverrides"):
+    for key in OVERRIDES:
         selection = value.get(key)
         if selection is None:
             continue
         if not isinstance(selection, dict) or set(selection) - {"model", "thinkingLevel"}:
             raise ValueError(f"Invalid {key} shape")
         model = selection.get("model")
-        if model is not None:
-            if not isinstance(model, dict) or set(model) != {"provider", "id"}:
-                raise ValueError(f"Invalid {key} model")
-            for field, size in (("provider", 128), ("id", 256)):
-                if not isinstance(model[field], str) or not re.fullmatch(r"[A-Za-z0-9._\-/:@+]{1," + str(size) + "}", model[field]):
-                    raise ValueError(f"Invalid {key} model identifier")
+        if isinstance(model, str):
+            if not re.fullmatch(r"[A-Za-z0-9._\-/:@+]{3,385}", model) or "/" not in model[1:-1]:
+                raise ValueError(f"Invalid {key} model ref; expected provider/id")
+        elif model is not None:
+            validate_model(model, key)
         level = selection.get("thinkingLevel")
         if level is not None and (not isinstance(level, str) or not re.fullmatch(r"[A-Za-z0-9._\-/:@+]{1,64}", level)):
             raise ValueError(f"Invalid {key} thinkingLevel")

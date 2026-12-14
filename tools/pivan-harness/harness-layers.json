@@ -89,7 +89,7 @@
       "name": "start-record-rules",
       "layer": "domain",
       "role": "Start, readiness, successor, guided Create input and model catalog rules.",
-      "modules": ["task_start_policy", "task_ready_policy", "task_successor_policy", "task_create_input", "model_catalog"]
+      "modules": ["task_start_policy", "task_ready_policy", "task_successor_policy", "task_create_input", "task_create_questionnaire", "model_catalog"]
     },
     {
       "name": "ci-rules",
@@ -437,7 +437,7 @@
     {"module": "rh-kanban-remote-ci", "bytes": 3851, "reason": "Only arguments, output and exit mapping remain in the shell."},
     {"module": "rh-kanban-terminal-state", "bytes": 2775, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-lock", "bytes": 4026, "reason": "Size when the ratchet was introduced."},
-    {"module": "rh-models", "bytes": 1477, "reason": "Size when the ratchet was introduced."},
+    {"module": "rh-models", "bytes": 1389, "reason": "Model discovery help refers to direct Create override refs."},
     {"module": "rh-pi-session-friction-scan", "bytes": 5461, "reason": "Keep argument handling and output in the shell after extracting the friction scan."},
     {"module": "rh-plan-checklist-lint", "bytes": 4520, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-pr-smoke-assets", "bytes": 6932, "reason": "Size when the ratchet was introduced."},
@@ -448,7 +448,7 @@
     {"module": "rh-sync-progress", "bytes": 1548, "reason": "Summary regeneration moved into application and domain."},
     {"module": "rh-task-ci-wait", "bytes": 5552, "reason": "Foreground CI help describes failure-only diagnostics and unchanged exit semantics."},
     {"module": "rh-task-create-name", "bytes": 4120, "reason": "Size when the ratchet was introduced."},
-    {"module": "rh-task-create-session", "bytes": 3458, "reason": "Public help names both accepted epic selector forms."},
+    {"module": "rh-task-create-session", "bytes": 5224, "reason": "Parse the read-only launch questionnaire mode and document its answer mapping."},
     {"module": "rh-task-finalize", "bytes": 4997, "reason": "Size after extracting completion rules and orchestration."},
     {"module": "rh-task-pr-brief", "bytes": 1078, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-task-pr-merge", "bytes": 2938, "reason": "Size after retargeting the Kanban writer import."},

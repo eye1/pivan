@@ -262,6 +262,9 @@ describe("app-owned prompt corpus", () => {
     expect(cockpit).toMatch(
       /`Type: improvement`[^\n]*judge it on value[^\n]*"no ticket" is a normal result/,
     );
+    expect(cockpit).not.toMatch(
+      /pivan-harness models|planningOverrides|implementationOverrides|autostartImplementation/,
+    );
   });
 
   it("keeps automatic worktree disposal scheduler-owned in rendered guidance", () => {
