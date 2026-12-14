@@ -13,6 +13,12 @@ feature work uses the commands and completion contract in
 
 `tools/pivan-harness/tests/ci/test_harness_workflow.py` pins workflow structure and job steps, the `package.json` test and build scripts, the Vitest include globs in `vitest.config.ts` and the local runner's stages. Hosted CI runs it only in the harness batches. A change limited to frontend paths (`src/`, `vitest.config.ts`) does not select them; a change to `package.json` or the workflow fails closed and selects every job, harness included. Before publishing a change to any of those files, run it with the [focused runner](development-testing.md#isolated-focused-checks-and-failure-recovery).
 
+`tools/pivan-harness/tests/ci/test_local_ci_regressions.py` runs `scripts/local-full-ci.sh` against disposable fixtures (`tools/pivan-harness/tests/fixtures/local_ci_probe.sh`) and asserts its stage order, stage commands and scratch handling. The workflow contract above does not execute the runner, so it passes when these fixtures break. Before publishing a change that adds, removes, reorders or renames a runner stage, or changes the stage inventory in `scripts/local_full_ci_applicability.py`, run both files with the focused runner and update the fixtures and stage expectations they report:
+
+```bash
+/bin/bash scripts/local-full-ci.sh --focused -- python3 -m pytest tools/pivan-harness/tests/ci/test_harness_workflow.py tools/pivan-harness/tests/ci/test_local_ci_regressions.py -q
+```
+
 ## Required CI
 
 The always-run `Required CI` job is the repository's completion verdict. Classification must succeed with explicit boolean outputs; every selected dependency (including each concrete Node/Rust matrix member, found by attempt-scoped job discovery) must succeed, and every inactive group must be skipped with positive classification evidence. Missing, failed, cancelled, neutral, ambiguous, stale or incomplete evidence fails it. Making it a required context is a separate settings operation (`Required CI` from GitHub Actions app `15368` on `eye1/pivan:main`); the verdict does not prove future workflow edits keep their validation meaning.
