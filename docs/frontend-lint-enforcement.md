@@ -54,8 +54,8 @@ unregistered files outside features fail. Outside-tree assignments stay explicit
 including feature-owned adapters. Duplicate/conflicting/stale explicit assignments
 and redundant feature listings fail rather than creating a second authority.
 
-`frontendFeatureBoundaries.repo.test.ts` enumerates the entire browser production tree
-except tests/Pi runtime, then uses the same resolver as ESLint and the runtime graph
+`frontendFeatureBoundaries.repo.test.ts` enumerates the browser production tree
+except tests/Pi runtime, then reuses the same resolver as ESLint and the runtime graph
 suite. It exercises positive/negative real-config probes, complete ownership, CSS
 edges, public dependency cycles and stale exceptions. Import targets and named
 permissions must exist: folder ownership is not permission to import a missing or
