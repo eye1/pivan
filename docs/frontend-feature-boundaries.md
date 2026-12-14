@@ -206,6 +206,33 @@ hidden effects in third-party code are not purity proofs. TypeScript
 and runtime tests remain necessary. Production may not import test/Node/Pi runtime
 modules. CSS assets have owners; CSS import ownership is checked by inventory tests.
 
+## Decision placement
+
+Keep business rules and reusable pure projections in the owning feature's domain or model. Put workflow decisions in application code behind named capabilities; let outer adapters execute store, service and transport effects. Components and hooks render, wire user intent and manage local UI mechanics such as focus, measurement and subscription cleanup. Do not move those mechanics or create a new layer just to remove a report flag.
+
+From the repository root, run `node scripts/report_frontend_decisions.mjs`. It flags UI and hook modules with substantial top-level pure rules or workflow code, lists the untyped render suites that import them directly or through a same-named component's hook, and shows the heaviest suites with their production owners even when unflagged. It uses syntax, not data flow: indirect calls through props can be missed, and local layout logic can be flagged. Read the owner before choosing what to extract. The [decision manifest](../frontend-tooling/frontend-decisions.json) owns the cutoffs, dates and targets. Missing a milestone does not fail CI.
+
+### Ranked slices
+
+Rank slices by expected test savings against effort and risk. Extract the decision first, then move its test cases to the cheapest appropriate level and update the [test manifest](frontend-testing.md#maintain-the-manifest) in the same PR. Keep connected proof of behavior that only wiring can supply. The estimates are for suites to rewrite, not guaranteed net savings; re-measure including replacement tests and helpers. Budget one PR and one hosted-CI repair round per slice.
+
+|   # | Slice                      | Owners                                                                                              | Estimated rewrite |
+| --: | -------------------------- | --------------------------------------------------------------------------------------------------- | ----------------: |
+|   1 | Git state tab              | `TaskCockpitGitStateTab`, `TaskCockpitShell`                                                        |   5 tests, 127 KB |
+|   2 | App settings               | `AppSettingsModal`                                                                                  |    3 tests, 78 KB |
+|   3 | Workspace setup flow       | `useWorkspaceSetupFlow`                                                                             |     1 test, 44 KB |
+|   4 | Kanban velocity            | `KanbanVelocityDialog`                                                                              |     1 test, 32 KB |
+|   5 | Cockpit actions            | `useCockpitWidgetAnalysisAction`, `useCockpitFrictionProposalAction`, `useCockpitActivityHydration` |    5 tests, 57 KB |
+|   6 | Tab editor pane            | `TabEditorPane`                                                                                     |    3 tests, 51 KB |
+|   7 | Session restore and launch | `useOpenSessionRestore`, `useEditorPiSessionLaunchActions`, `NewPiSessionModeDialog`                |    5 tests, 54 KB |
+|   8 | Pi auth dialog             | `usePiAuthDialogController`                                                                         |    2 tests, 36 KB |
+|   9 | Pi harness panel           | `PiHarnessPanel`, `usePiHarnessInputController`                                                     |    3 tests, 48 KB |
+|  10 | Remote CI repair           | `RemoteCiRepairDialog`, `useRemoteCiRepair`                                                         |     1 test, 10 KB |
+|  11 | Recents picker             | `RecentsPickerModal`                                                                                |    2 tests, 16 KB |
+|  12 | App lifecycle              | `useAppLifecycle`, `nativeEditMenu`                                                                 |     1 test, 13 KB |
+
+`storageUsage`, `SchedulerDialog`, `CockpitAiTracePane` and `AboutDialog` are heavy suites but not separate slices: their owners have little or no decision code to extract. `AboutDialog` pairs because the suite also imports `AppSettingsModal`.
+
 ## Ongoing maintenance
 
 Update feature owner declarations, explicit outside-tree assignments and named
