@@ -4,9 +4,31 @@
 
 Read this page for one of the small smoke recipes below. The runbook's launch, isolation and [evidence](../dev-bridge.md#smoke-evidence-contract) rules apply. Raw commands here have no wrapper form; send them with `scripts/dev_bridge.sh raw` (see `scripts/dev_bridge.sh help raw`).
 
+## Evidence selection examples
+
+Use these examples with the [risk-selected smoke recipe](../dev-bridge.md#risk-selected-smoke-recipe) to judge what the current scenario proves:
+
+- **Static/native-IO recovery:** assert compact output, actual saved-original recovery,
+  missing-file error and file-arrival retry on the owned app; inspect changed captures.
+  Those passing outcomes can finish quietly despite zero optional frame callbacks.
+  They do not certify animation, trusted input or installed-app behavior.
+- **Unchanged live-follow owner:** review source/tests/shared CSS/config/dependencies
+  and incoming consumers. Retain source-qualified prior real-follow evidence only
+  where those relevant inputs are demonstrably unchanged; run current changed-path
+  assertions. Uncertain impact requires fresh affected coverage, not assumed reuse.
+- **Changed frame-dependent follow:** collect identity-bound real callbacks and run
+  the original reflow/growth/pause/resume/outer-scroll assertions. Static captures or
+  nonzero callbacks alone are insufficient; failed required progress warrants diagnosis
+  and, if necessary, explicitly authorized presentation, not a quiet-success claim.
+- **Failed static/layout assertion:** a populated Sources tree with a 1px virtual
+  viewport fails usability even if the footer PNG looks correct. Diagnose actual
+  tree sizing/selection across resize and tab reveal; a later production-observer
+  sizing pass can resolve that invariant independently of optional frame telemetry.
+  Preserve the original failure; do not assume visibility is the cause or the fix.
+
 ## Quit confirmation (development only)
 
-Send `raw '{"type":"request-quit","source":"menu"}'` to exercise the native user-quit entry point. Sources are `menu` (the default), `dock` and `close-button`; the last requests a real Tauri window close. A second menu/Dock request confirms, while repeated close-button requests keep one dialog. These synthetic requests do not prove trusted ⌘Q, menu or Dock input, or macOS shutdown/logout handling. `raw '{"type":"close-window"}'` remains a no-prompt programmatic exit; supervisor `stop` remains signal-based. After a scenario quits the app, finish with [`stop --expect-exit`](../dev-bridge.md#disposable-development-smoke-recommended-for-task-fixtures).
+Send `raw '{"type":"request-quit","source":"menu"}'` to exercise the native user-quit entry point. Sources are `menu` (the default), `dock` and `close-button`; the last requests a real Tauri window close. A second menu/Dock request confirms, while repeated close-button requests keep one dialog. These synthetic requests do not prove trusted ⌘Q, menu or Dock input, or macOS shutdown/logout handling. `raw '{"type":"close-window"}'` remains a no-prompt programmatic exit; supervisor `stop` remains signal-based. After a scenario quits the app, finish with [`stop --expect-exit`](disposable-launcher.md#receipt-readiness-and-stop).
 
 ## Minimal Pi bridge smoke
 

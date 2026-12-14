@@ -13,10 +13,11 @@ The bridge is local and opt-in:
 
 ## Scenario pages
 
-The launch, isolation, stop and evidence rules in this file apply to every page below. A page adds to them and never relaxes them. Nothing on these pages is needed for an ordinary launch, assertion, capture and evidence record. Put a new task-specific recipe on the matching page, not in this file: `tools/pivan-harness/tests/ci/test_contributor_docs.py` limits this file to 30,000 bytes so that it stays one complete read.
+Every page below follows this runbook's launch and evidence rules. You can skip the scenario pages for an ordinary development launch, assertion, capture and evidence record. Put a new task-specific recipe on the matching page, not in this file: `tools/pivan-harness/tests/ci/test_contributor_docs.py` limits this file to 30,000 bytes so that it stays one complete read.
 
 Read a page when the task:
 
+- uses the disposable launcher: [Disposable launcher details](dev-bridge/disposable-launcher.md) covers fixture setup, isolation, build admission, owned shutdown, restart and fixture captures.
 - needs disposable Kanban metadata or deterministic session content without a provider (text-stream measurements, Sidebar AI Session row states, saved operator-message counts, Indicators widget evidence, tool-log links and previews, a nonpublishing guided Create capture): [Session and Cockpit fixtures](dev-bridge/session-fixtures.md).
 - changes Remote CI monitoring or repair, the Scheduler report, native Git background sync or Git comparison, or needs fake GitHub (`gh`) responses in the dev app: [Git and CI fixtures](dev-bridge/git-ci-fixtures.md).
 - needs fake GitHub (`gh`) responses for the harness CLI or app operations without the GUI: [Fake GitHub for harness smoke](harness-testing.md#fake-github-for-harness-smoke).
@@ -24,7 +25,7 @@ Read a page when the task:
 - must capture from a production build: [Production bridge](dev-bridge/production.md).
 - investigates memory growth or needs a manual diagnostic instance on a real workspace: [Memory diagnostics](dev-bridge/diagnostics.md).
 - needs the real app on fictional mock data, such as for screenshots: [Demo mode](dev-bridge/demo-mode.md).
-- wants a deterministic Pi rename, first-run wizard setup, the tooltip focus and Escape recipe, a synthetic image paste or a fixed GUI prompt read: [Helpers and small recipes](dev-bridge/helpers-and-recipes.md).
+- needs examples of sufficient evidence, a deterministic Pi rename, first-run wizard setup, the tooltip focus and Escape recipe, a synthetic image paste or a fixed GUI prompt read: [Helpers and small recipes](dev-bridge/helpers-and-recipes.md).
 
 ## Quick path for task smoke
 
@@ -87,7 +88,8 @@ Use `wait-health` immediately after launch. It waits for `/health` and for the f
 ## Disposable development smoke (recommended for task fixtures)
 
 Port/app labels alone do **not** isolate HOME or the persisted workspace selection.
-Use the disposable launcher when smoke must never select the operator workspace:
+Use the disposable launcher when smoke must never select the operator workspace.
+Before launch, read the [launcher rules](dev-bridge/disposable-launcher.md), including the [local Git origin requirement](dev-bridge/disposable-launcher.md#fixture-rules) for fixtures inside any repository. Follow the [managed session setup](dev-bridge/disposable-launcher.md#managed-sessions) for task worktrees; the example below is standalone. Use the launcher page for [readiness and owned stop](dev-bridge/disposable-launcher.md#receipt-readiness-and-stop), [restart](dev-bridge/disposable-launcher.md#restart-and-persistence-checks) and [fixture captures](dev-bridge/disposable-launcher.md#fixture-captures).
 
 ```bash
 # Prepare dependencies in the source worktree first; no host tool installation is automatic.
@@ -112,31 +114,6 @@ PIVAN_DEV_BRIDGE_PORT=18123 scripts/dev_bridge.sh capture-self \
 env -u BASH_ENV -u ENV scripts/launch_dev_smoke.sh stop \
   --run-dir "$SCRATCH/t0123smoke"
 ```
-
-**Managed sessions.** Resolve both [task scratch categories](task-scratch.md#explicit-recovery-and-disposable-categories): put the fixture in `disposable/`, and pass `--task-path "$PIVAN_TASK_PATH"` with the canonical task scratch root as `--scratch`. Runtime goes in disposable; receipts and logs in evidence. Launch from the default task worktree or a registered [secondary allocation](pivan-harness-cli.md#recovering-and-selecting-allocations), each with its own `src-tauri/target`. The launcher refuses primary, foreign or redirected targets and foreign `CARGO_TARGET_DIR` overrides. Preserve needed reproduction inputs before closure.
-
-**Fixture rules.** A fixture inside any repository (including task scratch) needs its own disposable Git repository and local bare origin, and `git -C <fixture> rev-parse --show-toplevel` must equal the fixture; otherwise native Git can discover the enclosing live repository. Git comparison fixtures also need a GitHub-shaped `origin` URL ([comparison fixture](dev-bridge/git-ci-fixtures.md#git-comparison-provider-fixture-t1633)). The fixture must resolve strictly inside the scratch root and contain no symlinks. `start` requires a fresh instance directory and distinct, unoccupied ports; it never kills occupants. Use distinct instances, fixtures and ports for independent runs.
-
-**Restart and persistence checks.** Stop the owned instance first, then relaunch from the same checkout using the scratch root and instance name from `start`:
-
-```bash
-env -u BASH_ENV -u ENV scripts/launch_dev_smoke.sh relaunch \
-  --scratch "$SCRATCH" --instance t0123smoke --timeout 180
-```
-
-For managed runs, also pass the original `--task-path`. Relaunch needs a finished run with confirmed cleanup and no live process group; old receipts without saved options need a fresh start. It keeps HOME, workspace, browser origin and saved WebView preferences; saved options are reused except `--present-window`, without reseeding. A busy origin refuses; read the actual HMR and bridge ports from the new receipt. Earlier receipts and standalone logs move to `history/`; managed logs stay in their own evidence directories.
-
-**`--present-window`** makes the development window visible and focused and may take focus. It needs explicit authorization for the exact owned instance and is never required by default: see [step 5 of the recipe](#risk-selected-smoke-recipe) and [Live rendering](dev-bridge/live-rendering.md#explicitly-authorized-visible-window).
-
-**Isolation.** Git and `gh` use the managed tool root before `PATH`; use the [comparison fixture](dev-bridge/git-ci-fixtures.md#git-comparison-provider-fixture-t1633) for fake GitHub replies. Fresh starts isolate HOME, workspace selection, config, temp, state logs, repositories and worktrees, and copy no operator settings or sessions. They clear the dev origin's `localStorage` once before preferences load, even on a reused port. Page reloads keep in-run edits. The child allows PATH, locale, Apple SDK settings and resolved Cargo/Rustup roots, with a Python-only adapter. It excludes shell hooks, stale `TAURI_CONFIG`, task/epic/source/GUI routing and credentials. `env -u` does not undo hooks already run. This is **not a security sandbox**: never run live task content or touch the operator app. Keep npm and bundled Pi [checkout-local](task-scratch.md#explicit-recovery-and-disposable-categories); prepare dependencies first.
-
-**Build and admission.** Every launch runs Tauri/Cargo against current source, including dirty inputs; there is no skip-build or binary reuse. Smoke launches always run `tauri dev --no-watch` (not overridable): `src-tauri` edits do not rebuild a live instance, so stop and relaunch; Vite hot reload still applies. Preparation, non-focused local CI, production assembly and dev launch hold an exclusive nonblocking lease on the checkout's `src-tauri` inode; the smoke supervisor keeps it through process settlement. A competing supported writer or same-worktree run refuses (it does not wait or kill), so use separate worktrees for simultaneous runs. Raw Cargo/npm commands outside this scheme must not overlap a supported run. Compiler-writing diagnostics use the admission adapter in [development/testing](development-testing.md#checkout-local-compiler-reuse-and-admission).
-
-**Receipt, readiness and stop.** `receipt.json` records status, paths, instance, ports and supervisor/launch/app PIDs. Readiness requires `wait-health` and matching `get-about-info` (workspace, development mode, instance, ports and app PID in the supervisor's group), not visibility, focus or animation. Logs and About evidence stay on failure. `stop` asks the live supervisor to stop its own group; stored PIDs never authorize kills. App exits after readiness record `launchExitCode` and `exitPhase` as failed. If the scenario itself quits the app, `stop --expect-exit` allows 30 seconds and succeeds only for exit 0 after readiness with confirmed cleanup; early, nonzero, unconfirmed or no exit stays failed. After a killed supervisor, inspect the receipt and process ownership manually. Do not start Pi/provider workers in this smoke.
-
-**Captures.** When capturing a fixture task, remove inherited `BASH_ENV`/`ENV` from the capture client before overriding `PIVAN_TASK_PATH` and `PIVAN_WORKSPACE_ROOT`, and verify the capture landed in the fixture's screenshot folder. DOM capture proves fixture UI, not native keyboard/Accessibility/TCC behavior. Inspect captured PNGs and record them with `pivan-harness smoke-evidence`; never commit new images.
-
-**Fixture options.** The launcher's `--rpc-fixture`, `--branch-health-fixture`, `--git-comparison-fixture` and `--source-harness` options are explained with their fixtures on the [scenario pages](#scenario-pages).
 
 ## Commands and results
 
@@ -247,25 +224,7 @@ of unrelated same-head evidence nor satisfied required smoke; stronger gates rem
    helper records verbatim. Failed/missing required smoke still needs the applicable
    accepted fallback/blocker; never silently replace live assertions with static evidence.
 
-Examples of sufficient evidence and its boundary:
-
-- **Static/native-IO recovery:** assert compact output, actual saved-original recovery,
-  missing-file error and file-arrival retry on the owned app; inspect changed captures.
-  Those passing outcomes can finish quietly despite zero optional frame callbacks.
-  They do not certify animation, trusted input or installed-app behavior.
-- **Unchanged live-follow owner:** review source/tests/shared CSS/config/dependencies
-  and incoming consumers. Retain source-qualified prior real-follow evidence only
-  where those relevant inputs are demonstrably unchanged; run current changed-path
-  assertions. Uncertain impact requires fresh affected coverage, not assumed reuse.
-- **Changed frame-dependent follow:** collect identity-bound real callbacks and run
-  the original reflow/growth/pause/resume/outer-scroll assertions. Static captures or
-  nonzero callbacks alone are insufficient; failed required progress warrants diagnosis
-  and, if necessary, explicitly authorized presentation, not a quiet-success claim.
-- **Failed static/layout assertion:** a populated Sources tree with a 1px virtual
-  viewport fails usability even if the footer PNG looks correct. Diagnose actual
-  tree sizing/selection across resize and tab reveal; a later production-observer
-  sizing pass can resolve that invariant independently of optional frame telemetry.
-  Preserve the original failure; do not assume visibility is the cause or the fix.
+See [evidence selection examples](dev-bridge/helpers-and-recipes.md#evidence-selection-examples) for what static, live and retained evidence can prove.
 
 ## Task/PR evidence summary
 
