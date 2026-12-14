@@ -7,18 +7,19 @@ export function buildCompletionBreakdownChart(
   mode: KanbanVelocityMode,
 ): EChartsOption {
   const textColor = "var(--text-soft)";
+  const { buckets } = model;
   return {
     animation: false,
     tooltip: {
       trigger: "axis",
-      axisPointer: { type: "shadow" },
+      axisPointer: { type: "line" },
       confine: true,
       enterable: true,
       extraCssText:
         "max-width: min(440px, 85%); max-height: 80%; overflow: auto; white-space: normal; overflow-wrap: anywhere;",
       formatter: (params) => {
         const first = Array.isArray(params) ? params[0] : params;
-        const bucket = model.buckets[first?.dataIndex];
+        const bucket = buckets[first?.dataIndex];
         if (!bucket) return "";
         return [
           `<strong>${escapeHtml(bucket.detailLabel)}</strong>`,
@@ -30,7 +31,7 @@ export function buildCompletionBreakdownChart(
     grid: { top: 24, right: 12, bottom: 46, left: 36 },
     xAxis: {
       type: "category",
-      data: model.buckets.map(({ label }) => label),
+      data: buckets.map(({ label }) => label),
       axisLabel: {
         interval: 0,
         rotate: mode === "daily" ? 44 : 18,
@@ -49,18 +50,30 @@ export function buildCompletionBreakdownChart(
     dataZoom: [
       { type: "inside", filterMode: "none", zoomOnMouseWheel: "ctrl", moveOnMouseWheel: false },
     ],
-    series: model.legend.map(({ id, label, color }) => ({
-      id,
-      name: label,
-      type: "bar",
-      stack: "completed",
-      barMaxWidth: mode === "daily" ? 18 : 28,
-      itemStyle: { color },
-      emphasis: { focus: "series" },
-      data: model.buckets.map(
+    series: model.legend.map(({ id, label, color }) => {
+      const data = buckets.map(
         ({ segments }) => segments.find((segment) => segment.id === id)?.count ?? 0,
-      ),
-    })),
+      );
+      return {
+        id,
+        name: label,
+        type: "line",
+        stack: "completed",
+        stackStrategy: "all",
+        smooth: false,
+        areaStyle: { color, opacity: 0.85 },
+        lineStyle: { width: 0 },
+        itemStyle: { color },
+        symbol: "circle",
+        showAllSymbol: true,
+        symbolSize: (_value, { dataIndex }) =>
+          data[dataIndex] > 0 && !buckets[dataIndex - 1]?.total && !buckets[dataIndex + 1]?.total
+            ? 5
+            : 0,
+        emphasis: { focus: "series" },
+        data,
+      };
+    }),
   };
 }
 
