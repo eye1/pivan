@@ -34,6 +34,7 @@ failures = {
     "frontend-tests": ("npm", ["test"], 44),
     "app-build": ("npm", ["fixture-app-build", "--bundles", "app"], 45),
     "python-analysis": ("python3", ["scripts/check_python_dead_code.py"], 46),
+    "production-file-sizes": ("python3", ["scripts/check_production_file_sizes.py"], 48),
 }
 for failure in scenario.split(","):
     if failure in failures:
@@ -343,6 +344,7 @@ class TestLocalCiToolchain(unittest.TestCase):
                 or args[:3] == ["-m", "pytest", "tools/pivan-harness/tests"]
                 or args[:1] in (["scripts/check-rust-backend-guardrails.py"],
                                ["scripts/check_harness_layers.py"],
+                               ["scripts/check_production_file_sizes.py"],
                                ["scripts/collect_release_note_fragments.py"],
                                ["tools/pivan-harness/cli.py"])
             ):
@@ -356,13 +358,15 @@ class TestLocalCiToolchain(unittest.TestCase):
         early = [
             ("python3", ("scripts/check_harness_layers.py",)),
             ("python3", ("-m", "unittest", "scripts.tests.test_check_harness_layers")),
+            ("python3", ("scripts/check_production_file_sizes.py",)),
+            ("python3", ("-m", "unittest", "scripts.tests.test_check_production_file_sizes")),
             ("npm", ("ci", "--no-audit", "--no-fund")),
             ("npm", ("run", "-s", "format:rust")),
             ("python3", ("scripts/check-rust-backend-guardrails.py",)),
             ("python3", ("-m", "unittest", "scripts.tests.test_rust_backend_guardrails")),
         ]
-        for failure, status, count in (("rust-format", 41, 4), ("backend-script", 42, 5),
-                                       ("backend-unittest", 43, 6)):
+        for failure, status, count in (("rust-format", 41, 6), ("backend-script", 42, 7),
+                                       ("backend-unittest", 43, 8)):
             with self.subTest(failure=failure):
                 output = self.run_ci(profile="full", scenario=failure + ",frontend-tests", success=False)
                 self.assertEqual(self.last_result.returncode, status)
@@ -380,6 +384,8 @@ class TestLocalCiToolchain(unittest.TestCase):
         self.assertEqual(self.selected_checks(), [
             ("python3", ("scripts/check_harness_layers.py",)),
             ("python3", ("-m", "unittest", "scripts.tests.test_check_harness_layers")),
+            ("python3", ("scripts/check_production_file_sizes.py",)),
+            ("python3", ("-m", "unittest", "scripts.tests.test_check_production_file_sizes")),
             ("npm", ("ci", "--no-audit", "--no-fund")),
             ("npm", ("run", "-s", "format:rust")),
             ("python3", ("scripts/check-rust-backend-guardrails.py",)),
@@ -430,6 +436,14 @@ class TestLocalCiToolchain(unittest.TestCase):
         self.assertEqual(self.selected_checks(), [("python3", ("scripts/check_harness_layers.py",))])
         self.assertNotIn("profile not applicable", output)
 
+    def test_production_file_size_failure_blocks_docs_only_profile(self):
+        output = self.run_ci(profile="exempt", scenario="production-file-sizes", success=False)
+        self.assertEqual(self.last_result.returncode, 48)
+        self.assertIn("stage=Production file sizes", output)
+        self.assertNotIn(("python3", ("-m", "unittest", "scripts.tests.test_check_production_file_sizes")),
+                         self.selected_checks())
+        self.assertNotIn("profile not applicable", output)
+
     def test_declared_stages_match_dispatch_and_keep_profiles_isolated(self):
         for tier, profiles in (("fast", FAST_STAGES), ("final", FINAL_STAGES)):
             for profile, expected in profiles.items():
@@ -441,10 +455,12 @@ class TestLocalCiToolchain(unittest.TestCase):
                     if tier == "final" and profile not in ("none", "exempt"):
                         expected = ("Python dead code",) + expected
                     if profile != "none":
-                        expected = ("ADR code locations", "Harness layers") + expected
+                        expected = ("ADR code locations", "Harness layers", "Production file sizes") + expected
                     self.assertEqual(stages, ["Classification", *expected])
                     for args in (["scripts/check_adr_code_locations.py"], ["scripts/check_harness_layers.py"],
-                                 ["-m", "unittest", "scripts.tests.test_check_harness_layers"]):
+                                 ["-m", "unittest", "scripts.tests.test_check_harness_layers"],
+                                 ["scripts/check_production_file_sizes.py"],
+                                 ["-m", "unittest", "scripts.tests.test_check_production_file_sizes"]):
                         matches = [c for c in self.commands() if c["args"] == args]
                         self.assertEqual(len(matches), int(profile != "none"))
                     checks = self.selected_checks()
