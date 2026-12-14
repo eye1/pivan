@@ -37,6 +37,6 @@ Convert each screenshot to lossless WebP without metadata (for example `cwebp -l
 ## Rules the deck follows
 
 - The wording matches the [README](../../README.md) and the [product overview](../product-overview.md). When one changes, change the others.
-- Figures are dated and come from one workspace: 1,191 tasks in the 12 weeks to 15 November 2026, 892 of them on Pivan itself. Update the date when you update a number.
+- Figures are dated and come from one workspace: 3,077 tasks completed across 11 projects as of 14 December 2026, 2,155 of them on Pivan itself, and a median of 36 minutes from creating a task to closing it over the 30 days to that date. Update the date when you update a number.
 - No invented customers, market statistics or competitor comparisons. The two charts drawn by hand (how a project slows down, how much structure to enforce) illustrate the argument and are not measurements.
 - The limits are stated on their own slide: it is the same model, there is no spending cap, the flow is guidance and not a sandbox, and it is not an enterprise product.

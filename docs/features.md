@@ -72,7 +72,7 @@ Five columns, in order:
 
 The type and area charts show their eight most frequent categories and group the rest under **Other**. Open **Other** to see its members and totals, or **Bucket details** for counts by date. Tasks without a classification count as **Unclassified**.
 
-![Completed tasks per week and median execution time](images/kanban-analytics.webp)
+![Completed tasks per day by project and the 7-day rolling median execution time](images/kanban-analytics.webp)
 
 ## Cockpit
 

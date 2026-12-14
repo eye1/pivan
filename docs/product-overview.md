@@ -216,9 +216,9 @@ The longer a project lives, the more Pivan pays back, but it does not need to be
 
 ## Evidence so far
 
-Pivan is built with Pivan, by its first user. In the 12 weeks to 15 November 2026 that one workspace completed 1,191 tasks across seven projects, 892 of them on Pivan itself, with a median execution time of 37 minutes per task. Execution time runs from start to finish of a task and includes pauses and waits for review.
+Pivan is built with Pivan, by its first user. As of 14 December 2026 that one workspace has completed 3,077 tasks across 11 projects, 2,155 of them on Pivan itself. In the 30 days to 14 December it completed 644 tasks, with a median of 36 minutes from creating a task to closing it. That includes pauses and waits for review.
 
-That is one person's usage on their own projects. It shows that the flow holds up under sustained daily use on a repository of more than 2,300 commits.
+That is one person's usage on their own projects. It shows that the flow holds up under sustained daily use on a repository of more than 2,800 commits.
 
 ## Where to go next
 
