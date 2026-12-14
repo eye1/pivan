@@ -70,6 +70,50 @@ describe("Kanban completion breakdown", () => {
     },
   );
 
+  it.each(["daily", "weekly", "monthly"] as const)(
+    "preserves category order, colours and exact %s totals in both area stacks",
+    (mode) => {
+      const velocity = deriveKanbanVelocity(workspace, mode, now);
+      const models = [
+        deriveTypeBreakdown(workspace.epics, velocity, now, colors),
+        deriveAreaBreakdown(workspace.epics[1], velocity, now, colors),
+      ];
+      for (const model of models) {
+        const { series } = buildCompletionBreakdownChart(model, mode);
+        expect(series).toEqual(
+          model.legend.map(({ id, color }) =>
+            expect.objectContaining({
+              id,
+              type: "line",
+              stack: "completed",
+              stackStrategy: "all",
+              smooth: false,
+              areaStyle: { color, opacity: expect.any(Number) },
+              data: model.buckets.map(
+                ({ segments }) => segments.find((segment) => segment.id === id)?.count ?? 0,
+              ),
+            }),
+          ),
+        );
+      }
+    },
+  );
+
+  it("marks an isolated completion without marking zero buckets", () => {
+    const velocity = deriveKanbanVelocity(workspace, "daily", now);
+    const model = deriveAreaBreakdown(workspace.epics[2], velocity, now, colors);
+    const populated = model.buckets.findIndex(({ total }) => total > 0);
+    for (const buckets of [model.buckets, [model.buckets[populated]]]) {
+      const { series } = buildCompletionBreakdownChart({ ...model, buckets }, "daily");
+      const [plot] = series as Array<{
+        symbolSize: (value: number, params: { dataIndex: number }) => number;
+      }>;
+      expect(
+        buckets.map(({ total }, dataIndex) => plot.symbolSize(total, { dataIndex }) > 0),
+      ).toEqual(buckets.map(({ total }) => total > 0));
+    }
+  });
+
   it("retains missing categories, trims values and does not merge historical spellings", () => {
     const velocity = deriveKanbanVelocity(workspace, "daily", now);
     expect(deriveTypeBreakdown(workspace.epics, velocity, now, colors).legend).toEqual([
@@ -127,10 +171,18 @@ describe("Kanban completion breakdown", () => {
       }),
     ]);
     const option = buildCompletionBreakdownChart(model, "daily");
+    expect(option.tooltip).toMatchObject({ trigger: "axis", axisPointer: { type: "line" } });
     const { formatter } = option.tooltip as { formatter: (items: unknown) => string };
-    const tooltip = formatter([{ dataIndex: model.buckets.length - 1 }]);
+    const latest = model.buckets.length - 1;
+    const tooltip = formatter([{ dataIndex: latest }]);
     expect(tooltip).toContain("Other: 1 (tail &lt;2&gt;: 1)");
+    expect(tooltip).toContain("Completed: 1");
     expect(tooltip).not.toContain("tail 1");
+    const prior = formatter([{ dataIndex: latest - 1 }]);
+    expect(prior).toContain("top 0: 2");
+    expect(prior).toContain("Other: 1 (tail 1: 1)");
+    expect(prior).toContain("Completed: 17");
+    expect(formatter([{ dataIndex: 0 }])).toContain("No completed tasks");
     const weekly = deriveTypeBreakdown(
       epics,
       deriveKanbanVelocity(fixture, "weekly", now),

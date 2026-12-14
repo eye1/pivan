@@ -482,6 +482,9 @@ if [ "$profile" != "none" ]; then
   step "Production file sizes"
   python3 scripts/check_production_file_sizes.py
   python3 -m unittest scripts.tests.test_check_production_file_sizes
+  step "Doc budgets"
+  python3 scripts/check_doc_budgets.py
+  python3 -m unittest scripts.tests.test_check_doc_budgets
 fi
 
 if [ "$applicable" != "true" ]; then

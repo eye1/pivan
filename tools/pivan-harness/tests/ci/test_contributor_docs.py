@@ -18,8 +18,6 @@ DOCS = (
     "docs/components-overview.md", "docs/task-scratch.md",
     "docs/frontend-reset-recovery.md", "docs/release-notes.md",
 )
-RUNBOOK_BYTE_LIMIT = 30_000
-SCENARIO_PAGE_BYTE_LIMIT = 48_000
 
 
 def prose(text):
@@ -54,37 +52,14 @@ def assert_resolves(relative, href, target, fragment):
         assert fragment in anchors(target.read_text()), (relative, href)
 
 
-def oversize(relative, size, limit):
-    if size <= limit:
-        return None
-    return (f"{relative} is {size:,} bytes; the limit is {limit:,}. Keep the common smoke path in "
-            f"{BRIDGE_RUNBOOK} and move task-specific recipes to a scenario page under "
-            "docs/dev-bridge/ (or a new one), linked from the runbook's Scenario pages list.")
-
-
 @pytest.mark.parametrize("relative", DOCS)
 def test_contributor_owner_local_navigation_resolves(relative):
     for href, target, fragment in local_links(ROOT / relative):
         assert_resolves(relative, href, target, fragment)
 
 
-def test_bridge_runbook_and_scenario_pages_each_fit_one_read():
-    assert BRIDGE_PAGES, "scenario pages unexpectedly missing"
-    limits = {BRIDGE_RUNBOOK: RUNBOOK_BYTE_LIMIT, **dict.fromkeys(BRIDGE_PAGES, SCENARIO_PAGE_BYTE_LIMIT)}
-    problems = [oversize(relative, (ROOT / relative).stat().st_size, limit)
-                for relative, limit in limits.items()]
-    assert not any(problems), "\n".join(filter(None, problems))
-
-
-def test_bridge_size_guard_passes_at_the_limit_and_explains_one_byte_over():
-    assert oversize(BRIDGE_RUNBOOK, RUNBOOK_BYTE_LIMIT, RUNBOOK_BYTE_LIMIT) is None
-    message = oversize(BRIDGE_RUNBOOK, RUNBOOK_BYTE_LIMIT + 1, RUNBOOK_BYTE_LIMIT)
-    for part in (BRIDGE_RUNBOOK, f"{RUNBOOK_BYTE_LIMIT + 1:,} bytes", f"limit is {RUNBOOK_BYTE_LIMIT:,}",
-                 "scenario page", "docs/dev-bridge/"):
-        assert part in message
-
-
 def test_every_scenario_page_is_routed_from_the_runbook_and_links_back():
+    assert BRIDGE_PAGES, "scenario pages unexpectedly missing"
     runbook = ROOT / BRIDGE_RUNBOOK
     routed = {target for _, target, _ in local_links(runbook)}
     for relative in BRIDGE_PAGES:
