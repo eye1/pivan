@@ -245,7 +245,7 @@
     },
     {
       "path": "src-tauri/harness-skills/.agents/skills/task/task-lifecycle.md",
-      "bytes": 18400,
+      "bytes": 18394,
       "reason": "Existing lifecycle reference keeps task creation, close and recovery procedures together."
     }
   ]

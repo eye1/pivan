@@ -77,6 +77,10 @@ fn materialized_context_carries_orientation_once_on_creation_and_reuse() {
     assert_eq!(initial.matches(GUI_CREATION_ROUTING).count(), 1);
     assert!(initial.contains(&root.join(".agents/skills").display().to_string()));
     assert!(GUI_CREATION_ROUTING.contains("task-create-session --input"));
+    assert!(initial.contains("Before delegating, run `pivan-harness task-create-session --questionnaire` with `--omit` for each already stated launch choice"));
+    assert!(
+        initial.contains("wait for answers, then pass the latest choices as `--help` describes")
+    );
     assert!(GUI_CREATION_ROUTING.contains("include a proposed slug when possible"));
     assert!(GUI_CREATION_ROUTING.contains("explicit operator instruction"));
     assert!(GUI_CREATION_ROUTING.contains("friction sweeps"));

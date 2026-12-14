@@ -9,6 +9,25 @@ This launches a creator, not a finalized ticket or worker.
 Dedicated Create keeps the normal questionnaires, packet/specification, publication
 receipts, naming/association, verification and optional implementation handoff.
 
+## Launch questionnaire
+
+```bash
+pivan-harness task-create-session --questionnaire --omit planning-model
+```
+
+Before delegating from a GUI session, send the `--questionnaire` output as a fenced
+JSON block and wait for answers. Repeat `--omit planning-model`, `--omit implementation-model`
+or `--omit autostart` for choices the operator already stated. With all choices omitted,
+stdout is empty; otherwise it is a single `pivan-questionnaire` object. Model questions
+offer App default, the newest model of each provider's variants in catalog order, and Other
+for a full model ref. If the catalog is unavailable, App default and Other remain and a
+one-line diagnostic goes to stderr. This mode exits 0 and never submits; it cannot be
+combined with `--input`, `--observe` or `--request-id`.
+
+Use the latest operator choices: App default omits the model override; pass selected
+refs unchanged as `model`. Map Yes/No to `autostartImplementation` true/false. Use an
+implementation model only with Yes; with No, drop that choice and tell the operator.
+
 ## Public helper
 
 ```bash
@@ -23,8 +42,6 @@ pivan-harness task-create-session --input /absolute/scratch/idea.json --request-
 Write rough-idea text as JSON data using a file-writing tool, not shell interpolation.
 The helper publishes no task packet and accepts no workspace/caller identity flags.
 It requires a compatible live native GUI channel. Help is available without one.
-Use [`pivan-harness models`](pivan-harness-cli.md#discover-models-for-task-sessions)
-from that session to discover available models and selectable thinking levels.
 
 Serialize strings (including newlines, quotes and backslashes) with a JSON serializer,
 for example Python `json.dumps`, and validate the file before submission. Caller JSON
@@ -57,7 +74,7 @@ exit 1; other returned statuses exit 0. No native request/outcome fields are add
 | `slug`                     | Optional, recommended: 1–64 lowercase ASCII letters or digits, with optional single hyphens between groups. No task ID, edge hyphens or double hyphens. Omit or use `null` if unknown. |
 | `taskType`                 | Omitted → `general`; existing built-in types or a currently discoverable `epic:E0005:preset` ID. Preset guidance is resolved through trusted discovery, never supplied by the caller.  |
 | `frictionLookbackSessions` | Required for `friction-scan`: 5, 10 or 20.                                                                                                                                             |
-| `planningOverrides`        | Optional `{model:{provider,id},thinkingLevel}`; either choice may be omitted/null. Existing capability checks/warnings apply.                                                          |
+| `planningOverrides`        | Optional `{model:"provider/id",thinkingLevel}` or `{model:{provider,id},thinkingLevel}`; either choice may be omitted/null. Existing capability checks/warnings apply.                 |
 | `autostartImplementation`  | Omitted → false, **regardless of remembered manual-dialog preference**. True captures existing verified creator-to-worker handoff consent; it grants no bypass of saved gates.         |
 | `implementationOverrides`  | Same optional selection shape, independent of planning; rejected unless autostart is explicitly true. No global preference writes.                                                     |
 
@@ -75,10 +92,13 @@ path, and only `friction-scan` needs `frictionLookbackSessions`. See [task types
 
 Unknown fields, malformed types, unsupported types/presets, unavailable/foreign
 epics and invalid identifier/size bounds reject before launch. Thinking-only or
-unset-model choices retain the normal App Settings/Pi default semantics. From a
-[discovery result](pivan-harness-cli.md#discover-models-for-task-sessions), split a
-ref into the override's `model` `provider` and `id` as described there (longest
-provider prefix); the full ref is for Task Start.
+unset-model choices retain the normal App Settings/Pi default semantics. A string
+model must match an entry in the [live catalog](pivan-harness-cli.md#discover-models-for-task-sessions);
+the helper uses the longest matching provider prefix and submits the same `{provider,id}`
+shape as the object form. If Other does not identify a listed ref, ask again instead of
+guessing. If discovery is unavailable during reconciliation, inspect the exact creator
+session or use the same request ID with the original normalized model object if known;
+never guess the split or resubmit with a new request ID.
 
 ## Temporary creator name
 
@@ -200,5 +220,10 @@ trusted presets and unchanged manual Create. Disposable app smoke uses
 `launch_dev_smoke.sh ... --source-harness --rpc-fixture task-create-session`.
 Only Pi/provider transport is substituted: the actual helper, native channel,
 guided launch, questionnaire UI, canonical publication and verified autostart run
-normally against disposable Git/workspace roots. Captures are inspected/local-only;
+normally against disposable Git/workspace roots. For launch choices, run the fixture
+script with `--prepare-catalog <ready-run-dir>` before opening the caller. This seeds
+the Node catalog probe beside the disposable Pi shim, without changing the app or using
+credentials. Send `launch questionnaire` in the caller, select worker, App default and
+No, then confirm the fixture creator received provider `fixture`, model `worker` and
+no autostart. Captures are inspected/local-only;
 this proves integration, not live-model compliance or installed adoption.
