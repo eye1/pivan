@@ -36,6 +36,7 @@ Every command, grouped as `pivan-harness --help` shows them. For the options of 
 | `trace`               | Append a canonical entry to an existing task trace.                                    |
 | `sync-progress`       | Regenerate task and epic summaries from checklists.                                    |
 | `plan-checklist-lint` | Check one task for duplicated plan/checklist action steps; warns above 50 Goal words.  |
+| `task-creation-check` | Check one new task packet, including relative links; read-only.                         |
 | `validate-harness`    | Run workspace harness consistency checks and audits.                                   |
 | `workspace-publish`   | Commit and push approved exact files in the primary workspace to main; observe/resume. |
 
@@ -300,6 +301,10 @@ pivan-harness task-pr --repo /path/to/source-worktree --title "Plain outcome (T0
 ```
 
 ## Creation readiness and scoped diagnostics
+
+**`task-creation-check`.** Run `pivan-harness task-creation-check "<absolute-new-task-path>" [--json]` on a finalized new task before reporting success or requesting a handoff. It runs the checklist schema check, plan/checklist split lint and Kanban creation configuration check, and verifies navigation in `checklist.md`, `plan.md`, `trace.md`, `tech-spec.md` and `friction.md` when present. Relative Markdown link destinations must resolve inside the workspace. A fragment targeting a Markdown file, including `#heading` within the current file, must match a heading anchor. External URLs are not fetched. The command writes no task or workspace state, does not sync progress and grants no Start.
+
+The report lists each check even when another fails. The exit code is 0 when all pass, or 1 for a failed check or refused target. With `--json` the report has `ok` (boolean), `error` (null, or a target refusal message) and `checks` (four `{name, passed, diagnostics}` objects, or an empty array for a refused target). Check names are `checklist`, `plan-checklist-lint`, `kanban-json-validate` and `relative-links`; `diagnostics` is an array of strings and can include non-blocking warnings. Argument errors use normal CLI usage diagnostics.
 
 **`kanban-json-validate`.** `kanban-json-validate "<absolute-new-task-path>" --creation-ready` is a read-only new-creation check, separate from schema validation and Start admission. It needs one canonical non-symlink task directory with a finalized Not started or dependency-blocked checklist. A present schema-v1 record is fully validated, including [classification](kanban-workflows.md#new-task-configuration-validation), and must have `modeType: "Dispatcher-managed"` and autonomy meeting the A1-or-higher Start policy; null/incompatible values fail with field diagnostics and the Dispatcher-managed/A3 defaults. A missing Kanban record is accepted, not created; unsafe/unreadable/malformed inputs fail. Creating, Proposed, active and terminal targets are not applicable. Do not combine it with scope flags. It writes nothing and grants no eligibility, consent or launch; creators run it before handoff.
 
@@ -1938,6 +1943,7 @@ untouched. Keep the task scratch recovery record until the partial is resolved.
 | `scripts/agent/rh-lock.py`                     | `runtime/agent/rh-lock.py`                                                      | `lock`                                                           |
 | `scripts/agent/rh-pi-session-friction-scan.py` | `runtime/agent/rh-pi-session-friction-scan.py`                                  | `pi-session-friction-scan`                                       |
 | `scripts/agent/rh-plan-checklist-lint.py`      | `runtime/agent/rh-plan-checklist-lint.py`                                       | `plan-checklist-lint`                                            |
+| Pivan-native command                           | `runtime/agent/rh-task-creation-check.py`                                       | `task-creation-check`                                            |
 | Former source compatibility wrapper            | `runtime/agent/rh-pr-smoke-assets.py`                                           | `smoke-evidence`                                                 |
 | `scripts/agent/rh-sync-progress.py`            | `runtime/agent/rh-sync-progress.py`                                             | `sync-progress`                                                  |
 | Pivan-native command                           | `runtime/agent/rh-task-ci-wait.py`                                              | `task-ci-wait`                                                   |

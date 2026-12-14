@@ -37,6 +37,7 @@
         "rh-task-ci-wait",
         "rh-task-create-name",
         "rh-task-create-session",
+        "rh-task-creation-check",
         "rh-task-finalize",
         "rh-task-pr-brief",
         "rh-task-pr-merge",
@@ -68,6 +69,8 @@
         "checklist_goal",
         "checklist_progress",
         "checklist_rules",
+        "plan_checklist_rules",
+        "task_link_rules",
         "task_index_rules",
         "kanban_classification",
         "kanban_schema",
@@ -227,6 +230,7 @@
         "repo_catalog",
         "kanban_schema_runtime",
         "kanban_validation_files",
+        "task_link_files",
         "friction_scan_files"
       ]
     },
@@ -307,10 +311,11 @@
     {
       "name": "kanban-checks",
       "layer": "application",
-      "role": "Read and verify terminal Kanban and checklist facts in their established order.",
+      "role": "Read and verify Kanban and task packet facts, including the combined creation check.",
       "modules": [
         "kanban_terminal_verification",
-        "kanban_validation"
+        "kanban_validation",
+        "task_creation_check"
       ]
     },
     {
@@ -417,7 +422,7 @@
     {"module": "app_interface", "bytes": 16531, "reason": "Removed the live git.change-size operation."},
     {"module": "branch_health", "bytes": 7783, "reason": "Enrollment and report rules moved to domain; locked sequencing stays in application."},
     {"module": "branch_health_store", "bytes": 6236, "reason": "Store validation moved to domain; file and lock mechanics stay in the adapter."},
-    {"module": "cli", "bytes": 33641, "reason": "Size when the ratchet was introduced."},
+    {"module": "cli", "bytes": 33803, "reason": "Register task-creation-check for dispatch and grouped help."},
     {"module": "kanban_pr_disposition", "bytes": 3562, "reason": "Size after retargeting the Kanban writer imports."},
     {"module": "kanban_pr_record", "bytes": 2720, "reason": "Size after retargeting the Kanban writer imports."},
     {"module": "kanban_transition", "bytes": 5731, "reason": "Thin command for the Kanban transition use case."},
@@ -426,7 +431,7 @@
     {"module": "repo_catalog", "bytes": 517, "reason": "Move catalog validation into domain; keep bounded file reads."},
     {"module": "repo_ci_expectations", "bytes": 4885, "reason": "Extract saved CI expectation rules into domain."},
     {"module": "resolve_scope", "bytes": 1775, "reason": "Size when the ratchet was introduced."},
-    {"module": "rh-checklist", "bytes": 4967, "reason": "Size when the ratchet was introduced."},
+    {"module": "rh-checklist", "bytes": 4847, "reason": "Checklist text verification is shared in the checklist domain."},
     {"module": "rh-create-epic", "bytes": 2722, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-create-task-stub", "bytes": 4088, "reason": "Argument handling and output for task-stub publication and reconciliation."},
     {"module": "rh-dev-process-audit", "bytes": 1514, "reason": "Dev-process audit shell parses arguments and emits the chosen report."},
@@ -438,7 +443,7 @@
     {"module": "rh-lock", "bytes": 4026, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-models", "bytes": 1477, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-pi-session-friction-scan", "bytes": 5461, "reason": "Keep argument handling and output in the shell after extracting the friction scan."},
-    {"module": "rh-plan-checklist-lint", "bytes": 4520, "reason": "Size when the ratchet was introduced."},
+    {"module": "rh-plan-checklist-lint", "bytes": 1987, "reason": "Plan/checklist lint rules are shared in the domain."},
     {"module": "rh-pr-smoke-assets", "bytes": 6932, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-repo-catalog", "bytes": 833, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-reserve-task-id", "bytes": 1428, "reason": "Argument handling and output for task-ID reservation."},
@@ -447,6 +452,7 @@
     {"module": "rh-sync-progress", "bytes": 1548, "reason": "Summary regeneration moved into application and domain."},
     {"module": "rh-task-ci-wait", "bytes": 5256, "reason": "Thin command for foreground CI observation and setup discovery."},
     {"module": "rh-task-create-name", "bytes": 4120, "reason": "Size when the ratchet was introduced."},
+    {"module": "rh-task-creation-check", "bytes": 1442, "reason": "New read-only CLI entry: arguments, text or JSON report, and exit status."},
     {"module": "rh-task-create-session", "bytes": 3458, "reason": "Public help names both accepted epic selector forms."},
     {"module": "rh-task-finalize", "bytes": 4997, "reason": "Size after extracting completion rules and orchestration."},
     {"module": "rh-task-pr-brief", "bytes": 1078, "reason": "Size when the ratchet was introduced."},

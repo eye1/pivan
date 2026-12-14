@@ -3,77 +3,10 @@
 from __future__ import annotations
 
 import argparse
-import re
 import sys
 from pathlib import Path
 
-from checklist_goal import goal_word_count
-
-
-CHECKBOX_RE = re.compile(r"^\s*[-*]\s+\[[ xX]\]\s+(.+?)\s*$")
-PLAN_LIST_RE = re.compile(r"^\s*(?:\d+[.)]|[-*])\s+(.+?)\s*$")
-PHASE_PREFIX_RE = re.compile(r"^phase\s+\S+\s+(?:[-–—:]\s*)?", re.IGNORECASE)
-GOAL_WORD_LIMIT = 50
-
-
-def normalize_item(text: str) -> str:
-    text = re.sub(r"`([^`]+)`", r"\1", text)
-    text = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", text)
-    text = re.sub(r"<[^>]+>", " ", text)
-    text = text.strip().lower()
-    text = PHASE_PREFIX_RE.sub("", text)
-    text = re.sub(r"[^a-z0-9]+", " ", text)
-    return re.sub(r"\s+", " ", text).strip()
-
-
-def actionable_plan_items(plan_text: str) -> list[tuple[int, str, str]]:
-    items: list[tuple[int, str, str]] = []
-    in_code = False
-    for lineno, line in enumerate(plan_text.splitlines(), start=1):
-        if line.strip().startswith("```"):
-            in_code = not in_code
-            continue
-        if in_code:
-            continue
-        match = PLAN_LIST_RE.match(line)
-        if not match:
-            continue
-        raw = match.group(1).strip()
-        normalized = normalize_item(raw)
-        if len(normalized.split()) < 4:
-            continue
-        items.append((lineno, raw, normalized))
-    return items
-
-
-def checklist_items(checklist_text: str) -> dict[str, list[str]]:
-    items: dict[str, list[str]] = {}
-    in_code = False
-    for line in checklist_text.splitlines():
-        if line.strip().startswith("```"):
-            in_code = not in_code
-            continue
-        if in_code:
-            continue
-        match = CHECKBOX_RE.match(line)
-        if not match:
-            continue
-        raw = match.group(1).strip()
-        normalized = normalize_item(raw)
-        if len(normalized.split()) < 4:
-            continue
-        items.setdefault(normalized, []).append(raw)
-    return items
-
-
-def goal_warnings(checklist: Path) -> list[str]:
-    words = goal_word_count(checklist.read_text())
-    if words is None or words <= GOAL_WORD_LIMIT:
-        return []
-    return [
-        f"warning: checklist Goal has {words} words; keep the brief ≤ {GOAL_WORD_LIMIT} "
-        "(documentation → Task packet)"
-    ]
+from plan_checklist_rules import checklist_items, goal_warnings, lint
 
 
 def resolve_paths(target: Path) -> tuple[Path, Path]:
@@ -95,18 +28,6 @@ def resolve_paths(target: Path) -> tuple[Path, Path]:
     return plan, checklist
 
 
-def lint(plan: Path, checklist: Path) -> list[str]:
-    checklist_norms = checklist_items(checklist.read_text())
-    violations: list[str] = []
-    for lineno, raw, normalized in actionable_plan_items(plan.read_text()):
-        if normalized in checklist_norms:
-            sample = checklist_norms[normalized][0]
-            violations.append(
-                f"RPL1: plan line {lineno} duplicates checklist action item: '{raw}' (checklist: '{sample}')"
-            )
-    return violations
-
-
 def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(prog="pivan-harness plan-checklist-lint",
         description="Lint one Pivan task for duplicated plan/checklist action steps"
@@ -119,8 +40,9 @@ def main(argv: list[str] | None = None) -> int:
     args = parse_args(sys.argv[1:] if argv is None else argv)
     try:
         plan, checklist = resolve_paths(Path(args.target))
-        violations = lint(plan, checklist)
-        warnings = goal_warnings(checklist)
+        items = checklist_items(checklist.read_text())
+        violations = lint(plan.read_text(), items)
+        warnings = goal_warnings(checklist.read_text())
     except Exception as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
