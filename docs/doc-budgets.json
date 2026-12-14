@@ -52,8 +52,8 @@
     {
       "path": "docs/development-testing.md",
       "section": "## Validation",
-      "bytes": 7323,
-      "reason": "Existing validation entry groups applicability, commands and evidence boundaries."
+      "bytes": 8126,
+      "reason": "Existing validation entry includes the production file-size recipe alongside applicability, commands and evidence boundaries."
     },
     {
       "path": "docs/editor-documents.md",

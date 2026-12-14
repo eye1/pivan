@@ -5,6 +5,9 @@
 exercises detection, valid controls and file routing through ESLint itself; the same tests run in the
 normal Vitest CI shards. A green source baseline alone does not prove rejection.
 
+Production files follow the [production file-size rule](development-testing.md#production-file-sizes).
+The separate ESLint `max-lines` limit for `src/__tests__/` still applies.
+
 ## A12 frontend test enforcement
 
 In `src/__tests__/`, `no-restricted-syntax` rejects `skip`, `skipIf`, `runIf`, `todo`,

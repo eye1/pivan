@@ -19,6 +19,8 @@ BASH_32 = subprocess.check_output(
 REPOSITORY_CHECKS = [
     ("python3", ("scripts/check_harness_layers.py",)),
     ("python3", ("-m", "unittest", "scripts.tests.test_check_harness_layers")),
+    ("python3", ("scripts/check_production_file_sizes.py",)),
+    ("python3", ("-m", "unittest", "scripts.tests.test_check_production_file_sizes")),
     ("python3", ("scripts/check_doc_budgets.py",)),
     ("python3", ("-m", "unittest", "scripts.tests.test_check_doc_budgets")),
 ]
@@ -42,6 +44,8 @@ failures = {
     "frontend-tests": ("npm", ["test"], 44),
     "app-build": ("npm", ["fixture-app-build", "--bundles", "app"], 45),
     "python-analysis": ("python3", ["scripts/check_python_dead_code.py"], 46),
+    "production-file-sizes": ("python3", ["scripts/check_production_file_sizes.py"], 48),
+    "doc-budgets": ("python3", ["scripts/check_doc_budgets.py"], 1),
 }
 for failure in scenario.split(","):
     if failure in failures:
@@ -351,6 +355,7 @@ class TestLocalCiToolchain(unittest.TestCase):
                 or args[:3] == ["-m", "pytest", "tools/pivan-harness/tests"]
                 or args[:1] in (["scripts/check-rust-backend-guardrails.py"],
                                ["scripts/check_harness_layers.py"],
+                               ["scripts/check_production_file_sizes.py"],
                                ["scripts/check_doc_budgets.py"],
                                ["scripts/collect_release_note_fragments.py"],
                                ["tools/pivan-harness/cli.py"])
@@ -438,6 +443,14 @@ class TestLocalCiToolchain(unittest.TestCase):
         self.assertEqual(self.selected_checks(), [("python3", ("scripts/check_harness_layers.py",))])
         self.assertNotIn("profile not applicable", output)
 
+    def test_production_file_size_failure_blocks_docs_only_profile(self):
+        output = self.run_ci(profile="exempt", scenario="production-file-sizes", success=False)
+        self.assertEqual(self.last_result.returncode, 48)
+        self.assertIn("stage=Production file sizes", output)
+        self.assertNotIn(("python3", ("-m", "unittest", "scripts.tests.test_check_production_file_sizes")),
+                         self.selected_checks())
+        self.assertNotIn("profile not applicable", output)
+
     def test_doc_budget_failure_blocks_docs_only_profile(self):
         output = self.run_ci(profile="exempt", scenario="doc-budgets", success=False)
         self.assertEqual(self.last_result.returncode, 1)
@@ -456,7 +469,7 @@ class TestLocalCiToolchain(unittest.TestCase):
                     if tier == "final" and profile not in ("none", "exempt"):
                         expected = ("Python dead code",) + expected
                     if profile != "none":
-                        expected = ("ADR code locations", "Harness layers", "Doc budgets") + expected
+                        expected = ("ADR code locations", "Harness layers", "Production file sizes", "Doc budgets") + expected
                     self.assertEqual(stages, ["Classification", *expected])
                     for args in (("scripts/check_adr_code_locations.py",), *(args for _, args in REPOSITORY_CHECKS)):
                         matches = [c for c in self.commands() if tuple(c["args"]) == args]
