@@ -61,14 +61,17 @@ Known epic grouping and display type (epic/creator/task/other) are
 optional native display metadata, independent of the Pi-owned name and transient
 launch authority. Native context changes and correlated saved
 identity observations publish a bounded, atomic sidecar bound to canonical workspace,
-transcript/header and file inode. Identity-changing commands revoke inherited capture;
+transcript/header and file inode. A successful fork or clone keeps the source's
+validated epic and known display type in Sidebar AI Sessions and saves them for the
+new conversation without rewriting the source companion. Cancelled copies change
+neither association. Other identity-changing commands revoke inherited capture;
 old writers cannot replace newer associations. Selected Resume reads that exact file's
 companion before startup, validates workspace/catalog membership and projects it through
 the existing placement/interaction holds. Known types are captured at ordinary/epic,
 guided and task Start seams through a display-only option, never a Start claim.
 Selected Resume's unknown type is absence, not an instruction to overwrite a known
-type with ordinary. Current task/context controls association as before; a different
-runtime history or workspace discards the saved fallback. Saved types do not override
+type with ordinary. Current task/context controls association as before; an unrelated
+runtime history or a different workspace discards the saved fallback. Saved types do not override
 explicit launch identity or supply task assignment, shell context, automatic naming,
 navigation, creator publication or execution permission. Missing metadata is compatible
 absence; unusable metadata is diagnosed without blocking history Resume or rewriting

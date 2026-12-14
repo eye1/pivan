@@ -11,6 +11,7 @@ import {
   activityLoaded,
   activityHistoryRequested,
   piRpcSlice,
+  sessionPathUpdated,
 } from "../features/session-interaction/state/piRpcSlice";
 import { sessionCleared } from "../store/slices/sessionsSlice";
 import { processTaskActivatedForLivePiRpcSession } from "../store/thunks/harnessThunks";
@@ -162,6 +163,26 @@ beforeEach(() => {
 });
 
 describe("loadSelectedResumeSessionState", () => {
+  it("leaves the source path and activity untouched when the fork picker is cancelled", async () => {
+    const send = vi.mocked(piRpcSendRawAndWaitForResponsePayload);
+    historyStore.dispatch(
+      sessionPathUpdated({ sessionId: input.rpcSessionId, sessionPath: session.path }),
+    );
+    const before = historyStore.getState().piRpc.sessions[input.rpcSessionId];
+    send.mockResolvedValueOnce({
+      sessionId: input.rpcSessionId,
+      command: "fork",
+      success: true,
+      data: { cancelled: true },
+    });
+    expect(
+      await forkAndPublishSessionHistory({ ...input, entryId: "m-cut", isCurrent: () => true }),
+    ).toBeNull();
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(loadHistory).not.toHaveBeenCalled();
+    expect(historyStore.getState().piRpc.sessions[input.rpcSessionId]).toBe(before);
+  });
+
   it("loads the confirmed fork path only after native success and rejects late fork history", async () => {
     const send = vi.mocked(piRpcSendRawAndWaitForResponsePayload);
     send.mockResolvedValueOnce({
@@ -174,7 +195,11 @@ describe("loadSelectedResumeSessionState", () => {
       sessionId: input.rpcSessionId,
       command: "get_state",
       success: true,
-      data: { sessionFile: session.path, sessionId: "saved-session" },
+      data: {
+        sessionFile: session.path,
+        sessionId: "saved-session",
+        forkedFromSessionFile: "/sessions/source.jsonl",
+      },
     });
     const pending = deferred<typeof history>();
     loadHistory.mockReturnValueOnce(pending.promise);
@@ -187,6 +212,10 @@ describe("loadSelectedResumeSessionState", () => {
     await vi.waitFor(() => expect(loadHistory).toHaveBeenCalledWith(session.path));
     expect(send.mock.calls[0][2]).toEqual(["fork", "session_branch"]);
     expect(send.mock.calls[1][2]).toEqual(["get_state"]);
+    expect(historyStore.getState().piRpc.sessions[input.rpcSessionId]).toMatchObject({
+      activeSessionPath: session.path,
+      forkedFromSessionFile: "/sessions/source.jsonl",
+    });
     current = false;
     pending.resolve(history);
     expect(await fork).toBeNull();

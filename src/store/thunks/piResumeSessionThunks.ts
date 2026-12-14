@@ -1,6 +1,6 @@
 import type { PiResumeSessionSummary } from "../../types/piRpc";
 import type { PiSessionHistory } from "../../shared/piActivity";
-import type { PiSessionDisplayType } from "../../shared/piSessionIdentity";
+import { sessionPathFact, type PiSessionDisplayType } from "../../shared/piSessionIdentity";
 import type { WorkspaceSummary } from "../../types";
 import type { AppDispatch } from "../store";
 import {
@@ -101,16 +101,10 @@ export async function forkAndPublishSessionHistory({
   );
   if (!isCurrent()) return null;
   if (snapshot.success === false) throw new Error("Pi could not read the fork identity.");
-  const identity = snapshot.data as { sessionFile?: string; sessionId?: string } | undefined;
-  const path = identity?.sessionFile;
+  const identity = sessionPathFact(snapshot.data);
+  const path = identity?.sessionPath;
   if (!path) throw new Error("Pi returned no saved fork path.");
-  dispatch(
-    sessionPathUpdated({
-      sessionId: rpcSessionId,
-      sessionPath: path,
-      savedSessionId: identity?.sessionId,
-    }),
-  );
+  dispatch(sessionPathUpdated({ sessionId: rpcSessionId, ...identity }));
   const requestId = beginSessionHistoryRead(dispatch, rpcSessionId, path);
   const history = await piRpcLoadSessionActivity(path);
   if (!isCurrent() || !sessionHistoryReadIsCurrent(dispatch, rpcSessionId, requestId)) return null;

@@ -1,4 +1,135 @@
 use super::*;
+
+#[test]
+fn copies_saved_grouping_only_after_a_current_success_and_new_path() {
+    use crate::pi_session_grouping::read;
+    use pivan_domain::pi_history::PiSessionDisplayType;
+
+    let _env = crate::test_support::env_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let _home = crate::test_support::HomeGuard::set(temp.path());
+    let workspace = temp.path().canonicalize().unwrap();
+    let epic = workspace.join("epics/E0005-five");
+    std::fs::create_dir_all(&epic).unwrap();
+    let history = |id: &str| {
+        let path = workspace.join(format!("{id}.jsonl"));
+        std::fs::write(
+            &path,
+            format!("{}\n", json!({"type":"session", "id":id, "cwd":workspace})),
+        )
+        .unwrap();
+        path
+    };
+    let source = history("source");
+    let copy_reply = |command: &str, id: &str, success: bool, cancelled: bool| json!({"type":"response", "command":command, "id":id, "success":success, "data":{"cancelled":cancelled}});
+    let snapshot = |live: &mut LiveRecovery, path: &std::path::Path| {
+        live.command(&json!({"type":"get_state", "id":"snapshot"}));
+        let reply = json!({"type":"response", "command":"get_state", "id":"snapshot", "success":true, "data":{"sessionFile":path}});
+        let mut event = super::super::wire::map_response_event(&reply).unwrap();
+        observe(live, reply);
+        live.project_grouping(&mut event);
+        let pivan_domain::pi_live::PiRpcEvent::Response { data, .. } = event else {
+            unreachable!()
+        };
+        data
+    };
+    let start = || LiveRecovery::new(workspace.to_str().unwrap().into(), 7, None);
+    let mut original = start();
+    original.capture_display_type(Some(PiSessionDisplayType::Epic));
+    original.update_grouping_context(Some(PiRpcShellContextInput {
+        epic_id: Some("E0005".into()),
+        ..Default::default()
+    }));
+    snapshot(&mut original, &source);
+    let groups = crate::pi_history::pi_agent_dir()
+        .unwrap()
+        .join("pivan-session-groups");
+    let original_sidecar = std::fs::read_dir(&groups)
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    let original_bytes = std::fs::read(&original_sidecar).unwrap();
+    let original_generation = serde_json::from_slice::<Value>(&original_bytes).unwrap()
+        ["generation"]
+        .as_u64()
+        .unwrap();
+
+    for (command, wire) in [
+        ("fork", "fork"),
+        ("session_branch", "fork"),
+        ("clone", "clone"),
+    ] {
+        let mut resumed = start();
+        snapshot(&mut resumed, &source);
+        let target = history(command);
+        for (success, cancelled) in [(true, true), (false, false)] {
+            resumed.command(&json!({"type":command, "id":"cancelled"}));
+            assert!(snapshot(&mut resumed, &target).get("sessionFile").is_none());
+            observe(
+                &mut resumed,
+                copy_reply(wire, "cancelled", success, cancelled),
+            );
+            assert!(snapshot(&mut resumed, &source)
+                .get("forkedFromSessionFile")
+                .is_none());
+            assert!(read(&target, &workspace).unwrap().is_none());
+        }
+        resumed.command(&json!({"type":command, "id":"current"}));
+        observe(&mut resumed, copy_reply(wire, "stale", true, false));
+        assert!(snapshot(&mut resumed, &target).get("sessionFile").is_none());
+        observe(&mut resumed, copy_reply(wire, "current", true, false));
+        assert!(snapshot(&mut resumed, &source)
+            .get("forkedFromSessionFile")
+            .is_none());
+        let data = snapshot(&mut resumed, &target);
+        assert_eq!(data["forkedFromSessionFile"], json!(source));
+        resumed.update_grouping_context(None);
+        let saved = read(&target, &workspace).unwrap().unwrap();
+        assert_eq!(saved["epicId"], "E0005");
+        assert_eq!(saved["displayType"], "epic");
+        assert_eq!(std::fs::read(&original_sidecar).unwrap(), original_bytes);
+        for command in [
+            "new_session",
+            "switch_session",
+            "resume_session",
+            "navigate_tree",
+        ] {
+            let unrelated = history(command);
+            resumed.command(&json!({"type":command}));
+            assert!(snapshot(&mut resumed, &unrelated)
+                .get("forkedFromSessionFile")
+                .is_none());
+            assert!(read(&unrelated, &workspace).unwrap().is_none());
+        }
+    }
+    for sidecar in std::fs::read_dir(&groups)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+    {
+        if sidecar == original_sidecar {
+            continue;
+        }
+        let saved: Value = serde_json::from_slice(&std::fs::read(sidecar).unwrap()).unwrap();
+        assert!(saved["generation"].as_u64().unwrap() > original_generation);
+    }
+
+    std::fs::remove_dir(&epic).unwrap();
+    for (source, id) in [
+        (&source, "removed-epic"),
+        (&history("no-grouping"), "ungrouped-copy"),
+    ] {
+        let mut resumed = start();
+        snapshot(&mut resumed, source);
+        let target = history(id);
+        resumed.command(&json!({"type":"clone", "id":"clone"}));
+        observe(&mut resumed, copy_reply("clone", "clone", true, false));
+        snapshot(&mut resumed, &target);
+        assert!(read(&target, &workspace).unwrap().unwrap()["epicId"].is_null());
+    }
+}
+
 #[test]
 fn grouping_uses_current_correlated_identity_and_rejects_switch_close_and_no_task_erasure() {
     let _env = crate::test_support::env_guard();
@@ -28,7 +159,7 @@ fn grouping_uses_current_correlated_identity_and_rejects_switch_close_and_no_tas
     ));
     let reply = |id: &str| json!({"type":"response", "command":"get_state", "id":id, "success":true, "data":{"sessionFile":path}});
     live.command(&json!({"type":"get_state", "id":"before"}));
-    live.command(&json!({"type":"fork"}));
+    live.command(&json!({"type":"switch_session"}));
     live.update_grouping_context(context("E0005"));
     observe(&mut live, reply("before"));
     assert!(crate::pi_session_grouping::read(&path, &workspace)

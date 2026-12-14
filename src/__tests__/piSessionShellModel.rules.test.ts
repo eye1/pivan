@@ -100,6 +100,43 @@ describe("piSessionShellModel", () => {
       "E0007",
     );
   });
+  it.each(["epic", "other"] as const)(
+    "keeps the resumed epic and %s role on a confirmed copy only",
+    (displayType) => {
+      const tab: PiSessionTabInfo = {
+        sessionId: "rpc",
+        cockpitSessionId: 7,
+        label: "Resumed conversation",
+        resumeSessionPath: "/saved",
+        savedGrouping: { path: "/saved", workspaceRoot: "/ws", epicId: "E0007", displayType },
+      };
+      const facts: PiSessionIdentityFacts = {
+        workspaceRoot: "/ws",
+        rpcSessionPaths: { rpc: "/copy" },
+        forkGroupingSourcePaths: { rpc: "/saved" },
+        epicIds: new Set(["E0007"]),
+        tasks: new Map(),
+        sessionsById: {},
+        contextByCockpitId: {},
+      };
+      const place = (changes: Partial<PiSessionIdentityFacts> = {}, candidate = tab) =>
+        reconcilePiSessionPlacement(
+          { rows: [], pending: false },
+          [candidate],
+          { ...facts, ...changes },
+          false,
+        ).rows[0].identity;
+      expect(place()).toMatchObject({ epicId: "E0007", role: displayType });
+      expect(
+        place({ rpcSessionPaths: { rpc: "/switched" }, forkGroupingSourcePaths: {} }),
+      ).toMatchObject({ epicId: null, role: "other" });
+      expect(place({ workspaceRoot: "/foreign" }).epicId).toBeNull();
+      expect(place({ epicIds: new Set() }).epicId).toBeNull();
+      expect(
+        place({}, { ...tab, savedGrouping: { ...tab.savedGrouping!, epicId: null } }),
+      ).toMatchObject({ epicId: null, role: displayType });
+    },
+  );
   it.each([
     ["Epic assistant · E0007 · garmin", "E0007"],
     ["Epic assistant E0005 pivan", "E0005"],

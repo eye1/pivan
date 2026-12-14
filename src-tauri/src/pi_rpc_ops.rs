@@ -407,6 +407,8 @@ pub(crate) mod notification;
 mod ownership;
 #[path = "pi_live/recovery.rs"]
 pub(crate) mod recovery;
+#[path = "pi_live/stream_read.rs"]
+mod stream_read;
 #[path = "pi_live/timing_storage.rs"]
 pub(crate) mod timing_storage;
 #[path = "pi_live/wire.rs"]
@@ -414,10 +416,7 @@ mod wire;
 use events::{EventLoopEmitter, PendingFileEditMap, ToolCallAccumulator};
 use pivan_application::pi_live::{self, EventSink, LiveStream, StreamItem};
 use pivan_domain::pi_live::PiRpcEvent;
-use wire::{
-    is_skipped_event, jsonl_record_without_delimiter, map_raw_event,
-    terminal_error_message_from_stderr_line,
-};
+use wire::terminal_error_message_from_stderr_line;
 
 const APP_SUPPORT_HOME_ERROR: &str = "Cannot resolve home directory for Pivan app support";
 
@@ -1594,101 +1593,7 @@ impl<R: Runtime, B: Read, C: FnMut() -> u64> EventSink for NativeLiveStream<'_, 
 
 impl<R: Runtime, B: Read, C: FnMut() -> u64> LiveStream for NativeLiveStream<'_, R, B, C> {
     fn next(&mut self) -> Result<StreamItem, String> {
-        self.line.clear();
-        match self.reader.read_line(&mut self.line) {
-            Ok((0, _)) => Ok(StreamItem::Eof),
-            Ok((_, received_ms)) => {
-                if let Ok(value) = serde_json::from_str::<JsonValue>(&self.line) {
-                    #[cfg(debug_assertions)]
-                    if value["type"] == "pivan_connection_recovery_fixture_hint" {
-                        let code = value["code"]
-                            .as_u64()
-                            .and_then(|code| u32::try_from(code).ok())
-                            .ok_or("Invalid fixture connection hint")?;
-                        connection_recovery::fixture_hint(
-                            &self.emitter.app,
-                            code,
-                            &current_workspace_root()?,
-                        )?;
-                        return Ok(StreamItem::Skip);
-                    }
-                    self.measurements.observe_at(&value, received_ms);
-                    if value["type"] == "response"
-                        && value["command"] == "get_entries"
-                        && value["id"]
-                            .as_str()
-                            .is_some_and(|id| id.starts_with("pivan-recovery-"))
-                    {
-                        let recovery = self.state.lock().ok().and_then(|sessions| {
-                            sessions
-                                .get(&self.emitter.sid)
-                                .map(|handle| handle.recovery.clone())
-                        });
-                        if let Some(recovery) = recovery {
-                            self.measurements.with_current_snapshot(|snapshot| {
-                                if let Ok(mut recovery) = recovery.lock() {
-                                    recovery.observe_with_measurement(
-                                        value,
-                                        self.line.len(),
-                                        snapshot,
-                                    );
-                                }
-                            });
-                            return Ok(StreamItem::Skip);
-                        }
-                    }
-                    self.auto_continue_response(&value);
-                    let mut renewal = None;
-                    if let Ok(mut sessions) = self.state.lock() {
-                        if let Some(handle) = sessions.get_mut(&self.emitter.sid) {
-                            if let (Some(generation), Some(channel)) =
-                                (handle.delegation.confirmed(&value), &handle.start_channel)
-                            {
-                                renewal = Some((generation, channel.clone()));
-                            }
-                            if value["type"] == "response"
-                                && value["command"] == "get_state"
-                                && value["success"] == true
-                            {
-                                if let (Some(owner), Some(path)) =
-                                    (&handle.ownership, value["data"]["sessionFile"].as_str())
-                                {
-                                    owner.transcript(Path::new(path))?;
-                                }
-                            }
-                            handle.notification.observe(&value);
-                            if let Ok(mut recovery) = handle.recovery.lock() {
-                                let skip =
-                                    recovery.observe_with_measurement(value, self.line.len(), None);
-                                connection_recovery::publish_state(
-                                    &self.emitter.app,
-                                    &self.emitter.sid,
-                                    &mut recovery.connection,
-                                );
-                                if skip {
-                                    return Ok(StreamItem::Skip);
-                                }
-                            }
-                        }
-                    }
-                    if let Some((generation, channel)) = renewal {
-                        if let Err(error) = current_workspace_root().and_then(|workspace| {
-                            delegation::renew(
-                                &self.state,
-                                &self.emitter.sid,
-                                generation,
-                                channel,
-                                &workspace,
-                            )
-                        }) {
-                            eprintln!("[creator delegation] renewal unavailable: {error}");
-                        }
-                    }
-                }
-                Ok(decoded_stream_item(&self.line))
-            }
-            Err(error) => Err(error.to_string()),
-        }
+        self.read_next()
     }
 
     fn eof_failure(&mut self) -> Option<String> {
@@ -1772,18 +1677,6 @@ impl<R: Runtime, B: Read, C: FnMut() -> u64> LiveStream for NativeLiveStream<'_,
     }
     fn stop_process(&mut self) {
         stop_child(self.child);
-    }
-}
-
-fn decoded_stream_item(line: &str) -> StreamItem {
-    if jsonl_record_without_delimiter(line).is_empty() {
-        return StreamItem::Skip;
-    }
-    let event = map_raw_event(line);
-    if is_skipped_event(&event) {
-        StreamItem::Skip
-    } else {
-        StreamItem::Event(event)
     }
 }
 

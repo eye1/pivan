@@ -144,6 +144,7 @@ export function replaceSessionPath(
   preserveActivityRange = false,
 ) {
   if (session.activeSessionPath !== sessionPath) {
+    session.forkedFromSessionFile = undefined;
     clearConnectionRecovery(session);
     if (session.activityHistoryRequest?.sessionPath !== sessionPath)
       session.activityHistoryRequest = undefined;
@@ -165,6 +166,33 @@ export function replaceSessionPath(
     session.timingRestoreApplied = undefined;
   }
   session.activeSessionPath = sessionPath;
+}
+
+export function receiveSessionPath(
+  state: PiRpcState,
+  action: PayloadAction<{
+    sessionId: string;
+    sessionPath: string | null;
+    savedSessionId?: string | null;
+    forkedFromSessionFile?: string;
+  }>,
+) {
+  const { sessionId, sessionPath, savedSessionId, forkedFromSessionFile } = action.payload;
+  const session = state.sessions[sessionId];
+  if (!session) return;
+  if (
+    session.activeSessionPath &&
+    session.activeSessionPath !== sessionPath &&
+    session.responseMeasurement?.measurement.callStatistics?.sessionPath !== sessionPath
+  )
+    session.responseMeasurement = undefined;
+  replaceSessionPath(session, sessionPath);
+  if (sessionPath && forkedFromSessionFile) session.forkedFromSessionFile = forkedFromSessionFile;
+  if (savedSessionId) {
+    const priorIdentity = session.activityRuntimeSessionId ?? session.activityRange?.sessionId;
+    if (priorIdentity && priorIdentity !== savedSessionId) resetActivityIdentity(session);
+    session.activityRuntimeSessionId = savedSessionId;
+  }
 }
 
 export function receiveStatusSnapshot(

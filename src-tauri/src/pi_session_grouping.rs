@@ -221,6 +221,7 @@ fn save(
 #[derive(Default)]
 pub(crate) struct LiveGrouping {
     desired: Option<Option<String>>,
+    copied_epic: Option<Option<String>>,
     display_type: Option<DisplayType>,
     generation: u64,
     published: Option<(String, Option<String>)>,
@@ -240,21 +241,45 @@ impl LiveGrouping {
             self.published = None;
         }
     }
-    pub(crate) fn invalidate(&mut self) {
-        self.desired = None;
-        self.display_type = None;
+    pub(crate) fn carry_to_copy(&mut self, workspace: &str, source: Option<&str>) {
+        let saved = source.and_then(|path| {
+            let read_source = || {
+                let identity = Identity::read(Path::new(path), Path::new(workspace))?;
+                let saved = load(&root()?, &identity)?;
+                identity.revalidate()?;
+                Ok::<_, String>(saved)
+            };
+            match read_source() {
+                Ok(saved) => saved,
+                Err(error) => {
+                    eprintln!("[session grouping] {error}");
+                    None
+                }
+            }
+        });
+        self.copied_epic = Some(saved.as_ref().and_then(|saved| saved.epic_id.clone()));
+        self.display_type = self
+            .display_type
+            .or(saved.and_then(|saved| saved.display_type));
+        self.generation = generation();
         self.published = None;
     }
+
+    pub(crate) fn invalidate(&mut self) {
+        *self = Self::default();
+    }
+
     pub(crate) fn observe(&mut self, workspace: &str, path: &str) -> Result<(), String> {
-        if self.desired.is_none() && self.display_type.is_none() {
+        let desired = self.desired.as_ref().or(self.copied_epic.as_ref());
+        if desired.is_none() && self.display_type.is_none() {
             return Ok(());
         }
-        let key = (path.to_owned(), self.desired.clone().flatten());
+        let key = (path.to_owned(), desired.cloned().flatten());
         if self.published.as_ref() == Some(&key) {
             return Ok(());
         }
         let identity = Identity::read(Path::new(path), Path::new(workspace))?;
-        let epic = self.desired.as_ref().map(|epic| {
+        let epic = desired.map(|epic| {
             epic.as_deref()
                 .filter(|epic| valid_epic(&identity.workspace, epic))
         });

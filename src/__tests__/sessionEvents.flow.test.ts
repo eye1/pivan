@@ -615,6 +615,30 @@ it.each([
 );
 
 describe("event ingress and publication", () => {
+  it.each(["fork", "clone"])(
+    "keeps the native copy origin on %s and clears it on a later switch",
+    async (command) => {
+      const f = await openSessionWorkflow();
+      const respond = (command: string, data: unknown) =>
+        f.handlers.handleResponse!({ sessionId: "s1", command, data, success: true });
+      respond("get_state", { sessionFile: "/saved" });
+      const before = f.session();
+      respond(command, { cancelled: true });
+      expect(f.session()).toBe(before);
+      respond(command, { cancelled: false });
+      respond("get_state", { sessionFile: "/copy", forkedFromSessionFile: "/saved" });
+      expect(f.session()).toMatchObject({
+        activeSessionPath: "/copy",
+        forkedFromSessionFile: "/saved",
+      });
+      respond("switch_session", { cancelled: false });
+      respond("get_state", { sessionFile: "/unrelated" });
+      expect(f.session().activeSessionPath).toBe("/unrelated");
+      expect(f.session().forkedFromSessionFile).toBeUndefined();
+      f.workflow.dispose();
+    },
+  );
+
   it("invalidates the activity identity epoch on confirmed same-path Resume, never cancelled navigation", async () => {
     const f = await openSessionWorkflow();
     f.handlers.handleStatus!({ sessionId: "s1", status: "connected" });
