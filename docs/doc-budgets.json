@@ -52,8 +52,8 @@
     {
       "path": "docs/development-testing.md",
       "section": "## Validation",
-      "bytes": 8097,
-      "reason": "Existing validation entry includes the production file-size recipe alongside applicability, commands and evidence boundaries."
+      "bytes": 8120,
+      "reason": "The pre-publication rule names both pre-push guards, so contributors run the doc-budget check locally before hosted CI."
     },
     {
       "path": "docs/editor-documents.md",
