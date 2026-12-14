@@ -37,7 +37,6 @@ def git(workspace, *args, deadline=None):
 
 
 class Snapshot:
-    # `deadline` (time.monotonic) bounds every Git read; the wait sets it after loading.
     def __init__(self, workspace, task, repository, base, *, deadline=None):
         self.workspace, self.task = workspace, task
         self.deadline = deadline

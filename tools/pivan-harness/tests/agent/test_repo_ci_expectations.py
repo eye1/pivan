@@ -16,8 +16,6 @@ from harness_kit import git, load_module, pinned_cli_driver, recorded_calls, run
 import task_pr_merge_io as merge_io
 
 
-# The CLI's own `--max-seconds` is the product bound. This is only a hang guard for the
-# subprocess: every observation spawns ~10 Git reads, so a contended runner needs headroom.
 HANG_GUARD_SECONDS = 60
 
 
@@ -218,7 +216,6 @@ def test_actual_public_cli_saved_setup_smoke(cli, mode, outcome):
 
 
 def test_catalog_git_reads_honor_the_wait_deadline(tmp_path, monkeypatch):
-    # Regression for CI run 49300652139: unbounded catalog reads let a slow runner overrun `--max-seconds`.
     task = workspace(tmp_path / 'workspace')
     monkeypatch.setenv('PIVAN_WORKSPACE_ROOT', str(task.parents[2]))
     snapshot = setup.load(str(task), 'example/fixture', 'main')
