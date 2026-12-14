@@ -125,7 +125,10 @@ if [[ "$1" = */patch-bundled-claude-code.mjs ]]; then
 fi
 head -n 1 "$1"`,
   );
-  executable("npx", `printf '%s\\n' "$@" > "$TEST_ROOT/launched"`);
+  executable(
+    "npx",
+    `printf '%s\\n' "$@" > "$TEST_ROOT/launched.partial"; mv "$TEST_ROOT/launched.partial" "$TEST_ROOT/launched"`,
+  );
   const env = {
     ...process.env,
     PATH: `${resolve(root, "bin")}:${process.env.PATH}`,
