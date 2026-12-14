@@ -4,9 +4,20 @@
 <meta charset="utf-8">
 <title>Pivan documentation visuals</title>
 <!--
-  The four diagrams used in README.md and docs/product-overview.md, drawn from the pitch deck.
+  The four diagrams used in README.md and docs/product-overview.md.
   Each section is 1800 px wide: #cover is 700 px high, #curve and #sketch are 760 px, #depth is 1360 px.
-  Backgrounds are flat on purpose, so the lossless files stay small. See README.md in this folder.
+  Backgrounds are flat on purpose, so the lossless files stay small.
+
+  To change a diagram, edit this file, then take one screenshot per diagram with the
+  window height matching the section height, and convert each screenshot to lossless
+  WebP without metadata (for example cwebp -lossless) to replace the file in docs/images/.
+  The part after # selects the diagram. Example for #curve (760 px high):
+
+  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --disable-gpu --hide-scrollbars \
+    --force-device-scale-factor=1 --window-size=1800,760 --screenshot="$PWD/structure-curve.png" \
+    "file://$PWD/docs/images/visuals.html#curve"
+
+  The product-image rules live in docs/dev-bridge.md ("Curated product images").
 -->
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }

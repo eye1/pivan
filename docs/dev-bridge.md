@@ -158,7 +158,7 @@ CSS selector as the third argument for a DOM subtree. If capture fails, preserve
 ### Curated product images
 
 `docs/images/` holds the operator-approved product screenshots shown in the
-root `README.md` and the user-facing guides (`docs/user-guide.md`, `docs/features.md`), and reused by the pitch deck in `docs/pitch/`. It also holds four drawn diagrams (`pitch-cover`, `structure-curve`, `workability-sketch`, `detail-levels`) rendered from `docs/pitch/visuals.html`. They are product documentation, not smoke evidence, and are the
+root `README.md` and the user-facing guides (`docs/user-guide.md`, `docs/features.md`). It also holds four drawn diagrams (`pitch-cover`, `structure-curve`, `workability-sketch`, `detail-levels`) rendered from `docs/images/visuals.html`, whose header comment carries the render commands. They are product documentation, not smoke evidence, and are the
 only screenshots committed to this repository. Adding or replacing one needs an
 explicit operator decision in its task, an inspection of the final pixels for
 anything the operator does not want published, and an lossless WebP at the captured resolution
