@@ -11,8 +11,8 @@ import kanban_validation_rules as rules
 from kanban_schema import ValidationError, display_lane
 from kanban_schema_runtime import checklist_status, lifecycle_profile, validate
 from kanban_validation_files import (
-    ignored_scratch_paths_for, lock_details, paths_for, read_creation_file, scope_roots_for_values,
-    selected_runtime_root, task_in_scope,
+    creation_task_directory, ignored_scratch_paths_for, lock_details, paths_for, read_creation_file,
+    scope_roots_for_values, selected_runtime_root, task_in_scope,
 )
 from kanban_validation_rules import task_dir_for_kanban, task_label
 
@@ -146,10 +146,7 @@ def run(
 
 
 def validate_creation_configuration(task_dir: Path) -> str:
-    target = task_dir.absolute()
-    if (target != target.resolve(strict=True) or not target.is_dir()
-            or task_dir_for_kanban(target / "kanban.json") is None):
-        raise ValidationError("--creation-ready requires one exact canonical epics/E000N-slug/TNNNN-slug directory without symlinks")
+    target = creation_task_directory(task_dir)
     checklist = read_creation_file(target / "checklist.md")
     profile = rules.creation_profile(checklist)
     if profile is None:

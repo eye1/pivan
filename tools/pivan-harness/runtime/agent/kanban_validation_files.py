@@ -44,6 +44,14 @@ def scope_roots_for_values(root: Path, scope_values: list[str]) -> list[Path]:
     return scope_roots
 
 
+def creation_task_directory(task_dir: Path) -> Path:
+    target = task_dir.absolute()
+    if (target != target.resolve(strict=True) or not target.is_dir()
+            or rules.task_dir_for_kanban(target / "kanban.json") is None):
+        raise ValidationError("--creation-ready requires one exact canonical epics/E000N-slug/TNNNN-slug directory without symlinks")
+    return target
+
+
 def read_creation_file(path: Path) -> str:
     fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     with os.fdopen(fd, encoding="utf-8") as stream:

@@ -270,9 +270,8 @@ describe("Guided Create repository contracts", () => {
       "Once complete, do not ask for a separate final approval",
       "**Where improvements belong**",
       "`PIVAN_SOURCE_AVAILABLE`",
-      "Dispatcher-managed / A3 defaults",
-      "saved HITL gates",
-      'pivan-harness kanban-json-validate "<absolute-new-task-path>" --creation-ready',
+      "For new Kanban defaults, follow `task/task-lifecycle.md` → Create a new task",
+      "pass `pivan-harness task-creation-check` and sync progress",
       "Post-creation summary",
     ])
       expect(prompt).toContain(rule);
@@ -290,9 +289,22 @@ describe("Guided Create repository contracts", () => {
       "create an audit task by default",
       "create an analysis task by default",
       "default to an audit/report ticket",
+      "pivan-harness kanban-json-validate",
     ])
       expect(prompt).not.toContain(stale);
     expect(prompt).not.toMatch(/read the selected epic[^.]*INDEX\.md;|\{\{\w+\}\}/i);
+  });
+
+  it("uses the lifecycle's combined check after screenshot import and before progress sync", () => {
+    const creation = section(
+      readFileSync(lifecyclePath, "utf8"),
+      "## Create a new task",
+      "### Intent-first engineering formation",
+    );
+    expect(creation).toMatch(/Dispatcher-managed \/ A3 defaults.*saved HITL gates/);
+    expect(creation).toMatch(
+      /task-scratch import-input-images[\s\S]*task-creation-check "<absolute-task-path>"[\s\S]*sync-progress/,
+    );
   });
 
   it("keeps creation-specific naming and clarification separate from the shared startup protocol", () => {

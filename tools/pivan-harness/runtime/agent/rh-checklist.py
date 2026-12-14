@@ -5,15 +5,11 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from checklist_progress import derived_progress_percent, summarize_phase_leaves, visible_lines
-from checklist_rules import is_valid_created_at as is_valid_created_at, verify as verify_rules
+from checklist_progress import derived_progress_percent, summarize_phase_leaves
+from checklist_rules import is_valid_created_at as is_valid_created_at, verify_content as _verify_content
 
 def verify(path: Path) -> list[str]:
     return _verify_content(path.read_text(encoding="utf-8"), path)
-
-
-def _verify_content(content: str, path: Path) -> list[str]:
-    return verify_rules(visible_lines(content), path)
 
 
 def item_operation(operation: str, path: Path, selectors: list[str]) -> None:

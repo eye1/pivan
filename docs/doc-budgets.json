@@ -130,8 +130,8 @@
     {
       "path": "docs/pivan-harness-cli.md",
       "section": "## Commands",
-      "bytes": 6315,
-      "reason": "Existing CLI reference groups the interface, limits and recovery behavior at its routed heading."
+      "bytes": 6431,
+      "reason": "The complete public command catalog includes a row for task-creation-check."
     },
     {
       "path": "docs/pivan-harness-cli.md",
@@ -148,8 +148,8 @@
     {
       "path": "docs/pivan-harness-cli.md",
       "section": "## Operational file manifest",
-      "bytes": 7564,
-      "reason": "Existing CLI reference groups the interface, limits and recovery behavior at its routed heading."
+      "bytes": 7764,
+      "reason": "The dispatch parity table includes the task-creation-check runtime path."
     },
     {
       "path": "docs/preferences-diagnostics.md",
@@ -225,7 +225,7 @@
     },
     {
       "path": "src-tauri/harness-prompts/guided-create-task.md",
-      "bytes": 9916,
+      "bytes": 9709,
       "reason": "Existing intake and publication procedure exceeds the procedure budget; retain the complete flow until rare detail can move to its owner."
     },
     {
@@ -245,7 +245,7 @@
     },
     {
       "path": "src-tauri/harness-skills/.agents/skills/task/task-lifecycle.md",
-      "bytes": 18394,
+      "bytes": 18177,
       "reason": "Existing lifecycle reference keeps task creation, close and recovery procedures together."
     }
   ]
