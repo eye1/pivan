@@ -94,7 +94,7 @@ HELP_GROUPS = (
         ("kanban-classification-values", "List an epic's task classification suggestions (read-only)."),
     )),
     ("Artifacts and resources", (
-        ("task-scratch", "Resolve a task's scratch folder (path) or report its contents (hygiene)."),
+        ("task-scratch", "Resolve scratch (path), import screenshots, or report its hygiene."),
         ("task-retention", "Show which closed tasks' resources the scheduler will clean up (read-only)."),
         ("storage-report", "Report storage cleanup candidates and kept items per category (read-only)."),
         ("storage-remove", "Remove exact named storage-report candidates after fresh checks."),

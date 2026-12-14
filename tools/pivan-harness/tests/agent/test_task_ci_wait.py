@@ -78,6 +78,7 @@ def test_actual_public_cli_ready_zero_effect_and_argument_routing(cli):
     assert report["pr"] == 42 and report["head"] == HEAD and report["base"] == "main"
     assert report["repository"] == "example/fixture" and report["observations"] == 1
     assert report["checks"]["state"] == "success" and report["finalObservation"] is False
+    assert "failure" not in report
     api = "api repos/example/fixture"
     pull = f"{api}/pulls/42"
     checks = f"{api}/commits/{HEAD}/check-runs?filter=latest&per_page=100&page=1"
@@ -89,8 +90,8 @@ def test_actual_public_cli_ready_zero_effect_and_argument_routing(cli):
     )]
 
 
-@pytest.mark.parametrize("case", ["budget", "refusal"])
-def test_public_cli_final_read_distinguishes_timeout_from_process_refusal(cli, case):
+@pytest.fixture
+def actions_cli(cli):
     command, _, env, root = cli
     provider = Provider(workflow=True)
     provider.set_required("in_progress", None)
@@ -113,7 +114,29 @@ def test_public_cli_final_read_distinguishes_timeout_from_process_refusal(cli, c
     snapshot("first")
     provider.set_required("completed", "success")
     snapshot("ready")
+    provider.set_required("completed", "failure")
+    provider.run["conclusion"] = "failure"
+    provider.jobs.extend([
+        dict(provider.jobs[0], id=51, name="Python", html_url="https://github.com/example/fixture/actions/runs/20/job/51"),
+        dict(provider.jobs[0], id=52, name="Another job", conclusion="skipped"),
+    ])
+    snapshot("failed")
+    provider.run.update(status="in_progress", conclusion=None)
+    provider.jobs[-1].update(status="in_progress", conclusion=None)
+    snapshot("active")
+    (fixtures / "annotations.json").write_text(json.dumps([
+        dict(path="some/" + "x" * 500, start_line=42, annotation_level="failure", message="bad test\x1b" + "m" * 800)
+    ] * 6))
+    for status in ("completed", "in_progress"):
+        (fixtures / f"attempt-{status}.json").write_text(json.dumps(dict(provider.run, status=status)))
     fake_gh(root / "bin", '''if [ "$1 $2" = 'pr view' ]; then exec /bin/cat "$PROVIDER_FIXTURES/pr.json"; fi
+if [ "$*" = 'run view 20 --repo example/fixture --attempt 2 --log-failed' ]; then
+  case "$FAILURE_CASE" in
+    refusal) echo 'fixture refused protected log' >&2; exit 1 ;;
+    oversized) exec /bin/dd if=/dev/zero bs=1024 count=1025 ;;
+    *) printf 'Python\\tTest\\tfailed assertion\\n'; exit 0 ;;
+  esac
+fi
 [ "$1" = api ] || exit 97
 case "$2" in
   */pulls/42) response=pull ;;
@@ -124,6 +147,11 @@ case "$2" in
   */actions/workflows/30) response=workflow ;;
   */actions/workflows/30/runs\\?*) response=runs ;;
   */actions/runs/20/attempts/2/jobs\\?*) response=jobs ;;
+  */actions/runs/20/attempts/2) exec /bin/cat "$ACTIONS_FIXTURES/attempt-$RUN_STATUS.json" ;;
+  */check-runs/50/annotations\\?*)
+    if [ "$FAILURE_CASE" = refusal ]; then echo 'fixture refused annotations' >&2; exit 1; fi
+    exec /bin/cat "$ACTIONS_FIXTURES/annotations.json" ;;
+  */check-runs/51/annotations\\?*) printf '[]\\n'; exit 0 ;;
   *) exit 97 ;;
 esac
 count=0
@@ -137,11 +165,18 @@ if [ "$count" -ge 3 ] && [ "$response" = workflow ]; then
 fi
 suffix=first
 if [ "$count" -ge 3 ]; then suffix=ready; fi
+if [ -n "$FAILURE_CASE" ]; then suffix=failed; fi
+if [ "$FAILURE_CASE" = active ]; then suffix=active; fi
 exec /bin/cat "$ACTIONS_FIXTURES/$response-$suffix.json"
 ''', root / 'calls')
+    return command, {**env, "ACTIONS_FIXTURES": str(fixtures), "ACTIONS_COUNT": str(root / "count")}, root, pending
+
+
+@pytest.mark.parametrize("case", ["budget", "refusal"])
+def test_public_cli_final_read_distinguishes_timeout_from_process_refusal(actions_cli, case):
+    command, actions_env, root, pending = actions_cli
     budget = 8
     invocation = [*command, "--max-seconds", str(budget), "--interval-seconds", str(budget)]
-    actions_env = {**env, "ACTIONS_FIXTURES": str(fixtures), "ACTIONS_COUNT": str(root / "count")}
     result = run(invocation, env={**actions_env, "CASE": case}, timeout=20)
     report = json.loads(result.stdout)
     if case == "budget":
@@ -157,7 +192,48 @@ exec /bin/cat "$ACTIONS_FIXTURES/$response-$suffix.json"
         assert (result.returncode, report["outcome"]) == (5, "provider-error"), report
         assert report["observations"] == 2 and report["finalObservation"], report
         assert "fixture workflow metadata unavailable" in report["reason"], report
+    assert "failure" not in report
     assert all(" ".join(call).startswith(("pr view ", "api repos/")) for call in recorded_calls(root / "calls"))
+
+
+@pytest.mark.parametrize("case,status", [("saved", "completed"), ("active", "in_progress"),
+                                        ("refusal", "completed"), ("oversized", "completed")])
+def test_public_cli_failure_details(actions_cli, case, status):
+    command, env, root, _ = actions_cli
+    result = run(command, env={**env, "FAILURE_CASE": case, "RUN_STATUS": status}, timeout=15)
+    report = json.loads(result.stdout)
+    assert (result.returncode, report["outcome"], report["checks"]["state"]) == (1, "failed", "failed"), result.stderr
+    failure = report["failure"]
+    verdict, upstream = failure["jobs"]
+    assert (verdict["id"], verdict["name"], verdict["conclusion"]) == (50, "Required CI", "failure")
+    assert verdict["url"].endswith("/runs/20/job/50")
+    assert (upstream["id"], upstream["name"], upstream["annotations"]) == (51, "Python", [])
+    if case == "refusal":
+        assert "fixture refused annotations" in verdict["annotationsUnavailable"]
+    else:
+        assert verdict["annotationsTruncated"] and len(verdict["annotations"]) == 5
+        annotation = verdict["annotations"][0]
+        assert (annotation["line"], annotation["level"]) == (42, "failure")
+        assert len(annotation["path"]) == 200 and len(annotation["message"]) == 500
+        assert "\x1b" not in annotation["message"]
+    logs = failure["logs"]
+    assert len(logs) == 1 and (logs[0]["run"], logs[0]["attempt"]) == (20, 2)
+    task = Path(env["PIVAN_TASK_PATH"])
+    evidence = root / "workspace/scratch.noindex" / task.parent.name[:5] / task.name[:5] / "evidence"
+    if case == "saved":
+        path = Path(logs[0]["path"])
+        assert path.parent == evidence and path.read_bytes() == b"Python\tTest\tfailed assertion\n"
+        assert path.stat().st_mode & 0o077 == 0
+    else:
+        expected = {"active": "still active", "refusal": "fixture refused protected log", "oversized": "size limit"}
+        assert expected[case] in logs[0]["unavailable"] and not list(evidence.glob("*.log"))
+    calls = recorded_calls(root / "calls")
+    assert [call[1].split("?")[0] for call in calls if "/annotations?" in call[1]] == [
+        "repos/example/fixture/check-runs/50/annotations", "repos/example/fixture/check-runs/51/annotations"]
+    log_calls = [call for call in calls if call[0] == "run"]
+    expected_log = ["run", "view", "20", "--repo", "example/fixture", "--attempt", "2", "--log-failed"]
+    assert log_calls == ([] if status == "in_progress" else [expected_log])
+    assert all("--allow-escape-sequences" not in call for call in calls)
 
 
 def test_actual_process_pending_deadline_final_observation_and_useful_reinvocation(cli):
@@ -166,6 +242,7 @@ def test_actual_process_pending_deadline_final_observation_and_useful_reinvocati
                             env={**env, "PENDING": "1"}, timeout=8)
     report = json.loads(result.stdout)
     assert result.returncode == 2 and report["outcome"] == "pending-timeout"
+    assert "failure" not in report
     assert report["observations"] >= 2 and report["finalObservation"]
     assert 4 <= report["elapsedSeconds"] <= 5.2
     assert result.stderr.count("CI pending") == report["observations"]

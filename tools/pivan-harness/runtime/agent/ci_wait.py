@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ci_wait_failure
 import ci_wait_policy as policy
 import required_hosted_checks
 
@@ -52,5 +53,7 @@ def wait(repository, number, head, base, *, clock, pause, provider_factory,
     except (RuntimeError, policy.Cancelled, KeyboardInterrupt) as exc:
         result.refuse(exc)
     report = result.report()
+    if report["outcome"] == "failed":
+        report["failure"] = ci_wait_failure.collect(report, setup, deadline, clock, provider_factory)
     report["elapsedSeconds"] = policy.elapsed_seconds(start, clock())
     return report

@@ -7,6 +7,7 @@ import stat
 import time
 import uuid
 
+from atomic_write import write_atomic
 from task_resource_fence import DIRECTORY_FLAGS, admission, state_directory, verify_admission
 from task_scratch import WORKSPACE_SCRATCH_DIR, no_symlink_components, task_scratch_path, task_workspace
 import task_retention_identity as identities
@@ -146,15 +147,30 @@ def verify(task, category, workspace=None):
 
 def resolve(task, category, workspace=None, *, create=False):
     selected = paths(task, category, workspace)
-    target, root = selected["target"], selected["root"]
+    target = selected["target"]
     if not create:
         if os.path.lexists(target):
             verify(task, category, selected["workspace"])
         return target
     with scratch_lease(selected["task"], selected["workspace"], operation="allocation/reuse"):
-        task_scratch_path(selected["task"], selected["workspace"], create=True)
-        private_directory(root, container=True)
-        return _allocate(selected, category)
+        return _prepare_category(selected, category)
+
+
+def write_evidence(task, workspace, stem, content, *, before_publish):
+    if not stem or any(char not in "0123456789abcdefghijklmnopqrstuvwxyz-" for char in stem):
+        raise ValueError("invalid evidence log name")
+    selected = paths(task, "evidence", workspace)
+    with scratch_lease(selected["task"], selected["workspace"], operation="evidence write", wait=False):
+        target = _prepare_category(selected, "evidence")
+        path = target / f"{stem}-{uuid.uuid4().hex}.log"
+        write_atomic(path, content, exclusive=True, before_publish=before_publish, new_mode=0o600)
+        return path
+
+
+def _prepare_category(selected, category):
+    task_scratch_path(selected["task"], selected["workspace"], create=True)
+    private_directory(selected["root"], container=True)
+    return _allocate(selected, category)
 
 
 def _allocate(selected, category):
