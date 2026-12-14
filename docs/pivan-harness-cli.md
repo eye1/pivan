@@ -63,7 +63,7 @@ Every command, grouped as `pivan-harness --help` shows them. For the options of 
 
 | Command          | What it does                                                                |
 | ---------------- | --------------------------------------------------------------------------- |
-| `task-scratch`   | Resolve a task's scratch folder (path) or report its contents (hygiene).    |
+| `task-scratch`   | Resolve scratch (path), import screenshots, or report its hygiene.       |
 | `task-retention` | Show which closed tasks' resources the scheduler will clean up (read-only). |
 | `storage-report` | Report storage cleanup candidates and kept items per category (read-only).  |
 | `storage-remove` | Remove exact named storage-report candidates after fresh checks.            |
@@ -1767,6 +1767,21 @@ rewrite historical packets, or infer install/restart/release authority.
 canonical scratch or its finite category children. [Scratch allocation and recovery](task-scratch.md#explicit-recovery-and-disposable-categories)
 owns private creation, proof/refusals, task-inode coordination, bounded contention
 handling and mixed-version adoption; root exports/source aliases remain compatible.
+
+`task-scratch import-input-images <absolute-task> --image <absolute-path> [--image …] [--json]`
+imports the supplied images into that task's registered `evidence/input-images/`.
+Pass literal manifest paths, once per image. The command refuses noncanonical,
+symlinked or non-regular inputs, or destinations it cannot prove ignored and
+untracked in the workspace Git index. It uses safe, exclusive filenames, reuses
+an identical collision after readback and chooses a fresh name for different bytes.
+
+Each verified copy reports its source, destination, link relative to the task
+folder, byte count and SHA-256. The default output includes Markdown links; `--json`
+outputs an array with `source`, `destination`, `link`, `size` and `sha256` fields.
+Stop on a nonzero exit: stderr names the blocker, and output reports only earlier
+verified copies, which remain in place. The command verifies bytes, not image
+meaning; it does not edit task files or establish readiness. See
+[submitting guided Create images](task-scratch.md#explicit-recovery-and-disposable-categories).
 
 `task-scratch preserve` is removed; select necessary failed/reproduction data into evidence with its purpose instead.
 

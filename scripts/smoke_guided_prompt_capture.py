@@ -197,7 +197,7 @@ def main():
     assert "Autostart implementation — captured" in third["request"]["message"]
     message = third["request"]["message"]
     for route in (
-        "task-scratch path <absolute-new-task-path> --category evidence --create",
+        "task-scratch import-input-images <absolute-new-task-path> --image <absolute-manifest-path>",
         "`task/task-lifecycle.md` → Create a new task",
         "`task/SKILL.md` → Unified run contract",
         "pivan-harness task-start --help",
@@ -215,8 +215,8 @@ def main():
     staged_path = Path(manifest["sourcePath"])
     assert_component_safe(staged_path)
     assert staged_path.parent == (run / "tmp/pivan-pi-rpc-image-attachments").resolve(strict=True), staged_path
-    assert "Native code resolves the trusted OS temporary base" in message
-    assert "unexpected unsafe source still blocks readiness" in message
+    assert "Pass manifest paths literally as arguments" in message
+    assert "A nonzero exit blocks readiness and autostart" in message
     assert staged_path.read_bytes() == base64.b64decode(PNG)
     assert manifest["mimeType"] == "image/png" and manifest["byteSize"] == staged_path.stat().st_size
     log({"manifest": manifest, "literalFence": literal.group(1), "tailsOrderedOnce": True})
