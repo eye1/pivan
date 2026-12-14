@@ -6,11 +6,7 @@ import {
   selectBreakdownEpic,
 } from "../features/kanban/model/kanbanCompletionBreakdown";
 import { deriveKanbanVelocity } from "../features/kanban/model/kanbanVelocity";
-import {
-  buildCompletionBreakdownChart,
-  formatCompletionTooltip,
-  resolveCompletionBand,
-} from "../features/kanban/model/kanbanCompletionBreakdownChart";
+import { buildCompletionBreakdownChart } from "../features/kanban/model/kanbanCompletionBreakdownChart";
 import {
   makeEpicSummary,
   makeKanbanMetadata,
@@ -174,28 +170,45 @@ describe("Kanban completion breakdown", () => {
         members: [{ label: "tail <2>", count: 1 }],
       }),
     ]);
-    const option = buildCompletionBreakdownChart(model, "daily");
+    let pointer: number | null = 0.5;
+    const option = buildCompletionBreakdownChart(model, "daily", () => pointer);
     expect(option.tooltip).toMatchObject({ trigger: "axis", axisPointer: { type: "line" } });
+    const { formatter } = option.tooltip as { formatter: (items: unknown) => string };
+    const text = (index: number, value: number | null) => {
+      pointer = value;
+      return formatter([{ dataIndex: index }]);
+    };
     const latest = model.buckets.length - 1;
-    const tooltip = formatCompletionTooltip(model.buckets[latest], 0.5);
+    const tooltip = text(latest, 0.5);
     expect(tooltip).toContain("Other: 1 (tail &lt;2&gt;: 1)");
     expect(tooltip).toContain("Completed: 1");
     expect(tooltip).not.toContain("tail 1");
-    const prior = model.buckets[latest - 1];
-    expect(resolveCompletionBand(prior.segments, 1)?.label).toBe("top 0");
-    expect(resolveCompletionBand(prior.segments, 5)?.label).toBe("top 2");
-    expect(resolveCompletionBand(prior.segments, 16.5)?.label).toBe("Other");
-    expect(resolveCompletionBand(prior.segments, 18)).toBeUndefined();
-    expect(resolveCompletionBand(model.buckets[0].segments, 0)).toBeUndefined();
-    expect(resolveCompletionBand([{ ...prior.segments[0], count: 0 }], 0)).toBeUndefined();
-    const one = formatCompletionTooltip(prior, 1);
+    const prior = latest - 1;
+    expect(text(prior, 1)).toContain("top 0: 2");
+    expect(text(prior, 5)).toContain("top 2: 2");
+    expect(text(prior, 16.5)).toContain("Other: 1 (tail 1: 1)");
+    expect(text(prior, 18)).not.toContain("top 0");
+    expect(text(0, 0)).toContain("No completed tasks");
+    const one = text(prior, 1);
     expect(one).toContain("top 0: 2");
     expect(one).not.toContain("Other:");
     expect(one).toContain("Completed: 17");
-    const off = formatCompletionTooltip(prior, 18);
+    const off = text(prior, 18);
     expect(off).toContain("Completed: 17");
     expect(off).not.toContain("top 0");
-    expect(formatCompletionTooltip(model.buckets[0], 0)).toContain("No completed tasks");
+    expect(text(0, null)).toContain("No completed tasks");
+    const emptyWithZero = {
+      ...model.buckets[0],
+      segments: [{ ...model.legend[0], count: 0 }],
+    };
+    const zeroOption = buildCompletionBreakdownChart(
+      { ...model, buckets: [emptyWithZero] },
+      "daily",
+      () => 0,
+    );
+    const zeroFormatter = (zeroOption.tooltip as { formatter: (items: unknown) => string })
+      .formatter;
+    expect(zeroFormatter([{ dataIndex: 0 }])).not.toContain(model.legend[0].label);
     const weekly = deriveTypeBreakdown(
       epics,
       deriveKanbanVelocity(fixture, "weekly", now),

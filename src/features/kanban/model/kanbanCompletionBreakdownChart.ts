@@ -75,7 +75,7 @@ export function buildCompletionBreakdownChart(
   };
 }
 
-export function resolveCompletionBand(
+function resolveCompletionBand(
   segments: BreakdownSegment[],
   value: number | null,
 ): BreakdownSegment | undefined {
@@ -88,7 +88,7 @@ export function resolveCompletionBand(
   });
 }
 
-export function formatCompletionTooltip(
+function formatCompletionTooltip(
   bucket: KanbanCompletionBreakdown["buckets"][number],
   value: number | null,
 ): string {
