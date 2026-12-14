@@ -7,6 +7,7 @@ import {
   normalizeSessionCompactionCount,
   normalizeSessionUserMessageCount,
 } from "../../../shared/piSessionStatus";
+import { sessionPathFact } from "../../../shared/piSessionIdentity";
 import { normalizeThinkingLevel } from "../../../shared/piThinkingLevel";
 import type {
   AvailableModel,
@@ -61,6 +62,8 @@ function projectSessionUsageResponse(
     return;
   }
   if (["new_session", "switch_session", "resume_session", "fork", "clone"].includes(command)) {
+    if ((command === "fork" || command === "clone") && isRecord(data) && data.cancelled === true)
+      return;
     if (state) {
       state.usageIdentity = null;
       state.contextIdentityPending = true;
@@ -260,24 +263,12 @@ function publishStateResponse(
     cost?: number;
     messageCount?: number;
     sessionName?: string;
-    sessionId?: unknown;
-    sessionFile?: unknown;
     isStreaming?: boolean;
     isCompacting?: boolean;
     pendingMessageCount?: number;
   };
-  if (isRecord(data) && "sessionFile" in data) {
-    facts.sessionPathUpdated({
-      sessionId,
-      sessionPath:
-        typeof state?.sessionFile === "string" && state.sessionFile.trim()
-          ? state.sessionFile
-          : null,
-      ...(typeof state.sessionId === "string" && state.sessionId.trim()
-        ? { savedSessionId: state.sessionId }
-        : {}),
-    });
-  }
+  const path = sessionPathFact(data);
+  if (path) facts.sessionPathUpdated({ sessionId, ...path });
   publishCurrentModel(state?.model, present);
   if (typeof state?.thinkingLevel === "string") {
     present({ kind: "currentThinkingLevel", value: normalizeThinkingLevel(state.thinkingLevel) });
@@ -385,6 +376,7 @@ export function handlePiRpcResponse({
   const { command, data } = payload;
   if (state?.usageDisconnected && payload.success !== false) return;
   const freshness = recordContextRead(payload, state);
+  const copied = command === "clone" || command === "fork";
   if (command === "get_state" && payload.success !== false && !freshness.identity) return;
   projectSessionUsageResponse(payload, state, present);
   if (command === "compact") return;
@@ -459,11 +451,10 @@ export function handlePiRpcResponse({
     command === "resume_session" ||
     command === "switch_session" ||
     command === "new_session" ||
-    command === "clone" ||
-    command === "fork"
+    copied
   ) {
     if (isRecord(data) && data.cancelled === true) return;
-    if (command === "new_session" || command === "clone" || command === "fork") {
+    if (command === "new_session" || copied) {
       facts.clearActivity(sessionId);
     } else {
       facts.sessionIdentityChanged(sessionId);

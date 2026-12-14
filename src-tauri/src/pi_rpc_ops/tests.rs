@@ -3,6 +3,7 @@ use super::events::{
     pending_file_edit_from_args_json, PendingFileEdit,
 };
 use super::shell_context::tests::{test_task_scratch, write_kanban};
+use super::wire::map_raw_event;
 use super::*;
 use crate::pi_attachments::{create_temp_image_attachment, delete_temp_image_attachment};
 use crate::pi_history::{load_session_activity, session_activity_diff_payload};

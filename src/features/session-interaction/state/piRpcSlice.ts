@@ -11,6 +11,7 @@ import {
   startSessionConnection,
   disconnectSession,
   recoverLiveFacts,
+  receiveSessionPath,
   replaceSessionPath,
   receiveSessionUsage,
   receiveSessionCompactionCount,
@@ -113,6 +114,7 @@ export type PiRpcSessionState = ContextFacts &
     connectionErrorSeen?: boolean;
     lastAssistantOutcomeKey?: string;
     activeSessionPath?: string | null;
+    forkedFromSessionFile?: string;
     responseMeasurement?: PiResponseObservation;
     liveResponse?: {
       phase: "unknown" | "waiting" | "streaming" | "settling" | "paused";
@@ -748,31 +750,7 @@ export const piRpcSlice = createSlice({
       });
     },
 
-    sessionPathUpdated(
-      state,
-      action: PayloadAction<{
-        sessionId: string;
-        sessionPath: string | null;
-        savedSessionId?: string | null;
-      }>,
-    ) {
-      const { sessionId: sid, sessionPath } = action.payload;
-      const session = state.sessions[sid];
-      if (!session) return;
-      if (
-        session.activeSessionPath &&
-        session.activeSessionPath !== sessionPath &&
-        session.responseMeasurement?.measurement.callStatistics?.sessionPath !== sessionPath
-      )
-        session.responseMeasurement = undefined;
-      replaceSessionPath(session, sessionPath);
-      if (action.payload.savedSessionId) {
-        const priorIdentity = session.activityRuntimeSessionId ?? session.activityRange?.sessionId;
-        if (priorIdentity && priorIdentity !== action.payload.savedSessionId)
-          resetActivityIdentity(session);
-        session.activityRuntimeSessionId = action.payload.savedSessionId;
-      }
-    },
+    sessionPathUpdated: receiveSessionPath,
 
     activityLoaded(
       state,
