@@ -159,12 +159,14 @@ class TestCiPathClassifier(unittest.TestCase):
         for path in ("scripts/check_harness_layers.py", "scripts/tests/test_check_harness_layers.py",
                      "tools/pivan-harness/harness-layers.json", "scripts/python-dead-code.json",
                      "scripts/check_production_file_sizes.py", "scripts/production-file-sizes.json",
-                     "scripts/tests/test_check_production_file_sizes.py"):
+                     "scripts/tests/test_check_production_file_sizes.py",
+                     "ruff.toml", "scripts/check_python_lint.py", "scripts/python-lint-requirements.txt",
+                     "scripts/python-lint.json", "scripts/tests/test_check_python_lint.py"):
             with self.subTest(path=path):
                 self.assert_jobs([path, "docs/guide.md"], full=True, docs=False, harness=True)
         for unknown in ("scripts/check_harness_layers_extra.py", "scripts/tests/test_check_harness_layers_extra.py",
                         "scripts/check_python_dead_code.py", "scripts/python-dead-code-requirements.txt",
-                        "scripts/production-file-sizes-extra.json"):
+                        "scripts/production-file-sizes-extra.json", "scripts/python-lint-extra.json"):
             with self.subTest(path=unknown):
                 result = self.assert_jobs([unknown], full=True, docs=False, node=True, rust=True, harness=True)
                 self.assertIn("fail closed", result.reason)

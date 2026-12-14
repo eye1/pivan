@@ -23,7 +23,8 @@ Maintained code carries no comments. A reader learns what the code does from nam
 
 - A new comment fails CI. Decide whether it is a decision (write an ADR), a hack (open a task) or noise (delete it).
 - ESLint `no-empty` stays on. A block that holds only a comment is not empty to ESLint, so an intentionally swallowed error needs a statement in the block instead of a comment; make the handling explicit rather than adding a comment.
-- A `eslint-disable` keeps its `-- reason` text: it is part of the directive and [frontend lint enforcement](../frontend-lint-enforcement.md) requires it.
+- An `eslint-disable` keeps its `-- reason` text: it is part of the directive and [frontend lint enforcement](../frontend-lint-enforcement.md) requires it.
+- `noqa` is an allowed directive under this ADR; see [Python correctness lint](../python-lint.md) for whether it suppresses findings there.
 - Behavior, lint, type and test results, and the argparse `--help` output, are unchanged by the purge.
 
 ## Code location
