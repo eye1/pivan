@@ -185,6 +185,7 @@
         "task_resource_fence",
         "task_scratch",
         "scratch_filesystem",
+        "scratch_image_files",
         "task_scratch_categories",
         "task_retention_identity",
         "system_temp_cleanup",
@@ -322,8 +323,8 @@
     {
       "name": "workspace-use-cases",
       "layer": "application",
-      "role": "Epic publication and workspace consistency validation.",
-      "modules": ["epic_creation", "harness_validation"]
+      "role": "Epic publication, workspace consistency validation and task screenshot import.",
+      "modules": ["epic_creation", "harness_validation", "task_scratch_import"]
     },
     {
       "name": "start-record-use-cases",
@@ -418,7 +419,7 @@
     {"module": "app_interface", "bytes": 16531, "reason": "Removed the live git.change-size operation."},
     {"module": "branch_health", "bytes": 7783, "reason": "Enrollment and report rules moved to domain; locked sequencing stays in application."},
     {"module": "branch_health_store", "bytes": 6236, "reason": "Store validation moved to domain; file and lock mechanics stay in the adapter."},
-    {"module": "cli", "bytes": 33641, "reason": "Size when the ratchet was introduced."},
+    {"module": "cli", "bytes": 33635, "reason": "Size after shortening the scratch command summary."},
     {"module": "kanban_pr_disposition", "bytes": 3562, "reason": "Size after retargeting the Kanban writer imports."},
     {"module": "kanban_pr_record", "bytes": 2720, "reason": "Size after retargeting the Kanban writer imports."},
     {"module": "kanban_transition", "bytes": 5731, "reason": "Thin command for the Kanban transition use case."},
@@ -456,7 +457,7 @@
     {"module": "rh-task-ready", "bytes": 1376, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-task-reopen", "bytes": 2032, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-task-retention", "bytes": 1413, "reason": "Size when the ratchet was introduced."},
-    {"module": "rh-task-scratch", "bytes": 2982, "reason": "Extract descriptor-relative filesystem safety into an adapter."},
+    {"module": "rh-task-scratch", "bytes": 3779, "reason": "Add screenshot import argument handling and output; filesystem safety stays in adapters."},
     {"module": "rh-task-source-setup", "bytes": 4500, "reason": "Argument handling, lease and output; catalog readers import the adapter directly."},
     {"module": "rh-task-start", "bytes": 4074, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-task-successor", "bytes": 812, "reason": "Size when the ratchet was introduced."},

@@ -130,7 +130,7 @@
     {
       "path": "docs/pivan-harness-cli.md",
       "section": "## Commands",
-      "bytes": 6318,
+      "bytes": 6315,
       "reason": "Existing CLI reference groups the interface, limits and recovery behavior at its routed heading."
     },
     {
@@ -202,7 +202,7 @@
     {
       "path": "docs/task-scratch.md",
       "section": "## Explicit recovery and disposable categories",
-      "bytes": 7548,
+      "bytes": 7365,
       "reason": "Existing scratch contract groups retention boundaries with exact recovery and verification steps."
     },
     {
@@ -245,7 +245,7 @@
     },
     {
       "path": "src-tauri/harness-skills/.agents/skills/task/task-lifecycle.md",
-      "bytes": 19069,
+      "bytes": 18394,
       "reason": "Existing lifecycle reference keeps task creation, close and recovery procedures together."
     }
   ]

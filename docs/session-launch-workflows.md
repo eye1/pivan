@@ -313,28 +313,12 @@ or a standard OS-alias exception questionnaire. Unexpected unsafe sources still 
 readiness under the unchanged strict retention rules. No historical path migration
 is performed; old alias-containing source strings are not normalized into admission.
 
-Both prompt render paths attach the staged images and require the creator to resolve
-each canonical newly created ticket with
-`pivan-harness task-scratch path <absolute-new-task-path> --category evidence --create`,
-then retain independent relevant copies only in the returned evidence directory's
-`input-images/`. Never construct a root or fall back to artifacts/content/OS temp
-when the resolver or category is unavailable. Do not reuse
-another ticket's inherited scratch context. Use exclusive safe filenames, byte/size/
-SHA-256 readback, valid task-relative links in checklist Notes and the spec and actual retained-image
-inspection before each ticket's finalization or an opted-in handoff. Reject foreign,
-symlinked or escaping paths; preserve existing files on collisions or failure.
-Missing sources, failed retention, broken links or a destination that is not ignored
-and untracked block readiness.
-
-Submitted images remain local-only: never stage, commit, upload or promote them to
-tracked task/epic `content/` or `.github/pr-assets`. `input-images/` is separate from
-generated smoke captures in the evidence directory's `screenshots/`; submitted
-evidence is not smoke or readiness proof. Verified
-copies outlive composer/session cleanup and implementation handoff only until
-configured evidence/default expiry through existing
-[terminal task-scratch retention](task-scratch.md#automatic-terminal-task-retention).
-Their relative links may then break and are not remotely viewable; keep essential
-interpretation and verification in durable task text. Future submissions only;
-historical content and cleanup timing are unchanged. This is a creator instruction
-contract, not a native guarantee that a model obeyed it or restart recovery for
-session temp files.
+Both prompt render paths attach the staged images and direct the creator to
+[`task-scratch import-input-images`](pivan-harness-cli.md#categorized-task-scratch)
+for each new ticket, without an alternate storage path. The creator inspects the
+retained copies and keeps interpretation, verification and resolving links in
+checklist Notes and the spec (plan if exempt). Failed imports and broken links block
+readiness and opted-in handoff. Submitted images are local-only: disclose that their
+links can break after [evidence expiry](task-scratch.md#explicit-recovery-and-disposable-categories)
+and never commit, upload or use them as smoke proof. This is a creator instruction
+contract, not a native guarantee of compliance or session temp-file recovery.

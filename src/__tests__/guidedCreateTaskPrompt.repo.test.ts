@@ -202,16 +202,14 @@ describe("Guided Create supplied inputs", () => {
     expect(prompt).not.toContain(templateHeading);
     expect(prompt).toContain(JSON.stringify(image.tempPath));
     expect(prompt.indexOf(attachmentHeading)).toBeGreaterThan(prompt.indexOf("## Before drafting"));
+    const importCommand = "pivan-harness task-scratch import-input-images <absolute-new-task-path>";
     for (const contract of [
-      "pivan-harness task-scratch path <absolute-new-task-path> --category evidence --create",
-      "`input-images/`",
-      "`screenshots/`",
-      "SHA-256",
-      "Native code resolves the trusted OS temporary base",
-      "supplies canonical component-safe source paths",
-      "Use manifest paths literally",
-      "do not normalize arbitrary supplied paths",
-      "unexpected unsafe source still blocks readiness",
+      `${importCommand} --image <absolute-manifest-path>`,
+      "Pass manifest paths literally as arguments",
+      "A nonzero exit blocks readiness and autostart",
+      "Inspect each verified copy",
+      "checklist **Notes** and the spec (plan if exempt)",
+      "local-only and links can break after evidence expiry",
     ])
       expect(prompt).toContain(contract);
     for (const absent of [
@@ -225,18 +223,12 @@ describe("Guided Create supplied inputs", () => {
     ])
       expect(prompt).not.toContain(absent);
     const lifecycle = readFileSync(lifecyclePath, "utf8");
-    for (const rule of [
-      "Native code resolves only its trusted OS temporary base",
-      "Unexpected unsafe sources still block readiness",
-      "no-follow source/destination paths",
-    ])
-      expect(lifecycle).toContain(rule);
+    expect(lifecycle).toContain(importCommand);
+    expect(lifecycle).toContain("A nonzero exit or broken link blocks readiness and autostart");
   });
 
   it("omits retention work for text-only intake", () => {
-    expect(promptFor({ ...general, images: [] })).not.toContain(
-      "<returned-evidence-directory>/input-images/",
-    );
+    expect(promptFor({ ...general, images: [] })).not.toContain("task-scratch import-input-images");
   });
 
   it("rejects an invalid preset before building a prompt even with a written idea", () => {

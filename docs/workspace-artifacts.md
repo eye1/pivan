@@ -12,12 +12,9 @@ may publish genuinely approved exact-path non-code epic reference maintenance wi
 a new task/PR; it does not publish ignored artifacts, revive task-content or authorize
 migration, policy/safety changes, source delivery or automatic content sync.
 
-Guided Create submitted screenshots are temporary evidence, not retained artifacts:
-resolve each canonical ticket with
-`pivan-harness task-scratch path <absolute-new-task-path> --category evidence --create`
-and use its returned directory's `input-images/`. These local-only copies expire with
-configured evidence/default scratch cleanup; links can later break, so preserve
-essential interpretation in durable task text.
+Guided Create screenshots are temporary evidence, not retained artifacts. See
+[task scratch](task-scratch.md#explicit-recovery-and-disposable-categories) for
+where the separate copies go and when they expire.
 
 Artifacts are local-only and are not protected by Git sync. You may independently
 back up the workspace artifacts folder using rsync or any tool you choose.
@@ -114,19 +111,8 @@ exclusive creation. Read back size/SHA-256 before linking each accepted copy fro
 the task; same-byte destinations may be reused only after verification. Differing
 collisions preserve originals and refuse or use a proven collision-safe fresh name.
 Never force-add ignored bytes or copy secrets. For temporary guided Create images,
-apply the same integrity checks to independent copies in each resolver-returned
-evidence directory's `input-images/`, separate from generated `screenshots/` smoke.
-Inspect the accepted task copies and preserve provenance, verification and essential
-interpretation in checklist/spec/trace text. Missing/mismatched copies, unsafe or
-nonignored destinations and broken pre-expiry links block readiness. See
-[the full screenshot contract](session-launch-workflows.md#screenshot-intake).
-Native composer/session cleanup owns only its temporary staging, never task-specific
-evidence copies or retained artifacts. Task copies outlive that cleanup and handoff
-only until ordinary scheduler-owned scratch expiry; no image-specific hold is added.
-
-Submitted guided Create images are therefore temporary evidence, not retained artifacts;
-the artifact rule otherwise remains unchanged. Genuine retained attachments, existing artifact copies and historical links remain
-unchanged; no migration or cleanup is implied.
+use the [screenshot intake contract](session-launch-workflows.md#screenshot-intake)
+instead of the retained-artifact workflow.
 
 <a id="backup-retirement-t1684"></a>
 
