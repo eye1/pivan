@@ -171,7 +171,7 @@ Review guidance meaning separately from machine-observable path/schema/navigatio
 
 **Docs-only changes** use formatting or targeted Prettier, `git diff --check`, Markdown link/anchor/stale-reference checks, and release-note validation when a fragment is added. Record skipped source, local-full-profile and nightly-only jobs as not applicable, not as passed.
 
-For frontend test placement, fixtures and assertions, follow [Frontend testing](frontend-testing.md). See its [manifest guide](frontend-testing.md#maintain-the-manifest) for the lint guard and advisory frontend test report.
+[Frontend testing](frontend-testing.md) owns placement, fixtures, assertions and manifest checks. Run full Vitest locally; see [shard enrollment](ci-infrastructure.md#test-suites) for hosted CI.
 
 Useful targeted commands from the repo root:
 
