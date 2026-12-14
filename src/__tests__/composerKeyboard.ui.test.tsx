@@ -250,7 +250,6 @@ it("queues a pasted image even before its attachment state has rendered", async 
   renderWithProviders(<Composer initialDraft="queued" />, { store });
   await act(async () => {
     pasteImage(composer(), "queued");
-    // Updates stay unrendered until this act scope exits, like a slow render under load.
     while (!vi.mocked(piRpcCreateTempImageAttachment).mock.calls.length)
       await new Promise((resolve) => setTimeout(resolve, 0));
     for (let tick = 0; tick < 20; tick += 1) await Promise.resolve();

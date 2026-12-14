@@ -112,8 +112,6 @@ export function usePiHarnessInputController({
     PendingPiImageAttachment[]
   >([]);
   const pendingImageAttachmentsRef = useRef<PendingPiImageAttachment[]>([]);
-  // The ref is the synchronous source of truth, so a send right after a paste sees the
-  // attachment before React renders it; state only drives rendering.
   const updatePendingImageAttachments = useCallback(
     (update: (current: PendingPiImageAttachment[]) => PendingPiImageAttachment[]) => {
       const next = update(pendingImageAttachmentsRef.current);
