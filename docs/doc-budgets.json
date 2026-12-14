@@ -100,7 +100,7 @@
     {
       "path": "docs/integration-event-sources.md",
       "section": "## Pi RPC conformance matrix (current bundle)",
-      "bytes": 7963,
+      "bytes": 7956,
       "reason": "Existing event-source contract groups lifecycle, ordering and integration conditions."
     },
     {

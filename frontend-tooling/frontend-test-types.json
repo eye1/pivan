@@ -318,7 +318,10 @@
     "src/__tests__/PiMarkdown.test.tsx": 9677,
     "src/__tests__/PiModelAndSessionModals.test.tsx": 7923,
     "src/__tests__/PiReadFileReference.test.tsx": 1669,
-    "src/__tests__/PiReadinessPanel.test.tsx": 2699,
+    "src/__tests__/PiReadinessPanel.test.tsx": {
+      "bytes": 2701,
+      "reason": "Fixture version strings track the bundled Pi version; 1.10.0 is two characters longer than 1.8.0, with no added test content."
+    },
     "src/__tests__/PiSelectPickerModal.test.tsx": 3344,
     "src/__tests__/PiSessionCallbackCapture.test.tsx": 11061,
     "src/__tests__/PiSessionOrder.test.tsx": {
