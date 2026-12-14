@@ -6,6 +6,7 @@ import sys
 
 import pytest
 from agent.harness_kit import build_workspace, isolated_env, run
+import task_create_session
 
 MODULE = Path(__file__).resolve().parents[1] / "runtime/agent/rh-task-create-session.py"
 spec = importlib.util.spec_from_file_location("creator_cli", MODULE)
@@ -127,6 +128,57 @@ def test_unknown_epic_selectors_are_rejected_before_publication(epic, channel, m
     assert code == 1 and result["status"] == "rejected"
     assert "ID (e.g. E0005) or exact folder name (e.g. E0005-pivan)" in result["message"]
     assert not list(channel.glob("create-request-*"))
+
+
+@pytest.mark.parametrize("extra", [("--input", "-"), ("--request-id", REQUEST_ID), ("--observe",)])
+def test_questionnaire_rejects_submission_and_observation_flags(extra, monkeypatch, capsys):
+    monkeypatch.setattr(sys, "argv", [str(MODULE), "--questionnaire", *extra])
+    with pytest.raises(SystemExit) as error:
+        creator.main()
+    assert error.value.code == 2
+    assert capsys.readouterr().out == ""
+
+
+def test_questionnaire_falls_back_and_omits_stated_choices(monkeypatch, capsys):
+    monkeypatch.setattr(sys, "argv", [str(MODULE), "--questionnaire", "--omit", "planning-model", "--omit", "autostart"])
+    monkeypatch.setattr(creator, "discover", lambda: {"status": "unavailable", "message": "No live model catalog."})
+    assert creator.main() == 0
+    result = capsys.readouterr()
+    assert result.err == "No live model catalog.\n"
+    questions = json.loads(result.out)["questions"]
+    assert [question["id"] for question in questions] == ["implementationModel"]
+    assert questions[0]["options"] == [{"value": "app-default", "label": "App default"}]
+    assert questions[0]["allowOther"] is True
+
+
+def test_all_omitted_prints_no_block_and_does_not_discover(monkeypatch, capsys):
+    monkeypatch.setattr(sys, "argv", [str(MODULE), "--questionnaire", "--omit", "planning-model",
+                                     "--omit", "implementation-model", "--omit", "autostart"])
+    monkeypatch.setattr(creator, "discover", lambda: pytest.fail("No catalog was needed"))
+    assert creator.main() == 0
+    result = capsys.readouterr()
+    assert result.out == ""
+    assert result.err == "No launch questions remain.\n"
+
+
+@pytest.mark.parametrize("known", [True, False])
+def test_ref_form_is_normalized_or_locally_rejected(channel, main, monkeypatch, known):
+    provider, model_id = "provider/nested", "model-2"
+    ref = f"{provider}/{model_id}"
+    models = [{"provider": provider, "id": model_id, "ref": ref}] if known else []
+    monkeypatch.setattr(task_create_session, "discover", lambda: {"status": "ok", "models": models})
+    outcome = {"requestId": REQUEST_ID, "status": "started", "creatorSessionId": "fixture-creator"}
+    (channel / f"create-outcome-{REQUEST_ID}.json").write_text(json.dumps(outcome))
+    value = {**VALUE, "planningOverrides": {"model": ref}}
+    code, result = main(json.dumps(value).encode())
+    if known:
+        assert (code, result) == (0, outcome)
+        wire = json.loads((channel / f"create-request-{REQUEST_ID}.json").read_text())["input"]
+        assert wire == {**value, "planningOverrides": {"model": {"provider": provider, "id": model_id}}}
+    else:
+        assert code == 1 and result["status"] == "rejected"
+        assert ref not in result["message"]
+        assert not list(channel.glob("create-request-*"))
 
 
 def test_observe_and_revoked_diagnostics_are_secret_safe_and_never_publish(channel, main):

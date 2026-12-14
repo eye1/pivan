@@ -112,6 +112,31 @@ def test_ambiguous_or_non_directory_epics_publish_nothing(channel, workspace, ep
     assert not list(channel.glob("create-request-*"))
 
 
+def test_two_refs_use_one_catalog_and_the_longest_exact_provider(channel, monkeypatch):
+    calls = []
+
+    def discover():
+        calls.append(True)
+        return {"status": "ok", "models": [
+            {"provider": "vendor", "id": "sub/planner", "ref": "vendor/sub/planner"},
+            {"provider": "vendor/sub", "id": "planner", "ref": "vendor/sub/planner"},
+            {"provider": "vendor", "id": "worker", "ref": "vendor/worker"},
+        ]}
+
+    monkeypatch.setattr(creator, "discover", discover)
+    value = {**VALUE, "autostartImplementation": True,
+             "planningOverrides": {"model": "vendor/sub/planner", "thinkingLevel": "high"},
+             "implementationOverrides": {"model": "vendor/worker"}}
+    expected = {**value, "planningOverrides": {"model": {"provider": "vendor/sub", "id": "planner"}, "thinkingLevel": "high"},
+                "implementationOverrides": {"model": {"provider": "vendor", "id": "worker"}}}
+    result = creator.request(value, REQUEST_ID, wait=0)
+    assert result["status"] == "unknown"
+    path = channel / f"create-request-{REQUEST_ID}.json"
+    assert json.loads(path.read_text())["input"] == expected
+    assert creator.request(expected, REQUEST_ID, observe=True) == result
+    assert calls == [True]
+
+
 def test_no_live_capability_reports_manual_recovery(monkeypatch):
     monkeypatch.delenv("PIVAN_TASK_START_CHANNEL", raising=False)
     with pytest.raises(ValueError, match="New AI Session"):

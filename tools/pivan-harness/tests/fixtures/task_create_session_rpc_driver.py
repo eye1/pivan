@@ -9,6 +9,7 @@ import uuid
 from task_ready_rpc_driver import run, prepare_ready, create_tickets, append, rough_idea, REPO
 
 pending_prompt = None
+awaiting_launch_answers = False
 
 
 def assistant(emit, session, text):
@@ -26,7 +27,7 @@ def name_creator(workspace, root, slug):
 
 
 def handle(workspace, root, message, emit, session, model, thinking):
-    global pending_prompt
+    global pending_prompt, awaiting_launch_answers
     if session.name.startswith("kanban__"):
         append(root / "implementation.jsonl", {"session": str(session), "model": model["id"], "thinking": thinking})
         return
@@ -50,8 +51,25 @@ def handle(workspace, root, message, emit, session, model, thinking):
         append(root / "model-discovery.jsonl", entry)
         assistant(emit, session, "Model discovery " + outcome["status"] + ".")
         return
-    if message.startswith("delegate "):
-        scenario = message.split(" ", 1)[1].strip()
+    if message == "launch questionnaire":
+        result = subprocess.run(["pivan-harness", "task-create-session", "--questionnaire"], cwd=workspace,
+                                capture_output=True, text=True, timeout=45, check=True)
+        block = json.loads(result.stdout)
+        append(root / "launch-questionnaire.jsonl", {"block": block, "stderr": result.stderr})
+        awaiting_launch_answers = True
+        assistant(emit, session, "```json\n" + result.stdout.rstrip() + "\n```")
+        return
+    launch_ref = None
+    if message.startswith("Questionnaire answers:") and awaiting_launch_answers:
+        answers = set(message.splitlines()[1:])
+        launch_ref = "fixture/worker"
+        if not {f"- Planning model (planningModel): user selected: worker [{launch_ref}]",
+                "- Implementation model (implementationModel): user selected: App default [app-default]",
+                "- Autostart implementation (autostart): user selected: No [no]"} <= answers:
+            raise RuntimeError("fixture expects worker, App default, and No in the launch questionnaire")
+        awaiting_launch_answers = False
+    if message.startswith("delegate ") or launch_ref:
+        scenario = "launch-ref" if launch_ref else message.split(" ", 1)[1].strip()
         if scenario == "replay":
             saved = json.loads((root / "last-create-request.json").read_text())
         else:
@@ -63,6 +81,8 @@ def handle(workspace, root, message, emit, session, model, thinking):
                 value["slug"] = "INVALID_HINT"
             if scenario == "overrides":
                 value.update(autostartImplementation=True, planningOverrides={"model": {"provider": "fixture", "id": "smoke"}, "thinkingLevel": "high"}, implementationOverrides={"model": {"provider": "fixture", "id": "worker"}, "thinkingLevel": "off"})
+            if launch_ref:
+                value.update(autostartImplementation=False, planningOverrides={"model": launch_ref})
             saved = {"id": uuid.uuid4().hex, "input": value}
             (root / "last-create-request.json").write_text(json.dumps(saved))
         path = root / ("create-input-" + saved["id"] + ".json")
@@ -79,7 +99,7 @@ def handle(workspace, root, message, emit, session, model, thinking):
             "### Operator additions — rough idea from creation dialog\n\n" in message):
         pending_prompt = message
         slug_hint = next((line for line in message.splitlines() if line.startswith("Proposed slug (caller hint, refinable): ")), None)
-        append(root / "creators.jsonl", {"session": str(session), "model": model["id"], "thinking": thinking, "autostart": "Autostart implementation — captured" in message, "slugHint": slug_hint})
+        append(root / "creators.jsonl", {"session": str(session), "model": model["id"], "provider": model.get("provider"), "thinking": thinking, "autostart": "Autostart implementation — captured" in message, "slugHint": slug_hint})
         if "Delegated creator smoke self-name" in rough_idea(message):
             if "pivan-harness task-create-name --slug <slug>" not in message:
                 raise RuntimeError("fixture creator did not receive the self-naming rule")
@@ -96,12 +116,23 @@ def handle(workspace, root, message, emit, session, model, thinking):
         name_creator(workspace, root, "late-name")
         assistant(emit, session, "Late naming record sent by the fixture.")
         return
-    assistant(emit, session, "Caller ready. Send delegate defaults, delegate folder, delegate folder-typo, delegate hint, delegate invalid-slug, delegate self-name, delegate overrides, delegate replay or delegate negative.")
+    assistant(emit, session, "Caller ready. Send launch questionnaire, delegate defaults, delegate folder, delegate folder-typo, delegate hint, delegate invalid-slug, delegate self-name, delegate overrides, delegate replay or delegate negative.")
+
+
+def prepare_launch_catalog(run):
+    from remote_ci_repair_app import prepare_model_catalog
+
+    receipt = json.loads((run / "receipt.json").read_text())
+    if receipt.get("status") != "ready" or receipt.get("rpcFixture") != "task-create-session" or receipt.get("runDir") != str(run):
+        raise ValueError("Catalog setup requires the ready task-create-session smoke run directory")
+    prepare_model_catalog(run)
 
 
 if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[1] == "--prepare":
         prepare_ready(Path(sys.argv[2]).resolve())
+    elif len(sys.argv) == 3 and sys.argv[1] == "--prepare-catalog":
+        prepare_launch_catalog(Path(sys.argv[2]).resolve(strict=True))
     elif "--version" in sys.argv:
         print("0.87.1")
     else:
