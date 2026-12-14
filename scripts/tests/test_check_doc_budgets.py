@@ -182,6 +182,6 @@ class TestDocBudgets(unittest.TestCase):
         self.assert_failure(budgets.SCENARIOS, "symlinked input")
 
     def test_non_markdown_and_uncovered_root_file_are_ignored(self):
-        for path in ("SETUP.md", "docs/pitch/example.html", f"{budgets.SKILLS}/task/schema.json"):
+        for path in ("SETUP.md", "docs/example-note.html", f"{budgets.SKILLS}/task/schema.json"):
             self.write_size(path, None, 70_000)
         self.assertEqual(budgets.check(self.root), [])

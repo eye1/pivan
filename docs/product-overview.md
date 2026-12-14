@@ -224,7 +224,6 @@ That is one person's usage on their own projects. It shows that the flow holds u
 
 - Install: [`SETUP.md`](../SETUP.md).
 - Short introduction and contributing: [`README.md`](../README.md).
-- The pitch, as slides: [`pitch/pivan-pitch.pdf`](pitch/pivan-pitch.pdf).
 - Guidance for changing the interface and its wording: [`ui-design-and-copy.md`](ui-design-and-copy.md).
 - Whole-system diagram, component responsibilities and network boundaries: [`components-overview.md`](components-overview.md).
 - Source and implementation map: [`pivan-overview.md`](pivan-overview.md).
