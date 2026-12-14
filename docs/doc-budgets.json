@@ -240,7 +240,7 @@
     },
     {
       "path": "src-tauri/harness-skills/.agents/skills/task/task-execution.md",
-      "bytes": 16639,
+      "bytes": 16559,
       "reason": "Existing on-demand procedures combine operational choices, safety boundaries and recovery steps."
     },
     {
