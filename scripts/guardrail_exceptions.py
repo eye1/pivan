@@ -5,6 +5,10 @@ Read-only and advisory: it lists registry rows with counts, the rows added,
 removed or changed since a Git ref, weakly justified and oldest rows, and an
 inventory of inline suppression directives. It never fails on what it finds;
 it exits nonzero only when it cannot read its inputs.
+
+--facts and --html write a review page outside the checkout. The page's verdict,
+takeaways and notes come from an --analysis file written from the facts; see
+docs/development-testing.md#guardrail-exception-report.
 """
 from __future__ import annotations
 
@@ -55,6 +59,8 @@ UNCOVERED = (
      "note": "hard-coded allow-sets and allowlists inside the checker"},
     {"source": "ruff.toml", "note": "global and per-file rule ignores"},
     {"source": ".knip.json", "note": "ignored files and dependencies"},
+    {"source": "src-tauri/backend-ownership.json", "note": "allowed dependencies between Rust backend modules"},
+    {"source": "frontend-tooling/frontend-test-types.json", "note": "legacy frontend tests without a declared test type"},
 )
 
 MIN_REASON_WORDS = 4
@@ -331,13 +337,54 @@ def render_text(report: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+def output_path(root: Path, value: str) -> Path:
+    path = Path(value).expanduser().resolve()
+    if path.is_relative_to(root.resolve()):
+        raise ReportError(f"{value}: write outside the checkout; this report never writes to the repository")
+    if not path.parent.is_dir():
+        raise ReportError(f"{value}: the parent directory does not exist")
+    return path
+
+
+def write_outputs(root: Path, args: argparse.Namespace) -> None:
+    from datetime import datetime, timezone
+
+    from scripts import guardrail_report_analysis, guardrail_report_facts, guardrail_report_html
+
+    facts_path = output_path(root, args.facts) if args.facts else None
+    html_path = output_path(root, args.html) if args.html else None
+    facts = guardrail_report_facts.collect(root, datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
+    analysis, state = (None, "missing")
+    if html_path:
+        analysis, state = guardrail_report_analysis.load(Path(args.analysis) if args.analysis else None, facts)
+    if facts_path:
+        facts_path.write_text(json.dumps(facts, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        print(f"facts {facts['factsId']}: {facts_path}")
+    if html_path:
+        html_path.write_text(guardrail_report_html.render(facts, analysis, state), encoding="utf-8")
+        print(f"html ({'analysis ' + state}): {html_path}")
+    if html_path and state != "current":
+        print(f"guardrail_exceptions: analysis {state}; the page shows measurements only. "
+              f"Write the analysis as described in {guardrail_report_facts.DOC_ANCHOR}.", file=sys.stderr)
+
+
 def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--since", metavar="REF", help="also show rows and suppressions added or removed since this Git ref")
     parser.add_argument("--oldest", metavar="N", type=int, default=10, help="number of oldest rows to list (default: 10)")
     parser.add_argument("--json", action="store_true", help="print the report as JSON")
+    parser.add_argument("--facts", metavar="PATH", help="write the review measurements as JSON for an analysis")
+    parser.add_argument("--html", metavar="PATH", help="write the review page as HTML")
+    parser.add_argument("--analysis", metavar="PATH", help="analysis JSON with the verdict, takeaways and notes for --html")
     args = parser.parse_args(argv)
+    if args.analysis and not args.html:
+        parser.error("--analysis needs --html")
+    if (args.facts or args.html) and (args.since or args.json):
+        parser.error("--facts and --html cannot be combined with --since or --json")
     try:
+        if args.facts or args.html:
+            write_outputs(root, args)
+            return 0
         report = build_report(root, args.since, args.oldest)
     except ReportError as error:
         print(f"guardrail_exceptions: {error}", file=sys.stderr)

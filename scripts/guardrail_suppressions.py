@@ -9,7 +9,8 @@ import tokenize
 from scripts.check_no_comments import LANGUAGES, scan
 
 SUPPRESSION_TYPES = ("eslint-disable", "@ts-ignore", "@ts-expect-error", "noqa", "type: ignore",
-                     "pragma: no cover", "rust allow")
+                     "pragma: no cover", "rust allow", "rust expect")
+LANGUAGE_NAMES = {"js": "JS/TS", "jsx": "JS/TS", "python": "Python", "rust": "Rust"}
 COMMENT_PATTERNS = {
     "js": (("eslint-disable", re.compile(r"eslint-disable")),
            ("@ts-ignore", re.compile(r"@ts-ignore\b")),
@@ -18,8 +19,17 @@ COMMENT_PATTERNS = {
                ("type: ignore", re.compile(r"#\s*type:\s*ignore\b")),
                ("pragma: no cover", re.compile(r"#\s*pragma:\s*no\s+cover\b"))),
 }
-RUST_ALLOW = re.compile(r"^[ \t]*#!?\[allow\(", re.MULTILINE)
-CANDIDATE = r"eslint-disable|@ts-ignore|@ts-expect-error|noqa|type:[[:space:]]*ignore|pragma:|#!?\[allow\("
+RUST_ATTRIBUTE = re.compile(r"^[ \t]*#!?\[(allow|expect)\(", re.MULTILINE)
+RUST_REASON = re.compile(r'reason\s*=\s*"((?:[^"\\]|\\.)*)"')
+RULE_AND_REASON = {
+    "eslint-disable": re.compile(r"eslint-disable(?:-next-line|-line)?\s*([^\s*]*)(?:[^-]*--\s*(.*?))?\s*(?:\*/)?$"),
+    "@ts-ignore": re.compile(r"(@ts-ignore)\s*(.*?)\s*(?:\*/)?$"),
+    "@ts-expect-error": re.compile(r"(@ts-expect-error)\s*(.*?)\s*(?:\*/)?$"),
+    "noqa": re.compile(r"#\s*noqa\b:?\s*([A-Z0-9, ]*[A-Z0-9])?\s*(.*)$"),
+    "type: ignore": re.compile(r"#\s*type:\s*ignore(\[[^\]]*\])?\s*(.*)$"),
+    "pragma: no cover": re.compile(r"#\s*pragma:\s*no\s+cover()\s*(.*)$"),
+}
+CANDIDATE = r"eslint-disable|@ts-ignore|@ts-expect-error|noqa|type:[[:space:]]*ignore|pragma:|#!?\[(allow|expect)\("
 SCANNED_SUFFIXES = tuple(sorted(suffix for suffix, language in LANGUAGES.items()
                                 if language in ("js", "jsx", "python", "rust")))
 
@@ -52,32 +62,74 @@ def _read(root: Path, commit: str | None, path: str) -> str:
     return result.stdout.decode("utf-8")
 
 
-def count_file(path: str, text: str) -> Counter:
-    language = LANGUAGES.get(PurePosixPath(path).suffix)
-    counts: Counter = Counter()
-    if language == "rust":
-        counts["rust allow"] = len(RUST_ALLOW.findall(text))
+def _rust_attributes(text: str) -> list[tuple[str, int, str]]:
+    found = []
+    for match in RUST_ATTRIBUTE.finditer(text):
+        end = text.find(")]", match.end())
+        body = " ".join(text[match.start():len(text) if end < 0 else end + 2].split())
+        found.append((f"rust {match.group(1)}", text.count("\n", 0, match.start()) + 1, body))
+    return found
+
+
+def _comment_directives(path: str, text: str, language: str | None) -> list[tuple[str, int, str]]:
     patterns = COMMENT_PATTERNS.get("js" if language == "jsx" else language, ())
-    if patterns:
-        for comment in scan(path, text):
-            if not comment.allowed or comment.kind == "shebang":
-                continue
-            body = text[comment.start:comment.end]
-            counts.update(kind for kind, pattern in patterns if pattern.search(body))
-    return +counts
+    if not patterns:
+        return []
+    found = []
+    for comment in scan(path, text):
+        if not comment.allowed or comment.kind == "shebang":
+            continue
+        body = " ".join(text[comment.start:comment.end].split())
+        line = text.count("\n", 0, comment.start) + 1
+        found.extend((kind, line, body) for kind, pattern in patterns if pattern.search(body))
+    return found
+
+
+def _rule_and_reason(kind: str, body: str) -> tuple[str, str]:
+    if kind.startswith("rust "):
+        inner = body[body.find("(") + 1:body.rfind(")]") if body.endswith(")]") else len(body)]
+        reason = RUST_REASON.search(inner)
+        rules = RUST_REASON.sub("", inner).replace(",", " ").split()
+        return " ".join(rules), reason.group(1) if reason else ""
+    match = RULE_AND_REASON[kind].search(body)
+    if not match:
+        return "", ""
+    return (match.group(1) or "").strip(), (match.group(2) or "").strip(" -:\u2013\u2014")
+
+
+def directives(path: str, text: str) -> list[dict]:
+    language = LANGUAGES.get(PurePosixPath(path).suffix)
+    if language not in LANGUAGE_NAMES:
+        return []
+    found = _rust_attributes(text) if language == "rust" else _comment_directives(path, text, language)
+    result = []
+    for kind, line, body in sorted(found, key=lambda item: item[1]):
+        rule, reason = _rule_and_reason(kind, body)
+        result.append({"path": path, "line": line, "language": LANGUAGE_NAMES[language], "type": kind,
+                       "rule": rule, "reason": reason})
+    return result
+
+
+def _scan_tree(root: Path, commit: str | None) -> tuple[list[dict], list[str]]:
+    found, unscanned = [], []
+    for path in _candidates(root, commit):
+        try:
+            found.extend(directives(path, _read(root, commit, path)))
+        except (OSError, UnicodeDecodeError, SyntaxError, ValueError, tokenize.TokenError):
+            unscanned.append(path)
+    return found, unscanned
+
+
+def current_directives(root: Path) -> tuple[list[dict], list[str]]:
+    return _scan_tree(root, None)
 
 
 def _by_file(root: Path, commit: str | None) -> tuple[dict[str, Counter], list[str]]:
-    found, unscanned = {}, []
-    for path in _candidates(root, commit):
-        try:
-            counts = count_file(path, _read(root, commit, path))
-        except (OSError, UnicodeDecodeError, SyntaxError, ValueError, tokenize.TokenError):
-            unscanned.append(path)
-            continue
-        if counts:
-            found[path] = counts
-    return found, unscanned
+    found, unscanned = _scan_tree(root, commit)
+    counts: dict[str, Counter] = {}
+    for item in found:
+        counts.setdefault(item["path"], Counter())[item["type"]] += 1
+    return counts, unscanned
 
 
 def _ordered(counts: Counter) -> dict[str, int]:
