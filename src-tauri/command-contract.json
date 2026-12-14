@@ -50,6 +50,7 @@
   "create_workspace_directory": ["parent_path", "name"],
   "create_workspace_file": ["parent_path", "name", "content"],
   "delete_workspace_entry": ["path"],
+  "import_dropped_entries": ["workspace_root", "target_dir", "sources"],
   "list_all_git_changes": ["include_clean"],
   "observe_git_comparison": ["root", "base", "refresh_target", "part"],
   "read_git_comparison_file": ["comparison", "entry"],

@@ -605,6 +605,9 @@
       "session_id_ops": "Registers and removes cockpit identifiers during Pi session start and close.",
       "workspace_ops": "Resolves the current workspace for task receipts, workspace commands and session grouping."
     },
+    "src/transport/workspace_entries.rs": {
+      "workspace_ops": "Delegates Workspace entry mutations and dropped-file imports to the native workspace owner."
+    },
     "src/workspace_scan.rs": {
       "workspace_ops": "Fresh selected/configured-root or canonical-path observations; no cached authorization. Readiness additionally observes embedded scaffold drift."
     }

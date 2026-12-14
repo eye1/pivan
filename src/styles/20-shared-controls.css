@@ -45,7 +45,8 @@
   display: none;
 }
 
-.worktree-removal-dialog {
+.worktree-removal-dialog,
+.drop-conflict-dialog {
   position: fixed;
   inset: 0;
   margin: auto;
@@ -55,12 +56,27 @@
   color: var(--text-main);
 }
 
-.worktree-removal-dialog code {
+.worktree-removal-dialog code,
+.drop-conflict-dialog strong {
   overflow-wrap: anywhere;
 }
 
-.worktree-removal-dialog::backdrop {
+.worktree-removal-dialog::backdrop,
+.drop-conflict-dialog::backdrop {
   background: rgba(2, 6, 23, 0.55);
+}
+
+.drop-conflict-dialog .modal-actions button {
+  border: 1px solid color-mix(in srgb, var(--text-muted) 66%, var(--bg-panel));
+}
+
+.drop-conflict-dialog .modal-actions button:focus-visible {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 2px;
+}
+
+.drop-conflict-dialog .modal-actions .danger-button {
+  color: #fecaca;
 }
 
 .worktree-removal-status {

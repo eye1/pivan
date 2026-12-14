@@ -22,7 +22,7 @@
     {
       "path": "docs/adr/0005-unsafe-ffi-invariants.md",
       "section": "## Decision",
-      "bytes": 8452,
+      "bytes": 8394,
       "reason": "Existing decision keeps the unsafe invariants and their code locations together."
     },
     {

@@ -1,4 +1,5 @@
 mod cache;
+pub mod dropped_entries;
 #[cfg(test)]
 mod file_tests;
 pub mod files;

@@ -1,3 +1,4 @@
+import { getCurrentWebview } from "@tauri-apps/api/webview";
 import type { DevBridgeCommand, DevBridgeResult } from "../services/devBridgeEvents";
 import { fail } from "./devBridgeFailure";
 import { seedSchedulerSmoke } from "../lib/schedulerObservations";
@@ -92,11 +93,68 @@ async function handleGitBackgroundSmoke(
   };
 }
 
+async function sendWorkspaceDropSmoke(
+  command: Extract<DevBridgeCommand, { type: "workspace-drop-smoke" }>,
+  store: SmokeContext["store"],
+): Promise<DevBridgeResult> {
+  if (
+    !import.meta.env.DEV ||
+    !import.meta.env.VITE_PIVAN_DISPOSABLE_DEV_START ||
+    import.meta.env.VITE_PIVAN_DEMO === "1"
+  )
+    return fail("Workspace drop smoke requires a fresh disposable dev launcher run");
+  const about = await getAboutInfo();
+  const root = store.getState().workspace.summary?.root;
+  if (
+    !root ||
+    root !== command.expectedWorkspace ||
+    root !== about.workspaceRoot ||
+    !command.expectedInstance ||
+    command.expectedInstance !== about.devInstanceId ||
+    about.buildMode !== "development"
+  )
+    return fail("Workspace drop smoke instance or fixture mismatch");
+
+  const webview = getCurrentWebview();
+  const target = { kind: "Webview", label: webview.label } as const;
+  if (command.action === "leave") {
+    await webview.emitTo(target, "tauri://drag-leave");
+    return { ok: true, synthetic: true };
+  }
+  if (command.action !== "enter" && command.action !== "over" && command.action !== "drop")
+    return fail("Unknown workspace drop smoke action");
+  const row = Array.from(
+    document.querySelectorAll<HTMLElement>("[data-workspace-drop-surface] [data-workspace-path]"),
+  ).find((element) => element.dataset.workspacePath === `${root}/${command.row}`);
+  if (!row) return fail("Workspace drop smoke requires a rendered Workspace tree row");
+  const rect = row.getBoundingClientRect();
+  const x = rect.x + rect.width / 2;
+  const y = rect.y + rect.height / 2;
+  if (!row.contains(document.elementFromPoint(x, y)))
+    return fail("Workspace drop smoke row center is not hittable");
+  const sources = command.sources ?? [];
+  if (
+    !Array.isArray(sources) ||
+    sources.length > 16 ||
+    sources.some(
+      (name) =>
+        typeof name !== "string" || !/^(?:volume\/)?[a-zA-Z0-9][a-zA-Z0-9._ -]{0,80}$/.test(name),
+    )
+  )
+    return fail("Workspace drop smoke accepts only named entries under artifacts/.drop-smoke");
+  const scale = about.os === "macos" ? 1 : window.devicePixelRatio || 1;
+  const position = { x: x * scale, y: y * scale };
+  const paths = sources.map((name) => `${root}/artifacts/.drop-smoke/${name}`);
+  await webview.emitTo(target, `tauri://drag-${command.action}`, { position, paths });
+  return { ok: true, synthetic: true, position };
+}
+
 export async function handleDevBridgeSmoke(
   command: Extract<
     DevBridgeCommand,
     {
       type:
+        | "workspace-drop-smoke"
         | "scheduler-smoke"
         | "git-background-smoke"
         | "protected-report-smoke"
@@ -107,6 +165,8 @@ export async function handleDevBridgeSmoke(
 ): Promise<DevBridgeResult> {
   const { store, dispatch } = context;
   switch (command.type) {
+    case "workspace-drop-smoke":
+      return sendWorkspaceDropSmoke(command, store);
     case "scheduler-smoke":
       return seedSchedulerSmoke(
         store.getState().workspace.summary?.root ?? null,

@@ -1,3 +1,4 @@
+pub mod dropped_entries;
 pub mod files;
 pub mod lifecycle;
 pub mod log_tail;

@@ -1,5 +1,6 @@
 import { invoke } from "./nativeTransport";
 import { open } from "@tauri-apps/plugin-dialog";
+import { getCurrentWebview, type DragDropEvent } from "@tauri-apps/api/webview";
 import type { LogTailSnapshot } from "../shared/logTail";
 
 export function readLogTail(workspace: string, path: string) {
@@ -137,6 +138,28 @@ export function createWorkspaceFile(parentPath: string, name: string, content: s
 
 export function deleteWorkspaceEntry(path: string) {
   return invoke<void>("delete_workspace_entry", { path });
+}
+
+export type WorkspaceDropEvent = DragDropEvent;
+export type DropResolution = "replace" | "keepBoth" | "skip";
+export type DroppedEntry = { source: string; resolution?: DropResolution };
+export type DropResult = { source: string } & (
+  | { status: "moved" | "copied" | "conflict"; destination: string }
+  | { status: "skipped" }
+  | { status: "failed"; reason: string }
+);
+
+export async function listenWorkspaceFileDrops(onEvent: (event: WorkspaceDropEvent) => void) {
+  if (!("__TAURI_INTERNALS__" in window)) return () => {};
+  return getCurrentWebview().onDragDropEvent(({ payload }) => onEvent(payload));
+}
+
+export function importDroppedEntries(
+  workspaceRoot: string,
+  targetDir: string,
+  sources: DroppedEntry[],
+) {
+  return invoke<DropResult[]>("import_dropped_entries", { workspaceRoot, targetDir, sources });
 }
 
 export function openWorkspacePathInDefaultApp(path: string) {
