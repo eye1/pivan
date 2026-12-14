@@ -6,6 +6,8 @@ from datetime import datetime, timezone
 from pathlib import PurePath
 import re
 
+from checklist_progress import visible_lines
+
 
 VALID_STATUSES = {
     "🟡 Not started",
@@ -31,6 +33,10 @@ def is_valid_created_at(value: str) -> bool:
     except ValueError:
         return False
     return parsed.tzinfo is not None and parsed.utcoffset() == timezone.utc.utcoffset(parsed)
+
+
+def verify_content(content: str, path: PurePath) -> list[str]:
+    return verify(visible_lines(content), path)
 
 
 def verify(lines: Iterable[str], path: PurePath) -> list[str]:

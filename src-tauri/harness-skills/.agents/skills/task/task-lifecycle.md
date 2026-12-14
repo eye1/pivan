@@ -31,18 +31,10 @@ Resolve [where improvements belong](#where-improvements-belong) before drafting 
 5. **Write the spec** (when needed), linking back to checklist and plan, with only the guide's sections that have task-specific content. A material ambiguity is a clarification blocker, not something to invent.
 6. **Status:** `🟡 Not started` by default; `🟡 In progress` only when the operator explicitly asks to start now and all gates pass.
 7. **Write `checklist.md`** with the canonical heading, navigation, status block (keep the helper's `**Created by:**` line), goal and phases (see [phase authoring](#checklist-phase-authoring)). Do not duplicate the plan. Link the spec or record that there is none. Do [whole-packet reconciliation](#whole-packet-reconciliation) before setting `**Task creation state:** finalized`.
-8. **Leave it unstarted.** If Kanban metadata is created, use Dispatcher-managed / A3 defaults, keep explicit choices and saved HITL gates, and leave scheduler/owner/run fields null. Then verify:
-
-   ```bash
-   pivan-harness kanban-json-validate "<absolute-task-path>" --creation-ready
-   pivan-harness checklist verify <task>/checklist.md
-   pivan-harness plan-checklist-lint <task-dir>
-   ```
-
-   These are structural checks only and grant no Start.
-
-9. **Finish:** check navigation links in plan, checklist, trace and spec. Retain genuine accepted attachments (including text) in `artifacts/<epic>/<task>/`.
+8. **Leave it unstarted.** If Kanban metadata is created, use Dispatcher-managed / A3 defaults, keep explicit choices and saved HITL gates, and leave scheduler/owner/run fields null.
+9. **Finish:** retain genuine accepted attachments (including text) in `artifacts/<epic>/<task>/`.
    - **Exception — guided Create screenshots are temporary evidence.** Per ticket, run `pivan-harness task-scratch import-input-images <absolute-new-task-path> --image <absolute-manifest-path>` for relevant images (repeat `--image`; use paths literally). A nonzero exit or broken link blocks readiness and autostart; report the blocker, not a fallback. Inspect the copies, record essential interpretation and verification, and put the printed links in checklist **Notes** and the spec (plan if exempt). Disclose that the copies are local-only and links can break after evidence expiry. No upload, commit or use as smoke proof.
+   - Run `pivan-harness task-creation-check "<absolute-task-path>"` on the finished packet. It grants no Start.
    - Update `epic.md` only for new workstreams or motivations, then run `pivan-harness sync-progress <epic-slug> <task-id>`.
 
 ### Intent-first engineering formation
