@@ -176,7 +176,7 @@ def test_race_fixture_prefilter_preserves_real_git_and_owns_process_outcomes(tmp
     executable(child, "kill -KILL $$\n")
     env.update(REAL_GIT=str(child), READY=str(tmp_path / "ready"))
     assert run([wrapper, "status"], cwd=ws, env=env).returncode == -signal.SIGKILL
-    executable(child, 'printf "%s" "$$" > "$READY"\nexec sleep 20\n')
+    executable(child, 'printf "%s" "$$" > "$READY.partial"; mv "$READY.partial" "$READY"\nexec sleep 20\n')
     neighbor = subprocess.Popen(["sleep", "20"], start_new_session=True)
     process = subprocess.Popen([wrapper, "status"], cwd=ws, env=env, start_new_session=True)
     try:

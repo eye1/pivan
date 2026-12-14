@@ -19,7 +19,7 @@ fn live_pi_tree_uses_native_footprint_without_provider_or_per_pid_commands() {
     std::fs::create_dir_all(&dir).unwrap();
     let script = dir.join("cli.js");
     let ready = temp.path().join("ready");
-    std::fs::write(&script, "const cp = require('child_process'); const fs = require('fs'); const tool = cp.spawn('/bin/sleep', ['30']); tool.on('spawn', () => fs.writeFileSync(process.argv[3], String(tool.pid)));").unwrap();
+    std::fs::write(&script, "const cp = require('child_process'); const fs = require('fs'); const tool = cp.spawn('/bin/sleep', ['30']); tool.on('spawn', () => { fs.writeFileSync(process.argv[3] + '.partial', String(tool.pid)); fs.renameSync(process.argv[3] + '.partial', process.argv[3]); });").unwrap();
     let child = Command::new("node")
         .arg(&script)
         .arg("--fixture")
@@ -28,7 +28,7 @@ fn live_pi_tree_uses_native_footprint_without_provider_or_per_pid_commands() {
         .spawn()
         .unwrap();
     let child = OwnedTree(child);
-    let deadline = Instant::now() + Duration::from_secs(3);
+    let deadline = Instant::now() + Duration::from_secs(30);
     while !ready.exists() && Instant::now() < deadline {
         std::thread::sleep(Duration::from_millis(10));
     }

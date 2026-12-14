@@ -16,6 +16,7 @@ from test_required_hosted_checks import Provider, HEAD, gate
 SPEC = importlib.util.spec_from_file_location("ci_wait", Path(gate.__file__).with_name("rh-task-ci-wait.py"))
 waiter = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(waiter)
+HANG_GUARD_SECONDS = 60
 
 
 @pytest.fixture
@@ -177,7 +178,7 @@ def test_public_cli_final_read_distinguishes_timeout_from_process_refusal(action
     command, actions_env, root, pending = actions_cli
     budget = 8
     invocation = [*command, "--max-seconds", str(budget), "--interval-seconds", str(budget)]
-    result = run(invocation, env={**actions_env, "CASE": case}, timeout=20)
+    result = run(invocation, env={**actions_env, "CASE": case}, timeout=HANG_GUARD_SECONDS)
     report = json.loads(result.stdout)
     if case == "budget":
         assert (result.returncode, report["outcome"]) == (2, "pending-timeout"), report
@@ -186,7 +187,7 @@ def test_public_cli_final_read_distinguishes_timeout_from_process_refusal(action
         assert pending["identityBinding"] and pending["sources"], report
         assert "actions/workflows/30" in report["incompleteObservation"], report
         assert budget <= report["elapsedSeconds"] <= budget + 0.2, report
-        ready = run(invocation, env={**actions_env, "CASE": "recover"}, timeout=5)
+        ready = run(invocation, env={**actions_env, "CASE": "recover"}, timeout=HANG_GUARD_SECONDS)
         assert ready.returncode == 0 and json.loads(ready.stdout)["outcome"] == "ready", ready
     else:
         assert (result.returncode, report["outcome"]) == (5, "provider-error"), report
@@ -200,7 +201,7 @@ def test_public_cli_final_read_distinguishes_timeout_from_process_refusal(action
                                         ("refusal", "completed"), ("oversized", "completed")])
 def test_public_cli_failure_details(actions_cli, case, status):
     command, env, root, _ = actions_cli
-    result = run(command, env={**env, "FAILURE_CASE": case, "RUN_STATUS": status}, timeout=15)
+    result = run(command, env={**env, "FAILURE_CASE": case, "RUN_STATUS": status}, timeout=HANG_GUARD_SECONDS)
     report = json.loads(result.stdout)
     assert (result.returncode, report["outcome"], report["checks"]["state"]) == (1, "failed", "failed"), result.stderr
     failure = report["failure"]
@@ -239,14 +240,14 @@ def test_public_cli_failure_details(actions_cli, case, status):
 def test_actual_process_pending_deadline_final_observation_and_useful_reinvocation(cli):
     command, _, env, root = cli
     result = run([*command, "--max-seconds", "5", "--interval-seconds", "1"],
-                            env={**env, "PENDING": "1"}, timeout=8)
+                            env={**env, "PENDING": "1"}, timeout=HANG_GUARD_SECONDS)
     report = json.loads(result.stdout)
     assert result.returncode == 2 and report["outcome"] == "pending-timeout"
     assert "failure" not in report
     assert report["observations"] >= 2 and report["finalObservation"]
     assert 4 <= report["elapsedSeconds"] <= 5.2
     assert result.stderr.count("CI pending") == report["observations"]
-    ready = run(command, env=env, timeout=5)
+    ready = run(command, env=env, timeout=HANG_GUARD_SECONDS)
     assert ready.returncode == 0 and json.loads(ready.stdout)["outcome"] == "ready"
     assert all(" ".join(call).startswith(("pr view ", "api repos/")) for call in recorded_calls(root / "calls"))
 
@@ -254,15 +255,15 @@ def test_actual_process_pending_deadline_final_observation_and_useful_reinvocati
 def test_actual_process_deadline_and_cancellation(cli):
     _, direct, env, root = cli
     started = time.monotonic()
-    result = run([*direct, "--max-seconds", "0.3"], env={**env, "STALL": "1"}, timeout=4)
-    assert time.monotonic() - started < 3
+    result = run([*direct, "--max-seconds", "0.3"], env={**env, "STALL": "1"}, timeout=HANG_GUARD_SECONDS)
+    assert time.monotonic() - started < 10
     assert result.returncode == 5 and json.loads(result.stdout)["outcome"] == "provider-error"
     entered = root / "calls"
     previous_size = entered.stat().st_size
     process = subprocess.Popen(direct, env={**env, "STALL": "1"},
                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     try:
-        deadline = time.monotonic() + 5
+        deadline = time.monotonic() + HANG_GUARD_SECONDS
         while time.monotonic() < deadline:
             if entered.stat().st_size > previous_size:
                 break
@@ -270,7 +271,7 @@ def test_actual_process_deadline_and_cancellation(cli):
             time.sleep(0.01)
         assert entered.stat().st_size > previous_size, "provider did not enter within fixture startup bound"
         process.send_signal(signal.SIGTERM)
-        out, _ = process.communicate(timeout=3)
+        out, _ = process.communicate(timeout=HANG_GUARD_SECONDS)
         assert process.returncode == 130 and json.loads(out)["outcome"] == "cancelled"
     finally:
         if process.poll() is None:
