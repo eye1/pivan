@@ -20,6 +20,7 @@ case "$scenario:$name:$*" in
   *adr-locations*:python3:scripts/check_adr_code_locations.py) echo 'intentional adr-locations failure' >&2; exit 47 ;;
   *python-lint*:python3:scripts/check_python_lint.py) echo 'intentional python-lint failure' >&2; exit 48 ;;
   *harness-layers*:python3:scripts/check_harness_layers.py) echo 'intentional harness-layer violation' >&2; exit 1 ;;
+  *production-file-sizes*:python3:scripts/check_production_file_sizes.py) echo 'intentional production-file-sizes failure' >&2; exit 48 ;;
 esac
 case "$name" in
   python3)

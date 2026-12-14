@@ -149,22 +149,23 @@ class TestLocalFullCiApplicability(unittest.TestCase):
             for paths in ([], ["docs/guide.md"], ["release-notes/unreleased/example.md"]):
                 self.assertNotIn(stage, local_ci.evaluate(paths).stages_for("final"))
 
-    def test_adr_and_harness_layer_checks_run_for_nonempty_deltas_in_both_tiers(self):
+    def test_repository_checks_run_for_nonempty_deltas_in_both_tiers(self):
         for tier in ("fast", "final"):
             self.assertEqual(local_ci.evaluate([]).stages_for(tier), ())
             for path in ("docs/adr/README.md", "release-notes/unreleased/example.md", "src/App.tsx",
                          "src-tauri/src/lib.rs", "tools/pivan-harness/cli.py", "scripts/local-full-ci.sh"):
                 with self.subTest(path=path, tier=tier):
-                    self.assertEqual(local_ci.evaluate([path]).stages_for(tier)[:2],
-                                     ("ADR code locations", "Harness layers"))
+                    self.assertEqual(local_ci.evaluate([path]).stages_for(tier)[:3],
+                                     ("ADR code locations", "Harness layers", "Production file sizes"))
 
     def test_empty_delta_is_not_applicable(self):
         self.assert_decision([], profile="none", required=False)
 
     def test_full_final_guardrails_precede_expensive_suites_after_prerequisites(self):
         stages = local_ci.evaluate(["scripts/local-full-ci.sh"]).stages_for("final")
-        self.assertEqual(stages[:11], (
-            "ADR code locations", "Harness layers", "Python dead code", "Python correctness lint", "No code comments",
+        self.assertEqual(stages[:12], (
+            "ADR code locations", "Harness layers", "Production file sizes", "Python dead code",
+            "Python correctness lint", "No code comments",
             "Portable harness prerequisites", "Rust final prerequisites",
             "Tool availability", "npm dependencies", "Rust format", "Rust backend guardrails",
         ))
@@ -306,8 +307,9 @@ class TestLocalCiBytecodeIntegration(unittest.TestCase):
         self.write("scripts/check_python_lint.py", "import cache_probe\n")
         self.write("scripts/check_no_comments.py", "import cache_probe\n")
         self.write("scripts/check_adr_code_locations.py", "import cache_probe\n")
-        self.write("scripts/check_harness_layers.py", "import cache_probe\n")
-        self.write("scripts/tests/test_check_harness_layers.py", """\
+        for check in ("harness_layers", "production_file_sizes"):
+            self.write(f"scripts/check_{check}.py", "import cache_probe\n")
+            self.write(f"scripts/tests/test_check_{check}.py", """\
 import unittest
 import cache_probe
 
@@ -590,6 +592,8 @@ class TestProbe(unittest.TestCase):
         self.assertIn("python3 scripts/check_adr_code_locations.py", commands)
         self.assertIn("python3 scripts/check_harness_layers.py", commands)
         self.assertIn("python3 -m unittest scripts.tests.test_check_harness_layers", commands)
+        self.assertIn("python3 scripts/check_production_file_sizes.py", commands)
+        self.assertIn("python3 -m unittest scripts.tests.test_check_production_file_sizes", commands)
         self.assertIn("python3 scripts/collect_release_note_fragments.py --check", commands)
         self.assertIn("npm test", commands)
         self.assertIn("npx knip --production", commands)

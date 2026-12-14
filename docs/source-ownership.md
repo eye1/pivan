@@ -34,4 +34,5 @@ Practical defaults:
 - Before writing a low-level path or file mechanism inside a native capability, use native support, or extend it when two capabilities need the same mechanism.
 - New Tauri calls go through `services/`; do not call raw `invoke()` from components.
 - External Pi/watcher/native events write domain facts, never UI intent: only user gestures own task/tab/session selection and cockpit visibility.
+- Follow the [production file-size rule](development-testing.md#production-file-sizes) when adding or growing a source file.
 - Update specialized docs instead of duplicating their details here.

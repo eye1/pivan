@@ -582,6 +582,18 @@ def test_push_routing_runs_only_fast_local_ci_applicability_cases():
     assert command.split().count("scripts.tests.test_check_python_lint") == 1
 
 
+def test_production_file_size_guard_and_fixtures_run_in_repository_checks():
+    classify = WORKFLOW.read_text().split("  classify-changes:", 1)[1].split("      - id: classify", 1)[0]
+    routing = classify.split("      - name: Lightweight routing and ownership contracts\n", 1)[1].splitlines()[0]
+    assert "scripts.tests.test_check_production_file_sizes" in routing.split()
+    assert "      - name: Production file sizes\n        run: python3 scripts/check_production_file_sizes.py\n" in classify
+
+    local = (ROOT / "scripts/local-full-ci.sh").read_text()
+    repository_checks = local.split('if [ "$profile" != "none" ]; then\n', 1)[1].split("\nfi", 1)[0]
+    assert "  python3 scripts/check_production_file_sizes.py\n" in repository_checks
+    assert "  python3 -m unittest scripts.tests.test_check_production_file_sizes" in repository_checks.splitlines()
+
+
 def test_local_ci_enrollment_matches_every_standalone_unittest_case():
     def cases(suite):
         for test in suite:
