@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { init, type ECharts } from "echarts/core";
 import type { KanbanCompletionBreakdown } from "../model/kanbanCompletionBreakdown";
 import { buildCompletionBreakdownChart } from "../model/kanbanCompletionBreakdownChart";
@@ -101,7 +101,7 @@ export function KanbanCompletionChart({
 function CompletionPlot({ title, model, mode }: Pick<Props, "title" | "model" | "mode">) {
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<ECharts | null>(null);
-  const option = useMemo(() => buildCompletionBreakdownChart(model, mode), [model, mode]);
+  const pointerValue = useRef<number | null>(null);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -112,7 +112,28 @@ function CompletionPlot({ title, model, mode }: Pick<Props, "title" | "model" | 
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(resize);
     observer?.observe(container);
     window.addEventListener("resize", resize);
+    const move = (event: MouseEvent) => {
+      const rect = container.getBoundingClientRect();
+      const point: [number, number] = [event.clientX - rect.left, event.clientY - rect.top];
+      if (!chart.containPixel({ gridIndex: 0 }, point)) {
+        pointerValue.current = null;
+        chart.dispatchAction({ type: "hideTip" });
+        return;
+      }
+      const values = chart.convertFromPixel({ gridIndex: 0 }, point) as number[];
+      pointerValue.current = values[1];
+      chart.dispatchAction({ type: "hideTip" });
+      chart.dispatchAction({ type: "showTip", x: point[0], y: point[1] });
+    };
+    const leave = () => {
+      pointerValue.current = null;
+      chart.dispatchAction({ type: "hideTip" });
+    };
+    container.addEventListener("mousemove", move);
+    container.addEventListener("mouseleave", leave);
     return () => {
+      container.removeEventListener("mousemove", move);
+      container.removeEventListener("mouseleave", leave);
       observer?.disconnect();
       window.removeEventListener("resize", resize);
       chart.dispose();
@@ -123,9 +144,14 @@ function CompletionPlot({ title, model, mode }: Pick<Props, "title" | "model" | 
   useEffect(() => {
     const chart = chartRef.current;
     if (!chart) return;
-    chart.setOption(option, { replaceMerge: ["series"] });
+    chart.setOption(
+      buildCompletionBreakdownChart(model, mode, () => pointerValue.current),
+      {
+        replaceMerge: ["series"],
+      },
+    );
     chart.resize();
-  }, [option]);
+  }, [model, mode]);
 
   return (
     <div className="kanban-velocity-chart kanban-completion-chart">

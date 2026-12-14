@@ -82,6 +82,7 @@ export type DevBridgeCommand = RequestFields &
         expectedInstance: string;
         zoom?: { startValue: number; endValue: number };
         tooltipIndex?: number;
+        completion?: { chart: "type" | "area"; bucket: number; value: number };
       }
     | { type: "get-state" }
     | { type: "get-window-bounds" }

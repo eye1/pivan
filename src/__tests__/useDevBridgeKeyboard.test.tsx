@@ -107,6 +107,34 @@ describe("full bridge keyboard commands", () => {
       [{ type: "showTip", seriesIndex: 0, dataIndex: 8 }],
     ]);
   });
+  it("drives completion chart pointer movement within the selected period", async () => {
+    vi.mocked(getAboutInfo).mockResolvedValue({
+      buildMode: "development",
+      devInstanceId: "fixture",
+    } as Awaited<ReturnType<typeof getAboutInfo>>);
+    document.body.innerHTML = '<div class="kanban-completion-echarts"></div>'.repeat(2);
+    const target = document.querySelectorAll(".kanban-completion-echarts")[1];
+    const move = vi.fn();
+    target.addEventListener("mousemove", move);
+    bridge.chartByDom.mockReturnValue({
+      convertToPixel: () => [40, 60],
+      getOption: () => ({
+        xAxis: [{ data: ["one", "two"] }],
+        series: [{ name: "a", data: [0, 3] }],
+      }),
+    });
+    const payload = { type: "kanban-velocity-smoke", expectedInstance: "fixture" };
+    expect(
+      await command({ ...payload, completion: { chart: "area", bucket: 2, value: 1 } }),
+    ).toMatchObject({ ok: false });
+    expect(
+      await command({ ...payload, completion: { chart: "area", bucket: 1, value: 1 } }),
+    ).toMatchObject({
+      ok: true,
+      segments: [{ name: "a", count: 3 }],
+    });
+    expect(move).toHaveBeenCalledOnce();
+  });
   it("dispatches only supported synthetic pointer events to a matching dev selector", async () => {
     const received = vi.fn();
     const target = document.querySelector(".target")!;
