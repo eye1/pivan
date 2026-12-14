@@ -277,12 +277,12 @@ def test_push_ci_uses_linux_only_non_coverage_guardrails():
     assert "rust-coverage:" not in text
     assert "cargo llvm-cov" not in text
     assert "vitest run --coverage" not in text
+    for index in (1, 2):
+        assert text.count(f"name: Frontend Tests (Vitest {index}/2)") == 1
+        assert text.count(f"command: npm test -- --shard={index}/2") == 1
+    assert text.count("command: npm test -- --shard=") == 2
     for index in (1, 2, 3):
-        assert text.count(f"name: Frontend Tests (Vitest {index}/3)") == 1
-        assert text.count(f"command: npm test -- --shard={index}/3") == 1
-    assert text.count("command: npm test -- --shard=") == 3
-    assert "Frontend Tests (Vitest 1/2)" not in text
-    assert "Frontend Tests (Vitest 2/2)" not in text
+        assert f"Frontend Tests (Vitest {index}/3)" not in text
     assert "rust-lint-build-test:" not in text
     assert "Rust (Format / Clippy / Build / Test)" not in text
     assert "rust-checks:" in text
@@ -498,8 +498,8 @@ def test_owned_script_tests_stay_enrolled_in_selected_domains():
     assert 'include: ["src/__tests__/**/*.test.ts", "src/__tests__/**/*.test.tsx"]' in (ROOT / "vitest.config.ts").read_text()
     frontend_final = local.split("run_frontend_final_checks() {", 1)[1].split("\n}", 1)[0]
     assert "run_isolated_pivan_root_tests npm test" in frontend_final
-    for index in (1, 2, 3):
-        assert f"npm test -- --shard={index}/3" in hosted
+    for index in (1, 2):
+        assert f"npm test -- --shard={index}/2" in hosted
     package = json.loads((ROOT / "package.json").read_text())
     assert package["scripts"]["test"] == "vitest run"
     assert package["scripts"]["test:coverage"] == "vitest run --coverage"

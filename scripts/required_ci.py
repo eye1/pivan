@@ -11,8 +11,8 @@ from urllib.request import Request, urlopen
 OUTPUTS = frozenset(("full_ci", "docs_only", "release_metadata_only", "node_ci",
                      "rust_ci", "harness_ci", "scaffold_changed", "release_notes_changed"))
 DEPENDENCIES = {
-    "node-checks": ("node_ci", ("Node checks / Build / Knip", "Frontend Tests (Vitest 1/3)",
-                                "Frontend Tests (Vitest 2/3)", "Frontend Tests (Vitest 3/3)")),
+    "node-checks": ("node_ci", ("Node checks / Build / Knip", "Frontend Tests (Vitest 1/2)",
+                                "Frontend Tests (Vitest 2/2)")),
     "harness-batch-1": ("harness_ci", ("Harness tests (Linux 1/2)",)),
     "harness-batch-2": ("harness_ci", ("Harness tests (Linux 2/2)",)),
     "harness-tooling": ("harness_ci", ("Harness tooling (Linux)",)),
