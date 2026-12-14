@@ -3,8 +3,8 @@
 
 Output: `models` is an ordered list of refs (provider/id). `thinkingLevels` maps
 each ref that reports levels to its list; it is {} when no model does. Use a ref
-with task-start --model; for task-create-session overrides, split it into provider
-and id by the longest known provider prefix (provider ids may contain "/"). Warnings describe partial catalog results.
+with task-start --model or as model in a task-create-session override.
+Warnings describe partial catalog results.
 Failures exit 1 with status unavailable, rejected or unknown.
 """
 import argparse
