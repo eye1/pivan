@@ -2,6 +2,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import time
 
 import pytest
 from test_git_operation_records import tools, environment, git
@@ -191,7 +192,11 @@ def test_running_lock_capable_command_is_still_a_candidate(checkout):
                              env=env, cwd=root, stdout=subprocess.PIPE, text=True)
     try:
         assert child.stdout.readline() == "ready\n"
+        deadline = time.monotonic() + 10
         observed = observe(checkout)
+        while observed["confidence"] != "candidate" and time.monotonic() < deadline:
+            time.sleep(0.05)
+            observed = observe(checkout)
         assert observed["presence"] == "present" and observed["confidence"] == "candidate"
         reference = observed["operations"][0]
         assert reference["relation"] == "candidate"
