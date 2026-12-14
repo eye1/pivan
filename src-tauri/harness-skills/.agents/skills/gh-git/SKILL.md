@@ -60,33 +60,13 @@ Use the harness observer, not ad-hoc polling loops:
 pivan-harness task-ci-wait --task <absolute-task-path> --repository <owner/name> --pr <n> --head <full-sha> --base <branch>
 ```
 
-It watches required checks for the exact PR head for up to 300 seconds, polling every 30 (`--max-seconds`, `--interval-seconds` to adjust), and never merges. If it times out while checks are still progressing, run it again. Diagnose failures and stalls instead of waiting blindly. For a quick look, `gh pr checks <n> --repo <owner/name>` is fine; avoid `gh run watch`, which floods the output.
+If it times out while checks are progressing, run it again. See the [CI wait contract](https://github.com/eye1/pivan/blob/main/docs/pivan-harness-cli.md#bounded-foreground-ci-observation) for timing and outcomes.
 
 ## Diagnosing CI failures
 
-Read the failed jobs before deciding anything. List the job IDs and their status first:
+Read `task-ci-wait`'s `failure` block first: failed jobs, annotations, and the saved log path or why no log was saved. If the run is active and you need its log, observe again once it completes.
 
-```bash
-gh run view <run-id> --repo <owner/name> --json status,jobs
-```
-
-Then choose the evidence that matches what has finished:
-
-- **Completed failed job while the run is still active:** start with that job's check-run annotations. Even the per-job `gh run view --log-failed` can refuse while the run is active.
-
-  ```bash
-  gh api repos/<owner/name>/check-runs/<job-id>/annotations
-  ```
-
-  Annotations can be empty or generic, and the protected job-log API can refuse logs containing terminal escape sequences. Use what the annotations show now; if you need more detail, wait for the run to complete and fetch the failed steps below.
-
-- **Completed run:** read the whole run's failed steps.
-
-  ```bash
-  gh run view <run-id> --repo <owner/name> --log-failed > <scratch>/run-<run-id>.log
-  ```
-
-Do not add `--allow-escape-sequences` to any log read, including `gh api` job-log calls; it disables gh's terminal-escape protection. A job that is itself still running has no final log yet.
+If the observer cannot supply details, use `gh run view <run> --json status,jobs`, `gh api repos/<owner/name>/check-runs/<job>/annotations` or, for a completed run, `gh run view <run> --attempt <n> --log-failed` with the exact repository and attempt. Never use `--allow-escape-sequences`.
 
 - **Likely transient infrastructure:** DNS or connectivity errors, package registry timeouts, runner network flakiness, download failures or 5xx errors from package services, occurring before the project's own build or tests run. Rerun the failed jobs once (`gh run rerun <run-id> --failed`) and record the classification and result.
 - **Everything else** (test assertions, type, lint or build errors, workflow or config errors, dependency conflicts, missing secrets, or logs too unclear to classify): do not rerun to get green. Diagnose and repair under [task](../task/SKILL.md#diagnosis-and-bounded-necessary-repair). Missing secrets or a required operator decision are real stops.

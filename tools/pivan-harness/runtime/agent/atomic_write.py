@@ -26,12 +26,12 @@ def _existing_mode(path):
     return stat.S_IMODE(mode)
 
 
-def write_atomic(path: Path, content: str | bytes, *, exclusive=False, before_publish=None):
+def write_atomic(path: Path, content: str | bytes, *, exclusive=False, before_publish=None, new_mode=0o666):
     data = content.encode("utf-8") if isinstance(content, str) else content
     mode = None if exclusive else _existing_mode(path)
     temporary = path.parent / f".atomic-{uuid4().hex}"
     fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
-                 0o666 if mode is None else 0o600)
+                 new_mode if mode is None else 0o600)
     try:
         with os.fdopen(fd, "wb") as stream:
             if mode is None:

@@ -243,6 +243,19 @@ Other workflow-job failures stay raw diagnostics; a pending repository verdict
 cannot be replaced by the installed app's guess about upstream applicability.
 Changed head/base never silently rebinds; revalidate the new delivery target.
 
+Only `failed` includes a `failure` block. `jobs` contains up to eight completed
+failed jobs from the bound observation (required checks first), with ID, name,
+URL, conclusion, run and attempt when known, and up to five check-run annotations
+per job (path, starting line, level and message; text is clipped). Truncation and
+annotation refusals are reported separately from empty annotations. `logs` reports
+one entry per represented Actions attempt: a private failed-step log path in the
+selected task's [evidence scratch](task-scratch.md#explicit-recovery-and-disposable-categories)
+or an `unavailable` reason, such as an active run, no task evidence directory, a
+provider refusal or the 1 MiB per-log limit. It does not wait for an active run to
+finish or disable GitHub CLI escape-sequence protection. These optional reads use
+the remaining budget and stop on cancellation without changing the failed outcome
+or exit code. This evidence does not grant rerun or merge authority.
+
 When complete Actions identity is verified but only pending/success result snapshots
 straddle a transition, the foreground wait may reobserve at its existing cadence and
 within the same deadline. The original bounded result differences remain in
