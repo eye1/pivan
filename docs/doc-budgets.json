@@ -1,0 +1,252 @@
+{
+  "schemaVersion": 1,
+  "procedurePrompts": [
+    {
+      "path": "src-tauri/harness-prompts/cockpit-friction-proposal.md",
+      "reason": "Guides a bounded friction review from evidence through operator-approved intake."
+    },
+    {
+      "path": "src-tauri/harness-prompts/guided-create-task.md",
+      "reason": "Guides task intake, clarification and publication across multiple turns."
+    },
+    {
+      "path": "src-tauri/harness-prompts/kanban-dispatcher.md",
+      "reason": "Guides a dispatcher-managed run from saved controls through delivery."
+    },
+    {
+      "path": "src-tauri/harness-prompts/storage-cleanup.md",
+      "reason": "Guides inventory review, exact-target approval and cleanup verification."
+    }
+  ],
+  "exceptions": [
+    {
+      "path": "docs/adr/0005-unsafe-ffi-invariants.md",
+      "section": "## Decision",
+      "bytes": 8452,
+      "reason": "Existing decision keeps the unsafe invariants and their code locations together."
+    },
+    {
+      "path": "docs/app-operations.md",
+      "section": "## Deterministic owning Remote CI Repair",
+      "bytes": 6565,
+      "reason": "Existing interface contract includes wire cases and refusal conditions."
+    },
+    {
+      "path": "docs/app-operations.md",
+      "section": "## Wire contract v1",
+      "bytes": 7289,
+      "reason": "Existing interface contract includes wire cases and refusal conditions."
+    },
+    {
+      "path": "docs/backend-architecture.md",
+      "section": "## Live Pi lifecycle",
+      "bytes": 8235,
+      "reason": "Existing contract groups backend resource bounds, ownership and lifecycle behavior."
+    },
+    {
+      "path": "docs/backend-architecture.md",
+      "section": "## Read-only storage observation",
+      "bytes": 7140,
+      "reason": "Existing contract groups backend resource bounds, ownership and lifecycle behavior."
+    },
+    {
+      "path": "docs/development-testing.md",
+      "section": "## Validation",
+      "bytes": 8126,
+      "reason": "Existing validation entry includes the production file-size recipe alongside applicability, commands and evidence boundaries."
+    },
+    {
+      "path": "docs/editor-documents.md",
+      "section": "## Read-only tool log previews",
+      "bytes": 8562,
+      "reason": "Existing preview contract keeps content boundaries, lifecycle and evidence together."
+    },
+    {
+      "path": "docs/features.md",
+      "section": "## Cockpit",
+      "bytes": 6434,
+      "reason": "Existing Cockpit reference groups related behavior and operator affordances."
+    },
+    {
+      "path": "docs/frontend-lint-enforcement.md",
+      "section": "## Resolved feature ownership",
+      "bytes": 7028,
+      "reason": "Existing ownership reference explains resolution and boundary cases together."
+    },
+    {
+      "path": "docs/git-workflows.md",
+      "section": "## Cockpit branch and local comparisons",
+      "bytes": 9583,
+      "reason": "Existing Git workflow contract groups operation boundaries and behavior across cases."
+    },
+    {
+      "path": "docs/git-workflows.md",
+      "section": "## Runtime contracts",
+      "bytes": 6974,
+      "reason": "Existing Git workflow contract groups operation boundaries and behavior across cases."
+    },
+    {
+      "path": "docs/integration-event-sources.md",
+      "section": "## File watcher artifact and git metadata refresh",
+      "bytes": 6350,
+      "reason": "Existing event-source contract groups lifecycle, ordering and integration conditions."
+    },
+    {
+      "path": "docs/integration-event-sources.md",
+      "section": "## Native git sync",
+      "bytes": 6847,
+      "reason": "Existing event-source contract groups lifecycle, ordering and integration conditions."
+    },
+    {
+      "path": "docs/integration-event-sources.md",
+      "section": "## Pi RPC conformance matrix (current bundle)",
+      "bytes": 7963,
+      "reason": "Existing event-source contract groups lifecycle, ordering and integration conditions."
+    },
+    {
+      "path": "docs/kanban-workflows.md",
+      "section": "## Await and failure contract",
+      "bytes": 8635,
+      "reason": "Existing await contract keeps task-state outcomes and their failure semantics together."
+    },
+    {
+      "path": "docs/local-ci-history.md",
+      "section": "## Category policy",
+      "bytes": 6215,
+      "reason": "Existing history policy groups categories and selection boundaries."
+    },
+    {
+      "path": "docs/pivan-harness-cli.md",
+      "section": "## Atomicity, bounds and failure semantics",
+      "bytes": 6292,
+      "reason": "Existing CLI reference groups the interface, limits and recovery behavior at its routed heading."
+    },
+    {
+      "path": "docs/pivan-harness-cli.md",
+      "section": "## Attributed task completion",
+      "bytes": 8101,
+      "reason": "Existing CLI reference groups the interface, limits and recovery behavior at its routed heading."
+    },
+    {
+      "path": "docs/pivan-harness-cli.md",
+      "section": "## Commands",
+      "bytes": 6318,
+      "reason": "Existing CLI reference groups the interface, limits and recovery behavior at its routed heading."
+    },
+    {
+      "path": "docs/pivan-harness-cli.md",
+      "section": "## Explicit workspace maintenance publication",
+      "bytes": 6172,
+      "reason": "Existing CLI reference groups the interface, limits and recovery behavior at its routed heading."
+    },
+    {
+      "path": "docs/pivan-harness-cli.md",
+      "section": "## Foreground PR merge and primary sync",
+      "bytes": 10927,
+      "reason": "Existing CLI reference groups the interface, limits and recovery behavior at its routed heading."
+    },
+    {
+      "path": "docs/pivan-harness-cli.md",
+      "section": "## Operational file manifest",
+      "bytes": 7564,
+      "reason": "Existing CLI reference groups the interface, limits and recovery behavior at its routed heading."
+    },
+    {
+      "path": "docs/preferences-diagnostics.md",
+      "section": "## Memory indicator visibility and current-run history",
+      "bytes": 6442,
+      "reason": "Existing memory indicator contract keeps display semantics and observation limits together."
+    },
+    {
+      "path": "docs/product-overview.md",
+      "section": "## What it solves",
+      "bytes": 6227,
+      "reason": "Existing overview groups concrete operator problems and how Pivan addresses them."
+    },
+    {
+      "path": "docs/release-notes.md",
+      "section": "## Release/version cut runbook",
+      "bytes": 20577,
+      "reason": "Existing release runbook keeps the full ordered procedure and verification together."
+    },
+    {
+      "path": "docs/response-measurements.md",
+      "section": "## Current-connection exclusive timing totals",
+      "bytes": 14590,
+      "reason": "Existing measurement contract keeps accounting rules and evidence limits together."
+    },
+    {
+      "path": "docs/response-measurements.md",
+      "section": "## Estimated current-context composition",
+      "bytes": 7004,
+      "reason": "Existing measurement contract keeps accounting rules and evidence limits together."
+    },
+    {
+      "path": "docs/sources-browser.md",
+      "section": "## Confirmed worktree removal",
+      "bytes": 7755,
+      "reason": "Existing removal contract groups confirmation, admission checks and effect boundaries."
+    },
+    {
+      "path": "docs/state-architecture.md",
+      "section": "## Architecture rules A10-A15",
+      "bytes": 8826,
+      "reason": "Existing state rules retain their invariants and examples under one route."
+    },
+    {
+      "path": "docs/state-architecture.md",
+      "section": "## Slice boundaries",
+      "bytes": 7775,
+      "reason": "Existing state rules retain their invariants and examples under one route."
+    },
+    {
+      "path": "docs/task-scratch.md",
+      "section": "## Explicit recovery and disposable categories",
+      "bytes": 7548,
+      "reason": "Existing scratch contract groups retention boundaries with exact recovery and verification steps."
+    },
+    {
+      "path": "docs/task-scratch.md",
+      "section": "## Warning-first pre-close hygiene",
+      "bytes": 8842,
+      "reason": "Existing scratch contract groups retention boundaries with exact recovery and verification steps."
+    },
+    {
+      "path": "docs/task-successors.md",
+      "section": "## Guided creation recipe",
+      "bytes": 7719,
+      "reason": "Existing guided creation recipe keeps ordered steps and consent boundaries together."
+    },
+    {
+      "path": "docs/workspace-browsing.md",
+      "section": "## Files storage estimates",
+      "bytes": 6901,
+      "reason": "Existing storage estimate contract groups observation limits, classifications and display behavior."
+    },
+    {
+      "path": "src-tauri/harness-prompts/guided-create-task.md",
+      "bytes": 9916,
+      "reason": "Existing intake and publication procedure exceeds the procedure budget; retain the complete flow until rare detail can move to its owner."
+    },
+    {
+      "path": "src-tauri/harness-prompts/kanban-dispatcher.md",
+      "bytes": 10163,
+      "reason": "Existing dispatcher run contract exceeds the procedure budget; retain required gates and handoff instructions until duplication can be removed."
+    },
+    {
+      "path": "src-tauri/harness-skills/.agents/skills/task/kanban-json-schema.md",
+      "bytes": 19316,
+      "reason": "Existing field reference includes control and historical compatibility detail needed by task workers."
+    },
+    {
+      "path": "src-tauri/harness-skills/.agents/skills/task/task-execution.md",
+      "bytes": 16639,
+      "reason": "Existing on-demand procedures combine operational choices, safety boundaries and recovery steps."
+    },
+    {
+      "path": "src-tauri/harness-skills/.agents/skills/task/task-lifecycle.md",
+      "bytes": 19075,
+      "reason": "Existing lifecycle reference keeps task creation, close and recovery procedures together."
+    }
+  ]
+}

@@ -161,7 +161,8 @@ class TestCiPathClassifier(unittest.TestCase):
                      "scripts/check_production_file_sizes.py", "scripts/production-file-sizes.json",
                      "scripts/tests/test_check_production_file_sizes.py",
                      "ruff.toml", "scripts/check_python_lint.py", "scripts/python-lint-requirements.txt",
-                     "scripts/python-lint.json", "scripts/tests/test_check_python_lint.py"):
+                     "scripts/python-lint.json", "scripts/tests/test_check_python_lint.py",
+                     "scripts/check_doc_budgets.py", "scripts/tests/test_check_doc_budgets.py"):
             with self.subTest(path=path):
                 self.assert_jobs([path, "docs/guide.md"], full=True, docs=False, harness=True)
         for unknown in ("scripts/check_harness_layers_extra.py", "scripts/tests/test_check_harness_layers_extra.py",
@@ -170,6 +171,9 @@ class TestCiPathClassifier(unittest.TestCase):
             with self.subTest(path=unknown):
                 result = self.assert_jobs([unknown], full=True, docs=False, node=True, rust=True, harness=True)
                 self.assertIn("fail closed", result.reason)
+
+    def test_doc_budget_manifest_update_with_guide_stays_docs_only(self):
+        self.assert_jobs(["docs/guide.md", "docs/doc-budgets.json"], full=False, docs=True)
 
     def test_frontend_and_rust_mixed_runs_both_relevant_job_sets(self):
         self.assert_jobs(

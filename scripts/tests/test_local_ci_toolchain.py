@@ -16,6 +16,16 @@ BASH_32 = subprocess.check_output(
 ) == "3.2"
 
 
+REPOSITORY_CHECKS = [
+    ("python3", ("scripts/check_harness_layers.py",)),
+    ("python3", ("-m", "unittest", "scripts.tests.test_check_harness_layers")),
+    ("python3", ("scripts/check_production_file_sizes.py",)),
+    ("python3", ("-m", "unittest", "scripts.tests.test_check_production_file_sizes")),
+    ("python3", ("scripts/check_doc_budgets.py",)),
+    ("python3", ("-m", "unittest", "scripts.tests.test_check_doc_budgets")),
+]
+
+
 DRIVER = r'''
 import json, os, pathlib, subprocess, sys
 name, *args = sys.argv[1:]
@@ -35,6 +45,7 @@ failures = {
     "app-build": ("npm", ["fixture-app-build", "--bundles", "app"], 45),
     "python-analysis": ("python3", ["scripts/check_python_dead_code.py"], 46),
     "production-file-sizes": ("python3", ["scripts/check_production_file_sizes.py"], 48),
+    "doc-budgets": ("python3", ["scripts/check_doc_budgets.py"], 1),
 }
 for failure in scenario.split(","):
     if failure in failures:
@@ -345,6 +356,7 @@ class TestLocalCiToolchain(unittest.TestCase):
                 or args[:1] in (["scripts/check-rust-backend-guardrails.py"],
                                ["scripts/check_harness_layers.py"],
                                ["scripts/check_production_file_sizes.py"],
+                               ["scripts/check_doc_budgets.py"],
                                ["scripts/collect_release_note_fragments.py"],
                                ["tools/pivan-harness/cli.py"])
             ):
@@ -356,17 +368,15 @@ class TestLocalCiToolchain(unittest.TestCase):
 
     def test_full_backend_failures_propagate_before_downstream_work(self):
         early = [
-            ("python3", ("scripts/check_harness_layers.py",)),
-            ("python3", ("-m", "unittest", "scripts.tests.test_check_harness_layers")),
-            ("python3", ("scripts/check_production_file_sizes.py",)),
-            ("python3", ("-m", "unittest", "scripts.tests.test_check_production_file_sizes")),
+            *REPOSITORY_CHECKS,
             ("npm", ("ci", "--no-audit", "--no-fund")),
             ("npm", ("run", "-s", "format:rust")),
             ("python3", ("scripts/check-rust-backend-guardrails.py",)),
             ("python3", ("-m", "unittest", "scripts.tests.test_rust_backend_guardrails")),
         ]
-        for failure, status, count in (("rust-format", 41, 6), ("backend-script", 42, 7),
-                                       ("backend-unittest", 43, 8)):
+        for failure, status, after_repo_checks in (("rust-format", 41, 2), ("backend-script", 42, 3),
+                                                   ("backend-unittest", 43, 4)):
+            count = len(REPOSITORY_CHECKS) + after_repo_checks
             with self.subTest(failure=failure):
                 output = self.run_ci(profile="full", scenario=failure + ",frontend-tests", success=False)
                 self.assertEqual(self.last_result.returncode, status)
@@ -382,10 +392,7 @@ class TestLocalCiToolchain(unittest.TestCase):
     def test_full_success_runs_all_checks_exactly_once_in_order(self):
         output = self.run_ci(profile="full")
         self.assertEqual(self.selected_checks(), [
-            ("python3", ("scripts/check_harness_layers.py",)),
-            ("python3", ("-m", "unittest", "scripts.tests.test_check_harness_layers")),
-            ("python3", ("scripts/check_production_file_sizes.py",)),
-            ("python3", ("-m", "unittest", "scripts.tests.test_check_production_file_sizes")),
+            *REPOSITORY_CHECKS,
             ("npm", ("ci", "--no-audit", "--no-fund")),
             ("npm", ("run", "-s", "format:rust")),
             ("python3", ("scripts/check-rust-backend-guardrails.py",)),
@@ -448,6 +455,13 @@ class TestLocalCiToolchain(unittest.TestCase):
                          self.selected_checks())
         self.assertNotIn("profile not applicable", output)
 
+    def test_doc_budget_failure_blocks_docs_only_profile(self):
+        output = self.run_ci(profile="exempt", scenario="doc-budgets", success=False)
+        self.assertEqual(self.last_result.returncode, 1)
+        self.assertIn("stage=Doc budgets", output)
+        self.assertEqual(self.selected_checks(), REPOSITORY_CHECKS[:-1])
+        self.assertNotIn("profile not applicable", output)
+
     def test_declared_stages_match_dispatch_and_keep_profiles_isolated(self):
         for tier, profiles in (("fast", FAST_STAGES), ("final", FINAL_STAGES)):
             for profile, expected in profiles.items():
@@ -459,13 +473,10 @@ class TestLocalCiToolchain(unittest.TestCase):
                     if tier == "final" and profile not in ("none", "exempt"):
                         expected = ("Python dead code", "Python correctness lint") + expected
                     if profile != "none":
-                        expected = ("ADR code locations", "Harness layers", "Production file sizes") + expected
+                        expected = ("ADR code locations", "Harness layers", "Production file sizes", "Doc budgets") + expected
                     self.assertEqual(stages, ["Classification", *expected])
-                    for args in (["scripts/check_adr_code_locations.py"], ["scripts/check_harness_layers.py"],
-                                 ["-m", "unittest", "scripts.tests.test_check_harness_layers"],
-                                 ["scripts/check_production_file_sizes.py"],
-                                 ["-m", "unittest", "scripts.tests.test_check_production_file_sizes"]):
-                        matches = [c for c in self.commands() if c["args"] == args]
+                    for args in (("scripts/check_adr_code_locations.py",), *(args for _, args in REPOSITORY_CHECKS)):
+                        matches = [c for c in self.commands() if tuple(c["args"]) == args]
                         self.assertEqual(len(matches), int(profile != "none"))
                     checks = self.selected_checks()
                     self.assertEqual(len(checks), len(set(checks)), checks)
