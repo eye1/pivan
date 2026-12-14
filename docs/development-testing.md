@@ -120,14 +120,14 @@ an ordinary project venv (no installer needed):
 ```bash
 python3.12 -m venv .venv
 . .venv/bin/activate
-python3 -m pip install --only-binary=:all: --no-deps -r installer/pivan-python-requirements.txt -r scripts/python-dead-code-requirements.txt
+python3 -m pip install --only-binary=:all: --no-deps -r installer/pivan-python-requirements.txt -r scripts/python-dead-code-requirements.txt -r scripts/python-lint-requirements.txt
 ```
 
-The second pin is development-only Vulture for the [Python production-only
-ratchet](dead-code.md#python-production-only-ratchet) and its actual-scanner tests;
-it is not added to the installer runtime closure. For managed sessions explicitly
-select the absolute `.venv/bin/python3` with `PIVAN_HARNESS_PYTHON`. If invoking a
-new Bash from a session startup hook that reselects the managed interpreter, use
+The Vulture and Ruff pins are development-only tools for the [Python production-only
+dead-code check](dead-code.md#python-production-only-ratchet) and the
+[Python correctness lint](python-lint.md); neither ships in the installer runtime.
+For managed sessions set `PIVAN_HARNESS_PYTHON` to the absolute `.venv/bin/python3`
+path. If a session startup hook reselects the managed interpreter in a new Bash, use
 `env -u BASH_ENV PIVAN_HARNESS_PYTHON="$(pwd)/.venv/bin/python3" /bin/bash scripts/local-full-ci.sh --final`.
 This is project interpreter selection, not a live runtime upgrade.
 

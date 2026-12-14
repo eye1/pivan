@@ -53,7 +53,7 @@ The runner resolves its checkout, then clears inherited Pi routing (workspace/re
 
 ## Final profiles
 
-- Every source-impacting final profile first runs `python3 scripts/check_python_dead_code.py` (hosted: once in classification when `full_ci=true`); see [dead code](dead-code.md#python-production-only-ratchet).
+- Source-impacting final profiles run [Python production dead code](dead-code.md#python-production-only-ratchet) and [Python correctness lint](python-lint.md) before domain checks. Hosted CI runs both once in classification when `full_ci=true`.
 - Frontend: cacheless `format:js`, ESLint, TypeScript/Vite build, Vitest, `knip --production`, release-note validation.
 - Rust: rustfmt, backend guardrails, Clippy, build, serial tests, `cargo-udeps`, release-note validation.
 - Harness: portable pytest, Bash syntax, source CLI diagnostics, release-note validation.

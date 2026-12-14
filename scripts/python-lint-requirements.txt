@@ -1,0 +1,2 @@
+# Development-only Python correctness lint.
+ruff==0.17.7

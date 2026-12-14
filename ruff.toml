@@ -1,0 +1,11 @@
+target-version = "py312"
+exclude = []
+respect-gitignore = false
+
+[lint]
+select = ["F", "E9", "B"]
+ignore = ["B904", "B905"]
+
+[lint.per-file-ignores]
+"**/tests/**" = ["F401", "F811"]
+"**/test-fixtures/**" = ["F401", "F811"]

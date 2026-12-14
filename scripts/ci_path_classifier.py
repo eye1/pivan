@@ -66,6 +66,11 @@ HARNESS_EXACT_PATHS = frozenset((
     "scripts/check_harness_layers.py",
     "scripts/tests/test_check_harness_layers.py",
     "scripts/python-dead-code.json",
+    "ruff.toml",
+    "scripts/check_python_lint.py",
+    "scripts/python-lint-requirements.txt",
+    "scripts/python-lint.json",
+    "scripts/tests/test_check_python_lint.py",
 ))
 
 
