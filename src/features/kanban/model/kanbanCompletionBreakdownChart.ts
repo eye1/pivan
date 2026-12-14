@@ -5,6 +5,7 @@ import type { KanbanVelocityMode } from "./kanbanVelocity";
 export function buildCompletionBreakdownChart(
   model: KanbanCompletionBreakdown,
   mode: KanbanVelocityMode,
+  pointerValue: () => number | null = () => null,
 ): EChartsOption {
   const textColor = "var(--text-soft)";
   const { buckets } = model;
@@ -12,6 +13,7 @@ export function buildCompletionBreakdownChart(
     animation: false,
     tooltip: {
       trigger: "axis",
+      triggerOn: "none",
       axisPointer: { type: "line" },
       confine: true,
       enterable: true,
@@ -21,11 +23,7 @@ export function buildCompletionBreakdownChart(
         const first = Array.isArray(params) ? params[0] : params;
         const bucket = buckets[first?.dataIndex];
         if (!bucket) return "";
-        return [
-          `<strong>${escapeHtml(bucket.detailLabel)}</strong>`,
-          ...bucket.segments.map((segment) => formatTooltipSegment(segment)),
-          bucket.total ? `Completed: ${bucket.total}` : "No completed tasks",
-        ].join("<br/>");
+        return formatCompletionTooltip(bucket, pointerValue());
       },
     },
     grid: { top: 24, right: 12, bottom: 46, left: 36 },
@@ -75,6 +73,31 @@ export function buildCompletionBreakdownChart(
       };
     }),
   };
+}
+
+function resolveCompletionBand(
+  segments: BreakdownSegment[],
+  value: number | null,
+): BreakdownSegment | undefined {
+  if (value === null || !Number.isFinite(value) || value < 0) return undefined;
+  let top = 0;
+  return segments.find((segment) => {
+    const bottom = top;
+    top += segment.count;
+    return segment.count > 0 && value >= bottom && value <= top;
+  });
+}
+
+function formatCompletionTooltip(
+  bucket: KanbanCompletionBreakdown["buckets"][number],
+  value: number | null,
+): string {
+  const segment = resolveCompletionBand(bucket.segments, value);
+  return [
+    `<strong>${escapeHtml(bucket.detailLabel)}</strong>`,
+    ...(segment ? [formatTooltipSegment(segment)] : []),
+    bucket.total ? `Completed: ${bucket.total}` : "No completed tasks",
+  ].join("<br/>");
 }
 
 function formatTooltipSegment({ label, count, members, color }: BreakdownSegment): string {

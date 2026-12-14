@@ -454,8 +454,8 @@
     "src/__tests__/useClosedTaskPullRequests.test.tsx": 3957,
     "src/__tests__/useCommitAndPushAction.test.ts": 4121,
     "src/__tests__/useDevBridgeKeyboard.test.tsx": {
-      "bytes": 23469,
-      "reason": "Verify that the retained bridge subscription opens the Cockpit from hidden, file-active and Kanban-covered states without redispatching when already active."
+      "bytes": 24635,
+      "reason": "Cover bounded synthetic completion-chart pointer probing through the existing bridge subscription."
     },
     "src/__tests__/useDevBridgeMemoryExport.test.tsx": 6102,
     "src/__tests__/useDevBridgeQuit.test.tsx": 2222,
