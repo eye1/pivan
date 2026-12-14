@@ -189,7 +189,8 @@ class GuardrailExceptions(unittest.TestCase):
         self.write("src/c.ts", "// eslint-disable-next-line\nlet c = 1;\n")
         data = self.json_report("--since", base)["suppressions"]
         self.assertEqual(data["byType"], {"eslint-disable": 3, "@ts-ignore": 1, "@ts-expect-error": 1, "noqa": 0,
-                                          "type: ignore": 0, "pragma: no cover": 0, "rust allow": 2})
+                                          "type: ignore": 0, "pragma: no cover": 0, "rust allow": 2,
+                                          "rust expect": 0})
         self.assertEqual(data["byFile"]["src/a.ts"], {"eslint-disable": 1, "@ts-ignore": 1, "@ts-expect-error": 1})
         self.assertNotIn("tool.py", data["byFile"])
         self.assertEqual(data["delta"]["byType"]["noqa"], -1)
