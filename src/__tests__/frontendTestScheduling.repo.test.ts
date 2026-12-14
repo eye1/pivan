@@ -1,12 +1,23 @@
 // @vitest-environment node
 import { spawn, spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 import type { TestSpecification, Vitest } from "vitest/node";
-import FrontendSequencer, { estimatedSeconds } from "../../frontend-tooling/vitest-sequencer";
+import FrontendSequencer, {
+  bodySeconds,
+  estimatedSeconds,
+} from "../../frontend-tooling/vitest-sequencer";
 
 function partition(names: string[], index: number, count = 3, root = "/checkout") {
   const sequencer = new FrontendSequencer({ config: { root, shard: { index, count } } } as Vitest);
@@ -23,29 +34,37 @@ function partition(names: string[], index: number, count = 3, root = "/checkout"
 }
 
 describe("frontend cost-aware distribution", () => {
-  it("is complete/disjoint, input-order/root independent and enrolls unknown new files", async () => {
+  it("uses current hints and creates balanced, complete shards independent of input order and root", async () => {
+    const missingHints = Object.keys(bodySeconds).filter(
+      (path) => !existsSync(resolve(process.cwd(), path)),
+    );
+    expect(missingHints, "remove or refresh timing hints for renamed/deleted files").toEqual([]);
     const names = [
-      "disposableDevLauncher.test.ts",
-      "EditorArea.test.tsx",
+      "devLauncher.repo.test.ts",
+      "TaskResources.component.test.tsx",
       ...Array.from({ length: 120 }, (_, index) => `new-${index}.test.tsx`),
     ];
-    const batches = await Promise.all([1, 2, 3].map((index) => partition(names, index)));
-    expect(batches.every((batch) => batch.length > 0)).toBe(true);
-    expect(new Set(batches.flat()).size).toBe(names.length);
-    expect(batches.flat()).toHaveLength(names.length);
-    expect(batches.flat().sort()).toEqual(names.map((name) => `/src/__tests__/${name}`).sort());
-    for (const index of [1, 2, 3]) {
-      expect(await partition([...names].reverse(), index, 3, "/other checkout")).toEqual(
-        batches[index - 1],
+    for (const count of [2, 3]) {
+      const indices = Array.from({ length: count }, (_, index) => index + 1);
+      const batches = await Promise.all(indices.map((index) => partition(names, index, count)));
+      expect(batches.every((batch) => batch.length > 0)).toBe(true);
+      const files = batches.flat();
+      expect(new Set(files).size).toBe(names.length);
+      expect(files.sort()).toEqual(names.map((name) => `/src/__tests__/${name}`).sort());
+      for (const index of indices) {
+        expect(await partition([...names].reverse(), index, count, "/other checkout")).toEqual(
+          batches[index - 1],
+        );
+      }
+      const loads = batches.map((batch) =>
+        batch.reduce(
+          (sum, file) =>
+            sum + estimatedSeconds(file.slice(1), file.endsWith(".tsx") ? "dom" : "node"),
+          0,
+        ),
       );
+      expect(Math.max(...loads) - Math.min(...loads)).toBeLessThan(1.2);
     }
-    const loads = batches.map((batch) =>
-      batch.reduce(
-        (sum, file) => sum + estimatedSeconds(file, file.endsWith(".tsx") ? "dom" : "node"),
-        0,
-      ),
-    );
-    expect(Math.max(...loads) - Math.min(...loads)).toBeLessThan(1.2);
   });
 
   it("does not fabricate work for empty shards and supports Vitest's shard count", async () => {
