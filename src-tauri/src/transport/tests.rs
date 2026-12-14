@@ -863,7 +863,12 @@ fn pi_rpc_start_session_registers_rpc_session_and_sends_initial_prompt() {
         .unwrap()
         .contains_key("s-start"));
 
-    std::thread::sleep(std::time::Duration::from_millis(700));
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while !std::fs::read_to_string(&capture_path).is_ok_and(|captured| captured.contains('\n'))
+        && std::time::Instant::now() < deadline
+    {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
 
     pi_rpc_close_session_inner(
         "s-start".to_string(),
@@ -871,13 +876,6 @@ fn pi_rpc_start_session_registers_rpc_session_and_sends_initial_prompt() {
         app.state::<RpcGlobalState>(),
     )
     .unwrap();
-
-    for _ in 0..20 {
-        if capture_path.exists() {
-            break;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(50));
-    }
 
     let written = std::fs::read_to_string(&capture_path).unwrap_or_else(|err| {
         panic!(

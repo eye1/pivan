@@ -34,6 +34,16 @@ Keep end to end, per command:
 - argument wiring and one success path;
 - each safety, race, lock, partial-effect and recovery behavior that an in-process test cannot reproduce, such as concurrent publishers, an uncertain push, pending reconciliation, a held index lock, a merged-but-unsynced exit 2 or a changed origin.
 
+## Timing-sensitive tests
+
+Hosted CI runs the harness suite with four workers on four vCPUs, so a child process can start seconds later than on an idle laptop. A test that coordinates with another process or thread must wait for the state it asserts, not for a proxy that happens to arrive first when the machine is idle. These rules also apply to Rust tests that start processes or threads.
+
+- **Signal only after the state.** A child prints `ready`, or creates a marker file, only after everything the test then reads is complete. Write files to a temporary name and rename them into place. Otherwise, poll for the asserted content, not for existence.
+- **Outer timeouts are hang guards.** A subprocess `timeout=`, `communicate(timeout=...)` or poll deadline around a command protects against hangs; it is not an assertion. Give it generous headroom (60 s is the convention). Assert the command's own budget from its reported result, such as elapsed seconds.
+- **No fixed sleep as synchronization.** Wait for the condition with a bounded poll, a pipe read, a barrier or a channel. A sleep is fine only to show that something does not happen, or to age a clock-granular value such as an mtime.
+
+To prove a race fix, widen the gap with a temporary injected delay in the fixture: the test must fail before the fix and pass after it. [Frontend testing](frontend-testing.md#timing-sensitive-tests) owns asynchronous UI effects.
+
 ## Fake GitHub for harness smoke
 
 For source harness CLI or app-operation smoke, putting a fake `gh` on the caller's `PATH` is not enough: `runtime_context.execution_environment()` prepends fresh managed adapters, which take precedence. Run the source entry point in the same Python process as the test-only `pinned_fake_gh` context manager:
