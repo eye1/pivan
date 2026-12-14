@@ -150,9 +150,17 @@ export const PiSessionHarnessStack = memo(function PiSessionHarnessStack({
     setRecent({ active: effectiveActivePiSessionId, previous });
   }
 
+  const stableHarnessOrder = useMemo(
+    () =>
+      [...tabs].sort((a, b) =>
+        a.sessionId < b.sessionId ? -1 : a.sessionId > b.sessionId ? 1 : 0,
+      ),
+    [tabs],
+  );
+
   return (
     <div className="pi-session-stack pi-session-stack--cockpit">
-      {tabs.map((tab) => {
+      {stableHarnessOrder.map((tab) => {
         const isActive = effectiveActivePiSessionId === tab.sessionId;
         return (
           <PiSessionHarness
