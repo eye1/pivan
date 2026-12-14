@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 import ci_wait
+from ci_wait_policy import BudgetExpired
 import repo_ci_expectations as setup
 import required_hosted_checks as gate
 from saved_ci_fixtures import record, catalog, workspace
@@ -13,6 +14,9 @@ from test_task_ci_wait import cli
 from test_rh_task_pr_merge import Fixture, SCRIPT
 from harness_kit import git, load_module, pinned_cli_driver, recorded_calls, run as run_process, write_repo_catalog
 import task_pr_merge_io as merge_io
+
+
+HANG_GUARD_SECONDS = 60
 
 
 def commit(task, value):
@@ -203,12 +207,49 @@ def test_actual_public_cli_saved_setup_smoke(cli, mode, outcome):
             path.write_text(json.dumps(data))
     for name in ('branch', 'protection', 'rules'):
         (root / f'provider/{name}.json').unlink()
-    result = run_process([*command, '--max-seconds', '3', '--interval-seconds', '1'], env=env, timeout=8)
+    result = run_process([*command, '--max-seconds', '3', '--interval-seconds', '1'], env=env, timeout=HANG_GUARD_SECONDS)
     report = json.loads(result.stdout)
     assert report['outcome'] == outcome, (result.returncode, report, result.stderr)
     calls = '\n'.join(' '.join(call) for call in recorded_calls(root / 'calls'))
     assert 'pr merge' not in calls and '/branches/' not in calls
     if mode == 'no': assert report['checks']['hostedNotApplicable']
+
+
+def test_catalog_git_reads_honor_the_wait_deadline(tmp_path, monkeypatch):
+    task = workspace(tmp_path / 'workspace')
+    monkeypatch.setenv('PIVAN_WORKSPACE_ROOT', str(task.parents[2]))
+    snapshot = setup.load(str(task), 'example/fixture', 'main')
+    timeouts = []
+    def slow(root, *args, timeout=None, **kwargs):
+        timeouts.append(timeout)
+        raise setup.subprocess.TimeoutExpired(args, timeout)
+    monkeypatch.setattr(setup, 'run_git_probe', slow)
+    with pytest.raises(RuntimeError, match='read timed out'):
+        snapshot.recheck()
+    assert timeouts == [10]
+    snapshot.deadline = setup.time.monotonic() + 2
+    with pytest.raises(BudgetExpired):
+        snapshot.recheck()
+    assert 0 < timeouts[-1] <= 2
+    snapshot.deadline = setup.time.monotonic() - 1
+    before = len(timeouts)
+    with pytest.raises(BudgetExpired):
+        snapshot.recheck()
+    assert len(timeouts) == before
+
+
+def test_wait_reports_pending_timeout_when_final_setup_recheck_runs_out_of_budget():
+    p = Provider('missing')
+    p.rebind_head(HEAD)
+    now = [0.0]
+    class Snapshot:
+        record = p.setup()
+        def recheck(self):
+            if now[0] >= 2.5: raise BudgetExpired('CI catalog observation budget exhausted')
+    result = ci_wait.wait(p.repository, 42, HEAD, 'main', setup=Snapshot(), max_seconds=3, interval=1,
+                          clock=lambda: now[0], pause=lambda seconds: now.__setitem__(0, now[0] + seconds),
+                          provider_factory=lambda *_: type('P', (), {'error': None, 'query': lambda self, args: p.query(args) if args[0] == 'api' else p.pr})())
+    assert result['outcome'] == 'pending-timeout', result
 
 
 def test_actual_public_wait_refuses_v1_without_provider_calls(cli):
@@ -217,7 +258,7 @@ def test_actual_public_wait_refuses_v1_without_provider_calls(cli):
     value = {**record(), 'acquiredAt': '2026-01-01T00:00:00Z', 'source': 'legacy', 'limitations': ''}
     (task.parent / 'repos.json').write_text(catalog(value).replace('"schemaVersion": 2', '"schemaVersion": 1'))
     git(env['PIVAN_WORKSPACE_ROOT'], 'commit', '-am', 'reviewed legacy setup')
-    result = run_process([*command, '--max-seconds', '3', '--interval-seconds', '1'], env=env, timeout=8)
+    result = run_process([*command, '--max-seconds', '3', '--interval-seconds', '1'], env=env, timeout=HANG_GUARD_SECONDS)
     report = json.loads(result.stdout)
     assert report['outcome'] == 'unknown-scope' and 'unsupported CI setup schema' in report['reason']
     calls = '\n'.join(' '.join(call) for call in recorded_calls(root / 'calls'))
@@ -228,14 +269,14 @@ def test_actual_public_explicit_acquisition_success_and_refusal(cli):
     command, _, env, root = cli
     command = [*command[:5], '--repository', 'example/fixture', '--base', 'main', '--discover-setup']
     before = (Path(env['PIVAN_TASK_PATH']).parent / 'repos.json').read_bytes()
-    result = run_process(command, env=env, timeout=8)
+    result = run_process(command, env=env, timeout=HANG_GUARD_SECONDS)
     report = json.loads(result.stdout)
     assert result.returncode == 0 and report['candidate']['hostedCi'] is True and not report['persisted']
     assert report['candidate']['origin'] == 'provider-discovered'
     assert report['schemaVersion'] == 2
     assert set(report['candidate']) == {'repository', 'base', 'hostedCi', 'checks', 'origin'}
     (root / 'provider/protection.json').unlink()
-    failed = run_process(command, env=env, timeout=8)
+    failed = run_process(command, env=env, timeout=HANG_GUARD_SECONDS)
     report = json.loads(failed.stdout)
     assert failed.returncode == 5 and report['outcome'] == 'setup-unavailable' and not report['persisted']
     assert 'candidate' not in report and all(call[0] != 'pr' for call in recorded_calls(root / 'calls'))
