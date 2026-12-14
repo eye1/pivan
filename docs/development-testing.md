@@ -194,6 +194,20 @@ cargo test --manifest-path src-tauri/Cargo.toml task_metadata::tests:: -- --test
 python3 scripts/collect_release_note_fragments.py --check
 ```
 
+### Production file sizes
+
+`python3 scripts/check_production_file_sizes.py` caps production `.rs`, `.py`,
+`.ts`, `.tsx` and `.mjs` files at **32,768 bytes on disk**. The check covers
+tracked and non-ignored untracked source in hosted repository checks and nonempty
+local CI profiles. Test and fixture paths, TypeScript declarations, generated or
+vendored roots, and Python modules already covered by the [harness byte ratchet](harness-architecture.md#enforcement)
+are excluded by rule.
+
+The [exception manifest](../scripts/production-file-sizes.json) records existing
+oversized files at their exact size with a reason. Split or shrink an oversized
+file rather than raising its record. When a recorded file shrinks, lower its
+record; remove the record when the file reaches the ceiling or leaves scope.
+
 ### Time disposable Git-heavy tests without the managed adapter
 
 For disposable test workloads where managed operation records are not needed,

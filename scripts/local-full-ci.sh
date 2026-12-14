@@ -479,6 +479,9 @@ if [ "$profile" != "none" ]; then
   step "Harness layers"
   python3 scripts/check_harness_layers.py
   python3 -m unittest scripts.tests.test_check_harness_layers
+  step "Production file sizes"
+  python3 scripts/check_production_file_sizes.py
+  python3 -m unittest scripts.tests.test_check_production_file_sizes
 fi
 
 if [ "$applicable" != "true" ]; then

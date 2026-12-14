@@ -66,6 +66,9 @@ HARNESS_EXACT_PATHS = frozenset((
     "scripts/check_harness_layers.py",
     "scripts/tests/test_check_harness_layers.py",
     "scripts/python-dead-code.json",
+    "scripts/check_production_file_sizes.py",
+    "scripts/production-file-sizes.json",
+    "scripts/tests/test_check_production_file_sizes.py",
 ))
 
 
