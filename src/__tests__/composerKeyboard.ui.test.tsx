@@ -243,6 +243,25 @@ it("merges returned queue previews after the images already in the composer", as
   expect(deleteImage).not.toHaveBeenCalled();
 });
 
+it("queues a pasted image even before its attachment state has rendered", async () => {
+  const store = createTestStore();
+  store.dispatch(sessionConnecting("s1"));
+  store.dispatch(turnRunning("s1"));
+  renderWithProviders(<Composer initialDraft="queued" />, { store });
+  await act(async () => {
+    pasteImage(composer(), "queued");
+    // Updates stay unrendered until this act scope exits, like a slow render under load.
+    while (!vi.mocked(piRpcCreateTempImageAttachment).mock.calls.length)
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    for (let tick = 0; tick < 20; tick += 1) await Promise.resolve();
+    fireEvent.keyDown(composer(), { key: "Enter" });
+  });
+  expect(sendInput).toHaveBeenCalledOnce();
+  expect(sendInput.mock.calls[0][2]).toEqual([
+    { tempPath: "/tmp/queued.png", mimeType: "image/png" },
+  ]);
+});
+
 it("cleans a prepared paste that finishes after the composer switches sessions", async () => {
   const create = vi.mocked(piRpcCreateTempImageAttachment);
   let finish!: (value: Awaited<ReturnType<typeof create>>) => void;
