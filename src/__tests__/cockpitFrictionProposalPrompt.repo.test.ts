@@ -41,19 +41,17 @@ describe("single-entry friction proposal prompt", () => {
     expect(prompt).toContain("**Friction scan** task type");
   });
 
-  it("requests one live-catalog launch questionnaire and maps only approved choices to delegation", () => {
+  it("adds Route to the shared launch questionnaire and delegates only after approval", () => {
     const prompt = bundledPrompt("cockpit-friction-proposal").content;
     expect(prompt).toContain("one `pivan-questionnaire` JSON block");
-    expect(prompt).toContain("approve as a prepared change only when eligible");
     expect(prompt).toContain(
-      "App default, the newest model of each family from a fresh `pivan-harness models` live catalog",
+      "shared GUI launch questionnaire (use Route alone if no launch questions remain)",
     );
-    expect(prompt).toContain("offer App default and Other only and say why");
-    expect(prompt).toContain("Yes first, then No");
-    expect(prompt).toContain("No option is preselected");
-    expect(prompt).toContain("App default omits the corresponding override");
-    expect(prompt).toContain("Pass an implementation override only when autostart is Yes");
-    expect(prompt).toContain("if No, ignore the implementation answer and say so");
+    expect(prompt).toContain(
+      "Route: approve and delegate creation; approve as a prepared change only when eligible",
+    );
+    expect(prompt).toContain("Don't create or Other is not approval");
+    expect(prompt).toContain("Only after approval, delegate");
     expect(prompt).toContain("No-ticket outcomes end in prose without a questionnaire");
   });
 
