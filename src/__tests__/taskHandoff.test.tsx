@@ -81,29 +81,26 @@ describe("Task handoff presentation", () => {
     },
   );
 
-  it("keeps Done expanded and its embedded PR charts behind one collapsed disclosure", () => {
+  it("keeps Done expanded with all embedded PR charts visible", () => {
     const block = changeSizeBlock(
       JSON.stringify([
         { number: 7, changeSize },
         { number: 8, changeSize },
       ]),
     );
-    const text = handoff("done") + block;
-    const { container, rerender } = render(feed(text));
+    const { container } = render(feed(handoff("done") + block));
     expect(container.querySelector(".pi-task-handoff")).toHaveAttribute("open");
     expect(screen.getByText("Status: done.")).toBeVisible();
-    const summary = screen.getByText("Change size", { selector: "summary" });
-    expect(summary.closest("details")).not.toHaveAttribute("open");
-    fireEvent.click(summary);
-    expect(screen.getByRole("heading", { name: "PR #7" })).toBeVisible();
-    expect(screen.getByRole("heading", { name: "PR #8" })).toBeVisible();
-    expect(screen.getByRole("img", { name: /^Change size for PR #8, chars/ })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Change size" })).toBeVisible();
+    for (const number of [7, 8]) {
+      expect(
+        screen.getByRole("img", { name: new RegExp(`^Change size for PR #${number}, chars`) }),
+      ).toBeVisible();
+    }
     expect(container.querySelector("pre")).toBeNull();
-    rerender(feed(text));
-    expect(summary.closest("details")).toHaveAttribute("open");
   });
 
-  it("keeps a legacy summary visible and puts its Change size disclosure on its own", () => {
+  it("keeps a legacy summary visible and puts Change size on its own", () => {
     const text =
       "**T2132 · Guided Create setup: ✅ Done.**\n\n**Needs you:** Nothing.\n\n" +
       "## Task handoff <!-- pivan-task-handoff: done -->" +
@@ -111,9 +108,8 @@ describe("Task handoff presentation", () => {
     const { container } = render(feed(text));
     expect(screen.getByText("T2132 · Guided Create setup: ✅ Done.")).toBeVisible();
     expect(container.querySelector(".pi-task-handoff")).toBeNull();
-    const summary = screen.getByText("Change size", { selector: "summary" });
-    expect(summary.closest("details")).not.toHaveAttribute("open");
-    fireEvent.click(summary);
+    expect(screen.getByRole("heading", { name: "Change size" })).toBeVisible();
+    expect(screen.getByRole("img", { name: /^Change size for PR #7, chars/ })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Table" }));
     expect(screen.getByRole("table", { name: "Change size for PR #7" })).toBeVisible();
     expect(container.querySelector("pre")).toBeNull();
@@ -122,7 +118,7 @@ describe("Task handoff presentation", () => {
   it("renders no disclosure for a whitespace-only handoff before another heading", () => {
     const text = "## Task handoff <!-- pivan-task-handoff: done -->\n\n \t\n## Next\nStill here.";
     const { container } = render(feed(text));
-    expect(container.querySelector(".pi-task-handoff, .change-size-details")).toBeNull();
+    expect(container.querySelector(".pi-task-handoff, .pi-handoff-change-size")).toBeNull();
     expect(screen.getByRole("heading", { name: "Next" })).toBeVisible();
     expect(screen.getByText("Still here.")).toBeVisible();
   });
@@ -143,9 +139,9 @@ describe("Task handoff presentation", () => {
         changeSizeBlock(JSON.stringify([{ number: 7, changeSize }])) +
         "\n````",
     ],
-  ])("does not render a change-size disclosure for %s", (_, text) => {
+  ])("does not render a Change size section for %s", (_, text) => {
     render(feed(text));
-    expect(screen.queryByText("Change size", { selector: "summary" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Change size", hidden: true })).toBeNull();
   });
 
   it("keeps manual opening across rerenders and routes links inside and outside details", () => {
