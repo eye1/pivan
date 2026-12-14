@@ -586,21 +586,21 @@
       "date": "2027-01-31",
       "slices": "1–4",
       "untypedRenderBytes": 2590000,
-      "testProdRatio": 1.82
+      "testProdRatio": 1.87
     },
     {
       "name": "B",
       "date": "2027-02-28",
       "slices": "5–8",
       "untypedRenderBytes": 2350000,
-      "testProdRatio": 1.79
+      "testProdRatio": 1.84
     },
     {
       "name": "C",
       "date": "2027-03-31",
       "slices": "9–13",
       "untypedRenderBytes": 2220000,
-      "testProdRatio": 1.76
+      "testProdRatio": 1.81
     }
   ]
 }
