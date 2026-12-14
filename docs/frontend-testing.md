@@ -44,24 +44,8 @@ Use `src/__tests__/test-utils.tsx` for connected rendering and the typed builder
 
 When a component or module is rewritten or removed, rewrite or remove its tests in the same PR. When a rule moves inward, move its cases to the cheaper level and keep the story that still proves the wiring. An incident regression goes in the owning table as a named row, or in the existing connected suite if only that level can reproduce it. When deleting a duplicate, name the surviving test; don't replace real assertions with snapshots or hide cases behind skips.
 
-## Ranked migration plan
+## Test-type report
 
 Run `node scripts/check_frontend_test_types.mjs --report` for advisory counts and bytes, the test/production ratio, journey counts and milestone status. The report shows test-file and [helper](#maintain-the-manifest) bytes separately, then counts both toward the test total and ratio. Missing a milestone does not fail CI.
 
-The manifest and report own the dates and numerical targets for A (1–4), B (5–8) and C (9–13). The ratio targets assume roughly 30% savings per slice, not a per-suite quota. Give priority to heavy render suites where the component still owns decisions. Extract the decision or effect policy before rewriting its tests; keep the connected proof that only wiring can supply. Where policy already has a cheaper owner, move cases there rather than creating another layer. Re-measure net test bytes, including new suites and helpers. Budget one PR and one hosted-CI repair round per slice.
-
-| #   | Suite                         | Prerequisite for the typed rewrite                                                                                                                                  |
-| --- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | `KanbanBoardPane`             | Separate board eligibility, filter and refresh decisions from the pane. Keep connected filter and board interaction proof.                                          |
-| 2   | `PiHarnessPanel`              | Separate session-owned status and effect routing from the connected panel. Keep one proof that live status reaches the session bar.                                 |
-| 3   | `PiSessionPanel`              | Put pin/group and reopen/launch decisions in their owning model or workflow. Keep one sidebar gesture-to-session proof.                                             |
-| 4   | `EditorArea`                  | Separate surface selection and resource lifetimes from layout. Keep connected navigation, memory and log-refresh lifetime proof where it is unique.                 |
-| 5   | `usePiHarnessInputController` | Move prompt history and send/compact sequencing behind testable decisions and fake ports. Keep caret, focus and keyboard checks at the hook/UI boundary.            |
-| 6   | `TaskCockpitPane.component`   | Separate creator/task projection and activity selection from the pane. Keep connected intake-to-assignment proof.                                                   |
-| 7   | `toolLogPreview`              | Separate preview admission and fallback from card rendering and editor effects. Keep event-to-card-to-editor wiring proof.                                          |
-| 8   | `usePiRpcEvents`              | Give routing, stale-result and reconnect handling an application owner with fake event ports. Keep subscription and representative end-to-view proof.               |
-| 9   | `sessionEventWorkflow`        | Split the non-rendering suite by pure correlation/validity rules versus recovery and event orchestration.                                                           |
-| 10  | `guidedTaskCreation`          | Split the non-rendering suite by intake/target rules versus prompt and repository contracts.                                                                        |
-| 11  | `MemoryIndicator`             | Isolate sample freshness and visibility decisions from the graph and popover; retain native collection, focus and accessibility checks at the appropriate boundary. |
-| 12  | `ActivityFeed`                | Isolate pairing, suppression and status classification in the render model. Keep layout, accessible controls and callback routing in UI or journey tests.           |
-| 13  | `KanbanTaskDetailContent`     | Isolate metadata and change-size projection from the view. Keep layout, overflow navigation and accessible wording in UI tests.                                     |
+The [test-type manifest](../frontend-tooling/frontend-test-types.json) owns the test-side milestone dates and targets; ratio targets are not per-suite quotas. For what to untangle next, see [Decision placement](frontend-feature-boundaries.md#decision-placement).
