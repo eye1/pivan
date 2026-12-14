@@ -34,7 +34,7 @@ Pivan is a local desktop workbench for running several coding agents at once, ac
 **Not a fit if you:**
 
 - want agents running in the cloud, without your machine
-- use Windows, Linux
+- use Windows or Linux
 - need roles, permissions and central administration
 - want a completely blank canvas: the plan, checklist and trace are a deliberate part of the design
 
@@ -51,8 +51,6 @@ Pivan draws the line between the two. The model keeps everything that needs judg
 _Five agent sessions across four projects, next to the tasks they are working on._
 
 **Build what you couldn't build alone, and enjoy it again.** Several tasks move forward at once while you do something else. The model fills the gaps in your know-how. You stop repeating the same instructions and babysitting a chat. You keep the best part: deciding what to build.
-
-Pivan is built with Pivan: 1,191 tasks completed by one person in the 12 weeks to 15 November 2026.
 
 ## The old engineering problem, arriving sooner
 
@@ -102,17 +100,33 @@ Pivan is a Mac desktop app. Every task follows one flow, **Create → Implement 
 
 ## What you get
 
-### A project that stays workable as it grows
+### Long-term memory, out of the box
 
-Agents lose context and you lose the thread. In Pivan, each task keeps its plan, checklist, trace and technical spec as Markdown files in your Git repository. A new session resumes from those files, not from a chat history, and any tool that can read a file can search the whole record.
+Agents lose context and you lose the thread. In Pivan, every step and decision of a task is stored in its plan, checklist, trace and technical spec: Markdown files in your Git repository. A new session resumes from those files, not from a chat history. Later tasks and analyses find what they need without filling their context with the rest, and any tool that can read a file can search the whole record.
 
-### A harness that respects your time
+### Done means merged, not "looks done"
 
-You should not have to watch an agent work. Sessions run in the background, each in its own Git worktree, and end with a short handoff: what passed, what is still open, and the one question that needs you. A session may take five minutes or six hours; either way, you watch it at whatever level of detail you choose, or not at all. Links in the session are clickable, so the pull request or a file is one click away.
+**Coding agents write code. Pivan makes them do engineering.** It is the same model, but a more reliable engineer and a clearer communicator. Every change goes through the same steps: a written plan, implementation guided by bundled engineering skills, tests and smoke checks, then a pull request that merges only after CI passes on that exact commit. You review results, not chat logs: the task shows the evidence, and the flow is a default, not a cage, so a project can state its own exceptions in plain text.
+
+![The Smoke tab of the Cockpit showing a screenshot the agent took of the running app, a phone map in airplane mode with a route, waypoints and a downloaded-2-days-ago badge](docs/images/smoke-evidence.webp)
+
+_Evidence, not claims: the agent's own smoke screenshots, attached to the task._
+
+### No babysitting
+
+Run many agents at once, each in its own Git worktree, and let the board show which session needs you and why. A session ends with a short handoff: what passed, what is still open, and the one question that needs you. It may take five minutes or six hours; you watch at whatever level of detail you choose, or not at all. Links in the session are clickable, so the pull request or a file is one click away.
 
 ![End of an agent session in the Cockpit: a summary of what passed, the remaining risks, one explicit question asking the operator for approval, and a handoff listing validation, smoke, CI and the next step](docs/images/session-handoff.webp)
 
 _The end of a session: what passed, what is still open, and one question._
+
+### Routine that does not rot
+
+Worktrees, pull requests, CI and cleanup are tested commands, not paragraphs in a skill that a model might skip or misread. Pivan runs them the same way every time, so the process does not drift as the project and the models change.
+
+### Mistakes stay fixed
+
+Agents record where they stumble. One click turns a hurdle into an improvement task, and each fix goes where it works best: a tool, a check or a clearer instruction. The same mistake does not come back in the next session.
 
 ### As much detail as you want, and no more
 
@@ -121,16 +135,6 @@ Most agent tools give you a wall of scrolling logs or nothing. Pivan lets you ch
 ![Four levels of detail, each with a small screenshot: the board for a glance, the task details for a summary, the Cockpit for the work, and the session for everything](docs/images/detail-levels.webp)
 
 _Not a wall of logs, and not a black box._
-
-### An engineering flow, not a chat
-
-**Coding agents write code. Pivan makes them do engineering.** It is the same model, but a more reliable engineer and a clearer communicator: it plans, it tests, and it tells you what passed and what is still open. Every change goes through the same steps: a written plan, implementation guided by bundled engineering skills, tests and smoke checks, then a pull request that merges only after CI passes on that exact commit.
-
-![The Smoke tab of the Cockpit showing a screenshot the agent took of the running app, a phone map in airplane mode with a route, waypoints and a downloaded-2-days-ago badge](docs/images/smoke-evidence.webp)
-
-_Evidence, not claims: the agent's own smoke screenshots, attached to the task._
-
-The flow is a default, not a cage: a project can state its own exceptions in plain text, and the agents follow them.
 
 ### Cost you can see and tune
 
@@ -142,15 +146,15 @@ _One session: what it cost, where the time went and what filled the context wind
 
 ### Bring your own model
 
-There is no model lock-in. Pivan runs on the Pi agent runtime, so it works with the providers Pi supports: Anthropic, OpenAI, Google, xAI, Mistral, GitHub Copilot, OpenRouter and many more. Sign in with an API key, or with the subscription you already pay for, where the provider allows it in third-party tools. You choose the model for each session, and because the project's memory is in files, changing provider loses nothing.
+Pivan is not a chat UI or a wrapper around Pi: Pi stays the agent, and Pivan is the engineering process around it. There is no model lock-in. Pivan runs on the Pi agent runtime, so it works with the providers Pi supports: Anthropic, OpenAI, Google, xAI, Mistral, GitHub Copilot, OpenRouter and many more. Sign in with an API key, or with the subscription you already pay for, where the provider allows it in third-party tools. You choose the model for each session, and because the project's memory is in files, changing provider loses nothing.
 
 ## Built with itself
 
-Pivan is built with Pivan, by its first user. In the 12 weeks to 15 November 2026 that one workspace completed 1,191 tasks across seven projects, 892 of them on Pivan itself, with a median execution time of 37 minutes per task.
+Pivan is built with Pivan, by its first user. As of 14 December 2026 that one workspace has completed 3,077 tasks across 11 projects, 2,155 of them on Pivan itself. In the 30 days to 14 December it completed 644 tasks, with a median of 36 minutes from creating a task to closing it.
 
-![Kanban analytics chart of completed tasks per week stacked by epic, with a line for median execution time over the last twelve weeks](docs/images/kanban-analytics.webp)
+![Kanban analytics chart of completed tasks per day stacked by project over 30 days, with a line for the 7-day rolling median execution time](docs/images/kanban-analytics.webp)
 
-The other 299 tasks ran across six more projects in the same workspace.
+_The same 30 days in Kanban analytics. The app shows 645 completions, using its own completion dates, and a median execution time of 29 minutes, which runs from a task's start to its completion, not from creation to close._
 
 ## Licence
 
