@@ -498,6 +498,8 @@ fi
 if [ "$TIER" = "final" ]; then
   step "Python dead code"
   python3 scripts/check_python_dead_code.py
+  step "Python correctness lint"
+  python3 scripts/check_python_lint.py
 fi
 
 step "No code comments"

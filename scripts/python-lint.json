@@ -1,0 +1,114 @@
+{
+  "schemaVersion": 1,
+  "ruff": "0.17.7",
+  "entries": [
+    {
+      "path": "scripts/smoke_simple_kanban.py",
+      "rule": "B007",
+      "count": 1,
+      "reason": "The unsupported-schema smoke loop derives the task ID from the version and does not use the paired fixture path."
+    },
+    {
+      "path": "scripts/tests/test_required_ci.py",
+      "rule": "B023",
+      "count": 1,
+      "reason": "The stub API response closes over the loop's raw payload and is consumed within that iteration."
+    },
+    {
+      "path": "scripts/tests/test_text_measurement_fixture.py",
+      "rule": "B023",
+      "count": 2,
+      "reason": "The fake callback closes over the current batch and event sink in the fixture loop."
+    },
+    {
+      "path": "tools/pivan-harness/runtime/agent/checklist_rules.py",
+      "rule": "B007",
+      "count": 2,
+      "reason": "The two checklist parsing loops enumerate lines but use only the line text."
+    },
+    {
+      "path": "tools/pivan-harness/runtime/agent/friction_scan_rules.py",
+      "rule": "F541",
+      "count": 1,
+      "reason": "The friction renderer uses an f-string for a fixed label with no interpolation."
+    },
+    {
+      "path": "tools/pivan-harness/runtime/agent/rh-task-retention.py",
+      "rule": "F841",
+      "count": 1,
+      "reason": "The CLI validates arguments but does not read the assigned namespace."
+    },
+    {
+      "path": "tools/pivan-harness/runtime/agent/task_retention.py",
+      "rule": "F401",
+      "count": 2,
+      "reason": "The retention adapter no longer reads its timedelta and signal imports."
+    },
+    {
+      "path": "tools/pivan-harness/runtime/agent/task_retention_branches.py",
+      "rule": "F401",
+      "count": 1,
+      "reason": "The branch-retention code imports read_regular but does not call it."
+    },
+    {
+      "path": "tools/pivan-harness/runtime/agent/task_scratch_hygiene.py",
+      "rule": "B008",
+      "count": 2,
+      "reason": "Two scratch helpers construct immutable PurePosixPath defaults at definition time."
+    },
+    {
+      "path": "tools/pivan-harness/tests/agent/test_branch_health_contract.py",
+      "rule": "B023",
+      "count": 1,
+      "reason": "The fake branch-protection response closes over the invalid app ID under test."
+    },
+    {
+      "path": "tools/pivan-harness/tests/agent/test_remote_ci_enrollment.py",
+      "rule": "B011",
+      "count": 4,
+      "reason": "Four enrollment fakes use assert False to fail if an unexpected call reaches them."
+    },
+    {
+      "path": "tools/pivan-harness/tests/agent/test_remote_ci_observation.py",
+      "rule": "B023",
+      "count": 9,
+      "reason": "In-process provider and polling fakes close over the current observation case fields."
+    },
+    {
+      "path": "tools/pivan-harness/tests/agent/test_remote_ci_repair_packet.py",
+      "rule": "F841",
+      "count": 1,
+      "reason": "The scheduled-verification test loads checklist text but asserts only on the plan and spec."
+    },
+    {
+      "path": "tools/pivan-harness/tests/agent/test_repo_ci_expectations.py",
+      "rule": "B023",
+      "count": 1,
+      "reason": "A saved CI expectation stub captures the current refusal reason from the loop."
+    },
+    {
+      "path": "tools/pivan-harness/tests/agent/test_required_hosted_checks.py",
+      "rule": "B023",
+      "count": 1,
+      "reason": "The provider stub captures the raw required-check response from the current iteration."
+    },
+    {
+      "path": "tools/pivan-harness/tests/agent/test_rh_kanban_json_validate.py",
+      "rule": "F841",
+      "count": 1,
+      "reason": "The Kanban validation test binds an expected exception without inspecting it."
+    },
+    {
+      "path": "tools/pivan-harness/tests/fixtures/pi_fidelity_rpc_driver.py",
+      "rule": "B023",
+      "count": 1,
+      "reason": "The fixture's message-matching callback references the current message loop value."
+    },
+    {
+      "path": "tools/pivan-harness/tests/fixtures/storage_retention.py",
+      "rule": "F841",
+      "count": 1,
+      "reason": "The storage-retention fixture computes a scratch path but uses the resolved disposable directory instead."
+    }
+  ]
+}

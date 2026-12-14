@@ -420,14 +420,18 @@ class TestLocalCiToolchain(unittest.TestCase):
 
     def test_python_analysis_runs_once_and_failure_blocks_expensive_delivery(self):
         for profile in ("frontend", "rust", "harness", "full"):
-            with self.subTest(profile=profile):
-                output = self.run_ci(profile=profile, scenario="python-analysis", success=False)
-                scans = [c for c in self.commands() if c['args'] == ['scripts/check_python_dead_code.py']]
-                self.assertEqual(len(scans), 1)
-                self.assertEqual(self.last_result.returncode, 46)
-                self.assertIn("stage=Python dead code", output)
-                self.assertFalse(any(c['name'] in ('npm', 'cargo', 'rustup') for c in self.commands()))
-                (self.root / "commands.jsonl").unlink()
+            for scenario, script, stage, status in (
+                ("python-analysis", "check_python_dead_code.py", "Python dead code", 46),
+                ("python-lint", "check_python_lint.py", "Python correctness lint", 48),
+            ):
+                with self.subTest(profile=profile, scenario=scenario):
+                    (self.root / "commands.jsonl").unlink(missing_ok=True)
+                    output = self.run_ci(profile=profile, scenario=scenario, success=False)
+                    commands = self.commands()
+                    self.assertEqual(sum(c["args"] == [f"scripts/{script}"] for c in commands), 1)
+                    self.assertEqual(self.last_result.returncode, status)
+                    self.assertIn(f"stage={stage}", output)
+                    self.assertFalse(any(c["name"] in ("npm", "cargo", "rustup") for c in commands))
 
     def test_adr_check_failure_blocks_docs_only_profile(self):
         output = self.run_ci(profile="exempt", scenario="adr-locations", success=False)
@@ -467,7 +471,7 @@ class TestLocalCiToolchain(unittest.TestCase):
                     output = self.run_ci(profile=profile, tier=tier)
                     stages = re.findall(r"^━━━ (.*?) ━━━$", output, re.M)
                     if tier == "final" and profile not in ("none", "exempt"):
-                        expected = ("Python dead code",) + expected
+                        expected = ("Python dead code", "Python correctness lint") + expected
                     if profile != "none":
                         expected = ("ADR code locations", "Harness layers", "Production file sizes", "Doc budgets") + expected
                     self.assertEqual(stages, ["Classification", *expected])

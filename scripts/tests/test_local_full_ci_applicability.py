@@ -140,14 +140,16 @@ class TestLocalFullCiApplicability(unittest.TestCase):
         for path in ("scripts/check-rust-backend-guardrails.py", "src-tauri/new.py",
                      "tools/pivan-harness/cli.py", "unknown/new.py", "src/App.tsx",
                      "scripts/check_python_dead_code.py", "scripts/python-dead-code.json",
-                     "scripts/python-dead-code-requirements.txt"):
+                     "scripts/python-dead-code-requirements.txt", "ruff.toml"):
             with self.subTest(path=path):
                 result = local_ci.evaluate([path])
-                self.assertEqual(result.stages_for("final").count("Python dead code"), 1)
-                self.assertNotIn("Python dead code", result.stages_for("fast"))
-        self.assertIn("Python dead code", local_ci.fail_closed("fixture").stages_for("final"))
-        for paths in ([], ["docs/guide.md"], ["release-notes/unreleased/example.md"]):
-            self.assertNotIn("Python dead code", local_ci.evaluate(paths).stages_for("final"))
+                for stage in ("Python dead code", "Python correctness lint"):
+                    self.assertEqual(result.stages_for("final").count(stage), 1)
+                    self.assertNotIn(stage, result.stages_for("fast"))
+        for stage in ("Python dead code", "Python correctness lint"):
+            self.assertIn(stage, local_ci.fail_closed("fixture").stages_for("final"))
+            for paths in ([], ["docs/guide.md"], ["release-notes/unreleased/example.md"]):
+                self.assertNotIn(stage, local_ci.evaluate(paths).stages_for("final"))
 
     def test_repository_checks_run_for_nonempty_deltas_in_both_tiers(self):
         for tier in ("fast", "final"):
@@ -163,9 +165,9 @@ class TestLocalFullCiApplicability(unittest.TestCase):
 
     def test_full_final_guardrails_precede_expensive_suites_after_prerequisites(self):
         stages = local_ci.evaluate(["scripts/local-full-ci.sh"]).stages_for("final")
-        self.assertEqual(stages[:12], (
+        self.assertEqual(stages[:13], (
             "ADR code locations", "Harness layers", "Production file sizes", "Doc budgets", "Python dead code",
-            "No code comments",
+            "Python correctness lint", "No code comments",
             "Portable harness prerequisites", "Rust final prerequisites",
             "Tool availability", "npm dependencies", "Rust format", "Rust backend guardrails",
         ))
@@ -304,6 +306,7 @@ class TestLocalCiBytecodeIntegration(unittest.TestCase):
         self.write("cache_probe.py", "VALUE = 42\n")
         self.write("scripts/collect_release_note_fragments.py", "import cache_probe\n")
         self.write("scripts/check_python_dead_code.py", "import cache_probe\n")
+        self.write("scripts/check_python_lint.py", "import cache_probe\n")
         self.write("scripts/check_no_comments.py", "import cache_probe\n")
         self.write("scripts/check_adr_code_locations.py", "import cache_probe\n")
         for check in ("harness_layers", "production_file_sizes", "doc_budgets"):

@@ -154,7 +154,7 @@ class LocalCiDecision:
                 stages = stages[:index] + ("npm dependencies",) + stages[index:]
             stages += ("Tauri app build (no raw DMG)",)
         if tier == "final" and self.required:
-            stages = ("Python dead code",) + stages
+            stages = ("Python dead code", "Python correctness lint") + stages
         if self.profile != "none":
             stages = ("ADR code locations", "Harness layers", "Production file sizes", "Doc budgets") + stages
         return (("Scaffold ownership",) + stages) if has_scaffold_changes(self.files) else stages
