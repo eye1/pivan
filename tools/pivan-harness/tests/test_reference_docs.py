@@ -2,12 +2,15 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
+
+from agent.harness_kit import load_module
 
 PACKAGE = Path(__file__).resolve().parents[1]
 ROOT = PACKAGE.parents[1]
@@ -56,6 +59,29 @@ def test_bundled_references_are_registered_and_discoverable_from_skill():
         assert name in skill
     assert "pivan-harness docs" not in skill
     assert not (RH_TASK / "workspace-hygiene.md").exists()
+
+
+def test_bundled_guidance_names_only_live_harness_commands(monkeypatch):
+    monkeypatch.syspath_prepend(str(PACKAGE))
+    cli = load_module(PACKAGE / "cli.py", "pivan_cli_for_guidance")
+    commands = cli.COMMANDS.keys() | cli.BUILTIN_HELP.keys() | set(cli.BUILTINS_WITH_HELP)
+    reference = re.compile(r"(?<![\w-])pivan-harness[ \t]+([a-z][\w-]*)")
+    violations = []
+    for directory in (RH_TASK.parent, ROOT / "src-tauri/harness-prompts"):
+        files = sorted(path for path in directory.rglob("*") if path.is_file())
+        assert files, f"No bundled guidance found in {directory.relative_to(ROOT)}"
+        for path in files:
+            for line_number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+                for name in reference.findall(line):
+                    summary = cli.BUILTIN_HELP.get(name, ("", ""))[1]
+                    problem = cli.retired_message(name)
+                    if not problem and summary.startswith("Retired"):
+                        problem = summary
+                    if not problem and name not in commands:
+                        problem = "unknown command"
+                    if problem:
+                        violations.append(f"{path.relative_to(ROOT)}:{line_number}: {name}: {problem}")
+    assert not violations, "Non-live pivan-harness commands in bundled guidance:\n" + "\n".join(violations)
 
 
 def test_bundled_v1_schema_keeps_known_contracts_and_allows_opaque_additions():

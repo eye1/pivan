@@ -120,7 +120,7 @@ You may deviate from the files, functions or local design a packet proposes when
 
 ## Worktree topology
 
-Keep the primary workspace checkout on `main` for task-state sync and the narrow [explicit maintenance exception](#explicit-workspace-maintenance), and never create or switch feature branches there, including for `pivan-workspace` itself. Create worktrees with `pivan-harness task-worktree --repo <name> --branch <branch>` (or `--repo-path <absolute-primary>` for the workspace repo) and use the paths it returns. `--allow-dirty-primary` only accepts classified task-state changes; unexplained dirt stops. If the primary is off `main`, stop before implementation.
+Keep the primary workspace checkout on `main` for task-state sync and the narrow [explicit maintenance exception](#explicit-workspace-maintenance), and never create or switch feature branches there, including for `pivan-workspace` itself. Use the paths from [source setup](#repo-changing-execution); for `pivan-workspace`, add `--repo pivan-workspace --repo-path <absolute-primary>`. `--allow-dirty-primary` only accepts classified task-state changes; unexplained dirt stops. If the primary is off `main`, stop before implementation.
 
 ## Pre-PR feature-branch sync
 
@@ -131,7 +131,7 @@ git fetch origin <base>
 git merge origin/<base> --no-edit
 ```
 
-For `pivan-workspace` PRs, then run `pivan-harness validate-harness-core` (full workspace) or `pivan-harness validate-harness --scope <epic-or-task-dir>` (scoped INDEX/Kanban audits).
+For `pivan-workspace` PRs, then run `pivan-harness validate-harness`; add `--scope <epic-or-task-dir>` to narrow INDEX/Kanban audits.
 
 ## Manual commit boundary
 

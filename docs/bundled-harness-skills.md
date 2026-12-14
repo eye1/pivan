@@ -9,6 +9,7 @@ rather than maintaining another asset-name list here. Shared guidance also has s
 consumers in [`bundledPromptCorpus.repo.test.ts`](../src/__tests__/bundledPromptCorpus.repo.test.ts)
 and [`kanbanDispatcherPrompt.repo.test.ts`](../src/__tests__/kanbanDispatcherPrompt.repo.test.ts);
 include them when changing those contracts, before expensive assembly checks.
+[`test_reference_docs.py`](../tools/pivan-harness/tests/test_reference_docs.py) checks that bundled skills and prompts name only live harness commands.
 
 This page states the rules in force. Retired assets, historical generation inventories
 and the procedure for retiring legacy workspace copies are in

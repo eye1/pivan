@@ -90,7 +90,7 @@ runs one; ordinary execution needs no new targets questionnaire.
 
 Use this when the user asks for an at-a-glance view of active work.
 
-1. Prefer `pivan-harness scan-open-kanban` (optionally `--scope <epic-or-task-dir>`): it reports each live Kanban task's state and gates. The GUI Kanban board shows the same.
+1. Use the GUI Kanban board for live task states and gates.
 2. For tasks without Kanban records, read `README.md` for epic rows and only the relevant epics' `INDEX.md`, skipping `✅ Done` rows. Print:
 
    ```markdown
