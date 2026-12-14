@@ -88,7 +88,7 @@ const intentNames = [
 
 describe("A12 frontend test enforcement", () => {
   const testFile = "src/__tests__/nested/probe.test.tsx";
-  const bundleTest = "src/__tests__/bundledPiToolPromptWording.test.ts";
+  const bundleTest = "src/__tests__/bundledPiToolPromptWording.repo.test.ts";
   const rule = "no-restricted-syntax";
   const error = expect.objectContaining({
     severity: 2,

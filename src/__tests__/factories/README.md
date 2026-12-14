@@ -15,7 +15,7 @@ Shared render, store, Tauri mock, and DOM setup helpers live in `src/__tests__/t
 For repeated setup within one suite, prefer a local named builder or a case table
 before adding a shared factory. Keep assertion-specific inputs and outcomes at the
 call site, return fresh state, and preserve deliberately partial fixtures (for
-example the four-reducer navigation store in `tabsThunks.test.ts`). A common
+example the four-reducer navigation store in `tabsThunks.flow.test.ts`). A common
 fixture is not evidence that two integration scenarios are interchangeable.
 
 Choose the test suffix using [Frontend testing](../../../docs/frontend-testing.md#name-each-new-test-by-its-type).

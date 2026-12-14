@@ -34,7 +34,7 @@ The app still renders when a startup call has no mock; the failure shows as the 
 
 ## Mocks and overlays
 
-The committed base mock is `demo/mocks/base.ts`: a typed module (checked by `tsc` against the service types) whose default export takes the compose time, so dates stay recent. Everything in it is fictional, and `src/__tests__/demoMocks.test.ts` validates every committed mock and rejects home paths, real accounts, repositories, workspace names, e-mail addresses and tokens. Mocks cover the shot-list surfaces only; add a mock when a scene needs it, not in advance.
+The committed base mock is `demo/mocks/base.ts`: a typed module (checked by `tsc` against the service types) whose default export takes the compose time, so dates stay recent. Everything in it is fictional, and `src/__tests__/demoMocks.repo.test.ts` validates every committed mock and rejects home paths, real accounts, repositories, workspace names, e-mail addresses and tokens. Mocks cover the shot-list surfaces only; add a mock when a scene needs it, not in advance.
 
 The format (`src/demo/mockFormat.ts`, schema `pivan.demo-mock.v1`):
 
@@ -108,4 +108,4 @@ Each scene runs on its own fresh `demo:open` instance that the command starts, u
 - **Output:** `<scene>-<capture>.png`, where the scene name is the file name without `.json`, plus `<scene>-manifest.json` with the scene and overlay SHA-256, source revision, and each still's size, hash and verified `captureMethod`.
 - A step that reaches an unmocked command surfaces the `demo mock missing: <command>` error from `demo-status`; add the mock to the base mock (or an overlay) instead of skipping it.
 
-Validation happens before any launch: schema, step allowlist, overlay files, mock composition and unique capture names refuse with `<file>: <JSON path>: <reason>`. The committed scenes are validated by `src/__tests__/demoScenes.test.ts` in the existing Vitest jobs, which also rejects real names and paths. Rendering the same scene twice gives the same file names and sizes; text that derives from the clock, such as the Details tab's last-updated time, differs between runs. Stills are local evidence: never commit or upload them, and read the [curated product-image rule](../dev-bridge.md#curated-product-images) before using one in documentation.
+Validation happens before any launch: schema, step allowlist, overlay files, mock composition and unique capture names refuse with `<file>: <JSON path>: <reason>`. The committed scenes are validated by `src/__tests__/demoScenes.repo.test.ts` in the existing Vitest jobs, which also rejects real names and paths. Rendering the same scene twice gives the same file names and sizes; text that derives from the clock, such as the Details tab's last-updated time, differs between runs. Stills are local evidence: never commit or upload them, and read the [curated product-image rule](../dev-bridge.md#curated-product-images) before using one in documentation.

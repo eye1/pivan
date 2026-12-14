@@ -1,7 +1,7 @@
 # Frontend lint enforcement
 
 `npm run lint` checks `src/` with the real flat config in `eslint.config.mjs`.
-`npm test -- src/__tests__/eslintArchitectureRules.test.ts src/__tests__/eslintArchitectureBoundaries.test.ts`
+`npm test -- src/__tests__/eslintArchitectureRules.repo.test.ts src/__tests__/eslintArchitectureBoundaries.repo.test.ts`
 exercises detection, valid controls and file routing through ESLint itself; the same tests run in the
 normal Vitest CI shards. A green source baseline alone does not prove rejection.
 
@@ -13,7 +13,7 @@ The separate ESLint `max-lines` limit for `src/__tests__/` still applies.
 In `src/__tests__/`, `no-restricted-syntax` rejects `skip`, `skipIf`, `runIf`, `todo`,
 `only` and `fails` as test or suite modifiers or keys in a literal options argument.
 Fix the test or delete it and record why in the task trace. Inline ESLint directives
-cannot waive the rule. Only `src/__tests__/bundledPiToolPromptWording.test.ts` may use
+cannot waive the rule. Only `src/__tests__/bundledPiToolPromptWording.repo.test.ts` may use
 `.skipIf` to run only when the Pi bundle is present; its other restrictions still apply.
 
 `@typescript-eslint/ban-ts-comment` rejects `@ts-nocheck` and `@ts-ignore`; fix the
@@ -54,7 +54,7 @@ unregistered files outside features fail. Outside-tree assignments stay explicit
 including feature-owned adapters. Duplicate/conflicting/stale explicit assignments
 and redundant feature listings fail rather than creating a second authority.
 
-`frontendFeatureBoundaries.test.ts` enumerates the entire browser production tree
+`frontendFeatureBoundaries.repo.test.ts` enumerates the entire browser production tree
 except tests/Pi runtime, then uses the same resolver as ESLint and the runtime graph
 suite. It exercises positive/negative real-config probes, complete ownership, CSS
 edges, public dependency cycles and stale exceptions. Import targets and named

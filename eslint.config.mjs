@@ -118,7 +118,7 @@ export default tseslint.config(
   frontendTestTypeLint,
   {
     name: "frontend-tests/a12-skip-if-exception",
-    files: ["src/__tests__/bundledPiToolPromptWording.test.ts"],
+    files: ["src/__tests__/bundledPiToolPromptWording.repo.test.ts"],
     rules: {
       "no-restricted-syntax": ["error", ...a12Restrictions],
     },

@@ -449,7 +449,7 @@ describe("deriveLargestExactToolResults", () => {
   });
 
   it("recovers compacted bash command detail for largest exact results", () => {
-    const command = "npm test -- --run src/__tests__/cockpitGeneral.test.ts";
+    const command = "npm test -- --run src/__tests__/cockpitGeneral.rules.test.ts";
     const olderToolUse: PiRpcActivityEntry = {
       type: "tool-use",
       id: "old-largest",

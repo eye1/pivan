@@ -38,7 +38,7 @@ Node/Pi runtime remain separate from browser ownership; native implementation ha
 
 The feature public-dependency graph is acyclic. The actual whole-browser runtime
 module graph, including lazy imports, providers, app entrypoints and store wiring,
-is checked for cycles by `frontendCompositionGraph.test.ts`. Redux's erased inferred
+is checked for cycles by `frontendCompositionGraph.repo.test.ts`. Redux's erased inferred
 RootState/AppDispatch references are a separate type contract, not runtime edges;
 this is not a claim that the entire TypeScript type graph is a DAG. Inward direction
 is enforced for type imports and re-exports as well as value imports. Shared and

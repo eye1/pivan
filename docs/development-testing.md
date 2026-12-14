@@ -321,7 +321,7 @@ Runner, classifier, environment-isolation, toolchain/preflight and hosted-job ch
 Use the canonical runner's focused mode for Vitest/pytest diagnosis, with an explicit argv delimiter:
 
 ```bash
-/bin/bash scripts/local-full-ci.sh --focused -- npx vitest run src/__tests__/validationCommandDocs.test.ts
+/bin/bash scripts/local-full-ci.sh --focused -- npx vitest run src/__tests__/validationCommandDocs.repo.test.ts
 /bin/bash scripts/local-full-ci.sh --focused -- python3 -m pytest tools/pivan-harness/tests/ci/test_harness_workflow.py -q
 ```
 

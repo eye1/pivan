@@ -3,11 +3,11 @@
 Pivan's built-in skills and their relative helpers live in [`src-tauri/harness-skills/`](../src-tauri/harness-skills/),
 not the workspace scaffold. [`bundled_skills.rs` → `ASSETS`](../src-tauri/src/bundled_skills.rs)
 is the embedded development/production inventory;
-[`scaffoldAgents.test.ts`](../src/__tests__/scaffoldAgents.test.ts) checks source/embedding
+[`scaffoldAgents.repo.test.ts`](../src/__tests__/scaffoldAgents.repo.test.ts) checks source/embedding
 parity, metadata, reserved names and the prompt-free package contract. Use those owners
 rather than maintaining another asset-name list here. Shared guidance also has safety
-consumers in [`bundledPromptCorpus.test.ts`](../src/__tests__/bundledPromptCorpus.test.ts)
-and [`kanbanDispatcherPrompt.test.ts`](../src/__tests__/kanbanDispatcherPrompt.test.ts);
+consumers in [`bundledPromptCorpus.repo.test.ts`](../src/__tests__/bundledPromptCorpus.repo.test.ts)
+and [`kanbanDispatcherPrompt.repo.test.ts`](../src/__tests__/kanbanDispatcherPrompt.repo.test.ts);
 include them when changing those contracts, before expensive assembly checks.
 
 This page states the rules in force. Retired assets, historical generation inventories
