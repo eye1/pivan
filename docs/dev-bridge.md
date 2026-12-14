@@ -13,7 +13,7 @@ The bridge is local and opt-in:
 
 ## Scenario pages
 
-Every page below follows this runbook's launch and evidence rules. You can skip the scenario pages for an ordinary development launch, assertion, capture and evidence record. Put a new task-specific recipe on the matching page, not in this file: `tools/pivan-harness/tests/ci/test_contributor_docs.py` limits this file to 30,000 bytes so that it stays one complete read.
+Every page below follows this runbook's launch and evidence rules. You can skip the scenario pages for an ordinary development launch, assertion, capture and evidence record. Put a new task-specific recipe on the matching page, not in this file, so the common runbook stays one complete read. See the [CI documentation budgets](ci-infrastructure.md#documentation-byte-budgets).
 
 Read a page when the task:
 

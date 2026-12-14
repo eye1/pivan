@@ -98,6 +98,8 @@ class TestLocalFullCiApplicability(unittest.TestCase):
             "docs/adr/0005-unsafe-ffi-invariants.md": ("rust", "src-tauri/crates/pivan-domain/src/lib.rs"),
             "scripts/check_harness_layers.py": ("harness", "tools/pivan-harness/cli.py"),
             "scripts/tests/test_check_harness_layers.py": ("harness", "tools/pivan-harness/cli.py"),
+            "scripts/check_doc_budgets.py": ("harness", "tools/pivan-harness/cli.py"),
+            "scripts/tests/test_check_doc_budgets.py": ("harness", "tools/pivan-harness/cli.py"),
             "scripts/python-dead-code.json": ("harness", "tools/pivan-harness/cli.py"),
             "vitest.config.ts": ("frontend", "src/App.tsx"),
         }
@@ -147,22 +149,22 @@ class TestLocalFullCiApplicability(unittest.TestCase):
         for paths in ([], ["docs/guide.md"], ["release-notes/unreleased/example.md"]):
             self.assertNotIn("Python dead code", local_ci.evaluate(paths).stages_for("final"))
 
-    def test_adr_and_harness_layer_checks_run_for_nonempty_deltas_in_both_tiers(self):
+    def test_repository_checks_run_for_nonempty_deltas_in_both_tiers(self):
         for tier in ("fast", "final"):
             self.assertEqual(local_ci.evaluate([]).stages_for(tier), ())
             for path in ("docs/adr/README.md", "release-notes/unreleased/example.md", "src/App.tsx",
                          "src-tauri/src/lib.rs", "tools/pivan-harness/cli.py", "scripts/local-full-ci.sh"):
                 with self.subTest(path=path, tier=tier):
-                    self.assertEqual(local_ci.evaluate([path]).stages_for(tier)[:2],
-                                     ("ADR code locations", "Harness layers"))
+                    self.assertEqual(local_ci.evaluate([path]).stages_for(tier)[:3],
+                                     ("ADR code locations", "Harness layers", "Doc budgets"))
 
     def test_empty_delta_is_not_applicable(self):
         self.assert_decision([], profile="none", required=False)
 
     def test_full_final_guardrails_precede_expensive_suites_after_prerequisites(self):
         stages = local_ci.evaluate(["scripts/local-full-ci.sh"]).stages_for("final")
-        self.assertEqual(stages[:10], (
-            "ADR code locations", "Harness layers", "Python dead code", "No code comments",
+        self.assertEqual(stages[:11], (
+            "ADR code locations", "Harness layers", "Doc budgets", "Python dead code", "No code comments",
             "Portable harness prerequisites", "Rust final prerequisites",
             "Tool availability", "npm dependencies", "Rust format", "Rust backend guardrails",
         ))
@@ -303,8 +305,9 @@ class TestLocalCiBytecodeIntegration(unittest.TestCase):
         self.write("scripts/check_python_dead_code.py", "import cache_probe\n")
         self.write("scripts/check_no_comments.py", "import cache_probe\n")
         self.write("scripts/check_adr_code_locations.py", "import cache_probe\n")
-        self.write("scripts/check_harness_layers.py", "import cache_probe\n")
-        self.write("scripts/tests/test_check_harness_layers.py", """\
+        for guard in ("check_harness_layers", "check_doc_budgets"):
+            self.write(f"scripts/{guard}.py", "import cache_probe\n")
+            self.write(f"scripts/tests/test_{guard}.py", """\
 import unittest
 import cache_probe
 
@@ -576,6 +579,7 @@ class TestProbe(unittest.TestCase):
                     self.assertIn("Tier: " + tier, output)
                     self.assertIn("Classification failed: no", output)
                     self.assertEqual(self.bytecode(), [])
+                    self.assertEqual("━━━ Doc budgets ━━━" in output, profile != "none")
                     if profile == "frontend":
                         self.assertIn("━━━ TypeScript/Vite build ━━━", output)
                         self.assertEqual("━━━ Frontend tests (uninstrumented) ━━━" in output, tier == "final")
@@ -587,6 +591,8 @@ class TestProbe(unittest.TestCase):
         self.assertIn("python3 scripts/check_adr_code_locations.py", commands)
         self.assertIn("python3 scripts/check_harness_layers.py", commands)
         self.assertIn("python3 -m unittest scripts.tests.test_check_harness_layers", commands)
+        self.assertIn("python3 scripts/check_doc_budgets.py", commands)
+        self.assertIn("python3 -m unittest scripts.tests.test_check_doc_budgets", commands)
         self.assertIn("python3 scripts/collect_release_note_fragments.py --check", commands)
         self.assertIn("npm test", commands)
         self.assertIn("npx knip --production", commands)

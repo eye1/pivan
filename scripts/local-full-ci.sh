@@ -479,6 +479,9 @@ if [ "$profile" != "none" ]; then
   step "Harness layers"
   python3 scripts/check_harness_layers.py
   python3 -m unittest scripts.tests.test_check_harness_layers
+  step "Doc budgets"
+  python3 scripts/check_doc_budgets.py
+  python3 -m unittest scripts.tests.test_check_doc_budgets
 fi
 
 if [ "$applicable" != "true" ]; then

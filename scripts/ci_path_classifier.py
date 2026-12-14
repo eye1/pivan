@@ -63,7 +63,9 @@ RUST_EXACT_PATHS = frozenset((
 
 
 HARNESS_EXACT_PATHS = frozenset((
+    "scripts/check_doc_budgets.py",
     "scripts/check_harness_layers.py",
+    "scripts/tests/test_check_doc_budgets.py",
     "scripts/tests/test_check_harness_layers.py",
     "scripts/python-dead-code.json",
 ))
