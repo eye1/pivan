@@ -1,6 +1,55 @@
 use super::*;
 
 #[test]
+fn creator_lease_excludes_python_and_rejects_replaced_targets() {
+    let root = tempfile::tempdir().unwrap();
+    let directory = root.path().canonicalize().unwrap();
+    let path = directory.join("owner.lock");
+    let acquire = || claim(&directory);
+    let lease = acquire().unwrap();
+    let output = Command::new("python3")
+        .args([
+            "-I",
+            "-S",
+            "-c",
+            r#"
+import sys, fcntl
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from git_mutation_lock import lease_probe
+path = Path(sys.argv[2])
+with lease_probe(path) as (_, active):
+    assert active()
+with path.open('a') as legacy:
+    try:
+        fcntl.flock(legacy, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        pass
+    else:
+        raise AssertionError('legacy writer admitted')
+"#,
+        ])
+        .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("../tools/pivan-harness/runtime/agent"))
+        .arg(&path)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let old = directory.join("old");
+    fs::rename(&path, &old).unwrap();
+    std::os::unix::fs::symlink(&old, &path).unwrap();
+    assert!(lease.verify(&path).is_err());
+    assert!(acquire().is_err());
+    drop(lease);
+    fs::remove_file(&path).unwrap();
+    fs::hard_link(&old, &path).unwrap();
+    assert!(acquire().is_err());
+}
+
+#[test]
 fn retained_receipt_projects_identity_without_rewriting_publication() {
     let temporary = tempfile::tempdir().unwrap();
     let workspace = temporary.path().join("workspace");

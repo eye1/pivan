@@ -5,6 +5,7 @@ import time
 
 from atomic_write import write_atomic
 from checklist_dependencies import blocker_refs
+from git_mutation_lock import UnsafeLock, WriterBusy
 from task_channel_io import canonical_channel, channel_value, ready_producer_lock
 from task_channel_records import read_object
 from task_ready_io import consumed_text, kanban_present, lock_present, sync_creator_progress
@@ -57,6 +58,7 @@ def ready_origin(channel):
     try:
         if not canonical_channel(channel) or not channel.is_dir():
             raise ValueError("noncanonical channel")
+        identity = channel.lstat()
     except (OSError, ValueError) as error:
         raise Refusal("origin-channel-unavailable") from error
     context = read_record(channel / "context.json", "origin-channel-unavailable")
@@ -66,11 +68,11 @@ def ready_origin(channel):
         raise Refusal("origin-channel-unavailable")
     capability = read_record(channel / "ready-capability.json", "capability-unavailable")
     require_capability(capability)
-    return workspace, context["origin"]
+    return workspace, context["origin"], (identity.st_dev, identity.st_ino)
 
 
 def produce(channel, task, *, expected_origin=None):
-    workspace, origin = ready_origin(channel)
+    workspace, origin, identity = ready_origin(channel)
     idle = expected_origin is not None
     if idle:
         expected_workspace, origin_id, expected_event = expected_origin
@@ -80,8 +82,11 @@ def produce(channel, task, *, expected_origin=None):
         relative = task.resolve(strict=True).relative_to(workspace).as_posix()
     except (OSError, ValueError) as error:
         raise Refusal("target-rejected") from error
-    receipts = [read_record(p, "publication-invalid") for p in channel.glob("receipt-*.json")]
-    event = publication_event(receipts, relative, origin)
+    def current_event():
+        receipts = [read_record(p, "publication-invalid") for p in channel.glob("receipt-*.json")]
+        return publication_event(receipts, relative, origin)
+
+    event = current_event()
     if idle and event != expected_event:
         raise Refusal("publication-invalid")
     request = channel / f"ready-{event}.json"
@@ -89,23 +94,38 @@ def produce(channel, task, *, expected_origin=None):
     if request.exists() or (idle and result.exists()):
         return relative, result
     verified_target(task, workspace, idle=idle)
-    with ready_producer_lock(channel):
-        if request.exists() or (idle and result.exists()):
-            return relative, result
-        initial_digest, initial_chain = verified_target(task, workspace, idle=idle)
-        try:
-            sync_creator_progress(task, workspace, initial_digest)
-        except (OSError, SubprocessError) as error:
-            raise Refusal("sync-failed") from error
-        digest, chain = verified_target(task, workspace, idle=idle)
-        if (digest, chain) != (initial_digest, initial_chain):
-            raise Refusal("target-rejected")
-        payload = {"schemaVersion": 1, "publicationId": event, "taskPath": relative, "digest": digest,
-                   "chainSnapshot": chain}
-        try:
-            write_atomic(request, json.dumps(payload), exclusive=True)
-        except FileExistsError:
-            pass
+    try:
+        with ready_producer_lock(channel, idle=idle) as verify:
+            def check_origin():
+                verify()
+                if ready_origin(channel) != (workspace, origin, identity):
+                    raise Refusal("origin-channel-unavailable")
+                if current_event() != event:
+                    raise Refusal("publication-invalid")
+
+            check_origin()
+            if request.exists() or (idle and result.exists()):
+                return relative, result
+            initial_digest, initial_chain = verified_target(task, workspace, idle=idle)
+            try:
+                sync_creator_progress(task, workspace, initial_digest)
+            except (OSError, SubprocessError) as error:
+                raise Refusal("sync-failed") from error
+            digest, chain = verified_target(task, workspace, idle=idle)
+            if (digest, chain) != (initial_digest, initial_chain):
+                raise Refusal("target-rejected")
+            payload = {"schemaVersion": 1, "publicationId": event, "taskPath": relative, "digest": digest,
+                       "chainSnapshot": chain}
+            try:
+                write_atomic(request, json.dumps(payload), exclusive=True, before_publish=check_origin)
+            except FileExistsError:
+                if not request.is_file():
+                    raise Refusal("handoff-unavailable") from None
+    except WriterBusy as error:
+        if not request.exists() and not (idle and result.exists()):
+            raise Refusal("handoff-busy") from error
+    except (UnsafeLock, OSError) as error:
+        raise Refusal("handoff-unavailable") from error
     return relative, result
 
 

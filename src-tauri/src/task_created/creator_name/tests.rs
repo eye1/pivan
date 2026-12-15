@@ -74,6 +74,10 @@ fn slot_is_bounded_latest_wins_and_never_grants_publication_or_replays_on_resume
     channel.creator_name_lease.as_mut().unwrap().expires_at = 0;
     assert!(channel.snapshot(&workspace).creator_slug.is_none());
     channel.creator_name_lease.as_mut().unwrap().expires_at = now() + 60;
+    let capability = channel.directory.join(CAPABILITY);
+    fs::rename(&capability, channel.directory.join("old-capability")).unwrap();
+    fs::write(&capability, b"{}").unwrap();
+    assert!(channel.snapshot(&workspace).creator_slug.is_none());
     channel.invalidate().unwrap();
     assert!(channel.snapshot(&workspace).creator_slug.is_none());
     let session_path = channel.session_path.clone();

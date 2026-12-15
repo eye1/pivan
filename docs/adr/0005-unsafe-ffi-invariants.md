@@ -98,7 +98,6 @@ Every production `unsafe` block relies on the invariant stated here for its call
 - `src-tauri/src/storage_usage/scan/incremental/roots/cache.rs` — `flock`, `from_raw_fd`, `mkdirat`, `openat`, `renameat`, `unlinkat`
 - `src-tauri/src/storage_usage/scan/incremental/roots/shallow.rs` — `dirfd`
 - `src-tauri/src/storage_usage/scan/system_temp.rs` — `getuid`
-- `src-tauri/src/task_created.rs` — `flock`
 - `src-tauri/src/task_created/notification.rs` — `from_raw_fd`, `kevent`, `kqueue`, `null`, `null_mut`, `zeroed`
 - `src-tauri/src/task_resource_fence.rs` — `flock`, `from_raw_fd`, `mkdirat`, `openat`, `renameat`, `unlinkat`
 - `src-tauri/src/task_start/retention.rs` — `fcntl`, `flock`, `from_raw_fd`, `last_os_error`, `openat`

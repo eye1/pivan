@@ -24,6 +24,6 @@
     { "path": "tools/pivan-harness/runtime/agent/friction_scan_rules.py", "bytes": 40540, "reason": "Existing friction scanner maintains the rule set for classifying session evidence." },
     { "path": "tools/pivan-harness/runtime/agent/task_retention_worktrees.py", "bytes": 36400, "reason": "Existing retention logic verifies worktree ownership and cleanup eligibility." },
     { "path": "tools/pivan-harness/runtime/agent/task_scratch_hygiene.py", "bytes": 39428, "reason": "Existing scratch hygiene logic inspects retained and disposable resources." },
-    { "path": "tools/pivan-harness/runtime/agent/task_stub_publication.py", "bytes": 54438, "reason": "Existing task stub publisher coordinates admission, persistence and recovery." }
+    { "path": "tools/pivan-harness/runtime/agent/task_stub_publication.py", "bytes": 54149, "reason": "Existing task stub publisher coordinates admission, persistence and recovery." }
   ]
 }

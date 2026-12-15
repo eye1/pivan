@@ -5,7 +5,7 @@ import sys
 import pytest
 
 from harness_kit import (
-    CLASSIFICATION, EPIC, HARNESS_ROOT, finalize_stub_checklist, git, handoff_requests, init_repo_with_remote,
+    CLASSIFICATION, EPIC, HARNESS_ROOT, finalize_stub_checklist, git, handoff_requests, held_writer, init_repo_with_remote,
     publication_cli, publication_race_environment, ready_capability, run, start_outcome,
 )
 
@@ -77,6 +77,34 @@ def test_supported_cli_recovered_publication_handoff(tmp_path, mode, refusal):
         "result": payload, "requests": len(handoff_requests(channel)),
         "nativeStartupProven": False, "gitAndReceiptIdentityPreserved": True,
     }, indent=2))
+
+
+def test_legacy_producer_refuses_idle_and_bounds_creator_without_duplicate_sync(tmp_path, monkeypatch):
+    import git_mutation_lock as locks
+    import task_ready
+    from harness_kit import FakeClock, build_task, build_workspace, channel
+    task = build_task(build_workspace(tmp_path) / 'T0001-task')
+    origin = channel(tmp_path, tmp_path, 'fixture')
+    ready_capability(origin)
+    event = 'a' * 40
+    relative = task.relative_to(tmp_path).as_posix()
+    (origin / 'receipt-1.json').write_text(json.dumps({'origin': 'fixture', 'eventId': event, 'taskPath': relative}))
+    path = origin / 'ready-producer.lock'
+    path.touch()
+    clock = FakeClock()
+    monkeypatch.setattr(locks, 'time', clock)
+    monkeypatch.setattr(task_ready, 'sync_creator_progress', lambda *_: pytest.fail('duplicated sync'))
+    with held_writer(path):
+        assert task_ready.produce_on_idle(origin, task, tmp_path, 'fixture', event) == {'status': 'unavailable'}
+        assert not clock.delays
+        with pytest.raises(task_ready.Refusal) as failure:
+            task_ready.produce(origin, task)
+        assert failure.value.reason == 'handoff-busy' and clock.now == locks.COMMAND
+        assert not handoff_requests(origin)
+        result = origin / f'outcome-{event}.json'
+        result.write_text('{"status":"claimed"}')
+        assert task_ready.produce_on_idle(origin, task, tmp_path, 'fixture', event) == {'status': 'retained'}
+        assert not handoff_requests(origin) and json.loads(result.read_text()) == {'status': 'claimed'}
 
 
 @pytest.mark.parametrize("consumer", ["rust-prepare", "app-smoke-prepare"])

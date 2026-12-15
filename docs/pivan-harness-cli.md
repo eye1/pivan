@@ -387,6 +387,8 @@ there is no replacement lock, sleep/backoff or transient classification. Real
 parsing/validation/storage/write failures and partial effects propagate without replay.
 
 Opted-in guided Create hands finalized tickets to the app when the creator goes idle.
+[Creator coordination](git-workflows.md#creator-coordination) defines admission and recovery.
+`handoff-busy` means this call did not submit a request, not that another producer stopped.
 Creator `task-start <task>` is optional early handoff; both paths use the same
 [verified producer](integration-event-sources.md#opt-in-verified-implementation-handoff).
 Its sync subprocess has a 30-second timeout and verifies the bound target before writes;
@@ -1570,6 +1572,8 @@ automatic lock repair, or session restart is performed. Apply [installed-helper 
 
 ## Task publication recovery
 
+If the helper reports a notification failure after a successful push, follow
+[creator coordination](git-workflows.md#creator-coordination); do not republish.
 Select by retained evidence: [known-commit pending request](#opt-in-recoverable-pending-publication),
 [precommit attempt](#original-precommit-attempt-recovery) or
 [legacy failed push](#legacy-failed-push-recovery). Attempt recovery can produce a

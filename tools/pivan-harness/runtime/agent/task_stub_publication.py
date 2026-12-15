@@ -469,9 +469,6 @@ class TaskStubPublication:
             if not directory.is_absolute() or canonical_path(directory) != directory:
                 raise ValueError("noncanonical origin")
             context = read_publication_json(directory / "context.json")
-            if read_publication_json(directory / "planner-history.json") != context:
-                raise ValueError("unbound history")
-            require_active_origin(directory)
             origin = context.get("origin")
             if (context.get("schemaVersion") != 1 or origin != directory.name
                     or not isinstance(origin, str) or not origin.startswith("origin-")
@@ -481,10 +478,8 @@ class TaskStubPublication:
             if (not session.is_absolute() or canonical_path(session) != session
                     or session.name != f"guided-create-{origin}.jsonl"):
                 raise ValueError("foreign session")
-            model = rules.planner_model_from_history(read_active_planner_history(session), str(self.workspace))
-            if read_publication_json(directory / "planner-history.json") != context:
-                raise ValueError("history binding changed")
-            return model
+            with require_active_origin(directory, context):
+                return rules.planner_model_from_history(read_active_planner_history(session), str(self.workspace))
         except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError, StubError):
             self.report("planner-model: original guided publication evidence unavailable; retaining Unknown")
             return None

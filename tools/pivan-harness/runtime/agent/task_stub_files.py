@@ -1,8 +1,7 @@
 from __future__ import annotations
 
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from datetime import datetime, timezone
-import fcntl
 import hashlib
 import json
 import os
@@ -16,9 +15,10 @@ from typing import Any
 import uuid
 
 from atomic_write import write_atomic
+from git_mutation_lock import COMMAND, RESERVATION, SEQUENCE, UnsafeLock, WriterBusy, file_writer, lease_probe
 from task_ids import TASK_DIR_RE
-from task_scratch import WORKSPACE_SCRATCH_DIR
-from task_stub_rules import StubError, index_rows_by_id
+from task_scratch import WORKSPACE_SCRATCH_DIR, no_symlink_components
+from task_stub_rules import ReservationError, StubError, index_rows_by_id
 
 
 def workspace_root() -> Path:
@@ -59,17 +59,32 @@ def publication_channel(channel):
 
 @contextmanager
 def reservation_lock(epic: Path, workspace: Path):
-    lock_path = lock_path_for(epic, workspace)
-    with lock_path.open("a") as lock_file:
-        fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
+    unsafe = "Task ID reservation target unavailable or unsafe; inspect the epic and any retained attempt before retrying."
+    with ExitStack() as stack:
         try:
-            yield
-        finally:
-            fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
+            original = directory_identity(epic)
+            lock_path = lock_path_for(epic, workspace)
+            verify = stack.enter_context(file_writer(lock_path, RESERVATION, wait=COMMAND))
+        except WriterBusy as error:
+            raise ReservationError(str(error)) from error
+        except (OSError, ValueError) as error:
+            raise ReservationError(unsafe) from error
+
+        def check():
+            try:
+                verify()
+                if canonical_path(epic) != epic or directory_identity(epic) != original:
+                    raise UnsafeLock("Epic directory replaced")
+            except (OSError, UnsafeLock) as error:
+                raise ReservationError(unsafe) from error
+
+        check()
+        yield check
 
 
 def lock_path_for(epic_dir: Path, workspace: Path) -> Path:
     lock_root = workspace / WORKSPACE_SCRATCH_DIR / "task-id-reservation-locks"
+    no_symlink_components(lock_root, workspace)
     lock_root.mkdir(parents=True, exist_ok=True)
     digest = hashlib.sha256(str(epic_dir).encode("utf-8")).hexdigest()[:24]
     return lock_root / f"{epic_dir.name}-{digest}.lock"
@@ -164,17 +179,17 @@ def read_active_planner_history(session: Path) -> bytes:
     return raw
 
 
-def require_active_origin(directory: Path) -> None:
-    descriptor = os.open(directory / "owner.lock", os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
-    with os.fdopen(descriptor, "rb") as owner:
-        if not stat.S_ISREG(os.fstat(owner.fileno()).st_mode):
-            raise ValueError("invalid origin lock")
-        try:
-            fcntl.flock(owner, fcntl.LOCK_SH | fcntl.LOCK_NB)
-        except BlockingIOError:
-            pass
-        else:
-            raise ValueError("inactive origin")
+@contextmanager
+def require_active_origin(directory: Path, context: dict[str, Any]):
+    with lease_probe(directory / "owner.lock") as (_, active):
+        def check_binding():
+            if (read_publication_json(directory / "planner-history.json") != context
+                    or read_publication_json(directory / "context.json") != context or not active()):
+                raise ValueError("inactive or changed history binding")
+
+        check_binding()
+        yield
+        check_binding()
 
 
 def created_at_timestamp() -> str:
@@ -221,15 +236,20 @@ def notify_task_created(workspace: Path, result: dict[str, Any], report) -> None
         return
     try:
         outbox = Path(channel)
-        context = json.loads((outbox / "context.json").read_text())
+        original = directory_identity(outbox)
+        context = read_publication_json(outbox / "context.json")
         if context["schemaVersion"] != 1 or Path(context["workspaceRoot"]).resolve() != workspace:
             raise ValueError("invalid channel workspace/version")
         task = Path(result["task_dir"])
         task = (workspace / task).resolve()
         relative = task.relative_to(workspace).as_posix()
         counter = outbox / "sequence"
-        with (outbox / "sequence.lock").open("a") as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX)
+        with file_writer(outbox / "sequence.lock", SEQUENCE, wait=COMMAND, wait_under_git=True) as verify:
+            def check():
+                verify()
+                if directory_identity(outbox) != original or read_publication_json(outbox / "context.json") != context:
+                    raise UnsafeLock("Publication origin changed")
+            check()
             if counter.is_symlink():
                 raise ValueError("symlink receipt sequence")
             try:
@@ -254,9 +274,14 @@ def notify_task_created(workspace: Path, result: dict[str, Any], report) -> None
                 "taskId": result["task_id"], "commit": result["commit"],
                 "sequence": sequence, "publishedAt": int(time.time()),
             }
-            write_atomic(counter, str(sequence))
-            write_atomic(outbox / f"receipt-{sequence:020d}.json", json.dumps(receipt, sort_keys=True))
+            destination = outbox / f"receipt-{sequence:020d}.json"
+            if os.path.lexists(destination):
+                raise ValueError("Receipt sequence already occupied")
+            write_atomic(counter, str(sequence), before_publish=check)
+            write_atomic(destination, json.dumps(receipt, sort_keys=True), before_publish=check)
         report(f"task-created: retained {result['task_id']} {result['commit']}")
     except Exception as exc:
+        reason = str(exc) if isinstance(exc, WriterBusy) else "Receipt unavailable or unsafe."
         report(f"task-created: notification failed after successful push ({type(exc).__name__}); "
-              f"task={result['task_id']} commit={result['commit']}")
+               f"task={result['task_id']} commit={result['commit']}. {reason} Already published; "
+               "inspect the originating session and Kanban. Do not reserve or publish again.")

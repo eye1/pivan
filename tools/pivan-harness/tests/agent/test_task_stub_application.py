@@ -26,7 +26,7 @@ def command(stdout="", code=0):
 
 def test_reservation_retains_identity_before_exposing_directory(monkeypatch):
     effects = Mock()
-    effects.guard.return_value = nullcontext()
+    effects.guard.return_value = nullcontext(effects.verify)
     monkeypatch.setattr(reservation, "validate_epic_path", lambda epic: epic)
     monkeypatch.setattr(reservation, "reservation_lock", effects.guard)
     monkeypatch.setattr(reservation, "validate_unique_task_ids", effects.validate)
@@ -36,7 +36,7 @@ def test_reservation_retains_identity_before_exposing_directory(monkeypatch):
     result = reservation.reserve(EPIC, "task", workspace=WORKSPACE, before_create=effects.bind)
     assert result == RESERVATION
     assert effects.mock_calls == [call.guard(EPIC, WORKSPACE), call.validate(EPIC), call.validate(EPIC),
-                                  call.bind(RESERVATION), call.create(TASK)]
+                                  call.verify(), call.bind(RESERVATION), call.verify(), call.create(TASK)]
 
 
 @pytest.fixture

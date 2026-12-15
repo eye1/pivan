@@ -1,6 +1,7 @@
 #[cfg(unix)]
 use super::RETENTION_SECONDS;
 use super::{now, Channel};
+use crate::writer_lock::{file_lease, FileLease, Resource};
 use pivan_domain::task_authority::creation::valid_slug;
 use serde::Deserialize;
 use std::{fs, io::Read, path::Path};
@@ -13,7 +14,7 @@ const CAPABILITY: &str = "creator-name-capability.json";
 const LIMIT: u64 = 512;
 
 pub(super) struct Lease {
-    _file: fs::File,
+    capability: FileLease,
     expires_at: u64,
 }
 
@@ -29,12 +30,15 @@ impl Lease {
     #[cfg(unix)]
     fn acquire(directory: &Path, origin: &str) -> std::io::Result<Self> {
         use std::os::unix::fs::OpenOptionsExt;
-        let mut file = fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
-            .open(directory.join(CAPABILITY))?;
-        file.try_lock().map_err(std::io::Error::from)?;
+        let path = directory.join(CAPABILITY);
+        let capability = file_lease(
+            &path,
+            Resource::CreatorName,
+            fs::File::options().write(true).create_new(true).mode(0o600),
+        )
+        .and_then(|result| result.held())
+        .map_err(std::io::Error::other)?;
+        let mut file = capability.file();
         let expires_at = now() + RETENTION_SECONDS;
         write!(
             file,
@@ -42,8 +46,9 @@ impl Lease {
             json!({"creatorName":1,"origin":origin,"expiresAt":expires_at})
         )?;
         file.sync_all()?;
+        capability.verify(&path).map_err(std::io::Error::other)?;
         Ok(Self {
-            _file: file,
+            capability,
             expires_at,
         })
     }
@@ -73,7 +78,9 @@ fn read_record(path: &Path) -> Option<CreatorName> {
 impl Channel {
     #[cfg(unix)]
     pub(crate) fn enable_creator_name(&mut self, runtime: &Path) {
-        if super::producer_compat::supports_creator_name(runtime) {
+        if self.ensure_current_directory().is_ok()
+            && super::producer_compat::supports_creator_name(runtime)
+        {
             match Lease::acquire(&self.directory, &self.context.origin) {
                 Ok(lease) => self.creator_name_lease = Some(lease),
                 Err(_) => {
@@ -90,6 +97,10 @@ impl Channel {
         }
         let record = read_record(&self.directory.join(RECORD))?;
         self.ensure_current_directory().ok()?;
+        lease
+            .capability
+            .verify(&self.directory.join(CAPABILITY))
+            .ok()?;
         (record.schema_version == 1
             && record.origin == self.context.origin
             && valid_slug(&record.slug))

@@ -66,6 +66,41 @@ def test_invalid_live_binding_refuses_even_while_leased(channel, overrides):
         assert not (channel / "creator-name.json").exists()
 
 
+@pytest.mark.parametrize('damage', ['busy', 'alias', 'revoke', 'replace', 'expire'])
+def test_writer_or_lease_change_refuses_before_publish(channel, damage, monkeypatch):
+    import runpy
+    import atomic_write
+    capability = channel / CAPABILITY
+    writer = channel / 'creator-name-writer.lock'
+    with capability.open('w') as lease, (channel / 'legacy').open('w') as legacy:
+        fcntl.flock(lease, fcntl.LOCK_EX)
+        json.dump(marker(channel), lease)
+        lease.flush()
+        if damage == 'busy':
+            legacy_path = channel / 'legacy'
+            legacy_path.rename(writer)
+            fcntl.flock(legacy, fcntl.LOCK_EX)
+        if damage == 'alias':
+            writer.symlink_to(channel / 'legacy')
+        publish = atomic_write.write_atomic
+        def intervene(*args, **kwargs):
+            if damage == 'revoke':
+                fcntl.flock(lease, fcntl.LOCK_UN)
+            elif damage == 'replace':
+                capability.rename(channel / 'old')
+                capability.write_text(json.dumps(marker(channel)))
+            elif damage == 'expire':
+                capability.write_text(json.dumps(marker(channel, expiresAt=0)))
+            else:
+                pytest.fail('competing writer admitted')
+            publish(*args, **kwargs)
+        monkeypatch.setattr(atomic_write, 'write_atomic', intervene)
+        command = runpy.run_path(str(CLI.parent / 'runtime/agent/rh-task-create-name.py'))
+        with pytest.raises(ValueError):
+            command['set_slug']('updated')
+        assert not (channel / 'creator-name.json').exists()
+
+
 def test_missing_or_unleased_capability_cannot_name(channel, monkeypatch):
     assert name("without-capability").returncode == 1
     (channel / CAPABILITY).write_text(json.dumps(marker(channel)))

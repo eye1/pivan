@@ -8,7 +8,7 @@ from unittest import mock
 
 import pytest
 from harness_kit import (
-    EPIC, KINDS, StubWorkspace, create_stub, executable, git, head, pending_capability,
+    EPIC, KINDS, StubWorkspace, create_stub, executable, git, head, held_writer, pending_capability,
     publication_race_environment, receipts, write_raw,
 )
 
@@ -74,6 +74,29 @@ def test_failed_push_retains_typed_safe_local_identity_without_success_receipt(p
         result["commit"], ORIGIN, result["task_dir"])
     assert result["commit"] == pending.attempted()
     assert len(list((pending.ws / f"epics/{EPIC}").glob("T*-new-task"))) == 1
+
+
+def test_pending_sequence_timeout_observes_original_push_without_replay(pending, monkeypatch):
+    import git_mutation_lock as locks
+    from harness_kit import FakeClock
+    result = pending.create('rejected', 2, capable=True)
+    path = Path(result['publication']['requestPath'])
+    sequence = pending.channel / 'sequence.lock'
+    sequence.touch()
+    clock = FakeClock()
+    monkeypatch.setattr(locks, 'time', clock)
+    pushes = []
+    def record(args, **kwargs):
+        if args[:2] == ['git', 'push']:
+            pushes.append(args)
+        return pending.real_run(args, **kwargs)
+    with held_writer(sequence):
+        assert pending.publish(path, record)['publication']['state'] == 'published'
+        assert clock.now == locks.COMMAND and not receipts(pending.channel)
+    for _ in range(2):
+        assert pending.publish(path, record)['commit'] == result['commit']
+    assert len(pushes) == 1 and head(pending.remote, 'main') == result['commit']
+    assert [(r['sequence'], r['eventId']) for r in receipts(pending.channel)] == [(1, result['commit'])]
 
 
 def test_native_single_effect_preserves_preparation_and_reconciles_same_request(pending):

@@ -1,10 +1,95 @@
 import fcntl
 import os
+import subprocess
+import sys
 
 import pytest
 
 import git_mutation_lock as locks
-from harness_kit import FakeClock, build_task, build_workspace, held_writer
+from harness_kit import AGENT, FakeClock, build_task, build_workspace, held_writer, isolated_env
+
+
+def test_creator_probe_and_crash_release(tmp_path):
+    path = tmp_path / 'owner.lock'
+    script = '''
+import sys, os
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+import git_mutation_lock as locks
+with locks.file_writer(Path(sys.argv[2]), locks.CREATOR_NAME, wait=locks.BACKGROUND):
+    print('held', flush=True)
+    sys.stdin.readline()
+    os._exit(23)
+'''
+    with subprocess.Popen([sys.executable, '-I', '-S', '-c', script, str(AGENT), str(path)],
+                          env=isolated_env(), stdin=subprocess.PIPE, stdout=subprocess.PIPE) as child:
+        try:
+            assert child.stdout.readline() == b'held\n'
+            with locks.lease_probe(path) as (_, active):
+                assert active()
+                with pytest.raises(locks.WriterBusy), locks.file_writer(path, locks.READY, wait=locks.BACKGROUND):
+                    pytest.fail('competing creator admitted')
+                child.communicate(b'exit\n', timeout=60)
+                assert child.returncode == 23 and not active()
+                with held_writer(path):
+                    assert active()
+                path.rename(tmp_path / 'old')
+                path.touch()
+                with pytest.raises(locks.UnsafeLock):
+                    active()
+        finally:
+            if child.poll() is None:
+                child.kill()
+
+
+@pytest.mark.parametrize('winner', [True, False])
+def test_create_enoent_only_admits_an_observed_competing_file(tmp_path, monkeypatch, winner):
+    path = tmp_path / 'reservation.lock'
+    original_open = os.open
+    def race(name, flags, *args, **kwargs):
+        if name == path.name and flags & os.O_CREAT:
+            if winner:
+                path.write_bytes(b'legacy')
+            raise FileNotFoundError()
+        return original_open(name, flags, *args, **kwargs)
+    monkeypatch.setattr(os, 'open', race)
+    if winner:
+        with locks.file_writer(path, locks.RESERVATION, wait=locks.COMMAND):
+            assert path.read_bytes() == b'legacy'
+    else:
+        with pytest.raises(FileNotFoundError), locks.file_writer(path, locks.RESERVATION, wait=locks.COMMAND):
+            pytest.fail('missing target admitted')
+
+
+def test_nested_creator_budget_and_replacement(tmp_path, monkeypatch):
+    path = tmp_path / 'sequence.lock'
+    path.touch()
+    clock = FakeClock()
+    monkeypatch.setattr(locks, 'time', clock)
+    with held_writer(path), locks.file_writer(tmp_path / 'outer', locks.READY, wait=locks.COMMAND):
+        clock.sleep(4.95)
+        with pytest.raises(locks.WriterBusy), locks.file_writer(path, locks.SEQUENCE, wait=locks.COMMAND):
+            pytest.fail('competing sequence admitted')
+        assert clock.now == locks.COMMAND
+    with held_writer(path):
+        def swap(delay):
+            path.rename(tmp_path / 'old')
+            path.touch()
+            clock.now += locks.COMMAND
+        clock.sleep = swap
+        with pytest.raises(locks.UnsafeLock), locks.file_writer(path, locks.SEQUENCE, wait=locks.COMMAND):
+            pytest.fail('admitted replacement')
+
+
+def test_probe_does_not_infer_ownership_from_io_failure(tmp_path, monkeypatch):
+    path = tmp_path / 'owner.lock'
+    path.touch()
+    def fail(*args):
+        raise PermissionError()
+    with locks.lease_probe(path) as (_, active):
+        monkeypatch.setattr(fcntl, 'flock', fail)
+        with pytest.raises(PermissionError):
+            active()
 
 
 @pytest.fixture

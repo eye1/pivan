@@ -1,3 +1,4 @@
+use crate::writer_lock::{file_lease, FileLease, Resource};
 use serde::{Deserialize, Serialize};
 use std::{
     fs,
@@ -50,7 +51,7 @@ pub(crate) struct Channel {
     context: Context,
     accepted: std::collections::HashMap<PathBuf, Receipt>,
     pending_publications: std::collections::HashMap<PathBuf, pending::PendingPublication>,
-    _owner: fs::File,
+    owner: FileLease,
     attempts: std::collections::HashMap<PathBuf, u8>,
     acknowledged_sequence: u64,
     invalidated: bool,
@@ -82,21 +83,13 @@ fn bind_planner_history(directory: &Path, context: &Context) {
     }
 }
 
-fn claim(directory: &Path) -> Result<fs::File, String> {
-    let file = fs::OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .write(true)
-        .open(directory.join("owner.lock"))
-        .map_err(|e| e.to_string())?;
-    #[cfg(unix)]
-    {
-        use std::os::fd::AsRawFd;
-        if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
-            return Err("task-created origin already active in another session".into());
-        }
-    }
-    Ok(file)
+fn claim(directory: &Path) -> Result<FileLease, String> {
+    file_lease(
+        &directory.join("owner.lock"),
+        Resource::CreatorOrigin,
+        fs::File::options().create(true).truncate(false).write(true),
+    )?
+    .held()
 }
 
 impl Channel {
@@ -112,7 +105,8 @@ impl Channel {
         }
         fs::create_dir_all(root).map_err(|e| e.to_string())?;
         let workspace = workspace.canonicalize().map_err(|e| e.to_string())?;
-        let entries = fs::read_dir(root)
+        let root = root.canonicalize().map_err(|e| e.to_string())?;
+        let entries = fs::read_dir(&root)
             .map_err(|e| e.to_string())?
             .take(257)
             .collect::<Result<Vec<_>, _>>()
@@ -126,6 +120,9 @@ impl Channel {
             if !entry.file_type().map(|t| t.is_dir()).unwrap_or(false) {
                 continue;
             }
+            let Ok(directory_identity) = notification::identity(&directory) else {
+                continue;
+            };
             let Ok(raw) = fs::read(directory.join("context.json")) else {
                 continue;
             };
@@ -144,7 +141,9 @@ impl Channel {
                 .unwrap_or(context.created_at);
             if now().saturating_sub(modified_at.max(context.created_at)) > RETENTION_SECONDS {
                 if let Ok(_owner) = claim(&directory) {
-                    if fs::remove_dir_all(&directory).is_ok() {
+                    if notification::identity(&directory).ok().as_ref() == Some(&directory_identity)
+                        && fs::remove_dir_all(&directory).is_ok()
+                    {
                         retained -= 1;
                     }
                 }
@@ -157,6 +156,11 @@ impl Channel {
                 && context.workspace_root == workspace
             {
                 let owner = claim(&directory)?;
+                if notification::identity(&directory)? != directory_identity
+                    || fs::read(directory.join("context.json")).map_err(|e| e.to_string())? != raw
+                {
+                    return Err("publication origin unavailable or replaced".into());
+                }
                 let acknowledged_sequence = match fs::read_to_string(directory.join("acknowledged"))
                 {
                     Ok(raw) => raw
@@ -169,14 +173,14 @@ impl Channel {
                 bind_planner_history(&directory, &context);
                 return Ok(Some(Self {
                     session_path: context.session_path.clone(),
-                    directory_identity: notification::identity(&directory)?,
+                    directory_identity,
                     notification: None,
                     creator_name_lease: None,
                     directory,
                     context,
                     accepted: Default::default(),
                     pending_publications: Default::default(),
-                    _owner: owner,
+                    owner,
                     attempts: Default::default(),
                     acknowledged_sequence,
                     invalidated: false,
@@ -232,7 +236,7 @@ impl Channel {
             context,
             accepted: Default::default(),
             pending_publications: Default::default(),
-            _owner: owner,
+            owner,
             attempts: Default::default(),
             acknowledged_sequence: 0,
             invalidated: false,
@@ -242,7 +246,13 @@ impl Channel {
     }
 
     pub(crate) fn ensure_current_directory(&self) -> Result<(), String> {
-        if self.invalidated || notification::identity(&self.directory)? != self.directory_identity {
+        if self.invalidated
+            || self
+                .owner
+                .verify(&self.directory.join("owner.lock"))
+                .is_err()
+            || notification::identity(&self.directory)? != self.directory_identity
+        {
             return Err("publication origin unavailable or replaced".into());
         }
         Ok(())
@@ -276,10 +286,9 @@ impl Channel {
         origin: &str,
         event_id: &str,
     ) -> Result<(), String> {
-        if self.invalidated
-            || workspace != self.context.workspace_root
+        if workspace != self.context.workspace_root
             || origin != self.context.origin
-            || notification::identity(&self.directory)? != self.directory_identity
+            || self.ensure_current_directory().is_err()
         {
             return Err("publication acknowledgment origin unavailable".into());
         }
@@ -320,6 +329,7 @@ impl Channel {
     }
 
     fn acknowledge(&mut self, event_id: &str) -> Result<(), String> {
+        self.ensure_current_directory()?;
         let receipt = self
             .accepted
             .values()
@@ -379,10 +389,7 @@ impl Channel {
             pending_publications: self.pending_publications.values().cloned().collect(),
             diagnostics: vec![],
         };
-        if self.invalidated
-            || notification::identity(&self.directory).ok().as_ref()
-                != Some(&self.directory_identity)
-        {
+        if self.ensure_current_directory().is_err() {
             snapshot
                 .diagnostics
                 .push("origin-session-switched: reconnect the originating guided session".into());

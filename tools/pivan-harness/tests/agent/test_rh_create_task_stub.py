@@ -11,7 +11,7 @@ from unittest import mock
 
 from harness_kit import (
     EPIC, HARNESS_ROOT, PUBLICATION_RACE_COMMANDS, build_task, build_workspace, channel, cli, create_stub,
-    executable, git, head, init_repo_with_remote, isolated_env, publication_race_environment,
+    executable, git, head, held_writer, init_repo_with_remote, isolated_env, publication_race_environment,
     receipts, recorded_calls, recording_proxy, run, tool_env,
 )
 
@@ -273,6 +273,30 @@ def test_remote_collision_retries_with_fresh_id_preserving_creation_metadata_and
         assert [l for l in retried.splitlines() if l.startswith(field)] == [l for l in first.splitlines() if l.startswith(field)]
     assert tracked.read_text().endswith("# local work before retry\n")
     assert "scripts/agent/task_ids.py" not in committed_paths(ws)
+
+
+def test_legacy_reservation_and_receipt_holders_preserve_effect_boundary(tmp_path):
+    from task_stub_files import lock_path_for
+    ws, remote = init_repo_with_remote(tmp_path)
+    outbox = channel(tmp_path, ws, 'origin-test')
+    env = tool_env(tmp_path, ws, outbox)
+    reservation = lock_path_for(ws / 'epics' / EPIC, ws)
+    reservation.touch()
+    before = head(remote, 'main')
+    with held_writer(reservation):
+        denied = create_stub(ws, env=env, json_output=False)
+        assert denied.returncode == 1 and 'no ID reserved' in denied.stderr
+        assert not (ws / TASK).exists() and head(remote, 'main') == before
+    sequence = outbox / 'sequence.lock'
+    sequence.touch()
+    with held_writer(sequence):
+        published = create_stub(ws, env=env)
+        assert published.returncode == 0 and published.json['push_status'] == 'pushed'
+        assert 'notification failed after successful push' in published.stderr
+        assert 'Do not reserve or publish again' in published.stderr
+    assert published.json['commit'] == head(remote, 'main')
+    assert head(ws, 'HEAD^') == before and not receipts(outbox)
+    assert not (outbox / 'sequence').exists() and sequence.exists()
 
 
 def test_concurrent_origin_publications_are_ordered(tmp_path):

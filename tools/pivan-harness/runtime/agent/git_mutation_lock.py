@@ -12,6 +12,10 @@ BACKGROUND = 0.0
 KANBAN = "Kanban"
 TASK = "Task folder"
 CHECKLIST = "Checklist"
+CREATOR_NAME = "Creator name"
+RESERVATION = "Task ID reservation"
+SEQUENCE = "Publication receipt sequence"
+READY = "Ready request"
 _local = threading.local()
 
 LOCK_NAME = "pivan-creation-mutation.lock"
@@ -19,6 +23,10 @@ MUTATION = "git-mutation"
 INDEX = "git-index"
 POLL_SECONDS = 0.02
 BUSY = {
+    CREATOR_NAME: "Creator name is being updated; retry if the new slug is still needed.",
+    RESERVATION: "Task ID reservation is busy; no ID reserved. Recheck the epic before retrying.",
+    SEQUENCE: "Publication receipt sequence is busy.",
+    READY: "Ready request writer is busy; inspect the originating session before recovery.",
     MUTATION: "managed creation mutation owner busy; no effects admitted",
     INDEX: "Git index writer is busy; reconcile the current operation, never remove its lock.",
 }
@@ -68,7 +76,9 @@ def _flock(fd, resource, wait, deadline):
         try:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
             return
-        except BlockingIOError:
+        except BlockingIOError as exc:
+            if exc.errno not in (errno.EAGAIN, errno.EWOULDBLOCK):
+                raise
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 error = GitMutationBusy if resource == MUTATION else WriterBusy
@@ -84,25 +94,109 @@ def _check_target(path, fd, before):
 
 
 @contextmanager
-def _task_lock(path, fd, before, resource, wait):
+def _writer(fd, resource, wait, verify, *, wait_under_git=False):
     if wait not in (COMMAND, BACKGROUND):
         raise ValueError("Unknown task writer wait policy")
-    if getattr(_local, "git", False):
+    if getattr(_local, "git", False) and not wait_under_git:
         wait = BACKGROUND
     outer = getattr(_local, "deadline", None)
     deadline = time.monotonic() + wait
     if outer is not None:
         deadline = min(deadline, outer)
-    _check_target(path, fd, before)
+    verify()
     try:
         _flock(fd, resource, wait, deadline)
     finally:
-        _check_target(path, fd, before)
+        verify()
     _local.deadline = deadline
     try:
-        yield before
+        yield verify
     finally:
         _local.deadline = outer
+
+
+@contextmanager
+def _task_lock(path, fd, before, resource, wait):
+    with _writer(fd, resource, wait, lambda: _check_target(path, fd, before)):
+        yield before
+
+
+class UnsafeLock(ValueError):
+    pass
+
+
+def _open_verified_target(directory, name, flags, mode):
+    flags |= os.O_NOFOLLOW | os.O_NONBLOCK
+    try:
+        initial = os.stat(name, dir_fd=directory, follow_symlinks=False)
+    except FileNotFoundError:
+        if not flags & os.O_CREAT:
+            raise
+        try:
+            fd = os.open(name, flags | os.O_EXCL, mode, dir_fd=directory)
+        except (FileExistsError, FileNotFoundError):
+            initial = os.stat(name, dir_fd=directory, follow_symlinks=False)
+        else:
+            return fd, None
+    if not stat.S_ISREG(initial.st_mode) or initial.st_nlink != 1:
+        raise UnsafeLock("Unsafe lock target")
+    return os.open(name, flags & ~os.O_CREAT, dir_fd=directory), initial
+
+
+@contextmanager
+def _verified_file(path, flags, mode=0o600):
+    parent = path.parent
+    directory_id = _identity(parent.lstat())
+    if parent.resolve(strict=True) != parent:
+        raise UnsafeLock("Noncanonical lock directory")
+    directory = os.open(parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        if _identity(os.fstat(directory)) != directory_id:
+            raise UnsafeLock("Lock directory replaced")
+        fd, initial = _open_verified_target(directory, path.name, flags, mode)
+        try:
+            original = _identity(initial or os.fstat(fd))
+
+            def verify():
+                current = os.fstat(fd)
+                if (not stat.S_ISREG(current.st_mode) or current.st_nlink != 1
+                        or _identity(current) != original or _identity(path.lstat()) != original
+                        or parent.resolve(strict=True) != parent or _identity(parent.lstat()) != directory_id):
+                    raise UnsafeLock("Lock target replaced or unsafe")
+
+            verify()
+            yield fd, verify
+        finally:
+            os.close(fd)
+    finally:
+        os.close(directory)
+
+
+@contextmanager
+def file_writer(path, resource, *, wait, mode=0o666, wait_under_git=False):
+    with _verified_file(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, mode) as (fd, verify):
+        with _writer(fd, resource, wait, verify, wait_under_git=wait_under_git):
+            yield verify
+
+
+@contextmanager
+def lease_probe(path):
+    with _verified_file(path, os.O_RDONLY) as (fd, verify):
+        def exclusive_owner():
+            verify()
+            try:
+                fcntl.flock(fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
+            except BlockingIOError as exc:
+                if exc.errno not in (errno.EAGAIN, errno.EWOULDBLOCK):
+                    raise
+                return True
+            else:
+                fcntl.flock(fd, fcntl.LOCK_UN)
+                return False
+            finally:
+                verify()
+
+        yield fd, exclusive_owner
 
 
 @contextmanager

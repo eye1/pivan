@@ -12,11 +12,9 @@ def canonical_channel(channel):
     return channel.is_absolute() and channel.resolve(strict=True) == channel
 
 
-@contextmanager
-def ready_producer_lock(channel):
-    with (channel / "ready-producer.lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        yield
+def ready_producer_lock(channel, *, idle):
+    from git_mutation_lock import BACKGROUND, COMMAND, READY, file_writer
+    return file_writer(channel / "ready-producer.lock", READY, wait=BACKGROUND if idle else COMMAND)
 
 
 @contextmanager

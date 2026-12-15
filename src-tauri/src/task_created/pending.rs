@@ -50,6 +50,7 @@ impl Channel {
         if self.invalidated || workspace != self.context.workspace_root {
             return Ok(());
         }
+        self.ensure_current_directory()?;
         let descriptor = fs::read(super::ready::runtime().join("task-created-protocol.json"))
             .ok()
             .filter(|raw| raw.len() <= 1024)
