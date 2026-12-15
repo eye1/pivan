@@ -5,7 +5,7 @@ from hashlib import sha256
 
 DONE = "✅ Done"
 ACTIVE = "🟡 In progress"
-NEXT = "Operator: Start or Resume to work on the reopened follow-up."
+NEXT = "Continue the reopened follow-up in the session that reopened it, or Start or Resume."
 PHASE = re.compile(r"^###\s+Phase\s+(\S+)(?:\s|$)")
 FOLLOW_UP = re.compile(r"### Phase (\S+) — Follow-up \(reopened \d{4}-\d{2}-\d{2}\)")
 EFFECTS = ("checklist", "kanban", "trace", "progress")
