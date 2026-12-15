@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import argparse
-import sys
 
 from caller_paths import resolve_arg
 from kanban_validation import scan, validate_creation_configuration
@@ -59,8 +58,6 @@ def main() -> int:
         print(f"out-of-scope warnings omitted: {result.omitted_count} (use --show-out-of-scope-warnings for details)")
     for warning in result.warnings[:100]:
         print(f"WARN: {warning}")
-    if result.files == 0 and result.ignored_scratch:
-        print(f"WARNING: no kanban.json files were validated; {result.ignored_scratch} ignored as scratch", file=sys.stderr)
     print(f"failures: {len(result.failures)}")
     for failure in result.failures[:100]:
         print(f"ERROR: {failure}")

@@ -663,7 +663,8 @@ class ValidationTests(unittest.TestCase):
             )
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn("files: 0\nignored scratch: 1\n", result.stdout)
-            self.assertIn("no kanban.json files were validated", result.stderr)
+            self.assertIn("WARN: ", result.stdout)
+            self.assertIn("no kanban.json files were validated", result.stdout)
 
     def test_done_task_lock_is_warning_not_failure(self):
         with tempfile.TemporaryDirectory() as tmp:
