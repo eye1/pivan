@@ -607,6 +607,64 @@ class ValidationTests(unittest.TestCase):
             self.assertEqual(success.returncode, 0, success.stdout + success.stderr)
             self.assertIn("ignored scratch: 1", success.stdout)
 
+    def test_fixture_workspace_under_task_scratch_is_validated(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture = Path(tmp) / "scratch.noindex/E0005/T2233/fixture"
+            record = fixture / "epics/E0001-fixture/T0001-task/kanban.json"
+            record.parent.mkdir(parents=True)
+            record.write_text(json.dumps(canonical()) + "\n")
+
+            self.assertEqual(files.paths_for(fixture), [record])
+            self.assertEqual(files.ignored_scratch_paths_for(fixture), [])
+            self.assertEqual(files.paths_for(record.parent), [record])
+
+            result = subprocess.run(
+                [sys.executable, str(VALIDATOR), str(fixture)],
+                text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False,
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn("files: 1\nignored scratch: 0\nvalid: 1\n", result.stdout)
+
+    def test_workspace_scan_keeps_ignoring_its_own_scratch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            scratch_path = root / "scratch.noindex/E0005/T2233/fixture/epics/E0001-x/T0001-task/kanban.json"
+            other = root / "other/kanban.json"
+            for path in (scratch_path, other):
+                path.parent.mkdir(parents=True)
+                path.write_text(json.dumps(canonical()) + "\n")
+
+            self.assertEqual(files.paths_for(root), [other])
+            self.assertEqual(files.ignored_scratch_paths_for(root), [scratch_path])
+
+    def test_task_folder_scan_still_ignores_its_own_tmp_smoke_workspace(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "scratch.noindex/E0005/T2233/fixture"
+            task = root / "epics/E0007-gui/T0001-task"
+            smoke = task / "tmp/smoke-workspace/epics/E0007-gui/T0999-smoke/kanban.json"
+            for path in (task / "kanban.json", smoke):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(json.dumps(canonical()) + "\n")
+
+            self.assertEqual(files.paths_for(task), [task / "kanban.json"])
+            self.assertEqual(files.ignored_scratch_paths_for(task), [smoke])
+
+    def test_zero_validated_files_with_ignored_scratch_warns(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "epics").mkdir()
+            ignored = root / "epics/E0007-gui/T0001-task/tmp/smoke-workspace/epics/E0007-gui/T0999-s/kanban.json"
+            ignored.parent.mkdir(parents=True)
+            ignored.write_text("{}\n")
+
+            result = subprocess.run(
+                [sys.executable, str(VALIDATOR), str(root)],
+                text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False,
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn("files: 0\nignored scratch: 1\n", result.stdout)
+            self.assertIn("no kanban.json files were validated", result.stderr)
+
     def test_done_task_lock_is_warning_not_failure(self):
         with tempfile.TemporaryDirectory() as tmp:
             v1 = Path(tmp) / "epics/E0001-fixture/T0001-done"
