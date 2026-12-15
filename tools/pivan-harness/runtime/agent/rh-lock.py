@@ -21,6 +21,8 @@ from pathlib import Path
 
 
 def main() -> int:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from caller_paths import resolve_arg
     args = sys.argv[1:]
     if args in (["--help"], ["-h"]):
         print(__doc__.strip())
@@ -43,6 +45,7 @@ def main() -> int:
     if not lock_path:
         print("Error: lock file path required", file=sys.stderr)
         return 2
+    lock_path = str(resolve_arg(lock_path, for_creation=True))
 
     owner = _get_owner()
     started = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")

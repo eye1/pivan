@@ -7,6 +7,7 @@ import os
 import sys
 from pathlib import Path
 
+from caller_paths import resolve_arg
 from friction_scan import SessionDiscoveryError, scan
 from friction_scan_rules import (
     DEFAULT_FRICTION_GLOB,
@@ -65,29 +66,30 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--version", action="version", version="rh-pi-session-friction-scan.py 2.0 scan-only")
     args = parser.parse_args(argv)
 
-    workspace_root = Path(args.workspace_root).absolute()
+    workspace_root = resolve_arg(args.workspace_root).absolute()
     if args.recent_entries < 0:
         print("error: --recent-entries must be 0 or positive", file=sys.stderr)
         return 2
     session_path = None
     session_dir = None
     if args.session_file:
-        session_path = Path(args.session_file)
+        session_path = resolve_arg(args.session_file)
         if not session_path.is_file():
             print(f"error: session file not found: {session_path}", file=sys.stderr)
             return 1
     elif args.session_dir:
-        session_dir = Path(args.session_dir)
+        session_dir = resolve_arg(args.session_dir)
         if not session_dir.is_dir():
             print(f"error: session dir not found: {session_dir}", file=sys.stderr)
             return 1
 
+    pi_root = resolve_arg(args.pi_root)
     try:
         summary = scan(
             workspace_root,
             session_path=session_path,
             session_dir=session_dir,
-            pi_root=args.pi_root,
+            pi_root=str(pi_root),
             limit=args.limit,
             min_tools=args.min_tools,
             top_reads=args.top_reads,
@@ -102,7 +104,7 @@ def main(argv: list[str] | None = None) -> int:
     except SessionDiscoveryError:
         print(
             f"error: could not discover Pi session dir for workspace {workspace_root} "
-            f"under {args.pi_root}; pass --session-dir explicitly.",
+            f"under {pi_root}; pass --session-dir explicitly.",
             file=sys.stderr,
         )
         return 1

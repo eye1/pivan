@@ -9,7 +9,7 @@ kanban_classification kanban_schema kanban_schema_runtime kanban_terminal_verifi
 rh-kanban-terminal-state rh-sync-progress task_completion_policy task_finalize
 task_start task_start_policy task_successor task_successor_policy task_channel_io task_channel_records
 task_index_rules task_index_checklist task_index_sync task_index_output checklist_dependencies
-task_ids pr_delivery_feedback""".split()
+task_ids caller_paths pr_delivery_feedback""".split()
 
 
 def copy_script(workspace, name):

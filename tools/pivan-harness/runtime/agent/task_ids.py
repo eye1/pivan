@@ -37,12 +37,14 @@ def require_task_directory(path: Path) -> str:
 
 
 def validate_task_path_argument(value: str, workspace: Path, invoker: Path | None = None) -> None:
+    from caller_paths import resolve_relative
+
     epic_relative = bool(re.match(r"E[0-9]{4}-", value))
     if not (epic_relative or value.startswith(("/", "epics/", "./", "../"))):
         return
     path = Path(value)
     if not path.is_absolute():
-        path = workspace / "epics" / path if epic_relative else (invoker or workspace) / path
+        path = workspace / "epics" / path if epic_relative else resolve_relative(value, invoker or workspace, workspace)
     try:
         relative = path.relative_to(workspace)
         anchor = workspace

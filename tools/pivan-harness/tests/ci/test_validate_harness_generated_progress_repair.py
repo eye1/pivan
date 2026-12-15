@@ -151,6 +151,7 @@ def write_workspace(ws: Path) -> None:
         "task_index_rules.py",
         "task_index_checklist.py",
         "task_ids.py",
+        "caller_paths.py",
         "checklist_progress.py",
         "checklist_dependencies.py",
         "checklist_rules.py",
