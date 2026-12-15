@@ -10,7 +10,8 @@ use std::{
     time::Duration,
 };
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
 pub(super) struct Identity {
     #[cfg(unix)]
     device: u64,

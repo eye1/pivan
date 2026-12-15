@@ -6,6 +6,7 @@ export type ReadyRequest = {
   taskPath: string;
   workspaceRoot: string;
   needsProduction?: boolean;
+  lostConsent?: true;
 };
 export type ReadyOutcome = {
   status: string;
@@ -37,7 +38,7 @@ export function pendingTaskReady(sessionId: string, onIdle = false) {
 export function taskReadyOperation(
   sessionId: string,
   eventId: string,
-  operation: "claim" | "idle-claim" | "verify" | "finish",
+  operation: "claim" | "idle-claim" | "verify" | "finish" | "warn-if-lost",
   outcome?: string,
 ) {
   return invoke<ReadyOutcome>("pi_rpc_task_ready", { sessionId, eventId, operation, outcome });

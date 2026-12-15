@@ -107,7 +107,9 @@ def validate_request(request: object) -> tuple[str, Path | None, dict]:
     scoped = operation in ("retention.sweep", "retention.inspect") and isinstance(payload, dict) and set(payload) == expected | {"smokeScope"}
     refresh = (operation == "remote-ci.observe" and isinstance(payload, dict)
                and set(payload) == {"refreshMetadata"} and type(payload["refreshMetadata"]) is bool)
-    if not isinstance(payload, dict) or (set(payload) != expected and not scoped and not refresh):
+    idle_inspection = (operation == "task.ready-inspect" and isinstance(payload, dict)
+                       and set(payload) == expected | {"intent"} and payload["intent"] == "idle-handoff")
+    if not isinstance(payload, dict) or (set(payload) != expected and not scoped and not refresh and not idle_inspection):
         raise ContractError("invalid-request", "Unexpected or missing operation payload fields")
     if any(not isinstance(value, str) or not value or len(value) > (16000 if key == "selection" else 4096)
            for key, value in payload.items() if not (refresh and key == "refreshMetadata")):
@@ -186,7 +188,7 @@ def execute(operation: str, workspace: Path, payload: dict, parent_stream=None) 
     if operation == "task.ready-inspect":
         verifier = load_domain("agent/task_ready.py")
         try:
-            verifier.verify(Path(payload["taskPath"]), workspace)
+            verifier.verify(Path(payload["taskPath"]), workspace, idle=payload.get("intent") == "idle-handoff")
         except ValueError as exc:
             return {"ready": False, "reason": str(exc)[:600]}
         return {"ready": True}

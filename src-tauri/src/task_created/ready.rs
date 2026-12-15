@@ -31,6 +31,16 @@ impl ImplementationOverrides {
         };
         let selection: Self =
             serde_json::from_value(value).map_err(|_| "invalid implementation overrides schema")?;
+        if selection.model.is_none() && selection.thinking_level.is_none() {
+            return Ok(None);
+        }
+        if !selection.is_valid() {
+            return Err("invalid implementation override identifier".into());
+        }
+        Ok(Some(selection))
+    }
+
+    pub(super) fn is_valid(&self) -> bool {
         let identifier = |value: &str, limit: usize| {
             !value.is_empty()
                 && value.len() <= limit
@@ -38,18 +48,15 @@ impl ImplementationOverrides {
                     .bytes()
                     .all(|byte| byte.is_ascii_alphanumeric() || b"._-/:@+".contains(&byte))
         };
-        if selection
-            .model
-            .as_ref()
-            .is_some_and(|model| !identifier(&model.provider, 128) || !identifier(&model.id, 256))
-            || selection
+        (self.model.is_some() || self.thinking_level.is_some())
+            && self
+                .model
+                .as_ref()
+                .is_none_or(|model| identifier(&model.provider, 128) && identifier(&model.id, 256))
+            && self
                 .thinking_level
                 .as_ref()
-                .is_some_and(|level| !identifier(level, 64))
-        {
-            return Err("invalid implementation override identifier".into());
-        }
-        Ok((selection.model.is_some() || selection.thinking_level.is_some()).then_some(selection))
+                .is_none_or(|level| identifier(level, 64))
     }
 }
 
@@ -171,10 +178,12 @@ impl Channel {
         implementation_overrides: Option<Value>,
     ) -> Result<Value, String> {
         self.check_ready_origin(workspace)?;
-        if self.ready_consent.is_some() {
-            return Err("creation consent already captured".into());
+        if !self.can_configure_ready {
+            return Err("creation consent can only be captured once, at launch".into());
         }
-        let selection = ImplementationOverrides::parse(implementation_overrides)?;
+        let enabled = enabled == Some(true);
+        let selection =
+            ImplementationOverrides::parse(implementation_overrides)?.filter(|_| enabled);
         let descriptor = read_json(&runtime().join("task-created-protocol.json"))?;
         if descriptor["taskReady"] != 1 {
             return Err(
@@ -182,19 +191,17 @@ impl Channel {
                     .into(),
             );
         }
-        self.ready_consent = Some(enabled == Some(true));
-        self.implementation_overrides = if enabled == Some(true) {
-            selection
-        } else {
-            None
-        };
+        self.can_configure_ready = false;
         self.ensure_current_directory()?;
         let temporary = capability_temporary(&self.directory)?;
         write_json_file(
             &self.directory.join("ready-capability.json"),
-            &json!({"taskReady":1,"enabled":enabled == Some(true)}),
+            &json!({"taskReady":1,"enabled":enabled}),
             temporary,
         )?;
+        super::launch_consent::save(self, enabled, selection.clone())?;
+        self.ready_consent = Some(enabled);
+        self.implementation_overrides = selection;
         Ok(json!({"status":"configured"}))
     }
 
@@ -213,6 +220,82 @@ impl Channel {
         result
     }
 
+    pub(super) fn expects_autostart(&self) -> bool {
+        self.ready_consent
+            .or_else(|| super::launch_consent::launch_choice(self))
+            .unwrap_or_else(|| {
+                read_json(&self.directory.join("ready-capability.json"))
+                    .is_ok_and(|record| record == json!({"taskReady":1,"enabled":true}))
+            })
+    }
+
+    fn warning_slot(&self, event: &str) -> Option<PathBuf> {
+        let slot = self.directory.join(format!("lost-handoff-{event}"));
+        [
+            slot.clone(),
+            self.directory.join(format!("ready-{event}.json")),
+            self.directory.join(format!("outcome-{event}.json")),
+        ]
+        .iter()
+        .all(|path| {
+            fs::symlink_metadata(path).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+        })
+        .then_some(slot)
+    }
+
+    fn lost_handoff(&mut self, workspace: &Path, event_id: Option<&str>) -> Result<Value, String> {
+        let skipped = || json!({"status":"skipped"});
+        if workspace != self.context.workspace_root {
+            return Err(
+                "origin/workspace unavailable; inspect Kanban before manual recovery".into(),
+            );
+        }
+        self.ensure_directory_binding()?;
+        let candidates = if self.expects_autostart() {
+            self.origin_receipts(workspace)
+        } else {
+            vec![]
+        };
+        let Some(event) = event_id else {
+            return Ok(json!(candidates
+                .iter()
+                .filter(|receipt| self.warning_slot(&receipt.event_id).is_some())
+                .map(
+                    |receipt| json!({"eventId":receipt.event_id, "taskPath":receipt.task_path,
+                    "workspaceRoot":receipt.workspace_root, "lostConsent":true})
+                )
+                .collect::<Vec<_>>()));
+        };
+        let Some(receipt) = candidates.iter().find(|receipt| receipt.event_id == event) else {
+            return Ok(skipped());
+        };
+        if self.warning_slot(event).is_none() {
+            return Ok(skipped());
+        }
+        let readiness = crate::app_operations::call(
+            workspace,
+            crate::app_operations::Operation::InspectIdleTaskReady(
+                &workspace.join(&receipt.task_path),
+            ),
+        )?;
+        if readiness["ready"] != true {
+            return Ok(skipped());
+        }
+        self.ensure_directory_binding()?;
+        let Some(slot) = self.warning_slot(event) else {
+            return Ok(skipped());
+        };
+        match fs::OpenOptions::new()
+            .create_new(true)
+            .write(true)
+            .open(slot)
+        {
+            Ok(_) => Ok(json!({"status":"warn"})),
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Ok(skipped()),
+            Err(error) => Err(format!("could not record lost-handoff warning: {error}")),
+        }
+    }
+
     pub(crate) fn ready_operation(
         &mut self,
         workspace: &Path,
@@ -221,6 +304,18 @@ impl Channel {
         enabled: Option<bool>,
         outcome: Option<&str>,
     ) -> Result<Value, String> {
+        let lost_consent = self.invalidated || self.ready_consent != Some(true);
+        if operation == "pending-on-idle" && lost_consent {
+            return self.lost_handoff(workspace, None);
+        }
+        if operation == "warn-if-lost" {
+            let event_id = event_id.ok_or("missing publication identity")?;
+            return if lost_consent {
+                self.lost_handoff(workspace, Some(event_id))
+            } else {
+                Ok(json!({"status":"skipped"}))
+            };
+        }
         self.check_ready_origin(workspace)?;
         if operation == "configure" {
             return self.configure_ready(workspace, enabled, None);

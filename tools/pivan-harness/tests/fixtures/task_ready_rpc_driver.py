@@ -90,6 +90,24 @@ def create_tickets(workspace, root, message):
             append(root / "replay.jsonl", {"taskPath": str(task), **json.loads(replay.stdout)})
         else:
             append(root / "opt-out.jsonl", {"taskPath": str(task), "status": "created-only"})
+    return created
+
+
+def creator_prompt(workspace, root, session, message):
+    checkpoint = root / "reattach-checkpoints.jsonl"
+    previous = [json.loads(line) for line in checkpoint.read_text().splitlines()] if checkpoint.exists() else []
+    if any(row["session"] == str(session) for row in previous):
+        append(root / "reattached-turns.jsonl", {"session": str(session), "pid": os.getpid()})
+        return
+    if message == "settle-only":
+        raise RuntimeError("no checkpoint for the resumed session")
+    tasks = create_tickets(workspace, root, message)
+    if "hold-before-idle" in rough_idea(message):
+        append(checkpoint, {"session": str(session), "pid": os.getpid(),
+                            "channel": os.environ["PIVAN_TASK_CREATED_CHANNEL"],
+                            "tasks": [str(task) for task in tasks]})
+        threading.Event().wait(180)
+        raise RuntimeError("original creator was not stopped at the pre-idle checkpoint")
 
 
 def run(prompt_handler=None):
@@ -118,7 +136,7 @@ def run(prompt_handler=None):
             if prompt_handler is not None:
                 prompt_handler(workspace, root, message, emit, session, model, thinking)
             elif "PIVAN_TASK_CREATED_CHANNEL" in os.environ:
-                create_tickets(workspace, root, message)
+                creator_prompt(workspace, root, session, message)
             else:
                 append(root / "implementation.jsonl", {"session": str(session), "prompt": message, "model": model["id"], "thinking": thinking})
         except Exception as error:
