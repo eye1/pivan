@@ -14,7 +14,14 @@ const overrides = [
 
 type PromptOptions = { toolGuidelines?: Record<string, string[]> };
 type Target = (typeof overrides)[number]["tool"];
+type Message = { role: string; sections?: Record<string, string | null> };
 type PiApi = {
+  on(event: "session_start", handler: (event: { reason: string }) => void): void;
+  on(event: "session_shutdown", handler: () => void): void;
+  on(
+    event: "context_with_system",
+    handler: (event: { messages: Message[] }) => { messages: Message[] } | undefined,
+  ): void;
   on(
     event: "before_agent_start",
     handler: (event: { systemPromptOptions?: PromptOptions }) => void,
@@ -46,6 +53,23 @@ export function overrideToolPromptWording<T extends PromptOptions>(options: T) {
 }
 
 export default function pivanToolPromptWording(pi: PiApi) {
+  const startupReference = process.env.PIVAN_STARTUP_CLI_ORIENTATION;
+  delete process.env.PIVAN_STARTUP_CLI_ORIENTATION;
+  if (startupReference) {
+    let reference: string | undefined;
+    pi.on("session_start", ({ reason }) => {
+      reference = reason === "startup" ? startupReference : undefined;
+    });
+    pi.on("session_shutdown", () => {
+      reference = undefined;
+    });
+    pi.on("context_with_system", ({ messages }) => {
+      const [head, ...rest] = messages;
+      if (!reference || head?.role !== "system") return;
+      const sections = { ...head.sections, pivan_cli_orientation: reference };
+      return { messages: [{ ...head, sections }, ...rest] };
+    });
+  }
   pi.on("before_agent_start", ({ systemPromptOptions }) => {
     if (!systemPromptOptions) return;
     const result = overrideToolPromptWording(systemPromptOptions);

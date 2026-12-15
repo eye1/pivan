@@ -144,6 +144,7 @@ describe("startGuidedCreateTaskSession", () => {
       {
         creatorClaim: { sessionId: "caller", requestId: delegatedRequest.id },
         displayType: "creator",
+        freshConversation: true,
       },
     );
     const after = store.getState();
@@ -770,7 +771,7 @@ describe("startGuidedCreateTaskSession", () => {
     expect(piRpcStartSessionMock).toHaveBeenCalledWith(
       "guided-create-task-20260615-230000Z",
       undefined,
-      { displayType: "creator" },
+      { displayType: "creator", freshConversation: true },
     );
     expect(piRpcSendRawAndWaitForResponseMock).toHaveBeenCalledWith(
       "guided-create-task-20260615-230000Z",

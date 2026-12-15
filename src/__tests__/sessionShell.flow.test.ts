@@ -396,13 +396,14 @@ describe("ordinary session assembly", () => {
     },
   );
 
-  it.each(["plain", "picker", "selected"] as const)(
+  it.each(["plain", "epic", "picker", "selected"] as const)(
     "assembles only %s startup effects",
     async (mode) => {
       const { actions, lifetimes } = setup();
       const sid = actions.open({
         label: "Repair",
         initialPrompt: "  repair  ",
+        launchIdentity: mode === "epic" ? { role: "epic", epicId: "E0007" } : undefined,
         overrides,
         openResumePicker: mode === "picker",
         resumeSession: mode === "selected" ? resumeSession : undefined,
@@ -410,7 +411,9 @@ describe("ordinary session assembly", () => {
       lifetimes.get(sid)?.ready();
       await vi.waitFor(() => expect(lifetimes.has(sid)).toBe(false));
       const issued = commands(sid);
-      if (mode === "plain") {
+      const fresh = mode === "plain" || mode === "epic";
+      expect(start.mock.calls[0]?.[2]?.freshConversation).toBe(fresh ? true : undefined);
+      if (fresh) {
         expect(issued).toEqual(["set_session_name", "set_model", "set_thinking_level"]);
         expect(ack).toHaveBeenNthCalledWith(
           1,

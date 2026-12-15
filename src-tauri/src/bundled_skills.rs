@@ -125,7 +125,7 @@ const GUI_CREATION_ROUTING: &str = "GUI task creation: only a dedicated guided C
 
 fn context(root: &Path) -> String {
     format!(
-        "Pivan built-in skills are app-owned at {}. Built-in skill names, and older .agents/skills/<built-in>/ references, mean this directory, not legacy workspace copies (which stay byte-for-byte untouched). Helpers resolve relative to the loaded SKILL.md. Historical built-in names rh-epic, rh-gh-git, rh-resolve-conflicts and rh-task route respectively to epic, gh-git, resolve-conflicts and task here, including old helper references; retained generations keep their original bytes. Workspace AGENTS.md owns the reading, plugin and CLI-orientation rules.\n\n{GUI_CREATION_ROUTING}\n",
+        "Pivan built-in skills are app-owned at {}. Built-in skill names, and older .agents/skills/<built-in>/ references, mean this directory, not legacy workspace copies (which stay byte-for-byte untouched). Helpers resolve relative to the loaded SKILL.md. Historical built-in names rh-epic, rh-gh-git, rh-resolve-conflicts and rh-task route respectively to epic, gh-git, resolve-conflicts and task here, including old helper references; retained generations keep their original bytes. Workspace AGENTS.md owns the reading and plugin rules.\n\n{GUI_CREATION_ROUTING}\n",
         root.join(".agents/skills").display()
     )
 }

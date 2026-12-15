@@ -141,6 +141,7 @@ export function openOrdinaryPiSession(
 
   const selectedResumeSessionStartOptions = {
     sessionContext: shellContext,
+    ...(!resumeSession && !openResumePicker ? { freshConversation: true } : {}),
     ...(launchIdentity ? { displayType: launchIdentity.role } : {}),
     ...(resumeSession ? { sessionPath: resumeSession.path } : {}),
   };

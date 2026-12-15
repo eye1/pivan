@@ -55,6 +55,22 @@ all affected readers rather than treating a matrix row as the full contract.
   declaration and Start configuration; image retention and captured-opt-in handoff
   remain independent conditional tails. Categories and launch semantics are unchanged.
 
+## Initial CLI orientation
+
+Native startup runs the [installed CLI’s top-level help](pivan-harness-cli.md#installed-command)
+for a fresh working conversation (including guided Create, Start and repair), using
+its trusted launcher or the explicit development harness adapter. Launch intent,
+not the presence of a transcript path, distinguishes a fresh worker from Resume.
+Saved-history Resume, including pinned and app-restored sessions, picker-only launches
+and resource-free probes do not run the lookup.
+
+The lookup has a one-second deadline and bounded output. Unusable help yields a short
+unavailable notice and a native diagnostic, not a launch refusal. Pi puts the catalog
+in the fresh conversation’s system context for model requests, without adding
+messages, tool events or saved transcript entries. Switching history in the same
+process does not carry the catalog forward. This reference grants no permission
+and does not change runtime admission or command-specific help.
+
 ## Durable session display identity
 
 Known epic grouping and display type (epic/creator/task/other) are

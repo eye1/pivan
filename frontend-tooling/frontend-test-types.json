@@ -387,7 +387,10 @@
     "src/__tests__/authAwareModelPickers.test.tsx": 12765,
     "src/__tests__/builtInsBrowser.test.tsx": 10506,
     "src/__tests__/cockpitFrictionProposalAction.test.tsx": 5884,
-    "src/__tests__/cockpitOptimizationSourceSession.test.tsx": 10045,
+    "src/__tests__/cockpitOptimizationSourceSession.test.tsx": {
+      "bytes": 10078,
+      "reason": "Assert that the optimization session starts as a fresh conversation, separate from the source history."
+    },
     "src/__tests__/cockpitPrelaunchSelection.test.tsx": {
       "bytes": 8970,
       "reason": "Verify both wrench confirmations request a labelled background start and restore the opener focus without overriding another focus target."
