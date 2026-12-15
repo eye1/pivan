@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "entries": [
     { "path": "demo/mocks/base.ts", "bytes": 37726, "reason": "Existing shared mock dataset for the demo workspace." },
-    { "path": "scripts/check-rust-backend-guardrails.py", "bytes": 65906, "reason": "Existing Rust syntax and capability-boundary checks share this scanner." },
+    { "path": "scripts/check-rust-backend-guardrails.py", "bytes": 61807, "reason": "Existing Rust syntax and capability-boundary checks share this scanner." },
     { "path": "scripts/dev_smoke_launch.py", "bytes": 54980, "reason": "Existing smoke launcher owns checkout identity, launch preparation and process lifecycle." },
     { "path": "scripts/release_full.py", "bytes": 37563, "reason": "Existing release driver coordinates build, signing, packaging and verification." },
     { "path": "scripts/smoke_simple_kanban.py", "bytes": 38057, "reason": "Existing Kanban smoke driver covers fixture setup and scenario assertions." },

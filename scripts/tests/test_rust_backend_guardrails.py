@@ -12,6 +12,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from scripts.locking_contract import KEY_FIELDS, MANIFEST as LOCK_MANIFEST
+
 SCRIPT = Path(__file__).resolve().parents[1] / "check-rust-backend-guardrails.py"
 spec = importlib.util.spec_from_file_location("rust_guard", SCRIPT)
 guard = importlib.util.module_from_spec(spec)
@@ -1180,7 +1182,9 @@ fn run() -> bool {
 
     def test_command_rejects_new_implementation_then_accepts_external_equivalent(self):
         root = SCRIPT.parents[1]
-        self.source('scripts/check-rust-backend-guardrails.py', SCRIPT.read_text())
+        for relative in (f'scripts/{SCRIPT.name}', str(LOCK_MANIFEST), 'scripts/locking_contract.py',
+                         'scripts/rust_locking.py', 'scripts/rust_source_syntax.py'):
+            self.source(relative, (root / relative).read_text())
         tauri = root / 'src-tauri'
         for name in ('src', 'crates'):
             shutil.copytree(tauri / name, self.root / 'src-tauri' / name)
@@ -1211,6 +1215,140 @@ fn probe() -> bool {
         valid = subprocess.run(command, text=True, capture_output=True, cwd=self.root)
         self.assertEqual(valid.returncode, 0, valid.stdout + valid.stderr)
         self.assertIn('Rust backend guardrails passed', valid.stdout)
+
+
+class LockingContractTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name).resolve()
+        self.write(LOCK_MANIFEST, '{"schemaVersion":1,"exceptions":[]}')
+
+    def write(self, name, text):
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding='utf-8')
+        return path
+
+    def placement(self):
+        files = sorted((self.root / 'src-tauri').rglob('*.rs'))
+        return guard.TestPlacement(files, [self.root / 'src-tauri/src/lib.rs'])
+
+    def check_locks(self):
+        return '\n'.join(guard.rust_locking.check(self.root, self.placement()))
+
+    def test_aliased_raw_record_lock_file_methods_and_shared_waits(self):
+        self.write('src-tauri/src/lib.rs', '''use libc::{self as ffi, flock as take, LOCK_NB as NB};
+use std::fs::File as Opened;
+use crate::writer_lock::{self as native, exclusive_until_free as settle};
+fn probe(fd: i32, file: &Opened) {
+    unsafe { take(
+        fd, (ffi::LOCK_EX) | (NB),
+    ); }
+    unsafe { ffi::fcntl(fd, ffi::F_SETLKW, p); }
+    unsafe { ffi::fcntl(fd, ffi::F_SETLK, p); }
+    file.lock();
+    Opened::try_lock_shared(file);
+    unsafe { ffi::fcntl(fd, ffi::F_SETFD, ffi::FD_CLOEXEC); }
+    unsafe { ffi::flock(fd, ffi::LOCK_UN); }
+    settle(file, resource);
+    loop { if let Ok(guard) = native::exclusive(file, resource, dur) { break; } }
+    let deadline = Instant::now() + dur;
+    loop {
+        if let Ok(guard) = native::exclusive(file, resource, dur) { break; }
+        if Instant::now() >= deadline { return; }
+    }
+}
+''')
+        result = self.check_locks()
+        for finding in (
+            ':5: direct lock acquisition (libc::flock, probe)',
+            ':8: unbounded locking wait (libc::fcntl, probe)',
+            ':9: direct lock acquisition (libc::fcntl, probe)',
+            ':10: unbounded locking wait (File lock, probe)',
+            ':11: direct lock acquisition (File lock, probe)',
+            ':14: unbounded locking wait (shared-adapter, probe)',
+            ':15: unbounded locking wait (shared-adapter, probe)',
+        ):
+            self.assertIn(finding, result)
+        self.assertEqual(len(result.splitlines()), 7, result)
+
+    def test_test_placement_literals_in_memory_and_build_are_not_lock_sites(self):
+        self.write('src-tauri/src/lib.rs', '''#[cfg(test)] mod checks;
+const TEXT: &str = r#"unsafe { libc::flock(fd, libc::LOCK_EX) }"#;
+/* libc::flock(3, libc::LOCK_EX); /* nested comment */ */
+fn fresh(mutex: std::sync::Mutex<i32>) {
+    mutex.lock();
+    std::fs::OpenOptions::new().create_new(true).open("start-claim.lock");
+    #[cfg(test)] let unused = unsafe { libc::flock(3, libc::LOCK_EX) };
+    #[cfg(test)] if branch { unsafe { libc::flock(4, libc::LOCK_EX); } }
+    else { unsafe { libc::flock(5, libc::LOCK_EX); } }
+}
+''')
+        self.write('src-tauri/src/checks.rs', '#[test] fn check() { unsafe { libc::flock(3, libc::LOCK_EX); } }')
+        self.write('src-tauri/build.rs', 'fn main() { unsafe { libc::flock(3, libc::LOCK_EX); } }')
+        self.write('src-tauri/crates/example/tests/probe.rs', 'fn fake() { unsafe { libc::flock(3, libc::LOCK_EX); } }')
+        self.assertEqual(self.check_locks(), '')
+        self.write('src-tauri/crates/example/src/lib.rs', '''fn run() {
+    loop {
+        match std::fs::OpenOptions::new().create_new(true).open("process.lock") {
+            Ok(file) => break,
+            Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => continue,
+        }
+    }
+}''')
+        self.assertIn('crates/example/src/lib.rs:3: unbounded locking wait (exclusive-create, run)', self.check_locks())
+
+    def test_shared_adapter_poll_cannot_lose_its_deadline(self):
+        text = '''fn poll() {
+    loop {
+        if let Some(value) = attempt()? { return Ok(value); }
+        if Instant::now() >= deadline { return Err(busy); }
+    }
+}'''
+        path = self.write('src-tauri/src/writer_lock.rs', text)
+        self.assertEqual(self.check_locks(), '')
+        path.write_text(text.replace('        if Instant::now() >= deadline { return Err(busy); }\n', ''))
+        self.assertIn('unbounded locking wait (shared-adapter, poll)', self.check_locks())
+
+    def test_exact_site_stale_duplicate_operation_and_test_reference(self):
+        prefix = '#[cfg(test)] mod checks;\n'
+        call = 'unsafe { libc::flock(3, libc::LOCK_EX | libc::LOCK_NB); }'
+        original = prefix + f'fn original() {{ {call} }}\n'
+        path = self.write('src-tauri/src/lib.rs', original)
+        regression = self.write('src-tauri/src/checks.rs', '#[test] fn exclusion() {}')
+        placement = self.placement()
+        site, = guard.rust_locking.sites(path.relative_to(self.root).as_posix(), *placement.production_tokens(path))
+        row = dict(zip(KEY_FIELDS, site.key()), resource='fixture', reason='fixture rationale',
+                   lifetimeOrder='held until fixture exit', test='src-tauri/src/checks.rs::exclusion')
+        self.write(LOCK_MANIFEST, json.dumps({'schemaVersion': 1, 'exceptions': [row]}))
+        self.assertEqual(self.check_locks(), '')
+        path.write_text(original.replace('libc::flock(3,', 'libc::flock(\n    3,'))
+        self.assertEqual(self.check_locks(), '')
+        path.write_text(original + f'fn extra() {{ {call} }}\n')
+        result = self.check_locks()
+        self.assertIn('lib.rs:3: direct lock acquisition (libc::flock, extra)', result)
+        self.assertNotIn('stale locking exception', result)
+        for source, diagnostic in (
+            (prefix + f'fn original() {{ {call} {call} }}\n', 'direct lock acquisition (libc::flock, original)'),
+            (original.replace('fn original', 'fn moved'), 'direct lock acquisition (libc::flock, moved)'),
+            (original.replace(' | libc::LOCK_NB', ''), 'unbounded locking wait (libc::flock, original)'),
+        ):
+            with self.subTest(diagnostic=diagnostic):
+                path.write_text(source)
+                result = self.check_locks()
+                self.assertIn('stale locking exception', result)
+                self.assertIn(diagnostic, result)
+        path.write_text(original)
+        regression.write_text('fn exclusion() {}')
+        self.assertIn('unresolved regression test', self.check_locks())
+        path.write_text(prefix)
+        self.assertIn('stale locking exception', self.check_locks())
+        self.write(LOCK_MANIFEST, '{"schemaVersion":1,"exceptions":[]}')
+        self.assertEqual(self.check_locks(), '')
+        self.write(LOCK_MANIFEST, '{"schemaVersion":1,"exceptions":[null]}')
+        with self.assertRaisesRegex(ValueError, 'exception #1'):
+            self.check_locks()
 
 
 if __name__ == "__main__":

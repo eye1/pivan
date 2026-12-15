@@ -64,6 +64,7 @@ Every production `unsafe` block relies on the invariant stated here for its call
 - A new `unsafe` call, or the same call in another file, needs its pattern above and its Code location entry in the same change, or CI fails.
 - Safe helpers inside a block (`null`, `from`, `new`) are listed too; shrinking the block removes them from the list.
 - Reviewing an `unsafe` change means checking that the invariant above still holds, not rereading each call site. The check proves only that a reason is recorded; review proves that it is right.
+- Unsafe call records do not grant an exception to the independent [locking boundary check](../git-workflows.md#locking-boundary-check).
 
 ## Code location
 

@@ -55,16 +55,25 @@ def normalize_paths(paths: Iterable[str]) -> list[str]:
     return sorted(normalized)
 
 
-RUST_EXACT_PATHS = frozenset((
+LOCKING_SHARED_PATHS = frozenset((
+    "scripts/locking_contract.py",
+    "scripts/locking-contract-exceptions.json",
+))
+
+
+RUST_EXACT_PATHS = LOCKING_SHARED_PATHS | frozenset((
     "scripts/check-rust-backend-guardrails.py",
+    "scripts/rust_locking.py",
+    "scripts/rust_source_syntax.py",
     "scripts/tests/test_rust_backend_guardrails.py",
     "docs/adr/0005-unsafe-ffi-invariants.md",
 ))
 
 
-HARNESS_EXACT_PATHS = frozenset((
+HARNESS_EXACT_PATHS = LOCKING_SHARED_PATHS | frozenset((
     "scripts/check_doc_budgets.py",
     "scripts/check_harness_layers.py",
+    "scripts/python_locking.py",
     "scripts/tests/test_check_doc_budgets.py",
     "scripts/tests/test_check_harness_layers.py",
     "scripts/python-dead-code.json",

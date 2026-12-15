@@ -196,16 +196,11 @@ def is_neutral_path(path: str) -> bool:
     return is_docs_or_release_asset(path) and not is_app_assembly_input(path)
 
 
-def _domain_for(path: str) -> str | None:
+def _domains_for(path: str) -> set[str]:
     if is_neutral_path(path):
-        return None
-    if is_frontend_path(path):
-        return "frontend"
-    if is_rust_path(path):
-        return "rust"
-    if is_harness_path(path):
-        return "harness"
-    return None
+        return set()
+    return {domain for domain, matches in (("frontend", is_frontend_path), ("rust", is_rust_path),
+                                            ("harness", is_harness_path)) if matches(path)}
 
 
 def evaluate(paths: Iterable[str]) -> LocalCiDecision:
@@ -232,8 +227,9 @@ def evaluate(paths: Iterable[str]) -> LocalCiDecision:
             release_notes_changed=release_notes_changed,
         )
 
-    domains = sorted({domain for path in files if (domain := _domain_for(path))})
-    ambiguous = [path for path in files if not is_neutral_path(path) and _domain_for(path) is None]
+    by_path = {path: _domains_for(path) for path in files}
+    domains = sorted(set().union(*by_path.values()))
+    ambiguous = [path for path in files if not is_neutral_path(path) and not by_path[path]]
 
     if ambiguous:
         return LocalCiDecision(

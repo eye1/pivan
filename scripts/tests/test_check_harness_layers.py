@@ -9,6 +9,7 @@ from textwrap import dedent
 import unittest
 
 from scripts import check_harness_layers as layers
+from scripts.locking_contract import KEY_FIELDS, MANIFEST as LOCK_MANIFEST
 
 
 def family(layer, *modules, entry=False):
@@ -32,10 +33,21 @@ class TestHarnessLayers(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
-        self.root = Path(temporary.name)
+        self.root = Path(temporary.name).resolve()
         self.harness = self.root / layers.HARNESS
         self.harness.mkdir(parents=True)
         self.manifest = self.root / layers.MANIFEST
+        self.lock_manifest = self.root / LOCK_MANIFEST
+        self.lock_manifest.parent.mkdir()
+        self.lock_exceptions()
+
+    def lock_exceptions(self, *rows):
+        self.lock_manifest.write_text(json.dumps({"schemaVersion": 1, "exceptions": rows}), encoding="utf-8")
+
+    def lock_sites(self):
+        sites = []
+        layers.scan_sources(layers.read_modules(self.root), {}, {}, {}, (self.root, sites))
+        return sites
 
     def source(self, name, content=""):
         path = self.harness / f"{name}.py"
@@ -363,6 +375,133 @@ class TestHarnessLayers(unittest.TestCase):
             with self.subTest(rows=rows):
                 self.declare(family("adapter", "parser"), allowlist=rows)
                 self.check(2, "flagAllowlist row #", diagnostic)
+
+    def test_locking_syntax_and_recognizable_waits_in_standalone_adapter(self):
+        self.source("standalone", """\
+            import fcntl as fdctl
+            import time as clock
+            from fcntl import flock as hold_raw, LOCK_NB as no_wait, F_SETLKW as raw_wait
+            from agent import git_mutation_lock as locks
+
+            def acquire(fd):
+                flags = fdctl.LOCK_EX | no_wait
+                hold_raw(
+                    fd, flags,
+                )
+                fdctl.lockf(fd, fdctl.LOCK_EX)
+                fdctl.fcntl(fd, raw_wait, record)
+                fdctl.fcntl(fd, fdctl.F_SETFD, fdctl.FD_CLOEXEC)
+                fdctl.flock(fd, fdctl.LOCK_UN)
+
+            def unbounded_retry(fd):
+                while True:
+                    try:
+                        locks.hold(fd, busy=busy)
+                        return
+                    except BlockingIOError:
+                        clock.sleep(0.01)
+
+            def bounded_retry(fd):
+                deadline = clock.monotonic() + 1
+                while True:
+                    try:
+                        locks.hold(fd, busy=busy)
+                        return
+                    except BlockingIOError:
+                        if clock.monotonic() >= deadline:
+                            raise
+
+            def infinite_deadline(fd):
+                with locks.file_writer(fd, resource, wait=float('inf')):
+                    pass
+        """)
+        self.declare(family("adapter", "standalone"))
+        self.assertEqual([(site.scope, site.primitive, site.wait) for site in self.lock_sites()], [
+            ("acquire", "fcntl.flock", "immediate"),
+            ("acquire", "fcntl.lockf", "unbounded"),
+            ("acquire", "fcntl.fcntl", "unbounded"),
+            ("unbounded_retry", "shared-adapter", "unbounded"),
+            ("infinite_deadline", "shared-adapter", "unbounded"),
+        ])
+        self.check(1, "direct lock acquisition (fcntl.flock, acquire)",
+                   "unbounded locking wait (fcntl.lockf, acquire)", "unbounded locking wait (fcntl.fcntl, acquire)",
+                   "unbounded locking wait (shared-adapter, unbounded_retry)",
+                   "unbounded locking wait (shared-adapter, infinite_deadline)")
+
+    def test_locking_ignores_claims_strings_comments_and_mutexes_but_not_lockfile_retry(self):
+        self.source("tests/test_example", "import fcntl\nfcntl.flock(3, fcntl.LOCK_EX)")
+        self.source("worker", """\
+            import fcntl
+            import os
+            from threading import Lock
+            Lock().acquire()
+            os.open('startup.lock', os.O_CREAT | os.O_EXCL)
+            '''fcntl.flock(3, fcntl.LOCK_EX)'''
+            # fcntl.lockf(3, fcntl.LOCK_EX)
+        """)
+        self.declare(family("adapter", "worker"))
+        self.check(0)
+        self.source("worker", """\
+            import os
+            while True:
+                try:
+                    os.open('owner.lock', os.O_CREAT | os.O_EXCL)
+                    break
+                except FileExistsError:
+                    pass
+        """)
+        self.check(1, "unbounded locking wait (exclusive-create, <module>)")
+
+    def test_locking_exception_does_not_follow_duplicate_moved_or_changed_call(self):
+        body = "import fcntl\ndef take(fd):\n    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)\n"
+        path = self.source("standalone", body)
+        reference = "tools/pivan-harness/tests/test_fixture.py::test_exclusion"
+        self.source("tests/test_fixture", "def test_exclusion():\n    assert True\n")
+        self.declare(family("adapter", "standalone"))
+        site, = self.lock_sites()
+        row = dict(zip(KEY_FIELDS, site.key()), resource="fixture resource", reason="fixture exception",
+                   lifetimeOrder="held until fixture exit", test=reference)
+        self.lock_exceptions(row)
+        self.check(0)
+        path.write_text(body.replace("flock(fd,", "flock(\n        fd,"))
+        self.check(0)
+        path.write_text(body + "\ndef other(fd):\n    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)\n")
+        self.check(1, "standalone.py:6: direct lock acquisition (fcntl.flock, other)")
+        path.write_text(body + "    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)\n")
+        self.check(1, "standalone.py:3: direct lock acquisition", "standalone.py:4: direct lock acquisition",
+                   "stale locking exception")
+        path.write_text(body.replace("def take", "def other"))
+        self.check(1, "stale locking exception", "direct lock acquisition (fcntl.flock, other)")
+        path.write_text(body.replace(" | fcntl.LOCK_NB", ""))
+        self.check(1, "stale locking exception", "unbounded locking wait (fcntl.flock, take)")
+        path.write_text("pass\n")
+        self.check(1, "stale locking exception")
+        self.lock_exceptions()
+        self.check(0)
+
+    def test_locking_manifest_and_test_references_fail_closed(self):
+        self.source("standalone", "import fcntl\nfcntl.flock(3, fcntl.LOCK_EX | fcntl.LOCK_NB)\n")
+        self.source("tests/test_fixture", "def other():\n    pass\n")
+        self.declare(family("adapter", "standalone"))
+        site, = self.lock_sites()
+        row = dict(zip(KEY_FIELDS, site.key()), resource="fixture", reason="fixture rationale",
+                   lifetimeOrder="fixture lifetime", test="tools/pivan-harness/tests/test_fixture.py::test_exclusion")
+        self.lock_exceptions(row)
+        self.check(1, f"unresolved regression test {row['test']}: no unique test with that name")
+        for rows, diagnostic in (
+            ([row, row], "duplicate exception for the same site"),
+            ([{**row, "path": "tools/pivan-harness/*.py"}], "path and scope must name one source site"),
+            ([{**row, "wait": "unknown"}], "invalid primitive or wait policy"),
+            ([{**row, "lifetimeOrder": " "}], "expected exact site"),
+            ([{**row, "test": "../other.py::test_exclusion"}], "exact same-language test path"),
+        ):
+            with self.subTest(diagnostic=diagnostic):
+                self.lock_exceptions(*rows)
+                self.check(2, diagnostic)
+        self.lock_manifest.write_text('{"schemaVersion":1,"schemaVersion":1,"exceptions":[]}')
+        self.check(2, "duplicate JSON field")
+        self.lock_manifest.unlink()
+        self.check(2, "locking-contract-exceptions.json", "missing or redirected file")
 
     def test_cli_exit_status_and_source_is_never_imported(self):
         self.source("core", "raise RuntimeError('must not execute the fixture')\n")
