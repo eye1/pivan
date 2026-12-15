@@ -3,7 +3,7 @@ mod grouping;
 
 use super::{PiRpcShellContextInput, RpcGlobalState};
 use grouping::GroupingCapture;
-use pivan_domain::pi_live::measurement::Snapshot;
+use pivan_domain::{pi_history::PiSessionDisplayType, pi_live::measurement::Snapshot};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -94,11 +94,17 @@ impl LiveRecovery {
         live
     }
 
-    pub(crate) fn capture_display_type(
+    pub(crate) fn capture_launch_display(
         &mut self,
-        display_type: Option<pivan_domain::pi_history::PiSessionDisplayType>,
+        display_type: Option<PiSessionDisplayType>,
+        creator_epic_id: Option<String>,
     ) {
         self.grouping.display_type(display_type);
+        if let (Some(PiSessionDisplayType::Creator), Some(epic_id), None) =
+            (display_type, creator_epic_id, &self.context)
+        {
+            self.grouping.context(Some(epic_id), true);
+        }
     }
 
     fn inventory_item(&self, session_id: &str, root: &str) -> Option<InventoryItem> {
