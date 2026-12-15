@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
-import fcntl
 import os
 from pathlib import Path
 import stat
 import time
+
+from git_mutation_lock import hold
 
 DIRECTORY_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
 
@@ -54,11 +55,8 @@ def same_directory(fd, path):
     return stat.S_ISDIR(info.st_mode) and (info.st_dev, info.st_ino) == (current.st_dev, current.st_ino)
 
 
-def lock(fd, mode, path):
-    try:
-        fcntl.flock(fd, mode | fcntl.LOCK_NB)
-    except BlockingIOError as exc:
-        raise LeaseBusy(f"storage lease busy: {path}") from exc
+def lock(fd, shared, path):
+    hold(fd, shared=shared, busy=lambda: LeaseBusy(f"storage lease busy: {path}"))
     if not same_directory(fd, path):
         raise ValueError(f"storage lease directory replaced: {path}")
 
@@ -70,13 +68,13 @@ def storage_change(location, target):
     try:
         for ancestor in ancestors:
             descriptors.append(pin(ancestor))
-            lock(descriptors[-1], fcntl.LOCK_SH, ancestor)
+            lock(descriptors[-1], True, ancestor)
         fd = pin(exclusive)
         descriptors.append(fd)
         before = os.fstat(fd)
         if before.st_uid != os.geteuid() or not before.st_mode & stat.S_IWUSR:
             raise ValueError("storage notification requires a writable same-owner measured root")
-        lock(fd, fcntl.LOCK_EX, exclusive)
+        lock(fd, False, exclusive)
         parent = Path(target) if Path(target) == exclusive else Path(target).parent
         held = pin(parent)
         try:

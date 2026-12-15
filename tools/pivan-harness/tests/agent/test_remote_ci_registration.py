@@ -135,3 +135,26 @@ def test_observe_then_sweep_with_remaining_budget(monkeypatch, elapsed, budget):
     monkeypatch.setattr(pr_change_size_record, 'warn', lambda outcome: calls.append(('warn', outcome)))
     assert registration.observe_workspace_result(root, refresh_metadata=True) is result
     assert calls == [('observe', root, True)] + ([] if budget is None else [('sweep', root, budget), ('warn', 'receipt')])
+
+
+@pytest.mark.parametrize('name', ['remote-ci-operation.lock', 'remote-ci-control.lock'])
+def test_operation_and_control_locks_are_independent_verified_leases(tmp_path, name):
+    path, _ = packet(tmp_path)
+    other = 'remote-ci-control.lock' if name == 'remote-ci-operation.lock' else 'remote-ci-operation.lock'
+    with registration.operation_lock(path, name=name):
+        with pytest.raises(registration.RemoteCiBusy) as busy:
+            with registration.operation_lock(path, name=name):
+                pytest.fail('competing operation admitted')
+        assert busy.value.diagnostic() == {'outcome': 'busy', 'reason': 'remote-ci-lock-held',
+                                           'kanban': str(path.resolve()), 'lock': name}
+        with registration.operation_lock(path, name=other):
+            pass
+    lock = tmp_path / 'scratch.noindex/E0001/T1234' / name
+    target = tmp_path / 'outside'
+    target.write_text('keep')
+    lock.unlink()
+    lock.symlink_to(target)
+    with pytest.raises(ValueError, match='Unsafe lock target'):
+        with registration.operation_lock(path, name=name):
+            pytest.fail('symlinked lock admitted')
+    assert target.read_text() == 'keep' and lock.is_symlink()

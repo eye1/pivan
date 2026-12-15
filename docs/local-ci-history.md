@@ -15,7 +15,7 @@ The repair badge and **Start repair session…** footer still open the existing 
 - Retention: files older than 30 days are pruned at workspace startup and before append; the 30-day boundary is retained
 - Safety: `.pivan-state-log/` remains ignored by git and both backend/frontend file-watcher routing, so history writes do not request another local check
 - Failure mode: directory creation, pruning, locking, serialization, append, and flush errors are diagnostic-only and never replace the monitor result
-- Append integrity: writers use an in-process mutex plus an OS file lock and write each JSONL record with its trailing newline as one append buffer, reducing same-machine multi-session concatenation risk
+- Append integrity: writers use an in-process mutex plus an exclusive file lock that waits at most five seconds, and write each JSONL record with its trailing newline as one append buffer, reducing same-machine multi-session concatenation risk. A still-busy file skips that record with a diagnostic and arms no recovery ([shared-store coordination](git-workflows.md#maintenance-and-shared-store-coordination))
 
 Malformed or unclassifiable artifacts are preserved for manual inspection as `history-integrity` diagnostics. History is local-only and is never uploaded by Pivan.
 

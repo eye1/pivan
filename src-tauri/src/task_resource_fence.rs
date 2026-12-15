@@ -1,9 +1,11 @@
+use crate::writer_lock::{self, Resource};
 use pivan_domain::workspace::WORKSPACE_SCRATCH_DIR;
 use std::ffi::CString;
 use std::fs::File;
 use std::os::fd::{AsRawFd, FromRawFd};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::Path;
+use std::time::Duration;
 
 pub(crate) struct AdmissionLease {
     root: File,
@@ -236,11 +238,7 @@ pub(crate) fn admit(workspace: &Path) -> Result<AdmissionLease, String> {
         .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW)
         .open(workspace)
         .map_err(|error| format!("Cannot open retention admission root: {error}"))?;
-    if unsafe { libc::flock(root.as_raw_fd(), libc::LOCK_SH | libc::LOCK_NB) } != 0 {
-        return Err(
-            "Workspace maintenance is reclaiming task resources; retry admission shortly".into(),
-        );
-    }
+    writer_lock::shared(&root, Resource::WorkspaceAdmission, Duration::ZERO)?.held()?;
     let opened = root.metadata().map_err(|error| error.to_string())?;
     let current = workspace
         .symlink_metadata()

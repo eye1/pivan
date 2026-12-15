@@ -401,8 +401,14 @@ impl Cache {
             libc::O_CREAT | libc::O_RDWR,
         )
         .map_err(|_| "cache-lease-open")?;
-        if unsafe { libc::flock(lease.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
-            return Err("cache-writer-busy");
+        match crate::writer_lock::exclusive(
+            &lease,
+            crate::writer_lock::Resource::ScanCache,
+            Duration::ZERO,
+        ) {
+            Ok(crate::writer_lock::Admission::Held(())) => {}
+            Ok(crate::writer_lock::Admission::Busy(_)) => return Err("cache-writer-busy"),
+            Err(_) => return Err("cache-lease-open"),
         }
         let mut latest = None;
         for slot in 0..2 {

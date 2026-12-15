@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from contextlib import contextmanager, ExitStack
-import fcntl
 import hashlib
 import json
 import os
@@ -13,7 +12,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import task_retention as retention
-from git_mutation_lock import LOCK_NAME as GIT_MUTATION_LOCK, GitMutationBusy, GitMutationUnsafe, git_mutation
+from git_mutation_lock import LOCK_NAME as GIT_MUTATION_LOCK, GitMutationBusy, GitMutationUnsafe, git_mutation, hold
 from repository_paths import canonical_root as repositories_root
 from task_resource_fence import admission, maintenance, verify_admission, verify_maintenance
 from task_scratch import no_symlink_components, path_identity
@@ -55,11 +54,8 @@ def coordination_lock(common, name):
         fd = os.open(common / name,
                      os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
         verify_coordination_lock(common, name, fd)
-        try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError as exc:
-            raise ValueError(f'{COORDINATION_LOCKS[name]} is active ({name}); '
-                             'no removal started. Recheck after it finishes.') from exc
+        hold(fd, busy=lambda: ValueError(f'{COORDINATION_LOCKS[name]} is active ({name}); '
+                                         'no removal started. Recheck after it finishes.'))
         verify_coordination_lock(common, name, fd)
         yield fd
     except OSError as exc:

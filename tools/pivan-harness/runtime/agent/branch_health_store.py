@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 import copy
-import fcntl
 import json
 import os
 from pathlib import Path
@@ -10,9 +9,14 @@ import stat
 import subprocess
 
 from branch_health_store_rules import require, same_directory, validate
+from git_mutation_lock import hold
 
 MAX_BYTES = 8 * 1024 * 1024
 FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+
+
+class StoreBusy(BlockingIOError):
+    pass
 
 
 class Store:
@@ -54,7 +58,7 @@ class Store:
             except FileExistsError:
                 pass
             child = os.open("pivan-branch-health", FLAGS, dir_fd=parent)
-            fcntl.flock(child, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            hold(child, busy=lambda: StoreBusy("branch-health store busy; nothing changed, retry later"))
             require(self.identity(self.workspace) == self.workspace_identity,
                     "branch-health workspace replaced")
             current = os.stat("pivan-branch-health", dir_fd=parent, follow_symlinks=False)
@@ -96,7 +100,7 @@ class Store:
                          0o600, dir_fd=directory)
         try:
             require(stat.S_ISREG(os.fstat(fd).st_mode), "branch-health observation lock redirected")
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            hold(fd, busy=lambda: StoreBusy("branch-health observation already running"))
             yield
         finally:
             os.close(fd)

@@ -73,19 +73,37 @@ def _open_lock(parent):
         raise
 
 
-def _flock(fd, resource, wait, deadline):
+def _poll(fd, operation, deadline, busy):
     while True:
         try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            fcntl.flock(fd, operation | fcntl.LOCK_NB)
             return
         except BlockingIOError as exc:
             if exc.errno not in (errno.EAGAIN, errno.EWOULDBLOCK):
                 raise
             remaining = deadline - time.monotonic()
             if remaining <= 0:
-                error = GitMutationBusy if resource == MUTATION else WriterBusy
-                raise error(resource, wait) from None
+                raise busy() from None
             time.sleep(min(POLL_SECONDS, remaining))
+
+
+def _flock(fd, resource, wait, deadline):
+    error = GitMutationBusy if resource == MUTATION else WriterBusy
+    _poll(fd, fcntl.LOCK_EX, deadline, lambda: error(resource, wait))
+
+
+def hold(fd, *, busy, shared=False):
+    _poll(fd, fcntl.LOCK_SH if shared else fcntl.LOCK_EX, time.monotonic(), busy)
+
+
+@contextmanager
+def exclusive_lease(path, *, busy):
+    with _verified_file(Path(path), os.O_WRONLY | os.O_CREAT) as (fd, verify):
+        try:
+            hold(fd, busy=busy)
+        finally:
+            verify()
+        yield verify
 
 
 def _check_target(path, fd, before):
