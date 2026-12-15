@@ -3,6 +3,7 @@ set -eu
 
 REPO=""
 BASE="main"
+BASE_OVERRIDE=0
 HEAD=""
 TITLE=""
 BODY=""
@@ -11,12 +12,14 @@ TASK_PATH=""
 DRAFT=0
 DRY_RUN=0
 VIEW_ONLY=0
+PR_NUMBER=""
+SAVE=0
 
 usage() {
   cat <<'USAGE'
 Usage:
   pivan-harness task-pr --repo <source-worktree> --title "T150 — Summary" --body-file <path> [options]
-  pivan-harness task-pr --repo <source-worktree> --view-only [--head <branch>]
+  pivan-harness task-pr --repo <source-worktree> --view-only [--head <branch> [--base <branch>] | --pr <n>] [--save --task <path>]
 
 Creates a PR in the explicitly selected repository with the gh-compatible sequence:
   1. Query matching repository/head/base history; reuse a current OPEN PR.
@@ -25,21 +28,25 @@ Creates a PR in the explicitly selected repository with the gh-compatible sequen
 
 Options:
   --repo <path>         Source repository/worktree (required)
-  --base <branch>       PR base branch (default: main)
+  --base <branch>       PR base for branch selection/creation (default: main)
   --head <branch>       PR head branch (default: selected worktree branch)
+  --pr <n>              View a PR by number instead of head/base
   --title <title>       PR title for a new PR
   --body <text>         Inline PR body for a new PR
   --body-file <path>    PR body file; relative paths use the caller directory
-  --task <path>         Task folder/kanban.json for automatic PR recording and feature CI enrollment.
-                        If omitted, a canonical PR body backlink `- Task folder: <path>` is used when present.
+  --task <path>         Task folder or kanban.json. Required explicitly with --save.
+                        For publication, records the PR and enrolls CI; if omitted, a canonical
+                        PR body backlink `- Task folder: <path>` is used when present.
   --draft               Create a draft PR
-  --view-only           Only query existing PR metadata
-  --dry-run             Print the commands without GitHub calls or task writes
+  --view-only           Print existing PR JSON and a compact fact line, including merge facts when merged
+  --save                With --view-only, also save PR JSON to task evidence scratch and print its path
+  --dry-run             Print the commands without GitHub calls or evidence/PR writes
   -h, --help
 
 The helper never passes --json to gh pr create. MERGED history permits a follow-up;
 CLOSED-unmerged, ambiguous metadata and query errors stop before creation.
-View-only can report historical PRs but never records PRs or enrolls CI.
+View-only can report historical PRs but never records PRs in Kanban or enrolls CI.
+Evidence snapshots never overwrite existing files.
 For a created or reused PR, exit 3 means the PR exists but recording failed.
 Inspect the printed PR and manual recovery command; do not repeat creation blindly.
 Recognized non-enrolled CI skips warn successfully unless an enrollment/hosted-CI
@@ -68,6 +75,7 @@ while [ $# -gt 0 ]; do
     --base)
       [ $# -ge 2 ] || fail "--base requires a value"
       BASE="$2"
+      BASE_OVERRIDE=1
       shift
       ;;
     --head)
@@ -95,8 +103,15 @@ while [ $# -gt 0 ]; do
       TASK_PATH="$2"
       shift
       ;;
+    --pr)
+      [ $# -ge 2 ] || fail "--pr requires a value"
+      [[ "$2" =~ ^[1-9][0-9]*$ ]] || fail "--pr requires a positive PR number"
+      PR_NUMBER="$2"
+      shift
+      ;;
     --draft) DRAFT=1 ;;
     --view-only) VIEW_ONLY=1 ;;
+    --save) SAVE=1 ;;
     --dry-run) DRY_RUN=1 ;;
     -h|--help)
       usage
@@ -109,6 +124,15 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
+
+if [ -n "$PR_NUMBER" ]; then
+  [ "$VIEW_ONLY" -eq 1 ] || fail "--pr requires --view-only"
+  [ -z "$HEAD" ] && [ "$BASE_OVERRIDE" -eq 0 ] || fail "--pr cannot be combined with --head or --base"
+fi
+if [ "$SAVE" -eq 1 ]; then
+  [ "$VIEW_ONLY" -eq 1 ] || fail "--save requires --view-only"
+  [ -n "$TASK_PATH" ] || fail "--save requires an explicit --task"
+fi
 
 command -v git >/dev/null 2>&1 || fail "git is required but was not found in PATH"
 if [ -n "${PIVAN_INVOKER_CWD:-}" ]; then
@@ -134,20 +158,22 @@ if ! git -C "$REPO" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   fail "not a git repository/worktree: $REPO"
 fi
 
-if [ -z "$HEAD" ]; then
-  HEAD=$(git -C "$REPO" branch --show-current 2>/dev/null || true)
-fi
-[ -n "$HEAD" ] || fail "could not determine head branch in repository $REPO; pass --head"
-git check-ref-format --branch "$BASE" >/dev/null 2>&1 || fail "invalid base branch name: $BASE"
-git check-ref-format --branch "$HEAD" >/dev/null 2>&1 || fail "invalid head branch name: $HEAD"
-[ "$HEAD" != "$BASE" ] || fail "head branch and base branch are both $BASE (repository: $REPO, branch: $HEAD); create a task feature branch first"
-if ! git -C "$REPO" rev-parse --verify "$BASE^{commit}" >/dev/null 2>&1 && \
-   ! git -C "$REPO" rev-parse --verify "origin/$BASE^{commit}" >/dev/null 2>&1; then
-  fail "base branch was not found in the selected repository: $BASE (repository: $REPO)"
-fi
-if ! git -C "$REPO" rev-parse --verify "$HEAD^{commit}" >/dev/null 2>&1 && \
-   ! git -C "$REPO" rev-parse --verify "origin/$HEAD^{commit}" >/dev/null 2>&1; then
-  fail "head branch was not found in the selected repository: $HEAD (repository: $REPO)"
+if [ -z "$PR_NUMBER" ]; then
+  if [ -z "$HEAD" ]; then
+    HEAD=$(git -C "$REPO" branch --show-current 2>/dev/null || true)
+  fi
+  [ -n "$HEAD" ] || fail "could not determine head branch in repository $REPO; pass --head"
+  git check-ref-format --branch "$BASE" >/dev/null 2>&1 || fail "invalid base branch name: $BASE"
+  git check-ref-format --branch "$HEAD" >/dev/null 2>&1 || fail "invalid head branch name: $HEAD"
+  [ "$HEAD" != "$BASE" ] || fail "head branch and base branch are both $BASE (repository: $REPO, branch: $HEAD); create a task feature branch first"
+  if ! git -C "$REPO" rev-parse --verify "$BASE^{commit}" >/dev/null 2>&1 && \
+     ! git -C "$REPO" rev-parse --verify "origin/$BASE^{commit}" >/dev/null 2>&1; then
+    fail "base branch was not found in the selected repository: $BASE (repository: $REPO)"
+  fi
+  if ! git -C "$REPO" rev-parse --verify "$HEAD^{commit}" >/dev/null 2>&1 && \
+     ! git -C "$REPO" rev-parse --verify "origin/$HEAD^{commit}" >/dev/null 2>&1; then
+    fail "head branch was not found in the selected repository: $HEAD (repository: $REPO)"
+  fi
 fi
 if [ -n "$BODY_FILE" ]; then
   BODY_FILE=$(absolute_from_caller "$BODY_FILE")
@@ -155,6 +181,9 @@ if [ -n "$BODY_FILE" ]; then
 fi
 
 PR_JSON_FIELDS="number,url,state,mergeStateStatus,headRefName,baseRefName,headRefOid,isDraft,statusCheckRollup"
+VIEW_FIELDS="$PR_JSON_FIELDS,mergeCommit,mergedAt"
+SELECTOR="${PR_NUMBER:-$HEAD}"
+SAVE_TASK=""
 
 derive_task_path_from_body_file() {
   [ -n "$BODY_FILE" ] || return 0
@@ -204,13 +233,17 @@ canonicalize_task_path() {
   fail "task path does not exist: $input_path"
 }
 
-if [ -n "$TASK_PATH" ]; then
+if [ "$SAVE" -eq 1 ]; then
+  SAVE_TASK=$(absolute_from_caller "$TASK_PATH")
+  TASK_PATH="$SAVE_TASK"
+  if [ "${TASK_PATH##*/}" = kanban.json ]; then TASK_PATH="${TASK_PATH%/*}"; fi
+elif [ -n "$TASK_PATH" ]; then
   TASK_PATH=$(canonicalize_task_path "$TASK_PATH")
 fi
 
 RUNTIME_DIR="$(cd "$(dirname "$0")" && pwd -P)"
 BRIEF=""
-if [ -n "$TASK_PATH" ]; then
+if [ -n "$TASK_PATH" ] && [ "$VIEW_ONLY" -eq 0 ]; then
   BRIEF=$(python3 "$RUNTIME_DIR/rh-task-pr-brief.py" brief "$TASK_PATH") || fail "could not read the task brief from the checklist Goal"
 fi
 
@@ -219,7 +252,8 @@ if [ "$DRY_RUN" -eq 1 ]; then
   info "Dry run only; no GitHub commands will be executed."
   if [ "$VIEW_ONLY" -eq 1 ]; then
     printf 'Would run from %s: gh pr view %s --json %s\n' \
-      "$(quote_for_display "$REPO")" "$(quote_for_display "$HEAD")" "$PR_JSON_FIELDS"
+      "$(quote_for_display "$REPO")" "$(quote_for_display "$SELECTOR")" "$VIEW_FIELDS"
+    if [ "$SAVE" -eq 1 ]; then info "Would save PR JSON in evidence scratch for $SAVE_TASK"; fi
   else
     [ -n "$TITLE" ] || fail "--title is required to create a new PR"
     printf 'Would query matching OPEN/history via gh pr list --state all --head %s --base %s; create only if absent or MERGED.\n' \
@@ -292,9 +326,8 @@ repo_url=$(gh repo view --json url --jq .url) || fail "repository query failed; 
 REPOSITORY_URL=$(printf '%s\n' "$repo_url" | python3 "$OUTCOMES" repository) || fail "invalid repository identity"
 
 if [ "$VIEW_ONLY" -eq 1 ]; then
-  viewed_json=$(gh pr view "$HEAD" --repo "$REPOSITORY_URL" --json "$PR_JSON_FIELDS") || fail "no existing PR found or query failed for $HEAD"
-  existing_json=$(printf '%s\n' "$viewed_json" | python3 "$OUTCOMES" view "$REPOSITORY_URL" "$HEAD" "$BASE") || fail "invalid PR metadata"
-  printf '%s\n' "$existing_json"
+  viewed_json=$(gh pr view "$SELECTOR" --repo "$REPOSITORY_URL" --json "$VIEW_FIELDS") || fail "no existing PR found or query failed for $SELECTOR"
+  printf '%s\n' "$viewed_json" | python3 "$OUTCOMES" view "$REPOSITORY_URL" "$HEAD" "$BASE" "$PR_NUMBER" "$SAVE_TASK"
   checklist_reminder
   exit 0
 fi

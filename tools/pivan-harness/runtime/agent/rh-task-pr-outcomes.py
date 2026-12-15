@@ -1,47 +1,18 @@
 #!/usr/bin/env python3
 import json
+import os
 from pathlib import Path
 import sys
-from urllib.parse import urlparse
 
 from kanban_schema import kanban_requires_hosted_ci_gate
 from kanban_writer import PR_RECORD_FAILURE, PullRequestRecordError, record_task_pull_request
 from remote_ci_receipt_compat import RecordRefusal, repository_equal, repository_from_pr_url
 from remote_ci_registration import has_enrolled_workflow, workflow_from_pr
+from task_pr_evidence import save_snapshot
+from task_pr_identity import pr_url, repository_url, require, validate_pr
 
 
 NON_ENROLLED_REASON = "workflow identity unavailable and repository is not enrolled"
-
-
-def require(condition, message):
-    if not condition:
-        raise ValueError(message)
-
-
-def repository_url(value):
-    parsed = urlparse(value)
-    require(parsed.scheme == "https" and parsed.netloc and not parsed.query and not parsed.fragment,
-            "invalid repository URL")
-    require(len(parsed.path.strip("/").split("/")) == 2 and not value.endswith("/"),
-            "invalid repository owner/name")
-    return value
-
-
-def pr_url(value, repo):
-    require(isinstance(value, str) and value.startswith(repo + "/pull/"), "PR repository mismatch")
-    number = value[len(repo + "/pull/"):]
-    require(number.isdigit() and int(number) > 0, "invalid PR URL")
-    return int(number)
-
-
-def validate_pr(item, repo, head, base):
-    require(isinstance(item, dict), "PR metadata must be an object")
-    number = pr_url(item.get("url"), repo)
-    require(type(item.get("number")) is int and item["number"] == number, "PR number mismatch")
-    require(item.get("headRefName") == head and item.get("baseRefName") == base,
-            "PR head/base mismatch")
-    require(item.get("state") in {"OPEN", "MERGED", "CLOSED"}, "unknown PR state")
-    return item
 
 
 def select_open(items, repo, head, base):
@@ -136,11 +107,24 @@ def main():
         item = select_open(payload, repo, head, base)
         if item:
             print(json.dumps(item))
-    elif mode in {"view", "created"}:
+    elif mode == "view":
+        number, task = args[3:]
+        item = validate_pr(payload, repo, head, base, number=int(number) if number else None)
+        encoded = json.dumps(item)
+        fact = f"PR #{item['number']} {item['state']} head={item.get('headRefOid') or 'unknown'} base={item.get('baseRefName') or 'unknown'}"
+        if item["state"] == "MERGED":
+            commit = item.get("mergeCommit")
+            oid = commit.get("oid") if isinstance(commit, dict) else None
+            fact += f" merge={oid or 'unknown'} mergedAt={item.get('mergedAt') or 'unknown'}"
+        print(encoded)
+        print(fact)
+        if task:
+            path = save_snapshot(task, os.environ.get("PIVAN_WORKSPACE_ROOT"), item, encoded + "\n")
+            print(f"Saved PR evidence: {path}")
+    elif mode == "created":
         item = validate_pr(payload, repo, head, base)
-        if mode == "created":
-            require(item["state"] == "OPEN" and item["url"] == args[3],
-                    "created PR query did not return the expected OPEN PR")
+        require(item["state"] == "OPEN" and item["url"] == args[3],
+                "created PR query did not return the expected OPEN PR")
         print(json.dumps(item))
     else:
         raise ValueError("unknown task-pr outcome operation")
