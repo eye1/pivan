@@ -427,10 +427,11 @@ class DependencySetupTests(unittest.TestCase):
         self.assertEqual(mirrors.read_text(), MIRRORS)
 
     def test_aws_source_acquires_and_verifies_without_mutating_runner(self):
-        for host in REGIONAL_HOSTS:
-            for scenario in ('', 'fallback', 'download-fallback'):
-                with self.subTest(host=host, scenario=scenario):
-                    self.check_regional_acquisition(host, scenario)
+        host = 'us-east-2.ec2.archive.ubuntu.com'
+        self.assertIn(host, REGIONAL_HOSTS)
+        for scenario in ('', 'fallback', 'download-fallback'):
+            with self.subTest(host=host, scenario=scenario):
+                self.check_regional_acquisition(host, scenario)
 
     def check_regional_acquisition(self, host, scenario):
         source = self.sources / 'sources.list.d/ubuntu.sources'

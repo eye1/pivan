@@ -165,16 +165,20 @@ def test_actual_transition_refusal_preserves_extended_bytes(completion_task, ref
     assert snapshot(task) == before
 
 
-def test_extension_record_cannot_bypass_competing_writer(completion_task):
+def test_extension_record_cannot_bypass_competing_writer(completion_task, tmp_path):
+    import git_mutation_lock as locks
+    from harness_kit import lock_clock_env, lock_clock_waits
+    clock = tmp_path / "lock-clock"
     workspace, task = completion_task
     (task / "kanban.json").write_text(json.dumps(fixture()))
     before = snapshot(task)
     fd = os.open(task, os.O_RDONLY | os.O_DIRECTORY)
     try:
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        result = public_finalize(workspace, task, "--close-authorized")
+        result = public_finalize(workspace, task, "--close-authorized", env=lock_clock_env(clock))
     finally:
         os.close(fd)
     assert result.returncode != 0
     assert "Task folder is busy" in result.stdout
+    assert lock_clock_waits(clock) == [locks.COMMAND]
     assert snapshot(task) == before

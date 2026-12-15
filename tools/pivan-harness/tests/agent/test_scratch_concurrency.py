@@ -9,7 +9,9 @@ import sys
 
 import pytest
 
-from harness_kit import build_task, build_workspace, cli as invoke, isolated_env, repo_catalog_data, run, write_raw
+import git_mutation_lock as locks
+from harness_kit import (build_task, build_workspace, cli as invoke, isolated_env, lock_clock_env, lock_clock_waits,
+                         repo_catalog_data, run, write_raw)
 from retention_workspace import NOW, retention, AGENT
 from test_scratch_categories import categories, snapshot
 from task_scratch_categories import resolve, verify
@@ -295,8 +297,11 @@ def test_real_cli_and_git_setup_and_direct_wrapper_progress(tmp_path, holder):
                      cwd=root, env=env, timeout=30)
         assert result.returncode == 0, result.stderr
         assert "Worktree:" in result.stdout
-        collision = invoke(*cli, "task-source-setup", task, "--branch", "e0005-t0002-peer", cwd=root, env=env, timeout=30)
+        clock = tmp_path / "lock-clock"
+        collision = invoke(*cli, "task-source-setup", task, "--branch", "e0005-t0002-peer", cwd=root,
+                           env={**env, **lock_clock_env(clock)}, timeout=30)
         assert collision.returncode != 0
+        assert lock_clock_waits(clock) == ([locks.COMMAND] if holder == "allocation" else [])
         assert alias.is_symlink()
     assert ((repo / ".git/index").read_bytes(), git("rev-parse", "HEAD").stdout) == before
     assert git("branch", "--show-current").stdout.strip() == "main"

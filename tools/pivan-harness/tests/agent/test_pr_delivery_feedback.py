@@ -121,6 +121,10 @@ def test_record_clear_changes_only_selected_pr_and_no_execution_lock(completion_
 
 @pytest.mark.parametrize("failure", ["missing", "ambiguous", "foreign", "busy", "malformed", "empty-reason"])
 def test_refusal_preserves_bytes(completion_task, monkeypatch, failure):
+    import git_mutation_lock as locks
+    from harness_kit import FakeClock
+    clock = FakeClock()
+    monkeypatch.setattr(locks, "time", clock)
     workspace, task = completion_task
     value = seed(task)
     if failure == "missing":
@@ -144,6 +148,7 @@ def test_refusal_preserves_bytes(completion_task, monkeypatch, failure):
     finally:
         os.close(fd)
     assert snapshot(task) == before
+    assert clock.now == (locks.COMMAND if failure == "busy" else 0)
 
 
 @pytest.mark.parametrize("copied", [False, True])

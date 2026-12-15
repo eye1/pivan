@@ -174,12 +174,40 @@ subtests. This is selected-case evidence, not a promised whole-suite/hosted gain
 Real deadline, cancellation and no-publication integration proofs remain.
 
 `scripts/harness_test_batches.py` assigns every collected test to exactly one of
-two file-cohesive batches, balancing historical top-family phase sums plus a
-bounded count estimate for unknown files. New files always enroll. There is no
-result cache, per-case preservation ledger, extra tier or general shard service.
+two file-cohesive batches. `FAMILY_COSTS` holds the median hosted phase sum
+(setup, call and teardown) of each file costing at least five seconds, measured
+over at least three comparable hosted runs. Other and new files get an estimate
+of 0.02 s per collected test, and new files always enroll. A test fails when an
+entry names a file that no longer exists; refresh the table when files move or
+their measured cost shifts. There is no result cache, per-case preservation
+ledger, extra tier or general shard service.
 Both standard test jobs use the same pins and four workers. A small status-only
 coordinator preserves `Harness tooling (Linux)` and cannot pass for a failed,
 cancelled, skipped or missing batch; it runs no pytest workers. Inspector/native,
 syntax and CLI steps stay once, not twice. The exact workflow and selector blobs
 are bound in the incremental-CI registry; both older workflow versions remain
 supported for frozen facts. Local/nightly/standalone full entry points are intact.
+
+## Lock waits, Git transport and consolidations
+
+Writer-lock refusals are proven without spending the real five-second
+`COMMAND` wait. In-process tests patch `git_mutation_lock.time` with
+`FakeClock`; real CLI subprocess tests use `harness_kit.lock_clock_env`, which
+gives only the child's lock module a fake clock and records the simulated wait.
+Each test keeps its real process, real `flock`, refusal and byte assertions,
+and also asserts the exact simulated budget. One public test,
+`test_busy_writer_waits_real_command_budget_then_refuses_public_dispatch`,
+keeps real processes and real time and asserts the elapsed wait.
+
+Workspace-publish fixtures run the publisher's per-command `managed_tools
+helper-run` Git calls through the once-selected real Git, except for the
+subcommands a test names. The pre-push rejection test keeps `push` on the
+managed helper and reads its operation record; the unknown-push wrapper is a
+shell script instead of Python per Git call. Base-sync and scratch-closure public
+CLI calls use the existing once-selected fixture CLI. Long real histories are
+written with one `git fast-import` stream.
+
+| Removed or narrowed | Protection it gave | Remaining owner |
+| --- | --- | --- |
+| `test_remote_advancement_refuses_retry_of_original_commit` | Resume refuses when origin advanced after a pending push | Merged into `test_pre_push_rejection_is_real_and_resume_refuses_after_remote_advancement` (same real-Git assertions); the decision row is `test_workspace_publish_flow.py::test_resume_only_pushes_after_exact_original_admission[advanced]` |
+| `test_aws_source_acquires_and_verifies_without_mutating_runner` on four regional hosts | Full acquisition story per AWS region | One region keeps the acquisition story; `test_aws_regional_archive_preserves_primary_and_signed_fallback` and the namespace/refusal tests cover every regional host |

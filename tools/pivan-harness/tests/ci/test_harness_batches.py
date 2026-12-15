@@ -5,7 +5,7 @@ import sys
 
 import pytest
 
-from scripts.harness_test_batches import partition
+from scripts.harness_test_batches import COSTS, partition
 
 ROOT = Path(__file__).resolve().parents[4]
 
@@ -37,6 +37,18 @@ def test_partition_is_complete_disjoint_cohesive_and_order_independent():
 def test_invalid_costs_fail_closed(bad):
     with pytest.raises(ValueError, match="finite positive"):
         partition(["a.py::test_a", "b.py::test_b"], {"a.py": bad})
+
+
+def test_every_cost_entry_names_an_existing_test_file():
+    stale = sorted(name for name in COSTS if not (ROOT / name).is_file())
+    assert not stale, f"remove or refresh batch cost entries for moved or deleted files: {stale}"
+
+
+def test_unknown_files_enroll_with_a_count_based_estimate():
+    nodes = [f"known.py::test_{index}" for index in range(2)] + [f"new.py::test_{index}" for index in range(500)]
+    first, second = partition(nodes, {"known.py": 5})
+    owners = {node.split("::", 1)[0] for node in first}, {node.split("::", 1)[0] for node in second}
+    assert owners == ({"new.py"}, {"known.py"})
 
 
 def test_duplicate_identity_refuses_instead_of_hiding_work():

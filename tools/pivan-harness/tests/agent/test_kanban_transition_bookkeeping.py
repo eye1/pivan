@@ -188,13 +188,19 @@ def test_timestamp_phase_and_custom_run_state(bookkeeping):
     assert bookkeeping.saved()["scheduler"]["runState"] == "idle"
 
 
-def test_busy_writer_refuses_public_dispatch(bookkeeping):
+def test_busy_writer_waits_real_command_budget_then_refuses_public_dispatch(bookkeeping):
+    import time
+    import git_mutation_lock as locks
     fd = os.open(bookkeeping.task, os.O_RDONLY | os.O_DIRECTORY)
     try:
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         before = bookkeeping.snapshot()
-        busy = cli(HARNESS_ROOT / "cli.py", "--workspace", bookkeeping.ws, *bookkeeping.argv("--bookkeeping"))
+        started = time.monotonic()
+        busy = cli(HARNESS_ROOT / "cli.py", "--workspace", bookkeeping.ws, *bookkeeping.argv("--bookkeeping"),
+                   timeout=60)
+        elapsed = time.monotonic() - started
         assert busy.returncode != 0 and "Task folder is busy" in busy.stderr
+        assert elapsed >= locks.COMMAND
         assert bookkeeping.snapshot() == before
     finally:
         os.close(fd)

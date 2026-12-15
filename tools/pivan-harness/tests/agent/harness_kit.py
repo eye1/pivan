@@ -121,6 +121,48 @@ class FakeClock:
         self.now += delay
 
 
+LOCK_CLOCK_INJECTION = '''\
+import atexit, importlib.machinery, os, sys
+class _Clock:
+    now = 0.0
+    def monotonic(self):
+        return self.now
+    def sleep(self, delay):
+        self.now += delay
+class _Finder:
+    def find_spec(self, name, path, target=None):
+        if name != "git_mutation_lock":
+            return None
+        sys.meta_path.remove(self)
+        spec = importlib.machinery.PathFinder.find_spec(name, path)
+        load = spec.loader.exec_module
+        def exec_module(module):
+            load(module)
+            clock = module.time = _Clock()
+            def record():
+                with open(os.environ["LOCK_CLOCK_LOG"], "a") as log:
+                    log.write(f"{clock.now!r}\\n")
+            atexit.register(record)
+        spec.loader.exec_module = exec_module
+        return spec
+sys.meta_path.insert(0, _Finder())
+'''
+
+
+def lock_clock_env(directory):
+    directory = Path(directory)
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / "sitecustomize.py").write_text(LOCK_CLOCK_INJECTION)
+    inherited = os.environ.get("PYTHONPATH")
+    return {"PYTHONPATH": os.pathsep.join(filter(None, (str(directory), inherited))),
+            "LOCK_CLOCK_LOG": str(directory / "waits")}
+
+
+def lock_clock_waits(directory):
+    log = Path(directory) / "waits"
+    return [wait for wait in map(float, log.read_text().splitlines()) if wait] if log.exists() else []
+
+
 def executable(path, body, shell="sh"):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)

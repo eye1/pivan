@@ -18,6 +18,7 @@ from worktree_paths import normalize_segment
 
 
 ENTRY = HARNESS_ROOT / "cli.py"
+FIXTURE_ENTRY = (HARNESS_ROOT / "tests/fixtures/fixture_git_cli.py", HARNESS_ROOT)
 BRANCH = "task-feature"
 SECOND = "followup/second"
 TRACKING = "refs/remotes/origin/main"
@@ -51,7 +52,8 @@ class World:
                            drop_prefixes=("GIT_",))
         select = ("--repo", self.repo) if explicit else ()
         output = ("--json",) if as_json else ()
-        return cli(ENTRY, "task-base-sync", "." if relative else self.task, *output, *select, *args,
+        entry = (ENTRY,) if relative else FIXTURE_ENTRY
+        return cli(*entry, "task-base-sync", "." if relative else self.task, *output, *select, *args,
                    cwd=self.task if relative else None, env=env, timeout=60)
 
     def add_second(self, *, base="origin/main", recorded=True):

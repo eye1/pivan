@@ -1,6 +1,5 @@
 import shlex
 import shutil
-import sys
 
 import pytest
 
@@ -66,19 +65,32 @@ def test_hook_changes_refuse_publication_and_preserve_partial_commit(repository,
     assert not (root / ".git/index.lock").exists()
 
 
-def test_pre_push_rejection_is_real_failure_and_managed_records_are_readable(repository):
-    root, _ = repository
+def test_pre_push_rejection_is_real_and_resume_refuses_after_remote_advancement(repository, tmp_path):
+    root, remote = repository
     hook = root / ".git/hooks/pre-push"
     hook.write_text("#!/bin/sh\necho pre-push-refusal >&2\nexit 1\n")
     hook.chmod(0o700)
     (root / REF).write_text("approved\n")
-    _, data = invoke(root, "--message", "Approved", "--path", REF)
-    assert data["state"] == "pending" and "pre-push-refusal" in data["failure"]
-    operation = data["operationIds"][-1]
-    record = cli(PACKAGE / "cli.py", "--workspace", root, "git-record", operation, cwd=root,
-                 env=isolated_env(workspace=root, drop_prefixes=("GIT_",)))
-    assert record.returncode == 0, record.stderr
-    assert record.json["availability"] == "available"
+    _, pending = invoke(root, "--message", "Approved", "--path", REF, managed_helper=("push",))
+    assert pending["state"] == "pending" and "pre-push-refusal" in pending["failure"]
+    for operation in reversed(pending["operationIds"]):
+        record = cli(PACKAGE / "cli.py", "--workspace", root, "git-record", operation, cwd=root,
+                     env=isolated_env(workspace=root, drop_prefixes=("GIT_",)))
+        if record.returncode == 0:
+            break
+    assert record.json["availability"] == "available" and record.json["record"]["category"] == "push", record.stdout
+    hook.unlink()
+    peer = tmp_path / "peer"
+    setup_git(tmp_path, "clone", str(remote), str(peer))
+    setup_git(peer, "config", "user.email", "peer@example.invalid")
+    setup_git(peer, "config", "user.name", "Peer")
+    write_raw(peer / "remote.md", "advanced\n")
+    setup_git(peer, "add", ".")
+    setup_git(peer, "commit", "-m", "remote advancement")
+    setup_git(peer, "push", "origin", "main")
+    _, data = invoke(root, "--resume", pending["commit"], "--path", REF)
+    assert data["state"] == "local" and not data["pushAttempted"] and "advanced/diverged" in data["failure"], data
+    assert git(root, "rev-parse", "HEAD").decode() == pending["commit"]
 
 
 def test_remote_accepted_but_client_unknown_is_observed_without_repush(repository, tmp_path):
@@ -89,20 +101,20 @@ def test_remote_accepted_but_client_unknown_is_observed_without_repush(repositor
     assert real_git is not None
     wrapper = bin_dir / "git"
     marker = bin_dir / "pushed"
-    body = tmp_path / "git-fixture.py"
-    write_raw(body, f'''import subprocess, sys
-from pathlib import Path
-args = sys.argv[1:]
-marker = Path({str(marker)!r})
-if "ls-remote" in args and marker.exists():
-    sys.stderr.write("fixture readback transport unavailable\\n")
-    sys.exit(128)
-result = subprocess.run([{real_git!r}, *args])
-if "push" in args and result.returncode == 0:
-    marker.touch()
-sys.exit(result.returncode)
+    git_path, marker_path = shlex.quote(real_git), shlex.quote(str(marker))
+    wrapper.write_text(f'''#!/bin/sh
+readback=0 push=0
+for arg; do
+  case "$arg" in ls-remote) readback=1 ;; push) push=1 ;; esac
+done
+if [ "$readback" = 1 ] && [ -e {marker_path} ]; then
+  echo "fixture readback transport unavailable" >&2
+  exit 128
+fi
+[ "$push" = 1 ] || exec {git_path} "$@"
+{git_path} "$@" || exit
+: > {marker_path}
 ''')
-    wrapper.write_text(f"#!/bin/sh\nexec {shlex.quote(sys.executable)} {shlex.quote(str(body))} \"$@\"\n")
     wrapper.chmod(0o700)
     package = tmp_path / "fixture package"
     shutil.copytree(PACKAGE, package, ignore=shutil.ignore_patterns("tests", "__pycache__", ".pytest_cache"))
@@ -120,27 +132,6 @@ sys.exit(result.returncode)
     assert result.returncode == 0 and observed["state"] == "published" and not observed["pushAttempted"]
     result, resumed = invoke(root, "--resume", commit, "--path", REF)
     assert result.returncode == 0 and not resumed["pushAttempted"] and not resumed["localCreated"]
-
-
-def test_remote_advancement_refuses_retry_of_original_commit(repository, tmp_path):
-    root, remote = repository
-    hook = remote / "hooks/pre-receive"
-    hook.write_text("#!/bin/sh\nexit 1\n")
-    hook.chmod(0o700)
-    (root / REF).write_text("approved\n")
-    _, pending = invoke(root, "--message", "Approved", "--path", REF)
-    hook.unlink()
-    peer = tmp_path / "peer"
-    setup_git(tmp_path, "clone", str(remote), str(peer))
-    setup_git(peer, "config", "user.email", "peer@example.invalid")
-    setup_git(peer, "config", "user.name", "Peer")
-    write_raw(peer / "remote.md", "advanced\n")
-    setup_git(peer, "add", ".")
-    setup_git(peer, "commit", "-m", "remote advancement")
-    setup_git(peer, "push", "origin", "main")
-    _, data = invoke(root, "--resume", pending["commit"], "--path", REF)
-    assert data["state"] == "local" and not data["pushAttempted"] and "advanced/diverged" in data["failure"], data
-    assert git(root, "rev-parse", "HEAD").decode() == pending["commit"]
 
 
 def test_redirected_environment_has_no_effect(repository):
