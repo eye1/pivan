@@ -238,8 +238,7 @@
         "kanban_schema_runtime",
         "kanban_validation_files",
         "task_link_files",
-        "friction_scan_files",
-        "task_create_model_history"
+        "friction_scan_files"
       ]
     },
     {
@@ -462,7 +461,7 @@
     {"module": "rh-task-base-sync", "bytes": 2062, "reason": "Parse base-sync arguments with caller-relative paths, render results and map outcomes to exits."},
     {"module": "rh-task-ci-wait", "bytes": 6026, "reason": "Document the optional workflow hint in help and append it to bounded stderr progress (T2211)."},
     {"module": "rh-task-create-name", "bytes": 3867, "reason": "Lease probes and writer exclusion use the shared adapter."},
-    {"module": "rh-task-create-session", "bytes": 5668, "reason": "Gather workspace model usage for the launch questionnaire and report incomplete history at the CLI boundary (T2217)."},
+    {"module": "rh-task-create-session", "bytes": 5478, "reason": "Request filtered task model choices and report safe native diagnostics at the CLI boundary (T2217)."},
     {"module": "rh-task-creation-check", "bytes": 1480, "reason": "Apply the shared caller-relative path contract at the existing CLI boundary (T2200)."},
     {"module": "rh-task-finalize", "bytes": 5208, "reason": "Render the post-close friction count at the existing caller-relative CLI boundary without replacing result fields."},
     {"module": "rh-task-pr-brief", "bytes": 1078, "reason": "Size when the ratchet was introduced."},

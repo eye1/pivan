@@ -34,6 +34,13 @@ pub(crate) fn clear_cache() {
         .clear();
 }
 
+pub(crate) fn recent_task_models(root: &Path) -> Option<(BTreeSet<String>, bool)> {
+    let scanner = SCANNER.try_lock().ok()?;
+    let cache = scanner.as_ref().filter(|cache| cache.root() == root)?;
+    let pending = DIRTY_TASKS.try_lock().ok()?;
+    cache.recent_task_models(chrono::Utc::now().timestamp_millis(), &pending)
+}
+
 pub(crate) fn scan(
     root: PathBuf,
     repos: &Path,

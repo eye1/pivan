@@ -206,6 +206,105 @@ fn cached_summary_matches_uncached_and_clean_refresh_does_not_read_or_stat_task_
 }
 
 #[test]
+fn recent_task_models_reuse_the_warm_cache_and_skip_unrefreshed_cards() {
+    use pivan_domain::task::metadata::{KanbanClassification, KanbanScheduler};
+
+    let mut catalog = sample_catalog();
+    let repos = Path::new("/repos");
+    let mut cache = SummaryCache::new("/ws".into());
+    let worker = KanbanScheduler {
+        run_state: Some("idle".into()),
+        run_id: Some("run-1".into()),
+        pi_session: Some("rpc cockpit:15".into()),
+        execution_model: Some("fixture/worker (Pi current model)".into()),
+        started: Some("2026-12-15T12:00:00Z".into()),
+        ..KanbanScheduler::default()
+    };
+    let metadata = KanbanMetadata {
+        schema_version: 1,
+        classification: Some(KanbanClassification {
+            work_type: "fixture".into(),
+            area: "cache".into(),
+            extensions: Default::default(),
+        }),
+        current_lane: Some("Done".into()),
+        substate: Some("Complete".into()),
+        planner_model: Some("fixture/planner".into()),
+        scheduler: Some(worker.clone()),
+        historical_execution_evidence: serde_json::from_str(r#"[
+            {"field":"scheduler", "value": {"runState":"running", "runId":"run-0", "piSession":"rpc cockpit:9", "executionModel":"fixture/prior", "started":"2026-12-14T12:00:00Z"}},
+            {"field":"scheduler", "value": {"runState":"starting", "runId":"run-2", "piSession":"rpc cockpit:10", "executionModel":"fixture/unconfirmed", "started":"2026-12-15T11:00:00Z"}},
+            {"field":"scheduler", "value": {"runState":"running", "runId":"run-3", "piSession":"rpc cockpit:11", "executionModel":"fixture/future", "started":"2026-12-15T12:00:00.001Z"}},
+            {"field":"scheduler", "value": {"runState":"running", "runId":"run-4", "piSession":"rpc cockpit:12", "executionModel":"fixture/bad-clock", "started":"invalid"}}
+        ]"#).unwrap(),
+        ..KanbanMetadata::default()
+    };
+    catalog.file(
+        &format!("{FIRST_TASK}/checklist.md"),
+        "**Created at:** 2026-12-01T12:00:00Z\n## Goal\nFirst",
+    );
+    catalog.file(
+        &format!("{FIRST_TASK}/kanban.json"),
+        &serde_json::to_string(&metadata).unwrap(),
+    );
+    let old = KanbanMetadata {
+        planner_model: Some("fixture/old".into()),
+        scheduler: None,
+        historical_execution_evidence: vec![],
+        ..metadata.clone()
+    };
+    catalog.file(
+        &format!("{SECOND_TASK}/checklist.md"),
+        "**Created at:** 2026-12-01T11:59:59Z\n## Goal\nOther",
+    );
+    catalog.file(
+        &format!("{SECOND_TASK}/kanban.json"),
+        &serde_json::to_string(&old).unwrap(),
+    );
+
+    let now = 1_797_336_000_000;
+    let pending = BTreeSet::new();
+    assert_eq!(cache.recent_task_models(now, &pending), None);
+    cache.scan(&catalog, repos, Duration::ZERO, false).unwrap();
+    task_reads(&catalog);
+    catalog.stamp_reads.set(0);
+    let expected: BTreeSet<String> = ["fixture/planner", "fixture/prior", "fixture/worker"]
+        .map(str::to_owned)
+        .into();
+    for _ in 0..2 {
+        assert_eq!(
+            cache.recent_task_models(now, &pending),
+            Some((expected.clone(), true))
+        );
+    }
+    assert!(task_reads(&catalog).is_empty());
+    assert_eq!(catalog.stamp_reads.get(), 0);
+
+    let changed = BTreeSet::from([PathBuf::from(FIRST_TASK)]);
+    assert_eq!(
+        cache.recent_task_models(now, &changed),
+        Some((BTreeSet::new(), false))
+    );
+    let replacement = KanbanMetadata {
+        planner_model: Some("fixture/new".into()),
+        ..metadata
+    };
+    let path = format!("{FIRST_TASK}/kanban.json");
+    catalog.file(&path, &serde_json::to_string(&replacement).unwrap());
+    cache.refresh(&catalog, repos, &[path]).unwrap().unwrap();
+    let reads = task_reads(&catalog);
+    assert!(!reads.is_empty());
+    assert!(reads.iter().all(|path| path.starts_with(FIRST_TASK)));
+    let expected: BTreeSet<String> = ["fixture/new", "fixture/prior", "fixture/worker"]
+        .map(str::to_owned)
+        .into();
+    assert_eq!(
+        cache.recent_task_models(now, &pending),
+        Some((expected, true))
+    );
+}
+
+#[test]
 fn dirty_task_is_read_immediately_even_when_its_signature_did_not_change() {
     let mut catalog = sample_catalog();
     let now = Duration::ZERO;
