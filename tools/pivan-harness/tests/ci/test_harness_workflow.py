@@ -231,7 +231,6 @@ def test_push_rust_ci_declares_matrix_safe_rust_cache_contract():
     assert 'build-warnings: ""' in rust_job
     assert "rustflags: ${{ matrix.rustflags }}" in rust_job
     assert rust_job.index("rustflags: ${{ matrix.rustflags }}") < rust_job.index("      - name: Run Rust check")
-    assert "rust-src-dir: src-tauri" in rust_job
     assert 'cache: "true"' in rust_job
     assert "cache-workspaces: src-tauri" in rust_job
     assert "cache-key: routine-rust-cargo-v2-${{ matrix.id }}\n" in rust_job
@@ -259,13 +258,21 @@ def test_nightly_macos_validation_declares_os_scoped_rust_cache_contract():
     assert "uses: actions-rust-lang/setup-rust-toolchain@v2" in macos_job
     assert "rustflags: -D warnings\n" in macos_job
     assert 'build-warnings: ""' in macos_job
-    assert "rust-src-dir: src-tauri" in macos_job
     assert 'cache: "true"' in macos_job
     assert "cache-workspaces: src-tauri" in macos_job
     assert "cache-key: nightly-macos-validation-cargo-v2\n" in macos_job
     assert 'cache-targets: "true"' in macos_job
     assert "Swatinem/rust-cache" not in text
     assert "actions/cache" not in text
+
+
+def test_rust_workflows_install_the_repository_toolchain():
+    for workflow in (WORKFLOW, NIGHTLY_WORKFLOW):
+        step = workflow.read_text().split("uses: actions-rust-lang/setup-rust-toolchain@v2\n", 1)[1]
+        step = step.split("\n      - ", 1)[0]
+        assert not re.search(r"^\s+(toolchain|components|rust-src-dir):", step, re.M)
+        assert "cache-workspaces: src-tauri" in step
+    assert (ROOT / "rust-toolchain.toml").is_file()
 
 
 def test_push_ci_uses_linux_only_non_coverage_guardrails():
@@ -301,7 +308,7 @@ def test_push_ci_uses_linux_only_non_coverage_guardrails():
     assert "libasound2-dev" in helper
     assert "npm run -s format:rust" in text
     assert "python3 scripts/check-rust-backend-guardrails.py" in text
-    assert "cargo clippy --workspace --all-targets" in text
+    assert "scripts.tests.test_check_rust_lint" in text
     assert "cargo build" in text
 
 
@@ -358,11 +365,8 @@ def test_push_ci_bounds_every_job_and_preserves_rust_setup():
     assert rust.index("actions-rust-lang/setup-rust-toolchain@v2") < rust.index("run: python3 scripts/rust_ci_setup.py join")
     assert rust.index("Rust format and backend guardrails") < rust.index("run: python3 scripts/rust_ci_setup.py join")
     assert rust.index("run: python3 scripts/rust_ci_setup.py join") < rust.index("      - name: Run Rust check")
-    for flag in ("-D warnings", "-W unreachable_pub", "-D clippy::dbg_macro", "-D clippy::todo",
-                 "-D clippy::unimplemented", "-D clippy::await_holding_lock",
-                 "-D clippy::await_holding_refcell_ref", "-D clippy::suspicious_command_arg_space",
-                 "-D clippy::wildcard_imports"):
-        assert flag in entries["rust-checks"]
+    assert entries["rust-checks"].split("command:", 1)[1].strip() == "python3 scripts/check_rust_lint.py"
+    assert "cargo clippy" not in rust
     assert "uses: actions-rust-lang/setup-rust-toolchain@v2\n        timeout-minutes: 5\n" in rust
     assert "sudo apt-get" not in text
     assert "continue-on-error" not in text
@@ -414,7 +418,7 @@ def test_local_full_ci_profile_matches_routine_push_ci_without_local_coverage():
         "npm run -s format:rust",
         "python3 scripts/check-rust-backend-guardrails.py",
         "python3 -m unittest scripts.tests.test_rust_backend_guardrails",
-        "cargo clippy --workspace --all-targets",
+        "python3 scripts/check_rust_lint.py",
         "cargo build --workspace",
         "run_isolated_pivan_root_tests cargo test --workspace --manifest-path src-tauri/Cargo.toml -- --test-threads=1",
         "run_udeps_toolchain udeps --workspace --manifest-path src-tauri/Cargo.toml --all-targets",

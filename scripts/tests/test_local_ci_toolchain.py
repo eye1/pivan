@@ -255,7 +255,7 @@ class TestLocalCiToolchain(unittest.TestCase):
                     for key in ("PIVAN_WORKSPACE_ROOT", "PIVAN_WORKTREE_ROOT", "PIVAN_REPOSITORIES_ROOT"):
                         self.assertIsNone(command["env"][key])
                     self.assertEqual(command["env"]["PYTHONDONTWRITEBYTECODE"], "1")
-                    if command["args"] and command["args"][0] in ("clippy", "build", "test"):
+                    if command["args"] and command["args"][0] in ("scripts/check_rust_lint.py", "build", "test"):
                         self.assertEqual(command["env"]["RUSTC"], "parent compiler")
                         self.assertEqual(command["env"]["RUSTDOC"], "parent docs")
                         self.assertEqual(command["env"]["RUSTUP_TOOLCHAIN"], "parent-stable")
@@ -268,14 +268,16 @@ class TestLocalCiToolchain(unittest.TestCase):
         self.run_ci(RUSTFLAGS="caller flags")
         commands = self.commands()
         cargo = {c["args"][0]: c for c in commands if c["name"] == "cargo" and c["args"]
-                 and c["args"][0] in ("clippy", "build", "test", "udeps")
+                 and c["args"][0] in ("build", "test", "udeps")
                  and c["args"] != ["udeps", "--version"]}
         self.assertEqual(cargo["build"]["env"]["RUSTFLAGS"], "-D warnings -W unreachable-pub")
         self.assertEqual(cargo["test"]["env"]["RUSTFLAGS"], "-D warnings -W unreachable-pub")
         self.assertEqual(cargo["test"]["args"], ["test", "--workspace", "--manifest-path",
                                                    "src-tauri/Cargo.toml", "--", "--test-threads=1"])
         self.assertEqual(cargo["test"]["routing"], {})
-        self.assertEqual(cargo["clippy"]["env"]["RUSTFLAGS"], "caller flags")
+        clippy, = [c for c in commands if c["name"] == "python3" and c["args"] == ["scripts/check_rust_lint.py"]]
+        self.assertEqual(clippy["env"]["RUSTFLAGS"], "caller flags")
+        self.assertFalse(any(c["name"] == "cargo" and c["args"][:1] == ["clippy"] for c in commands))
         self.assertEqual(cargo["udeps"]["env"]["RUSTFLAGS"], "caller flags")
         self.assertEqual(self.env["RUSTFLAGS"], "caller flags")
 
@@ -354,6 +356,7 @@ class TestLocalCiToolchain(unittest.TestCase):
                 args[:2] == ["-m", "unittest"]
                 or args[:3] == ["-m", "pytest", "tools/pivan-harness/tests"]
                 or args[:1] in (["scripts/check-rust-backend-guardrails.py"],
+                               ["scripts/check_rust_lint.py"],
                                ["scripts/check_harness_layers.py"],
                                ["scripts/check_production_file_sizes.py"],
                                ["scripts/check_doc_budgets.py"],
@@ -406,17 +409,19 @@ class TestLocalCiToolchain(unittest.TestCase):
             ("python3", ("scripts/collect_release_note_fragments.py", "--check")),
             ("python3", ("-m", "pytest", "tools/pivan-harness/tests", "-q", "-n", "8", "--dist=worksteal", "-o", "faulthandler_timeout=120")),
             ("python3", ("tools/pivan-harness/cli.py", "--version")),
-            ("cargo", ("clippy", "--workspace", "--all-targets", "--", "-D", "warnings",
-                       "-W", "unreachable_pub", "-D", "clippy::dbg_macro", "-D", "clippy::todo",
-                       "-D", "clippy::unimplemented", "-D", "clippy::await_holding_lock",
-                       "-D", "clippy::await_holding_refcell_ref", "-D", "clippy::suspicious_command_arg_space",
-                       "-D", "clippy::wildcard_imports")),
+            ("python3", ("scripts/check_rust_lint.py",)),
             ("cargo", ("build", "--workspace")),
             ("cargo", ("test", "--workspace", "--manifest-path", "src-tauri/Cargo.toml", "--", "--test-threads=1")),
             ("cargo", ("udeps", "--workspace", "--manifest-path", "src-tauri/Cargo.toml", "--all-targets")),
             ("npm", ("fixture-app-build", "--bundles", "app")),
         ])
         self.assertIn("profile passed (full)", output)
+
+    def test_clippy_ratchet_failure_blocks_later_rust_stages(self):
+        output = self.run_ci(scenario="rust-clippy", success=False)
+        self.assertEqual(self.last_result.returncode, 49)
+        self.assertIn("stage=Rust clippy", output)
+        self.assertEqual(self.selected_checks()[-1], ("python3", ("scripts/check_rust_lint.py",)))
 
     def test_python_analysis_runs_once_and_failure_blocks_expensive_delivery(self):
         for profile in ("frontend", "rust", "harness", "full"):

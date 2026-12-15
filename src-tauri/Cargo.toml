@@ -3,6 +3,52 @@ members = [".", "crates/pivan-domain", "crates/pivan-application"]
 default-members = [".", "crates/pivan-domain", "crates/pivan-application"]
 resolver = "2"
 
+[workspace.lints.rust]
+unreachable_pub = "deny"
+
+[workspace.lints.clippy]
+allow_attributes_without_reason = "deny"
+await_holding_lock = "deny"
+await_holding_refcell_ref = "deny"
+dbg_macro = "deny"
+expect_used = "deny"
+fallible_impl_from = "deny"
+lossy_float_literal = "deny"
+mem_forget = "deny"
+mutex_atomic = "deny"
+panic = "deny"
+print_stdout = "deny"
+rc_mutex = "deny"
+rest_pat_in_fully_bound_structs = "deny"
+suspicious_command_arg_space = "deny"
+todo = "deny"
+try_err = "deny"
+unimplemented = "deny"
+unwrap_used = "deny"
+verbose_file_reads = "deny"
+wildcard_imports = "deny"
+
+cast_possible_truncation = "warn"
+cast_possible_wrap = "warn"
+cast_precision_loss = "warn"
+cast_sign_loss = "warn"
+cognitive_complexity = "warn"
+indexing_slicing = "warn"
+infinite_loop = "warn"
+let_underscore_must_use = "warn"
+map_err_ignore = "warn"
+match_same_arms = "warn"
+string_slice = "warn"
+struct_excessive_bools = "warn"
+too_many_lines = "warn"
+unchecked_time_subtraction = "warn"
+unnecessary_wraps = "warn"
+used_underscore_binding = "warn"
+wildcard_enum_match_arm = "warn"
+
+[lints]
+workspace = true
+
 [package]
 name = "pivan"
 version = "0.5.20"

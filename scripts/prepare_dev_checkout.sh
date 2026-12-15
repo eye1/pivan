@@ -151,15 +151,21 @@ if [ -d "$HOME/.cargo/bin" ]; then
   PATH="$PATH:$HOME/.cargo/bin"
   export PATH
 fi
+need_command rustup
 need_command cargo
-cargo --version
-if ! cargo fmt --version >/dev/null 2>&1; then
+for tool in cargo rustfmt clippy-driver; do
+  if ! RUSTUP_AUTO_INSTALL=0 rustup which "$tool" >/dev/null; then
+    fail "Pinned Rust toolchain or $tool is missing; from the repo root run: rustup toolchain install (reads rust-toolchain.toml)"
+  fi
+done
+RUSTUP_AUTO_INSTALL=0 cargo --version
+if ! RUSTUP_AUTO_INSTALL=0 cargo fmt --version >/dev/null 2>&1; then
   fail "cargo fmt/rustfmt is required for npm run format:rust"
 fi
-if ! cargo clippy --version >/dev/null 2>&1; then
+if ! RUSTUP_AUTO_INSTALL=0 cargo clippy --version >/dev/null 2>&1; then
   fail "cargo clippy is required for CI-equivalent Rust guardrails"
 fi
-cargo metadata --manifest-path src-tauri/Cargo.toml --format-version=1 --no-deps >/dev/null
+RUSTUP_AUTO_INSTALL=0 cargo metadata --manifest-path src-tauri/Cargo.toml --format-version=1 --no-deps >/dev/null
 
 info "Checking dev-smoke helpers"
 for script in launch-dev.sh scripts/dev_bridge.sh scripts/capture_app_window.sh; do

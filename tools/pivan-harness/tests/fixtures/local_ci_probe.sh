@@ -19,6 +19,7 @@ case "$scenario:$name:$*" in
   *python-analysis*:python3:scripts/check_python_dead_code.py) echo 'intentional python-analysis failure' >&2; exit 46 ;;
   *adr-locations*:python3:scripts/check_adr_code_locations.py) echo 'intentional adr-locations failure' >&2; exit 47 ;;
   *python-lint*:python3:scripts/check_python_lint.py) echo 'intentional python-lint failure' >&2; exit 48 ;;
+  *rust-clippy*:python3:scripts/check_rust_lint.py) echo 'intentional rust-clippy failure' >&2; exit 49 ;;
   *harness-layers*:python3:scripts/check_harness_layers.py) echo 'intentional harness-layer violation' >&2; exit 1 ;;
   *production-file-sizes*:python3:scripts/check_production_file_sizes.py) echo 'intentional production-file-sizes failure' >&2; exit 48 ;;
   *doc-budgets*:python3:scripts/check_doc_budgets.py) echo 'intentional documentation budget violation' >&2; exit 1 ;;

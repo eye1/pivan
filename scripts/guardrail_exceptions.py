@@ -50,6 +50,7 @@ REGISTRIES = (
     Registry("scripts/production-file-sizes.json", "entries", ("path",)),
     Registry("scripts/python-dead-code.json", "entries", ("path", "kind", "symbol")),
     Registry("scripts/python-lint.json", "entries", ("path", "rule")),
+    Registry("scripts/rust-lint.json", "entries", ("path", "lint")),
 )
 
 UNCOVERED = (

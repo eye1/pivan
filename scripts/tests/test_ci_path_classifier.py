@@ -161,6 +161,12 @@ class TestCiPathClassifier(unittest.TestCase):
             rust=True,
         )
 
+    def test_rust_lint_inputs_select_rust_only(self):
+        for path in ("scripts/check_rust_lint.py", "scripts/rust-lint.json", "scripts/tests/test_check_rust_lint.py",
+                     "rust-toolchain.toml", "src-tauri/clippy.toml"):
+            with self.subTest(path=path):
+                self.assert_jobs([path, "docs/guide.md"], full=True, docs=False, rust=True)
+
     def test_harness_only_runs_harness_job_not_node_or_rust(self):
         self.assert_jobs(
             ["tools/pivan-harness/cli.py", "tools/pivan-harness/tests/test_cli.py"],

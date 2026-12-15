@@ -19,14 +19,15 @@ LIMITS = (
     ("docs/doc-budgets.json", "exceptions", ("path", "section"), "bytes", "Doc size budget"),
     ("scripts/production-file-sizes.json", "entries", ("path",), "bytes", "Production file size"),
     ("scripts/python-lint.json", "entries", ("path", "rule"), "count", "Python lint findings"),
+    ("scripts/rust-lint.json", "entries", ("path", "lint"), "count", "Rust lint findings"),
 )
 CONFIG_SOURCES = (
     {"path": "eslint.config.mjs", "language": "TypeScript",
      "look": "rules turned off or downgraded to warnings, ignores, and blocks that apply to only some files"},
     {"path": "tsconfig.json", "language": "TypeScript", "look": "strictness options that are off and skipLibCheck"},
-    {"path": "src-tauri/Cargo.toml", "language": "Rust", "look": "a [lints] table, and clippy.toml if present"},
+    {"path": "src-tauri/Cargo.toml", "language": "Rust", "look": "the workspace lint levels and clippy.toml test exemptions"},
     {"path": ".github/workflows/ci.yaml", "language": "Rust",
-     "look": "clippy and rustflags arguments that allow (-A) or warn (-W) instead of deny (-D)"},
+     "look": "the Clippy ratchet wrapper and any rustflags arguments that relax a lint level"},
 )
 REVIEWED_CONFIG = {item["path"] for item in CONFIG_SOURCES} | {"ruff.toml"}
 ACCEPTED = (

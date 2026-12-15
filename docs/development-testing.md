@@ -245,8 +245,8 @@ same workload and Git executable when measuring adapter overhead.
 
 `python3 scripts/guardrail_exceptions.py` shows, in one read-only report, every
 row in the guardrail exception registries named in its `REGISTRIES` table
-(harness layers, doc budgets, production file sizes, Python dead code and
-Python lint), with a count per list. It also flags rows whose reason is missing,
+(harness layers, doc budgets, production file sizes, Python dead code,
+Python lint and [Rust lint](rust-lint.md)), with a count per list. It also flags rows whose reason is missing,
 generic, very short or shared by many rows, lists the oldest rows by the date
 of the commit that added them, and counts inline suppressions (`eslint-disable`,
 `@ts-ignore`, `@ts-expect-error`, `noqa`, `type: ignore`, `pragma: no cover` and
