@@ -16,7 +16,7 @@ from task_stub_files import (
     canonical_path, created_at_timestamp, directory_identity, discard_task_directory, emit_warning,
     ensure_record_directory, environment_value, harness_python, initial_artifact_digests, is_directory,
     lock_exists, matching_records, new_attempt_id, notify_task_created, prepared_artifact_available,
-    publication_channel, publication_lock, read_active_planner_history, read_prepared_checklist,
+    publication_channel, read_active_planner_history, read_prepared_checklist,
     read_publication_json, record_exists, redirected, relative_index_link, require_active_origin,
     retain_publication_json, write_stub_files,
 )
@@ -455,10 +455,8 @@ class TaskStubPublication:
                            allow_pending: bool = False, repair_packet=None) -> dict[str, Any]:
         rules.require_publication_status(status)
         with self.managed_creation_mutation():
-            channel = environment_value("PIVAN_TASK_CREATED_CHANNEL")
-            with publication_lock(Path(channel) / "publication.lock" if channel else None, best_effort=True):
-                return self.publish_with_retries(epic_dir, slug, title, max_retries, classification=classification,
-                                                 allow_pending=allow_pending, repair_packet=repair_packet)
+            return self.publish_with_retries(epic_dir, slug, title, max_retries, classification=classification,
+                                             allow_pending=allow_pending, repair_packet=repair_packet)
 
     def publication_planner_model(self) -> str | None:
         channel = environment_value("PIVAN_TASK_CREATED_CHANNEL")
@@ -798,62 +796,61 @@ class TaskStubPublication:
         exc = PushFailed(base_sha=result["base_sha"], reservation={key: result[key] for key in
                         ("task_id", "task_dir", "version", "version_dir")}, commit_sha=commit,
                         push=CommandResult(["git", "push", "origin", f"{commit}:main"], 1, "", request["failure"]))
-        with publication_lock(path.parent / "publication.lock"):
-            identity = self.verify_local_preparation(exc)
-            if not rules.same_task_identity(request["taskIdentity"], identity):
-                raise StubError("pending task directory replaced")
-            remote, published = self.fresh_remote_publication(exc)
-            if published:
-                recovered = self.recover_published(exc, remote, task.parent, observation_only=True)
-                recovered["attempts"] = result["attempts"]
-                with publication_channel(path.parent if request["origin"] else None):
-                    self.notify_task_created(recovered)
-                return recovered
-            listing = self.run(["git", "ls-tree", "-d", "--name-only", f"{remote}:{self.rel(task.parent)}"]).stdout.splitlines()
-            if any(name.startswith(result["task_id"] + "-") for name in listing):
-                raise StubError("remote task ID collision; retain exposed identity for explicit reconciliation")
-            state = {**result, "publication": {"state": "pending", "requestId": commit, "requestPath": str(path),
-                     "owner": "creator", "handoff": "unavailable", "remoteCommit": remote,
-                     "failure": request["failure"], "localAlignment": "preserved"}}
-            claim = path.with_name(f"pending-claim-{commit}.json")
-            outcome = path.with_name(f"pending-outcome-{commit}.json")
-            if record_exists(outcome):
-                saved = read_publication_json(outcome)
-                if saved.get("commit") != commit or saved.get("publication", {}).get("requestId") != commit:
-                    raise StubError("pending effect outcome identity mismatch")
-                saved["publication"]["remoteCommit"] = remote
-                return saved
-            if record_exists(claim):
-                state["publication"].update(owner="creator", handoff="unknown",
-                                             nextAction="Observe this exact request; do not replay its effect")
-                return state
-            if not publish:
-                return state
-            self.ensure_on_main()
-            self.require_publication_ancestry(remote, commit)
-            if self.run(["git", "merge-base", "--is-ancestor", remote, commit], check=False).returncode != 0:
-                raise StubError("remote diverged; exact publication cannot fast-forward; explicit reconciliation required")
-            controls = task / "kanban.json"
-            if record_exists(controls):
-                saved = read_publication_json(controls)
-                scheduler = saved.get("scheduler") or {}
-                if scheduler.get("pauseRequested") or scheduler.get("stopRequested") or scheduler.get("runState") in ("paused", "stopped"):
-                    raise StubError("pending publication paused/stopped")
-            if request["origin"] and native_origin is None:
-                raise StubError("native origin owns submission; use observation-only reconciliation")
-            retain_publication_json(claim, {"requestId": commit, "origin": request["origin"], "state": "acknowledged"})
-            push = self.run(["git", "push", "origin", f"{commit}:main"], check=False)
-            remote, published = self.fresh_remote_publication(exc)
-            if not published:
-                if push.returncode:
-                    state["publication"].update(handoff="refused", owner="creator", remoteCommit=remote,
-                                                 failure=(push.stderr or push.stdout).strip()[:2000])
-                    retain_publication_json(outcome, state)
-                    return state
-                raise StubError("pending push returned success without fresh remote proof")
+        identity = self.verify_local_preparation(exc)
+        if not rules.same_task_identity(request["taskIdentity"], identity):
+            raise StubError("pending task directory replaced")
+        remote, published = self.fresh_remote_publication(exc)
+        if published:
             recovered = self.recover_published(exc, remote, task.parent, observation_only=True)
             recovered["attempts"] = result["attempts"]
-            recovered["publication"]["reconciliationFailure"] = (push.stderr or push.stdout).strip() if push.returncode else None
             with publication_channel(path.parent if request["origin"] else None):
                 self.notify_task_created(recovered)
             return recovered
+        listing = self.run(["git", "ls-tree", "-d", "--name-only", f"{remote}:{self.rel(task.parent)}"]).stdout.splitlines()
+        if any(name.startswith(result["task_id"] + "-") for name in listing):
+            raise StubError("remote task ID collision; retain exposed identity for explicit reconciliation")
+        state = {**result, "publication": {"state": "pending", "requestId": commit, "requestPath": str(path),
+                 "owner": "creator", "handoff": "unavailable", "remoteCommit": remote,
+                 "failure": request["failure"], "localAlignment": "preserved"}}
+        claim = path.with_name(f"pending-claim-{commit}.json")
+        outcome = path.with_name(f"pending-outcome-{commit}.json")
+        if record_exists(outcome):
+            saved = read_publication_json(outcome)
+            if saved.get("commit") != commit or saved.get("publication", {}).get("requestId") != commit:
+                raise StubError("pending effect outcome identity mismatch")
+            saved["publication"]["remoteCommit"] = remote
+            return saved
+        if record_exists(claim):
+            state["publication"].update(owner="creator", handoff="unknown",
+                                         nextAction="Observe this exact request; do not replay its effect")
+            return state
+        if not publish:
+            return state
+        self.ensure_on_main()
+        self.require_publication_ancestry(remote, commit)
+        if self.run(["git", "merge-base", "--is-ancestor", remote, commit], check=False).returncode != 0:
+            raise StubError("remote diverged; exact publication cannot fast-forward; explicit reconciliation required")
+        controls = task / "kanban.json"
+        if record_exists(controls):
+            saved = read_publication_json(controls)
+            scheduler = saved.get("scheduler") or {}
+            if scheduler.get("pauseRequested") or scheduler.get("stopRequested") or scheduler.get("runState") in ("paused", "stopped"):
+                raise StubError("pending publication paused/stopped")
+        if request["origin"] and native_origin is None:
+            raise StubError("native origin owns submission; use observation-only reconciliation")
+        retain_publication_json(claim, {"requestId": commit, "origin": request["origin"], "state": "acknowledged"})
+        push = self.run(["git", "push", "origin", f"{commit}:main"], check=False)
+        remote, published = self.fresh_remote_publication(exc)
+        if not published:
+            if push.returncode:
+                state["publication"].update(handoff="refused", owner="creator", remoteCommit=remote,
+                                             failure=(push.stderr or push.stdout).strip()[:2000])
+                retain_publication_json(outcome, state)
+                return state
+            raise StubError("pending push returned success without fresh remote proof")
+        recovered = self.recover_published(exc, remote, task.parent, observation_only=True)
+        recovered["attempts"] = result["attempts"]
+        recovered["publication"]["reconciliationFailure"] = (push.stderr or push.stdout).strip() if push.returncode else None
+        with publication_channel(path.parent if request["origin"] else None):
+            self.notify_task_created(recovered)
+        return recovered

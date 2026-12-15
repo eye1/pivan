@@ -22,13 +22,13 @@
     {
       "path": "docs/adr/0005-unsafe-ffi-invariants.md",
       "section": "## Decision",
-      "bytes": 8394,
+      "bytes": 8386,
       "reason": "Existing decision keeps the unsafe invariants and their code locations together."
     },
     {
       "path": "docs/app-operations.md",
       "section": "## Deterministic owning Remote CI Repair",
-      "bytes": 6565,
+      "bytes": 6562,
       "reason": "Existing interface contract includes wire cases and refusal conditions."
     },
     {
@@ -184,7 +184,7 @@
     {
       "path": "docs/sources-browser.md",
       "section": "## Confirmed worktree removal",
-      "bytes": 7755,
+      "bytes": 7754,
       "reason": "Existing removal contract groups confirmation, admission checks and effect boundaries."
     },
     {

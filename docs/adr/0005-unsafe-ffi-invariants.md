@@ -23,7 +23,7 @@ Every production `unsafe` block relies on the invariant stated here for its call
   - `__error` (macOS) and `__errno_location` (Linux) return the calling thread's `errno`. It is set to 0 before `readdir`, so a null entry is told apart from an error.
   - An entry's `d_name` is NUL-terminated and is used or copied before the next `readdir` or `closedir` on that stream.
 - **Advisory locks** (`flock`, `fcntl` with `F_SETLK`/`F_GETLK`):
-  - `flock` takes the descriptor of a `File` borrowed for the call. The lock lasts as long as that `File`; the only explicit unlock is in `CreationMutationGuard::drop` on its own still-open file.
+  - `flock` takes the descriptor of a `File` borrowed for the call. The lock lasts as long as that `File`; the only explicit unlock is in `MutationGuard::drop` on its own still-open file.
   - A record lock passes a pointer to a `libc::flock` value that is zero-initialized, which is a valid value of that C struct, and then filled in. `F_GETLK` writes into the same value.
 - **Inherited lock descriptors** (`fcntl` inside `Command::pre_exec`):
   - The closure runs in the forked child before `exec`. It only calls `fcntl` and reads `errno` through `io::Error::last_os_error`, which allocates nothing, so it is async-signal-safe.
@@ -75,8 +75,9 @@ Every production `unsafe` block relies on the invariant stated here for its call
 - `src-tauri/src/file_watcher/scoped.rs` — `fcntl`, `from_raw_fd`, `kevent`, `kqueue`, `null`, `zeroed`
 - `src-tauri/src/file_watcher/scoped/descriptor_capacity.rs` — `getrlimit`, `null_mut`, `setrlimit`, `sysctlbyname`, `zeroed`
 - `src-tauri/src/file_watcher/startup_capacity_tests.rs`
-- `src-tauri/src/git_ops.rs` — `flock`, `geteuid`
+- `src-tauri/src/git_ops.rs` — `geteuid`
 - `src-tauri/src/git_ops/comparison.rs` — `kill`
+- `src-tauri/src/git_ops/mutation_lock.rs` — `flock`, `geteuid`
 - `src-tauri/src/lib.rs` — `set_app_dock_icon_from_png`, `set_dev_dock_badge`
 - `src-tauri/src/lifecycle_diagnostics.rs` — `pivan_lifecycle_observe`, `pivan_lifecycle_os_version`
 - `src-tauri/src/local_ci_history/storage.rs` — `flock`

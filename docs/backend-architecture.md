@@ -27,8 +27,8 @@ Not every operation needs every layer, a trait or duplicate wire models.
 
 Wiring is static: `src/lib.rs` registers the existing sync commands and delegates
 through `run_git_job` to `src/git_ops.rs`. Native `sync_workspace_on_pi_start`
-holds `GIT_SYNC_LOCK`, resolves the selected workspace and acquires retention
-admission before `sync_pull_rebase` performs any Git observation or mutation.
+takes [managed Git mutation locking](git-workflows.md#managed-git-mutation-locking),
+resolves the selected workspace and acquires retention admission before `sync_pull_rebase` performs any Git observation or mutation.
 The turn-done and harness-cleanup entrypoints retain the same lifetime boundary.
 
 After fetching `origin/main`, the adapter observes `RepositoryFacts` (optional
@@ -465,18 +465,15 @@ fixtures in `git_ops.rs` prove this seam independently of frontend callbacks.
 
 Static wiring: unchanged `lib.rs` commands → `git_ops` native admission →
 application `git_sync::{execution, manual}` → `git_ops/sync.rs::NativeSync`.
-Native sync retains `GIT_SYNC_LOCK`, selected-root lookup and the resource lease
-around the **entire** synchronous use case. Manual commits share that same app-local
-mutex through their mutation interval, releasing it before pinned response reads.
-A helper-shared Git-common-directory creation-mutation flock surrounds
-native managed mutations, with root/preference/generation revalidation after waiting.
-Background work skips a busy owner; manual/interactive acquisition stays bounded.
-The pending-publication child acquires the flock itself under the native mutex, so
-native admission must not also hold that flock across the child call. Kernel
-release on crash/cancellation never requires unlinking a lock. This is narrow
-managed mutation exclusion, not new permission, a general queue or a change to
-whole-index sync policy; unmanaged Git still needs existing interference guards. No Tauri,
-process, filesystem, runtime environment or lease implementation leaks inward.
+Native sync holds the native Git owner and Git-mutation flock from
+[managed Git mutation locking](git-workflows.md#managed-git-mutation-locking),
+selected-root lookup and the resource lease around the **entire** synchronous use
+case, with root/preference/generation revalidation after waiting. Manual commits
+hold both through their mutation interval, releasing them before pinned response
+reads. This is narrow managed mutation exclusion, not new permission, a general
+queue or a change to whole-index sync policy; unmanaged Git still needs existing
+interference guards. No Tauri, process, filesystem, runtime environment or lease
+implementation leaks inward.
 
 - `WorkspacePaths` resolves the Git root, maps pending paths and filters orphan
   task locks against actual root checklists. `GitMutation` provides fresh Git

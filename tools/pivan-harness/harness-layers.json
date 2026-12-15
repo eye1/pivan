@@ -184,7 +184,7 @@
       "role": "Durable writes, workspace mutation lock, resource fence, scratch paths, markers and filesystem safety, file identity, temp cleanup, cleanup configuration, task-state writers.",
       "modules": [
         "atomic_write",
-        "workspace_mutation",
+        "git_mutation_lock",
         "task_resource_fence",
         "task_scratch",
         "scratch_filesystem",

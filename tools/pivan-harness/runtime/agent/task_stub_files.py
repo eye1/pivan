@@ -58,26 +58,6 @@ def publication_channel(channel):
 
 
 @contextmanager
-def publication_lock(path: Path | None, *, best_effort: bool = False):
-    lock = None
-    if path is not None:
-        try:
-            lock = path.open("a")
-            fcntl.flock(lock, fcntl.LOCK_EX)
-        except OSError:
-            if lock:
-                lock.close()
-            if not best_effort:
-                raise
-            lock = None
-    try:
-        yield
-    finally:
-        if lock:
-            lock.close()
-
-
-@contextmanager
 def reservation_lock(epic: Path, workspace: Path):
     lock_path = lock_path_for(epic, workspace)
     with lock_path.open("a") as lock_file:

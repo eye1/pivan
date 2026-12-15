@@ -2,6 +2,8 @@ import json
 import os
 from pathlib import Path
 import shutil
+import subprocess
+import sys
 from unittest import mock
 
 import pytest
@@ -194,3 +196,25 @@ def test_unknown_remote_or_identity_is_not_pending_success(pending, mode):
     assert result["publication"]["state"] == "uncertain"
     assert result["publication"]["originalFailure"] == "fixture: push result failed"
     assert receipts(pending.channel) == [] and result["commit"] == pending.attempted()
+
+
+def test_git_mutation_alone_orders_pending_publication_and_crash_releases(pending):
+    result = pending.create("rejected", 2, capable=True)
+    path = Path(result["publication"]["requestPath"])
+    code = ("import fcntl,sys; f=open(sys.argv[1],'a'); fcntl.flock(f,fcntl.LOCK_EX); "
+            "print('held',flush=True); sys.stdin.readline()")
+    holder = subprocess.Popen([sys.executable, "-c", code, str(pending.ws / ".git/pivan-creation-mutation.lock")],
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    try:
+        assert holder.stdout.readline().strip() == "held"
+        busy = pending.publish(path)
+        assert busy["publication"]["handoff"] == "not-admitted"
+        assert not list(pending.channel.glob("pending-claim-*.json")) and not receipts(pending.channel)
+        assert head(pending.remote, "main") != result["commit"]
+    finally:
+        holder.kill()
+        holder.wait(60)
+    published = pending.publish(path)
+    assert published["publication"]["state"] == "published" and head(pending.remote, "main") == result["commit"]
+    assert [r["eventId"] for r in receipts(pending.channel)] == [result["commit"]]
+    assert not (pending.channel / "publication.lock").exists()
