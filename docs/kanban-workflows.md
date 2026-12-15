@@ -130,8 +130,11 @@ retain their independent facts and controls.
 
 Cards use the concise **Open task details.** hint instead of concatenating Goal,
 Notes, next action, lane/status or internal paths into hover prose. Nested slug and
-lock/open-PR hints do not restore the dump; full ownership and delivery facts remain
-in accessible status text and the existing Details/artifact route. The task-specific
+assignment/open-PR hints do not restore the dump; full ownership and delivery facts remain
+in accessible status text and the existing Details/artifact route. A task-folder
+assignment shows as **Assigned to** with its owner (card indicator label, Details
+**Task files**, Start eligibility reason), never as running: only the live-worker
+lease and session linkage say a worker exists ([ownership terms](git-workflows.md#worker-and-startup-coordination)). The task-specific
 card summary and its source projections are unchanged. Card opening, independent
 Start/Resume/Review controls and their safety gates retain their owners and behavior.
 

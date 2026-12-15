@@ -1,3 +1,6 @@
+use crate::writer_lock::{
+    exclusive, inherited_lease, keep_across_exec, Admission, InheritedLease, Resource, COMMAND_WAIT,
+};
 use std::{
     ffi::{CStr, OsStr},
     fs::{self, File, OpenOptions},
@@ -7,11 +10,11 @@ use std::{
         unix::{
             ffi::OsStrExt,
             fs::{MetadataExt, OpenOptionsExt, PermissionsExt},
-            process::CommandExt,
         },
     },
     path::Path,
     process::Command,
+    time::Duration,
 };
 
 const LEASE: &CStr = c".owner.lock";
@@ -21,7 +24,7 @@ fn lease_path(directory: &Path) -> std::path::PathBuf {
     directory.join(OsStr::from_bytes(LEASE.to_bytes()))
 }
 
-pub(crate) struct Lease(File);
+pub(crate) struct Lease(InheritedLease);
 
 impl Lease {
     pub(super) fn create(directory: &Path) -> Result<Self, String> {
@@ -33,46 +36,24 @@ impl Lease {
             .custom_flags(libc::O_NOFOLLOW)
             .open(lease_path(directory))
             .map_err(|_| "Cannot create task-start channel lease")?;
-        flock(&file, libc::LOCK_EX | libc::LOCK_NB)
-            .map_err(|_| "Cannot acquire new task-start channel lease")?;
-        Ok(Self(file))
+        match inherited_lease(file, Resource::StartChannel) {
+            Ok(Admission::Held(lease)) => Ok(Self(lease)),
+            _ => Err("Cannot acquire new task-start channel lease".into()),
+        }
     }
 
     pub(super) fn link(&self, source: &Path, destination: &Path) -> Result<Self, String> {
         let unavailable = |_| "Cannot share task-start channel lease";
-        let original = self.0.metadata().map_err(unavailable)?;
         let link = lease_path(destination);
         fs::hard_link(lease_path(source), &link).map_err(unavailable)?;
-        let linked = fs::symlink_metadata(link).map_err(unavailable)?;
-        if !linked.is_file() || (linked.dev(), linked.ino()) != (original.dev(), original.ino()) {
+        if !self.0.names(&link) {
             return Err("Task-start channel lease changed during renewal".into());
         }
-        Ok(Self(self.0.try_clone().map_err(unavailable)?))
+        Ok(Self(self.0.share()?))
     }
 
     pub(crate) fn inherit(&self, command: &mut Command) {
-        let fd = self.0.as_raw_fd();
-        unsafe {
-            command.pre_exec(move || {
-                let flags = libc::fcntl(fd, libc::F_GETFD);
-                if flags < 0 || libc::fcntl(fd, libc::F_SETFD, flags & !libc::FD_CLOEXEC) < 0 {
-                    return Err(io::Error::last_os_error());
-                }
-                Ok(())
-            });
-        }
-    }
-}
-
-fn flock(file: &File, flags: libc::c_int) -> io::Result<()> {
-    loop {
-        if unsafe { libc::flock(file.as_raw_fd(), flags) } == 0 {
-            return Ok(());
-        }
-        let error = io::Error::last_os_error();
-        if error.kind() != ErrorKind::Interrupted {
-            return Err(error);
-        }
+        keep_across_exec(command, [&self.0]);
     }
 }
 
@@ -99,26 +80,31 @@ fn store_file(root: &Path) -> Result<File, String> {
 }
 
 pub(super) fn prepare(root: &Path) -> Result<File, String> {
+    prepare_within(root, COMMAND_WAIT)
+}
+
+fn prepare_within(root: &Path, wait: Duration) -> Result<File, String> {
     let file = store_file(root)?;
-    if !sweep_if_idle(root, &file).map_err(|_| "Cannot acquire task-start store lock")? {
-        flock(&file, libc::LOCK_EX).map_err(|_| "Cannot acquire task-start store lock")?;
+    if !sweep_if_idle(root, &file)? {
+        if let busy @ Admission::Busy(_) = exclusive(&file, Resource::StartStore, wait)? {
+            return busy.held().map(|()| file);
+        }
     }
     Ok(file)
 }
 
-fn sweep_if_idle(root: &Path, file: &File) -> io::Result<bool> {
-    match flock(file, libc::LOCK_EX | libc::LOCK_NB) {
-        Ok(()) => {
+fn sweep_if_idle(root: &Path, file: &File) -> Result<bool, String> {
+    match exclusive(file, Resource::StartStore, Duration::ZERO)? {
+        Admission::Held(()) => {
             sweep(root);
             Ok(true)
         }
-        Err(error) if error.kind() == ErrorKind::WouldBlock => {
+        Admission::Busy(_) => {
             cleanup_log(format_args!(
                 "[task-start] Channel cleanup skipped: store busy"
             ));
             Ok(false)
         }
-        Err(error) => Err(error),
     }
 }
 
@@ -198,10 +184,9 @@ fn sweep_entry(entry: fs::DirEntry) -> io::Result<Option<Entry>> {
         if !file.metadata()?.is_file() {
             return Ok(Some(Entry::Skipped));
         }
-        match flock(&file, libc::LOCK_EX | libc::LOCK_NB) {
-            Ok(()) => Some(file),
-            Err(error) if error.kind() == ErrorKind::WouldBlock => return Ok(Some(Entry::Held)),
-            Err(error) => return Err(error),
+        match exclusive(&file, Resource::StartChannel, Duration::ZERO).map_err(io::Error::other)? {
+            Admission::Held(()) => Some(file),
+            Admission::Busy(_) => return Ok(Some(Entry::Held)),
         }
     };
     let opened = directory.metadata()?;

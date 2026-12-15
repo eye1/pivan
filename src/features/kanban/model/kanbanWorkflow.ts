@@ -25,7 +25,10 @@ export function deriveStartWorkflowEligibility(task: TaskSummary): KanbanStartWo
   if (TERMINAL_STATUS_MARKERS.some((marker) => status.includes(marker))) {
     reasons.push(`Task lifecycle status is not runnable: ${status || "unknown"}.`);
   }
-  if (task.lock) reasons.push(`Task is already locked by ${task.lock.owner}.`);
+  if (task.lock)
+    reasons.push(
+      `Task is assigned to ${task.lock.owner}; release that assignment before a fresh Start.`,
+    );
   if (schedulerState === "starting" || schedulerState === "running") {
     reasons.push(`Task run ${task.kanban?.scheduler?.runId ?? "unknown"} is already active.`);
   }

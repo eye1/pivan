@@ -14,8 +14,8 @@ export function TaskDetailFilesSection({
       <h3>Task files</h3>
       <p>
         {task.lock
-          ? `Running lock: ${task.lock.owner} since ${task.lock.started}.`
-          : "No active task lock in the workspace summary."}
+          ? `Assigned to ${task.lock.owner} since ${task.lock.started}.`
+          : "No recorded assignment."}
       </p>
       <div className="kanban-detail-actions">
         <button

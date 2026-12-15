@@ -92,6 +92,17 @@ fn thousands_of_unheld_channels_neither_refuse_provision_nor_survive_it() {
     );
 }
 
+fn swept_after_release(f: &Fixture, path: &Path) -> bool {
+    for _ in 0..100 {
+        drop(prepare(&f.root).unwrap());
+        if !path.exists() {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    false
+}
+
 fn spawn_with_lease(origin: &Channel) -> Child {
     let mut command = Command::new("/bin/cat");
     command.stdin(Stdio::piped()).stdout(Stdio::null());
@@ -133,8 +144,7 @@ fn inherited_lease_protects_the_whole_renewal_chain_after_native_handles_drop() 
         1
     );
     finish_child(outgoing);
-    let _last = f.channel("after-exit");
-    assert!(paths.iter().all(|path| !path.exists()));
+    assert!(paths.iter().all(|path| swept_after_release(&f, path)));
 }
 
 #[test]
@@ -202,8 +212,7 @@ fn closed_archive_and_only_leased_unheld_temporary_dirs_are_removed() {
     assert!(!archive.exists() && !unheld.exists());
     assert!(held.exists() && unknown.exists());
     drop(lease);
-    let _last = f.channel("last");
-    assert!(!held.exists());
+    assert!(swept_after_release(&f, &held));
     assert!(unknown.exists());
 }
 
@@ -212,7 +221,10 @@ fn busy_store_skips_sweep_and_concurrent_provisions_still_succeed() {
     let f = Fixture::new();
     let unheld = f.unheld("session-cleanup-pending");
     let holder = store_file(&f.root).unwrap();
-    flock(&holder, libc::LOCK_EX).unwrap();
+    assert!(matches!(
+        exclusive(&holder, Resource::StartStore, Duration::ZERO).unwrap(),
+        Admission::Held(())
+    ));
     let contender = store_file(&f.root).unwrap();
     assert!(!sweep_if_idle(&f.root, &contender).unwrap());
     assert!(unheld.is_dir());
@@ -239,4 +251,42 @@ fn busy_store_skips_sweep_and_concurrent_provisions_still_succeed() {
         }
     });
     assert!(!unheld.exists());
+}
+
+#[test]
+fn busy_store_refuses_provision_within_budget_and_held_channel_survives() {
+    let f = Fixture::new();
+    let live = f.channel("live");
+    let holder = store_file(&f.root).unwrap();
+    assert!(matches!(
+        exclusive(&holder, Resource::StartStore, Duration::ZERO).unwrap(),
+        Admission::Held(())
+    ));
+    let started = std::time::Instant::now();
+    let refusal = prepare_within(&f.root, Duration::from_millis(80)).unwrap_err();
+    assert!(refusal.contains("no session was started"), "{refusal}");
+    assert!(started.elapsed() < Duration::from_secs(2));
+    assert!(live.directory.is_dir());
+    drop(holder);
+    assert!(prepare_within(&f.root, Duration::ZERO).is_ok());
+    assert!(live.directory.is_dir());
+}
+
+#[test]
+fn closing_one_shared_handle_keeps_the_channel_lease_until_the_last_holder() {
+    let f = Fixture::new();
+    let directory = f.root.join("session-shared");
+    fs::create_dir(&directory).unwrap();
+    let lease = Lease::create(&directory).unwrap();
+    let child = {
+        let mut command = Command::new("/bin/cat");
+        command.stdin(Stdio::piped()).stdout(Stdio::null());
+        lease.inherit(&mut command);
+        command.spawn().unwrap()
+    };
+    drop(lease);
+    let _next = f.channel("after-parent-drop");
+    assert!(directory.is_dir());
+    finish_child(child);
+    assert!(swept_after_release(&f, &directory));
 }

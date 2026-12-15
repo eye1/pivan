@@ -59,7 +59,7 @@ it("uses the shared protocol and normal background dispatcher with successor gat
   );
   expect(store.getState().uiPrefs.notifications).toEqual(before.uiPrefs.notifications);
 });
-it.each(["already-consumed", "rejected", "uncertain"])(
+it.each(["already-consumed", "busy", "rejected", "uncertain"])(
   "never launches a %s request",
   async (status) => {
     const store = createTestStore();
@@ -68,7 +68,7 @@ it.each(["already-consumed", "rejected", "uncertain"])(
     await store.dispatch(reconcileTaskSuccessors({ workspaceRoot: workspace.root })).unwrap();
     expect(startKanbanSchedulerDispatcher).not.toHaveBeenCalled();
     expect(store.getState().uiPrefs.notifications).toHaveLength(
-      status === "already-consumed" ? 0 : 1,
+      ["already-consumed", "busy"].includes(status) ? 0 : 1,
     );
   },
 );

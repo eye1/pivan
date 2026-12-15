@@ -17,7 +17,7 @@ export const reconcileTaskSuccessors = createAsyncThunk<boolean, { workspaceRoot
       )
         continue;
       let result = await taskSuccessorOperation(request.id, "claim");
-      if (result.status === "already-consumed") continue;
+      if (result.status === "already-consumed" || result.status === "busy") continue;
       if (result.status === "claimed") {
         try {
           const workspace = await scanCurrentWorkspace([request.taskPath]);

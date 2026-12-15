@@ -238,10 +238,11 @@ export function KanbanCardView({
           {card.overlays.locked ? (
             <span
               className="task-lock-indicator"
-              title="Task is locked; see Details for ownership."
-              aria-label="Locked task"
+              role="img"
+              title={`Assigned to ${task.lock?.owner ?? "unknown"}; see Details.`}
+              aria-label={`Assigned to ${task.lock?.owner ?? "unknown"}`}
             >
-              🔒
+              👤
             </span>
           ) : null}
         </span>

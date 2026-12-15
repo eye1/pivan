@@ -1,9 +1,14 @@
 use std::fs;
+use std::os::fd::{AsRawFd, RawFd};
 use std::os::unix::fs::OpenOptionsExt;
+use std::os::unix::process::CommandExt;
 use std::path::Path;
+use std::process::Command;
 use std::time::{Duration, Instant};
 
 const POLL: Duration = Duration::from_millis(20);
+pub(crate) const COMMAND_WAIT: Duration = Duration::from_secs(5);
+pub(crate) const WORKER_OWNED: &str = "Start or Resume refused: this session or task already has a live or not-yet-reaped Pivan worker. Keep that worker and inspect its session; close it there when safe. If its window was lost, preserve the work and check lifecycle diagnostics instead of launching another worker.";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Resource {
@@ -12,6 +17,10 @@ pub(crate) enum Resource {
     Kanban(Duration),
     CreatorOrigin,
     CreatorName,
+    Worker,
+    StartChannel,
+    StartStore,
+    SuccessorLedger,
 }
 
 pub(crate) enum Admission<G> {
@@ -33,6 +42,16 @@ impl<G> Admission<G> {
                 "task-created origin already active in another session; return to that session".into(),
             ),
             Self::Busy(Resource::CreatorName) => Err("Creator naming lease is busy".into()),
+            Self::Busy(Resource::Worker) => Err(WORKER_OWNED.into()),
+            Self::Busy(Resource::StartChannel) => {
+                Err("Task-start channel lease is held by a live session".into())
+            }
+            Self::Busy(Resource::StartStore) => Err(
+                "Task-start channel store is busy; no session was started. Retry the launch.".into(),
+            ),
+            Self::Busy(Resource::SuccessorLedger) => Err(
+                "Successor ledger is busy; no change was made. Retry, and inspect the chain rather than inferring the other operation's outcome.".into(),
+            ),
             Self::Busy(Resource::GitMutation) => {
                 Err("Task creation owns Git mutation; retry after it finishes".into())
             }
@@ -61,7 +80,6 @@ pub(crate) struct MutationGuard(pub(crate) fs::File);
 
 impl Drop for MutationGuard {
     fn drop(&mut self) {
-        use std::os::fd::AsRawFd;
         unsafe { libc::flock(self.0.as_raw_fd(), libc::LOCK_UN) };
     }
 }
@@ -76,26 +94,87 @@ pub(crate) fn acquire(
     resource: Resource,
     wait: Duration,
 ) -> Result<Admission<MutationGuard>, String> {
-    let admission = lock_file(&lock, resource, wait)?;
+    let admission = exclusive(&lock, resource, wait)?;
     if let Admission::Busy(resource) = admission {
         return Ok(Admission::Busy(resource));
     }
     Ok(Admission::Held(MutationGuard(lock)))
 }
 
-fn lock_file(lock: &fs::File, resource: Resource, wait: Duration) -> Result<Admission<()>, String> {
-    use std::os::fd::AsRawFd;
-    poll(resource, wait, || {
+pub(crate) fn exclusive(
+    lock: &fs::File,
+    resource: Resource,
+    wait: Duration,
+) -> Result<Admission<()>, String> {
+    poll(resource, wait, || loop {
         if unsafe { libc::flock(lock.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0 {
             return Ok(Some(()));
         }
         let error = std::io::Error::last_os_error();
-        if error.kind() == std::io::ErrorKind::WouldBlock {
-            Ok(None)
-        } else {
-            Err(format!("{resource:?} exclusion failed: {error}"))
+        match error.kind() {
+            std::io::ErrorKind::WouldBlock => return Ok(None),
+            std::io::ErrorKind::Interrupted => continue,
+            _ => return Err(format!("{resource:?} exclusion failed: {error}")),
         }
     })
+}
+
+pub(crate) fn exclusive_until_free(lock: &fs::File, resource: Resource) -> Result<(), String> {
+    loop {
+        if unsafe { libc::flock(lock.as_raw_fd(), libc::LOCK_EX) } == 0 {
+            return Ok(());
+        }
+        let error = std::io::Error::last_os_error();
+        if error.kind() != std::io::ErrorKind::Interrupted {
+            return Err(format!("{resource:?} exclusion failed: {error}"));
+        }
+    }
+}
+
+pub(crate) struct InheritedLease(fs::File);
+
+impl InheritedLease {
+    pub(crate) fn share(&self) -> Result<Self, String> {
+        self.0.try_clone().map(Self).map_err(|e| e.to_string())
+    }
+
+    pub(crate) fn names(&self, path: &Path) -> bool {
+        match (path.symlink_metadata(), self.0.metadata()) {
+            (Ok(named), Ok(held)) => named.is_file() && identity(&named) == identity(&held),
+            _ => false,
+        }
+    }
+}
+
+pub(crate) fn inherited_lease(
+    file: fs::File,
+    resource: Resource,
+) -> Result<Admission<InheritedLease>, String> {
+    Ok(match exclusive(&file, resource, Duration::ZERO)? {
+        Admission::Held(()) => Admission::Held(InheritedLease(file)),
+        Admission::Busy(resource) => Admission::Busy(resource),
+    })
+}
+
+pub(crate) fn keep_across_exec<'a>(
+    command: &mut Command,
+    leases: impl IntoIterator<Item = &'a InheritedLease>,
+) {
+    let fds: Vec<RawFd> = leases
+        .into_iter()
+        .map(|lease| lease.0.as_raw_fd())
+        .collect();
+    unsafe {
+        command.pre_exec(move || {
+            for fd in &fds {
+                let flags = libc::fcntl(*fd, libc::F_GETFD);
+                if flags < 0 || libc::fcntl(*fd, libc::F_SETFD, flags & !libc::FD_CLOEXEC) < 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
+            }
+            Ok(())
+        });
+    }
 }
 
 pub(crate) struct FileLease {
@@ -157,7 +236,7 @@ pub(crate) fn file_lease(
         return Err("Lease target changed".into());
     }
     verify_lease(path, &file, parent)?;
-    let result = lock_file(&file, resource, Duration::ZERO)?;
+    let result = exclusive(&file, resource, Duration::ZERO)?;
     verify_lease(path, &file, parent)?;
     Ok(match result {
         Admission::Busy(resource) => Admission::Busy(resource),

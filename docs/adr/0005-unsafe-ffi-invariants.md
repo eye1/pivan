@@ -86,7 +86,6 @@ Every production `unsafe` block relies on the invariant stated here for its call
 - `src-tauri/src/pi_attachments/temp_storage.rs` — `from_raw_fd`, `geteuid`, `mkdirat`, `openat`, `unlinkat`
 - `src-tauri/src/pi_live/connection_recovery.rs` — `pivan_connection_fixture_wake`, `pivan_connection_observe`
 - `src-tauri/src/pi_live/connection_recovery/connectivity.rs` — `pivan_connection_resolve`
-- `src-tauri/src/pi_live/ownership.rs` — `fcntl`, `flock`, `last_os_error`
 - `src-tauri/src/pi_rpc_ops.rs` — `kill`
 - `src-tauri/src/pi_session_grouping.rs` — `flock`
 - `src-tauri/src/quit_confirmation.rs` — `pivan_quit_install`
@@ -100,13 +99,12 @@ Every production `unsafe` block relies on the invariant stated here for its call
 - `src-tauri/src/storage_usage/scan/system_temp.rs` — `getuid`
 - `src-tauri/src/task_created/notification.rs` — `from_raw_fd`, `kevent`, `kqueue`, `null`, `null_mut`, `zeroed`
 - `src-tauri/src/task_resource_fence.rs` — `flock`, `from_raw_fd`, `mkdirat`, `openat`, `renameat`, `unlinkat`
-- `src-tauri/src/task_start/retention.rs` — `fcntl`, `flock`, `from_raw_fd`, `last_os_error`, `openat`
-- `src-tauri/src/task_successor.rs` — `flock`
+- `src-tauri/src/task_start/retention.rs` — `from_raw_fd`, `openat`
 - `src-tauri/src/workspace_ops.rs` — `from_raw_fd`, `mkdirat`, `openat`
 - `src-tauri/src/workspace_ops/dropped_entries.rs` — `renameat2`, `renameatx_np`
 - `src-tauri/src/workspace_ops/log_tail.rs` — `from_raw_fd`, `openat`
 - `src-tauri/src/workspace_ops/screenshots.rs` — `close`, `closedir`, `dup`, `fdopendir`, `from_ptr`, `from_raw_fd`, `openat`, `readdir`
 - `src-tauri/src/workspace_ops/storage_change.rs` — `flock`, `from_raw_fd`, `geteuid`, `openat`
-- `src-tauri/src/writer_lock.rs` — `flock`
+- `src-tauri/src/writer_lock.rs` — `fcntl`, `flock`, `last_os_error`
 - `src-tauri/src/workspace_ops/storage_change/inventory.rs` — `__errno_location`, `__error`, `assume_init`, `close`, `closedir`, `fcntl`, `fdopendir`, `from_ptr`, `from_raw_fd`, `fstatat`, `openat`, `readdir`, `*errno`
 - `scripts/check-rust-backend-guardrails.py` — `check_unsafe_invariants`
