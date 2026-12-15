@@ -42,6 +42,8 @@ Hosted CI runs the harness suite with four workers on four vCPUs, so a child pro
 - **Outer timeouts are hang guards.** A subprocess `timeout=`, `communicate(timeout=...)` or poll deadline around a command protects against hangs; it is not an assertion. Give it generous headroom (60 s is the convention). Assert the command's own budget from its reported result, such as elapsed seconds.
 - **No fixed sleep as synchronization.** Wait for the condition with a bounded poll, a pipe read, a barrier or a channel. A sleep is fine only to show that something does not happen, or to age a clock-granular value such as an mtime.
 
+To prove a busy-writer refusal, do not wait out the real writer budget: patch `git_mutation_lock.time` with `FakeClock` in process, or pass `harness_kit.lock_clock_env` to a CLI child and assert `lock_clock_waits`. One public test keeps the real wait.
+
 To prove a race fix, widen the gap with a temporary injected delay in the fixture: the test must fail before the fix and pass after it. [Frontend testing](frontend-testing.md#timing-sensitive-tests) owns asynchronous UI effects.
 
 ## Fake GitHub for harness smoke
