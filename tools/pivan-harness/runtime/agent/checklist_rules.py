@@ -35,6 +35,18 @@ def is_valid_created_at(value: str) -> bool:
     return parsed.tzinfo is not None and parsed.utcoffset() == timezone.utc.utcoffset(parsed)
 
 
+def has_phase_checkboxes(lines: Iterable[str]) -> bool:
+    in_phases = False
+    for line in lines:
+        if re.match(r"^#{1,2}\s+", line):
+            if in_phases:
+                break
+            in_phases = bool(re.fullmatch(r"##\s+Phases\s*", line))
+        elif in_phases and re.match(r"^\s*[-*+]\s+\[[ xX-]\]\s+\S", line):
+            return True
+    return False
+
+
 def verify_content(content: str, path: PurePath) -> list[str]:
     return verify(visible_lines(content), path)
 
@@ -113,6 +125,13 @@ def verify(lines: Iterable[str], path: PurePath) -> list[str]:
             break
     if not goal_found and is_active:
         violations.append("R7: Missing '## Goal' section")
+
+    if is_active:
+        top_level_phase = next((line for line in lines if re.match(r"^##\s+Phase\s+\S", line)), None)
+        if top_level_phase is not None:
+            violations.append(f"R17: Move '{top_level_phase.strip()[:60]}' under '## Phases' as '### Phase N — Name'")
+        elif not has_phase_checkboxes(lines):
+            violations.append("R17: Add phase checkboxes under '### Phase N — Name' in the first '## Phases' section")
 
     phases_section = any(re.match(r'^##\s+Phases?\b', line) for line in lines)
 
