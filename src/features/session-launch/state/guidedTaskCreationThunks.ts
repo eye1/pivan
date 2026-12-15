@@ -83,6 +83,7 @@ export const startGuidedCreateTaskSession = createAsyncThunk<
       const prompt =
         preparedPrompt?.prompt ??
         (await buildWorkspaceGuidedCreateTaskPrompt({ intake, workspace }));
+      const epicId = intake.target.mode === "existing" ? intake.target.epicId : null;
       const taskTypeLabel = guidedCreateTaskCategoryLabel(intake);
       const sessionName = intake.proposedSlug
         ? creatorSlugSessionName(intake.proposedSlug)
@@ -103,6 +104,7 @@ export const startGuidedCreateTaskSession = createAsyncThunk<
             const id = await piRpcStartSession(rpcSessionId, undefined, {
               displayType: "creator",
               freshConversation: true,
+              ...(epicId ? { creatorEpicId: epicId } : {}),
               ...(delegation ? { creatorClaim: delegation.claim } : {}),
             });
             startedSessionId = rpcSessionId;
@@ -158,7 +160,7 @@ export const startGuidedCreateTaskSession = createAsyncThunk<
                 label,
                 launchIdentity: {
                   role: "creator",
-                  epicId: intake.target.mode === "existing" ? intake.target.epicId : null,
+                  epicId,
                   createIntake: {
                     taskTypeLabel,
                     idea: intake.idea.trim(),

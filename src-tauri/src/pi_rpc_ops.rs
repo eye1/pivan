@@ -426,6 +426,7 @@ fn task_path(shell_context: Option<&PiRpcShellContextInput>) -> Option<&str> {
 
 pub(crate) struct PiRpcStartRequest<'a> {
     pub(crate) display_type: Option<pivan_domain::pi_history::PiSessionDisplayType>,
+    pub(crate) creator_epic_id: Option<String>,
     pub(crate) session_file_path: Option<&'a str>,
     pub(crate) fresh_conversation: bool,
     pub(crate) authority: LaunchOriginInput<'a>,
@@ -500,6 +501,7 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
 ) -> Result<(), String> {
     let PiRpcStartRequest {
         display_type,
+        creator_epic_id,
         session_file_path,
         fresh_conversation,
         authority,
@@ -546,6 +548,7 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
         session_id,
         session_prompt,
         display_type,
+        creator_epic_id,
         session_file_path,
         fresh_conversation,
         origin,
@@ -562,6 +565,7 @@ struct NativeStartup<'a, R: Runtime> {
     session_id: &'a str,
     session_prompt: Option<&'a str>,
     display_type: Option<pivan_domain::pi_history::PiSessionDisplayType>,
+    creator_epic_id: Option<String>,
     session_file_path: Option<&'a str>,
     fresh_conversation: bool,
     origin: LaunchOrigin<'a>,
@@ -1000,7 +1004,12 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
             self.numeric_id,
             self.shell_context.clone(),
         );
-        recovery.capture_display_type(self.display_type);
+        let creator_epic_id = if self.fresh_conversation && self.session_file_path.is_none() {
+            self.creator_epic_id.take()
+        } else {
+            None
+        };
+        recovery.capture_launch_display(self.display_type, creator_epic_id);
         let recovery = Arc::new(Mutex::new(recovery));
         pi_live::install(NativeInstallation {
             read_cwd: self.workspace_root.clone(),
