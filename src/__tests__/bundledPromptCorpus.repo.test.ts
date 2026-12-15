@@ -84,6 +84,24 @@ describe("app-owned prompt corpus", () => {
     expect(parsed?.confirmation).toBeUndefined();
     expect(parsed?.questions[0].multiSelect).toBeUndefined();
   });
+  it("routes safe recovery and friction separately from necessary operator decisions", async () => {
+    const { content } = await readBundledPromptTemplate("operator-stop-messages");
+    const [beforeAsking, whenStopping] = content.split("## When you need to stop");
+    expect(beforeAsking).toContain("goal, settled decisions, current evidence and authority");
+    expect(beforeAsking).toMatch(
+      /safe, authorized route remains.*verify.*continue without a questionnaire/,
+    );
+    expect(beforeAsking).toMatch(/diagnostic step that can yield new evidence, not a blind retry/);
+    expect(beforeAsking).toContain("Never bypass a gate or guess at permission");
+    expect(beforeAsking).toMatch(/`task\/task-state\.md` §0; it is record-only/);
+    expect(beforeAsking).toContain("Keep cheap one-offs in the trace");
+    expect(beforeAsking).toMatch(/stop only the affected action, finish independent work/);
+    expect(beforeAsking).toMatch(
+      /Ask only for a necessary operator decision.*recommendation when known/,
+    );
+    expect(beforeAsking).toContain("existing clarification format and approval rules");
+    expect(whenStopping).toMatch(/external party owns the wait.*no operator action is needed/);
+  });
   it("serves one standalone stop-message rule that excludes final reports", async () => {
     const rule = await readBundledPromptTemplate("operator-stop-messages");
     const text = rule.content;
@@ -100,7 +118,6 @@ describe("app-owned prompt corpus", () => {
     expect([...positions].sort((a, b) => a - b)).toEqual(positions);
     expect(text).toContain("without headings or labeled fields");
     expect(text).toContain("never invent a cause");
-    expect(text).toContain("no operator action is needed");
     expect(text).toContain("do not hide them for brevity");
     expect(text).toContain("does not apply to final completion reports");
     expect(text.length).toBeLessThan(2000);
