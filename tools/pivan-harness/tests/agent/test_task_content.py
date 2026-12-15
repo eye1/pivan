@@ -130,12 +130,18 @@ def test_independent_unsafe_target_writer_and_git_refuse_without_lifecycle_chang
             mod.resolve_context(alias)
         return
     else:
+        import git_mutation_lock as locks
+        from harness_kit import FakeClock
+        monkeypatch.setattr(locks, "time", FakeClock())
         fd = os.open(task, os.O_RDONLY | os.O_DIRECTORY)
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
     before = [(task / name).read_bytes() for name in ("checklist.md", "kanban.json", ".lock")]
     try:
         result = finish(task)
         assert not result.lifecycle_persisted, result
+        if fd is not None:
+            assert locks.time.now == locks.COMMAND
+            assert any("Task folder is busy" in blocker for blocker in result.blockers), result
         assert before == [(task / name).read_bytes() for name in ("checklist.md", "kanban.json", ".lock")]
         if hazard == "index-lock":
             assert (tmp_path / ".git/index.lock").read_text() == "foreign writer"

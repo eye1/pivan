@@ -276,10 +276,13 @@ def test_remote_collision_retries_with_fresh_id_preserving_creation_metadata_and
 
 
 def test_legacy_reservation_and_receipt_holders_preserve_effect_boundary(tmp_path):
+    import git_mutation_lock as locks
+    from harness_kit import lock_clock_env, lock_clock_waits
     from task_stub_files import lock_path_for
     ws, remote = init_repo_with_remote(tmp_path)
     outbox = channel(tmp_path, ws, 'origin-test')
-    env = tool_env(tmp_path, ws, outbox)
+    clock = tmp_path / 'lock-clock'
+    env = tool_env(tmp_path, ws, outbox, **lock_clock_env(clock))
     reservation = lock_path_for(ws / 'epics' / EPIC, ws)
     reservation.touch()
     before = head(remote, 'main')
@@ -287,6 +290,7 @@ def test_legacy_reservation_and_receipt_holders_preserve_effect_boundary(tmp_pat
         denied = create_stub(ws, env=env, json_output=False)
         assert denied.returncode == 1 and 'no ID reserved' in denied.stderr
         assert not (ws / TASK).exists() and head(remote, 'main') == before
+        assert lock_clock_waits(clock) == []
     sequence = outbox / 'sequence.lock'
     sequence.touch()
     with held_writer(sequence):
@@ -294,6 +298,7 @@ def test_legacy_reservation_and_receipt_holders_preserve_effect_boundary(tmp_pat
         assert published.returncode == 0 and published.json['push_status'] == 'pushed'
         assert 'notification failed after successful push' in published.stderr
         assert 'Do not reserve or publish again' in published.stderr
+        assert lock_clock_waits(clock) == [locks.COMMAND]
     assert published.json['commit'] == head(remote, 'main')
     assert head(ws, 'HEAD^') == before and not receipts(outbox)
     assert not (outbox / 'sequence').exists() and sequence.exists()

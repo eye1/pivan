@@ -54,9 +54,9 @@ Lane/state: QA / Working. Next action: Inspect CLI.
 """
 
 
-def cli(path, operation, *selectors):
+def cli(path, operation, *selectors, env=None):
     return subprocess.run([sys.executable, str(SCRIPT), operation, str(path), *selectors],
-                          capture_output=True, text=True)
+                          capture_output=True, text=True, env=env)
 
 
 @pytest.fixture
@@ -298,13 +298,17 @@ def test_detected_stale_snapshot_never_overwritten(checklist, kind):
         assert not list(checklist.parent.glob(".checklist-check-*"))
 
 
-def test_overlapping_writer_is_rejected_without_artifacts(checklist):
+def test_overlapping_writer_is_rejected_without_artifacts(checklist, tmp_path):
+    from harness_kit import lock_clock_env, lock_clock_waits
+    import git_mutation_lock as locks
+    clock = tmp_path / "lock-clock"
     with checklist.open("rb") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        result = cli(checklist, "check", "A/1")
+        result = cli(checklist, "check", "A/1", env={**os.environ, **lock_clock_env(clock)})
         assert result.returncode == 1
         assert "busy" in result.stderr
         assert result.stdout == ""
+        assert lock_clock_waits(clock) == [locks.COMMAND]
     assert checklist.read_bytes() == CONTENT.encode()
     assert list(checklist.parent.iterdir()) == [checklist]
 

@@ -11,13 +11,14 @@ from test_rh_task_source_setup import run_setup
 import task_worktree_owner as ownership
 
 
-def setup(resources, *args):
+def setup(resources, *args, extra_env=None):
     root, task, _, primary, _, _ = resources
     env = isolated_env({
         "PIVAN_REPOSITORIES_ROOT": str(primary.parent),
         "PIVAN_WORKTREE_ROOT": os.environ["PIVAN_WORKTREE_ROOT"],
         "GIT_CONFIG_GLOBAL": os.devnull,
         "GIT_CONFIG_NOSYSTEM": "1",
+        **(extra_env or {}),
     }, workspace=root, drop_prefixes=("GIT_",))
     return run_setup(root, task, env, "--repo", "demo", *args)
 
@@ -200,15 +201,19 @@ def test_interrupted_after_git_allocation_retries_same_owner_without_history_los
     assert (scratch / "source-worktree").resolve() == target
 
 
-def test_concurrent_task_transaction_refuses_then_reuses(resources):
+def test_concurrent_task_transaction_refuses_then_reuses(resources, tmp_path):
     import fcntl
+    import git_mutation_lock as locks
+    from harness_kit import lock_clock_env, lock_clock_waits
+    clock = tmp_path / "lock-clock"
     _, task, _, _, _, _ = resources
     reopen(resources)
     fd = os.open(task, os.O_RDONLY | os.O_DIRECTORY)
     try:
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        result = setup(resources)
+        result = setup(resources, extra_env=lock_clock_env(clock))
         assert result.returncode != 0 and "Task folder is busy" in result.stderr
+        assert lock_clock_waits(clock) == [locks.COMMAND]
     finally:
         os.close(fd)
     assert setup(resources).returncode == 0

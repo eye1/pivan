@@ -21,9 +21,9 @@ def completion_task(tmp_path):
     return tmp_path, task
 
 
-def public_finalize(workspace, task, *arguments, synthetic_channels=None):
+def public_finalize(workspace, task, *arguments, synthetic_channels=None, env=None):
     return cli(FIXTURE_CLI, HARNESS_ROOT, "--workspace", workspace, "task-finalize", task, *arguments,
-               cwd=workspace, env=isolated_env(synthetic_channels), timeout=30)
+               cwd=workspace, env=isolated_env({**(synthetic_channels or {}), **(env or {})}), timeout=30)
 
 
 def test_explicit_completion_preserves_accepted_observations(completion_task):

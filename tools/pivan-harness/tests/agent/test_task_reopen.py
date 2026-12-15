@@ -145,12 +145,16 @@ def test_refuses_invalid_arguments(task, capsys, args):
     assert snapshot(task) == before
 
 
-def test_refuses_concurrent_task_writer(task, capsys):
+def test_refuses_concurrent_task_writer(task, capsys, monkeypatch):
     before = snapshot(task)
-    from git_mutation_lock import COMMAND, task_folder
-    with task_folder(task, task.parents[2], wait=COMMAND):
+    import git_mutation_lock as locks
+    from harness_kit import FakeClock
+    with locks.task_folder(task, task.parents[2], wait=locks.COMMAND):
+        clock = FakeClock()
+        monkeypatch.setattr(locks, "time", clock)
         code, result = invoke(task, capsys, *ARGS)
     assert code == 1 and "Task folder is busy" in result["detail"]
+    assert clock.now == locks.COMMAND
     assert snapshot(task) == before
 
 
