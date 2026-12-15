@@ -612,10 +612,10 @@ Only an actual Done or Cancelled judgment includes a handoff. The
 opens it with `## Task handoff <!-- pivan-task-handoff: done -->` on its own line
 (`cancelled` for cancellation), making the handoff expanded by default. Below the
 heading come the outcome, a linked grid of all PRs and their states (or a reason
-there is no PR), what changed, and **Needs you**. If the task recorded any friction,
-a Done handoff then shows one **Friction recorded: N entries** line that links to
-`friction.md`, counted after closing. The line is absent for zero entries and on
-Cancelled handoffs. **Worth knowing** follows only for consequential exceptions.
+there is no PR), what changed, and **Needs you**. When [`task-finalize`](pivan-harness-cli.md#attributed-task-completion)
+prints a positive friction count, a Done handoff then shows one
+**Friction recorded: N entries** line linked to `friction.md`. Cancelled handoffs
+omit the line. **Worth knowing** follows only for consequential exceptions.
 A Done handoff ends with a plain **Change size** label and one visible
 [breakdown](pivan-harness-cli.md#pr-change-size-breakdown) per merged PR with a
 recorded measurement, titled by number. There is no separate toggle; Change size

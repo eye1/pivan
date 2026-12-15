@@ -22,7 +22,7 @@ LOCKED_WRITE = (
     "write-checklist", "read-closed-checklist", "unchanged-closed", "write-kanban", "read-closed-kanban", "-kanban",
 )
 LOCKED_RELEASE = ("+kanban", "unchanged-lifecycle-lock", "read-closed-kanban", "release", "-kanban")
-EXIT = ("-index", "-task")
+EXIT = ("-index", "-task", "read-friction")
 
 
 @pytest.mark.parametrize("stop,options,expected,outcome,tail", [
@@ -64,7 +64,10 @@ def test_finalize_requests_effects_in_order(monkeypatch, context, stop, options,
         finally:
             seen.append("-" + label)
 
-    def read(path):
+    def read(path, **kwargs):
+        if path == context.task_dir / "friction.md":
+            seen.append("read-friction")
+            return None
         content = files[path]
         label = {
             original_checklist: "read-original-checklist", closed_checklist: "read-closed-checklist",
@@ -126,6 +129,7 @@ def test_finalize_requests_effects_in_order(monkeypatch, context, stop, options,
     assert result.outcome == outcome and result.pending_tail == tail
     assert result.lifecycle_persisted == result.lifecycle_written == (not options.get("dry_run", False))
     assert result.accepted_by == "tester"
+    assert result.friction_entries == 0
     if stop:
         assert "Prior acceptance is retained" in result.next_action
 
