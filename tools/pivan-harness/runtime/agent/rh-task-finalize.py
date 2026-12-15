@@ -33,6 +33,9 @@ def print_summary(result: FinalizeResult) -> None:
             print(f"- {item}")
     if result.next_action:
         print(f"Next action: {result.next_action}")
+    if result.outcome in {"finalized", "finalized-partial"}:
+        count = result.friction_entries
+        print(f"Friction entries: {count if count is not None else 'unavailable'}")
 
 
 def exit_code(outcome: str) -> int:

@@ -13,6 +13,7 @@ import sys
 import task_completion
 import task_scratch_hygiene
 from atomic_write import write_atomic
+from friction_entry_rules import count_entries
 from kanban_schema_runtime import validate as validate_kanban
 from task_closure import fact
 from task_completion_policy import (
@@ -34,6 +35,9 @@ from task_completion_policy import (
     without_completed_blockers,
 )
 from task_start import COMPLETION_ACKNOWLEDGMENTS
+
+
+FRICTION_PREVIEW_MAX_BYTES = 2 * 1024 * 1024
 
 
 @dataclass
@@ -70,6 +74,7 @@ class FinalizeResult:
     completed_tails: list[str] = field(default_factory=list)
     pending_tail: str | None = "lifecycle"
     scratch_hygiene: dict | None = None
+    friction_entries: int | None = None
 
 
 @dataclass
@@ -360,6 +365,14 @@ def verify_lock_owner(ctx: FinalizeContext, result: FinalizeResult, current_owne
     return True
 
 
+def friction_entry_count(task_dir: Path) -> int | None:
+    try:
+        data = task_completion.read_regular(task_dir / "friction.md", max_bytes=FRICTION_PREVIEW_MAX_BYTES)
+        return count_entries(data.decode("utf-8")) if data is not None else 0
+    except (OSError, ValueError):
+        return None
+
+
 def finalize(
     ctx: FinalizeContext,
     *,
@@ -519,6 +532,8 @@ def finalize(
         result.next_action = ("Completion persisted with a partial tail; reconcile the reported effect without rewriting the lifecycle."
                               if result.lifecycle_persisted else "Resolve the target, representation or concurrent-writer refusal; no completion was persisted.")
     finally:
+        if result.outcome in {"finalized", "finalized-partial"}:
+            result.friction_entries = friction_entry_count(ctx.task_dir)
         if result.lifecycle_persisted and result.pending_tail is not None and result.outcome != "finalized":
             result.next_action = recovery_next_action(
                 result.next_action, result.pending_tail, str(ctx.task_dir), resolve_closure,

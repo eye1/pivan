@@ -1843,6 +1843,7 @@ it from an unrelated edit.
 
 `--dry-run` evaluates the same refusals with no lifecycle/enrollment/acknowledgment effects.
 `--pr-json` is optional metadata for the separate post-completion base-CI enrollment tail, not admission.
+Finalized and partial summaries (including already-Done recovery and successful dry runs) print `Friction entries: N` using the card and Cockpit rules: ignore fenced examples, print zero for missing `friction.md` and `unavailable` if it can't be read. The count never gates close.
 After the `RESULT:` block, an In-progress Kanban task gets the advisory [checklist progress reminder](kanban-workflows.md#checklist-progress-reminders-t1751),
 read before lifecycle is written; it never gates completion or changes the exit code.
 
@@ -1904,18 +1905,10 @@ validation) warns about Done-checklist/non-Done-or-incomplete Kanban independent
 read-only, non-certifying and nonblocking, including explicitly labeled out-of-scope
 observations; existing schema/reverse-direction errors remain errors.
 
-The former `kanban-terminal-state` command is retired; its read-only structural
-inspection stays internal (used by other helpers) with compatible
-strict/soft exit and RESULT spellings. `close-eligible` is not approval or proof of validation.
-It no longer classifies success/failure prose, queries PR providers or consumes optional
-report assessment. Finalizer and foreground merge have no report-based admission edge; unattended merging is retired.
-Missing, expired or damaged selectors/reports cannot veto supported completion.
-
-The session still owns engineering sufficiency and explains explicitly accepted unfinished
-delivery. Report failed/unknown/skipped observations truthfully; native settlement,
-independent successor consent, checked-merge controls and resource fences remain separate.
-See [participant compatibility, retirement and rollback](terminal-evidence.md#attributed-completion-t1229).
-Optional reporting APIs above retain their wire behavior, never lifecycle authority.
+Retired `kanban-terminal-state` inspection is internal and read-only; its strict/soft
+exit codes and `RESULT` spellings are unchanged. It does not interpret prose, query
+providers or assess reports. Optional reporting APIs retain their wire behavior,
+not lifecycle authority. See [completion authority, independent gates and compatibility](terminal-evidence.md#attributed-completion-t1229).
 
 ## Reopen a Done task
 

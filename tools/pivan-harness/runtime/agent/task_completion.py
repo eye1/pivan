@@ -88,17 +88,17 @@ def recheck_git(workspace, index, expected):
         raise ValueError("HEAD or index changed during completion; reconcile without overwriting it.")
 
 
-def read_regular(path):
+def read_regular(path, *, max_bytes=1024 * 1024):
     try:
         fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     except FileNotFoundError:
         return None
     with os.fdopen(fd, "rb") as stream:
         info = os.fstat(stream.fileno())
-        if not stat.S_ISREG(info.st_mode) or info.st_size > 1024 * 1024:
+        if not stat.S_ISREG(info.st_mode) or info.st_size > max_bytes:
             raise ValueError(f"Unsupported completion input type/size: {path.name}")
-        data = stream.read(1024 * 1024 + 1)
-        if len(data) > 1024 * 1024:
+        data = stream.read(max_bytes + 1)
+        if len(data) > max_bytes:
             raise ValueError(f"Unsupported completion input size: {path.name}")
         return data
 

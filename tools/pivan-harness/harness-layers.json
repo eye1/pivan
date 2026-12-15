@@ -137,8 +137,9 @@
     {
       "name": "friction-scan-rules",
       "layer": "domain",
-      "role": "Pi session and friction entry parsing, redaction, aggregation and pure report formatting.",
+      "role": "Task friction counts, Pi session and friction scan parsing, redaction, aggregation and pure report formatting.",
       "modules": [
+        "friction_entry_rules",
         "friction_scan_rules"
       ]
     },
@@ -456,7 +457,7 @@
     {"module": "rh-task-create-name", "bytes": 4120, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-task-create-session", "bytes": 5224, "reason": "Parse the read-only launch questionnaire mode and document its answer mapping."},
     {"module": "rh-task-creation-check", "bytes": 1461, "reason": "Clarify that the read-only packet check can run before the last finalization write."},
-    {"module": "rh-task-finalize", "bytes": 4997, "reason": "Size after extracting completion rules and orchestration."},
+    {"module": "rh-task-finalize", "bytes": 5182, "reason": "Render the post-close friction count without replacing existing result fields."},
     {"module": "rh-task-pr-brief", "bytes": 1078, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-task-pr-merge", "bytes": 2938, "reason": "Size after retargeting the Kanban writer import."},
     {"module": "rh-task-pr-outcomes", "bytes": 7513, "reason": "Enrollment receipt checks import the domain and application owners directly."},

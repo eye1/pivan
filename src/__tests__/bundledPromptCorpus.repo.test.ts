@@ -415,7 +415,9 @@ describe("app-owned prompt corpus", () => {
     );
     expect(handoff).toContain("`PR | What it delivered | State`");
     expect(handoff).toContain("Non-blocking warnings go only in trace");
-    expect(handoff).not.toMatch(/PR: <url>|commit SHAs|release-note decision|task-finalize|RESULT/);
+    expect(
+      handoff.replace("Copy N from `Friction entries: N` printed by `task-finalize`.", ""),
+    ).not.toMatch(/PR: <url>|commit SHAs|release-note decision|task-finalize|RESULT/);
     for (const gate of ["QA manual smoke gate:", "Review/PR gate:", "Deploy/release gate:"]) {
       expect(dispatcher).toContain(gate);
     }
