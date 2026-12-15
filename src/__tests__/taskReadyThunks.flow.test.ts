@@ -6,10 +6,11 @@ import {
   makeTaskSummary,
   makeKanbanMetadata,
 } from "./factories/index";
-import { uiPrefsSlice } from "../store/slices/uiPrefsSlice";
+import { notificationDismiss, uiPrefsSlice } from "../store/slices/uiPrefsSlice";
 import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
 import { reconcileTaskReady } from "../features/kanban/events/taskReadyThunks";
 import { pendingTaskReady, taskReadyOperation } from "../services/taskReady";
+import { scanCurrentWorkspace } from "../services/workspace";
 import { startKanbanSchedulerDispatcher } from "../features/kanban/state/kanbanThunks";
 
 vi.mock("../services/taskReady", () => ({
@@ -36,6 +37,7 @@ vi.mock("../services/workspace", () => ({ scanCurrentWorkspace: vi.fn(async () =
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(scanCurrentWorkspace).mockResolvedValue(workspace);
   launch.mockReset().mockResolvedValue(undefined);
   vi.mocked(pendingTaskReady).mockResolvedValue(
     tasks.map((task) => ({ eventId: task.id, workspaceRoot: "/ws", taskPath: task.path.slice(4) })),
@@ -219,6 +221,72 @@ describe("verified background handoff", () => {
     await reconcile();
     expect(taskReadyOperation).toHaveBeenLastCalledWith("creator", "T0001", "finish", "started");
     expect(launch).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows one lost-consent warning naming Kanban Start without claiming or launching", async () => {
+    const store = createTestStore();
+    const finalized = { ...tasks[0], taskCreationState: "finalized" as const };
+    store.dispatch(workspaceLoaded(workspace));
+    vi.mocked(scanCurrentWorkspace).mockResolvedValue({
+      ...workspace,
+      epics: [makeEpicSummary({ tasks: [finalized] })],
+    });
+    vi.mocked(pendingTaskReady).mockResolvedValue([
+      {
+        eventId: "publication",
+        workspaceRoot: "/ws",
+        taskPath: finalized.path.slice(4),
+        lostConsent: true,
+      },
+    ]);
+    vi.mocked(taskReadyOperation)
+      .mockResolvedValueOnce({ status: "warn" })
+      .mockResolvedValueOnce({ status: "skipped" });
+    const reconcile = (onIdle: boolean) =>
+      store.dispatch(reconcileTaskReady({ rpcSessionId: "creator", onIdle })).unwrap();
+    await reconcile(false);
+    expect(taskReadyOperation).not.toHaveBeenCalled();
+    await reconcile(true);
+    expect(store.getState().uiPrefs.notifications).toEqual([
+      {
+        id: "task-ready-publication",
+        type: "warning",
+        message: "T0001: Autostart was unavailable. Use Start in Kanban.",
+      },
+    ]);
+    store.dispatch(notificationDismiss("task-ready-publication"));
+    await reconcile(true);
+    expect(store.getState().uiPrefs.notifications).toEqual([]);
+    expect(vi.mocked(taskReadyOperation).mock.calls).toEqual([
+      ["creator", "publication", "warn-if-lost"],
+      ["creator", "publication", "warn-if-lost"],
+    ]);
+    expect(launch).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { taskCreationState: "creating" as const },
+    { taskCreationState: null },
+    { taskCreationState: "finalized" as const, statusText: "✅ Done" },
+  ])("does not warn for an ineligible or unfinalized ticket: %j", async (state) => {
+    const store = createTestStore();
+    store.dispatch(workspaceLoaded(workspace));
+    vi.mocked(scanCurrentWorkspace).mockResolvedValue({
+      ...workspace,
+      epics: [makeEpicSummary({ tasks: [{ ...tasks[0], ...state }] })],
+    });
+    vi.mocked(pendingTaskReady).mockResolvedValue([
+      {
+        eventId: "publication",
+        workspaceRoot: "/ws",
+        taskPath: tasks[0].path.slice(4),
+        lostConsent: true,
+      },
+    ]);
+    await store.dispatch(reconcileTaskReady({ rpcSessionId: "creator", onIdle: true })).unwrap();
+    expect(taskReadyOperation).not.toHaveBeenCalled();
+    expect(launch).not.toHaveBeenCalled();
+    expect(store.getState().uiPrefs.notifications).toEqual([]);
   });
 
   it("does not start without native consent or start twice after the CLI path claims", async () => {

@@ -11,6 +11,7 @@ use std::{
 use std::process::Command;
 
 mod creator_name;
+mod launch_consent;
 mod notification;
 mod pending;
 mod producer_compat;
@@ -22,8 +23,8 @@ use pivan_domain::task_authority::Receipt;
 use pivan_domain::task_authority::RETENTION_SECONDS;
 const MAX_RECEIPTS: usize = 64;
 
-#[derive(Clone, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Context {
     schema_version: u8,
     origin: String,
@@ -58,6 +59,7 @@ pub(crate) struct Channel {
     directory_identity: notification::Identity,
     notification: Option<notification::Notification>,
     creator_name_lease: Option<creator_name::Lease>,
+    can_configure_ready: bool,
     ready_consent: Option<bool>,
     implementation_overrides: Option<ready::ImplementationOverrides>,
 }
@@ -145,6 +147,9 @@ impl Channel {
                         && fs::remove_dir_all(&directory).is_ok()
                     {
                         retained -= 1;
+                        if launch_consent::remove(&directory).is_err() {
+                            eprintln!("task-ready: could not remove expired launch consent");
+                        }
                     }
                 }
                 continue;
@@ -154,6 +159,9 @@ impl Channel {
             }
             if resume.is_some_and(|p| Path::new(p) == context.session_path)
                 && context.workspace_root == workspace
+                && entry.file_name() == std::ffi::OsStr::new(&context.origin)
+                && context.session_path
+                    == session_root.join(format!("guided-create-{}.jsonl", context.origin))
             {
                 let owner = claim(&directory)?;
                 if notification::identity(&directory)? != directory_identity
@@ -170,6 +178,12 @@ impl Channel {
                     Err(e) if e.kind() == std::io::ErrorKind::NotFound => 0,
                     Err(e) => return Err(format!("task-created acknowledgment unavailable: {e}")),
                 };
+                launch_consent::discard_replaced(&directory);
+                let (ready_consent, implementation_overrides) =
+                    launch_consent::restore(&directory, &context, &directory_identity)
+                        .map_or((None, None), |(enabled, overrides)| {
+                            (Some(enabled), overrides)
+                        });
                 bind_planner_history(&directory, &context);
                 return Ok(Some(Self {
                     session_path: context.session_path.clone(),
@@ -184,8 +198,9 @@ impl Channel {
                     attempts: Default::default(),
                     acknowledged_sequence,
                     invalidated: false,
-                    ready_consent: None,
-                    implementation_overrides: None,
+                    can_configure_ready: false,
+                    ready_consent,
+                    implementation_overrides,
                 }));
             }
         }
@@ -240,18 +255,29 @@ impl Channel {
             attempts: Default::default(),
             acknowledged_sequence: 0,
             invalidated: false,
+            can_configure_ready: true,
             ready_consent: None,
             implementation_overrides: None,
         }))
     }
 
     pub(crate) fn ensure_current_directory(&self) -> Result<(), String> {
-        if self.invalidated
-            || self
-                .owner
-                .verify(&self.directory.join("owner.lock"))
-                .is_err()
-            || notification::identity(&self.directory)? != self.directory_identity
+        if self.invalidated {
+            return Err("publication origin unavailable or replaced".into());
+        }
+        self.ensure_directory_binding()
+    }
+
+    fn ensure_directory_binding(&self) -> Result<(), String> {
+        let identity = notification::identity(&self.directory).ok();
+        if identity.as_ref() != Some(&self.directory_identity) {
+            launch_consent::discard_replaced(&self.directory);
+            return Err("publication origin unavailable or replaced".into());
+        }
+        if self
+            .owner
+            .verify(&self.directory.join("owner.lock"))
+            .is_err()
         {
             return Err("publication origin unavailable or replaced".into());
         }
@@ -347,7 +373,7 @@ impl Channel {
             .persist(self.directory.join("acknowledged"))
             .map_err(|e| e.to_string())?;
         self.acknowledged_sequence = sequence;
-        if self.ready_consent == Some(true) {
+        if self.expects_autostart() {
             return Ok(());
         }
         let older: Vec<_> = self
@@ -370,8 +396,18 @@ impl Channel {
 
     pub(crate) fn invalidate(&mut self) -> Result<(), String> {
         self.invalidated = true;
+        self.can_configure_ready = false;
+        self.implementation_overrides = None;
         self.creator_name_lease = None;
         self.notification = None;
+        let identity = notification::identity(&self.directory).ok();
+        if identity.as_ref() != Some(&self.directory_identity) {
+            launch_consent::discard_replaced(&self.directory);
+            return Ok(());
+        }
+        self.owner.verify(&self.directory.join("owner.lock"))?;
+        launch_consent::remove(&self.directory)
+            .map_err(|_| "launch consent could not be invalidated")?;
         match fs::remove_file(self.directory.join("planner-history.json")) {
             Ok(()) => Ok(()),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
@@ -379,8 +415,8 @@ impl Channel {
         }
     }
 
-    pub(crate) fn snapshot(&mut self, workspace: &Path) -> Snapshot {
-        let mut snapshot = Snapshot {
+    fn empty_snapshot(&self) -> Snapshot {
+        Snapshot {
             capable: true,
             origin: Some(self.context.origin.clone()),
             acknowledged_sequence: self.acknowledged_sequence,
@@ -388,7 +424,11 @@ impl Channel {
             receipts: vec![],
             pending_publications: self.pending_publications.values().cloned().collect(),
             diagnostics: vec![],
-        };
+        }
+    }
+
+    pub(crate) fn snapshot(&mut self, workspace: &Path) -> Snapshot {
+        let mut snapshot = self.empty_snapshot();
         if self.ensure_current_directory().is_err() {
             snapshot
                 .diagnostics
@@ -396,9 +436,20 @@ impl Channel {
             return snapshot;
         }
         snapshot.creator_slug = self.creator_slug(workspace);
+        self.collect_receipts(workspace, &mut snapshot);
+        snapshot
+    }
+
+    fn origin_receipts(&mut self, workspace: &Path) -> Vec<Receipt> {
+        let mut snapshot = self.empty_snapshot();
+        self.collect_receipts(workspace, &mut snapshot);
+        snapshot.receipts
+    }
+
+    fn collect_receipts(&mut self, workspace: &Path, snapshot: &mut Snapshot) {
         let Ok(entries) = fs::read_dir(&self.directory) else {
             snapshot.diagnostics.push("channel-unavailable".into());
-            return snapshot;
+            return;
         };
         for entry in entries
             .take(256)
@@ -473,7 +524,6 @@ impl Channel {
             snapshot.receipts.clear();
             snapshot.diagnostics.push("ambiguous-sequence".into());
         }
-        snapshot
     }
 }
 

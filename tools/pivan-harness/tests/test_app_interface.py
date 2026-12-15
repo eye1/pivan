@@ -278,10 +278,12 @@ def test_ready_digest_shared_with_legacy_verifier_and_read_only(tmp_path):
 def test_ready_inspection_reuses_verifier_without_mutations_or_masking_io_errors(tmp_path):
     root = workspace(tmp_path)
     task = task_ready_fixture.finalize(root / "epics/E9999-demo/T0001-ready")
-    def inspect():
-        return app.respond(request(root, "task.ready-inspect", {"taskPath": str(task)}), "test")
+    def inspect(**extra):
+        return app.respond(request(root, "task.ready-inspect", {"taskPath": str(task), **extra}), "test")
     before = {str(path): path.read_bytes() for path in root.rglob("*") if path.is_file()}
     assert inspect()["result"] == {"ready": True}
+    assert inspect(intent="idle-handoff")["result"] == {"ready": True}
+    assert not inspect(intent="unknown")["ok"]
     assert before == {str(path): path.read_bytes() for path in root.rglob("*") if path.is_file()}
     with (task / "checklist.md").open("a") as file:
         file.write("\nBlocked by: E9999/T0002 — predecessor must finish first\n")
@@ -290,6 +292,8 @@ def test_ready_inspection_reuses_verifier_without_mutations_or_masking_io_errors
     (task.parent / "INDEX.md").write_text(task_ready_fixture.checklist_index_row(task) + "\n")
     blocked_bytes = {str(path): path.read_bytes() for path in root.rglob("*") if path.is_file()}
     assert inspect()["result"] == {"ready": True}
+    idle = inspect(intent="idle-handoff")
+    assert idle["ok"] and idle["effects"] == [] and not idle["result"]["ready"]
     assert blocked_bytes == {str(path): path.read_bytes() for path in root.rglob("*") if path.is_file()}
     with patch.object(app, "load_domain") as load:
         load.return_value.verify.side_effect = OSError("unreadable disk")

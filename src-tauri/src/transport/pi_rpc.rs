@@ -194,7 +194,6 @@ pub(crate) async fn pi_rpc_task_ready(
             .clone()
             .ok_or("task-ready capability unavailable")?;
         let mut channel = channel.lock().map_err(|e| e.to_string())?;
-        channel.ensure_current_directory()?;
         let result = if operation == "configure" {
             channel.configure_ready(&workspace, enabled, implementation_overrides)
         } else {
