@@ -59,9 +59,7 @@ pub(crate) struct Channel {
     directory_identity: notification::Identity,
     notification: Option<notification::Notification>,
     creator_name_lease: Option<creator_name::Lease>,
-    can_configure_ready: bool,
-    ready_consent: Option<bool>,
-    implementation_overrides: Option<ready::ImplementationOverrides>,
+    ready_consent: launch_consent::Consent,
 }
 
 fn now() -> u64 {
@@ -178,12 +176,8 @@ impl Channel {
                     Err(e) if e.kind() == std::io::ErrorKind::NotFound => 0,
                     Err(e) => return Err(format!("task-created acknowledgment unavailable: {e}")),
                 };
-                launch_consent::discard_replaced(&directory);
-                let (ready_consent, implementation_overrides) =
-                    launch_consent::restore(&directory, &context, &directory_identity)
-                        .map_or((None, None), |(enabled, overrides)| {
-                            (Some(enabled), overrides)
-                        });
+                let ready_consent =
+                    launch_consent::restore(&directory, &context, &directory_identity);
                 bind_planner_history(&directory, &context);
                 return Ok(Some(Self {
                     session_path: context.session_path.clone(),
@@ -198,9 +192,7 @@ impl Channel {
                     attempts: Default::default(),
                     acknowledged_sequence,
                     invalidated: false,
-                    can_configure_ready: false,
                     ready_consent,
-                    implementation_overrides,
                 }));
             }
         }
@@ -255,9 +247,7 @@ impl Channel {
             attempts: Default::default(),
             acknowledged_sequence: 0,
             invalidated: false,
-            can_configure_ready: true,
-            ready_consent: None,
-            implementation_overrides: None,
+            ready_consent: launch_consent::Consent::Fresh,
         }))
     }
 
@@ -396,8 +386,8 @@ impl Channel {
 
     pub(crate) fn invalidate(&mut self) -> Result<(), String> {
         self.invalidated = true;
-        self.can_configure_ready = false;
-        self.implementation_overrides = None;
+        self.ready_consent =
+            launch_consent::Consent::Unavailable(self.ready_consent.launch_choice());
         self.creator_name_lease = None;
         self.notification = None;
         let identity = notification::identity(&self.directory).ok();
@@ -415,8 +405,8 @@ impl Channel {
         }
     }
 
-    fn empty_snapshot(&self) -> Snapshot {
-        Snapshot {
+    pub(crate) fn snapshot(&mut self, workspace: &Path) -> Snapshot {
+        let mut snapshot = Snapshot {
             capable: true,
             origin: Some(self.context.origin.clone()),
             acknowledged_sequence: self.acknowledged_sequence,
@@ -424,11 +414,7 @@ impl Channel {
             receipts: vec![],
             pending_publications: self.pending_publications.values().cloned().collect(),
             diagnostics: vec![],
-        }
-    }
-
-    pub(crate) fn snapshot(&mut self, workspace: &Path) -> Snapshot {
-        let mut snapshot = self.empty_snapshot();
+        };
         if self.ensure_current_directory().is_err() {
             snapshot
                 .diagnostics
@@ -436,21 +422,16 @@ impl Channel {
             return snapshot;
         }
         snapshot.creator_slug = self.creator_slug(workspace);
-        self.collect_receipts(workspace, &mut snapshot);
+        snapshot.receipts = self.origin_receipts(workspace, &mut snapshot.diagnostics);
         snapshot
     }
 
-    fn origin_receipts(&mut self, workspace: &Path) -> Vec<Receipt> {
-        let mut snapshot = self.empty_snapshot();
-        self.collect_receipts(workspace, &mut snapshot);
-        snapshot.receipts
-    }
-
-    fn collect_receipts(&mut self, workspace: &Path, snapshot: &mut Snapshot) {
+    fn origin_receipts(&mut self, workspace: &Path, diagnostics: &mut Vec<String>) -> Vec<Receipt> {
         let Ok(entries) = fs::read_dir(&self.directory) else {
-            snapshot.diagnostics.push("channel-unavailable".into());
-            return;
+            diagnostics.push("channel-unavailable".into());
+            return vec![];
         };
+        let mut receipts = vec![];
         for entry in entries
             .take(256)
             .flatten()
@@ -462,14 +443,14 @@ impl Channel {
                 if workspace == self.context.workspace_root
                     && now().saturating_sub(receipt.published_at) <= RETENTION_SECONDS
                 {
-                    snapshot.receipts.push(receipt.clone());
+                    receipts.push(receipt.clone());
                 }
                 continue;
             }
             let attempts = self.attempts.entry(path.clone()).or_default();
             if *attempts >= 30 {
-                if snapshot.diagnostics.len() < 8 {
-                    snapshot.diagnostics.push(format!(
+                if diagnostics.len() < 8 {
+                    diagnostics.push(format!(
                         "{}: recovery-exhausted",
                         entry.file_name().to_string_lossy()
                     ));
@@ -504,26 +485,20 @@ impl Channel {
             match result {
                 Ok(receipt) => {
                     self.accepted.insert(path, receipt.clone());
-                    snapshot.receipts.push(receipt);
+                    receipts.push(receipt);
                 }
-                Err(reason) => {
-                    if snapshot.diagnostics.len() < 8 {
-                        snapshot
-                            .diagnostics
-                            .push(format!("{}: {reason}", entry.file_name().to_string_lossy()));
-                    }
+                Err(reason) if diagnostics.len() < 8 => {
+                    diagnostics.push(format!("{}: {reason}", entry.file_name().to_string_lossy()));
                 }
+                Err(_) => {}
             }
         }
-        snapshot.receipts.sort_by_key(|r| r.sequence);
-        if snapshot
-            .receipts
-            .windows(2)
-            .any(|r| r[0].sequence == r[1].sequence)
-        {
-            snapshot.receipts.clear();
-            snapshot.diagnostics.push("ambiguous-sequence".into());
+        receipts.sort_by_key(|r| r.sequence);
+        if receipts.windows(2).any(|r| r[0].sequence == r[1].sequence) {
+            receipts.clear();
+            diagnostics.push("ambiguous-sequence".into());
         }
+        receipts
     }
 }
 
