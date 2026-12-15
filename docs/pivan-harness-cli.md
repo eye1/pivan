@@ -352,7 +352,7 @@ Folders without a Kanban record are ignored. Unreadable or invalid records are s
 
 - `checklist list <file>` prints each phase/item address, checkbox state and source line.
 - `checklist check <file> <phase>/<item> [...]` validates the whole selection before writing and prints each item as `changed` or `already-done`. Phase tokens are heading labels (`2`, `A`, `V3.1`), with trailing `:：.;,` stripped, case-sensitive; duplicate labels or labels containing `/` fail. Item positions start at 1 per phase, count all states and nesting levels in document order, and ignore plain bullets, fenced examples and sections outside the first `## Phases`. Addresses belong to the current snapshot: `list` before choosing. Repeated selectors deduplicate. Checking a parent never checks children; already-checked items are unchanged; selecting `[-]`, an invalid address or an invalid checklist rejects the whole batch without writing.
-- Only selected pending state characters change; bytes, line endings, final newline and permissions are preserved, and no-op checks do not rewrite. A pinned parent, single-link checks, a nonblocking writer inode lock and atomic replacement protect writes (external editors need not honor the lock; this is not universal compare-and-swap). On error, inspect `list` before retrying. Checking items never marks Done, syncs progress, appends trace or declares lanes.
+- Only selected pending state characters change; bytes, line endings, final newline and permissions are preserved, and no-op checks do not rewrite. A pinned parent, single-link checks, [ordered writer locks](git-workflows.md#managed-git-mutation-locking) and atomic replacement protect writes (external editors need not honor the lock; this is not universal compare-and-swap). On error, inspect `list` before retrying. Checking items never marks Done, syncs progress, appends trace or declares lanes.
 
 Successful verification prints `✅ valid` and derived progress:
 
@@ -1926,8 +1926,7 @@ never reports the prior accepted lifecycle as absent. Repeated completion does n
 append another acceptance/current-lifecycle close or rewrite completed native publications;
 a missing/foreign native binding remains a separately refused tail, never backfilled.
 
-Matching finalizer and observer writers share a short Kanban commit boundary, outside
-provider reads and enrollment/summary/native tails. An old observation can preserve its
+The [Kanban guard](git-workflows.md#managed-git-mutation-locking) excludes provider reads, enrollment and summaries. An old observation can preserve its
 remote-CI update across only the exact canonical close projection; concurrent control,
 reopen, owner or target edits retain refusal. Mixed/older writers follow
 [installed-helper compatibility](#pivan-harness-cli-and-command-manifest). `kanban-json-validate` (also run by workspace

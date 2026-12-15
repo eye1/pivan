@@ -151,7 +151,7 @@ def task_folder(task, workspace, *, wait):
 
 @contextmanager
 def kanban_writer(task, *, wait):
-    from task_resource_fence import admission
+    from task_resource_fence import admission, verify_admission
     from task_scratch import EPIC_ID, TASK_ID, WORKSPACE_SCRATCH_DIR, no_symlink_components
     task = Path(task).absolute()
     workspace = task.parents[2]
@@ -159,12 +159,16 @@ def kanban_writer(task, *, wait):
             or task.parent.parent != workspace / "epics"):
         raise ValueError(f"expected canonical Kanban task identity: {task}")
     no_symlink_components(task, workspace)
-    with admission(workspace):
-        scratch = workspace / WORKSPACE_SCRATCH_DIR / task.parent.name[:5] / task.name[:5]
-        no_symlink_components(scratch, workspace)
-        scratch.mkdir(mode=0o700, parents=True, exist_ok=True)
-        no_symlink_components(scratch, workspace)
+    with admission(workspace) as root_fd:
+        canonical = workspace.resolve(strict=True)
+        scratch = canonical / WORKSPACE_SCRATCH_DIR / task.parent.name[:5] / task.name[:5]
+        no_symlink_components(scratch, canonical)
+        if scratch not in getattr(_local, "kanban", {}):
+            scratch.mkdir(mode=0o700, parents=True, exist_ok=True)
+        no_symlink_components(scratch, canonical)
         with directory_writer(scratch, KANBAN, wait=wait):
+            verify_admission(workspace, root_fd)
+            verify_admission(canonical, root_fd)
             yield
 
 
