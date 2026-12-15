@@ -2,7 +2,10 @@ from __future__ import annotations
 
 import ci_wait_failure
 import ci_wait_policy as policy
+import ci_wait_workflow_hint as workflow_hint
 import required_hosted_checks
+
+HINT_SECONDS = 2
 
 
 def read_identity(query, repository, number, head, base):
@@ -10,6 +13,29 @@ def read_identity(query, repository, number, head, base):
                 "number,url,state,headRefOid,headRefName,baseRefName"])
     policy.require_identity(pr, repository, number, head, base)
     return pr
+
+
+def find_workflow_hint(repository, pr, deadline, clock, provider_factory):
+    if clock() >= deadline:
+        return None
+    provider = provider_factory(deadline, clock)
+    prefix = f"repos/{repository.lower()}"
+    runs = f"{prefix}/actions/runs?head_sha={pr['headRefOid']}&per_page={workflow_hint.RUN_PAGE_SIZE}&page=1"
+    try:
+        candidates = workflow_hint.candidates(provider.query(["api", runs]), repository, pr)
+        if not candidates:
+            return None
+        repo_id = required_hosted_checks.pull_identity(provider.query, prefix, repository.lower(), pr)
+        for run in candidates:
+            if run["repository"]["id"] != repo_id:
+                continue
+            attempt = f"{prefix}/actions/runs/{run['id']}/attempts/{run['run_attempt']}"
+            jobs = provider.query(["api", attempt + "/jobs?per_page=1&page=1"])
+            if workflow_hint.empty_jobs(jobs) and clock() < deadline:
+                return workflow_hint.describe(run)
+    except (policy.ProviderError, required_hosted_checks.Gate):
+        return None
+    return None
 
 
 def wait(repository, number, head, base, *, clock, pause, provider_factory,
@@ -21,7 +47,8 @@ def wait(repository, number, head, base, *, clock, pause, provider_factory,
     try:
         while True:
             final = clock() >= final_at
-            provider = provider_factory(deadline if final else final_at, clock)
+            read_deadline = deadline if final else final_at
+            provider = provider_factory(read_deadline, clock)
             observed = evaluation_error = None
             try:
                 pr = read_identity(provider.query, repository, number, head, base)
@@ -45,11 +72,17 @@ def wait(repository, number, head, base, *, clock, pause, provider_factory,
             state = result.record_complete(observed, final)
             if not result.accept_complete(observed, state, provider.error):
                 break
+            next_at = final_at
+            if state == "pending" and workflow_hint.has_missing_actions_check(observed):
+                now = clock()
+                next_at = min(final_at, now + interval)
+                hint_deadline = min(now + HINT_SECONDS, read_deadline if final else next_at)
+                result.workflow_hint = find_workflow_hint(repository, pr, hint_deadline, clock, provider_factory)
             if progress:
-                progress(state, clock() - start, observed['reason'])
+                progress(state, clock() - start, observed["reason"], result.workflow_hint)
             if result.decide(observed, state, final):
                 break
-            pause(policy.next_pause(clock(), final_at, interval))
+            pause(policy.next_pause(clock(), next_at, interval))
     except (RuntimeError, policy.Cancelled, KeyboardInterrupt) as exc:
         result.refuse(exc)
     report = result.report()

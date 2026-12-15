@@ -30,8 +30,10 @@ def exit_code(outcome):
             "setup-unavailable": 5, "cancelled": 130}[outcome]
 
 
-def progress(state, elapsed, reason):
-    print(f"CI {state}; elapsed={elapsed:.1f}s; {reason}"[:1200], file=sys.stderr, flush=True)
+def progress(state, elapsed, reason, hint=None):
+    suffix = f"; {hint['message']}" if hint else ""
+    line = f"CI {state}; elapsed={elapsed:.1f}s; {reason}"
+    print(line[:1200 - len(suffix)] + suffix, file=sys.stderr, flush=True)
 
 
 def main(argv=None):
@@ -46,6 +48,8 @@ def main(argv=None):
                     "  ready 0 | failed 1 | pending-timeout or reobserve-eligible 2 (call again with the\n"
                     "  same arguments) | changed-target 3 (PR head/base moved) | unknown-scope 4 |\n"
                     "  provider-error or setup-unavailable 5\n\n"
+                    "A missing GitHub Actions check may show a failed workflow with no jobs on the same head.\n"
+                    "This hint (missingCheckWorkflowHint in JSON) does not change the result or end the wait early.\n\n"
                     "On failure, the JSON failure block lists failed jobs and bounded annotations.\n"
                     "For completed attempts it gives a saved failed-step log path or a reason\n"
                     "the log was unavailable. Details use the original budget and do not change the exit code.")

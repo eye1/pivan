@@ -113,6 +113,12 @@ def actions_cli(cli):
             value = provider.query(["api", "repos/example/fixture/" + endpoint])
             (fixtures / f"{name}-{suffix}.json").write_text(json.dumps(value))
     snapshot("first")
+    run = dict(provider.run, id=49533994321, run_attempt=1, path=".github/workflows/check.yml",
+               html_url="https://github.com/example/fixture/actions/runs/49533994321")
+    for status, conclusion in (("queued", None), ("completed", "failure")):
+        (fixtures / f"missing-{status}.json").write_text(json.dumps({
+            "total_count": 1, "workflow_runs": [dict(run, status=status, conclusion=conclusion)],
+        }))
     provider.set_required("completed", "success")
     snapshot("ready")
     provider.set_required("completed", "failure")
@@ -141,8 +147,12 @@ fi
 [ "$1" = api ] || exit 97
 case "$2" in
   */pulls/42) response=pull ;;
-  */commits/*/check-runs\\?*) response=checks ;;
+  */commits/*/check-runs\\?*)
+    if [ -n "$MISSING_WORKFLOW" ]; then printf '{"total_count":0,"check_runs":[]}\\n'; exit 0; fi
+    response=checks ;;
   */commits/*/statuses\\?*) response=statuses ;;
+  */actions/runs\\?head_sha=*) exec /bin/cat "$ACTIONS_FIXTURES/missing-$MISSING_WORKFLOW.json" ;;
+  */actions/runs/49533994321/attempts/1/jobs\\?*) printf '{"total_count":0,"jobs":[]}\\n'; exit 0 ;;
   */check-runs/50) response=detail ;;
   */actions/runs/20) response=run ;;
   */actions/workflows/30) response=workflow ;;
@@ -171,6 +181,35 @@ if [ "$FAILURE_CASE" = active ]; then suffix=active; fi
 exec /bin/cat "$ACTIONS_FIXTURES/$response-$suffix.json"
 ''', root / 'calls')
     return command, {**env, "ACTIONS_FIXTURES": str(fixtures), "ACTIONS_COUNT": str(root / "count")}, root, pending
+
+
+@pytest.mark.parametrize("workflow", ["completed", "queued"])
+def test_public_cli_missing_workflow_hint(actions_cli, workflow):
+    command, env, root, _ = actions_cli
+    provider = Provider(workflow=True)
+    provider.completion_context = "unit"
+    workspace = root / "workspace"
+    write_repo_catalog(workspace / "epics/E0005-fixture", repo_catalog_data(ci_expectations=[provider.setup()]))
+    git(workspace, "commit", "-am", "Require the incident's unit context")
+    result = run([*command, "--max-seconds", "5", "--interval-seconds", "5"],
+                 env={**env, "MISSING_WORKFLOW": workflow}, timeout=HANG_GUARD_SECONDS)
+    report = json.loads(result.stdout)
+    assert (result.returncode, report["outcome"], report["finalObservation"]) == (2, "pending-timeout", True), report
+    assert report["observations"] == 2 and report["checks"]["pending"] == ["unit (missing)"]
+    assert "failure" not in report
+    if workflow == "completed":
+        hint = report["missingCheckWorkflowHint"]
+        assert (hint["runId"], hint["workflowPath"], hint["conclusion"]) == (
+            49533994321, ".github/workflows/check.yml", "failure")
+        assert "likely workflow file error" in hint["message"] and "rather than retrying unchanged" in hint["message"]
+        assert any("unit (missing)" in line and hint["message"] in line for line in result.stderr.splitlines())
+    else:
+        assert "missingCheckWorkflowHint" not in report and "workflow file error" not in result.stderr
+    calls = recorded_calls(root / "calls")
+    assert all(call[:2] == ["pr", "view"] or (len(call) == 2 and call[0] == "api") for call in calls)
+    assert sum(f"/actions/runs?head_sha={HEAD}&" in call[1] for call in calls) == 2
+    assert sum("/actions/runs/49533994321/attempts/1/jobs?" in call[1] for call in calls) == (
+        2 if workflow == "completed" else 0)
 
 
 @pytest.mark.parametrize("case", ["budget", "refusal"])
@@ -321,9 +360,10 @@ def test_exit_code(outcome, code):
     assert waiter.exit_code(outcome) == code
 
 
-@pytest.mark.parametrize("reason", ["ready", "x" * 1300])
-def test_progress_line(capsys, reason):
-    waiter.progress("success", 1.25, reason)
+@pytest.mark.parametrize("reason,hint", [("ready", None), ("x" * 1300, None), ("x" * 1300, {"message": "hint"})])
+def test_progress_line(capsys, reason, hint):
+    waiter.progress("pending" if hint else "success", 1.25, reason, hint)
     captured = capsys.readouterr()
-    prefix = "CI success; elapsed=1.2s; "
-    assert not captured.out and captured.err == prefix + reason[:1200 - len(prefix)] + "\n"
+    prefix = f"CI {'pending' if hint else 'success'}; elapsed=1.2s; "
+    suffix = "; hint" if hint else ""
+    assert not captured.out and captured.err == prefix + reason[:1200 - len(prefix) - len(suffix)] + suffix + "\n"

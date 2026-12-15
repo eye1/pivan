@@ -18,6 +18,8 @@ Optimize the whole path from an idea to safe, observable, reversible value—not
 
 Limit work in progress: finish one coherent, reviewable outcome before opening more fronts. Make queues, handoffs and overload visible instead of passing unfinished risk downstream. Prefer short-lived branches where policy allows. Judge end-to-end value and recoverability, not activity or universal size, age or throughput thresholds.
 
+Before recommending automation, a cheaper model, or a workflow shortcut, name the current delivery bottleneck and what evidence points to it. Say what work the change removes and what it shifts to testing, review, integration, or the operator. Count designing tests and judging evidence as engineering work, not overhead. If the end-to-end benefit is unknown, call it a hypothesis, not a throughput gain.
+
 ## Small-batch planning and scope alarms
 
 Plan outcomes that can be verified, inspected and rejected or reverted cheaply, and get early operator feedback. Many commits or phases do not make a giant delivery small. Prefer independently safe migration stages over speculative redesign.

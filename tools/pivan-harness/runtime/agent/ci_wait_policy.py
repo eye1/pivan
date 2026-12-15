@@ -48,6 +48,7 @@ class WaitResult:
         self.result = {"repository": repository, "pr": number, "head": head, "base": base,
                        "maxSeconds": max_seconds, "observations": 0, "finalObservation": False}
         self.evidence = None
+        self.workflow_hint = None
         self.binding = None
         self.transitions = []
 
@@ -72,6 +73,7 @@ class WaitResult:
         return "finish"
 
     def record_complete(self, observed, final):
+        self.workflow_hint = None
         self.result["observations"] += 1
         self.result["finalObservation"] = final
         self.result["checks"] = observed
@@ -125,4 +127,6 @@ class WaitResult:
             self.result["resultTransitionHistory"] = self.transitions
         if self.evidence:
             self.result["checks"] = self.evidence
+        if self.workflow_hint and self.result.get("outcome") == "pending-timeout":
+            self.result["missingCheckWorkflowHint"] = self.workflow_hint
         return self.result
