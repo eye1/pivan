@@ -142,7 +142,7 @@
     {
       "path": "docs/pivan-harness-cli.md",
       "section": "## Foreground PR merge and primary sync",
-      "bytes": 10927,
+      "bytes": 10858,
       "reason": "Existing CLI reference groups the interface, limits and recovery behavior at its routed heading."
     },
     {

@@ -6,6 +6,7 @@ import {
   DEFAULT_CHANGE_SIZE_CHART_THEME,
   changeSizeChartHeight,
   changeSizeChartLabel,
+  changeSizeChartRows,
   changeSizeTotalText,
 } from "../shared/ui/changeSizeChartOption";
 import {
@@ -72,7 +73,10 @@ type Option = {
 };
 
 function option(metric: "characters" | "lines", value: ChangeSize = size) {
-  return buildChangeSizeChartOption(value, metric) as unknown as Option;
+  return buildChangeSizeChartOption(
+    changeSizeChartRows(value, metric),
+    metric,
+  ) as unknown as Option;
 }
 
 describe("change-size chart option", () => {
@@ -101,7 +105,7 @@ describe("change-size chart option", () => {
     "draws one theme-colored zero reference without markers or labels in %s",
     (metric) => {
       const muted = "#565a60";
-      const chart = buildChangeSizeChartOption(size, metric, {
+      const chart = buildChangeSizeChartOption(changeSizeChartRows(size, metric), metric, {
         ...DEFAULT_CHANGE_SIZE_CHART_THEME,
         muted,
       }) as unknown as Option;
@@ -127,11 +131,52 @@ describe("change-size chart option", () => {
     expect(chart.xAxis.max).toBeGreaterThan(0);
   });
 
+  it.each([
+    ["characters", [1200, 800], [-0, -1000]],
+    ["lines", [30, 20], [-0, -20]],
+  ] as const)(
+    "puts expanded language amounts below their own category in %s",
+    (metric, added, removed) => {
+      const expanded = new Set(["production", "generated", "test"]);
+      const rows = changeSizeChartRows(size, metric, expanded);
+      const chart = buildChangeSizeChartOption(rows, metric) as unknown as Option;
+      expect(chart.yAxis.data).toEqual([
+        "Production code (2)",
+        "Rust (1)",
+        "TypeScript (1)",
+        "Tests · TypeScript (1)",
+        "Not in total",
+        "Lockfiles / generated · JSON (1)",
+      ]);
+      expect(chart.series[0].data.slice(1, 3)).toEqual(added);
+      expect(chart.series[1].data.slice(1, 3)).toEqual(removed);
+      expect(chart.xAxis.min).toBe(option(metric).xAxis.min);
+      expect(chart.xAxis.max).toBe(option(metric).xAxis.max);
+    },
+  );
+
+  it("puts excluded language rows after the divider without adding them to the total", () => {
+    const excluded = { ...size.categories[0], headline: false };
+    const record = { ...size, categories: [size.categories[1], excluded] };
+    const rows = changeSizeChartRows(record, "characters", new Set([excluded.id]));
+    expect(rows.map(({ kind, label }) => [kind, label])).toEqual([
+      ["category", "Tests · TypeScript (1)"],
+      ["divider", "Not in total"],
+      ["category", "Production code (2)"],
+      ["language", "Rust (1)"],
+      ["language", "TypeScript (1)"],
+    ]);
+    const label = changeSizeChartLabel("Change size", record, "characters", rows);
+    expect(label).toContain("Rust (1) +1.2k −0; TypeScript (1) +800 −1.0k");
+    expect(label).toContain("Total · 3 files · +2.5k / −1.0k chars.");
+  });
+
   it("states totals, height and an accessible summary per metric", () => {
     expect(changeSizeTotalText(size, "characters")).toBe("Total · 3 files · +2.5k / −1.0k chars");
     expect(changeSizeTotalText(size, "lines")).toBe("Total · 3 files · +60 / −20 lines");
     expect(changeSizeChartHeight(4)).toBeGreaterThan(changeSizeChartHeight(1));
-    expect(changeSizeChartLabel("Change size for PR #7", size, "characters")).toBe(
+    const rows = changeSizeChartRows(size, "characters");
+    expect(changeSizeChartLabel("Change size for PR #7", size, "characters", rows)).toBe(
       "Change size for PR #7, chars added and removed by category: Production code (2) +2.0k −1.0k; Tests · TypeScript (1) +500 −0; Not in total:; Lockfiles / generated · JSON (1) +7.0k −0. Total · 3 files · +2.5k / −1.0k chars.",
     );
   });

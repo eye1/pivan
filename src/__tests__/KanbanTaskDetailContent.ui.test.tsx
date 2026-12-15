@@ -247,7 +247,30 @@ it("expands change size on the PR that recorded it, not its older sibling", () =
     binaryFiles: 0,
     totals: { headline: counts, all: { ...counts, files: 4, linesAdded: 3200, charsAdded: 32000 } },
     categories: [
-      { ...counts, id: "production", label: "Production code", headline: true, languages: [] },
+      {
+        ...counts,
+        id: "production",
+        label: "Production code",
+        headline: true,
+        languages: [
+          {
+            files: 2,
+            linesAdded: 1190,
+            linesRemoved: 40,
+            charsAdded: 11900,
+            charsRemoved: 400,
+            language: "Rust",
+          },
+          {
+            files: 1,
+            linesAdded: 10,
+            linesRemoved: 0,
+            charsAdded: 100,
+            charsRemoved: 0,
+            language: "TypeScript",
+          },
+        ],
+      },
       {
         ...lockfile,
         id: "generated",
@@ -279,8 +302,12 @@ it("expands change size on the PR that recorded it, not its older sibling", () =
   expect(disclosure.open).toBe(true);
   const body = within(disclosure);
   expect(body.getByRole("img", { name: /^Change size for .* #7, chars/ })).toBeVisible();
+  const category = body.getByRole("button", { name: /^Production code/ });
+  expect(category).toHaveAttribute("aria-expanded", "false");
+  fireEvent.click(category);
   fireEvent.click(body.getByRole("button", { name: "Table" }));
   const table = body.getByRole("table");
+  expect(within(table).getByRole("rowheader", { name: "Rust" })).toBeVisible();
   const total = within(table).getByRole("row", { name: /^Total/ });
   expect(within(total).getByRole("cell", { name: "+12.0k / −400" })).toBeVisible();
   expect(within(table).getByText("Not in total")).toBeVisible();

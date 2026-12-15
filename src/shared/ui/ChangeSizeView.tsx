@@ -6,6 +6,8 @@ import { SVGRenderer } from "echarts/renderers";
 import { changeSizeNote, type ChangeSize } from "../changeSize";
 import { ChangeSizeTable } from "./ChangeSizeTable";
 import {
+  CHANGE_SIZE_CHART_GRID_TOP,
+  CHANGE_SIZE_CHART_ROW_HEIGHT,
   DEFAULT_CHANGE_SIZE_CHART_THEME,
   buildChangeSizeChartOption,
   changeSizeChartHeight,
@@ -25,6 +27,12 @@ const VIEWS: Array<{ id: ChangeSizeViewMode; label: string }> = [
   { id: "lines", label: "Lines" },
   { id: "table", label: "Table" },
 ];
+
+const CHART_LABEL_CLASS = {
+  category: "change-size-chart-label-category",
+  divider: "change-size-chart-label-divider",
+  language: "change-size-chart-label-language",
+} as const;
 
 function cssColor(style: CSSStyleDeclaration, name: string, fallback: string): string {
   return style.getPropertyValue(name).trim() || fallback;
@@ -48,15 +56,23 @@ function ChangeSizeChart({
   size,
   metric,
   caption,
+  expandedCategories,
+  onToggleCategory,
 }: {
   size: ChangeSize;
   metric: ChangeSizeMetric;
   caption: string;
+  expandedCategories: ReadonlySet<string>;
+  onToggleCategory: (id: string) => void;
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const chartRef = useRef<ECharts | null>(null);
   const themeRef = useRef(DEFAULT_CHANGE_SIZE_CHART_THEME);
-  const height = changeSizeChartHeight(changeSizeChartRows(size, metric).length);
+  const rows = useMemo(
+    () => changeSizeChartRows(size, metric, expandedCategories),
+    [size, metric, expandedCategories],
+  );
+  const height = changeSizeChartHeight(rows.length);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -83,23 +99,69 @@ function ChangeSizeChart({
     const chart = chartRef.current;
     if (!chart) return;
     chart.resize();
-    chart.setOption(buildChangeSizeChartOption(size, metric, themeRef.current), true);
-  }, [size, metric]);
+    chart.setOption(buildChangeSizeChartOption(rows, metric, themeRef.current), true);
+  }, [rows, metric]);
 
   return (
-    <div
-      ref={containerRef}
-      className="change-size-chart"
-      style={{ height }}
-      role="img"
-      aria-label={changeSizeChartLabel(caption, size, metric)}
-    />
+    <div className="change-size-chart-layout">
+      <div
+        className="change-size-chart-labels"
+        style={{
+          paddingTop: CHANGE_SIZE_CHART_GRID_TOP,
+          gridAutoRows: CHANGE_SIZE_CHART_ROW_HEIGHT,
+        }}
+      >
+        {rows.map((row) => {
+          const muted = row.kind === "divider" || row.excluded;
+          return (
+            <div
+              key={row.key}
+              className={`change-size-chart-label ${CHART_LABEL_CLASS[row.kind]}${muted ? " muted" : ""}`}
+            >
+              {row.kind === "category" && row.expandable ? (
+                <button
+                  type="button"
+                  className="change-size-category-toggle"
+                  aria-expanded={expandedCategories.has(row.id)}
+                  title={row.label}
+                  onClick={() => onToggleCategory(row.id)}
+                >
+                  <span>{row.label}</span>
+                </button>
+              ) : (
+                <span aria-hidden="true" title={row.label}>
+                  {row.label}
+                </span>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      <div
+        ref={containerRef}
+        className="change-size-chart"
+        style={{ height }}
+        role="img"
+        aria-label={changeSizeChartLabel(caption, size, metric, rows)}
+      />
+    </div>
   );
 }
 
 export function ChangeSizeView({ size, caption }: { size: ChangeSize; caption: string }) {
   const [view, setView] = useState<ChangeSizeViewMode>("characters");
+  const [expandedCategories, setExpandedCategories] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
   const note = useMemo(() => changeSizeNote(size), [size]);
+  const toggleCategory = (id: string) => {
+    setExpandedCategories((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
   if (size.totals.all.files === 0) {
     return (
       <div className="change-size">
@@ -123,10 +185,21 @@ export function ChangeSizeView({ size, caption }: { size: ChangeSize; caption: s
         ))}
       </div>
       {view === "table" ? (
-        <ChangeSizeTable size={size} caption={caption} />
+        <ChangeSizeTable
+          size={size}
+          caption={caption}
+          expandedCategories={expandedCategories}
+          onToggleCategory={toggleCategory}
+        />
       ) : (
         <>
-          <ChangeSizeChart size={size} metric={view} caption={caption} />
+          <ChangeSizeChart
+            size={size}
+            metric={view}
+            caption={caption}
+            expandedCategories={expandedCategories}
+            onToggleCategory={toggleCategory}
+          />
           <p className="change-size-total-line">{changeSizeTotalText(size, view)}</p>
           <p className="change-size-note">{note}</p>
         </>

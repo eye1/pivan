@@ -30,27 +30,30 @@ export const DEFAULT_CHANGE_SIZE_CHART_THEME: ChangeSizeChartTheme = {
   border: "#4e5157",
 };
 
-type Amounts = { files: number; added: number; removed: number };
+type Amounts = { added: number; removed: number };
 
 type ChartRow =
   | (Amounts & {
       kind: "category";
+      key: string;
+      id: string;
       label: string;
       excluded: boolean;
-      languages: Array<Amounts & { language: string }>;
+      expandable: boolean;
     })
-  | { kind: "divider"; label: string };
+  | (Amounts & { kind: "language"; key: string; label: string; excluded: boolean })
+  | { kind: "divider"; key: string; label: string };
 
-const ROW_HEIGHT = 22;
-const VERTICAL_PADDING = 30;
-const LABEL_WIDTH = 190;
+export const CHANGE_SIZE_CHART_ROW_HEIGHT = 26;
+export const CHANGE_SIZE_CHART_GRID_TOP = 4;
+const GRID_BOTTOM = 26;
 const FONT_SIZE = 11;
 const DIVIDER_LABEL = "Not in total";
 
 function amounts(counts: ChangeSizeCounts, metric: ChangeSizeMetric): Amounts {
   return metric === "characters"
-    ? { files: counts.files, added: counts.charsAdded, removed: counts.charsRemoved }
-    : { files: counts.files, added: counts.linesAdded, removed: counts.linesRemoved };
+    ? { added: counts.charsAdded, removed: counts.charsRemoved }
+    : { added: counts.linesAdded, removed: counts.linesRemoved };
 }
 
 function formatAmount(value: number, metric: ChangeSizeMetric): string {
@@ -68,29 +71,50 @@ function escapeHtml(text: string) {
   );
 }
 
-export function changeSizeChartRows(size: ChangeSize, metric: ChangeSizeMetric): ChartRow[] {
-  const row = (category: ChangeSize["categories"][number]): ChartRow => {
+export function changeSizeChartRows(
+  size: ChangeSize,
+  metric: ChangeSizeMetric,
+  expandedCategories?: ReadonlySet<string>,
+): ChartRow[] {
+  const rowsForCategory = (category: ChangeSize["categories"][number]): ChartRow[] => {
     const single = category.languages.length === 1 ? category.languages[0].language : null;
-    return {
-      kind: "category",
-      label: `${category.label}${single ? ` · ${single}` : ""} (${formatCount(category.files)})`,
-      excluded: !category.headline,
-      ...amounts(category, metric),
-      languages: category.languages.map((language) => ({
-        language: language.language,
-        ...amounts(language, metric),
-      })),
-    };
+    const expandable = category.languages.length > 1;
+    const excluded = !category.headline;
+    const rows: ChartRow[] = [
+      {
+        kind: "category",
+        key: `category:${category.id}`,
+        id: category.id,
+        label: `${category.label}${single ? ` · ${single}` : ""} (${formatCount(category.files)})`,
+        excluded,
+        expandable,
+        ...amounts(category, metric),
+      },
+    ];
+    if (expandable && expandedCategories?.has(category.id)) {
+      for (const language of category.languages) {
+        rows.push({
+          kind: "language",
+          key: `language:${category.id}:${language.language}`,
+          label: `${language.language} (${formatCount(language.files)})`,
+          excluded,
+          ...amounts(language, metric),
+        });
+      }
+    }
+    return rows;
   };
-  const headline = size.categories.filter((category) => category.headline).map(row);
-  const excluded = size.categories.filter((category) => !category.headline).map(row);
+  const headline = size.categories.filter((category) => category.headline).flatMap(rowsForCategory);
+  const excluded = size.categories
+    .filter((category) => !category.headline)
+    .flatMap(rowsForCategory);
   return excluded.length
-    ? [...headline, { kind: "divider", label: DIVIDER_LABEL }, ...excluded]
+    ? [...headline, { kind: "divider", key: "divider", label: DIVIDER_LABEL }, ...excluded]
     : headline;
 }
 
 export function changeSizeChartHeight(rowCount: number): number {
-  return rowCount * ROW_HEIGHT + VERTICAL_PADDING;
+  return rowCount * CHANGE_SIZE_CHART_ROW_HEIGHT + CHANGE_SIZE_CHART_GRID_TOP + GRID_BOTTOM;
 }
 
 export function changeSizeTotalText(size: ChangeSize, metric: ChangeSizeMetric): string {
@@ -106,13 +130,14 @@ export function changeSizeChartLabel(
   caption: string,
   size: ChangeSize,
   metric: ChangeSizeMetric,
+  rows: readonly ChartRow[],
 ): string {
-  const rows = changeSizeChartRows(size, metric).flatMap((row) =>
+  const summary = rows.map((row) =>
     row.kind === "divider"
-      ? [`${row.label}:`]
-      : [`${row.label} +${formatAmount(row.added, metric)} −${formatAmount(row.removed, metric)}`],
+      ? `${row.label}:`
+      : `${row.label} +${formatAmount(row.added, metric)} −${formatAmount(row.removed, metric)}`,
   );
-  return `${caption}, ${unit(metric)} added and removed by category: ${rows.join("; ")}. ${changeSizeTotalText(size, metric)}.`;
+  return `${caption}, ${unit(metric)} added and removed by category: ${summary.join("; ")}. ${changeSizeTotalText(size, metric)}.`;
 }
 
 function tooltipText(row: ChartRow, metric: ChangeSizeMetric): string {
@@ -123,26 +148,20 @@ function tooltipText(row: ChartRow, metric: ChangeSizeMetric): string {
     `Removed: −${formatAmount(row.removed, metric)} ${unit(metric)}`,
   ];
   if (row.excluded) lines.push("Not in total");
-  if (row.languages.length > 1)
-    for (const language of row.languages)
-      lines.push(
-        `${escapeHtml(language.language)} (${formatCount(language.files)}): +${formatAmount(language.added, metric)} / −${formatAmount(language.removed, metric)}`,
-      );
   return lines.join("<br/>");
 }
 
 export function buildChangeSizeChartOption(
-  size: ChangeSize,
+  rows: readonly ChartRow[],
   metric: ChangeSizeMetric,
   theme: ChangeSizeChartTheme = DEFAULT_CHANGE_SIZE_CHART_THEME,
 ): EChartsOption {
-  const rows = changeSizeChartRows(size, metric);
   const largest = Math.max(
     1,
     ...rows.map((row) => (row.kind === "divider" ? 0 : Math.max(row.added, row.removed))),
   );
   const limit = largest * 1.35;
-  const value = (pick: (row: Extract<ChartRow, { kind: "category" }>) => number) =>
+  const value = (pick: (row: Amounts) => number) =>
     rows.map((row) => (row.kind === "divider" ? null : pick(row)));
   const barLabel = (sign: "+" | "−") => ({
     show: true,
@@ -159,10 +178,9 @@ export function buildChangeSizeChartOption(
     grid: {
       left: 4,
       right: 4,
-      top: 4,
-      bottom: 4,
-      outerBoundsMode: "same",
-      outerBoundsContain: "axisLabel",
+      top: CHANGE_SIZE_CHART_GRID_TOP,
+      bottom: GRID_BOTTOM,
+      outerBoundsMode: "none",
     },
     tooltip: {
       trigger: "axis",
@@ -201,22 +219,7 @@ export function buildChangeSizeChartOption(
       data: rows.map((row) => row.label),
       axisLine: { show: true, onZero: false, lineStyle: { color: theme.grid } },
       axisTick: { show: false },
-      axisLabel: {
-        color: theme.text,
-        fontSize: FONT_SIZE,
-        width: LABEL_WIDTH,
-        overflow: "truncate",
-        formatter: (label: string, index: number) =>
-          rows[index]?.kind === "divider"
-            ? `{divider|${label}}`
-            : rows[index]?.kind === "category" && rows[index].excluded
-              ? `{muted|${label}}`
-              : label,
-        rich: {
-          divider: { color: theme.muted, fontSize: FONT_SIZE, fontWeight: 600 },
-          muted: { color: theme.muted, fontSize: FONT_SIZE },
-        },
-      },
+      axisLabel: { show: false },
     },
     series: [
       {
