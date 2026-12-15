@@ -89,24 +89,29 @@ function refreshPinnedSession(pin: PinnedSession, openPin: PinnedSession | undef
 
 export type PinFileLookup = "checking" | "ready" | "missing" | "error";
 
+export type PinnedResumeState = "open" | "closed";
+
 export function pinnedResumePresentation(
   openStatus: string | undefined,
   pending: boolean,
   lookup: PinFileLookup,
-) {
+): { state: PinnedResumeState | null; status: string | null; disabled: boolean } {
   if (openStatus !== undefined) {
-    return { status: openStatus === "error" ? "Open · Session error" : "Open", disabled: false };
+    return {
+      state: "open",
+      status: openStatus === "error" ? "Session error" : null,
+      disabled: false,
+    };
   }
-  const statuses = {
+  const disabled = pending || lookup === "checking" || lookup === "missing";
+  if (pending) return { state: null, status: "Resuming…", disabled };
+  if (lookup === "ready") return { state: "closed", status: null, disabled: false };
+  const texts = {
     checking: "Checking…",
     missing: "Session file unavailable",
     error: "Session lookup failed",
-    ready: "Closed",
   };
-  return {
-    status: pending ? "Resuming…" : statuses[lookup],
-    disabled: pending || lookup === "checking" || lookup === "missing",
-  };
+  return { state: null, status: texts[lookup], disabled };
 }
 
 function pinForTab(tab: PiSessionTabView, path: string | undefined) {
