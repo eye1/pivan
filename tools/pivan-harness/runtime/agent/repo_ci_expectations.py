@@ -62,7 +62,7 @@ class Snapshot:
         path = task.parent / "repos.json"
         require(path.resolve(strict=True) == path, "symlinked CI catalog is not trusted")
         catalog = path.relative_to(root).as_posix()
-        require(not read_git("status", "--porcelain", "--", catalog),
+        require(not read_git("--no-optional-locks", "status", "--porcelain", "--", catalog),
                 "CI catalog has unreviewed local changes")
         blob = "HEAD:" + catalog
         size = read_git("cat-file", "-s", blob)
