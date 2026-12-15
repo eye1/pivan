@@ -1119,8 +1119,8 @@ entrypoints execute this suite; the exact script paths retain Rust classificatio
 `cargo test --manifest-path src-tauri/Cargo.toml -p pivan-domain -p pivan-application`
 runs just the core. `cargo tree` for those packages contains application → domain
 and the reviewed serialization/parsing closure, without Tauri/native effects.
-Local/hosted fmt, clippy, build, test, udeps and nightly coverage explicitly select
-all workspace members. Tauri packaging still builds the existing outer app.
+Local/hosted fmt, [Clippy](rust-lint.md), build, test, udeps and nightly coverage
+explicitly select all workspace members. Tauri packaging still builds the existing outer app.
 
 `scripts/check-rust-backend-guardrails.py` recursively discovers Rust source and
 retains production unsafe-pattern checks and enforces the single-location rule:

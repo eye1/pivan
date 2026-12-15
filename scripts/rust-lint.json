@@ -1,0 +1,2682 @@
+{
+  "schemaVersion": 1,
+  "clippy": "0.1.100",
+  "entries": [
+    {
+      "path": "src-tauri/build.rs",
+      "lint": "clippy::let_underscore_must_use",
+      "count": 2,
+      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
+    },
+    {
+      "path": "src-tauri/build.rs",
+      "lint": "clippy::string_slice",
+      "count": 3,
+      "reason": "Existing byte-indexed string slicing needs checked boundaries to avoid a panic on invalid UTF-8 boundaries."
+    },
+    {
+      "path": "src-tauri/build.rs",
+      "lint": "clippy::wildcard_enum_match_arm",
+      "count": 1,
+      "reason": "Existing enum matches use catch-alls that should enumerate variants where possible to expose new cases."
+    },
+    {
+      "path": "src-tauri/crates/pivan-application/src/git_comparison.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 1,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/crates/pivan-application/src/git_comparison.rs",
+      "lint": "clippy::map_err_ignore",
+      "count": 1,
+      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
+    },
+    {
+      "path": "src-tauri/crates/pivan-application/src/git_sync/execution.rs",
+      "lint": "clippy::let_underscore_must_use",
+      "count": 3,
+      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
+    },
+    {
+      "path": "src-tauri/crates/pivan-application/src/git_sync/execution.rs",
+      "lint": "clippy::string_slice",
+      "count": 2,
+      "reason": "Existing byte-indexed string slicing needs checked boundaries to avoid a panic on invalid UTF-8 boundaries."
+    },
+    {
+      "path": "src-tauri/crates/pivan-application/src/git_sync/execution/tests.rs",
+      "lint": "clippy::used_underscore_binding",
+      "count": 1,
+      "reason": "Existing used bindings carry names that misleadingly signal an intentionally unused value."
+    },
+    {
+      "path": "src-tauri/crates/pivan-application/src/git_sync/execution/tests.rs",
+      "lint": "clippy::wildcard_enum_match_arm",
+      "count": 36,
+      "reason": "Existing enum matches use catch-alls that should enumerate variants where possible to expose new cases."
+    },
+    {
+      "path": "src-tauri/crates/pivan-application/src/pi_history/mod.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 3,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/crates/pivan-application/src/pi_live/mod.rs",
+      "lint": "clippy::let_underscore_must_use",
+      "count": 1,
+      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
+    },
+    {
+      "path": "src-tauri/crates/pivan-application/src/pi_live/mod.rs",
+      "lint": "clippy::wildcard_enum_match_arm",
+      "count": 2,
+      "reason": "Existing enum matches use catch-alls that should enumerate variants where possible to expose new cases."
+    },
+    {
+      "path": "src-tauri/crates/pivan-application/src/pi_live/tests.rs",
+      "lint": "clippy::unnecessary_wraps",
+      "count": 1,
+      "reason": "Existing always-success paths keep optional or fallible return shapes that should be reconsidered with their callers."
+    },
+    {
+      "path": "src-tauri/crates/pivan-application/src/pi_live/tests.rs",
+      "lint": "clippy::wildcard_enum_match_arm",
+      "count": 1,
+      "reason": "Existing enum matches use catch-alls that should enumerate variants where possible to expose new cases."
+    },
+    {
+      "path": "src-tauri/crates/pivan-application/src/task_authority/publication.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 5,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/crates/pivan-application/src/task_authority/start.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 14,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/crates/pivan-application/src/task_authority/successor.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 33,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/crates/pivan-application/src/task_authority/successor.rs",
+      "lint": "clippy::too_many_lines",
+      "count": 1,
+      "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
+    },
+    {
+      "path": "src-tauri/crates/pivan-application/src/task_authority/tests.rs",
+      "lint": "clippy::map_err_ignore",
+      "count": 3,
+      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
+    },
+    {
+      "path": "src-tauri/crates/pivan-domain/src/git_inspection.rs",
+      "lint": "clippy::map_err_ignore",
+      "count": 1,
+      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
+    },
+    {
+      "path": "src-tauri/crates/pivan-domain/src/git_inspection.rs",
+      "lint": "clippy::string_slice",
+      "count": 2,
+      "reason": "Existing byte-indexed string slicing needs checked boundaries to avoid a panic on invalid UTF-8 boundaries."
+    },
+    {
+      "path": "src-tauri/crates/pivan-domain/src/git_sync/paths.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 19,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/crates/pivan-domain/src/native_diagnostics/tests.rs",
+      "lint": "clippy::cast_possible_truncation",
+      "count": 1,
+      "reason": "Existing narrowing casts do not yet express their range checks through checked conversions."
+    },
+    {
+      "path": "src-tauri/crates/pivan-domain/src/native_diagnostics/tests.rs",
+      "lint": "clippy::unnecessary_wraps",
+      "count": 1,
+      "reason": "Existing always-success paths keep optional or fallible return shapes that should be reconsidered with their callers."
+    },
+    {
+      "path": "src-tauri/crates/pivan-domain/src/pi_history/activity_range.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 2,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/crates/pivan-domain/src/pi_history/diff.rs",
+      "lint": "clippy::cast_possible_wrap",
+      "count": 2,
+      "reason": "Existing unsigned-to-signed conversions need explicit bounds or a type that preserves their range."
+    },
+    {
+      "path": "src-tauri/crates/pivan-domain/src/pi_history/diff.rs",
+      "lint": "clippy::string_slice",
+      "count": 3,
+      "reason": "Existing byte-indexed string slicing needs checked boundaries to avoid a panic on invalid UTF-8 boundaries."
+    },
+    {
+      "path": "src-tauri/crates/pivan-domain/src/pi_history/inferred_reads.rs",
+      "lint": "clippy::wildcard_enum_match_arm",
+      "count": 2,
+      "reason": "Existing enum matches use catch-alls that should enumerate variants where possible to expose new cases."
+    },
+    {
+      "path": "src-tauri/crates/pivan-domain/src/pi_history/layout_compat.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 4,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/crates/pivan-domain/src/pi_history/mod.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 6,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/crates/pivan-domain/src/pi_history/origin.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 11,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/crates/pivan-domain/src/pi_live/call_statistics.rs",
+      "lint": "clippy::cast_possible_truncation",
+      "count": 3,
+      "reason": "Existing narrowing casts do not yet express their range checks through checked conversions."
+    },
+    {
+      "path": "src-tauri/crates/pivan-domain/src/pi_live/call_statistics.rs",
+      "lint": "clippy::cast_precision_loss",
+      "count": 7,
+      "reason": "Existing numeric conversions need an explicit precision decision at their call sites."
+    },
+    {
+      "path": "src-tauri/crates/pivan-domain/src/pi_live/call_statistics.rs",
+      "lint": "clippy::cast_sign_loss",
+      "count": 3,
+      "reason": "Existing signed-to-unsigned casts need to make their nonnegative input range explicit."
+    },
+    {
+      "path": "src-tauri/crates/pivan-domain/src/pi_live/call_statistics.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 1,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/crates/pivan-domain/src/pi_live/call_statistics/tests.rs",
+      "lint": "clippy::cast_precision_loss",
+      "count": 1,
+      "reason": "Existing numeric conversions need an explicit precision decision at their call sites."
+    },
+    {
+      "path": "src-tauri/crates/pivan-domain/src/pi_live/measurement.rs",
+      "lint": "clippy::cast_precision_loss",
+      "count": 1,
+      "reason": "Existing numeric conversions need an explicit precision decision at their call sites."
+    },
+    {
+      "path": "src-tauri/crates/pivan-domain/src/pi_live/measurement.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 1,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/crates/pivan-domain/src/pi_live/measurement.rs",
+      "lint": "clippy::string_slice",
+      "count": 2,
+      "reason": "Existing byte-indexed string slicing needs checked boundaries to avoid a panic on invalid UTF-8 boundaries."
+    },
+    {
+      "path": "src-tauri/crates/pivan-domain/src/pi_live/measurement.rs",
+      "lint": "clippy::struct_excessive_bools",
+      "count": 1,
+      "reason": "Existing state records model choices as independent flags rather than named states or grouped fields."
+    },
+    {
+      "path": "src-tauri/crates/pivan-domain/src/pi_live/measurement/tests.rs",
+      "lint": "clippy::cast_precision_loss",
+      "count": 2,
+      "reason": "Existing numeric conversions need an explicit precision decision at their call sites."
+    },
+    {
+      "path": "src-tauri/crates/pivan-domain/src/readiness.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 3,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/crates/pivan-domain/src/remote_ci.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 21,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/crates/pivan-domain/src/remote_ci.rs",
+      "lint": "clippy::string_slice",
+      "count": 1,
+      "reason": "Existing byte-indexed string slicing needs checked boundaries to avoid a panic on invalid UTF-8 boundaries."
+    },
+    {
+      "path": "src-tauri/crates/pivan-domain/src/remote_ci.rs",
+      "lint": "clippy::too_many_lines",
+      "count": 1,
+      "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
+    },
+    {
+      "path": "src-tauri/crates/pivan-domain/src/task/friction.rs",
+      "lint": "clippy::string_slice",
+      "count": 2,
+      "reason": "Existing byte-indexed string slicing needs checked boundaries to avoid a panic on invalid UTF-8 boundaries."
+    },
+    {
+      "path": "src-tauri/crates/pivan-domain/src/task/identity.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 7,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/crates/pivan-domain/src/task/identity/association_compat.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 2,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/crates/pivan-domain/src/task/identity/association_compat.rs",
+      "lint": "clippy::string_slice",
+      "count": 1,
+      "reason": "Existing byte-indexed string slicing needs checked boundaries to avoid a panic on invalid UTF-8 boundaries."
+    },
+    {
+      "path": "src-tauri/crates/pivan-domain/src/task/metadata.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 11,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/crates/pivan-domain/src/task/metadata.rs",
+      "lint": "clippy::string_slice",
+      "count": 5,
+      "reason": "Existing byte-indexed string slicing needs checked boundaries to avoid a panic on invalid UTF-8 boundaries."
+    },
+    {
+      "path": "src-tauri/crates/pivan-domain/src/task/metadata.rs",
+      "lint": "clippy::too_many_lines",
+      "count": 1,
+      "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
+    },
+    {
+      "path": "src-tauri/crates/pivan-domain/src/task/progress.rs",
+      "lint": "clippy::cast_possible_truncation",
+      "count": 1,
+      "reason": "Existing narrowing casts do not yet express their range checks through checked conversions."
+    },
+    {
+      "path": "src-tauri/crates/pivan-domain/src/task/progress.rs",
+      "lint": "clippy::string_slice",
+      "count": 4,
+      "reason": "Existing byte-indexed string slicing needs checked boundaries to avoid a panic on invalid UTF-8 boundaries."
+    },
+    {
+      "path": "src-tauri/crates/pivan-domain/src/task_authority.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 1,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/crates/pivan-domain/src/task_authority/creation.rs",
+      "lint": "clippy::map_err_ignore",
+      "count": 1,
+      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
+    },
+    {
+      "path": "src-tauri/crates/pivan-domain/src/task_authority/creation.rs",
+      "lint": "clippy::string_slice",
+      "count": 1,
+      "reason": "Existing byte-indexed string slicing needs checked boundaries to avoid a panic on invalid UTF-8 boundaries."
+    },
+    {
+      "path": "src-tauri/crates/pivan-domain/src/watching.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 2,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/crates/pivan-domain/src/workspace/files.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 8,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/crates/pivan-domain/src/workspace/files.rs",
+      "lint": "clippy::map_err_ignore",
+      "count": 1,
+      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
+    },
+    {
+      "path": "src-tauri/crates/pivan-domain/src/workspace/files.rs",
+      "lint": "clippy::string_slice",
+      "count": 1,
+      "reason": "Existing byte-indexed string slicing needs checked boundaries to avoid a panic on invalid UTF-8 boundaries."
+    },
+    {
+      "path": "src-tauri/crates/pivan-domain/src/workspace/task_templates/tests.rs",
+      "lint": "clippy::cast_possible_truncation",
+      "count": 1,
+      "reason": "Existing narrowing casts do not yet express their range checks through checked conversions."
+    },
+    {
+      "path": "src-tauri/src/app_operations.rs",
+      "lint": "clippy::cast_possible_wrap",
+      "count": 2,
+      "reason": "Existing unsigned-to-signed conversions need explicit bounds or a type that preserves their range."
+    },
+    {
+      "path": "src-tauri/src/app_operations.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 14,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/src/app_operations.rs",
+      "lint": "clippy::let_underscore_must_use",
+      "count": 6,
+      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
+    },
+    {
+      "path": "src-tauri/src/app_operations.rs",
+      "lint": "clippy::match_same_arms",
+      "count": 4,
+      "reason": "Existing separate branches with identical outcomes can be combined where their intent stays clear."
+    },
+    {
+      "path": "src-tauri/src/app_operations.rs",
+      "lint": "clippy::too_many_lines",
+      "count": 2,
+      "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
+    },
+    {
+      "path": "src-tauri/src/app_paths.rs",
+      "lint": "clippy::unnecessary_wraps",
+      "count": 1,
+      "reason": "Existing always-success paths keep optional or fallible return shapes that should be reconsidered with their callers."
+    },
+    {
+      "path": "src-tauri/src/atomic_file.rs",
+      "lint": "clippy::let_underscore_must_use",
+      "count": 1,
+      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
+    },
+    {
+      "path": "src-tauri/src/bundled_skills.rs",
+      "lint": "clippy::string_slice",
+      "count": 1,
+      "reason": "Existing byte-indexed string slicing needs checked boundaries to avoid a panic on invalid UTF-8 boundaries."
+    },
+    {
+      "path": "src-tauri/src/bundled_skills/retention/generation_compat.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 11,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/src/bundled_skills/retention/generation_compat.rs",
+      "lint": "clippy::too_many_lines",
+      "count": 1,
+      "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
+    },
+    {
+      "path": "src-tauri/src/bundled_skills/retention/tests.rs",
+      "lint": "clippy::string_slice",
+      "count": 6,
+      "reason": "Existing byte-indexed string slicing needs checked boundaries to avoid a panic on invalid UTF-8 boundaries."
+    },
+    {
+      "path": "src-tauri/src/ci_monitor_ops/delivery.rs",
+      "lint": "clippy::let_underscore_must_use",
+      "count": 1,
+      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
+    },
+    {
+      "path": "src-tauri/src/ci_monitor_ops/scheduler.rs",
+      "lint": "clippy::let_underscore_must_use",
+      "count": 1,
+      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
+    },
+    {
+      "path": "src-tauri/src/ci_monitor_ops/scheduler.rs",
+      "lint": "clippy::unchecked_time_subtraction",
+      "count": 1,
+      "reason": "Existing instant subtraction does not make the possible underflow or saturation explicit."
+    },
+    {
+      "path": "src-tauri/src/claude_code_subscription.rs",
+      "lint": "clippy::let_underscore_must_use",
+      "count": 1,
+      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
+    },
+    {
+      "path": "src-tauri/src/claude_code_subscription.rs",
+      "lint": "clippy::map_err_ignore",
+      "count": 12,
+      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
+    },
+    {
+      "path": "src-tauri/src/claude_code_subscription.rs",
+      "lint": "clippy::match_same_arms",
+      "count": 2,
+      "reason": "Existing separate branches with identical outcomes can be combined where their intent stays clear."
+    },
+    {
+      "path": "src-tauri/src/dev_bridge.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 4,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/src/dev_bridge.rs",
+      "lint": "clippy::let_underscore_must_use",
+      "count": 2,
+      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
+    },
+    {
+      "path": "src-tauri/src/dev_bridge.rs",
+      "lint": "clippy::map_err_ignore",
+      "count": 4,
+      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
+    },
+    {
+      "path": "src-tauri/src/dev_process_ops.rs",
+      "lint": "clippy::cast_precision_loss",
+      "count": 1,
+      "reason": "Existing numeric conversions need an explicit precision decision at their call sites."
+    },
+    {
+      "path": "src-tauri/src/diagnostic_probe.rs",
+      "lint": "clippy::cast_possible_wrap",
+      "count": 2,
+      "reason": "Existing unsigned-to-signed conversions need explicit bounds or a type that preserves their range."
+    },
+    {
+      "path": "src-tauri/src/diagnostic_probe.rs",
+      "lint": "clippy::let_underscore_must_use",
+      "count": 3,
+      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
+    },
+    {
+      "path": "src-tauri/src/diagnostic_probe.rs",
+      "lint": "clippy::map_err_ignore",
+      "count": 1,
+      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
+    },
+    {
+      "path": "src-tauri/src/epic_task_template_ops.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 1,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/src/epic_task_template_ops.rs",
+      "lint": "clippy::string_slice",
+      "count": 1,
+      "reason": "Existing byte-indexed string slicing needs checked boundaries to avoid a panic on invalid UTF-8 boundaries."
+    },
+    {
+      "path": "src-tauri/src/epic_task_template_ops/tests.rs",
+      "lint": "clippy::cast_possible_truncation",
+      "count": 1,
+      "reason": "Existing narrowing casts do not yet express their range checks through checked conversions."
+    },
+    {
+      "path": "src-tauri/src/exec_env.rs",
+      "lint": "clippy::let_underscore_must_use",
+      "count": 4,
+      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
+    },
+    {
+      "path": "src-tauri/src/exec_env.rs",
+      "lint": "clippy::match_same_arms",
+      "count": 2,
+      "reason": "Existing separate branches with identical outcomes can be combined where their intent stays clear."
+    },
+    {
+      "path": "src-tauri/src/exec_env/tests.rs",
+      "lint": "clippy::wildcard_enum_match_arm",
+      "count": 2,
+      "reason": "Existing enum matches use catch-alls that should enumerate variants where possible to expose new cases."
+    },
+    {
+      "path": "src-tauri/src/file_watcher.rs",
+      "lint": "clippy::map_err_ignore",
+      "count": 4,
+      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
+    },
+    {
+      "path": "src-tauri/src/file_watcher.rs",
+      "lint": "clippy::used_underscore_binding",
+      "count": 4,
+      "reason": "Existing used bindings carry names that misleadingly signal an intentionally unused value."
+    },
+    {
+      "path": "src-tauri/src/file_watcher.rs",
+      "lint": "clippy::wildcard_enum_match_arm",
+      "count": 1,
+      "reason": "Existing enum matches use catch-alls that should enumerate variants where possible to expose new cases."
+    },
+    {
+      "path": "src-tauri/src/file_watcher/integration_tests.rs",
+      "lint": "clippy::too_many_lines",
+      "count": 1,
+      "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
+    },
+    {
+      "path": "src-tauri/src/file_watcher/integration_tests.rs",
+      "lint": "clippy::used_underscore_binding",
+      "count": 5,
+      "reason": "Existing used bindings carry names that misleadingly signal an intentionally unused value."
+    },
+    {
+      "path": "src-tauri/src/file_watcher/scoped.rs",
+      "lint": "clippy::cast_possible_truncation",
+      "count": 4,
+      "reason": "Existing narrowing casts do not yet express their range checks through checked conversions.",
+      "platforms": {
+        "linux": 0,
+        "macos": 4
+      }
+    },
+    {
+      "path": "src-tauri/src/file_watcher/scoped.rs",
+      "lint": "clippy::cast_possible_wrap",
+      "count": 4,
+      "reason": "Existing unsigned-to-signed conversions need explicit bounds or a type that preserves their range.",
+      "platforms": {
+        "linux": 0,
+        "macos": 4
+      }
+    },
+    {
+      "path": "src-tauri/src/file_watcher/scoped.rs",
+      "lint": "clippy::cast_sign_loss",
+      "count": 6,
+      "reason": "Existing signed-to-unsigned casts need to make their nonnegative input range explicit.",
+      "platforms": {
+        "linux": 0,
+        "macos": 6
+      }
+    },
+    {
+      "path": "src-tauri/src/file_watcher/scoped.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 8,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration.",
+      "platforms": {
+        "linux": 7,
+        "macos": 8
+      }
+    },
+    {
+      "path": "src-tauri/src/file_watcher/scoped.rs",
+      "lint": "clippy::let_underscore_must_use",
+      "count": 5,
+      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site.",
+      "platforms": {
+        "linux": 5,
+        "macos": 4
+      }
+    },
+    {
+      "path": "src-tauri/src/file_watcher/scoped.rs",
+      "lint": "clippy::map_err_ignore",
+      "count": 2,
+      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
+    },
+    {
+      "path": "src-tauri/src/file_watcher/scoped.rs",
+      "lint": "clippy::string_slice",
+      "count": 1,
+      "reason": "Existing byte-indexed string slicing needs checked boundaries to avoid a panic on invalid UTF-8 boundaries."
+    },
+    {
+      "path": "src-tauri/src/file_watcher/scoped.rs",
+      "lint": "clippy::too_many_lines",
+      "count": 2,
+      "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them.",
+      "platforms": {
+        "linux": 1,
+        "macos": 2
+      }
+    },
+    {
+      "path": "src-tauri/src/file_watcher/scoped/descriptor_capacity.rs",
+      "lint": "clippy::cast_sign_loss",
+      "count": 2,
+      "reason": "Existing signed-to-unsigned casts need to make their nonnegative input range explicit.",
+      "platforms": {
+        "linux": 0,
+        "macos": 2
+      }
+    },
+    {
+      "path": "src-tauri/src/file_watcher/startup_capacity_tests.rs",
+      "lint": "clippy::cognitive_complexity",
+      "count": 1,
+      "reason": "Existing nested control flow predates this limit; break it up as the owning code changes.",
+      "platforms": {
+        "linux": 0,
+        "macos": 1
+      }
+    },
+    {
+      "path": "src-tauri/src/file_watcher/startup_capacity_tests.rs",
+      "lint": "clippy::too_many_lines",
+      "count": 1,
+      "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them.",
+      "platforms": {
+        "linux": 0,
+        "macos": 1
+      }
+    },
+    {
+      "path": "src-tauri/src/file_watcher/startup_capacity_tests.rs",
+      "lint": "clippy::used_underscore_binding",
+      "count": 1,
+      "reason": "Existing used bindings carry names that misleadingly signal an intentionally unused value.",
+      "platforms": {
+        "linux": 0,
+        "macos": 1
+      }
+    },
+    {
+      "path": "src-tauri/src/git_background.rs",
+      "lint": "clippy::cast_possible_truncation",
+      "count": 2,
+      "reason": "Existing narrowing casts do not yet express their range checks through checked conversions."
+    },
+    {
+      "path": "src-tauri/src/git_background.rs",
+      "lint": "clippy::let_underscore_must_use",
+      "count": 1,
+      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
+    },
+    {
+      "path": "src-tauri/src/git_image.rs",
+      "lint": "clippy::let_underscore_must_use",
+      "count": 1,
+      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
+    },
+    {
+      "path": "src-tauri/src/git_image.rs",
+      "lint": "clippy::map_err_ignore",
+      "count": 1,
+      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
+    },
+    {
+      "path": "src-tauri/src/git_ops.rs",
+      "lint": "clippy::map_err_ignore",
+      "count": 1,
+      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
+    },
+    {
+      "path": "src-tauri/src/git_ops.rs",
+      "lint": "clippy::string_slice",
+      "count": 3,
+      "reason": "Existing byte-indexed string slicing needs checked boundaries to avoid a panic on invalid UTF-8 boundaries."
+    },
+    {
+      "path": "src-tauri/src/git_ops.rs",
+      "lint": "clippy::unnecessary_wraps",
+      "count": 2,
+      "reason": "Existing always-success paths keep optional or fallible return shapes that should be reconsidered with their callers."
+    },
+    {
+      "path": "src-tauri/src/git_ops/comparison.rs",
+      "lint": "clippy::cast_possible_truncation",
+      "count": 1,
+      "reason": "Existing narrowing casts do not yet express their range checks through checked conversions."
+    },
+    {
+      "path": "src-tauri/src/git_ops/comparison.rs",
+      "lint": "clippy::cast_possible_wrap",
+      "count": 1,
+      "reason": "Existing unsigned-to-signed conversions need explicit bounds or a type that preserves their range."
+    },
+    {
+      "path": "src-tauri/src/git_ops/comparison.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 9,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/src/git_ops/comparison.rs",
+      "lint": "clippy::let_underscore_must_use",
+      "count": 3,
+      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
+    },
+    {
+      "path": "src-tauri/src/git_ops/comparison.rs",
+      "lint": "clippy::map_err_ignore",
+      "count": 4,
+      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
+    },
+    {
+      "path": "src-tauri/src/git_ops/comparison.rs",
+      "lint": "clippy::too_many_lines",
+      "count": 1,
+      "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
+    },
+    {
+      "path": "src-tauri/src/git_ops/comparison/image.rs",
+      "lint": "clippy::cast_possible_truncation",
+      "count": 1,
+      "reason": "Existing narrowing casts do not yet express their range checks through checked conversions."
+    },
+    {
+      "path": "src-tauri/src/git_ops/comparison/image.rs",
+      "lint": "clippy::map_err_ignore",
+      "count": 5,
+      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
+    },
+    {
+      "path": "src-tauri/src/git_ops/comparison/tests.rs",
+      "lint": "clippy::too_many_lines",
+      "count": 1,
+      "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
+    },
+    {
+      "path": "src-tauri/src/git_ops/mutation_lock.rs",
+      "lint": "clippy::map_err_ignore",
+      "count": 1,
+      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
+    },
+    {
+      "path": "src-tauri/src/git_ops/mutation_lock/tests.rs",
+      "lint": "clippy::let_underscore_must_use",
+      "count": 2,
+      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
+    },
+    {
+      "path": "src-tauri/src/git_ops/sync_test_bindings.rs",
+      "lint": "clippy::used_underscore_binding",
+      "count": 1,
+      "reason": "Existing used bindings carry names that misleadingly signal an intentionally unused value."
+    },
+    {
+      "path": "src-tauri/src/git_ops/tests.rs",
+      "lint": "clippy::cognitive_complexity",
+      "count": 1,
+      "reason": "Existing nested control flow predates this limit; break it up as the owning code changes."
+    },
+    {
+      "path": "src-tauri/src/git_ops/tests.rs",
+      "lint": "clippy::string_slice",
+      "count": 1,
+      "reason": "Existing byte-indexed string slicing needs checked boundaries to avoid a panic on invalid UTF-8 boundaries."
+    },
+    {
+      "path": "src-tauri/src/git_ops/tests.rs",
+      "lint": "clippy::too_many_lines",
+      "count": 1,
+      "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
+    },
+    {
+      "path": "src-tauri/src/kanban_start.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 4,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/src/kanban_start.rs",
+      "lint": "clippy::let_underscore_must_use",
+      "count": 1,
+      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
+    },
+    {
+      "path": "src-tauri/src/kanban_start.rs",
+      "lint": "clippy::map_err_ignore",
+      "count": 1,
+      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
+    },
+    {
+      "path": "src-tauri/src/kanban_start.rs",
+      "lint": "clippy::wildcard_enum_match_arm",
+      "count": 1,
+      "reason": "Existing enum matches use catch-alls that should enumerate variants where possible to expose new cases."
+    },
+    {
+      "path": "src-tauri/src/lib.rs",
+      "lint": "clippy::let_underscore_must_use",
+      "count": 1,
+      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
+    },
+    {
+      "path": "src-tauri/src/lib.rs",
+      "lint": "clippy::too_many_lines",
+      "count": 1,
+      "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
+    },
+    {
+      "path": "src-tauri/src/lifecycle_diagnostics.rs",
+      "lint": "clippy::cast_possible_truncation",
+      "count": 1,
+      "reason": "Existing narrowing casts do not yet express their range checks through checked conversions."
+    },
+    {
+      "path": "src-tauri/src/lifecycle_diagnostics.rs",
+      "lint": "clippy::infinite_loop",
+      "count": 1,
+      "reason": "Existing service loops do not express their exit or process lifetime in the loop condition."
+    },
+    {
+      "path": "src-tauri/src/lifecycle_diagnostics.rs",
+      "lint": "clippy::let_underscore_must_use",
+      "count": 5,
+      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site.",
+      "platforms": {
+        "linux": 4,
+        "macos": 5
+      }
+    },
+    {
+      "path": "src-tauri/src/lifecycle_diagnostics.rs",
+      "lint": "clippy::wildcard_enum_match_arm",
+      "count": 1,
+      "reason": "Existing enum matches use catch-alls that should enumerate variants where possible to expose new cases."
+    },
+    {
+      "path": "src-tauri/src/lifecycle_diagnostics/tests.rs",
+      "lint": "clippy::cast_possible_truncation",
+      "count": 3,
+      "reason": "Existing narrowing casts do not yet express their range checks through checked conversions."
+    },
+    {
+      "path": "src-tauri/src/local_ci_history.rs",
+      "lint": "clippy::let_underscore_must_use",
+      "count": 1,
+      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
+    },
+    {
+      "path": "src-tauri/src/local_ci_history/storage.rs",
+      "lint": "clippy::let_underscore_must_use",
+      "count": 1,
+      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
+    },
+    {
+      "path": "src-tauri/src/managed_git_tools.rs",
+      "lint": "clippy::string_slice",
+      "count": 2,
+      "reason": "Existing byte-indexed string slicing needs checked boundaries to avoid a panic on invalid UTF-8 boundaries."
+    },
+    {
+      "path": "src-tauri/src/managed_git_tools_tests.rs",
+      "lint": "clippy::too_many_lines",
+      "count": 1,
+      "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
+    },
+    {
+      "path": "src-tauri/src/managed_python.rs",
+      "lint": "clippy::let_underscore_must_use",
+      "count": 2,
+      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
+    },
+    {
+      "path": "src-tauri/src/memory_footprint.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 5,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/src/memory_footprint.rs",
+      "lint": "clippy::let_underscore_must_use",
+      "count": 2,
+      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
+    },
+    {
+      "path": "src-tauri/src/memory_footprint.rs",
+      "lint": "clippy::map_err_ignore",
+      "count": 5,
+      "reason": "Existing error translations discard source details that need a deliberate preservation decision.",
+      "platforms": {
+        "linux": 4,
+        "macos": 5
+      }
+    },
+    {
+      "path": "src-tauri/src/memory_history.rs",
+      "lint": "clippy::cast_possible_truncation",
+      "count": 1,
+      "reason": "Existing narrowing casts do not yet express their range checks through checked conversions."
+    },
+    {
+      "path": "src-tauri/src/memory_history/tests.rs",
+      "lint": "clippy::cast_possible_truncation",
+      "count": 1,
+      "reason": "Existing narrowing casts do not yet express their range checks through checked conversions."
+    },
+    {
+      "path": "src-tauri/src/memory_ops.rs",
+      "lint": "clippy::cast_possible_truncation",
+      "count": 6,
+      "reason": "Existing narrowing casts do not yet express their range checks through checked conversions."
+    },
+    {
+      "path": "src-tauri/src/memory_ops.rs",
+      "lint": "clippy::map_err_ignore",
+      "count": 2,
+      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
+    },
+    {
+      "path": "src-tauri/src/memory_ops.rs",
+      "lint": "clippy::too_many_lines",
+      "count": 1,
+      "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
+    },
+    {
+      "path": "src-tauri/src/memory_ops.rs",
+      "lint": "clippy::wildcard_enum_match_arm",
+      "count": 2,
+      "reason": "Existing enum matches use catch-alls that should enumerate variants where possible to expose new cases."
+    },
+    {
+      "path": "src-tauri/src/memory_ops/tests.rs",
+      "lint": "clippy::cast_possible_wrap",
+      "count": 1,
+      "reason": "Existing unsigned-to-signed conversions need explicit bounds or a type that preserves their range.",
+      "platforms": {
+        "linux": 0,
+        "macos": 1
+      }
+    },
+    {
+      "path": "src-tauri/src/memory_ops/tests.rs",
+      "lint": "clippy::let_underscore_must_use",
+      "count": 1,
+      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site.",
+      "platforms": {
+        "linux": 0,
+        "macos": 1
+      }
+    },
+    {
+      "path": "src-tauri/src/memory_ops/tests.rs",
+      "lint": "clippy::unnecessary_wraps",
+      "count": 1,
+      "reason": "Existing always-success paths keep optional or fallible return shapes that should be reconsidered with their callers."
+    },
+    {
+      "path": "src-tauri/src/pi_attachments.rs",
+      "lint": "clippy::let_underscore_must_use",
+      "count": 1,
+      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
+    },
+    {
+      "path": "src-tauri/src/pi_attachments.rs",
+      "lint": "clippy::map_err_ignore",
+      "count": 2,
+      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
+    },
+    {
+      "path": "src-tauri/src/pi_attachments/temp_storage.rs",
+      "lint": "clippy::map_err_ignore",
+      "count": 2,
+      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
+    },
+    {
+      "path": "src-tauri/src/pi_attachments/temp_storage.rs",
+      "lint": "clippy::wildcard_enum_match_arm",
+      "count": 1,
+      "reason": "Existing enum matches use catch-alls that should enumerate variants where possible to expose new cases."
+    },
+    {
+      "path": "src-tauri/src/pi_auth_ops.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 2,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/src/pi_auth_ops.rs",
+      "lint": "clippy::let_underscore_must_use",
+      "count": 6,
+      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
+    },
+    {
+      "path": "src-tauri/src/pi_auth_ops.rs",
+      "lint": "clippy::map_err_ignore",
+      "count": 4,
+      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
+    },
+    {
+      "path": "src-tauri/src/pi_auth_ops.rs",
+      "lint": "clippy::used_underscore_binding",
+      "count": 3,
+      "reason": "Existing used bindings carry names that misleadingly signal an intentionally unused value."
+    },
+    {
+      "path": "src-tauri/src/pi_auth_ops/story_tests.rs",
+      "lint": "clippy::cognitive_complexity",
+      "count": 1,
+      "reason": "Existing nested control flow predates this limit; break it up as the owning code changes."
+    },
+    {
+      "path": "src-tauri/src/pi_auth_ops/story_tests.rs",
+      "lint": "clippy::too_many_lines",
+      "count": 1,
+      "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
+    },
+    {
+      "path": "src-tauri/src/pi_history.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 41,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/src/pi_history.rs",
+      "lint": "clippy::let_underscore_must_use",
+      "count": 2,
+      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
+    },
+    {
+      "path": "src-tauri/src/pi_history.rs",
+      "lint": "clippy::string_slice",
+      "count": 1,
+      "reason": "Existing byte-indexed string slicing needs checked boundaries to avoid a panic on invalid UTF-8 boundaries."
+    },
+    {
+      "path": "src-tauri/src/pi_history.rs",
+      "lint": "clippy::unnecessary_wraps",
+      "count": 1,
+      "reason": "Existing always-success paths keep optional or fallible return shapes that should be reconsidered with their callers."
+    },
+    {
+      "path": "src-tauri/src/pi_history/catalog.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 2,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/src/pi_history/catalog.rs",
+      "lint": "clippy::let_underscore_must_use",
+      "count": 1,
+      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
+    },
+    {
+      "path": "src-tauri/src/pi_history/catalog.rs",
+      "lint": "clippy::map_err_ignore",
+      "count": 1,
+      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
+    },
+    {
+      "path": "src-tauri/src/pi_history/catalog/tests.rs",
+      "lint": "clippy::cast_possible_truncation",
+      "count": 1,
+      "reason": "Existing narrowing casts do not yet express their range checks through checked conversions."
+    },
+    {
+      "path": "src-tauri/src/pi_history/catalog/transcript_compat.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 6,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/src/pi_history/compactions/tests.rs",
+      "lint": "clippy::cast_possible_truncation",
+      "count": 1,
+      "reason": "Existing narrowing casts do not yet express their range checks through checked conversions."
+    },
+    {
+      "path": "src-tauri/src/pi_history/picker.rs",
+      "lint": "clippy::map_err_ignore",
+      "count": 3,
+      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
+    },
+    {
+      "path": "src-tauri/src/pi_history/picker/epic_tests.rs",
+      "lint": "clippy::too_many_lines",
+      "count": 1,
+      "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
+    },
+    {
+      "path": "src-tauri/src/pi_history/story_tests.rs",
+      "lint": "clippy::cognitive_complexity",
+      "count": 1,
+      "reason": "Existing nested control flow predates this limit; break it up as the owning code changes."
+    },
+    {
+      "path": "src-tauri/src/pi_history/story_tests.rs",
+      "lint": "clippy::too_many_lines",
+      "count": 1,
+      "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
+    },
+    {
+      "path": "src-tauri/src/pi_live/auto_continue.rs",
+      "lint": "clippy::let_underscore_must_use",
+      "count": 1,
+      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
+    },
+    {
+      "path": "src-tauri/src/pi_live/auto_continue.rs",
+      "lint": "clippy::match_same_arms",
+      "count": 2,
+      "reason": "Existing separate branches with identical outcomes can be combined where their intent stays clear."
+    },
+    {
+      "path": "src-tauri/src/pi_live/auto_continue.rs",
+      "lint": "clippy::struct_excessive_bools",
+      "count": 1,
+      "reason": "Existing state records model choices as independent flags rather than named states or grouped fields."
+    },
+    {
+      "path": "src-tauri/src/pi_live/auto_continue.rs",
+      "lint": "clippy::too_many_lines",
+      "count": 1,
+      "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
+    },
+    {
+      "path": "src-tauri/src/pi_live/auto_continue_record.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 3,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/src/pi_live/auto_continue_record.rs",
+      "lint": "clippy::string_slice",
+      "count": 2,
+      "reason": "Existing byte-indexed string slicing needs checked boundaries to avoid a panic on invalid UTF-8 boundaries."
+    },
+    {
+      "path": "src-tauri/src/pi_live/commands.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 1,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/src/pi_live/connection_recovery.rs",
+      "lint": "clippy::cast_possible_truncation",
+      "count": 1,
+      "reason": "Existing narrowing casts do not yet express their range checks through checked conversions."
+    },
+    {
+      "path": "src-tauri/src/pi_live/connection_recovery.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 3,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/src/pi_live/connection_recovery.rs",
+      "lint": "clippy::let_underscore_must_use",
+      "count": 2,
+      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
+    },
+    {
+      "path": "src-tauri/src/pi_live/connection_recovery.rs",
+      "lint": "clippy::match_same_arms",
+      "count": 2,
+      "reason": "Existing separate branches with identical outcomes can be combined where their intent stays clear."
+    },
+    {
+      "path": "src-tauri/src/pi_live/connection_recovery.rs",
+      "lint": "clippy::wildcard_enum_match_arm",
+      "count": 1,
+      "reason": "Existing enum matches use catch-alls that should enumerate variants where possible to expose new cases."
+    },
+    {
+      "path": "src-tauri/src/pi_live/connection_recovery/connectivity.rs",
+      "lint": "clippy::infinite_loop",
+      "count": 1,
+      "reason": "Existing service loops do not express their exit or process lifetime in the loop condition."
+    },
+    {
+      "path": "src-tauri/src/pi_live/connection_recovery/connectivity.rs",
+      "lint": "clippy::let_underscore_must_use",
+      "count": 1,
+      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
+    },
+    {
+      "path": "src-tauri/src/pi_live/connection_recovery/connectivity.rs",
+      "lint": "clippy::too_many_lines",
+      "count": 1,
+      "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
+    },
+    {
+      "path": "src-tauri/src/pi_live/connection_recovery/fixture.rs",
+      "lint": "clippy::too_many_lines",
+      "count": 1,
+      "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
+    },
+    {
+      "path": "src-tauri/src/pi_live/events.rs",
+      "lint": "clippy::let_underscore_must_use",
+      "count": 1,
+      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
+    },
+    {
+      "path": "src-tauri/src/pi_live/events.rs",
+      "lint": "clippy::too_many_lines",
+      "count": 1,
+      "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
+    },
+    {
+      "path": "src-tauri/src/pi_live/measurement.rs",
+      "lint": "clippy::cognitive_complexity",
+      "count": 1,
+      "reason": "Existing nested control flow predates this limit; break it up as the owning code changes."
+    },
+    {
+      "path": "src-tauri/src/pi_live/measurement.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 6,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/src/pi_live/measurement.rs",
+      "lint": "clippy::struct_excessive_bools",
+      "count": 1,
+      "reason": "Existing state records model choices as independent flags rather than named states or grouped fields."
+    },
+    {
+      "path": "src-tauri/src/pi_live/measurement.rs",
+      "lint": "clippy::too_many_lines",
+      "count": 1,
+      "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
+    },
+    {
+      "path": "src-tauri/src/pi_live/measurement_storage.rs",
+      "lint": "clippy::cast_possible_truncation",
+      "count": 6,
+      "reason": "Existing narrowing casts do not yet express their range checks through checked conversions."
+    },
+    {
+      "path": "src-tauri/src/pi_live/measurement_storage.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 4,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/src/pi_live/measurement_storage.rs",
+      "lint": "clippy::map_err_ignore",
+      "count": 10,
+      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
+    },
+    {
+      "path": "src-tauri/src/pi_live/measurement_storage/snapshot_compat.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 4,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/src/pi_live/measurement_storage/snapshot_compat.rs",
+      "lint": "clippy::map_err_ignore",
+      "count": 3,
+      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
+    },
+    {
+      "path": "src-tauri/src/pi_live/measurement_storage/test_support.rs",
+      "lint": "clippy::cast_possible_truncation",
+      "count": 1,
+      "reason": "Existing narrowing casts do not yet express their range checks through checked conversions."
+    },
+    {
+      "path": "src-tauri/src/pi_live/measurement_storage/tests.rs",
+      "lint": "clippy::cast_possible_truncation",
+      "count": 1,
+      "reason": "Existing narrowing casts do not yet express their range checks through checked conversions."
+    },
+    {
+      "path": "src-tauri/src/pi_live/measurement_storage/tests.rs",
+      "lint": "clippy::let_underscore_must_use",
+      "count": 4,
+      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
+    },
+    {
+      "path": "src-tauri/src/pi_live/notification.rs",
+      "lint": "clippy::let_underscore_must_use",
+      "count": 1,
+      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
+    },
+    {
+      "path": "src-tauri/src/pi_live/ownership.rs",
+      "lint": "clippy::map_err_ignore",
+      "count": 6,
+      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
+    },
+    {
+      "path": "src-tauri/src/pi_live/recovery.rs",
+      "lint": "clippy::cognitive_complexity",
+      "count": 1,
+      "reason": "Existing nested control flow predates this limit; break it up as the owning code changes."
+    },
+    {
+      "path": "src-tauri/src/pi_live/recovery.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 59,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/src/pi_live/recovery.rs",
+      "lint": "clippy::let_underscore_must_use",
+      "count": 2,
+      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
+    },
+    {
+      "path": "src-tauri/src/pi_live/recovery.rs",
+      "lint": "clippy::map_err_ignore",
+      "count": 1,
+      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
+    },
+    {
+      "path": "src-tauri/src/pi_live/recovery.rs",
+      "lint": "clippy::struct_excessive_bools",
+      "count": 1,
+      "reason": "Existing state records model choices as independent flags rather than named states or grouped fields."
+    },
+    {
+      "path": "src-tauri/src/pi_live/recovery.rs",
+      "lint": "clippy::too_many_lines",
+      "count": 1,
+      "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
+    },
+    {
+      "path": "src-tauri/src/pi_live/recovery/grouping.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 1,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/src/pi_live/recovery/tests.rs",
+      "lint": "clippy::too_many_lines",
+      "count": 1,
+      "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
+    },
+    {
+      "path": "src-tauri/src/pi_live/start_tests.rs",
+      "lint": "clippy::cast_possible_wrap",
+      "count": 2,
+      "reason": "Existing unsigned-to-signed conversions need explicit bounds or a type that preserves their range."
+    },
+    {
+      "path": "src-tauri/src/pi_live/start_tests.rs",
+      "lint": "clippy::let_underscore_must_use",
+      "count": 2,
+      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
+    },
+    {
+      "path": "src-tauri/src/pi_live/stream_read.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 11,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/src/pi_live/stream_read.rs",
+      "lint": "clippy::too_many_lines",
+      "count": 1,
+      "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
+    },
+    {
+      "path": "src-tauri/src/pi_live/tests.rs",
+      "lint": "clippy::cognitive_complexity",
+      "count": 1,
+      "reason": "Existing nested control flow predates this limit; break it up as the owning code changes."
+    },
+    {
+      "path": "src-tauri/src/pi_live/tests.rs",
+      "lint": "clippy::let_underscore_must_use",
+      "count": 3,
+      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
+    },
+    {
+      "path": "src-tauri/src/pi_live/tests.rs",
+      "lint": "clippy::too_many_lines",
+      "count": 3,
+      "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
+    },
+    {
+      "path": "src-tauri/src/pi_live/tests.rs",
+      "lint": "clippy::wildcard_enum_match_arm",
+      "count": 1,
+      "reason": "Existing enum matches use catch-alls that should enumerate variants where possible to expose new cases."
+    },
+    {
+      "path": "src-tauri/src/pi_live/timing_storage.rs",
+      "lint": "clippy::map_err_ignore",
+      "count": 13,
+      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
+    },
+    {
+      "path": "src-tauri/src/pi_live/timing_storage/tests.rs",
+      "lint": "clippy::cast_possible_truncation",
+      "count": 1,
+      "reason": "Existing narrowing casts do not yet express their range checks through checked conversions."
+    },
+    {
+      "path": "src-tauri/src/pi_live/timing_storage/timing_compat.rs",
+      "lint": "clippy::map_err_ignore",
+      "count": 2,
+      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
+    },
+    {
+      "path": "src-tauri/src/pi_live/wire.rs",
+      "lint": "clippy::cast_possible_truncation",
+      "count": 3,
+      "reason": "Existing narrowing casts do not yet express their range checks through checked conversions."
+    },
+    {
+      "path": "src-tauri/src/pi_live/wire.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 7,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/src/pi_live/wire.rs",
+      "lint": "clippy::match_same_arms",
+      "count": 4,
+      "reason": "Existing separate branches with identical outcomes can be combined where their intent stays clear."
+    },
+    {
+      "path": "src-tauri/src/pi_live/wire.rs",
+      "lint": "clippy::wildcard_enum_match_arm",
+      "count": 1,
+      "reason": "Existing enum matches use catch-alls that should enumerate variants where possible to expose new cases."
+    },
+    {
+      "path": "src-tauri/src/pi_protocol.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 11,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/src/pi_protocol.rs",
+      "lint": "clippy::too_many_lines",
+      "count": 1,
+      "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
+    },
+    {
+      "path": "src-tauri/src/pi_rpc_ops.rs",
+      "lint": "clippy::cast_possible_truncation",
+      "count": 1,
+      "reason": "Existing narrowing casts do not yet express their range checks through checked conversions."
+    },
+    {
+      "path": "src-tauri/src/pi_rpc_ops.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 3,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/src/pi_rpc_ops.rs",
+      "lint": "clippy::let_underscore_must_use",
+      "count": 7,
+      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
+    },
+    {
+      "path": "src-tauri/src/pi_rpc_ops.rs",
+      "lint": "clippy::map_err_ignore",
+      "count": 2,
+      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
+    },
+    {
+      "path": "src-tauri/src/pi_rpc_ops.rs",
+      "lint": "clippy::match_same_arms",
+      "count": 2,
+      "reason": "Existing separate branches with identical outcomes can be combined where their intent stays clear."
+    },
+    {
+      "path": "src-tauri/src/pi_rpc_ops/model_catalog.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 9,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/src/pi_rpc_ops/model_catalog.rs",
+      "lint": "clippy::map_err_ignore",
+      "count": 6,
+      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
+    },
+    {
+      "path": "src-tauri/src/pi_rpc_ops/shell_context.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 1,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/src/pi_rpc_ops/shell_context.rs",
+      "lint": "clippy::map_err_ignore",
+      "count": 1,
+      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
+    },
+    {
+      "path": "src-tauri/src/pi_rpc_ops/test_support.rs",
+      "lint": "clippy::wildcard_enum_match_arm",
+      "count": 1,
+      "reason": "Existing enum matches use catch-alls that should enumerate variants where possible to expose new cases."
+    },
+    {
+      "path": "src-tauri/src/pi_rpc_ops/tests.rs",
+      "lint": "clippy::too_many_lines",
+      "count": 2,
+      "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
+    },
+    {
+      "path": "src-tauri/src/pi_rpc_ops/tests.rs",
+      "lint": "clippy::wildcard_enum_match_arm",
+      "count": 38,
+      "reason": "Existing enum matches use catch-alls that should enumerate variants where possible to expose new cases."
+    },
+    {
+      "path": "src-tauri/src/pi_runtime.rs",
+      "lint": "clippy::unnecessary_wraps",
+      "count": 2,
+      "reason": "Existing always-success paths keep optional or fallible return shapes that should be reconsidered with their callers."
+    },
+    {
+      "path": "src-tauri/src/pi_session_grouping.rs",
+      "lint": "clippy::cast_possible_truncation",
+      "count": 1,
+      "reason": "Existing narrowing casts do not yet express their range checks through checked conversions."
+    },
+    {
+      "path": "src-tauri/src/pi_session_grouping.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 4,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/src/pi_session_grouping.rs",
+      "lint": "clippy::map_err_ignore",
+      "count": 14,
+      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
+    },
+    {
+      "path": "src-tauri/src/pi_session_grouping.rs",
+      "lint": "clippy::string_slice",
+      "count": 1,
+      "reason": "Existing byte-indexed string slicing needs checked boundaries to avoid a panic on invalid UTF-8 boundaries."
+    },
+    {
+      "path": "src-tauri/src/pi_session_grouping/sidecar_compat.rs",
+      "lint": "clippy::map_err_ignore",
+      "count": 4,
+      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
+    },
+    {
+      "path": "src-tauri/src/pi_session_grouping/tests.rs",
+      "lint": "clippy::cast_possible_truncation",
+      "count": 1,
+      "reason": "Existing narrowing casts do not yet express their range checks through checked conversions."
+    },
+    {
+      "path": "src-tauri/src/prerequisite_ops.rs",
+      "lint": "clippy::let_underscore_must_use",
+      "count": 10,
+      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
+    },
+    {
+      "path": "src-tauri/src/prerequisite_ops.rs",
+      "lint": "clippy::map_err_ignore",
+      "count": 2,
+      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
+    },
+    {
+      "path": "src-tauri/src/prerequisite_ops.rs",
+      "lint": "clippy::too_many_lines",
+      "count": 1,
+      "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
+    },
+    {
+      "path": "src-tauri/src/prompt_template_ops.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 1,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/src/prompt_template_ops.rs",
+      "lint": "clippy::map_err_ignore",
+      "count": 1,
+      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
+    },
+    {
+      "path": "src-tauri/src/quit_confirmation.rs",
+      "lint": "clippy::let_underscore_must_use",
+      "count": 1,
+      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site.",
+      "platforms": {
+        "linux": 0,
+        "macos": 1
+      }
+    },
+    {
+      "path": "src-tauri/src/quit_confirmation.rs",
+      "lint": "clippy::map_err_ignore",
+      "count": 1,
+      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
+    },
+    {
+      "path": "src-tauri/src/remote_ci_ops/scheduler.rs",
+      "lint": "clippy::let_underscore_must_use",
+      "count": 1,
+      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
+    },
+    {
+      "path": "src-tauri/src/remote_ci_ops/scheduler.rs",
+      "lint": "clippy::unchecked_time_subtraction",
+      "count": 1,
+      "reason": "Existing instant subtraction does not make the possible underflow or saturation explicit."
+    },
+    {
+      "path": "src-tauri/src/remote_ci_ops/tests.rs",
+      "lint": "clippy::too_many_lines",
+      "count": 2,
+      "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
+    },
+    {
+      "path": "src-tauri/src/scheduler_observations.rs",
+      "lint": "clippy::map_err_ignore",
+      "count": 1,
+      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
+    },
+    {
+      "path": "src-tauri/src/screenshot_ops/native.rs",
+      "lint": "clippy::let_underscore_must_use",
+      "count": 1,
+      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site.",
+      "platforms": {
+        "linux": 0,
+        "macos": 1
+      }
+    },
+    {
+      "path": "src-tauri/src/single_instance.rs",
+      "lint": "clippy::cast_possible_truncation",
+      "count": 3,
+      "reason": "Existing narrowing casts do not yet express their range checks through checked conversions.",
+      "platforms": {
+        "linux": 3,
+        "macos": 1
+      }
+    },
+    {
+      "path": "src-tauri/src/single_instance.rs",
+      "lint": "clippy::too_many_lines",
+      "count": 1,
+      "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
+    },
+    {
+      "path": "src-tauri/src/single_instance/tests.rs",
+      "lint": "clippy::cast_possible_truncation",
+      "count": 1,
+      "reason": "Existing narrowing casts do not yet express their range checks through checked conversions."
+    },
+    {
+      "path": "src-tauri/src/single_instance/tests.rs",
+      "lint": "clippy::let_underscore_must_use",
+      "count": 3,
+      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
+    },
+    {
+      "path": "src-tauri/src/source_browser_ops.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 2,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/src/source_browser_ops/tests.rs",
+      "lint": "clippy::cast_possible_truncation",
+      "count": 1,
+      "reason": "Existing narrowing casts do not yet express their range checks through checked conversions."
+    },
+    {
+      "path": "src-tauri/src/source_browser_ops/tests.rs",
+      "lint": "clippy::too_many_lines",
+      "count": 1,
+      "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
+    },
+    {
+      "path": "src-tauri/src/source_browser_ops/tests.rs",
+      "lint": "clippy::used_underscore_binding",
+      "count": 3,
+      "reason": "Existing used bindings carry names that misleadingly signal an intentionally unused value."
+    },
+    {
+      "path": "src-tauri/src/state_log.rs",
+      "lint": "clippy::let_underscore_must_use",
+      "count": 1,
+      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
+    },
+    {
+      "path": "src-tauri/src/state_log.rs",
+      "lint": "clippy::unnecessary_wraps",
+      "count": 1,
+      "reason": "Existing always-success paths keep optional or fallible return shapes that should be reconsidered with their callers."
+    },
+    {
+      "path": "src-tauri/src/state_log/tests.rs",
+      "lint": "clippy::cast_possible_truncation",
+      "count": 1,
+      "reason": "Existing narrowing casts do not yet express their range checks through checked conversions."
+    },
+    {
+      "path": "src-tauri/src/storage_usage.rs",
+      "lint": "clippy::cast_possible_truncation",
+      "count": 1,
+      "reason": "Existing narrowing casts do not yet express their range checks through checked conversions."
+    },
+    {
+      "path": "src-tauri/src/storage_usage.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 1,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/src/storage_usage.rs",
+      "lint": "clippy::map_err_ignore",
+      "count": 1,
+      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
+    },
+    {
+      "path": "src-tauri/src/storage_usage.rs",
+      "lint": "clippy::too_many_lines",
+      "count": 1,
+      "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
+    },
+    {
+      "path": "src-tauri/src/storage_usage/scan.rs",
+      "lint": "clippy::cast_sign_loss",
+      "count": 1,
+      "reason": "Existing signed-to-unsigned casts need to make their nonnegative input range explicit.",
+      "platforms": {
+        "linux": 0,
+        "macos": 1
+      }
+    },
+    {
+      "path": "src-tauri/src/storage_usage/scan.rs",
+      "lint": "clippy::wildcard_enum_match_arm",
+      "count": 2,
+      "reason": "Existing enum matches use catch-alls that should enumerate variants where possible to expose new cases."
+    },
+    {
+      "path": "src-tauri/src/storage_usage/scan/incremental.rs",
+      "lint": "clippy::cognitive_complexity",
+      "count": 1,
+      "reason": "Existing nested control flow predates this limit; break it up as the owning code changes."
+    },
+    {
+      "path": "src-tauri/src/storage_usage/scan/incremental.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 60,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/src/storage_usage/scan/incremental.rs",
+      "lint": "clippy::map_err_ignore",
+      "count": 2,
+      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
+    },
+    {
+      "path": "src-tauri/src/storage_usage/scan/incremental.rs",
+      "lint": "clippy::struct_excessive_bools",
+      "count": 1,
+      "reason": "Existing state records model choices as independent flags rather than named states or grouped fields."
+    },
+    {
+      "path": "src-tauri/src/storage_usage/scan/incremental.rs",
+      "lint": "clippy::too_many_lines",
+      "count": 1,
+      "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
+    },
+    {
+      "path": "src-tauri/src/storage_usage/scan/incremental/roots.rs",
+      "lint": "clippy::cast_possible_truncation",
+      "count": 4,
+      "reason": "Existing narrowing casts do not yet express their range checks through checked conversions."
+    },
+    {
+      "path": "src-tauri/src/storage_usage/scan/incremental/roots.rs",
+      "lint": "clippy::cast_sign_loss",
+      "count": 6,
+      "reason": "Existing signed-to-unsigned casts need to make their nonnegative input range explicit."
+    },
+    {
+      "path": "src-tauri/src/storage_usage/scan/incremental/roots.rs",
+      "lint": "clippy::cognitive_complexity",
+      "count": 1,
+      "reason": "Existing nested control flow predates this limit; break it up as the owning code changes."
+    },
+    {
+      "path": "src-tauri/src/storage_usage/scan/incremental/roots.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 22,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/src/storage_usage/scan/incremental/roots.rs",
+      "lint": "clippy::let_underscore_must_use",
+      "count": 1,
+      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
+    },
+    {
+      "path": "src-tauri/src/storage_usage/scan/incremental/roots.rs",
+      "lint": "clippy::too_many_lines",
+      "count": 1,
+      "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
+    },
+    {
+      "path": "src-tauri/src/storage_usage/scan/incremental/roots/accounting.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 3,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/src/storage_usage/scan/incremental/roots/accounting.rs",
+      "lint": "clippy::map_err_ignore",
+      "count": 5,
+      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
+    },
+    {
+      "path": "src-tauri/src/storage_usage/scan/incremental/roots/cache.rs",
+      "lint": "clippy::cast_possible_truncation",
+      "count": 1,
+      "reason": "Existing narrowing casts do not yet express their range checks through checked conversions."
+    },
+    {
+      "path": "src-tauri/src/storage_usage/scan/incremental/roots/cache.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 4,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/src/storage_usage/scan/incremental/roots/cache.rs",
+      "lint": "clippy::map_err_ignore",
+      "count": 26,
+      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
+    },
+    {
+      "path": "src-tauri/src/storage_usage/scan/incremental/roots/cache.rs",
+      "lint": "clippy::string_slice",
+      "count": 6,
+      "reason": "Existing byte-indexed string slicing needs checked boundaries to avoid a panic on invalid UTF-8 boundaries."
+    },
+    {
+      "path": "src-tauri/src/storage_usage/scan/incremental/roots/cache.rs",
+      "lint": "clippy::unnecessary_wraps",
+      "count": 1,
+      "reason": "Existing always-success paths keep optional or fallible return shapes that should be reconsidered with their callers."
+    },
+    {
+      "path": "src-tauri/src/storage_usage/scan/incremental/roots/cache.rs",
+      "lint": "clippy::wildcard_enum_match_arm",
+      "count": 1,
+      "reason": "Existing enum matches use catch-alls that should enumerate variants where possible to expose new cases."
+    },
+    {
+      "path": "src-tauri/src/storage_usage/scan/incremental/roots/cache/codec.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 1,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/src/storage_usage/scan/incremental/roots/cache/codec.rs",
+      "lint": "clippy::map_err_ignore",
+      "count": 15,
+      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
+    },
+    {
+      "path": "src-tauri/src/storage_usage/scan/incremental/roots/cache/codec.rs",
+      "lint": "clippy::too_many_lines",
+      "count": 1,
+      "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
+    },
+    {
+      "path": "src-tauri/src/storage_usage/scan/incremental/roots/cache/namespace_compat.rs",
+      "lint": "clippy::map_err_ignore",
+      "count": 2,
+      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
+    },
+    {
+      "path": "src-tauri/src/storage_usage/scan/incremental/roots/cache/test_support.rs",
+      "lint": "clippy::match_same_arms",
+      "count": 2,
+      "reason": "Existing separate branches with identical outcomes can be combined where their intent stays clear."
+    },
+    {
+      "path": "src-tauri/src/storage_usage/scan/incremental/roots/catalog.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 9,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/src/storage_usage/scan/incremental/roots/catalog.rs",
+      "lint": "clippy::map_err_ignore",
+      "count": 2,
+      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
+    },
+    {
+      "path": "src-tauri/src/storage_usage/scan/incremental/roots/catalog.rs",
+      "lint": "clippy::match_same_arms",
+      "count": 4,
+      "reason": "Existing separate branches with identical outcomes can be combined where their intent stays clear."
+    },
+    {
+      "path": "src-tauri/src/storage_usage/scan/incremental/roots/catalog.rs",
+      "lint": "clippy::struct_excessive_bools",
+      "count": 1,
+      "reason": "Existing state records model choices as independent flags rather than named states or grouped fields."
+    },
+    {
+      "path": "src-tauri/src/storage_usage/scan/incremental/roots/catalog.rs",
+      "lint": "clippy::too_many_lines",
+      "count": 1,
+      "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
+    },
+    {
+      "path": "src-tauri/src/storage_usage/scan/incremental/roots/policy/worktree_receipt_compat.rs",
+      "lint": "clippy::cast_precision_loss",
+      "count": 2,
+      "reason": "Existing numeric conversions need an explicit precision decision at their call sites."
+    },
+    {
+      "path": "src-tauri/src/storage_usage/scan/incremental/roots/policy/worktree_receipt_compat.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 16,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/src/storage_usage/scan/incremental/roots/shallow.rs",
+      "lint": "clippy::map_err_ignore",
+      "count": 1,
+      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
+    },
+    {
+      "path": "src-tauri/src/storage_usage/scan/incremental/roots/test_support.rs",
+      "lint": "clippy::cast_sign_loss",
+      "count": 1,
+      "reason": "Existing signed-to-unsigned casts need to make their nonnegative input range explicit."
+    },
+    {
+      "path": "src-tauri/src/storage_usage/scan/incremental/roots/tests.rs",
+      "lint": "clippy::used_underscore_binding",
+      "count": 2,
+      "reason": "Existing used bindings carry names that misleadingly signal an intentionally unused value."
+    },
+    {
+      "path": "src-tauri/src/storage_usage/scan/incremental/roots/tests/categories.rs",
+      "lint": "clippy::let_underscore_must_use",
+      "count": 1,
+      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
+    },
+    {
+      "path": "src-tauri/src/storage_usage/scan/incremental/roots/tests/categories.rs",
+      "lint": "clippy::used_underscore_binding",
+      "count": 3,
+      "reason": "Existing used bindings carry names that misleadingly signal an intentionally unused value."
+    },
+    {
+      "path": "src-tauri/src/storage_usage/scan/incremental/roots/tests/checkpoints.rs",
+      "lint": "clippy::cast_possible_wrap",
+      "count": 3,
+      "reason": "Existing unsigned-to-signed conversions need explicit bounds or a type that preserves their range."
+    },
+    {
+      "path": "src-tauri/src/storage_usage/scan/incremental/roots/tests/checkpoints.rs",
+      "lint": "clippy::too_many_lines",
+      "count": 1,
+      "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
+    },
+    {
+      "path": "src-tauri/src/storage_usage/scan/incremental/roots/tests/checkpoints.rs",
+      "lint": "clippy::used_underscore_binding",
+      "count": 1,
+      "reason": "Existing used bindings carry names that misleadingly signal an intentionally unused value."
+    },
+    {
+      "path": "src-tauri/src/storage_usage/scan/incremental/roots/tests/diagnostics.rs",
+      "lint": "clippy::used_underscore_binding",
+      "count": 1,
+      "reason": "Existing used bindings carry names that misleadingly signal an intentionally unused value."
+    },
+    {
+      "path": "src-tauri/src/storage_usage/scan/incremental/roots/tests/invalidation.rs",
+      "lint": "clippy::used_underscore_binding",
+      "count": 3,
+      "reason": "Existing used bindings carry names that misleadingly signal an intentionally unused value."
+    },
+    {
+      "path": "src-tauri/src/storage_usage/scan/incremental/roots/tests/owner_invalidation.rs",
+      "lint": "clippy::cast_possible_wrap",
+      "count": 2,
+      "reason": "Existing unsigned-to-signed conversions need explicit bounds or a type that preserves their range."
+    },
+    {
+      "path": "src-tauri/src/storage_usage/scan/incremental/roots/tests/owner_invalidation.rs",
+      "lint": "clippy::too_many_lines",
+      "count": 2,
+      "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
+    },
+    {
+      "path": "src-tauri/src/storage_usage/scan/incremental/roots/tests/recovery.rs",
+      "lint": "clippy::cast_possible_truncation",
+      "count": 1,
+      "reason": "Existing narrowing casts do not yet express their range checks through checked conversions."
+    },
+    {
+      "path": "src-tauri/src/storage_usage/scan/incremental/roots/tests/recovery.rs",
+      "lint": "clippy::cast_precision_loss",
+      "count": 2,
+      "reason": "Existing numeric conversions need an explicit precision decision at their call sites."
+    },
+    {
+      "path": "src-tauri/src/storage_usage/scan/incremental/roots/tests/recovery.rs",
+      "lint": "clippy::string_slice",
+      "count": 1,
+      "reason": "Existing byte-indexed string slicing needs checked boundaries to avoid a panic on invalid UTF-8 boundaries."
+    },
+    {
+      "path": "src-tauri/src/storage_usage/scan/incremental/roots/tests/recovery.rs",
+      "lint": "clippy::unchecked_time_subtraction",
+      "count": 2,
+      "reason": "Existing instant subtraction does not make the possible underflow or saturation explicit."
+    },
+    {
+      "path": "src-tauri/src/storage_usage/scan/incremental/roots/tests/recovery.rs",
+      "lint": "clippy::used_underscore_binding",
+      "count": 9,
+      "reason": "Existing used bindings carry names that misleadingly signal an intentionally unused value."
+    },
+    {
+      "path": "src-tauri/src/storage_usage/scan/incremental/tests.rs",
+      "lint": "clippy::used_underscore_binding",
+      "count": 3,
+      "reason": "Existing used bindings carry names that misleadingly signal an intentionally unused value."
+    },
+    {
+      "path": "src-tauri/src/storage_usage/scan/system_temp.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 1,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/src/storage_usage/scan/system_temp.rs",
+      "lint": "clippy::map_err_ignore",
+      "count": 1,
+      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
+    },
+    {
+      "path": "src-tauri/src/storage_usage/scan/tests.rs",
+      "lint": "clippy::used_underscore_binding",
+      "count": 4,
+      "reason": "Existing used bindings carry names that misleadingly signal an intentionally unused value."
+    },
+    {
+      "path": "src-tauri/src/storage_usage/tests.rs",
+      "lint": "clippy::cognitive_complexity",
+      "count": 1,
+      "reason": "Existing nested control flow predates this limit; break it up as the owning code changes."
+    },
+    {
+      "path": "src-tauri/src/storage_usage/tests.rs",
+      "lint": "clippy::unchecked_time_subtraction",
+      "count": 1,
+      "reason": "Existing instant subtraction does not make the possible underflow or saturation explicit."
+    },
+    {
+      "path": "src-tauri/src/task_cleanup_preferences.rs",
+      "lint": "clippy::map_err_ignore",
+      "count": 8,
+      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
+    },
+    {
+      "path": "src-tauri/src/task_created.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 2,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/src/task_created.rs",
+      "lint": "clippy::map_err_ignore",
+      "count": 6,
+      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
+    },
+    {
+      "path": "src-tauri/src/task_created.rs",
+      "lint": "clippy::too_many_lines",
+      "count": 1,
+      "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
+    },
+    {
+      "path": "src-tauri/src/task_created/creator_name/tests.rs",
+      "lint": "clippy::cast_possible_truncation",
+      "count": 1,
+      "reason": "Existing narrowing casts do not yet express their range checks through checked conversions."
+    },
+    {
+      "path": "src-tauri/src/task_created/notification.rs",
+      "lint": "clippy::cast_sign_loss",
+      "count": 1,
+      "reason": "Existing signed-to-unsigned casts need to make their nonnegative input range explicit.",
+      "platforms": {
+        "linux": 0,
+        "macos": 1
+      }
+    },
+    {
+      "path": "src-tauri/src/task_created/notification.rs",
+      "lint": "clippy::let_underscore_must_use",
+      "count": 2,
+      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
+    },
+    {
+      "path": "src-tauri/src/task_created/notification.rs",
+      "lint": "clippy::map_err_ignore",
+      "count": 7,
+      "reason": "Existing error translations discard source details that need a deliberate preservation decision.",
+      "platforms": {
+        "linux": 7,
+        "macos": 6
+      }
+    },
+    {
+      "path": "src-tauri/src/task_created/notification/tests.rs",
+      "lint": "clippy::used_underscore_binding",
+      "count": 1,
+      "reason": "Existing used bindings carry names that misleadingly signal an intentionally unused value."
+    },
+    {
+      "path": "src-tauri/src/task_created/pending.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 7,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/src/task_created/pending.rs",
+      "lint": "clippy::map_err_ignore",
+      "count": 3,
+      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
+    },
+    {
+      "path": "src-tauri/src/task_created/pending.rs",
+      "lint": "clippy::too_many_lines",
+      "count": 1,
+      "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
+    },
+    {
+      "path": "src-tauri/src/task_created/pending/tests.rs",
+      "lint": "clippy::too_many_lines",
+      "count": 1,
+      "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
+    },
+    {
+      "path": "src-tauri/src/task_created/producer_compat.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 2,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/src/task_created/publication.rs",
+      "lint": "clippy::map_err_ignore",
+      "count": 4,
+      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
+    },
+    {
+      "path": "src-tauri/src/task_created/ready.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 7,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/src/task_created/ready.rs",
+      "lint": "clippy::map_err_ignore",
+      "count": 3,
+      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
+    },
+    {
+      "path": "src-tauri/src/task_created/ready_tests.rs",
+      "lint": "clippy::too_many_lines",
+      "count": 1,
+      "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
+    },
+    {
+      "path": "src-tauri/src/task_created/tests.rs",
+      "lint": "clippy::cognitive_complexity",
+      "count": 1,
+      "reason": "Existing nested control flow predates this limit; break it up as the owning code changes."
+    },
+    {
+      "path": "src-tauri/src/task_created/tests.rs",
+      "lint": "clippy::let_underscore_must_use",
+      "count": 1,
+      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
+    },
+    {
+      "path": "src-tauri/src/task_created/tests.rs",
+      "lint": "clippy::too_many_lines",
+      "count": 1,
+      "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
+    },
+    {
+      "path": "src-tauri/src/task_identity.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 4,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/src/task_identity.rs",
+      "lint": "clippy::map_err_ignore",
+      "count": 1,
+      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
+    },
+    {
+      "path": "src-tauri/src/task_metadata.rs",
+      "lint": "clippy::string_slice",
+      "count": 1,
+      "reason": "Existing byte-indexed string slicing needs checked boundaries to avoid a panic on invalid UTF-8 boundaries."
+    },
+    {
+      "path": "src-tauri/src/task_resource_fence.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 2,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/src/task_resource_fence.rs",
+      "lint": "clippy::string_slice",
+      "count": 1,
+      "reason": "Existing byte-indexed string slicing needs checked boundaries to avoid a panic on invalid UTF-8 boundaries."
+    },
+    {
+      "path": "src-tauri/src/task_resource_fence/tests.rs",
+      "lint": "clippy::cast_possible_wrap",
+      "count": 2,
+      "reason": "Existing unsigned-to-signed conversions need explicit bounds or a type that preserves their range."
+    },
+    {
+      "path": "src-tauri/src/task_retention_ops.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 5,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/src/task_retention_ops.rs",
+      "lint": "clippy::let_underscore_must_use",
+      "count": 1,
+      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
+    },
+    {
+      "path": "src-tauri/src/task_retention_ops.rs",
+      "lint": "clippy::match_same_arms",
+      "count": 2,
+      "reason": "Existing separate branches with identical outcomes can be combined where their intent stays clear."
+    },
+    {
+      "path": "src-tauri/src/task_retention_ops/tests.rs",
+      "lint": "clippy::cognitive_complexity",
+      "count": 3,
+      "reason": "Existing nested control flow predates this limit; break it up as the owning code changes.",
+      "platforms": {
+        "linux": 0,
+        "macos": 3
+      }
+    },
+    {
+      "path": "src-tauri/src/task_retention_ops/tests.rs",
+      "lint": "clippy::let_underscore_must_use",
+      "count": 2,
+      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site.",
+      "platforms": {
+        "linux": 0,
+        "macos": 2
+      }
+    },
+    {
+      "path": "src-tauri/src/task_retention_ops/tests.rs",
+      "lint": "clippy::too_many_lines",
+      "count": 3,
+      "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them.",
+      "platforms": {
+        "linux": 0,
+        "macos": 3
+      }
+    },
+    {
+      "path": "src-tauri/src/task_start.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 20,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/src/task_start.rs",
+      "lint": "clippy::let_underscore_must_use",
+      "count": 1,
+      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
+    },
+    {
+      "path": "src-tauri/src/task_start.rs",
+      "lint": "clippy::map_err_ignore",
+      "count": 9,
+      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
+    },
+    {
+      "path": "src-tauri/src/task_start.rs",
+      "lint": "clippy::struct_excessive_bools",
+      "count": 1,
+      "reason": "Existing state records model choices as independent flags rather than named states or grouped fields."
+    },
+    {
+      "path": "src-tauri/src/task_start.rs",
+      "lint": "clippy::too_many_lines",
+      "count": 1,
+      "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
+    },
+    {
+      "path": "src-tauri/src/task_start/creation.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 2,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/src/task_start/creation.rs",
+      "lint": "clippy::map_err_ignore",
+      "count": 3,
+      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
+    },
+    {
+      "path": "src-tauri/src/task_start/models.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 3,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/src/task_start/models.rs",
+      "lint": "clippy::let_underscore_must_use",
+      "count": 2,
+      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
+    },
+    {
+      "path": "src-tauri/src/task_start/models.rs",
+      "lint": "clippy::map_err_ignore",
+      "count": 2,
+      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
+    },
+    {
+      "path": "src-tauri/src/task_start/retention.rs",
+      "lint": "clippy::let_underscore_must_use",
+      "count": 1,
+      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
+    },
+    {
+      "path": "src-tauri/src/task_start/retention.rs",
+      "lint": "clippy::map_err_ignore",
+      "count": 3,
+      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
+    },
+    {
+      "path": "src-tauri/src/task_start_ops.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 1,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/src/task_start_ops.rs",
+      "lint": "clippy::let_underscore_must_use",
+      "count": 1,
+      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
+    },
+    {
+      "path": "src-tauri/src/task_start_ops.rs",
+      "lint": "clippy::used_underscore_binding",
+      "count": 4,
+      "reason": "Existing used bindings carry names that misleadingly signal an intentionally unused value."
+    },
+    {
+      "path": "src-tauri/src/task_start_tests.rs",
+      "lint": "clippy::cast_possible_truncation",
+      "count": 2,
+      "reason": "Existing narrowing casts do not yet express their range checks through checked conversions."
+    },
+    {
+      "path": "src-tauri/src/task_successor.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 10,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/src/task_successor.rs",
+      "lint": "clippy::map_err_ignore",
+      "count": 10,
+      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
+    },
+    {
+      "path": "src-tauri/src/task_successor/chain.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 6,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/src/task_successor/chain.rs",
+      "lint": "clippy::map_err_ignore",
+      "count": 1,
+      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
+    },
+    {
+      "path": "src-tauri/src/task_successor_tests.rs",
+      "lint": "clippy::cast_possible_truncation",
+      "count": 2,
+      "reason": "Existing narrowing casts do not yet express their range checks through checked conversions."
+    },
+    {
+      "path": "src-tauri/src/test_support.rs",
+      "lint": "clippy::let_underscore_must_use",
+      "count": 2,
+      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
+    },
+    {
+      "path": "src-tauri/src/transport.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 4,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/src/transport.rs",
+      "lint": "clippy::let_underscore_must_use",
+      "count": 1,
+      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
+    },
+    {
+      "path": "src-tauri/src/transport.rs",
+      "lint": "clippy::map_err_ignore",
+      "count": 7,
+      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
+    },
+    {
+      "path": "src-tauri/src/transport.rs",
+      "lint": "clippy::used_underscore_binding",
+      "count": 4,
+      "reason": "Existing used bindings carry names that misleadingly signal an intentionally unused value."
+    },
+    {
+      "path": "src-tauri/src/transport/pi_rpc.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 1,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/src/transport/pi_rpc.rs",
+      "lint": "clippy::let_underscore_must_use",
+      "count": 5,
+      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
+    },
+    {
+      "path": "src-tauri/src/transport/pi_rpc.rs",
+      "lint": "clippy::map_err_ignore",
+      "count": 3,
+      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
+    },
+    {
+      "path": "src-tauri/src/transport/pi_rpc.rs",
+      "lint": "clippy::used_underscore_binding",
+      "count": 4,
+      "reason": "Existing used bindings carry names that misleadingly signal an intentionally unused value."
+    },
+    {
+      "path": "src-tauri/src/transport/tests.rs",
+      "lint": "clippy::too_many_lines",
+      "count": 1,
+      "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
+    },
+    {
+      "path": "src-tauri/src/workspace_auto_sync.rs",
+      "lint": "clippy::unnecessary_wraps",
+      "count": 1,
+      "reason": "Existing always-success paths keep optional or fallible return shapes that should be reconsidered with their callers."
+    },
+    {
+      "path": "src-tauri/src/workspace_ops.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 3,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/src/workspace_ops.rs",
+      "lint": "clippy::let_underscore_must_use",
+      "count": 1,
+      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
+    },
+    {
+      "path": "src-tauri/src/workspace_ops.rs",
+      "lint": "clippy::map_err_ignore",
+      "count": 1,
+      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
+    },
+    {
+      "path": "src-tauri/src/workspace_ops.rs",
+      "lint": "clippy::unnecessary_wraps",
+      "count": 1,
+      "reason": "Existing always-success paths keep optional or fallible return shapes that should be reconsidered with their callers."
+    },
+    {
+      "path": "src-tauri/src/workspace_ops.rs",
+      "lint": "clippy::used_underscore_binding",
+      "count": 1,
+      "reason": "Existing used bindings carry names that misleadingly signal an intentionally unused value."
+    },
+    {
+      "path": "src-tauri/src/workspace_ops/adapters.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 4,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/src/workspace_ops/dropped_entries.rs",
+      "lint": "clippy::map_err_ignore",
+      "count": 1,
+      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
+    },
+    {
+      "path": "src-tauri/src/workspace_ops/log_tail.rs",
+      "lint": "clippy::cast_possible_truncation",
+      "count": 1,
+      "reason": "Existing narrowing casts do not yet express their range checks through checked conversions."
+    },
+    {
+      "path": "src-tauri/src/workspace_ops/log_tail.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 3,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/src/workspace_ops/log_tail.rs",
+      "lint": "clippy::wildcard_enum_match_arm",
+      "count": 1,
+      "reason": "Existing enum matches use catch-alls that should enumerate variants where possible to expose new cases."
+    },
+    {
+      "path": "src-tauri/src/workspace_ops/log_tail/tests.rs",
+      "lint": "clippy::cast_possible_truncation",
+      "count": 1,
+      "reason": "Existing narrowing casts do not yet express their range checks through checked conversions."
+    },
+    {
+      "path": "src-tauri/src/workspace_ops/screenshots.rs",
+      "lint": "clippy::cast_sign_loss",
+      "count": 2,
+      "reason": "Existing signed-to-unsigned casts need to make their nonnegative input range explicit."
+    },
+    {
+      "path": "src-tauri/src/workspace_ops/screenshots.rs",
+      "lint": "clippy::map_err_ignore",
+      "count": 1,
+      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
+    },
+    {
+      "path": "src-tauri/src/workspace_ops/screenshots.rs",
+      "lint": "clippy::string_slice",
+      "count": 2,
+      "reason": "Existing byte-indexed string slicing needs checked boundaries to avoid a panic on invalid UTF-8 boundaries."
+    },
+    {
+      "path": "src-tauri/src/workspace_ops/storage_change.rs",
+      "lint": "clippy::indexing_slicing",
+      "count": 2,
+      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/src/workspace_ops/storage_change.rs",
+      "lint": "clippy::map_err_ignore",
+      "count": 1,
+      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
+    },
+    {
+      "path": "src-tauri/src/workspace_ops/storage_change.rs",
+      "lint": "clippy::wildcard_enum_match_arm",
+      "count": 1,
+      "reason": "Existing enum matches use catch-alls that should enumerate variants where possible to expose new cases."
+    },
+    {
+      "path": "src-tauri/src/workspace_ops/storage_change/inventory.rs",
+      "lint": "clippy::cast_sign_loss",
+      "count": 1,
+      "reason": "Existing signed-to-unsigned casts need to make their nonnegative input range explicit.",
+      "platforms": {
+        "linux": 0,
+        "macos": 1
+      }
+    },
+    {
+      "path": "src-tauri/src/workspace_ops/tests.rs",
+      "lint": "clippy::cast_possible_truncation",
+      "count": 6,
+      "reason": "Existing narrowing casts do not yet express their range checks through checked conversions."
+    },
+    {
+      "path": "src-tauri/src/workspace_ops/tests.rs",
+      "lint": "clippy::cognitive_complexity",
+      "count": 2,
+      "reason": "Existing nested control flow predates this limit; break it up as the owning code changes."
+    },
+    {
+      "path": "src-tauri/src/workspace_ops/tests.rs",
+      "lint": "clippy::let_underscore_must_use",
+      "count": 1,
+      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
+    },
+    {
+      "path": "src-tauri/src/workspace_ops/tests.rs",
+      "lint": "clippy::too_many_lines",
+      "count": 1,
+      "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
+    },
+    {
+      "path": "src-tauri/src/writer_lock.rs",
+      "lint": "clippy::wildcard_enum_match_arm",
+      "count": 1,
+      "reason": "Existing enum matches use catch-alls that should enumerate variants where possible to expose new cases."
+    }
+  ]
+}

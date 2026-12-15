@@ -47,6 +47,7 @@ def checkout(tmp_path):
     log = tmp_path / "commands.log"
     for name in ("node", "npm", "cargo"):
         executable(bin_dir / name, f'echo {name} "$@" >> "$COMMAND_LOG"\necho 22\n')
+    executable(bin_dir / "rustup", 'test "$RUSTUP_AUTO_INSTALL" = 0 && test "$1" = which\n')
     selected = executable(tmp_path / "selected Python",
                           f'if [ "$2" = -c ]; then echo 3.12.99; else exec {shlex.quote(sys.executable)} "$@"; fi\n')
     executable(bin_dir / "python3", f'exec {shlex.quote(sys.executable)} "$@"\n')
@@ -236,6 +237,18 @@ def test_check_only_reports_unset_hook_without_enabling_it(checkout):
     assert result.returncode == 0, result.stdout + result.stderr
     assert "Pre-push hook not configured" in result.stdout
     assert hook_config(checkout, "--get", "core.hooksPath", check=False).returncode == 1
+
+
+def test_check_only_reports_missing_pinned_rust_without_installing(checkout):
+    _, _, _, bin_dir, log = checkout
+    executable(bin_dir / "rustup", 'echo rustup "$@" >> "$COMMAND_LOG"\nexit 1\n')
+    result = run_prepare(checkout)
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "rustup toolchain install" in result.stderr
+    calls = log.read_text()
+    assert "rustup which cargo" in calls
+    assert "rustup toolchain install" not in calls
+    assert "cargo --version" not in calls
 
 
 def test_check_only_never_installs_missing_dependencies(checkout):

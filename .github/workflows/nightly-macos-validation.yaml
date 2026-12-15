@@ -69,11 +69,9 @@ jobs:
 
       - uses: actions-rust-lang/setup-rust-toolchain@v2
         with:
-          toolchain: stable
           # v2 no longer defaults RUSTFLAGS to -D warnings.
           rustflags: -D warnings
           build-warnings: ""
-          rust-src-dir: src-tauri
           cache: "true"
           cache-workspaces: src-tauri
           cache-key: nightly-macos-validation-cargo-v2

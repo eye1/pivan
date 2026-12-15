@@ -367,19 +367,7 @@ run_rust_fast_checks() {
 
 run_rust_final_only_checks() {
   step "Rust clippy"
-  (
-    cd src-tauri
-    cargo clippy --workspace --all-targets -- \
-      -D warnings \
-      -W unreachable_pub \
-      -D clippy::dbg_macro \
-      -D clippy::todo \
-      -D clippy::unimplemented \
-      -D clippy::await_holding_lock \
-      -D clippy::await_holding_refcell_ref \
-      -D clippy::suspicious_command_arg_space \
-      -D clippy::wildcard_imports
-  )
+  python3 scripts/check_rust_lint.py
 
   step "Rust build"
   (

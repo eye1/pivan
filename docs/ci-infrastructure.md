@@ -67,6 +67,8 @@ The runner resolves its checkout, then clears inherited Pi routing (workspace/re
 
 ## Final profiles
 
+See the [Rust lint policy](rust-lint.md) for the shared Clippy check and toolchain pin.
+
 - Source-impacting final profiles run [Python production dead code](dead-code.md#python-production-only-ratchet) and [Python correctness lint](python-lint.md) before domain checks. Hosted CI runs both once in classification when `full_ci=true`.
 - Frontend: cacheless `format:js`, ESLint, TypeScript/Vite build, Vitest, `knip --production`, release-note validation.
 - Rust: rustfmt, backend guardrails, Clippy, build, serial tests, `cargo-udeps`, release-note validation.

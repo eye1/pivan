@@ -124,8 +124,8 @@ class WorkspaceCoverageTests(unittest.TestCase):
     def test_workspace_members_are_explicitly_validated(self):
         root = SCRIPT.parents[1]
         for file, commands in {
-            "scripts/local-full-ci.sh": ["clippy --workspace", "build --workspace", "test --workspace", "udeps --workspace"],
-            ".github/workflows/ci.yaml": ["clippy --workspace", "build -p pivan --bin Pivan", "test --workspace"],
+            "scripts/local-full-ci.sh": ["python3 scripts/check_rust_lint.py", "build --workspace", "test --workspace", "udeps --workspace"],
+            ".github/workflows/ci.yaml": ["python3 scripts/check_rust_lint.py", "build -p pivan --bin Pivan", "test --workspace"],
             "scripts/nightly_macos_selection.py": ["-p", "pivan", "--lib"],
             "package.json": ["fmt --all"],
         }.items():

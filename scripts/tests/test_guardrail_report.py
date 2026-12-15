@@ -18,6 +18,7 @@ BUDGETS = "docs/doc-budgets.json"
 SIZES = "scripts/production-file-sizes.json"
 DEAD = "scripts/python-dead-code.json"
 LINT = "scripts/python-lint.json"
+RUST_LINT = "scripts/rust-lint.json"
 REASON = "Existing parser keeps its grammar tables together."
 
 
@@ -37,6 +38,8 @@ class GuardrailReviewPage(unittest.TestCase):
         self.write_json(SIZES, {"entries": [{"path": "big.rs", "bytes": 40_000, "reason": REASON}]})
         self.write_json(DEAD, {"entries": []})
         self.write_json(LINT, {"entries": [{"path": "x.py", "rule": "B007", "count": 2, "reason": REASON}]})
+        self.write_json(RUST_LINT, {"entries": [{"path": "src-tauri/src/lib.rs", "lint": "clippy::indexing_slicing",
+                                               "count": 1, "reason": REASON}]})
         self.write("ruff.toml", '[lint]\nselect = ["F", "E9", "B"]\n')
         self.commit("Start the ratchets (#10)", "2026-01-01T00:00:00")
         self.write_json(LAYERS, {"flagAllowlist": [], "sizes": [{"module": "cli", "bytes": 9500, "reason": REASON}]})
@@ -109,6 +112,14 @@ class GuardrailReviewPage(unittest.TestCase):
         self.assertEqual(facts["lint"]["recorded"], {"total": 2, "files": 1, "byRule": {"B007": 2}})
         self.assertEqual(len(facts["factsId"]), 16)
         self.assertEqual(self.facts()["factsId"], facts["factsId"])
+
+    def test_facts_report_rust_lint_count_limit_changes(self):
+        self.write_json(RUST_LINT, {"entries": [{"path": "src-tauri/src/lib.rs", "lint": "clippy::indexing_slicing",
+                                               "count": 2, "reason": REASON}]})
+        self.commit("Record changed lint limit (#12)", "2026-01-03T00:00:00")
+        changed, = [item for item in self.facts()["limitChanges"]["raised"] if item["kind"] == "Rust lint findings"]
+        self.assertEqual((changed["identity"], changed["from"], changed["to"], changed["measure"]),
+                         ("src-tauri/src/lib.rs :: clippy::indexing_slicing", 1, 2, "count"))
 
     def test_page_without_analysis_shows_measurements_and_a_banner(self):
         status, out, err = self.run_main("--html", str(self.out / "page.html"))
