@@ -204,4 +204,7 @@ def scan(requested_root, scope_values, *, local_check_noise_policy, show_out_of_
             omitted_count += len(result.warnings)
         else:
             warnings.extend(f"{result.path}: {warning}" for warning in result.warnings)
+    if not paths and ignored_scratch:
+        warnings.append(f"{root}: no kanban.json files were validated; {len(ignored_scratch)} ignored as scratch")
+        warning_count += 1
     return Scan(len(paths), len(ignored_scratch), len(results), warnings, warning_count, omitted_count, failures)
