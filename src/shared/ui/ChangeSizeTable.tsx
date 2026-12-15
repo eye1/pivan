@@ -1,4 +1,4 @@
-import { Fragment } from "react";
+import { Fragment, type ReactNode } from "react";
 import {
   changeSizeNote,
   formatCharacterDelta,
@@ -15,7 +15,7 @@ function Row({
   className,
   title,
 }: {
-  label: string;
+  label: ReactNode;
   counts: ChangeSizeCounts;
   showLines: boolean;
   className?: string;
@@ -36,44 +36,56 @@ function Row({
 export function ChangeSizeTable({
   size,
   caption,
+  expandedCategories,
+  onToggleCategory,
   showLines = true,
 }: {
   size: ChangeSize;
   caption: string;
+  expandedCategories: ReadonlySet<string>;
+  onToggleCategory: (id: string) => void;
   showLines?: boolean;
 }) {
   const headline = size.categories.filter((category) => category.headline);
   const excluded = size.categories.filter((category) => !category.headline);
-  const body = (category: ChangeSize["categories"][number]) => (
-    <Fragment key={category.id}>
-      {category.languages.length > 1 ? (
-        <>
-          <Row
-            label={category.label}
-            counts={category}
-            showLines={showLines}
-            className="change-size-category"
-          />
-          {category.languages.map((language) => (
-            <Row
-              key={language.language}
-              label={language.language}
-              counts={language}
-              showLines={showLines}
-              className="change-size-language"
-            />
-          ))}
-        </>
-      ) : (
+  const body = (category: ChangeSize["categories"][number]) => {
+    const expandable = category.languages.length > 1;
+    const expanded = expandable && expandedCategories.has(category.id);
+    const single = category.languages.length === 1 ? category.languages[0].language : null;
+    const label = expandable ? (
+      <button
+        type="button"
+        className="change-size-category-toggle"
+        aria-expanded={expanded}
+        onClick={() => onToggleCategory(category.id)}
+      >
+        <span>{category.label}</span>
+      </button>
+    ) : (
+      `${category.label}${single ? ` · ${single}` : ""}`
+    );
+    return (
+      <Fragment key={category.id}>
         <Row
-          label={`${category.label}${category.languages[0] ? ` · ${category.languages[0].language}` : ""}`}
+          label={label}
           counts={category}
           showLines={showLines}
           className="change-size-category"
         />
-      )}
-    </Fragment>
-  );
+        {expanded
+          ? category.languages.map((language) => (
+              <Row
+                key={language.language}
+                label={language.language}
+                counts={language}
+                showLines={showLines}
+                className="change-size-language"
+              />
+            ))
+          : null}
+      </Fragment>
+    );
+  };
   return (
     <div className="change-size">
       <table className="change-size-table" aria-label={caption}>

@@ -620,11 +620,12 @@ prints a positive friction count, a Done handoff then shows one
 omit the line. **Worth knowing** follows only for consequential exceptions.
 A Done handoff ends with a plain **Change size** label and one visible
 [breakdown](pivan-harness-cli.md#pr-change-size-breakdown) per merged PR with a
-recorded measurement, titled by number. There is no separate toggle; Change size
-in Task Details remains collapsible. Pivan reads the records from the session task's
-saved `kanban.json`; the worker prints nothing. Each breakdown is a diverging bar chart
-of added and removed amounts per category, with a **Characters** (default) / **Lines** /
-**Table** switch; the choice is not saved. Hovering a bar shows the per-language split.
+recorded measurement, titled by number. The handoff has no toggle for the entire
+breakdown; Task Details still does. Pivan reads the records from the session task's
+saved `kanban.json`; the worker prints nothing. In either surface, switch between
+**Characters** (default), **Lines** and **Table**. Expand a category with several
+languages to see their file counts and amounts. Categories start collapsed and
+stay expanded when switching views; neither choice is saved.
 The total, the "Not in total" categories and the rules, fallback, truncation, rename
 and binary notes stay visible in every view. A handoff message that embeds a legacy
 `pivan-change-size` block renders that block instead. Because records are read when

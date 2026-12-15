@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ChangeSize } from "../shared/changeSize";
+import { ChangeSizeTable } from "../shared/ui/ChangeSizeTable";
 import { ChangeSizeView } from "../shared/ui/ChangeSizeView";
 import {
   chartInstances,
@@ -32,6 +33,38 @@ const size: ChangeSize = {
   ],
   renameCount: 1,
   binaryFiles: 2,
+};
+
+const mixedSize: ChangeSize = {
+  ...size,
+  categories: [
+    size.categories[0],
+    {
+      ...counts,
+      files: 2,
+      id: "generated",
+      label: "Lockfiles / generated",
+      headline: false,
+      languages: [
+        {
+          files: 1,
+          linesAdded: 10,
+          linesRemoved: 2,
+          charsAdded: 7470,
+          charsRemoved: 1000,
+          language: "JSON",
+        },
+        {
+          files: 1,
+          linesAdded: 2,
+          linesRemoved: 1,
+          charsAdded: 9,
+          charsRemoved: 133,
+          language: "YAML",
+        },
+      ],
+    },
+  ],
 };
 
 const chartData = () =>
@@ -68,6 +101,74 @@ describe("change-size view", () => {
     expect(screen.queryByRole("img")).toBeNull();
     const table = screen.getByRole("table", { name: "Change size for PR #7" });
     expect(within(table).getByRole("columnheader", { name: "Lines" })).toBeVisible();
+  });
+
+  it("shares category expansion across views and lists only visible chart rows", () => {
+    render(<ChangeSizeView size={mixedSize} caption="Change size" />);
+    const switchTo = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+    const category = () => screen.getByRole("button", { name: /^Lockfiles \/ generated/ });
+    const chart = () => screen.getByRole("img");
+    const collapsedHeight = chart().style.height;
+    expect(category()).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("button", { name: /^Production code/ })).toBeNull();
+    expect(chart()).not.toHaveAccessibleName(/YAML/);
+    switchTo("Table");
+    expect(category()).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("rowheader", { name: "YAML" })).toBeNull();
+    switchTo("Characters");
+
+    const toggle = category();
+    expect(toggle).toBeInstanceOf(HTMLButtonElement);
+    toggle.focus();
+    expect(toggle).toHaveFocus();
+    fireEvent.click(toggle);
+    expect(category()).toBe(toggle);
+    expect(toggle).toHaveFocus();
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(parseFloat(chart().style.height)).toBeGreaterThan(parseFloat(collapsedHeight));
+    expect(chart()).toHaveAccessibleName(/YAML \(1\) \+9 −133/);
+    switchTo("Lines");
+    expect(category()).toHaveAttribute("aria-expanded", "true");
+    expect(chart()).toHaveAccessibleName(/YAML \(1\) \+2 −1/);
+    switchTo("Table");
+    expect(category()).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("rowheader", { name: "Production code · TypeScript" })).toBeVisible();
+    expect(screen.getByRole("columnheader", { name: "Not in total" })).toBeVisible();
+    const yaml = screen.getByRole("row", { name: /^YAML/ });
+    expect(
+      within(yaml)
+        .getAllByRole("cell")
+        .map(({ textContent }) => textContent),
+    ).toEqual(["1", "+2/−1", "+9 / −133"]);
+    expect(
+      within(screen.getByRole("row", { name: /^Total/ })).getByRole("cell", {
+        name: "+7.5k / −1.1k",
+      }),
+    ).toBeVisible();
+    fireEvent.click(category());
+    expect(screen.queryByRole("rowheader", { name: "YAML" })).toBeNull();
+    switchTo("Characters");
+    expect(category()).toHaveAttribute("aria-expanded", "false");
+    expect(chart().style.height).toBe(collapsedHeight);
+    expect(chart()).not.toHaveAccessibleName(/YAML/);
+  });
+
+  it("keeps the compact table working without a Lines column", () => {
+    render(
+      <ChangeSizeTable
+        size={mixedSize}
+        caption="Compact breakdown"
+        showLines={false}
+        expandedCategories={new Set(["generated"])}
+        onToggleCategory={vi.fn()}
+      />,
+    );
+    expect(screen.queryByRole("columnheader", { name: "Lines" })).toBeNull();
+    expect(screen.getByRole("columnheader", { name: "Not in total" })).toHaveAttribute(
+      "colspan",
+      "3",
+    );
+    expect(within(screen.getByRole("row", { name: /^YAML/ })).getAllByRole("cell")).toHaveLength(2);
   });
 
   it("paints the resized chart without waiting for an animation frame", () => {

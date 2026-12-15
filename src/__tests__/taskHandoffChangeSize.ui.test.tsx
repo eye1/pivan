@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { ActivityFeed } from "../features/session-interaction/ui/ActivityFeed";
 import {
@@ -23,7 +23,25 @@ const size: ChangeSize = {
   fallback: { used: false, reason: null },
   truncated: false,
   totals: { headline: counts, all: counts },
-  categories: [{ ...counts, id: "docs", label: "Docs", headline: true, languages: [] }],
+  categories: [
+    {
+      ...counts,
+      id: "docs",
+      label: "Docs",
+      headline: true,
+      languages: [
+        { ...counts, language: "Markdown" },
+        {
+          files: 1,
+          linesAdded: 0,
+          linesRemoved: 0,
+          charsAdded: 0,
+          charsRemoved: 0,
+          language: "JSON",
+        },
+      ],
+    },
+  ],
   renameCount: 0,
   binaryFiles: 0,
 };
@@ -51,7 +69,12 @@ describe("Done handoff change size from saved records", () => {
     expect(label).toBeVisible();
     expect(label.closest("details")).toHaveClass("pi-task-handoff");
     expect(prHeadings()).toEqual(["PR #11"]);
-    expect(screen.getByRole("img", { name: /^Change size for PR #11, chars/ })).toBeVisible();
+    const chart = screen.getByRole("img", { name: /^Change size for PR #11, chars/ });
+    expect(chart).toBeVisible();
+    const docs = screen.getByRole("button", { name: /^Docs/ });
+    expect(docs).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(docs);
+    expect(chart).toHaveAccessibleName(/Markdown \(1\) \+10 −0/);
   });
 
   it("prefers a legacy embedded block and still hides its fence", () => {
