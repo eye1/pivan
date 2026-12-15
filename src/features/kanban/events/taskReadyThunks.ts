@@ -5,28 +5,41 @@ import { notificationPush } from "../../../store/slices/uiPrefsSlice";
 import { startKanbanSchedulerDispatcher } from "../state/kanbanThunks";
 import { scanCurrentWorkspace } from "../../../services/workspace";
 import type { RootState } from "../../../store/store";
+import { evaluateDispatcherEligibility } from "../domain/index";
 
 export const reconcileTaskReady = createAsyncThunk<
   void,
-  { rpcSessionId: string; excluded?: string[] }
+  { rpcSessionId: string; excluded?: string[]; onIdle?: boolean }
 >(
   "guidedTaskCreation/reconcileReady",
-  async ({ rpcSessionId, excluded }, { dispatch, getState }) => {
-    const requests = await pendingTaskReady(rpcSessionId);
+  async ({ rpcSessionId, excluded, onIdle = false }, { dispatch, getState }) => {
+    const requests = await pendingTaskReady(rpcSessionId, onIdle);
     for (const request of requests) {
       if (excluded?.includes(request.eventId)) continue;
-      if ((getState() as RootState).workspace.summary?.root !== request.workspaceRoot) continue;
-      const claim = await taskReadyOperation(rpcSessionId, request.eventId, "claim");
-      if (claim.status === "already-consumed") continue;
+      const inWorkspace = () =>
+        (getState() as RootState).workspace.summary?.root === request.workspaceRoot;
+      if (!inWorkspace()) continue;
+      const taskPath = `${request.workspaceRoot}/${request.taskPath}`;
+      const produce = onIdle && request.needsProduction === true;
+      if (produce) {
+        const workspace = await scanCurrentWorkspace([taskPath]);
+        if (workspace?.root !== request.workspaceRoot || !inWorkspace()) continue;
+        const task = workspace.epics
+          .flatMap((epic) => epic.tasks)
+          .find((candidate) => candidate.path === taskPath);
+        if (!task || !evaluateDispatcherEligibility(task, true).eligible) continue;
+      }
+      const claim = await taskReadyOperation(
+        rpcSessionId,
+        request.eventId,
+        produce ? "idle-claim" : "claim",
+      );
+      if (claim.status === "already-consumed" || (produce && claim.status === "skipped")) continue;
       let result = claim;
       if (claim.status === "claimed") {
         try {
-          const taskPath = `${request.workspaceRoot}/${request.taskPath}`;
           const workspace = await scanCurrentWorkspace([taskPath]);
-          if (
-            workspace?.root !== request.workspaceRoot ||
-            (getState() as RootState).workspace.summary?.root !== request.workspaceRoot
-          )
+          if (workspace?.root !== request.workspaceRoot || !inWorkspace())
             throw new Error("Workspace changed.");
           const task = workspace.epics
             .flatMap((epic) => epic.tasks)

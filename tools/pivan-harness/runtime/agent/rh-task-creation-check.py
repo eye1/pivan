@@ -13,7 +13,7 @@ from task_creation_check import check_task
 def main() -> int:
     parser = argparse.ArgumentParser(
         prog="pivan-harness task-creation-check",
-        description="Check one finalized new task packet: checklist, plan/checklist split, Kanban creation "
+        description="Check one new task packet before or after finalization: checklist, plan/checklist split, Kanban creation "
                     "configuration and relative Markdown links. Read-only; does not sync progress or authorize Start.",
     )
     parser.add_argument("task", type=Path, help="absolute canonical new task directory")

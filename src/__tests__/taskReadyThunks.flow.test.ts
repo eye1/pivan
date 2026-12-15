@@ -196,6 +196,51 @@ describe("verified background handoff", () => {
     },
   );
 
+  it("starts each idle candidate once, leaving a skipped ticket available on the next idle", async () => {
+    const store = createTestStore();
+    store.dispatch(workspaceLoaded(workspace));
+    const first = {
+      eventId: "T0001",
+      workspaceRoot: "/ws",
+      taskPath: tasks[0].path.slice(4),
+      needsProduction: true,
+    };
+    const second = { ...first, eventId: "T0002", taskPath: tasks[1].path.slice(4) };
+    vi.mocked(pendingTaskReady)
+      .mockResolvedValueOnce([first, second])
+      .mockResolvedValueOnce([first]);
+    vi.mocked(taskReadyOperation).mockResolvedValueOnce({ status: "skipped" });
+    const reconcile = () =>
+      store.dispatch(reconcileTaskReady({ rpcSessionId: "creator", onIdle: true })).unwrap();
+    await reconcile();
+    expect(taskReadyOperation).toHaveBeenCalledWith("creator", "T0001", "idle-claim");
+    expect(launch).toHaveBeenCalledOnce();
+    expect(store.getState().uiPrefs.notifications).toEqual([]);
+    await reconcile();
+    expect(taskReadyOperation).toHaveBeenLastCalledWith("creator", "T0001", "finish", "started");
+    expect(launch).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not start without native consent or start twice after the CLI path claims", async () => {
+    const store = createTestStore();
+    store.dispatch(workspaceLoaded(workspace));
+    const request = { eventId: "T0001", workspaceRoot: "/ws", taskPath: tasks[0].path.slice(4) };
+    vi.mocked(pendingTaskReady)
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([request])
+      .mockResolvedValueOnce([{ ...request, needsProduction: true }]);
+    const reconcile = (onIdle: boolean) =>
+      store.dispatch(reconcileTaskReady({ rpcSessionId: "creator", onIdle })).unwrap();
+    await reconcile(true);
+    expect(taskReadyOperation).not.toHaveBeenCalled();
+    await reconcile(false);
+    vi.mocked(taskReadyOperation).mockResolvedValueOnce({ status: "already-consumed" });
+    await reconcile(true);
+    expect(taskReadyOperation).toHaveBeenLastCalledWith("creator", "T0001", "idle-claim");
+    expect(launch).toHaveBeenCalledOnce();
+    expect(store.getState().uiPrefs.notifications).toEqual([]);
+  });
+
   it("does not launch replayed, rejected or foreign requests", async () => {
     const store = createTestStore();
     store.dispatch(workspaceLoaded(workspace));

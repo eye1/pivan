@@ -54,6 +54,7 @@ export function createSessionEventWorkflow(
   let receiptInFlight = false;
   let receiptAttempts = 0;
   let receiptDirty = false;
+  let receiptIdle = false;
   let receiptRetry: unknown | null = null;
   let receiptUnsupported = false;
   let attached = false;
@@ -70,13 +71,17 @@ export function createSessionEventWorkflow(
       return;
     receiptInFlight = true;
     receiptDirty = false;
+    const onIdle = receiptIdle;
+    receiptIdle = false;
     receiptAttempts += 1;
     let outstanding = false;
     try {
       const result = await effects.reconcileReceipts(cockpitSid, sid, receiptFence?.publications);
       receiptUnsupported = !result.capable;
       outstanding = result.outstanding;
-      if (!cancelled && !receiptUnsupported) await effects.reconcileReady(sid, receiptFence?.ready);
+      if (!cancelled && !receiptUnsupported) {
+        await effects.reconcileReady(sid, receiptFence?.ready, onIdle);
+      }
     } catch {
       outstanding = true;
     } finally {
@@ -96,10 +101,12 @@ export function createSessionEventWorkflow(
       }
     }
   };
-  const publicationHint = (available: boolean) => {
+  const publicationHint = (available: boolean, onIdle = false) => {
     if (cancelled || receiptFence?.unavailable || cockpitSid === null) return;
     if (!available) effects.receiptUnavailable(cockpitSid);
     receiptDirty = true;
+    receiptIdle ||= onIdle;
+    if (onIdle) receiptAttempts = 0;
     if (receiptInFlight) return;
     receiptAttempts = 0;
     if (receiptRetry !== null) clock.clearTimeout(receiptRetry);
@@ -222,6 +229,7 @@ export function createSessionEventWorkflow(
     state,
     isCancelled: () => cancelled,
     runGitSync,
+    onIdleSettled: () => publicationHint(true, true),
   });
 
   type BufferedStreamUpdate =

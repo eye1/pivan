@@ -34,7 +34,7 @@
     {
       "path": "docs/app-operations.md",
       "section": "## Wire contract v1",
-      "bytes": 7289,
+      "bytes": 7231,
       "reason": "Existing interface contract includes wire cases and refusal conditions."
     },
     {
@@ -214,7 +214,7 @@
     {
       "path": "docs/task-successors.md",
       "section": "## Guided creation recipe",
-      "bytes": 7719,
+      "bytes": 7709,
       "reason": "Existing guided creation recipe keeps ordered steps and consent boundaries together."
     },
     {
@@ -225,7 +225,7 @@
     },
     {
       "path": "src-tauri/harness-prompts/guided-create-task.md",
-      "bytes": 9709,
+      "bytes": 9681,
       "reason": "Existing intake and publication procedure exceeds the procedure budget; retain the complete flow until rare detail can move to its owner."
     },
     {

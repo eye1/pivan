@@ -316,7 +316,7 @@ pivan-harness task-pr --repo /path/to/source-worktree --title "Plain outcome (T0
 
 ## Creation readiness and scoped diagnostics
 
-**`task-creation-check`.** Run `pivan-harness task-creation-check "<absolute-new-task-path>" [--json]` on a finalized new task before reporting success or requesting a handoff. It runs the checklist schema check, plan/checklist split lint and Kanban creation configuration check, and verifies navigation in `checklist.md`, `plan.md`, `trace.md`, `tech-spec.md` and `friction.md` when present. Relative Markdown link destinations must resolve inside the workspace. A fragment targeting a Markdown file, including `#heading` within the current file, must match a heading anchor. External URLs are not fetched. The command writes no task or workspace state, does not sync progress and grants no Start.
+**`task-creation-check`.** Run `pivan-harness task-creation-check "<absolute-new-task-path>" [--json]` on the complete packet before setting its finalization marker. It accepts both `creating` and `finalized` new packets. It runs the checklist schema check, plan/checklist split lint and Kanban creation configuration check, and verifies navigation in `checklist.md`, `plan.md`, `trace.md`, `tech-spec.md` and `friction.md` when present. Relative Markdown link destinations must resolve inside the workspace. A fragment targeting a Markdown file, including `#heading` within the current file, must match a heading anchor. External URLs are not fetched. The command writes no task or workspace state, does not sync progress and grants no Start.
 
 The report lists each check even when another fails. The exit code is 0 when all pass, or 1 for a failed check or refused target. With `--json` the report has `ok` (boolean), `error` (null, or a target refusal message) and `checks` (four `{name, passed, diagnostics}` objects, or an empty array for a refused target). Check names are `checklist`, `plan-checklist-lint`, `kanban-json-validate` and `relative-links`; `diagnostics` is an array of strings and can include non-blocking warnings. Argument errors use normal CLI usage diagnostics.
 
@@ -371,15 +371,13 @@ workspace-overlap effect admission and its contention recovery are absent;
 there is no replacement lock, sleep/backoff or transient classification. Real
 parsing/validation/storage/write failures and partial effects propagate without replay.
 
-Guided `task-start` retains its 30-second sync subprocess
-timeout and independent producer exclusion. Internal sync verifies the bound initial
-target digest and consumed-file safety before writes; the producer compares target
-and chain again before publishing the immutable request. Native owners still reread
-current controls, Stop/Pause and worker eligibility. Complete creator writes,
-verification, sync and sweep before handoff. Failure preserves the finalized ticket
-and publication without submitting a request. Once a request exists, replay only
-reads its actual outcome: no more sync, publication or launch retry, and
-unknown/claimed is not started.
+Opted-in guided Create hands finalized tickets to the app when the creator goes idle.
+Creator `task-start <task>` is optional early handoff; both paths use the same
+[verified producer](integration-event-sources.md#opt-in-verified-implementation-handoff).
+Its sync subprocess has a 30-second timeout and verifies the bound target before writes;
+the producer compares target and chain again before publishing the immutable request.
+Once a request exists, `task-start` only observes its outcome: no more sync, publication
+or launch retry. Unknown or claimed is not started.
 
 Older installed workspace-overlap participants may still perform their narrowly classified
 admission recovery; [installed-helper compatibility](#pivan-harness-cli-and-command-manifest) applies. Never classify a content/validation failure as transient merely because
@@ -1610,8 +1608,8 @@ commit/files. Unrelated edits are preserved; overlapping changes refuse recovery
 This is failed-push recovery within one invocation, not cross-invocation request
 deduplication. Normal installed delivery requires a later compatible installer.
 
-A verified recovered receipt can feed the ordinary opted-in creator `task-start`
-handoff with its original publication ID; recovery itself grants no launch consent.
+A verified recovered receipt can feed [opted-in guided handoff](integration-event-sources.md#opt-in-verified-implementation-handoff)
+with its original publication ID; recovery itself grants no launch consent.
 A manually/externally persisted ticket without that same-origin receipt is refused
 as `publication-missing`, not adopted or republished. Inspect recorded Kanban/session
 evidence, Resume a preserved session, or use normal Kanban Start only after proving
@@ -1619,9 +1617,9 @@ no worker started. Never copy receipts, clear claims, or blindly retry an uncert
 launch. Missing/unsupported capability requires a coordinated app/runtime upgrade
 (or supported manual recovery), not another launch API.
 
-The `task-ready` command is retired and refuses without effects: creators use
-`task-start <task>` (the same handoff), and read-only target inspection is the app's
-`task.ready-verify` operation. Both use the shared verifier in `task_ready.py`.
+The `task-ready` command is retired and refuses without effects. A creator may use
+`task-start <task>` for optional early handoff, not to enable autostart. The app’s
+handoff and its read-only `task.ready-verify` operation retain the shared verifier.
 `origin-channel-missing` means the creator
 handoff channel is missing, not that an existing worker lacks authorization. Preserve
 the refusal and reconcile the exact recorded session and current controls; manual

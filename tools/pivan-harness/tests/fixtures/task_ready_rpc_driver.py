@@ -79,7 +79,11 @@ def create_tickets(workspace, root, message):
         created.append(task)
     for task in created:
         if enabled:
-            command = [sys.executable, str(REPO / "tools/pivan-harness/runtime/agent/rh-task-ready.py"), str(task)]
+            cli_handoff = "idle-only" not in idea
+            append(root / "creator-tickets.jsonl", {"taskPath": str(task), "cliHandoff": cli_handoff})
+            if not cli_handoff:
+                continue
+            command = [sys.executable, str(REPO / "tools/pivan-harness/cli.py"), "task-start", str(task)]
             result = subprocess.run(command, cwd=workspace, env=env, capture_output=True, text=True, timeout=30)
             append(root / "handoff.jsonl", {"taskPath": str(task), **json.loads(result.stdout)})
             replay = subprocess.run(command, cwd=workspace, env=env, capture_output=True, text=True, timeout=30)

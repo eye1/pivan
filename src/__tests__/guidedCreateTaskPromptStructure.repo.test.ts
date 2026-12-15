@@ -271,7 +271,7 @@ for (const path of ["direct", "compiled asset"] as const) {
         const handoff = parts.find(({ title }) => title.startsWith("Autostart implementation"));
         if (autostartImplementation) {
           expect(parts.indexOf(handoff!)).toBeGreaterThan(manifestAt + 1);
-          expect(handoff!.body).toContain("pivan-harness task-start --help");
+          expect(handoff!.body).toContain("The app starts each eligible ticket");
           expect(handoff!.body).toContain("`task/SKILL.md` → Unified run contract");
         } else expect(handoff).toBeUndefined();
       },

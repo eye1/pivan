@@ -687,8 +687,9 @@ describe("startGuidedCreateTaskSession", () => {
     );
     store.dispatch(guidedCreateAutostartChosen(false));
     expect(configureTaskAutostart).toHaveBeenCalledTimes(1);
-    expect(payload.prompt).toContain("pivan-harness task-start");
-    expect(payload.prompt).toContain("stop writing that ticket");
+    expect(payload.prompt).not.toContain("pivan-harness task-start");
+    expect(payload.prompt).toContain("after your turn ends");
+    expect(payload.prompt).toContain("Never write that ticket again");
   });
 
   it.each([true, false])(
