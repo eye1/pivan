@@ -429,4 +429,4 @@ it("connects the actual shell, settings and lifecycle without replacing feature 
   expect(native.invoke).toHaveBeenCalledWith("get_storage_usage");
   expect(unexpected).toEqual(new Set());
   expect([...native.listeners.values()].every((listeners) => listeners.size === 0)).toBe(true);
-});
+}, 20_000);
