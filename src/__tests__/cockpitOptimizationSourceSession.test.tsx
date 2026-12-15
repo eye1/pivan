@@ -108,6 +108,7 @@ describe("widget source-isolated launch", () => {
       expect(piRpcStartSession).toHaveBeenCalledWith(destination, undefined, {
         sessionContext: null,
         displayType: "other",
+        freshConversation: true,
       });
       const prompt = vi.mocked(piRpcSendInput).mock.calls[0][1];
       expect(prompt).toContain(taskPath);
