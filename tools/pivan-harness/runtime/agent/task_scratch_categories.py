@@ -156,13 +156,15 @@ def resolve(task, category, workspace=None, *, create=False):
         return _prepare_category(selected, category)
 
 
-def write_evidence(task, workspace, stem, content, *, before_publish):
+def write_evidence(task, workspace, stem, content, *, before_publish, extension="log"):
     if not stem or any(char not in "0123456789abcdefghijklmnopqrstuvwxyz-" for char in stem):
         raise ValueError("invalid evidence log name")
+    if extension not in {"log", "json"}:
+        raise ValueError("invalid evidence file extension")
     selected = paths(task, "evidence", workspace)
     with scratch_lease(selected["task"], selected["workspace"], operation="evidence write", wait=False):
         target = _prepare_category(selected, "evidence")
-        path = target / f"{stem}-{uuid.uuid4().hex}.log"
+        path = target / f"{stem}-{uuid.uuid4().hex}.{extension}"
         write_atomic(path, content, exclusive=True, before_publish=before_publish, new_mode=0o600)
         return path
 

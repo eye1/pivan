@@ -13,6 +13,7 @@ from harness_kit import (
 
 SCRIPT = AGENT / "rh-task-pr.sh"
 FIELDS = "number,url,state,mergeStateStatus,headRefName,baseRefName,headRefOid,isDraft,statusCheckRollup"
+VIEW_FIELDS = FIELDS + ",mergeCommit,mergedAt"
 REPO_URL = "https://github.com/eye1/pivan"
 REASON = "workflow identity unavailable and repository is not enrolled"
 BRIEF = "Operators see the task brief on top of each new PR."
@@ -41,9 +42,13 @@ root = Path(os.environ['FIXTURE'])
 created = root / 'pr-created'
 repo = 'https://github.com/eye1/pivan'
 def pr(number, state='OPEN'):
-    return dict(number=number, url=f'{repo}/pull/{number}', state=state,
+    item = dict(number=number, url=f'{repo}/pull/{number}', state=state,
                 headRefName='task/quoted-path', baseRefName='main', headRefOid='a' * 40,
                 isDraft=False, mergeStateStatus='CLEAN', statusCheckRollup=[])
+    if args[-1].endswith(',mergeCommit,mergedAt'):
+        item.update(mergeCommit={'oid': 'b' * 40} if state == 'MERGED' else None,
+                    mergedAt='2026-12-15T10:00:00Z' if state == 'MERGED' else None)
+    return item
 if args[:2] == ['repo', 'view']:
     if os.environ.get('GH_REPO'):
         sys.exit('inherited repository routing was not cleared')
@@ -81,6 +86,8 @@ if args[:2] == ['pr', 'view']:
         print(os.environ['GH_VIEW_RAW'])
     elif args[2].startswith(repo + '/pull/'):
         print(json.dumps(pr(int(args[2].rsplit('/', 1)[1]))))
+    elif args[2].isdigit():
+        print(json.dumps(pr(int(args[2]), os.environ.get('GH_PR_STATE', 'OPEN'))))
     elif os.environ.get('GH_EXISTING') == '1':
         # Deliberately return old history for branch lookup, even after create.
         print(json.dumps(pr(42, os.environ.get('GH_PR_STATE', 'OPEN'))))
@@ -259,6 +266,86 @@ class TaskPrTest(unittest.TestCase):
         result = self.run_helper("--repo", str(self.repo), "--view-only")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("no existing PR found", result.stderr)
+        self.assertEqual(self.create_count(), 0)
+
+    def test_head_view_keeps_json_and_adds_open_facts(self):
+        result = self.run_helper("--repo", str(self.repo), "--view-only", "--head", "task/quoted-path",
+                                 env={**self.env, "GH_EXISTING": "1"})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.pr_calls()[0]["args"], ["pr", "view", "task/quoted-path", "--repo", REPO_URL,
+                                                      "--json", VIEW_FIELDS])
+        lines = result.stdout.splitlines()
+        metadata = next(json.loads(line) for line in lines if line.startswith("{"))
+        self.assertEqual(metadata["number"], 42)
+        self.assertIsNone(metadata["mergeCommit"])
+        self.assertIsNone(metadata["mergedAt"])
+        self.assertIn(f"PR #42 OPEN head={'a' * 40} base=main", lines)
+        self.assertFalse((self.workspace / "scratch.noindex").exists())
+
+    def test_numbered_snapshots_preserve_previous_bytes_and_do_not_record_or_enroll(self):
+        write_raw(self.workspace / ".gitignore", "/scratch.noindex/\n")
+        task = self.task()
+        kanban = task / "kanban.json"
+        before = kanban.read_bytes()
+        self.fake_registrar("should not be called", 7)
+        self.git("switch", "main")
+        self.git("branch", "-D", "task/quoted-path")
+        args = ("--repo", str(self.repo), "--view-only", "--pr", "41", "--save",
+                "--task", str(kanban.relative_to(self.root)))
+        env = {**self.env, "GH_PR_STATE": "MERGED"}
+        dry = self.run_helper(*args, "--dry-run", cwd=self.root, env=env)
+        self.assertEqual(dry.returncode, 0, dry.stderr)
+        self.assertEqual(self.calls(), [])
+        self.assertFalse((self.workspace / "scratch.noindex").exists())
+        expected_dir = self.workspace.resolve() / "scratch.noindex/E0007/T0961/evidence"
+        snapshots = {}
+        for check_rollup in ([], [{"conclusion": "SUCCESS"}]):
+            if snapshots:
+                previous = json.loads(next(iter(snapshots.values())))
+                env = {**env, "GH_VIEW_RAW": json.dumps({**previous, "statusCheckRollup": check_rollup})}
+            result = self.run_helper(*args, cwd=self.root, env=env)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            lines = result.stdout.splitlines()
+            metadata = next(json.loads(line) for line in lines if line.startswith("{"))
+            self.assertEqual(metadata["number"], 41)
+            self.assertEqual(metadata["mergeCommit"], {"oid": "b" * 40})
+            self.assertEqual(metadata["mergedAt"], "2026-12-15T10:00:00Z")
+            self.assertIn(f"PR #41 MERGED head={'a' * 40} base=main merge={'b' * 40} mergedAt=2026-12-15T10:00:00Z", lines)
+            saved = Path(next(line.removeprefix("Saved PR evidence: ") for line in lines
+                              if line.startswith("Saved PR evidence: ")))
+            self.assertEqual(saved.parent, expected_dir)
+            self.assertRegex(saved.name, r"^pr-41-merged-[0-9a-f]+\.json$")
+            self.assertEqual(json.loads(saved.read_text()), metadata)
+            self.assertNotIn(saved, snapshots)
+            snapshots[saved] = saved.read_bytes()
+        self.assertEqual({path: path.read_bytes() for path in expected_dir.glob("*.json")}, snapshots)
+        self.assertEqual(len(set(snapshots.values())), 2)
+        self.assertEqual(kanban.read_bytes(), before)
+        self.assertFalse((self.workspace / ".git/pivan-branch-health/state.json").exists())
+        self.assertEqual([call["args"] for call in self.pr_calls()],
+                         [["pr", "view", "41", "--repo", REPO_URL, "--json", VIEW_FIELDS]] * 2)
+
+    def test_view_save_refusals_do_not_create_evidence(self):
+        task = self.task()
+        noncanonical = self.workspace / "other-task"
+        write_raw(noncanonical / "checklist.md", (task / "checklist.md").read_text())
+        alias = self.epic / "T0999-task-alias"
+        alias.symlink_to(task, target_is_directory=True)
+        cases = [(["--save", "--task", str(task)], {}), (["--pr", "41"], {}),
+                 (["--view-only", "--save"], {}), (["--view-only", "--pr", "--save"], {}),
+                 (["--view-only", "--pr", "41", "--head", "task/quoted-path"], {}),
+                 (["--view-only", "--pr", "41", "--base", "main"], {})]
+        view = ["--view-only", "--pr", "41", "--save", "--task"]
+        cases += [(view + [str(path)], {}) for path in (noncanonical, alias)]
+        cases += [(view + [str(task)], {}),
+                  (view + [str(task)], {"GH_VIEW_RAW": json.dumps(self.pr())}),
+                  (view + [str(task)], {"GH_VIEW_ERROR": "1"})]
+        for args, env in cases:
+            with self.subTest(args=args, env=env):
+                result = self.run_helper("--repo", str(self.repo), *args, env={**self.env, **env})
+                self.assertNotEqual(result.returncode, 0)
+                self.assertNotIn("Saved PR evidence:", result.stdout)
+                self.assertFalse((self.workspace / "scratch.noindex").exists())
         self.assertEqual(self.create_count(), 0)
 
     def test_selection_rejects_unsafe_results_and_query_errors(self):
