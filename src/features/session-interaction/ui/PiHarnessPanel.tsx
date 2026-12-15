@@ -492,7 +492,7 @@ export function PiHarnessPanel({
     isRunning,
     isRecoveringConnection: Boolean(sessionStatusSnapshot.connectionRecovery),
     session: sessionState,
-    canSend: !isRestoringSession,
+    canSend: isConnected,
     isCompacting,
     compactionRequests,
     setIsCompacting,

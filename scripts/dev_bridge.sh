@@ -374,9 +374,10 @@ Send text to the active AI session through the normal send path. All arguments a
 single spaces into one message.
 
 Mode: full bridge only.
-Result: result.sessionId and result.textLength. This acknowledges that the text was handed to
-  the session, not that the session answered or finished.
-Failure: exit 2 without text; HTTP 409 without an active session or with blank text.
+Result: result.sessionId and result.textLength. This acknowledges that the session's composer
+  took the text, not that the session answered or finished.
+Failure: exit 2 without text; HTTP 409 without an active session, with blank text, or when the
+  session has no ready composer or cannot take input yet ("not sent"; retry once it is ready).
 Limit: an ordinary prompt reaches a real model and may run tools, so it needs that authority
   and working provider access. For deterministic smoke send a local slash command.
 Example:

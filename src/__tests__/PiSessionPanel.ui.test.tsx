@@ -892,8 +892,13 @@ describe("AI session panel presentation and mounted lifetimes", () => {
       const promptSpy = vi.spyOn(window, "prompt");
       const { store } = renderPiSessionPanel();
       const external = kind === "external Kanban";
-      if (external) registerRows(store, [taskRow]);
-      else launch(plain);
+      if (external) {
+        registerRows(store, [taskRow]);
+        act(() => {
+          store.dispatch(piRpcSlice.actions.sessionConnecting(taskRow.rpcSessionId));
+          store.dispatch(piRpcSlice.actions.sessionConnected(taskRow.rpcSessionId));
+        });
+      } else launch(plain);
       const cockpitId = external ? 11 : 7;
       const input = await waitForActivePiTextarea();
       if (kind === "failed")
