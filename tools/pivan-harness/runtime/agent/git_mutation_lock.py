@@ -16,6 +16,7 @@ CREATOR_NAME = "Creator name"
 RESERVATION = "Task ID reservation"
 SEQUENCE = "Publication receipt sequence"
 READY = "Ready request"
+MODEL_CLIENT = "Model discovery client"
 _local = threading.local()
 
 LOCK_NAME = "pivan-creation-mutation.lock"
@@ -27,6 +28,7 @@ BUSY = {
     RESERVATION: "Task ID reservation is busy; no ID reserved. Recheck the epic before retrying.",
     SEQUENCE: "Publication receipt sequence is busy.",
     READY: "Ready request writer is busy; inspect the originating session before recovery.",
+    MODEL_CLIENT: "Model discovery is already in progress in this session.",
     MUTATION: "managed creation mutation owner busy; no effects admitted",
     INDEX: "Git index writer is busy; reconcile the current operation, never remove its lock.",
 }
@@ -177,6 +179,19 @@ def file_writer(path, resource, *, wait, mode=0o666, wait_under_git=False):
     with _verified_file(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, mode) as (fd, verify):
         with _writer(fd, resource, wait, verify, wait_under_git=wait_under_git):
             yield verify
+
+
+@contextmanager
+def immediate_lease(path, resource):
+    with _verified_file(path, os.O_RDONLY) as (fd, verify):
+        try:
+            _flock(fd, resource, BACKGROUND, time.monotonic())
+        except WriterBusy:
+            acquired = False
+        else:
+            acquired = True
+        verify()
+        yield acquired
 
 
 @contextmanager

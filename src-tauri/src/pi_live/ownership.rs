@@ -1,18 +1,15 @@
+use crate::writer_lock::{inherited_lease, keep_across_exec, Admission, InheritedLease, Resource};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
-use std::fs::{self, File, OpenOptions};
-use std::os::fd::AsRawFd;
+use std::fs::{self, OpenOptions};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
-use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, Mutex};
 
-const OWNED: &str = "Resume refused: this session or task already has a live or not-yet-reaped Pivan worker. Keep the existing worker; use its original session to inspect or explicitly close it when safe. If its UI was lost, preserve the work and inspect lifecycle diagnostics rather than launching another worker.";
-
 pub(crate) struct Ownership {
     root: PathBuf,
-    locks: Mutex<HashMap<String, File>>,
+    locks: Mutex<HashMap<String, InheritedLease>>,
 }
 
 impl Ownership {
@@ -56,43 +53,35 @@ impl Ownership {
             if held.contains_key(&digest) {
                 continue;
             }
+            let path = self.root.join(&digest);
             let file = OpenOptions::new()
                 .read(true)
                 .write(true)
                 .create(true)
                 .truncate(false)
                 .mode(0o600)
-                .custom_flags(libc::O_NOFOLLOW)
-                .open(self.root.join(&digest))
+                .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+                .open(&path)
                 .map_err(|_| "Cannot verify native ownership; start refused")?;
-            if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
-                return Err(OWNED.into());
+            let lease = match inherited_lease(file, Resource::Worker)? {
+                Admission::Held(lease) => lease,
+                busy @ Admission::Busy(_) => return busy.held().map(|_| ()),
+            };
+            if !lease.names(&path) {
+                return Err("Native ownership record replaced; start refused".into());
             }
-            added.push((digest, file));
+            added.push((digest, lease));
         }
         held.extend(added);
         Ok(())
     }
 
     pub(super) fn inherit(&self, command: &mut Command) -> Result<(), String> {
-        let fds: Vec<_> = self
+        let locks = self
             .locks
             .lock()
-            .map_err(|_| "Native ownership lock unavailable")?
-            .values()
-            .map(AsRawFd::as_raw_fd)
-            .collect();
-        unsafe {
-            command.pre_exec(move || {
-                for fd in &fds {
-                    let flags = libc::fcntl(*fd, libc::F_GETFD);
-                    if flags < 0 || libc::fcntl(*fd, libc::F_SETFD, flags & !libc::FD_CLOEXEC) < 0 {
-                        return Err(std::io::Error::last_os_error());
-                    }
-                }
-                Ok(())
-            });
-        }
+            .map_err(|_| "Native ownership lock unavailable")?;
+        keep_across_exec(command, locks.values());
         Ok(())
     }
 }

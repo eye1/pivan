@@ -1,6 +1,6 @@
 use super::{
-    bytes, completed, directory_identity, identity, read, same_identity, task, transaction, write,
-    Binding, Edge, Run,
+    bounded, bytes, completed, directory_identity, identity, read, same_identity, task,
+    transaction, write, Binding, Edge, Run,
 };
 use pivan_application::task_authority::successor::{self, ChainRead};
 use pivan_domain::task::metadata::{has_in_progress_heading, has_not_started_heading};
@@ -73,7 +73,7 @@ fn approvable(path: &Path) -> Result<(), String> {
 
 pub(crate) fn approve_chain(workspace: &Path, snapshot: &[ChainNode]) -> Result<Value, String> {
     let start = snapshot.first().ok_or("Missing chain snapshot")?;
-    transaction(workspace, |root, ledger| {
+    bounded(workspace, |root, ledger| {
         if chain_snapshot(workspace, &start.task_path)? != snapshot {
             return Err("Declared chain changed since approval; review the new snapshot".into());
         }

@@ -202,7 +202,7 @@ Arbitrary external Git/tools are outside app admission and retain their own safe
 
 ## Managed Git mutation locking
 
-Managed Git mutations, task writers and [creator coordination](#creator-coordination) share an on-disk locking contract.
+Managed Git mutations, task writers, [creator coordination](#creator-coordination) and [worker and startup coordination](#worker-and-startup-coordination) share an on-disk locking contract.
 `src-tauri/src/writer_lock.rs` supplies native admission and scoped flocks to
 `git_ops/mutation_lock.rs` and automatic continuation. The helper adapter is
 `tools/pivan-harness/runtime/agent/git_mutation_lock.py`. Only these adapters
@@ -298,6 +298,53 @@ permission. Errors and replacement are not contention. Never unlink to recover.
   does not replace the sync timeout. Release before observing the outcome.
   Another producer may still succeed; inspect the session and Kanban rather
   than inferring Start or retrying an unknown effect.
+
+## Worker and startup coordination
+
+Three different facts are easy to confuse; keep them apart in code and copy:
+
+- **Assignment** is the task folder's `.lock` (`pivan-harness lock`): who took
+  the task and when. It is not a lease and never proves a worker is running.
+  The board shows it as **Assigned to** and refuses a fresh Start while it exists.
+- **Startup claim** is `.pivan/kanban-start-claims/<epic>--<task>`, created
+  exclusively and released only with its matching token. It is a persistent
+  duplicate-effect guard, not a lock: it never expires, is never cleared by age
+  and survives crashes. An existing claim means startup is reserved or its outcome
+  is unknown. Any other create error means no Start was attempted; a claim the
+  same call created but could not record is removed only while its identity still
+  matches, before any spawn. Inspect the recorded session and use Resume.
+- **Live worker** is the inherited exclusive lease, described next.
+
+Leases taken by the [shared adapters](#managed-git-mutation-locking) for these:
+
+- **Worker identity:** `pi-worker-ownership/<digest>` for the RPC id, canonical
+  transcript path and inode, and task, each taken immediately or refused as a
+  live or not-yet-reaped worker. A failed multi-key attempt keeps earlier keys
+  and adds none. The file must still be the named regular file after locking.
+- **Inherited leases** (`InheritedLease`) are passed to the Pi child and its
+  task-start helpers. They never unlock explicitly: closing the parent's handle
+  leaves the child's open file description holding the lock, so exclusion and
+  cleanup protection end only when the last holder exits.
+- **Task-start channels:** each `session-*` directory has a `.owner.lock` lease;
+  renewed channels hard-link the same lease. The store's `.retention.lock` is
+  tried once for an opportunistic sweep (busy skips cleanup); creating a channel
+  then waits up to the shared five-second budget and otherwise refuses before
+  any effect. A channel is removed only while its lease is exclusively held.
+- **Model client:** `models-client.lock` is taken without waiting; busy reports
+  discovery already in progress.
+- **Successor ledger:** `.pivan/task-successors/owner.lock`, identity-checked after
+  admission. Background `pending` and `claim` refuse immediately (reconciliation
+  skips and retries on its next pass; `claim` returns `busy`). Operator revoke and
+  chain approval, and provisioning, wait up to five seconds and refuse with no
+  change. Settlement, completion, `verify`, `begin`, `finish` and `launch` keep
+  waiting: refusing them would strand a claimed continuation, drop a
+  cancellation or lose a completion. Holders bound their own work (readiness
+  verification has its own timeout) and never hold the ledger over provider work.
+  Revocation and launch commitment stay serialized; a launch committed first
+  still runs, a revocation committed first prevents the spawn.
+
+Order: worker identity, then the channel store, then the ledger, then any
+startup claim. No resource here is held across a Git-mutation acquisition.
 
 ## Explicit maintenance versus automatic sync
 

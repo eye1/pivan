@@ -43,7 +43,7 @@ describe("kanbanWorkflow", () => {
     expect(result.reasons.join(" ")).toContain("Task creation is not finalized");
   });
 
-  it("blocks terminal, locked, already initialized, or active-run tasks", () => {
+  it("blocks terminal, assigned, already initialized, or active-run tasks", () => {
     expect(
       deriveStartWorkflowEligibility(makeTaskSummary({ statusText: "✅ Done" })).eligible,
     ).toBe(false);
@@ -54,7 +54,7 @@ describe("kanbanWorkflow", () => {
           lock: { owner: "someone", started: "2026-06-05T15:00:00Z" },
         }),
       ).reasons.join(" "),
-    ).toContain("already locked");
+    ).toBe("Task is assigned to someone; release that assignment before a fresh Start.");
     expect(
       deriveStartWorkflowEligibility(
         makeTaskSummary({

@@ -476,4 +476,148 @@ mod contract {
         .unwrap()
         .is_none());
     }
+
+    fn hold_ledger(workspace: &Path) -> fs::File {
+        let lock = fs::OpenOptions::new()
+            .write(true)
+            .open(workspace.join(".pivan/task-successors/owner.lock"))
+            .unwrap();
+        assert!(matches!(
+            exclusive(&lock, Resource::SuccessorLedger, Duration::ZERO).unwrap(),
+            Admission::Held(())
+        ));
+        lock
+    }
+
+    #[test]
+    fn background_reconciliation_skips_a_busy_ledger_without_consuming_requests() {
+        let f = Fixture::new();
+        f.release();
+        let holder = hold_ledger(&f.workspace);
+        let started = std::time::Instant::now();
+        assert_eq!(f.op("pending"), json!([]));
+        assert_eq!(f.op("claim")["status"], "busy");
+        assert!(started.elapsed() < Duration::from_secs(1));
+        drop(holder);
+        assert_eq!(f.op("pending").as_array().unwrap().len(), 1);
+        assert_eq!(f.op("claim")["status"], "claimed");
+    }
+
+    #[test]
+    fn operator_revoke_refuses_after_the_command_budget_without_effect() {
+        let f = Fixture::new();
+        let holder = hold_ledger(&f.workspace);
+        let started = std::time::Instant::now();
+        let refusal = revoke(&f.workspace, &f.a).unwrap_err();
+        assert!(refusal.contains("no change was made"), "{refusal}");
+        assert!(started.elapsed() >= COMMAND_WAIT);
+        assert!(started.elapsed() < COMMAND_WAIT + Duration::from_secs(2));
+        drop(holder);
+        let ledger: Ledger = read(&f.workspace.join(".pivan/task-successors/ledger.json")).unwrap();
+        assert!(ledger.edges.iter().all(|edge| edge.enabled));
+    }
+
+    #[test]
+    fn settlement_waits_for_a_brief_holder_instead_of_dropping_cancellation() {
+        let f = Fixture::new();
+        f.release();
+        let holder = hold_ledger(&f.workspace);
+        std::thread::scope(|scope| {
+            let release = scope.spawn(move || {
+                std::thread::sleep(Duration::from_millis(150));
+                drop(holder);
+            });
+            settle(&f.channel, None, true).unwrap();
+            release.join().unwrap();
+        });
+        let ledger: Ledger = read(&f.workspace.join(".pivan/task-successors/ledger.json")).unwrap();
+        assert_eq!(ledger.runs[0].status, "rejected");
+    }
+
+    #[test]
+    fn revoke_and_launch_serialize_in_either_order() {
+        for revoke_first in [true, false] {
+            let f = Fixture::new();
+            f.release();
+            f.op("pending");
+            f.op("claim");
+            write(&Path::new(&f.b).join("kanban.json"), &json!({"scheduler":{"piSession":"next-rpc","piSessionPath":"/next.jsonl","runState":"preflight"}})).unwrap();
+            let spawned = std::sync::atomic::AtomicBool::new(false);
+            let in_spawn = std::sync::Barrier::new(2);
+            std::thread::scope(|scope| {
+                if revoke_first {
+                    revoke(&f.workspace, &f.a).unwrap();
+                    let result = launch(
+                        &f.workspace,
+                        &f.binding.request_id,
+                        &f.b,
+                        "next-rpc",
+                        "/next.jsonl",
+                        || {
+                            spawned.store(true, std::sync::atomic::Ordering::SeqCst);
+                            Ok(())
+                        },
+                    );
+                    assert!(result.is_err());
+                } else {
+                    let launcher = scope.spawn(|| {
+                        launch(
+                            &f.workspace,
+                            &f.binding.request_id,
+                            &f.b,
+                            "next-rpc",
+                            "/next.jsonl",
+                            || {
+                                in_spawn.wait();
+                                std::thread::sleep(Duration::from_millis(100));
+                                spawned.store(true, std::sync::atomic::Ordering::SeqCst);
+                                Ok(())
+                            },
+                        )
+                    });
+                    in_spawn.wait();
+                    revoke(&f.workspace, &f.a).unwrap();
+                    assert!(spawned.load(std::sync::atomic::Ordering::SeqCst));
+                    launcher.join().unwrap().unwrap();
+                }
+            });
+            assert_eq!(spawned.into_inner(), !revoke_first);
+            let ledger: Ledger =
+                read(&f.workspace.join(".pivan/task-successors/ledger.json")).unwrap();
+            assert!(ledger.edges.iter().all(|edge| !edge.enabled));
+            assert_eq!(
+                ledger.runs[0].status,
+                if revoke_first { "claimed" } else { "launching" }
+            );
+        }
+    }
+
+    #[test]
+    fn concurrent_provisioning_records_one_run_per_predecessor_run() {
+        let f = Fixture::new();
+        let runtime = f.workspace.join("runtime");
+        let barrier = std::sync::Barrier::new(6);
+        let results: Vec<_> = std::thread::scope(|scope| {
+            (0..6)
+                .map(|_| {
+                    scope.spawn(|| {
+                        barrier.wait();
+                        provision(
+                            &f.workspace,
+                            &f.a,
+                            "rpc-1",
+                            "/session/first.jsonl",
+                            &runtime,
+                        )
+                    })
+                })
+                .collect::<Vec<_>>()
+                .into_iter()
+                .map(|handle| handle.join().unwrap())
+                .collect()
+        });
+        assert!(results.iter().all(|result| matches!(result, Ok(None))));
+        let ledger: Ledger = read(&f.workspace.join(".pivan/task-successors/ledger.json")).unwrap();
+        assert_eq!(ledger.runs.len(), 1);
+    }
 }

@@ -63,6 +63,22 @@ it.each(["kanban", "cockpit"] as const)(
   },
 );
 
+it("describes an assignment, or its absence, without claiming a running worker", () => {
+  renderDetails({
+    card: cardFor({ lock: { owner: "fixture-owner", started: "2026-09-07T00:00:00Z" } }),
+  });
+  const files = section("Task files");
+  expect(
+    within(files).getByText("Assigned to fixture-owner since 2026-09-07T00:00:00Z."),
+  ).toBeVisible();
+  expect(files.textContent).not.toMatch(/running|lock/i);
+});
+
+it("states when no assignment is recorded", () => {
+  renderDetails({ card: cardFor({ lock: null }) });
+  expect(within(section("Task files")).getByText("No recorded assignment.")).toBeVisible();
+});
+
 it("orders sections and renders each field group once, with separate full-width metadata", () => {
   const goal = "Read the complete task goal with normal spacing. ".repeat(8) + "x".repeat(300);
   const card = cardFor({

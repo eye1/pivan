@@ -88,3 +88,41 @@ fn uncertain_identity_fails_closed() {
     assert!(lease.transcript(&alias).is_err());
     assert!(lease.transcript(tmp.path()).is_err());
 }
+
+#[test]
+fn failed_multi_key_attempt_keeps_earlier_keys_and_leaks_no_new_ones() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("locks");
+    let first = tmp.path().join("first.jsonl");
+    fs::write(&first, "a").unwrap();
+    let blocker = Ownership::acquire(&root, "blocker").unwrap();
+    blocker.task(tmp.path()).unwrap();
+    let owner = Ownership::acquire(&root, "owner").unwrap();
+    owner.transcript(&first).unwrap();
+    let refusal = owner.task(tmp.path()).unwrap_err();
+    assert!(refusal.contains("not-yet-reaped"), "{refusal}");
+    let late = tmp.path().join("late.jsonl");
+    fs::write(&late, "b").unwrap();
+    let combined = [
+        format!("transcript:{}", late.canonicalize().unwrap().display()),
+        format!("task:{}", tmp.path().canonicalize().unwrap().display()),
+    ];
+    assert!(owner.reserve(&combined).is_err());
+    let contender = Ownership::acquire(&root, "contender").unwrap();
+    contender.transcript(&late).unwrap();
+    assert!(contender.transcript(&first).is_err());
+    drop(blocker);
+    owner.task(tmp.path()).unwrap();
+}
+
+#[test]
+fn replaced_ownership_record_fails_closed() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("locks");
+    let owner = Ownership::acquire(&root, "owner").unwrap();
+    let key = format!("task:{}", tmp.path().canonicalize().unwrap().display());
+    let digest = format!("{:x}", Sha256::digest(key.as_bytes()));
+    std::os::unix::fs::symlink(tmp.path().join("elsewhere"), root.join(digest)).unwrap();
+    assert!(owner.task(tmp.path()).is_err());
+    assert!(!tmp.path().join("elsewhere").exists());
+}

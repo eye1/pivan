@@ -5,12 +5,16 @@ use pivan_application::task_authority::successor;
 use pivan_domain::task_authority::successor::{Binding, Edge, Ledger, Run};
 use serde::Serialize;
 mod evidence;
+use crate::writer_lock::{
+    self, exclusive, exclusive_until_free, Admission, Resource, COMMAND_WAIT,
+};
 use evidence::NativeSuccessor;
 use serde_json::{json, Value};
 use std::{
     fs,
     io::Read,
     path::{Path, PathBuf},
+    time::Duration,
 };
 
 const TASK_METADATA_LIMIT: u64 = 1048576;
@@ -143,28 +147,73 @@ fn root(workspace: &Path) -> Result<PathBuf, String> {
     }
     Ok(root)
 }
+enum LedgerWait {
+    Refuse,
+    Command,
+    Settlement,
+}
+
 fn transaction<T>(
     workspace: &Path,
     f: impl FnOnce(&Path, &mut Ledger) -> Result<T, String>,
 ) -> Result<T, String> {
+    admitted(workspace, LedgerWait::Settlement, f)?.held()
+}
+
+fn bounded<T>(
+    workspace: &Path,
+    f: impl FnOnce(&Path, &mut Ledger) -> Result<T, String>,
+) -> Result<T, String> {
+    admitted(workspace, LedgerWait::Command, f)?.held()
+}
+
+fn admitted<T>(
+    workspace: &Path,
+    wait: LedgerWait,
+    f: impl FnOnce(&Path, &mut Ledger) -> Result<T, String>,
+) -> Result<Admission<T>, String> {
+    use std::os::unix::fs::OpenOptionsExt;
     let root = root(workspace)?;
-    let mut options = fs::OpenOptions::new();
-    options.create(true).truncate(false).write(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.custom_flags(libc::O_NOFOLLOW);
-    }
-    let lock = options
-        .open(root.join("owner.lock"))
+    let path = root.join("owner.lock");
+    let lock = fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(&path)
         .map_err(|e| e.to_string())?;
-    #[cfg(unix)]
-    {
-        use std::os::fd::AsRawFd;
-        if unsafe { libc::flock(lock.as_raw_fd(), libc::LOCK_EX) } != 0 {
-            return Err("Successor ledger busy".into());
+    let held = match wait {
+        LedgerWait::Refuse => exclusive(&lock, Resource::SuccessorLedger, Duration::ZERO)?,
+        LedgerWait::Command => exclusive(&lock, Resource::SuccessorLedger, COMMAND_WAIT)?,
+        LedgerWait::Settlement => {
+            exclusive_until_free(&lock, Resource::SuccessorLedger).map(Admission::Held)?
         }
+    };
+    if let Admission::Busy(resource) = held {
+        return Ok(Admission::Busy(resource));
     }
+    let named = fs::symlink_metadata(&path).map_err(|e| e.to_string())?;
+    if !named.is_file()
+        || writer_lock::identity(&named)
+            != writer_lock::identity(&lock.metadata().map_err(|e| e.to_string())?)
+        || root.canonicalize().map_err(|e| e.to_string())? != root
+    {
+        return Err("Successor ledger lock replaced; inspect retained evidence".into());
+    }
+    let result = locked(&root, f)?;
+    drop(lock);
+    Ok(Admission::Held(result))
+}
+
+fn locked<T>(
+    root: &Path,
+    f: impl FnOnce(&Path, &mut Ledger) -> Result<T, String>,
+) -> Result<T, String> {
+    let workspace = root
+        .parent()
+        .and_then(Path::parent)
+        .ok_or("Missing successor workspace")?;
+    let root = root.to_path_buf();
     let path = root.join("ledger.json");
     let mut ledger: Ledger = if path.exists() {
         read(&path)?
@@ -285,7 +334,7 @@ fn identity(root: &Path) -> Result<String, String> {
 
 pub(crate) fn revoke(workspace: &Path, predecessor: &str) -> Result<Value, String> {
     task(workspace, predecessor)?;
-    transaction(workspace, |_, ledger| {
+    bounded(workspace, |_, ledger| {
         for edge in &mut ledger.edges {
             if edge.predecessor == predecessor {
                 edge.enabled = false;
@@ -308,7 +357,7 @@ pub(crate) fn provision(
     {
         return Ok(None);
     }
-    transaction(workspace, |root, ledger| {
+    bounded(workspace, |root, ledger| {
         if ledger
             .edges
             .iter()
@@ -438,7 +487,12 @@ pub(crate) fn operation(
             json!({"status":"disabled"})
         });
     }
-    transaction(workspace, |root, ledger| {
+    let wait = if matches!(operation, "pending" | "claim") {
+        LedgerWait::Refuse
+    } else {
+        LedgerWait::Settlement
+    };
+    match admitted(workspace, wait, |root, ledger| {
         successor::operation(
             &NativeSuccessor { workspace, root },
             ledger,
@@ -446,7 +500,11 @@ pub(crate) fn operation(
             id,
             outcome,
         )
-    })
+    })? {
+        Admission::Held(value) => Ok(value),
+        Admission::Busy(_) if operation == "pending" => Ok(json!([])),
+        Admission::Busy(_) => Ok(json!({"status":"busy"})),
+    }
 }
 
 pub(crate) fn launch<T>(

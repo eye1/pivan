@@ -1,9 +1,12 @@
 use std::{
     fs,
-    io::Write,
+    io::{ErrorKind, Write},
+    os::unix::fs::OpenOptionsExt,
     path::Path,
     time::{SystemTime, UNIX_EPOCH},
 };
+
+pub(crate) const STARTUP_RESERVED: &str = "Startup reserved or outcome unknown: another Start claimed this task and has not confirmed or released it. Inspect the recorded Kanban and Pi session first; Resume a preserved session. Do not start again until you have confirmed no worker started.";
 
 pub(crate) fn claim(
     workspace: &Path,
@@ -52,11 +55,29 @@ pub(crate) fn claim(
             .unwrap_or_default()
             .as_nanos()
     );
-    let mut file = fs::OpenOptions::new().write(true).create_new(true).open(&path)
-        .map_err(|_| "Startup already claimed or outcome uncertain. Inspect recorded Kanban/Pi session and use Resume; do not blindly start again.".to_string())?;
-    file.write_all(token.as_bytes())
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .custom_flags(libc::O_NOFOLLOW)
+        .open(&path)
+        .map_err(|error| match error.kind() {
+            ErrorKind::AlreadyExists => STARTUP_RESERVED.to_string(),
+            _ => format!("Cannot create startup claim; no Start was attempted: {error}"),
+        })?;
+    if let Err(error) = file
+        .write_all(token.as_bytes())
         .and_then(|()| file.sync_all())
-        .map_err(|e| e.to_string())?;
+    {
+        let created = file.metadata().map(|m| crate::writer_lock::identity(&m));
+        let named = fs::symlink_metadata(&path).map(|m| crate::writer_lock::identity(&m));
+        if matches!((created, named), (Ok(a), Ok(b)) if a == b) {
+            let _ = fs::remove_file(&path);
+        }
+        return Err(format!(
+            "Cannot record startup claim; no Start was attempted: {error}"
+        ));
+    }
     Ok(token)
 }
 
