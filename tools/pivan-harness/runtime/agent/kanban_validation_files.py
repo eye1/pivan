@@ -10,7 +10,6 @@ from task_scratch import WORKSPACE_SCRATCH_DIR
 
 
 def workspace_root_for(root: Path) -> Path:
-    """The scan root itself, or the workspace above it when the root sits inside that workspace's `epics/` tree."""
     start = root.parent if root.is_file() else root
     for candidate in start.parents:
         if candidate.name == "epics" and candidate.parent.is_dir():
@@ -19,7 +18,6 @@ def workspace_root_for(root: Path) -> Path:
 
 
 def is_scratch_kanban_path(path: Path, workspace: Path) -> bool:
-    """Classify scratch from the path inside the selected workspace, never from its absolute location."""
     try:
         relative = path.relative_to(workspace)
     except ValueError:
