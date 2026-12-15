@@ -34,16 +34,27 @@ class Selection:
         return f"refs/remotes/origin/{self.base}"
 
 
-def select(task, workspace, repo):
-    catalog = task.parent / "repos.json"
-    repo = rules.choose_repository(repo, [] if repo else source.repos_from_catalog(task.parent), catalog)
-    metadata = task / "kanban.json"
-    source.ensure_metadata_not_redirected(metadata)
-    records = rules.matching_records(rules.current_records(source.read_metadata(metadata), require_schema=True), repo)
-    branches = rules.recorded_branches(records)
-    if not branches:
-        raise Refusal("selection", "No saved feature branch; run task-source-setup for this task/repository first.")
-    scratch = task_scratch_path(task, workspace)
+def selected_root(scratch, workspace, repo, branches, branch):
+    if branch not in branches:
+        raise Refusal("selection", f"No saved allocation for branch {branch!r} in repository {repo!r}.")
+    root = worktree_path(repo, branch)
+    segment = rules.source_alias_segment(repo)
+    alias = scratch / "source-allocations" / segment / root.name
+    no_symlink_components(alias.parent, workspace)
+    target, occupied = source.probe_alias(alias)
+    if target is not None or occupied:
+        if target != root:
+            raise Refusal("selection", f"Source alias disagrees with the canonical worktree: {alias}")
+        return root
+    alias = scratch / "source-worktrees" / segment
+    no_symlink_components(alias.parent, workspace)
+    target, occupied = source.probe_alias(alias)
+    if occupied or (target is not None and target not in {worktree_path(repo, saved) for saved in branches}):
+        raise Refusal("selection", f"Default source alias does not identify a saved allocation: {alias}")
+    return root
+
+
+def default_allocation(scratch, workspace, repo, branches):
     alias = scratch / "source-worktrees" / rules.source_alias_segment(repo)
     no_symlink_components(alias.parent, workspace)
     root = source.read_alias(alias)
@@ -58,6 +69,23 @@ def select(task, workspace, repo):
         if len(matches) != 1:
             raise Refusal("selection", "Default source alias does not identify a saved allocation; reconcile with task-source-setup.")
         branch = matches[0]
+    return branch, root
+
+
+def select(task, workspace, repo, branch=None):
+    catalog = task.parent / "repos.json"
+    repo = rules.choose_repository(repo, [] if repo else source.repos_from_catalog(task.parent), catalog)
+    metadata = task / "kanban.json"
+    source.ensure_metadata_not_redirected(metadata)
+    records = rules.matching_records(rules.current_records(source.read_metadata(metadata), require_schema=True), repo)
+    branches = rules.recorded_branches(records)
+    if not branches:
+        raise Refusal("selection", "No saved feature branch; run task-source-setup for this task/repository first.")
+    scratch = task_scratch_path(task, workspace)
+    if branch is None:
+        branch, root = default_allocation(scratch, workspace, repo, branches)
+    else:
+        root = selected_root(scratch, workspace, repo, branches, branch)
     if not root.is_absolute() or ".." in root.parts:
         raise Refusal("selection", "Source alias target must be an absolute physical worktree path.")
     if not root.is_dir():
@@ -150,10 +178,10 @@ def preview(selection, admin, result):
     result["status"] = "dry-run"
 
 
-def integrate(selection, task, workspace, admin, common, result, *, repo, task_id):
+def integrate(selection, task, workspace, admin, common, result, *, repo, branch, task_id):
     root = selection.root
     with git_mutation(common, anchor=root), task_folder(task, workspace, wait=BACKGROUND) as current_id:
-        if (current_id != task_id or select(task, workspace, repo) != selection
+        if (current_id != task_id or select(task, workspace, repo, branch) != selection
                 or identity(selection, task, workspace) != (admin, common)):
             raise Refusal("selection", "Source allocation changed; inspect it before syncing.")
         head, origin = preflight(selection, admin)
@@ -184,7 +212,7 @@ def integrate(selection, task, workspace, admin, common, result, *, repo, task_i
         result["diffCheck"] = git.diff_check(root, base, result["head"])
 
 
-def sync(task_path, repo=None, *, dry_run=False):
+def sync(task_path, repo=None, *, branch=None, dry_run=False):
     result = dict(status="refused", reason=None, message=None, repo=None, worktree=None, branch=None,
                   base=None, beforeHead=None, head=None, baseHead=None, fetched=False, dryRun=dry_run,
                   incomingPaths=[], conflictPaths=[], operationalPaths=[], diffCheck=[])
@@ -193,13 +221,13 @@ def sync(task_path, repo=None, *, dry_run=False):
         workspace = source.workspace_root()
         task = source.resolve_task_path(task_path, workspace)
         with nullcontext() if dry_run else task_folder(task, workspace, wait=COMMAND) as task_id:
-            selection = select(task, workspace, repo)
+            selection = select(task, workspace, repo, branch)
             result.update(repo=selection.repo, worktree=str(selection.root), branch=selection.branch, base=selection.base)
             admin, common = identity(selection, task, workspace)
             if dry_run:
                 preview(selection, admin, result)
         if not dry_run:
-            integrate(selection, task, workspace, admin, common, result, repo=repo, task_id=task_id)
+            integrate(selection, task, workspace, admin, common, result, repo=repo, branch=branch, task_id=task_id)
     except (ValueError, OSError, RuntimeError) as exc:
         if isinstance(exc, Refusal):
             reason = exc.code

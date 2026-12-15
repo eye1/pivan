@@ -20,14 +20,30 @@ export const reconcileTaskReady = createAsyncThunk<
         (getState() as RootState).workspace.summary?.root === request.workspaceRoot;
       if (!inWorkspace()) continue;
       const taskPath = `${request.workspaceRoot}/${request.taskPath}`;
+      const lostConsent = request.lostConsent === true;
+      if (lostConsent && !onIdle) continue;
       const produce = onIdle && request.needsProduction === true;
-      if (produce) {
+      if (produce || lostConsent) {
         const workspace = await scanCurrentWorkspace([taskPath]);
         if (workspace?.root !== request.workspaceRoot || !inWorkspace()) continue;
         const task = workspace.epics
           .flatMap((epic) => epic.tasks)
           .find((candidate) => candidate.path === taskPath);
         if (!task || !evaluateDispatcherEligibility(task, true).eligible) continue;
+        if (lostConsent) {
+          if (task.taskCreationState !== "finalized") continue;
+          const notice = await taskReadyOperation(rpcSessionId, request.eventId, "warn-if-lost");
+          if (notice.status === "warn" && inWorkspace()) {
+            dispatch(
+              notificationPush({
+                id: `task-ready-${request.eventId}`,
+                type: "warning",
+                message: `${task.id}: Autostart was unavailable. Use Start in Kanban.`,
+              }),
+            );
+          }
+          continue;
+        }
       }
       const claim = await taskReadyOperation(
         rpcSessionId,

@@ -1,10 +1,12 @@
-use super::Channel;
+use super::{launch_consent::Consent, Channel};
 use pivan_application::task_authority::ready::{self, PlannerEvidence};
 use pivan_domain::task_authority::{ready_outcome, ReadyRequest as Request};
+use serde::de::DeserializeOwned;
 use serde_json::{json, Value};
 use std::{
     fs,
     io::Read,
+    os::unix::fs::{MetadataExt, OpenOptionsExt},
     path::{Path, PathBuf},
 };
 
@@ -31,6 +33,16 @@ impl ImplementationOverrides {
         };
         let selection: Self =
             serde_json::from_value(value).map_err(|_| "invalid implementation overrides schema")?;
+        if selection.model.is_none() && selection.thinking_level.is_none() {
+            return Ok(None);
+        }
+        if !selection.is_valid() {
+            return Err("invalid implementation override identifier".into());
+        }
+        Ok(Some(selection))
+    }
+
+    pub(super) fn is_valid(&self) -> bool {
         let identifier = |value: &str, limit: usize| {
             !value.is_empty()
                 && value.len() <= limit
@@ -38,18 +50,15 @@ impl ImplementationOverrides {
                     .bytes()
                     .all(|byte| byte.is_ascii_alphanumeric() || b"._-/:@+".contains(&byte))
         };
-        if selection
-            .model
-            .as_ref()
-            .is_some_and(|model| !identifier(&model.provider, 128) || !identifier(&model.id, 256))
-            || selection
+        (self.model.is_some() || self.thinking_level.is_some())
+            && self
+                .model
+                .as_ref()
+                .is_none_or(|model| identifier(&model.provider, 128) && identifier(&model.id, 256))
+            && self
                 .thinking_level
                 .as_ref()
-                .is_some_and(|level| !identifier(level, 64))
-        {
-            return Err("invalid implementation override identifier".into());
-        }
-        Ok((selection.model.is_some() || selection.thinking_level.is_some()).then_some(selection))
+                .is_none_or(|level| identifier(level, 64))
     }
 }
 
@@ -66,24 +75,31 @@ pub(super) fn runtime() -> PathBuf {
 }
 
 fn read_json(path: &Path) -> Result<Value, String> {
-    let metadata = fs::symlink_metadata(path).map_err(|e| e.to_string())?;
-    if !metadata.is_file() || metadata.len() > 262144 {
-        return Err("invalid ready record size/type".into());
-    }
-    let mut options = fs::OpenOptions::new();
-    options.read(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.custom_flags(libc::O_NOFOLLOW);
+    read_record(path, 262144, false)
+}
+
+pub(super) fn read_record<T: DeserializeOwned>(
+    path: &Path,
+    limit: u64,
+    single_link: bool,
+) -> Result<T, String> {
+    let file = fs::File::options()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)
+        .map_err(|error| error.to_string())?;
+    let metadata = file.metadata().map_err(|error| error.to_string())?;
+    let invalid = || "invalid ready record size/type".to_string();
+    if !metadata.is_file() || metadata.len() > limit || (single_link && metadata.nlink() != 1) {
+        return Err(invalid());
     }
     let mut raw = Vec::new();
-    options
-        .open(path)
-        .map_err(|e| e.to_string())?
-        .take(262145)
+    file.take(limit + 1)
         .read_to_end(&mut raw)
-        .map_err(|e| e.to_string())?;
+        .map_err(|error| error.to_string())?;
+    if raw.len() as u64 > limit {
+        return Err(invalid());
+    }
     serde_json::from_slice(&raw).map_err(|_| "invalid ready record".into())
 }
 
@@ -171,10 +187,12 @@ impl Channel {
         implementation_overrides: Option<Value>,
     ) -> Result<Value, String> {
         self.check_ready_origin(workspace)?;
-        if self.ready_consent.is_some() {
-            return Err("creation consent already captured".into());
+        if self.ready_consent != Consent::Fresh {
+            return Err("creation consent can only be captured once, at launch".into());
         }
-        let selection = ImplementationOverrides::parse(implementation_overrides)?;
+        let enabled = enabled == Some(true);
+        let selection =
+            ImplementationOverrides::parse(implementation_overrides)?.filter(|_| enabled);
         let descriptor = read_json(&runtime().join("task-created-protocol.json"))?;
         if descriptor["taskReady"] != 1 {
             return Err(
@@ -182,19 +200,17 @@ impl Channel {
                     .into(),
             );
         }
-        self.ready_consent = Some(enabled == Some(true));
-        self.implementation_overrides = if enabled == Some(true) {
-            selection
-        } else {
-            None
-        };
+        self.ready_consent = Consent::Unavailable(None);
         self.ensure_current_directory()?;
         let temporary = capability_temporary(&self.directory)?;
         write_json_file(
             &self.directory.join("ready-capability.json"),
-            &json!({"taskReady":1,"enabled":enabled == Some(true)}),
+            &json!({"taskReady":1,"enabled":enabled}),
             temporary,
         )?;
+        super::launch_consent::save(self, enabled, selection.clone())
+            .map_err(|error| error.to_string())?;
+        self.ready_consent = Consent::Captured(enabled, selection);
         Ok(json!({"status":"configured"}))
     }
 
@@ -213,56 +229,146 @@ impl Channel {
         result
     }
 
+    pub(super) fn expects_autostart(&self) -> bool {
+        self.ready_consent.launch_choice().unwrap_or_else(|| {
+            read_json(&self.directory.join("ready-capability.json"))
+                .is_ok_and(|record| record == json!({"taskReady":1,"enabled":true}))
+        })
+    }
+
+    fn readiness_paths(&self, event: &str) -> (PathBuf, PathBuf) {
+        (
+            self.directory.join(format!("ready-{event}.json")),
+            self.directory.join(format!("outcome-{event}.json")),
+        )
+    }
+
+    fn warning_slot(&self, event: &str) -> Option<PathBuf> {
+        let (ready, outcome) = self.readiness_paths(event);
+        let slot = self.directory.join(format!("lost-handoff-{event}"));
+        let available = [&slot, &ready, &outcome].into_iter().all(|path| {
+            fs::symlink_metadata(path).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+        });
+        available.then_some(slot)
+    }
+
+    fn ensure_warning_origin(&self, workspace: &Path) -> Result<(), String> {
+        if workspace != self.context.workspace_root {
+            return Err(
+                "origin/workspace unavailable; inspect Kanban before manual recovery".into(),
+            );
+        }
+        self.ensure_directory_binding()
+    }
+
+    fn pending_ready(&mut self, workspace: &Path, idle: bool, lost_consent: bool) -> Value {
+        if lost_consent && !self.expects_autostart() {
+            return json!([]);
+        }
+        let candidates: Vec<_> = self
+            .origin_receipts(workspace, &mut vec![])
+            .into_iter()
+            .filter_map(|receipt| {
+                let event = &receipt.event_id;
+                let (flag, value) = if lost_consent {
+                    self.warning_slot(event)?;
+                    ("lostConsent", true)
+                } else {
+                    let (request, outcome) = self.readiness_paths(event);
+                    let ready = request.is_file();
+                    if (!ready && !idle) || outcome.exists() {
+                        return None;
+                    }
+                    ("needsProduction", !ready)
+                };
+                Some(json!({"eventId":event, "taskPath":receipt.task_path,
+                "workspaceRoot":receipt.workspace_root, (flag):value}))
+            })
+            .collect();
+        json!(candidates)
+    }
+
+    fn warn_if_lost(&mut self, workspace: &Path, event: &str) -> Result<Value, String> {
+        let skipped = || json!({"status":"skipped"});
+        self.ensure_warning_origin(workspace)?;
+        if !self.expects_autostart() {
+            return Ok(skipped());
+        }
+        let Some(receipt) = self
+            .origin_receipts(workspace, &mut vec![])
+            .into_iter()
+            .find(|receipt| receipt.event_id == event)
+        else {
+            return Ok(skipped());
+        };
+        if self.warning_slot(event).is_none() {
+            return Ok(skipped());
+        }
+        let readiness = crate::app_operations::call(
+            workspace,
+            crate::app_operations::Operation::InspectIdleTaskReady(
+                &workspace.join(&receipt.task_path),
+            ),
+        )?;
+        if readiness["ready"] != true {
+            return Ok(skipped());
+        }
+        self.ensure_directory_binding()?;
+        let Some(slot) = self.warning_slot(event) else {
+            return Ok(skipped());
+        };
+        match fs::OpenOptions::new()
+            .create_new(true)
+            .write(true)
+            .open(slot)
+        {
+            Ok(_) => Ok(json!({"status":"warn"})),
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Ok(skipped()),
+            Err(error) => Err(format!("could not record lost-handoff warning: {error}")),
+        }
+    }
+
     pub(crate) fn ready_operation(
         &mut self,
         workspace: &Path,
         operation: &str,
         event_id: Option<&str>,
-        enabled: Option<bool>,
         outcome: Option<&str>,
     ) -> Result<Value, String> {
-        self.check_ready_origin(workspace)?;
-        if operation == "configure" {
-            return self.configure_ready(workspace, enabled, None);
+        let idle = operation == "pending-on-idle";
+        let lost_consent = !self.ready_consent.enabled();
+        if idle && lost_consent {
+            self.ensure_warning_origin(workspace)?;
+            return Ok(self.pending_ready(workspace, true, true));
         }
+        if operation == "warn-if-lost" {
+            let event_id = event_id.ok_or("missing publication identity")?;
+            return if lost_consent {
+                self.warn_if_lost(workspace, event_id)
+            } else {
+                Ok(json!({"status":"skipped"}))
+            };
+        }
+        self.check_ready_origin(workspace)?;
         self.ensure_current_directory()?;
-        let pending = matches!(operation, "pending" | "pending-on-idle");
-        if self.ready_consent != Some(true) {
+        let pending = idle || operation == "pending";
+        if lost_consent {
             return Ok(if pending {
                 json!([])
             } else {
                 json!({"status":"rejected", "message":"no retained app-session consent; use manual Kanban recovery"})
             });
         }
-        let snapshot = self.snapshot(workspace);
         if pending {
-            let requests: Vec<_> = snapshot
-                .receipts
-                .iter()
-                .filter_map(|receipt| {
-                    let event = &receipt.event_id;
-                    let ready = self.directory.join(format!("ready-{event}.json")).is_file();
-                    if (!ready && operation == "pending")
-                        || self
-                            .directory
-                            .join(format!("outcome-{event}.json"))
-                            .exists()
-                    {
-                        return None;
-                    }
-                    Some(json!({"eventId":event, "taskPath":receipt.task_path,
-                        "workspaceRoot":receipt.workspace_root, "needsProduction": !ready}))
-                })
-                .collect();
-            return Ok(json!(requests));
+            return Ok(self.pending_ready(workspace, idle, false));
         }
         let event_id = event_id.ok_or("missing publication identity")?;
-        let receipt = snapshot
-            .receipts
-            .iter()
+        let receipt = self
+            .origin_receipts(workspace, &mut vec![])
+            .into_iter()
             .find(|r| r.event_id == event_id)
             .ok_or("request has no originating publication")?;
-        let outcome_path = self.directory.join(format!("outcome-{event_id}.json"));
+        let (request_path, outcome_path) = self.readiness_paths(event_id);
         if operation == "finish" {
             let previous = read_json(&outcome_path)?;
             if previous["status"] != "claimed" {
@@ -283,9 +389,8 @@ impl Channel {
         if operation == "verify" && read_json(&outcome_path)?["status"] != "claimed" {
             return Err("request is not claimed".into());
         }
-        let request_path = self.directory.join(format!("ready-{event_id}.json"));
         if operation == "idle-claim" && !request_path.exists() {
-            let produced = self.produce_ready(workspace, receipt);
+            let produced = self.produce_ready(workspace, &receipt);
             if !request_path.exists() {
                 return Ok(
                     match produced.ok().as_ref().and_then(|v| v["status"].as_str()) {
@@ -304,7 +409,7 @@ impl Channel {
         let validation = (|| {
             let request: Request = serde_json::from_value(read_json(&request_path)?)
                 .map_err(|_| "invalid readiness schema")?;
-            ready::verify(self, workspace, event_id, receipt, &request)
+            ready::verify(self, workspace, event_id, &receipt, &request)
         })();
         let result = match validation {
             Ok(()) => json!({"status":"claimed", "taskPath":receipt.task_path}),
@@ -314,8 +419,8 @@ impl Channel {
         };
         write_json(&outcome_path, &result)?;
         let mut result = result;
-        if result["status"] == "claimed" {
-            if let Some(selection) = &self.implementation_overrides {
+        if let Consent::Captured(true, Some(selection)) = &self.ready_consent {
+            if result["status"] == "claimed" {
                 result["implementationOverrides"] = json!(selection);
             }
         }

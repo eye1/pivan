@@ -734,8 +734,8 @@ the focused registry. `NativeAuthStream` feeds decoded records to application `r
 
 Static wiring remains `lib.rs` / `task_start_ops.rs` → native channels and ledger
 transactions → application `task_authority::{publication, ready, start, successor}`.
-Domain `task_authority` owns the existing strict serde evidence values; no duplicate
-wire models or persisted permission tokens exist.
+Domain `task_authority` owns the strict serde wire evidence values; native channels
+own their private binding and outcome records.
 
 - **Publication:** application validates schema, registered origin/workspace,
   sequence/time bounds, historical association, canonical path and Git publication
@@ -751,7 +751,8 @@ wire models or persisted permission tokens exist.
   remain mechanical inputs; lint stays separately invoked. Native launch consumers
   share this verifier, not an editorial certificate.
   `PlannerEvidence` exposes that fixed sequence, not generic file writes. Native
-  consent is captured once and never restored from retained files; its mutex spans
+  [launch consent](integration-event-sources.md#opt-in-verified-implementation-handoff)
+  lives in an app-owned store outside the creator's channel. The channel mutex spans
   verification and outcome persistence. Existing finish semantics remain distinct
   from session-start confirmation; no stronger atomicity is claimed for planner v1.
 - **Operator start:** native message registration, live-reference capacity,

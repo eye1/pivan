@@ -173,6 +173,9 @@ works without restarting the session. The fresh capability carries no task Start
 operator-message, completion, publication or implementation consent and no old
 request. Failed, cancelled-before-success, superseded, duplicate or unconfirmed
 identity changes never renew. The caller's current Stop/Pause still binds launches.
+Reopening the same saved Create session is distinct from changing its conversation;
+[verified implementation handoff](integration-event-sources.md#opt-in-verified-implementation-handoff)
+owns that session's autostart consent.
 
 Requests published before or racing the change stay in their **original** origin:
 

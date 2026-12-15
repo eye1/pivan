@@ -3,7 +3,6 @@ use super::*;
 #[test]
 fn copies_saved_grouping_only_after_a_current_success_and_new_path() {
     use crate::pi_session_grouping::read;
-    use pivan_domain::pi_history::PiSessionDisplayType;
 
     let _env = crate::test_support::env_guard();
     let temp = tempfile::tempdir().unwrap();
@@ -35,7 +34,7 @@ fn copies_saved_grouping_only_after_a_current_success_and_new_path() {
     };
     let start = || LiveRecovery::new(workspace.to_str().unwrap().into(), 7, None);
     let mut original = start();
-    original.capture_display_type(Some(PiSessionDisplayType::Epic));
+    original.capture_launch_display(Some(PiSessionDisplayType::Epic), None);
     original.update_grouping_context(Some(PiRpcShellContextInput {
         epic_id: Some("E0005".into()),
         ..Default::default()
@@ -131,6 +130,55 @@ fn copies_saved_grouping_only_after_a_current_success_and_new_path() {
 }
 
 #[test]
+fn creator_launch_saves_display_grouping_without_task_or_shell_context() {
+    use crate::pi_session_grouping::read;
+    use PiSessionDisplayType::{Creator, Other};
+
+    let _env = crate::test_support::env_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let _home = crate::test_support::HomeGuard::set(temp.path());
+    let workspace = temp.path().canonicalize().unwrap();
+    for epic in ["E0007-seven", "E0005-five"] {
+        std::fs::create_dir_all(workspace.join("epics").join(epic)).unwrap();
+    }
+
+    for (id, display_type, launch_epic, saved_epic) in [
+        ("existing-epic", Creator, Some("E0007"), Some("E0007")),
+        ("new-epic", Creator, None, None),
+        ("unknown-epic", Creator, Some("E9998"), None),
+        ("ordinary", Other, Some("E0007"), None),
+    ] {
+        let path = workspace.join(format!("{id}.jsonl"));
+        std::fs::write(
+            &path,
+            format!("{}\n", json!({"type":"session", "id":id, "cwd":workspace})),
+        )
+        .unwrap();
+        let mut live = LiveRecovery::new(workspace.to_str().unwrap().into(), 7, None);
+        live.capture_launch_display(Some(display_type), launch_epic.map(str::to_owned));
+        live.command(&json!({"type":"get_state", "id":"startup"}));
+        observe(
+            &mut live,
+            json!({"type":"response", "command":"get_state", "id":"startup", "success":true, "data":{"sessionFile":path}}),
+        );
+        assert!(live.context.is_none());
+        let saved = read(&path, &workspace).unwrap().unwrap();
+        assert_eq!(saved["epicId"], json!(saved_epic), "{id}");
+        assert_eq!(saved["displayType"], json!(display_type), "{id}");
+
+        if id == "existing-epic" {
+            live.update_grouping_context(Some(PiRpcShellContextInput {
+                epic_id: Some("E0005".into()),
+                ..Default::default()
+            }));
+            let saved = read(&path, &workspace).unwrap().unwrap();
+            assert_eq!(saved["epicId"], "E0005");
+            assert_eq!(saved["displayType"], "creator");
+        }
+    }
+}
+
+#[test]
 fn grouping_uses_current_correlated_identity_and_rejects_switch_close_and_no_task_erasure() {
     let _env = crate::test_support::env_guard();
     let temp = tempfile::tempdir().unwrap();
@@ -154,9 +202,7 @@ fn grouping_uses_current_correlated_identity_and_rejects_switch_close_and_no_tas
         })
     };
     let mut live = LiveRecovery::new(workspace.to_str().unwrap().into(), 7, context("E0007"));
-    live.capture_display_type(Some(
-        pivan_domain::pi_history::PiSessionDisplayType::Creator,
-    ));
+    live.capture_launch_display(Some(PiSessionDisplayType::Creator), None);
     let reply = |id: &str| json!({"type":"response", "command":"get_state", "id":id, "success":true, "data":{"sessionFile":path}});
     live.command(&json!({"type":"get_state", "id":"before"}));
     live.command(&json!({"type":"switch_session"}));
@@ -165,7 +211,7 @@ fn grouping_uses_current_correlated_identity_and_rejects_switch_close_and_no_tas
     assert!(crate::pi_session_grouping::read(&path, &workspace)
         .unwrap()
         .is_none());
-    live.capture_display_type(Some(pivan_domain::pi_history::PiSessionDisplayType::Epic));
+    live.capture_launch_display(Some(PiSessionDisplayType::Epic), None);
     live.command(&json!({"type":"get_state", "id":"current"}));
     observe(&mut live, reply("current"));
     assert_eq!(

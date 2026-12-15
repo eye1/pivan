@@ -529,15 +529,19 @@ for narrowly scoped operational content, [starts/chains](task-successors.md) and
 ## Pre-PR task base sync
 
 ```bash
-pivan-harness task-base-sync <task> [--repo <name>] [--json] [--dry-run]
+pivan-harness task-base-sync <task> [--repo <name>] [--branch <name>] [--json] [--dry-run]
 ```
 
-Selects the recorded default feature worktree and saved base for the task. Use
-`--repo` for an ambiguous catalog or an explicitly configured source such as
-`pivan-workspace`. It refuses missing or contradictory ownership/base records,
-primary or base checkouts, detached HEAD, dirty worktrees, active Git operations,
-and repositories without a single `origin` fetch URL. Commit reviewed changes
-before running it.
+Without `--branch`, sync uses the recorded default feature worktree. Pass
+`--branch` with the literal name of a saved allocation to sync that worktree
+against its own saved base. It checks the canonical worktree and its alias when
+present, and refuses an unknown branch before fetching. It does not change the
+default allocation. Use `--repo` for an ambiguous catalog or an explicitly
+configured source such as `pivan-workspace`. The command reports the selected
+branch and worktree in text and JSON. It refuses missing or contradictory
+ownership/base records, primary or base checkouts, detached HEAD, dirty worktrees,
+active Git operations, and repositories without a single `origin` fetch URL.
+Commit reviewed changes before running it.
 
 Under the [managed Git mutation lock](git-workflows.md#managed-git-mutation-locking),
 it fetches only the exact base branch into `refs/remotes/origin/<base>` and merges
@@ -745,10 +749,10 @@ docs, release notes, shipped skills/prompts/scaffold, lockfiles/generated), each
 split by language; lockfiles/generated stay visible but are left out of the headline
 total. A diff over 20 000 files or 64 MiB is marked `truncated`, never silently cut.
 
-In the PR comment and app, character amounts show only added and removed
-counts, for example `+7.5k / −1.1k`. Task details and Done handoffs show each record
-as a chart with a table view ([Done handoff](kanban-workflows.md#plain-language-stop-explanations)). Counts below 1,000 are shown as integers;
-larger counts are shown in thousands to one decimal. Saved counts stay exact.
+The PR comment and app show character deltas like `+7.5k / −1.1k`. Counts below
+1,000 are integers; larger counts use thousands to one decimal. Saved counts stay
+exact. Task Details and [Done handoffs](kanban-workflows.md#plain-language-stop-explanations)
+show expandable language rows in the chart and table.
 
 A repository may override the built-in rules with `.pivan/change-size.json` in the
 **merged commit**: `schemaVersion: 1`, ordered `rules` (`glob`, `category`, optional

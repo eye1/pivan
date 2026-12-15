@@ -12,7 +12,7 @@
     { "path": "src-tauri/src/file_watcher/scoped.rs", "bytes": 34535, "reason": "Existing scoped watcher owns registration, event routing and watch lifetime." },
     { "path": "src-tauri/src/git_ops.rs", "bytes": 44563, "reason": "Existing Git adapter spans read-only inspection and guarded command execution." },
     { "path": "src-tauri/src/pi_history.rs", "bytes": 33321, "reason": "Existing Pi history reader handles session discovery and transcript reconstruction." },
-    { "path": "src-tauri/src/pi_rpc_ops.rs", "bytes": 56913, "reason": "Existing Pi RPC owner coordinates session operations, events and lifecycle." },
+    { "path": "src-tauri/src/pi_rpc_ops.rs", "bytes": 56225, "reason": "Existing Pi RPC owner coordinates session operations, events and lifecycle." },
     { "path": "src-tauri/src/prerequisite_ops.rs", "bytes": 39144, "reason": "Existing prerequisite checks assemble tool and runtime readiness evidence." },
     { "path": "src-tauri/src/storage_usage/scan/incremental/roots.rs", "bytes": 61567, "reason": "Existing incremental scanner coordinates root walks, reuse and scan results." },
     { "path": "src-tauri/src/task_metadata.rs", "bytes": 36706, "reason": "Existing desktop task metadata adapter owns scanning and projection." },

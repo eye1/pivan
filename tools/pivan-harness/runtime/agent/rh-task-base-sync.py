@@ -12,6 +12,7 @@ def print_result(result):
     print(f"Base sync: {status.replace('-', ' ')}")
     if result["branch"]:
         print(f"  {result['branch']} ← origin/{result['base']}")
+        print(f"  Worktree: {result['worktree']}")
     if result["head"]:
         print(f"  HEAD: {result['head']}")
     if result["baseHead"]:
@@ -33,10 +34,11 @@ def main(argv=None):
                                      description="Sync a clean task worktree with its saved origin base; leave conflicts in place.")
     parser.add_argument("task", type=resolve_arg, help="canonical task directory containing checklist.md")
     parser.add_argument("--repo", help="logical source repository name when catalog inference is ambiguous")
+    parser.add_argument("--branch", help="literal saved feature branch (default: recorded default allocation)")
     parser.add_argument("--json", action="store_true", help="emit one JSON result, including refusals")
     parser.add_argument("--dry-run", action="store_true", help="check local state; do not fetch or merge")
     args = parser.parse_args(argv)
-    result = sync(args.task, args.repo, dry_run=args.dry_run)
+    result = sync(args.task, args.repo, branch=args.branch, dry_run=args.dry_run)
     if args.json:
         print(json.dumps(result, sort_keys=True))
     else:

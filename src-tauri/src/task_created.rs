@@ -11,6 +11,7 @@ use std::{
 use std::process::Command;
 
 mod creator_name;
+mod launch_consent;
 mod notification;
 mod pending;
 mod producer_compat;
@@ -22,8 +23,8 @@ use pivan_domain::task_authority::Receipt;
 use pivan_domain::task_authority::RETENTION_SECONDS;
 const MAX_RECEIPTS: usize = 64;
 
-#[derive(Clone, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Context {
     schema_version: u8,
     origin: String,
@@ -58,8 +59,7 @@ pub(crate) struct Channel {
     directory_identity: notification::Identity,
     notification: Option<notification::Notification>,
     creator_name_lease: Option<creator_name::Lease>,
-    ready_consent: Option<bool>,
-    implementation_overrides: Option<ready::ImplementationOverrides>,
+    ready_consent: launch_consent::Consent,
 }
 
 fn now() -> u64 {
@@ -145,6 +145,9 @@ impl Channel {
                         && fs::remove_dir_all(&directory).is_ok()
                     {
                         retained -= 1;
+                        if launch_consent::remove(&directory).is_err() {
+                            eprintln!("task-ready: could not remove expired launch consent");
+                        }
                     }
                 }
                 continue;
@@ -154,6 +157,9 @@ impl Channel {
             }
             if resume.is_some_and(|p| Path::new(p) == context.session_path)
                 && context.workspace_root == workspace
+                && entry.file_name() == std::ffi::OsStr::new(&context.origin)
+                && context.session_path
+                    == session_root.join(format!("guided-create-{}.jsonl", context.origin))
             {
                 let owner = claim(&directory)?;
                 if notification::identity(&directory)? != directory_identity
@@ -170,6 +176,8 @@ impl Channel {
                     Err(e) if e.kind() == std::io::ErrorKind::NotFound => 0,
                     Err(e) => return Err(format!("task-created acknowledgment unavailable: {e}")),
                 };
+                let ready_consent =
+                    launch_consent::restore(&directory, &context, &directory_identity);
                 bind_planner_history(&directory, &context);
                 return Ok(Some(Self {
                     session_path: context.session_path.clone(),
@@ -184,8 +192,7 @@ impl Channel {
                     attempts: Default::default(),
                     acknowledged_sequence,
                     invalidated: false,
-                    ready_consent: None,
-                    implementation_overrides: None,
+                    ready_consent,
                 }));
             }
         }
@@ -240,18 +247,27 @@ impl Channel {
             attempts: Default::default(),
             acknowledged_sequence: 0,
             invalidated: false,
-            ready_consent: None,
-            implementation_overrides: None,
+            ready_consent: launch_consent::Consent::Fresh,
         }))
     }
 
     pub(crate) fn ensure_current_directory(&self) -> Result<(), String> {
-        if self.invalidated
-            || self
-                .owner
-                .verify(&self.directory.join("owner.lock"))
-                .is_err()
-            || notification::identity(&self.directory)? != self.directory_identity
+        if self.invalidated {
+            return Err("publication origin unavailable or replaced".into());
+        }
+        self.ensure_directory_binding()
+    }
+
+    fn ensure_directory_binding(&self) -> Result<(), String> {
+        let identity = notification::identity(&self.directory).ok();
+        if identity.as_ref() != Some(&self.directory_identity) {
+            launch_consent::discard_replaced(&self.directory);
+            return Err("publication origin unavailable or replaced".into());
+        }
+        if self
+            .owner
+            .verify(&self.directory.join("owner.lock"))
+            .is_err()
         {
             return Err("publication origin unavailable or replaced".into());
         }
@@ -347,7 +363,7 @@ impl Channel {
             .persist(self.directory.join("acknowledged"))
             .map_err(|e| e.to_string())?;
         self.acknowledged_sequence = sequence;
-        if self.ready_consent == Some(true) {
+        if self.expects_autostart() {
             return Ok(());
         }
         let older: Vec<_> = self
@@ -370,8 +386,18 @@ impl Channel {
 
     pub(crate) fn invalidate(&mut self) -> Result<(), String> {
         self.invalidated = true;
+        self.ready_consent =
+            launch_consent::Consent::Unavailable(self.ready_consent.launch_choice());
         self.creator_name_lease = None;
         self.notification = None;
+        let identity = notification::identity(&self.directory).ok();
+        if identity.as_ref() != Some(&self.directory_identity) {
+            launch_consent::discard_replaced(&self.directory);
+            return Ok(());
+        }
+        self.owner.verify(&self.directory.join("owner.lock"))?;
+        launch_consent::remove(&self.directory)
+            .map_err(|_| "launch consent could not be invalidated")?;
         match fs::remove_file(self.directory.join("planner-history.json")) {
             Ok(()) => Ok(()),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
@@ -396,10 +422,16 @@ impl Channel {
             return snapshot;
         }
         snapshot.creator_slug = self.creator_slug(workspace);
+        snapshot.receipts = self.origin_receipts(workspace, &mut snapshot.diagnostics);
+        snapshot
+    }
+
+    fn origin_receipts(&mut self, workspace: &Path, diagnostics: &mut Vec<String>) -> Vec<Receipt> {
         let Ok(entries) = fs::read_dir(&self.directory) else {
-            snapshot.diagnostics.push("channel-unavailable".into());
-            return snapshot;
+            diagnostics.push("channel-unavailable".into());
+            return vec![];
         };
+        let mut receipts = vec![];
         for entry in entries
             .take(256)
             .flatten()
@@ -411,14 +443,14 @@ impl Channel {
                 if workspace == self.context.workspace_root
                     && now().saturating_sub(receipt.published_at) <= RETENTION_SECONDS
                 {
-                    snapshot.receipts.push(receipt.clone());
+                    receipts.push(receipt.clone());
                 }
                 continue;
             }
             let attempts = self.attempts.entry(path.clone()).or_default();
             if *attempts >= 30 {
-                if snapshot.diagnostics.len() < 8 {
-                    snapshot.diagnostics.push(format!(
+                if diagnostics.len() < 8 {
+                    diagnostics.push(format!(
                         "{}: recovery-exhausted",
                         entry.file_name().to_string_lossy()
                     ));
@@ -453,27 +485,20 @@ impl Channel {
             match result {
                 Ok(receipt) => {
                     self.accepted.insert(path, receipt.clone());
-                    snapshot.receipts.push(receipt);
+                    receipts.push(receipt);
                 }
-                Err(reason) => {
-                    if snapshot.diagnostics.len() < 8 {
-                        snapshot
-                            .diagnostics
-                            .push(format!("{}: {reason}", entry.file_name().to_string_lossy()));
-                    }
+                Err(reason) if diagnostics.len() < 8 => {
+                    diagnostics.push(format!("{}: {reason}", entry.file_name().to_string_lossy()));
                 }
+                Err(_) => {}
             }
         }
-        snapshot.receipts.sort_by_key(|r| r.sequence);
-        if snapshot
-            .receipts
-            .windows(2)
-            .any(|r| r[0].sequence == r[1].sequence)
-        {
-            snapshot.receipts.clear();
-            snapshot.diagnostics.push("ambiguous-sequence".into());
+        receipts.sort_by_key(|r| r.sequence);
+        if receipts.windows(2).any(|r| r[0].sequence == r[1].sequence) {
+            receipts.clear();
+            diagnostics.push("ambiguous-sequence".into());
         }
-        snapshot
+        receipts
     }
 }
 

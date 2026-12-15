@@ -24,6 +24,7 @@ pub(crate) fn pi_rpc_start_session_inner<R: Runtime>(
     session_context: Option<pi_rpc_ops::PiRpcShellContextInput>,
     authority: StartAuthority,
     display_type: Option<pivan_domain::pi_history::PiSessionDisplayType>,
+    creator_epic_id: Option<String>,
     fresh_conversation: bool,
     app: AppHandle<R>,
     state: State<RpcGlobalState>,
@@ -36,6 +37,7 @@ pub(crate) fn pi_rpc_start_session_inner<R: Runtime>(
         session_prompt.as_deref(),
         pi_rpc_ops::PiRpcStartRequest {
             display_type,
+            creator_epic_id,
             session_file_path: session_path.as_deref(),
             fresh_conversation,
             authority: pi_rpc_ops::LaunchOriginInput {
@@ -68,6 +70,7 @@ pub(crate) fn pi_rpc_start_session(
     session_context: Option<pi_rpc_ops::PiRpcShellContextInput>,
     start_authority: Option<StartAuthority>,
     display_type: Option<pivan_domain::pi_history::PiSessionDisplayType>,
+    creator_epic_id: Option<String>,
     fresh_conversation: Option<bool>,
     app: AppHandle,
     state: State<RpcGlobalState>,
@@ -79,6 +82,7 @@ pub(crate) fn pi_rpc_start_session(
         session_context,
         start_authority.unwrap_or_default(),
         display_type,
+        creator_epic_id,
         fresh_conversation.unwrap_or(false),
         app,
         state,
@@ -190,7 +194,6 @@ pub(crate) async fn pi_rpc_task_ready(
             .clone()
             .ok_or("task-ready capability unavailable")?;
         let mut channel = channel.lock().map_err(|e| e.to_string())?;
-        channel.ensure_current_directory()?;
         let result = if operation == "configure" {
             channel.configure_ready(&workspace, enabled, implementation_overrides)
         } else {
@@ -198,7 +201,6 @@ pub(crate) async fn pi_rpc_task_ready(
                 &workspace,
                 &operation,
                 event_id.as_deref(),
-                enabled,
                 outcome.as_deref(),
             )
         };
