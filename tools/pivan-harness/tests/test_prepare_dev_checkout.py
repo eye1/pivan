@@ -189,6 +189,19 @@ def test_missing_contributor_python_is_actionable(checkout):
     assert_preflight_failure(result, log, "Python 3.9 or newer")
 
 
+@pytest.mark.parametrize("importable", [True, False])
+def test_vulture_availability_only_warns(checkout, importable):
+    _, _, _, bin_dir, _ = checkout
+    executable(bin_dir / "python3", f'case "$*" in *"import vulture"*) exit {0 if importable else 1} ;; esac\n'
+                                    f'exec {shlex.quote(sys.executable)} "$@"\n')
+    result = run_prepare(checkout, selected=False)
+    assert result.returncode == 0, result.stdout + result.stderr
+    warned = "WARN: Vulture is not importable" in result.stderr
+    assert warned is not importable
+    if warned:
+        assert "docs/development-testing.md#prepare-a-checkout" in result.stderr
+
+
 def hook_config(checkout, *args, check=True):
     repo, env, _, _, _ = checkout
     return subprocess.run(["git", "-C", str(repo), "config", "--local", *args], env=env,

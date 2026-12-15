@@ -22,6 +22,9 @@ dist
 dist-ssr
 *.local
 
+# Checkout-local development venv from docs/development-testing.md; never scanned or committed.
+/.venv/
+
 # Generated Python bytecode only; other files in __pycache__ stay visible.
 *.pyc
 *.pyo

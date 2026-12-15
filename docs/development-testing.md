@@ -93,7 +93,8 @@ Do not use `build-prod.sh` plus direct target-bundle launch as the normal produc
 ## Prepare a checkout
 
 Run `scripts/prepare_dev_checkout.sh` in the checkout that will validate; `--check`
-is a non-mutating preflight. It checks Python, Node/npm, Rust and smoke helpers and
+is a non-mutating preflight. It checks Python, Node/npm, Rust and smoke helpers,
+warns when the selected Python cannot import the development-only Vulture pin, and
 installs checkout-local ignored npm dependencies only when missing/stale. It does
 not create worktrees or provision Python. Ordinary clones may live anywhere.
 
