@@ -2,6 +2,22 @@ use super::*;
 use crate::task_created::now;
 use pivan_domain::task_authority::Receipt;
 
+fn creator_channel(root: &Path, workspace: &Path, resume: Option<&Path>) -> Channel {
+    Channel::provision(
+        &root.join("channels"),
+        &root.join("sessions"),
+        workspace,
+        if resume.is_some() {
+            "resumed"
+        } else {
+            "guided-create-task-test"
+        },
+        resume.map(|path| path.to_str().unwrap()),
+    )
+    .unwrap()
+    .unwrap()
+}
+
 #[test]
 fn fresh_directory_denial_retries_only_empty_creation_once() {
     use std::{cell::Cell, io, time::Duration};
@@ -86,22 +102,13 @@ fn unrelated_or_stale_directory_failures_do_not_wait_or_retry() {
 fn failed_capability_creation_does_not_grant_or_reopen_consent() {
     let temp = tempfile::tempdir().unwrap();
     let workspace = temp.path().canonicalize().unwrap();
-    let mut channel = Channel::provision(
-        &workspace.join("channels"),
-        &workspace.join("sessions"),
-        &workspace,
-        "guided-create-task-test",
-        None,
-    )
-    .unwrap()
-    .unwrap();
+    let mut channel = creator_channel(&workspace, &workspace, None);
     fs::remove_dir_all(&channel.directory).unwrap();
     let selection = json!({"thinkingLevel":"adaptive"});
     assert!(channel
         .configure_ready(&workspace, Some(true), Some(selection.clone()))
         .is_err());
-    assert_eq!(channel.ready_consent, None);
-    assert_eq!(channel.implementation_overrides, None);
+    assert_eq!(channel.ready_consent, Consent::Unavailable(None));
     assert!(channel
         .configure_ready(&workspace, Some(false), None)
         .is_err());
@@ -111,15 +118,7 @@ fn failed_capability_creation_does_not_grant_or_reopen_consent() {
 fn replaced_owner_cannot_produce_or_claim_ready_requests() {
     let temp = tempfile::tempdir().unwrap();
     let workspace = temp.path().canonicalize().unwrap();
-    let mut channel = Channel::provision(
-        &workspace.join("channels"),
-        &workspace.join("sessions"),
-        &workspace,
-        "guided-create-task-test",
-        None,
-    )
-    .unwrap()
-    .unwrap();
+    let mut channel = creator_channel(&workspace, &workspace, None);
     channel
         .configure_ready(&workspace, Some(true), None)
         .unwrap();
@@ -128,7 +127,7 @@ fn replaced_owner_cannot_produce_or_claim_ready_requests() {
     fs::write(&path, b"").unwrap();
     for operation in ["pending-on-idle", "idle-claim", "claim"] {
         assert!(channel
-            .ready_operation(&workspace, operation, None, None, None)
+            .ready_operation(&workspace, operation, None, None)
             .is_err());
     }
 }
@@ -137,74 +136,49 @@ fn replaced_owner_cannot_produce_or_claim_ready_requests() {
 fn consent_is_captured_once_and_original_selection_survives_reopen() {
     let temp = tempfile::tempdir().unwrap();
     let workspace = temp.path().canonicalize().unwrap();
-    let mut channel = Channel::provision(
-        &workspace.join("channels"),
-        &workspace.join("sessions"),
-        &workspace,
-        "guided-create-task-test",
-        None,
-    )
-    .unwrap()
-    .unwrap();
+    let mut channel = creator_channel(&workspace, &workspace, None);
     let selection =
         json!({"model":{"provider":"fixture","id":"worker"},"thinkingLevel":"adaptive"});
     channel
         .configure_ready(&workspace, Some(true), Some(selection.clone()))
         .unwrap();
-    assert_eq!(json!(channel.implementation_overrides), selection);
+    let expected = Consent::Captured(
+        true,
+        ImplementationOverrides::parse(Some(selection)).unwrap(),
+    );
     assert!(channel
-        .configure_ready(&workspace, Some(true), Some(json!({"thinkingLevel":"low"})))
+        .configure_ready(&workspace, Some(false), None)
         .is_err());
-    assert_eq!(json!(channel.implementation_overrides), selection);
+    assert_eq!(channel.ready_consent, expected);
     assert!(channel
-        .ready_operation(&workspace, "configure", None, Some(false), None)
-        .is_err());
-    assert_eq!(channel.ready_consent, Some(true));
-    assert!(channel
-        .ready_operation(&workspace, "claim", Some("foreign"), None, None)
-        .is_err());
-    assert!(channel
-        .ready_operation(&workspace.join("foreign"), "pending", None, None, None)
+        .ready_operation(&workspace.join("foreign"), "pending", None, None)
         .is_err());
     let session = channel.session_path.clone();
     drop(channel);
-    let mut resumed = Channel::provision(
-        &workspace.join("channels"),
-        &workspace.join("sessions"),
-        &workspace,
-        "resumed",
-        session.to_str(),
-    )
-    .unwrap()
-    .unwrap();
-    assert_eq!(resumed.ready_consent, Some(true));
-    assert_eq!(json!(resumed.implementation_overrides), selection);
+    let mut resumed = creator_channel(&workspace, &workspace, Some(&session));
+    assert_eq!(resumed.ready_consent, expected);
     assert!(resumed
         .configure_ready(&workspace, Some(false), None)
         .is_err());
     for operation in ["pending", "pending-on-idle"] {
         assert_eq!(
             resumed
-                .ready_operation(&workspace, operation, None, None, None)
+                .ready_operation(&workspace, operation, None, None)
                 .unwrap(),
             json!([])
         );
     }
-    assert_eq!(
-        resumed
-            .ready_operation(&workspace, "idle-claim", Some("foreign"), None, None)
-            .unwrap_err(),
-        "request has no originating publication"
-    );
-    assert_eq!(
-        resumed
-            .ready_operation(&workspace, "claim", Some("foreign"), None, None)
-            .unwrap_err(),
-        "request has no originating publication"
-    );
+    for operation in ["idle-claim", "claim"] {
+        assert_eq!(
+            resumed
+                .ready_operation(&workspace, operation, Some("foreign"), None)
+                .unwrap_err(),
+            "request has no originating publication"
+        );
+    }
     resumed.invalidate().unwrap();
     assert!(resumed
-        .ready_operation(&workspace, "pending", None, None, None)
+        .ready_operation(&workspace, "pending", None, None)
         .is_err());
 }
 
@@ -300,15 +274,7 @@ fn per_ticket_claims_revalidate_readiness_and_preserve_all_publications() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().canonicalize().unwrap();
     let workspace = ready_workspace(&root);
-    let mut channel = Channel::provision(
-        &root.join("channels"),
-        &root.join("sessions"),
-        &workspace,
-        "guided-create-task-test",
-        None,
-    )
-    .unwrap()
-    .unwrap();
+    let mut channel = creator_channel(&root, &workspace, None);
     let selection =
         json!({"model":{"provider":"fixture","id":"worker"},"thinkingLevel":"adaptive"});
     channel
@@ -324,23 +290,13 @@ fn per_ticket_claims_revalidate_readiness_and_preserve_all_publications() {
     assert_eq!(channel.snapshot(&workspace).receipts.len(), 2);
     channel.acknowledge(&second.event_id).unwrap();
     let session = channel.session_path.clone();
-    let reopen = || {
-        Channel::provision(
-            &root.join("channels"),
-            &root.join("sessions"),
-            &workspace,
-            "resumed",
-            session.to_str(),
-        )
-        .unwrap()
-        .unwrap()
-    };
+    let reopen = || creator_channel(&root, &workspace, Some(&session));
     drop(channel);
     let mut channel = reopen();
     assert_eq!(channel.snapshot(&workspace).receipts.len(), 2);
     assert_eq!(
         channel
-            .ready_operation(&workspace, "pending", None, None, None)
+            .ready_operation(&workspace, "pending", None, None)
             .unwrap()
             .as_array()
             .unwrap()
@@ -348,7 +304,7 @@ fn per_ticket_claims_revalidate_readiness_and_preserve_all_publications() {
         1
     );
     let idle = channel
-        .ready_operation(&workspace, "pending-on-idle", None, None, None)
+        .ready_operation(&workspace, "pending-on-idle", None, None)
         .unwrap();
     assert_eq!(idle.as_array().unwrap().len(), 2);
     assert!(idle
@@ -358,7 +314,7 @@ fn per_ticket_claims_revalidate_readiness_and_preserve_all_publications() {
         .any(|entry| entry["eventId"] == first.event_id && entry["needsProduction"] == true));
     assert_eq!(
         channel
-            .ready_operation(&workspace, "idle-claim", Some(&first.event_id), None, None)
+            .ready_operation(&workspace, "idle-claim", Some(&first.event_id), None)
             .unwrap()["status"],
         "skipped"
     );
@@ -372,7 +328,7 @@ fn per_ticket_claims_revalidate_readiness_and_preserve_all_publications() {
         .exists());
     fs::write(first_checklist, finalized).unwrap();
     let claim = channel
-        .ready_operation(&workspace, "idle-claim", Some(&first.event_id), None, None)
+        .ready_operation(&workspace, "idle-claim", Some(&first.event_id), None)
         .unwrap();
     assert_eq!(claim["status"], "claimed", "{claim}");
     assert_eq!(claim["implementationOverrides"], selection);
@@ -380,13 +336,13 @@ fn per_ticket_claims_revalidate_readiness_and_preserve_all_publications() {
     let mut channel = reopen();
     assert_eq!(
         channel
-            .ready_operation(&workspace, "idle-claim", Some(&first.event_id), None, None)
+            .ready_operation(&workspace, "idle-claim", Some(&first.event_id), None)
             .unwrap()["status"],
         "already-consumed"
     );
     assert_eq!(
         channel
-            .ready_operation(&workspace, "verify", Some(&first.event_id), None, None)
+            .ready_operation(&workspace, "verify", Some(&first.event_id), None)
             .unwrap()["implementationOverrides"],
         selection
     );
@@ -403,7 +359,7 @@ fn per_ticket_claims_revalidate_readiness_and_preserve_all_publications() {
     fs::remove_file(target.parent().unwrap().join("INDEX.md")).unwrap();
     assert_eq!(
         channel
-            .ready_operation(&workspace, "verify", Some(&first.event_id), None, None)
+            .ready_operation(&workspace, "verify", Some(&first.event_id), None)
             .unwrap()["status"],
         "claimed"
     );
@@ -412,25 +368,25 @@ fn per_ticket_claims_revalidate_readiness_and_preserve_all_publications() {
     fs::write(target.join("checklist.md"), "## Status: 🟡 Not started\n").unwrap();
     assert_eq!(
         channel
-            .ready_operation(&workspace, "verify", Some(&first.event_id), None, None)
+            .ready_operation(&workspace, "verify", Some(&first.event_id), None)
             .unwrap()["status"],
         "rejected"
     );
     assert_eq!(
         channel
-            .ready_operation(&workspace, "claim", Some(&second.event_id), None, None)
+            .ready_operation(&workspace, "claim", Some(&second.event_id), None)
             .unwrap()["status"],
         "claimed"
     );
     assert_eq!(
         channel
-            .ready_operation(&workspace, "verify", Some(&second.event_id), None, None)
+            .ready_operation(&workspace, "verify", Some(&second.event_id), None)
             .unwrap()["status"],
         "claimed"
     );
     assert_eq!(
         channel
-            .ready_operation(&workspace, "verify", Some(&second.event_id), None, None)
+            .ready_operation(&workspace, "verify", Some(&second.event_id), None)
             .unwrap()["implementationOverrides"],
         selection
     );
@@ -440,7 +396,6 @@ fn per_ticket_claims_revalidate_readiness_and_preserve_all_publications() {
                 &workspace,
                 "finish",
                 Some(&second.event_id),
-                None,
                 Some("started")
             )
             .unwrap()["status"],
@@ -452,7 +407,6 @@ fn per_ticket_claims_revalidate_readiness_and_preserve_all_publications() {
                 &workspace,
                 "finish",
                 Some(&second.event_id),
-                None,
                 Some("uncertain")
             )
             .unwrap()["status"],
@@ -460,7 +414,7 @@ fn per_ticket_claims_revalidate_readiness_and_preserve_all_publications() {
     );
     assert_eq!(
         channel
-            .ready_operation(&workspace, "pending", None, None, None)
+            .ready_operation(&workspace, "pending", None, None)
             .unwrap(),
         json!([])
     );
@@ -471,39 +425,21 @@ fn lost_consent_notices_are_readiness_checked_and_consumed_without_handoff() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().canonicalize().unwrap();
     let workspace = ready_workspace(&root);
-    let provision = |resume: Option<&Path>| {
-        Channel::provision(
-            &root.join("channels"),
-            &root.join("sessions"),
-            &workspace,
-            "guided-create-task-creator",
-            resume.map(|path| path.to_str().unwrap()),
-        )
-        .unwrap()
-        .unwrap()
-    };
+    let provision = |resume: Option<&Path>| creator_channel(&root, &workspace, resume);
     let mut channel = provision(None);
     channel
         .configure_ready(&workspace, Some(true), None)
         .unwrap();
     let missing = publication_fixture(&workspace, &channel, "E0005-first", 1);
-    let completed = publication_fixture(&workspace, &channel, "E0006-complete", 2);
-    let queued = publication_fixture(&workspace, &channel, "E0007-queued", 3);
-    let ready = channel
-        .directory
-        .join(format!("ready-{}.json", queued.event_id));
-    let outcome = channel
-        .directory
-        .join(format!("outcome-{}.json", completed.event_id));
-    fs::write(&ready, b"{}").unwrap();
-    fs::write(&outcome, br#"{"status":"started"}"#).unwrap();
-
-    channel.invalidate().unwrap();
-    let pending = |channel: &mut Channel| {
+    let (ready, outcome) = channel.readiness_paths(&missing.event_id);
+    let call = |channel: &mut Channel, operation, event| {
         channel
-            .ready_operation(&workspace, "pending-on-idle", None, None, None)
+            .ready_operation(&workspace, operation, event, None)
             .unwrap()
     };
+    let pending = |channel: &mut Channel| call(channel, "pending-on-idle", None);
+    let warn = |channel: &mut Channel| call(channel, "warn-if-lost", Some(&missing.event_id));
+    channel.invalidate().unwrap();
     let candidate = json!([{"eventId":missing.event_id, "taskPath":missing.task_path,
         "workspaceRoot":workspace, "lostConsent":true}]);
     assert_eq!(pending(&mut channel), candidate);
@@ -511,26 +447,16 @@ fn lost_consent_notices_are_readiness_checked_and_consumed_without_handoff() {
     drop(channel);
     let mut channel = provision(Some(&session));
     assert_eq!(pending(&mut channel), candidate);
-    assert_eq!(
-        channel
-            .ready_operation(&workspace, "pending", None, None, None)
-            .unwrap(),
-        json!([])
-    );
+    assert_eq!(call(&mut channel, "pending", None), json!([]));
+    for (record, contents) in [(&ready, "{}"), (&outcome, r#"{"status":"started"}"#)] {
+        fs::write(record, contents).unwrap();
+        assert_eq!(pending(&mut channel), json!([]));
+        assert_eq!(warn(&mut channel)["status"], "skipped");
+        fs::remove_file(record).unwrap();
+    }
 
     let checklist = workspace.join(&missing.task_path).join("checklist.md");
     let finalized = fs::read_to_string(&checklist).unwrap();
-    let warn = |channel: &mut Channel| {
-        channel
-            .ready_operation(
-                &workspace,
-                "warn-if-lost",
-                Some(&missing.event_id),
-                None,
-                None,
-            )
-            .unwrap()
-    };
     for ineligible in [
         finalized.replace("finalized", "creating"),
         format!("{finalized}\nBlocked by: E0005/T0002 — predecessor\n"),
@@ -542,14 +468,7 @@ fn lost_consent_notices_are_readiness_checked_and_consumed_without_handoff() {
     assert_eq!(warn(&mut channel)["status"], "warn");
     assert_eq!(warn(&mut channel)["status"], "skipped");
     assert_eq!(pending(&mut channel), json!([]));
-    assert!(!channel
-        .directory
-        .join(format!("ready-{}.json", missing.event_id))
-        .exists());
-    assert!(!channel
-        .directory
-        .join(format!("outcome-{}.json", missing.event_id))
-        .exists());
+    assert!(!ready.exists() && !outcome.exists());
     drop(channel);
     assert_eq!(pending(&mut provision(Some(&session))), json!([]));
 
@@ -567,17 +486,7 @@ fn lost_consent_notices_are_readiness_checked_and_consumed_without_handoff() {
 fn independent_origins_and_opt_out_never_share_preferences() {
     let temp = tempfile::tempdir().unwrap();
     let workspace = temp.path().canonicalize().unwrap();
-    let provision = || {
-        Channel::provision(
-            &workspace.join("channels"),
-            &workspace.join("sessions"),
-            &workspace,
-            "guided-create-task-test",
-            None,
-        )
-        .unwrap()
-        .unwrap()
-    };
+    let provision = || creator_channel(&workspace, &workspace, None);
     let mut first = provision();
     let mut second = provision();
     let mut opted_out = provision();
@@ -592,9 +501,16 @@ fn independent_origins_and_opt_out_never_share_preferences() {
     opted_out
         .configure_ready(&workspace, Some(false), Some(one.clone()))
         .unwrap();
-    assert_eq!(json!(first.implementation_overrides), one);
-    assert_eq!(json!(second.implementation_overrides), two);
-    assert_eq!(opted_out.implementation_overrides, None);
+    for (channel, selection) in [(&first, one), (&second, two)] {
+        assert_eq!(
+            channel.ready_consent,
+            Consent::Captured(
+                true,
+                ImplementationOverrides::parse(Some(selection)).unwrap()
+            )
+        );
+    }
+    assert_eq!(opted_out.ready_consent, Consent::Captured(false, None));
     for channel in [&first, &second, &opted_out] {
         assert!(read_json(&channel.directory.join("ready-capability.json"))
             .unwrap()
@@ -603,7 +519,7 @@ fn independent_origins_and_opt_out_never_share_preferences() {
     }
     assert_eq!(
         opted_out
-            .ready_operation(&workspace, "pending-on-idle", None, None, None)
+            .ready_operation(&workspace, "pending-on-idle", None, None)
             .unwrap(),
         json!([])
     );
@@ -639,26 +555,17 @@ fn implementation_configuration_is_strict_bounded_and_not_instruction_data() {
     ] {
         let temp = tempfile::tempdir().unwrap();
         let workspace = temp.path().canonicalize().unwrap();
-        let mut channel = Channel::provision(
-            &workspace.join("channels"),
-            &workspace.join("sessions"),
-            &workspace,
-            "guided-create-task-test",
-            None,
-        )
-        .unwrap()
-        .unwrap();
+        let mut channel = creator_channel(&workspace, &workspace, None);
         let error = channel
             .configure_ready(&workspace, Some(true), Some(malformed))
             .unwrap_err();
         assert!(error.starts_with("invalid implementation override"));
         assert!(!error.contains("secret"));
-        assert_eq!(channel.ready_consent, None);
-        assert_eq!(channel.implementation_overrides, None);
+        assert_eq!(channel.ready_consent, Consent::Fresh);
         channel
             .configure_ready(&workspace, Some(true), None)
             .unwrap();
-        assert_eq!(channel.implementation_overrides, None);
+        assert_eq!(channel.ready_consent, Consent::Captured(true, None));
     }
 }
 

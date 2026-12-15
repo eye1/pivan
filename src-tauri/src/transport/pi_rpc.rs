@@ -201,7 +201,6 @@ pub(crate) async fn pi_rpc_task_ready(
                 &workspace,
                 &operation,
                 event_id.as_deref(),
-                enabled,
                 outcome.as_deref(),
             )
         };

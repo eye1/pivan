@@ -55,12 +55,18 @@ fn stored_opt_out_overrides_a_channel_enable_hint() {
     .unwrap();
     drop(channel);
     let resumed = fixture.reopen(&session);
-    assert_eq!(resumed.ready_consent, Some(false));
-    assert_eq!(resumed.implementation_overrides, None);
+    assert_eq!(resumed.ready_consent, Consent::Captured(false, None));
+    assert!(!resumed.expects_autostart());
 }
 
 #[test]
 fn malformed_or_mismatched_store_records_cannot_authorize_resume() {
+    let fixture = Fixture::new();
+    let channel = fixture.configure(true);
+    let session = channel.session_path.clone();
+    let record_path = path(&channel.directory).unwrap();
+    let original: Value = serde_json::from_slice(&fs::read(&record_path).unwrap()).unwrap();
+    drop(channel);
     for (field, replacement) in [
         ("/context/origin", json!("other-origin")),
         ("/context/sessionPath", json!("/other/session.jsonl")),
@@ -74,17 +80,16 @@ fn malformed_or_mismatched_store_records_cannot_authorize_resume() {
         ),
         ("", json!("not a record")),
     ] {
-        let fixture = Fixture::new();
-        let channel = fixture.configure(true);
-        let session = channel.session_path.clone();
-        let record_path = path(&channel.directory).unwrap();
-        let mut record: Value = serde_json::from_slice(&fs::read(&record_path).unwrap()).unwrap();
+        let mut record = original.clone();
         *record.pointer_mut(field).unwrap() = replacement;
         fs::write(&record_path, serde_json::to_vec(&record).unwrap()).unwrap();
-        drop(channel);
         let mut resumed = fixture.reopen(&session);
-        assert_eq!(resumed.ready_consent, None, "{field}");
-        assert_eq!(resumed.implementation_overrides, None, "{field}");
+        let diagnostic_hint = (field == "/implementationOverrides/thinkingLevel").then_some(true);
+        assert_eq!(
+            resumed.ready_consent,
+            Consent::Unavailable(diagnostic_hint),
+            "{field}"
+        );
         assert!(resumed
             .configure_ready(&fixture.workspace, Some(true), None)
             .is_err());
@@ -100,12 +105,18 @@ fn channel_files_and_links_cannot_substitute_for_the_native_record() {
     let local_copy = channel.directory.join("launch-consent.json");
     fs::rename(&record_path, &local_copy).unwrap();
     drop(channel);
-    assert_eq!(fixture.reopen(&session).ready_consent, None);
+    let unavailable = || {
+        assert_eq!(
+            fixture.reopen(&session).ready_consent,
+            Consent::Unavailable(None)
+        )
+    };
+    unavailable();
     std::os::unix::fs::symlink(&local_copy, &record_path).unwrap();
-    assert_eq!(fixture.reopen(&session).ready_consent, None);
+    unavailable();
     fs::remove_file(&record_path).unwrap();
     fs::hard_link(&local_copy, &record_path).unwrap();
-    assert_eq!(fixture.reopen(&session).ready_consent, None);
+    unavailable();
 }
 
 #[test]
@@ -122,7 +133,10 @@ fn replacing_the_origin_directory_drops_stale_consent() {
     for file in ["context.json", "ready-capability.json"] {
         fs::copy(original.join(file), directory.join(file)).unwrap();
     }
-    assert_eq!(fixture.reopen(&session).ready_consent, None);
+    assert_eq!(
+        fixture.reopen(&session).ready_consent,
+        Consent::Unavailable(None)
+    );
     assert!(!record_path.exists());
 }
 
@@ -163,9 +177,12 @@ fn identity_change_does_not_transfer_or_restore_revoked_consent() {
     let other = session.with_file_name("fork.jsonl");
     assert!(fixture.provision("sidebar-resume", Some(&other)).is_none());
     let new = fixture.provision("guided-create-task-new", None).unwrap();
-    assert_eq!(new.ready_consent, None);
+    assert_eq!(new.ready_consent, Consent::Fresh);
     channel.invalidate().unwrap();
     assert!(!path(&channel.directory).unwrap().exists());
     drop(channel);
-    assert_eq!(fixture.reopen(&session).ready_consent, None);
+    assert_eq!(
+        fixture.reopen(&session).ready_consent,
+        Consent::Unavailable(None)
+    );
 }

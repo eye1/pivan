@@ -156,7 +156,7 @@ fn actual_pending_helper_uses_existing_admission_and_never_grants_start() {
         .configure_ready(&workspace, Some(true), None)
         .unwrap();
     let ready = channel
-        .ready_operation(&workspace, "pending", None, None, None)
+        .ready_operation(&workspace, "pending", None, None)
         .unwrap();
     assert_eq!(
         ready.as_array().unwrap().len(),
