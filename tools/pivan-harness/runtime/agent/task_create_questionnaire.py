@@ -1,31 +1,26 @@
-import re
-
 PLANNING_MODEL = "planning-model"
 IMPLEMENTATION_MODEL = "implementation-model"
 AUTOSTART = "autostart"
 CHOICES = (PLANNING_MODEL, IMPLEMENTATION_MODEL, AUTOSTART)
 
 
-def newest_variants(models):
-    winners = {}
-    for index, model in enumerate(models):
-        if model["id"] == "default":
-            continue
-        family, version = [], []
-        for token in model["id"].split("-"):
-            if re.fullmatch(r"[0-9]+(?:\.[0-9]+)*", token):
-                version.extend(int(part) for part in token.split("."))
-            else:
-                family.append(token)
-        variant = (model["provider"], tuple(family), bool(version))
-        if variant not in winners or tuple(version) > winners[variant][0]:
-            winners[variant] = (tuple(version), index, model)
-    return [model for _, _, model in sorted(winners.values(), key=lambda entry: entry[1])]
+RECENT_WINDOW_MS = 14 * 24 * 60 * 60 * 1000
 
 
-def build_questionnaire(models, omitted=()):
+def model_options(models, uses, now_ms):
+    recent = {(provider, model) for provider, model, stamp in uses if now_ms - RECENT_WINDOW_MS <= stamp <= now_ms}
     options = [{"value": "app-default", "label": "App default"}]
-    options.extend({"value": model["ref"], "label": model["id"]} for model in newest_variants(models))
+    shown = set()
+    for model in models:
+        identity = (model["provider"], model["id"])
+        if model["id"] != "default" and identity in recent and model["ref"] not in shown:
+            shown.add(model["ref"])
+            options.append({"value": model["ref"], "label": model["id"]})
+    return options
+
+
+def build_questionnaire(models, uses, now_ms, omitted=()):
+    options = model_options(models, uses, now_ms)
     questions = [
         {"id": "planningModel", "label": "Planning model", "prompt": "Model for the planning session?",
          "options": options, "allowOther": True},
