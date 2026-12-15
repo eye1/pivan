@@ -230,8 +230,8 @@
     },
     {
       "path": "src-tauri/harness-prompts/kanban-dispatcher.md",
-      "bytes": 9985,
-      "reason": "Existing dispatcher run contract exceeds the procedure budget; retain required gates and handoff instructions until duplication can be removed."
+      "bytes": 10218,
+      "reason": "Existing dispatcher run contract exceeds the procedure budget; retain required gates, handoff instructions and the post-finalization follow-up rule until duplication can be removed."
     },
     {
       "path": "src-tauri/harness-skills/.agents/skills/task/kanban-json-schema.md",
@@ -245,8 +245,8 @@
     },
     {
       "path": "src-tauri/harness-skills/.agents/skills/task/task-lifecycle.md",
-      "bytes": 18177,
-      "reason": "Existing lifecycle reference keeps task creation, close and recovery procedures together."
+      "bytes": 18230,
+      "reason": "Existing lifecycle reference keeps task creation, close, reopen and recovery procedures together."
     }
   ]
 }
