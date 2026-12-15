@@ -513,13 +513,30 @@ than the historical branch selector. Closed-unmerged history without an open
 follow-up, ambiguous/truncated metadata, and authentication/query failures stop
 before mutation. Creation failures are never blindly retried.
 
-`--view-only` may report historical PRs but does not write PR metadata or enroll CI.
+To inspect or save a PR snapshot, including a historical PR:
+
+```bash
+pivan-harness task-pr --repo <source-worktree> --view-only [--head <branch> [--base <branch>] | --pr <n>] [--save --task <path>]
+```
+
+Without `--pr`, lookup uses the selected worktree's branch (or `--head`) and
+`--base` (default `main`). `--pr <n>` selects by positive number in that repository,
+regardless of local branch, and cannot be combined with `--head` or `--base`.
+The command prints the PR JSON and a compact number/state/head SHA/base line,
+with merge commit and time when merged. The JSON includes the check rollup;
+viewing it does not judge CI or authorize a merge.
+
+`--save` requires an explicit canonical `--task` in the selected workspace.
+It also saves the JSON as `pr-<number>-<state>-<unique>.json` in the task's
+[local evidence scratch](#categorized-task-scratch) without overwriting existing
+files, and prints its path. Viewing never writes Kanban metadata or enrolls CI.
+
 A newly created PR body starts with the task brief: the checklist `## Goal` as plain prose
 (markdown links reduce to their label), then a blank line, then the supplied body unchanged.
 Without `--task`, a Goal that is empty, a stub or not yet finalized, or a body that already
 starts with the brief, the body is unchanged. Reused PRs are never edited.
-`--dry-run` writes nothing and performs no GitHub calls; it states the brief it would add. Relative task/body paths
-remain relative to the invocation directory; `--task` accepts either a task folder
+`--dry-run` performs no GitHub calls or evidence writes; for creation it states the brief it would add.
+Relative task/body paths remain relative to the invocation directory; `--task` accepts either a task folder
 or its `kanban.json`.
 After a reported PR, an In-progress Kanban task gets the advisory
 [checklist progress reminder](kanban-workflows.md#checklist-progress-reminders-t1751); it never changes the exit code.
