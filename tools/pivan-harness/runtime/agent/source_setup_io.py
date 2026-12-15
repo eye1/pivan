@@ -9,6 +9,7 @@ from pathlib import Path
 
 from repo_catalog import LIMIT as CATALOG_LIMIT, parse as parse_catalog
 from source_setup_rules import REDIRECTED_METADATA, SetupError, trace_bullets, validate_task_shape
+from task_pr_merge_io import origin
 from task_scratch import no_symlink_components, task_scratch_path
 
 
@@ -55,6 +56,13 @@ def repos_from_catalog(epic_path: Path) -> list[str]:
         return [repo["name"] for repo in parse_catalog(raw.decode("utf-8"))["repositories"]]
     except (OSError, UnicodeError, RuntimeError) as exc:
         raise SetupError(f"cannot read repository catalog: {exc}")
+
+
+def source_repository(worktree: Path) -> str | None:
+    try:
+        return origin(worktree)
+    except (OSError, RuntimeError, ValueError):
+        return None
 
 
 def runtime_root() -> Path:

@@ -102,6 +102,12 @@ def scenario(monkeypatch):
     record(effects, 'read_kanban_snapshot', read_snapshot)
     record(effects, 'write_kanban_snapshot', write_snapshot)
     record(effects, 'append_trace', append_trace)
+    record(effects, 'source_repository', lambda worktree: 'example/demo' if worktree == WORKTREE else None)
+
+    def check_ci(workspace, task, repository, base):
+        observed.ci_target = workspace, task, repository, base
+
+    record(app, 'Snapshot', check_ci)
 
     def run(**overrides):
         defaults = dict(explicit_repo=None, repo_path=None, branch=None, base=None,
@@ -118,12 +124,14 @@ AFTER_CHILD = [('warning', 'notice'), 'claim_new', 'selected_primary', 'git', 'e
 DEFAULT_ALIASES = [('probe_alias', NAMED), ('create_alias', NAMED), ('probe_alias', ROOT_ALIAS),
                    ('create_alias', ROOT_ALIAS)]
 KANBAN_WRITE = ['kanban_exists', 'read_kanban_snapshot', 'write_kanban_snapshot']
+FINISH = ['append_trace', 'source_repository', 'Snapshot', 'task_scratch_path']
 
 
 def test_first_setup_effect_order_and_facts(scenario):
     run, _, calls, observed = scenario
     assert run() == app.SetupResult('demo', 'feature', 'origin/main', WORKTREE, ROOT_ALIAS, NAMED)
-    assert calls == BEFORE_CHILD + AFTER_CHILD + DEFAULT_ALIASES + KANBAN_WRITE + ['append_trace', 'task_scratch_path']
+    assert calls == BEFORE_CHILD + AFTER_CHILD + DEFAULT_ALIASES + KANBAN_WRITE + FINISH
+    assert observed.ci_target == (WORKSPACE, TASK, 'example/demo', 'main')
     assert observed.allocation == dict(task_path=TASK, workspace=WORKSPACE, repo='demo', branch=None,
                                        base='origin/main', repo_path=None, allow_dirty_primary=False)
     assert observed.metadata == {'schemaVersion': 1, 'opaque': 'unchanged', 'repositories': [
@@ -216,7 +224,7 @@ def test_absent_kanban_is_reported_in_trace_without_write(scenario):
     run, config, calls, observed = scenario
     config.present = False
     assert run().branch == 'feature'
-    assert calls == BEFORE_CHILD + AFTER_CHILD + DEFAULT_ALIASES + ['kanban_exists', 'append_trace', 'task_scratch_path']
+    assert calls == BEFORE_CHILD + AFTER_CHILD + DEFAULT_ALIASES + ['kanban_exists'] + FINISH
     assert observed.trace['kanban_updated'] is False
 
 
