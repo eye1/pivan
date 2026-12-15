@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 
 from checklist_progress import derived_progress_percent, summarize_phase_leaves
+from caller_paths import resolve_arg
 from checklist_rules import is_valid_created_at as is_valid_created_at, verify_content as _verify_content
 
 def verify(path: Path) -> list[str]:
@@ -58,7 +59,7 @@ def main():
         if sys.argv[1] == "list" and len(sys.argv) != 3:
             print("Usage: pivan-harness checklist list <path>", file=sys.stderr)
             sys.exit(1)
-        path = Path(sys.argv[2])
+        path = resolve_arg(sys.argv[2])
         try:
             item_operation(sys.argv[1], path, sys.argv[3:])
         except UnicodeDecodeError:
@@ -74,7 +75,7 @@ def main():
         print(USAGE, file=sys.stderr)
         sys.exit(1)
 
-    path = Path(sys.argv[2])
+    path = resolve_arg(sys.argv[2])
     try:
         if path.is_dir():
             print(f"Expected a checklist file, not a directory: {path}. "

@@ -5,10 +5,10 @@ from __future__ import annotations
 
 import argparse
 import sys
-from pathlib import Path
 from typing import Sequence
 
 from trace_append import append_trace
+from caller_paths import resolve_arg
 from trace_entry_rules import TraceError
 from trace_files import workspace_root
 
@@ -25,13 +25,13 @@ def parser() -> argparse.ArgumentParser:
                "  - First bullet with `code`, $VARS and quotes kept literally.\n"
                "  EOF",
         formatter_class=argparse.RawDescriptionHelpFormatter)
-    append.add_argument("trace_path", type=Path, help="workspace-contained trace.md; an epic-root trace.md beside epic.md is created on first append")
+    append.add_argument("trace_path", type=lambda value: resolve_arg(value, for_creation=True), help="workspace-contained trace.md; an epic-root trace.md beside epic.md is created on first append")
     append.add_argument("--note", help="optional nonempty single-line heading note")
     body = append.add_mutually_exclusive_group(required=True)
     body.add_argument("--bullet", action="append", help="single-line bullet text; repeat as needed")
     body.add_argument(
         "--body-file",
-        type=Path,
+        type=resolve_arg,
         help="UTF-8 file whose nonblank lines are canonical nonempty '- ' bullets",
     )
     body.add_argument(

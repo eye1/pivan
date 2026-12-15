@@ -9,6 +9,7 @@ import signal
 import sys
 import time
 
+from caller_paths import resolve_arg
 from ci_wait import wait
 from ci_wait_cancellation import Cancellation
 from ci_wait_policy import Cancelled
@@ -51,7 +52,7 @@ def main(argv=None):
     parser.add_argument("--repository", required=True, help="GitHub owner/name, e.g. eye1/pivan")
     parser.add_argument("--pr", type=int, help="PR number")
     parser.add_argument("--head", help="exact expected PR head SHA (full)")
-    parser.add_argument("--task", help="Absolute task in the admitted primary workspace (otherwise PIVAN_TASK_PATH)")
+    parser.add_argument("--task", type=lambda value: str(resolve_arg(value)), help="Absolute task in the admitted primary workspace (otherwise PIVAN_TASK_PATH)")
     parser.add_argument("--discover-setup", action="store_true", help="Explicit initial acquisition/operator-requested refresh: print a candidate only, never infer CI=no")
     parser.add_argument("--base", required=True, help="PR base branch, e.g. main")
     parser.add_argument("--max-seconds", type=positive, default=300, help="observation budget in seconds (default: 300)")

@@ -7,6 +7,7 @@ from datetime import datetime
 from pathlib import Path
 
 from kanban_schema_runtime import CURRENT_LANES, SCHEDULER_STATES
+from caller_paths import resolve_arg
 from kanban_transition_rules import PHASE_DEFAULTS, Transition, TransitionRefusal, TransitionRequest, format_lane
 from kanban_writer import transition_task
 
@@ -27,7 +28,7 @@ def build_parser() -> argparse.ArgumentParser:
                     "Operational states keep the stage: needs-operator, blocked, ci-failed,\n"
                     "validation-failed, runner-merge-pending, done (done is not lifecycle close).\n"
                     "A lane move grants no start, merge or close authority.")
-    parser.add_argument("path", type=Path, help="task directory or its kanban.json")
+    parser.add_argument("path", type=resolve_arg, help="task directory or its kanban.json")
     parser.add_argument("--bookkeeping", action="store_true", help="descriptive reaffirmation, including agreeing already-Done/Complete tasks; preserve scheduler/attribution; no execution controls")
     parser.add_argument("--phase", choices=sorted(PHASE_DEFAULTS), metavar="PHASE",
                         help="stage or operational state (see above)")

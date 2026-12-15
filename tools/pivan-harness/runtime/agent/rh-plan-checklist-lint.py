@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 from plan_checklist_rules import checklist_items, goal_warnings, lint
+from caller_paths import resolve_arg
 
 
 def resolve_paths(target: Path) -> tuple[Path, Path]:
@@ -39,7 +40,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(sys.argv[1:] if argv is None else argv)
     try:
-        plan, checklist = resolve_paths(Path(args.target))
+        plan, checklist = resolve_paths(resolve_arg(args.target))
         items = checklist_items(checklist.read_text())
         violations = lint(plan.read_text(), items)
         warnings = goal_warnings(checklist.read_text())

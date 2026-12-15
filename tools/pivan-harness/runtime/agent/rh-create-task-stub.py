@@ -11,6 +11,7 @@ from typing import Any
 previous_bytecode = sys.dont_write_bytecode
 sys.dont_write_bytecode = True
 try:
+    from caller_paths import resolve_arg
     from task_stub_files import runtime_root, workspace_root
     from task_stub_publication import TaskStubPublication
     from task_stub_rules import StubError
@@ -25,14 +26,14 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
                     "Exit codes: 0 published, 1 failed, 2 pending (local files verified, publication not),\n"
                     "3 uncertain. After 2 or 3, finish with --reconcile <requestPath> from the JSON result.",
         formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("epic_path", nargs="?", help="Path to an E000N-* epic directory under epics/")
+    parser.add_argument("epic_path", nargs="?", type=resolve_arg, help="Path to an E000N-* epic directory under epics/")
     parser.add_argument("slug", nargs="?", help="Task slug to append after the reserved TNNNN")
     parser.add_argument("--title", help="Human-readable task title")
     parser.add_argument("--work-type", help="Kind of change (required for new tasks; free text)")
     parser.add_argument("--area", help="Part of the project affected (required for new tasks; free text)")
     parser.add_argument("--allow-pending", action="store_true",
                         help="Exit 2 (pending) or 3 (uncertain) instead of failing when publication can't be confirmed; then use --reconcile")
-    parser.add_argument("--reconcile", type=Path, help="Observe an exact retained pending request; never reserve another ID")
+    parser.add_argument("--reconcile", type=resolve_arg, help="Observe an exact retained pending request; never reserve another ID")
     parser.add_argument("--publish-pending", action="store_true", help="Single creator-owned CLI publication attempt (no native origin)")
     parser.add_argument("--json", action="store_true", help="Print machine-readable JSON")
     parser.add_argument("--max-retries", type=int, default=3, help="Maximum publish attempts after remote movement")

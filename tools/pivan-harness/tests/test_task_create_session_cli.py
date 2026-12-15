@@ -74,8 +74,8 @@ def test_help_recommends_an_optional_refinable_slug_without_channel(monkeypatch)
 
 
 @pytest.mark.parametrize("kind", ["missing", "directory", "denied", "stdin"])
-def test_input_io_does_not_echo_os_error_or_path(kind, channel, main, tmp_path, monkeypatch):
-    source = tmp_path / SECRET / "missing.json"
+def test_input_io_names_the_resolved_path_but_not_the_os_error(kind, channel, main, tmp_path, monkeypatch):
+    source = tmp_path / "inputs" / "missing.json"
     if kind == "directory":
         source = tmp_path
     elif kind == "denied":
@@ -90,6 +90,7 @@ def test_input_io_does_not_echo_os_error_or_path(kind, channel, main, tmp_path, 
         source = "-"
     code, result = main(source=source)
     assert code == 1 and "Local input read failed" in result["message"]
+    assert (str(source) in result["message"]) == (kind != "stdin") and "Errno" not in result["message"]
     assert not list(channel.glob("create-request-*"))
 
 

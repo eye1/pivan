@@ -11,6 +11,7 @@ import sys
 import tempfile
 import uuid
 
+from caller_paths import resolve_arg
 from git_probe import run_git_probe
 from local_smoke_evidence import PREFIX, raster
 from task_scratch import no_symlink_components, task_scratch_path
@@ -45,16 +46,16 @@ def main(argv=None):
         parser.add_argument("--" + old, help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     try:
-        source = Path(args.source_worktree)
-        if not source.is_absolute() or not source.is_dir():
-            raise ValueError("--source-worktree must be an existing absolute Git worktree root")
-        source = source.resolve()
+        selected_source = resolve_arg(args.source_worktree)
+        if not selected_source.is_dir():
+            raise ValueError(f"--source-worktree must be an existing Git worktree root: {selected_source}")
+        source = selected_source.resolve()
         workspace = Path(os.path.abspath(os.environ["PIVAN_WORKSPACE_ROOT"]))
         if source == workspace.resolve() or Path(git(source, "rev-parse", "--show-toplevel")).resolve() != source:
             raise ValueError("select the source Git root, not control workspace or nested directory")
         if not args.task_path:
             raise ValueError("supply full --task-path or PIVAN_TASK_PATH; task-ID-only lookup is forbidden")
-        task = Path(os.path.abspath(args.task_path))
+        task = Path(os.path.abspath(resolve_arg(args.task_path)))
         scratch = task_scratch_path(task, workspace, create=False)
         if args.task != task.name[:5] or not args.label.strip() or not args.analysis.strip():
             raise ValueError("task ID/context mismatch or missing scenario/visual analysis")
@@ -64,14 +65,15 @@ def main(argv=None):
         no_symlink_components(folder, workspace)
         prepared = []
         for value in args.screenshot:
-            path = Path(value)
-            if not path.is_absolute():
-                path = source / path
-            if path.is_relative_to(Path(args.source_worktree)):
-                path = source / path.relative_to(Path(args.source_worktree))
+            path = resolve_arg(value)
+            original = Path(value).expanduser()
+            if not original.is_absolute() and not os.path.lexists(path) and os.path.lexists(source / original):
+                path = source / original
+            if path.is_relative_to(selected_source):
+                path = source / path.relative_to(selected_source)
             boundary = scratch if path.is_relative_to(scratch) else source
             if not path.is_relative_to(boundary):
-                raise ValueError("screenshot must be inside task scratch or selected source worktree")
+                raise ValueError(f"screenshot must be inside task scratch or selected source worktree: {path}")
             no_symlink_components(path, boundary)
             fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
             with os.fdopen(fd, "rb") as stream:

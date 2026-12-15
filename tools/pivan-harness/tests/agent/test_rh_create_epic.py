@@ -29,7 +29,7 @@ def test_epic_request_rules(slug, title, retries, diagnostic):
 
 def with_epic_creation_scripts(workspace):
     copy_agent_scripts(workspace, """rh-create-epic epic_creation epic_creation_io epic_creation_rules
-    repo_catalog repo_catalog_rules ci_expectation_rules repo_ci_expectations git_probe""".split())
+    repo_catalog repo_catalog_rules ci_expectation_rules repo_ci_expectations git_probe caller_paths""".split())
 
 
 def empty_workspace_with_remote(tmp):
