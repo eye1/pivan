@@ -24,6 +24,7 @@ validate = partial(schema.validate, classify=classification_issue, validate_merg
 ROOT = Path(__file__).resolve().parents[4]
 HARNESS_ROOT = ROOT / "tools" / "pivan-harness"
 VALIDATOR = HARNESS_ROOT / "runtime/agent/rh-kanban-json-validate.py"
+COMPLETED_PHASES = "\n## Phases\n\n### Phase 1 — Work\n\n- [x] Finish fixture work\n"
 
 
 def canonical(**overrides):
@@ -631,7 +632,10 @@ class ValidationTests(unittest.TestCase):
             value["scheduler"]["runState"] = "succeeded"
             value["scheduler"]["lastOutcome"] = "PR merged and checks passed."
             (v1 / "kanban.json").write_text(json.dumps(value, indent=2) + "\n")
-            (v1 / "checklist.md").write_text("# Task T0002 — Fixture\n\n## Status: 🟡 In progress\n**Epic:** E0001-fixture\n\n## Goal\n\nInspect structural state.\n")
+            (v1 / "checklist.md").write_text(
+                "# Task T0002 — Fixture\n\n## Status: 🟡 In progress\n**Epic:** E0001-fixture\n\n## Goal\n\nInspect structural state.\n"
+                + COMPLETED_PHASES
+            )
             (v1 / ".lock").write_text(json.dumps({"owner": "tester", "started": "2026-07-15T10:00:00Z"}) + "\n")
 
             result = validation.run(v1 / "kanban.json")
@@ -650,6 +654,7 @@ class ValidationTests(unittest.TestCase):
             (v1 / "kanban.json").write_text(json.dumps(value, indent=2) + "\n")
             (v1 / "checklist.md").write_text(
                 "# Task T0002 — Fixture\n\n## Status: 🟡 In progress\n**Epic:** E0001-fixture\n\n## Goal\n\nInspect partial lifecycle.\n"
+                + COMPLETED_PHASES
             )
             (v1 / ".lock").write_text(json.dumps({"owner": "tester", "started": "2026-07-15T10:00:00Z"}) + "\n")
 
@@ -755,7 +760,10 @@ def locked_task(root, value, status="🟡 In progress", lock='{"owner":"tester",
     task = root / "epics/E0001-fixture/T0003-active"
     task.mkdir(parents=True)
     (task / "kanban.json").write_text(json.dumps(value, indent=2) + "\n")
-    (task / "checklist.md").write_text(f"# Task T0003 — Fixture\n\n## Status: {status}\n**Epic:** E0001-fixture\n\n## Goal\n\nInspect retained ownership.\n")
+    (task / "checklist.md").write_text(
+        f"# Task T0003 — Fixture\n\n## Status: {status}\n**Epic:** E0001-fixture\n\n## Goal\n\nInspect retained ownership.\n"
+        + COMPLETED_PHASES
+    )
     (task / ".lock").write_text(lock)
     return task
 
