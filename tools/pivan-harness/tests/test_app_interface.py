@@ -337,6 +337,7 @@ def fixture_module(relative):
 
 
 def remote_fixture(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(PACKAGE / "tests" / "agent"))
     import remote_ci_observation as observation
     import remote_ci_registration as remote
     from remote_ci_receipt_compat import build_request
