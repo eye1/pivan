@@ -31,7 +31,8 @@ isolated fixture checkouts, not arbitrary subdirectory scans.
 ### Inputs and limits
 
 Git supplies tracked plus nonignored worktree-local `*.py` additions, in sorted
-order. There is no recursive cache/venv scan. Symlink inputs/parent aliases are
+order. There is no recursive cache/venv scan; the recommended checkout-local
+`.venv/` is ignored. Symlink inputs/parent aliases are
 refused. Stage intentional deletions; an unstaged missing tracked input refuses
 rather than silently shrinking coverage. Renames require disposition maintenance.
 Tests and test support are excluded from **both definitions and usage evidence**:
@@ -88,7 +89,9 @@ their meanings. Select the development interpreter as described in
 installs Vulture and reinstalling Pivan does not supply it. Hosted push CI runs it
 once in `classify-changes` when `full_ci=true`; a failure blocks the existing
 Required CI verdict without a new provider context. Portable real-scanner fixtures
-run in the existing pytest batches/nightly suite using the separate development pin.
+run in the existing pytest batches/nightly suite using the separate development pin;
+without it they skip locally with the setup recipe, and under hosted CI (`CI=true`)
+they fail instead.
 
 ## What is dead code
 

@@ -1,5 +1,6 @@
 import importlib.util
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -15,6 +16,12 @@ spec.loader.exec_module(check)
 
 @pytest.fixture
 def repo(tmp_path):
+    try:
+        check.scanner()
+    except check.CheckError as unavailable:
+        if os.environ.get("CI") == "true":
+            raise
+        pytest.skip(f"pinned scanner unavailable locally; hosted CI installs it: {unavailable}")
     root = tmp_path / "checkout with spaces"
     root.mkdir()
     subprocess.run(["git", "init", "-q", str(root)], check=True)
@@ -242,8 +249,7 @@ def test_symlink_inputs_and_parent_aliases_refuse(repo, tmp_path):
         check.regular_path(repo, "alias/source.py")
 
 
-def test_missing_or_wrong_tool_has_actionable_dev_setup(repo, monkeypatch):
-    put(repo, "live.py", "print('live')\n")
+def test_missing_tool_has_actionable_dev_setup(monkeypatch):
     monkeypatch.setitem(sys.modules, "vulture", None)
     with pytest.raises(check.CheckError) as refusal:
         check.scanner()
@@ -254,7 +260,9 @@ def test_missing_or_wrong_tool_has_actionable_dev_setup(repo, monkeypatch):
                       "env -u BASH_ENV",
                       "docs/development-testing.md#prepare-a-checkout"):
         assert essential in message
-    monkeypatch.undo()
+
+
+def test_wrong_tool_version_refuses(repo, monkeypatch):
     import vulture
     monkeypatch.setattr(vulture, "__version__", "0.0")
     with pytest.raises(check.CheckError, match="expected 2.16"):
