@@ -268,7 +268,10 @@
     "src/__tests__/CockpitAiTraceArrowNavigation.test.tsx": 5712,
     "src/__tests__/CockpitAiTracePane.test.tsx": 35580,
     "src/__tests__/CockpitCallbackCapture.test.tsx": 3824,
-    "src/__tests__/CockpitContextComposition.test.tsx": 17771,
+    "src/__tests__/CockpitContextComposition.test.tsx": {
+      "bytes": 19246,
+      "reason": "Covers the compact chart capacity label, accessible meaning, retention, placeholders and overflow."
+    },
     "src/__tests__/CockpitDebugAutoOpen.test.tsx": 5249,
     "src/__tests__/CockpitEpicTrace.test.tsx": 6118,
     "src/__tests__/CockpitGeneralWidgets.component.test.tsx": 16485,
@@ -403,7 +406,10 @@
     "src/__tests__/cockpitTimingBreakdown.test.tsx": 25293,
     "src/__tests__/components.test.tsx": 7349,
     "src/__tests__/conciseHints.test.tsx": 5655,
-    "src/__tests__/contextComposition.connected.test.tsx": 17858,
+    "src/__tests__/contextComposition.connected.test.tsx": {
+      "bytes": 18136,
+      "reason": "Checks that the chart capacity label cannot follow a different Cockpit session or model before an accepted sample."
+    },
     "src/__tests__/editorAreaInvariants.test.ts": 2970,
     "src/__tests__/editorDiffPresentation.test.tsx": 2279,
     "src/__tests__/editorDocumentStory.test.tsx": 16063,

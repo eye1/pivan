@@ -482,15 +482,12 @@ Cockpit RPC identity, including taskless sessions, not Sidebar task selection.
 Every in-range numeric share uses **total model capacity** as denominator. Pi's
 current `contextUsage.tokens` supplies occupied space; cumulative usage/cost never
 does. Empty is capacity minus occupied space in the last validated observation.
-The context owner retains that aggregate and its original sampling time during activity,
-refresh, missing/null post-compaction usage, failure and timeout, with a genuine
-read-unavailable warning and accessible region estimation description. The presentation keeps
-Stale and Updating in hidden accessible metadata only, without visible labels or routine
-refresh header space. Never-known updating stays visibly Unavailable without an Updating suffix.
-Retained Empty is the old sample's remainder, not a new measurement. Before any accepted sample, shares
-remain unavailable, never fabricated 100% Empty. A confirmed consistent zero or
-valid decrease replaces the old sample normally. Identity/model/capacity removal
-or replacement and reconnect clear aggregates; hiding a matching consumer does not.
+The context owner retains the aggregate and sampling time during activity,
+refresh, missing/null post-compaction usage, failure and timeout. Retained Empty
+is the old remainder, not a new measurement. Before the first accepted sample,
+shares are unavailable, never 100% Empty. A validated zero or decrease replaces
+the old sample. Identity/model/capacity removal or replacement and reconnect clear
+aggregates; hiding a matching consumer does not.
 
 The read-only visible consumer coalesces completed message/tool, compaction,
 model/session and settlement boundaries with a 150ms initial delay, a named
@@ -547,17 +544,19 @@ Other retains a stable color and discloses its members' capacity shares. Labels 
 attachments, Free and Unattributed. Missing loadout attribution remains accessible as
 dash-valued metadata, not fabricated numeric weight or extra legend rows. Entirely
 unavailable data uses one dash row and a neutral nonnumeric placeholder rather than fabricated Free.
-Tiny tiles rely on the legend instead of crowded in-tile labels. The region retains
-its accessible Context composition name; adjacent timing keeps its donut.
+A single centered label shows the validated sample’s total model context capacity
+in tokens, using the Session usage bar’s compact format (such as `100K` or `1M`).
+It stays with a retained chart, including overflow where shares are clamped, and
+is absent on the unavailable placeholder. Tiny tiles rely on the legend rather
+than in-tile labels. Adjacent timing keeps its donut.
 
-There is no visible Used summary or header. The region's
-accessible description retains the concise estimated/partial qualifier, occupancy-scaling
-meaning and true over-capacity occupancy; unavailable warnings and
-overflow/loadout exceptions remain visible. There is no routine Updating row or its
-layout footprint; freshness state, retained samples and refresh cadence are unaffected.
-There is no visible Stale wording,
-including no prefix on retained read failures; Read unavailable still communicates failure.
-No replacement prominent caption is added.
+There is no visible Used summary or header. The Context composition region's
+accessible description names the total capacity in tokens and retains the concise
+estimated/partial qualifier, occupancy-scaling meaning and true over-capacity
+occupancy; unavailable warnings and overflow/loadout exceptions remain visible.
+Stale and Updating appear only in accessible metadata, not in a refresh row or
+caption. The visible warning is Read unavailable for retained failures and
+Unavailable without an Updating suffix for never-known samples.
 Each positive tile and surviving legend row has a category disclosure with
 the same one-decimal capacity share (or unknown dash). Surviving definition-list rows
 remain keyboard-focusable chart equivalents; descriptions remain available without
