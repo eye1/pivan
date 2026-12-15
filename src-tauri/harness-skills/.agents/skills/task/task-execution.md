@@ -125,12 +125,7 @@ Keep the primary workspace checkout on `main` for task-state sync and the narrow
 
 ## Pre-PR feature-branch sync
 
-Right before pushing or opening a PR, sync the feature branch with its base:
-
-```bash
-git fetch origin <base>
-git merge origin/<base> --no-edit
-```
+Run `pivan-harness task-base-sync <task>` before publishing. On conflicts, follow [resolve-conflicts](../resolve-conflicts/SKILL.md).
 
 For `pivan-workspace` PRs, then run `pivan-harness validate-harness`; add `--scope <epic-or-task-dir>` to narrow INDEX/Kanban audits.
 

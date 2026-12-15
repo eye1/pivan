@@ -130,8 +130,8 @@
     {
       "path": "docs/pivan-harness-cli.md",
       "section": "## Commands",
-      "bytes": 6431,
-      "reason": "The complete public command catalog includes a row for task-creation-check."
+      "bytes": 6549,
+      "reason": "The complete public command catalog includes a row for task-base-sync."
     },
     {
       "path": "docs/pivan-harness-cli.md",
@@ -148,8 +148,8 @@
     {
       "path": "docs/pivan-harness-cli.md",
       "section": "## Operational file manifest",
-      "bytes": 7764,
-      "reason": "The dispatch parity table includes the task-creation-check runtime path."
+      "bytes": 7964,
+      "reason": "The dispatch parity table includes the task-base-sync runtime path."
     },
     {
       "path": "docs/preferences-diagnostics.md",
@@ -240,7 +240,7 @@
     },
     {
       "path": "src-tauri/harness-skills/.agents/skills/task/task-execution.md",
-      "bytes": 16555,
+      "bytes": 16541,
       "reason": "Existing on-demand procedures combine operational choices, safety boundaries and recovery steps."
     },
     {

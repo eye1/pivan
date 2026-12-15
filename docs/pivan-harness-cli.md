@@ -45,6 +45,7 @@ Every command, grouped as `pivan-harness --help` shows them. For the options of 
 | Command                 | What it does                                                                             |
 | ----------------------- | ---------------------------------------------------------------------------------------- |
 | `task-source-setup`     | Create the task's source worktree and record it in Kanban (one-step setup).              |
+| `task-base-sync`        | Sync a clean task worktree with its saved origin base.                                  |
 | `task-pr`               | Open or inspect a task PR and register task-linked CI.                                   |
 | `task-pr-merge`         | Merge a specific checked PR and safely reconcile the primary checkout.                   |
 | `task-ci-wait`          | Observe exact-current-head required CI within a bounded foreground wait.                 |
@@ -503,6 +504,47 @@ See [checkout preparation](development-testing.md#prepare-a-checkout) for the se
 repository development step, [legacy task-content retirement](#explicit-local-task-content-commits)
 for narrowly scoped operational content, [starts/chains](task-successors.md) and
 [scheduler resource ownership](task-scratch.md#automatic-terminal-task-retention).
+
+## Pre-PR task base sync
+
+```bash
+pivan-harness task-base-sync <task> [--repo <name>] [--json] [--dry-run]
+```
+
+Selects the recorded default feature worktree and saved base for the task. Use
+`--repo` for an ambiguous catalog or an explicitly configured source such as
+`pivan-workspace`. It refuses missing or contradictory ownership/base records,
+primary or base checkouts, detached HEAD, dirty worktrees, active Git operations,
+and repositories without a single `origin` fetch URL. Commit reviewed changes
+before running it.
+
+Under the [managed Git mutation lock](git-workflows.md#managed-git-mutation-locking),
+it fetches only the exact base branch into `refs/remotes/origin/<base>` and merges
+that commit without editing the message. There is no push, rebase or automatic
+conflict resolution. In `pivan-workspace`, incoming task-state paths or changes
+to generated summary rows/status refuse before merging. The paths are listed;
+allocate a fresh task branch at the current base and transfer only reviewed
+deliverable commits. The tracking ref may already have been updated on refusal.
+
+| Status | Exit | Meaning |
+| --- | --- | --- |
+| `up-to-date` | 0 | The feature already contains the fetched base. |
+| `fast-forwarded` | 0 | The feature now points to the fetched base. |
+| `merged` | 0 | A merge commit was created. |
+| `dry-run` | 0 | Checks passed locally; no fetch or merge. The local tracking ref may be stale or missing. |
+| `refused` | 1 | No successful sync; inspect the reason and any recorded effects. |
+| `conflicted` | 3 | The unresolved merge stays in place. Follow the [conflict skill](../src-tauri/harness-skills/.agents/skills/resolve-conflicts/SKILL.md) before validation or publication. |
+
+`--json` emits one result on stdout (invalid argument syntax exits 2 with usage
+on stderr). `status`, `reason`, and `message` give the outcome, refusal code, and
+diagnostic. `repo`, `worktree`, `branch`, `base`, `beforeHead`, `head`, and
+`baseHead` identify observed inputs and commits, or are `null` when not established.
+`dryRun` is the requested mode; `fetched` confirms an observed tracking update, not
+that the ref moved. `incomingPaths` lists base changes since the common ancestor;
+`conflictPaths` and `operationalPaths` list paths requiring attention. `diffCheck`
+reports `git diff --check` findings in the feature diff (committed changes only,
+using the original feature head if conflicted). Findings are informational; review
+the incoming paths and decide which validation to repeat before publishing.
 
 ## Task PR selection and remote-CI outcomes
 
@@ -2007,6 +2049,7 @@ untouched. Keep the task scratch recovery record until the partial is resolved.
 | Pivan-native command                           | `runtime/agent/rh-storage-remove.py`                                            | `storage-remove`                                                 |
 | Pivan-native command                           | `runtime/agent/rh-task-scratch.py`                                              | `task-scratch`                                                   |
 | New task source setup helper                   | `runtime/agent/rh-task-source-setup.py`                                         | `task-source-setup`                                              |
+| Pivan-native command                           | `runtime/agent/rh-task-base-sync.py`                                            | `task-base-sync`                                                 |
 | Pivan-native command                           | `runtime/agent/rh-task-start.py`                                                | `task-start`                                                     |
 | Manual trace entry composition                 | `runtime/agent/rh-trace.py`                                                     | `trace`                                                          |
 | `scripts/ci/validate-harness.sh`               | `runtime/ci/validate-harness.sh`                                                | `validate-harness`                                               |
