@@ -236,7 +236,7 @@ def test_public_undated_legacy_close_never_mints_a_clock(tmp_path, kanban):
     path = task / "checklist.md"
     before = path.read_bytes()
     env = {key: value for key, value in os.environ.items() if not key.startswith(("PIVAN_", "GIT_")) and key != "BASH_ENV"}
-    args = [sys.executable, str(AGENT.parents[1] / "cli.py"), "--workspace", str(root),
+    args = [sys.executable, str(AGENT.parents[1] / "tests/fixtures/fixture_git_cli.py"), str(AGENT.parents[1]), "--workspace", str(root),
             "task-finalize", str(task), "--close-authorized"]
     for _ in range(2):
         result = subprocess.run(args, env=env, cwd=root, capture_output=True, text=True, timeout=30)
@@ -285,7 +285,7 @@ def test_public_finalizer_resolution_only_touches_owned_fact(tmp_path, mode):
         (task / "kanban.json").write_text(json.dumps(metadata))
         commit(root, "separate dated owner event")
     before = {p: p.read_bytes() for p in root.rglob("*") if p.is_file() and ".git" not in p.parts}
-    args = [sys.executable, str(AGENT.parents[1] / "cli.py"), "--workspace", str(root),
+    args = [sys.executable, str(AGENT.parents[1] / "tests/fixtures/fixture_git_cli.py"), str(AGENT.parents[1]), "--workspace", str(root),
             "task-finalize", str(task), "--resolve-closure"]
     if mode != "no-authority":
         args.append("--close-authorized")
@@ -350,11 +350,23 @@ def test_uncommitted_additional_actual_close_event_is_not_ignored(workspace):
 
 def test_real_history_truncation_and_shallow_never_invent_age(workspace):
     root, task, scratch = workspace
+    import subprocess
+    from harness_kit import isolated_env
     modern_close(root, task)
+    path = (task / "checklist.md").relative_to(root).as_posix()
+    text = (task / "checklist.md").read_text()
+    branch, closed = git(root, "branch", "--show-current"), int(git(root, "log", "-1", "--format=%ct"))
+    stream = [f"reset refs/heads/{branch}\nfrom {git(root, 'rev-parse', 'HEAD')}\n"]
     for number in range(129):
-        with (task / "checklist.md").open("a") as stream:
-            stream.write(f"\nObservation {number}\n")
-        commit(root, f"bookkeeping {number}")
+        text += f"\nObservation {number}\n"
+        data, message = text.encode(), f"bookkeeping {number}\n".encode()
+        stream.append(f"commit refs/heads/{branch}\n"
+                      f"committer Fixture <fixture@example.invalid> {closed + 1 + number} +0000\n"
+                      f"data {len(message)}\n{message.decode()}M 100644 inline {path}\ndata {len(data)}\n{text}\n")
+    subprocess.run(["git", "-C", str(root), "fast-import", "--quiet"], input="".join(stream).encode(), check=True,
+                   env=isolated_env({"GIT_CONFIG_NOSYSTEM": "1"}))
+    git(root, "reset", "--quiet", "--hard")
+    assert int(git(root, "rev-list", "--count", "HEAD", "--", path)) >= 130
     result = retention.sweep(root, now=NOW + timedelta(days=8))
     assert result["counts"]["eligible"] == 1, result
     (root / ".git/shallow").write_text(git(root, "rev-parse", "HEAD") + "\n")
