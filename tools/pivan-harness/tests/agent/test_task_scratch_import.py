@@ -25,6 +25,18 @@ def import_images(root, task, *images):
     return list(import_input_images(str(task), [str(path) for path in images], str(root)))
 
 
+def test_busy_import_allocates_nothing(image_workspace, monkeypatch):
+    import git_mutation_lock as locks
+    from harness_kit import FakeClock, held_writer
+    root, task, source = image_workspace
+    clock = FakeClock()
+    monkeypatch.setattr(locks, 'time', clock)
+    with held_writer(task), pytest.raises(locks.WriterBusy) as busy:
+        import_images(root, task, source)
+    assert (busy.value.resource, clock.now) == (locks.TASK, 5)
+    assert not task_scratch_path(task).exists()
+
+
 def test_public_import_reports_resolving_links_and_preserves_partial_success(image_workspace):
     root, task, source = image_workspace
     result = cli(HARNESS_ROOT / "cli.py", "--workspace", root, "task-scratch", "import-input-images", task,

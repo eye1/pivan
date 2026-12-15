@@ -202,18 +202,21 @@ Arbitrary external Git/tools are outside app admission and retain their own safe
 
 ## Managed Git mutation locking
 
-Every Pivan-managed Git mutation, native or helper, enters through one thin
-contract with two adapters that speak the same on-disk protocol:
-`src-tauri/src/git_ops/mutation_lock.rs` and
-`tools/pivan-harness/runtime/agent/git_mutation_lock.py`. No other code acquires
-the Git-mutation flock or creates a Pivan-taken `index.lock`. Git's own internal
+Managed Git mutations and task writers share an on-disk locking contract.
+`src-tauri/src/writer_lock.rs` supplies native admission and scoped flocks to
+`git_ops/mutation_lock.rs` and automatic continuation. The helper adapter is
+`tools/pivan-harness/runtime/agent/git_mutation_lock.py`. Only these adapters
+acquire the managed flocks or create a Pivan-taken `index.lock`. Git's internal
 locks stay Git's.
 
 | Order | Resource                                      | Scope and owner                                                                                                                               |
 | ----- | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1     | Native Git owner (`GIT_SYNC_LOCK`)            | App-wide in-process mutex, native only. Serializes native sync, manual commits, Remote CI repair creation and pending-publication submission. |
 | 2     | Git mutation (`pivan-creation-mutation.lock`) | Exclusive kernel `flock` on that file in the Git common directory; shared by native and helper processes.                                     |
-| 3     | Pivan-taken `<index>.lock`                    | Exclusive create of Git's own index lock for helper intervals that write the index directly (finalize, workspace publish).                    |
+| 3     | Kanban                                        | Exclusive directory flock on `scratch.noindex/<E-id>/<T-id>`; same-thread helper re-entry retains the original guard.                         |
+| 4     | Task folder                                   | Exclusive directory flock shared by lifecycle, bookkeeping, canonical checklist and scratch writers, including cleanup.                       |
+| 5     | Checklist file                                | `checklist check` also locks the pinned file for standalone paths and exclusion with older helpers that only lock the inode.                  |
+| 6     | Pivan-taken `<index>.lock`                    | Exclusive create of Git's own index lock for helper intervals that write the index directly (finalize, workspace publish).                    |
 
 Acquire in this order and release in reverse. Workspace resource admission is a
 separate nonblocking fence and may be taken on either side of the flock. A caller
@@ -221,14 +224,21 @@ that hands Git mutation to a child helper holds only the native owner across tha
 call, never the flock: native Remote CI repair creation and pending-publication
 submission rely on this, and holding both would deadlock against the child.
 
-- **Wait:** each caller passes refusal or a bounded wait. Native interactive work
+- **Task writers:** operator and agent commands poll for up to five seconds;
+  native, scheduler and background work refuses immediately, as does any task
+  writer under the Git-mutation flock. Nested acquisitions share a deadline.
+  The caller selects the policy, not the environment. Directories must be
+  canonical, opened with `O_DIRECTORY | O_NOFOLLOW` and still match the held
+  device and inode after waiting. File snapshots and pre-write checks still apply.
+- **Git waits:** native interactive work
   waits 3 seconds and background work refuses; helpers wait 10 seconds for
   creation and publication and refuse for workspace publish, worktree removal and
   index-lock recovery. The index lock never waits.
-- **Busy:** a typed outcome naming the resource and wait (`Admission::Busy` /
-  `GitMutationBusy`). Busy means no effect was admitted and is distinct from
-  errors. Callers keep their existing operator messages.
-- **Identity:** after acquisition the lock must be a regular, single-link file
+- **Busy:** `Admission::Busy` / `WriterBusy` distinguish contention from errors.
+  Task refusals identify the resource and wait policy, and tell the caller that
+  the refused write made no change and what to do next. This never undoes earlier
+  effects. Git keeps its own diagnostics (`GitMutationBusy` in helpers).
+- **Git identity:** after acquisition the lock must be a regular, single-link file
   owned by the effective user, not group- or other-writable, with the held inode
   still at the named path; the workspace and common directory must keep their
   identities. A replaced, symlinked, hard-linked or foreign-owned lock refuses
@@ -240,6 +250,13 @@ submission rely on this, and holding both would deadlock against the child.
 - **Compatibility:** the lock file name, location, mode and flock semantics are
   shared with installed older apps and helpers, so mixed versions still exclude
   each other.
+
+Reopen and base sync release their read-only preflight guards before acquiring
+the write locks in order. Reopen compares snapshots again; base sync rechecks
+the task, selection and ownership before fetching. Finalization drops its commit locks
+before provider work or child enrollment. It rechecks task identity, checklist,
+owner and board controls at subsequent boundaries, including before summaries
+and lock removal. A refusal after persistence leaves a [partial close](pivan-harness-cli.md#attributed-task-completion), not a new acceptance.
 
 The native owner stays because it is app-wide rather than per repository and
 because the flock cannot cover its child-helper spans. Per-origin

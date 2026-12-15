@@ -191,6 +191,20 @@ def close_delta_only(before: dict, current: dict, active_states: tuple[str, ...]
     return current == expected
 
 
+def same_close(before, current):
+    def protected(board):
+        data = {k: v for k, v in board.items() if k != "remoteCi"}
+        if "repositories" in data:
+            data["repositories"] = [
+                {**repo, "pullRequests": [{k: v for k, v in pr.items() if k != "changeSize"}
+                                           for pr in repo.get("pullRequests", [])]}
+                for repo in data["repositories"]
+            ]
+        return data
+
+    return protected(before) == protected(current)
+
+
 def pr_metadata_has_merged_pr(raw: object) -> bool:
     items = raw if isinstance(raw, list) else [raw]
     for item in items:

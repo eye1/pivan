@@ -160,9 +160,9 @@ class Removal:
             root_fd = stack.enter_context(admission(workspace))
             owner = (item.get("owner") or {})
             if item["kind"] in REPOSITORY_KINDS and owner.get("task"):
-                from task_scratch_categories import scratch_lease
+                from git_mutation_lock import COMMAND, task_folder
                 task = workspace / "epics" / owner["epic"] / owner["task"]
-                stack.enter_context(scratch_lease(task, workspace, operation="manual removal", wait=False))
+                stack.enter_context(task_folder(task, workspace, wait=COMMAND))
             if not os.path.lexists(path):
                 return {"state": "absent", "reason": "path disappeared before removal"}
             fresh = self.classifier.classify(path)

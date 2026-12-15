@@ -208,7 +208,7 @@ def test_concurrent_task_transaction_refuses_then_reuses(resources):
     try:
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         result = setup(resources)
-        assert result.returncode != 0 and "source setup busy" in result.stderr
+        assert result.returncode != 0 and "Task folder is busy" in result.stderr
     finally:
         os.close(fd)
     assert setup(resources).returncode == 0

@@ -1,8 +1,10 @@
+from contextlib import ExitStack
 from datetime import datetime
 import json
 from subprocess import TimeoutExpired
 
 import kanban_writer as kanban
+from git_mutation_lock import COMMAND, kanban_writer
 from kanban_transition_rules import empty_scheduler, normalize_single_line
 import task_closure
 import task_completion as writer
@@ -55,7 +57,7 @@ def reopen(task, workspace, reason, items, result):
     lifecycle_persisted = False
     recovery_written = False
     try:
-        with writer.task_writer(task, workspace) as (before, identity):
+        with writer.completion_snapshot(task, workspace, wait=COMMAND) as (before, identity):
             text, status, closure, board = admit(task, before)
             trace_path = task / "trace.md"
             trace = writer.read_regular(trace_path)
@@ -109,8 +111,17 @@ def reopen(task, workspace, reason, items, result):
                 writer.unchanged(task, before, identity=identity)
                 return
 
+        with ExitStack() as stack:
+            if board_update is not None:
+                stack.enter_context(kanban_writer(task, wait=COMMAND))
+            stack.enter_context(writer.completion_snapshot(task, workspace, wait=COMMAND))
+
             def recheck():
                 writer.unchanged(task, before, identity=identity)
+
+            recheck()
+            if writer.read_regular(trace_path) != trace:
+                raise ValueError("Trace changed during reopen; inspect and retry.")
 
             def publish_lifecycle():
                 nonlocal pending, lifecycle_persisted, recovery_written
@@ -133,8 +144,7 @@ def reopen(task, workspace, reason, items, result):
 
             if board_update is not None:
                 pending = "checklist" if fresh else "kanban"
-                with writer.kanban_writer(task):
-                    publish_lifecycle()
+                publish_lifecycle()
             elif fresh:
                 publish_lifecycle()
 

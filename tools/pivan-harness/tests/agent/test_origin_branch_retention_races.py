@@ -225,8 +225,8 @@ def test_pending_changes_cannot_hide_committed_shared_owner(branch_fixture, chan
 
 def test_task_writer_contention_is_not_a_disposable_resource_veto(branch_fixture):
     _, root, task, primary, *_ = branch_fixture
-    from task_completion import task_writer
-    with task_writer(task, root):
+    from git_mutation_lock import COMMAND, task_folder
+    with task_folder(task, root, wait=COMMAND):
         result = rows(branch_fixture, apply=True)
     assert result[0]["state"] == "deleted", result
     assert not git(primary, "ls-remote", "origin", "refs/heads/t0001-feature")

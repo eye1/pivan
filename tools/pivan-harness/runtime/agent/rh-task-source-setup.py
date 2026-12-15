@@ -68,12 +68,11 @@ def run(argv: Sequence[str] | None) -> int:
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser().parse_args(argv)
-    from task_resource_fence import admission
+    from git_mutation_lock import COMMAND, kanban_writer, task_folder
     try:
         workspace = workspace_root()
         task = resolve_task_path(parser().parse_args(argv).task_path, workspace)
-        from task_scratch_categories import scratch_lease
-        with admission(workspace), scratch_lease(task, workspace, operation="source setup"):
+        with kanban_writer(task, wait=COMMAND), task_folder(task, workspace, wait=COMMAND):
             try:
                 return run(argv)
             except SetupFailure as exc:

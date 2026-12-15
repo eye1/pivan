@@ -18,24 +18,25 @@ LOCKED_PREFLIGHT = (
     "+kanban", "read-original-checklist", "+task", "owner", "lock-owner", "verify", "+index",
     "schema", "unchanged-original", "git-snapshot", "hygiene", "unchanged-original", "git-recheck",
 )
-LOCKED_WRITE = (
-    "write-checklist", "read-closed-checklist", "unchanged-closed", "write-kanban", "read-closed-kanban", "-kanban",
-)
-LOCKED_RELEASE = ("+kanban", "unchanged-lifecycle-lock", "read-closed-kanban", "release", "-kanban")
-EXIT = ("-index", "-task", "read-friction")
+EXIT = ("-index", "-task", "-kanban")
+RECHECK = ("unchanged-lifecycle-lock", "read-closed-kanban")
+CLOSED = LOCKED_PREFLIGHT + (
+    "write-checklist", "read-closed-checklist", "unchanged-closed", "write-kanban", "read-closed-kanban",
+) + EXIT + ("backstop",) + RECHECK + ("remote",)
+SUMMARY = CLOSED + ("+task", "+index") + RECHECK + ("dependents",)
+SUMMARY_EXIT = ("-index", "-task")
 
 
 @pytest.mark.parametrize("stop,options,expected,outcome,tail", [
     pytest.param(None, {"next_action": "  Preserve this wording.\n"},
-                 LOCKED_PREFLIGHT + LOCKED_WRITE + ("backstop", "remote", "dependents", "index-sync")
-                 + LOCKED_RELEASE + ("successor", "start") + EXIT, "finalized", None, id="close"),
-    pytest.param(None, {"dry_run": True}, LOCKED_PREFLIGHT + ("-kanban",) + EXIT,
+                 SUMMARY + ("index-sync",) + SUMMARY_EXIT + ("+kanban", "+task") + RECHECK
+                 + ("release", "successor", "start", "-task", "-kanban"), "finalized", None, id="close"),
+    pytest.param(None, {"dry_run": True}, LOCKED_PREFLIGHT + EXIT,
                  "finalized", "lifecycle", id="dry-run"),
-    pytest.param("remote", {}, LOCKED_PREFLIGHT + LOCKED_WRITE + ("backstop", "remote") + EXIT,
-                 "finalized-partial", "remote-CI enrollment", id="enrollment-refusal"),
-    pytest.param("dependents", {}, LOCKED_PREFLIGHT + LOCKED_WRITE + ("backstop", "remote", "dependents") + EXIT,
+    pytest.param("remote", {}, CLOSED, "finalized-partial", "remote-CI enrollment", id="enrollment-refusal"),
+    pytest.param("dependents", {}, SUMMARY + SUMMARY_EXIT,
                  "finalized-partial", "dependent summaries/unblock", id="dependent-refusal"),
-    pytest.param("index-sync", {}, LOCKED_PREFLIGHT + LOCKED_WRITE + ("backstop", "remote", "dependents", "index-sync") + EXIT,
+    pytest.param("index-sync", {}, SUMMARY + ("index-sync",) + SUMMARY_EXIT,
                  "finalized-partial", "INDEX sync", id="index-refusal"),
 ])
 def test_finalize_requests_effects_in_order(monkeypatch, context, stop, options, expected, outcome, tail):
@@ -100,8 +101,9 @@ def test_finalize_requests_effects_in_order(monkeypatch, context, stop, options,
         seen.append("write-kanban")
         return True
 
-    monkeypatch.setattr(app.task_completion, "kanban_writer", lambda _: writer("kanban"))
-    monkeypatch.setattr(app.task_completion, "task_writer", lambda *_: writer("task", (dict(before), identity)))
+    monkeypatch.setattr(app, "kanban_writer", lambda *a, **k: writer("kanban"))
+    monkeypatch.setattr(app, "task_folder", lambda *a, **k: writer("task", identity))
+    monkeypatch.setattr(app.task_completion, "completion_snapshot", lambda *a, **k: writer("task", (dict(before), identity)))
     monkeypatch.setattr(app.task_completion, "index_lock", lambda *a, **k: writer("index", (index_path, None, None)))
     monkeypatch.setattr(app.task_completion, "read_regular", read)
     monkeypatch.setattr(app.task_completion, "unchanged", unchanged)
@@ -125,7 +127,7 @@ def test_finalize_requests_effects_in_order(monkeypatch, context, stop, options,
 
     result = app.finalize(context, close_authorized=True, **options)
 
-    assert tuple(seen) == expected
+    assert tuple(seen) == expected + ("read-friction",)
     assert result.outcome == outcome and result.pending_tail == tail
     assert result.lifecycle_persisted == result.lifecycle_written == (not options.get("dry_run", False))
     assert result.accepted_by == "tester"

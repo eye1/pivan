@@ -194,7 +194,7 @@ def test_busy_writer_refuses_public_dispatch(bookkeeping):
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         before = bookkeeping.snapshot()
         busy = cli(HARNESS_ROOT / "cli.py", "--workspace", bookkeeping.ws, *bookkeeping.argv("--bookkeeping"))
-        assert busy.returncode != 0 and "writer is busy" in busy.stderr
+        assert busy.returncode != 0 and "Task folder is busy" in busy.stderr
         assert bookkeeping.snapshot() == before
     finally:
         os.close(fd)

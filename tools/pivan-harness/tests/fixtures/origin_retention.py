@@ -183,7 +183,7 @@ def prepare(root):
 
 
 def write_bookkeeping(root, action):
-    from task_completion import task_writer
+    from git_mutation_lock import COMMAND, task_folder
     root = root.resolve()
     before = json.loads((root / "before.json").read_text())
     if before["root"] != str(root) or not (root / "origin.git").is_dir():
@@ -194,7 +194,7 @@ def write_bookkeeping(root, action):
     path = task / "kanban.json"
     events_path = root / "writer-events.json"
     events = json.loads(events_path.read_text()) if events_path.exists() else []
-    with task_writer(task, workspace):
+    with task_folder(task, workspace, wait=COMMAND):
         previous = path.read_text()
         value = json.loads(previous)
         if action == "claim":

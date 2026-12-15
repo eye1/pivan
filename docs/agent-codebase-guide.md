@@ -31,8 +31,8 @@ src-tauri/
 ├── src/lib.rs, main.rs    native bootstrap, managed state and command registration
 ├── src/transport.rs       Tauri command/wire mappings and static capability wiring
 ├── src/*_ops.rs           native capability adapters: workspace, Git, Pi, CI, etc.
-├── src/app_paths.rs, atomic_file.rs
-│                          native support: app-owned paths, durable file replacement
+├── src/app_paths.rs, atomic_file.rs, writer_lock.rs
+│                          native support: app paths, durable replacement, writer locks
 ├── src/file_watcher.rs, workspace_scan.rs, dev_bridge.rs
 │                          watcher, workspace scan adapter, development bridge
 ├── src/test_support.rs    cfg(test)-only native fixture isolation

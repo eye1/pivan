@@ -40,6 +40,22 @@ def run_cli(package, workspace, *args, env_extra=None):
     return cli(package / "cli.py", "--workspace", workspace, *args, env=isolated_env(env_extra), timeout=60)
 
 
+def test_busy_board_preserves_pr_and_task(completion_task, monkeypatch):
+    import git_mutation_lock as locks
+    from harness_kit import FakeClock, held_writer
+    workspace, task = completion_task
+    seed(task)
+    board = workspace / 'scratch.noindex/E9999/T0999'
+    board.mkdir(parents=True, exist_ok=True)
+    before = (task / 'kanban.json').read_bytes()
+    clock = FakeClock()
+    monkeypatch.setattr(locks, 'time', clock)
+    with held_writer(board), pytest.raises(SystemExit, match='Kanban is busy'):
+        invoke(monkeypatch, workspace, str(task), '--pr-url', URL, '--pr-state', 'MERGED')
+    assert clock.now == 5
+    assert (task / 'kanban.json').read_bytes() == before
+
+
 def test_state_and_ci_patches_change_only_the_target_pr(completion_task, monkeypatch):
     workspace, task = completion_task
     value = seed(task)

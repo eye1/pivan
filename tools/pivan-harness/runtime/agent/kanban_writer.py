@@ -114,7 +114,8 @@ def sync_index_row_on_done(kanban_path: Path) -> None:
 
 def record_task_pull_request(task, pr, *, ci=None, default_ci=None, repo=None, branch=None,
                              require_kanban=False):
-    from task_completion import kanban_writer, read_regular
+    from git_mutation_lock import COMMAND, kanban_writer
+    from task_completion import read_regular
     from task_resource_fence import invalidate
     from task_scratch import task_workspace
 
@@ -136,7 +137,7 @@ def record_task_pull_request(task, pr, *, ci=None, default_ci=None, repo=None, b
         if selected and Path(selected).resolve() != workspace:
             raise ValueError("task is outside the selected workspace")
         task_workspace(task, workspace)
-        with kanban_writer(task):
+        with kanban_writer(task, wait=COMMAND):
             expected = read_regular(path)
             if expected is None:
                 raise ValueError("Kanban record disappeared; inspect the task before retrying")
@@ -188,15 +189,16 @@ def transition_task(path: Path, request: TransitionRequest, *, selected_workspac
     def before_write():
         invalidate(workspace, kanban_path.parent if (kanban_path.parent / "checklist.md").is_file() else None)
 
-    from task_completion import kanban_writer, task_writer
+    from git_mutation_lock import COMMAND, kanban_writer
+    from task_completion import completion_snapshot
     task = kanban_path.parent
     canonical_task = (task.parent.parent == workspace / "epics"
                       and re.fullmatch(r"E\d{4}-.+", task.parent.name)
                       and re.fullmatch(r"T\d{4}-.+", task.name))
     try:
-        with admission(workspace), kanban_writer(task) if canonical_task else nullcontext():
+        with admission(workspace), kanban_writer(task, wait=COMMAND) if canonical_task else nullcontext():
             if root_bookkeeping:
-                with task_writer(task, workspace) as writer_state:
+                with completion_snapshot(task, workspace, wait=COMMAND) as writer_state:
                     apply_transition(request, transition, kanban_path, before_write, emit_update, writer_state=writer_state)
             else:
                 apply_transition(request, transition, kanban_path, before_write, emit_update)

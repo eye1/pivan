@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 import pr_change_size as engine
+from git_mutation_lock import BACKGROUND, COMMAND, kanban_writer
 
 RECORD_KEY = "changeSize"
 GH_TIMEOUT_SECONDS = 60
@@ -152,15 +153,16 @@ def same_pair(record: dict[str, Any], base: str, merge: str) -> bool:
     return record.get("baseCommit") == base and record.get("mergeCommit") == merge
 
 
-def write_record(task: Path, number: int, record: dict[str, Any]) -> str:
+def write_record(task: Path, number: int, record: dict[str, Any], *, wait=COMMAND, recheck=None) -> str:
     if not kanban_path(task).is_file():
         return "no-entry"
     import kanban_writer as writer
-    from task_completion import kanban_writer
     from task_resource_fence import admission, invalidate
     workspace = writer.find_harness_workspace(task)
     path = kanban_path(task)
-    with admission(workspace), kanban_writer(task):
+    with admission(workspace), kanban_writer(task, wait=wait):
+        if recheck is not None:
+            recheck()
         metadata = writer.read_metadata(path)
         entries = find_entries(metadata, number)
         if len(entries) != 1:
@@ -195,7 +197,7 @@ def sync_comment(gh: Gh, repository: str, number: int, body: str) -> str:
 
 def record_merge(task: Path | str | None, *, repository: str, number: int, merge_commit: str,
                  checkout: Path | None = None, strategy: str | None = None, gh: Gh | None = None,
-                 comment: bool = True, deadline: float | None = None) -> dict[str, Any]:
+                 comment: bool = True, deadline: float | None = None, wait=COMMAND, recheck=None) -> dict[str, Any]:
     if gh is None:
         def gh(args, stdin=None):
             return default_gh(args, stdin, deadline)
@@ -215,13 +217,15 @@ def record_merge(task: Path | str | None, *, repository: str, number: int, merge
             base = base_commit_for(local, merge_commit, lambda: pr_headlines(gh, repository, number), strategy)
             measured = engine.measure_commits(local, base, merge_commit)
             record = {**measured, "measuredAt": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")}
-            outcome = write_record(task_path, number, record) if task_path else "no-entry"
+            outcome = write_record(task_path, number, record, wait=wait, recheck=recheck) if task_path else "no-entry"
             result["record"] = outcome
             if outcome in ("no-entry", "ambiguous-entry"):
                 result["warnings"].append(f"change-size record not stored: {outcome} for PR #{number}")
         else:
             result["record"] = "already-recorded"
-        if comment:
+        if comment and not (recheck is not None and result["record"] == "already-recorded"):
+            if recheck is not None:
+                recheck()
             try:
                 result["comment"] = sync_comment(gh, repository, number, engine.render_markdown(record))
             except RecordError as exc:
@@ -263,7 +267,7 @@ def merge_commit_from_provider(gh: Gh, repository: str, number: int) -> str:
     return commit
 
 
-def backfill_missing(task: Path | str, *, gh: Gh | None = None) -> list[dict[str, Any]]:
+def backfill_missing(task: Path | str, *, gh: Gh | None = None, recheck=None) -> list[dict[str, Any]]:
     gh = gh or default_gh
     outcomes = []
     task_path = Path(task).resolve()
@@ -274,7 +278,8 @@ def backfill_missing(task: Path | str, *, gh: Gh | None = None) -> list[dict[str
             outcomes.append({"record": "failed", "comment": "skipped",
                              "warnings": [f"change-size backstop skipped PR #{number}: {exc}"]})
             continue
-        outcomes.append(record_merge(task_path, repository=repository, number=number, merge_commit=commit, gh=gh))
+        outcomes.append(record_merge(task_path, repository=repository, number=number, merge_commit=commit, gh=gh,
+                                     wait=COMMAND, recheck=recheck))
     return outcomes
 
 
@@ -316,7 +321,7 @@ def sweep_merged(workspace: Path | str, *, gh: Gh | None = None, limit: int = 1,
             except RecordError:
                 continue
             outcomes.append(record_merge(task, repository=repository, number=number, merge_commit=commit, gh=gh,
-                                         deadline=deadline))
+                                         deadline=deadline, wait=BACKGROUND))
     except (OSError, ValueError, TypeError, AttributeError, SystemExit):
         pass
     return outcomes

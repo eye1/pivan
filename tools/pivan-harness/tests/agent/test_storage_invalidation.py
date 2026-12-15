@@ -43,8 +43,8 @@ def test_bound_hint_precedes_recursive_effect_and_survives_failure(workspace):
         (target / "nested/gone").unlink()
         raise ValueError("later deterministic refusal")
 
-    from task_scratch_categories import scratch_lease
-    with scratch_lease(task, root, operation="fixture effect"):
+    from git_mutation_lock import COMMAND, task_folder
+    with task_folder(task, root, wait=COMMAND):
         with patch.object(safety, "remove_tree_at", side_effect=fail_after_mutation):
             with pytest.raises(ValueError, match="later deterministic refusal"):
                 retention.remove_scratch(root, target, *retention.scratch_preflight(root, target, safety),

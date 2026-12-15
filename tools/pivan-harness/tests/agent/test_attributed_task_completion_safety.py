@@ -18,7 +18,7 @@ def test_concurrent_writer_refuses_without_touching_bytes(completion_task):
     finally:
         os.close(fd)
     assert result.returncode != 0
-    assert "writer is busy" in result.stdout
+    assert "Task folder is busy" in result.stdout
     assert snapshot(task) == before
 
 

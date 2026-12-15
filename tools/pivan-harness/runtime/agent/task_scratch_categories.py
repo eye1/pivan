@@ -1,48 +1,18 @@
 from contextlib import contextmanager
-import fcntl
 import json
 import os
 from pathlib import Path
 import stat
-import time
 import uuid
 
 from atomic_write import write_atomic
-from task_resource_fence import DIRECTORY_FLAGS, admission, state_directory, verify_admission
+from git_mutation_lock import COMMAND, task_folder
+from task_resource_fence import DIRECTORY_FLAGS, state_directory
 from task_scratch import WORKSPACE_SCRATCH_DIR, no_symlink_components, task_scratch_path, task_workspace
 import task_retention_identity as identities
 
 CATEGORIES = ("evidence", "disposable")
 FIELDS = ("workspace", "task", "root", "target", "tmp", "epic")
-CONTENTION_SECONDS = 5.0
-CONTENTION_INTERVAL = 0.05
-
-
-@contextmanager
-def scratch_lease(task, workspace, *, operation, wait=True):
-    task = Path(task)
-    task_workspace(task, workspace)
-    resource = task_scratch_path(task, workspace)
-    with admission(workspace):
-        fd = os.open(task, DIRECTORY_FLAGS)
-        started = time.monotonic()
-        budget = CONTENTION_SECONDS if wait else 0.0
-        try:
-            while True:
-                try:
-                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                    break
-                except BlockingIOError as exc:
-                    elapsed = time.monotonic() - started
-                    if elapsed >= budget:
-                        raise ValueError(f"scratch {operation} busy: resource {str(resource)[:512]}; "
-                                         f"elapsed {elapsed:.3f}s / budget {budget:.3f}s; holder unknown") from exc
-                    time.sleep(min(CONTENTION_INTERVAL, budget - elapsed))
-            no_symlink_components(task, workspace)
-            verify_admission(task, fd)
-            yield
-        finally:
-            os.close(fd)
 
 
 def paths(task, category, workspace=None):
@@ -152,8 +122,8 @@ def resolve(task, category, workspace=None, *, create=False):
         if os.path.lexists(target):
             verify(task, category, selected["workspace"])
         return target
-    with scratch_lease(selected["task"], selected["workspace"], operation="allocation/reuse"):
-        return _prepare_category(selected, category)
+    with task_folder(selected["task"], selected["workspace"], wait=COMMAND):
+        return prepare_locked_category(selected, category)
 
 
 def write_evidence(task, workspace, stem, content, *, before_publish, extension="log"):
@@ -162,14 +132,14 @@ def write_evidence(task, workspace, stem, content, *, before_publish, extension=
     if extension not in {"log", "json"}:
         raise ValueError("invalid evidence file extension")
     selected = paths(task, "evidence", workspace)
-    with scratch_lease(selected["task"], selected["workspace"], operation="evidence write", wait=False):
-        target = _prepare_category(selected, "evidence")
+    with task_folder(selected["task"], selected["workspace"], wait=COMMAND):
+        target = prepare_locked_category(selected, "evidence")
         path = target / f"{stem}-{uuid.uuid4().hex}.{extension}"
         write_atomic(path, content, exclusive=True, before_publish=before_publish, new_mode=0o600)
         return path
 
 
-def _prepare_category(selected, category):
+def prepare_locked_category(selected, category):
     task_scratch_path(selected["task"], selected["workspace"], create=True)
     private_directory(selected["root"], container=True)
     return _allocate(selected, category)

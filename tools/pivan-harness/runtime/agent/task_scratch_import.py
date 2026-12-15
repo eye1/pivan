@@ -5,17 +5,20 @@ import re
 from git_probe import require_ignored_untracked, require_worktree_root
 from scratch_image_files import (absolute_path, copy_exclusive, existing_fingerprint, fingerprint,
                                  input_directory, open_directory, open_regular, verify_visible_copy)
-from task_scratch import task_scratch_path, task_workspace
-from task_scratch_categories import scratch_lease
+from git_mutation_lock import COMMAND, task_folder
+from task_scratch import task_workspace
+from task_scratch_categories import paths, prepare_locked_category
 
 
 def import_input_images(raw_task, images, workspace):
     task = absolute_path(raw_task)
     root = task_workspace(task, workspace)
     require_worktree_root(root)
-    evidence = task_scratch_path(task, root, create=True, category="evidence")
-    directory = evidence / "input-images"
-    with scratch_lease(task, root, operation="image import"), input_directory(task, root) as dest_fd:
+    with ExitStack() as stack:
+        stack.enter_context(task_folder(task, root, wait=COMMAND))
+        evidence = prepare_locked_category(paths(task, "evidence", root), "evidence")
+        directory = evidence / "input-images"
+        dest_fd = stack.enter_context(input_directory(task, root))
         for index, raw_source in enumerate(images, start=1):
             try:
                 source = absolute_path(raw_source)
