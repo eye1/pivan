@@ -5,6 +5,8 @@ use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::{Component, Path};
 use std::time::{Duration, SystemTime};
+
+use crate::writer_lock::{self, Resource};
 mod inventory;
 
 pub(crate) fn remove_storage_entry(path: &Path, directory: bool) -> std::io::Result<()> {
@@ -61,9 +63,7 @@ fn same_directory(left: &File, right: &File) -> Result<bool, String> {
 }
 fn shared_container(path: &Path) -> Result<File, String> {
     let file = pin(path).map_err(|e| e.to_string())?;
-    if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_SH | libc::LOCK_NB) } != 0 {
-        return Err("Storage deletion ancestor busy before effects".into());
-    }
+    writer_lock::shared(&file, Resource::StorageAncestor, Duration::ZERO)?.held()?;
     if !same_directory(&file, &pin(path).map_err(|e| e.to_string())?)? {
         return Err("Storage deletion ancestor replaced before effects".into());
     }
@@ -94,9 +94,9 @@ fn begin_expected(root: &Path, target: &Path, expected: Option<&File>) -> Result
                 "Deletion observation requires writable same-owner root",
             ));
         }
-        if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
-            return Err(std::io::Error::last_os_error());
-        }
+        writer_lock::exclusive(&file, Resource::StorageRoot, Duration::ZERO)
+            .and_then(writer_lock::Admission::held)
+            .map_err(std::io::Error::other)?;
         let current = pin(root)?.metadata()?;
         if (current.dev(), current.ino()) != (before.dev(), before.ino()) {
             return Err(std::io::Error::other("Deletion observation root replaced"));
@@ -164,6 +164,8 @@ pub(crate) fn begin_workspace_delete(workspace: &Path, target: &Path) -> Result<
 
 #[cfg(test)]
 mod test_support;
+#[cfg(test)]
+mod tests;
 #[cfg(test)]
 pub(crate) use test_support::with_delete_effect;
 #[cfg(test)]

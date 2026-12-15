@@ -118,3 +118,44 @@ impl IsolatedWorkspaceRootGuard {
         }
     }
 }
+
+pub(crate) struct HelperHolder(std::process::Child);
+
+impl HelperHolder {
+    pub(crate) fn spawn(script: &str, args: &[&Path]) -> Self {
+        use std::io::BufRead;
+        let agent =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../tools/pivan-harness/runtime/agent");
+        let mut child = std::process::Command::new("python3")
+            .args(["-I", "-c", script])
+            .arg(agent)
+            .args(args)
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut ready = String::new();
+        std::io::BufReader::new(child.stdout.as_mut().unwrap())
+            .read_line(&mut ready)
+            .unwrap();
+        assert_eq!(ready.trim(), "held", "helper holder did not acquire");
+        Self(child)
+    }
+
+    pub(crate) fn release(mut self) {
+        drop(self.0.stdin.take());
+        assert!(self.0.wait().unwrap().success());
+    }
+
+    pub(crate) fn crash(mut self) {
+        self.0.kill().unwrap();
+        self.0.wait().unwrap();
+    }
+}
+
+impl Drop for HelperHolder {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}

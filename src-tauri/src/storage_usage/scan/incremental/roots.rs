@@ -382,9 +382,7 @@ impl RootSession {
         let mut leases = Vec::with_capacity(3);
         for path in paths {
             let file = pin(&path).map_err(io_reason)?;
-            if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_SH | libc::LOCK_NB) } != 0 {
-                return Err("filesystem-changed");
-            }
+            super::super::share_sample(&file)?;
             let original = Node::file(&file).map_err(io_reason)?;
             let current = pin(&path).and_then(|f| Node::file(&f)).map_err(io_reason)?;
             if !original.same_directory(current) {
@@ -418,9 +416,7 @@ impl RootSession {
                 io_reason(error)
             }
         })?;
-        if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_SH | libc::LOCK_NB) } != 0 {
-            return Err("filesystem-changed");
-        }
+        super::super::share_sample(&file)?;
         Ok(Some(file))
     }
     fn commit(

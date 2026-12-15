@@ -9,10 +9,7 @@ use std::{
     collections::{HashMap, HashSet},
     fs::{self, OpenOptions},
     io::{BufRead, BufReader, Read, Write},
-    os::{
-        fd::AsRawFd,
-        unix::fs::{MetadataExt, OpenOptionsExt},
-    },
+    os::unix::fs::{MetadataExt, OpenOptionsExt},
     path::{Path, PathBuf},
     sync::{
         atomic::{AtomicU64, Ordering},
@@ -168,9 +165,12 @@ fn save(
         .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW)
         .open(root)
         .map_err(|_| "Grouping directory unavailable")?;
-    if unsafe { libc::flock(directory.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
-        return Err("Grouping storage busy".into());
-    }
+    crate::writer_lock::exclusive(
+        &directory,
+        crate::writer_lock::Resource::SessionGrouping,
+        std::time::Duration::ZERO,
+    )?
+    .held()?;
     identity.revalidate()?;
     if epic
         .flatten()

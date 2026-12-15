@@ -202,7 +202,7 @@ Arbitrary external Git/tools are outside app admission and retain their own safe
 
 ## Managed Git mutation locking
 
-Managed Git mutations, task writers, [creator coordination](#creator-coordination) and [worker and startup coordination](#worker-and-startup-coordination) share an on-disk locking contract.
+Managed Git mutations, task writers, [creator coordination](#creator-coordination), [worker and startup coordination](#worker-and-startup-coordination) and [maintenance and shared stores](#maintenance-and-shared-store-coordination) share an on-disk locking contract.
 `src-tauri/src/writer_lock.rs` supplies native admission and scoped flocks to
 `git_ops/mutation_lock.rs` and automatic continuation. The helper adapter is
 `tools/pivan-harness/runtime/agent/git_mutation_lock.py`. Only these adapters
@@ -345,6 +345,62 @@ Leases taken by the [shared adapters](#managed-git-mutation-locking) for these:
 
 Order: worker identity, then the channel store, then the ledger, then any
 startup claim. No resource here is held across a Git-mutation acquisition.
+
+## Maintenance and shared-store coordination
+
+Workspace maintenance, storage changes and shared stores take their flocks through
+the same adapters: native `writer_lock::exclusive`/`shared`, helper
+`git_mutation_lock.hold` for an already verified descriptor and `exclusive_lease`
+for a no-follow regular lock file. These never join the task-writer nested deadline,
+so an outer maintenance hold cannot turn an inner command writer into an immediate
+refusal. Each owner keeps its own busy outcome and safe next step; contention is
+not an I/O error, and a missing, replaced or unsafe input is neither.
+
+- **Workspace admission:** a shared, nonblocking flock on the workspace directory
+  inode (`task_resource_fence`). Readers and writers coexist; exclusive cleanup and
+  inherited checks refuse while any admission is held. Busy says maintenance is
+  reclaiming resources; retry later. Maintenance single-flight is a separate
+  exclusive flock on `scratch.noindex/.pivan-maintenance`, taken under admission.
+- **Storage changes:** pin and share each ancestor, then exclusively lock the
+  measured root or container, all immediately. Keep the same-owner writable,
+  same-device and identity checks, advance the stamp by at least 1 ns and `fsync`,
+  and hold through the effect. Scanner samples take short shared holds; contention
+  is `filesystem-changed`, a lock error `io-error`. A refused change has no stamp
+  and no deletion. The derived scan cache writer refuses immediately as
+  `cache-writer-busy`.
+- **Worktree removal:** the admission, the coordination files in the Git common
+  directory (`pivan-primary-sync.lock`, `pivan-task-id-migration.lock`,
+  `pivan-release-packaging.lock`, then Git mutation), maintenance, the exclusive
+  admin admission and the measured worktree root, acquired in that order and
+  released in reverse. Every one refuses immediately; cancellation is checked
+  before the effect. Primary sync after a merge holds the same sync file and
+  rechecks its identity after locking.
+- **Remote CI and branch health:** per-task `remote-ci-operation.lock` and
+  `remote-ci-control.lock` are independent verified leases that refuse with
+  `RemoteCiBusy` (`outcome: busy`). The branch-health store directory and its
+  `observe.lock` refuse immediately with `StoreBusy`; observation stays
+  single-flight and publication keeps its snapshot generation check and atomic
+  replace. A busy store changes nothing.
+- **App stores:** session grouping refuses immediately. The bundled skill cache
+  waits up to the shared five-second budget because session preparation is an
+  operator-visible command.
+
+Exceptions, each with its owner's tests:
+
+- **Local CI history** appends wait up to five seconds instead of refusing at once:
+  a refusal drops that record, and holders only append one line. After the budget
+  it refuses with no partial record and arms no recovery; history failures never
+  change the monitor result. The in-process mutex still serializes same-app
+  appends with pruning.
+- **`managed_tools.py`** keeps its own immediate flocks (selection cache, operation
+  store with a 100 ms store budget, per-operation leases). The prerequisite
+  installer ships that file alone, so it cannot import the runtime adapters.
+- **Persistent claims, not locks:** startup claims, the Pivan-taken index lock,
+  creator name capability and exclusive-create temporary or receipt files. They
+  survive crashes by design and are removed only by identity.
+- **Different coordination:** the production singleton's `fcntl` record lock, Git
+  and Cargo internal locks, in-memory mutexes, Pi's `settings.json.lock` directory
+  and build/test-only checkout leases.
 
 ## Explicit maintenance versus automatic sync
 

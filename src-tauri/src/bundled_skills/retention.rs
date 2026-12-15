@@ -17,27 +17,18 @@ pub(super) fn generation_name(name: &str) -> bool {
 
 #[cfg(unix)]
 pub(super) fn lock(cache: &Path) -> Result<File, String> {
-    use std::os::fd::AsRawFd;
     use std::os::unix::fs::OpenOptionsExt;
     let directory = fs::OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC)
         .open(cache)
         .map_err(|e| format!("cannot open skill cache {}: {e}", cache.display()))?;
-    let started = std::time::Instant::now();
-    loop {
-        if unsafe { libc::flock(directory.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0 {
-            same_entry(cache, &directory.metadata().map_err(|e| e.to_string())?)?;
-            return Ok(directory);
-        }
-        let error = std::io::Error::last_os_error();
-        if error.kind() != std::io::ErrorKind::WouldBlock
-            || started.elapsed() >= std::time::Duration::from_secs(5)
-        {
-            return Err(format!("cannot coordinate skill cache {}: {error}; retry session preparation after the other writer finishes", cache.display()));
-        }
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
+    use crate::writer_lock::{exclusive, Resource, COMMAND_WAIT};
+    exclusive(&directory, Resource::SkillCache, COMMAND_WAIT)
+        .and_then(|admission| admission.held())
+        .map_err(|e| format!("{e} ({})", cache.display()))?;
+    same_entry(cache, &directory.metadata().map_err(|e| e.to_string())?)?;
+    Ok(directory)
 }
 
 #[cfg(not(unix))]

@@ -69,7 +69,7 @@ Every production `unsafe` block relies on the invariant stated here for its call
 
 - `src-tauri/src/app_operations.rs` — `kill`
 - `src-tauri/src/app_paths.rs` — `from`, `from_ptr`, `getpwuid`, `getuid`
-- `src-tauri/src/bundled_skills/retention.rs` — `flock`, `from_raw_fd`, `openat`, `renameat2`, `renameatx_np`, `unlinkat`
+- `src-tauri/src/bundled_skills/retention.rs` — `from_raw_fd`, `openat`, `renameat2`, `renameatx_np`, `unlinkat`
 - `src-tauri/src/claude_code_subscription.rs` — `access`
 - `src-tauri/src/diagnostic_probe.rs` — `kill`
 - `src-tauri/src/file_watcher/scoped.rs` — `fcntl`, `from_raw_fd`, `kevent`, `kqueue`, `null`, `zeroed`
@@ -80,31 +80,29 @@ Every production `unsafe` block relies on the invariant stated here for its call
 - `src-tauri/src/git_ops/mutation_lock.rs` — `geteuid`
 - `src-tauri/src/lib.rs` — `set_app_dock_icon_from_png`, `set_dev_dock_badge`
 - `src-tauri/src/lifecycle_diagnostics.rs` — `pivan_lifecycle_observe`, `pivan_lifecycle_os_version`
-- `src-tauri/src/local_ci_history/storage.rs` — `flock`
 - `src-tauri/src/managed_git_tools.rs` — `getuid`
 - `src-tauri/src/memory_footprint.rs` — `fcntl`, `proc_pid_rusage`, `extern "C"`
 - `src-tauri/src/pi_attachments/temp_storage.rs` — `from_raw_fd`, `geteuid`, `mkdirat`, `openat`, `unlinkat`
 - `src-tauri/src/pi_live/connection_recovery.rs` — `pivan_connection_fixture_wake`, `pivan_connection_observe`
 - `src-tauri/src/pi_live/connection_recovery/connectivity.rs` — `pivan_connection_resolve`
 - `src-tauri/src/pi_rpc_ops.rs` — `kill`
-- `src-tauri/src/pi_session_grouping.rs` — `flock`
 - `src-tauri/src/quit_confirmation.rs` — `pivan_quit_install`
 - `src-tauri/src/screenshot_ops/native.rs` — `from_ptr`, `from_raw`, `from_raw_parts`, `into_raw`, `new`, `pivan_webkit_snapshot`, `*context`, `extern "C"`
 - `src-tauri/src/single_instance.rs` — `fcntl`, `from_raw_fd`, `getppid`, `getuid`, `openat`, `zeroed`
 - `src-tauri/src/storage_usage/scan.rs` — `__errno_location`, `__error`, `assume_init`, `close`, `closedir`, `fcntl`, `fdopendir`, `from_ptr`, `from_raw_fd`, `fstatat`, `openat`, `readdir`, `*errno`
 - `src-tauri/src/storage_usage/scan/incremental.rs` — `dirfd`
-- `src-tauri/src/storage_usage/scan/incremental/roots.rs` — `flock`, `from_raw_fd`, `openat`
-- `src-tauri/src/storage_usage/scan/incremental/roots/cache.rs` — `flock`, `from_raw_fd`, `mkdirat`, `openat`, `renameat`, `unlinkat`
+- `src-tauri/src/storage_usage/scan/incremental/roots.rs` — `from_raw_fd`, `openat`
+- `src-tauri/src/storage_usage/scan/incremental/roots/cache.rs` — `from_raw_fd`, `mkdirat`, `openat`, `renameat`, `unlinkat`
 - `src-tauri/src/storage_usage/scan/incremental/roots/shallow.rs` — `dirfd`
 - `src-tauri/src/storage_usage/scan/system_temp.rs` — `getuid`
 - `src-tauri/src/task_created/notification.rs` — `from_raw_fd`, `kevent`, `kqueue`, `null`, `null_mut`, `zeroed`
-- `src-tauri/src/task_resource_fence.rs` — `flock`, `from_raw_fd`, `mkdirat`, `openat`, `renameat`, `unlinkat`
+- `src-tauri/src/task_resource_fence.rs` — `from_raw_fd`, `mkdirat`, `openat`, `renameat`, `unlinkat`
 - `src-tauri/src/task_start/retention.rs` — `from_raw_fd`, `openat`
 - `src-tauri/src/workspace_ops.rs` — `from_raw_fd`, `mkdirat`, `openat`
 - `src-tauri/src/workspace_ops/dropped_entries.rs` — `renameat2`, `renameatx_np`
 - `src-tauri/src/workspace_ops/log_tail.rs` — `from_raw_fd`, `openat`
 - `src-tauri/src/workspace_ops/screenshots.rs` — `close`, `closedir`, `dup`, `fdopendir`, `from_ptr`, `from_raw_fd`, `openat`, `readdir`
-- `src-tauri/src/workspace_ops/storage_change.rs` — `flock`, `from_raw_fd`, `geteuid`, `openat`
+- `src-tauri/src/workspace_ops/storage_change.rs` — `from_raw_fd`, `geteuid`, `openat`
 - `src-tauri/src/writer_lock.rs` — `fcntl`, `flock`, `last_os_error`
 - `src-tauri/src/workspace_ops/storage_change/inventory.rs` — `__errno_location`, `__error`, `assume_init`, `close`, `closedir`, `fcntl`, `fdopendir`, `from_ptr`, `from_raw_fd`, `fstatat`, `openat`, `readdir`, `*errno`
 - `scripts/check-rust-backend-guardrails.py` — `check_unsafe_invariants`

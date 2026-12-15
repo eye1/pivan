@@ -77,3 +77,45 @@ def test_generation_token_is_durable_and_changes_without_task_scratch(tmp_path):
     second = fence.revisions(tmp_path, task)
     assert first[0]["token"] != second[0]["token"]
     assert not (tmp_path / "scratch.noindex/E0005/T0001").exists()
+
+
+def test_maintenance_holder_crash_releases_admission_and_sweep(tmp_path):
+    import subprocess
+    code = """
+import os, sys
+sys.path.insert(0, sys.argv[1])
+from task_resource_fence import maintenance
+with maintenance(sys.argv[2]):
+    print('held', flush=True)
+    sys.stdin.readline()
+    os._exit(9)
+"""
+    with subprocess.Popen([sys.executable, "-I", "-c", code, str(MODULE.parent), str(tmp_path)],
+                          stdin=subprocess.PIPE, stdout=subprocess.PIPE) as child:
+        assert child.stdout.readline() == b"held\n"
+        with pytest.raises(fence.AdmissionBusy, match="sweep already active"):
+            with fence.maintenance(tmp_path):
+                pass
+        with fence.admission(tmp_path):
+            pass
+        child.communicate(b"exit\n", timeout=60)
+    with fence.maintenance(tmp_path) as directory:
+        fence.verify_maintenance(tmp_path, directory)
+
+
+def test_inherited_admission_must_be_the_shared_workspace_lease(tmp_path, monkeypatch):
+    import os
+    fd = os.open(tmp_path, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        monkeypatch.setenv("PIVAN_RESOURCE_FENCE_FD", str(fd))
+        with fence.admission(tmp_path, exclusive=True):
+            assert not fence.inherited_admission(tmp_path)
+        assert fence.inherited_admission(tmp_path)
+        with pytest.raises(fence.AdmissionBusy):
+            with fence.admission(tmp_path, exclusive=True):
+                pytest.fail("cleanup admitted over an inherited pin")
+        other = tmp_path / "other"
+        other.mkdir()
+        assert not fence.inherited_admission(other)
+    finally:
+        os.close(fd)

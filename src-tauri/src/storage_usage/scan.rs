@@ -125,6 +125,15 @@ impl Node {
     }
 }
 
+fn share_sample(file: &File) -> Result<(), &'static str> {
+    use crate::writer_lock::{shared, Admission, Resource};
+    match shared(file, Resource::ScanSample, std::time::Duration::ZERO) {
+        Ok(Admission::Held(())) => Ok(()),
+        Ok(Admission::Busy(_)) => Err("filesystem-changed"),
+        Err(_) => Err("io-error"),
+    }
+}
+
 fn io_reason(error: std::io::Error) -> &'static str {
     match error.kind() {
         std::io::ErrorKind::NotFound => "root-missing",

@@ -1,5 +1,23 @@
 use super::*;
 
+fn admit_after_release(root: &Path) -> AdmissionLease {
+    let deadline = std::time::Instant::now() + Duration::from_secs(2);
+    loop {
+        match admit(root) {
+            Ok(lease) => return lease,
+            Err(error) if std::time::Instant::now() >= deadline => panic!("{error}"),
+            Err(_) => std::thread::sleep(Duration::from_millis(10)),
+        }
+    }
+}
+
+fn released(file: &File) -> bool {
+    matches!(
+        writer_lock::exclusive(file, Resource::WorkspaceAdmission, Duration::from_secs(2)),
+        Ok(writer_lock::Admission::Held(()))
+    )
+}
+
 #[test]
 fn retention_transport_is_bounded_and_refuses_corrupt_or_redirected_state() {
     use std::os::unix::fs::symlink;
@@ -41,10 +59,7 @@ fn shared_admission_blocks_exclusive_cleanup_without_allocating_files() {
     );
     drop(lease);
     drop(other);
-    assert_eq!(
-        unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) },
-        0
-    );
+    assert!(released(&file));
     assert!(admit(root.path()).is_err());
 }
 
@@ -104,4 +119,63 @@ fn generation_records_are_outside_task_scratch() {
     lease.invalidate(root.path(), Some(&task)).unwrap();
     assert_ne!(first, std::fs::read(path).unwrap());
     assert!(!root.path().join("scratch.noindex/E0005/T0001").exists());
+}
+
+const HELPER_CLEANUP: &str = "import sys; sys.path.insert(0, sys.argv[1]); from task_resource_fence import admission\nwith admission(sys.argv[2], exclusive=True):\n print('held', flush=True); sys.stdin.readline()";
+const HELPER_PROBE: &str = "import sys; sys.path.insert(0, sys.argv[1]); from task_resource_fence import AdmissionBusy, admission\nwith admission(sys.argv[2]):\n pass\ntry:\n with admission(sys.argv[2], exclusive=True):\n  print('exclusive')\nexcept AdmissionBusy:\n print('busy')";
+
+fn helper_probe(root: &Path) -> String {
+    let agent = Path::new(env!("CARGO_MANIFEST_DIR")).join("../tools/pivan-harness/runtime/agent");
+    let output = std::process::Command::new("python3")
+        .args(["-I", "-c", HELPER_PROBE])
+        .arg(agent)
+        .arg(root)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8(output.stdout).unwrap().trim().to_string()
+}
+
+#[test]
+fn native_admission_and_helper_cleanup_exclude_each_other_across_processes() {
+    use crate::test_support::HelperHolder;
+    let root = tempfile::tempdir().unwrap();
+    let lease = admit(root.path()).unwrap();
+    assert_eq!(helper_probe(root.path()), "busy");
+    drop(lease);
+    assert!(released(&File::open(root.path()).unwrap()));
+    assert_eq!(helper_probe(root.path()), "exclusive");
+
+    let cleanup = HelperHolder::spawn(HELPER_CLEANUP, &[root.path()]);
+    let refused = admit(root.path()).err().unwrap();
+    assert!(refused.contains("reclaiming task resources"), "{refused}");
+    cleanup.release();
+    drop(admit_after_release(root.path()));
+
+    let crashed = HelperHolder::spawn(HELPER_CLEANUP, &[root.path()]);
+    assert!(admit(root.path()).is_err());
+    crashed.crash();
+    drop(admit_after_release(root.path()));
+    assert_eq!(std::fs::read_dir(root.path()).unwrap().count(), 0);
+}
+
+#[test]
+fn replaced_workspace_is_refused_after_admission() {
+    let parent = tempfile::tempdir().unwrap();
+    let root = parent.path().join("workspace");
+    std::fs::create_dir(&root).unwrap();
+    let lease = admit(&root).unwrap();
+    std::fs::rename(&root, parent.path().join("moved")).unwrap();
+    std::fs::create_dir(&root).unwrap();
+    drop(lease);
+    let moved = File::open(parent.path().join("moved")).unwrap();
+    assert!(
+        released(&moved),
+        "a dropped admission must release the original inode"
+    );
+    drop(admit_after_release(&root));
 }

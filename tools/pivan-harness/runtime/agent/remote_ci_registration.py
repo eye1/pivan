@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from contextlib import contextmanager
-import fcntl
 import importlib.util
 import json
 import os
@@ -488,15 +487,9 @@ def operation_lock(path: Path, *, name: str = "remote-ci-operation.lock"):
         no_symlink_components(scratch, root)
         scratch.mkdir(parents=True, exist_ok=True)
         no_symlink_components(scratch, root)
-        with (scratch / name).open("a") as handle:
-            try:
-                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError as exc:
-                raise RemoteCiBusy(path, name) from exc
-            try:
-                yield
-            finally:
-                fcntl.flock(handle, fcntl.LOCK_UN)
+        from git_mutation_lock import exclusive_lease
+        with exclusive_lease(scratch / name, busy=lambda: RemoteCiBusy(path, name)):
+            yield
 
 
 def observe_workspace_result(root: Path, *, refresh_metadata: bool = False) -> dict[str, Any]:

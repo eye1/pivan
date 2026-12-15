@@ -21,6 +21,14 @@ pub(crate) enum Resource {
     StartChannel,
     StartStore,
     SuccessorLedger,
+    WorkspaceAdmission,
+    StorageAncestor,
+    StorageRoot,
+    ScanSample,
+    ScanCache,
+    SessionGrouping,
+    SkillCache,
+    LocalCiHistory,
 }
 
 pub(crate) enum Admission<G> {
@@ -55,6 +63,24 @@ impl<G> Admission<G> {
             Self::Busy(Resource::GitMutation) => {
                 Err("Task creation owns Git mutation; retry after it finishes".into())
             }
+            Self::Busy(Resource::WorkspaceAdmission) => Err(
+                "Workspace maintenance is reclaiming task resources; retry admission shortly".into(),
+            ),
+            Self::Busy(Resource::StorageAncestor) => {
+                Err("Storage deletion ancestor busy before effects".into())
+            }
+            Self::Busy(Resource::StorageRoot) => Err(
+                "Storage root is busy (a scan or another change holds it); nothing was changed. Retry after it finishes.".into(),
+            ),
+            Self::Busy(Resource::ScanSample) => Err("filesystem-changed".into()),
+            Self::Busy(Resource::ScanCache) => Err("cache-writer-busy".into()),
+            Self::Busy(Resource::SessionGrouping) => Err("Grouping storage busy".into()),
+            Self::Busy(Resource::SkillCache) => Err(
+                "Skill cache is busy (another session is preparing it); retry session preparation after the other writer finishes".into(),
+            ),
+            Self::Busy(Resource::LocalCiHistory) => Err(
+                "Local CI history is busy; this record was not written and the monitor result is unchanged".into(),
+            ),
         }
     }
 }
@@ -106,8 +132,25 @@ pub(crate) fn exclusive(
     resource: Resource,
     wait: Duration,
 ) -> Result<Admission<()>, String> {
+    try_flock(lock, libc::LOCK_EX, resource, wait)
+}
+
+pub(crate) fn shared(
+    lock: &fs::File,
+    resource: Resource,
+    wait: Duration,
+) -> Result<Admission<()>, String> {
+    try_flock(lock, libc::LOCK_SH, resource, wait)
+}
+
+fn try_flock(
+    lock: &fs::File,
+    operation: libc::c_int,
+    resource: Resource,
+    wait: Duration,
+) -> Result<Admission<()>, String> {
     poll(resource, wait, || loop {
-        if unsafe { libc::flock(lock.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0 {
+        if unsafe { libc::flock(lock.as_raw_fd(), operation | libc::LOCK_NB) } == 0 {
             return Ok(Some(()));
         }
         let error = std::io::Error::last_os_error();
