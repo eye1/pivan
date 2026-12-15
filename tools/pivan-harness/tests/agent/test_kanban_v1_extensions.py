@@ -176,5 +176,5 @@ def test_extension_record_cannot_bypass_competing_writer(completion_task):
     finally:
         os.close(fd)
     assert result.returncode != 0
-    assert "writer is busy" in result.stdout
+    assert "Task folder is busy" in result.stdout
     assert snapshot(task) == before

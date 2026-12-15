@@ -20,11 +20,11 @@ feature and backend guides own their specialized contracts.
 | Retained pure folders          | Pure logic and parsing                                 | React, JSX, side effects                            |
 | Rust `lib.rs`                  | Plugin/state wiring, setup, command registration       | Capability policy, transport payload definitions    |
 | Rust transport                 | Command/wire mappings, static capability wiring        | Inner policy or new authority                       |
-| Rust native support            | App-owned paths, durable whole-file replacement        | Capability policy, references to other capabilities |
+| Rust native support            | App paths, durable replacement, shared writer locks    | Capability policy, references to other capabilities |
 | Rust adapters                  | Native effects, observations, resource lifetime        | Copies of migrated inner policy                     |
 | Rust application/domain crates | Capability use cases/ports, pure values and policy     | Tauri, native I/O, clocks, process or env reads     |
 
-Feature outer layers are `adapters/`, `state/`, `hooks/`, `ui/` and `events/`. The retained UI folders are `surfaces/`, `components/` and `hooks/`; the retained pure folders are `lib/` and `parsers/`. Native support is `app_paths.rs` and `atomic_file.rs`. [State architecture](state-architecture.md) owns the Redux rules; [feature boundaries](frontend-feature-boundaries.md#allowed-graph) owns the exact import rules for each layer.
+Feature outer layers are `adapters/`, `state/`, `hooks/`, `ui/` and `events/`. The retained UI folders are `surfaces/`, `components/` and `hooks/`; the retained pure folders are `lib/` and `parsers/`. Native support is `app_paths.rs`, `atomic_file.rs` and `writer_lock.rs`. [State architecture](state-architecture.md) owns the Redux rules; [feature boundaries](frontend-feature-boundaries.md#allowed-graph) owns the exact import rules for each layer.
 
 Practical defaults:
 

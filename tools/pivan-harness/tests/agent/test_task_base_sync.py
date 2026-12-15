@@ -1,15 +1,19 @@
+from contextlib import contextmanager
 from dataclasses import dataclass
+import json
 from pathlib import Path
 
 import pytest
 
+import git_mutation_lock as locks
+import task_base_sync as base_sync
 from git_mutation_lock import git_mutation
 from harness_kit import (
-    HARNESS_ROOT, build_task, build_workspace, cli, git, head, isolated_env, repo_catalog_data,
+    HARNESS_ROOT, FakeClock, build_task, build_workspace, cli, git, head, held_writer, isolated_env, repo_catalog_data,
     repository_record, seeded_remote_checkout, task_metadata, write_kanban, write_raw,
 )
 from task_scratch import task_scratch_path
-from task_worktree_owner import bind, registration_paths
+from task_worktree_owner import NAME, bind, registration_paths
 
 
 ENTRY = HARNESS_ROOT / "cli.py"
@@ -194,6 +198,42 @@ def test_refuses_unsafe_state_before_fetch(world, state, reason):
     result = assert_status(world.sync(), "refused", 1)
     assert result["reason"] == reason and result["fetched"] is False
     assert head(world.feature) == before
+    assert git(world.feature, "cat-file", "-e", tip, check=False).returncode != 0
+
+
+@pytest.mark.parametrize("race", ["busy", "selection", "owner"])
+def test_revalidate_after_releasing_preflight_before_fetch(world, monkeypatch, race):
+    tip = world.publish()
+    clock = FakeClock()
+    monkeypatch.setattr(locks, "time", clock)
+    monkeypatch.setenv("PIVAN_WORKSPACE_ROOT", str(world.workspace))
+    monkeypatch.setenv("PIVAN_WORKTREE_ROOT", str(world.worktrees))
+
+    @contextmanager
+    def competing_writer(common, *, anchor):
+        with held_writer(world.task):
+            if race == "busy":
+                with git_mutation(common, anchor=anchor):
+                    yield
+                return
+            if race == "selection":
+                write_kanban(world.task, task_metadata(repositories=[
+                    repository_record(world.repo, base="release/stable", feature=BRANCH),
+                ]))
+            else:
+                receipt = registration_paths(world.feature)[0] / NAME
+                receipt.write_text(json.dumps({**json.loads(receipt.read_text()), "exclusive": False}))
+        with git_mutation(common, anchor=anchor):
+            yield
+
+    monkeypatch.setattr(base_sync, "git_mutation", competing_writer)
+    result = base_sync.sync(world.task)
+    assert result["status"] == "refused" and not result["fetched"], result
+    assert not clock.delays
+    if race == "busy":
+        assert "Task folder is busy" in result["message"]
+    else:
+        assert result["reason"] == "selection", result
     assert git(world.feature, "cat-file", "-e", tip, check=False).returncode != 0
 
 

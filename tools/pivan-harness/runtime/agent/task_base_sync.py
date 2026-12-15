@@ -6,12 +6,11 @@ import os
 from pathlib import Path
 import re
 
-from git_mutation_lock import GitMutationBusy, git_mutation
+from git_mutation_lock import BACKGROUND, COMMAND, GitMutationBusy, git_mutation, task_folder
 import source_setup_io as source
 import source_setup_rules as rules
 import task_base_sync_git as git
 from task_scratch import no_symlink_components, path_identity, same_object, task_scratch_path
-from task_scratch_categories import scratch_lease
 from task_worktree_owner import read_owner, registration_paths
 from task_worktree_preflight import EPIC_SUMMARY, OPERATIONS, TASK_STATE, summary_pattern
 from worktree_paths import repo_root, worktree_path
@@ -151,10 +150,10 @@ def preview(selection, admin, result):
     result["status"] = "dry-run"
 
 
-def integrate(selection, task, workspace, admin, common, result):
+def integrate(selection, task, workspace, admin, common, result, *, repo, task_id):
     root = selection.root
-    with git_mutation(common, anchor=root):
-        if (select(task, workspace, selection.repo) != selection
+    with git_mutation(common, anchor=root), task_folder(task, workspace, wait=BACKGROUND) as current_id:
+        if (current_id != task_id or select(task, workspace, repo) != selection
                 or identity(selection, task, workspace) != (admin, common)):
             raise Refusal("selection", "Source allocation changed; inspect it before syncing.")
         head, origin = preflight(selection, admin)
@@ -193,14 +192,14 @@ def sync(task_path, repo=None, *, dry_run=False):
         git.require_environment()
         workspace = source.workspace_root()
         task = source.resolve_task_path(task_path, workspace)
-        with nullcontext() if dry_run else scratch_lease(task, workspace, operation="base sync"):
+        with nullcontext() if dry_run else task_folder(task, workspace, wait=COMMAND) as task_id:
             selection = select(task, workspace, repo)
             result.update(repo=selection.repo, worktree=str(selection.root), branch=selection.branch, base=selection.base)
             admin, common = identity(selection, task, workspace)
             if dry_run:
                 preview(selection, admin, result)
-            else:
-                integrate(selection, task, workspace, admin, common, result)
+        if not dry_run:
+            integrate(selection, task, workspace, admin, common, result, repo=repo, task_id=task_id)
     except (ValueError, OSError, RuntimeError) as exc:
         if isinstance(exc, Refusal):
             reason = exc.code

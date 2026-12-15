@@ -59,9 +59,13 @@ def main():
         if sys.argv[1] == "list" and len(sys.argv) != 3:
             print("Usage: pivan-harness checklist list <path>", file=sys.stderr)
             sys.exit(1)
+        from git_mutation_lock import WriterBusy
+        from task_resource_fence import AdmissionBusy
         path = resolve_arg(sys.argv[2])
         try:
             item_operation(sys.argv[1], path, sys.argv[3:])
+        except (WriterBusy, AdmissionBusy) as exc:
+            sys.exit(str(exc))
         except UnicodeDecodeError:
             print(f"Cannot decode checklist file as UTF-8: {path}. "
                   "Save the file as UTF-8 and retry.", file=sys.stderr)

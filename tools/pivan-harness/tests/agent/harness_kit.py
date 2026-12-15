@@ -1,3 +1,5 @@
+from contextlib import contextmanager
+import fcntl
 import importlib.util
 import json
 import os
@@ -94,6 +96,16 @@ def load_module(path, name):
     sys.modules[name] = module
     spec.loader.exec_module(module)
     return module
+
+
+@contextmanager
+def held_writer(path):
+    fd = os.open(path, os.O_RDONLY)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        yield fd
+    finally:
+        os.close(fd)
 
 
 class FakeClock:

@@ -124,7 +124,7 @@
     {
       "path": "docs/pivan-harness-cli.md",
       "section": "## Attributed task completion",
-      "bytes": 7784,
+      "bytes": 7763,
       "reason": "Existing CLI reference groups the interface, limits and recovery behavior at its routed heading."
     },
     {
@@ -202,7 +202,7 @@
     {
       "path": "docs/task-scratch.md",
       "section": "## Explicit recovery and disposable categories",
-      "bytes": 7365,
+      "bytes": 7257,
       "reason": "Existing scratch contract groups retention boundaries with exact recovery and verification steps."
     },
     {

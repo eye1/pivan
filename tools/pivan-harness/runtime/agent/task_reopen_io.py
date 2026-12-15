@@ -4,7 +4,7 @@ import sys
 
 import task_completion as writer
 from task_reopen_rules import single_line
-from task_scratch import no_symlink_components, task_scratch_path
+from task_scratch import no_symlink_components, task_scratch_path, task_workspace
 
 
 def target(requested, workspace):
@@ -12,7 +12,7 @@ def target(requested, workspace):
     if path != path.resolve():
         raise ValueError("Reopen requires a canonical task path, not a symlink or redirected path.")
     task = path.parent if path.name == "checklist.md" else path
-    writer.task_workspace(task, workspace)
+    task_workspace(task, workspace)
     return task
 
 

@@ -1,21 +1,17 @@
 from contextlib import contextmanager
-import fcntl
 import json
 import os
 import subprocess
 import sys
 from pathlib import Path
 import stat
-import threading
 
 from atomic_write import PersistedWriteError as PersistedWriteError, write_atomic
-from git_mutation_lock import index_writer
+from git_mutation_lock import COMMAND, index_writer, kanban_writer, task_folder
 from git_probe import run_git_probe
 import task_completion_policy
 from task_completion_policy import CAPABILITY as CAPABILITY, KANBAN_CLOSE_REASON as KANBAN_CLOSE_REASON
-from task_resource_fence import admission
-from task_scratch import (ACTIVE_DISPATCHER_STATES, WORKSPACE_SCRATCH_DIR, task_workspace,
-                          no_symlink_components, TASK_ID, EPIC_ID)
+from task_scratch import ACTIVE_DISPATCHER_STATES
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import managed_tools
@@ -104,56 +100,14 @@ def read_regular(path, *, max_bytes=1024 * 1024):
 
 
 @contextmanager
-def task_writer(task, workspace):
-    task_workspace(task, workspace)
+def completion_snapshot(task, workspace, *, wait):
     selected = os.environ.get("PIVAN_WORKSPACE_ROOT")
     if selected and Path(selected).resolve() != workspace:
         raise ValueError("Completion target is outside the selected workspace.")
-    with admission(workspace):
-        fd = os.open(task, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-        try:
-            try:
-                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError as error:
-                raise ValueError("Task completion writer is busy; reconcile after the current writer finishes.") from error
-            identity = os.fstat(fd)
-            before = {name: read_regular(task / name) for name in ("checklist.md", "kanban.json", ".lock")}
-            yield before, (identity.st_dev, identity.st_ino)
-            unchanged(task, {}, identity=(identity.st_dev, identity.st_ino))
-        finally:
-            os.close(fd)
-
-
-_kanban_writers = threading.local()
-
-
-@contextmanager
-def kanban_writer(task):
-    task = Path(task)
-    workspace = task.parents[2]
-    if (not TASK_ID.fullmatch(task.name) or not EPIC_ID.fullmatch(task.parent.name)
-            or task.parent.parent != workspace / "epics"):
-        raise ValueError(f"expected canonical Kanban task identity: {task}")
-    no_symlink_components(task, workspace)
-    held = getattr(_kanban_writers, "held", set())
-    if task in held:
-        yield
-        return
-    with admission(workspace):
-        scratch = workspace / WORKSPACE_SCRATCH_DIR / task.parent.name[:5] / task.name[:5]
-        no_symlink_components(scratch, workspace)
-        scratch.mkdir(parents=True, exist_ok=True)
-        no_symlink_components(scratch, workspace)
-        fd = os.open(scratch, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-        try:
-            fcntl.flock(fd, fcntl.LOCK_EX)
-            _kanban_writers.held = held | {task}
-            try:
-                yield
-            finally:
-                _kanban_writers.held = held
-        finally:
-            os.close(fd)
+    with task_folder(task, workspace, wait=wait) as identity:
+        before = {name: read_regular(task / name) for name in ("checklist.md", "kanban.json", ".lock")}
+        yield before, identity
+        unchanged(task, {}, identity=identity)
 
 
 def settle_kanban_run(metadata):
@@ -175,7 +129,7 @@ def unchanged(task, expected, *, identity=None):
 
 def replace(path: Path, expected: bytes, content: str):
     if path.name == "kanban.json":
-        with kanban_writer(path.parent):
+        with kanban_writer(path.parent, wait=COMMAND):
             return _replace(path, expected, content)
     return _replace(path, expected, content)
 

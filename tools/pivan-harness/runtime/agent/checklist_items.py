@@ -1,13 +1,14 @@
 from __future__ import annotations
 
-from contextlib import contextmanager
+from contextlib import contextmanager, ExitStack
 from dataclasses import dataclass
-import fcntl
 import os
 from pathlib import Path
 import secrets
 import stat
 
+from git_mutation_lock import COMMAND, checklist_writer, task_folder
+from task_scratch import EPIC_ID, TASK_ID
 from checklist_progress import visible_lines
 from checklist_rules import Item as Item, checked_content as checked_content, select_items as select_items
 from checklist_rules import index_items as index_visible_items
@@ -75,18 +76,20 @@ class Snapshot:
 
 @contextmanager
 def read_snapshot(path: Path, *, writable: bool):
-    parent = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-    fd = None
-    try:
+    with ExitStack() as guards:
+        parent = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        guards.callback(os.close, parent)
         fd = os.open(path.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
+        guards.callback(os.close, fd)
         info = os.fstat(fd)
         if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
             raise ValueError("Expected a singly linked regular checklist file; symlinks/hardlinks are unsafe.")
         if writable:
-            try:
-                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError as exc:
-                raise ValueError("Checklist is busy with another writer; inspect list and retry.") from exc
+            task = path.absolute().parent
+            if (path.name == 'checklist.md' and TASK_ID.fullmatch(task.name)
+                    and EPIC_ID.fullmatch(task.parent.name) and task.parent.parent.name == 'epics'):
+                guards.enter_context(task_folder(task, task.parents[2], wait=COMMAND))
+            guards.enter_context(checklist_writer(path, fd, wait=COMMAND))
         with os.fdopen(os.dup(fd), "rb") as file:
             data = file.read()
         if _fingerprint(os.fstat(fd)) != _fingerprint(info):
@@ -94,7 +97,3 @@ def read_snapshot(path: Path, *, writable: bool):
         snapshot = Snapshot(path, parent, data, info)
         snapshot.assert_current()
         yield snapshot
-    finally:
-        if fd is not None:
-            os.close(fd)
-        os.close(parent)

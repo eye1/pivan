@@ -373,8 +373,8 @@ def apply_candidate(root, root_fd, fd, ledger, row, record, now, app_pid, parent
     mutation_started = False
     transaction = ExitStack()
     try:
-        from task_scratch_categories import scratch_lease
-        transaction.enter_context(scratch_lease(task, root, operation="cleanup", wait=False))
+        from git_mutation_lock import BACKGROUND, task_folder
+        transaction.enter_context(task_folder(task, root, wait=BACKGROUND))
         scratch = task_scratch_path(task, root)
         category = row.get("category")
         preserved = row.get("preservedCategoryProof")

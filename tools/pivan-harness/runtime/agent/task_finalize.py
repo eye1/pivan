@@ -11,6 +11,7 @@ import subprocess
 import sys
 
 import task_completion
+from git_mutation_lock import COMMAND, kanban_writer, task_folder
 import task_scratch_hygiene
 from atomic_write import write_atomic
 from friction_entry_rules import count_entries
@@ -31,9 +32,11 @@ from task_completion_policy import (
     prior_completion,
     recovery_next_action,
     refusal_outcome,
+    same_close,
     task_ref,
     without_completed_blockers,
 )
+from task_scratch import task_workspace
 from task_start import COMPLETION_ACKNOWLEDGMENTS
 
 
@@ -118,7 +121,7 @@ def resolve_context(input_path: Path) -> FinalizeContext:
     if not re.match(r"^E\d{4}-", epic_dir.name):
         raise FinalizeError(f"could not derive epic directory from {task_dir}")
 
-    task_completion.task_workspace(task_dir, workspace)
+    task_workspace(task_dir, workspace)
     checklist_path = task_dir / "checklist.md"
     kanban_path = task_dir / "kanban.json"
     return FinalizeContext(
@@ -240,12 +243,12 @@ def register_base_remote_ci(ctx: FinalizeContext, pr_json: Path | None, result: 
     return True
 
 
-def backstop_change_size(ctx: FinalizeContext, result: FinalizeResult) -> dict | None:
+def backstop_change_size(ctx: FinalizeContext, result: FinalizeResult, *, recheck=None) -> dict | None:
     if ctx.kanban_path is None:
         return None
     try:
         import pr_change_size_record
-        outcomes = pr_change_size_record.backfill_missing(ctx.task_dir)
+        outcomes = pr_change_size_record.backfill_missing(ctx.task_dir, recheck=recheck)
         for outcome in outcomes:
             for warning in outcome["warnings"]:
                 print(f"WARNING: {warning}", file=sys.stderr)
@@ -397,14 +400,14 @@ def finalize(
             result.blockers.append(refusal)
             return result
     try:
-        with ExitStack() as stack:
-            with task_completion.kanban_writer(ctx.task_dir):
+        with kanban_writer(ctx.task_dir, wait=COMMAND):
+            with ExitStack() as stack:
                 prior, prior_actor, prior_judgment = prior_completion(task_completion.read_regular(ctx.checklist_path))
                 result.lifecycle_preexisting = result.lifecycle_persisted = prior
                 result.accepted_by = prior_actor
                 if prior:
                     result.pending_tail = "close-tail ownership/representation"
-                before, identity = stack.enter_context(task_completion.task_writer(ctx.task_dir, ctx.workspace))
+                before, identity = stack.enter_context(task_completion.completion_snapshot(ctx.task_dir, ctx.workspace, wait=COMMAND))
                 actor = current_owner or resolve_current_owner(ctx, result)
                 if not prior:
                     result.accepted_by = actor
@@ -481,14 +484,30 @@ def finalize(
                     result.changed.append(f"updated {ctx.kanban_path.relative_to(ctx.workspace)}")
                 result.completed_tails.append("kanban")
                 closed = json.loads(task_completion.read_regular(ctx.kanban_path)) if ctx.kanban_path else None
-            closed = backstop_change_size(ctx, result) or closed
-            result.pending_tail = "remote-CI enrollment"
-            if not register_base_remote_ci(ctx, pr_json, result):
-                if not result.next_action:
-                    result.next_action = "Completion persisted; repair the separate remote-CI enrollment tail. No merge was authorized."
-                return result
-            result.completed_tails.append("remote-CI enrollment")
-            result.pending_tail = "dependent summaries/unblock"
+
+        def recheck_close():
+            task_completion.unchanged(ctx.task_dir, {
+                "checklist.md": before["checklist.md"], ".lock": before[".lock"]}, identity=identity)
+            if closed is not None:
+                current = json.loads(task_completion.read_regular(ctx.kanban_path))
+                if not same_close(closed, current):
+                    raise ValueError("Lifecycle/control changed during close tail; lock release refused.")
+            elif task_completion.read_regular(ctx.task_dir / "kanban.json") is not None:
+                raise ValueError("Kanban appeared during close tail; lock release refused.")
+
+        result.pending_tail = "change-size backstop"
+        backstop_change_size(ctx, result, recheck=recheck_close)
+        result.pending_tail = "remote-CI enrollment"
+        recheck_close()
+        if not register_base_remote_ci(ctx, pr_json, result):
+            if not result.next_action:
+                result.next_action = "Completion persisted; repair the separate remote-CI enrollment tail. No merge was authorized."
+            return result
+        result.completed_tails.append("remote-CI enrollment")
+        result.pending_tail = "dependent summaries/unblock"
+        with task_folder(ctx.task_dir, ctx.workspace, wait=COMMAND), task_completion.index_lock(
+                ctx.workspace, task=ctx.task_dir, purpose="task-finalize"):
+            recheck_close()
             if not unblock_dependents(ctx, result):
                 result.next_action = "Completion persisted; repair dependent summary/unblock tail. Lock retained."
                 return result
@@ -498,16 +517,10 @@ def finalize(
                 result.next_action = "Completion persisted; repair INDEX.md sync. Lock retained."
                 return result
             result.completed_tails.append("INDEX sync")
-            result.pending_tail = "lock release"
-            with task_completion.kanban_writer(ctx.task_dir):
-                task_completion.unchanged(ctx.task_dir, {
-                    "checklist.md": before["checklist.md"], ".lock": before[".lock"]}, identity=identity)
-                if closed is not None:
-                    current = json.loads(task_completion.read_regular(ctx.kanban_path))
-                    if {k: v for k, v in current.items() if k != "remoteCi"} != {
-                            k: v for k, v in closed.items() if k != "remoteCi"}:
-                        raise ValueError("Lifecycle/control changed during close tail; lock release refused.")
-                remove_lock(ctx, result)
+        result.pending_tail = "lock release"
+        with kanban_writer(ctx.task_dir, wait=COMMAND), task_folder(ctx.task_dir, ctx.workspace, wait=COMMAND):
+            recheck_close()
+            remove_lock(ctx, result)
             result.completed_tails.append("lock release")
             for variable, helper, complete in COMPLETION_ACKNOWLEDGMENTS:
                 if not os.environ.get(variable):

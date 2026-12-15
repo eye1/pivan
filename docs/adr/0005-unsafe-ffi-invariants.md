@@ -77,7 +77,7 @@ Every production `unsafe` block relies on the invariant stated here for its call
 - `src-tauri/src/file_watcher/startup_capacity_tests.rs`
 - `src-tauri/src/git_ops.rs` — `geteuid`
 - `src-tauri/src/git_ops/comparison.rs` — `kill`
-- `src-tauri/src/git_ops/mutation_lock.rs` — `flock`, `geteuid`
+- `src-tauri/src/git_ops/mutation_lock.rs` — `geteuid`
 - `src-tauri/src/lib.rs` — `set_app_dock_icon_from_png`, `set_dev_dock_badge`
 - `src-tauri/src/lifecycle_diagnostics.rs` — `pivan_lifecycle_observe`, `pivan_lifecycle_os_version`
 - `src-tauri/src/local_ci_history/storage.rs` — `flock`
@@ -108,5 +108,6 @@ Every production `unsafe` block relies on the invariant stated here for its call
 - `src-tauri/src/workspace_ops/log_tail.rs` — `from_raw_fd`, `openat`
 - `src-tauri/src/workspace_ops/screenshots.rs` — `close`, `closedir`, `dup`, `fdopendir`, `from_ptr`, `from_raw_fd`, `openat`, `readdir`
 - `src-tauri/src/workspace_ops/storage_change.rs` — `flock`, `from_raw_fd`, `geteuid`, `openat`
+- `src-tauri/src/writer_lock.rs` — `flock`
 - `src-tauri/src/workspace_ops/storage_change/inventory.rs` — `__errno_location`, `__error`, `assume_init`, `close`, `closedir`, `fcntl`, `fdopendir`, `from_ptr`, `from_raw_fd`, `fstatat`, `openat`, `readdir`, `*errno`
 - `scripts/check-rust-backend-guardrails.py` — `check_unsafe_invariants`

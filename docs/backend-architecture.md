@@ -1010,7 +1010,7 @@ pair the rule is:
   direction the architecture wants, and the core is independently proven
   effect-free by the purity and Cargo checks below.
 - **Native support is an implicit leaf:** any `outer` capability may reference
-  `outer:native-support` (`app_paths.rs`, `atomic_file.rs`) without an entry.
+  `outer:native-support` (`app_paths.rs`, `atomic_file.rs`, `writer_lock.rs`) without an entry.
   Native support may not reference another outer capability, even if declared.
 - **Core → outer is always rejected:** a `domain` or `application` module
   referencing an `outer` module fails even if the pair is declared.

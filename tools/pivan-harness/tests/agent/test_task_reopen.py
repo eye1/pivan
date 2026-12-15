@@ -147,15 +147,72 @@ def test_refuses_invalid_arguments(task, capsys, args):
 
 def test_refuses_concurrent_task_writer(task, capsys):
     before = snapshot(task)
-    with use_case.writer.task_writer(task, task.parents[2]):
+    from git_mutation_lock import COMMAND, task_folder
+    with task_folder(task, task.parents[2], wait=COMMAND):
         code, result = invoke(task, capsys, *ARGS)
-    assert code == 1 and "writer is busy" in result["detail"]
+    assert code == 1 and "Task folder is busy" in result["detail"]
     assert snapshot(task) == before
+
+
+def test_reopen_waits_for_kanban_without_holding_task_folder(task, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    import threading
+    import git_mutation_lock as locks
+    from harness_kit import FakeClock
+    clock = FakeClock()
+    waiting, resume = threading.Event(), threading.Event()
+    result = rules.Result()
+
+    def pause(seconds):
+        waiting.set()
+        assert resume.wait(60)
+        clock.now += seconds
+
+    clock.sleep = pause
+    monkeypatch.setattr(locks, 'time', clock)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        try:
+            with locks.kanban_writer(task, wait=locks.COMMAND):
+                future = pool.submit(use_case.run, task, 'Follow up', list(ITEMS), result)
+                assert waiting.wait(60)
+                with locks.task_folder(task, task.parents[2], wait=locks.BACKGROUND):
+                    assert fact((task / 'checklist.md').read_text()) == CLOSURE
+                dry = finalize.finalize(finalize.resolve_context(task), close_authorized=True, dry_run=True)
+                assert dry.outcome == 'finalized', dry.blockers
+        finally:
+            resume.set()
+        future.result(timeout=60)
+    assert result.outcome == 'reopened', result.detail
+
+
+@pytest.mark.parametrize('reclose', [False, True])
+def test_stale_close_does_not_finish_after_concurrent_reopen(task, monkeypatch, reclose):
+    ctx = finalize.resolve_context(task)
+    original = finalize.backstop_change_size
+    captured = {}
+
+    def intervening(*args, **kwargs):
+        monkeypatch.setattr(finalize, 'backstop_change_size', original)
+        assert not (ctx.workspace / '.git/index.lock').exists()
+        result = rules.Result()
+        use_case.run(task, 'Follow up', list(ITEMS), result)
+        assert result.outcome == 'reopened', result.detail
+        if reclose:
+            newer = finalize.finalize(ctx, close_authorized=True)
+            assert newer.outcome == 'finalized', newer.blockers
+        captured.update(snapshot(task))
+
+    monkeypatch.setattr(finalize, 'backstop_change_size', intervening)
+    old = finalize.finalize(ctx, close_authorized=True)
+    assert old.outcome == 'finalized-partial' and old.lifecycle_preexisting
+    assert old.pending_tail == 'remote-CI enrollment'
+    assert snapshot(task) == captured
 
 
 def test_refuses_retention_admission_conflict(task, capsys):
     before = snapshot(task)
-    with use_case.writer.admission(task.parents[2], exclusive=True):
+    from task_resource_fence import admission
+    with admission(task.parents[2], exclusive=True):
         code, result = invoke(task, capsys, *ARGS)
     assert code == 1 and "admission busy" in result["detail"]
     assert snapshot(task) == before
@@ -228,7 +285,8 @@ def test_reopen_preserves_history_and_reclose_creates_new_fact(task, capsys):
     closed = json.loads((task / "kanban.json").read_bytes())
     assert closed["transitions"][:-1] == [CLOSE, event]
     assert closed["transitions"][-1]["toLane"] == "Done" and closed["transitions"][-1]["at"] == second[0]
-    assert finalize.finalize(finalize.resolve_context(task), close_authorized=True).outcome == "finalized"
+    repeated = finalize.finalize(finalize.resolve_context(task), close_authorized=True)
+    assert repeated.outcome == "finalized", repeated.blockers
     assert json.loads((task / "kanban.json").read_bytes())["transitions"] == closed["transitions"]
 
 
