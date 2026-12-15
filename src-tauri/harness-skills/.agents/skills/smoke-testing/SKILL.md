@@ -55,6 +55,14 @@ Screen Recording or other permissions, restart the operator app, or bypass a ref
 Unsupported visibility/frame telemetry stays unavailable, never inferred from health.
 Exact launch, capture and recovery commands belong in the applicable recipe.
 
+Presentation is also not consent to drive the operator's shared session: moving the
+real pointer, clicking or typing through system-wide input, or activating windows over
+their work. Prefer routes that leave their input alone: events posted to the target
+process, Accessibility actions, a supported test bridge, an isolated session or a step
+the operator performs. Take over shared input only with the operator's advance
+agreement for that scenario, after saying what will be controlled and for about how
+long. If focus moves away, stop and report; never reactivate the target repeatedly.
+
 ## Isolate fixtures and bind artifact identity
 
 Default to deterministic synthetic fixtures for routine smoke and regression checks.
