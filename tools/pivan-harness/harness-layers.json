@@ -460,7 +460,7 @@
     {"module": "rh-sync-progress", "bytes": 1548, "reason": "Summary regeneration moved into application and domain."},
     {"module": "rh-task-base-sync", "bytes": 2062, "reason": "Parse base-sync arguments with caller-relative paths, render results and map outcomes to exits."},
     {"module": "rh-task-ci-wait", "bytes": 6026, "reason": "Document the optional workflow hint in help and append it to bounded stderr progress (T2211)."},
-    {"module": "rh-task-create-name", "bytes": 4120, "reason": "Size when the ratchet was introduced."},
+    {"module": "rh-task-create-name", "bytes": 3867, "reason": "Lease probes and writer exclusion use the shared adapter."},
     {"module": "rh-task-create-session", "bytes": 5335, "reason": "Apply the shared caller-relative path contract at the existing CLI boundary (T2200)."},
     {"module": "rh-task-creation-check", "bytes": 1480, "reason": "Apply the shared caller-relative path contract at the existing CLI boundary (T2200)."},
     {"module": "rh-task-finalize", "bytes": 5208, "reason": "Render the post-close friction count at the existing caller-relative CLI boundary without replacing result fields."},

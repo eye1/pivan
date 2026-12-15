@@ -334,6 +334,27 @@ def test_retired_status_rejected_before_any_effect(status):
     opened.assert_not_called()
 
 
+def test_brief_legacy_contention_does_not_lose_post_push_receipt(tmp_path, monkeypatch):
+    import fcntl
+    import git_mutation_lock as locks
+    from harness_kit import held_writer
+    outbox = channel(tmp_path, tmp_path, 'fixture')
+    monkeypatch.setenv('PIVAN_TASK_CREATED_CHANNEL', str(outbox))
+    clock = FakeClock()
+    monkeypatch.setattr(locks, 'time', clock)
+    path = outbox / 'sequence.lock'
+    path.touch()
+    with locks.git_mutation(tmp_path, anchor=tmp_path), held_writer(path) as old:
+        def finish_previous_receipt(delay):
+            clock.now += delay
+            (outbox / 'sequence').write_text('1')
+            fcntl.flock(old, fcntl.LOCK_UN)
+        clock.sleep = finish_previous_receipt
+        notify_task_created(tmp_path, {'task_dir': EPIC + '/T0002-next', 'task_id': 'T0002', 'commit': B}, emit_warning)
+    assert clock.now == locks.POLL_SECONDS
+    assert [(r['sequence'], r['eventId']) for r in receipts(outbox)] == [(2, B)]
+
+
 def test_receipts_are_sequenced_idempotent_and_keep_the_counter_lock(tmp_path, monkeypatch):
     outbox = channel(tmp_path, tmp_path, "fixture")
     lock, counter = outbox / "sequence.lock", outbox / "sequence"

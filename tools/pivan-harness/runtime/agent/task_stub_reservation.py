@@ -38,14 +38,16 @@ def allocate_next_task_id(epic_dir: Path) -> str:
 def reserve(epic_path: Path, slug: str, *, workspace: Path, before_create=None) -> dict[str, str]:
     slug = validate_slug(slug)
     epic_dir = validate_epic_path(epic_path)
-    with reservation_lock(epic_dir, workspace):
+    with reservation_lock(epic_dir, workspace) as verify:
         validate_unique_task_ids(epic_dir)
         task_id = allocate_next_task_id(epic_dir)
         task_dir = epic_dir / f"{task_id}-{slug}"
         reservation = {"task_id": task_id, "task_dir": str(task_dir),
                        "version": None, "version_dir": str(task_dir)}
         if before_create is not None:
+            verify()
             before_create(reservation)
+        verify()
         try:
             create_task_directory(task_dir)
         except FileExistsError as exc:

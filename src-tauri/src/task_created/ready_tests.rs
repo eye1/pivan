@@ -110,6 +110,32 @@ fn consent_remains_once_only_when_capability_creation_fails() {
 }
 
 #[test]
+fn replaced_owner_cannot_produce_or_claim_ready_requests() {
+    let temp = tempfile::tempdir().unwrap();
+    let workspace = temp.path().canonicalize().unwrap();
+    let mut channel = Channel::provision(
+        &workspace.join("channels"),
+        &workspace.join("sessions"),
+        &workspace,
+        "guided-create-task-test",
+        None,
+    )
+    .unwrap()
+    .unwrap();
+    channel
+        .configure_ready(&workspace, Some(true), None)
+        .unwrap();
+    let path = channel.directory.join("owner.lock");
+    fs::rename(&path, channel.directory.join("old-owner")).unwrap();
+    fs::write(&path, b"").unwrap();
+    for operation in ["pending-on-idle", "idle-claim", "claim"] {
+        assert!(channel
+            .ready_operation(&workspace, operation, None, None, None)
+            .is_err());
+    }
+}
+
+#[test]
 fn consent_is_captured_once_and_not_restored_from_disk() {
     let temp = tempfile::tempdir().unwrap();
     let workspace = temp.path().canonicalize().unwrap();

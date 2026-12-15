@@ -202,7 +202,7 @@ Arbitrary external Git/tools are outside app admission and retain their own safe
 
 ## Managed Git mutation locking
 
-Managed Git mutations and task writers share an on-disk locking contract.
+Managed Git mutations, task writers and [creator coordination](#creator-coordination) share an on-disk locking contract.
 `src-tauri/src/writer_lock.rs` supplies native admission and scoped flocks to
 `git_ops/mutation_lock.rs` and automatic continuation. The helper adapter is
 `tools/pivan-harness/runtime/agent/git_mutation_lock.py`. Only these adapters
@@ -262,6 +262,42 @@ The native owner stays because it is app-wide rather than per repository and
 because the flock cannot cover its child-helper spans. Per-origin
 `publication.lock` was retired: every holder already ran inside the Git-mutation
 flock, which orders publication across all origins.
+
+## Creator coordination
+
+Use the [shared adapters](#managed-git-mutation-locking) for these separate
+lifetimes. Each file must be regular, single-linked and opened without following
+symlinks in a canonical directory. Check the directory and named file against
+their device and inode before and after admission, including on contention.
+Only a blocked nonblocking shared probe on that verified file indicates an
+exclusive holder. Success means no exclusive holder; neither result grants
+permission. Errors and replacement are not contention. Never unlink to recover.
+
+- **Origin:** native takes `owner.lock` immediately or refuses. Keep it through
+  the channel lifetime, including retained-origin Resume; inactive cleanup also
+  needs exclusive ownership. A fresh creator can separately take a create-new
+  `creator-name-capability.json` lease. Release it on invalidation or close;
+  never renew it on Resume. Helper probes for history and naming do not take
+  over these leases. The optional `creator-name-writer.lock` never waits.
+- **Reservation:** under Git mutation, take the existing per-epic ID lock in
+  `scratch.noindex/task-id-reservation-locks` without waiting. Standalone
+  reservation uses the shared five-second command deadline. Hold through
+  allocation, any attempt binding and directory creation, then release before
+  committing or pushing. Refusal reserves no ID; earlier Git sync can stand.
+- **Notification:** after verified publication, take the origin's `sequence.lock`
+  for commit deduplication, capacity, counter and receipt replacement only.
+  This is the one short writer allowed to wait under Git mutation, up to the
+  shared five-second budget: a brief older writer could otherwise cost an
+  already-pushed ticket its only notification. It never acquires Git or spans
+  network work. A failure is a warning, not a failed publication. Inspect the
+  original session and ticket; reconcile a retained request, never create again.
+- **Handoff:** separately take `ready-producer.lock` per origin, immediately on
+  idle or within the command deadline for early handoff. Keep the duplicate
+  check, local progress sync, target and chain recheck and exclusive request
+  together to avoid duplicate sync or stale requests. The admission budget
+  does not replace the sync timeout. Release before observing the outcome.
+  Another producer may still succeed; inspect the session and Kanban rather
+  than inferring Start or retrying an unknown effect.
 
 ## Explicit maintenance versus automatic sync
 

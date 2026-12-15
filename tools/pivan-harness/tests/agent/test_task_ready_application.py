@@ -173,11 +173,11 @@ def test_verification_sync_publication_and_observation_order(origin, monkeypatch
     real_read = ready.read_record
 
     @contextmanager
-    def lock(lock_channel):
-        assert lock_channel == channel
+    def lock(lock_channel, *, idle):
+        assert lock_channel == channel and idle == on_idle
         calls.append("lock")
         try:
-            yield
+            yield lambda: None
         finally:
             calls.append("unlock")
 
@@ -191,7 +191,8 @@ def test_verification_sync_publication_and_observation_order(origin, monkeypatch
         assert digest == "original"
         calls.append("sync")
 
-    def publish(request, data, *, exclusive):
+    def publish(request, data, *, exclusive, before_publish):
+        before_publish()
         assert request == path and exclusive
         assert json.loads(data) == {"schemaVersion": 1, "publicationId": event,
                                     "taskPath": task.relative_to(task.parents[2]).as_posix(),
@@ -252,6 +253,26 @@ def test_idle_producer_leaves_ineligible_or_unbound_receipts_untouched(origin, m
     assert status == {"status": "skipped" if case in {"creating", "dependent", "locked", "done", "unsupported"} else "unavailable"}
     assert not (channel / f"ready-{event}.json").exists()
     assert not (channel / f"outcome-{event}.json").exists()
+
+
+@pytest.mark.parametrize('damage', ['lock', 'capability', 'receipt'])
+def test_origin_change_during_sync_stops_publication(origin, monkeypatch, damage):
+    task, channel, event = origin
+    def change(*args):
+        if damage == 'lock':
+            lock = channel / 'ready-producer.lock'
+            lock.rename(channel / 'original')
+            lock.touch()
+        elif damage == 'capability':
+            ready_capability(channel, enabled=False)
+        else:
+            next(channel.glob('receipt-*.json')).unlink()
+    monkeypatch.setattr(ready, 'sync_creator_progress', change)
+    with pytest.raises(ready.Refusal) as failure:
+        ready.produce(channel, task)
+    assert failure.value.reason == {'lock': 'handoff-unavailable', 'capability': 'autostart-disabled',
+                                    'receipt': 'publication-missing'}[damage]
+    assert not (channel / f'ready-{event}.json').exists()
 
 
 def test_malformed_outcome_is_safe_not_started(origin):

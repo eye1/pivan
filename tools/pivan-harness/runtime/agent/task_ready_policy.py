@@ -12,6 +12,7 @@ REFUSALS = {
     "publication-invalid": ("publication", "inspect-kanban", "Originating publication evidence is invalid or unavailable; preserve it and inspect session evidence before normal Kanban recovery."),
     "target-rejected": ("target", "inspect-kanban", "Guided handoff target is unavailable, unsafe or ineligible; inspect canonical task and session evidence before normal Kanban recovery."),
     "sync-failed": ("sync", "inspect-kanban", "Creator progress synchronization failed; inspect task/session evidence before normal Kanban recovery. No launch request was submitted by this call."),
+    "handoff-busy": ("handoff", "inspect-session", "Another creator handoff is in progress. This call submitted no request. Inspect the session and Kanban before manual recovery; do not republish."),
     "handoff-unavailable": ("handoff", "inspect-session", "Guided handoff transport or outcome is unavailable; inspect recorded Kanban/session evidence. A request may be retained; never blindly retry."),
     "unclassified-failure": ("handoff", "inspect-session", "Guided handoff failed for an unclassified reason; inspect recorded Kanban/session evidence. A request may be retained; never blindly retry."),
 }

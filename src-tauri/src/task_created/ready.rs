@@ -188,6 +188,7 @@ impl Channel {
         } else {
             None
         };
+        self.ensure_current_directory()?;
         let temporary = capability_temporary(&self.directory)?;
         write_json_file(
             &self.directory.join("ready-capability.json"),
@@ -224,6 +225,7 @@ impl Channel {
         if operation == "configure" {
             return self.configure_ready(workspace, enabled, None);
         }
+        self.ensure_current_directory()?;
         let pending = matches!(operation, "pending" | "pending-on-idle");
         if self.ready_consent != Some(true) {
             return Ok(if pending {
@@ -292,7 +294,7 @@ impl Channel {
                             json!({"status":"not handed off", "message":"Could not update task progress. Pivan will check again when this creator next goes idle."})
                         }
                         _ => {
-                            json!({"status":"not handed off", "message":"Guided autostart is unavailable. Check that the app and harness runtime match, or use Kanban Start if no worker exists."})
+                            json!({"status":"not handed off", "message":"Creator handoff is busy or unavailable. Check the session and Kanban. Use Start only if no worker exists."})
                         }
                     },
                 );

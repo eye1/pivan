@@ -10,6 +10,8 @@ pub(crate) enum Resource {
     NativeOwner,
     GitMutation,
     Kanban(Duration),
+    CreatorOrigin,
+    CreatorName,
 }
 
 pub(crate) enum Admission<G> {
@@ -27,6 +29,10 @@ impl<G> Admission<G> {
             Self::Busy(Resource::Kanban(_)) => Err(
                 "Kanban is busy (another writer holds it); no change was made. Inspect the card and retry.".into(),
             ),
+            Self::Busy(Resource::CreatorOrigin) => Err(
+                "task-created origin already active in another session; return to that session".into(),
+            ),
+            Self::Busy(Resource::CreatorName) => Err("Creator naming lease is busy".into()),
             Self::Busy(Resource::GitMutation) => {
                 Err("Task creation owns Git mutation; retry after it finishes".into())
             }
@@ -70,8 +76,16 @@ pub(crate) fn acquire(
     resource: Resource,
     wait: Duration,
 ) -> Result<Admission<MutationGuard>, String> {
+    let admission = lock_file(&lock, resource, wait)?;
+    if let Admission::Busy(resource) = admission {
+        return Ok(Admission::Busy(resource));
+    }
+    Ok(Admission::Held(MutationGuard(lock)))
+}
+
+fn lock_file(lock: &fs::File, resource: Resource, wait: Duration) -> Result<Admission<()>, String> {
     use std::os::fd::AsRawFd;
-    let admission = poll(resource, wait, || {
+    poll(resource, wait, || {
         if unsafe { libc::flock(lock.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0 {
             return Ok(Some(()));
         }
@@ -81,11 +95,77 @@ pub(crate) fn acquire(
         } else {
             Err(format!("{resource:?} exclusion failed: {error}"))
         }
-    })?;
-    if let Admission::Busy(resource) = admission {
-        return Ok(Admission::Busy(resource));
+    })
+}
+
+pub(crate) struct FileLease {
+    guard: MutationGuard,
+    parent: (u64, u64),
+}
+
+fn canonical_parent(path: &Path) -> Result<(u64, u64), String> {
+    let parent = path.parent().ok_or("Missing lease directory")?;
+    let info = parent.symlink_metadata().map_err(|e| e.to_string())?;
+    if !info.is_dir() || parent.canonicalize().map_err(|e| e.to_string())? != parent {
+        return Err("Noncanonical lease directory".into());
     }
-    Ok(Admission::Held(MutationGuard(lock)))
+    Ok(identity(&info))
+}
+
+impl FileLease {
+    pub(crate) fn file(&self) -> &fs::File {
+        &self.guard.0
+    }
+
+    pub(crate) fn verify(&self, path: &Path) -> Result<(), String> {
+        verify_lease(path, self.file(), self.parent)
+    }
+}
+
+fn verify_lease(path: &Path, file: &fs::File, parent: (u64, u64)) -> Result<(), String> {
+    use std::os::unix::fs::MetadataExt;
+    let named = path.symlink_metadata().map_err(|e| e.to_string())?;
+    let held = file.metadata().map_err(|e| e.to_string())?;
+    if !named.is_file()
+        || held.nlink() != 1
+        || identity(&named) != identity(&held)
+        || parent != canonical_parent(path)?
+    {
+        return Err("Lease target replaced or unsafe".into());
+    }
+    Ok(())
+}
+
+pub(crate) fn file_lease(
+    path: &Path,
+    resource: Resource,
+    options: &mut fs::OpenOptions,
+) -> Result<Admission<FileLease>, String> {
+    let parent = canonical_parent(path)?;
+    let before = match path.symlink_metadata() {
+        Ok(info) if info.is_file() => Some(identity(&info)),
+        Ok(_) => return Err("Unsafe lease target".into()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => return Err(e.to_string()),
+    };
+    let file = options
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)
+        .map_err(|e| e.to_string())?;
+    let opened = identity(&file.metadata().map_err(|e| e.to_string())?);
+    if before.is_some_and(|id| id != opened) {
+        return Err("Lease target changed".into());
+    }
+    verify_lease(path, &file, parent)?;
+    let result = lock_file(&file, resource, Duration::ZERO)?;
+    verify_lease(path, &file, parent)?;
+    Ok(match result {
+        Admission::Busy(resource) => Admission::Busy(resource),
+        Admission::Held(()) => Admission::Held(FileLease {
+            guard: MutationGuard(file),
+            parent,
+        }),
+    })
 }
 
 pub(crate) fn kanban(path: &Path, wait: Duration) -> Result<Admission<MutationGuard>, String> {

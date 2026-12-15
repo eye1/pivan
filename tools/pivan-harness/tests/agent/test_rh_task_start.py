@@ -60,9 +60,10 @@ import sys
 sys.path.insert(0, {str(AGENT)!r})
 import task_ready
 lock = task_ready.ready_producer_lock
-def observe(channel):
+def observe(channel, *, idle):
+    assert not idle
     Path({str(marker)!r}).touch()
-    return lock(channel)
+    return lock(channel, idle=idle)
 task_ready.ready_producer_lock = observe
 def forbidden(*args):
     raise AssertionError('CLI duplicated the idle progress sync')
