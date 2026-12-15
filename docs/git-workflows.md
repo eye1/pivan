@@ -251,8 +251,9 @@ submission rely on this, and holding both would deadlock against the child.
   shared with installed older apps and helpers, so mixed versions still exclude
   each other.
 
-Reopen releases its read-only preflight guard before acquiring the commit locks
-in order and comparing the snapshots again. Finalization drops its commit locks
+Reopen and base sync release their read-only preflight guards before acquiring
+the write locks in order. Reopen compares snapshots again; base sync rechecks
+the task, selection and ownership before fetching. Finalization drops its commit locks
 before provider work or child enrollment. It rechecks task identity, checklist,
 owner and board controls at subsequent boundaries, including before summaries
 and lock removal. A refusal after persistence leaves a [partial close](pivan-harness-cli.md#attributed-task-completion), not a new acceptance.

@@ -78,18 +78,21 @@ def existing_packet(repo: Path, directory: str, git_probe) -> bool:
     return regular_path(repo, checklist) and git_probe(repo, "ls-tree", "HEAD", "--", checklist).startswith(b"100644 ")
 
 
+def summary_pattern(name: str) -> bytes:
+    if name.endswith("/epic.md"):
+        return rb"\*\*Status:\*\*[^\r\n]*(?:\r?\n|$)"
+    if name == "README.md":
+        return rb"\| *\[E[0-9]{4}[^\r\n]*\| *(?:\r?\n|$)"
+    return rb"\| *\[T[0-9]{4}[^\r\n]*\| *(?:\r?\n|$)"
+
+
 def generated_only(repo: Path, name: str, git_probe) -> bool:
     if not git_probe(repo, "ls-tree", "HEAD", "--", name).startswith(b"100644 "):
         return False
     head = git_probe(repo, "show", "HEAD:" + name)
     index = git_probe(repo, "show", ":" + name)
     working = (repo / name).read_bytes()
-    if name.endswith("/epic.md"):
-        pattern = rb"\*\*Status:\*\*[^\r\n]*(?:\r?\n|$)"
-    elif name == "README.md":
-        pattern = rb"\| *\[E[0-9]{4}[^\r\n]*\| *(?:\r?\n|$)"
-    else:
-        pattern = rb"\| *\[T[0-9]{4}[^\r\n]*\| *(?:\r?\n|$)"
+    pattern = summary_pattern(name)
     def generated_bytes(data: bytes) -> bytes:
         return b"".join(line for line in data.splitlines(keepends=True) if re.fullmatch(pattern, line))
     def remainder(data: bytes) -> bytes:
