@@ -1,5 +1,3 @@
-"""Disposable RPC fixture selection and the preflight for Git publishers."""
-
 from pathlib import Path
 import subprocess
 import time
