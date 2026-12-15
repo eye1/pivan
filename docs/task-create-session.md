@@ -20,11 +20,17 @@ pivan-harness task-create-session --questionnaire --omit planning-model
 Before delegating from a GUI session, send the `--questionnaire` output as a fenced
 JSON block and wait for answers. Repeat `--omit planning-model`, `--omit implementation-model`
 or `--omit autostart` for choices the operator already stated. With all choices omitted,
-stdout is empty; otherwise it is a single `pivan-questionnaire` object. Model questions
-offer App default, the newest model of each provider's variants in catalog order, and Other
-for a full model ref. If the catalog is unavailable, App default and Other remain and a
-one-line diagnostic goes to stderr. This mode exits 0 and never submits; it cannot be
-combined with `--input`, `--observe` or `--request-id`.
+stdout is empty; otherwise it is a single `pivan-questionnaire` object. Both model
+questions offer **App default**, currently selectable models from task planning and
+worker launches recorded in this workspace in the last 14 days (in catalog order),
+and **Other** for a full model ref. This uses Pivan's existing task-summary cache;
+it does not scan cards or chat transcripts for the questionnaire. Ordinary chats
+and later model switches not recorded on the card do not count.
+With no matches, App default and Other remain. If the task cache or live catalog
+is unavailable or incomplete, only confirmed choices appear and a brief diagnostic
+goes to stderr. Omitting both model questions skips both lookups.
+This mode exits 0 and never submits; it cannot be combined with `--input`, `--observe`
+or `--request-id`.
 
 Use the latest operator choices: App default omits the model override; pass selected
 refs unchanged as `model`. Map Yes/No to `autostartImplementation` true/false. Use an
@@ -225,7 +231,11 @@ guided launch, questionnaire UI, canonical publication and verified autostart ru
 normally against disposable Git/workspace roots. For launch choices, run the fixture
 script with `--prepare-catalog <ready-run-dir>` before opening the caller. This seeds
 the Node catalog probe beside the disposable Pi shim, without changing the app or using
-credentials. Send `launch questionnaire` in the caller, select worker, App default and
-No, then confirm the fixture creator received provider `fixture`, model `worker` and
-no autostart. Captures are inspected/local-only;
+credentials. Once the caller is connected, send `launch questionnaire` and inspect
+both rows with no recent matches. Run the fixture script with
+`--seed-task-models <ready-run-dir>`, wait for the fixture cards to appear, then
+request `launch questionnaire` again. Both rows should now offer `worker`, but not
+the old, unused or removed models. Select worker, App default and No,
+then confirm the fixture creator received provider `fixture`, model `worker` and no
+autostart. Captures are inspected/local-only;
 this proves integration, not live-model compliance or installed adoption.

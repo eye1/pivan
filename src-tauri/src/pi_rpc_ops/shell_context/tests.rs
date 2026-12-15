@@ -20,6 +20,30 @@ fn render_fixture_context(
     render_pi_rpc_shell_context(path, &routing, "/fixture/git-adapter")
 }
 
+fn bash_without_session_env() -> Command {
+    let mut command = Command::new("/bin/bash");
+    command.env_remove("BASH_ENV");
+    for (key, _) in std::env::vars_os() {
+        if key.to_string_lossy().starts_with("PIVAN_") {
+            command.env_remove(key);
+        }
+    }
+    command
+}
+
+#[cfg(unix)]
+#[test]
+fn bash_without_session_env_drops_inherited_source_exports() {
+    let _environment = crate::test_support::env_guard();
+    let _leaked = crate::test_support::EnvVarGuard::set("PIVAN_SOURCE_REPO_1_NAME", "leaked");
+    let output = bash_without_session_env()
+        .args(["-c", "printf '%s' \"${PIVAN_SOURCE_REPO_1_NAME-unset}\""])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    assert_eq!(String::from_utf8(output.stdout).unwrap(), "unset");
+}
+
 #[test]
 fn pi_rpc_shell_context_rejects_legacy_paths_before_writing() {
     let temporary = tempfile::tempdir().unwrap();
@@ -77,7 +101,7 @@ fn pi_rpc_written_context_defaults_python_for_task_and_no_task() {
             .unwrap()
             .contains(installed_harness_python()));
         crate::managed_python::materialize(&path, &runtime.to_string_lossy()).unwrap();
-        let output = std::process::Command::new("/bin/bash")
+        let output = bash_without_session_env()
             .args([
                 "-ec",
                 r#"
@@ -212,7 +236,7 @@ fn tool_boundary_context_startup_preserves_cwd_and_source_exports_with_isolated_
         ),
     )
     .unwrap();
-    let output = Command::new("/bin/bash")
+    let output = bash_without_session_env()
         .current_dir(&workspace)
         .args([
             "-c",
@@ -279,7 +303,7 @@ fn source_shell_context_env(task_path: &Path, command: &str) -> String {
         ),
     )
     .unwrap();
-    let output = std::process::Command::new("/bin/bash")
+    let output = bash_without_session_env()
         .arg("-c")
         .arg(command)
         .env("BASH_ENV", &context_file)
@@ -371,7 +395,7 @@ fn pi_rpc_shell_context_child_with_a_different_startup_path_loads_full_context()
         );
         fs::write(startup, content).unwrap();
     }
-    let output = Command::new("/bin/bash")
+    let output = bash_without_session_env()
         .args([
             "-ec",
             r#"
@@ -422,7 +446,7 @@ fn pi_rpc_shell_context_recovers_runtime_and_late_source_setup_without_restart()
     )
     .unwrap();
     let inspect = || {
-        let output = Command::new("/bin/bash")
+        let output = bash_without_session_env()
                 .args(["-c", "printf '%s|%s|%s' \"$PIVAN_SOURCE_REPO_COUNT\" \"${PIVAN_SOURCE_REPO-unset}\" \"${PIVAN_SOURCE_REPO_1_NAME-unset}\""])
                 .env("BASH_ENV", &context)
                 .output().unwrap();
@@ -481,7 +505,7 @@ fn tool_log_origin_captures_actual_late_source_context_and_freezes_aliases() {
     .unwrap();
     let capture = |call: &str| {
         let receipt = scratch.join(format!("{call}.json"));
-        let output = Command::new("/bin/bash")
+        let output = bash_without_session_env()
             .current_dir(&workspace)
             .args(["-c", "__pivan_capture_log_origin; printf unchanged"])
             .env("BASH_ENV", &context)

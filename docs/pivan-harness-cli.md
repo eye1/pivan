@@ -2025,7 +2025,8 @@ Implementation with an idle scheduler. The trace records the reason, items,
 previous closure and workspace Git author name; generated progress is refreshed.
 No Kanban file is created for a non-Kanban task. No worker starts, retained
 resources are not restored, and PR history, saved controls and successor approval
-are unchanged. Start or Resume is a separate action.
+are unchanged. A follow-up requested in the task's live session continues in that
+session; otherwise Start or Resume is a separate action.
 
 `--dry-run` reports the effects without writing them. `--json` returns the result
 and each effect as an object. Successful `reopened` and `already-reopened` results

@@ -396,7 +396,7 @@ export function usePiHarnessInputController({
     const listener = (event: Event) => {
       const detail = (event as CustomEvent<{ sessionId?: string; text?: string }>).detail;
       if (detail?.sessionId !== sessionId || !detail.text) return;
-      handleSend(detail.text);
+      if (handleSend(detail.text)) event.preventDefault();
     };
     window.addEventListener("pivan-dev-bridge-send-pi-input", listener);
     return () => window.removeEventListener("pivan-dev-bridge-send-pi-input", listener);

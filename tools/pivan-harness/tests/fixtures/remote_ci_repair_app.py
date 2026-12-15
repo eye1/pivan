@@ -48,13 +48,14 @@ def environment(run, workspace):
     git(workspace, "add", "."); git(workspace, "commit", "-m", "Seed receipt-less isolated protected nightly"); git(workspace, "push", "origin", "HEAD:main")
 
 
-def prepare_model_catalog(run):
+def prepare_model_catalog(run, additional_ids=()):
     core = run / "core"
     (core / "extensions").mkdir(parents=True)
     (core / "package.json").write_text('{"type":"module"}\n')
     (core / "extensions/loader.js").write_text(
         'export function loadExtensions() { throw new Error("Fixture has no extensions"); }\n'
     )
+    ids = json.dumps(["worker", *additional_ids])
     (core / "model-runtime.js").write_text('''
 export class ModelRuntime {
   static async create({ allowModelNetwork, refreshOnCreate }) {
@@ -62,7 +63,7 @@ export class ModelRuntime {
     return new ModelRuntime();
   }
   async getAvailable() {
-    return [{ provider: "fixture", id: "worker", reasoning: true, availableThinkingLevels: ["off", "high"] }];
+    return ''' + ids + '''.map(id => ({ provider: "fixture", id, reasoning: true, availableThinkingLevels: ["off", "high"] }));
   }
   isUsingOAuth() { return false; }
 }

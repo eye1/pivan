@@ -12,6 +12,7 @@ OUTCOME_LIMIT = 2 * 1024 * 1024
 UPGRADE = "Model discovery requires a compatible live Pivan GUI session. Upgrade the app and runtime together if needed."
 REVOKED = "Model discovery origin is no longer live. Run pivan-harness models from the current Pivan GUI session."
 RETRY = "Model discovery outcome unconfirmed. Retry pivan-harness models; this command only reads the catalog."
+TASK_MODELS_UPGRADE = "Recent task model choices require a compatible Pivan app. App default and Other remain available."
 RECORD_ERRORS = (OSError, ValueError, TypeError, RecursionError, RuntimeError)
 
 
@@ -23,7 +24,7 @@ def revoked(channel):
     return (channel / "create-revoked.json").exists() or (channel / "models-closed.json").exists()
 
 
-def exchange(channel, wait):
+def exchange(channel, wait, *, recent_task_models=False):
     request = channel / "models-request.json"
     outcome = channel / "models-outcome.json"
     request_id = uuid.uuid4().hex
@@ -35,7 +36,10 @@ def exchange(channel, wait):
     except OSError:
         return failure("unavailable", UPGRADE)
     try:
-        task_channel_records.publish(request, {"version": 1, "id": request_id}, limit=REQUEST_LIMIT)
+        payload = {"version": 1, "id": request_id}
+        if recent_task_models:
+            payload["recentTaskModels"] = True
+        task_channel_records.publish(request, payload, limit=REQUEST_LIMIT)
         deadline = time.monotonic() + wait
         while True:
             if revoked(channel):
@@ -60,7 +64,7 @@ def exchange(channel, wait):
                 pass
 
 
-def discover(wait=40):
+def discover(wait=40, *, recent_task_models=False):
     origin = channel_value("PIVAN_TASK_START_CHANNEL")
     if not origin:
         return failure("unavailable", UPGRADE)
@@ -79,9 +83,16 @@ def discover(wait=40):
             return failure("rejected", REVOKED)
         if task_channel_records.read_record(channel / "models-context.json", limit=REQUEST_LIMIT) != {"models": 1}:
             return failure("unavailable", UPGRADE)
+        if recent_task_models:
+            try:
+                capability = task_channel_records.read_record(channel / "task-models-context.json", limit=REQUEST_LIMIT)
+            except RECORD_ERRORS:
+                capability = None
+            if capability != {"recentTaskModels": 1}:
+                return failure("unavailable", TASK_MODELS_UPGRADE)
         with model_client_lock(channel) as acquired:
             if not acquired:
                 return failure("unavailable", "Model discovery is already in progress in this session. Try again after it completes.")
-            return exchange(channel, wait)
+            return exchange(channel, wait, recent_task_models=recent_task_models)
     except RECORD_ERRORS:
         return failure("unavailable", UPGRADE)

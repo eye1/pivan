@@ -19,12 +19,53 @@ impl Drop for CatalogRead {
     }
 }
 
+fn model_choices(resource: Option<&Path>, workspace: &Path, only_task_models: bool) -> Value {
+    let recent = if only_task_models {
+        let Some(models) = crate::workspace_scan::recent_task_models(workspace) else {
+            return json!({"status":"unavailable","message":"Recent task model choices are unavailable until Pivan loads the workspace tasks."});
+        };
+        Some(models)
+    } else {
+        None
+    };
+    let mut result = if recent.as_ref().is_some_and(|(refs, _)| refs.is_empty()) {
+        json!({"status":"ok","models":[],"warnings":[]})
+    } else {
+        model_catalog::snapshot(resource)
+            .and_then(|snapshot| model_catalog::discovery_output(&snapshot))
+            .unwrap_or_else(|_| json!({
+                "status":"unavailable",
+                "message":"Pivan model choices unavailable. Check the app’s Pi runtime and provider setup."
+            }))
+    };
+    if let Some((refs, complete)) = recent {
+        if let Some(models) = result.get_mut("models").and_then(Value::as_array_mut) {
+            models.retain(|model| {
+                model["provider"]
+                    .as_str()
+                    .is_some_and(|provider| !provider.contains('/'))
+                    && model["ref"]
+                        .as_str()
+                        .is_some_and(|reference| refs.contains(reference))
+            });
+        }
+        if !complete {
+            if let Some(warnings) = result.get_mut("warnings").and_then(Value::as_array_mut) {
+                warnings.push(json!(
+                    "Some task records are refreshing; only confirmed recent choices are shown."
+                ));
+            }
+        }
+    }
+    result
+}
+
 fn serve_models(channel: &Arc<Mutex<Channel>>, workspace: &Path, resource: Option<&Path>) {
     if CATALOG_BUSY.swap(true, Ordering::Acquire) {
         return;
     }
     let permit = CatalogRead;
-    let Some(id) = channel
+    let Some(request) = channel
         .lock()
         .ok()
         .and_then(|channel| channel.models_pending(workspace))
@@ -33,18 +74,14 @@ fn serve_models(channel: &Arc<Mutex<Channel>>, workspace: &Path, resource: Optio
     };
     let channel = Arc::downgrade(channel);
     let resource = resource.map(Path::to_owned);
+    let workspace = workspace.to_owned();
     tauri::async_runtime::spawn_blocking(move || {
         let _permit = permit;
-        let result = model_catalog::snapshot(resource.as_deref())
-            .and_then(|snapshot| model_catalog::discovery_output(&snapshot))
-            .unwrap_or_else(|_| json!({
-                "status":"unavailable",
-                "message":"Pivan model choices unavailable. Check the app’s Pi runtime and provider setup."
-            }));
+        let result = model_choices(resource.as_deref(), &workspace, request.1);
         if let Some(channel) = channel.upgrade() {
             let workspace = crate::workspace_ops::current_workspace_root().unwrap_or_default();
             if let Ok(channel) = channel.lock() {
-                let _ = channel.models_finish(&workspace, &id, result);
+                let _ = channel.models_finish(&workspace, &request, result);
             }
         }
     });

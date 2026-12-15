@@ -57,11 +57,14 @@ def read_input(source):
 def print_questionnaire(omitted):
     models = []
     if not {PLANNING_MODEL, IMPLEMENTATION_MODEL}.issubset(omitted):
-        catalog = discover()
+        catalog = discover(recent_task_models=True)
         if catalog["status"] == "ok":
             models = catalog["models"]
+            diagnostics = catalog["warnings"]
         else:
-            print(" ".join(catalog["message"].split()), file=sys.stderr)
+            diagnostics = [catalog["message"]]
+        if diagnostics:
+            print(" ".join(" ".join(diagnostics).split()), file=sys.stderr)
     block = build_questionnaire(models, omitted)
     if block is None:
         print("No launch questions remain.", file=sys.stderr)

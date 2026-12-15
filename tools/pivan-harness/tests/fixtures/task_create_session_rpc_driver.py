@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+from datetime import datetime, timedelta, timezone
 import json
 import os
 from pathlib import Path
@@ -119,13 +120,34 @@ def handle(workspace, root, message, emit, session, model, thinking):
     assistant(emit, session, "Caller ready. Send launch questionnaire, delegate defaults, delegate folder, delegate folder-typo, delegate hint, delegate invalid-slug, delegate self-name, delegate overrides, delegate replay or delegate negative.")
 
 
+def launch_fixture_receipt(run):
+    receipt = json.loads((run / "receipt.json").read_text())
+    if receipt.get("status") != "ready" or receipt.get("rpcFixture") != "task-create-session" or receipt.get("runDir") != str(run):
+        raise ValueError("Launch questionnaire setup requires the ready task-create-session smoke run directory")
+    return receipt
+
+
 def prepare_launch_catalog(run):
     from remote_ci_repair_app import prepare_model_catalog
 
-    receipt = json.loads((run / "receipt.json").read_text())
-    if receipt.get("status") != "ready" or receipt.get("rpcFixture") != "task-create-session" or receipt.get("runDir") != str(run):
-        raise ValueError("Catalog setup requires the ready task-create-session smoke run directory")
-    prepare_model_catalog(run)
+    launch_fixture_receipt(run)
+    prepare_model_catalog(run, additional_ids=("worker-2", "old", "unused"))
+
+
+def seed_task_models(run):
+    from harness_kit import build_task
+
+    workspace = Path(launch_fixture_receipt(run)["workspace"]).resolve(strict=True)
+    if not (workspace / "AGENTS.md").read_text().startswith("# Disposable task-created smoke"):
+        raise ValueError("Task model setup requires the disposable workspace")
+    now = datetime.now(timezone.utc)
+    for number, (model, age) in enumerate((("worker", 1), ("old", 20), ("removed", 1)), 90):
+        task = workspace / "epics/E9999-test-epic" / f"T{number:04d}-{model}"
+        if task.exists():
+            raise ValueError("Task model fixture already exists")
+        created_at = (now - timedelta(days=age)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        build_task(task, title=f"Task model fixture: {model}", created_at=created_at,
+                   metadata={"plannerModel": f"fixture/{model}"})
 
 
 if __name__ == "__main__":
@@ -133,6 +155,8 @@ if __name__ == "__main__":
         prepare_ready(Path(sys.argv[2]).resolve())
     elif len(sys.argv) == 3 and sys.argv[1] == "--prepare-catalog":
         prepare_launch_catalog(Path(sys.argv[2]).resolve(strict=True))
+    elif len(sys.argv) == 3 and sys.argv[1] == "--seed-task-models":
+        seed_task_models(Path(sys.argv[2]).resolve(strict=True))
     elif "--version" in sys.argv:
         print("0.87.1")
     else:

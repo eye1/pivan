@@ -40,10 +40,12 @@ afterEach(() => {
 
 function createPanelStore({
   isRunning = false,
+  isConnected = true,
   currentModel,
   currentThinkingLevel,
 }: {
   isRunning?: boolean;
+  isConnected?: boolean;
   currentModel?: string;
   currentThinkingLevel?: string;
 } = {}) {
@@ -52,7 +54,7 @@ function createPanelStore({
       sessions: {
         s1: {
           sessionId: "s1",
-          isConnected: true,
+          isConnected,
           isRunning,
           status: isRunning ? "running" : "idle",
           currentModel,
@@ -69,6 +71,13 @@ function renderPanel(opts?: Parameters<typeof createPanelStore>[0]) {
   return renderWithProviders(<PiHarnessPanel sessionId="s1" />, { store: createPanelStore(opts) });
 }
 const input = () => screen.getByRole<HTMLTextAreaElement>("textbox");
+const bridgeSend = (text: string) => {
+  const event = new CustomEvent("pivan-dev-bridge-send-pi-input", {
+    cancelable: true,
+    detail: { sessionId: "s1", text },
+  });
+  return !window.dispatchEvent(event);
+};
 const feed = () => document.querySelector<HTMLDivElement>(".pi-activity-feed")!;
 
 it("does not render a hidden session’s feed or controls until activation", () => {
@@ -81,6 +90,14 @@ it("does not render a hidden session’s feed or controls until activation", () 
   rerender(<PiHarnessPanel sessionId="s1" />);
   expect(feed()).toBeVisible();
   expect(input()).toBeVisible();
+});
+
+it("takes dev-bridge input only once the session is connected", () => {
+  const disconnected = renderPanel({ isConnected: false });
+  expect(bridgeSend("/name Early")).toBe(false);
+  disconnected.unmount();
+  renderPanel();
+  expect(bridgeSend("/name Ready")).toBe(true);
 });
 
 it("restores a caret without stealing unrelated focus or overriding later edits", () => {

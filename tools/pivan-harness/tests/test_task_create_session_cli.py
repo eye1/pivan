@@ -142,7 +142,7 @@ def test_questionnaire_rejects_submission_and_observation_flags(extra, monkeypat
 
 def test_questionnaire_falls_back_and_omits_stated_choices(monkeypatch, capsys):
     monkeypatch.setattr(sys, "argv", [str(MODULE), "--questionnaire", "--omit", "planning-model", "--omit", "autostart"])
-    monkeypatch.setattr(creator, "discover", lambda: {"status": "unavailable", "message": "No live model catalog."})
+    monkeypatch.setattr(creator, "discover", lambda **_: {"status": "unavailable", "message": "No live model catalog."})
     assert creator.main() == 0
     result = capsys.readouterr()
     assert result.err == "No live model catalog.\n"
@@ -152,18 +152,47 @@ def test_questionnaire_falls_back_and_omits_stated_choices(monkeypatch, capsys):
     assert questions[0]["allowOther"] is True
 
 
-def test_all_omitted_prints_no_block_and_does_not_discover(monkeypatch, capsys):
-    monkeypatch.setattr(sys, "argv", [str(MODULE), "--questionnaire", "--omit", "planning-model",
-                                     "--omit", "implementation-model", "--omit", "autostart"])
-    monkeypatch.setattr(creator, "discover", lambda: pytest.fail("No catalog was needed"))
+@pytest.mark.parametrize("omit_autostart", [False, True])
+def test_skipping_both_model_questions_does_not_discover_or_read_history(monkeypatch, capsys, omit_autostart):
+    args = [str(MODULE), "--questionnaire", "--omit", "planning-model", "--omit", "implementation-model"]
+    if omit_autostart:
+        args += ["--omit", "autostart"]
+    monkeypatch.setattr(sys, "argv", args)
+    monkeypatch.setattr(creator, "discover", lambda **_: pytest.fail("No catalog was needed"))
     assert creator.main() == 0
     result = capsys.readouterr()
-    assert result.out == ""
-    assert result.err == "No launch questions remain.\n"
+    if omit_autostart:
+        assert result.out == ""
+        assert result.err == "No launch questions remain.\n"
+    else:
+        assert result.err == ""
+        assert [q["id"] for q in json.loads(result.out)["questions"]] == ["autostart"]
+
+
+@pytest.mark.parametrize(("warning", "recent"), [(None, False), ("Some task records are refreshing.", True)])
+def test_questionnaire_requests_task_choices_once_for_both_rows(monkeypatch, capsys, warning, recent):
+    monkeypatch.setattr(sys, "argv", [str(MODULE), "--questionnaire"])
+    calls = []
+
+    def discover(*, recent_task_models):
+        calls.append(recent_task_models)
+        models = [{"provider": "fixture", "id": "worker", "ref": "fixture/worker"}] if recent else []
+        return {"status": "ok", "models": models, "warnings": [warning] if warning else []}
+
+    monkeypatch.setattr(creator, "discover", discover)
+    assert creator.main() == 0
+    assert calls == [True]
+    result = capsys.readouterr()
+    assert result.err == (f"{warning}\n" if warning else "")
+    expected = ["app-default"] + (["fixture/worker"] if recent else [])
+    for question in json.loads(result.out)["questions"][:2]:
+        assert [option["value"] for option in question["options"]] == expected
+        assert question["allowOther"]
 
 
 @pytest.mark.parametrize("known", [True, False])
-def test_ref_form_is_normalized_or_locally_rejected(channel, main, monkeypatch, known):
+def test_manual_ref_can_select_a_catalog_model_without_recent_usage(channel, main, monkeypatch, known):
+    monkeypatch.setattr(creator, "discover", lambda **_: pytest.fail("Submission never requests recent choices"))
     provider, model_id = "provider/nested", "model-2"
     ref = f"{provider}/{model_id}"
     models = [{"provider": provider, "id": model_id, "ref": ref}] if known else []
