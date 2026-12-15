@@ -5,8 +5,8 @@ from __future__ import annotations
 import argparse
 from dataclasses import asdict
 import json
-from pathlib import Path
 
+from caller_paths import resolve_arg
 from task_creation_check import check_task
 
 
@@ -16,7 +16,7 @@ def main() -> int:
         description="Check one new task packet before or after finalization: checklist, plan/checklist split, Kanban creation "
                     "configuration and relative Markdown links. Read-only; does not sync progress or authorize Start.",
     )
-    parser.add_argument("task", type=Path, help="absolute canonical new task directory")
+    parser.add_argument("task", type=resolve_arg, help="absolute canonical new task directory")
     parser.add_argument("--json", action="store_true", help="emit a JSON report instead of text")
     args = parser.parse_args()
 

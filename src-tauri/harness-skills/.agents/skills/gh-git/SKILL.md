@@ -50,7 +50,7 @@ pivan-harness task-pr --repo <source-worktree> --task <absolute-task-path> --tit
 Task: T1905 — harness-models-discovery
 ```
 
-- Keep raw PR JSON (`gh pr view <n> --repo <owner>/<repo> --json number,url,state,headRefOid,baseRefName,mergeCommit,statusCheckRollup`) in task scratch, never in the task folder. Summarize facts in task state.
+- Save PR evidence with `pivan-harness task-pr --repo <source-worktree> --view-only --pr <n> --save --task <task-path>`. Summarize facts in task state.
 
 ## Waiting for CI
 
@@ -81,7 +81,7 @@ pivan-harness task-pr-merge --task <absolute-task-path> --repo <source-worktree>
 
 `--repo` for this helper is the local source checkout root (for example `$PIVAN_SOURCE_WORKTREE`), not GitHub's `owner/name`. `gh` commands take `--repo <owner/name>`.
 
-Do not run `gh pr merge --delete-branch` from a worktree: the remote merge can succeed while local cleanup fails because `main` is checked out elsewhere. If that already happened, check `gh pr view <n> --repo <owner/name> --json state,mergedAt,mergeCommit` before doing anything else, and never rerun blindly.
+Do not run `gh pr merge --delete-branch` from a worktree: the remote merge can succeed while local cleanup fails because `main` is checked out elsewhere. If that happened, [check the PR evidence](#opening-and-updating-prs) before acting. Never rerun blindly.
 
 ## gh gotchas
 

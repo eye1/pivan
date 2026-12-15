@@ -182,7 +182,9 @@ describe("dispatcher prompt structure and routing", () => {
     expect(handoff).toContain("No details footer");
     expect(handoff).toContain("Do not print change size");
     expect(handoff).not.toContain("pivan-change-size");
-    expect(handoff).not.toMatch(
+    expect(
+      handoff.replace("Copy N from `Friction entries: N` printed by `task-finalize`.", ""),
+    ).not.toMatch(
       /PR: <url>|commit SHAs|repo, branch and base|validation commands|CI\/check state|smoke evidence or N\/A|release-note decision|task-finalize|RESULT|worktree\/branch state|lifecycle judgment separately/,
     );
     expect(unfinished).not.toContain("task-finalize");
@@ -197,11 +199,8 @@ describe("dispatcher prompt structure and routing", () => {
       runId: "friction-count",
     });
     const friction = prompt.split("**Friction (Done only):**")[1].split("\n")[0];
-    expect(friction).toContain("After closing, run");
-    expect(friction).toContain(
-      String.raw`f="$PIVAN_TASK_PATH/friction.md"; if [ -e "$f" ]; then awk '/^### [0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2} — [^[:space:]]/ {n++} END {print n+0}' "$f"; else printf '0\n'; fi`,
-    );
-    expect(friction).toContain("Copy the count; do not tally by hand.");
+    expect(friction).toContain("Copy N from `Friction entries: N` printed by `task-finalize`.");
+    expect(friction).not.toMatch(/\bawk\b/);
     expect(friction).toContain("Only when N ≥ 1, add its own line after **Needs you**");
     expect(friction).toContain("[Friction recorded: N entries](/absolute/task/path/friction.md)");
     expect(friction).toContain("use “1 entry” for one");

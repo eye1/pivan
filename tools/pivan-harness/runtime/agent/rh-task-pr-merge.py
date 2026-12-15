@@ -4,8 +4,8 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from pathlib import Path
 
+from caller_paths import resolve_arg
 from kanban_writer import PR_RECORD_FAILURE
 from task_pr_merge import MergeRequest, merge_pr
 from task_pr_merge_rules import exit_code
@@ -26,7 +26,7 @@ def main(argv=None):
                     "If sync.status is awaiting-operational-sync, only the task-state paths listed in\n"
                     "sync.paths are dirty. Let Automatic workspace Git sync persist them if enabled and\n"
                     "able, or persist or resolve them normally. Once clean, rerun for the same PR.")
-    parser.add_argument("--repo", required=True, type=Path,
+    parser.add_argument("--repo", required=True, type=resolve_arg,
                         help="local source worktree path (not owner/name), e.g. $PIVAN_SOURCE_WORKTREE")
     parser.add_argument("--pr", required=True, help="PR number or URL in that repository")
     parser.add_argument("--head", required=True, help="Exact expected PR head SHA (full)")
@@ -40,6 +40,8 @@ def main(argv=None):
     parser.add_argument("--task", help="Absolute task in the admitted primary workspace for saved CI setup and "
                                       "automatic merged PR recording (otherwise PIVAN_TASK_PATH)")
     args = parser.parse_args(argv)
+    if args.task:
+        args.task = str(resolve_arg(args.task))
     request = MergeRequest(**vars(args))
     result, record_failed = merge_pr(request, error_output=lambda text: print(text, file=sys.stderr))
     print(json.dumps(result, sort_keys=True))

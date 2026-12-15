@@ -10,6 +10,7 @@ import sys
 from pathlib import Path
 from typing import Sequence
 
+from caller_paths import resolve_arg
 from source_setup import SetupFailure, setup
 from source_setup_io import resolve_task_path, workspace_root
 from task_scratch import WORKSPACE_SCRATCH_DIR
@@ -19,7 +20,7 @@ CLI = "pivan-harness task-source-setup"
 
 def parser() -> argparse.ArgumentParser:
     root = argparse.ArgumentParser(prog=CLI, description=__doc__.format(scratch=WORKSPACE_SCRATCH_DIR))
-    root.add_argument("task_path", help="canonical task directory containing checklist.md")
+    root.add_argument("task_path", type=lambda value: str(resolve_arg(value)), help="canonical task directory containing checklist.md")
     root.add_argument("--repo", help="source repository name; required with --repo-path or when repos.json is missing/ambiguous")
     root.add_argument("--repo-path", help="explicit absolute primary checkout; requires --repo and retains task-worktree safeguards")
     root.add_argument("--branch", help="select/create an independent allocation by literal feature branch; existing defaults stay unchanged")

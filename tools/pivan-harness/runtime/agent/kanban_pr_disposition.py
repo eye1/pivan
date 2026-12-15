@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 
 import kanban_writer as board
+from caller_paths import resolve_arg
 from kanban_transition_rules import PR_URL_RE
 from git_mutation_lock import COMMAND, kanban_writer
 from task_completion import completion_snapshot, unchanged
@@ -13,7 +14,7 @@ from task_scratch import task_workspace
 
 def main(selected_workspace=None):
     parser = argparse.ArgumentParser(prog="pivan-harness kanban-pr-disposition", description=__doc__)
-    parser.add_argument("path", type=Path, help="canonical task directory or kanban.json")
+    parser.add_argument("path", type=resolve_arg, help="canonical task directory or kanban.json")
     parser.add_argument("--repo", required=True, help="exact existing repository name")
     target = parser.add_mutually_exclusive_group(required=True)
     target.add_argument("--pr-number", type=int)

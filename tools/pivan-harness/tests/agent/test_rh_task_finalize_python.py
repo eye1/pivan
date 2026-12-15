@@ -13,6 +13,9 @@ from harness_kit import executable, git, isolated_env, run
 from test_rh_task_finalize import HARNESS_ROOT, add_dependent_task, make_workspace
 
 
+FRICTION_MARKDOWN = "### 2026-12-09 10:00 — Visible\r\n```\r\n### 2026-12-09 10:01 — Hidden\r\n```\r\n".encode("utf-8")
+
+
 @pytest.fixture(params=["direct-git", "source-adapter"])
 def dispatch_fixture(tmp_path, request):
     root = tmp_path / "workspace with spaces"
@@ -128,6 +131,7 @@ def test_selected_python_closes_and_syncs_with_poisoned_path(tmp_path, dispatch_
                            "--close-authorized", "--pr-json", str(pr))
     assert result.returncode == 0, result.stdout + result.stderr
     assert "RESULT: finalized" in result.stdout
+    assert "Friction entries: 0" in result.stdout.splitlines()
     assert not (task / ".lock").exists()
     assert (dependent / ".lock").read_text() == '{"owner": "another-worker"}\n'
     assert "## Status: ✅ Done" in (task / "checklist.md").read_text()
@@ -163,6 +167,8 @@ def test_selected_python_closes_and_syncs_with_poisoned_path(tmp_path, dispatch_
 def test_selected_python_preserves_close_refusals(tmp_path, dispatch_fixture, failure, expected):
     root, _, _ = dispatch_fixture
     task = make_workspace(root, malformed_index=failure == "sync")
+    friction = task / "friction.md"
+    friction.write_bytes(FRICTION_MARKDOWN)
     if failure == "foreign-lock":
         (task / ".lock").write_text('{"owner": "another-worker"}\n')
     if failure == "checklist":
@@ -183,8 +189,35 @@ def test_selected_python_preserves_close_refusals(tmp_path, dispatch_fixture, fa
     if expected == "finalized-partial":
         assert "## Status: ✅ Done" in (task / "checklist.md").read_text()
         assert "Lifecycle persisted: yes" in result.stdout
+        assert "Friction entries: 1" in result.stdout.splitlines()
     else:
+        assert "Friction entries:" not in result.stdout
         assert (task / "checklist.md").read_bytes() == before_checklist
+    assert friction.read_bytes() == FRICTION_MARKDOWN
     if failure == "foreign-lock":
         assert "owned by another-worker" in result.stdout
     assert_identity(dispatch_fixture)
+
+
+@pytest.mark.parametrize("dispatch_fixture", ["direct-git"], indirect=True)
+@pytest.mark.parametrize("friction_bytes,expected", [
+    pytest.param(FRICTION_MARKDOWN, "1", id="valid-friction"),
+    pytest.param(b"\xff", "unavailable", id="invalid-utf8"),
+])
+def test_already_done_reports_current_friction_without_mutating_it(dispatch_fixture, friction_bytes, expected):
+    root, _, _ = dispatch_fixture
+    task = make_workspace(root)
+    args = (dispatch_fixture, HARNESS_ROOT, task, "cli", "--close-authorized")
+    first_close = run_finalizer(*args)
+    assert first_close.returncode == 0, first_close.stdout + first_close.stderr
+    checklist = (task / "checklist.md").read_bytes()
+    friction = task / "friction.md"
+    friction.write_bytes(friction_bytes)
+
+    result = run_finalizer(*args)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "Lifecycle preexisting: yes" in result.stdout.splitlines()
+    assert f"Friction entries: {expected}" in result.stdout.splitlines()
+    assert friction.read_bytes() == friction_bytes
+    assert (task / "checklist.md").read_bytes() == checklist

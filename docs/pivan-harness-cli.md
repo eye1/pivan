@@ -89,6 +89,20 @@ Every command, grouped as `pivan-harness --help` shows them. For the options of 
 | `git-index-lock` | Inspect or explicitly confirm exact-target lock recovery.                                          |
 | `app`            | Machine-facing JSON interface used by the app; see [App operational interface](app-operations.md). |
 
+## Relative path arguments
+
+When a command accepts a relative path, it looks in the directory you ran it
+from first, then in the selected workspace. If neither path exists, errors name
+the caller-relative path. For a new file, such as an epic's first `trace.md`, an
+existing parent directory determines the location when neither file exists.
+For example, from a task folder run `pivan-harness checklist verify checklist.md`.
+
+Absolute paths and command-specific target checks still apply. `task-pr` keeps
+its existing caller-relative rules. Workspace selectors (such as `--scope`)
+and `workspace-publish --path` keep their workspace-based meanings. Exact-target
+options that require absolute paths, including `storage-remove` targets and
+`git-index-lock --checkout`, still require them.
+
 ## Repository catalog verification
 
 `pivan-harness repo-catalog verify <path>...` checks [Repository Catalog Schema v1](repo-catalog-schema.md)
@@ -499,13 +513,30 @@ than the historical branch selector. Closed-unmerged history without an open
 follow-up, ambiguous/truncated metadata, and authentication/query failures stop
 before mutation. Creation failures are never blindly retried.
 
-`--view-only` may report historical PRs but does not write PR metadata or enroll CI.
+To inspect or save a PR snapshot, including a historical PR:
+
+```bash
+pivan-harness task-pr --repo <source-worktree> --view-only [--head <branch> [--base <branch>] | --pr <n>] [--save --task <path>]
+```
+
+Without `--pr`, lookup uses the selected worktree's branch (or `--head`) and
+`--base` (default `main`). `--pr <n>` selects by positive number in that repository,
+regardless of local branch, and cannot be combined with `--head` or `--base`.
+The command prints the PR JSON and a compact number/state/head SHA/base line,
+with merge commit and time when merged. The JSON includes the check rollup;
+viewing it does not judge CI or authorize a merge.
+
+`--save` requires an explicit canonical `--task` in the selected workspace.
+It also saves the JSON as `pr-<number>-<state>-<unique>.json` in the task's
+[local evidence scratch](#categorized-task-scratch) without overwriting existing
+files, and prints its path. Viewing never writes Kanban metadata or enrolls CI.
+
 A newly created PR body starts with the task brief: the checklist `## Goal` as plain prose
 (markdown links reduce to their label), then a blank line, then the supplied body unchanged.
 Without `--task`, a Goal that is empty, a stub or not yet finalized, or a body that already
 starts with the brief, the body is unchanged. Reused PRs are never edited.
-`--dry-run` writes nothing and performs no GitHub calls; it states the brief it would add. Relative task/body paths
-remain relative to the invocation directory; `--task` accepts either a task folder
+`--dry-run` performs no GitHub calls or evidence writes; for creation it states the brief it would add.
+Relative task/body paths remain relative to the invocation directory; `--task` accepts either a task folder
 or its `kanban.json`.
 After a reported PR, an In-progress Kanban task gets the advisory
 [checklist progress reminder](kanban-workflows.md#checklist-progress-reminders-t1751); it never changes the exit code.
@@ -1843,6 +1874,7 @@ it from an unrelated edit.
 
 `--dry-run` evaluates the same refusals with no lifecycle/enrollment/acknowledgment effects.
 `--pr-json` is optional metadata for the separate post-completion base-CI enrollment tail, not admission.
+Finalized and partial summaries (including already-Done recovery and successful dry runs) print `Friction entries: N` using the card and Cockpit rules: ignore fenced examples, print zero for missing `friction.md` and `unavailable` if it can't be read. The count never gates close.
 After the `RESULT:` block, an In-progress Kanban task gets the advisory [checklist progress reminder](kanban-workflows.md#checklist-progress-reminders-t1751),
 read before lifecycle is written; it never gates completion or changes the exit code.
 
@@ -1904,18 +1936,10 @@ validation) warns about Done-checklist/non-Done-or-incomplete Kanban independent
 read-only, non-certifying and nonblocking, including explicitly labeled out-of-scope
 observations; existing schema/reverse-direction errors remain errors.
 
-The former `kanban-terminal-state` command is retired; its read-only structural
-inspection stays internal (used by other helpers) with compatible
-strict/soft exit and RESULT spellings. `close-eligible` is not approval or proof of validation.
-It no longer classifies success/failure prose, queries PR providers or consumes optional
-report assessment. Finalizer and foreground merge have no report-based admission edge; unattended merging is retired.
-Missing, expired or damaged selectors/reports cannot veto supported completion.
-
-The session still owns engineering sufficiency and explains explicitly accepted unfinished
-delivery. Report failed/unknown/skipped observations truthfully; native settlement,
-independent successor consent, checked-merge controls and resource fences remain separate.
-See [participant compatibility, retirement and rollback](terminal-evidence.md#attributed-completion-t1229).
-Optional reporting APIs above retain their wire behavior, never lifecycle authority.
+Retired `kanban-terminal-state` inspection is internal and read-only; its strict/soft
+exit codes and `RESULT` spellings are unchanged. It does not interpret prose, query
+providers or assess reports. Optional reporting APIs retain their wire behavior,
+not lifecycle authority. See [completion authority, independent gates and compatibility](terminal-evidence.md#attributed-completion-t1229).
 
 ## Reopen a Done task
 

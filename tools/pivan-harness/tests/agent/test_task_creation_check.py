@@ -89,9 +89,9 @@ def test_links_may_not_read_markdown_through_an_outside_symlink(packet):
     assert "outside the workspace" in results[-1].diagnostics[0]
 
 
-def test_relative_task_is_refused_with_json(packet):
+def test_relative_task_resolves_against_the_caller_and_reports_json(packet):
     workspace = packet.parents[2]
-    result = cli(HARNESS_ROOT / "cli.py", "task-creation-check", packet.relative_to(workspace), "--json", workspace=workspace)
-    assert result.returncode == 1
-    assert result.json["ok"] is False and result.json["checks"] == []
-    assert "absolute task directory" in result.json["error"]
+    result = cli(HARNESS_ROOT / "cli.py", "task-creation-check", packet.name, "--json", workspace=workspace, cwd=packet.parent)
+    assert result.json["error"] is None and result.json["checks"], result.stdout
+    missing = cli(HARNESS_ROOT / "cli.py", "task-creation-check", "T0998-absent", "--json", workspace=workspace, cwd=packet.parent)
+    assert missing.returncode == 1 and missing.json["ok"] is False
