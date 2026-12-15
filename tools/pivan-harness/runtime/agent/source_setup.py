@@ -2,11 +2,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+from shlex import quote
 from typing import Callable
 
 import source_setup_io as effects
 import source_setup_rules as rules
 from kanban_transition_rules import omit_legacy_scheduler_deadline
+from repo_ci_expectations import Snapshot
 from task_resource_fence import invalidate
 from task_scratch import task_scratch_path
 from task_source_identity import established_branch
@@ -107,6 +109,27 @@ def upsert_kanban(task: Path, *, repo: str, base: str, branch: str) -> bool:
     return True
 
 
+def warn_if_ci_setup_missing(task: Path, workspace: Path, repo: str, worktree: Path, base: str,
+                             warn: Callable[[str], None]) -> None:
+    ci_base = base.removeprefix("origin/")
+    catalog = task.parent / "repos.json"
+    repository = effects.source_repository(worktree)
+    if repository is None:
+        reason = (f"Could not check saved CI setup for {repo}@{ci_base} in {catalog}: "
+                  "identify the GitHub owner/name from the selected checkout's origin first, "
+                  "then replace OWNER/REPO below.")
+    else:
+        try:
+            Snapshot(workspace, task, repository, ci_base)
+            return
+        except (OSError, RuntimeError, ValueError):
+            reason = f"No usable saved CI setup for {repository}@{ci_base} in {catalog}."
+    warn(f"Warning: {reason}\n"
+         f"  pivan-harness task-ci-wait --discover-setup --repository {repository or 'OWNER/REPO'} "
+         f"--base {quote(ci_base)}\n"
+         "Save the setup in that epic catalog through a reviewed change.")
+
+
 def setup(task: Path, workspace: Path, *, explicit_repo: str | None, repo_path: str | None,
           branch: str | None, base: str | None, allow_dirty_primary: bool,
           warn: Callable[[str], None]) -> SetupResult:
@@ -136,4 +159,5 @@ def setup(task: Path, workspace: Path, *, explicit_repo: str | None, repo_path: 
                              named_alias=alias, kanban_updated=kanban_updated, repo_path=repo_path)
     except (ValueError, OSError) as exc:
         raise SetupFailure(exc, repo, fields) from exc
+    warn_if_ci_setup_missing(task, workspace, repo, worktree_path, base, warn)
     return SetupResult(repo, branch, base, worktree_path, task_scratch_path(task) / "source-worktree", alias)

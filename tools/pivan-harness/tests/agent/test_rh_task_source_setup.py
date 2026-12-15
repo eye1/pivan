@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 from harness_kit import (
-    build_task, build_workspace, cli, executable, git, isolated_env, pull_request_record,
-    repository_record, seeded_remote_checkout, write_kanban, write_raw,
+    build_task, build_workspace, cli, executable, git, init_repository, isolated_env, pull_request_record,
+    repository_record, saved_ci_record, seeded_remote_checkout, write_kanban, write_raw,
 )
 from saved_ci_fixtures import router
 
@@ -342,6 +342,58 @@ def test_explicit_primary_conflicting_named_alias_is_not_repointed(tmp_path):
     assert "source setup ready" not in result.stdout
     assert (aliases / "selected").resolve() == first
     assert ((task / "kanban.json").read_bytes(), (task / "trace.md").read_bytes()) == before
+
+
+@pytest.mark.parametrize("setup_state,warning_target", [
+    ("exact-no", None),
+    ("exact-yes", None),
+    ("wrong-repo", "actual/source@release/v1"),
+    ("wrong-base", "actual/source@release/v1"),
+    ("invalid", "actual/source@release/v1"),
+    ("missing", "actual/source@release/v1"),
+    ("dirty", "actual/source@release/v1"),
+    ("unresolved", "logical@release/v1"),
+])
+def test_operator_wording(tmp_path, setup_state, warning_target):
+    repository, base = "actual/source", "release/v1"
+    record = saved_ci_record(repository="other/source" if setup_state == "wrong-repo" else repository,
+                             base="main" if setup_state == "wrong-base" else base,
+                             hosted=setup_state == "exact-yes")
+    ws, task = workspace(tmp_path / "workspace", catalog=router("decoy", ci_expectations=[record]))
+    catalog = task.parent / "repos.json"
+    if setup_state == "invalid":
+        write_raw(catalog, "{invalid\n")
+    elif setup_state == "missing":
+        catalog.unlink()
+    init_repository(ws, name="Fixture", email="fixture@example.invalid")
+    git(ws, "add", ".")
+    git(ws, "commit", "-m", "Reviewed fixture")
+    if setup_state == "dirty":
+        write_raw(catalog, catalog.read_text() + "\n")
+    before = catalog.read_bytes() if catalog.exists() else None
+    worktree = tmp_path / "selected-worktree"
+    init_repository(worktree)
+    remote = ("https://fake-token@github.com/Actual/Source.git" if setup_state == "unresolved"
+              else "https://github.com/Actual/Source.git")
+    git(worktree, "remote", "add", "origin", remote)
+    env = fake_allocator_env(tmp_path, ws, worktree, tmp_path / "fixture-args")
+
+    result = run_setup(ws, task, env, "--repo", "logical", "--base", "origin/" + base)
+
+    assert result.returncode == 0, result.stderr
+    assert (catalog.read_bytes() if catalog.exists() else None) == before
+    assert "discover-setup" not in result.stdout
+    assert remote not in result.stderr
+    if warning_target is None:
+        assert result.stderr == ""
+    else:
+        discovery_repo = "OWNER/REPO" if setup_state == "unresolved" else repository
+        assert warning_target in result.stderr and str(catalog) in result.stderr
+        assert (f"pivan-harness task-ci-wait --discover-setup --repository {discovery_repo} --base {base}"
+                in result.stderr)
+        assert "reviewed change" in result.stderr
+        if setup_state == "unresolved":
+            assert "identify the GitHub owner/name" in result.stderr and "fake-token" not in result.stderr
 
 
 def seed_selected_workspace(ws):
