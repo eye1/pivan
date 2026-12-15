@@ -115,6 +115,8 @@ def test_independent_adapter_preserves_structured_domain_results(tmp_path, opera
     payload = {"epic": epic.name, "task": "T0001"} if operation == "summaries.regenerate" else {}
     if operation in ("task.ready-verify", "task.ready-inspect"):
         payload = {"taskPath": str(task)}
+    if operation == "task.ready-produce":
+        payload = {"taskPath": str(task), "channel": str(root / "channel"), "origin": "native-fixture", "eventId": "a" * 40}
     if operation == "task.publication-reconcile":
         payload = {"requestPath": str(root / "pending-request.json"), "origin": "native-fixture"}
     if operation == "remote-ci.repair-start":

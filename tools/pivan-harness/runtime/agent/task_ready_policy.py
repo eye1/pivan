@@ -40,7 +40,9 @@ def validate_target_parts(parts):
         raise ValueError("invalid canonical task path")
 
 
-def validate_checklist(checklist):
+def validate_checklist(checklist, *, require_finalized=False):
+    if require_finalized and re.findall(r"^\*\*Task creation state:\*\*[ \t]*(.+)$", checklist, re.M) != ["finalized"]:
+        raise ValueError("idle start requires explicit creation finalization")
     if re.search(r"^\*\*Task creation state:\*\* creating\s*$", checklist, re.M):
         raise ValueError("task creation transaction is still in progress")
     if re.search(r"^## Status: (?:🔵 Proposed|❌ Cancelled|✅ Done)\s*$", checklist, re.M):

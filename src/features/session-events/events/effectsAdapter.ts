@@ -69,8 +69,8 @@ export function createSessionEffects(
           excluded,
         }),
       ).unwrap(),
-    reconcileReady: (sessionId, excluded) =>
-      dispatch(reconcileTaskReady({ rpcSessionId: sessionId, excluded })).unwrap(),
+    reconcileReady: (sessionId, excluded, onIdle) =>
+      dispatch(reconcileTaskReady({ rpcSessionId: sessionId, excluded, onIdle })).unwrap(),
     receiptUnavailable: (cockpitSessionId) => {
       dispatch(
         notificationPush({

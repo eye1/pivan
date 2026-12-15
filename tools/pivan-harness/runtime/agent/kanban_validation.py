@@ -145,12 +145,13 @@ def run(
     return Result(path, tuple(diagnostics))
 
 
-def validate_creation_configuration(task_dir: Path) -> str:
+def validate_creation_configuration(task_dir: Path, *, allow_creating: bool = False) -> str:
     target = creation_task_directory(task_dir)
     checklist = read_creation_file(target / "checklist.md")
-    profile = rules.creation_profile(checklist)
+    profile = rules.creation_profile(checklist, allow_creating=allow_creating)
     if profile is None:
-        raise ValidationError("creation configuration check is not applicable: require a finalized Not started or dependency-blocked new task; do not convert creating, Proposed, active or terminal tasks")
+        state = "creating or finalized" if allow_creating else "finalized"
+        raise ValidationError(f"creation configuration check is not applicable: require a {state} Not started or dependency-blocked new task; do not convert Proposed, active or terminal tasks")
     path = target / "kanban.json"
     try:
         path.lstat()

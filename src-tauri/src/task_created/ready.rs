@@ -197,6 +197,21 @@ impl Channel {
         Ok(json!({"status":"configured"}))
     }
 
+    fn produce_ready(&self, workspace: &Path, receipt: &super::Receipt) -> Result<Value, String> {
+        self.ensure_current_directory()?;
+        let result = crate::app_operations::call(
+            workspace,
+            crate::app_operations::Operation::ProduceTaskReady {
+                task: &workspace.join(&receipt.task_path),
+                channel: &self.directory,
+                origin: &self.context.origin,
+                event_id: &receipt.event_id,
+            },
+        );
+        self.ensure_current_directory()?;
+        result
+    }
+
     pub(crate) fn ready_operation(
         &mut self,
         workspace: &Path,
@@ -209,19 +224,33 @@ impl Channel {
         if operation == "configure" {
             return self.configure_ready(workspace, enabled, None);
         }
+        let pending = matches!(operation, "pending" | "pending-on-idle");
         if self.ready_consent != Some(true) {
-            return Ok(if operation == "pending" {
+            return Ok(if pending {
                 json!([])
             } else {
                 json!({"status":"rejected", "message":"no retained app-session consent; use manual Kanban recovery"})
             });
         }
         let snapshot = self.snapshot(workspace);
-        if operation == "pending" {
-            let requests: Vec<_> = snapshot.receipts.iter()
-                .filter(|receipt| self.directory.join(format!("ready-{}.json", receipt.event_id)).is_file()
-                    && !self.directory.join(format!("outcome-{}.json", receipt.event_id)).exists())
-                .map(|receipt| json!({"eventId":receipt.event_id, "taskPath":receipt.task_path, "workspaceRoot":receipt.workspace_root}))
+        if pending {
+            let requests: Vec<_> = snapshot
+                .receipts
+                .iter()
+                .filter_map(|receipt| {
+                    let event = &receipt.event_id;
+                    let ready = self.directory.join(format!("ready-{event}.json")).is_file();
+                    if (!ready && operation == "pending")
+                        || self
+                            .directory
+                            .join(format!("outcome-{event}.json"))
+                            .exists()
+                    {
+                        return None;
+                    }
+                    Some(json!({"eventId":event, "taskPath":receipt.task_path,
+                        "workspaceRoot":receipt.workspace_root, "needsProduction": !ready}))
+                })
                 .collect();
             return Ok(json!(requests));
         }
@@ -242,20 +271,37 @@ impl Channel {
             write_json(&outcome_path, &result)?;
             return Ok(result);
         }
-        if operation != "claim" && operation != "verify" {
+        let claiming = matches!(operation, "claim" | "idle-claim");
+        if !claiming && operation != "verify" {
             return Err("unsupported readiness operation".into());
         }
-        if operation == "claim" && outcome_path.exists() {
+        if claiming && outcome_path.exists() {
             return Ok(json!({"status":"already-consumed", "taskPath":receipt.task_path}));
         }
         if operation == "verify" && read_json(&outcome_path)?["status"] != "claimed" {
             return Err("request is not claimed".into());
         }
+        let request_path = self.directory.join(format!("ready-{event_id}.json"));
+        if operation == "idle-claim" && !request_path.exists() {
+            let produced = self.produce_ready(workspace, receipt);
+            if !request_path.exists() {
+                return Ok(
+                    match produced.ok().as_ref().and_then(|v| v["status"].as_str()) {
+                        Some("skipped") => json!({"status":"skipped"}),
+                        Some("sync-failed") => {
+                            json!({"status":"not handed off", "message":"Could not update task progress. Pivan will check again when this creator next goes idle."})
+                        }
+                        _ => {
+                            json!({"status":"not handed off", "message":"Guided autostart is unavailable. Check that the app and harness runtime match, or use Kanban Start if no worker exists."})
+                        }
+                    },
+                );
+            }
+            self.ensure_current_directory()?;
+        }
         let validation = (|| {
-            let request: Request = serde_json::from_value(read_json(
-                &self.directory.join(format!("ready-{event_id}.json")),
-            )?)
-            .map_err(|_| "invalid readiness schema")?;
+            let request: Request = serde_json::from_value(read_json(&request_path)?)
+                .map_err(|_| "invalid readiness schema")?;
             ready::verify(self, workspace, event_id, receipt, &request)
         })();
         let result = match validation {

@@ -14,6 +14,7 @@ Both adapters use the packaged operational implementation and managed tools.
 | `remote_ci_ops` observation                                 | `remote-ci.observe`          | GitHub reads and Git-private versioned branch-health writes only; finite task results, never historical task-alarm reconciliation, notification delivery, merge/dispatch/finalize/cleanup. | Remote CI tests, observation-no-mutation contract                 |
 | `git_ops::run_sync_progress`                                | `summaries.regenerate`       | Generated README/INDEX/epic status only, for explicit epic/task. Native conflict allowlist and marker checks remain upstream.                                                              | Native sync conflict tests; sync-progress tests                   |
 | `task_created::ready::verified_digest`                      | `task.ready-verify`          | Read minimal consumed target files and return a directory-binding SHA-256 digest; no quality certificate, publication, consent, claim or launch mutation.                                  | Shared verifier/legacy parity and guided-create claim tests       |
+| `task_created::ready`                                       | `task.ready-produce`         | Generated summaries and one exclusive ready request bound to the exact live origin and receipt; never claims or launches a worker.                                                         | Shared producer and native idle claim tests                       |
 | `dev_process_ops`                                           | `processes.cleanup-safe`     | Existing safe-only process termination policy; explicit mutation intent. Native disabled/missing-workspace/runtime skips and partial errors retained.                                      | Cleanup parser, safe-only and app contract tests                  |
 | `managed_git_tools`, `runtime_cli_tools`, `harness_runtime` | Already separated            | Managed tool selection, runtime constants and readiness are typed internal contracts, not agent command invocations.                                                                       | Existing managed-tool/runtime tests                               |
 | Pi startup `task_scratch`, task identity/created protocols  | Already separated            | Embedded pure path/protocol resources; Pi RPC remains independent.                                                                                                                         | Existing scratch/protocol/package tests                           |
@@ -114,6 +115,14 @@ Native/application observation never merges or starts a session. The task-start
 channel ignores leftover merge and handoff request or outcome files without writing
 new outcomes. See [merge compatibility](monitoring-workflows.md#exact-revocable-unattended-merge-t1230)
 for historical records, foreground delivery and how to reconcile unknown effects.
+
+## Guided ready production
+
+`task.ready-produce` accepts only `taskPath`, `channel`, `origin` and `eventId`.
+The native caller checks live consent and the selected workspace before invoking it
+for a validated receipt. The shared creator producer returns `retained`, `skipped`,
+`sync-failed` or `unavailable`; only native claim can consume a written request.
+See [guided autostart](integration-event-sources.md#opt-in-verified-implementation-handoff).
 
 <a id="deterministic-owning-remote-ci-repair-t1545"></a>
 

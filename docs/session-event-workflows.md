@@ -108,7 +108,8 @@ reconciliation, not an extra compact request, provider retry or installed-app pr
 
 ## Receipt notification and recovery
 
-There is no receipt/readiness interval or Scheduler producer. A private native
+Settled creator idle and private native publication notifications share the same receipt
+and readiness drain. There is no receipt/readiness interval or Scheduler producer. A private native
 channel-directory owner emits `pi-rpc:publication-available` hints (session identity and
 availability only), never receipts or Start permission. The listener is installed before
 the initial drain; native installs its watcher before authoritative reconciliation. One
@@ -119,10 +120,11 @@ retain all admission, consent and at-most-once claim controls.
 
 A recovery episode permits at most 30 drains, with one-second retries only while reads
 fail or known work remains (validation, task visibility or pending publication). Exhaustion
-is an originating-session warning. New relevant native hints or explicit reattachment can
-re-arm; Pi activity/statistics/quiet checks cannot. Settled idle subscriptions do no receipt
-IO. Silent loss with no outstanding work is discovered on explicit reconnect/reattachment,
-not instantaneously. Notification failure requests a bounded authoritative rescan; failed
+is an originating-session warning. New relevant native hints, idle settlement or explicit
+reattachment can re-arm; ordinary Pi activity and statistics cannot. Only a settled idle
+requests [ready production](integration-event-sources.md#opt-in-verified-implementation-handoff);
+an idle during a drain latches production for one follow-up. There is no periodic work
+while a session stays idle. Notification failure requests a bounded authoritative rescan; failed
 setup is unavailable, never unsupported success or a permanent fallback poll. macOS watches
 one directory vnode, no ancestor/recursive watch; portable notification is nonrecursive.
 Directory identity, lifetime teardown and a 512-entry change-only inventory bound resources;

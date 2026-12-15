@@ -164,12 +164,12 @@ def test_sync_failure_is_safe_and_never_submits(origin, monkeypatch, error):
 
 
 @pytest.mark.parametrize("changed", [False, True])
-def test_verification_sync_publication_and_observation_order(origin, monkeypatch, changed):
+@pytest.mark.parametrize("on_idle", [False, True])
+def test_verification_sync_publication_and_observation_order(origin, monkeypatch, changed, on_idle):
     task, channel, event = origin
     calls = []
     path = channel / f"ready-{event}.json"
     outcome = channel / f"outcome-{event}.json"
-    outcome.write_text('{"status":"started"}')
     real_read = ready.read_record
 
     @contextmanager
@@ -181,7 +181,8 @@ def test_verification_sync_publication_and_observation_order(origin, monkeypatch
         finally:
             calls.append("unlock")
 
-    def target(*args):
+    def target(*args, idle):
+        assert idle == on_idle
         after_sync = "sync" in calls
         calls.append("verify")
         return ("changed" if changed and after_sync else "original", [])
@@ -192,8 +193,12 @@ def test_verification_sync_publication_and_observation_order(origin, monkeypatch
 
     def publish(request, data, *, exclusive):
         assert request == path and exclusive
-        assert json.loads(data)["digest"] == "original"
+        assert json.loads(data) == {"schemaVersion": 1, "publicationId": event,
+                                    "taskPath": task.relative_to(task.parents[2]).as_posix(),
+                                    "digest": "original", "chainSnapshot": []}
         calls.append("publish")
+        if not on_idle:
+            outcome.write_text('{"status":"started"}')
 
     def read(record, reason):
         if record == outcome:
@@ -205,7 +210,13 @@ def test_verification_sync_publication_and_observation_order(origin, monkeypatch
     monkeypatch.setattr(ready, "sync_creator_progress", sync)
     monkeypatch.setattr(ready, "write_atomic", publish)
     monkeypatch.setattr(ready, "read_record", read)
-    if changed:
+    if on_idle:
+        assert ready.produce_on_idle(channel, task, task.parents[2], "test", event) == {
+            "status": "skipped" if changed else "retained",
+        }
+        tail = ["unlock"] if changed else ["publish", "unlock"]
+        assert calls == ["verify", "lock", "verify", "sync", "verify", *tail]
+    elif changed:
         with pytest.raises(ready.Refusal) as caught:
             ready.handoff(task)
         assert caught.value.reason == "target-rejected"
@@ -213,6 +224,34 @@ def test_verification_sync_publication_and_observation_order(origin, monkeypatch
     else:
         assert ready.handoff(task) == {"status": "started"}
         assert calls == ["verify", "lock", "verify", "sync", "verify", "publish", "unlock", "observe"]
+
+
+@pytest.mark.parametrize("case", ["creating", "dependent", "locked", "done", "unsupported", "opt-out", "foreign-origin", "foreign-event"])
+def test_idle_producer_leaves_ineligible_or_unbound_receipts_untouched(origin, monkeypatch, case):
+    task, channel, event = origin
+    checklist = task / "checklist.md"
+    if case in ("creating", "dependent", "done"):
+        checklist.write_text({
+            "creating": "**Task creation state:** creating\n",
+            "dependent": "Blocked by: E0005/T0950 — predecessor unfinished\n",
+            "done": "## Status: ✅ Done\n",
+        }[case])
+    elif case == "locked":
+        (task / ".lock").touch()
+    elif case == "unsupported":
+        (task / "kanban.json").write_text('{"schemaVersion":2}')
+    elif case == "opt-out":
+        ready_capability(channel, enabled=False)
+    def forbidden(*args):
+        pytest.fail("No sync or producer lock is needed for an ineligible target")
+    monkeypatch.setattr(ready, "sync_creator_progress", forbidden)
+    monkeypatch.setattr(ready, "ready_producer_lock", forbidden)
+    status = ready.produce_on_idle(channel, task, task.parents[2],
+                                   "elsewhere" if case == "foreign-origin" else "test",
+                                   "b" * 40 if case == "foreign-event" else event)
+    assert status == {"status": "skipped" if case in {"creating", "dependent", "locked", "done", "unsupported"} else "unavailable"}
+    assert not (channel / f"ready-{event}.json").exists()
+    assert not (channel / f"outcome-{event}.json").exists()
 
 
 def test_malformed_outcome_is_safe_not_started(origin):

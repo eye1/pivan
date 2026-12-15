@@ -155,11 +155,19 @@ fn consent_is_captured_once_and_not_restored_from_disk() {
     .unwrap();
     assert_eq!(resumed.ready_consent, None);
     assert_eq!(resumed.implementation_overrides, None);
+    for operation in ["pending", "pending-on-idle"] {
+        assert_eq!(
+            resumed
+                .ready_operation(&workspace, operation, None, None, None)
+                .unwrap(),
+            json!([])
+        );
+    }
     assert_eq!(
         resumed
-            .ready_operation(&workspace, "pending", None, None, None)
-            .unwrap(),
-        json!([])
+            .ready_operation(&workspace, "idle-claim", Some("foreign"), None, None)
+            .unwrap()["status"],
+        "rejected"
     );
     assert_eq!(
         resumed
@@ -235,8 +243,6 @@ fn publication_fixture(workspace: &Path, channel: &Channel, epic: &str, sequence
         serde_json::to_vec(&receipt).unwrap(),
     )
     .unwrap();
-    let digest = verified_digest(&workspace.join(&receipt.task_path), workspace).unwrap();
-    write_json(&channel.directory.join(format!("ready-{}.json", receipt.event_id)), &json!({"schemaVersion":1,"publicationId":receipt.event_id,"taskPath":receipt.task_path,"digest":digest})).unwrap();
     receipt
 }
 
@@ -261,9 +267,10 @@ fn per_ticket_claims_revalidate_readiness_and_preserve_all_publications() {
         .unwrap()
         .status
         .success());
+    let root = temp.path().canonicalize().unwrap();
     let mut channel = Channel::provision(
-        &temp.path().join("channels"),
-        &temp.path().join("sessions"),
+        &root.join("channels"),
+        &root.join("sessions"),
         &workspace,
         "guided-create-task-test",
         None,
@@ -277,6 +284,11 @@ fn per_ticket_claims_revalidate_readiness_and_preserve_all_publications() {
         .unwrap();
     let first = publication_fixture(&workspace, &channel, "E0005-first", 1);
     let second = publication_fixture(&workspace, &channel, "E0006-changed", 2);
+    let first_checklist = workspace.join(&first.task_path).join("checklist.md");
+    let finalized = fs::read_to_string(&first_checklist).unwrap();
+    fs::write(&first_checklist, finalized.replace("finalized", "creating")).unwrap();
+    let digest = verified_digest(&workspace.join(&second.task_path), &workspace).unwrap();
+    write_json(&channel.directory.join(format!("ready-{}.json", second.event_id)), &json!({"schemaVersion":1,"publicationId":second.event_id,"taskPath":second.task_path,"digest":digest})).unwrap();
     assert_eq!(channel.snapshot(&workspace).receipts.len(), 2);
     channel.acknowledge(&second.event_id).unwrap();
     assert_eq!(channel.snapshot(&workspace).receipts.len(), 2);
@@ -287,14 +299,36 @@ fn per_ticket_claims_revalidate_readiness_and_preserve_all_publications() {
             .as_array()
             .unwrap()
             .len(),
-        2
+        1
     );
+    let idle = channel
+        .ready_operation(&workspace, "pending-on-idle", None, None, None)
+        .unwrap();
+    assert_eq!(idle.as_array().unwrap().len(), 2);
+    assert!(idle
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|entry| entry["eventId"] == first.event_id && entry["needsProduction"] == true));
     assert_eq!(
         channel
-            .ready_operation(&workspace, "claim", Some(&first.event_id), None, None)
+            .ready_operation(&workspace, "idle-claim", Some(&first.event_id), None, None)
             .unwrap()["status"],
-        "claimed"
+        "skipped"
     );
+    assert!(!channel
+        .directory
+        .join(format!("ready-{}.json", first.event_id))
+        .exists());
+    assert!(!channel
+        .directory
+        .join(format!("outcome-{}.json", first.event_id))
+        .exists());
+    fs::write(first_checklist, finalized).unwrap();
+    let claim = channel
+        .ready_operation(&workspace, "idle-claim", Some(&first.event_id), None, None)
+        .unwrap();
+    assert_eq!(claim["status"], "claimed", "{claim}");
     assert_eq!(
         channel
             .ready_operation(&workspace, "claim", Some(&first.event_id), None, None)
@@ -423,7 +457,7 @@ fn independent_origins_and_opt_out_never_share_preferences() {
     }
     assert_eq!(
         opted_out
-            .ready_operation(&workspace, "pending", None, None, None)
+            .ready_operation(&workspace, "pending-on-idle", None, None, None)
             .unwrap(),
         json!([])
     );

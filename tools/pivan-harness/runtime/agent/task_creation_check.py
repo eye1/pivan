@@ -36,7 +36,7 @@ def plan_check(task: Path) -> tuple[bool, list[str]]:
 
 
 def kanban_check(task: Path) -> tuple[bool, list[str]]:
-    return True, [validate_creation_configuration(task)]
+    return True, [validate_creation_configuration(task, allow_creating=True)]
 
 
 def check_file_links(source: Path, text: str, workspace: Path, anchors: dict[Path, set[str]]) -> list[str]:

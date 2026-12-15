@@ -15,7 +15,8 @@ starts a worker itself; the app checks consent and launches the session.
 
 Modes:
   pivan-harness task-start <task>
-      Creator handoff: a guided Create session hands its finished ticket to implementation.
+      Optional early handoff for a finalized ticket from an opted-in guided Create.
+      Otherwise the app starts eligible tickets when the creator goes idle.
       An already-started worker must never run this on itself.
   pivan-harness task-start <task> --operator-message latest [--model provider/model] [--thinking-level level]
       Start that task in a separate background session, only when the operator's chat

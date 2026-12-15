@@ -80,5 +80,5 @@ Treat a proposed slug in the launch metadata as a starting point. If none was su
 ## Creation, verification and summary
 
 - If overlap is uncertain, a helper is unavailable, a policy gate applies or no safe task was created, stop and report the blocker and next action. For `create-task-stub` exit codes 2 (pending) and 3 (uncertain), follow task-lifecycle step 2: reconcile the same request, never reserve another ID.
-- Before reporting success or handing off: pass `pivan-harness task-creation-check` and sync progress as directed by `task/task-lifecycle.md` → Create a new task.
+- While still `creating`, pass `pivan-harness task-creation-check` and sync progress per `task/task-lifecycle.md` → Create a new task.
 - Post-creation summary: task id and path; clickable links to the created [checklist.md](<created-task-path>/checklist.md), [plan.md](<created-task-path>/plan.md), [trace.md](<created-task-path>/trace.md) and [tech-spec.md](<created-task-path>/tech-spec.md) when applicable (or the spec exemption); the verification results; and the next action (normally an operator Start).

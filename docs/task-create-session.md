@@ -7,7 +7,9 @@ Non-Create GUI sessions delegate authorized new tickets to an attendable backgro
 selected; attend clarification by selecting the creator in **Sidebar → AI Sessions**.
 This launches a creator, not a finalized ticket or worker.
 Dedicated Create keeps the normal questionnaires, packet/specification, publication
-receipts, naming/association, verification and optional implementation handoff.
+receipts, naming/association and verification. With autostart opted in, Pivan checks
+for that creator’s published, finalized tickets when the turn ends; the creator
+need not run a Start command. See [verified handoff](integration-event-sources.md#opt-in-verified-implementation-handoff).
 
 ## Launch questionnaire
 
@@ -75,7 +77,7 @@ exit 1; other returned statuses exit 0. No native request/outcome fields are add
 | `taskType`                 | Omitted → `general`; existing built-in types or a currently discoverable `epic:E0005:preset` ID. Preset guidance is resolved through trusted discovery, never supplied by the caller.  |
 | `frictionLookbackSessions` | Required for `friction-scan`: 5, 10 or 20.                                                                                                                                             |
 | `planningOverrides`        | Optional `{model:"provider/id",thinkingLevel}` or `{model:{provider,id},thinkingLevel}`; either choice may be omitted/null. Existing capability checks/warnings apply.                 |
-| `autostartImplementation`  | Omitted → false, **regardless of remembered manual-dialog preference**. True captures existing verified creator-to-worker handoff consent; it grants no bypass of saved gates.         |
+| `autostartImplementation`  | Omitted → false, **regardless of remembered manual-dialog preference**. True opts in to guided autostart on creator idle; it grants no bypass of saved gates.                          |
 | `implementationOverrides`  | Same optional selection shape, independent of planning; rejected unless autostart is explicitly true. No global preference writes.                                                     |
 
 A hint names the Sidebar tab `Create · <slug>` from launch. Guided Create receives

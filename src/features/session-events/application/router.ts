@@ -100,6 +100,7 @@ export function createPiRpcEventRouter(
     isCancelled(): boolean;
     state: SessionRoutingState;
     runGitSync(phase: "start" | "turn-done"): void;
+    onIdleSettled?(): void;
   },
 ) {
   const { sessionId, cockpitSessionId, facts, present, effects, clock, state, runGitSync } = deps;
@@ -161,6 +162,7 @@ export function createPiRpcEventRouter(
     else facts.turnIdle(payloadSessionId);
     markCockpitIdle();
     effects.refreshSnapshot(payloadSessionId);
+    deps.onIdleSettled?.();
   };
 
   const settleTurnDone = (payloadSessionId: string, aborted?: boolean) => {

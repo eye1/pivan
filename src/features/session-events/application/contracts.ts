@@ -60,7 +60,7 @@ export interface SessionEffects {
     sessionId: string,
     excluded?: string[],
   ): Promise<{ capable: boolean; outstanding: boolean }>;
-  reconcileReady(sessionId: string, excluded?: string[]): Promise<void>;
+  reconcileReady(sessionId: string, excluded: string[] | undefined, onIdle: boolean): Promise<void>;
   receiptUnavailable(cockpitSessionId: number): void;
   gitEnabled(): boolean;
   startGitSync(): Promise<string>;

@@ -21,6 +21,7 @@ OPERATIONS = {
     "workspace.validate": [],
     "task.ready-verify": [],
     "task.ready-inspect": [],
+    "task.ready-produce": ["generated-summaries", "guided-ready-request"],
     "task.publication-reconcile": ["exact-task-publication"],
     "workspace.check-and-repair": ["generated-summaries"],
     "remote-ci.repair-inspect": [],
@@ -45,6 +46,7 @@ PAYLOAD_KEYS = {
     "source-worktree.remove-destructive": {"parentPid", "checkout", "expected", "confirmation"},
     "task.ready-verify": {"taskPath"},
     "task.ready-inspect": {"taskPath"},
+    "task.ready-produce": {"taskPath", "channel", "origin", "eventId"},
     "task.publication-reconcile": {"requestPath", "origin"},
     "remote-ci.repair-inspect": {"runLocator"},
     "remote-ci.repair-create": {"epicPath", "selection", "action"},
@@ -129,7 +131,7 @@ def validate_request(request: object) -> tuple[str, Path | None, dict]:
         epic = workspace / "epics" / payload["epic"]
         if not epic.is_dir() or epic.resolve().parent != workspace / "epics":
             raise ContractError("invalid-request", "Epic is outside the selected workspace or missing")
-    if operation in ("remote-ci.repair-start", "task.ready-verify", "task.ready-inspect"):
+    if operation in ("remote-ci.repair-start", "task.ready-verify", "task.ready-inspect", "task.ready-produce"):
         task = Path(payload["taskPath"])
         if not task.is_absolute() or task.resolve().parent.parent != workspace / "epics":
             raise ContractError("invalid-request", "Task must belong to the selected workspace")
@@ -190,6 +192,10 @@ def execute(operation: str, workspace: Path, payload: dict, parent_stream=None) 
         return {"ready": True}
     if operation == "task.ready-verify":
         return {"digest": load_domain("agent/task_ready.py").verify(Path(payload["taskPath"]), workspace)}
+    if operation == "task.ready-produce":
+        from task_ready import produce_on_idle
+        return produce_on_idle(Path(payload["channel"]), Path(payload["taskPath"]), workspace,
+                               payload["origin"], payload["eventId"])
     if operation.startswith("workspace."):
         return validation_pipeline(workspace, operation == "workspace.check-and-repair")
     if operation in ("remote-ci.repair-inspect", "remote-ci.repair-create", "remote-ci.repair-start"):
@@ -239,7 +245,7 @@ def respond(request: object, version: str, parent_stream=None) -> dict:
                     os.environ.update(env)
                     os.chdir(workspace)
                     if operation not in ("storage.disposable-inventory", "processes.cleanup-safe", "task.ready-verify", "task.ready-inspect",
-                                         "source-worktree.inspect-destructive", "source-worktree.remove-destructive"):
+                                         "task.ready-produce", "source-worktree.inspect-destructive", "source-worktree.remove-destructive"):
                         sys.path.insert(0, str(RUNTIME_ROOT / "agent"))
                         from task_ids import validate_workspace_ids
                         validate_workspace_ids(workspace)

@@ -37,6 +37,16 @@ def test_json_exit_contract_is_read_only_even_when_links_fail(packet):
         assert {path: snapshot(path) for path in before} == before
 
 
+def test_creator_can_check_a_complete_packet_before_marking_finalized(packet):
+    checklist = packet / "checklist.md"
+    checklist.write_text(checklist.read_text().replace("finalized", "creating"))
+    before = snapshot(packet)
+    assert dispatch(packet, "--json").json["ok"] is True
+    strict = cli(HARNESS_ROOT / "cli.py", "kanban-json-validate", packet, "--creation-ready", workspace=packet.parents[2])
+    assert strict.returncode == 1
+    assert snapshot(packet) == before
+
+
 @pytest.mark.parametrize("name, file, text, diagnostic", [
     ("checklist", "checklist.md", "## Not allowed after Notes\n", "R11"),
     ("plan-checklist-lint", "plan.md", "\n- Fixture work complete now.\n", "RPL1"),

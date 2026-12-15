@@ -74,10 +74,11 @@ def lock_fields(raw, lock_path, error):
     return owner.strip(), started.strip()
 
 
-def creation_profile(checklist: str) -> str | None:
+def creation_profile(checklist: str, *, allow_creating: bool = False) -> str | None:
     statuses = re.findall(r"^## Status:[ 	]*(.+)$", checklist, re.MULTILINE)
     creation = re.findall(r"^\*\*Task creation state:\*\*[ 	]*(.+)$", checklist, re.MULTILINE)
-    if creation != ["finalized"] or statuses not in (["🟡 Not started"], ["🔴 Blocked"]):
+    accepted = (["finalized"], ["creating"]) if allow_creating else (["finalized"],)
+    if creation not in accepted or statuses not in (["🟡 Not started"], ["🔴 Blocked"]):
         return None
     return "not-started" if statuses == ["🟡 Not started"] else "strict"
 

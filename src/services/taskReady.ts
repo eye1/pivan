@@ -1,7 +1,12 @@
 import { invoke } from "./nativeTransport";
 import type { PiSessionOverrides } from "../lib/piSessionOverrides";
 
-export type ReadyRequest = { eventId: string; taskPath: string; workspaceRoot: string };
+export type ReadyRequest = {
+  eventId: string;
+  taskPath: string;
+  workspaceRoot: string;
+  needsProduction?: boolean;
+};
 export type ReadyOutcome = {
   status: string;
   taskPath?: string;
@@ -22,14 +27,17 @@ export function configureTaskAutostart(
   });
 }
 
-export function pendingTaskReady(sessionId: string) {
-  return invoke<ReadyRequest[]>("pi_rpc_task_ready", { sessionId, operation: "pending" });
+export function pendingTaskReady(sessionId: string, onIdle = false) {
+  return invoke<ReadyRequest[]>("pi_rpc_task_ready", {
+    sessionId,
+    operation: onIdle ? "pending-on-idle" : "pending",
+  });
 }
 
 export function taskReadyOperation(
   sessionId: string,
   eventId: string,
-  operation: "claim" | "verify" | "finish",
+  operation: "claim" | "idle-claim" | "verify" | "finish",
   outcome?: string,
 ) {
   return invoke<ReadyOutcome>("pi_rpc_task_ready", { sessionId, eventId, operation, outcome });

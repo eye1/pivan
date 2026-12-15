@@ -48,7 +48,7 @@ describe("receipt and subscription lifecycle", () => {
     expect(f.effects.flushGitSync).not.toHaveBeenCalled();
     await f.clock.advance(1_000);
     expect(f.effects.reconcileReceipts).toHaveBeenCalledWith(24, "s1", ["old-publication"]);
-    expect(f.effects.reconcileReady).toHaveBeenCalledWith("s1", ["old-handoff"]);
+    expect(f.effects.reconcileReady).toHaveBeenCalledWith("s1", ["old-handoff"], false);
     workflow.dispose();
   });
 
@@ -220,7 +220,30 @@ describe("receipt and subscription lifecycle", () => {
     expect(f.observations.snapshot().some((cell) => cell.jobId === "session-receipts")).toBe(false);
   });
 
-  it("bounds outstanding recovery and rearms only on a new publication hint", async () => {
+  it("coalesces idle during a drain without losing permission to produce on the next pass", async () => {
+    const pending = deferred<{ capable: boolean; outstanding: boolean }>();
+    const reconcileReceipts = vi
+      .fn()
+      .mockReturnValueOnce(pending.promise)
+      .mockResolvedValue({ capable: true, outstanding: false });
+    const f = await openSessionWorkflow({ reconcileReceipts }, 7);
+    f.handlers.handleAgentStart!({ sessionId: "s1" });
+    f.handlers.handleProgress!({ sessionId: "s1", eventType: "ui_prompt_start" });
+    f.handlers.handleDone!({ sessionId: "s1" });
+    f.handlers.handleStatus!({ sessionId: "s1", status: "idle" });
+    expect(reconcileReceipts).toHaveBeenCalledOnce();
+    pending.resolve({ capable: true, outstanding: false });
+    await settleWorkflowEffects();
+    await f.clock.advance(0);
+    expect(reconcileReceipts).toHaveBeenCalledTimes(2);
+    expect(f.effects.reconcileReady).toHaveBeenNthCalledWith(1, "s1", undefined, false);
+    expect(f.effects.reconcileReady).toHaveBeenNthCalledWith(2, "s1", undefined, true);
+    await f.clock.advance(5_000);
+    expect(reconcileReceipts).toHaveBeenCalledTimes(2);
+    f.workflow.dispose();
+  });
+
+  it("bounds outstanding recovery and rearms on idle or a new publication hint", async () => {
     const f = await openSessionWorkflow(
       { reconcileReceipts: vi.fn(async () => ({ capable: true, outstanding: true })) },
       7,
@@ -230,10 +253,12 @@ describe("receipt and subscription lifecycle", () => {
     expect(f.effects.receiptUnavailable).toHaveBeenCalledTimes(1);
     f.handlers.handleDone!({ sessionId: "s1" });
     await f.clock.advance(60_000);
-    expect(f.effects.reconcileReceipts).toHaveBeenCalledTimes(30);
+    expect(f.effects.reconcileReceipts).toHaveBeenCalledTimes(60);
+    expect(f.effects.reconcileReady).toHaveBeenNthCalledWith(31, "s1", undefined, true);
     f.handlers.handlePublicationAvailable!({ sessionId: "s1", available: true });
     await settleWorkflowEffects();
-    expect(f.effects.reconcileReceipts).toHaveBeenCalledTimes(31);
+    expect(f.effects.reconcileReceipts).toHaveBeenCalledTimes(61);
+    expect(f.effects.reconcileReady).toHaveBeenLastCalledWith("s1", undefined, false);
     f.workflow.dispose();
   });
 

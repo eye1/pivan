@@ -91,9 +91,15 @@ describe("Guided Create supplied inputs", () => {
       actual.indexOf(attachmentHeading),
     );
     expect(actual.indexOf(attachmentHeading)).toBeLessThan(actual.indexOf(handoffHeading));
-    expect(actual.slice(actual.indexOf(handoffHeading))).toContain(
-      'pivan-harness task-start "<absolute-created-task-path>"',
-    );
+    const handoff = actual.slice(actual.indexOf(handoffHeading));
+    for (const instruction of [
+      "after your turn ends",
+      "set `**Task creation state:** finalized` as the last write",
+      "Finalize the initial ticket last",
+      "handed to the app; start not confirmed",
+    ])
+      expect(handoff).toContain(instruction);
+    expect(handoff).not.toContain("pivan-harness task-start");
   });
 
   it("keeps additional text returned by the compiled asset reader", async () => {
@@ -271,7 +277,7 @@ describe("Guided Create repository contracts", () => {
       "**Where improvements belong**",
       "`PIVAN_SOURCE_AVAILABLE`",
       "For new Kanban defaults, follow `task/task-lifecycle.md` → Create a new task",
-      "pass `pivan-harness task-creation-check` and sync progress",
+      "While still `creating`, pass `pivan-harness task-creation-check` and sync progress",
       "Post-creation summary",
     ])
       expect(prompt).toContain(rule);
