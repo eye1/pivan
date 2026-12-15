@@ -34,6 +34,7 @@
         "rh-storage-remove",
         "rh-storage-report",
         "rh-sync-progress",
+        "rh-task-base-sync",
         "rh-task-ci-wait",
         "rh-task-create-name",
         "rh-task-create-session",
@@ -170,6 +171,7 @@
         "ci_wait_cancellation",
         "runtime_context",
         "git_probe",
+        "task_base_sync_git",
         "task_stub_git",
         "workspace_publish_git",
         "epic_creation_io",
@@ -383,10 +385,10 @@
       "modules": ["dev_process_audit", "worktree_audit"]
     },
     {
-      "name": "source-setup-use-case",
+      "name": "task-source-use-cases",
       "layer": "application",
-      "role": "Sequence task source allocation, identity confirmation, alias creation and bookkeeping.",
-      "modules": ["source_setup"]
+      "role": "Sequence source allocation and bookkeeping or safe integration of the saved base.",
+      "modules": ["source_setup", "task_base_sync"]
     },
     {
       "name": "ci-use-cases",
@@ -424,7 +426,7 @@
     {"module": "app_interface", "bytes": 16976, "reason": "Declare and dispatch the bounded guided ready producer for the native idle path."},
     {"module": "branch_health", "bytes": 7783, "reason": "Enrollment and report rules moved to domain; locked sequencing stays in application."},
     {"module": "branch_health_store", "bytes": 6236, "reason": "Store validation moved to domain; file and lock mechanics stay in the adapter."},
-    {"module": "cli", "bytes": 33797, "reason": "Register task-creation-check for dispatch and grouped help."},
+    {"module": "cli", "bytes": 33935, "reason": "Register task-base-sync for dispatch and grouped help."},
     {"module": "kanban_pr_disposition", "bytes": 3562, "reason": "Size after retargeting the Kanban writer imports."},
     {"module": "kanban_pr_record", "bytes": 2720, "reason": "Size after retargeting the Kanban writer imports."},
     {"module": "kanban_transition", "bytes": 5731, "reason": "Thin command for the Kanban transition use case."},
@@ -452,6 +454,7 @@
     {"module": "rh-storage-remove", "bytes": 2345, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-storage-report", "bytes": 2161, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-sync-progress", "bytes": 1548, "reason": "Summary regeneration moved into application and domain."},
+    {"module": "rh-task-base-sync", "bytes": 2007, "reason": "Parse base-sync arguments, render results and map outcomes to exits."},
     {"module": "rh-task-ci-wait", "bytes": 5609, "reason": "Foreground CI help describes failure-only diagnostics and unchanged exit semantics; the wait budget also bounds saved-setup Git reads."},
     {"module": "rh-task-create-name", "bytes": 4120, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-task-create-session", "bytes": 5224, "reason": "Parse the read-only launch questionnaire mode and document its answer mapping."},

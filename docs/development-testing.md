@@ -425,12 +425,9 @@ For managed tasks, the advertised [task skill](../src-tauri/harness-skills/.agen
 Before opening a PR, see the contribution policy in [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 Apply [Validation](#validation), its [sequencing preference](#early-behavior-feedback-and-stable-head-validation)
-and [adaptive impact review](#adaptive-validation-and-parallel-worktrees). At final delivery:
-
-```bash
-git fetch origin main
-git merge origin/main --no-edit
-```
+and [adaptive impact review](#adaptive-validation-and-parallel-worktrees). At final
+delivery, integrate the current upstream `main` into your feature branch. For Pivan-managed
+work, use the [task base-sync command](pivan-harness-cli.md#pre-pr-task-base-sync).
 
 Review incoming/whole-branch/local/environment impact, refresh affected checks/current
 [smoke](dev-bridge.md#smoke-evidence-contract), and commit every reviewed deliverable

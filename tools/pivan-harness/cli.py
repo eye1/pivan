@@ -46,6 +46,7 @@ COMMANDS = {
     "task-pr-merge": "agent/rh-task-pr-merge.py",
     "task-ci-wait": "agent/rh-task-ci-wait.py",
     "task-source-setup": "agent/rh-task-source-setup.py",
+    "task-base-sync": "agent/rh-task-base-sync.py",
     "task-scratch": "agent/rh-task-scratch.py",
     "task-retention": "agent/rh-task-retention.py",
     "storage-report": "agent/rh-storage-report.py",
@@ -81,6 +82,7 @@ HELP_GROUPS = (
     )),
     ("Source and PR delivery", (
         ("task-source-setup", "Create the task's source worktree and record it in Kanban (one-step setup)."),
+        ("task-base-sync", "Sync a clean task worktree with its saved origin base."),
         ("task-pr", "Open or inspect a task PR and register task-linked CI."),
         ("task-pr-merge", "Merge a specific checked PR and safely reconcile the primary checkout."),
         ("task-ci-wait", "Observe exact-current-head required CI within a bounded foreground wait."),
