@@ -5,7 +5,8 @@ from pathlib import Path
 
 import kanban_writer as board
 from kanban_transition_rules import PR_URL_RE
-from task_completion import task_writer, unchanged
+from git_mutation_lock import COMMAND, kanban_writer
+from task_completion import completion_snapshot, unchanged
 from task_resource_fence import invalidate
 from task_scratch import task_workspace
 
@@ -39,7 +40,7 @@ def main(selected_workspace=None):
                 path = workspace / path.relative_to(root)
                 break
         task_workspace(path.parent, workspace)
-        with task_writer(path.parent, workspace) as (before, identity):
+        with kanban_writer(path.parent, wait=COMMAND), completion_snapshot(path.parent, workspace, wait=COMMAND) as (before, identity):
             metadata = board.read_metadata(path, bookkeeping=True)
             matches = [pr for repo in metadata["repositories"] if repo["name"] == args.repo
                        for pr in repo["pullRequests"]

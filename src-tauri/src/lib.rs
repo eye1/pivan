@@ -64,6 +64,7 @@ mod workspace_ops;
 mod workspace_scan;
 mod workspace_selection_diagnostics;
 mod workspace_source_available;
+mod writer_lock;
 
 use local_ci_history::{init_local_ci_history, LocalCiHistory};
 use pi_rpc_ops::RpcGlobalState;

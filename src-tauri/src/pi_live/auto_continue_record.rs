@@ -14,15 +14,19 @@ pub(super) struct Target {
     trace: File,
     expected: String,
     card: Value,
-    _writer: File,
+    _writer: crate::writer_lock::MutationGuard,
     _admission: crate::task_resource_fence::AdmissionLease,
 }
 
 impl Target {
     pub(super) fn open(task: &str) -> Result<Self, String> {
-        let root = crate::workspace_ops::current_workspace_root()?;
-        let root = Path::new(&root);
-        let task = Path::new(task);
+        Self::open_in(
+            &crate::workspace_ops::current_workspace_root()?,
+            Path::new(task),
+        )
+    }
+
+    fn open_in(root: &Path, task: &Path) -> Result<Self, String> {
         if task.canonicalize().map_err(|error| error.to_string())? != task {
             return Err("Kanban task directory is not canonical".into());
         }
@@ -40,14 +44,9 @@ impl Target {
                 return Err("Kanban writer directory is not canonical".into());
             }
         }
-        let writer = File::options()
-            .read(true)
-            .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW)
-            .open(&scratch)
-            .map_err(|error| error.to_string())?;
-        writer
-            .try_lock()
-            .map_err(|error| format!("Kanban writer unavailable: {error}"))?;
+        let writer = crate::writer_lock::kanban(&scratch, std::time::Duration::ZERO)?
+            .held()
+            .inspect_err(|error| eprintln!("[Kanban automatic continuation] {error}"))?;
         let path = task.join("kanban.json");
         let card_file = File::options()
             .read(true)
@@ -131,3 +130,7 @@ impl Target {
         result.and(trace_result)
     }
 }
+
+#[cfg(test)]
+#[path = "auto_continue_record_tests.rs"]
+mod tests;

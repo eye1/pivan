@@ -189,6 +189,16 @@ def test_monitor_sweep_records_provider_merged_prs_lacking_a_record(scene, monke
     metadata["currentLane"], metadata["substate"] = "Review/PR", "PR open"
     write_kanban(scene.task, metadata)
     workspace = scene.task.parents[2]
+    import git_mutation_lock as locks
+    from harness_kit import FakeClock, held_writer
+    clock = FakeClock()
+    monkeypatch.setattr(locks, 'time', clock)
+    board = workspace / 'scratch.noindex/E9999/T0999'
+    board.mkdir(parents=True, exist_ok=True)
+    with held_writer(board):
+        refused = record.sweep_merged(workspace, gh=gh, rotation=0)
+        assert refused[0]['record'] == 'failed' and not clock.delays
+        assert stored(scene.task) is None and not gh.comments
     outcomes = record.sweep_merged(workspace, gh=gh, rotation=0)
     assert [o["record"] for o in outcomes] == ["recorded"] and outcomes[0]["comment"] == "created"
     assert stored(scene.task)["mergeCommit"] == scene.merge

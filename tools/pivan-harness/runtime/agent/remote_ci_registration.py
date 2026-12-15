@@ -73,7 +73,8 @@ def atomic_write_if_changed(path: Path, original_text: str, metadata: dict[str, 
     import task_completion
     identity = path.parent.stat(follow_symlinks=False)
     identity = expected_identity or (identity.st_dev, identity.st_ino)
-    with task_completion.kanban_writer(path.parent):
+    from git_mutation_lock import COMMAND, kanban_writer
+    with kanban_writer(path.parent, wait=COMMAND):
         task_completion.unchanged(path.parent, {}, identity=identity)
         current_bytes = task_completion.read_regular(path)
         current_text = current_bytes.decode("utf-8")

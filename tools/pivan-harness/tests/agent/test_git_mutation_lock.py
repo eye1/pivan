@@ -159,7 +159,8 @@ def test_python_holder_crash_releases_without_unlink(common, tmp_path):
             child.wait(60)
 
 
-def test_index_writer_refuses_existing_lock_and_removes_only_its_own(tmp_path):
+def test_index_writer_refuses_existing_lock_and_removes_only_its_own(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(AGENT.parents[1]))
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
     index = tmp_path / ".git/index"
     lock = tmp_path / ".git/index.lock"

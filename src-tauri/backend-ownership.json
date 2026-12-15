@@ -7,7 +7,8 @@
       "role": "Leaf mechanisms any native capability may use: app-owned path resolution and durable whole-file replacement. References no other native capability.",
       "units": [
         "src/app_paths",
-        "src/atomic_file"
+        "src/atomic_file",
+        "src/writer_lock"
       ]
     },
     {

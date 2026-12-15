@@ -116,13 +116,14 @@ def test_same_task_allocator_waits_then_reuses_winner(workspace, category):
 
 @pytest.mark.parametrize("category", ["evidence", "disposable"])
 def test_same_task_contention_is_bounded_and_no_write(workspace, monkeypatch, category):
-    import task_scratch_categories as categories_module
+    import git_mutation_lock as contract
+    from harness_kit import FakeClock
     root, task, _ = workspace
     resolve(task, "evidence", create=True)
     before = snapshot(root)
-    monkeypatch.setattr(categories_module, "CONTENTION_SECONDS", 0.1)
+    monkeypatch.setattr(contract, "time", FakeClock())
     with admission(task, exclusive=True):
-        with pytest.raises(ValueError, match=r"scratch allocation/reuse.*T0001.*budget.*holder unknown"):
+        with pytest.raises(contract.WriterBusy):
             resolve(task, category, create=True)
     assert snapshot(root) == before
 
@@ -182,20 +183,21 @@ def test_allocation_excludes_cleanup_of_same_root_not_peer(workspace):
     with admission(task, exclusive=True):
         result = retention.sweep(root, apply=True, now=NOW + timedelta(days=8))
         assert scratch.exists() and disposable.exists(), result
-        assert any("scratch cleanup" in row.get("reason", "") for row in result["items"]), result
+        assert any("Task folder is busy" in row.get("reason", "") for row in result["items"]), result
         assert resolve(other, "disposable", create=True).is_dir()
     result = retention.sweep(root, apply=True, now=NOW + timedelta(days=8))
     assert not scratch.exists(), result
 
 
 def test_cleanup_effect_excludes_same_task_allocation_but_not_peer(workspace, monkeypatch):
-    import task_scratch_categories as categories_module
+    import git_mutation_lock as contract
+    from harness_kit import FakeClock
     root, task, scratch, _, _ = categories(workspace)
     other = peer(task)
-    monkeypatch.setattr(categories_module, "CONTENTION_SECONDS", 0.1)
+    monkeypatch.setattr(contract, "time", FakeClock())
     original = retention.remove_scratch
     def checked(*args, **kwargs):
-        with pytest.raises(ValueError, match="scratch allocation/reuse"):
+        with pytest.raises(contract.WriterBusy):
             resolve(task, "evidence", create=True)
         assert resolve(other, "evidence", create=True).is_dir()
         return original(*args, **kwargs)
