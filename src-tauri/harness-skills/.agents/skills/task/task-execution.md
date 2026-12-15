@@ -125,9 +125,11 @@ Keep the primary workspace checkout on `main` for task-state sync and the narrow
 
 ## Pre-PR feature-branch sync
 
-Run `pivan-harness task-base-sync <task>` before publishing. On conflicts, follow [resolve-conflicts](../resolve-conflicts/SKILL.md).
+Run `pivan-harness task-base-sync <task>` (add `--branch <name>` for another allocation).
 
-For `pivan-workspace` PRs, then run `pivan-harness validate-harness`; add `--scope <epic-or-task-dir>` to narrow INDEX/Kanban audits.
+[Resolve conflicts](../resolve-conflicts/SKILL.md) before publishing.
+
+For `pivan-workspace`, run `pivan-harness validate-harness` (`--scope <epic-or-task-dir>` narrows audits).
 
 ## Manual commit boundary
 

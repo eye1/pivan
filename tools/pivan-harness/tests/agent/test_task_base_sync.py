@@ -14,10 +14,12 @@ from harness_kit import (
 )
 from task_scratch import task_scratch_path
 from task_worktree_owner import NAME, bind, registration_paths
+from worktree_paths import normalize_segment
 
 
 ENTRY = HARNESS_ROOT / "cli.py"
 BRANCH = "task-feature"
+SECOND = "followup/second"
 TRACKING = "refs/remotes/origin/main"
 
 
@@ -44,12 +46,28 @@ class World:
     alias: Path
     repo: str
 
-    def sync(self, *args, explicit=False, relative=False):
+    def sync(self, *args, explicit=False, relative=False, as_json=True):
         env = isolated_env({"PIVAN_WORKTREE_ROOT": str(self.worktrees)}, workspace=self.workspace,
                            drop_prefixes=("GIT_",))
         select = ("--repo", self.repo) if explicit else ()
-        return cli(ENTRY, "task-base-sync", "." if relative else self.task, "--json", *select, *args,
+        output = ("--json",) if as_json else ()
+        return cli(ENTRY, "task-base-sync", "." if relative else self.task, *output, *select, *args,
                    cwd=self.task if relative else None, env=env, timeout=60)
+
+    def add_second(self, *, base="origin/main", recorded=True):
+        segment = normalize_segment(SECOND)
+        feature = self.feature.with_name(segment)
+        git(self.primary, "worktree", "add", "-b", SECOND, str(feature), "main")
+        bind(feature, self.workspace, self.task, created=True)
+        alias = self.alias.parent.parent / "source-allocations" / self.repo / segment
+        alias.parent.mkdir(parents=True)
+        alias.symlink_to(feature, target_is_directory=True)
+        if recorded:
+            write_kanban(self.task, task_metadata(repositories=[
+                repository_record(self.repo, base="origin/main", feature=BRANCH),
+                repository_record(self.repo, base=base, feature=SECOND),
+            ]))
+        return feature, alias
 
     def publish(self, path="incoming.txt", text="incoming\n"):
         tip = commit(self.publisher, path, text)
@@ -96,6 +114,56 @@ def test_up_to_date_pins_json(world):
                           worktree=str(world.feature), branch=BRANCH, base="main", beforeHead=tip, head=tip,
                           baseHead=tip, fetched=True, dryRun=False, incomingPaths=[], conflictPaths=[],
                           operationalPaths=[], diffCheck=[])
+
+
+def test_selected_secondary_syncs_its_saved_base_without_touching_default(world):
+    second, alias = world.add_second(base="release/stable")
+    default = head(world.feature)
+    before = head(second)
+    tip = commit(world.publisher, "release.txt", "release\n")
+    git(world.publisher, "push", "origin", "HEAD:refs/heads/release/stable")
+    result = assert_status(world.sync("--branch", SECOND), "fast-forwarded")
+    assert (result["branch"], result["worktree"], result["base"]) == (SECOND, str(second), "release/stable")
+    assert result["beforeHead"] == before and result["head"] == head(second) == tip
+    assert head(world.primary, "origin/release/stable") == tip
+    assert head(world.feature) == head(world.primary, f"refs/heads/{BRANCH}") == head(world.primary, TRACKING) == default
+    assert world.alias.readlink() == world.feature and alias.readlink() == second
+    result = assert_status(world.sync(), "up-to-date")
+    assert (result["branch"], result["worktree"], result["head"]) == (BRANCH, str(world.feature), default)
+
+
+def test_selected_dry_run_without_alias_does_not_fetch_and_reports_target(world):
+    second, alias = world.add_second()
+    alias.unlink()
+    before = head(second)
+    tip = world.publish()
+    result = world.sync("--branch", SECOND, "--dry-run", as_json=False)
+    assert result.returncode == 0, (result.stderr, result.stdout)
+    assert f"{SECOND} ← origin/main" in result.stdout and f"Worktree: {second}" in result.stdout
+    assert head(second) == head(world.primary, TRACKING) == before
+    assert git(second, "cat-file", "-e", tip, check=False).returncode != 0
+    assert not alias.is_symlink()
+
+
+@pytest.mark.parametrize("state", ["unknown", "unsaved", "qualified-alias", "default-alias", "wrong-checkout"])
+def test_explicit_selection_refuses_before_fetch(world, state):
+    before, tip = head(world.feature), world.publish()
+    requested = SECOND
+    if state == "default-alias":
+        requested = BRANCH
+        world.alias.unlink()
+        world.alias.symlink_to(world.primary)
+    elif state != "unknown":
+        second, alias = world.add_second(recorded=state != "unsaved")
+        if state == "qualified-alias":
+            alias.unlink()
+            alias.symlink_to(world.feature)
+        elif state == "wrong-checkout":
+            git(second, "switch", "-c", "unexpected")
+    result = assert_status(world.sync("--branch", requested), "refused", 1)
+    assert result["reason"] == "selection" and result["fetched"] is False
+    assert head(world.feature) == head(world.primary, TRACKING) == before
+    assert git(world.feature, "cat-file", "-e", tip, check=False).returncode != 0
 
 
 def test_fast_forward_updates_stale_origin_exactly(world):
@@ -168,37 +236,43 @@ def test_dry_run_does_not_fetch_or_merge(world):
     ("detached", "detached-head"), ("primary", "primary-checkout"), ("base", "base-checkout"),
     ("missing-origin", "origin"), ("symbolic-tracking", "selection"), ("merge-options", "merge-options"),
 ])
-def test_refuses_unsafe_state_before_fetch(world, state, reason):
+@pytest.mark.parametrize("selected", [False, True], ids=["default", "selected"])
+def test_refuses_unsafe_state_before_fetch(world, state, reason, selected):
+    feature, alias = world.add_second() if selected else (world.feature, world.alias)
+    branch = SECOND if selected else BRANCH
     tip = world.publish()
     if state == "untracked":
-        write_raw(world.feature / "untracked.txt", "valuable work\n")
+        write_raw(feature / "untracked.txt", "valuable work\n")
     elif state in ("staged", "unstaged"):
-        write_raw(world.feature / "shared.txt", "valuable work\n")
+        write_raw(feature / "shared.txt", "valuable work\n")
         if state == "staged":
-            git(world.feature, "add", "shared.txt")
+            git(feature, "add", "shared.txt")
     elif state == "rebase-merge":
-        (registration_paths(world.feature)[0] / state).mkdir()
+        (registration_paths(feature)[0] / state).mkdir()
     elif state == "CHERRY_PICK_HEAD":
-        write_raw(registration_paths(world.feature)[0] / state, head(world.feature) + "\n")
+        write_raw(registration_paths(feature)[0] / state, head(feature) + "\n")
     elif state == "detached":
-        git(world.feature, "switch", "--detach")
+        git(feature, "switch", "--detach")
     elif state == "primary":
-        world.alias.unlink()
-        world.alias.symlink_to(world.primary)
+        alias.unlink()
+        alias.symlink_to(world.primary)
+        if selected:
+            reason = "selection"
     elif state == "base":
         git(world.primary, "switch", "--detach")
-        git(world.feature, "switch", "main")
+        git(feature, "switch", "main")
     elif state == "missing-origin":
         git(world.primary, "remote", "remove", "origin")
     elif state == "symbolic-tracking":
         git(world.primary, "symbolic-ref", TRACKING, "refs/remotes/origin/other")
     elif state == "merge-options":
-        git(world.primary, "config", f"branch.{BRANCH}.mergeOptions", "--squash")
-    before = head(world.feature)
-    result = assert_status(world.sync(), "refused", 1)
+        git(world.primary, "config", f"branch.{branch}.mergeOptions", "--squash")
+    before = head(feature)
+    args = ("--branch", branch) if selected else ()
+    result = assert_status(world.sync(*args), "refused", 1)
     assert result["reason"] == reason and result["fetched"] is False
-    assert head(world.feature) == before
-    assert git(world.feature, "cat-file", "-e", tip, check=False).returncode != 0
+    assert head(feature) == before
+    assert git(feature, "cat-file", "-e", tip, check=False).returncode != 0
 
 
 @pytest.mark.parametrize("race", ["busy", "selection", "owner"])
@@ -235,6 +309,18 @@ def test_revalidate_after_releasing_preflight_before_fetch(world, monkeypatch, r
     else:
         assert result["reason"] == "selection", result
     assert git(world.feature, "cat-file", "-e", tip, check=False).returncode != 0
+
+
+@pytest.mark.parametrize("world", ["pivan-workspace"], indirect=True)
+def test_selected_workspace_allocation_refuses_incoming_task_state(world):
+    second, _ = world.add_second()
+    before = head(second)
+    path = "epics/E9999-fixture/T0002-test/kanban.json"
+    tip = world.publish(path, "{}\n")
+    result = assert_status(world.sync("--branch", SECOND, explicit=True), "refused", 1)
+    assert result["reason"] == "workspace-task-state" and result["operationalPaths"] == [path]
+    assert result["fetched"] is True and head(world.primary, TRACKING) == tip
+    assert head(second) == head(world.feature) == before
 
 
 def test_busy_mutation_lock_refuses_fetch(world):
