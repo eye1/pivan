@@ -1,6 +1,6 @@
 # Task execution details — read the applicable section
 
-[Task entry](SKILL.md) owns the frequent workflow, unified run contract and delivery-before-completion policy. Read the section here when the entry routes your action to it; do not load unrelated procedures. Relative skill links resolve inside the same advertised generation. These details preserve the entry's controls and grant no additional authority.
+[Task entry](SKILL.md) owns the frequent workflow, unified run contract and delivery-before-completion policy. Read the section here when the entry routes your action to it; do not load unrelated procedures. These details preserve the entry's controls and grant no additional authority.
 
 ## Task command choice
 
@@ -9,8 +9,7 @@ when syntax is uncertain. Never guess commands, install or patch the runtime.
 Unexpected behavior: `pivan-harness doctor --json` reports readiness.
 
 Use `kanban-transition` for saved stage/state, following [stage semantics](kanban-stages.md).
-Bookkeeping updates next action/evidence without moving a card; a transition grants
-no Start, merge or close authority. Check each result before dependent steps. After
+Bookkeeping updates next action/evidence without moving a card. Check each result before dependent steps. After
 a refusal, stop those steps, preserve partial effects and reconcile before retrying;
 never retry blindly or report success after a refused prerequisite.
 
@@ -34,7 +33,9 @@ Start consent. Stop/Pause, worker ownership and successor consent remain separat
    checklist current work, trace history, `tech-spec.md` the applicable technical contract,
    and friction qualified process findings. With a spec, checklist + spec are the
    execution packet; without one use checklist, plan and trace. On resume read the
-   latest trace. Open plan/wider docs for referenced rationale or a decision.
+   latest trace and every `Decision:` bullet (`rg -n '^- Decision:' <task>/trace.md`);
+   each binds until a later one supersedes it. Open plan/wider docs for referenced
+   rationale or a decision.
 4. Read the epic's `repos.json` in full when present. Retained task inputs and
    outputs go in primary-workspace `artifacts/<epic>/<task>/`, not legacy `content/`.
    Guided Create screenshots instead follow the temporary-evidence rule in

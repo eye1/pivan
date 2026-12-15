@@ -93,6 +93,8 @@ TRACE_BODY
 
 Use a single-quoted heredoc for any text with backticks, `$`, quotes or pipes; one `- ` bullet per line. `--bullet "<text>"` (repeatable) and `--note "<heading note>"` suit short plain text. Never hand-write trace headings.
 
+Write each binding decision made during execution (an operator instruction, a settled choice or a constraint later sessions must follow) as its own bullet starting with `Decision:` and naming its source, for example `- Decision: no full local CI for this task; targeted checks and hosted CI only (operator).` When a decision changes, add a new `Decision:` bullet that names what it supersedes; never edit earlier entries. Decisions that change the plan's scope or approach also update the plan.
+
 Put conclusions directly in their owner (task files, PR, code). Do not create parallel scratch narratives or certificates; scratch holds raw logs, captures, provider JSON and reproduction inputs.
 
 ## 2. Sync `checklist.md` to reality
