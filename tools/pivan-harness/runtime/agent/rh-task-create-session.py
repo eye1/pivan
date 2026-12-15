@@ -35,20 +35,22 @@ import sys
 import uuid
 
 from model_discovery import discover
+from caller_paths import resolve_arg
 from task_create_input import LIMIT, LocalError, decode_input
 from task_create_questionnaire import CHOICES, IMPLEMENTATION_MODEL, PLANNING_MODEL, build_questionnaire
 from task_create_session import request
 
 
 def read_input(source):
+    where = "stdin" if source == "-" else resolve_arg(source)
     try:
         if source == "-":
             raw = sys.stdin.buffer.read(LIMIT + 1)
         else:
-            with open(source, "rb") as stream:
+            with open(where, "rb") as stream:
                 raw = stream.read(LIMIT + 1)
     except (OSError, ValueError):
-        raise LocalError("Local input read failed; check the input file or stdin and read permissions. No request published by this invocation.") from None
+        raise LocalError(f"Local input read failed for {where}; check the input file or stdin and read permissions. No request published by this invocation.") from None
     return decode_input(raw)
 
 

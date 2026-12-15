@@ -19,6 +19,7 @@ def execution_environment(workspace: Path | None, version: str):
     env.pop("BASH_ENV", None)
     env.pop("ENV", None)
     env.pop("PIVAN_WORKSPACE_ROOT", None)
+    env.pop("PIVAN_INVOKER_CWD", None)
     if workspace is not None:
         env["PIVAN_WORKSPACE_ROOT"] = str(workspace)
     env.update({

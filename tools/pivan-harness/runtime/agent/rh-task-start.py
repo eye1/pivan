@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 import argparse
 import json
-from pathlib import Path
 import sys
 
+from caller_paths import resolve_arg
 from task_ready import handoff
 from task_ready_policy import rejection
 from task_start import request
@@ -33,7 +33,7 @@ never retry blindly or start another way). Missing capability needs an app/runti
 def main():
     parser = argparse.ArgumentParser(prog="pivan-harness task-start", description=HELP,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("task", type=Path, help="Absolute canonical task directory (epics/E000N-*/TNNNN-*)")
+    parser.add_argument("task", type=resolve_arg, help="Absolute canonical task directory (epics/E000N-*/TNNNN-*)")
     parser.add_argument("--operator-message", help="Native message ID or latest; you attest that this explicit operator message names this action and target")
     parser.add_argument("--model", help="Explicit provider/model identity for this start")
     parser.add_argument("--thinking-level", help="Explicit Pi thinking level: " + ", ".join(THINKING_LEVELS))

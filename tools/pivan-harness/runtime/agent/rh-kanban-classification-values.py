@@ -9,6 +9,7 @@ from pathlib import Path
 import stat
 import sys
 
+from caller_paths import resolve_arg
 from kanban_classification import classification_issue
 from task_ids import TASK_DIR_RE
 
@@ -94,7 +95,7 @@ def collect_values(epic: Path) -> dict[str, list[dict[str, str | int]]]:
 def main() -> int:
     parser = argparse.ArgumentParser(prog="pivan-harness kanban-classification-values",
                                      description="List task classification suggestions from one epic, read-only.")
-    parser.add_argument("epic_path", type=Path, help="Path to the epic directory (no symlinks)")
+    parser.add_argument("epic_path", type=resolve_arg, help="Path to the epic directory (no symlinks)")
     parser.add_argument("--json", action="store_true", help="Print counts as JSON")
     args = parser.parse_args()
     try:

@@ -2,8 +2,8 @@
 from __future__ import annotations
 
 import argparse
-from pathlib import Path
 
+from caller_paths import resolve_arg
 from kanban_validation import scan, validate_creation_configuration
 
 
@@ -20,7 +20,7 @@ def main() -> int:
         action="store_true",
         help="demote only bounded active-task local Check noise while preserving strict terminal validation",
     )
-    parser.add_argument("root", type=Path, help="task directory (with --creation-ready), or workspace/task/kanban.json to validate")
+    parser.add_argument("root", type=resolve_arg, help="task directory (with --creation-ready), or workspace/task/kanban.json to validate")
     parser.add_argument(
         "--creation-ready",
         action="store_true",
