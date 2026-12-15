@@ -38,6 +38,15 @@ class TestLocalFullCiApplicability(unittest.TestCase):
         self.assertIn("Portable harness tests", result.stages_for("final"))
         self.assertNotIn("TypeScript/Vite build", result.stages_for("final"))
 
+    def test_locking_inventory_only_selects_existing_rust_and_harness_checks(self):
+        for path in ('scripts/locking-contract-exceptions.json', 'scripts/locking_contract.py'):
+            with self.subTest(path=path):
+                result = self.assert_decision([path], profile='full', domains=('harness', 'rust'))
+                for tier in ('fast', 'final'):
+                    self.assertIn('Rust backend guardrails', result.stages_for(tier))
+        self.assert_decision(['scripts/rust_locking.py'], profile='rust', domains=('rust',))
+        self.assert_decision(['scripts/python_locking.py'], profile='harness', domains=('harness',))
+
     def test_exempt_only_is_not_applicable(self):
         result = self.assert_decision(
             ["docs/development-testing.md", "release-notes/unreleased/T0719-example.md", ".github/pr-assets/T0719/smoke.png"],

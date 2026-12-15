@@ -51,6 +51,8 @@ Extract a decision only when it can run on facts gathered before it without chan
 
 [`scripts/check_harness_layers.py`](../scripts/check_harness_layers.py) runs in hosted CI and the nonempty local CI profiles. It checks declarations, dependency direction, in-process loads between shells and direct effect imports and calls in domain code. It reads syntax without executing harness code or tracking effects through calls. A load whose target cannot be resolved from that syntax is a violation; an existing exception for a computed load lists its possible targets, which are checked as ordinary dependencies.
 
+The same command enforces the [shared file-locking boundary](git-workflows.md#locking-boundary-check) in all production modules, including adapters. Layer membership does not exempt a lock site.
+
 The manifest baseline names existing violations by rule, source and target, with a reason for each. The check fails for a violation not in the baseline or for a baseline row that no longer matches. Fixes remove their rows in the same PR; new code follows the rules rather than expanding the baseline.
 
 The manifest's byte-size records cover every shell module, including the two entry points, and a fixed cohort of application and adapter modules with domain code inside. The check requires a record for each shell (including new commands) and rejects records for removed or uncovered modules. A covered file must match its recorded size on disk exactly. Lower the record in the same PR that shrinks the file; remove it if the file leaves coverage. An application or adapter record can retire when its rule extraction is complete; do not extend that cohort. Any increase requires a reviewed manifest edit and a new reason explaining why the file must grow.

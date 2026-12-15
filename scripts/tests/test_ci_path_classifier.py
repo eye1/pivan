@@ -63,6 +63,20 @@ class TestCiPathClassifier(unittest.TestCase):
                 result = classify_paths([path])
                 self.assertFalse(result.rust_ci, result)
 
+    def test_locking_inventory_and_shared_helper_select_both_owners_not_node(self):
+        for path in ('scripts/locking-contract-exceptions.json', 'scripts/locking_contract.py'):
+            with self.subTest(path=path):
+                self.assert_jobs([path, 'docs/git-workflows.md'], full=True, docs=False, rust=True, harness=True)
+        for path, rust in (
+            ('scripts/rust_locking.py', True), ('scripts/rust_source_syntax.py', True),
+            ('scripts/tests/test_rust_backend_guardrails.py', True), ('scripts/python_locking.py', False),
+            ('scripts/tests/test_check_harness_layers.py', False),
+        ):
+            with self.subTest(path=path):
+                self.assert_jobs([path], full=True, docs=False, rust=rust, harness=not rust)
+        self.assert_jobs(['scripts/locking-contract-exceptions-copy.json'], full=True, docs=False,
+                         node=True, rust=True, harness=True)
+
     def test_release_notes_only_runs_fragment_validation_without_heavy_jobs(self):
         self.assert_jobs(
             ["release-notes/unreleased/T0612-no-cost-ci-speed-alternatives.md"],

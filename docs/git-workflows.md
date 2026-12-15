@@ -207,7 +207,8 @@ Managed Git mutations, task writers, [creator coordination](#creator-coordinatio
 `git_ops/mutation_lock.rs` and automatic continuation. The helper adapter is
 `tools/pivan-harness/runtime/agent/git_mutation_lock.py`. Only these adapters
 acquire the managed flocks or create a Pivan-taken `index.lock`. Git's internal
-locks stay Git's.
+locks stay Git's. See [Locking boundary check](#locking-boundary-check) for CI
+and exception review.
 
 | Order | Resource                                      | Scope and owner                                                                                                                               |
 | ----- | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -401,6 +402,50 @@ Exceptions, each with its owner's tests:
 - **Different coordination:** the production singleton's `fcntl` record lock, Git
   and Cargo internal locks, in-memory mutexes, Pi's `settings.json.lock` directory
   and build/test-only checkout leases.
+
+## Locking boundary check
+
+Use the shared Rust or Python [adapter](#managed-git-mutation-locking) with a
+finite deadline or immediate refusal. The existing [Rust backend and harness
+layer checks](development-testing.md#validation) independently check production
+source for direct file locks and recognizable unbounded waits. The unsafe
+invariant list and a harness module's layer declaration do not grant permission
+to acquire a file lock.
+
+The [exception inventory](../scripts/locking-contract-exceptions.json) is shared
+by both checks. Each row matches one call, by exact source path, named scope,
+call syntax, primitive, wait policy and a fingerprint of that scope's syntax
+(ignoring formatting). A second call or a changed operation does not inherit
+permission. Removing an acquisition removes its row in the same PR. When code
+changes a recorded scope, review whether the exception still applies before
+updating the fingerprint; never replenish rows to clear an unexplained failure.
+
+New or widened exceptions require explicit review of the resource, why the
+shared bounded path is insufficient, the wait behavior, lifetime and ordering,
+and the named regression test. Make the exception visible in the PR and show
+what the test protects. The checker verifies that the test declaration resolves;
+it cannot grant approval or prove the test is adequate. The syntax scanners and
+[fixtures](../scripts/tests/) expose the exact call and scope fingerprint used in
+matching.
+
+- **Rust:** recognized `libc` flock and record-lock commands, common `use`
+  aliases and simple flag bindings; standard `File` lock calls with an explicit
+  type or recognizable local construction, and qualified `fs2::FileExt` calls.
+  The check also detects the settlement-only wait at its caller, open `loop` /
+  `while true` around recognizable acquisition, and the shared native poll's
+  own deadline. Interrupted-only syscall retries do not count as contention waits.
+- **Python:** `fcntl.flock`, `lockf` and recognizable `fcntl` record-lock
+  commands, including common imports and simple bindings. It recognizes
+  unconditional `while` retries around direct or shared acquisitions and direct
+  monotonic deadline exits. Exclusive creation is only flagged in narrow
+  literal `.lock` retry shapes that handle already-existing paths, not as a
+  general prohibition on durable claims or atomic temp files.
+- **Limits:** no execution of inspected source. Test-only sources, literals,
+  comments, build tooling, mutexes and unrelated descriptor flags are outside
+  the check. It does not resolve arbitrary computed commands, re-exports,
+  dynamically selected callees, receiver types, macro expansions or custom
+  retry logic. Review those paths and retain behavioral tests; static checks
+  do not prove deadlines, ownership, deadlock freedom or crash safety.
 
 ## Explicit maintenance versus automatic sync
 

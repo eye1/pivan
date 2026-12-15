@@ -11,6 +11,12 @@ from pathlib import Path
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from scripts import python_locking
+from scripts.locking_contract import check_sites
+
 HARNESS = Path("tools/pivan-harness")
 MANIFEST = HARNESS / "harness-layers.json"
 ENTRY_POINTS = {"cli", "app_interface"}
@@ -183,6 +189,8 @@ def read_modules(root):
         if stem in modules:
             raise ValueError(f"duplicate stem {stem}: {modules[stem].path} and {path}")
         try:
+            if path.is_symlink() or not path.is_file():
+                raise ValueError("expected a regular, non-symlinked production module")
             source = path.read_text(encoding="utf-8")
             modules[stem] = ModuleSource(path, source, ast.parse(source, filename=str(path)), path.stat().st_size)
         except (OSError, ValueError) as error:
@@ -355,10 +363,13 @@ def static_targets(source, module, modules):
     return candidates & modules.keys()
 
 
-def scan_sources(modules, layers, baseline, findings):
+def scan_sources(modules, layers, baseline, findings, lock_scan=None):
     edges, loaders, calls = {}, {}, []
     for stem, source in modules.items():
         path, tree = source.path, source.tree
+        lock_parents = None
+        if lock_scan is not None and any(term in source.source for term in ("fcntl", "git_mutation_lock", ".lock")):
+            lock_parents = {child: parent for parent in ast.walk(tree) for child in ast.iter_child_nodes(parent)}
         bindings = {"": ({}, {})}
         domain = layers.get(stem) == "domain"
         for scope, definition, nodes in scopes(tree.body):
@@ -385,6 +396,10 @@ def scan_sources(modules, layers, baseline, findings):
                 if forbidden:
                     findings.setdefault(("domain-effect-import", stem, forbidden), (path, line))
             bindings[scope] = aliases, dict(values)
+            if lock_parents is not None:
+                root, lock_sites = lock_scan
+                lock_sites.extend(python_locking.sites(path.relative_to(root).as_posix(), scope, definition,
+                                                      nodes, aliases, values, lock_parents))
             if parameter and parameter not in local_values:
                 values[parameter] = ast.Constant(CALLER_ARGUMENT)
             for node in nodes:
@@ -464,7 +479,8 @@ def check(root):
     families, entries, baseline, allowlist, sizes = read_manifest(root / MANIFEST, modules)
     findings = {}
     layers = membership(families, modules, findings)
-    for (source, target), location in scan_sources(modules, layers, baseline, findings).items():
+    lock_sites = []
+    for (source, target), location in scan_sources(modules, layers, baseline, findings, (root, lock_sites)).items():
         source_layer, target_layer = layers.get(source), layers.get(target)
         if not source_layer or not target_layer or target_layer in ALLOWED[source_layer]:
             continue
@@ -484,9 +500,10 @@ def check(root):
         print(f"{rule}: {source} → {target} ({MANIFEST}:1); remove stale baseline row #{index}")
     size_errors = list(size_violations(modules, layers, sizes))
     flag_errors = list(flag_violations(layer_flags(modules, layers, entries), allowlist))
-    for message in size_errors + flag_errors:
+    lock_errors = check_sites(root, "python", lock_sites, python_locking.has_test)
+    for message in size_errors + flag_errors + lock_errors:
         print(message)
-    if findings.keys() != baseline.keys() or size_errors or flag_errors:
+    if findings.keys() != baseline.keys() or size_errors or flag_errors or lock_errors:
         return 1
     print(f"Harness layers: {len(modules)} modules, {len(baseline)} baseline violations, "
           f"{len(sizes)} size records, {len(allowlist)} flag exceptions, no new or stale entries.")

@@ -1,0 +1,125 @@
+{
+  "schemaVersion": 1,
+  "exceptions": [
+    {
+      "path": "src-tauri/src/single_instance.rs",
+      "scope": "acquire",
+      "call": "libc :: fcntl ( file . as_raw_fd ( ) , libc :: F_SETLK , & lock )",
+      "primitive": "libc::fcntl",
+      "wait": "bounded",
+      "scopeFingerprint": "28364802c9cf797224871e828dd3616fdcc9c4f913e9b829a4663313202c0290",
+      "resource": "Production singleton for the machine user",
+      "reason": "Production startup uses the existing kernel record-lock and owner-PID protocol, not the workspace flock; only the real restart parent gets the five-second wait.",
+      "lifetimeOrder": "Acquire before workspace effects; retain through the production process lifetime.",
+      "test": "src-tauri/src/single_instance/tests.rs::live_parent_is_not_stolen_after_restart_deadline"
+    },
+    {
+      "path": "src-tauri/src/task_successor.rs",
+      "scope": "admitted",
+      "call": "exclusive_until_free ( & lock , Resource :: SuccessorLedger )",
+      "primitive": "shared-adapter",
+      "wait": "unbounded",
+      "scopeFingerprint": "3a9cd0e675212c45f01dea8a74e00ce53a9aa54a8eebf2bb24071ee75ad1ebfe",
+      "resource": "Successor ledger settlement",
+      "reason": "Only settlement-critical operations cannot refuse on a busy ledger without losing completion or cancellation or stranding the claim.",
+      "lifetimeOrder": "After worker and channel-store locks, before startup claims; hold only the local ledger transaction, never provider work or Git mutation.",
+      "test": "src-tauri/src/task_successor_tests.rs::settlement_waits_for_a_brief_holder_instead_of_dropping_cancellation"
+    },
+    {
+      "path": "src-tauri/src/writer_lock.rs",
+      "scope": "try_flock",
+      "call": "libc :: flock ( lock . as_raw_fd ( ) , operation | libc :: LOCK_NB )",
+      "primitive": "libc::flock",
+      "wait": "immediate",
+      "scopeFingerprint": "68eb52d5c70bac960b058fdf2c8b02e9cd5946f12dde77bd9df62ef22f2681af",
+      "resource": "Native shared adapter's flock attempt",
+      "reason": "This is the shared adapter's kernel boundary; contention returns to the outer bounded poll and only interrupted syscalls are retried here.",
+      "lifetimeOrder": "Borrow the pinned descriptor during acquisition; the caller orders resources and scopes the held descriptor.",
+      "test": "src-tauri/src/task_resource_fence/tests.rs::native_admission_and_helper_cleanup_exclude_each_other_across_processes"
+    },
+    {
+      "path": "src-tauri/src/writer_lock.rs",
+      "scope": "exclusive_until_free",
+      "call": "libc :: flock ( lock . as_raw_fd ( ) , libc :: LOCK_EX )",
+      "primitive": "libc::flock",
+      "wait": "unbounded",
+      "scopeFingerprint": "3818fc88e72249b9125bc139c20c2c7150fed67e12b730585015c3ad3da34603",
+      "resource": "Successor ledger settlement's kernel wait",
+      "reason": "Implements the settlement-only wait in the native shared adapter; bounded acquisition would allow a dropped settlement.",
+      "lifetimeOrder": "Borrow the verified ledger descriptor for the wait; the sole ledger caller controls resource order and transaction lifetime.",
+      "test": "src-tauri/src/task_successor_tests.rs::settlement_waits_for_a_brief_holder_instead_of_dropping_cancellation"
+    },
+    {
+      "path": "tools/pivan-harness/managed_tools.py",
+      "scope": "selection_cache",
+      "call": "fcntl.flock(parent, fcntl.LOCK_EX | fcntl.LOCK_NB)",
+      "primitive": "fcntl.flock",
+      "wait": "immediate",
+      "scopeFingerprint": "48f124a5a9601a0d35dc46010c7571d342ac3bc5509fc8d33b498a3b492f539c",
+      "resource": "Managed Git selection cache directory",
+      "reason": "The prerequisites installer ships the managed-tools adapter alone, without the runtime lock helpers. A busy cache is optional and bypassed for the current lookup.",
+      "lifetimeOrder": "Hold the pinned private directory across cache access and replacement only; close before probing external tools.",
+      "test": "tools/pivan-harness/tests/test_managed_tools.py::test_app_git_ignores_corrupt_busy_or_unsafe_cache"
+    },
+    {
+      "path": "tools/pivan-harness/managed_tools.py",
+      "scope": "OperationStore.transaction",
+      "call": "fcntl.flock(self.lock, fcntl.LOCK_EX | fcntl.LOCK_NB)",
+      "primitive": "fcntl.flock",
+      "wait": "bounded",
+      "scopeFingerprint": "385fa7b51ecdec686f5b929c3ae0ca8c69a7592ab47f3cc851eb4c70daf72d9c",
+      "resource": "Managed Git operation store",
+      "reason": "The standalone installed adapter must serialize operation records without runtime imports or indefinite contention; acquisition has a 100 ms store budget.",
+      "lifetimeOrder": "Take the store lock before touching records and their leases; release after the store transaction, not after the child Git command.",
+      "test": "tools/pivan-harness/tests/test_managed_git_safety.py::test_terminal_flock_contention_has_finite_budget"
+    },
+    {
+      "path": "tools/pivan-harness/managed_tools.py",
+      "scope": "OperationStore._prune",
+      "call": "fcntl.flock(lease, fcntl.LOCK_EX | fcntl.LOCK_NB)",
+      "primitive": "fcntl.flock",
+      "wait": "immediate",
+      "scopeFingerprint": "09c5c1df9ca7f060edd4f379b28dc4e6efd3ef352aec0b2f030464c2185a3058",
+      "resource": "Managed Git operation prune probe",
+      "reason": "The standalone adapter cannot import runtime locks; retention must skip records whose operation lease is still held.",
+      "lifetimeOrder": "Under the store transaction, try once per candidate and close after the prune decision and any removal.",
+      "test": "tools/pivan-harness/tests/test_git_operation_records.py::test_completed_inspection_lease_wins_over_retention_priority"
+    },
+    {
+      "path": "tools/pivan-harness/managed_tools.py",
+      "scope": "OperationStore.begin",
+      "call": "fcntl.flock(lease, fcntl.LOCK_EX | fcntl.LOCK_NB)",
+      "primitive": "fcntl.flock",
+      "wait": "immediate",
+      "scopeFingerprint": "5fe3b93121b52d087851db7a94657203d9057b16fdd2aae47458117b0a1e352a",
+      "resource": "Managed Git live operation lease",
+      "reason": "The standalone adapter takes an immediate lease on its newly created operation record before another writer can prune it.",
+      "lifetimeOrder": "Acquire under the store transaction before publishing the initial snapshot; the operation writer keeps the lease through the terminal result.",
+      "test": "tools/pivan-harness/tests/test_git_operation_records.py::test_concurrent_writers_readers_and_pruner"
+    },
+    {
+      "path": "tools/pivan-harness/runtime/agent/git_mutation_lock.py",
+      "scope": "_poll",
+      "call": "fcntl.flock(fd, operation | fcntl.LOCK_NB)",
+      "primitive": "fcntl.flock",
+      "wait": "bounded",
+      "scopeFingerprint": "124949487b4d8599f11b9533cd30a74496ab648f97ac2df28f1d5a909cbd7c00",
+      "resource": "Helper shared lock acquisition",
+      "reason": "This is the shared adapter's kernel boundary; use a nonblocking primitive and the caller's finite or immediate deadline, rather than a blocking syscall.",
+      "lifetimeOrder": "Borrow the caller's verified descriptor; scoped writers and leases own lock order and release.",
+      "test": "tools/pivan-harness/tests/agent/test_git_mutation_lock.py::test_bounded_wait_admits_after_release"
+    },
+    {
+      "path": "tools/pivan-harness/runtime/agent/git_mutation_lock.py",
+      "scope": "lease_probe.exclusive_owner",
+      "call": "fcntl.flock(fd, fcntl.LOCK_SH | fcntl.LOCK_NB)",
+      "primitive": "fcntl.flock",
+      "wait": "immediate",
+      "scopeFingerprint": "1762325e785ef867c5ffc5b2c730286c330328b75e84e00979f66ee51a47e753",
+      "resource": "Helper verified live-owner probe",
+      "reason": "The shared adapter needs a non-owning probe that distinguishes exclusive contention from unsafe identity and other I/O failures.",
+      "lifetimeOrder": "Try once on the verified file, unlock immediately on success and recheck identity; the observation grants no ownership.",
+      "test": "tools/pivan-harness/tests/agent/test_task_writer_lock.py::test_creator_probe_and_crash_release"
+    }
+  ]
+}

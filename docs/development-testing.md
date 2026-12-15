@@ -259,7 +259,8 @@ python3 scripts/guardrail_exceptions.py --json --oldest 20
 ```
 
 The report enforces nothing: the checks above own each registry's rules, and
-the flags are advice for review. It exits nonzero only when a registry, the ref
+the flags are advice for review. The [locking boundary check](git-workflows.md#locking-boundary-check)
+validates its own exception inventory independently of this report. It exits nonzero only when a registry, the ref
 or the checkout cannot be read. A registry file or list missing at the `--since`
 ref counts all its current rows as added. For a page that answers whether
 exceptions are under control, use the [review page](#guardrail-exception-review-page).
