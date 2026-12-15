@@ -90,6 +90,20 @@ Every command, grouped as `pivan-harness --help` shows them. For the options of 
 | `git-index-lock` | Inspect or explicitly confirm exact-target lock recovery.                                          |
 | `app`            | Machine-facing JSON interface used by the app; see [App operational interface](app-operations.md). |
 
+## Relative path arguments
+
+When a command accepts a relative path, it looks in the directory you ran it
+from first, then in the selected workspace. If neither path exists, errors name
+the caller-relative path. For a new file, such as an epic's first `trace.md`, an
+existing parent directory determines the location when neither file exists.
+For example, from a task folder run `pivan-harness checklist verify checklist.md`.
+
+Absolute paths and command-specific target checks still apply. `task-pr` keeps
+its existing caller-relative rules. Workspace selectors (such as `--scope`)
+and `workspace-publish --path` keep their workspace-based meanings. Exact-target
+options that require absolute paths, including `storage-remove` targets and
+`git-index-lock --checkout`, still require them.
+
 ## Repository catalog verification
 
 `pivan-harness repo-catalog verify <path>...` checks [Repository Catalog Schema v1](repo-catalog-schema.md)

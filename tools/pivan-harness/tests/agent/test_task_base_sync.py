@@ -6,7 +6,7 @@ import pytest
 from git_mutation_lock import git_mutation
 from harness_kit import (
     HARNESS_ROOT, build_task, build_workspace, cli, git, head, isolated_env, repo_catalog_data,
-    repository_record, seeded_remote_checkout, task_metadata, write_raw,
+    repository_record, seeded_remote_checkout, task_metadata, write_kanban, write_raw,
 )
 from task_scratch import task_scratch_path
 from task_worktree_owner import bind, registration_paths
@@ -40,11 +40,12 @@ class World:
     alias: Path
     repo: str
 
-    def sync(self, *args, explicit=False):
+    def sync(self, *args, explicit=False, relative=False):
         env = isolated_env({"PIVAN_WORKTREE_ROOT": str(self.worktrees)}, workspace=self.workspace,
                            drop_prefixes=("GIT_",))
         select = ("--repo", self.repo) if explicit else ()
-        return cli(ENTRY, "task-base-sync", self.task, "--json", *select, *args, env=env, timeout=60)
+        return cli(ENTRY, "task-base-sync", "." if relative else self.task, "--json", *select, *args,
+                   cwd=self.task if relative else None, env=env, timeout=60)
 
     def publish(self, path="incoming.txt", text="incoming\n"):
         tip = commit(self.publisher, path, text)
@@ -104,6 +105,19 @@ def test_fast_forward_updates_stale_origin_exactly(world):
     assert head(world.feature) == head(world.primary, TRACKING) == result["head"] == result["baseHead"] == tip
     assert head(world.primary) == before
     assert git(world.primary, "show-ref", "--verify", "refs/remotes/origin/another", check=False).returncode
+
+
+def test_caller_relative_task_and_saved_nondefault_base(world):
+    write_kanban(world.task, task_metadata(repositories=[
+        repository_record(world.repo, base="release/stable", feature=BRANCH),
+    ]))
+    initial = head(world.feature)
+    tip = commit(world.publisher, "release.txt", "release\n")
+    git(world.publisher, "push", "origin", "HEAD:refs/heads/release/stable")
+    result = assert_status(world.sync(relative=True), "fast-forwarded")
+    assert result["base"] == "release/stable" and result["incomingPaths"] == ["release.txt"]
+    assert head(world.feature) == head(world.primary, "origin/release/stable") == tip
+    assert head(world.primary, TRACKING) == initial
 
 
 def test_merge_records_new_head_incoming_paths_and_whitespace(world):

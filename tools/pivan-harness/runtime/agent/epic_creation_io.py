@@ -5,6 +5,8 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
+from caller_paths import resolve_arg
+
 from epic_creation_rules import EpicError, normalize_body
 
 
@@ -26,9 +28,7 @@ def run(workspace: Path, args: list[str], *, check: bool = True) -> CommandResul
 
 
 def read_body_file(path_text: str, label: str) -> str:
-    path = Path(path_text).expanduser()
-    if not path.is_absolute():
-        path = (Path.cwd() / path).resolve()
+    path = resolve_arg(path_text)
     try:
         text = path.read_text(encoding="utf-8")
     except UnicodeDecodeError as exc:

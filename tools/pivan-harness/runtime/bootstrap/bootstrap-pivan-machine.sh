@@ -82,12 +82,12 @@ while [ $# -gt 0 ]; do
       ;;
     --app-path)
       if [ $# -lt 2 ]; then echo "--app-path requires a value" >&2; exit 2; fi
-      APP_PATH="$2"
+      APP_PATH=$(python3 "$RUNTIME_ROOT/agent/caller_paths.py" "$2") || exit 1
       shift
       ;;
     --gui-path)
       if [ $# -lt 2 ]; then echo "--gui-path requires a value" >&2; exit 2; fi
-      GUI_PATH="$2"
+      GUI_PATH=$(python3 "$RUNTIME_ROOT/agent/caller_paths.py" "$2") || exit 1
       shift
       ;;
     --gui-remote)

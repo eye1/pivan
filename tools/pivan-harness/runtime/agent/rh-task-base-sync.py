@@ -3,6 +3,7 @@ import argparse
 import json
 import sys
 
+from caller_paths import resolve_arg
 from task_base_sync import sync
 
 
@@ -30,7 +31,7 @@ def print_result(result):
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="pivan-harness task-base-sync",
                                      description="Sync a clean task worktree with its saved origin base; leave conflicts in place.")
-    parser.add_argument("task", help="canonical task directory containing checklist.md")
+    parser.add_argument("task", type=resolve_arg, help="canonical task directory containing checklist.md")
     parser.add_argument("--repo", help="logical source repository name when catalog inference is ambiguous")
     parser.add_argument("--json", action="store_true", help="emit one JSON result, including refusals")
     parser.add_argument("--dry-run", action="store_true", help="check local state; do not fetch or merge")

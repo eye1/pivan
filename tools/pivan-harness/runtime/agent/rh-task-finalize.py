@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import argparse
 import json
-from pathlib import Path
 
 import checklist_reminder
 import task_scratch_hygiene
+from caller_paths import resolve_arg
 from task_completion_policy import CAPABILITY
 from task_finalize import FinalizeResult, finalize, resolve_context
 
@@ -63,11 +63,11 @@ Outcome (JSON/text) and exit code:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="pivan-harness task-finalize", description=FINALIZE_HELP,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("path", type=Path, nargs="?", help="task directory, checklist.md, or kanban.json")
+    parser.add_argument("path", type=resolve_arg, nargs="?", help="task directory, checklist.md, or kanban.json")
     parser.add_argument("--capabilities", action="store_true", help="report supported attributed-completion semantics without mutation")
     parser.add_argument("--judgment", help="optional explanatory lifecycle judgment; never parsed as approval or test results")
     parser.add_argument("--next-action", help="nonblank next action saved verbatim on a Kanban close; requires --close-authorized")
-    parser.add_argument("--pr-json", type=Path, help="optional merged PR metadata for separate base-CI enrollment; never completion admission")
+    parser.add_argument("--pr-json", type=resolve_arg, help="optional merged PR metadata for separate base-CI enrollment; never completion admission")
     parser.add_argument(
         "--close-authorized",
         action="store_true",

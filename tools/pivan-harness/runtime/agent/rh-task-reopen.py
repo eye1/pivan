@@ -3,10 +3,10 @@ from __future__ import annotations
 
 import argparse
 import json
-from pathlib import Path
 import sys
 
 from task_reopen import run
+from caller_paths import resolve_arg
 from task_reopen_rules import Result
 
 
@@ -33,7 +33,7 @@ def emit(result, as_json):
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     parser = Parser(prog="pivan-harness task-reopen", description="Reopen a Done task for follow-up without starting a worker.")
-    parser.add_argument("task", type=Path, help="canonical task directory or checklist.md in the selected workspace")
+    parser.add_argument("task", type=resolve_arg, help="canonical task directory or checklist.md in the selected workspace")
     parser.add_argument("--reason", required=True, help="single-line reason for reopening")
     parser.add_argument("--item", required=True, action="append", help="single-line unchecked follow-up item; repeat as needed")
     parser.add_argument("--dry-run", action="store_true", help="report planned effects without writing")

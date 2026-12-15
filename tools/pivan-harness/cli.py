@@ -651,9 +651,11 @@ def main(argv: list[str] | None = None) -> int:
         workspace = optional_workspace(explicit_workspace)
         with execution_environment(workspace, version()) as env:
             return subprocess.run(command_argv(path, args), env=env, check=False).returncode
+    invoker = Path.cwd()
     if policy == "optional-cwd":
         workspace = optional_workspace(explicit_workspace)
         with execution_environment(workspace, version()) as env:
+            env["PIVAN_INVOKER_CWD"] = str(invoker)
             return subprocess.run(command_argv(path, args), cwd=workspace, env=env, check=False).returncode
     if policy == "optional":
         workspace = optional_workspace(explicit_workspace)
@@ -662,7 +664,6 @@ def main(argv: list[str] | None = None) -> int:
                 return subprocess.run(command_argv(path, args), env=env, check=False).returncode
     else:
         workspace = resolve_workspace(explicit_workspace)
-    invoker = Path.cwd() if command == "task-pr" else None
     checks = argument_checks(command, args)
     if checks is not None:
         sys.path.insert(0, str(RUNTIME_ROOT / "agent"))
@@ -682,9 +683,7 @@ def main(argv: list[str] | None = None) -> int:
     from task_resource_fence import admission
     lease = nullcontext() if relative in UNLEASED else admission(workspace)
     with lease, execution_environment(workspace, version()) as env:
-        env.pop("PIVAN_INVOKER_CWD", None)
-        if invoker is not None:
-            env["PIVAN_INVOKER_CWD"] = str(invoker)
+        env["PIVAN_INVOKER_CWD"] = str(invoker)
         completed = subprocess.run(command_argv(path, args), cwd=workspace, env=env, check=False)
         return completed.returncode
 

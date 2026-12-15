@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from contextlib import nullcontext
 from dataclasses import dataclass
 import os
 from pathlib import Path
@@ -58,8 +59,8 @@ def select(task, workspace, repo):
         if len(matches) != 1:
             raise Refusal("selection", "Default source alias does not identify a saved allocation; reconcile with task-source-setup.")
         branch = matches[0]
-    if not root.is_absolute():
-        raise Refusal("selection", "Source alias target must be an absolute worktree path.")
+    if not root.is_absolute() or ".." in root.parts:
+        raise Refusal("selection", "Source alias target must be an absolute physical worktree path.")
     if not root.is_dir():
         raise Refusal("selection", "Source worktree is absent; recover it with task-source-setup before syncing.")
     if root == workspace or (root / ".git").is_dir():
@@ -192,15 +193,13 @@ def sync(task_path, repo=None, *, dry_run=False):
         git.require_environment()
         workspace = source.workspace_root()
         task = source.resolve_task_path(task_path, workspace)
-        if dry_run:
+        with nullcontext() if dry_run else scratch_lease(task, workspace, operation="base sync"):
             selection = select(task, workspace, repo)
             result.update(repo=selection.repo, worktree=str(selection.root), branch=selection.branch, base=selection.base)
-            preview(selection, identity(selection, task, workspace)[0], result)
-        else:
-            with scratch_lease(task, workspace, operation="base sync"):
-                selection = select(task, workspace, repo)
-                result.update(repo=selection.repo, worktree=str(selection.root), branch=selection.branch, base=selection.base)
-                admin, common = identity(selection, task, workspace)
+            admin, common = identity(selection, task, workspace)
+            if dry_run:
+                preview(selection, admin, result)
+            else:
                 integrate(selection, task, workspace, admin, common, result)
     except (ValueError, OSError, RuntimeError) as exc:
         if isinstance(exc, Refusal):
