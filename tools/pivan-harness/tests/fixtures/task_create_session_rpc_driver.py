@@ -61,13 +61,22 @@ def handle(workspace, root, message, emit, session, model, thinking):
         assistant(emit, session, "```json\n" + result.stdout.rstrip() + "\n```")
         return
     launch_ref = None
+    launch_autostart = False
+    launch_implementation = None
     if message.startswith("Questionnaire answers:") and awaiting_launch_answers:
         answers = set(message.splitlines()[1:])
         launch_ref = "fixture/worker"
-        if not {f"- Planning model (planningModel): user selected: worker [{launch_ref}]",
-                "- Implementation model (implementationModel): user selected: App default [app-default]",
-                "- Autostart implementation (autostart): user selected: No [no]"} <= answers:
-            raise RuntimeError("fixture expects worker, App default, and No in the launch questionnaire")
+        planning = f"- Planning model (planningModel): user selected: worker [{launch_ref}]"
+        if planning not in answers:
+            raise RuntimeError("fixture expects the worker planning model in the launch questionnaire")
+        start = "- Start implementation (implementation): user selected: "
+        if start + "Don't start [no-start]" in answers:
+            launch_autostart = False
+        elif start + "worker [fixture/worker]" in answers:
+            launch_autostart = True
+            launch_implementation = {"provider": "fixture", "id": "worker"}
+        else:
+            raise RuntimeError("fixture expects Don't start or the worker model in the combined start question")
         awaiting_launch_answers = False
     if message.startswith("delegate ") or launch_ref:
         scenario = "launch-ref" if launch_ref else message.split(" ", 1)[1].strip()
@@ -83,7 +92,9 @@ def handle(workspace, root, message, emit, session, model, thinking):
             if scenario == "overrides":
                 value.update(autostartImplementation=True, planningOverrides={"model": {"provider": "fixture", "id": "smoke"}, "thinkingLevel": "high"}, implementationOverrides={"model": {"provider": "fixture", "id": "worker"}, "thinkingLevel": "off"})
             if launch_ref:
-                value.update(autostartImplementation=False, planningOverrides={"model": launch_ref})
+                value.update(autostartImplementation=launch_autostart, planningOverrides={"model": launch_ref})
+                if launch_implementation:
+                    value["implementationOverrides"] = {"model": launch_implementation}
             saved = {"id": uuid.uuid4().hex, "input": value}
             (root / "last-create-request.json").write_text(json.dumps(saved))
         path = root / ("create-input-" + saved["id"] + ".json")

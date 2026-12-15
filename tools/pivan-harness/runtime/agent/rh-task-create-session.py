@@ -10,9 +10,10 @@ hyphens between words); guided Create can refine it. Overrides use
 string refs must match the live catalog. Implementation overrides require explicit
 autostart true. No ticket is published.
 
---questionnaire prints the launch questions without submitting; repeat --omit
-for stated choices. If all are omitted, stdout is empty.
-Answers: app-default → omit the model override; ref → pass it as model; yes/no → autostartImplementation true/false; apply an implementation model only with Yes (otherwise drop it and tell the operator).
+--questionnaire prints launch questions; repeat --omit for stated choices (empty
+stdout if all omitted). Start implementation: Don't start -> autostartImplementation
+false, no implementation override; App default or a ref -> true (ref becomes
+implementationOverrides.model). App default planning omits planningOverrides.model.
 If a ref from Other is rejected, ask for a listed ref instead of guessing.
 For epicId, use an existing epic ID (E0005) or exact folder name (E0005-pivan).
 Use --request-id to reconcile the SAME request; never use a new ID after unknown.
