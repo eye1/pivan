@@ -389,7 +389,10 @@
     "src/__tests__/TraceConsumers.test.tsx": 5049,
     "src/__tests__/WorkspaceCiIndicator.component.test.tsx": 15504,
     "src/__tests__/WorkspaceSetupWizard.test.tsx": 44152,
-    "src/__tests__/appComposition.test.tsx": 18060,
+    "src/__tests__/appComposition.test.tsx": {
+      "bytes": 18068,
+      "reason": "Give the long composed shell story an explicit hang-guard timeout above the 5-second default for slower hosted runners."
+    },
     "src/__tests__/authAwareModelPickers.test.tsx": 12765,
     "src/__tests__/builtInsBrowser.test.tsx": 10506,
     "src/__tests__/cockpitFrictionProposalAction.test.tsx": 5884,
