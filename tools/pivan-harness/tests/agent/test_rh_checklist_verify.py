@@ -6,6 +6,7 @@ import pytest
 from checklist_progress import derived_progress_percent, summarize_phase_leaves, visible_lines
 from checklist_rules import verify
 from harness_kit import load_module
+from task_stub_rules import render_stub_files
 
 VERIFY_SCRIPT = Path(__file__).resolve().parents[2] / "runtime/agent/rh-checklist.py"
 ROOT_CHECKLIST = PurePath("task/checklist.md")
@@ -98,7 +99,23 @@ def test_structure_and_metadata(text, codes):
         assert (error if ":" in expected else error.split(":", 1)[0]) == expected
 
 
+@pytest.mark.parametrize("phases", [
+    pytest.param("", id="missing"),
+    pytest.param("## Phases\n\n### Phase 1 — Setup\n", id="empty"),
+    pytest.param("## Phase\n\n### Phase 1 — Setup\n- [ ] Work\n", id="singular-section"),
+    pytest.param("## Phases\n\n## Notes\n- [ ] Example\n", id="checkbox-outside"),
+    pytest.param("## Phases\n\n```md\n- [ ] Example\n```\n", id="fenced-checkbox"),
+    pytest.param("## Phases\n\n## Phases\n### Phase 2 — Build\n- [ ] Work\n", id="second-section-only"),
+])
+def test_active_checklist_requires_checkboxes_in_first_phases_section(phases):
+    content = VALID.split("## Phases")[0] + phases
+    assert [violation.split(":", 1)[0] for violation in rules(content)] == ["R17"]
+
+
 @pytest.mark.parametrize("old,new,expected", [
+    pytest.param("## Phases\n\n### Phase 1 — Setup", "## Phase 1 — Setup", "R17: Move '## Phase 1 — Setup' under '## Phases' as '### Phase N — Name'", id="top-level-phase"),
+    pytest.param("### Phase 2 — Build", "## Phase 2 — Build", "R17: Move '## Phase 2 — Build' under '## Phases' as '### Phase N — Name'", id="mixed-phase-levels"),
+    pytest.param("## Phases", "## Examples", "R17: Add phase checkboxes under '### Phase N — Name' in the first '## Phases' section", id="missing-phases"),
     pytest.param("- [x] Create project", "Plain text in phase", "R10: Non-checkbox line in phase body: 'Plain text in phase'", id="body"),
     pytest.param(PROGRESS, PROGRESS + "\n**Created by:**   ", "R14: '**Created by:**' metadata line must not be blank", id="author"),
     pytest.param(PROGRESS, PROGRESS + "\n**Created at:**   ", "R15: '**Created at:**' metadata line must not be blank", id="date"),
@@ -136,12 +153,23 @@ def test_completion_fraction_and_nearest_percent(checked, total, percent):
     assert derived_progress_percent(content) == percent
 
 
-@pytest.mark.parametrize("phases", ["## Phases\n", ""])
-def test_empty_and_historical_missing_phases_keep_raw_counts(phases):
-    content = "# Checklist history\n## Status: ✅ Done\n**Epic:** E0005-pivan\n" + phases
+def test_generated_stub_checklist_is_valid():
+    files = render_stub_files(
+        task_id="T0001", title="Test Task", slug="test-task", creator="Test User",
+        created_at="2026-07-16T13:45:00Z", epic_slug="E0005-pivan", epic_index_link="../INDEX.md",
+        plan_checklist_path="checklist.md", state_path=".", checklist_path="checklist.md",
+        classification={"workType": "fix", "area": "harness-cli"},
+    )
+    assert rules(files["checklist.md"]) == []
+
+
+@pytest.mark.parametrize("status,percent", [("✅ Done", 100), ("❌ Cancelled", 0)])
+@pytest.mark.parametrize("phases", ["## Phases\n", "", "## Phase 1 — Setup\n- [x] Historical work\n"])
+def test_empty_and_historical_missing_phases_keep_raw_counts(phases, status, percent):
+    content = f"# Checklist history\n## Status: {status}\n**Epic:** E0005-pivan\n" + phases
     assert rules(content) == []
     assert summarize_phase_leaves(content) == (0, 0)
-    assert derived_progress_percent(content) == 100
+    assert derived_progress_percent(content) == percent
 
 
 @pytest.mark.parametrize("content,counts,percent", [

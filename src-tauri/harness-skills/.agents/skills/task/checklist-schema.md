@@ -110,3 +110,4 @@ Exact `## Notes` must be last. Everything below is free-form/unparsed (including
 | R13  | Retired: legacy summary/body consistency is not checked                 |
 | R14  | Present creator is nonempty; required when creation state is `creating` |
 | R15  | Present Created at is canonical UTC and valid; required when creation state is `creating` |
+| R17  | Not started, In progress and Proposed checklists have checkboxes in the first `## Phases` section and no top-level `## Phase N` headings |
