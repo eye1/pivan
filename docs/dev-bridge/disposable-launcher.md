@@ -26,6 +26,8 @@ Every launch runs Tauri/Cargo against current source, including dirty inputs; th
 
 `receipt.json` records status, paths, instance, ports and supervisor/launch/app PIDs. Readiness requires `wait-health` and matching `get-about-info` (workspace, development mode, instance, ports and app PID in the supervisor's group), not visibility, focus or animation. Logs and About evidence stay on failure. `stop` asks the live supervisor to stop its own group; stored PIDs never authorize kills. App exits after readiness record `launchExitCode` and `exitPhase` as failed. If the scenario itself quits the app, `stop --expect-exit` allows 30 seconds and succeeds only for exit 0 after readiness with confirmed cleanup; early, nonzero, unconfirmed or no exit stays failed. After a killed supervisor, inspect the receipt and process ownership manually. Do not start Pi/provider workers in this smoke.
 
+For RPC fixtures that publish tickets through Git (`task-created`, `task-ready`, `remote-ci-repair`, `task-create-session`), the launcher also runs the Git adapter provisioned in the fixture home once with `--version` before reporting ready. It uses only the fixture `HOME` and system `PATH`. Check `gitPreflight` in the launcher output or receipt for the adapter path and result. If the adapter is missing, ambiguous or fails, the launcher reports an error and does not report ready.
+
 **`--present-window`** makes the development window visible and focused and may take focus. It needs explicit authorization for the exact owned instance and is never required by default: see [step 5 of the recipe](../dev-bridge.md#risk-selected-smoke-recipe) and [Live rendering](live-rendering.md#explicitly-authorized-visible-window).
 
 ## Restart and persistence checks

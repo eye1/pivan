@@ -600,9 +600,8 @@ forward fix rather than erase observations to satisfy an old reader.
 
 ## Plain-language stop explanations
 
-Every GUI session's stop wording is owned by the shared rule in
-`src-tauri/harness-prompts/operator-stop-messages.md` (see the
-[codebase guide](agent-codebase-guide.md)). The dispatcher adds only the
+Use the [shared GUI rule](../src-tauri/harness-prompts/operator-stop-messages.md)
+for whether to ask and how to explain a mid-work stop. The dispatcher adds only the
 Kanban specifics: an unfinished final reply is one concise visible reply, without
 a separate **Task handoff** heading, presentation token or disclosure. It carries
 no routine technical/N/A inventory, retains a relevant PR link or failed-check

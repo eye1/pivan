@@ -18,6 +18,8 @@ import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from cargo_worktree import FD, acquire, lease
+from dev_smoke_rpc_fixture import (GIT_PREFLIGHT_BUDGET, GIT_PUBLISHING_RPC_FIXTURES, RPC_FIXTURES,
+                                   git_preflight, rpc_fixture_driver)
 
 REPO = Path(__file__).resolve().parent.parent
 SCHEMA = "pivan.disposable-dev.v1"
@@ -399,6 +401,18 @@ def supervise(run: Path, timeout: float, build_fd: int) -> int:
             payload = json.loads(identity.stdout)
             (evidence / "about.json").write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
             receipt["appPid"] = checked_about(payload, receipt)["pid"]
+            if receipt.get("rpcFixture") in GIT_PUBLISHING_RPC_FIXTURES:
+                if stopped or (run / "stop").exists():
+                    raise RuntimeError("stop requested before Git preflight")
+                preflight = receipt["gitPreflight"] = git_preflight(run / "home")
+                print(f"Git preflight: {json.dumps(preflight)}", flush=True)
+                if preflight["status"] != "passed":
+                    raise RuntimeError(f"Git preflight failed: {preflight['error']}")
+                if stopped or (run / "stop").exists():
+                    raise RuntimeError("stop requested before readiness")
+                if child.poll() is not None:
+                    receipt.update(launchExitCode=child.returncode, exitPhase="before-readiness")
+                    raise RuntimeError(f"launch exited before readiness: {child.returncode}; see launch.log")
             verify_build_binding(receipt)
             receipt["status"] = "ready"
             write_receipt(run, receipt)
@@ -632,28 +646,7 @@ def validate_launch_options(args, fixture: Path) -> Path | None:
     if branch_fixture:
         source_provider_fixture("protected_branch_native.py")
     if fixture_name is not None:
-        drivers = {
-            "pi-fidelity": ("pi_fidelity_rpc_driver.py", "# Disposable Pi fidelity smoke\n"),
-            "pi-measurement": ("pi_error_rpc_driver.py", "# Disposable Pi error smoke workspace\n"),
-            "simple-kanban": ("simple_kanban_rpc_driver.py", "# Disposable simple Kanban rollback smoke\n"),
-            "operator-messages": ("operator_messages_rpc_driver.py", "# Disposable operator-message count smoke\n"),
-            "guided-prompt-capture": ("guided_prompt_capture_rpc_driver.py", "# Disposable guided-prompt capture workspace\n"),
-            "task-created": ("task_created_rpc_driver.py", "# Disposable task-created smoke workspace\n"),
-            "task-ready": ("task_ready_rpc_driver.py", "# Disposable task-created smoke workspace\n"),
-            "task-start-selection": ("task_successor_rpc_driver.py", "# Disposable task-created smoke workspace\n"),
-            "remote-ci-repair": ("task_ready_rpc_driver.py", "# Disposable task-created smoke workspace\n"),
-            "task-create-session": ("task_create_session_rpc_driver.py", "# Disposable task-created smoke workspace\n"),
-            "questionnaire-link": ("questionnaire_link_rpc_driver.py", "# Disposable questionnaire-link smoke\n"),
-        }
-        if fixture_name not in drivers:
-            raise ValueError(f"unknown saved RPC fixture: {fixture_name}")
-        driver, marker = drivers[fixture_name]
-        driver_root = "src-tauri/test-fixtures" if fixture_name == "pi-measurement" else "tools/pivan-harness/tests/fixtures"
-        rpc_driver = REPO / driver_root / driver
-        if (not args.source_harness or not rpc_driver.is_file()
-                or not inside(rpc_driver.resolve(), REPO.resolve())
-                or (fixture / "AGENTS.md").read_text() != marker):
-            raise ValueError(f"{fixture_name} requires its disposable fixture and --source-harness")
+        rpc_driver = rpc_fixture_driver(REPO, fixture, fixture_name, args.source_harness)
     demo = getattr(args, "demo", False)
     overlays = getattr(args, "overlay", None) or []
     if overlays and not demo:
@@ -783,7 +776,8 @@ def launch_prepared(args, build_fd: int, env: dict, receipt: dict, rpc_driver: P
             write_receipt(run, receipt)
         raise
     print(f"Launch initiated; receipt: {run / 'receipt.json'}", flush=True)
-    deadline = time.monotonic() + args.timeout + 35
+    preflight_budget = GIT_PREFLIGHT_BUDGET if receipt.get("rpcFixture") in GIT_PUBLISHING_RPC_FIXTURES else 0
+    deadline = time.monotonic() + args.timeout + 35 + preflight_budget
     try:
         while time.monotonic() < deadline:
             receipt = read_receipt(run)
@@ -1012,7 +1006,7 @@ def main() -> int:
     launch.add_argument("--git-comparison-fixture", action="store_true", help="explicit disposable-only synthetic GitHub PR facts; no credentials/network or Pi worker")
     launch.add_argument("--branch-health-fixture", action="store_true", help="explicit protected-branch provider fixture; requires marked workspace/source harness and starts no Pi worker")
     launch.add_argument("--present-window", action="store_true", help="opt in to visible/focused dev startup without always-on-top; readiness is not a live-smoke pass")
-    launch.add_argument("--rpc-fixture", choices=("pi-fidelity", "pi-measurement", "simple-kanban", "operator-messages", "guided-prompt-capture", "task-created", "task-ready", "task-create-session", "remote-ci-repair", "task-start-selection", "questionnaire-link"), help="explicit disposable provider-free fixture; never inherited")
+    launch.add_argument("--rpc-fixture", choices=RPC_FIXTURES, help="explicit disposable provider-free fixture; never inherited")
     launch.add_argument("--demo", action="store_true", help="demo mode: fictional mocks instead of native data; requires the marked demo workspace")
     launch.add_argument("--overlay", action="append", help="with --demo: demo overlay JSON applied in order (repeatable)")
     launch.add_argument("--port", type=int, required=True)

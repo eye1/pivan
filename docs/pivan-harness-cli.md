@@ -429,6 +429,14 @@ them nor infers identity from paths. Missing catalogs or empty arrays require
 `--repo <name>`; multiple names are ambiguous. Malformed catalogs and duplicate or
 unsafe names refuse before worktree/state writes. Explicit `--repo` takes precedence.
 
+Successful setup also checks the selected checkout's GitHub origin and base against
+[saved CI setup](#saved-repository-ci-setup) in the task epic's committed primary/main
+catalog. An exact usable entry (including explicit no-CI) is quiet. Otherwise stderr
+identifies the target and catalog and points to explicit discovery and review. If the
+origin cannot be identified, the warning starts with how to resolve it. Setup does not
+run discovery or write the catalog; the warning does not change setup output on stdout,
+allocation or success status.
+
 For an explicitly authorized primary outside the application clone catalog, pass both the logical name and absolute primary path:
 
 ```bash

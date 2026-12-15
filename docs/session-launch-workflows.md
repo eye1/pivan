@@ -40,8 +40,8 @@ all affected readers rather than treating a matrix row as the full contract.
   fallback. The outer feature entrypoint composes those policies for launch.
 - Native GUI process startup appends the compiled shared stop-message rule and
   questionnaire clarification guidance alongside the existing skill context, including
-  idle and resumed processes. The stop-message rule owns how every session words
-  mid-work stops that wait for the operator.
+  idle and resumed processes. The [stop-message rule](../src-tauri/harness-prompts/operator-stop-messages.md)
+  owns the decision to ask for operator input and the wording of mid-work stops.
   It is system context, not another initial user message; live processes are not retrofitted.
 - Native startup also samples the [workspace source setting](preferences-diagnostics.md#pivan-source-available-for-changes)
   for each new Pi process. It exports `PIVAN_SOURCE_AVAILABLE` as `1` for On or `0` for Off,

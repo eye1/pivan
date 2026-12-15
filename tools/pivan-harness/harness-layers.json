@@ -437,7 +437,7 @@
     {"module": "pr_change_size", "bytes": 9586, "reason": "Move change-size rules into domain; keep Git and script execution."},
     {"module": "remote_ci_observation", "bytes": 23762, "reason": "Observation classification moved to domain; provider sequencing stays in application."},
     {"module": "repo_catalog", "bytes": 517, "reason": "Move catalog validation into domain; keep bounded file reads."},
-    {"module": "repo_ci_expectations", "bytes": 5063, "reason": "Extract saved CI expectation rules into domain; catalog Git reads report wait-budget exhaustion as BudgetExpired."},
+    {"module": "repo_ci_expectations", "bytes": 5086, "reason": "Report wait-budget exhaustion as BudgetExpired and check catalog dirt without refreshing the primary index during source setup."},
     {"module": "resolve_scope", "bytes": 1775, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-checklist", "bytes": 5083, "reason": "Render typed writer and admission refusals separately from file diagnostics."},
     {"module": "rh-create-epic", "bytes": 2722, "reason": "Size when the ratchet was introduced."},
