@@ -310,6 +310,19 @@ describe("app-owned prompt corpus", () => {
     expect(owner).toContain("### Scheduler-owned worktree disposal");
     expect(owner).toContain("Do not initiate task-worktree deletion");
   });
+
+  it("continues post-finalization follow-up in the same session", () => {
+    const template = asset("kanban-dispatcher");
+    expect(template.content).toMatch(
+      /more work here after you finalize, reopen the task \(`task\/task-lifecycle\.md` → Reopen a Done task\) and continue it in this session/,
+    );
+    const lifecycle = readFileSync(
+      join("src-tauri/harness-skills/.agents/skills", "task/task-lifecycle.md"),
+      "utf8",
+    );
+    expect(lifecycle).toContain("## Reopen a Done task");
+    expect(lifecycle).toMatch(/live\s+session continues there under the same run contract/);
+  });
   it("enrolls exactly the compiled prompt assets with strict single-pass syntax", () => {
     expect(readdirSync(root).sort()).toEqual(ids.map((id) => `${id}.md`).sort());
     for (const id of ids) {

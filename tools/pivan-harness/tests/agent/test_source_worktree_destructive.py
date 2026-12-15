@@ -1,4 +1,5 @@
 from contextlib import contextmanager
+import fcntl
 import json
 import os
 from pathlib import Path
@@ -30,7 +31,7 @@ def incident_owner(primary, name):
             yield
     else:
         with (primary / '.git' / name).open('a') as stream:
-            destructive.fcntl.flock(stream.fileno(), destructive.fcntl.LOCK_EX | destructive.fcntl.LOCK_NB)
+            fcntl.flock(stream.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
             yield
 
 
@@ -59,7 +60,7 @@ def test_confirmed_manual_effect_notifies_surviving_root_before_partial_or_lost_
     token = inspect(resources)['token']
     observer = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
     if action == 'contended':
-        destructive.fcntl.flock(observer, destructive.fcntl.LOCK_SH | destructive.fcntl.LOCK_NB)
+        fcntl.flock(observer, fcntl.LOCK_SH | fcntl.LOCK_NB)
     real_run = subprocess.run
     effects = []
 
@@ -67,7 +68,7 @@ def test_confirmed_manual_effect_notifies_surviving_root_before_partial_or_lost_
         if args[:5] == ['git', '-C', str(primary), 'worktree', 'remove']:
             assert path.stat().st_mtime_ns > before.st_mtime_ns
             with pytest.raises(BlockingIOError):
-                destructive.fcntl.flock(observer, destructive.fcntl.LOCK_SH | destructive.fcntl.LOCK_NB)
+                fcntl.flock(observer, fcntl.LOCK_SH | fcntl.LOCK_NB)
             effects.append(args)
             (deep / 'gone').unlink()
             if action == 'timeout':
@@ -87,7 +88,7 @@ def test_confirmed_manual_effect_notifies_surviving_root_before_partial_or_lost_
             assert path.stat().st_mtime_ns == before.st_mtime_ns
         else:
             assert len(effects) == 1 and not (deep / 'gone').exists()
-            destructive.fcntl.flock(observer, destructive.fcntl.LOCK_SH | destructive.fcntl.LOCK_NB)
+            fcntl.flock(observer, fcntl.LOCK_SH | fcntl.LOCK_NB)
     finally:
         os.close(observer)
 
@@ -172,7 +173,7 @@ def test_fresh_packaged_cli_process_inspects_and_removes_without_test_import_pat
     identity = marker.stat()
     migration = common / 'pivan-task-id-migration.lock'
     with migration.open('a') as owner:
-        destructive.fcntl.flock(owner.fileno(), destructive.fcntl.LOCK_EX | destructive.fcntl.LOCK_NB)
+        fcntl.flock(owner.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
         refused = call('source-worktree.inspect-destructive')
         assert refused['result']['state'] == 'refused', refused
         assert 'pivan-task-id-migration.lock' in refused['result']['reason']
@@ -220,7 +221,7 @@ def test_persistent_migration_and_primary_markers_preserved(resources):
     common = resources[3] / '.git'
     migration = common / 'pivan-task-id-migration.lock'
     with migration.open('a') as owner:
-        destructive.fcntl.flock(owner.fileno(), destructive.fcntl.LOCK_EX | destructive.fcntl.LOCK_NB)
+        fcntl.flock(owner.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
     with sync_lock(common):
         pass
     markers = [migration, common / 'pivan-primary-sync.lock']
@@ -470,7 +471,7 @@ def test_active_migration_refuses_and_recheck_recovers(resources, after_inspecti
     token = inspect(resources)['token'] if after_inspection else None
     marker = resources[3] / '.git/pivan-task-id-migration.lock'
     with marker.open('a') as owner:
-        destructive.fcntl.flock(owner.fileno(), destructive.fcntl.LOCK_EX | destructive.fcntl.LOCK_NB)
+        fcntl.flock(owner.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
         result = remove(resources, token) if after_inspection else inspect(resources)
         assert result['state'] == 'refused' and not result['token'], result
         assert 'Task ID migration is active' in result['reason']
@@ -504,7 +505,7 @@ def test_migration_cannot_enter_during_inspection_or_git_effect(resources, monke
     def probe():
         with marker.open('a') as owner:
             with pytest.raises(BlockingIOError):
-                destructive.fcntl.flock(owner.fileno(), destructive.fcntl.LOCK_EX | destructive.fcntl.LOCK_NB)
+                fcntl.flock(owner.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
         probes.append(True)
     real_fingerprint = destructive.fingerprint
     def fingerprint(proof):
@@ -521,7 +522,7 @@ def test_migration_cannot_enter_during_inspection_or_git_effect(resources, monke
     assert remove(resources, token)['state'] == 'removed'
     assert probes == [True, True, True]
     with marker.open('a') as owner:
-        destructive.fcntl.flock(owner.fileno(), destructive.fcntl.LOCK_EX | destructive.fcntl.LOCK_NB)
+        fcntl.flock(owner.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
 
 
 def test_primary_sync_cannot_enter_during_git_removal(resources, monkeypatch):
@@ -576,12 +577,12 @@ def test_coordination_io_errors_refuse_without_removal(resources, monkeypatch, o
             return real(path, *args, **kwargs)
         monkeypatch.setattr(destructive.os, 'open', fail)
     else:
-        real = destructive.fcntl.flock
+        real = fcntl.flock
         def fail(fd, flags):
             if os.fstat(fd).st_ino == identity.st_ino:
                 raise OSError('fixture coordination lock failed')
             return real(fd, flags)
-        monkeypatch.setattr(destructive.fcntl, 'flock', fail)
+        monkeypatch.setattr(fcntl, 'flock', fail)
     result = remove(resources, token)
     assert result['state'] == 'refused', result
     assert resources[4].exists()
@@ -668,7 +669,7 @@ def test_incident_marker_rebound_during_acquisition_refuses(resources, monkeypat
     marker = resources[3] / '.git' / name
     marker.write_bytes(b'keep original inode')
     original = marker.stat().st_ino
-    real = destructive.fcntl.flock
+    real = fcntl.flock
     def flock(fd, flags):
         result = real(fd, flags)
         if os.fstat(fd).st_ino == original:
@@ -676,7 +677,7 @@ def test_incident_marker_rebound_during_acquisition_refuses(resources, monkeypat
             if change == 'replace':
                 marker.write_bytes(b'replacement')
         return result
-    monkeypatch.setattr(destructive.fcntl, 'flock', flock)
+    monkeypatch.setattr(fcntl, 'flock', flock)
     result = inspect(resources)
     assert result['state'] == 'refused' and name in result['reason'], result
     assert resources[4].is_dir()
@@ -723,3 +724,24 @@ def test_missing_physical_path_is_not_an_absent_registration_api(resources):
     assert result['state'] == 'refused' and not result['token'], result
     assert admin.is_dir()
     assert (primary / '.git').is_dir()
+
+
+def test_primary_sync_lock_refuses_busy_and_replaced_marker(tmp_path, monkeypatch):
+    import task_pr_merge_io
+    common = tmp_path / '.git'
+    common.mkdir()
+    with sync_lock(common):
+        with pytest.raises(MergeRefusal, match='another primary sync is active'):
+            with sync_lock(common):
+                pytest.fail('second primary sync admitted')
+    marker = common / 'pivan-primary-sync.lock'
+    real_hold = task_pr_merge_io.hold
+    def swap(fd, **kwargs):
+        real_hold(fd, **kwargs)
+        marker.rename(common / 'old-sync.lock')
+        marker.touch()
+    monkeypatch.setattr(task_pr_merge_io, 'hold', swap)
+    with pytest.raises(MergeRefusal, match='replaced'):
+        with sync_lock(common):
+            pytest.fail('replaced sync marker admitted')
+    assert (common / 'old-sync.lock').exists() and marker.exists()

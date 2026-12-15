@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
-import fcntl
 import json
 import os
 import stat
@@ -11,9 +10,11 @@ import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from git_mutation_lock import hold
 from repository_paths import repository_path
 import scratch_filesystem
 from worktree_paths import canonical_root, normalize_segment, worktree_path
+from task_resource_fence import DIRECTORY_FLAGS
 from task_scratch import no_symlink_components, path_identity, same_object, task_scratch_path
 from task_worktree_owner import NAME, git, git_path, owner, registration, registration_paths, read_owner
 import task_retention_identity as identities
@@ -589,10 +590,9 @@ def inspect(root, task, resource, tasks=(), *, manual_legacy=None, manual=False,
 
 @contextmanager
 def measurement_change(path, proof, *, scheduled):
-    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
-    fd = os.open(path, flags)
+    fd = os.open(path, DIRECTORY_FLAGS)
     try:
-        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        hold(fd, busy=lambda: BlockingIOError("worktree busy"))
         info = os.fstat(fd)
         expected = proof["identity"]
         if scheduled:
@@ -627,7 +627,6 @@ def remove(root, task, resource, proof, tasks=(), *, before_remove=None, manual_
             before_remove()
     admin = Path(proof["admin"]) if scheduled else registration(path)
     if scheduled and resource.get("residualProof") and not os.path.lexists(admin):
-        from task_resource_fence import DIRECTORY_FLAGS
         parent = os.open(path.parent, DIRECTORY_FLAGS)
         try:
             if not identities.descriptor_matches(proof["parent"], parent):
@@ -648,7 +647,6 @@ def remove(root, task, resource, proof, tasks=(), *, before_remove=None, manual_
             raise RuntimeError("scheduled residual removal left target/registration")
         return
     if scheduled and resource.get("residualProof") and path.exists() and not os.path.lexists(path / ".git"):
-        from task_resource_fence import DIRECTORY_FLAGS
         directory = os.open(path, DIRECTORY_FLAGS)
         try:
             if not identities.descriptor_matches(proof["identity"], directory):

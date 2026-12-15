@@ -154,3 +154,59 @@ def test_replacement_during_wait_and_reentry(task, monkeypatch):
         scratch.mkdir()
         with pytest.raises(ValueError, match='replaced'), locks.kanban_writer(task, wait=locks.COMMAND):
             pytest.fail('reentered replacement')
+
+
+class Busy(RuntimeError):
+    pass
+
+
+def test_hold_refuses_immediately_with_the_owner_busy_type_inside_command_budgets(tmp_path):
+    held = os.open(tmp_path, os.O_RDONLY | os.O_DIRECTORY)
+    probe = os.open(tmp_path, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        fcntl.flock(held, fcntl.LOCK_SH)
+        locks.hold(probe, shared=True, busy=Busy)
+        fcntl.flock(probe, fcntl.LOCK_UN)
+        with locks.directory_writer(build_task(build_workspace(tmp_path / 'w', 'E0001-demo') / 'T0001-demo'),
+                                    locks.TASK, wait=locks.COMMAND):
+            with pytest.raises(Busy):
+                locks.hold(probe, busy=Busy)
+        fcntl.flock(held, fcntl.LOCK_UN)
+        locks.hold(probe, busy=Busy)
+    finally:
+        os.close(held)
+        os.close(probe)
+
+
+def test_exclusive_lease_excludes_processes_releases_on_crash_and_refuses_replacement(tmp_path):
+    path = tmp_path / 'operation.lock'
+    script = '''
+import sys, os
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+import git_mutation_lock as locks
+with locks.exclusive_lease(Path(sys.argv[2]), busy=RuntimeError):
+    print('held', flush=True)
+    sys.stdin.readline()
+    os._exit(23)
+'''
+    with subprocess.Popen([sys.executable, '-I', '-S', '-c', script, str(AGENT), str(path)],
+                          env=isolated_env(), stdin=subprocess.PIPE, stdout=subprocess.PIPE) as child:
+        assert child.stdout.readline() == b'held\n'
+        with pytest.raises(Busy), locks.exclusive_lease(path, busy=Busy):
+            pytest.fail('second operation admitted')
+        child.communicate(b'exit\n', timeout=60)
+        assert child.returncode == 23
+    identity = path.stat().st_ino
+    with locks.exclusive_lease(path, busy=Busy) as verify:
+        path.rename(tmp_path / 'old.lock')
+        path.touch()
+        with pytest.raises(locks.UnsafeLock):
+            verify()
+    assert (tmp_path / 'old.lock').stat().st_ino == identity
+    (tmp_path / 'target').write_text('keep')
+    path.unlink()
+    path.symlink_to(tmp_path / 'target')
+    with pytest.raises(locks.UnsafeLock), locks.exclusive_lease(path, busy=Busy):
+        pytest.fail('symlinked lease admitted')
+    assert (tmp_path / 'target').read_text() == 'keep'

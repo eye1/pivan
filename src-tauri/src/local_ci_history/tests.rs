@@ -261,3 +261,48 @@ fn write_failure_is_isolated_and_does_not_arm_recovery() {
     assert_eq!(history.record_observation(&passed), Ok(false));
     assert!(!history_dir(root.path().to_str().unwrap()).exists());
 }
+
+const HISTORY_HOLDER: &str = "import fcntl, sys\nwith open(sys.argv[2], 'a') as held:\n fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)\n print('held', flush=True); sys.stdin.readline()";
+
+#[test]
+fn busy_history_waits_briefly_then_refuses_without_partial_record_or_recovery() {
+    use crate::test_support::HelperHolder;
+    let root = tempfile::tempdir().unwrap();
+    let history = LocalCiHistory::new("session-a".to_string());
+    let timestamp = Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+    let date = chrono::DateTime::parse_from_rfc3339(&timestamp)
+        .unwrap()
+        .format("%Y-%m-%d")
+        .to_string();
+    let directory = history_dir(root.path().to_str().unwrap());
+    fs::create_dir_all(&directory).unwrap();
+    let file = directory.join(format!("{date}.jsonl"));
+    let holder = HelperHolder::spawn(HISTORY_HOLDER, &[&file]);
+    let started = std::time::Instant::now();
+    let refused = history
+        .record_observation(&observation(root.path(), &timestamp, "failed"))
+        .unwrap_err();
+    assert!(started.elapsed() >= crate::writer_lock::COMMAND_WAIT);
+    assert!(refused.contains("Local CI history is busy"), "{refused}");
+    assert_eq!(fs::read(&file).unwrap(), b"");
+    holder.release();
+    assert_eq!(
+        history.record_observation(&observation(root.path(), &timestamp, "passed")),
+        Ok(false),
+        "a refused error record must not arm a recovery"
+    );
+
+    let brief = HelperHolder::spawn(HISTORY_HOLDER, &[&file]);
+    let release = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        brief.release();
+    });
+    assert_eq!(
+        history.record_observation(&observation(root.path(), &timestamp, "failed")),
+        Ok(true)
+    );
+    release.join().unwrap();
+    let lines = history_lines(root.path(), &date);
+    assert_eq!(lines.len(), 1);
+    assert_eq!(lines[0]["eventKind"], "error");
+}

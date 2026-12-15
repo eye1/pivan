@@ -1,12 +1,12 @@
 from contextlib import contextmanager
 from datetime import datetime, timezone
-import fcntl
 import json
 import os
 from pathlib import Path
 import stat
 import subprocess
 
+from git_mutation_lock import hold
 from task_pr_merge_rules import Refusal, check_provider_pr, github_identity
 
 FIELDS = "number,url,state,headRefOid,headRefName,baseRefName,isDraft,mergeStateStatus,reviewDecision,statusCheckRollup,mergeCommit,mergedAt"
@@ -75,10 +75,10 @@ def sync_lock(common):
         metadata = os.fstat(fd)
         if not stat.S_ISREG(metadata.st_mode) or metadata.st_nlink != 1:
             raise Refusal("unsafe primary sync lock file")
-        try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError as exc:
-            raise Refusal("another primary sync is active") from exc
+        hold(fd, busy=lambda: Refusal("another primary sync is active"))
+        current = path.lstat()
+        if (current.st_dev, current.st_ino) != (metadata.st_dev, metadata.st_ino):
+            raise Refusal("primary sync lock file replaced; preserve and inspect")
         yield
     finally:
         os.close(fd)

@@ -116,10 +116,11 @@ pivan-harness task-reopen <task-path> --reason "Why it needs follow-up" --item "
 ```
 
 Repeat `--item` for more work. The command records the follow-up in the checklist
-and returns an existing Kanban card to Implementation. If an effect is partial,
-inspect it and resolve the named failure before rerunning with the same reason and
-items. See the [CLI contract](https://github.com/eye1/pivan/blob/main/docs/pivan-harness-cli.md#reopen-a-done-task)
-for eligibility, `--dry-run` and recovery. Then use normal Start or Resume when
+and returns an existing Kanban card to Implementation. See the
+[CLI contract](https://github.com/eye1/pivan/blob/main/docs/pivan-harness-cli.md#reopen-a-done-task)
+for eligibility, `--dry-run` and recovery of a partial result. Follow-up asked for
+in the task's live session continues there under the same run contract, without
+asking the operator to Start or Resume it. Otherwise use normal Start or Resume when
 separately authorized; reopening never starts a worker or approves a successor.
 
 ## Release a task lock

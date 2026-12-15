@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from contextlib import ExitStack, contextmanager
-import fcntl
 import hashlib
 import json
 from datetime import datetime, timezone
@@ -12,6 +11,7 @@ import stat
 import subprocess
 import sys
 
+from git_mutation_lock import hold
 from task_scratch import WORKSPACE_SCRATCH_DIR
 
 DIRECTORY_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
@@ -56,10 +56,8 @@ def verify_admission(workspace, fd):
 def admission(workspace, *, exclusive=False):
     fd = os.open(workspace, DIRECTORY_FLAGS)
     try:
-        try:
-            fcntl.flock(fd, (fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH) | fcntl.LOCK_NB)
-        except BlockingIOError as exc:
-            raise AdmissionBusy("workspace resource admission busy; retry on a later sweep") from exc
+        hold(fd, shared=not exclusive,
+             busy=lambda: AdmissionBusy("workspace resource admission busy; retry on a later sweep"))
         verify_admission(workspace, fd)
         yield fd
     finally:
@@ -71,10 +69,7 @@ def maintenance(workspace):
     with ExitStack() as stack:
         with admission(workspace):
             fd = stack.enter_context(state_directory(workspace, create=True))
-            try:
-                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError as exc:
-                raise AdmissionBusy("workspace retention sweep already active") from exc
+            hold(fd, busy=lambda: AdmissionBusy("workspace retention sweep already active"))
         yield fd
 
 
@@ -146,9 +141,9 @@ def inherited_admission(workspace):
     try:
         inherited = int(os.environ["PIVAN_RESOURCE_FENCE_FD"])
         verify_admission(workspace, inherited)
-        fcntl.flock(inherited, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        hold(inherited, shared=True, busy=lambda: AdmissionBusy("inherited admission is not shared"))
         return True
-    except (KeyError, OSError, ValueError):
+    except (KeyError, OSError, ValueError, AdmissionBusy):
         return False
 
 

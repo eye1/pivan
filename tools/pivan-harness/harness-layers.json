@@ -429,7 +429,7 @@
   "sizes": [
     {"module": "app_interface", "bytes": 16976, "reason": "Declare and dispatch the bounded guided ready producer for the native idle path."},
     {"module": "branch_health", "bytes": 7783, "reason": "Enrollment and report rules moved to domain; locked sequencing stays in application."},
-    {"module": "branch_health_store", "bytes": 6236, "reason": "Store validation moved to domain; file and lock mechanics stay in the adapter."},
+    {"module": "branch_health_store", "bytes": 6378, "reason": "Store validation moved to domain; file and lock mechanics, including the typed busy refusal, stay in the adapter."},
     {"module": "cli", "bytes": 33874, "reason": "Register task-base-sync for dispatch and grouped help."},
     {"module": "kanban_pr_disposition", "bytes": 3731, "reason": "Acquire Kanban before the task snapshot with explicit command waits."},
     {"module": "kanban_pr_record", "bytes": 2764, "reason": "Apply the shared caller-relative path contract at the existing CLI boundary (T2200)."},

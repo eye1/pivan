@@ -56,24 +56,9 @@ pub(super) fn append_history_line(
         .map_err(|error| format!("Failed to append Local CI history: {error}"))
 }
 
-#[cfg(unix)]
 fn lock_history_file_until_close(file: &fs::File) -> Result<(), String> {
-    use std::os::fd::AsRawFd;
-    let fd = file.as_raw_fd();
-    let result = unsafe { libc::flock(fd, libc::LOCK_EX) };
-    if result == 0 {
-        Ok(())
-    } else {
-        Err(format!(
-            "Failed to lock Local CI history file: {}",
-            std::io::Error::last_os_error()
-        ))
-    }
-}
-
-#[cfg(not(unix))]
-fn lock_history_file_until_close(_file: &fs::File) -> Result<(), String> {
-    Ok(())
+    use crate::writer_lock::{exclusive, Resource, COMMAND_WAIT};
+    exclusive(file, Resource::LocalCiHistory, COMMAND_WAIT)?.held()
 }
 
 pub(super) fn prune_history(log_dir: &Path, today: NaiveDate) -> Result<(), String> {

@@ -445,3 +445,23 @@ def test_store_observation_single_flight_and_interrupted_replace(workspace, monk
     monkeypatch.setattr(branch_health_store.os, "replace", replace)
     store.update(lambda value: health.enroll(value, "fourth/source"))
     assert store.load()["generation"] > before["generation"]
+
+
+def test_busy_store_refuses_publication_without_changing_state(workspace):
+    import fcntl, os
+    from branch_health_store import StoreBusy
+    store = Store(workspace)
+    enroll(workspace)
+    before = (workspace / ".git/pivan-branch-health/state.json").read_bytes()
+    fd = os.open(workspace / ".git/pivan-branch-health", os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        with pytest.raises(StoreBusy, match="nothing changed"):
+            store.update(lambda value: health.enroll(value, "blocked/source"))
+        with pytest.raises(OSError):
+            store.load()
+    finally:
+        os.close(fd)
+    assert (workspace / ".git/pivan-branch-health/state.json").read_bytes() == before
+    store.update(lambda value: health.enroll(value, "blocked/source"))
+    assert "blocked/source" in store.load()["repositories"]
