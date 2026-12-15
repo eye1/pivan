@@ -9,6 +9,20 @@ const ownership = JSON.parse(
 ) as { files: Array<{ path: string; ownership: string }> };
 
 describe("app-owned harness skill packaging", () => {
+  it("routes CLI command help on demand without a manual startup step", () => {
+    const agents = readFileSync(resolve(scaffoldRoot, "AGENTS.md"), "utf8");
+    const commandChoice = readFileSync(
+      resolve(bundleRoot, ".agents/skills/task/task-execution.md"),
+      "utf8",
+    ).split("## Task selection and activation")[0];
+    expect(agents).toContain("task-execution.md#task-command-choice");
+    expect(agents).not.toContain("pivan-harness --help");
+    expect(commandChoice).toContain("`pivan-harness <command> --help`");
+    expect(commandChoice).not.toMatch(
+      /once at session start|before choosing operational commands/i,
+    );
+  });
+
   it("ships every built-in with loadable metadata and preserves the optional registry seed", () => {
     const names = readdirSync(resolve(bundleRoot, ".agents/skills"));
     expect(names.sort()).toEqual([

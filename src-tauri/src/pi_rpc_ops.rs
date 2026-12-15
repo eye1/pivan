@@ -19,12 +19,7 @@ use crate::harness_runtime::{INSTALLED_HARNESS_PYTHON, INSTALLED_HARNESS_RUNTIME
 const PIVAN_TOOL_BOUNDARY_GUARD_SOURCE: &str =
     include_str!("../../src/piExtensions/pivanToolBoundaryGuard.ts");
 const PIVAN_LOG_ORIGIN_SOURCE: &str = include_str!("../../src/piExtensions/pivanLogOrigin.mjs");
-const PIVAN_TOOL_PROMPT_WORDING_FILE: &str = "pivanToolPromptWording.ts";
-const PIVAN_TOOL_PROMPT_WORDING_SOURCE: &str =
-    include_str!("../../src/piExtensions/pivanToolPromptWording.ts");
-const QUESTIONNAIRE_CLARIFICATION: &str =
-    include_str!("../harness-prompts/questionnaire-clarification.md");
-const OPERATOR_STOP_MESSAGES: &str = include_str!("../harness-prompts/operator-stop-messages.md");
+
 const BOUNDARY_ASSETS: &[(&str, &str)] = &[
     (
         "toolBoundaryRoots.ts",
@@ -405,6 +400,7 @@ mod measurement_storage;
 pub(crate) mod notification;
 #[path = "pi_live/ownership.rs"]
 mod ownership;
+mod prompt_context;
 #[path = "pi_live/recovery.rs"]
 pub(crate) mod recovery;
 #[path = "pi_live/stream_read.rs"]
@@ -431,6 +427,7 @@ fn task_path(shell_context: Option<&PiRpcShellContextInput>) -> Option<&str> {
 pub(crate) struct PiRpcStartRequest<'a> {
     pub(crate) display_type: Option<pivan_domain::pi_history::PiSessionDisplayType>,
     pub(crate) session_file_path: Option<&'a str>,
+    pub(crate) fresh_conversation: bool,
     pub(crate) authority: LaunchOriginInput<'a>,
 }
 
@@ -504,6 +501,7 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
     let PiRpcStartRequest {
         display_type,
         session_file_path,
+        fresh_conversation,
         authority,
     } = request;
     let origin = authority.resolve(shell_context.is_some(), session_file_path.is_some())?;
@@ -549,6 +547,7 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
         session_prompt,
         display_type,
         session_file_path,
+        fresh_conversation,
         origin,
         shell_context,
         app_handle,
@@ -564,6 +563,7 @@ struct NativeStartup<'a, R: Runtime> {
     session_prompt: Option<&'a str>,
     display_type: Option<pivan_domain::pi_history::PiSessionDisplayType>,
     session_file_path: Option<&'a str>,
+    fresh_conversation: bool,
     origin: LaunchOrigin<'a>,
     shell_context: Option<PiRpcShellContextInput>,
     app_handle: AppHandle<R>,
@@ -592,20 +592,6 @@ struct SessionCommandEnvironment<'a> {
     task_created_channel: Option<&'a Path>,
     successor_channel: Option<&'a Path>,
     start_channel: Option<&'a Path>,
-}
-
-fn session_command_args(
-    session_path: Option<&str>,
-    guard_path: &Path,
-    skill_package: &Path,
-) -> Vec<String> {
-    let mut args = Vec::new();
-    if let Some(path) = session_path.filter(|path| !path.trim().is_empty()) {
-        args.push("--session".to_string());
-        args.push(path.to_string());
-    }
-    args.extend(pi_rpc_command_args(guard_path, skill_package));
-    args
 }
 
 fn assemble_session_command(
@@ -716,8 +702,8 @@ fn prepare_startup_runtime<R: Runtime>(app: &AppHandle<R>) -> Result<StartupRunt
         .config_path();
     let guard_path = materialize_pivan_tool_boundary_guard()?;
     materialize_pivan_session_catalog(&guard_path.with_file_name("pivanSessionCatalog.ts"))?;
-    materialize_pivan_tool_prompt_wording(
-        &guard_path.with_file_name(PIVAN_TOOL_PROMPT_WORDING_FILE),
+    prompt_context::materialize_tool_prompt_wording(
+        &guard_path.with_file_name(prompt_context::TOOL_PROMPT_WORDING_FILE),
     )?;
     let skill_package = crate::bundled_skills::materialize(&require_app_support_dir()?)?;
     Ok(StartupRuntime {
@@ -828,7 +814,7 @@ impl<R: Runtime> NativeStartup<'_, R> {
         channels: &ProvisionedChannels,
         session_file: &str,
     ) -> Result<(Command, PathBuf), String> {
-        let mut command_args = session_command_args(
+        let mut command_args = prompt_context::session_command_args(
             Some(session_file),
             &runtime.guard_path,
             &runtime.skill_package,
@@ -875,6 +861,9 @@ impl<R: Runtime> NativeStartup<'_, R> {
         if let Some(channel) = &channels.start {
             channel.inherit(&mut command);
         }
+        prompt_context::attach_cli_orientation(&mut command, self.fresh_conversation, || {
+            prompt_context::cli_help(&self.workspace_root)
+        });
         Ok((command, shell_context_path))
     }
 
@@ -1083,37 +1072,6 @@ fn append_claude_code_extension(
     Ok(())
 }
 
-fn pi_rpc_command_args(guard_path: &Path, skill_package: &Path) -> Vec<String> {
-    vec![
-        "--mode".to_string(),
-        "rpc".to_string(),
-        "--no-extensions".to_string(),
-        "--extension".to_string(),
-        guard_path.to_string_lossy().to_string(),
-        "--extension".to_string(),
-        guard_path
-            .with_file_name("pivanSessionCatalog.ts")
-            .to_string_lossy()
-            .to_string(),
-        "--extension".to_string(),
-        guard_path
-            .with_file_name(PIVAN_TOOL_PROMPT_WORDING_FILE)
-            .to_string_lossy()
-            .to_string(),
-        "--extension".to_string(),
-        skill_package.to_string_lossy().to_string(),
-        "--append-system-prompt".to_string(),
-        skill_package
-            .join("pivan-skill-context.txt")
-            .to_string_lossy()
-            .to_string(),
-        "--append-system-prompt".to_string(),
-        OPERATOR_STOP_MESSAGES.to_string(),
-        "--append-system-prompt".to_string(),
-        QUESTIONNAIRE_CLARIFICATION.to_string(),
-    ]
-}
-
 fn materialize_pivan_session_catalog(path: &Path) -> Result<(), String> {
     let source = include_str!("../../src/piExtensions/pivanSessionCatalog.ts");
     if fs::read_to_string(path).ok().as_deref() != Some(source) {
@@ -1142,15 +1100,6 @@ fn materialize_pivan_session_catalog(path: &Path) -> Result<(), String> {
         result.map_err(|error: std::io::Error| {
             format!("Failed to materialize Pi session catalog extension: {error}")
         })?;
-    }
-    Ok(())
-}
-
-fn materialize_pivan_tool_prompt_wording(path: &Path) -> Result<(), String> {
-    if fs::read_to_string(path).ok().as_deref() != Some(PIVAN_TOOL_PROMPT_WORDING_SOURCE) {
-        crate::atomic_file::replace(path, PIVAN_TOOL_PROMPT_WORDING_SOURCE.as_bytes()).map_err(
-            |error| format!("Failed to materialize Pi tool prompt wording extension: {error}"),
-        )?;
     }
     Ok(())
 }
