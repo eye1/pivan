@@ -93,7 +93,7 @@ from dispatch, and 1min refresh/recent-attempt skips. Periodic work bypasses the
 watcher cooldown without resetting it. Watcher callbacks only enqueue hints before
 independent WebView emission; no frontend automatic Git timer or fallback remains.
 `git_ops::sync_workspace_background` performs cleanup then separately admitted pull,
-rechecking captured generation/preference after each Git mutex acquisition. Off or
+rechecking captured generation/preference after each Git owner acquisition. Off or
 root replacement invalidates pending work and stale publication, not admitted cleanup.
 Explicit cleanup/turn-done transport attempts contribute shared native running/recent
 facts; UI commands in `state/explicitCleanup.ts` have no new cooldown.
@@ -186,10 +186,10 @@ Unsafe storage requires inspection, not automatic stale-file deletion.
 
 Overlap-only workspace-effect transactions, inherited descriptors, command supervisors
 and cross-instance Git/backup/process/retention cadence have been retired. Existing
-native Git mutex/background scheduling, optional-index-write suppression, immutable
-manual commit reporting, real Git index locks, task-content snapshots/index interval,
-origin publication/producer/primary sync locks, Start/session/task/resource ownership
-and retention maintenance fences remain independent. Backup/process cleanup retain
+native Git background scheduling, [managed Git mutation locking](#managed-git-mutation-locking),
+optional-index-write suppression, immutable manual commit reporting, real Git index
+locks, task-content snapshots/index interval, producer/primary sync locks,
+Start/session/task/resource ownership and retention maintenance fences remain independent. Backup/process cleanup retain
 their existing per-app opt-ins, single-flight and cooldown owners. Legacy deferred
 results remain non-success observations, not proof of a transfer/sweep/recovery.
 
@@ -199,6 +199,52 @@ simultaneous conflicting operations until a separately authorized compatible upg
 source delivery neither kills/adopts old apps nor deletes their coordination files.
 [Runtime adoption](components-overview.md#runtime-dependencies-and-delivery) applies.
 Arbitrary external Git/tools are outside app admission and retain their own safety.
+
+## Managed Git mutation locking
+
+Every Pivan-managed Git mutation, native or helper, enters through one thin
+contract with two adapters that speak the same on-disk protocol:
+`src-tauri/src/git_ops/mutation_lock.rs` and
+`tools/pivan-harness/runtime/agent/git_mutation_lock.py`. No other code acquires
+the Git-mutation flock or creates a Pivan-taken `index.lock`. Git's own internal
+locks stay Git's.
+
+| Order | Resource                                      | Scope and owner                                                                                                                               |
+| ----- | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1     | Native Git owner (`GIT_SYNC_LOCK`)            | App-wide in-process mutex, native only. Serializes native sync, manual commits, Remote CI repair creation and pending-publication submission. |
+| 2     | Git mutation (`pivan-creation-mutation.lock`) | Exclusive kernel `flock` on that file in the Git common directory; shared by native and helper processes.                                     |
+| 3     | Pivan-taken `<index>.lock`                    | Exclusive create of Git's own index lock for helper intervals that write the index directly (finalize, workspace publish).                    |
+
+Acquire in this order and release in reverse. Workspace resource admission is a
+separate nonblocking fence and may be taken on either side of the flock. A caller
+that hands Git mutation to a child helper holds only the native owner across that
+call, never the flock: native Remote CI repair creation and pending-publication
+submission rely on this, and holding both would deadlock against the child.
+
+- **Wait:** each caller passes refusal or a bounded wait. Native interactive work
+  waits 3 seconds and background work refuses; helpers wait 10 seconds for
+  creation and publication and refuse for workspace publish, worktree removal and
+  index-lock recovery. The index lock never waits.
+- **Busy:** a typed outcome naming the resource and wait (`Admission::Busy` /
+  `GitMutationBusy`). Busy means no effect was admitted and is distinct from
+  errors. Callers keep their existing operator messages.
+- **Identity:** after acquisition the lock must be a regular, single-link file
+  owned by the effective user, not group- or other-writable, with the held inode
+  still at the named path; the workspace and common directory must keep their
+  identities. A replaced, symlinked, hard-linked or foreign-owned lock refuses
+  and is never repaired. Callers repeat their own root, preference and generation
+  checks after waiting.
+- **Lifetime:** scoped guards. The kernel releases the flock on exit or crash, so
+  recovery never unlinks it. The index lock is removed only while its inode is
+  still the one created, inside the existing helper index interval record.
+- **Compatibility:** the lock file name, location, mode and flock semantics are
+  shared with installed older apps and helpers, so mixed versions still exclude
+  each other.
+
+The native owner stays because it is app-wide rather than per repository and
+because the flock cannot cover its child-helper spans. Per-origin
+`publication.lock` was retired: every holder already ran inside the Git-mutation
+flock, which orders publication across all origins.
 
 ## Explicit maintenance versus automatic sync
 

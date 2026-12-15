@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from workspace_mutation import mutation
+from git_mutation_lock import git_mutation, index_writer
 import workspace_publish_files as files
 import workspace_publish_git as git
 import workspace_publish_rules as rules
@@ -98,7 +98,7 @@ class Publisher:
 
     def publish(self, selected, message, resume=None, observe=None):
         directory, _ = self.state()
-        with mutation(self.root, directory, wait=False):
+        with git_mutation(directory, anchor=self.root):
             directory, _ = self.state()
             if observe:
                 self.commit = observe
@@ -106,7 +106,8 @@ class Publisher:
                 return self.observe_remote(self.remote_head())
             selected = self.paths(selected)
             inputs = files.snapshot(self.root, selected)
-            with files.index_lock(self.root, directory) as (index, lock, fd):
+            index = directory / "index"
+            with index_writer(self.root, index) as (lock, fd):
                 original_index = files.index_bytes(index)
                 _, head = self.state()
                 remote = self.remote_head()

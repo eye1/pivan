@@ -295,12 +295,13 @@ def test_concurrent_origin_publications_are_ordered(tmp_path):
         snapshot = lambda: (head(ws), git(ws, "status", "--porcelain").stdout, head(remote, "main"),
                             sorted(p.name for p in (ws / f"epics/{EPIC}").iterdir()), receipts(outbox))
         before = snapshot()
-        with (outbox / "publication.lock").open("a") as observer:
+        with (ws / ".git/pivan-creation-mutation.lock").open("a") as observer:
             try:
                 fcntl.flock(observer, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                raise AssertionError("publication lock not held during push")
+                raise AssertionError("Git mutation lock not held during push")
             except BlockingIOError:
                 pass
+        assert not (outbox / "publication.lock").exists()
         contender = spawn("second")
         assert snapshot() == before
     finally:

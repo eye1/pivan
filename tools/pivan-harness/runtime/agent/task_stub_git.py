@@ -20,6 +20,9 @@ INDEX_LOCK_CONTEXT = (
 )
 
 
+CREATION_MUTATION_WAIT = 10.0
+
+
 class CreationMutationBusy(StubError):
     pass
 
@@ -56,14 +59,14 @@ def run_command(workspace: Path, args: list[str], *, check: bool = True, env: di
 
 @contextmanager
 def managed_creation_mutation(workspace: Path, run, *, wait: bool = True):
-    from workspace_mutation import MutationError, mutation
+    from git_mutation_lock import GitMutationBusy, GitMutationUnsafe, git_mutation
     common = Path(run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"]).stdout.strip())
     try:
-        with mutation(workspace, common, wait=wait):
+        with git_mutation(common, anchor=workspace, wait=CREATION_MUTATION_WAIT if wait else 0.0):
             yield
-    except MutationError as error:
-        if "owner busy" in str(error):
-            raise CreationMutationBusy(str(error)) from error
+    except GitMutationBusy as error:
+        raise CreationMutationBusy(str(error)) from error
+    except GitMutationUnsafe as error:
         raise StubError(str(error)) from error
 
 

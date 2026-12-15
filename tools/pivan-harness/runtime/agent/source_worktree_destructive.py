@@ -13,6 +13,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import task_retention as retention
+from git_mutation_lock import LOCK_NAME as GIT_MUTATION_LOCK, GitMutationBusy, GitMutationUnsafe, git_mutation
 from repository_paths import canonical_root as repositories_root
 from task_resource_fence import admission, maintenance, verify_admission, verify_maintenance
 from task_scratch import no_symlink_components, path_identity
@@ -24,7 +25,7 @@ COORDINATION_LOCKS = {
     'pivan-primary-sync.lock': 'Primary sync',
     'pivan-task-id-migration.lock': 'Task ID migration',
     'pivan-release-packaging.lock': 'Release packaging',
-    'pivan-creation-mutation.lock': 'Creation mutation',
+    GIT_MUTATION_LOCK: 'Creation mutation',
 }
 
 
@@ -39,6 +40,16 @@ def verify_coordination_lock(common, name, fd):
 
 @contextmanager
 def coordination_lock(common, name):
+    if name == GIT_MUTATION_LOCK:
+        try:
+            with git_mutation(common, anchor=common) as fd:
+                yield fd
+        except GitMutationBusy as exc:
+            raise ValueError(f'{COORDINATION_LOCKS[name]} is active ({name}); '
+                             'no removal started. Recheck after it finishes.') from exc
+        except (GitMutationUnsafe, OSError) as exc:
+            raise ValueError(f'Cannot safely coordinate {name}: {exc}; no locks were removed') from exc
+        return
     fd = None
     try:
         fd = os.open(common / name,

@@ -571,7 +571,7 @@ def test_coordination_io_errors_refuse_without_removal(resources, monkeypatch, o
     if operation == 'open':
         real = os.open
         def fail(path, *args, **kwargs):
-            if Path(path) == marker:
+            if Path(path) == marker or (kwargs.get('dir_fd') is not None and path == name):
                 raise PermissionError('fixture coordination open denied')
             return real(path, *args, **kwargs)
         monkeypatch.setattr(destructive.os, 'open', fail)

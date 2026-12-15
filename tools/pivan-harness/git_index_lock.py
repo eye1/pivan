@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import argparse
 from contextlib import contextmanager
-import fcntl
 import hashlib
 import json
 import os
@@ -15,6 +14,9 @@ import sys
 import time
 
 import managed_tools as tools
+
+sys.path.insert(0, str(Path(__file__).resolve().parent / "runtime" / "agent"))
+from git_mutation_lock import GitMutationBusy, GitMutationUnsafe, git_mutation
 
 CONFIRM_SECONDS = 60
 LIMITATIONS = (
@@ -176,27 +178,14 @@ def current_evidence(snapshot):
 
 @contextmanager
 def mutation_admission(snapshot):
-    common = Path(snapshot["commonDir"]["path"])
-    parent = tools._directory(common)
-    fd = -1
-    name = "pivan-creation-mutation.lock"
     try:
-        try:
-            fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=parent)
-        except FileExistsError:
-            fd = os.open(name, os.O_WRONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
-        held = safe(os.fstat(fd))
-        try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError as error:
-            raise Refused("managed-mutation-busy") from error
-        if named(parent, name) != held or physical(common.stat()) != physical(os.fstat(parent)):
-            raise Refused("managed-admission-replaced")
-        yield
-    finally:
-        if fd >= 0:
-            os.close(fd)
-        os.close(parent)
+        with git_mutation(snapshot["commonDir"]["path"], anchor=snapshot["checkout"]):
+            yield
+    except GitMutationBusy as error:
+        raise Refused("managed-mutation-busy") from error
+    except GitMutationUnsafe as error:
+        raise Refused("unsafe-type-ownership-or-links" if error.kind == "unsafe-lock"
+                      else "managed-admission-replaced") from error
 
 
 def inspect(executable, checkout, env):

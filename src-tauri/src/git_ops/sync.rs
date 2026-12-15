@@ -22,17 +22,13 @@ pub(super) struct NativeSync;
 
 pub(super) struct NativeManual {
     mutation: std::cell::RefCell<Option<std::sync::MutexGuard<'static, ()>>>,
-    creation: std::cell::RefCell<Option<super::CreationMutationGuard>>,
+    creation: std::cell::RefCell<Option<super::MutationGuard>>,
     report_head: std::cell::RefCell<Option<String>>,
 }
 impl NativeManual {
     pub(super) fn new(root: &Path) -> Result<Self, String> {
-        let guard = super::sync_guard(true)?.ok_or_else(|| {
-            "Native Git busy; retry after the current operation finishes".to_string()
-        })?;
-        let creation = super::creation_mutation_guard(root, true)?.ok_or_else(|| {
-            "Task creation owns Git mutation; retry after it finishes".to_string()
-        })?;
+        let guard = super::sync_guard(true)?.held()?;
+        let creation = super::creation_mutation_guard(root, true)?.held()?;
         Ok(Self {
             creation: std::cell::RefCell::new(Some(creation)),
             mutation: std::cell::RefCell::new(Some(guard)),

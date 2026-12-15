@@ -4,7 +4,7 @@ use std::path::{Component, Path, PathBuf};
 #[cfg(test)]
 use std::process::Command;
 use std::process::Output;
-use std::sync::{Mutex, OnceLock};
+use std::sync::OnceLock;
 
 #[cfg(test)]
 use pivan_application::git_sync::execution::GeneratedConflictPlan;
@@ -26,98 +26,32 @@ use pivan_domain::workspace::files::MAX_FILE_SIZE;
 mod comparison;
 pub(crate) mod inspection;
 
-static GIT_SYNC_LOCK: Mutex<()> = Mutex::new(());
+mod mutation_lock;
+#[cfg(test)]
+use mutation_lock::GIT_SYNC_LOCK;
+use mutation_lock::{Admission, MutationGuard, INTERACTIVE_WAIT, REFUSE};
 
-fn sync_guard(interactive: bool) -> Result<Option<std::sync::MutexGuard<'static, ()>>, String> {
-    let deadline = std::time::Instant::now()
-        + if interactive {
-            std::time::Duration::from_secs(3)
-        } else {
-            std::time::Duration::ZERO
-        };
-    loop {
-        match GIT_SYNC_LOCK.try_lock() {
-            Ok(guard) => return Ok(Some(guard)),
-            Err(std::sync::TryLockError::Poisoned(error)) => {
-                return Err(format!("Git sync lock error: {error}"))
-            }
-            Err(std::sync::TryLockError::WouldBlock) => {
-                if std::time::Instant::now() >= deadline {
-                    return Ok(None);
-                }
-                std::thread::sleep(std::time::Duration::from_millis(20));
-            }
-        }
+fn wait(interactive: bool) -> std::time::Duration {
+    if interactive {
+        INTERACTIVE_WAIT
+    } else {
+        REFUSE
     }
 }
 
-struct CreationMutationGuard(fs::File);
-impl Drop for CreationMutationGuard {
-    fn drop(&mut self) {
-        #[cfg(unix)]
-        {
-            use std::os::fd::AsRawFd;
-            unsafe { libc::flock(self.0.as_raw_fd(), libc::LOCK_UN) };
-        }
-    }
+fn sync_guard(interactive: bool) -> Result<Admission<std::sync::MutexGuard<'static, ()>>, String> {
+    mutation_lock::native_owner(wait(interactive))
 }
 
 fn creation_mutation_guard(
     root: &Path,
     interactive: bool,
-) -> Result<Option<CreationMutationGuard>, String> {
-    let before = fs::metadata(root).map_err(|e| e.to_string())?;
+) -> Result<Admission<MutationGuard>, String> {
     let common = run_git(
         root,
         ["rev-parse", "--path-format=absolute", "--git-common-dir"],
     )?;
-    let path = Path::new(common.trim()).join("pivan-creation-mutation.lock");
-    let mut options = fs::OpenOptions::new();
-    options.create(true).truncate(false).write(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.custom_flags(libc::O_NOFOLLOW).mode(0o600);
-    }
-    let lock = options
-        .open(&path)
-        .map_err(|e| format!("Creation mutation exclusion unavailable: {e}"))?;
-    #[cfg(unix)]
-    {
-        use std::os::fd::AsRawFd;
-        let deadline = std::time::Instant::now()
-            + if interactive {
-                std::time::Duration::from_secs(3)
-            } else {
-                std::time::Duration::ZERO
-            };
-        loop {
-            if unsafe { libc::flock(lock.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0 {
-                use std::os::unix::fs::MetadataExt;
-                let after = fs::metadata(root).map_err(|e| e.to_string())?;
-                let held = lock.metadata().map_err(|e| e.to_string())?;
-                let named = fs::symlink_metadata(&path).map_err(|e| e.to_string())?;
-                if (before.dev(), before.ino()) != (after.dev(), after.ino())
-                    || !held.is_file()
-                    || !named.is_file()
-                    || (held.dev(), held.ino()) != (named.dev(), named.ino())
-                {
-                    return Err("Creation mutation workspace/lock identity changed".into());
-                }
-                return Ok(Some(CreationMutationGuard(lock)));
-            }
-            let error = std::io::Error::last_os_error();
-            if error.kind() != std::io::ErrorKind::WouldBlock {
-                return Err(format!("Creation mutation exclusion failed: {error}"));
-            }
-            if std::time::Instant::now() >= deadline {
-                return Ok(None);
-            }
-            std::thread::sleep(std::time::Duration::from_millis(20));
-        }
-    }
-    #[cfg(not(unix))]
-    Err("Creation mutation exclusion requires kernel flock support".into())
+    mutation_lock::git_mutation(Path::new(common.trim()), root, wait(interactive))
 }
 
 use pivan_application::git_sync::execution;
@@ -382,14 +316,14 @@ pub(crate) fn commit_and_push_selected(
 pub(crate) fn sync_workspace_on_pi_start(
     request: crate::workspace_auto_sync::Preference,
 ) -> Result<String, String> {
-    let Some(_guard) = sync_guard(true)? else {
+    let Admission::Held(_guard) = sync_guard(true)? else {
         return Ok(crate::workspace_auto_sync::SKIPPED.into());
     };
     if !crate::workspace_auto_sync::admitted(&request)? {
         return Ok(crate::workspace_auto_sync::SKIPPED.into());
     }
     let workspace_root = PathBuf::from(&request.workspace_root);
-    let Some(_creation) = creation_mutation_guard(&workspace_root, true)? else {
+    let Admission::Held(_creation) = creation_mutation_guard(&workspace_root, true)? else {
         return Ok(crate::workspace_auto_sync::SKIPPED.into());
     };
     if !crate::workspace_auto_sync::admitted(&request)? {
@@ -403,14 +337,14 @@ pub(crate) fn sync_workspace_on_pi_turn_done(
     request: crate::workspace_auto_sync::Preference,
     pending_paths: Vec<String>,
 ) -> Result<String, String> {
-    let Some(_guard) = sync_guard(true)? else {
+    let Admission::Held(_guard) = sync_guard(true)? else {
         return Ok(crate::workspace_auto_sync::SKIPPED.into());
     };
     if !crate::workspace_auto_sync::admitted(&request)? {
         return Ok(crate::workspace_auto_sync::SKIPPED.into());
     }
     let workspace_root = PathBuf::from(&request.workspace_root);
-    let Some(_creation) = creation_mutation_guard(&workspace_root, true)? else {
+    let Admission::Held(_creation) = creation_mutation_guard(&workspace_root, true)? else {
         return Ok(crate::workspace_auto_sync::SKIPPED.into());
     };
     if !crate::workspace_auto_sync::admitted(&request)? {
@@ -423,14 +357,14 @@ pub(crate) fn sync_workspace_on_pi_turn_done(
 pub(crate) fn sync_workspace_harness_changes(
     request: crate::workspace_auto_sync::Preference,
 ) -> Result<String, String> {
-    let Some(_guard) = sync_guard(true)? else {
+    let Admission::Held(_guard) = sync_guard(true)? else {
         return Ok(crate::workspace_auto_sync::SKIPPED.into());
     };
     if !crate::workspace_auto_sync::admitted(&request)? {
         return Ok(crate::workspace_auto_sync::SKIPPED.into());
     }
     let workspace_root = PathBuf::from(&request.workspace_root);
-    let Some(_creation) = creation_mutation_guard(&workspace_root, true)? else {
+    let Admission::Held(_creation) = creation_mutation_guard(&workspace_root, true)? else {
         return Ok(crate::workspace_auto_sync::SKIPPED.into());
     };
     if !crate::workspace_auto_sync::admitted(&request)? {
@@ -446,7 +380,7 @@ pub(crate) fn sync_workspace_background_observed(
     mut admitted: impl FnMut(),
 ) -> Result<Vec<String>, String> {
     let mut effect = |run: fn(&Path) -> Result<String, String>| {
-        let Some(_guard) = sync_guard(false)? else {
+        let Admission::Held(_guard) = sync_guard(false)? else {
             return Ok(crate::workspace_auto_sync::SKIPPED.into());
         };
         if !crate::git_background::environment_allowed()
@@ -455,7 +389,7 @@ pub(crate) fn sync_workspace_background_observed(
             return Ok(crate::workspace_auto_sync::SKIPPED.into());
         }
         let root = Path::new(&request.workspace_root);
-        let Some(_creation) = creation_mutation_guard(root, false)? else {
+        let Admission::Held(_creation) = creation_mutation_guard(root, false)? else {
             return Ok(crate::workspace_auto_sync::SKIPPED.into());
         };
         let _lease = crate::task_resource_fence::admit(root)?;
@@ -477,7 +411,9 @@ pub(crate) fn create_remote_ci_repair(
     workspace: &Path,
     payload: &serde_json::Value,
 ) -> Result<serde_json::Value, String> {
-    let _guard = sync_guard(true)?.ok_or("workspace Git owner busy")?;
+    let Admission::Held(_guard) = sync_guard(true)? else {
+        return Err("workspace Git owner busy".into());
+    };
     if crate::workspace_ops::current_workspace_root()? != workspace {
         return Err("repair workspace changed before publication; no replay".into());
     }
@@ -493,7 +429,7 @@ pub(crate) fn reconcile_pending_publication(
     origin: &str,
     current: impl Fn() -> bool,
 ) -> Result<serde_json::Value, String> {
-    let Some(_guard) = sync_guard(false)? else {
+    let Admission::Held(_guard) = sync_guard(false)? else {
         return Err("publication owner busy; no effect admitted".into());
     };
     if !crate::git_background::environment_allowed()

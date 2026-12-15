@@ -1,13 +1,11 @@
 from __future__ import annotations
 
-from contextlib import contextmanager
 import hashlib
 import os
 from pathlib import PurePosixPath
 import stat
 import tempfile
 
-import managed_tools
 from atomic_write import write_atomic
 from workspace_publish_rules import Refusal
 
@@ -108,28 +106,6 @@ def snapshot(root, selected):
             digest = hashlib.file_digest(stream, "sha256").hexdigest() if hasattr(hashlib, "file_digest") else hashlib.sha256(stream.read()).hexdigest()
             result.append((value, info.st_dev, info.st_ino, info.st_mode, digest))
     return result
-
-
-@contextmanager
-def index_lock(root, directory):
-    index, lock = directory / "index", directory / "index.lock"
-    with managed_tools.helper_index_interval(root, index) as interval:
-        fd = os.open(lock, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
-        held = os.fstat(fd)
-        interval.acquired(held)
-        try:
-            yield index, lock, fd
-        finally:
-            os.close(fd)
-            try:
-                current = lock.lstat()
-                if (held.st_dev, held.st_ino) == (current.st_dev, current.st_ino):
-                    lock.unlink()
-                    interval.release = "unlinked"
-                else:
-                    interval.release = "replaced"
-            except FileNotFoundError:
-                interval.release = "missing"
 
 
 def index_bytes(index):

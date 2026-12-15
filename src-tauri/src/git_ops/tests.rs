@@ -43,6 +43,10 @@ fn test_manual_reports_read_unlocked_immutable_commit_after_other_writer() {
     fs::write(workspace.path().join("README.md"), "first writer\n").unwrap();
     let adapter = sync::NativeManual::new(workspace.path()).unwrap();
     assert!(GIT_SYNC_LOCK.try_lock().is_err());
+    assert!(matches!(
+        creation_mutation_guard(workspace.path(), false).unwrap(),
+        Admission::Busy(mutation_lock::Resource::GitMutation)
+    ));
     adapter.stage_all(workspace.path()).unwrap();
     adapter
         .commit_all(workspace.path(), "first writer")
@@ -52,6 +56,10 @@ fn test_manual_reports_read_unlocked_immutable_commit_after_other_writer() {
         GIT_SYNC_LOCK.try_lock().is_ok(),
         "report reads release the app-local owner"
     );
+    assert!(matches!(
+        creation_mutation_guard(workspace.path(), false).unwrap(),
+        Admission::Held(_)
+    ));
     let expected = run_git(workspace.path(), ["rev-parse", "--short", "HEAD"]).unwrap();
     fs::write(workspace.path().join("README.md"), "second writer\n").unwrap();
     run_git_command(workspace.path(), ["add", "README.md"]).unwrap();
@@ -1227,12 +1235,13 @@ fn test_creation_interval_excludes_native_background_then_releases_without_forei
     .unwrap();
     let before = run_git(workspace.path(), ["rev-parse", "HEAD"]).unwrap();
     let index = fs::read(workspace.path().join(".git/index")).unwrap();
-    let guard = creation_mutation_guard(workspace.path(), false)
-        .unwrap()
-        .unwrap();
-    assert!(creation_mutation_guard(workspace.path(), false)
-        .unwrap()
-        .is_none());
+    let Admission::Held(guard) = creation_mutation_guard(workspace.path(), false).unwrap() else {
+        panic!("uncontended creation mutation must be held");
+    };
+    assert!(matches!(
+        creation_mutation_guard(workspace.path(), false).unwrap(),
+        Admission::Busy(mutation_lock::Resource::GitMutation)
+    ));
     assert_eq!(
         sync_workspace_background(request.clone(), || true).unwrap(),
         vec![crate::workspace_auto_sync::SKIPPED.to_string()]

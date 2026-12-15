@@ -1121,7 +1121,7 @@ into verified ownership.
 
 ## Helper-held index-lock intervals
 
-`task_completion.index_lock` records one attempted admission in the same store, with
+The [Pivan-taken index lock](git-workflows.md#managed-git-mutation-locking) records one attempted admission in the same store, with
 producer `helper-index-lock`, category `index-lock`, ordinary repository/context/parent
 fields and a `helper` object. Its closed `purpose` is `content-status`, `content-commit`,
 `task-finalize`, `task-finalize-dry-run` or `unspecified`; content purposes remain readable historical values, not current producers. Explicit caller task and available
@@ -1290,8 +1290,8 @@ foreign ownership or group/world-write) refuse. Lock age/size/content and absent
 records never establish staleness. Task Start or past incident consent is not
 confirmation for a current real checkout.
 
-Recovery joins the existing common-directory managed creation-mutation flock
-(nonblocking; its standard admission file may be created), re-resolves routing,
+Recovery joins [managed Git mutation locking](git-workflows.md#managed-git-mutation-locking)
+without waiting (its standard lock file may be created), re-resolves routing,
 collects bounded current macOS exact-path `lsof` and process-name evidence, then
 rechecks target/routing/index/lock identities immediately before descriptor-relative
 unlink. Any current Git process conservatively prevents eligibility, even if it
@@ -1439,16 +1439,12 @@ merge performs no installed update, historical migration or live repair.
 
 ## Task creation index-lock recovery
 
-Canonical creation and native managed mutation share the Git-common-directory
-`pivan-creation-mutation.lock` advisory flock, in addition to the native
-app mutex and per-origin publication lock. Acquisition precedes mutable admission;
-workspace/lock identity and native root/preference/generation are rechecked after
-waiting. Helper acquisition is bounded to ten seconds; native interactive waits
-retain three seconds and background work skips a busy owner. Kernel release on
-exit/crash requires no stale-file deletion. Native pending reconciliation delegates
-the flock to its child helper rather than deadlocking on nested acquisition.
-Unmanaged Git writers remain subject to the existing refusal/preservation guards.
-This does not enable sync or change its historical whole-index commit policy.
+Canonical creation, publication and native managed mutation share
+[managed Git mutation locking](git-workflows.md#managed-git-mutation-locking),
+which owns the acquisition order, wait budgets, identity checks and crash release.
+Acquisition precedes mutable admission. Unmanaged Git writers remain subject to the
+existing refusal/preservation guards. This does not enable sync or change its
+historical whole-index commit policy.
 
 `create-task-stub` waits for an existing Git index lock **before** its initial
 fast-forward, and retries confirmed acquisition contention during path-scoped
@@ -1990,7 +1986,7 @@ untouched. Keep the task scratch recovery record until the partial is resolved.
 | Pivan-native command                           | `runtime/agent/rh-task-start.py`                                                | `task-start`                                                     |
 | Manual trace entry composition                 | `runtime/agent/rh-trace.py`                                                     | `trace`                                                          |
 | `scripts/ci/validate-harness.sh`               | `runtime/ci/validate-harness.sh`                                                | `validate-harness`                                               |
-| Explicit approved workspace maintenance        | `runtime/agent/rh-workspace-publish.py` + `runtime/agent/workspace_mutation.py` | `workspace-publish`                                              |
+| Explicit approved workspace maintenance        | `runtime/agent/rh-workspace-publish.py` + `runtime/agent/git_mutation_lock.py`  | `workspace-publish`                                              |
 | `scripts/hygiene/rh-worktree-audit.py`         | `runtime/rh-worktree-audit.py`                                                  | `worktree-audit`                                                 |
 
 ## Validation ownership

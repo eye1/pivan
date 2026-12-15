@@ -9,6 +9,7 @@ import stat
 import threading
 
 from atomic_write import PersistedWriteError as PersistedWriteError, write_atomic
+from git_mutation_lock import index_writer
 from git_probe import run_git_probe
 import task_completion_policy
 from task_completion_policy import CAPABILITY as CAPABILITY, KANBAN_CLOSE_REASON as KANBAN_CLOSE_REASON
@@ -73,32 +74,9 @@ def read_index(index):
 @contextmanager
 def index_lock(workspace, *, task=None, purpose="unspecified"):
     index = repository(workspace)
-    lock = index.with_name(index.name + ".lock")
-    with managed_tools.helper_index_interval(workspace, index, task=task, purpose=purpose) as interval:
-        try:
-            fd = os.open(lock, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
-        except FileExistsError as error:
-            interval.release = "not-acquired"
-            raise ValueError("Git index writer is busy; reconcile the current operation, never remove its lock.") from error
-        except OSError:
-            interval.release = "not-acquired"
-            raise
-        identity = os.fstat(fd)
-        interval.acquired(identity)
-        try:
-            repository(workspace)
-            yield index, lock, fd
-        finally:
-            os.close(fd)
-            try:
-                current = lock.lstat()
-                if (current.st_dev, current.st_ino) == (identity.st_dev, identity.st_ino):
-                    lock.unlink()
-                    interval.release = "unlinked"
-                else:
-                    interval.release = "replaced"
-            except FileNotFoundError:
-                interval.release = "missing"
+    with index_writer(workspace, index, task=task, purpose=purpose) as (lock, fd):
+        repository(workspace)
+        yield index, lock, fd
 
 
 def git_snapshot(workspace, index):

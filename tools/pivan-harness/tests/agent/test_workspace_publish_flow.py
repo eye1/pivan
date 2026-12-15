@@ -76,10 +76,10 @@ def recovery_facts():
 
 
 def begin_locked(head, tip):
-    return [step("state", gives=(DIRECTORY, head)), step("mutation", ROOT, DIRECTORY, wait=False),
+    return [step("state", gives=(DIRECTORY, head)), step("git_mutation", DIRECTORY, anchor=ROOT),
             step("state", gives=(DIRECTORY, head)), step("paths", PATHS, gives=PATHS),
             step("snapshot", ROOT, PATHS, gives=INPUTS),
-            step("index_lock", ROOT, DIRECTORY, gives=(INDEX, LOCK, FD)),
+            step("index_writer", ROOT, INDEX, gives=(LOCK, FD)),
             step("index_bytes", INDEX, gives=OLD_INDEX), step("state", gives=(DIRECTORY, head)), remote(tip)]
 
 
@@ -114,7 +114,7 @@ def reconcile_commit():
 
 
 def end_locked():
-    return [step("leave index_lock"), step("leave mutation")]
+    return [step("leave index_writer"), step("leave git_mutation")]
 
 
 def cat_file(tip, code):
@@ -140,8 +140,8 @@ def sequence(monkeypatch, publish_module):
             assert session is publisher.session
             return script.effect(effect, *args, **options)
         monkeypatch.setattr(publish.git, name, runner)
-    script.patch_context(monkeypatch, publish, "mutation")
-    script.patch_context(monkeypatch, publish.files, "index_lock")
+    script.patch_context(monkeypatch, publish, "git_mutation")
+    script.patch_context(monkeypatch, publish, "index_writer")
     script.patch_context(monkeypatch, publish.files, "temporary_directory")
     yield publisher, script.steps.extend
     assert not script.steps, f"Unreached effects: {list(script.steps)!r}"
@@ -154,8 +154,8 @@ def sequence(monkeypatch, publish_module):
 ])
 def test_observe_validates_commit_before_readback_and_never_takes_index_lock(sequence, tip, extra, state):
     publisher, expect = sequence
-    expect([step("state", gives=(DIRECTORY, HEAD)), step("mutation", ROOT, DIRECTORY, wait=False),
-            step("state", gives=(DIRECTORY, HEAD)), *recovery_facts(), remote(tip), *extra, step("leave mutation")])
+    expect([step("state", gives=(DIRECTORY, HEAD)), step("git_mutation", DIRECTORY, anchor=ROOT),
+            step("state", gives=(DIRECTORY, HEAD)), *recovery_facts(), remote(tip), *extra, step("leave git_mutation")])
     result = publisher.publish([], None, observe=COMMIT)
     assert (result["state"], result["commit"], result["pushAttempted"], result["indexReconciled"]) == (state, COMMIT, False, False)
 

@@ -129,7 +129,6 @@ def test_existing_claim_observes_original_pending_request_without_another_effect
     effects.run.return_value = command()
     effects.exists.side_effect = lambda candidate: candidate.name.startswith("pending-claim-")
     monkeypatch.setattr(publication, "read_publication_json", effects.read)
-    monkeypatch.setattr(publication, "publication_lock", lambda _: nullcontext())
     monkeypatch.setattr(publication, "record_exists", effects.exists)
     monkeypatch.setattr(publication, "retain_publication_json", effects.write)
     monkeypatch.setattr(publisher, "verify_local_preparation", effects.prepare)
