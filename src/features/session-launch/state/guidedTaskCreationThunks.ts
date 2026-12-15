@@ -102,6 +102,7 @@ export const startGuidedCreateTaskSession = createAsyncThunk<
           start: async () => {
             const id = await piRpcStartSession(rpcSessionId, undefined, {
               displayType: "creator",
+              freshConversation: true,
               ...(delegation ? { creatorClaim: delegation.claim } : {}),
             });
             startedSessionId = rpcSessionId;

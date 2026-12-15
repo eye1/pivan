@@ -676,6 +676,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
       {
         sessionPath: "/Users/test/.pi/agent/sessions/kanban-workflow-1-epic.md.jsonl",
         displayType: "task",
+        freshConversation: true,
         sessionContext: {
           taskPath: "/ws/epics/E0007-repohub-gui/T0207-kanban-cockpit-open-resume-fixes",
           epicId: "E0007",
@@ -1382,6 +1383,9 @@ describe("kanbanThunks — scheduler dispatchers", () => {
         expect.any(String),
         expect.stringContaining("resume_session"),
         expect.anything(),
+      );
+      expect(vi.mocked(piRpcStartSession).mock.calls[0]?.[2]).not.toHaveProperty(
+        "freshConversation",
       );
       expect(piRpcSendInput).toHaveBeenCalledTimes(1);
       const [sessionId, message] = vi.mocked(piRpcSendInput).mock.calls[0];

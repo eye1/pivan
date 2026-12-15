@@ -52,6 +52,25 @@ describe("piRpc service wrappers", () => {
     expect(mockInvoke).toHaveBeenCalledWith("pi_rpc_send_raw", { sessionId: "s1", json });
   });
 
+  it("passes fresh intent independently of a reserved path or Start authority", async () => {
+    mockInvoke.mockResolvedValue(7);
+    for (const freshConversation of [true, undefined]) {
+      await expect(
+        piRpcStartSession("session", undefined, {
+          sessionPath: "/reserved.jsonl",
+          freshConversation,
+        }),
+      ).resolves.toBe(7);
+      expect(mockInvoke).toHaveBeenLastCalledWith("pi_rpc_start_session", {
+        sessionId: "session",
+        sessionPrompt: null,
+        sessionPath: "/reserved.jsonl",
+        sessionContext: null,
+        ...(freshConversation ? { freshConversation: true } : {}),
+      });
+    }
+  });
+
   describe("native pre-spawn rejection", () => {
     it("normalizes only a strict native envelope bound to the attempted RPC", async () => {
       mockInvoke.mockRejectedValue(

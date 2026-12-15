@@ -4,8 +4,8 @@
 
 ## Task command choice
 
-Run and inspect `pivan-harness --help` once at session start; later use command help
-when syntax is uncertain. Never guess commands, install or patch the runtime.
+Use the supplied catalog. On demand: `pivan-harness --help` or
+`pivan-harness <command> --help`. Never guess commands, install or patch the runtime.
 Unexpected behavior: `pivan-harness doctor --json` reports readiness.
 
 Use `kanban-transition` for saved stage/state, following [stage semantics](kanban-stages.md).

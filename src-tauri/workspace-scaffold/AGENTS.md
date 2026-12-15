@@ -8,7 +8,7 @@ Built-in skills are app-owned and advertised by native Pi. Resolve each `SKILL.m
 
 Each rule below is stated once; the linked skill owns the details.
 
-- **CLI orientation:** at the start of each new working session, run and inspect `pivan-harness --help` once before choosing operational commands. Later, use `<command> --help` when syntax is uncertain. Never guess commands or patch the installed runtime.
+- **CLI command choice:** use the bundled task helper’s [Task command choice](https://github.com/eye1/pivan/blob/main/src-tauri/harness-skills/.agents/skills/task/task-execution.md#task-command-choice) for on-demand help and refusal handling.
 - **Baseline reads:** on first use, read the advertised `task/SKILL.md` and `task/task-state.md` with the read tool. Seeing a skill listed is not a read. Load other helpers only for the subflow you invoke.
 - **Engineering reads:** read `clean-code/SKILL.md` before coding, refactoring or forming a new epic. Read `delivery-engineering/SKILL.md` before forming a new epic or choosing validation for heavy or contended work. Docs, research and bounded mechanical work are exempt until they become implementation.
 - **Documentation reads:** read `documentation/SKILL.md` before writing or changing repository docs, skills, prompts, `AGENTS.md`, epic guidance or a task packet. Checklist ticks and trace entries need no read.

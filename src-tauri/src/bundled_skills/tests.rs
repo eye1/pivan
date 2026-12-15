@@ -69,12 +69,14 @@ fn complete_baseline_is_readable_repeatable_and_content_preserving() {
 }
 
 #[test]
-fn materialized_context_carries_orientation_once_on_creation_and_reuse() {
+fn materialized_context_carries_guided_routing_once_on_creation_and_reuse() {
     let support = tempfile::tempdir().unwrap();
     let root = materialize(support.path()).unwrap();
     let prompt = root.join("pivan-skill-context.txt");
     let initial = fs::read_to_string(&prompt).unwrap();
     assert_eq!(initial.matches(GUI_CREATION_ROUTING).count(), 1);
+    assert!(!initial.contains("CLI-orientation"));
+    assert!(!initial.contains("pivan-harness --help"));
     assert!(initial.contains(&root.join(".agents/skills").display().to_string()));
     assert!(GUI_CREATION_ROUTING.contains("task-create-session --input"));
     assert!(initial.contains("Before delegating, run `pivan-harness task-create-session --questionnaire` with `--omit` for each already stated launch choice"));

@@ -174,13 +174,10 @@ entry and applicable operator approval; independent skills need no registry entr
 
 ## Initial CLI orientation
 
-The shared appended working-session context routes new sessions, including guided
-creation and execution, to [task command choice](../src-tauri/harness-skills/.agents/skills/task/task-execution.md#task-command-choice).
-That owner defines initial help inspection, demand-driven command help and refusal
-handling; same-session turns, task switches, Resume and compaction do not repeat
-initial orientation. This is instruction-level guidance, not native help execution,
-admission state or proof of model compliance. New context bytes create a new
-immutable generation.
+[Session startup](session-launch-workflows.md#initial-cli-orientation) supplies
+CLI orientation independently of the immutable skill generation. The bundled
+[Task command choice](../src-tauri/harness-skills/.agents/skills/task/task-execution.md#task-command-choice)
+helper owns on-demand help and refusal handling.
 
 ## Skill read routes
 

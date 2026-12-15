@@ -2,6 +2,9 @@ use super::events::{
     finalize_pending_file_edit, finalized_edit_diff_payload, pending_file_edit,
     pending_file_edit_from_args_json, PendingFileEdit,
 };
+use super::prompt_context::{
+    pi_rpc_command_args, session_command_args, OPERATOR_STOP_MESSAGES, QUESTIONNAIRE_CLARIFICATION,
+};
 use super::shell_context::tests::{test_task_scratch, write_kanban};
 use super::wire::map_raw_event;
 use super::*;
@@ -174,6 +177,7 @@ fn incompatible_origins_are_refused_before_ownership_admission_or_provisioning()
             PiRpcStartRequest {
                 display_type: None,
                 session_file_path: file.then_some("/unused.jsonl"),
+                fresh_conversation: true,
                 authority: LaunchOriginInput {
                     repair_start_key: repair.then_some("repair"),
                     creator_claim: creator.then_some(&claim),
@@ -415,13 +419,11 @@ fn catalog_extension_materialization_preserves_complete_packaged_bytes() {
 #[test]
 fn tool_prompt_wording_extension_materializes_packaged_bytes() {
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join(PIVAN_TOOL_PROMPT_WORDING_FILE);
+    let path = dir.path().join(prompt_context::TOOL_PROMPT_WORDING_FILE);
     fs::write(&path, "stale extension").unwrap();
-    materialize_pivan_tool_prompt_wording(&path).unwrap();
-    assert_eq!(
-        fs::read_to_string(path).unwrap(),
-        PIVAN_TOOL_PROMPT_WORDING_SOURCE
-    );
+    prompt_context::materialize_tool_prompt_wording(&path).unwrap();
+    let source = include_str!("../../../src/piExtensions/pivanToolPromptWording.ts");
+    assert_eq!(fs::read_to_string(path).unwrap(), source);
     assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
 }
 

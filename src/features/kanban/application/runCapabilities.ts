@@ -82,6 +82,7 @@ export type KanbanRunCapabilities = {
       cwd?: string,
       options?: {
         sessionPath?: string;
+        freshConversation?: boolean;
         displayType?: import("../../../shared/piSessionIdentity").PiSessionDisplayType;
         sessionContext?: ShellContext;
         successorRequestId?: string;

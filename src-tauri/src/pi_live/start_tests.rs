@@ -127,6 +127,7 @@ impl Fixture {
             session_prompt: None,
             display_type: None,
             session_file_path: Some("/fixture/next.jsonl"),
+            fresh_conversation: false,
             origin: LaunchOriginInput {
                 successor_request_id: successor,
                 task_start_claim: claim,

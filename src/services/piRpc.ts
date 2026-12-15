@@ -44,6 +44,7 @@ export function piRpcStartSession(
   options?: {
     displayType?: import("../shared/piSessionIdentity").PiSessionDisplayType;
     sessionPath?: string | null;
+    freshConversation?: boolean;
     sessionContext?: PiRpcShellContext | null;
     successorRequestId?: string;
     repairStartKey?: string;
@@ -57,6 +58,7 @@ export function piRpcStartSession(
     sessionPath: options?.sessionPath ?? null,
     sessionContext: options?.sessionContext ?? null,
     ...(options?.displayType ? { displayType: options.displayType } : {}),
+    ...(options?.freshConversation ? { freshConversation: true } : {}),
     ...(options?.successorRequestId ||
     options?.taskStartClaim ||
     options?.creatorClaim ||

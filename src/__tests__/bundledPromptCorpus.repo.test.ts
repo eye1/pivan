@@ -61,6 +61,13 @@ beforeEach(() => {
 });
 
 describe("app-owned prompt corpus", () => {
+  it("begins Storage Cleanup with read-only reporting, not generic CLI help", async () => {
+    const { content } = await readBundledPromptTemplate("storage-cleanup");
+    const reportPhase = content.split("## Phase 2")[0];
+    expect(reportPhase).toContain("read-only inspection, never deletion");
+    expect(reportPhase).toContain("`pivan-harness storage-report --json`");
+    expect(reportPhase).not.toContain("`pivan-harness --help`");
+  });
   it("serves concise clarification guidance with a renderer-compatible ordinary example", async () => {
     const shared = await readBundledPromptTemplate("questionnaire-clarification");
     expect(shared.content).toContain("one direct decision");

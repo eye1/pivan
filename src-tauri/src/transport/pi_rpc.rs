@@ -24,6 +24,7 @@ pub(crate) fn pi_rpc_start_session_inner<R: Runtime>(
     session_context: Option<pi_rpc_ops::PiRpcShellContextInput>,
     authority: StartAuthority,
     display_type: Option<pivan_domain::pi_history::PiSessionDisplayType>,
+    fresh_conversation: bool,
     app: AppHandle<R>,
     state: State<RpcGlobalState>,
 ) -> Result<u32, String> {
@@ -36,6 +37,7 @@ pub(crate) fn pi_rpc_start_session_inner<R: Runtime>(
         pi_rpc_ops::PiRpcStartRequest {
             display_type,
             session_file_path: session_path.as_deref(),
+            fresh_conversation,
             authority: pi_rpc_ops::LaunchOriginInput {
                 successor_request_id: authority.successor_request_id.as_deref(),
                 task_start_claim: authority.task_start_claim.as_ref(),
@@ -54,10 +56,10 @@ pub(crate) fn pi_rpc_start_session_inner<R: Runtime>(
     Ok(numeric_id)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 #[expect(
     clippy::too_many_arguments,
-    reason = "Preserve existing named IPC arguments while adding a separate optional display-only field"
+    reason = "Preserve named IPC arguments; context-only launch intent stays separate from Start authority"
 )]
 pub(crate) fn pi_rpc_start_session(
     session_id: String,
@@ -66,6 +68,7 @@ pub(crate) fn pi_rpc_start_session(
     session_context: Option<pi_rpc_ops::PiRpcShellContextInput>,
     start_authority: Option<StartAuthority>,
     display_type: Option<pivan_domain::pi_history::PiSessionDisplayType>,
+    fresh_conversation: Option<bool>,
     app: AppHandle,
     state: State<RpcGlobalState>,
 ) -> Result<u32, String> {
@@ -76,6 +79,7 @@ pub(crate) fn pi_rpc_start_session(
         session_context,
         start_authority.unwrap_or_default(),
         display_type,
+        fresh_conversation.unwrap_or(false),
         app,
         state,
     )
