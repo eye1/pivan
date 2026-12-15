@@ -35,6 +35,27 @@ const weighted = (): ContextComposition => ({
 });
 
 describe("accessible capacity composition", () => {
+  it("shows one compact total capacity in the chart and exposes its meaning in tokens", () => {
+    const view = render(<CockpitContextComposition sample={{ ...known(0), capacity: 999 }} />);
+    const widget = screen.getByRole("region", { name: "Context composition" });
+    for (const [capacity, label] of [
+      [999, "999"],
+      [128500, "129K"],
+      [1000000, "1M"],
+    ] as const) {
+      view.rerender(<CockpitContextComposition sample={{ ...known(0), capacity }} />);
+      const overlay = screen.getByText(label, { selector: ".cockpit-context-capacity" });
+      expect(overlay).toBeVisible();
+      expect(overlay).not.toHaveAttribute("tabindex");
+      expect(overlay.parentElement?.querySelector("svg")).toBeInTheDocument();
+      expect(overlay.parentElement).toHaveAttribute("aria-hidden", "true");
+      expect(widget).toHaveAccessibleDescription(
+        `Estimated context composition. Total model context capacity: ${label} tokens.`,
+      );
+      expect(rows()).toEqual(["Free100.0%"]);
+    }
+  });
+
   it("groups a real remainder into one matching Other tile/row and cleans mounted ranking disclosures", () => {
     const sample = weighted();
     sample.estimate!.weights.readMaterial = 29800;
@@ -105,7 +126,7 @@ describe("accessible capacity composition", () => {
     );
     expect(rows()).toEqual(["Free75.0%", "Unattributed25.0%"]);
     expect(screen.getByRole("region")).toHaveAccessibleDescription(
-      "Estimated context composition. Partial attribution. Unavailable attribution: Instructions · —; Tool definitions · —.",
+      "Estimated context composition. Total model context capacity: 100K tokens. Partial attribution. Unavailable attribution: Instructions · —; Tool definitions · —.",
     );
     fireEvent.focus(row("Free"));
     expect(screen.getByRole("tooltip")).toHaveTextContent("Free · 75.0%");
@@ -120,7 +141,9 @@ describe("accessible capacity composition", () => {
   it("preserves capacity values, tile areas, category colors and region identity without Used or empty header", () => {
     render(<CockpitContextComposition sample={known(25000, "x".repeat(80000))} />);
     const widget = screen.getByRole("region", { name: "Context composition" });
-    expect(widget).toHaveAccessibleDescription("Estimated context composition.");
+    expect(widget).toHaveAccessibleDescription(
+      "Estimated context composition. Total model context capacity: 100K tokens.",
+    );
     expect(widget).not.toHaveAttribute("title");
     expect(widget).not.toHaveTextContent("Used");
     expect(widget.querySelector("header")).toBeNull();
@@ -146,7 +169,6 @@ describe("accessible capacity composition", () => {
         tiles[index].getAttribute("fill"),
       );
     }
-    expect(widget.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
   });
 
   it("uses category IDs for matching tile/row disclosure and preserves hover/focus/Escape/blur/leave cleanup", async () => {
@@ -264,6 +286,7 @@ describe("accessible capacity composition", () => {
       view.rerender(<CockpitContextComposition sample={retained} />);
       expect(geometry()).toEqual(initial);
       expect(initial).toHaveLength(3);
+      expect(screen.getByText("100K")).toBeVisible();
       expect(row("Free")).toHaveTextContent("75.0%");
       const freshness =
         state === "updating"
@@ -274,18 +297,22 @@ describe("accessible capacity composition", () => {
       const widget = screen.getByRole("region");
       if (state !== "unavailable") {
         expect(widget.querySelector("header")).toBeNull();
-        expect(screen.getByText(`Estimated context composition. ${freshness}.`)).not.toBeVisible();
+        expect(screen.getByText(new RegExp(`${freshness}\\.$`))).not.toBeVisible();
         expect(screen.queryByLabelText(/^Context freshness:/)).toBeNull();
       } else {
         expect(screen.getByLabelText("Context freshness: Read unavailable")).toBeVisible();
         expect(widget.querySelector("header")).not.toHaveTextContent("Stale");
       }
-      expect(widget).toHaveAccessibleDescription(`Estimated context composition. ${freshness}.`);
+      expect(widget).toHaveAccessibleDescription(
+        `Estimated context composition. Total model context capacity: 100K tokens. ${freshness}.`,
+      );
       expect(rows()).toEqual(initialRows);
       expect(JSON.stringify(retained)).toBe(before);
       view.rerender(<CockpitContextComposition sample={sample} />);
       expect(widget.querySelector("header")).toBeNull();
-      expect(widget).toHaveAccessibleDescription("Estimated context composition.");
+      expect(widget).toHaveAccessibleDescription(
+        "Estimated context composition. Total model context capacity: 100K tokens.",
+      );
       expect(geometry()).toEqual(initial);
       expect(rows()).toEqual(initialRows);
     },
@@ -303,6 +330,7 @@ describe("accessible capacity composition", () => {
       expect(row("Unavailable")).toHaveTextContent("—");
       expect(document.querySelectorAll("rect[data-category]")).toHaveLength(0);
       expect(document.querySelectorAll(".cockpit-context-placeholder")).toHaveLength(1);
+      expect(document.querySelector(".cockpit-context-capacity")).not.toBeInTheDocument();
       expect(rows()).toEqual(["Unavailable—"]);
     },
   );
@@ -326,19 +354,20 @@ describe("accessible capacity composition", () => {
     expect(rows()).toEqual(["Free100.0%"]);
     expect(screen.getByRole("region").querySelector("header")).toBeNull();
     expect(screen.getByRole("region")).toHaveAccessibleDescription(
-      "Estimated context composition. Updating.",
+      "Estimated context composition. Total model context capacity: 100K tokens. Updating.",
     );
     view.rerender(<CockpitContextComposition sample={known(10000, "x".repeat(80000))} />);
     expect(rows()).toEqual(["Free90.0%", "Instructions10.0%"]);
     expect(document.querySelector(".cockpit-context-exception")).toBeNull();
     expect(screen.getByRole("region")).toHaveAccessibleDescription(
-      "Estimated context composition. Category estimates scaled to observed occupancy; Free unchanged.",
+      "Estimated context composition. Total model context capacity: 100K tokens. Category estimates scaled to observed occupancy; Free unchanged.",
     );
     view.rerender(<CockpitContextComposition sample={known(100000)} />);
     expect(rows()).toEqual(["Unattributed100.0%"]);
     view.rerender(<CockpitContextComposition sample={known(150000)} />);
+    expect(screen.getByText("100K")).toBeVisible();
     expect(screen.getByRole("region")).toHaveAccessibleDescription(
-      "Estimated context composition. Observed occupancy: 150.0%.",
+      "Estimated context composition. Total model context capacity: 100K tokens. Observed occupancy: 150.0%.",
     );
     expect(screen.getByRole("region")).toHaveTextContent("Over capacity · chart clamped");
     expect(

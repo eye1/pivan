@@ -1216,10 +1216,28 @@ button.task-inline-link {
   .cockpit-context-composition-body {
     grid-template-columns: minmax(0, 1fr);
   }
+}
 
-  .cockpit-context-treemap {
-    max-width: 120px;
-  }
+.cockpit-context-chart {
+  position: relative;
+  max-width: 120px;
+}
+
+.cockpit-context-capacity {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: #25272b;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+  white-space: nowrap;
+  pointer-events: none;
 }
 
 .cockpit-context-treemap {
