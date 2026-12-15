@@ -158,9 +158,127 @@ class RequiredCiTests(unittest.TestCase):
                                           "jobs": rows[:100] if page == 1 else rows[100:]})
         with self.assertRaises(OSError): ci.current_jobs(lambda page: (_ for _ in ()).throw(OSError("provider 403")))
 
-    def test_actual_script_boundary_success_and_negative_provider_cases(self):
+    def run_settled(self, needs, reads, **options):
+        queue, naps, served = list(reads), [], []
+
+        def query(page):
+            if page == 1:
+                served.append(queue.pop(0) if len(queue) > 1 else queue[0])
+            read = served[-1]
+            if isinstance(read, Exception):
+                raise read
+            return read[page - 1]
+
+        try:
+            result = ci.settled_verdict(needs, query, run_id=42, attempt=2, head=HEAD,
+                                        sleep=naps.append, clock=lambda: sum(naps), **options)
+        except ci.InvalidVerdict as exc:
+            return exc, naps, len(served)
+        return result, naps, len(served)
+
+    def test_transient_inconsistent_listing_then_consistent_passes(self):
+        needs, jobs = fixture([".github/workflows/ci.yaml"])
+        total = len(jobs)
+        missing = [job for job in jobs if job["name"] != "Frontend Tests (Vitest 1/2)"]
+        transients = (
+            [{"total_count": total, "jobs": missing}],
+            [{"total_count": total, "jobs": jobs[:5]}],
+            [{"total_count": total - 1, "jobs": jobs}],
+            [{"total_count": total - 1, "jobs": jobs[:-1]}],
+            OSError("fixture provider unavailable"),
+            ValueError("fixture bad json"),
+        )
+        for transient in transients:
+            with self.subTest(transient=str(transient)[:60]):
+                result, naps, reads = self.run_settled(needs, [transient, transient, [{"total_count": total, "jobs": jobs}]])
+                self.assertEqual(result["state"], "success")
+                self.assertEqual((reads, naps), (3, [2, 4]))
+
+    def test_persistent_listing_defects_refuse_after_bounded_retries_with_summary(self):
+        needs, jobs = fixture([".github/workflows/ci.yaml"])
+        total = len(jobs)
+        by_name = {job["name"]: job for job in jobs}
+        persistent = {
+            "missing": [job for job in jobs if job["name"] != "Rust Tests (2/2)"],
+            "duplicate": jobs + [{**by_name["Rust checks"], "id": 1000}],
+            "stale-attempt": [{**job, "run_attempt": 1} if job["name"] == "Rust checks" else job for job in jobs],
+            "stale-head": [{**job, "head_sha": "b" * 40} if job["name"] == "Rust checks" else job for job in jobs],
+            "failed": [{**job, "conclusion": "failure"} if job["name"] == "Rust checks" else job for job in jobs],
+            "cancelled": [{**job, "conclusion": "cancelled"} if job["name"] == "Rust checks" else job for job in jobs],
+            "skipped": [{**job, "conclusion": "skipped"} if job["name"] == "Rust checks" else job for job in jobs],
+            "neutral": [{**job, "conclusion": "neutral"} if job["name"] == "Rust checks" else job for job in jobs],
+            "pending": [{**job, "status": "in_progress", "conclusion": None} if job["name"] == "Rust checks" else job for job in jobs],
+        }
+        for fault, listing in persistent.items():
+            with self.subTest(fault=fault):
+                error, naps, reads = self.run_settled(
+                    needs, [[{"total_count": len(listing), "jobs": listing}]])
+                self.assertIsInstance(error, ci.ListingRefused)
+                self.assertEqual((reads, naps), (len(ci.LISTING_RETRY_DELAYS) + 1, list(ci.LISTING_RETRY_DELAYS)))
+                self.assertLessEqual(len(error.summary), ci.SUMMARY_LIMIT)
+                self.assertIn(f"after {reads} reads", str(error))
+                self.assertIn('"entries_per_page":[', error.summary)
+        for error_read in (OSError("provider 403"), [{"total_count": total, "jobs": jobs[:3]}]):
+            error, naps, reads = self.run_settled(needs, [error_read])
+            self.assertIsInstance(error, ci.ListingRefused)
+            self.assertEqual(reads, len(ci.LISTING_RETRY_DELAYS) + 1)
+
+    def test_retry_window_is_bounded_by_the_deadline(self):
+        needs, jobs = fixture([".github/workflows/ci.yaml"])
+        listing = [{"total_count": len(jobs), "jobs": jobs[:-1]}]
+        error, naps, reads = self.run_settled(needs, [listing], delays=(40, 40, 40, 40), deadline=100)
+        self.assertIsInstance(error, ci.ListingRefused)
+        self.assertEqual((reads, naps), (3, [40, 40]))
+
+    def test_dependency_fact_refusals_do_not_retry_or_read_the_listing(self):
+        original, jobs = fixture([".github/workflows/ci.yaml"])
+        listing = [{"total_count": len(jobs), "jobs": jobs}]
+        for dependency in original:
+            for result in (None, "failure", "cancelled", "skipped"):
+                needs = copy.deepcopy(original)
+                needs[dependency]["result"] = result
+                with self.subTest(dependency=dependency, result=result):
+                    error, naps, reads = self.run_settled(needs, [listing])
+                    self.assertNotIsInstance(error, ci.ListingRefused)
+                    self.assertIsInstance(error, ci.InvalidVerdict)
+                    self.assertEqual((reads, naps), (0, []))
+        needs = copy.deepcopy(original)
+        needs["classify-changes"]["outputs"]["node_ci"] = ""
+        error, naps, reads = self.run_settled(needs, [listing])
+        self.assertEqual((type(error), reads, naps), (ci.InvalidVerdict, 0, []))
+
+    def test_listing_that_disagrees_with_dependencies_is_never_success(self):
+        needs, jobs = fixture(["README.md"])
+        jobs[1]["conclusion"] = "success"
+        error, _naps, _reads = self.run_settled(needs, [[{"total_count": len(jobs), "jobs": jobs}]])
+        self.assertIsInstance(error, ci.ListingRefused)
+        self.assertIn("contradicts classification", str(error))
+
+    def test_final_refusal_prints_bounded_summary_without_token(self):
+        needs, jobs = fixture([".github/workflows/ci.yaml"])
+        payload = {"total_count": len(jobs) + 1, "jobs": jobs}
         runner = '''import io, json, os, runpy
 from urllib import request
+import time
+time.sleep = lambda seconds: None
+request.urlopen = lambda req, timeout: io.BytesIO(os.environ["FIXTURE_JOBS"].encode())
+runpy.run_path(os.environ["SCRIPT"], run_name="__main__")
+'''
+        env = {**os.environ, "SCRIPT": str(ROOT / "scripts/required_ci.py"), "GITHUB_REPOSITORY": "example/repo",
+               "GITHUB_SHA": HEAD, "GITHUB_RUN_ID": "42", "GITHUB_RUN_ATTEMPT": "2", "GH_TOKEN": "fixture-only",
+               "CI_NEEDS": json.dumps(needs), "FIXTURE_JOBS": json.dumps(payload)}
+        result = subprocess.run([sys.executable, "-c", runner], env=env, capture_output=True, text=True, timeout=10)
+        self.assertEqual(result.returncode, 1)
+        self.assertNotIn("fixture-only", result.stdout + result.stderr)
+        self.assertIn("Required CI refused: truncated job pagination (after 7 reads)", result.stderr)
+        summary = result.stderr.split("Required CI last job read: ", 1)[1].strip()
+        self.assertLessEqual(len(summary), ci.SUMMARY_LIMIT)
+        self.assertEqual(json.loads(summary)["reads"], 7)
+
+    def test_actual_script_boundary_success_and_negative_provider_cases(self):
+        runner = '''import io, json, os, runpy, time
+from urllib import request
+time.sleep = lambda seconds: None
 payload = json.loads(os.environ["FIXTURE_JOBS"])
 def response(req, timeout):
     assert req.full_url == "https://api.github.com/repos/example/repo/actions/runs/42/attempts/2/jobs?per_page=100&page=1"
