@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 
 import kanban_writer as writer
+from caller_paths import resolve_arg
 from kanban_transition_rules import PR_URL_RE
 
 
@@ -14,7 +15,7 @@ def nonempty(value, flag, parser):
 
 def main(selected_workspace=None):
     parser = argparse.ArgumentParser(prog="pivan-harness kanban-pr-record", description=__doc__)
-    parser.add_argument("path", type=Path, help="canonical task directory or kanban.json")
+    parser.add_argument("path", type=resolve_arg, help="canonical task directory or kanban.json")
     parser.add_argument("--pr-url", required=True, help="canonical GitHub PR URL (the identity)")
     parser.add_argument("--pr-state", help="PR state, e.g. OPEN or MERGED; required for a new PR record")
     parser.add_argument("--pr-ci", help="short CI summary, e.g. success or pending; omitted keeps the saved value")

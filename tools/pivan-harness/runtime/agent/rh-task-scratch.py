@@ -8,6 +8,7 @@ import sys
 
 from scratch_filesystem import (DIRECTORY_FLAGS as DIRECTORY_FLAGS, directory_has_acl as directory_has_acl,
                                 prepare_scheduled_directory as prepare_scheduled_directory, remove_tree_at as remove_tree_at)
+from caller_paths import resolve_arg
 from task_scratch import task_scratch_path
 
 
@@ -36,12 +37,12 @@ def main():
                     "Import prints verified copies in evidence/input-images/. A failure is nonzero and keeps earlier copies.")
     commands = ("path", "hygiene", "import-input-images")
     parser.add_argument("command", choices=commands)
-    parser.add_argument("task", help="absolute canonical task directory")
+    parser.add_argument("task", type=lambda value: str(resolve_arg(value)), help="absolute canonical task directory")
     parser.add_argument("--create", action="store_true", help="path: create the folder or category")
     parser.add_argument("--category", choices=("evidence", "disposable"), help="path: select a category")
     parser.add_argument("--json", action="store_true", help="hygiene/import: structured results")
     parser.add_argument("--recovery-justification", help="hygiene: invocation-scoped exact-tree/group recovery JSON")
-    parser.add_argument("--image", action="append", help="import: absolute manifest path; repeat for each image")
+    parser.add_argument("--image", action="append", type=lambda value: str(resolve_arg(value)), help="import: absolute manifest path; repeat for each image")
     args = parser.parse_args()
     if args.command != "path" and (args.create or args.category):
         parser.error("--create and --category apply to path")
