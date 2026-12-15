@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ChangeSize } from "../shared/changeSize";
 import { ChangeSizeView } from "../shared/ui/ChangeSizeView";
 import {
+  chartInstances,
   echartsCoreMock,
   lastChartOption,
   resetMemoryChartMock,
@@ -38,7 +39,10 @@ const chartData = () =>
     ({ data }) => data,
   );
 
-afterEach(resetMemoryChartMock);
+afterEach(() => {
+  resetMemoryChartMock();
+  vi.unstubAllGlobals();
+});
 
 describe("change-size view", () => {
   it("starts on Characters and switches to Lines and Table by keyboard-operable buttons", () => {
@@ -64,6 +68,30 @@ describe("change-size view", () => {
     expect(screen.queryByRole("img")).toBeNull();
     const table = screen.getByRole("table", { name: "Change size for PR #7" });
     expect(within(table).getByRole("columnheader", { name: "Lines" })).toBeVisible();
+  });
+
+  it("paints the resized chart without waiting for an animation frame", () => {
+    let notifyResize: () => void = () => {};
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe = vi.fn();
+        disconnect = vi.fn();
+
+        constructor(callback: () => void) {
+          notifyResize = callback;
+        }
+      },
+    );
+    render(<ChangeSizeView size={size} caption="Change size" />);
+    const chart = chartInstances()[0];
+    chart.resize.mockClear();
+
+    notifyResize();
+
+    expect(chart.resize).toHaveBeenCalledOnce();
+    expect(chart.getZr().refreshImmediately).toHaveBeenCalledOnce();
+    expect(chart.resize).toHaveBeenCalledBefore(chart.getZr().refreshImmediately);
   });
 
   it.each(["Characters", "Lines", "Table"])("keeps every note visible in %s", (view) => {

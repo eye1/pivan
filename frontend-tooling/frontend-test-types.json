@@ -545,7 +545,10 @@
     "src/__tests__/factories/index.ts": 788,
     "src/__tests__/factories/kanban.ts": 1968,
     "src/__tests__/factories/kanbanBoardPane.tsx": 2026,
-    "src/__tests__/factories/memoryChartMock.ts": 1722,
+    "src/__tests__/factories/memoryChartMock.ts": {
+      "bytes": 1870,
+      "reason": "Represent the renderer so the Change size resize test can verify immediate repainting."
+    },
     "src/__tests__/factories/memorySnapshot.ts": 1822,
     "src/__tests__/factories/mocks.ts": 2018,
     "src/__tests__/factories/modelChoices.ts": 1504,

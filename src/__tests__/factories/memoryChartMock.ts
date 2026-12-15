@@ -11,6 +11,7 @@ type ChartOption = {
 const instances: Array<{
   setOption: ReturnType<typeof vi.fn>;
   resize: ReturnType<typeof vi.fn>;
+  getZr: () => { refreshImmediately: ReturnType<typeof vi.fn> };
   on: ReturnType<typeof vi.fn>;
   off: ReturnType<typeof vi.fn>;
   getOption: ReturnType<typeof vi.fn>;
@@ -21,9 +22,11 @@ const instances: Array<{
 export const echartsCoreMock = {
   use: vi.fn(),
   init: vi.fn(() => {
+    const renderer = { refreshImmediately: vi.fn() };
     const chart = {
       setOption: vi.fn(),
       resize: vi.fn(),
+      getZr: () => renderer,
       on: vi.fn(),
       off: vi.fn(),
       getOption: vi.fn(),

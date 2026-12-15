@@ -227,6 +227,13 @@ export function buildChangeSizeChartOption(
         itemStyle: { color: theme.added },
         label: barLabel("+"),
         data: value((row) => row.added),
+        markLine: {
+          data: [{ xAxis: 0 }],
+          symbol: "none",
+          silent: true,
+          label: { show: false },
+          lineStyle: { color: theme.muted, type: "solid", width: 2 },
+        },
       },
       {
         name: "Removed",

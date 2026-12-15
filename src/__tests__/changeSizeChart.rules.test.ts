@@ -3,6 +3,7 @@ import type { ChangeSize } from "../shared/changeSize";
 import type { KanbanPullRequest } from "../shared/kanban";
 import {
   buildChangeSizeChartOption,
+  DEFAULT_CHANGE_SIZE_CHART_THEME,
   changeSizeChartHeight,
   changeSizeChartLabel,
   changeSizeTotalText,
@@ -63,7 +64,7 @@ const size: ChangeSize = {
   binaryFiles: 0,
 };
 
-type Series = { name: string; data: Array<number | null> };
+type Series = { name: string; data: Array<number | null>; markLine?: unknown };
 type Option = {
   series: Series[];
   yAxis: { data: string[]; inverse: boolean };
@@ -93,6 +94,26 @@ describe("change-size chart option", () => {
       expect(chart.series[0].data).toEqual(added);
       expect(chart.series[1].data).toEqual(removed);
       expect(chart.xAxis.min).toBe(-chart.xAxis.max);
+    },
+  );
+
+  it.each(["characters", "lines"] as const)(
+    "draws one theme-colored zero reference without markers or labels in %s",
+    (metric) => {
+      const muted = "#565a60";
+      const chart = buildChangeSizeChartOption(size, metric, {
+        ...DEFAULT_CHANGE_SIZE_CHART_THEME,
+        muted,
+      }) as unknown as Option;
+      expect(chart.series.flatMap(({ markLine }) => (markLine ? [markLine] : []))).toEqual([
+        {
+          data: [{ xAxis: 0 }],
+          symbol: "none",
+          silent: true,
+          label: { show: false },
+          lineStyle: { color: muted, type: "solid", width: 2 },
+        },
+      ]);
     },
   );
 

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BarChart } from "echarts/charts";
-import { GridComponent, TooltipComponent } from "echarts/components";
+import { GridComponent, MarkLineComponent, TooltipComponent } from "echarts/components";
 import { init, use as registerEchartsModules, type ECharts } from "echarts/core";
 import { SVGRenderer } from "echarts/renderers";
 import { changeSizeNote, type ChangeSize } from "../changeSize";
@@ -16,7 +16,7 @@ import {
   type ChangeSizeMetric,
 } from "./changeSizeChartOption";
 
-registerEchartsModules([BarChart, GridComponent, SVGRenderer, TooltipComponent]);
+registerEchartsModules([BarChart, GridComponent, MarkLineComponent, SVGRenderer, TooltipComponent]);
 
 type ChangeSizeViewMode = ChangeSizeMetric | "table";
 
@@ -64,8 +64,13 @@ function ChangeSizeChart({
     themeRef.current = resolveTheme(container);
     const chart = init(container, undefined, { renderer: "svg" });
     chartRef.current = chart;
-    const resize = () => chart.resize();
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(resize);
+    const observer =
+      typeof ResizeObserver === "undefined"
+        ? null
+        : new ResizeObserver(() => {
+            chart.resize();
+            chart.getZr().refreshImmediately();
+          });
     observer?.observe(container);
     return () => {
       observer?.disconnect();
@@ -77,8 +82,8 @@ function ChangeSizeChart({
   useEffect(() => {
     const chart = chartRef.current;
     if (!chart) return;
-    chart.setOption(buildChangeSizeChartOption(size, metric, themeRef.current), true);
     chart.resize();
+    chart.setOption(buildChangeSizeChartOption(size, metric, themeRef.current), true);
   }, [size, metric]);
 
   return (
