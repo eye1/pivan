@@ -43,6 +43,7 @@ export function piRpcStartSession(
   sessionPrompt?: string,
   options?: {
     displayType?: import("../shared/piSessionIdentity").PiSessionDisplayType;
+    creatorEpicId?: string;
     sessionPath?: string | null;
     freshConversation?: boolean;
     sessionContext?: PiRpcShellContext | null;
@@ -58,6 +59,7 @@ export function piRpcStartSession(
     sessionPath: options?.sessionPath ?? null,
     sessionContext: options?.sessionContext ?? null,
     ...(options?.displayType ? { displayType: options.displayType } : {}),
+    ...(options?.creatorEpicId ? { creatorEpicId: options.creatorEpicId } : {}),
     ...(options?.freshConversation ? { freshConversation: true } : {}),
     ...(options?.successorRequestId ||
     options?.taskStartClaim ||

@@ -176,6 +176,7 @@ fn incompatible_origins_are_refused_before_ownership_admission_or_provisioning()
             None,
             PiRpcStartRequest {
                 display_type: None,
+                creator_epic_id: None,
                 session_file_path: file.then_some("/unused.jsonl"),
                 fresh_conversation: true,
                 authority: LaunchOriginInput {
