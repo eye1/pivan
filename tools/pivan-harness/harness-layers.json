@@ -102,6 +102,7 @@
       "modules": [
         "required_hosted_checks",
         "ci_wait_policy",
+        "ci_wait_workflow_hint",
         "task_pr_merge_rules",
         "task_pr_identity",
         "ci_expectation_rules",
@@ -458,7 +459,7 @@
     {"module": "rh-storage-report", "bytes": 2161, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-sync-progress", "bytes": 1548, "reason": "Summary regeneration moved into application and domain."},
     {"module": "rh-task-base-sync", "bytes": 2062, "reason": "Parse base-sync arguments with caller-relative paths, render results and map outcomes to exits."},
-    {"module": "rh-task-ci-wait", "bytes": 5690, "reason": "Apply the shared caller-relative path contract at the existing CLI boundary (T2200)."},
+    {"module": "rh-task-ci-wait", "bytes": 6026, "reason": "Document the optional workflow hint in help and append it to bounded stderr progress (T2211)."},
     {"module": "rh-task-create-name", "bytes": 4120, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-task-create-session", "bytes": 5335, "reason": "Apply the shared caller-relative path contract at the existing CLI boundary (T2200)."},
     {"module": "rh-task-creation-check", "bytes": 1480, "reason": "Apply the shared caller-relative path contract at the existing CLI boundary (T2200)."},

@@ -260,6 +260,17 @@ Other workflow-job failures stay raw diagnostics; a pending repository verdict
 cannot be replaced by the installed app's guess about upstream applicability.
 Changed head/base never silently rebinds; revalidate the new delivery target.
 
+When a saved required GitHub Actions check is missing, a bounded, best-effort
+lookup can flag a completed failed run on the same PR head that created no jobs
+for its observed attempt. Progress still reports the missing check and points to
+the run as a likely workflow file error: inspect it rather than retrying unchanged.
+The run need not be the one that produces the missing check. The hint never
+changes the verdict, ends the wait early or uses the `failure` block. A
+`pending-timeout` report includes `missingCheckWorkflowHint` only when its pending
+snapshot has a hint: `runId` (integer), `workflowPath`, `conclusion` and `message`
+(strings). Unavailable diagnostic reads do not invalidate the observation or
+extend its deadline. A newer complete observation replaces the previous hint.
+
 Only `failed` includes a `failure` block. `jobs` contains up to eight completed
 failed jobs from the bound observation (required checks first), with ID, name,
 URL, conclusion, run and attempt when known, and up to five check-run annotations
