@@ -1,6 +1,6 @@
 use super::{scan_task, scan_with, Directory, TaskRead, WorkspaceCatalog};
 use pivan_domain::task::identity;
-use pivan_domain::workspace::{TaskSummary, WorkspaceSummary};
+use pivan_domain::workspace::{task_models::extend_recent_models, TaskSummary, WorkspaceSummary};
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path, PathBuf};
@@ -43,6 +43,7 @@ pub struct SummaryCache {
     epics: BTreeSet<PathBuf>,
     dirty: BTreeSet<PathBuf>,
     last_sweep: Option<Duration>,
+    loaded: bool,
 }
 
 impl SummaryCache {
@@ -53,11 +54,32 @@ impl SummaryCache {
             epics: BTreeSet::new(),
             dirty: BTreeSet::new(),
             last_sweep: None,
+            loaded: false,
         }
     }
 
     pub fn root(&self) -> &Path {
         &self.root
+    }
+
+    pub fn recent_task_models(
+        &self,
+        now_ms: i64,
+        pending: &BTreeSet<PathBuf>,
+    ) -> Option<(BTreeSet<String>, bool)> {
+        if !self.loaded {
+            return None;
+        }
+        let mut refs = BTreeSet::new();
+        for (path, entry) in &self.tasks {
+            if !self.dirty.contains(path) && !pending.contains(path) {
+                extend_recent_models(&mut refs, &entry.summary, now_ms);
+            }
+        }
+        Some((
+            refs.into_iter().map(str::to_owned).collect(),
+            self.dirty.is_empty() && pending.is_empty(),
+        ))
     }
 
     pub fn invalidate(&mut self, task: &Path) {
@@ -86,6 +108,7 @@ impl SummaryCache {
             visited.insert(entry.path.clone());
             self.task(catalog, entry, sweep)
         });
+        self.loaded = result.is_ok();
         if let Ok(summary) = &result {
             self.epics = summary
                 .epics

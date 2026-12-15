@@ -32,13 +32,11 @@ nothing published by this invocation (delegation revoked/unconfirmed); not-found
 import argparse
 import json
 import sys
-import time
 import uuid
 
 from model_discovery import discover
 from caller_paths import resolve_arg
 from task_create_input import LIMIT, LocalError, decode_input
-from task_create_model_history import workspace_model_uses
 from task_create_questionnaire import CHOICES, IMPLEMENTATION_MODEL, PLANNING_MODEL, build_questionnaire
 from task_create_session import request
 
@@ -57,17 +55,17 @@ def read_input(source):
 
 
 def print_questionnaire(omitted):
-    models, uses = [], []
+    models = []
     if not {PLANNING_MODEL, IMPLEMENTATION_MODEL}.issubset(omitted):
-        catalog = discover()
+        catalog = discover(recent_task_models=True)
         if catalog["status"] == "ok":
             models = catalog["models"]
-            uses, complete = workspace_model_uses()
-            if not complete:
-                print("Some or all workspace model history was unavailable; only confirmed recent choices are shown.", file=sys.stderr)
+            diagnostics = catalog["warnings"]
         else:
-            print(" ".join(catalog["message"].split()), file=sys.stderr)
-    block = build_questionnaire(models, uses, time.time_ns() // 1_000_000, omitted)
+            diagnostics = [catalog["message"]]
+        if diagnostics:
+            print(" ".join(" ".join(diagnostics).split()), file=sys.stderr)
+    block = build_questionnaire(models, omitted)
     if block is None:
         print("No launch questions remain.", file=sys.stderr)
     else:

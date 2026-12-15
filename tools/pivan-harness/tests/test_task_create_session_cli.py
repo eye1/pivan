@@ -142,8 +142,7 @@ def test_questionnaire_rejects_submission_and_observation_flags(extra, monkeypat
 
 def test_questionnaire_falls_back_and_omits_stated_choices(monkeypatch, capsys):
     monkeypatch.setattr(sys, "argv", [str(MODULE), "--questionnaire", "--omit", "planning-model", "--omit", "autostart"])
-    monkeypatch.setattr(creator, "discover", lambda: {"status": "unavailable", "message": "No live model catalog."})
-    monkeypatch.setattr(creator, "workspace_model_uses", lambda: pytest.fail("No history was needed"))
+    monkeypatch.setattr(creator, "discover", lambda **_: {"status": "unavailable", "message": "No live model catalog."})
     assert creator.main() == 0
     result = capsys.readouterr()
     assert result.err == "No live model catalog.\n"
@@ -159,8 +158,7 @@ def test_skipping_both_model_questions_does_not_discover_or_read_history(monkeyp
     if omit_autostart:
         args += ["--omit", "autostart"]
     monkeypatch.setattr(sys, "argv", args)
-    monkeypatch.setattr(creator, "discover", lambda: pytest.fail("No catalog was needed"))
-    monkeypatch.setattr(creator, "workspace_model_uses", lambda: pytest.fail("No history was needed"))
+    monkeypatch.setattr(creator, "discover", lambda **_: pytest.fail("No catalog was needed"))
     assert creator.main() == 0
     result = capsys.readouterr()
     if omit_autostart:
@@ -171,17 +169,21 @@ def test_skipping_both_model_questions_does_not_discover_or_read_history(monkeyp
         assert [q["id"] for q in json.loads(result.out)["questions"]] == ["autostart"]
 
 
-@pytest.mark.parametrize(("complete", "recent"), [(True, False), (False, False), (False, True)])
-def test_questionnaire_reports_only_incomplete_history_and_keeps_confirmed_options(monkeypatch, capsys, complete, recent):
+@pytest.mark.parametrize(("warning", "recent"), [(None, False), ("Some task records are refreshing.", True)])
+def test_questionnaire_requests_task_choices_once_for_both_rows(monkeypatch, capsys, warning, recent):
     monkeypatch.setattr(sys, "argv", [str(MODULE), "--questionnaire"])
-    monkeypatch.setattr(creator, "discover", lambda: {"status": "ok", "models": [
-        {"provider": "fixture", "id": "worker", "ref": "fixture/worker"}]})
-    now = 1_800_000_000_000
-    monkeypatch.setattr(creator.time, "time_ns", lambda: now * 1_000_000)
-    monkeypatch.setattr(creator, "workspace_model_uses", lambda: ([("fixture", "worker", now)] if recent else [], complete))
+    calls = []
+
+    def discover(*, recent_task_models):
+        calls.append(recent_task_models)
+        models = [{"provider": "fixture", "id": "worker", "ref": "fixture/worker"}] if recent else []
+        return {"status": "ok", "models": models, "warnings": [warning] if warning else []}
+
+    monkeypatch.setattr(creator, "discover", discover)
     assert creator.main() == 0
+    assert calls == [True]
     result = capsys.readouterr()
-    assert result.err == ("" if complete else "Some or all workspace model history was unavailable; only confirmed recent choices are shown.\n")
+    assert result.err == (f"{warning}\n" if warning else "")
     expected = ["app-default"] + (["fixture/worker"] if recent else [])
     for question in json.loads(result.out)["questions"][:2]:
         assert [option["value"] for option in question["options"]] == expected
@@ -190,7 +192,7 @@ def test_questionnaire_reports_only_incomplete_history_and_keeps_confirmed_optio
 
 @pytest.mark.parametrize("known", [True, False])
 def test_manual_ref_can_select_a_catalog_model_without_recent_usage(channel, main, monkeypatch, known):
-    monkeypatch.setattr(creator, "workspace_model_uses", lambda: pytest.fail("Submission never reads history"))
+    monkeypatch.setattr(creator, "discover", lambda **_: pytest.fail("Submission never requests recent choices"))
     provider, model_id = "provider/nested", "model-2"
     ref = f"{provider}/{model_id}"
     models = [{"provider": provider, "id": model_id, "ref": ref}] if known else []

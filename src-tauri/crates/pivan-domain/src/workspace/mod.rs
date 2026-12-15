@@ -2,6 +2,7 @@ pub mod dropped_entries;
 pub mod files;
 pub mod lifecycle;
 pub mod log_tail;
+pub mod task_models;
 pub mod task_templates;
 use serde::{Deserialize, Serialize};
 

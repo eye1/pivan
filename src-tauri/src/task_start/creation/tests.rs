@@ -47,14 +47,14 @@ fn models_refuse_foreign_and_revoked_origins_without_admitting_creation() {
     let request = origin.directory.join("models-request.json");
     let outcome = origin.directory.join("models-outcome.json");
     write(&request, &json!({"version":1,"id":id})).unwrap();
-    assert_eq!(origin.models_pending(&workspace), Some(id.clone()));
+    assert_eq!(origin.models_pending(&workspace), Some((id.clone(), false)));
     assert_eq!(origin.creator_pending(&workspace).unwrap(), json!([]));
     assert_eq!(origin.models_pending(&workspace.join("foreign")), None);
     assert_eq!(read(&outcome).unwrap()["result"]["status"], "rejected");
     fs::remove_file(&outcome).unwrap();
     origin.invalidate();
     origin
-        .models_finish(&workspace, &id, json!({"status":"ok"}))
+        .models_finish(&workspace, &(id.clone(), false), json!({"status":"ok"}))
         .unwrap();
     assert_eq!(read(&outcome).unwrap()["result"]["status"], "rejected");
     assert_eq!(origin.models_pending(&workspace), None);
@@ -80,16 +80,30 @@ fn models_slots_are_correlated_reusable_and_marked_closed_on_drop() {
     .unwrap();
     let request = origin.directory.join("models-request.json");
     let outcome = origin.directory.join("models-outcome.json");
+    assert_eq!(
+        read(&origin.directory.join("models-context.json")).unwrap(),
+        json!({"models":1})
+    );
+    assert_eq!(
+        read(&origin.directory.join("task-models-context.json")).unwrap(),
+        json!({"recentTaskModels":1})
+    );
     for index in 0..65 {
         let id = format!("{index:032x}");
-        write(&request, &json!({"version":1,"id":id})).unwrap();
+        let recent = index % 2 == 1;
+        let payload = if recent {
+            json!({"version":1,"id":id,"recentTaskModels":true})
+        } else {
+            json!({"version":1,"id":id})
+        };
+        write(&request, &payload).unwrap();
         assert_eq!(
-            origin.models_pending(&workspace).as_deref(),
-            Some(id.as_str())
+            origin.models_pending(&workspace),
+            Some((id.clone(), recent))
         );
         let result = json!({"status":"ok","models":[],"warnings":[]});
         origin
-            .models_finish(&workspace, &id, result.clone())
+            .models_finish(&workspace, &(id.clone(), recent), result.clone())
             .unwrap();
         assert_eq!(
             read(&outcome).unwrap(),

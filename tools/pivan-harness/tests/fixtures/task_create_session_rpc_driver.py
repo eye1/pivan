@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import json
 import os
 from pathlib import Path
@@ -130,37 +130,24 @@ def launch_fixture_receipt(run):
 def prepare_launch_catalog(run):
     from remote_ci_repair_app import prepare_model_catalog
 
-    _, bucket = model_history_fixture(run)
-    bucket.mkdir(parents=True, exist_ok=True)
-    prepare_model_catalog(run, additional_ids=("worker-2", "old", "foreign", "unused"))
+    launch_fixture_receipt(run)
+    prepare_model_catalog(run, additional_ids=("worker-2", "old", "unused"))
 
 
-def model_history_fixture(run):
-    receipt = launch_fixture_receipt(run)
-    workspace = Path(receipt["workspace"]).resolve(strict=True)
-    home = run / "home"
-    encoded = str(workspace).lstrip("/").replace("/", "-").replace("\\", "-").replace(":", "-")
-    bucket = home / ".pi" / "agent" / "sessions" / f"--{encoded}--"
-    if receipt.get("home") != str(home) or bucket.resolve() != bucket:
-        raise ValueError("Launch fixture history must stay in the disposable home")
-    return workspace, bucket
+def seed_task_models(run):
+    from harness_kit import build_task
 
-
-def seed_model_history(run):
-    workspace, bucket = model_history_fixture(run)
-    now = time.time_ns() // 1_000_000
-    old = now - 20 * 24 * 60 * 60 * 1000
-    for name, cwd, turns in (
-        ("recent-fixture", workspace, [("worker", now), ("old", old), ("removed", now)]),
-        ("foreign-fixture", workspace.with_name("other-workspace"), [("foreign", now)]),
-    ):
-        header = {"type": "session", "version": 3, "id": uuid.uuid4().hex, "cwd": str(cwd),
-                  "timestamp": datetime.fromtimestamp(old / 1000, timezone.utc).isoformat()}
-        with (bucket / f"{name}.jsonl").open("x") as stream:
-            stream.write(json.dumps(header) + "\n")
-            for model, stamp in turns:
-                message = {"role": "assistant", "provider": "fixture", "model": model, "timestamp": stamp, "stopReason": "stop"}
-                stream.write(json.dumps({"type": "message", "id": uuid.uuid4().hex, "parentId": None, "message": message}) + "\n")
+    workspace = Path(launch_fixture_receipt(run)["workspace"]).resolve(strict=True)
+    if not (workspace / "AGENTS.md").read_text().startswith("# Disposable task-created smoke"):
+        raise ValueError("Task model setup requires the disposable workspace")
+    now = datetime.now(timezone.utc)
+    for number, (model, age) in enumerate((("worker", 1), ("old", 20), ("removed", 1)), 90):
+        task = workspace / "epics/E9999-test-epic" / f"T{number:04d}-{model}"
+        if task.exists():
+            raise ValueError("Task model fixture already exists")
+        created_at = (now - timedelta(days=age)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        build_task(task, title=f"Task model fixture: {model}", created_at=created_at,
+                   metadata={"plannerModel": f"fixture/{model}"})
 
 
 if __name__ == "__main__":
@@ -168,8 +155,8 @@ if __name__ == "__main__":
         prepare_ready(Path(sys.argv[2]).resolve())
     elif len(sys.argv) == 3 and sys.argv[1] == "--prepare-catalog":
         prepare_launch_catalog(Path(sys.argv[2]).resolve(strict=True))
-    elif len(sys.argv) == 3 and sys.argv[1] == "--seed-model-history":
-        seed_model_history(Path(sys.argv[2]).resolve(strict=True))
+    elif len(sys.argv) == 3 and sys.argv[1] == "--seed-task-models":
+        seed_task_models(Path(sys.argv[2]).resolve(strict=True))
     elif "--version" in sys.argv:
         print("0.87.1")
     else:

@@ -3,6 +3,7 @@ use serde_json::{json, Value};
 use std::{fs, path::Path, time::Duration};
 
 const CONTEXT: &str = "models-context.json";
+const TASK_MODELS_CONTEXT: &str = "task-models-context.json";
 const LOCK: &str = "models-client.lock";
 const CLOSED: &str = "models-closed.json";
 const REQUEST: &str = "models-request.json";
@@ -18,16 +19,22 @@ pub(super) fn provision(directory: &Path, runtime: &Path) -> Result<bool, String
     }
     fs::File::create(directory.join(LOCK)).map_err(|_| "Cannot create model discovery lock")?;
     write(&directory.join(CONTEXT), &json!({"models":1}))?;
+    write(
+        &directory.join(TASK_MODELS_CONTEXT),
+        &json!({"recentTaskModels":1}),
+    )?;
     Ok(true)
 }
 
-fn request_id(path: &Path) -> Option<String> {
+fn request_fields(path: &Path) -> Option<(String, bool)> {
     let value = read_limited(path, REQUEST_LIMIT).ok()?;
     let id = value["id"].as_str()?;
-    (value == json!({"version":1,"id":id})
-        && id.len() == 32
-        && pivan_domain::task_authority::creation::valid_id(id))
-    .then(|| id.to_owned())
+    if id.len() != 32 || !pivan_domain::task_authority::creation::valid_id(id) {
+        return None;
+    }
+    let recent_task_models = value == json!({"version":1,"id":id,"recentTaskModels":true});
+    (recent_task_models || value == json!({"version":1,"id":id}))
+        .then(|| (id.to_owned(), recent_task_models))
 }
 
 pub(super) fn mark_closed(directory: &Path) {
@@ -36,7 +43,7 @@ pub(super) fn mark_closed(directory: &Path) {
 
 pub(super) fn record_limit(name: &str) -> Option<u64> {
     match name {
-        CONTEXT | CLOSED | REQUEST => Some(REQUEST_LIMIT),
+        CONTEXT | TASK_MODELS_CONTEXT | CLOSED | REQUEST => Some(REQUEST_LIMIT),
         LOCK => Some(0),
         OUTCOME => Some(OUTCOME_LIMIT as u64),
         _ => None,
@@ -48,7 +55,7 @@ impl Channel {
         self.models_enabled && !self.invalidated && self.context.workspace_root == workspace
     }
 
-    pub(crate) fn models_pending(&self, workspace: &Path) -> Option<String> {
+    pub(crate) fn models_pending(&self, workspace: &Path) -> Option<(String, bool)> {
         if !self.models_enabled {
             return None;
         }
@@ -62,26 +69,26 @@ impl Channel {
         if age >= LIFETIME {
             return None;
         }
-        let id = request_id(&request)?;
+        let request = request_fields(&request)?;
         if read_limited(&self.directory.join(OUTCOME), OUTCOME_LIMIT as u64)
-            .is_ok_and(|record| record["requestId"] == id)
+            .is_ok_and(|record| record["requestId"] == request.0)
         {
             return None;
         }
         if !self.models_live(workspace) {
-            let _ = self.models_finish(workspace, &id, Value::Null);
+            let _ = self.models_finish(workspace, &request, Value::Null);
             return None;
         }
-        Some(id)
+        Some(request)
     }
 
     pub(crate) fn models_finish(
         &self,
         workspace: &Path,
-        id: &str,
+        request: &(String, bool),
         result: Value,
     ) -> Result<(), String> {
-        if request_id(&self.directory.join(REQUEST)).as_deref() != Some(id) {
+        if request_fields(&self.directory.join(REQUEST)).as_ref() != Some(request) {
             return Ok(());
         }
         let result = if !self.models_live(workspace) {
@@ -89,7 +96,7 @@ impl Channel {
         } else {
             result
         };
-        let mut outcome = json!({"requestId": id, "result": result});
+        let mut outcome = json!({"requestId": request.0, "result": result});
         if serde_json::to_vec(&outcome)
             .map_err(|_| "Cannot encode model choices")?
             .len()
