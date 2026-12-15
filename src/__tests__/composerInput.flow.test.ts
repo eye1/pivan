@@ -70,7 +70,7 @@ it.each([
   ["compact during turn", { isRunning: true, raw: "/compact" }],
 ] as const)("keeps draft, history and attachments untouched when %s", (_, overrides) => {
   const { ports, run } = send({ ...overrides });
-  run();
+  expect(run()).toBe(false);
   for (const effect of Object.values(ports)) expect(effect).not.toHaveBeenCalled();
 });
 
@@ -81,7 +81,7 @@ it.each([false, true])(
       ports: { reject, ...other },
       run,
     } = send({ raw: "/name Smoke", isRunning, attachments: images });
-    run();
+    expect(run()).toBe(false);
     expect(reject).toHaveBeenCalledExactlyOnceWith(
       "Remove pasted image attachments before running a slash command.",
     );
@@ -93,7 +93,7 @@ it.each(["/settings", "/compact", "/name renamed"])(
   "routes %s as a local command, not a prompt",
   (raw) => {
     const { ports, run } = send({ raw });
-    run();
+    expect(run()).toBe(true);
     expect(ports.command).toHaveBeenCalledExactlyOnceWith(routePiCommand(raw));
     expect(ports.clearDraft).toHaveBeenCalledOnce();
     expect(ports.resetHistory).toHaveBeenCalledOnce();
@@ -138,7 +138,7 @@ it.each([
   ["  ", ""],
 ])("submits %j as %j and resets recall", (raw, text) => {
   const { ports, run } = send({ raw, attachments: images });
-  run();
+  expect(run()).toBe(true);
   expect(ports.prompt).toHaveBeenCalledExactlyOnceWith(text, images);
   expect(ports.clearDraft).toHaveBeenCalledBefore(ports.prompt);
   expect(ports.resetHistory).toHaveBeenCalledBefore(ports.prompt);
@@ -154,7 +154,7 @@ it.each([false, true])(
       attachments: images,
     });
     ports.queue.mockReturnValue(accepted);
-    run();
+    expect(run()).toBe(accepted);
     expect(ports.queue).toHaveBeenCalledExactlyOnceWith("", "steer", images);
     expect(ports.clearAttachments).toHaveBeenCalledTimes(Number(accepted));
     expect(ports.resetHistory).toHaveBeenCalledTimes(Number(accepted));

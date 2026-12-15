@@ -35,30 +35,33 @@ export function sendComposerInput<Attachment>(
     prompt: (text: string, attachments: Attachment[]) => void;
     reject: (message: string) => void;
   },
-) {
+): boolean {
   const { attachments } = input;
   const text = input.raw.trim();
-  if ((!text && !attachments.length) || !canSubmit(input)) return;
+  if ((!text && !attachments.length) || !canSubmit(input)) return false;
 
   const action = text ? routePiCommand(text) : null;
   if (action && action.type !== "send-prompt") {
     if (attachments.length) {
       ports.reject("Remove pasted image attachments before running a slash command.");
-    } else if (!input.isRunning) {
-      ports.clearDraft();
-      ports.resetHistory();
-      ports.command(action);
+      return false;
     }
-  } else if (input.isRunning) {
-    if (ports.queue(text, input.queueMode, attachments)) {
-      ports.clearAttachments();
-      ports.resetHistory();
-    }
-  } else {
+    if (input.isRunning) return false;
     ports.clearDraft();
     ports.resetHistory();
-    ports.prompt(text, attachments);
+    ports.command(action);
+    return true;
   }
+  if (input.isRunning) {
+    if (!ports.queue(text, input.queueMode, attachments)) return false;
+    ports.clearAttachments();
+    ports.resetHistory();
+    return true;
+  }
+  ports.clearDraft();
+  ports.resetHistory();
+  ports.prompt(text, attachments);
+  return true;
 }
 
 export function sendComposerQuestionnaire(

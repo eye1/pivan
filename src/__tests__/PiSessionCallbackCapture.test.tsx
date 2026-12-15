@@ -205,13 +205,13 @@ describe("session-shell callback capture lifetime", () => {
     const handler = vi.mocked(onDevBridgeCommand).mock.calls.slice(-1)[0]?.[0];
     if (!handler) throw new Error("bridge-not-subscribed");
     const bindings = await capturedBindings(handler);
-    expect(bindings).toContain("openPiSession");
+    expect(bindings).toContain("portsRef");
     for (const binding of ["workspaceSummary", "taskProgressByPath", "piTabs"]) {
       expect(bindings).not.toContain(binding);
     }
   });
 
-  it("disposes late bridge registration and ignores commands from the replaced lifetime", async () => {
+  it("keeps one bridge registration across session and catalog changes", async () => {
     let registered!: (dispose: () => void) => void;
     vi.mocked(onDevBridgeCommand).mockImplementationOnce(
       () =>
@@ -220,26 +220,26 @@ describe("session-shell callback capture lifetime", () => {
         }),
     );
     const shell = mountShell();
-    const oldHandler = vi.mocked(onDevBridgeCommand).mock.calls[0][0];
-    shell.refresh(1);
-    oldHandler({ type: "open-pi-session", requestId: "obsolete" });
-    expect(reportDevBridgeResult).not.toHaveBeenCalled();
     const dispose = vi.fn();
     await act(async () => {
       registered(dispose);
     });
-    expect(dispose).toHaveBeenCalledTimes(1);
+    shell.refresh(1);
+    act(() => shell.read().selectPiSession("fixture-session"));
+    shell.renameFact(1);
+    expect(onDevBridgeCommand).toHaveBeenCalledTimes(1);
+    expect(dispose).not.toHaveBeenCalled();
     shell.unmount();
     expect(dispose).toHaveBeenCalledTimes(1);
   });
 
-  it("routes current bridge input exactly once and rejects empty input without dispatch", () => {
+  it("routes current bridge input exactly once and reports it sent only when a composer takes it", () => {
     const shell = mountShell();
+    const handler = vi.mocked(onDevBridgeCommand).mock.calls[0]?.[0];
+    if (!handler) throw new Error("bridge-not-subscribed");
     act(() => shell.read().selectPiSession("fixture-session"));
     shell.refresh(1);
-    const handler = vi.mocked(onDevBridgeCommand).mock.calls.slice(-1)[0]?.[0];
-    if (!handler) throw new Error("bridge-not-subscribed");
-    const send = vi.fn();
+    const send = vi.fn((event: Event) => event.preventDefault());
     window.addEventListener("pivan-dev-bridge-send-pi-input", send);
     try {
       handler({ type: "send-pi-input", requestId: "input", text: "fixture input" });
@@ -261,6 +261,27 @@ describe("session-shell callback capture lifetime", () => {
       });
     } finally {
       window.removeEventListener("pivan-dev-bridge-send-pi-input", send);
+    }
+  });
+
+  it("reports bridge input as not sent when no composer takes it", () => {
+    const shell = mountShell();
+    const handler = vi.mocked(onDevBridgeCommand).mock.calls[0]?.[0];
+    if (!handler) throw new Error("bridge-not-subscribed");
+    act(() => shell.read().selectPiSession("fixture-session"));
+    const ignored = vi.fn();
+    window.addEventListener("pivan-dev-bridge-send-pi-input", ignored);
+    try {
+      handler({ type: "send-pi-input", requestId: "unheard", text: "fixture input" });
+      expect(ignored).toHaveBeenCalledTimes(1);
+      expect(reportDevBridgeResult).toHaveBeenLastCalledWith("unheard", {
+        ok: false,
+        error:
+          "send-pi-input was not sent: AI session fixture-session has no ready composer; retry once the session is ready",
+        sessionId: "fixture-session",
+      });
+    } finally {
+      window.removeEventListener("pivan-dev-bridge-send-pi-input", ignored);
     }
   });
 

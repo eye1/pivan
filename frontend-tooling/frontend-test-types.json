@@ -323,7 +323,10 @@
       "reason": "Fixture version strings track the bundled Pi version; 1.10.0 is two characters longer than 1.8.0, with no added test content."
     },
     "src/__tests__/PiSelectPickerModal.test.tsx": 3344,
-    "src/__tests__/PiSessionCallbackCapture.test.tsx": 11061,
+    "src/__tests__/PiSessionCallbackCapture.test.tsx": {
+      "bytes": 11957,
+      "reason": "Adds two acceptance tests for the honest send-pi-input result (accepted vs. not sent) and the single-registration check; each asserts an observable bridge outcome."
+    },
     "src/__tests__/PiSessionOrder.test.tsx": {
       "bytes": 15105,
       "reason": "Exercise the sidebar and provider together: rows stay put until pointer leave after select or close, and release preserves selection, focus and drafts."
