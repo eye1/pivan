@@ -38,7 +38,7 @@ Query controls by role and accessible name when identifying a control. Assert vi
 
 ## Timing-sensitive tests
 
-Shared CI runners are slower than an idle laptop, so assert asynchronous effects only after they have happened. Focus restored in an effect cleanup, state set after an awaited handler or anything a later tick produces needs `waitFor` or `findBy*` on the asserted state itself. A closed dialog does not prove that focus has moved. Use fake timers when a timer drives the behavior. Do not use a real sleep as synchronization; it is fine only to show that something does not happen. A long composed story whose hosted body time can approach Vitest's 5-second default declares an explicit per-test timeout as a hang guard with generous headroom; never raise it to hide a wait that should be fixed. Repository tests that start processes follow the [harness timing rules](harness-testing.md#timing-sensitive-tests).
+Shared CI runners are slower than an idle laptop, so assert asynchronous effects only after they have happened. Focus restored in an effect cleanup, state set after an awaited handler or anything a later tick produces needs `waitFor` or `findBy*` on the asserted state itself. A closed dialog does not prove that focus has moved. Use fake timers when a timer drives the behavior. Do not use a real sleep as synchronization; it is fine only to show that something does not happen. Repository tests that start processes follow the [harness timing rules](harness-testing.md#timing-sensitive-tests).
 
 ## Reuse fixtures deliberately
 
