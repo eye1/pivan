@@ -51,6 +51,14 @@ if mode == 'source-call':
     call = subprocess.run([os.environ['PIVAN_APP_OPERATIONS_CLI'], 'app'], input=json.dumps(request), text=True, capture_output=True)
     assert call.returncode == 0 and json.loads(call.stdout)['ok'], call
     (run / 'source-call-passed').touch()
+if mode in ('git-preflight-pass', 'git-preflight-fail', 'git-preflight-ambiguous'):
+    tools = run / 'home/Library/Application Support/com.pivan.app/runtime/git-tools'
+    adapter = tools / 'a12345678901234567890123/git'
+    adapter.parent.mkdir(parents=True, exist_ok=True)
+    if mode == 'git-preflight-ambiguous':
+        (tools / 'b12345678901234567890123').mkdir()
+    adapter.write_bytes((root / 'bin/preflight-git').read_bytes())
+    adapter.chmod(0o700)
 if mode == 'ambient-call':
     call = subprocess.run(['pivan-harness', '--version'], text=True, capture_output=True)
     assert call.returncode == 0 and call.stdout == 'pivan-harness 0.1.50\n', call
@@ -692,6 +700,91 @@ else:
         self.assertEqual(launcher.read_receipt(run)['generation'], 2)
         self.assertEqual([path.name for path in (run / 'history').iterdir()], ['1'])
 
+    def prepare_preflight_probe(self):
+        body = self.write_body('preflight-git.py',
+            'import json, os, sys\n'
+            'from pathlib import Path\n'
+            'home = Path(os.environ["HOME"])\n'
+            'run = home.parent\n'
+            'receipt = json.loads((run / "receipt.json").read_text())\n'
+            'with (run / "git-calls.jsonl").open("a") as calls:\n'
+            '    calls.write(json.dumps(dict(args=sys.argv[1:], env=dict(os.environ),\n'
+            '        cwd=os.getcwd(), status=receipt["status"], verified=(run / "about.json").exists())) + "\\n")\n'
+            'if (Path(__file__).resolve().parents[1] / "mode").read_text() == "git-preflight-fail":\n'
+            '    print("fixture Git unavailable", file=sys.stderr)\n'
+            '    sys.exit(42)\n'
+            'print("git version 1.2.3")\n')
+        launcher.write_interpreter_launcher(self.repo / 'bin/preflight-git', sys.executable, body)
+
+    def test_git_publishing_fixture_runs_preflight_once_before_ready(self):
+        self.source_package()
+        self.prepare_preflight_probe()
+        result = self.start_preflight_fixture('gitpassed', 'git-preflight-pass')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        run = self.scratch / 'gitpassed'
+        receipt = launcher.read_receipt(run)
+        self.assertEqual(receipt['status'], 'ready')
+        check = receipt['gitPreflight']
+        self.assertEqual(check, dict(status='passed', exitCode=0, version='git version 1.2.3', path=str(
+            run / 'home/Library/Application Support/com.pivan.app/runtime/git-tools/a12345678901234567890123/git')))
+        calls = (run / 'git-calls.jsonl').read_text().splitlines()
+        self.assertEqual(len(calls), 1)
+        call = json.loads(calls[0])
+        self.assertEqual(call['args'], ['--version'])
+        self.assertEqual(call['cwd'], receipt['home'])
+        self.assertEqual(call['status'], 'starting')
+        self.assertTrue(call['verified'])
+        runtime_env = {'PWD', 'SHLVL', 'LC_CTYPE', '__CF_USER_TEXT_ENCODING'}
+        self.assertEqual({key: value for key, value in call['env'].items() if key not in runtime_env}, {
+            'HOME': receipt['home'], 'PATH': '/usr/bin:/bin:/usr/sbin:/sbin'})
+        self.assertIn('git version 1.2.3', result.stdout)
+        self.assertIn('git version 1.2.3', (run / 'supervisor.log').read_text())
+
+    def start_preflight_fixture(self, instance, mode, fixture='task-created'):
+        driver, marker = {
+            'task-created': ('task_created_rpc_driver.py', '# Disposable task-created smoke workspace\n'),
+            'guided-prompt-capture': ('guided_prompt_capture_rpc_driver.py', '# Disposable guided-prompt capture workspace\n'),
+        }[fixture]
+        (self.fixture / 'AGENTS.md').write_text(marker)
+        drivers = self.repo / 'tools/pivan-harness/tests/fixtures'
+        drivers.mkdir(parents=True, exist_ok=True)
+        (drivers / driver).write_text('print("fixture Pi")\n')
+        return self.start(instance, mode, ('--source-harness', '--rpc-fixture', fixture))
+
+    def test_git_publishing_fixture_fails_visibly_without_working_adapter(self):
+        self.source_package()
+        self.prepare_preflight_probe()
+        for instance, mode, exit_code, error in (
+            ('gitmissing', 'ready', None, 'Git adapter missing'),
+            ('gitambiguous', 'git-preflight-ambiguous', None, 'ambiguous adapter storage'),
+            ('gitfailed', 'git-preflight-fail', 42, 'git --version exited 42: fixture Git unavailable'),
+        ):
+            with self.subTest(instance=instance):
+                result = self.start_preflight_fixture(instance, mode)
+                self.assertNotEqual(result.returncode, 0)
+                receipt = launcher.read_receipt(self.scratch / instance)
+                self.assertEqual(receipt['status'], 'failed')
+                self.assertEqual(receipt['cleanup'], launcher.CLEANUP_CONFIRMED)
+                self.assertEqual(receipt['gitPreflight']['status'], 'failed')
+                self.assertEqual(receipt['gitPreflight']['exitCode'], exit_code)
+                self.assertIn(error, receipt['gitPreflight']['error'])
+                self.assertIn('Git preflight failed:', result.stderr)
+                self.assertIn(error, result.stderr)
+
+    def test_nonpublishing_launches_leave_git_alone_even_when_provisioned(self):
+        self.source_package()
+        self.prepare_preflight_probe()
+        for instance, fixture in (('nonpublishing', 'guided-prompt-capture'), ('norpc', None)):
+            with self.subTest(instance=instance):
+                mode = 'git-preflight-fail'
+                result = (self.start_preflight_fixture(instance, mode, fixture) if fixture
+                          else self.start(instance, mode))
+                self.assertEqual(result.returncode, 0, result.stderr)
+                run = self.scratch / instance
+                self.assertNotIn('gitPreflight', launcher.read_receipt(run))
+                self.assertFalse((run / 'git-calls.jsonl').exists())
+                self.assert_stop_succeeds(run)
+
     def test_relaunch_managed_reprobes_source_and_retains_independent_evidence(self):
         task, disposable = self.managed_checkout()
         cli = self.source_package()
@@ -707,7 +800,8 @@ else:
             '(run / "core/package.json").write_text("{}")\n'
             '(pathlib.Path(sys.argv[3]).parent.parent / "provider.json").write_text("{}")\n'
         )
-        result = self.start(extra=('--task-path', str(task), '--source-harness', '--rpc-fixture', 'remote-ci-repair'))
+        self.prepare_preflight_probe()
+        result = self.start(mode='git-preflight-pass', extra=('--task-path', str(task), '--source-harness', '--rpc-fixture', 'remote-ci-repair'))
         run = disposable / 'one'
         self.runs.append(run)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -740,6 +834,8 @@ else:
         receipt = launcher.read_receipt(run)
         self.assertTrue(receipt['sourceHarness'])
         self.assertEqual(receipt['rpcFixture'], 'remote-ci-repair')
+        self.assertEqual(receipt['gitPreflight']['status'], 'passed')
+        self.assertEqual(len((run / 'git-calls.jsonl').read_text().splitlines()), 2)
         self.assertEqual(receipt['harness']['probe']['version'], 'pivan-harness 0.1.51')
         self.assertIn('task_ready_rpc_driver.py', (run / 'bin/pi').read_text())
         self.assertEqual(receipt['buildDir'], previous['buildDir'])

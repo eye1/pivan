@@ -27,6 +27,9 @@ CLEANUP_CONFIRMED = "owned process group stopped; endpoints closed; evidence ret
 TERMINAL = ("stopped", "exited", "failed")
 EXPECTED_EXIT_WAIT = 30
 ORIGIN_RELAUNCH_WAIT = 10
+GIT_PUBLISHING_RPC_FIXTURES = frozenset({"task-created", "task-ready", "remote-ci-repair", "task-create-session"})
+GIT_ADAPTER_WAIT = 5
+GIT_VERSION_TIMEOUT = 10
 LOOPBACK = ((socket.AF_INET, "127.0.0.1"), (socket.AF_INET6, "::1"))
 LAUNCH_OPTIONS = {"sourceHarness": "source_harness", "rpcFixture": "rpc_fixture",
                   "gitComparisonFixture": "git_comparison_fixture", "branchHealthFixture": "branch_health_fixture"}
@@ -356,6 +359,55 @@ def checked_about(payload: dict, receipt: dict) -> dict:
     return about
 
 
+def wait_for_git_adapter(home: Path) -> Path:
+    root = home / "Library/Application Support/com.pivan.app/runtime/git-tools"
+    deadline = time.monotonic() + GIT_ADAPTER_WAIT
+    while True:
+        if root.resolve() != root:
+            raise ValueError(f"redirected adapter storage: {root}")
+        if root.exists():
+            keys = sorted(entry for entry in root.iterdir() if entry.is_dir())
+            if len(keys) > 1:
+                raise ValueError(f"ambiguous adapter storage: {len(keys)} key directories in {root}")
+            if keys:
+                adapter = keys[0] / "git"
+                if keys[0].is_symlink() or adapter.is_symlink():
+                    raise ValueError(f"redirected Git adapter: {adapter}")
+                if adapter.is_file():
+                    return adapter
+        if time.monotonic() >= deadline:
+            raise ValueError(f"Git adapter missing after {GIT_ADAPTER_WAIT}s in {root}")
+        time.sleep(0.1)
+
+
+def first_line(output: str) -> str:
+    return output.strip().partition("\n")[0][:400]
+
+
+def git_preflight(home: Path) -> dict:
+    result = dict(status="failed", path=None, exitCode=None, version=None)
+    try:
+        adapter = wait_for_git_adapter(home)
+        result["path"] = str(adapter)
+        check = subprocess.run([str(adapter), "--version"], cwd=home,
+                               env={"HOME": str(home), "PATH": "/usr/bin:/bin:/usr/sbin:/sbin"},
+                               stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8",
+                               errors="replace", timeout=GIT_VERSION_TIMEOUT)
+        result["exitCode"] = check.returncode
+        if check.returncode:
+            detail = first_line(check.stderr) or first_line(check.stdout)
+            result["error"] = f"git --version exited {check.returncode}" + (f": {detail}" if detail else "")
+        elif version := first_line(check.stdout):
+            result.update(status="passed", version=version)
+        else:
+            result["error"] = "git --version returned no version output"
+    except subprocess.TimeoutExpired:
+        result["error"] = f"git --version timed out after {GIT_VERSION_TIMEOUT}s"
+    except (OSError, ValueError, RuntimeError) as error:
+        result["error"] = str(error)
+    return result
+
+
 def supervise(run: Path, timeout: float, build_fd: int) -> int:
     if build_fd != FD:
         os.dup2(build_fd, FD)
@@ -399,6 +451,18 @@ def supervise(run: Path, timeout: float, build_fd: int) -> int:
             payload = json.loads(identity.stdout)
             (evidence / "about.json").write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
             receipt["appPid"] = checked_about(payload, receipt)["pid"]
+            if receipt.get("rpcFixture") in GIT_PUBLISHING_RPC_FIXTURES:
+                if stopped or (run / "stop").exists():
+                    raise RuntimeError("stop requested before Git preflight")
+                preflight = receipt["gitPreflight"] = git_preflight(run / "home")
+                print(f"Git preflight: {json.dumps(preflight)}", flush=True)
+                if preflight["status"] != "passed":
+                    raise RuntimeError(f"Git preflight failed: {preflight['error']}")
+                if stopped or (run / "stop").exists():
+                    raise RuntimeError("stop requested before readiness")
+                if child.poll() is not None:
+                    receipt.update(launchExitCode=child.returncode, exitPhase="before-readiness")
+                    raise RuntimeError(f"launch exited before readiness: {child.returncode}; see launch.log")
             verify_build_binding(receipt)
             receipt["status"] = "ready"
             write_receipt(run, receipt)
@@ -783,7 +847,8 @@ def launch_prepared(args, build_fd: int, env: dict, receipt: dict, rpc_driver: P
             write_receipt(run, receipt)
         raise
     print(f"Launch initiated; receipt: {run / 'receipt.json'}", flush=True)
-    deadline = time.monotonic() + args.timeout + 35
+    preflight_budget = GIT_ADAPTER_WAIT + GIT_VERSION_TIMEOUT if receipt.get("rpcFixture") in GIT_PUBLISHING_RPC_FIXTURES else 0
+    deadline = time.monotonic() + args.timeout + 35 + preflight_budget
     try:
         while time.monotonic() < deadline:
             receipt = read_receipt(run)
