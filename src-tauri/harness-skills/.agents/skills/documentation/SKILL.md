@@ -52,7 +52,7 @@ A packet tells the next session what to deliver and where the work stands. Size 
 | `plan.md`      | Problem, outcome, scope and non-goals, acceptance, decisions and why | Steps, code detail, copied policy, a reading log | 2 KB small; 6 KB otherwise |
 | `tech-spec.md` | The technical contract a coder cannot get from the plan and the code | Sections with nothing task-specific              | 8 KB                       |
 | `checklist.md` | Outcome-level steps and current state                                | Rationale, history                               | 4 KB                       |
-| `trace.md`     | What happened, the evidence and the next action                      | Narration, pasted logs                           | About six bullets an entry |
+| `trace.md`     | What happened, execution decisions, the evidence and the next action | Narration, pasted logs                           | About six bullets an entry |
 
 **A small change gets a plan and a checklist only.** That covers docs-only work, guidance or prompt wording, research, a mechanical change, delivery of a prepared change, and any change that is localized, reversible and clear in intent. Record `Technical specification: not applicable — <reason>` in the checklist.
 
