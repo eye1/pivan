@@ -7,6 +7,7 @@ import {
   type ContextComposition,
   type ContextSegmentId,
 } from "../../../shared/contextComposition";
+import { formatContextWindow } from "../../../shared/piSessionStatus";
 
 const CATEGORY_LABELS: Record<ContextDisplayId | "unavailable", string> = {
   instructions: "Instructions",
@@ -110,6 +111,7 @@ export function CockpitContextComposition({ sample }: { sample?: ContextComposit
     onBlur: dismiss,
   };
   const projection = projectContext(sample);
+  const capacityLabel = projection ? formatContextWindow(sample?.capacity) : null;
   const reasons = sample?.estimate?.reasons ?? [];
   const unknown = (id: ContextSegmentId) =>
     (id === "instructions" &&
@@ -154,6 +156,7 @@ export function CockpitContextComposition({ sample }: { sample?: ContextComposit
   const metadata = projection
     ? [
         "Estimated context composition.",
+        capacityLabel && `Total model context capacity: ${capacityLabel} tokens.`,
         sample?.estimate?.partial && "Partial attribution.",
         projection.scaled && "Category estimates scaled to observed occupancy; Free unchanged.",
         projection.overflow && `Observed occupancy: ${projection.usedPercent.toFixed(1)}%.`,
@@ -193,27 +196,30 @@ export function CockpitContextComposition({ sample }: { sample?: ContextComposit
         </header>
       )}
       <div className="cockpit-context-composition-body">
-        <svg className="cockpit-context-treemap" viewBox="0 0 120 100" aria-hidden="true">
-          {projection ? (
-            layoutContextTreemap(grouped.layout, 120, 100)
-              .filter(({ id }) => id !== "omitted")
-              .map((tile) => (
-                <rect
-                  key={tile.id}
-                  data-category={tile.id}
-                  data-context-disclosure={tile.id}
-                  {...trigger}
-                  x={tile.x}
-                  y={tile.y}
-                  width={tile.width}
-                  height={tile.height}
-                  fill={COLORS[tile.id as ContextDisplayId]}
-                />
-              ))
-          ) : (
-            <rect className="cockpit-context-placeholder" width="120" height="100" />
-          )}
-        </svg>
+        <div className="cockpit-context-chart" aria-hidden="true">
+          <svg className="cockpit-context-treemap" viewBox="0 0 120 100">
+            {projection ? (
+              layoutContextTreemap(grouped.layout, 120, 100)
+                .filter(({ id }) => id !== "omitted")
+                .map((tile) => (
+                  <rect
+                    key={tile.id}
+                    data-category={tile.id}
+                    data-context-disclosure={tile.id}
+                    {...trigger}
+                    x={tile.x}
+                    y={tile.y}
+                    width={tile.width}
+                    height={tile.height}
+                    fill={COLORS[tile.id as ContextDisplayId]}
+                  />
+                ))
+            ) : (
+              <rect className="cockpit-context-placeholder" width="120" height="100" />
+            )}
+          </svg>
+          {capacityLabel && <span className="cockpit-context-capacity">{capacityLabel}</span>}
+        </div>
         <dl
           aria-label={
             projection?.overflow

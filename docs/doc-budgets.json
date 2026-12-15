@@ -178,7 +178,7 @@
     {
       "path": "docs/response-measurements.md",
       "section": "## Estimated current-context composition",
-      "bytes": 7004,
+      "bytes": 6855,
       "reason": "Existing measurement contract keeps accounting rules and evidence limits together."
     },
     {

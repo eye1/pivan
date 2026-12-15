@@ -180,11 +180,14 @@ describe("selected-session context data and presentation", () => {
     });
     act(() => complete("A", 50000));
     expect(widget).toHaveTextContent("50.0%");
+    expect(within(widget).getByText("100K")).toBeVisible();
     act(() => store.dispatch({ type: "harness/liveSessionChanged", payload: 2 }));
     await tick();
     expect(widget).not.toHaveTextContent("50.0%");
+    expect(within(widget).queryByText("100K")).not.toBeInTheDocument();
     act(() => complete("B", 10000));
     expect(widget).toHaveTextContent("10.0%");
+    expect(within(widget).getByText("100K")).toBeVisible();
     expect(store.getState().piRpc.sessions.A.contextComposition?.state).toBe("stale");
     view.unmount();
     expect([...transport.handlers.values()].reduce((sum, handlers) => sum + handlers.size, 0)).toBe(
@@ -378,9 +381,9 @@ describe("selected-session context data and presentation", () => {
         }),
       ),
     );
-    expect(screen.getByRole("region", { name: "Context composition" })).not.toHaveTextContent(
-      "25.0%",
-    );
+    const widget = screen.getByRole("region", { name: "Context composition" });
+    expect(widget).not.toHaveTextContent("25.0%");
+    expect(within(widget).queryByText("100K")).not.toBeInTheDocument();
     act(() => {
       store.dispatch(sessionDisconnected("A"));
       store.dispatch(sessionRemoved("A"));
