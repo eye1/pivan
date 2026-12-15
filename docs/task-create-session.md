@@ -20,21 +20,29 @@ pivan-harness task-create-session --questionnaire --omit planning-model
 Before delegating from a GUI session, send the `--questionnaire` output as a fenced
 JSON block and wait for answers. Repeat `--omit planning-model`, `--omit implementation-model`
 or `--omit autostart` for choices the operator already stated. With all choices omitted,
-stdout is empty; otherwise it is a single `pivan-questionnaire` object. Both model
-questions offer **App default**, currently selectable models from task planning and
+stdout is empty; otherwise it is a single `pivan-questionnaire` object. Implementation
+start and model are one choice, **Start implementation** (`implementation`), when neither
+is stated: **Don't start**, **App default**, currently selectable models from task planning and
 worker launches recorded in this workspace in the last 14 days (in catalog order),
 and **Other** for a full model ref. This uses Pivan's existing task-summary cache;
 it does not scan cards or chat transcripts for the questionnaire. Ordinary chats
 and later model switches not recorded on the card do not count.
 With no matches, App default and Other remain. If the task cache or live catalog
 is unavailable or incomplete, only confirmed choices appear and a brief diagnostic
-goes to stderr. Omitting both model questions skips both lookups.
+goes to stderr. Lookups run only when a shown question offers models; omitting the
+planning model and the implementation model skips them.
 This mode exits 0 and never submits; it cannot be combined with `--input`, `--observe`
 or `--request-id`.
 
-Use the latest operator choices: App default omits the model override; pass selected
-refs unchanged as `model`. Map Yes/No to `autostartImplementation` true/false. Use an
-implementation model only with Yes; with No, drop that choice and tell the operator.
+Map answers as follows. Planning App default omits the planning override; a planning ref
+is passed unchanged as `model`. For the combined start choice, **Don't start** sends
+`autostartImplementation: false` with no implementation override; **App default** sends
+`autostartImplementation: true` with no model override; a listed or valid typed ref sends
+`autostartImplementation: true` with that model. Partial answers keep the stated
+choice: a stated start with the model question alone keeps `true` and applies the selected
+model or App default; a stated model with the Yes/No question applies the model only for Yes,
+and No drops it. A stated **Don't start** omits both implementation fields. An invalid
+**Other** ref asks for a valid choice and never falls back silently.
 
 ## Public helper
 

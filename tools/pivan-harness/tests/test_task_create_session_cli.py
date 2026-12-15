@@ -169,6 +169,15 @@ def test_skipping_both_model_questions_does_not_discover_or_read_history(monkeyp
         assert [q["id"] for q in json.loads(result.out)["questions"]] == ["autostart"]
 
 
+def test_implementation_group_offers_dont_start_before_models(monkeypatch, capsys):
+    monkeypatch.setattr(sys, "argv", [str(MODULE), "--questionnaire"])
+    monkeypatch.setattr(creator, "discover", lambda **_: {"status": "ok", "models": [], "warnings": []})
+    assert creator.main() == 0
+    implementation = json.loads(capsys.readouterr().out)["questions"][1]
+    assert implementation["id"] == "implementation"
+    assert [option["value"] for option in implementation["options"]] == ["no-start", "app-default"]
+
+
 @pytest.mark.parametrize(("warning", "recent"), [(None, False), ("Some task records are refreshing.", True)])
 def test_questionnaire_requests_task_choices_once_for_both_rows(monkeypatch, capsys, warning, recent):
     monkeypatch.setattr(sys, "argv", [str(MODULE), "--questionnaire"])
@@ -185,9 +194,10 @@ def test_questionnaire_requests_task_choices_once_for_both_rows(monkeypatch, cap
     result = capsys.readouterr()
     assert result.err == (f"{warning}\n" if warning else "")
     expected = ["app-default"] + (["fixture/worker"] if recent else [])
-    for question in json.loads(result.out)["questions"][:2]:
-        assert [option["value"] for option in question["options"]] == expected
-        assert question["allowOther"]
+    planning, implementation = json.loads(result.out)["questions"]
+    assert [option["value"] for option in planning["options"]] == expected
+    assert [option["value"] for option in implementation["options"]] == ["no-start", *expected]
+    assert planning["allowOther"] and implementation["allowOther"]
 
 
 @pytest.mark.parametrize("known", [True, False])
