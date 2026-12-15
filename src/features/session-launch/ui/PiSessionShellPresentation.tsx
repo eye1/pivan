@@ -21,7 +21,7 @@ import {
   type PiSessionTabView,
 } from "../hooks/usePiSessionShell";
 import { piSessionStatusClass } from "../domain/shellModel";
-import type { PinnedSession } from "../domain/pinnedSessions";
+import type { PinnedResumeState, PinnedSession } from "../domain/pinnedSessions";
 import { useOpenSessionPins, usePinnedSessionGroups } from "../hooks/usePinnedSessions";
 import { SessionPinButton } from "./SessionPinButton";
 import { usePinnedSessionResume } from "../hooks/usePinnedSessionResume";
@@ -610,6 +610,31 @@ function PinnedSessionsList() {
   );
 }
 
+const pinnedStateMarkers = {
+  open: { label: "Open", tooltip: "Open in a tab" },
+  closed: { label: "Closed", tooltip: "Closed: select to reopen" },
+} as const;
+
+function PinnedStateIcon({ state }: { state: PinnedResumeState }) {
+  const marker = pinnedStateMarkers[state];
+  return (
+    <span
+      className="pi-session-pinned-state-icon"
+      role="img"
+      aria-label={marker.label}
+      title={marker.tooltip}
+    >
+      <svg viewBox="0 0 12 12" aria-hidden="true" focusable="false">
+        {state === "open" ? (
+          <circle cx="6" cy="6" r="3.5" fill="currentColor" />
+        ) : (
+          <circle cx="6" cy="6" r="3" fill="none" stroke="currentColor" strokeWidth={1.5} />
+        )}
+      </svg>
+    </span>
+  );
+}
+
 function PinnedSessionRow({
   pin,
   workspaceRoot,
@@ -625,7 +650,7 @@ function PinnedSessionRow({
 }) {
   const active = useContext(ActivePiSessionContext);
   const statusId = useId();
-  const { status, disabled, error, activate } = usePinnedSessionResume(
+  const { state, status, disabled, error, activate } = usePinnedSessionResume(
     pin,
     workspaceRoot,
     openTab,
@@ -633,6 +658,9 @@ function PinnedSessionRow({
   );
   const selected = openTab !== undefined && openTab.sessionId === active;
   const label = openTab?.label ?? pin.label;
+  const description = [state ? pinnedStateMarkers[state].label : null, status]
+    .filter(Boolean)
+    .join(" · ");
   return (
     <div className="pi-session-pinned-item">
       <div className="pi-session-sidebar-row pi-session-pinned-row">
@@ -654,9 +682,15 @@ function PinnedSessionRow({
         </button>
         <div className="pi-session-tab-subtitle pi-session-pinned-status">
           <SidebarSessionTypeIcon role={pin.kind === "epic" ? "epic" : "other"} />
-          <span id={statusId} className="pi-session-tab-status-word">
-            {status}
+          {state ? <PinnedStateIcon state={state} /> : null}
+          <span id={statusId} className="pi-session-tab-status-screen-reader">
+            {description}
           </span>
+          {status ? (
+            <span className="pi-session-tab-status-word" aria-hidden="true">
+              {status}
+            </span>
+          ) : null}
           <SessionPinButton label={label} pinned onClick={() => toggle(pin)} />
         </div>
       </div>

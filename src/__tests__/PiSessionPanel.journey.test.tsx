@@ -98,6 +98,10 @@ it("pins a sidebar row without selecting it, reopens its exact history, and unpi
   );
   show("Pinned");
   const open = pane("Pinned").getByRole("button", { name: "Assistant", description: "Open" });
+  expect(pane("Pinned").getByRole("img", { name: "Open" })).toHaveAttribute(
+    "title",
+    "Open in a tab",
+  );
   fireEvent.click(open);
   expect(open).toHaveAttribute("aria-current", "true");
   expect(getState().harness.liveCockpitSessionId).toBe(21);
@@ -113,6 +117,7 @@ it("pins a sidebar row without selecting it, reopens its exact history, and unpi
   expect(getState().harness.liveCockpitSessionId).toBe(22);
   show("Pinned");
   expect(pane("Pinned").getByRole("heading", { name: "E0005 · smoke" })).toBeVisible();
+  expect(await pane("Pinned").findByRole("img", { name: "Closed" })).toBeInTheDocument();
   fireEvent.click(
     await pane("Pinned").findByRole("button", { name: label, description: "Closed" }),
   );

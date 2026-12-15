@@ -146,17 +146,21 @@ describe("pinned AI sessions", () => {
   });
 
   it.each([
-    [undefined, false, "checking", "Checking…", true],
-    [undefined, false, "missing", "Session file unavailable", true],
-    [undefined, false, "error", "Session lookup failed", false],
-    [undefined, false, "ready", "Closed", false],
-    [undefined, true, "ready", "Resuming…", true],
-    ["idle", true, "missing", "Open", false],
-    ["error", false, "checking", "Open · Session error", false],
+    [undefined, false, "checking", null, "Checking…", true],
+    [undefined, false, "missing", null, "Session file unavailable", true],
+    [undefined, false, "error", null, "Session lookup failed", false],
+    [undefined, false, "ready", "closed", null, false],
+    [undefined, true, "ready", null, "Resuming…", true],
+    ["idle", true, "missing", "open", null, false],
+    ["error", false, "checking", "open", "Session error", false],
   ] as const)(
     "presents pin state (open=%s, pending=%s, lookup=%s)",
-    (open, pending, lookup, status, disabled) => {
-      expect(pinnedResumePresentation(open, pending, lookup)).toEqual({ status, disabled });
+    (open, pending, lookup, state, status, disabled) => {
+      expect(pinnedResumePresentation(open, pending, lookup)).toEqual({
+        state,
+        status,
+        disabled,
+      });
     },
   );
 
