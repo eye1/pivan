@@ -94,6 +94,7 @@
     "session_context",
     "start_authority",
     "display_type",
+    "creator_epic_id",
     "fresh_conversation",
     "app",
     "state"

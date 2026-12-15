@@ -126,6 +126,7 @@ impl Fixture {
             session_id: "next",
             session_prompt: None,
             display_type: None,
+            creator_epic_id: None,
             session_file_path: Some("/fixture/next.jsonl"),
             fresh_conversation: false,
             origin: LaunchOriginInput {
