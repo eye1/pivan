@@ -5,6 +5,7 @@ import json
 import os
 import re
 import sys
+import time
 from urllib.request import Request, urlopen
 
 
@@ -20,8 +21,19 @@ DEPENDENCIES = {
 }
 
 
+LISTING_RETRY_DELAYS = (2, 4, 8, 15, 15, 15)
+LISTING_DEADLINE_SECONDS = 100
+SUMMARY_LIMIT = 1500
+
+
 class InvalidVerdict(RuntimeError):
     pass
+
+
+class ListingRefused(InvalidVerdict):
+    def __init__(self, reason, summary):
+        super().__init__(reason)
+        self.summary = summary
 
 
 def require(condition, reason):
@@ -29,7 +41,7 @@ def require(condition, reason):
         raise InvalidVerdict(reason)
 
 
-def verdict(needs, jobs, *, run_id, attempt, head):
+def classify(needs):
     require(isinstance(needs, dict) and set(needs) == {"classify-changes", *DEPENDENCIES},
             "missing or changed workflow dependency contract")
     require(all(isinstance(value, dict) for value in needs.values()), "malformed dependency")
@@ -46,6 +58,17 @@ def verdict(needs, jobs, *, run_id, attempt, head):
     require(selected["full_ci"] == heavy, "inconsistent full/domain classification")
     require(sum((heavy, selected["docs_only"], selected["release_metadata_only"])) == 1,
             "inconsistent docs/release/source classification")
+    for dependency, (flag, _names) in DEPENDENCIES.items():
+        require(needs[dependency].get("result") == ("success" if selected[flag] else "skipped"),
+                "unexpected dependency result: " + dependency)
+    return selected
+
+
+def verdict(needs, jobs, *, run_id, attempt, head):
+    return judge_jobs(classify(needs), jobs, run_id=run_id, attempt=attempt, head=head)
+
+
+def judge_jobs(selected, jobs, *, run_id, attempt, head):
     require(isinstance(jobs, list) and jobs, "current-attempt jobs unavailable")
     seen = set()
     by_name = {}
@@ -69,12 +92,9 @@ def verdict(needs, jobs, *, run_id, attempt, head):
 
     successful("Change scope / Repository checks")
     inactive = []
-    for dependency, (flag, names) in DEPENDENCIES.items():
-        active = selected[flag]
-        require(needs[dependency].get("result") == ("success" if active else "skipped"),
-                "unexpected dependency result: " + dependency)
+    for flag, names in DEPENDENCIES.values():
         for name in names:
-            if active:
+            if selected[flag]:
                 successful(name)
             else:
                 inactive.append(name)
@@ -85,12 +105,18 @@ def verdict(needs, jobs, *, run_id, attempt, head):
             "reason": "classification and every applicable CI job succeeded"}
 
 
-def current_jobs(query):
+def current_jobs(query, observed=None):
     jobs, total = [], None
+    if observed is not None:
+        observed.clear()
+        observed.update(pages=[], jobs=jobs)
     for page in range(1, 11):
         raw = query(page)
         require(isinstance(raw, dict), "malformed job envelope")
         count, batch = raw.get("total_count"), raw.get("jobs")
+        if observed is not None:
+            observed["total_count"] = count
+            observed["pages"].append(len(batch) if isinstance(batch, list) else None)
         require(type(count) is int and 0 < count <= 1000
                 and (total is None or count == total), "missing or changing job count")
         require(isinstance(batch, list) and len(batch) <= 100, "malformed job page")
@@ -101,6 +127,33 @@ def current_jobs(query):
             return jobs
         require(len(batch) == 100, "truncated job pagination")
     raise InvalidVerdict("job pagination exceeds supported bound")
+
+
+def describe_read(observed, reads):
+    jobs = observed.get("jobs") or []
+    rows = [[job.get(key) for key in ("id", "name", "run_attempt", "status", "conclusion")]
+            if isinstance(job, dict) else None for job in jobs[:30]]
+    summary = json.dumps({"reads": reads, "total_count": observed.get("total_count"),
+                          "entries_per_page": observed.get("pages"), "entries": len(jobs),
+                          "jobs": rows}, separators=(",", ":"))
+    return summary[:SUMMARY_LIMIT]
+
+
+def settled_verdict(needs, query, *, run_id, attempt, head, sleep=time.sleep, clock=time.monotonic,
+                    delays=LISTING_RETRY_DELAYS, deadline=LISTING_DEADLINE_SECONDS):
+    selected = classify(needs)
+    observed, started, reads = {}, clock(), 0
+    for delay in (*delays, None):
+        reads += 1
+        try:
+            jobs = current_jobs(query, observed)
+            return judge_jobs(selected, jobs, run_id=run_id, attempt=attempt, head=head)
+        except (InvalidVerdict, ValueError, OSError) as exc:
+            failure = exc
+        if delay is None or clock() - started + delay > deadline:
+            break
+        sleep(delay)
+    raise ListingRefused(f"{failure} (after {reads} reads)", describe_read(observed, reads))
 
 
 def main():
@@ -125,11 +178,13 @@ def main():
             require(len(raw) <= 2 * 1024 * 1024, "job response exceeds supported bound")
             return json.loads(raw)
 
-        result = verdict(needs, current_jobs(query), run_id=run_id, attempt=attempt, head=head)
+        result = settled_verdict(needs, query, run_id=run_id, attempt=attempt, head=head)
         print(json.dumps(result, sort_keys=True))
         return 0
     except (RuntimeError, ValueError, TypeError, KeyError, OSError) as exc:
         print("Required CI refused: " + str(exc)[:400], file=sys.stderr)
+        if isinstance(exc, ListingRefused):
+            print("Required CI last job read: " + exc.summary, file=sys.stderr)
         return 1
 
 
