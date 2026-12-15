@@ -15,6 +15,7 @@ Prepare the current Pivan checkout for local validation and dev-app smoke.
 
 Default behavior:
   - verifies Python, primary-root input, Node/npm and Rust tooling
+  - warns when the selected Python cannot import the development-only Vulture pin
   - runs npm ci only when local node_modules or required npm binaries are missing/stale
   - checks dev-smoke helper scripts and prints the standard smoke command sequence
   - enables the pre-push hook if core.hooksPath is unset
@@ -65,6 +66,9 @@ info "Repo root: $ROOT_DIR"
 . "$ROOT_DIR/scripts/python_runtime.sh"
 pivan_select_python || exit $?
 info "Python: $PYTHON ($PYTHON_VERSION)"
+if ! "$PYTHON" -I -B -c 'import vulture' >/dev/null 2>&1; then
+  warn "Vulture is not importable by $PYTHON; the Python dead-code check refuses and its harness tests skip locally. Recipe: docs/development-testing.md#prepare-a-checkout"
+fi
 if [ "$CHECK_ONLY" -eq 0 ]; then
   . "$ROOT_DIR/scripts/cargo_worktree.sh"
   pivan_cargo_admit "$PYTHON" "$ROOT_DIR" || exit $?
