@@ -26,4 +26,4 @@ export const setupNative = {
   selectWorkspaceRoot,
   validateWorkspaceRoot,
   runPiReadinessCheck,
-} satisfies SetupCapabilities<WorkspaceSummary> & Record<string, unknown>;
+} satisfies SetupCapabilities<WorkspaceSummary>;

@@ -43,3 +43,23 @@ export function repositoryNameFromRemote(remote: string) {
 export function parentPath(path: string) {
   return path.replace(/[\\/]+$/, "").replace(/[\\/][^\\/]+$/, "");
 }
+
+export function cloneTargetForDestination(
+  parent: string,
+  remote: string,
+  recommendedPath?: string,
+) {
+  return joinPath(parent, repositoryNameFromRemote(remote) ?? lastPathSegment(recommendedPath));
+}
+
+export function cloneTargetForRemoteEdit(
+  remote: string,
+  target: string,
+  recommendedPath: string | undefined,
+  targetTouched: boolean,
+) {
+  if (targetTouched) return null;
+  const name = repositoryNameFromRemote(remote);
+  const base = parentPath(target || recommendedPath || "");
+  return name && base ? joinPath(base, name) : null;
+}
