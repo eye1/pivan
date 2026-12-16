@@ -1,5 +1,5 @@
 import { ESLint } from "eslint";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { scripts } from "../../package.json";
 
 const eslint = new ESLint();
@@ -22,6 +22,10 @@ async function lint(code: string, filePath = productionPath) {
 const errorFor = (ruleId: string) => expect.objectContaining({ ruleId, severity: 2 });
 
 describe("production typed lint", () => {
+  beforeAll(async () => {
+    expect(await lint("export {};")).toEqual([]);
+  }, 20_000);
+
   it.each([
     [
       floatingRule,
