@@ -1,5 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createLiveAuthWorkflow } from "../application/liveAuth";
+import {
+  createPiAuthDialogOperations,
+  type OneShotOutcome,
+} from "../application/piAuthDialogOperations";
 import {
   listenPiAuthEvents,
   piAuthCancelOperation,
@@ -16,7 +20,6 @@ import { formatError } from "../../../lib/format";
 import {
   buildLoginMethodGroups,
   isInteractiveLoginMethod,
-  matchesProviderRef,
   safeEventSummary,
 } from "../domain/piAuthDialogModel";
 
@@ -57,11 +60,6 @@ export function usePiAuthDialogController({
   const [message, setMessage] = useState<string | null>(null);
   const [events, setEvents] = useState<string[]>([]);
   const [currentPrompt, setCurrentPrompt] = useState<PiAuthPromptRequest | null>(null);
-  const activePrompt = useRef<PiAuthPromptRequest | null>(null);
-  const publishPrompt = (prompt: PiAuthPromptRequest | null) => {
-    activePrompt.current = prompt;
-    setCurrentPrompt(prompt);
-  };
   const [promptValue, setPromptValue] = useState("");
   const [authUrl, setAuthUrl] = useState<string | null>(null);
   const [deviceCode, setDeviceCode] = useState<DeviceCodeState | null>(null);
@@ -70,8 +68,22 @@ export function usePiAuthDialogController({
       listen: listenPiAuthEvents,
       start: piAuthStartLogin,
       cancel: piAuthCancelOperation,
+      respond: piAuthRespondPrompt,
     }),
   );
+
+  const [operations] = useState(() =>
+    createPiAuthDialogOperations({
+      list: piAuthListProviders,
+      login: piAuthLogin,
+      logout: piAuthLogout,
+    }),
+  );
+
+  const publishPrompt = (prompt: PiAuthPromptRequest | null) => {
+    liveAuth.setPrompt(prompt);
+    setCurrentPrompt(prompt);
+  };
 
   const resetLiveState = () => {
     publishPrompt(null);
@@ -81,39 +93,21 @@ export function usePiAuthDialogController({
   };
 
   useEffect(() => {
-    let cancelled = false;
-    void piAuthListProviders()
-      .then((result) => {
-        if (cancelled) return;
-        setProviders(result.providers);
-        if (providerRef?.trim()) {
-          const matches = result.providers.filter((provider) =>
-            matchesProviderRef(provider, providerRef),
-          );
-          if (matches.length === 1) {
-            setSelectedProvider(matches[0]);
-            setStep(mode === "logout" ? "provider" : "method");
-            return;
-          }
-          setMessage(
-            matches.length > 1
-              ? `Multiple providers match “${providerRef}”. Choose one below.`
-              : `No provider matched “${providerRef}”. Choose a provider below.`,
-          );
-        }
-        setStep("provider");
-      })
-      .catch((error: unknown) => {
-        if (!cancelled) {
-          setMessage(formatError(error, "load Pi auth providers"));
-          setStep("provider");
-        }
-      });
+    const retireLoad = operations.loadProviders(mode, providerRef, (outcome) => {
+      if (outcome.status === "failed") {
+        setMessage(formatError(outcome.error, "load Pi auth providers"));
+      } else {
+        setProviders(outcome.providers);
+        if (outcome.selection.kind === "match") setSelectedProvider(outcome.selection.provider);
+        else if (outcome.selection.message) setMessage(outcome.selection.message);
+      }
+      setStep(outcome.step);
+    });
     return () => {
-      cancelled = true;
+      retireLoad();
       liveAuth.cancel();
     };
-  }, [mode, providerRef, liveAuth]);
+  }, [mode, providerRef, liveAuth, operations]);
 
   const logoutProviders = useMemo(
     () => providers.filter((provider) => provider.storedCredential),
@@ -207,73 +201,43 @@ export function usePiAuthDialogController({
     }
   };
 
-  const runLogin = async (
-    provider: PiAuthProviderOption,
-    method: "oauth" | "api_key",
-    value = "",
-  ) => {
-    if (method === "oauth") {
-      await runLiveLogin(provider, method);
-      return;
-    }
-    setStep("running");
-    setMessage("Saving API key through Pi…");
-    setEvents([]);
+  const applyOneShot = (outcome: OneShotOutcome, mode: PiAuthDialogProps["mode"]) => {
+    const action = mode === "login" ? "run Pi login" : "run Pi logout";
     try {
-      const result = await piAuthLogin({ providerId: provider.id, method, secret: value || null });
-      setEvents(result.events.map((event) => safeEventSummary(event)));
-      setMessage(result.message);
-      if (result.providers.length) setProviders(result.providers);
-      if (result.ok) {
-        setStep("done");
-        onComplete(result.message);
-      } else {
-        setStep("secret");
+      if (outcome.status === "failed") setMessage(formatError(outcome.error, action));
+      else {
+        setEvents(outcome.events);
+        setMessage(outcome.message);
+        if (outcome.providers) setProviders(outcome.providers);
       }
+      setStep(outcome.step);
+      if (outcome.status === "settled" && outcome.step === "done") onComplete(outcome.message);
     } catch (error) {
-      setMessage(formatError(error, "run Pi login"));
-      setStep("secret");
+      setMessage(formatError(error, action));
+      setStep(mode === "login" ? "secret" : "provider");
     } finally {
-      setSecret("");
+      if (outcome.clearSecret) setSecret("");
     }
   };
 
-  const runLogout = async (provider: PiAuthProviderOption) => {
+  const runLogout = (provider: PiAuthProviderOption) => {
     setStep("running");
     setMessage("Removing saved Pi credentials…");
     setEvents([]);
-    try {
-      const result = await piAuthLogout(provider.id);
-      setEvents(result.events.map((event) => safeEventSummary(event)));
-      setMessage(result.message);
-      if (result.providers.length) setProviders(result.providers);
-      if (result.ok) {
-        setStep("done");
-        onComplete(result.message);
-      } else {
-        setStep("provider");
-      }
-    } catch (error) {
-      setMessage(formatError(error, "run Pi logout"));
-      setStep("provider");
-    }
+    return operations.logout(provider.id).then((outcome) => applyOneShot(outcome, "logout"));
   };
 
-  const submitPromptResponse = async (prompt: PiAuthPromptRequest, value: string) => {
-    const operationId = liveAuth.operationId;
-    if (!operationId || activePrompt.current !== prompt) return;
-    const stillCurrent = () =>
-      liveAuth.operationId === operationId && activePrompt.current === prompt;
-    setMessage("Sending response to Pi…");
-    try {
-      await piAuthRespondPrompt({ operationId, promptId: prompt.id, value });
-      if (!stillCurrent()) return;
-      setPromptValue("");
-      publishPrompt(null);
-      setMessage("Waiting for Pi auth to continue…");
-    } catch (error) {
-      if (stillCurrent()) setMessage(formatError(error, "send Pi auth prompt response"));
-    }
+  const submitPromptResponse = (prompt: PiAuthPromptRequest, value: string) => {
+    void liveAuth.respond(prompt, value, (update) => {
+      if (update.status === "sending") setMessage("Sending response to Pi…");
+      else if (update.status === "failed") {
+        setMessage(formatError(update.error, "send Pi auth prompt response"));
+      } else {
+        setPromptValue("");
+        setCurrentPrompt(null);
+        setMessage("Waiting for Pi auth to continue…");
+      }
+    });
   };
 
   const cancelLiveAuth = () => {
@@ -303,11 +267,17 @@ export function usePiAuthDialogController({
     setSelectedProvider(provider);
     setSelectedMethod(method);
     if (method === "api_key") setStep("secret");
-    else void runLogin(provider, "oauth");
+    else void runLiveLogin(provider, "oauth");
   };
 
   const submitApiKey = () => {
-    if (selectedProvider && secret.trim()) void runLogin(selectedProvider, "api_key", secret);
+    if (!selectedProvider || !secret.trim()) return;
+    setStep("running");
+    setMessage("Saving API key through Pi…");
+    setEvents([]);
+    void operations
+      .login(selectedProvider.id, secret)
+      .then((outcome) => applyOneShot(outcome, "login"));
   };
 
   const submitPrompt = () => {

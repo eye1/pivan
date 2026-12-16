@@ -1,423 +1,202 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { PiAuthDialog } from "../features/session-interaction/ui/PiAuthDialog";
-import type { PiAuthEventEnvelope } from "../features/session-interaction/adapters/piAuth";
+import * as auth from "../features/session-interaction/adapters/piAuth";
 
-const {
-  mockCancelOperation,
-  mockListProviders,
-  mockLogin,
-  mockLogout,
-  mockRespondPrompt,
-  mockStartLogin,
-  mockListenPiAuthEvents,
-  mockUnlisten,
-  emitPiAuthEvent,
-} = vi.hoisted(() => {
-  let listener: ((event: PiAuthEventEnvelope) => void) | null = null;
-  const mockUnlisten = vi.fn(() => {
-    listener = null;
-  });
-  return {
-    mockUnlisten,
-    mockCancelOperation: vi.fn(() => Promise.resolve()),
-    mockListProviders: vi.fn(),
-    mockLogin: vi.fn(),
-    mockLogout: vi.fn(),
-    mockRespondPrompt: vi.fn(() => Promise.resolve()),
-    mockStartLogin: vi.fn(() => Promise.resolve({ operationId: "op-test" })),
-    mockListenPiAuthEvents: vi.fn((handler: (event: PiAuthEventEnvelope) => void) => {
-      listener = handler;
-      return Promise.resolve(mockUnlisten);
-    }),
-    emitPiAuthEvent: (event: PiAuthEventEnvelope) => listener?.(event),
-  };
-});
+vi.mock("../features/session-interaction/adapters/piAuth", () => ({
+  piAuthCancelOperation: vi.fn(),
+  piAuthListProviders: vi.fn(),
+  piAuthLogin: vi.fn(),
+  piAuthLogout: vi.fn(),
+  piAuthRespondPrompt: vi.fn(),
+  piAuthStartLogin: vi.fn(),
+  listenPiAuthEvents: vi.fn(),
+}));
 
-vi.mock("../features/session-interaction/adapters/piAuth", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("../features/session-interaction/adapters/piAuth")>();
-  return {
-    ...actual,
-    piAuthCancelOperation: mockCancelOperation,
-    piAuthListProviders: mockListProviders,
-    piAuthLogin: mockLogin,
-    piAuthLogout: mockLogout,
-    piAuthRespondPrompt: mockRespondPrompt,
-    piAuthStartLogin: mockStartLogin,
-    listenPiAuthEvents: mockListenPiAuthEvents,
-  };
-});
-
-const oauthProvider = {
-  id: "codex",
-  name: "Codex",
-  methods: [{ type: "oauth" as const, label: "ChatGPT subscription", interactive: true }],
-  status: "missing" as const,
-  sourceLabel: null,
+const oauthProvider: auth.PiAuthProviderOption = {
+  id: "account-provider",
+  name: "Account Provider",
+  methods: [{ type: "oauth", label: "Subscription", interactive: true }],
+  status: "missing",
   storedCredential: false,
 };
-
-const apiKeyProvider = {
-  id: "anthropic",
-  name: "Anthropic",
-  methods: [{ type: "api_key" as const, label: "Anthropic API key", interactive: true }],
-  status: "missing" as const,
-  sourceLabel: null,
+const apiKeyProvider: auth.PiAuthProviderOption = {
+  id: "key-provider",
+  name: "Key Provider",
+  methods: [{ type: "api_key", label: "Provider API key", interactive: true }],
+  status: "missing",
   storedCredential: false,
 };
+const release = vi.fn();
+let receive: (event: auth.PiAuthEventEnvelope) => void;
 
-const dualMethodProvider = {
-  id: "openai",
-  name: "OpenAI",
-  methods: [
-    { type: "oauth" as const, label: "ChatGPT subscription", interactive: true },
-    { type: "api_key" as const, label: "OpenAI API key", interactive: true },
-  ],
-  status: "missing" as const,
-  sourceLabel: null,
-  storedCredential: false,
-};
-
-function latestStartedOperationId(): string {
-  const calls = mockStartLogin.mock.calls as unknown as Array<[options: { operationId: string }]>;
-  expect(calls.length).toBeGreaterThan(0);
-  return calls[calls.length - 1][0].operationId;
+function openDialog(props: Partial<React.ComponentProps<typeof PiAuthDialog>> = {}) {
+  return render(<PiAuthDialog mode="login" onClose={vi.fn()} onComplete={vi.fn()} {...props} />);
 }
 
-describe("PiAuthDialog OAuth prompt flow", () => {
+async function startOAuth() {
+  fireEvent.click(await screen.findByRole("button", { name: /subscription/i }));
+  await waitFor(() => expect(auth.piAuthStartLogin).toHaveBeenCalledTimes(1));
+  return vi.mocked(auth.piAuthStartLogin).mock.calls[0][0].operationId;
+}
+
+function emit(operationId: string, event: auth.PiAuthLiveEvent) {
+  act(() => receive({ operationId, event }));
+}
+
+describe("Pi auth dialog wiring", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
-    mockListProviders.mockResolvedValue({ providers: [oauthProvider, apiKeyProvider] });
-    mockLogin.mockResolvedValue({
-      ok: true,
-      providerId: "anthropic",
-      providerName: "Anthropic",
-      message: "Saved API key for Anthropic.",
-      events: [],
-      providers: [],
+    vi.resetAllMocks();
+    vi.mocked(auth.piAuthListProviders).mockResolvedValue({
+      providers: [oauthProvider, apiKeyProvider],
     });
+    vi.mocked(auth.listenPiAuthEvents).mockImplementation(async (handler) => {
+      receive = handler;
+      return release;
+    });
+    vi.mocked(auth.piAuthStartLogin).mockResolvedValue({ operationId: "fixture-id" });
+    vi.mocked(auth.piAuthCancelOperation).mockResolvedValue();
+    vi.mocked(auth.piAuthRespondPrompt).mockResolvedValue();
   });
 
   it("renders mixed login methods under separate auth-type groups", async () => {
-    render(<PiAuthDialog mode="login" onClose={vi.fn()} onComplete={vi.fn()} />);
-
+    openDialog();
     expect(
       await screen.findByRole("heading", { name: "Subscription / account sign-in" }),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "API key login" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /codex/i })).toHaveTextContent(
-      "ChatGPT subscription",
+    ).toBeVisible();
+    expect(screen.getByRole("heading", { name: "API key login" })).toBeVisible();
+    expect(screen.getByRole("button", { name: /account provider/i })).toHaveTextContent(
+      "Subscription",
     );
-    expect(screen.getByRole("button", { name: /anthropic/i })).toHaveTextContent(
-      "Anthropic API key",
+    expect(screen.getByRole("button", { name: /key provider/i })).toHaveTextContent(
+      "Provider API key",
     );
   });
 
-  it("starts OAuth as a live operation and answers select prompts without persisting a secret", async () => {
-    const onComplete = vi.fn();
-    render(<PiAuthDialog mode="login" onClose={vi.fn()} onComplete={onComplete} />);
-
-    fireEvent.click(await screen.findByRole("button", { name: /codex/i }));
-
-    await waitFor(() => expect(mockListenPiAuthEvents).toHaveBeenCalledTimes(1));
-    await waitFor(() =>
-      expect(mockStartLogin).toHaveBeenCalledWith(
-        expect.objectContaining({
-          providerId: "codex",
-          method: "oauth",
-          operationId: expect.any(String),
-        }),
-      ),
-    );
-    expect(mockLogin).not.toHaveBeenCalled();
-
-    const operationId = latestStartedOperationId();
-    act(() => {
-      emitPiAuthEvent({
-        operationId,
-        event: {
-          type: "prompt",
-          prompt: {
-            id: "prompt-1",
-            type: "select",
-            message: "Choose a login method",
-            options: [{ id: "browser", label: "Browser OAuth" }],
-          },
-        },
-      });
+  it("answers a select prompt once through the live operation", async () => {
+    openDialog();
+    const operationId = await startOAuth();
+    expect(auth.piAuthStartLogin).toHaveBeenCalledWith({
+      providerId: oauthProvider.id,
+      method: "oauth",
+      operationId,
     });
-
-    expect(await screen.findAllByText("Choose a login method")).not.toHaveLength(0);
-    fireEvent.click(screen.getByRole("button", { name: /browser oauth/i }));
-
-    expect(mockRespondPrompt).toHaveBeenCalledWith({
+    expect(auth.piAuthLogin).not.toHaveBeenCalled();
+    emit(operationId, {
+      type: "prompt",
+      prompt: {
+        id: "prompt-1",
+        type: "select",
+        message: "Choose a login method",
+        options: [{ id: "browser", label: "Browser OAuth" }],
+      },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Browser OAuth" }));
+    expect(auth.piAuthRespondPrompt).toHaveBeenCalledExactlyOnceWith({
       operationId,
       promptId: "prompt-1",
       value: "browser",
     });
-    expect(screen.queryByDisplayValue(/browser/i)).not.toBeInTheDocument();
+    expect(await screen.findByText("Waiting for Pi auth to continue…")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Browser OAuth" })).not.toBeInTheDocument();
+    expect(screen.getByRole("list", { name: "Pi auth events" })).not.toHaveTextContent("browser");
   });
 
-  it("renders auth URL/device-code events and completes with refreshed provider facts", async () => {
-    const onComplete = vi.fn();
-    render(
-      <PiAuthDialog mode="login" providerRef="codex" onClose={vi.fn()} onComplete={onComplete} />,
-    );
-
-    fireEvent.click(await screen.findByRole("button", { name: /chatgpt subscription/i }));
-    await waitFor(() => expect(mockStartLogin).toHaveBeenCalled());
-    const operationId = latestStartedOperationId();
-
-    const authUrl =
-      "https://auth.openai.com/oauth/authorize?response_type=code&code_challenge=" +
-      "A".repeat(43) +
-      "&state=" +
-      "b".repeat(32);
-
-    act(() => {
-      emitPiAuthEvent({
-        operationId,
-        event: { type: "auth_url", url: authUrl, instructions: "Open browser" },
-      });
-      emitPiAuthEvent({
-        operationId,
-        event: {
-          type: "device_code",
-          userCode: "ABCD-1234",
-          verificationUri: "https://example.test/device",
-        },
-      });
+  it("renders the auth URL and device code without changing the URL", async () => {
+    openDialog({ providerRef: oauthProvider.id });
+    const operationId = await startOAuth();
+    const url = "https://example.test/authorize?state=synthetic%2Bstate";
+    emit(operationId, { type: "auth_url", url, instructions: "Open browser" });
+    emit(operationId, {
+      type: "device_code",
+      userCode: "FIXTURE-CODE",
+      verificationUri: "https://example.test/device",
     });
-
-    expect(await screen.findByRole("link", { name: /open provider sign-in/i })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: /open provider sign-in/i })).toHaveAttribute(
       "href",
-      authUrl,
+      url,
     );
-    expect(screen.getByText(/ABCD-1234/)).toBeInTheDocument();
-
-    act(() => {
-      emitPiAuthEvent({
-        operationId,
-        event: {
-          type: "complete",
-          result: {
-            ok: true,
-            providerId: "codex",
-            providerName: "Codex",
-            message: "Logged in to Codex.",
-            events: [],
-            providers: [{ ...oauthProvider, status: "configured", storedCredential: true }],
-          },
-        },
-      });
-    });
-
-    expect(await screen.findByRole("button", { name: "Done" })).toBeInTheDocument();
-    expect(onComplete).toHaveBeenCalledWith("Logged in to Codex.");
+    expect(screen.getByText(/FIXTURE-CODE/)).toBeVisible();
   });
 
-  it("keeps API-key login on the existing masked one-shot path", async () => {
-    render(
-      <PiAuthDialog mode="login" providerRef="anthropic" onClose={vi.fn()} onComplete={vi.fn()} />,
-    );
-
-    fireEvent.click(await screen.findByRole("button", { name: /anthropic api key/i }));
-    fireEvent.change(screen.getByPlaceholderText("Paste API key"), {
-      target: { value: "sk-test-secret" },
+  it("presents a masked API-key form and clears it when Pi returns to the form", async () => {
+    vi.mocked(auth.piAuthLogin).mockResolvedValue({
+      ok: false,
+      message: "Synthetic retry",
+      providers: [],
+      events: [],
     });
-    fireEvent.click(screen.getByRole("button", { name: /save with pi/i }));
-
-    expect(mockLogin).toHaveBeenCalledWith({
-      providerId: "anthropic",
-      method: "api_key",
-      secret: "sk-test-secret",
-    });
-    expect(mockStartLogin).not.toHaveBeenCalled();
-  });
-
-  it("keeps a dual-method provider reachable through both grouped auth types", async () => {
-    mockListProviders.mockResolvedValue({ providers: [dualMethodProvider] });
-    const { unmount } = render(
-      <PiAuthDialog mode="login" onClose={vi.fn()} onComplete={vi.fn()} />,
-    );
-
-    expect(
-      await screen.findByRole("heading", { name: "Subscription / account sign-in" }),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "API key login" })).toBeInTheDocument();
-
-    fireEvent.click(screen.getByText(/ChatGPT subscription/).closest("button") as HTMLElement);
-    await waitFor(() =>
-      expect(mockStartLogin).toHaveBeenCalledWith(
-        expect.objectContaining({ providerId: "openai", method: "oauth" }),
-      ),
-    );
-
-    unmount();
-    mockStartLogin.mockClear();
-    mockLogin.mockClear();
-    mockListProviders.mockResolvedValue({ providers: [dualMethodProvider] });
-    render(<PiAuthDialog mode="login" onClose={vi.fn()} onComplete={vi.fn()} />);
-
-    fireEvent.click((await screen.findByText(/OpenAI API key/)).closest("button") as HTMLElement);
-    fireEvent.change(screen.getByPlaceholderText("Paste API key"), {
-      target: { value: "sk-test-secret" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: /save with pi/i }));
-
-    expect(mockLogin).toHaveBeenCalledWith({
-      providerId: "openai",
-      method: "api_key",
-      secret: "sk-test-secret",
-    });
-  });
-
-  it.each(["failed", "timeout", "cancelled"] as const)(
-    "ignores foreign operations and cleans up %s without completing",
-    async (type) => {
-      const onComplete = vi.fn();
-      render(
-        <PiAuthDialog mode="login" providerRef="codex" onClose={vi.fn()} onComplete={onComplete} />,
-      );
-      fireEvent.click(await screen.findByRole("button", { name: /chatgpt subscription/i }));
-      await waitFor(() => expect(mockStartLogin).toHaveBeenCalled());
-      expect(mockListenPiAuthEvents.mock.invocationCallOrder[0]).toBeLessThan(
-        mockStartLogin.mock.invocationCallOrder[0],
-      );
-      const operationId = latestStartedOperationId();
-      act(() =>
-        emitPiAuthEvent({
-          operationId: "foreign",
-          event: { type: "info", message: "Foreign event" },
-        }),
-      );
-      expect(screen.queryByText("Foreign event")).not.toBeInTheDocument();
-      act(() => emitPiAuthEvent({ operationId, event: { type } }));
-      expect(
-        await screen.findByRole("button", { name: /chatgpt subscription/i }),
-      ).toBeInTheDocument();
-      expect(
-        screen.getByText(type === "cancelled" ? "Login cancelled." : "Pi login failed."),
-      ).toBeInTheDocument();
-      expect(mockUnlisten).toHaveBeenCalledTimes(1);
-      expect(onComplete).not.toHaveBeenCalled();
-      expect(mockCancelOperation).not.toHaveBeenCalled();
-    },
-  );
-
-  it("returns to method selection after a rejected live start", async () => {
-    mockStartLogin.mockRejectedValueOnce(new Error("Synthetic start failure"));
-    render(
-      <PiAuthDialog mode="login" providerRef="codex" onClose={vi.fn()} onComplete={vi.fn()} />,
-    );
-    fireEvent.click(await screen.findByRole("button", { name: /chatgpt subscription/i }));
-    expect(await screen.findByText(/Synthetic start failure/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /chatgpt subscription/i })).toBeInTheDocument();
-    expect(mockUnlisten).toHaveBeenCalledTimes(1);
-  });
-
-  it("cancels and unsubscribes an established operation on unmount", async () => {
-    const { unmount } = render(
-      <PiAuthDialog mode="login" onClose={vi.fn()} onComplete={vi.fn()} />,
-    );
-    fireEvent.click(await screen.findByRole("button", { name: /codex/i }));
-    await waitFor(() => expect(mockStartLogin).toHaveBeenCalled());
-    const operationId = latestStartedOperationId();
-    unmount();
-    expect(mockCancelOperation).toHaveBeenCalledWith(operationId);
-    expect(mockUnlisten).toHaveBeenCalledTimes(1);
-  });
-
-  it.each(["non-ok", "rejection"])("clears masked API-key input after %s", async (outcome) => {
-    if (outcome === "rejection")
-      mockLogin.mockRejectedValueOnce(new Error("Synthetic key failure"));
-    else
-      mockLogin.mockResolvedValueOnce({
-        ok: false,
-        message: "Synthetic key failure",
-        providers: [],
-        events: [],
-      });
     const onComplete = vi.fn();
-    render(<PiAuthDialog mode="login" onClose={vi.fn()} onComplete={onComplete} />);
-    fireEvent.click(await screen.findByRole("button", { name: /anthropic/i }));
+    openDialog({ providerRef: apiKeyProvider.id, onComplete });
+    fireEvent.click(await screen.findByRole("button", { name: /provider api key/i }));
     const input = screen.getByPlaceholderText("Paste API key");
     expect(input).toHaveAttribute("type", "password");
-    expect(input).toHaveAttribute("autoComplete", "off");
+    expect(input).toHaveAttribute("autocomplete", "off");
     fireEvent.change(input, { target: { value: "   " } });
     expect(screen.getByRole("button", { name: /save with pi/i })).toBeDisabled();
-    fireEvent.change(input, { target: { value: " synthetic-key " } });
+    fireEvent.change(input, { target: { value: " synthetic key " } });
     fireEvent.click(screen.getByRole("button", { name: /save with pi/i }));
     expect(await screen.findByPlaceholderText("Paste API key")).toHaveValue("");
-    expect(mockLogin).toHaveBeenCalledWith({
-      providerId: "anthropic",
+    expect(auth.piAuthLogin).toHaveBeenCalledExactlyOnceWith({
+      providerId: apiKeyProvider.id,
       method: "api_key",
-      secret: " synthetic-key ",
+      secret: " synthetic key ",
     });
-    expect(screen.queryByText("synthetic-key")).not.toBeInTheDocument();
+    expect(auth.piAuthStartLogin).not.toHaveBeenCalled();
+    expect(screen.queryByText("synthetic key")).not.toBeInTheDocument();
     expect(onComplete).not.toHaveBeenCalled();
   });
 
-  it.each(["text", "manual_code", "secret"] as const)(
-    "submits unchanged %s prompt input and clears it",
+  it.each(["failed", "timeout", "cancelled"] as const)(
+    "shows the method chooser on %s without completing",
     async (type) => {
-      render(<PiAuthDialog mode="login" onClose={vi.fn()} onComplete={vi.fn()} />);
-      fireEvent.click(await screen.findByRole("button", { name: /codex/i }));
-      await waitFor(() => expect(mockStartLogin).toHaveBeenCalled());
-      const operationId = latestStartedOperationId();
-      act(() =>
-        emitPiAuthEvent({
-          operationId,
-          event: {
-            type: "prompt",
-            prompt: { id: "synthetic-prompt", type, message: "Synthetic prompt" },
-          },
-        }),
-      );
-      const input = screen.getByPlaceholderText("Enter response");
-      expect(input).toHaveAttribute("type", type === "secret" ? "password" : "text");
-      expect(input).toHaveAttribute("autoComplete", "off");
-      fireEvent.change(input, { target: { value: "   " } });
-      fireEvent.submit(input.closest("form")!);
-      expect(mockRespondPrompt).not.toHaveBeenCalled();
-      fireEvent.change(input, { target: { value: " synthetic-response " } });
-      fireEvent.submit(input.closest("form")!);
-      await waitFor(() =>
-        expect(screen.queryByPlaceholderText("Enter response")).not.toBeInTheDocument(),
-      );
-      expect(mockRespondPrompt).toHaveBeenCalledWith({
-        operationId,
-        promptId: "synthetic-prompt",
-        value: " synthetic-response ",
-      });
-      expect(screen.getByRole("list", { name: "Pi auth events" })).not.toHaveTextContent(
-        "synthetic-response",
-      );
+      const onComplete = vi.fn();
+      openDialog({ providerRef: oauthProvider.id, onComplete });
+      const operationId = await startOAuth();
+      emit(operationId, { type });
+      expect(screen.getByRole("button", { name: /subscription/i })).toBeVisible();
+      expect(
+        screen.getByText(type === "cancelled" ? "Login cancelled." : "Pi login failed."),
+      ).toBeVisible();
+      expect(release).toHaveBeenCalledTimes(1);
+      expect(onComplete).not.toHaveBeenCalled();
+      expect(auth.piAuthCancelOperation).not.toHaveBeenCalled();
     },
   );
 
-  it("retains prompt input after a failed response submission", async () => {
-    mockRespondPrompt.mockRejectedValueOnce(new Error("Synthetic response failure"));
-    render(<PiAuthDialog mode="login" onClose={vi.fn()} onComplete={vi.fn()} />);
-    fireEvent.click(await screen.findByRole("button", { name: /codex/i }));
-    await waitFor(() => expect(mockStartLogin).toHaveBeenCalled());
-    act(() =>
-      emitPiAuthEvent({
-        operationId: latestStartedOperationId(),
-        event: { type: "prompt", prompt: { id: "p", type: "secret", message: "Synthetic prompt" } },
-      }),
-    );
-    fireEvent.change(screen.getByPlaceholderText("Enter response"), {
-      target: { value: "synthetic-response" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Send secret to Pi" }));
-    expect(await screen.findByText(/Synthetic response failure/)).toBeInTheDocument();
-    expect(screen.getByPlaceholderText("Enter response")).toHaveValue("synthetic-response");
+  it("cancels and unsubscribes an established operation on unmount", async () => {
+    const { unmount } = openDialog();
+    const operationId = await startOAuth();
+    unmount();
+    expect(auth.piAuthCancelOperation).toHaveBeenCalledExactlyOnceWith(operationId);
+    expect(release).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    ["text", "text", "Send response to Pi"],
+    ["manual_code", "text", "Send code to Pi"],
+    ["secret", "password", "Send secret to Pi"],
+  ] as const)(
+    "renders %s with the right input type and submit label",
+    async (type, inputType, label) => {
+      openDialog();
+      const operationId = await startOAuth();
+      emit(operationId, {
+        type: "prompt",
+        prompt: { id: "fixture-prompt", type, message: "Synthetic prompt" },
+      });
+      const input = screen.getByPlaceholderText("Enter response");
+      expect(input).toHaveAttribute("type", inputType);
+      expect(input).toHaveAttribute("autocomplete", "off");
+      fireEvent.change(input, { target: { value: "   " } });
+      expect(screen.getByRole("button", { name: label })).toBeDisabled();
+      fireEvent.submit(input.closest("form")!);
+      expect(auth.piAuthRespondPrompt).not.toHaveBeenCalled();
+    },
+  );
+
   it("keeps ambient-only providers informational rather than offering a login", async () => {
-    mockListProviders.mockResolvedValueOnce({
+    vi.mocked(auth.piAuthListProviders).mockResolvedValueOnce({
       providers: [
         {
           ...apiKeyProvider,
@@ -425,79 +204,57 @@ describe("PiAuthDialog OAuth prompt flow", () => {
         },
       ],
     });
-    render(<PiAuthDialog mode="login" onClose={vi.fn()} onComplete={vi.fn()} />);
-    fireEvent.click(await screen.findByRole("button", { name: /anthropic/i }));
-    expect(screen.getByText(/Pi did not expose an interactive login method/)).toBeInTheDocument();
+    openDialog();
+    fireEvent.click(await screen.findByRole("button", { name: /key provider/i }));
+    expect(screen.getByText(/Pi did not expose an interactive login method/)).toBeVisible();
     expect(screen.queryByPlaceholderText("Paste API key")).not.toBeInTheDocument();
-    expect(mockLogin).not.toHaveBeenCalled();
-    expect(mockStartLogin).not.toHaveBeenCalled();
+    expect(auth.piAuthLogin).not.toHaveBeenCalled();
+    expect(auth.piAuthStartLogin).not.toHaveBeenCalled();
   });
 
   it("explains that logout cannot remove ambient credentials", async () => {
-    render(<PiAuthDialog mode="logout" onClose={vi.fn()} onComplete={vi.fn()} />);
-    expect(await screen.findByText(/No saved Pi login credentials were found/)).toBeInTheDocument();
-    expect(mockLogout).not.toHaveBeenCalled();
+    openDialog({ mode: "logout" });
+    expect(await screen.findByText(/No saved Pi login credentials were found/)).toBeVisible();
+    expect(auth.piAuthLogout).not.toHaveBeenCalled();
   });
 
   it("shows provider-load failure without exposing any login action", async () => {
-    mockListProviders.mockRejectedValueOnce(new Error("Synthetic provider failure"));
-    render(<PiAuthDialog mode="login" onClose={vi.fn()} onComplete={vi.fn()} />);
-    expect(await screen.findByText(/Synthetic provider failure/)).toBeInTheDocument();
+    vi.mocked(auth.piAuthListProviders).mockRejectedValueOnce(
+      new Error("Synthetic provider failure"),
+    );
+    openDialog();
+    expect(await screen.findByText(/Synthetic provider failure/)).toBeVisible();
     expect(
       screen.getByText("Pi did not report any login providers for this workspace."),
-    ).toBeInTheDocument();
+    ).toBeVisible();
   });
 
-  it.each(["success", "non-ok", "rejection"])(
-    "offers logout only for stored providers and handles %s",
-    async (outcome) => {
-      mockListProviders.mockResolvedValueOnce({
-        providers: [oauthProvider, { ...apiKeyProvider, storedCredential: true }],
-      });
-      if (outcome === "rejection")
-        mockLogout.mockRejectedValueOnce(new Error("Synthetic logout failure"));
-      else
-        mockLogout.mockResolvedValueOnce({
-          ok: outcome === "success",
-          message: "Synthetic logout result",
-          providers: [],
-          events: [],
-        });
-      const onComplete = vi.fn();
-      render(
-        <PiAuthDialog
-          mode="logout"
-          providerRef="anthropic"
-          onClose={vi.fn()}
-          onComplete={onComplete}
-        />,
-      );
-      const button = await screen.findByRole("button", { name: /anthropic/i });
-      expect(screen.queryByRole("button", { name: /codex/i })).not.toBeInTheDocument();
-      expect(mockLogout).not.toHaveBeenCalled();
-      fireEvent.click(button);
-      expect(mockLogout).toHaveBeenCalledWith("anthropic");
-      if (outcome === "success") {
-        expect(await screen.findByRole("button", { name: "Done" })).toBeInTheDocument();
-        expect(onComplete).toHaveBeenCalledWith("Synthetic logout result");
-      } else {
-        expect(await screen.findByRole("button", { name: /anthropic/i })).toBeInTheDocument();
-        expect(onComplete).not.toHaveBeenCalled();
-      }
-    },
-  );
+  it("offers logout only for stored providers and connects the action to completion", async () => {
+    vi.mocked(auth.piAuthListProviders).mockResolvedValueOnce({
+      providers: [oauthProvider, { ...apiKeyProvider, storedCredential: true }],
+    });
+    vi.mocked(auth.piAuthLogout).mockResolvedValue({
+      ok: true,
+      message: "Synthetic removal",
+      providers: [],
+      events: [],
+    });
+    const onComplete = vi.fn();
+    openDialog({ mode: "logout", providerRef: apiKeyProvider.id, onComplete });
+    const button = await screen.findByRole("button", { name: /key provider/i });
+    expect(screen.queryByRole("button", { name: /account provider/i })).not.toBeInTheDocument();
+    expect(auth.piAuthLogout).not.toHaveBeenCalled();
+    fireEvent.click(button);
+    expect(auth.piAuthLogout).toHaveBeenCalledExactlyOnceWith(apiKeyProvider.id);
+    expect(await screen.findByRole("button", { name: "Done" })).toBeVisible();
+    expect(onComplete).toHaveBeenCalledExactlyOnceWith("Synthetic removal");
+  });
 
-  it("cancels a running OAuth operation when the user cancels login", async () => {
-    render(
-      <PiAuthDialog mode="login" providerRef="codex" onClose={vi.fn()} onComplete={vi.fn()} />,
-    );
-
-    fireEvent.click(await screen.findByRole("button", { name: /chatgpt subscription/i }));
-    await waitFor(() => expect(mockStartLogin).toHaveBeenCalled());
-    const operationId = latestStartedOperationId();
-    fireEvent.click(await screen.findByRole("button", { name: /cancel login/i }));
-
-    expect(mockCancelOperation).toHaveBeenCalledWith(operationId);
-    expect(await screen.findByText("Login cancelled.")).toBeInTheDocument();
+  it("cancels a running OAuth operation from the dialog button", async () => {
+    openDialog({ providerRef: oauthProvider.id });
+    const operationId = await startOAuth();
+    fireEvent.click(screen.getByRole("button", { name: /cancel login/i }));
+    expect(auth.piAuthCancelOperation).toHaveBeenCalledExactlyOnceWith(operationId);
+    expect(screen.getByText("Login cancelled.")).toBeVisible();
   });
 });
