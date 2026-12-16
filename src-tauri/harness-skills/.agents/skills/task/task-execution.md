@@ -85,6 +85,45 @@ At consequential choices, and as discoveries accumulate, compare the **whole out
 
 Small localized task-needed adaptations, validation and clearly necessary repairs remain autonomous; unplanned files or ordinary test failures are not material by themselves. Current Stop/Pause, ownership and independent safety/human gates still bind.
 
+## Saved CI and foreground wait
+
+Use the reviewed, committed primary/main epic `repos.json`, never a feature-branch
+copy. It records hosted CI (`yes`/`no`) per repository and base, with required checks
+and their trusted producer for `yes`. Missing, unknown or contradictory setup is a
+gate for its owner. Refresh only on operator request under the
+[saved CI setup contract](https://github.com/eye1/pivan/blob/main/docs/pivan-harness-cli.md#saved-repository-ci-setup).
+
+Own the wait in the foreground using [gh-git's wait procedure](../gh-git/SKILL.md#waiting-for-ci).
+If a wait times out while checks are progressing, run it again: no approval or
+session end is needed. Diagnose failures, stalls and auth or provider errors instead of looping.
+
+## Checked PR merge
+
+Under A3, merge a clean, non-draft PR with `pivan-harness task-pr-merge` only if
+[action-specific stops](#action-specific-stops) (including Review/PR or deploy HITL)
+and task/repo policy permit. Every required check must succeed for the **exact current
+head**: pending, skipped or neutral is not success. `CI=no` means no hosted CI is
+expected, not that tests passed. A changed head or base needs fresh results; the
+base merely moving ahead does not. Real provider, review and protection refusals bind.
+
+Repository-configured push-triggered CI/CD may run after merge; that is not a manual
+deployment. Post-merge main CI is monitored asynchronously, not a close wait. An
+ordinary merge needs no install proof.
+
+## Action-specific stops
+
+Stop only the affected action for selected HITL gates; explicit no-deploy policy;
+out-of-scope manual deploys, reruns or releases, production changes or fleet
+rollout/reprovision; known failed required checks or guardrails; unregistered hosted
+failures or pending evidence; protected-branch bypass or direct-push requests;
+conflicts; unsafe branch state; missing credentials or network; operator scope or
+safety decisions; or unclear scope.
+
+A failed test, open PR or past worker failure does not block authorized analysis,
+repair or Resume. Never clear metadata or claim success to bypass a stop. Say which
+action is blocked, why, what is still safe and how to resolve it. On Resume, re-read
+current controls; operator changes apply from then on without rewriting earlier facts.
+
 ## Diagnosis and bounded necessary repair
 
 A failing local check or smoke blocks delivery, not authorized diagnosis or repair.

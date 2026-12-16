@@ -24,6 +24,7 @@ describe("app-owned harness skill packaging", () => {
     const reuse = readFileSync(resolve(bundleRoot, ".agents/skills/task/SKILL.md"), "utf8")
       .split("## Reusing loaded guidance")[1]
       .split("\n## ")[0];
+    expect(reuse).toMatch(/The app-supplied `AGENTS\.md` in project context\s+counts as read/);
     expect(reuse).toMatch(
       /Read the advertised\s+file if its content is absent, partial, summarized, changed or uncertain/,
     );
