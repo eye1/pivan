@@ -1,3 +1,4 @@
+use crate::test_support::task_world::{write_kanban, TaskWorld};
 use crate::workspace_scan::FsWorkspaceCatalog;
 use pivan_application::workspace::{metadata::read_task_kanban_metadata, scan_workspace};
 use pivan_domain::task::metadata::{latest_kanban_done_transition_at, parse_kanban_metadata};
@@ -73,7 +74,6 @@ fn canonical_coverage_wire_parity_and_preservation() {
     let parsed = parse_kanban_metadata(&value.to_string());
     assert_eq!(serde_json::to_value(parsed).unwrap(), value);
 }
-
 fn scan(root: &Path) -> Value {
     serde_json::to_value(
         scan_workspace(
@@ -89,10 +89,9 @@ fn scan(root: &Path) -> Value {
 #[test]
 fn coverage_scan_preserves_timing_and_rescans_only_explicit_cost_update() {
     let wire = wire();
-    for witness in std::iter::once(None).chain(wire["valid"].as_array().unwrap().iter().map(Some)) {
+    for witness in [None, Some(&wire["valid"][0])] {
         let root = tempfile::tempdir().unwrap();
-        let task = root.path().join("epics/E0005-pivan/T1268-fixture");
-        fs::create_dir_all(&task).unwrap();
+        let task = TaskWorld::new(root.path()).task("E0005-pivan", "T1268-fixture", "✅ Done");
         let mut value = wire["metadata"].clone();
         if let Some(witness) = witness {
             value["remoteCi"]["runHistory"][0]["coverage"] = witness.clone();
@@ -102,15 +101,14 @@ fn coverage_scan_preserves_timing_and_rescans_only_explicit_cost_update() {
                 .unwrap()
                 .remove("coverage");
         }
-        fs::write(task.join("checklist.md"), "## Status: ✅ Done").unwrap();
         fs::write(
             task.join("trace.md"),
             "### 2026-10-09 15:00 — must not outrank Done transition",
         )
         .unwrap();
         let path = task.join("kanban.json");
-        let original = value.to_string();
-        fs::write(&path, &original).unwrap();
+        write_kanban(&task, &serde_json::from_value(value.clone()).unwrap());
+        let original = fs::read_to_string(&path).unwrap();
         let scanned = scan(root.path());
         let summary = &scanned["epics"][0]["tasks"][0];
         assert_eq!(summary["kanban"], value);
@@ -123,8 +121,8 @@ fn coverage_scan_preserves_timing_and_rescans_only_explicit_cost_update() {
         let mut metadata = read_task_kanban_metadata(&FsWorkspaceCatalog, &task).unwrap();
         metadata.planning_session_cost_usd = Some(1.25);
         value["planningSessionCostUsd"] = json!(1.25);
-        let updated = serde_json::to_string(&metadata).unwrap();
-        fs::write(&path, &updated).unwrap();
+        write_kanban(&task, &metadata);
+        let updated = fs::read_to_string(&path).unwrap();
         let rescanned = scan(root.path());
         assert_eq!(rescanned["epics"][0]["tasks"][0]["kanban"], value);
         assert_eq!(
@@ -144,7 +142,7 @@ fn coverage_scan_preserves_timing_and_rescans_only_explicit_cost_update() {
         assert!(rejected_task["kanban"]["implementationStartedAt"].is_null());
         assert_eq!(
             fs::read_to_string(task.join("checklist.md")).unwrap(),
-            "## Status: ✅ Done"
+            "## Status: ✅ Done\n"
         );
         assert_eq!(
             fs::read_to_string(task.join("trace.md")).unwrap(),

@@ -1,5 +1,6 @@
 use super::*;
 use crate::task_created::now;
+use crate::test_support::task_world::write_status;
 use pivan_domain::task_authority::Receipt;
 
 fn creator_channel(root: &Path, workspace: &Path, resume: Option<&Path>) -> Channel {
@@ -365,7 +366,7 @@ fn per_ticket_claims_revalidate_readiness_and_preserve_all_publications() {
     );
     fs::rename(&target, workspace.join("retained-original-target")).unwrap();
     fs::create_dir(&target).unwrap();
-    fs::write(target.join("checklist.md"), "## Status: 🟡 Not started\n").unwrap();
+    write_status(&target, "🟡 Not started");
     assert_eq!(
         channel
             .ready_operation(&workspace, "verify", Some(&first.event_id), None)

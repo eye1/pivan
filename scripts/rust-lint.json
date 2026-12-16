@@ -1803,12 +1803,6 @@
       "reason": "Existing error translations discard source details that need a deliberate preservation decision."
     },
     {
-      "path": "src-tauri/src/task_metadata.rs",
-      "lint": "clippy::string_slice",
-      "count": 1,
-      "reason": "Existing byte-indexed string slicing needs checked boundaries to avoid a panic on invalid UTF-8 boundaries."
-    },
-    {
       "path": "src-tauri/src/task_resource_fence.rs",
       "lint": "clippy::string_slice",
       "count": 1,
