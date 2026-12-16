@@ -90,11 +90,6 @@
     },
     {
       "flag": "workflowInside",
-      "path": "src/features/onboarding/hooks/useWorkspaceSetupFlow.ts",
-      "reason": "Workspace setup flow slice extracts workspace validation, connect, clone and scaffold orchestration."
-    },
-    {
-      "flag": "workflowInside",
       "path": "src/features/preferences/ui/AppSettingsModal.tsx",
       "reason": "App settings slice extracts preference persistence and related workflow decisions."
     },
@@ -184,11 +179,6 @@
       "path": "src/features/monitoring/ui/RemoteCiRepairDialog.tsx",
       "bytes": 9161,
       "reason": "Holds the repair target picker, launch options and owner guidance."
-    },
-    {
-      "path": "src/features/onboarding/hooks/useWorkspaceSetupFlow.ts",
-      "bytes": 16009,
-      "reason": "Holds the setup form state and the workspace creation and connection steps."
     },
     {
       "path": "src/features/preferences/ui/AppSettingsModal.tsx",
