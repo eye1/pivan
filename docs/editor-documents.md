@@ -8,14 +8,18 @@ backend semantics retain their own contracts.
 ## Ownership and API
 
 - `src/features/editor/commands.ts`: public open, system-open, save, explicit refresh,
-  fact-only clean-tab refresh, artifact-open, user cockpit-tab intent and `userOpenEditor` commands.
-  Other features do not import private thunks or adapters. This module imports no UI.
+  fact-only clean-tab refresh, artifact-open, Markdown link opening, user cockpit-tab intent and
+  `userOpenEditor` commands. Other features do not import private thunks or adapters. This module imports no UI.
 - `application/documents.ts`: `createDocumentOperations(DocumentIO)` owns open/revisit,
   Sources routing, save acknowledgement/error handling and refresh generations.
   `DocumentState` supplies only document facts/callbacks, not a root store or React setters.
+- `application/markdownLinkOpening.ts`: resolves and routes link gestures from the editor,
+  Cockpit and session activity through effect ports. Callers supply their document base,
+  file source and protocol-error wording; built-in links have no open route.
 - `domain/documents.ts`: open requests, routing, read-ready tab construction and refresh
-  eligibility/freshness. `domain/tabView.ts` and `domain/markdownLinks.ts` are pure view
-  rules/link resolution. These modules have no React, Redux, Tauri, timers or Monaco.
+  eligibility/freshness. `domain/markdownLinks.ts` resolves link targets; `domain/tabView.ts`
+  owns the preview scroll merge, recent-position projection and initial view from recents.
+  These modules have no React, Redux, Tauri, timers or Monaco.
 - `adapters/documentIO.ts`: existing workspace/Sources native wrappers, preserving their
   wire payloads, rejection behavior and image capability. `saveEcho.ts` owns the existing
   two-second workspace-save marker (before writing, cleared on failure).

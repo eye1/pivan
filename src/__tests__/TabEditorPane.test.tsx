@@ -16,32 +16,7 @@ import type { OpenTab, TabEditorViewState } from "../shared/editorTabs";
 import { focusedNativeEditMenuTarget } from "../services/nativeEditMenu";
 import { recentsSlice } from "../features/editor/state/recentsSlice";
 
-const editorMock = vi.hoisted(() => ({
-  current: null as null | {
-    getValue: ReturnType<typeof vi.fn>;
-    getDomNode: ReturnType<typeof vi.fn>;
-    hasTextFocus: ReturnType<typeof vi.fn>;
-    getModel: ReturnType<typeof vi.fn>;
-    getPosition: ReturnType<typeof vi.fn>;
-    getSelection: ReturnType<typeof vi.fn>;
-    getScrollTop: ReturnType<typeof vi.fn>;
-    getScrollLeft: ReturnType<typeof vi.fn>;
-    setSelection: ReturnType<typeof vi.fn>;
-    setPosition: ReturnType<typeof vi.fn>;
-    setScrollTop: ReturnType<typeof vi.fn>;
-    setScrollLeft: ReturnType<typeof vi.fn>;
-    setValue: ReturnType<typeof vi.fn>;
-    saveViewState: ReturnType<typeof vi.fn>;
-    restoreViewState: ReturnType<typeof vi.fn>;
-    layout: ReturnType<typeof vi.fn>;
-    focus: ReturnType<typeof vi.fn>;
-    onDidScrollChange: ReturnType<typeof vi.fn>;
-    onDidChangeCursorPosition: ReturnType<typeof vi.fn>;
-    getScrollHeight: ReturnType<typeof vi.fn>;
-    getLayoutInfo: ReturnType<typeof vi.fn>;
-    trigger: ReturnType<typeof vi.fn>;
-  },
-}));
+const editorMock = vi.hoisted(() => ({ current: null as MockEditorHandle | null }));
 
 const writeWorkspaceFileMock = vi.hoisted(() => vi.fn());
 
@@ -73,7 +48,9 @@ vi.mock("@monaco-editor/react", () => {
   return { default: MockEditor };
 });
 
-function makeEditor(overrides: Partial<NonNullable<typeof editorMock.current>> = {}) {
+type MockEditorHandle = ReturnType<typeof baseEditor>;
+
+function baseEditor() {
   return {
     getValue: vi.fn(() => "dirty buffer"),
     getDomNode: vi.fn(() => document.querySelector(".monaco-editor")),
@@ -101,11 +78,12 @@ function makeEditor(overrides: Partial<NonNullable<typeof editorMock.current>> =
     focus: vi.fn(),
     onDidScrollChange: vi.fn((_listener: () => void) => ({ dispose: vi.fn() })),
     onDidChangeCursorPosition: vi.fn((_listener: () => void) => ({ dispose: vi.fn() })),
-    getScrollHeight: vi.fn(() => 1000),
-    getLayoutInfo: vi.fn(() => ({ height: 500 })),
     trigger: vi.fn(),
-    ...overrides,
   };
+}
+
+function makeEditor(overrides: Partial<MockEditorHandle> = {}): MockEditorHandle {
+  return { ...baseEditor(), ...overrides };
 }
 
 function makeTab(overrides: Partial<OpenTab> = {}): OpenTab {
@@ -124,6 +102,28 @@ function makeTab(overrides: Partial<OpenTab> = {}): OpenTab {
     kind: "project-file",
     ...overrides,
   } as OpenTab;
+}
+
+function makeMarkdownTab(content = "# Title\n\nBody"): OpenTab {
+  return makeTab({
+    id: "project:/ws/readme.md",
+    path: "/ws/readme.md",
+    name: "readme.md",
+    language: "markdown",
+    isMarkdown: true,
+    content,
+    savedContent: content,
+  });
+}
+
+function openTabStore(tab: OpenTab) {
+  const store = createTestStore();
+  store.dispatch(tabOpened(tab));
+  return store;
+}
+
+function previewPane(container: HTMLElement) {
+  return container.querySelector<HTMLDivElement>(".markdown-preview-wrapper")!;
 }
 
 function ActiveDocument() {
@@ -212,15 +212,8 @@ describe("TabEditorPane singleton lifecycle", () => {
   });
 
   it("restores preview position on explicit mount and records subsequent real scroll without reopening or saving", () => {
-    const tab = makeTab({
-      id: "project:/ws/readme.md",
-      path: "/ws/readme.md",
-      isMarkdown: true,
-      language: "markdown",
-      content: "# Preview",
-      savedContent: "# Preview",
-    });
-    const store = createTestStore();
+    const tab = makeMarkdownTab("# Preview");
+    const store = openTabStore(tab);
     store.dispatch(
       recentsSlice.actions.recoveryIntentApplied([
         {
@@ -230,16 +223,15 @@ describe("TabEditorPane singleton lifecycle", () => {
         },
       ]),
     );
-    store.dispatch(recentsSlice.actions.fileOpened({ path: tab.path, source: "project" }));
-    store.dispatch(tabOpened(tab));
     const { container } = renderWithProviders(<TabEditorPane tab={tab} markdownMode="preview" />, {
       store,
     });
     act(() => vi.advanceTimersByTime(1001));
-    const preview = container.querySelector<HTMLDivElement>(".markdown-preview-wrapper")!;
+    const preview = previewPane(container);
     expect(preview.scrollTop).toBe(1200);
     act(() => {
       preview.scrollTop = 1800;
+      preview.scrollLeft = 13;
       fireEvent.scroll(preview);
       vi.advanceTimersByTime(20);
     });
@@ -248,14 +240,17 @@ describe("TabEditorPane singleton lifecycle", () => {
       cursorLine: 43,
       cursorColumn: 3,
     });
+    expect(store.getState().tabs.editorViewStateByTabId[tab.id]).toMatchObject({
+      markdownPreviewScrollTop: 1800,
+      markdownPreviewScrollLeft: 13,
+    });
     expect(writeWorkspaceFileMock).not.toHaveBeenCalled();
     expect(store.getState().tabs.order).toEqual([tab.id]);
   });
 
   it("delegates Select All to the focused live model, including readonly, and unregisters", () => {
     const tab = makeTab();
-    const store = createTestStore();
-    store.dispatch(tabOpened(tab));
+    const store = openTabStore(tab);
     const { unmount, rerender } = renderWithProviders(
       <TabEditorPane tab={tab} markdownMode="source" />,
       { store },
@@ -277,8 +272,7 @@ describe("TabEditorPane singleton lifecycle", () => {
 
   it("reconciles a newly opened editor layout even without a prior view snapshot", () => {
     const tab = makeTab();
-    const store = createTestStore();
-    store.dispatch(tabOpened(tab));
+    const store = openTabStore(tab);
     renderWithProviders(<TabEditorPane tab={tab} markdownMode="source" />, { store });
     act(() => {
       vi.advanceTimersByTime(400);
@@ -289,8 +283,7 @@ describe("TabEditorPane singleton lifecycle", () => {
 
   it("roundtrips the real document pane through Cockpit and Editor with dirty text and native view snapshot", async () => {
     const tab = makeTab();
-    const store = createTestStore();
-    store.dispatch(tabOpened(tab));
+    const store = openTabStore(tab);
     const original = editorMock.current!;
     renderWithProviders(<ActiveDocument />, { store });
     await act(async () => {
@@ -319,14 +312,8 @@ describe("TabEditorPane singleton lifecycle", () => {
   });
 
   it("roundtrips real Markdown preview mode and scroll through Cockpit and Editor without save", async () => {
-    const tab = makeTab({
-      isMarkdown: true,
-      language: "markdown",
-      content: "# Title\\n\\nBody",
-      savedContent: "# Title\\n\\nBody",
-    });
-    const store = createTestStore();
-    store.dispatch(tabOpened(tab));
+    const tab = makeMarkdownTab();
+    const store = openTabStore(tab);
     store.dispatch(tabMarkdownModeChanged({ tabId: tab.id, mode: "preview" }));
     const { container } = renderWithProviders(<ActiveDocument />, { store });
     const preview = container.querySelector<HTMLElement>(".markdown-preview-wrapper")!;
@@ -341,7 +328,7 @@ describe("TabEditorPane singleton lifecycle", () => {
     act(() => {
       vi.advanceTimersByTime(100);
     });
-    const restored = container.querySelector<HTMLElement>(".markdown-preview-wrapper")!;
+    const restored = previewPane(container);
     expect(restored.scrollTop).toBe(333);
     expect(restored.scrollLeft).toBe(11);
     expect(store.getState().tabs.markdownModeByTabId[tab.id]).toBe("preview");
@@ -350,8 +337,7 @@ describe("TabEditorPane singleton lifecycle", () => {
 
   it("captures dirty content and view state before the active editor unmounts", async () => {
     const tab = makeTab();
-    const store = createTestStore();
-    store.dispatch(tabOpened(tab));
+    const store = openTabStore(tab);
 
     const { unmount } = renderWithProviders(<TabEditorPane tab={tab} markdownMode="source" />, {
       store,
@@ -389,8 +375,7 @@ describe("TabEditorPane singleton lifecycle", () => {
       savedContent: "<h1>Hello</h1>",
       language: "html",
     });
-    const store = createTestStore();
-    store.dispatch(tabOpened(tab));
+    const store = openTabStore(tab);
 
     const { container } = renderWithProviders(<TabEditorPane tab={tab} markdownMode="source" />, {
       store,
@@ -402,18 +387,9 @@ describe("TabEditorPane singleton lifecycle", () => {
   });
 
   it("does not let preview mode snapshots/autosave save an empty buffer after editor unmounts", () => {
-    const markdownContent = "# Title\n\nBody";
-    const tab = makeTab({
-      id: "project:/ws/readme.md",
-      path: "/ws/readme.md",
-      name: "readme.md",
-      content: markdownContent,
-      savedContent: markdownContent,
-      language: "markdown",
-      isMarkdown: true,
-    });
-    const store = createTestStore();
-    store.dispatch(tabOpened(tab));
+    const tab = makeMarkdownTab();
+    const markdownContent = tab.content;
+    const store = openTabStore(tab);
 
     const editor = makeEditor({ getValue: vi.fn(() => markdownContent) });
     editorMock.current = editor;
@@ -428,10 +404,9 @@ describe("TabEditorPane singleton lifecycle", () => {
     expect(writeWorkspaceFileMock).not.toHaveBeenCalledWith(tab.path, "");
 
     editor.getValue.mockReturnValue("");
-    const preview = container.querySelector<HTMLElement>(".markdown-preview-wrapper");
-    expect(preview).toBeTruthy();
-    preview!.scrollTop = 333;
-    fireEvent.scroll(preview!);
+    const preview = previewPane(container);
+    preview.scrollTop = 333;
+    fireEvent.scroll(preview);
     vi.runOnlyPendingTimers();
 
     expect(store.getState().tabs.byId[tab.id]?.content).toBe(markdownContent);
@@ -439,17 +414,8 @@ describe("TabEditorPane singleton lifecycle", () => {
   });
 
   it("preserves an intentional all-content deletion when switching to markdown preview", () => {
-    const tab = makeTab({
-      id: "project:/ws/readme.md",
-      path: "/ws/readme.md",
-      name: "readme.md",
-      content: "# Title\n\nBody",
-      savedContent: "# Title\n\nBody",
-      language: "markdown",
-      isMarkdown: true,
-    });
-    const store = createTestStore();
-    store.dispatch(tabOpened(tab));
+    const tab = makeMarkdownTab();
+    const store = openTabStore(tab);
 
     editorMock.current = makeEditor({ getValue: vi.fn(() => "") });
 
@@ -463,230 +429,61 @@ describe("TabEditorPane singleton lifecycle", () => {
     expect(writeWorkspaceFileMock).toHaveBeenCalledWith(tab.path, "");
   });
 
-  it("captures markdown preview scroll when preview mode unmounts without Monaco", () => {
-    const tab = makeTab({
-      id: "project:/ws/readme.md",
-      path: "/ws/readme.md",
-      name: "readme.md",
-      content: "# Title\n\nBody",
-      savedContent: "# Title\n\nBody",
-      language: "markdown",
-      isMarkdown: true,
-    });
-    const store = createTestStore();
-    store.dispatch(tabOpened(tab));
-
-    const { container, unmount } = renderWithProviders(
-      <TabEditorPane tab={tab} markdownMode="preview" />,
-      { store },
+  it("does not fight preview scrolling after the initial restore", () => {
+    const tab = makeMarkdownTab();
+    const store = openTabStore(tab);
+    store.dispatch(
+      recentsSlice.actions.recoveryIntentApplied([
+        {
+          path: tab.path,
+          source: "project",
+          position: { scrollTop: 444, cursorLine: 1, cursorColumn: 1 },
+        },
+      ]),
     );
-
-    const preview = container.querySelector<HTMLElement>(".markdown-preview-wrapper");
-    expect(preview).toBeTruthy();
-    preview!.scrollTop = 333;
-    preview!.scrollLeft = 11;
-
-    unmount();
-
-    expect(store.getState().tabs.editorViewStateByTabId[tab.id]).toEqual({
-      position: null,
-      selection: null,
-      scrollTop: 0,
-      scrollLeft: 0,
-      markdownPreviewScrollTop: 333,
-      markdownPreviewScrollLeft: 11,
-      monacoViewState: null,
-    });
-    expect(writeWorkspaceFileMock).not.toHaveBeenCalled();
-  });
-
-  it("snapshots markdown preview scroll while preview mode remains active", () => {
-    const tab = makeTab({
-      id: "project:/ws/readme.md",
-      path: "/ws/readme.md",
-      name: "readme.md",
-      content: "# Title\n\nBody",
-      savedContent: "# Title\n\nBody",
-      language: "markdown",
-      isMarkdown: true,
-    });
-    const store = createTestStore();
-    store.dispatch(tabOpened(tab));
-
     const { container } = renderWithProviders(<TabEditorPane tab={tab} markdownMode="preview" />, {
       store,
     });
-
-    const preview = container.querySelector<HTMLElement>(".markdown-preview-wrapper");
-    expect(preview).toBeTruthy();
-    preview!.scrollTop = 555;
-    preview!.scrollLeft = 13;
-    fireEvent.scroll(preview!);
-    vi.runOnlyPendingTimers();
-
-    expect(store.getState().tabs.editorViewStateByTabId[tab.id]).toEqual({
-      position: null,
-      selection: null,
-      scrollTop: 0,
-      scrollLeft: 0,
-      markdownPreviewScrollTop: 555,
-      markdownPreviewScrollLeft: 13,
-      monacoViewState: null,
-    });
-  });
-
-  it("does not fight preview scrolling after the initial restore", () => {
-    const tab = makeTab({
-      id: "project:/ws/readme.md",
-      path: "/ws/readme.md",
-      name: "readme.md",
-      content: "# Title\n\nBody",
-      savedContent: "# Title\n\nBody",
-      language: "markdown",
-      isMarkdown: true,
-    });
-    const initialViewState: TabEditorViewState = {
-      position: null,
-      selection: null,
-      scrollTop: 0,
-      scrollLeft: 0,
-      markdownPreviewScrollTop: 0,
-      markdownPreviewScrollLeft: 0,
-      monacoViewState: null,
-    };
-    const staleViewState: TabEditorViewState = {
-      ...initialViewState,
-      markdownPreviewScrollTop: 0,
-    };
-    const store = createTestStore();
-    store.dispatch(tabOpened(tab));
-
-    const { container, rerender } = renderWithProviders(
-      <TabEditorPane tab={tab} markdownMode="preview" viewState={initialViewState} />,
-      { store },
-    );
-
-    vi.runOnlyPendingTimers();
-    const preview = container.querySelector<HTMLElement>(".markdown-preview-wrapper");
-    expect(preview).toBeTruthy();
-    preview!.scrollTop = 250;
-    fireEvent.scroll(preview!);
-
-    rerender(<TabEditorPane tab={tab} markdownMode="preview" viewState={staleViewState} />);
-    vi.runOnlyPendingTimers();
-
-    expect(preview?.scrollTop).toBe(250);
-  });
-
-  it("preserves an intentional preview scroll back to top", () => {
-    const tab = makeTab({
-      id: "project:/ws/readme.md",
-      path: "/ws/readme.md",
-      name: "readme.md",
-      content: "# Title\n\nBody",
-      savedContent: "# Title\n\nBody",
-      language: "markdown",
-      isMarkdown: true,
-    });
-    const viewState: TabEditorViewState = {
-      position: null,
-      selection: null,
-      scrollTop: 0,
-      scrollLeft: 0,
-      markdownPreviewScrollTop: 777,
-      markdownPreviewScrollLeft: 0,
-      monacoViewState: null,
-    };
-    const store = createTestStore();
-    store.dispatch(tabOpened(tab));
-
-    const { container, unmount } = renderWithProviders(
-      <TabEditorPane tab={tab} markdownMode="preview" viewState={viewState} />,
-      { store },
-    );
-
-    vi.runOnlyPendingTimers();
-    const preview = container.querySelector<HTMLElement>(".markdown-preview-wrapper");
-    expect(preview?.scrollTop).toBe(777);
-    preview!.scrollTop = 0;
-    fireEvent.scroll(preview!);
-
-    unmount();
-
-    expect(store.getState().tabs.editorViewStateByTabId[tab.id]?.markdownPreviewScrollTop).toBe(0);
-  });
-
-  it("does not overwrite a live preview scroll snapshot with a reset zero during unmount", () => {
-    const tab = makeTab({
-      id: "project:/ws/readme.md",
-      path: "/ws/readme.md",
-      name: "readme.md",
-      content: "# Title\n\nBody",
-      savedContent: "# Title\n\nBody",
-      language: "markdown",
-      isMarkdown: true,
-    });
-    const viewState: TabEditorViewState = {
-      position: null,
-      selection: null,
-      scrollTop: 0,
-      scrollLeft: 0,
-      markdownPreviewScrollTop: 777,
-      markdownPreviewScrollLeft: 0,
-      monacoViewState: null,
-    };
-    const store = createTestStore();
-    store.dispatch(tabOpened(tab));
-
-    const { container, unmount } = renderWithProviders(
-      <TabEditorPane tab={tab} markdownMode="preview" viewState={viewState} />,
-      { store },
-    );
-
-    vi.runOnlyPendingTimers();
-    const preview = container.querySelector<HTMLElement>(".markdown-preview-wrapper");
-    expect(preview?.scrollTop).toBe(777);
-    preview!.scrollTop = 0;
-
-    unmount();
-
+    act(() => vi.advanceTimersByTime(20));
+    const preview = previewPane(container);
+    expect(preview.scrollTop).toBe(444);
+    preview.scrollTop = 250;
+    fireEvent.scroll(preview);
+    act(() => vi.advanceTimersByTime(1000));
+    expect(preview.scrollTop).toBe(250);
     expect(store.getState().tabs.editorViewStateByTabId[tab.id]?.markdownPreviewScrollTop).toBe(
-      777,
+      250,
     );
   });
 
-  it("restores markdown preview scroll after remounting preview mode", () => {
-    const tab = makeTab({
-      id: "project:/ws/readme.md",
-      path: "/ws/readme.md",
-      name: "readme.md",
-      content: "# Title\n\nBody",
-      savedContent: "# Title\n\nBody",
-      language: "markdown",
-      isMarkdown: true,
-    });
-    const viewState: TabEditorViewState = {
-      position: null,
-      selection: null,
-      scrollTop: 0,
-      scrollLeft: 0,
-      markdownPreviewScrollTop: 444,
-      markdownPreviewScrollLeft: 22,
-      monacoViewState: null,
-    };
-    const store = createTestStore();
-    store.dispatch(tabOpened(tab));
+  it("captures and restores preview scroll across mode switches, including a pending scroll to the top", () => {
+    const tab = makeMarkdownTab();
+    const store = openTabStore(tab);
+    editorMock.current = makeEditor({ getValue: vi.fn(() => tab.content) });
+    const { container } = renderWithProviders(<ActiveDocument />, { store });
+    function switchMode(mode: "source" | "preview") {
+      act(() => store.dispatch(tabMarkdownModeChanged({ tabId: tab.id, mode })));
+    }
 
-    const { container } = renderWithProviders(
-      <TabEditorPane tab={tab} markdownMode="preview" viewState={viewState} />,
-      { store },
-    );
+    const initial = previewPane(container);
+    initial.scrollTop = 444;
+    initial.scrollLeft = 22;
+    fireEvent.scroll(initial);
+    switchMode("source");
+    switchMode("preview");
+    act(() => vi.advanceTimersByTime(20));
+    const restored = previewPane(container);
+    expect([restored.scrollTop, restored.scrollLeft]).toEqual([444, 22]);
 
-    vi.runOnlyPendingTimers();
-
-    const preview = container.querySelector<HTMLElement>(".markdown-preview-wrapper");
-    expect(preview?.scrollTop).toBe(444);
-    expect(preview?.scrollLeft).toBe(22);
+    restored.scrollTop = 0;
+    restored.scrollLeft = 0;
+    fireEvent.scroll(restored);
+    switchMode("source");
+    switchMode("preview");
+    act(() => vi.advanceTimersByTime(20));
+    expect([previewPane(container).scrollTop, previewPane(container).scrollLeft]).toEqual([0, 0]);
+    expect(store.getState().tabs.byId[tab.id].content).toBe(tab.content);
+    expect(writeWorkspaceFileMock).not.toHaveBeenCalled();
   });
 
   it("restores selection and scroll position after mounting a reopened tab", () => {
@@ -705,8 +502,7 @@ describe("TabEditorPane singleton lifecycle", () => {
       markdownPreviewScrollLeft: 0,
       monacoViewState: { cursorState: [{ position: { lineNumber: 8, column: 3 } }] },
     };
-    const store = createTestStore();
-    store.dispatch(tabOpened(tab));
+    const store = openTabStore(tab);
 
     renderWithProviders(<TabEditorPane tab={tab} markdownMode="source" viewState={viewState} />, {
       store,

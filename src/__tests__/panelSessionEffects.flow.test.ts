@@ -1,4 +1,3 @@
-import { openUrl } from "@tauri-apps/plugin-opener";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
 import {
@@ -10,7 +9,6 @@ import {
 import {
   createActivityReferenceRefresh,
   inspectLiveSessionActivity,
-  openSessionActivityLink,
 } from "../features/session-interaction/state/panelActivityEffects";
 import {
   createPanelSessionChangeGuard,
@@ -25,7 +23,6 @@ import * as rpc from "../services/piRpc";
 import { readWorkspaceFile, scanCurrentWorkspace } from "../services/workspace";
 import { piRpcSessionRegistered, userLiveSessionChanged } from "../store/slices/harnessSlice";
 import { cockpitContentLoaded, taskRemembered } from "../store/slices/sessionsSlice";
-import { workspaceErrorSet } from "../store/slices/uiPrefsSlice";
 import type { PiSessionHistory } from "../shared/piActivity";
 import {
   createTestStore,
@@ -48,9 +45,7 @@ vi.mock("../services/piRpc", () => ({
 vi.mock("../services/workspace", () => ({
   scanCurrentWorkspace: vi.fn(),
   readWorkspaceFile: vi.fn(),
-  openOutsidePreviewInDefaultApp: vi.fn(async () => false),
 }));
-vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn(async () => {}) }));
 
 const sessionId = "s1";
 const cockpitSessionId = 7;
@@ -271,41 +266,6 @@ it.each(["Signed in", null])("refreshes the live catalog and state after auth (%
   ]);
   expect(store.getState().piRpc.sessions[sessionId].currentModel).toBe("fixture/model");
   expect(store.getState().uiPrefs.workspaceError).toBe(message);
-});
-
-it("keeps native Session-link read errors until a file opens successfully", async () => {
-  const store = connectedStore();
-  const link =
-    "/ws/scratch.noindex/E0009/T0008/source-worktrees/assessment-workflow/local-code-word.md";
-  vi.mocked(readWorkspaceFile).mockRejectedValueOnce(
-    new Error("Path is outside configured preview roots"),
-  );
-  await openSessionActivityLink(store.dispatch, "/ws", link);
-  expect(store.getState().uiPrefs.workspaceError).toContain("outside configured preview roots");
-  expect(Object.values(store.getState().tabs.byId)).toHaveLength(0);
-  await openSessionActivityLink(store.dispatch, "/ws", link);
-  expect(Object.values(store.getState().tabs.byId)).toHaveLength(1);
-  expect(store.getState().uiPrefs.workspaceError).toBeNull();
-});
-
-it("routes URLs, preserves an external-open failure and never opens unsupported or fragment targets", async () => {
-  const { dispatch, getState } = connectedStore();
-  const error = () => getState().uiPrefs.workspaceError;
-  const open = (href?: string) => openSessionActivityLink(dispatch, "/ws", href);
-  dispatch(workspaceErrorSet("earlier"));
-  await open();
-  await open("#anchor");
-  expect(error()).toBe("earlier");
-  await open("ftp://example.invalid/file");
-  expect(error()).toContain("Unsupported Pi markdown link protocol");
-  expect(openUrl).not.toHaveBeenCalled();
-  vi.mocked(openUrl).mockRejectedValueOnce(new Error("fixture denial"));
-  await open("https://example.invalid/");
-  expect(openUrl).toHaveBeenCalledWith("https://example.invalid/");
-  expect(error()).toContain("fixture denial");
-  await open("https://example.invalid/");
-  expect(error()).toBeNull();
-  expect(readWorkspaceFile).not.toHaveBeenCalled();
 });
 
 it.each([true, false])(
