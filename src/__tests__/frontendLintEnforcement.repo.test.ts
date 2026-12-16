@@ -21,7 +21,20 @@ async function lint(code: string, filePath = productionPath) {
 
 const errorFor = (ruleId: string) => expect.objectContaining({ ruleId, severity: 2 });
 
-describe("production typed lint", () => {
+function cognitiveComplexityProbe(extraBranches: number) {
+  const nested = Array.from({ length: 10 }, (_, i) => `if (flags[${i}]) {`).join("\n");
+  const flat = Array.from(
+    { length: extraBranches },
+    (_, i) => `if (flags[${10 + i}]) return ${i + 1};`,
+  ).join("\n");
+  return `export function probe(flags: boolean[]) {
+    ${nested} return -1; ${"}".repeat(10)}
+    ${flat}
+    return 0;
+  }`;
+}
+
+describe("production lint with the TypeScript project", () => {
   beforeAll(async () => {
     expect(await lint("export {};")).toEqual([]);
   }, 20_000);
@@ -50,6 +63,17 @@ describe("production typed lint", () => {
   ])("rejects %s and accepts the corresponding control", async (rule, rejected, accepted) => {
     expect(await lint(rejected)).toEqual([errorFor(rule)]);
     expect(await lint(accepted)).toEqual([]);
+  });
+
+  it("rejects cognitive complexity 61 and accepts 60", async () => {
+    expect(await lint(cognitiveComplexityProbe(6))).toEqual([
+      expect.objectContaining({
+        ruleId: "sonarjs/cognitive-complexity",
+        severity: 2,
+        message: expect.stringContaining("from 61 to the 60 allowed"),
+      }),
+    ]);
+    expect(await lint(cognitiveComplexityProbe(5))).toEqual([]);
   });
 
   it("accepts intentionally detached work with an error handler", async () => {

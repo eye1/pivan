@@ -97,6 +97,7 @@ it.each([
   "ls ~/Library/M*",
   "cat ~/Docu*/x",
   'cat "${PIVAN_MISSING:-${HOME}/Documents}/x"',
+  'PIVAN_LITERAL=; cat "${PIVAN_LITERAL:-${HOME}/Documents}/x"',
   "python3 -c 'open(\"~/safe/../Documents/x\")'",
   "find / -name x",
   "rg x ~",

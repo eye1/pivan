@@ -9,6 +9,24 @@ import {
 } from "./toolBoundaryProtected.ts";
 
 type Word = { value?: string; raw: string; glob: boolean };
+
+function readParameterExpansion(raw: string, start: number) {
+  if (raw[start + 1] !== "{") {
+    const expansion = raw.slice(start + 1).match(/^([A-Za-z_][A-Za-z_0-9]*)/);
+    return { expansion, length: (expansion?.[0].length || 0) + 1 };
+  }
+  let end = start + 2;
+  let depth = 1;
+  for (; end < raw.length && depth; end++) {
+    if (raw[end] === "{" && raw[end - 1] === "$") depth++;
+    if (raw[end] === "}") depth--;
+  }
+  const expansion = depth
+    ? null
+    : raw.slice(start + 2, end - 1).match(/^([A-Za-z_][A-Za-z_0-9]*)(?::-(.*))?$/s);
+  return { expansion, length: end - start };
+}
+
 function word(raw: string, literals: Record<string, string>): Word {
   let quote = "",
     value = "",
@@ -38,22 +56,7 @@ function word(raw: string, literals: Record<string, string>): Word {
       continue;
     }
     if (c === "$" && raw[i + 1] !== "(") {
-      let expansion: RegExpMatchArray | null, length: number;
-      if (raw[i + 1] === "{") {
-        let end = i + 2,
-          depth = 1;
-        for (; end < raw.length && depth; end++) {
-          if (raw[end] === "{" && raw[end - 1] === "$") depth++;
-          if (raw[end] === "}") depth--;
-        }
-        expansion = depth
-          ? null
-          : raw.slice(i + 2, end - 1).match(/^([A-Za-z_][A-Za-z_0-9]*)(?::-(.*))?$/s);
-        length = end - i;
-      } else {
-        expansion = raw.slice(i + 1).match(/^([A-Za-z_][A-Za-z_0-9]*)/);
-        length = (expansion?.[0].length || 0) + 1;
-      }
+      const { expansion, length } = readParameterExpansion(raw, i);
       if (!expansion) {
         unresolved = true;
         continue;

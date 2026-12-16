@@ -49,6 +49,16 @@ function pluralCommit(count: number): string {
   return `${count} commit${count === 1 ? "" : "s"}`;
 }
 
+function diagnosticDivergenceSuffix(ahead: number, behind: number, upstream: string, ref: string) {
+  if (ahead > 0 && behind > 0)
+    return ` Harness checkout is also ${pluralCommit(ahead)} ahead and ${pluralCommit(behind)} behind (${ref}).`;
+  if (ahead > 0)
+    return ` Harness checkout is also ${pluralCommit(ahead)} ahead of ${upstream} (${ref}).`;
+  if (behind > 0)
+    return ` Harness checkout is also ${pluralCommit(behind)} behind ${upstream} (${ref}).`;
+  return "";
+}
+
 export const selectHarnessDivergenceIndicator = createSelector(
   [
     selectAllReposGitStatus,
@@ -63,16 +73,8 @@ export const selectHarnessDivergenceIndicator = createSelector(
     const branch = harness?.branch ?? "detached HEAD";
     const upstream = harness?.upstream ?? "origin/main";
     const ref = `${branch} ↔ ${upstream}`;
-    const divergenceSuffix =
-      ahead > 0 && behind > 0
-        ? ` Harness checkout is also ${pluralCommit(ahead)} ahead and ${pluralCommit(behind)} behind (${ref}).`
-        : ahead > 0
-          ? ` Harness checkout is also ${pluralCommit(ahead)} ahead of ${upstream} (${ref}).`
-          : behind > 0
-            ? ` Harness checkout is also ${pluralCommit(behind)} behind ${upstream} (${ref}).`
-            : "";
-
     if (diagnostic) {
+      const divergenceSuffix = diagnosticDivergenceSuffix(ahead, behind, upstream, ref);
       const observation = native?.workspaceRoot === workspaceRoot ? native.lockObservation : null;
       const currentLock =
         diagnostic.kind === "index-lock" &&
