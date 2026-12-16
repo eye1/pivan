@@ -322,7 +322,11 @@ fn lifecycle_provenance_keeps_old_within_policy_values_and_passive_clock_facts()
             .as_mut()
             .unwrap();
         provenance.oldest_at = Some(now - 12 * 3_600_000);
-        provenance.native_due = Some(Instant::now() - Duration::from_millis(1));
+        provenance.native_due = Some(
+            Instant::now()
+                .checked_sub(Duration::from_millis(1))
+                .unwrap(),
+        );
     }
     let value = owner.snapshot().unwrap().unwrap();
     assert!(value.categories[0].stale);

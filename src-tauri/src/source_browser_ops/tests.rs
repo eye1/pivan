@@ -515,7 +515,7 @@ fn reads_reject_outside_missing_prefix_collision_and_oversized_files() {
     }
     fs::write(
         f.checkout.join("big.txt"),
-        vec![b'x'; MAX_PREVIEW_FILE_SIZE as usize + 1],
+        vec![b'x'; usize::try_from(MAX_PREVIEW_FILE_SIZE).unwrap() + 1],
     )
     .unwrap();
     assert!(f

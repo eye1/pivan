@@ -63,7 +63,11 @@ fn append_state_log_line_rotates_when_current_file_is_oversized() {
     fs::create_dir_all(&log_dir).unwrap();
     let date = today();
     let current = log_dir.join(format!("{}.jsonl", date));
-    fs::write(&current, vec![b'x'; (MAX_LOG_SIZE as usize) + 1]).unwrap();
+    fs::write(
+        &current,
+        vec![b'x'; usize::try_from(MAX_LOG_SIZE).unwrap() + 1],
+    )
+    .unwrap();
 
     tauri::async_runtime::block_on(append_state_log_line(
         dir.path().display().to_string(),

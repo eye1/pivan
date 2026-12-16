@@ -69,7 +69,7 @@ fn wait_for_scheduler_cooldown(
         if elapsed >= interval {
             return true;
         }
-        match command_rx.recv_timeout(interval - elapsed) {
+        match command_rx.recv_timeout(interval.saturating_sub(elapsed)) {
             Ok(CiMonitorSchedulerCommand::Stop)
             | Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
                 return false;

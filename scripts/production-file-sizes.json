@@ -53,7 +53,7 @@
     },
     {
       "path": "src-tauri/src/pi_rpc_ops.rs",
-      "bytes": 54450,
+      "bytes": 54446,
       "reason": "Startup authority resolution has its own module; the remaining adapter owns live Pi process effects"
     },
     {
@@ -63,7 +63,7 @@
     },
     {
       "path": "src-tauri/src/storage_usage/scan/incremental/roots.rs",
-      "bytes": 59886,
+      "bytes": 59601,
       "reason": "Existing incremental scanner coordinates root walks, reuse and scan results."
     },
     {

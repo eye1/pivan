@@ -100,7 +100,7 @@ fn log_tail_bounds_text_and_tracks_replacement() {
     fs::write(&path, format!("{}日本語", "a".repeat(100_000))).unwrap();
     let snapshot = read_with_roots(path.to_str().unwrap(), std::slice::from_ref(&root));
     assert_eq!(snapshot.state, "ready");
-    assert!(snapshot.text.len() <= MAX_LOG_TAIL_BYTES as usize);
+    assert!(snapshot.text.len() <= usize::try_from(MAX_LOG_TAIL_BYTES).unwrap());
     assert!(snapshot.omitted_prefix);
     assert!(snapshot.text.ends_with("日本語"));
     fs::remove_file(&path).unwrap();

@@ -88,7 +88,7 @@ fn read_decision<R: Read + AsRawFd>(
                 events: libc::POLLIN,
                 revents: 0,
             };
-            let milliseconds = remaining.as_millis().clamp(1, i32::MAX as u128) as i32;
+            let milliseconds = i32::try_from(remaining.as_millis().max(1)).unwrap_or(i32::MAX);
             let ready = unsafe { libc::poll(&mut poll, 1, milliseconds) };
             if ready < 0
                 && std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted

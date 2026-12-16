@@ -14,7 +14,7 @@ impl RootSession {
             .zip(self.last_wall)
             .map(|(at, previous)| {
                 at.checked_add(Duration::from_millis(
-                    now.saturating_sub(previous).max(0) as u64
+                    now.saturating_sub(previous).max(0).unsigned_abs(),
                 ))
                 .unwrap_or(at)
             })

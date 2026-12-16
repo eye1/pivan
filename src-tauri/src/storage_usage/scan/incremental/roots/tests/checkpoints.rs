@@ -29,7 +29,7 @@ fn inventory(
         r.desc.identity.inode = u64::MAX - i as u64;
         let sample = r.sample.as_mut().unwrap();
         sample.identity = r.desc.identity;
-        sample.start = 1_799_999_990_000 + i as i64;
+        sample.start = 1_799_999_990_000 + i64::try_from(i).unwrap();
         sample.end = sample.start + 237;
         sample.sequence = (roots - i) as u64;
         sample.non_shared_sample_bytes = [4096, 0, 0, 0, 0, 0].into();
@@ -60,9 +60,9 @@ fn inventory(
                             987_654_321,
                             1_799_999_997,
                             123_456_789,
-                            n as i64,
+                            i64::try_from(n).unwrap(),
                         ],
-                        birth: Some([1_700_000_000 + (id % 29) as i64, 999_999_999]),
+                        birth: Some([1_700_000_000 + i64::try_from(id % 29).unwrap(), 999_999_999]),
                     },
                     category: ScanCategory::ALL[n % 6],
                     uncertain: id % 53 == 0,

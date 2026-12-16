@@ -123,7 +123,7 @@ fn cleanup_result_from_value(value: &JsonValue) -> DevProcessCleanupResult {
     } else if stopped_group_count > 0 {
         format!(
             "stopped {stopped_group_count} stale dev-process group(s), reclaimed {:.1} MB RSS",
-            reclaimed_rss_kb as f64 / 1024.0
+            u32::try_from(reclaimed_rss_kb).map_or(f64::from(u32::MAX), f64::from) / 1024.0
         )
     } else if errors.is_empty() {
         format!("no safe stale dev-process groups stopped; skipped {skipped_group_count} non-safe group(s)")

@@ -157,10 +157,8 @@ pub(crate) struct Runtime {
 pub(crate) struct GitBackgroundState(pub Arc<Runtime>);
 
 fn epoch_ms() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis() as u64
+    let since_epoch = SystemTime::now().duration_since(UNIX_EPOCH);
+    u64::try_from(since_epoch.unwrap_or_default().as_millis()).unwrap_or(u64::MAX)
 }
 
 pub(crate) fn environment_allowed() -> bool {
@@ -201,7 +199,8 @@ impl Runtime {
         }
     }
     fn now(&self) -> u64 {
-        self.origin.get_or_init(Instant::now).elapsed().as_millis() as u64
+        u64::try_from(self.origin.get_or_init(Instant::now).elapsed().as_millis())
+            .unwrap_or(u64::MAX)
     }
     pub(crate) fn initialize(self: &Arc<Self>, app: AppHandle) {
         let Ok(mut sink) = self.app.lock() else {

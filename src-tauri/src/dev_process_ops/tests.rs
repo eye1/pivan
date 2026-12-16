@@ -43,6 +43,29 @@ fn parse_cleanup_json_summarizes_stopped_and_reclaimed_groups() {
 }
 
 #[test]
+fn parse_cleanup_json_saturates_only_the_summary_for_out_of_range_rss() {
+    let result = parse_cleanup_json(
+        r#"{
+              "errors": [],
+              "groups": [],
+              "apply": {
+                "stopped_groups": [{"pgid": 101}],
+                "skipped_groups": [],
+                "reclaimed_rss_kb": 18446744073709551615,
+                "errors": []
+              }
+            }"#,
+    )
+    .unwrap();
+
+    assert_eq!(result.reclaimed_rss_kb, u64::MAX);
+    assert_eq!(
+        result.summary,
+        "stopped 1 stale dev-process group(s), reclaimed 4194304.0 MB RSS"
+    );
+}
+
+#[test]
 fn parse_cleanup_json_combines_scan_and_apply_errors() {
     let result = parse_cleanup_json(
         r#"{

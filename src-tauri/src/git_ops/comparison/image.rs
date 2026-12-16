@@ -166,7 +166,7 @@ fn blob(root: &Path, revision: &str, path: &str, source: &'static str) -> GitIma
                 .arg("-C")
                 .arg(root)
                 .args(["cat-file", "blob", &oid]),
-            MAX_BYTES as usize,
+            usize::try_from(MAX_BYTES).unwrap_or(usize::MAX),
         )
         .map_err(|_e| fallback("unreadable", "Cannot read image blob."))
     };

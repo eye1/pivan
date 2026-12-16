@@ -23,11 +23,12 @@ use std::{
 
 const MAX_BYTES: u64 = 128 * 1024;
 static GENERATION: AtomicU64 = AtomicU64::new(0);
+pub(super) fn elapsed_ms(clock: Instant) -> u64 {
+    u64::try_from(clock.elapsed().as_millis()).unwrap_or(u64::MAX)
+}
 fn generation() -> u64 {
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_micros() as u64;
+    let since_epoch = SystemTime::now().duration_since(UNIX_EPOCH);
+    let now = u64::try_from(since_epoch.unwrap_or_default().as_micros()).unwrap_or(u64::MAX);
     let mut old = GENERATION.load(Ordering::SeqCst);
     loop {
         let next = now.max(old.saturating_add(1));
@@ -297,7 +298,7 @@ impl StoredMeasurements {
                 state
                     .receipt
                     .measurements
-                    .current_snapshot(self.clock.elapsed().as_millis() as u64)
+                    .current_snapshot(elapsed_ms(self.clock))
             })
             .filter(|snapshot| snapshot.sequence > 0);
         read(snapshot)
@@ -354,12 +355,7 @@ impl StoredMeasurements {
                     state.identity = None;
                     state.restore_pending = true;
                     state.receipt.measurements.persistence = Persistence::Loading;
-                    (self.publish)(
-                        state
-                            .receipt
-                            .measurements
-                            .snapshot(self.clock.elapsed().as_millis() as u64),
-                    );
+                    (self.publish)(state.receipt.measurements.snapshot(elapsed_ms(self.clock)));
                     self.shared.wake.notify_one();
                 } else {
                     (self.publish)(state.receipt.measurements.snapshot(received_ms));
@@ -375,9 +371,7 @@ impl StoredMeasurements {
 impl Drop for StoredMeasurements {
     fn drop(&mut self) {
         if let Ok(mut state) = self.shared.state.lock() {
-            let snapshot = state
-                .receipt
-                .disconnect(self.clock.elapsed().as_millis() as u64);
+            let snapshot = state.receipt.disconnect(elapsed_ms(self.clock));
             (self.publish)(snapshot);
             state.dirty = true;
             state.stopping = true;
@@ -466,12 +460,7 @@ fn worker(
             if !apply_restore(&mut state, epoch, loaded) {
                 continue;
             }
-            publish(
-                state
-                    .receipt
-                    .measurements
-                    .snapshot(clock.elapsed().as_millis() as u64),
-            );
+            publish(state.receipt.measurements.snapshot(elapsed_ms(clock)));
             continue;
         }
         let revision = state.receipt.measurements.statistics.revision;
@@ -503,12 +492,7 @@ fn worker(
                     } else {
                         Persistence::Unavailable
                     };
-                publish(
-                    state
-                        .receipt
-                        .measurements
-                        .snapshot(clock.elapsed().as_millis() as u64),
-                );
+                publish(state.receipt.measurements.snapshot(elapsed_ms(clock)));
             }
         }
         if stopping {

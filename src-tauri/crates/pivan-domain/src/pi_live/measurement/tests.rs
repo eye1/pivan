@@ -426,7 +426,7 @@ fn thinking_changes_first_but_not_matched_answer_speed() {
         assert_eq!(text.output_tokens, Some(60.0));
         assert_eq!(
             s.call_statistics.summary.answer.first_ms_sum,
-            (1000 + delay) as f64
+            to_number(1000 + delay)
         );
         assert_eq!(s.call_statistics.summary.text.output_ms_sum, 4000.0);
         assert_eq!(s.call_statistics.summary.text.output_tokens_sum, 60.0);
@@ -479,7 +479,7 @@ fn response_average_includes_wait_and_excludes_following_tools() {
     let s = m.snapshot(15000);
     let last = s.completed.unwrap();
     assert_eq!(
-        last.output_tokens.unwrap() / (last.duration_ms as f64 / 1000.0),
+        last.output_tokens.unwrap() / (to_number(last.duration_ms) / 1000.0),
         20.0
     );
     assert!(s.samples.is_empty());

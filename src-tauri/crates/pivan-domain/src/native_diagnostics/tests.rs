@@ -63,7 +63,10 @@ fn pi_membership_is_current_app_tree_only_with_dedup_and_bounded_work() {
     cycle.extend([row(70, 71, "pi"), row(71, 70, "tool")]);
     assert_eq!(pi_tree(&cycle, 10).unwrap().len(), 6);
     let over_budget = std::iter::once(row(10, 1, "Pivan"))
-        .chain((100..100 + PI_TREE_MAX_PROCESSES as u32 + 1).map(|pid| row(pid, 10, "pi")))
+        .chain(
+            (100..100 + u32::try_from(PI_TREE_MAX_PROCESSES).unwrap() + 1)
+                .map(|pid| row(pid, 10, "pi")),
+        )
         .collect::<Vec<_>>();
     assert_eq!(
         pi_tree(&over_budget, 10),

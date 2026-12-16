@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 pub(super) use worktree_receipt_compat::worktree_task;
 pub(super) const ACTIVE_AGE: i64 = 15 * 60_000;
 pub(super) const UNKNOWN_AGE: i64 = 6 * 60 * 60_000;
@@ -58,6 +59,23 @@ impl Policy {
         self.final_until = None;
         self.dirty = false;
     }
+}
+
+pub(super) fn millis(ms: i64) -> Duration {
+    Duration::from_millis(ms.max(0).unsigned_abs())
+}
+
+pub(super) fn ms(duration: Duration) -> i64 {
+    i64::try_from(duration.as_millis()).unwrap_or(i64::MAX)
+}
+
+pub(super) fn seconds([s, ns]: [i64; 2]) -> f64 {
+    let exact = |n: i64| {
+        let high = i32::try_from(n >> 32).unwrap_or(i32::MAX);
+        let low = u32::try_from(n & 0xFFFF_FFFF).unwrap_or(u32::MAX);
+        f64::from(high) * 4_294_967_296.0 + f64::from(low)
+    };
+    exact(s) + exact(ns) / 1e9
 }
 
 pub(super) fn task_life_cached(

@@ -83,8 +83,8 @@ fn output_bounded(command: &mut Command, limit: usize) -> Result<Vec<u8>, String
         }
     };
     #[cfg(unix)]
-    unsafe {
-        libc::kill(-(child.id() as i32), libc::SIGKILL);
+    if let Ok(group) = i32::try_from(child.id()) {
+        unsafe { libc::kill(-group, libc::SIGKILL) };
     }
     crate::child_process::reap(&mut child, true, "git-comparison").ok();
     let status = status?;
@@ -565,8 +565,7 @@ pub(super) fn observe_part(
         local_limited,
         observed_at: SystemTime::now()
             .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_millis() as u64,
+            .map_or(0, |d| d.as_millis().try_into().unwrap_or(u64::MAX)),
     })
 }
 fn blob(root: &Path, revision: &str, path: &str) -> Result<Vec<u8>, String> {

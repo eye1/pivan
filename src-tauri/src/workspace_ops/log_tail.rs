@@ -258,7 +258,7 @@ fn read_with_roots(path: &str, roots: &[PathBuf]) -> LogTailSnapshot {
     if let Err(e) = file.seek(SeekFrom::Start(start)) {
         return unavailable("unavailable", &e.to_string());
     }
-    let mut bytes = Vec::with_capacity(MAX_LOG_TAIL_BYTES as usize);
+    let mut bytes = Vec::with_capacity(usize::try_from(MAX_LOG_TAIL_BYTES).unwrap_or_default());
     if let Err(e) = file.take(MAX_LOG_TAIL_BYTES).read_to_end(&mut bytes) {
         return unavailable("unavailable", &e.to_string());
     }

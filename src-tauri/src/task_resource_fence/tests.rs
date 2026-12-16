@@ -74,8 +74,8 @@ fn pi_group_receipt_survives_session_lease_for_orphan_detection() {
         .spawn()
         .unwrap();
     assert_eq!(
-        unsafe { libc::getpgid(child.id() as i32) },
-        child.id() as i32
+        unsafe { libc::getpgid(i32::try_from(child.id()).unwrap()) },
+        i32::try_from(child.id()).unwrap()
     );
     lease.record_process_group(child.id()).unwrap();
     drop(lease);

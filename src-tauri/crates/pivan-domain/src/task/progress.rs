@@ -114,7 +114,7 @@ pub fn derived_progress_percent(content: &str, status: Option<&str>) -> u8 {
             if total == 0 {
                 0
             } else {
-                ((200 * checked + total) / (2 * total)) as u8
+                u8::try_from((200 * checked + total) / (2 * total)).unwrap_or(100)
             }
         }
     }
