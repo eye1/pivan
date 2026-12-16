@@ -95,11 +95,6 @@
     },
     {
       "flag": "workflowInside",
-      "path": "src/features/preferences/ui/AppSettingsModal.tsx",
-      "reason": "App settings slice extracts preference persistence and related workflow decisions."
-    },
-    {
-      "flag": "workflowInside",
       "path": "src/features/session-interaction/hooks/usePiAuthDialogController.ts",
       "reason": "Pi auth dialog slice extracts login, logout and prompt response orchestration."
     },
@@ -189,11 +184,6 @@
       "path": "src/features/onboarding/hooks/useWorkspaceSetupFlow.ts",
       "bytes": 16009,
       "reason": "Holds the setup form state and the workspace creation and connection steps."
-    },
-    {
-      "path": "src/features/preferences/ui/AppSettingsModal.tsx",
-      "bytes": 24051,
-      "reason": "Holds application settings, live preferences and diagnostics controls."
     },
     {
       "path": "src/features/session-interaction/hooks/usePiAuthDialogController.ts",

@@ -5,8 +5,9 @@
 ## Ownership and contracts
 
 `features/preferences/ui/` owns Settings, About, memory and scaffold-divergence
-presentation. `features/preferences/domain/` owns About text and feature-specific
-sparkline projections. Reused JSON codecs, memory display/trend, action-log bounds
+presentation. Its `application/` owns thinking choice and workspace reset;
+`domain/` owns thinking previews, About text and sparkline projections.
+Reused JSON codecs, memory display/trend, action-log bounds
 and v2 export projection live in `shared/diagnostics/`, without browser, Redux,
 Tauri or clock dependencies. `shared/diagnostics.ts` owns native wire DTOs.
 
@@ -65,9 +66,11 @@ Escape or disposal retires pending thinking intent, so a late reply cannot reope
 obsolete choices or report an obsolete failure. Preparation never saves defaults;
 only deliberate model/thinking selection or clear does so.
 
-Connected evidence: `AppSettingsModal.test.tsx`; Start's shared-owner/default-path
+`application/chooseDefaultThinking.ts` settles current intent; Settings owns its
+lifetime and presentation. Evidence: `chooseDefaultThinking.flow.test.ts` and
+`appSettings.journey.test.tsx`. Start's shared-owner/default-path
 compatibility is exercised by `KanbanStartTaskDialog.test.tsx` and
-`KanbanBoardPane.test.tsx`. No live-worker catalog, launch verification or task-chain
+`kanbanBoardPane.journey.test.tsx`. No live-worker catalog, launch verification or task-chain
 authority is derived from prepared choices.
 
 ### Pivan source available for changes

@@ -1,7 +1,6 @@
 import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
-import { AppSettingsModal } from "../features/preferences/ui/AppSettingsModal";
 import { TaskCockpitHeader } from "../features/cockpit/ui/TaskCockpitShell";
 import { SessionToolBoundaryGuard } from "../features/session-interaction/ui/SessionToolBoundaryGuard";
 import { openIndicatorDetails, renderWithProviders } from "./test-utils";
@@ -9,20 +8,11 @@ import { createTestStore } from "./factories/store";
 import { applyToolBoundaryGuard } from "../features/session-interaction/state/toolBoundaryGuardThunks";
 import { piRpcSlice } from "../features/session-interaction/state/piRpcSlice";
 import { harnessSlice } from "../store/slices/harnessSlice";
-import { uiPrefsSlice } from "../store/slices/uiPrefsSlice";
 
 const { publish, read } = vi.hoisted(() => ({ publish: vi.fn(), read: vi.fn() }));
 vi.mock("../services/toolBoundaryGuard", () => ({
   setToolBoundaryGuardEnabled: publish,
   getToolBoundaryGuardEnabled: read,
-}));
-vi.mock("../services/piRpc", () => ({
-  piRpcGetConfigControls: vi.fn(async () => ({ settings: {} })),
-  piRpcSetConfigControl: vi.fn(),
-  piRpcGetAvailableModelsSnapshot: vi.fn(async () => ({ models: [] })),
-}));
-vi.mock("../services/workspace", () => ({
-  getPivanWorktreeRootInfo: vi.fn(async () => ({ root: "/worktrees" })),
 }));
 
 beforeEach(() => {
@@ -79,15 +69,6 @@ describe("session tool-boundary guard", () => {
     } finally {
       style.remove();
     }
-  });
-
-  it("ignores legacy saved false and removes the Settings control", () => {
-    localStorage.setItem("pivan.tool-boundary-guard-enabled", "false");
-    expect(uiPrefsSlice.getInitialState()).not.toHaveProperty("toolBoundaryGuardEnabled");
-    renderWithProviders(<AppSettingsModal onClose={() => {}} />, { store: createTestStore() });
-    expect(screen.queryByRole("checkbox", { name: "Tool-boundary guard" })).toBeNull();
-    expect(publish).not.toHaveBeenCalled();
-    expect(localStorage.getItem("pivan.tool-boundary-guard-enabled")).toBe("false");
   });
 
   it("places a visibly labeled checkbox after the taskless title, with focus help and one native label toggle", async () => {

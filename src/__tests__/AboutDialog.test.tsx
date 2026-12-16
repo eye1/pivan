@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { AboutDialog } from "../features/preferences/ui/AboutDialog";
-import { AppSettingsModal } from "../features/preferences/ui/AppSettingsModal";
 import { installClipboardMock, readAppCssWithImports, renderWithProviders } from "./test-utils";
 import { createTestStore } from "./factories/store";
 import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
@@ -18,20 +17,6 @@ const { mockGetAboutInfo, mockGetRuntimeCliTools, mockGetMemorySnapshot, mockRes
     mockRestartApp: vi.fn(),
   }));
 
-vi.mock("../services/taskRetention", () => ({
-  getCleanupPreferences: vi.fn(async () => ({
-    revision: 0,
-    policy: {
-      worktreeSeconds: 21600,
-      disposableScratchSeconds: 21600,
-      evidenceScratchSeconds: 604800,
-      originBranchSeconds: 604800,
-      systemTempSeconds: 86400,
-    },
-  })),
-  saveCleanupPreferences: vi.fn(),
-}));
-
 vi.mock("../services/about", () => ({
   getAboutInfo: mockGetAboutInfo,
   getRuntimeCliTools: mockGetRuntimeCliTools,
@@ -46,7 +31,6 @@ vi.mock("../services/workspace", () => ({
   })),
   getMemorySnapshot: mockGetMemorySnapshot,
   resetWorkspaceAndRestart: mockRestartApp,
-  getPivanWorktreeRootInfo: vi.fn(async () => ({ root: "/fixture/worktrees" })),
 }));
 
 const appCssSource = readAppCssWithImports();
@@ -312,43 +296,6 @@ describe("AboutDialog", () => {
     expect(mockGetMemorySnapshot).not.toHaveBeenCalled();
   });
 
-  it("preserves the connected settings → remount → diagnostics → dismissal journey", async () => {
-    localStorage.clear();
-    localStorage.setItem("pivan.unrelated", "keep");
-    const store = createTestStore();
-    const settings = renderWithProviders(<AppSettingsModal onClose={() => {}} />, { store });
-    const approvalOptions = { name: "Show approval options at task start" };
-    fireEvent.click(screen.getByRole("checkbox", approvalOptions));
-    expect(store.getState().uiPrefs.showKanbanStartApprovalOptions).toBe(true);
-    expect(localStorage.getItem("pivan.kanban-show-start-approval-options")).toBe("true");
-    expect(localStorage.getItem("pivan.unrelated")).toBe("keep");
-    settings.unmount();
-    const remount = renderWithProviders(<AppSettingsModal onClose={() => {}} />, { store });
-    expect(screen.getByRole("checkbox", approvalOptions)).toBeChecked();
-    fireEvent.click(screen.getByRole("button", { name: "Reset workspace" }));
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(mockRestartApp).not.toHaveBeenCalled();
-    await waitFor(() => expect(store.getState().uiPrefs.cleanup.applying).toBe(false));
-    remount.unmount();
-    const before = store.getState();
-    renderWithProviders(<AboutDialog onClose={() => {}} />, { store });
-    await screen.findByText("0.1.0");
-    expect(screen.queryByRole("button", { name: "Copy memory export" })).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "Free WebContent memory" }),
-    ).not.toBeInTheDocument();
-    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Copy diagnostics" }));
-    await screen.findByText("Copied diagnostics");
-    expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
-      expect.stringContaining("Pivan 0.1.0"),
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Close" }));
-    expect(mockRestartApp).not.toHaveBeenCalled();
-    expect(mockGetMemorySnapshot).not.toHaveBeenCalled();
-    expect(store.getState()).toEqual(before);
-    expect(localStorage.getItem("pivan.unrelated")).toBe("keep");
-  });
   it("shows exactly six effective tools and copies the displayed snapshot including failures and full paths", async () => {
     renderAboutDialog();
     const section = screen.getByRole("heading", { name: "Runtime CLI tools" }).closest("section")!;
