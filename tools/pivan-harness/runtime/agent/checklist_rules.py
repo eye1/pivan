@@ -52,33 +52,45 @@ def verify_content(content: str, path: PurePath, *, task_identity: tuple[str, st
 
 
 def verify(lines: Iterable[str], path: PurePath, *, task_identity: tuple[str, str] | None = None) -> list[str]:
-    violations = []
+    violations: list[str] = []
     lines = list(lines)
+    _check_heading(lines, task_identity, violations)
+    status = _check_status(lines, violations)
+    _check_root_navigation(lines, path, violations)
+    _check_metadata(lines, task_identity, violations)
+    if status in {"🟡 Not started", "🟡 In progress", "🔵 Proposed"}:
+        _check_active_sections(lines, violations)
+    if any(re.match(r'^##\s+Phases?\b', line) for line in lines):
+        _check_phase_headings(lines, violations)
+        _check_phase_bodies(lines, violations)
+    _check_notes_last(lines, violations)
+    _check_intro(lines, violations)
+    return violations
 
-    h1_found = False
+
+def _check_heading(lines: list[str], task_identity: tuple[str, str] | None, violations: list[str]) -> None:
     for line in lines:
         match = re.match(r'^#\s+(?:Task\s+(T(?!0000)[0-9]{4})|Checklist)\s', line)
         if match:
-            h1_found = True
             if task_identity and match[1] and match[1] != task_identity[1]:
                 violations.append(f"Checklist heading names {match[1]}, expected {task_identity[1]}.")
-            break
-    if not h1_found:
-        violations.append("R1: Missing or invalid H1 (expected '# Task TNNNN — Title')")
+            return
+    violations.append("R1: Missing or invalid H1 (expected '# Task TNNNN — Title')")
 
-    status_line = None
-    for i, line in enumerate(lines):
+
+def _check_status(lines: list[str], violations: list[str]) -> str:
+    for line in lines:
         if re.match(r'^##\s+Status:', line):
-            status_line = line
-            break
-    if not status_line:
-        violations.append("R2: Missing '## Status:' section")
-    else:
-        status_val = status_line[len("## Status:"):].strip()
-        if status_val not in VALID_STATUSES:
-            allowed = ", ".join(sorted(VALID_STATUSES))
-            violations.append(f"R3: Status invalid (expected one of: {allowed})")
+            status = line[len("## Status:"):].strip()
+            if status not in VALID_STATUSES:
+                allowed = ", ".join(sorted(VALID_STATUSES))
+                violations.append(f"R3: Status invalid (expected one of: {allowed})")
+            return status
+    violations.append("R2: Missing '## Status:' section")
+    return ""
 
+
+def _check_root_navigation(lines: list[str], path: PurePath, violations: list[str]) -> None:
     is_root_checklist = path.name == "checklist.md" and not re.fullmatch(r"v\d+", path.parent.name)
     if is_root_checklist:
         for line_no, line in enumerate(lines, 1):
@@ -87,6 +99,8 @@ def verify(lines: Iterable[str], path: PurePath, *, task_identity: tuple[str, st
                     f"R16: Stale versioned root nav label on line {line_no} (use 'plan'/'trace', not 'vN plan'/'vN/plan' labels)"
                 )
 
+
+def _check_metadata(lines: list[str], task_identity: tuple[str, str] | None, violations: list[str]) -> None:
     meta_block = []
     in_meta = False
     for line in lines:
@@ -122,73 +136,69 @@ def verify(lines: Iterable[str], path: PurePath, *, task_identity: tuple[str, st
     elif task_creation_state == "creating":
         violations.append("R15: Missing '**Created at:**' metadata line for checklist in task creation state 'creating'")
 
-    status_val = status_line[len("## Status:"):].strip() if status_line else ""
-    is_active = status_val in {"🟡 Not started", "🟡 In progress", "🔵 Proposed"}
 
-    goal_found = False
-    for line in lines:
-        if re.match(r'^##\s+Goal', line):
-            goal_found = True
-            break
-    if not goal_found and is_active:
+def _check_active_sections(lines: list[str], violations: list[str]) -> None:
+    if not any(re.match(r'^##\s+Goal', line) for line in lines):
         violations.append("R7: Missing '## Goal' section")
+    top_level_phase = next((line for line in lines if re.match(r"^##\s+Phase\s+\S", line)), None)
+    if top_level_phase is not None:
+        violations.append(f"R17: Move '{top_level_phase.strip()[:60]}' under '## Phases' as '### Phase N — Name'")
+    elif not has_phase_checkboxes(lines):
+        violations.append("R17: Add phase checkboxes under '### Phase N — Name' in the first '## Phases' section")
 
-    if is_active:
-        top_level_phase = next((line for line in lines if re.match(r"^##\s+Phase\s+\S", line)), None)
-        if top_level_phase is not None:
-            violations.append(f"R17: Move '{top_level_phase.strip()[:60]}' under '## Phases' as '### Phase N — Name'")
-        elif not has_phase_checkboxes(lines):
-            violations.append("R17: Add phase checkboxes under '### Phase N — Name' in the first '## Phases' section")
 
-    phases_section = any(re.match(r'^##\s+Phases?\b', line) for line in lines)
+def _check_phase_headings(lines: list[str], violations: list[str]) -> None:
+    in_phases = False
+    for line in lines:
+        if re.match(r'^##\s+Phases?\b', line):
+            in_phases = True
+            continue
+        if in_phases and re.match(r'^##\s+', line):
+            in_phases = False
+        if in_phases and re.match(r'^###\s+', line):
+            if not re.match(r'^###\s+Phase\s+\S+\s+[-–—]\s+.+', line) and \
+               not re.match(r'^###\s+Phase\s+\S+$', line):
+                violations.append(f"R9: Phase heading format invalid: '{line.strip()[:60]}' (expected '### Phase N — Name' or '### Phase N')")
 
-    if phases_section:
-        in_phases = False
-        for line in lines:
-            if re.match(r'^##\s+Phases?\b', line):
-                in_phases = True
-                continue
-            if in_phases and re.match(r'^##\s+', line):
-                in_phases = False
-            if in_phases and re.match(r'^###\s+', line):
-                if not re.match(r'^###\s+Phase\s+\S+\s+[-–—]\s+.+', line) and \
-                   not re.match(r'^###\s+Phase\s+\S+$', line):
-                    violations.append(f"R9: Phase heading format invalid: '{line.strip()[:60]}' (expected '### Phase N — Name' or '### Phase N')")
 
-    if phases_section:
-        in_phases = False
-        in_phase = False
-        phase_seen_checkbox = False
-        for line in lines:
-            if re.match(r'^##\s+Phases?\b', line):
-                in_phases = True
-                continue
-            if in_phases and re.match(r'^##\s+', line):
-                in_phases = False
-                in_phase = False
-                phase_seen_checkbox = False
-            if in_phases:
-                if re.match(r'^###\s+Phase\s+\S+', line):
-                    in_phase = True
-                    phase_seen_checkbox = False
-                    continue
-                if in_phase:
-                    stripped = line.strip()
-                    is_checkbox = bool(re.match(r'^[-*+]\s+\[[ xX-]\]', stripped))
-                    if is_checkbox:
-                        phase_seen_checkbox = True
-                    if (
-                        stripped
-                        and not is_checkbox
-                        and not re.match(r'^###\s+', stripped)
-                        and not re.match(r'^(?:[-*+]|\d+[.)])\s+', stripped)
-                        and not (is_blocked_by_line(stripped) and not phase_seen_checkbox)
-                    ):
-                        violations.append(f"R10: Non-checkbox line in phase body: '{stripped[:60]}'")
+def _check_phase_bodies(lines: list[str], violations: list[str]) -> None:
+    in_phases = False
+    in_phase = False
+    phase_seen_checkbox = False
+    for line in lines:
+        if re.match(r'^##\s+Phases?\b', line):
+            in_phases = True
+            continue
+        if in_phases and re.match(r'^##\s+', line):
+            in_phases = False
+            in_phase = False
+            phase_seen_checkbox = False
+        if not in_phases:
+            continue
+        if re.match(r'^###\s+Phase\s+\S+', line):
+            in_phase = True
+            phase_seen_checkbox = False
+            continue
+        if not in_phase:
+            continue
+        stripped = line.strip()
+        is_checkbox = bool(re.match(r'^[-*+]\s+\[[ xX-]\]', stripped))
+        if is_checkbox:
+            phase_seen_checkbox = True
+        if (
+            stripped
+            and not is_checkbox
+            and not re.match(r'^###\s+', stripped)
+            and not re.match(r'^(?:[-*+]|\d+[.)])\s+', stripped)
+            and not (is_blocked_by_line(stripped) and not phase_seen_checkbox)
+        ):
+            violations.append(f"R10: Non-checkbox line in phase body: '{stripped[:60]}'")
 
+
+def _check_notes_last(lines: list[str], violations: list[str]) -> None:
     note_idx = None
     section_count = 0
-    for i, line in enumerate(lines):
+    for line in lines:
         if re.match(r'^##\s+', line):
             section_count += 1
             if re.match(r'^##\s+Notes?\b', line, re.I):
@@ -196,6 +206,8 @@ def verify(lines: Iterable[str], path: PurePath, *, task_identity: tuple[str, st
     if note_idx is not None and note_idx != section_count:
         violations.append("R11: '## Notes' must be the last section")
 
+
+def _check_intro(lines: list[str], violations: list[str]) -> None:
     first_section_idx = None
     for i, line in enumerate(lines):
         if re.match(r'^##\s+', line):
@@ -213,8 +225,6 @@ def verify(lines: Iterable[str], path: PurePath, *, task_identity: tuple[str, st
             if stripped and not re.match(r'^\*\*[A-Za-z][A-Za-z0-9 /_-]*:\*\*|^[A-Za-z][A-Za-z0-9 /_-]*:|^[←→]\s+\[|^\|', stripped):
                 violations.append(f"R12: Orphaned text before first section: '{stripped[:60]}'")
                 break
-
-    return violations
 
 
 @dataclass(frozen=True)
