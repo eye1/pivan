@@ -330,6 +330,14 @@ fn terminal_task_folders_register_only_status_files_and_live_interests() {
 }
 
 #[test]
+fn non_ascii_epic_is_not_recognized_for_checklist_replanning() {
+    let root = PathBuf::from("workspace");
+    let scope = WatchScope::new(root.clone(), None, None);
+    let checklist = root.join("epics/E000é-x/T0001-a/checklist.md");
+    assert_eq!(checklist_task_folder(&scope, &checklist), None);
+}
+
+#[test]
 fn unreadable_or_aliased_checklists_keep_full_task_coverage() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().canonicalize().unwrap();

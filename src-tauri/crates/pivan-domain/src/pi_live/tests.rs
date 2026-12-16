@@ -1,6 +1,27 @@
 use super::*;
 
 #[test]
+fn thinking_levels_accept_only_exact_supported_values() {
+    let cases = [
+        ("off", true),
+        ("minimal", true),
+        ("low", true),
+        ("medium", true),
+        ("high", true),
+        ("xhigh", true),
+        ("max", true),
+        ("", false),
+        ("Off", false),
+        ("HIGH", false),
+        (" high", false),
+        ("extreme", false),
+    ];
+    for (level, expected) in cases {
+        assert_eq!(is_valid_thinking_level(level), expected, "{level:?}");
+    }
+}
+
+#[test]
 fn accumulation_uses_bytes_and_keeps_authoritative_final_arguments() {
     let mut entry = ToolCallAccumulatorEntry {
         tool_name: "draft".into(),

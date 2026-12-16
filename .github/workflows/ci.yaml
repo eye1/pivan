@@ -287,6 +287,7 @@ jobs:
           npm run -s format:rust
           python3 scripts/check-rust-backend-guardrails.py
           python3 -m unittest scripts.tests.test_rust_backend_guardrails
+          python3 -m unittest scripts.tests.test_rust_layers
       - name: Join Linux Rust/Tauri system dependency setup
         if: ${{ success() && matrix.native-deps }}
         timeout-minutes: 7

@@ -63,9 +63,11 @@ LOCKING_SHARED_PATHS = frozenset((
 
 RUST_EXACT_PATHS = LOCKING_SHARED_PATHS | frozenset((
     "scripts/check-rust-backend-guardrails.py",
+    "scripts/rust_layers.py",
     "scripts/rust_locking.py",
     "scripts/rust_source_syntax.py",
     "scripts/tests/test_rust_backend_guardrails.py",
+    "scripts/tests/test_rust_layers.py",
     "docs/adr/0005-unsafe-ffi-invariants.md",
     "rust-toolchain.toml",
     "scripts/check_rust_lint.py",

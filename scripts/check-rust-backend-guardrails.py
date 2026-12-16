@@ -13,7 +13,8 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from scripts import rust_locking
+from scripts import rust_layers, rust_locking
+from scripts.check_production_file_sizes import CheckError
 from scripts.rust_source_syntax import cfg_test_only, group_end, rust_tokens, use_leaves
 
 TAURI_SRC = ROOT / "src-tauri" / "src"
@@ -844,7 +845,7 @@ class TestPlacement:
                 if tokens[head] == 'if' and tokens[i+1:i+2] == ['else']:
                     i += 2
                     continue
-                if tokens[head] != 'let':
+                if tokens[head] not in {'let', 'use'}:
                     break
             if tokens[i] == ';':
                 break
@@ -898,7 +899,7 @@ class TestPlacement:
                 return
             token = tokens[i]
             gated = any(cfg_test_only(a) for a in attributes)
-            if gated and not test_only and (token in TEST_ITEM_KINDS or token == 'mod'
+            if gated and not test_only and (token in TEST_ITEM_KINDS or token in {'mod', 'use'}
                                              or not module_scope and token in {'let', 'if', '{'}):
                 self.exclude_test_item(path, tokens, item, i, end)
             if any(a[:1] == ['cfg_attr'] and {'path', 'cfg'}.intersection(a) for a in attributes):
@@ -1199,10 +1200,23 @@ def check_native_diagnostics_boundaries(paths: list[Path]) -> list[str]:
     return violations
 
 
-def main() -> int:
+def main(argv=None) -> int:
+    args = rust_layers.parse_args(argv)
     rust_paths = sorted(TAURI_SRC.rglob("*.rs")) + sorted(CORE.rglob("*.rs")) + [BUILD_RS]
     violations = []
     placement = test_placement(rust_paths)
+    if args.report:
+        try:
+            inventory = load_inventory(OWNERSHIP.read_text())
+            if errors := check_ownership(inventory, rust_paths):
+                raise ValueError('\n'.join(errors))
+            integration = TestPlacement(sorted((ROOT / 'src-tauri/tests').rglob('*.rs')), [])
+            data = rust_layers.report(ROOT, placement, inventory, unit_of, test_attribute, integration)
+        except (OSError, ValueError, TypeError, KeyError, AttributeError, CheckError) as error:
+            print(f'cannot report Rust layers: {error}', file=sys.stderr)
+            return 1
+        rust_layers.emit_report(data, args.json)
+        return 0
     violations.extend(sorted(placement.violations))
     test_modules = placement.tests - placement.production
     production_paths = [p for p in rust_paths if p not in test_modules]
@@ -1217,6 +1231,7 @@ def main() -> int:
     try:
         inventory = load_inventory(OWNERSHIP.read_text())
         violations.extend(check_ownership(inventory, rust_paths))
+        violations.extend(rust_layers.check(ROOT, placement, inventory, unit_of, test_attribute))
         violations.extend(check_ops_boundaries(inventory))
         violations.extend(CapabilityGraph(ROOT / 'src-tauri', inventory).check())
     except (OSError, ValueError, TypeError, KeyError) as error:

@@ -1,5 +1,6 @@
 mod scoped;
 use pivan_application::watching::route;
+use pivan_domain::task::identity::valid_task_folder_path;
 use pivan_domain::watching::{PathState, WatchScope};
 use pivan_domain::workspace::WORKSPACE_SCRATCH_DIR;
 use serde::{Deserialize, Serialize};
@@ -334,7 +335,11 @@ fn is_task_folder_file(workspace_root: &Path, file: &Path) -> bool {
     file.strip_prefix(workspace_root.join("epics"))
         .is_ok_and(|relative| {
             let depth = relative.components().count();
-            depth == 3
+            (depth == 3
+                && file
+                    .parent()
+                    .and_then(|folder| folder.strip_prefix(workspace_root).ok())
+                    .is_some_and(valid_task_folder_path))
                 || (depth == 2 && relative.file_name().is_some_and(|name| name == "trace.md"))
         })
         && WatchScope::new(workspace_root.to_path_buf(), None, None)

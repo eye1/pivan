@@ -2,6 +2,12 @@ pub mod call_statistics;
 pub mod connection_recovery;
 pub mod measurement;
 
+pub const THINKING_LEVELS: [&str; 7] = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
+
+pub fn is_valid_thinking_level(level: &str) -> bool {
+    THINKING_LEVELS.contains(&level)
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CommandIntent {
     Continue,

@@ -363,6 +363,7 @@ run_rust_fast_checks() {
   step "Rust backend guardrails"
   python3 scripts/check-rust-backend-guardrails.py
   python3 -m unittest scripts.tests.test_rust_backend_guardrails
+  python3 -m unittest scripts.tests.test_rust_layers
 }
 
 run_rust_final_only_checks() {

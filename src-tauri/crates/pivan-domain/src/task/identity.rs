@@ -41,20 +41,30 @@ fn epic_parts(value: &str) -> Option<(&str, &str)> {
     (numbered_id(id.as_bytes(), b'E') && valid_slug(slug)).then_some((id, slug))
 }
 
-fn path_parts(value: &str) -> Option<(&str, &str)> {
-    let parts: Vec<_> = value.split('/').collect();
-    let [root, epic, task] = parts.as_slice() else {
-        return None;
-    };
-    if *root != "epics" {
+fn path_parts<'a>(mut parts: impl Iterator<Item = &'a str>) -> Option<(&'a str, &'a str)> {
+    if parts.next()? != "epics" {
         return None;
     }
+    let epic = parts.next()?;
+    let task = parts.next()?;
     epic_parts(epic)?;
-    Some((epic, task))
+    parts.next().is_none().then_some((epic, task))
+}
+
+fn valid_task_folder_components<'a>(parts: impl Iterator<Item = &'a str>) -> bool {
+    path_parts(parts).is_some_and(|(_, task)| task_parts(task).is_some())
 }
 
 pub fn valid_task_reference(value: &str) -> bool {
-    path_parts(value).is_some_and(|(_, task)| task_parts(task).is_some())
+    valid_task_folder_components(value.split('/'))
+}
+
+pub fn valid_task_folder_path(relative: &Path) -> bool {
+    valid_task_folder_components(
+        relative
+            .iter()
+            .map(|part| part.to_str().unwrap_or_default()),
+    )
 }
 
 pub fn canonical_task_owner(path: &str) -> Option<String> {

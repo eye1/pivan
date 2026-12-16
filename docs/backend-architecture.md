@@ -1028,9 +1028,7 @@ pairs stale and its new pairs undeclared. Duplicate JSON keys also fail.
 
 Native adapters consume application contracts/domain values, composition wires
 named owners, and shared native effects keep their documented reasons.
-Cross-capability core reuse is limited to the CI/history, source-browser/workspace,
-task-authority/task and workspace/task pairs in the inventory. Existing outer cycles
-are **not** globally banned or newly expanded.
+Existing outer cycles are **not** globally banned or newly expanded.
 
 Because a pair admits every module of the two capabilities, protected seams are
 kept by structure: modules that must stay unreachable are their own capability.
@@ -1169,6 +1167,12 @@ fixtures exercise nested I/O, alias/FFI/macro/path bypasses, renamed/transitive 
 target/dev/build dependencies, and nested production checks. They resolve local
 dummy crates and never execute unsafe code. Run them with
 `python3 -m unittest scripts.tests.test_rust_backend_guardrails`.
+
+`--report` shows layer and test totals, with effect estimates. Like the
+[harness gates](harness-architecture.md#enforcement), outer domain, use-case
+and transport flags need [allowances](../src-tauri/rust-layers.json); stale
+rows fail. The same manifest pins allowlisted files to exact bytes that must
+agree with any `production-file-sizes.json` record.
 
 ### Test placement
 
