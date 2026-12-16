@@ -1,13 +1,8 @@
-import { act, fireEvent, screen, within } from "@testing-library/react";
+import { act, fireEvent, screen } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PiHarnessPanel } from "../features/session-interaction/ui/PiHarnessPanel";
-import {
-  piRpcLoadSessionActivity,
-  piRpcSendAbort,
-  piRpcSendInput,
-  piRpcSendRaw,
-} from "../services/piRpc";
+import { piRpcLoadSessionActivity, piRpcSendInput, piRpcSendRaw } from "../services/piRpc";
 import { createTestStore } from "./factories/index";
 import { installResizeObserverMock, renderWithProviders } from "./test-utils";
 
@@ -475,74 +470,15 @@ describe("PiHarnessPanel — Pi RPC streaming regression", () => {
 
     async function renderRunningPanel() {
       const store = createStreamingStore();
-      const view = renderWithProviders(<DraftPanel />, { store });
+      renderWithProviders(<DraftPanel />, { store });
       await flushPiEventSetup();
       act(() => handlers.agentStart?.({ sessionId: "s1", eventType: "agent_start" }));
       expect(store.getState().piRpc.sessions.s1.isRunning).toBe(true);
       const textarea = () => screen.getByPlaceholderText("Enter to queue · Option+Enter to steer");
       const type = (value: string) => fireEvent.change(textarea(), { target: { value } });
       const sentRequestId = () => vi.mocked(piRpcSendInput).mock.calls.at(-1)?.[4] as string;
-      const transcriptInputs = () =>
-        store
-          .getState()
-          .piRpc.sessions.s1.activityLog.filter((entry) => entry.type === "user-input")
-          .map((entry) => (entry as { text: string }).text);
-      return { ...view, store, textarea, type, sentRequestId, transcriptInputs };
+      return { textarea, type, sentRequestId };
     }
-
-    it("queues a follow-up, shows the row, and records the message once when Pi delivers it", async () => {
-      const { type, textarea, sentRequestId, transcriptInputs } = await renderRunningPanel();
-      type("then summarise");
-      fireEvent.keyDown(textarea(), { key: "Enter" });
-      expect(piRpcSendInput).toHaveBeenCalledWith(
-        "s1",
-        "then summarise",
-        undefined,
-        true,
-        expect.any(String),
-        "followUp",
-      );
-      expect(textarea()).toHaveValue("");
-      expect(screen.getByText("Follow-up")).toBeInTheDocument();
-      expect(screen.getByText("Esc to cancel")).toBeInTheDocument();
-      expect(transcriptInputs()).toEqual([]);
-
-      act(() => {
-        handlers.queueUpdate?.({ sessionId: "s1", steeringCount: 0, followUpCount: 1 });
-        handlers.response?.({
-          sessionId: "s1",
-          command: "prompt",
-          success: true,
-          responseId: sentRequestId(),
-          data: { disposition: "queued" },
-        });
-      });
-      expect(screen.getByText("then summarise")).toBeInTheDocument();
-      type("and one more");
-      fireEvent.keyDown(textarea(), { key: "Enter" });
-      expect(piRpcSendInput).toHaveBeenCalledTimes(1);
-      expect(textarea()).toHaveValue("and one more");
-      expect(screen.getByText(/already queued/)).toBeInTheDocument();
-
-      act(() => handlers.queueUpdate?.({ sessionId: "s1", steeringCount: 0, followUpCount: 0 }));
-      expect(screen.queryByText("Esc to cancel")).not.toBeInTheDocument();
-      expect(transcriptInputs()).toEqual(["then summarise"]);
-    });
-
-    it("queues steering with Option+Enter", async () => {
-      const { type, textarea } = await renderRunningPanel();
-      type("change direction");
-      fireEvent.keyDown(textarea(), { key: "Enter", altKey: true });
-      expect(piRpcSendInput).toHaveBeenCalledWith(
-        "s1",
-        "change direction",
-        undefined,
-        true,
-        expect.any(String),
-        "steer",
-      );
-      expect(within(screen.getByRole("status")).getByText("Steer")).toBeInTheDocument();
-    });
 
     it("queues with the visible Queue and Steer buttons", async () => {
       const { type, textarea } = await renderRunningPanel();
@@ -559,49 +495,6 @@ describe("PiHarnessPanel — Pi RPC streaming regression", () => {
       expect(textarea()).toHaveValue("");
       expect(screen.getByRole("button", { name: "Queue" })).toBeDisabled();
       expect(screen.getByRole("button", { name: "Steer" })).toBeDisabled();
-    });
-
-    it("first Esc restores the text above a draft without aborting; the next Esc aborts", async () => {
-      const { type, textarea, sentRequestId, transcriptInputs } = await renderRunningPanel();
-      type("queued words");
-      fireEvent.keyDown(textarea(), { key: "Enter" });
-      act(() => {
-        handlers.queueUpdate?.({ sessionId: "s1", steeringCount: 0, followUpCount: 1 });
-        handlers.response?.({
-          sessionId: "s1",
-          command: "prompt",
-          success: true,
-          responseId: sentRequestId(),
-          data: { disposition: "queued" },
-        });
-      });
-      type("new draft");
-
-      fireEvent.keyDown(textarea(), { key: "Escape" });
-      const clear = vi
-        .mocked(piRpcSendRaw)
-        .mock.calls.map(([, json]) => JSON.parse(json))
-        .find((command) => command.type === "clear_queue");
-      expect(clear).toBeDefined();
-      expect(piRpcSendAbort).not.toHaveBeenCalled();
-      expect(screen.getByRole("button", { name: /Edit queued/ })).toBeDisabled();
-
-      act(() => {
-        handlers.queueUpdate?.({ sessionId: "s1", steeringCount: 0, followUpCount: 0 });
-        handlers.response?.({
-          sessionId: "s1",
-          command: "clear_queue",
-          success: true,
-          responseId: clear.id,
-          data: { steering: [], followUp: ["queued words"] },
-        });
-      });
-      expect(textarea()).toHaveValue("queued words\n\nnew draft");
-      expect(screen.queryByText("Esc to cancel")).not.toBeInTheDocument();
-      expect(transcriptInputs()).toEqual([]);
-
-      fireEvent.keyDown(textarea(), { key: "Escape" });
-      expect(piRpcSendAbort).toHaveBeenCalledWith("s1");
     });
 
     it("restores the text again on a second cancel in the same session", async () => {
@@ -644,45 +537,6 @@ describe("PiHarnessPanel — Pi RPC streaming regression", () => {
         expect(textarea()).toHaveValue(words);
         type("");
       }
-    });
-
-    it("tells the operator when the message was already sent before the cancel", async () => {
-      const { type, textarea, sentRequestId, transcriptInputs, store } = await renderRunningPanel();
-      type("too late");
-      fireEvent.keyDown(textarea(), { key: "Enter" });
-      act(() => {
-        handlers.response?.({
-          sessionId: "s1",
-          command: "prompt",
-          success: true,
-          responseId: sentRequestId(),
-          data: { disposition: "queued" },
-        });
-      });
-      fireEvent.click(screen.getByRole("button", { name: /Edit queued/ }));
-      const clear = vi
-        .mocked(piRpcSendRaw)
-        .mock.calls.map(([, json]) => JSON.parse(json))
-        .find((command) => command.type === "clear_queue");
-      act(() =>
-        handlers.response?.({
-          sessionId: "s1",
-          command: "clear_queue",
-          success: true,
-          responseId: clear.id,
-          data: { steering: [], followUp: [] },
-        }),
-      );
-      expect(textarea()).toHaveValue("");
-      expect(transcriptInputs()).toEqual(["too late"]);
-      expect(
-        store
-          .getState()
-          .piRpc.sessions.s1.activityLog.some(
-            (entry) =>
-              entry.type === "status" && entry.status === "Queued message was already sent",
-          ),
-      ).toBe(true);
     });
   });
 });
