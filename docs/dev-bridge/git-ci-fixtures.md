@@ -188,7 +188,7 @@ python3 tools/pivan-harness/tests/fixtures/task_created_rpc_driver.py --prepare 
 env -u BASH_ENV -u ENV scripts/launch_dev_smoke.sh start \
   --scratch "$PIVAN_TASK_SCRATCH" --task-path "$PIVAN_TASK_PATH" \
   --workspace "$PIVAN_TASK_SCRATCH/disposable/repair-smoke/scenario/ws" \
-  --instance repairsmoke --port 15545 --hmr-port 15546 --bridge-port 18545 \
+  --instance repairsmoke --port 15545 --hmr-port 16545 --bridge-port 18545 \
   --source-harness --rpc-fixture remote-ci-repair
 python3 scripts/smoke_remote_ci_repair.py "$PIVAN_TASK_SCRATCH/disposable/repair-smoke" \
   --evidence "$PIVAN_TASK_SCRATCH/evidence/repair-smoke" --bridge-port 18545 --no-jobs
