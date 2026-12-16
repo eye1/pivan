@@ -48,7 +48,7 @@ export type DevBridgeCommand = RequestFields &
         type: "press-editor-shortcut";
         selector?: string;
         index?: number;
-        key?: "5" | "6" | "7" | "N" | "e";
+        key?: "1" | "2" | "3" | "4" | "5" | "6" | "7" | "N" | "e";
       }
     | { type: "select-text"; selector?: string; index?: number; text?: string }
     | { type: "set-input-value"; selector?: string; index?: number; value?: string }
@@ -85,6 +85,12 @@ export type DevBridgeCommand = RequestFields &
       }
     | { type: "scheduler-smoke"; storageScenario?: StorageSmokeScenario }
     | { type: "protected-report-smoke"; expectedInstance: string }
+    | {
+        type: "edit-shortcuts-smoke";
+        expectedInstance: string;
+        expectedWorkspace: string;
+        action: "copy-preview" | "select-preview" | "select-field";
+      }
     | {
         type: "kanban-velocity-smoke";
         expectedInstance: string;

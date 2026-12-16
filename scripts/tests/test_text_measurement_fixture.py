@@ -159,6 +159,32 @@ def test_rpc_fixture_persists_a_real_parent_chain_and_restores_saved_model(tmp_p
     assert (restored["model"]["provider"], restored["model"]["id"]) == ("fixture", "smoke")
 
 
+def test_rpc_fixture_serves_read_only_fork_history(tmp_path):
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    (workspace / "AGENTS.md").write_text("# Disposable Pi error smoke workspace\n")
+    home = tmp_path / "home"
+    home.mkdir()
+    env = {**os.environ, "HOME": str(home), "PIVAN_WORKSPACE_ROOT": str(workspace)}
+    env.pop("PIVAN_TOOL_BOUNDARY_GUARD_CONFIG", None)
+    driver = FIXTURE.with_name("pi_error_rpc_driver.py")
+    def requests(*lines, session=()):
+        result = subprocess.run([sys.executable, str(driver), *session], input="".join(json.dumps(line) + "\n" for line in lines),
+                                text=True, capture_output=True, env=env, timeout=10, check=True)
+        return [json.loads(line) for line in result.stdout.splitlines()]
+    requests({"type": "get_state"})
+    session = Path((tmp_path / "last-session-path").read_text())
+    with session.open("a") as file:
+        for identity, role in (("first-user", "user"), ("reply", "assistant"), ("second-user", "user")):
+            content = "fixture text" if role == "user" else [{"type": "text", "text": "fixture reply"}]
+            file.write(json.dumps({"type": "message", "id": identity, "message": {"role": role, "content": content}}) + "\n")
+    tree, fork = requests({"type": "get_fork_messages", "id": "tree"}, {"type": "fork", "id": "fork", "entryId": "first-user"},
+                          session=("--session", str(session)))
+    assert tree["success"] and [item["entryId"] for item in tree["data"]["messages"]] == ["first-user", "second-user"]
+    assert tree["data"]["messages"][0] == {"entryId": "first-user", "role": "user", "text": "fixture text"}
+    assert (fork["success"], fork["error"]) == (False, "Read-only tree fixture cannot fork")
+
+
 def test_cancelled_block_never_emits_end_or_success(tmp_path):
     events, saved = [], []
     cancelled = threading.Event()

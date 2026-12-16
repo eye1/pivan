@@ -3,73 +3,91 @@ import {
   onNativeEditMenuAction,
   setNativeEditMenuState,
   type NativeEditMenuAction,
-  type NativeEditMenuState,
   type NativeEditMenuTarget,
 } from "../services/nativeEditMenu";
+import {
+  selectAllRoute,
+  type EditMenuFocus,
+  type EditMenuSelection,
+} from "../app/nativeEditMenuRules";
+import {
+  createNativeEditMenuPublisher,
+  EDIT_MENU_UNAVAILABLE,
+} from "../app/nativeEditMenuPublisher";
 
-const UNAVAILABLE: NativeEditMenuState = { selectAll: false };
+function readSelectionSurface(active: Element | null) {
+  const selection = window.getSelection();
+  if (!selection?.rangeCount) return null;
+  const node = selection.getRangeAt(0).commonAncestorContainer;
+  const element = node instanceof Element ? node : node.parentElement;
+  const surface = element?.closest("[role='dialog'], dialog, .markdown-preview") ?? null;
+  const facts: EditMenuSelection = {
+    collapsed: selection.isCollapsed,
+    connectedSurface: surface?.isConnected ?? false,
+    focus:
+      active === document.body || active === document.documentElement
+        ? "document"
+        : surface?.contains(active)
+          ? "inside"
+          : "outside",
+  };
+  return { selection, surface, facts };
+}
 
 function currentTarget(): NativeEditMenuTarget | null {
   const editor = focusedNativeEditMenuTarget();
-  if (editor) return editor;
-  const active = document.activeElement;
-  if (active?.closest(".monaco-editor")) return null;
-  if (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) {
-    if (active.disabled || active.selectionStart === null) return null;
+  const active = editor ? null : document.activeElement;
+  const field =
+    active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement ? active : null;
+  const focus: EditMenuFocus = active?.closest(".monaco-editor")
+    ? { kind: "monaco" }
+    : field
+      ? {
+          kind: "field",
+          disabled: field.disabled,
+          hasSelectionApi: !field.disabled && field.selectionStart !== null,
+        }
+      : { kind: "other" };
+  const snapshot = !editor && focus.kind === "other" ? readSelectionSurface(active) : null;
+  const route = selectAllRoute(editor !== null, focus, snapshot?.facts ?? null);
+  if (route === "editor") return editor;
+  if (route === "field" && field) {
     return {
-      isFocused: () => active.isConnected && document.activeElement === active,
+      isFocused: () => field.isConnected && document.activeElement === field,
       availability: () => ({ selectAll: true }),
-      execute: () => active.select(),
+      execute: () => field.select(),
     };
   }
-
-  const selection = window.getSelection();
-  if (!selection?.rangeCount || selection.isCollapsed) return null;
-  const node = selection.getRangeAt(0).commonAncestorContainer;
-  const element = node instanceof Element ? node : node.parentElement;
-  const surface = element?.closest("[role='dialog'], dialog, .markdown-preview");
-  if (!surface || !surface.isConnected) return null;
-  if (active !== document.body && active !== document.documentElement && !surface.contains(active))
-    return null;
-  return {
-    isFocused: () => surface.isConnected,
-    availability: () => ({ selectAll: true }),
-    execute: (action) => {
-      if (action !== "selectAll") return;
-      const range = document.createRange();
-      range.selectNodeContents(surface);
-      selection.removeAllRanges();
-      selection.addRange(range);
-    },
-  };
+  if (route === "surface" && snapshot?.surface) {
+    const { surface, selection } = snapshot;
+    return {
+      isFocused: () => surface.isConnected,
+      availability: () => ({ selectAll: true }),
+      execute: (action) => {
+        if (action !== "selectAll") return;
+        const range = document.createRange();
+        range.selectNodeContents(surface);
+        selection.removeAllRanges();
+        selection.addRange(range);
+      },
+    };
+  }
+  return null;
 }
 
 export function installNativeEditMenu(): () => void {
   let disposed = false;
   let unlisten: (() => void) | undefined;
-  let latest = UNAVAILABLE;
-  let published = "";
-  let publishing = false;
-  const publish = async () => {
-    if (publishing) return;
-    publishing = true;
-    try {
-      while (published !== JSON.stringify(latest)) {
-        const state = latest;
-        const signature = JSON.stringify(state);
-        await setNativeEditMenuState(state);
-        published = signature;
-      }
-    } catch (error) {
-      console.warn("Native Edit menu availability unavailable", error);
-    } finally {
-      publishing = false;
-    }
-  };
+  const publish = createNativeEditMenuPublisher(setNativeEditMenuState, (error) =>
+    console.warn("Native Edit menu availability unavailable", error),
+  );
   const refresh = () => {
     queueMicrotask(() => {
-      latest = disposed ? UNAVAILABLE : (currentTarget()?.availability() ?? UNAVAILABLE);
-      void publish();
+      publish(
+        disposed
+          ? EDIT_MENU_UNAVAILABLE
+          : (currentTarget()?.availability() ?? EDIT_MENU_UNAVAILABLE),
+      );
     });
   };
   const execute = (action: NativeEditMenuAction) => {
@@ -93,7 +111,6 @@ export function installNativeEditMenu(): () => void {
     unlisten?.();
     for (const event of events) document.removeEventListener(event, refresh);
     window.removeEventListener("native-edit-menu-target-changed", refresh);
-    latest = UNAVAILABLE;
-    void publish();
+    publish(EDIT_MENU_UNAVAILABLE);
   };
 }

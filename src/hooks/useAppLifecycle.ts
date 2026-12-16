@@ -4,7 +4,12 @@ import { installNativeEditMenu } from "./nativeEditMenu";
 import { retireSchedulerWorkspace } from "../lib/schedulerObservations";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import type { RootState } from "../store/store";
-import type { SidebarView } from "../types";
+import {
+  classifyAppShortcut,
+  copyableSelectionText,
+  sidebarShortcutChanges,
+} from "../app/appShortcutRules";
+import { withPreservedDomSelection } from "../app/preserveDomSelection";
 import {
   sidebarHiddenSet,
   sidebarViewChanged,
@@ -14,23 +19,6 @@ import {
   setPerformanceTraceWorkspaceRoot,
   startMainThreadStallMonitor,
 } from "../lib/performanceTrace";
-
-const SIDEBAR_TAB_SHORTCUTS: Record<string, SidebarView> = {
-  "1": "pi-sessions",
-  "2": "project",
-  "3": "diff",
-  "4": "tasks",
-};
-
-function isWebviewReloadShortcut(event: KeyboardEvent): boolean {
-  const key = event.key.toLowerCase();
-  if (key === "f5") return true;
-  return key === "r" && (event.metaKey || event.ctrlKey) && !event.altKey;
-}
-
-function selectionTextIsCopyable(text: string | null | undefined): text is string {
-  return Boolean(text && text.trim().length > 0);
-}
 
 function getSelectedTextFromEditable(target: EventTarget | null): string | null {
   if (!(target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)) {
@@ -62,60 +50,30 @@ function selectionIntersectsTarget(selection: Selection, target: EventTarget | n
 }
 
 function getSelectedTextForShortcut(event: KeyboardEvent): string | null {
-  const editableSelection = getSelectedTextFromEditable(event.target);
-  if (selectionTextIsCopyable(editableSelection)) {
-    return editableSelection;
-  }
-
+  const editable = copyableSelectionText(getSelectedTextFromEditable(event.target));
+  if (editable !== null) return editable;
   const selection = window.getSelection();
-  const selectedText = selection?.toString() ?? null;
-  if (!selection || !selectionTextIsCopyable(selectedText)) {
-    return null;
-  }
-  if (!selectionIntersectsTarget(selection, event.target)) {
-    return null;
-  }
-  return selectedText;
-}
-
-function isSelectedTextCopyShortcut(event: KeyboardEvent): boolean {
-  return event.key.toLowerCase() === "c" && event.metaKey && !event.ctrlKey && !event.altKey;
+  const text = copyableSelectionText(selection?.toString());
+  return selection && text !== null
+    ? copyableSelectionText(text, selectionIntersectsTarget(selection, event.target))
+    : null;
 }
 
 function copySelectedTextWithFallback(text: string): void {
-  const focused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-  const selection = window.getSelection();
-  const ranges = selection
-    ? Array.from({ length: selection.rangeCount }, (_, index) =>
-        selection.getRangeAt(index).cloneRange(),
-      )
-    : [];
-  const editable =
-    focused instanceof HTMLInputElement || focused instanceof HTMLTextAreaElement ? focused : null;
-  const start = editable?.selectionStart;
-  const end = editable?.selectionEnd;
-  const direction = editable?.selectionDirection;
-  const textArea = document.createElement("textarea");
-  textArea.value = text;
-  textArea.setAttribute("readonly", "");
-  textArea.style.position = "fixed";
-  textArea.style.left = "-9999px";
-  document.body.appendChild(textArea);
-  try {
-    textArea.select();
-    document.execCommand("copy");
-  } finally {
-    textArea.remove();
-    if (focused?.isConnected) {
-      focused.focus({ preventScroll: true });
-      if (editable && start != null && end != null)
-        editable.setSelectionRange(start, end, direction ?? "none");
+  withPreservedDomSelection(() => {
+    const textArea = document.createElement("textarea");
+    textArea.value = text;
+    textArea.setAttribute("readonly", "");
+    textArea.style.position = "fixed";
+    textArea.style.left = "-9999px";
+    document.body.appendChild(textArea);
+    try {
+      textArea.select();
+      document.execCommand("copy");
+    } finally {
+      textArea.remove();
     }
-    if (selection && ranges.every((range) => range.commonAncestorContainer.isConnected)) {
-      selection.removeAllRanges();
-      for (const range of ranges) selection.addRange(range);
-    }
-  }
+  });
 }
 
 async function copySelectedText(text: string): Promise<void> {
@@ -163,47 +121,24 @@ export function useAppLifecycle() {
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (isWebviewReloadShortcut(e)) {
-        e.preventDefault();
-        e.stopPropagation();
-        return;
-      }
+      const shortcut = classifyAppShortcut(e);
+      if (!shortcut) return;
+      const text = shortcut.kind === "copy" ? getSelectedTextForShortcut(e) : null;
+      if (shortcut.kind === "copy" && text === null) return;
 
-      if (isSelectedTextCopyShortcut(e)) {
-        const selectedText = getSelectedTextForShortcut(e);
-        if (selectionTextIsCopyable(selectedText)) {
-          e.preventDefault();
-          e.stopPropagation();
-          void copySelectedText(selectedText);
-          return;
-        }
+      e.preventDefault();
+      e.stopPropagation();
+      if (text !== null) void copySelectedText(text);
+      if (shortcut.kind === "sidebar") {
+        const changes = sidebarShortcutChanges(shortcut.view, {
+          sidebarView,
+          sidebarHidden,
+          aiSessionsSubtab,
+        });
+        if (changes.view !== undefined) dispatch(sidebarViewChanged(changes.view));
+        if (changes.hidden !== undefined) dispatch(sidebarHiddenSet(changes.hidden));
       }
-
-      const sidebarViewShortcut = SIDEBAR_TAB_SHORTCUTS[e.key];
-      if (e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && sidebarViewShortcut) {
-        e.preventDefault();
-        e.stopPropagation();
-        const resetAiSessions =
-          sidebarViewShortcut === "pi-sessions" && aiSessionsSubtab === "pinned";
-        if (sidebarHidden) {
-          if (sidebarView !== sidebarViewShortcut || resetAiSessions) {
-            dispatch(sidebarViewChanged(sidebarViewShortcut));
-          }
-          dispatch(sidebarHiddenSet(false));
-        } else if (sidebarView === sidebarViewShortcut && !resetAiSessions) {
-          dispatch(sidebarHiddenSet(true));
-        } else {
-          dispatch(sidebarViewChanged(sidebarViewShortcut));
-        }
-        return;
-      }
-
-      if ((e.metaKey || e.ctrlKey) && e.key === "e" && !e.shiftKey) {
-        e.preventDefault();
-        e.stopPropagation();
-        dispatch(userRecentsPickerShown());
-        return;
-      }
+      if (shortcut.kind === "recents") dispatch(userRecentsPickerShown());
     };
     window.addEventListener("keydown", handleKeyDown, { capture: true });
     return () => window.removeEventListener("keydown", handleKeyDown, { capture: true });
