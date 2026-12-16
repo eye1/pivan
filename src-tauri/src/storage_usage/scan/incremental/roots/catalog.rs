@@ -1,6 +1,6 @@
 use super::{
-    io_reason, open_at, pin, Directory, Membership, Node, Sample, SharedMap, SharedRecognition,
-    MAX_BYTES, MAX_IDENTITIES, MAX_PATH, MAX_ROOTS,
+    io_reason, open_at, pin, ByCategory, Directory, Membership, Node, Sample, ScanCategory,
+    SharedMap, SharedRecognition, MAX_BYTES, MAX_IDENTITIES, MAX_PATH, MAX_ROOTS,
 };
 use pivan_domain::task::identity::catalog_folder_selector;
 use pivan_domain::workspace::WORKSPACE_SCRATCH_DIR;
@@ -13,11 +13,12 @@ use std::os::fd::AsRawFd;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use ScanCategory::{Artifacts, MainRepos, OtherScratch, TaskFiles, Worktrees};
 
 #[derive(Clone, Serialize, Deserialize)]
 pub(super) struct Descriptor {
     pub path: PathBuf,
-    pub category: usize,
+    pub category: ScanCategory,
     pub container: bool,
     pub identity: Node,
 }
@@ -29,7 +30,8 @@ impl Descriptor {
             .iter()
             .map(|b| format!("{b:02x}"))
             .collect::<String>();
-        format!("{}:{}:{path_key}", self.category, u8::from(self.container))
+        let (category, container) = (u8::from(self.category), u8::from(self.container));
+        format!("{category}:{container}:{path_key}")
     }
 }
 struct Discovery {
@@ -41,20 +43,20 @@ struct Discovery {
     end: i64,
     last_wall: i64,
     clock_changed: bool,
-    bytes: [u64; 6],
+    bytes: ByCategory<u64>,
     shared: SharedMap,
 }
 #[derive(Default)]
 pub(super) struct Catalog {
-    queue: Vec<(PathBuf, usize)>,
+    queue: Vec<(PathBuf, ScanCategory)>,
     frames: Vec<Discovery>,
     pub seen: HashSet<String>,
     recognition: Rc<RefCell<SharedRecognition>>,
     pub complete: bool,
     pub failed: bool,
     pub tasks_complete: bool,
-    pub last_category: usize,
-    pub completed_categories: [bool; 6],
+    pub last_category: ScanCategory,
+    pub completed_categories: ByCategory<bool>,
     pub churn: bool,
 }
 pub(super) struct DiscoveryStep {
@@ -75,13 +77,13 @@ impl Catalog {
     ) -> Self {
         Self {
             queue: vec![
-                (workspace.join(WORKSPACE_SCRATCH_DIR), 5),
-                (workspace.join("artifacts"), 3),
-                (workspace.join("epics"), 2),
+                (workspace.join(WORKSPACE_SCRATCH_DIR), OtherScratch),
+                (workspace.join("artifacts"), Artifacts),
+                (workspace.join("epics"), TaskFiles),
             ]
             .into_iter()
-            .chain(trees.map(|p| (p.to_owned(), 1)))
-            .chain(repos.map(|p| (p.to_owned(), 0)))
+            .chain(trees.map(|p| (p.to_owned(), Worktrees)))
+            .chain(repos.map(|p| (p.to_owned(), MainRepos)))
             .collect(),
             recognition,
             ..Self::default()
@@ -90,7 +92,7 @@ impl Catalog {
     fn open(
         &mut self,
         path: PathBuf,
-        category: usize,
+        category: ScanCategory,
         level: usize,
         now: i64,
     ) -> Result<Descriptor, &'static str> {
@@ -101,7 +103,7 @@ impl Catalog {
         &mut self,
         file: File,
         path: PathBuf,
-        category: usize,
+        category: ScanCategory,
         level: usize,
         now: i64,
     ) -> Result<Descriptor, &'static str> {
@@ -113,7 +115,7 @@ impl Catalog {
             identity: node,
         };
         let stream = Directory::new(&file).map_err(io_reason)?;
-        let mut bytes = [0; 6];
+        let mut bytes = ByCategory::<u64>::default();
         bytes[category] = node.blocks.ok_or("numeric-overflow")?;
         self.frames.push(Discovery {
             file,
@@ -129,11 +131,17 @@ impl Catalog {
         });
         Ok(desc)
     }
+    fn complete(&mut self, category: ScanCategory) {
+        self.completed_categories[category] = true;
+        if category == TaskFiles {
+            self.tasks_complete = true;
+        }
+    }
     pub(super) fn abandon_current(&mut self) {
         self.frames.clear();
         self.failed = true;
         self.completed_categories[self.last_category] = false;
-        if self.last_category == 2 {
+        if self.last_category == TaskFiles {
             self.tasks_complete = false;
         }
     }
@@ -154,10 +162,7 @@ impl Catalog {
                     }
                     Err("root-missing") => {
                         result.gone = Some(path);
-                        self.completed_categories[category] = true;
-                        if category == 2 {
-                            self.tasks_complete = true;
-                        }
+                        self.complete(category);
                     }
                     Err(reason) => {
                         self.failed = true;
@@ -175,8 +180,7 @@ impl Catalog {
             frame.start = frame.start.min(now);
             frame.end = frame.end.max(now);
         }
-        for i in 0..self.frames.len() {
-            let frame = &self.frames[i];
+        for (i, frame) in self.frames.iter().enumerate() {
             let current = match pin(&frame.desc.path).and_then(|f| Node::file(&f)) {
                 Ok(node) => node,
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
@@ -187,10 +191,7 @@ impl Catalog {
                     self.churn = true;
                     result.gone = Some(path);
                     if level == 0 {
-                        self.completed_categories[category] = true;
-                        if category == 2 {
-                            self.tasks_complete = true;
-                        }
+                        self.complete(category);
                     }
                     return Ok(result);
                 }
@@ -214,10 +215,7 @@ impl Catalog {
                     self.churn = true;
                     result.gone = Some(frame.desc.path);
                     if frame.level == 0 {
-                        self.completed_categories[frame.desc.category] = true;
-                        if frame.desc.category == 2 {
-                            self.tasks_complete = true;
-                        }
+                        self.complete(frame.desc.category);
                     }
                     return Ok(result);
                 }
@@ -231,10 +229,7 @@ impl Catalog {
                 });
             }
             if frame.level == 0 {
-                self.completed_categories[frame.desc.category] = true;
-                if frame.desc.category == 2 {
-                    self.tasks_complete = true;
-                }
+                self.complete(frame.desc.category);
             }
             result.sample = Some((
                 frame.desc.clone(),
@@ -295,36 +290,28 @@ impl Catalog {
                     "filesystem-changed"
                 });
             }
-            let discover = match category {
-                0 => false,
-                1 => frame.level == 0,
-                2 => frame.level == 0,
-                5 => frame.level == 0 && selector(&name, b'E', false).is_some(),
-                _ => false,
-            };
+            let discover = frame.level == 0
+                && (matches!(category, Worktrees | TaskFiles)
+                    || (category == OtherScratch && selector(&name, b'E', false).is_some()));
             if discover {
                 let level = frame.level + 1;
                 let desc = self.push(child, path, category, level, now)?;
                 self.seen.insert(desc.key());
                 result.roots.push(desc);
             } else {
-                let admitted = if category <= 1 {
+                let admitted = if category <= Worktrees {
                     Node::at(child.as_raw_fd(), c".git")
                         .is_ok_and(|git| git.directory || git.regular)
                         && pivan_domain::source_browser::checkout_at_depth(
                             &path,
-                            if category == 0 {
-                                self.queue_root(0).unwrap_or(&path)
-                            } else {
-                                self.queue_root(1).unwrap_or(&path)
-                            },
-                            if category == 0 { 1 } else { 2 },
+                            self.queue_root(category).unwrap_or(&path),
+                            category.checkout_levels(),
                         )
                 } else {
                     true
                 };
                 if admitted {
-                    if category == 2 {
+                    if category == TaskFiles {
                         if let (Some(epic), Some(task)) = (
                             path.parent()
                                 .and_then(Path::file_name)
@@ -344,7 +331,7 @@ impl Catalog {
                     result.roots.push(desc);
                 }
             }
-        } else if category >= 2 {
+        } else if category >= TaskFiles {
             let bytes = node.blocks.ok_or("numeric-overflow")?;
             if node.links > 1 || frame.shared.known(node.identity()) {
                 if let Some(entry) = frame.shared.get_mut(&node.identity()) {
@@ -378,7 +365,7 @@ impl Catalog {
         }
         Ok(result)
     }
-    fn queue_root(&self, category: usize) -> Option<&Path> {
+    fn queue_root(&self, category: ScanCategory) -> Option<&Path> {
         self.frames
             .first()
             .filter(|f| f.desc.category == category)

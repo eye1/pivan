@@ -1,8 +1,8 @@
 #[cfg(test)]
 mod tests;
 use super::{
-    aggregate, open_at, pin, Directory, Node, PhysicalIdentity, Record, MAX_PATH, MAX_ROOTS,
-    MAX_ROOT_PATH_BYTES,
+    aggregate, open_at, pin, Directory, Node, PhysicalIdentity, Record, ScanCategory, MAX_PATH,
+    MAX_ROOTS, MAX_ROOT_PATH_BYTES,
 };
 use pivan_domain::workspace::WORKSPACE_SCRATCH_DIR;
 use serde::{Deserialize, Serialize};
@@ -252,12 +252,14 @@ impl Cache {
                 return Err("cache-invalid");
             }
             let scope_root = match r.desc.category {
-                0 => self.scope.repositories.as_ref().map(|(p, _)| p.clone()),
-                1 => self.scope.worktrees.as_ref().map(|(p, _)| p.clone()),
-                2 => Some(self.scope.workspace.join("epics")),
-                3 => Some(self.scope.workspace.join("artifacts")),
-                5 => Some(self.scope.workspace.join(WORKSPACE_SCRATCH_DIR)),
-                _ => None,
+                ScanCategory::MainRepos => self.scope.repositories.as_ref().map(|(p, _)| p.clone()),
+                ScanCategory::Worktrees => self.scope.worktrees.as_ref().map(|(p, _)| p.clone()),
+                ScanCategory::TaskFiles => Some(self.scope.workspace.join("epics")),
+                ScanCategory::Artifacts => Some(self.scope.workspace.join("artifacts")),
+                ScanCategory::OtherScratch => {
+                    Some(self.scope.workspace.join(WORKSPACE_SCRATCH_DIR))
+                }
+                ScanCategory::DisposableScratch => None,
             };
             let contained = scope_root.is_some_and(|root| {
                 r.desc

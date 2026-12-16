@@ -1,5 +1,5 @@
 use super::*;
-fn sample(inode: u64, category: usize, bytes: u64) -> Sample {
+fn sample(inode: u64, category: u8, bytes: u64) -> Sample {
     let node = Node {
         device: 1,
         inode,
@@ -21,10 +21,10 @@ fn sample(inode: u64, category: usize, bytes: u64) -> Sample {
         end: 2,
         sequence: 1,
         clock_changed: false,
-        non_shared_sample_bytes: [0; 6],
+        non_shared_sample_bytes: ByCategory::default(),
         shared: vec![Membership {
             node,
-            category,
+            category: ScanCategory::try_from(category).unwrap(),
             uncertain: false,
         }],
         directories: vec![],

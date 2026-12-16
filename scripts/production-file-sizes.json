@@ -13,7 +13,7 @@
     { "path": "src-tauri/src/git_ops.rs", "bytes": 44349, "reason": "Existing Git adapter spans read-only inspection and guarded command execution." },
     { "path": "src-tauri/src/pi_rpc_ops.rs", "bytes": 56533, "reason": "JSON index access converted to checked access" },
     { "path": "src-tauri/src/prerequisite_ops.rs", "bytes": 39144, "reason": "Existing prerequisite checks assemble tool and runtime readiness evidence." },
-    { "path": "src-tauri/src/storage_usage/scan/incremental/roots.rs", "bytes": 61567, "reason": "Existing incremental scanner coordinates root walks, reuse and scan results." },
+    { "path": "src-tauri/src/storage_usage/scan/incremental/roots.rs", "bytes": 59889, "reason": "Existing incremental scanner coordinates root walks, reuse and scan results." },
     { "path": "src-tauri/src/task_metadata.rs", "bytes": 36706, "reason": "Existing desktop task metadata adapter owns scanning and projection." },
     { "path": "src-tauri/src/transport.rs", "bytes": 41216, "reason": "JSON index access converted to checked access" },
     { "path": "src-tauri/src/workspace_ops.rs", "bytes": 42352, "reason": "Existing workspace command adapter covers workspace selection and bounded file operations." },

@@ -195,27 +195,27 @@
     },
     {
       "path": "src/storage_usage/scan/incremental.rs",
-      "bytes": 28782,
+      "bytes": 28737,
       "reason": "Bounds incremental traversal state and execution of scan steps."
     },
     {
       "path": "src/storage_usage/scan/incremental/roots.rs",
-      "bytes": 61567,
+      "bytes": 59889,
       "reason": "Bounds scheduling of root work, clock checks and native scan transitions."
     },
     {
       "path": "src/storage_usage/scan/incremental/roots/accounting.rs",
-      "bytes": 15346,
+      "bytes": 15299,
       "reason": "Bounds ledger updates and rollups for the native traversal."
     },
     {
       "path": "src/storage_usage/scan/incremental/roots/cache/codec.rs",
-      "bytes": 15015,
+      "bytes": 15014,
       "reason": "Bounds decoding and encoding of the persisted root cache."
     },
     {
       "path": "src/storage_usage/scan/incremental/roots/catalog.rs",
-      "bytes": 14227,
+      "bytes": 13889,
       "reason": "Bounds catalog discovery and its filesystem-driven progression."
     },
     {

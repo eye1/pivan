@@ -1,4 +1,4 @@
-use super::{Node, MAX_BYTES};
+use super::{ByCategory, Node, ScanCategory, MAX_BYTES};
 use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -314,7 +314,7 @@ impl DerefMut for SharedMap {
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct Membership {
     pub node: Node,
-    pub category: usize,
+    pub category: ScanCategory,
     #[serde(default)]
     pub uncertain: bool,
 }
@@ -329,7 +329,7 @@ pub(super) struct Sample {
     pub sequence: u64,
     #[serde(default)]
     pub clock_changed: bool,
-    pub non_shared_sample_bytes: [u64; 6],
+    pub non_shared_sample_bytes: ByCategory<u64>,
     #[serde(deserialize_with = "shared_samples")]
     pub shared: Vec<Membership>,
     #[serde(deserialize_with = "directory_samples")]
@@ -344,22 +344,19 @@ impl Sample {
             && self.sequence <= MAX_BYTES
             && self.identity.directory
             && !self.identity.regular
-            && self
-                .identity
-                .birth
-                .is_none_or(|[_, ns]| (0..1_000_000_000).contains(&ns))
+            && valid_birth(self.identity.birth)
             && self.shared.len() <= MAX_IDENTITIES
             && self.directories.len() <= MAX_DIRECTORY_IDS
             && self.non_shared_sample_bytes.iter().all(|n| *n <= MAX_BYTES)
             && self.shared.iter().all(|m| {
-                m.category < 6
-                    && !m.node.directory
-                    && m.node
-                        .birth
-                        .is_none_or(|[_, ns]| (0..1_000_000_000).contains(&ns))
+                !m.node.directory
+                    && valid_birth(m.node.birth)
                     && m.node.blocks.is_some_and(|b| b <= MAX_BYTES)
             })
     }
+}
+fn valid_birth(birth: Option<[i64; 2]>) -> bool {
+    birth.is_none_or(|[_, ns]| (0..1_000_000_000).contains(&ns))
 }
 fn limited_vec<'de, D, T, const N: usize>(decoder: D) -> Result<Vec<T>, D::Error>
 where
@@ -399,15 +396,15 @@ fn directory_samples<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<(u64,
 
 #[derive(Default)]
 pub(super) struct Totals {
-    pub bytes: [u64; 6],
+    pub bytes: ByCategory<u64>,
     pub shared: usize,
-    pub shared_bytes: [u64; 6],
-    pub shared_counts: [usize; 6],
+    pub shared_bytes: ByCategory<u64>,
+    pub shared_counts: ByCategory<usize>,
     pub uncertain: usize,
     pub churn: bool,
 }
 struct Attribution<'a> {
-    owner: (usize, &'a str),
+    owner: (ScanCategory, &'a str),
     selected: (u64, &'a str),
     node: Node,
     unresolved: bool,
@@ -478,8 +475,7 @@ pub(super) fn aggregate<'a>(
         if entry.unresolved {
             continue;
         }
-        let category = entry.owner.0;
-        let bytes = entry.node.blocks.ok_or("numeric-overflow")?;
+        let (category, bytes) = (entry.owner.0, entry.node.blocks.ok_or("numeric-overflow")?);
         add(&mut totals.bytes[category], bytes)?;
         add(&mut totals.shared_bytes[category], bytes)?;
         totals.shared_counts[category] += 1;

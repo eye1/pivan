@@ -1,4 +1,4 @@
-use super::{io_reason, pin, Directory, Node, Record};
+use super::{io_reason, pin, Directory, Node, Record, ScanCategory};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::ffi::CString;
@@ -66,7 +66,7 @@ impl Observer {
                 self.after.as_ref().is_none_or(|after| *key > after)
                     && r.admitted
                     && !r.desc.container
-                    && r.desc.category < 4
+                    && r.desc.category < ScanCategory::DisposableScratch
                     && r.sample.is_some()
             });
             let Some((key, record)) = next else {

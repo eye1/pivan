@@ -28,7 +28,7 @@ fn record() -> Record {
         content_revision: 0,
         desc: Descriptor {
             path: "/fixture/scratch.noindex/root".into(),
-            category: 5,
+            category: ScanCategory::OtherScratch,
             container: false,
             identity: node,
         },
@@ -39,14 +39,14 @@ fn record() -> Record {
             end: 2,
             sequence: 3,
             clock_changed: true,
-            non_shared_sample_bytes: [1, 2, 3, 4, 5, 6],
+            non_shared_sample_bytes: [1, 2, 3, 4, 5, 6].into(),
             shared: vec![Membership {
                 node: Node {
                     directory: false,
                     regular: true,
                     ..node
                 },
-                category: 5,
+                category: ScanCategory::OtherScratch,
                 uncertain: true,
             }],
             directories: vec![(1, 2)],

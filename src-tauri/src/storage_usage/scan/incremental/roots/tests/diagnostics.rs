@@ -37,7 +37,7 @@ fn valid_high_identity_count_persists_and_keeps_the_previous_slot() {
                 links: 2,
                 ..sample.identity
             },
-            category: 0,
+            category: ScanCategory::MainRepos,
             uncertain: false,
         })
         .collect();
