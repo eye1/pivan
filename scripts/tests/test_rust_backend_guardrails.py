@@ -753,6 +753,17 @@ class CoreBoundaryTests(unittest.TestCase):
         (self.core / "pivan-domain/build.rs").write_text("fn main() {}\n")
         self.assertTrue(any("build scripts" in v for v in guard.check_core_dependencies(self.metadata(), self.core)))
 
+    def test_external_core_test_module_cannot_use_filesystem(self):
+        src = self.core / "pivan-domain/src"
+        (src / "lib.rs").write_text("mod owner;\n")
+        (src / "owner.rs").write_text("#[cfg(test)]\nmod tests;\n")
+        tests = src / "owner/tests.rs"
+        tests.parent.mkdir()
+        tests.write_text('#[test]\nfn reads_file() { let _ = std::fs::read("fixture"); }\n')
+
+        self.assertIn(f"{tests}: forbidden inner standard capability std::fs",
+                      guard.check_core_sources(self.core))
+
     def test_nested_direct_io_alias_ffi_and_macro_bypasses_are_rejected(self):
         nested = self.core / "pivan-domain/src/git_sync/nested.rs"
         nested.parent.mkdir()
