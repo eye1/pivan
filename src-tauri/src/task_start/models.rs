@@ -28,7 +28,7 @@ pub(super) fn provision(directory: &Path, runtime: &Path) -> Result<bool, String
 
 fn request_fields(path: &Path) -> Option<(String, bool)> {
     let value = read_limited(path, REQUEST_LIMIT).ok()?;
-    let id = value["id"].as_str()?;
+    let id = value.get("id").and_then(Value::as_str)?;
     if id.len() != 32 || !pivan_domain::task_authority::creation::valid_id(id) {
         return None;
     }
@@ -70,9 +70,9 @@ impl Channel {
             return None;
         }
         let request = request_fields(&request)?;
-        if read_limited(&self.directory.join(OUTCOME), OUTCOME_LIMIT as u64)
-            .is_ok_and(|record| record["requestId"] == request.0)
-        {
+        if read_limited(&self.directory.join(OUTCOME), OUTCOME_LIMIT as u64).is_ok_and(|record| {
+            record.get("requestId").and_then(Value::as_str) == Some(request.0.as_str())
+        }) {
             return None;
         }
         if !self.models_live(workspace) {
@@ -102,7 +102,9 @@ impl Channel {
             .len()
             > OUTCOME_LIMIT
         {
-            outcome["result"] = json!({"status":"unavailable","message":"The Pivan model catalog exceeded the response size limit."});
+            outcome.as_object_mut().ok_or("Invalid model discovery outcome")?.insert(
+                "result".into(), json!({"status":"unavailable","message":"The Pivan model catalog exceeded the response size limit."}),
+            );
         }
         write(&self.directory.join(OUTCOME), &outcome)
     }

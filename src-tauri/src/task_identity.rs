@@ -11,10 +11,13 @@ pub(crate) fn runtime_supports_ids(runtime: &Path) -> bool {
         .ok()
         .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
         .is_some_and(|value| {
-            value["schemaVersion"] == 1
-                && value["digits"] == 4
-                && value["minimum"] == 1
-                && value["maximum"] == 9999
+            value
+                .get("schemaVersion")
+                .and_then(serde_json::Value::as_i64)
+                == Some(1)
+                && value.get("digits").and_then(serde_json::Value::as_i64) == Some(4)
+                && value.get("minimum").and_then(serde_json::Value::as_i64) == Some(1)
+                && value.get("maximum").and_then(serde_json::Value::as_i64) == Some(9999)
         })
 }
 

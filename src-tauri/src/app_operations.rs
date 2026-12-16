@@ -285,101 +285,104 @@ fn validate_result(operation: &str, value: &Value) -> Result<(), String> {
                 .iter()
                 .all(|key| value.get(key).and_then(Value::as_str).is_some())
                 && (state != Some("eligible")
-                    || value["token"].as_str().is_some_and(|s| s.len() == 64))
+                    || value
+                        .get("token")
+                        .and_then(Value::as_str)
+                        .is_some_and(|s| s.len() == 64))
         }
         "task.publication-reconcile" => {
-            value.get("commit").and_then(Value::as_str).is_some()
+            let commit = value.get("commit").and_then(Value::as_str);
+            commit.is_some()
                 && matches!(
-                    value["publication"]["state"].as_str(),
+                    value.pointer("/publication/state").and_then(Value::as_str),
                     Some("published" | "pending" | "uncertain")
                 )
-                && value["publication"]["requestId"] == value["commit"]
+                && value
+                    .pointer("/publication/requestId")
+                    .and_then(Value::as_str)
+                    == commit
         }
         "remote-ci.repair-inspect" => {
-            value["runId"].as_u64().is_some_and(|id| id > 0)
-                && value["attempt"].as_u64().is_some_and(|attempt| attempt > 0)
-                && value["headSha"].as_str().is_some_and(|sha| sha.len() == 40)
-                && value["scope"] == "protected-run-v2"
-                && ["epics", "availableEpics"].iter().all(|key| {
-                    value[key].as_array().is_some_and(|items| {
-                        items.len() <= 100
-                            && items
-                                .iter()
-                                .map(|item| item["path"].as_str())
-                                .collect::<std::collections::HashSet<_>>()
-                                .len()
-                                == items.len()
-                            && items.iter().all(|item| {
-                                item["path"].as_str().is_some_and(|path| !path.is_empty())
-                                    && item["label"]
-                                        .as_str()
-                                        .is_some_and(|label| !label.is_empty())
+            let run_id = value.get("runId").unwrap_or(&Value::Null);
+            let epics = value.get("epics").and_then(Value::as_array);
+            let selection = value.get("selection").and_then(Value::as_str);
+            run_id.as_u64().is_some_and(|id| id > 0)
+                && value.get("attempt").and_then(Value::as_u64).is_some_and(|attempt| attempt > 0)
+                && value.get("headSha").and_then(Value::as_str).is_some_and(|sha| sha.len() == 40)
+                && value.get("scope").and_then(Value::as_str) == Some("protected-run-v2")
+                && epics == value.get("availableEpics").and_then(Value::as_array)
+                && epics.is_some_and(|items| {
+                    items.len() <= 100
+                        && items
+                            .iter()
+                            .map(|item| item.get("path").and_then(Value::as_str))
+                            .collect::<std::collections::HashSet<_>>()
+                            .len()
+                            == items.len()
+                        && items.iter().all(|item| {
+                            ["path", "label"].into_iter().all(|key| {
+                                item.get(key).and_then(Value::as_str).is_some_and(|text| !text.is_empty())
                             })
-                    })
+                        })
                 })
-                && value["epics"] == value["availableEpics"]
-                && value["destinationDiagnostics"]
-                    .as_array()
+                && value.get("destinationDiagnostics")
+                    .and_then(Value::as_array)
                     .is_some_and(|items| {
                         items.len() <= 100
                             && items.iter().all(|item| {
                                 item.as_object().is_some_and(|fields| fields.len() == 4)
                                     && ["epicPath", "label", "message"].iter().all(|key| {
-                                        item[key].as_str().is_some_and(|text| {
+                                        item.get(*key).and_then(Value::as_str).is_some_and(|text| {
                                             !text.is_empty() && text.chars().count() <= 512
                                         })
                                     })
                                     && matches!(
-                                        item["kind"].as_str(),
+                                        item.get("kind").and_then(Value::as_str),
                                         Some("setup-required" | "unavailable")
                                     )
-                                    && !value["epics"].as_array().is_some_and(|epics| {
-                                        epics.iter().any(|epic| epic["path"] == item["epicPath"])
+                                    && !epics.is_some_and(|epics| {
+                                        epics.iter().any(|epic| epic.get("path") == item.get("epicPath"))
                                     })
                             })
                     })
-                && value["selection"].as_str().is_some_and(|snapshot| {
+                && selection.is_some_and(|snapshot| {
                     !snapshot.is_empty() && snapshot.chars().count() <= 16000
                 })
-                && value["failures"].as_array().is_some_and(|items| {
+                && value.get("failures").and_then(Value::as_array).is_some_and(|items| {
                     if items.is_empty() {
-                        let failure = &value["runFailure"];
+                        let failure = value.get("runFailure").unwrap_or(&Value::Null);
                         failure.as_object().is_some_and(|fields| fields.len() == 5)
-                            && failure["kind"] == "no-jobs"
-                            && failure["status"] == "completed"
+                            && failure.get("kind").and_then(Value::as_str) == Some("no-jobs")
+                            && failure.get("status").and_then(Value::as_str) == Some("completed")
                             && matches!(
-                                failure["conclusion"].as_str(),
+                                failure.get("conclusion").and_then(Value::as_str),
                                 Some("failure" | "timed_out" | "action_required")
                             )
                             && failure.get("cause") == Some(&Value::Null)
-                            && value["selection"]
-                                .as_str()
+                            && selection
                                 .and_then(|raw| serde_json::from_str::<Value>(raw).ok())
                                 .is_some_and(|selection| {
-                                    selection["runFailure"] == *failure
-                                        && selection["failures"] == value["failures"]
+                                    selection.get("runFailure") == Some(failure)
+                                        && selection.get("failures").and_then(Value::as_array) == Some(items)
                                         && ["scope", "runId", "attempt", "headSha"]
-                                            .iter()
-                                            .all(|key| selection[key] == value[key])
-                                        && selection["repository"].as_str().is_some_and(|repo| {
-                                            failure["runUrl"]
-                                                == format!(
-                                                    "https://github.com/{repo}/actions/runs/{}",
-                                                    value["runId"]
-                                                )
+                                            .into_iter()
+                                            .all(|key| selection.get(key) == value.get(key))
+                                        && selection.get("repository").and_then(Value::as_str).is_some_and(|repo| {
+                                            let url = format!("https://github.com/{repo}/actions/runs/{run_id}");
+                                            failure.get("runUrl").and_then(Value::as_str) == Some(url.as_str())
                                         })
                                 })
                     } else {
                         value.get("runFailure").is_none()
                             && items.len() <= 64
                             && items.iter().all(|item| {
-                                item["jobId"].as_u64().is_some_and(|id| id > 0)
-                                    && item["name"]
-                                        .as_str()
+                                item.get("jobId").and_then(Value::as_u64).is_some_and(|id| id > 0)
+                                    && item.get("name")
+                                        .and_then(Value::as_str)
                                         .is_some_and(|name| !name.is_empty() && name.len() <= 2048)
-                                    && item["jobUrl"].as_str().is_some_and(|url| !url.is_empty())
+                                    && item.get("jobUrl").and_then(Value::as_str).is_some_and(|url| !url.is_empty())
                                     && matches!(
-                                        item["conclusion"].as_str(),
+                                        item.get("conclusion").and_then(Value::as_str),
                                         Some("failure" | "timed_out" | "action_required")
                                     )
                             })
@@ -387,24 +390,25 @@ fn validate_result(operation: &str, value: &Value) -> Result<(), String> {
                 })
         }
         "remote-ci.repair-start" => {
-            value["status"] == "committed"
+            value.get("status").and_then(Value::as_str) == Some("committed")
                 && ["taskPath", "rpcSessionId", "sessionPath"]
                     .iter()
-                    .all(|key| value[key].as_str().is_some())
+                    .all(|key| value.get(*key).and_then(Value::as_str).is_some())
         }
         "remote-ci.repair-create" => {
-            value["key"].as_str().is_some_and(|key| {
+            value.get("key").and_then(Value::as_str).is_some_and(|key| {
                 key.len() == 64 && key.bytes().all(|byte| byte.is_ascii_hexdigit())
             }) && matches!(
-                value["publication"]["state"].as_str(),
+                value.pointer("/publication/state").and_then(Value::as_str),
                 Some("published" | "pending" | "uncertain")
             ) && matches!(
-                value["start"]["state"].as_str(),
+                value.pointer("/start/state").and_then(Value::as_str),
                 Some("authorized" | "not-requested" | "refused" | "uncertain")
-            ) && (value["start"]["state"] != "authorized"
-                || (value["publication"]["state"] == "published"
-                    && value["taskPath"].as_str().is_some()))
-                && value["nextAction"].as_str().is_some()
+            ) && (value.pointer("/start/state").and_then(Value::as_str) != Some("authorized")
+                || (value.pointer("/publication/state").and_then(Value::as_str)
+                    == Some("published")
+                    && value.get("taskPath").and_then(Value::as_str).is_some()))
+                && value.get("nextAction").and_then(Value::as_str).is_some()
         }
         "task.ready-inspect" => match value.get("ready").and_then(Value::as_bool) {
             Some(true) => true,
@@ -514,16 +518,19 @@ fn call_with_deadline(
     let started = Instant::now();
     let result = call_process(workspace, operation, cancelled, budget, &id);
     let not_admitted = result.as_ref().is_ok_and(|report| {
-        (report["deferred"] == true
-            && report["counts"]["failed"] == 0
-            && report["counts"]["deleted"] == 0)
-            || report["items"].as_array().is_some_and(|items| {
-                items.iter().any(|item| {
-                    item["reason"]
-                        .as_str()
-                        .is_some_and(|reason| reason.contains("sweep already active"))
+        (report.get("deferred").and_then(Value::as_bool) == Some(true)
+            && report.pointer("/counts/failed").and_then(Value::as_i64) == Some(0)
+            && report.pointer("/counts/deleted").and_then(Value::as_i64) == Some(0))
+            || report
+                .get("items")
+                .and_then(Value::as_array)
+                .is_some_and(|items| {
+                    items.iter().any(|item| {
+                        item.get("reason")
+                            .and_then(Value::as_str)
+                            .is_some_and(|reason| reason.contains("sweep already active"))
+                    })
                 })
-            })
     });
     if retention && !not_admitted {
         let outcome = if result
@@ -535,7 +542,11 @@ fn call_with_deadline(
         } else if cancelled.is_some_and(|flag| flag.load(Ordering::Acquire)) {
             "cancelled"
         } else if result.as_ref().map_or(true, |report| {
-            report["counts"]["failed"].as_u64().unwrap_or(0) > 0
+            report
+                .pointer("/counts/failed")
+                .and_then(Value::as_u64)
+                .unwrap_or(0)
+                > 0
         }) {
             "failed"
         } else {
@@ -545,7 +556,7 @@ fn call_with_deadline(
             "startedAt": started_at, "finishedAt": chrono::Utc::now().to_rfc3339(),
             "elapsedSeconds": started.elapsed().as_secs_f64(), "outcome": outcome,
             "error": result.as_ref().err().map(|error| error.chars().take(1000).collect::<String>()),
-            "counts": result.as_ref().ok().map(|report| &report["counts"]),
+            "counts": result.as_ref().ok().and_then(|report| report.get("counts")),
             "effects": "Consult same-run helper checkpoint and resource journals; interruption does not imply rollback"});
         let saved = crate::task_resource_fence::admit(workspace)
             .and_then(|lease| lease.record_retention_transport(&observation));

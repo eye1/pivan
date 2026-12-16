@@ -18,5 +18,11 @@ fn supports(runtime_root: &Path, capability: &str) -> bool {
         .ok()
         .filter(|raw| raw.len() <= 1024)
         .and_then(|raw| serde_json::from_slice::<serde_json::Value>(&raw).ok())
-        .is_some_and(|value| value["schemaVersion"] == 1 && value[capability] == 1)
+        .is_some_and(|value| {
+            value
+                .get("schemaVersion")
+                .and_then(serde_json::Value::as_i64)
+                == Some(1)
+                && value[capability] == 1
+        })
 }

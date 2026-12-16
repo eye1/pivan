@@ -55,9 +55,10 @@ impl Channel {
             .ok()
             .filter(|raw| raw.len() <= 1024)
             .and_then(|raw| serde_json::from_slice::<Value>(&raw).ok());
-        if !descriptor
-            .is_some_and(|value| value["schemaVersion"] == 1 && value["pendingPublication"] == 1)
-        {
+        if !descriptor.is_some_and(|value| {
+            value.get("schemaVersion").and_then(Value::as_i64) == Some(1)
+                && value.get("pendingPublication").and_then(Value::as_i64) == Some(1)
+        }) {
             return Ok(());
         }
         let capability = self.directory.join("pending-capability.json");
@@ -114,8 +115,10 @@ impl Channel {
             {
                 return Err("pending publication origin/workspace/identity mismatch".into());
             }
-            let task = request.result["task_dir"]
-                .as_str()
+            let task = request
+                .result
+                .get("task_dir")
+                .and_then(Value::as_str)
                 .ok_or("pending publication task missing")?;
             let task = workspace.join(task);
             let canonical = task
@@ -153,15 +156,25 @@ impl Channel {
             };
             match execute(&path, &self.context.origin) {
                 Ok(result) => {
-                    let publication = &result["publication"];
-                    fact.state = publication["state"].as_str().unwrap_or("uncertain").into();
-                    fact.owner = publication["owner"].as_str().unwrap_or("creator").into();
-                    fact.handoff = publication["handoff"]
-                        .as_str()
+                    let publication = result.get("publication").unwrap_or(&Value::Null);
+                    fact.state = publication
+                        .get("state")
+                        .and_then(Value::as_str)
+                        .unwrap_or("uncertain")
+                        .into();
+                    fact.owner = publication
+                        .get("owner")
+                        .and_then(Value::as_str)
+                        .unwrap_or("creator")
+                        .into();
+                    fact.handoff = publication
+                        .get("handoff")
+                        .and_then(Value::as_str)
                         .unwrap_or("acknowledged")
                         .into();
-                    fact.message = publication["failure"]
-                        .as_str()
+                    fact.message = publication
+                        .get("failure")
+                        .and_then(Value::as_str)
                         .unwrap_or("")
                         .chars()
                         .take(2000)

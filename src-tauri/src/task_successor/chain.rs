@@ -62,9 +62,16 @@ fn approvable(path: &Path) -> Result<(), String> {
     }
     let metadata: Value = read(&path.join("kanban.json"))?;
     if has_in_progress_heading(&checklist)
-        && metadata["scheduler"]["runState"] == "running"
-        && metadata["scheduler"]["pauseRequested"].is_null()
-        && metadata["scheduler"]["stopRequested"].is_null()
+        && metadata
+            .pointer("/scheduler/runState")
+            .and_then(Value::as_str)
+            == Some("running")
+        && metadata
+            .pointer("/scheduler/pauseRequested")
+            .is_none_or(Value::is_null)
+        && metadata
+            .pointer("/scheduler/stopRequested")
+            .is_none_or(Value::is_null)
     {
         return Ok(());
     }

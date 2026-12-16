@@ -164,8 +164,9 @@ fn verified_digest(task: &Path, workspace: &Path) -> Result<String, String> {
         crate::app_operations::Operation::VerifyTaskReady(task),
     )
     .map_err(|error| format!("readiness rejected: {error}"))?;
-    result["digest"]
-        .as_str()
+    result
+        .get("digest")
+        .and_then(Value::as_str)
         .map(str::to_owned)
         .ok_or_else(|| "readiness verifier returned no digest".to_string())
 }
@@ -194,7 +195,7 @@ impl Channel {
         let selection =
             ImplementationOverrides::parse(implementation_overrides)?.filter(|_| enabled);
         let descriptor = read_json(&runtime().join("task-created-protocol.json"))?;
-        if descriptor["taskReady"] != 1 {
+        if descriptor.get("taskReady").and_then(Value::as_i64) != Some(1) {
             return Err(
                 "task-ready unavailable; upgrade app/runtime together or use manual Kanban Start"
                     .into(),
@@ -310,7 +311,7 @@ impl Channel {
                 &workspace.join(&receipt.task_path),
             ),
         )?;
-        if readiness["ready"] != true {
+        if readiness.get("ready").and_then(Value::as_bool) != Some(true) {
             return Ok(skipped());
         }
         self.ensure_directory_binding()?;
@@ -371,7 +372,7 @@ impl Channel {
         let (request_path, outcome_path) = self.readiness_paths(event_id);
         if operation == "finish" {
             let previous = read_json(&outcome_path)?;
-            if previous["status"] != "claimed" {
+            if previous.get("status").and_then(Value::as_str) != Some("claimed") {
                 return Ok(previous);
             }
             let status = ready_outcome(outcome);
@@ -393,7 +394,11 @@ impl Channel {
             let produced = self.produce_ready(workspace, &receipt);
             if !request_path.exists() {
                 return Ok(
-                    match produced.ok().as_ref().and_then(|v| v["status"].as_str()) {
+                    match produced
+                        .ok()
+                        .as_ref()
+                        .and_then(|v| v.get("status").and_then(Value::as_str))
+                    {
                         Some("skipped") => json!({"status":"skipped"}),
                         Some("sync-failed") => {
                             json!({"status":"not handed off", "message":"Could not update task progress. Pivan will check again when this creator next goes idle."})
@@ -420,8 +425,11 @@ impl Channel {
         write_json(&outcome_path, &result)?;
         let mut result = result;
         if let Consent::Captured(true, Some(selection)) = &self.ready_consent {
-            if result["status"] == "claimed" {
-                result["implementationOverrides"] = json!(selection);
+            if result.get("status").and_then(Value::as_str) == Some("claimed") {
+                result
+                    .as_object_mut()
+                    .ok_or("invalid readiness schema")?
+                    .insert("implementationOverrides".into(), json!(selection));
             }
         }
         Ok(result)
