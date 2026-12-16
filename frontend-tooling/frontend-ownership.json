@@ -366,7 +366,6 @@
     "editor": [
       "src/features/editor/commands.ts",
       "src/features/editor/ui/LogPreview.tsx",
-      "src/features/editor/domain/markdownLinks.ts",
       "src/features/editor/domain/tabView.ts",
       "src/features/editor/saveEcho.ts",
       "src/features/editor/state/recentsSlice.ts",

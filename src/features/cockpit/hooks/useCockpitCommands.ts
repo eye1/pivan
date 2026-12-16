@@ -1,13 +1,9 @@
 import { useCallback } from "react";
-import { openUrl } from "@tauri-apps/plugin-opener";
 import { useAppDispatch } from "../../../store/hooks";
-import { openFile } from "../../editor/commands";
-import { workspaceErrorSet } from "../../../store/slices/uiPrefsSlice";
+import { openFile, openMarkdownLink } from "../../editor/commands";
 import { inspectCockpitAiTool } from "../../../store/thunks/cockpitAiInspectionThunks";
 import { selectLivePiRpcSessionId } from "../../../store/selectors/harnessSelectors";
-import { formatError } from "../../../lib/format";
 import { normalizePath } from "../../../parsers/path-helpers";
-import { resolveMarkdownLinkTarget } from "../../editor/domain/markdownLinks";
 
 export function useCockpitCommands({
   livePiRpcSessionId,
@@ -57,37 +53,13 @@ export function useCockpitCommands({
   );
 
   const handleMarkdownLinkClick = useCallback(
-    async (tabPath: string, href: string | undefined) => {
-      const target = resolveMarkdownLinkTarget(tabPath, href);
-
-      if (target.type === "external") {
-        try {
-          await openUrl(target.href);
-          dispatch(workspaceErrorSet(null));
-        } catch (error) {
-          dispatch(workspaceErrorSet(formatError(error, `open URL ${target.href}`)));
-        }
-        return;
-      }
-
-      if (target.type === "unsupported") {
-        dispatch(workspaceErrorSet(`Unsupported markdown link protocol: ${target.href}`));
-        return;
-      }
-
-      if (target.type === "ignore") return;
-
-      try {
-        await dispatch(
-          openFile({
-            path: target.path,
-            source: tabPath.endsWith("/__pi_rpc_activity__.md") ? "project" : "task-artifact",
-          }),
-        ).unwrap();
-      } catch (error) {
-        dispatch(workspaceErrorSet(formatError(error, `open link ${href}`)));
-      }
-    },
+    (tabPath: string, href: string | undefined) =>
+      openMarkdownLink(dispatch, {
+        basePath: tabPath,
+        href,
+        source: tabPath.endsWith("/__pi_rpc_activity__.md") ? "project" : "task-artifact",
+        unsupportedLabel: "Unsupported markdown link protocol",
+      }),
     [dispatch],
   );
 
