@@ -396,6 +396,7 @@
       "src/features/onboarding/ui/WorkspaceSetupWizard.tsx"
     ],
     "monitoring": [
+      "src/features/monitoring/application/remoteCiRepairLaunch.ts",
       "src/features/monitoring/hooks/useCiFailureMonitor.ts",
       "src/features/monitoring/hooks/useRemoteCiMonitor.ts",
       "src/features/monitoring/prompts/localHarnessCheckRepairPrompt.ts",

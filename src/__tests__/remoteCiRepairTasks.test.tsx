@@ -17,20 +17,8 @@ import {
   type RemoteCiRepairInspection,
   type RemoteCiRepairHandler,
 } from "../services/remoteCiRepair";
+import { repairRun as run } from "./factories/remoteCiRepair";
 vi.mock("../services/remoteCiRepair", () => ({ inspectRemoteCiRepair: vi.fn() }));
-const run: ProtectedRepairRun = {
-  scope: "protected-run-v2",
-  repository: "example/source",
-  repositoryId: 9,
-  runId: 42,
-  attempt: 2,
-  headSha: "a".repeat(40),
-  branch: "main",
-  event: "schedule",
-  workflowId: 7,
-  workflowPath: ".github/workflows/nightly.yaml",
-  workflowName: "Nightly",
-};
 const epic = { path: "/ws/epics/E0005-source", label: "E0005 — source" };
 const second = { path: "/ws/epics/E0006-other", label: "E0006 — other" };
 const snapshot: RemoteCiRepairInspection = {
@@ -296,28 +284,15 @@ describe("explicit protected whole-run repair", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(onRepair).not.toHaveBeenCalled();
   });
-  it.each([
-    { ...snapshot, failures: [] },
-    { ...snapshot, selection: "" },
-    { ...snapshot, scope: undefined },
-    { ...snapshot, destinationDiagnostics: undefined },
-    { ...snapshot, availableEpics: [epic, second] },
-    {
-      ...snapshot,
-      destinationDiagnostics: [
-        { epicPath: second.path, label: second.label, kind: "ready", message: "unsafe" },
-      ],
-    },
-    { ...snapshot, epics: [epic, epic], availableEpics: [epic, epic] },
-  ])("refuses incompatible/empty evidence before final gesture", async (value) => {
-    vi.mocked(inspectRemoteCiRepair).mockResolvedValue(value as RemoteCiRepairInspection);
+  it("shows the inspection rule's refusal without offering a final gesture", async () => {
+    vi.mocked(inspectRemoteCiRepair).mockResolvedValue({ ...snapshot, selection: "" });
     const onRepair = vi.fn();
     render(indicatorView(onRepair));
     openRepair();
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Complete protected-run evidence unavailable",
+      "Complete protected-run evidence unavailable; refresh Remote CI.",
     );
-    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Create and start repair" })).toBeNull();
     expect(onRepair).not.toHaveBeenCalled();
   });
   it("keeps the blocked-reason disclosure keyboard reachable and Escape still closes", async () => {

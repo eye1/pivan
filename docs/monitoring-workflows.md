@@ -7,24 +7,28 @@ repair worker or CI-driven Git sync.
 
 ## Contracts and single owners
 
-| Boundary                   | Owner / contract                                                                                                                                                                             |
-| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Durable remote facts       | `tools/pivan-harness/runtime/agent/branch_health_store.py`: selected-workspace Git-private atomic state, short persistence lock, generation checks and independent single-flight observation |
-| Provider evidence          | `branch_health_provider.py` and private `branch_health_transport.py`: bounded fresh GitHub repository/protection/tip/workflow/run/attempt/job acquisition                                    |
-| Enrollment/reduction       | `branch_health.py` / `branch_health_latest.py`: canonical repositories, fair latest reporting and retained legacy/frozen facts                                                               |
+| Boundary                   | Owner / contract                                                                                                                                                                                                                                                          |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Durable remote facts       | `tools/pivan-harness/runtime/agent/branch_health_store.py`: selected-workspace Git-private atomic state, short persistence lock, generation checks and independent single-flight observation                                                                              |
+| Provider evidence          | `branch_health_provider.py` and private `branch_health_transport.py`: bounded fresh GitHub repository/protection/tip/workflow/run/attempt/job acquisition                                                                                                                 |
+| Enrollment/reduction       | `branch_health.py` / `branch_health_latest.py`: canonical repositories, fair latest reporting and retained legacy/frozen facts                                                                                                                                            |
 | Routine portable entry     | `rh-kanban-remote-ci.py` and app operation `remote-ci.observe` call `remote_ci_registration.py`. `observe_workspace_result` observes branch health, then records the [change-size breakdown](pivan-harness-cli.md#pr-change-size-breakdown) for provider-merged task PRs. |
-| Native projection/lifetime | Domain/application remote CI plus `src-tauri/src/remote_ci_ops`: validate versioned facts, retain the existing scheduler, no executor/notification callback                                  |
-| Remote frontend lifetime   | `features/monitoring/application/remoteMonitor.ts`, hooks/state: selected workspace root, subscribe before start, reject late/foreign snapshots                                              |
-| Pure remote decisions      | `features/monitoring/domain/branchHealth.ts`, indicator/policy helpers: versioned projection, branch attention and unavailable/freshness semantics                                           |
-| Local lifetime/history     | `application/localMonitor.ts` and existing local owners; no remote fact can clear a local failure                                                                                            |
-| UI                         | Existing monitoring indicators/details; Task Details separately projects finite checked results and read-only historical records                                                             |
-| Wire values                | `shared/monitoring.ts`; exact public feature entrypoints/dependencies in `frontend-tooling/frontend-ownership.json`                                                                                   |
+| Native projection/lifetime | Domain/application remote CI plus `src-tauri/src/remote_ci_ops`: validate versioned facts, retain the existing scheduler, no executor/notification callback                                                                                                               |
+| Remote frontend lifetime   | `features/monitoring/application/remoteMonitor.ts`, hooks/state: selected workspace root, subscribe before start, reject late/foreign snapshots                                                                                                                           |
+| Pure remote decisions      | `features/monitoring/domain/branchHealth.ts`, indicator/policy helpers: versioned projection, branch attention and unavailable/freshness semantics                                                                                                                        |
+| Local lifetime/history     | `application/localMonitor.ts` and existing local owners; no remote fact can clear a local failure                                                                                                                                                                         |
+| UI                         | Existing monitoring indicators/details; Task Details separately projects finite checked results and read-only historical records                                                                                                                                          |
+| Wire values                | `shared/monitoring.ts`; exact public feature entrypoints/dependencies in `frontend-tooling/frontend-ownership.json`                                                                                                                                                       |
 
 Application capabilities expose clocks, subscription/start/stop and facts, not
 Redux/React/native implementation. Monitoring never changes task selection,
 lifecycle, worker outcome, Stop/Pause, launch consent or checked-merge admission.
 Repair builders remain bounded presentation inputs consumed by session-launch;
-remote snapshots do not invoke them.
+remote snapshots do not invoke them. For the explicit Repair gesture, the monitoring
+domain checks evidence completeness; the dialog owns inspection generation, focus and
+submit-once mechanics. The launch workflow sequences publication, fresh workspace/task
+lookup and authorized Start behind ports; app composition binds the job store, mount
+lifetime and normal Kanban dispatcher.
 
 The local Check widget presents one concise, path-free failure explanation in its
 details, accessibility text and Copy. Raw snapshots and bounded repair-session
