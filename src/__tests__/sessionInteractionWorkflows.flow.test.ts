@@ -332,6 +332,67 @@ describe("compact activity recovery and state settlement", () => {
     ).rejects.toThrow("No durable AI session reference was available for this compact entry.");
     expect(hydrate).not.toHaveBeenCalled();
   });
+  it.each([
+    ["foreign-history", "Saved history did not match the requested AI session."],
+    ["wrong-tool", "Saved original did not match this activity entry."],
+    ["wrong-type", "Saved original did not match this activity entry."],
+    ["foreign-result", "Saved original did not match this activity entry."],
+    ["ambiguous history", "Saved history contained ambiguous tool identity; original unavailable."],
+  ] as const)("fails closed on %s", async (kind, message) => {
+    const toolRef = { sessionPath: ref.sessionPath, lineNumber: 8, toolUseId: "tool" };
+    const otherPath = "/synthetic/other.jsonl";
+    const entry = {
+      type: "tool-result" as const,
+      toolUseId: "tool",
+      toolName: "bash",
+      ts: 1,
+      content: "original",
+      resultMeta: "1 line · 8 chars",
+      isError: false,
+      hydrateRef: toolRef,
+    };
+    const target = {
+      ...compact,
+      originalType: "tool-result",
+      toolUseId: "tool",
+      toolName: "bash",
+      title: "Result: bash",
+      detail: entry.content,
+      meta: entry.resultMeta,
+      resultMeta: entry.resultMeta,
+    };
+    const loadHistory = vi.fn(async () => ({
+      sessionPath: kind === "foreign-history" ? otherPath : toolRef.sessionPath,
+      entries:
+        kind === "ambiguous history"
+          ? [entry, { ...entry, hydrateRef: { ...toolRef, lineNumber: 9 } }]
+          : [entry],
+    }));
+    const hydrate = vi.fn(async () => ({
+      sessionPath: kind === "foreign-result" ? otherPath : toolRef.sessionPath,
+      entry:
+        kind === "wrong-type"
+          ? full
+          : kind === "wrong-tool"
+            ? { ...entry, toolUseId: "other" }
+            : entry,
+    }));
+    const restoreReferences = vi.fn();
+    await expect(
+      hydrateCompactActivity(
+        { compactId: compact.id, activityLog: [target], sessionPath: toolRef.sessionPath },
+        { loadHistory, restoreReferences, hydrate },
+      ),
+    ).rejects.toThrow(message);
+    expect(loadHistory).toHaveBeenCalledExactlyOnceWith(toolRef.sessionPath);
+    if (kind === "foreign-history" || kind === "ambiguous history") {
+      expect(restoreReferences).not.toHaveBeenCalled();
+      expect(hydrate).not.toHaveBeenCalled();
+    } else {
+      expect(hydrate).toHaveBeenCalledExactlyOnceWith(toolRef, "tool-result");
+    }
+  });
+
   it("retains the reducer release guard against a late hydrate success without changing another session", async () => {
     const { actions, reducer } = piRpcSlice;
     let state = reducer(undefined, actions.sessionConnecting("s"));

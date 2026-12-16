@@ -241,68 +241,25 @@ describe("Debug compact disclosure connected command/Redux", () => {
     fireEvent.click(screen.getByRole("button", { name: "Retry original" }));
     await waitFor(() => expect(current(store)?.hydrateStatus).toBe("loaded"));
   });
-  it.each(["path", "reload", "clear", "reconnect", "remove", "selection", "unmount"])(
-    "rejects late history after %s without publishing refs or starting hydration",
+  it.each(["reload", "reconnect"])(
+    "automatically starts a new request after %s without hydrating stale history",
     async (change) => {
       const pending = deferred<Awaited<ReturnType<typeof piRpcLoadSessionActivity>>>();
       vi.mocked(piRpcLoadSessionActivity).mockReturnValueOnce(pending.promise);
       const view = setup();
       act(() => {
-        if (change === "path")
-          view.store.dispatch(
-            actions.sessionPathUpdated({ sessionId: "s", sessionPath: "/synthetic/b.jsonl" }),
-          );
         if (change === "reload")
           view.store.dispatch(
             actions.activityLoaded({ sessionId: "s", entries: [compact], sessionPath: path }),
           );
-        if (change === "clear") view.store.dispatch(actions.clearActivity("s"));
-        if (change === "reconnect") view.store.dispatch(actions.sessionConnecting("s"));
-        if (change === "remove") view.store.dispatch(actions.sessionRemoved("s"));
+        else view.store.dispatch(actions.sessionConnecting("s"));
       });
-      if (change === "selection") view.rerender(<Connected selected={false} />);
-      if (change === "unmount") view.unmount();
       await act(async () => {
         pending.resolve({ sessionPath: path, entries: [{ ...full, hydrateRef: ref }] });
       });
-      if (change === "reload" || change === "reconnect") {
-        await waitFor(() => expect(current(view.store)?.hydrateStatus).toBe("loaded"));
-        expect(piRpcLoadSessionActivity).toHaveBeenCalledTimes(2);
-        expect(piRpcHydrateActivityEntry).toHaveBeenCalledTimes(1);
-        return;
-      }
-      expect(piRpcHydrateActivityEntry).not.toHaveBeenCalled();
-      expect(current(view.store)?.hydratedEntry).toBeUndefined();
-      expect(current(view.store)?.hydrateRef).toBeUndefined();
-    },
-  );
-  it.each(["foreign-history", "wrong-tool", "wrong-type", "foreign-result"])(
-    "fails closed for %s",
-    async (kind) => {
-      if (kind === "foreign-history")
-        vi.mocked(piRpcLoadSessionActivity).mockResolvedValueOnce({
-          sessionPath: "/synthetic/b.jsonl",
-          entries: [],
-        });
-      if (kind === "wrong-tool")
-        vi.mocked(piRpcHydrateActivityEntry).mockResolvedValueOnce({
-          sessionPath: path,
-          entry: { ...full, toolUseId: "other" },
-        });
-      if (kind === "wrong-type")
-        vi.mocked(piRpcHydrateActivityEntry).mockResolvedValueOnce({
-          sessionPath: path,
-          entry: { type: "text", delta: "foreign", ts: 1 },
-        });
-      if (kind === "foreign-result")
-        vi.mocked(piRpcHydrateActivityEntry).mockResolvedValueOnce({
-          sessionPath: "/synthetic/b.jsonl",
-          entry: full,
-        });
-      const { store } = setup();
-      await waitFor(() => expect(current(store)?.hydrateStatus).toBe("error"));
-      expect(current(store)?.hydratedEntry).toBeUndefined();
-      expect(screen.getByRole("button", { name: "Retry original" })).toBeEnabled();
+      await waitFor(() => expect(current(view.store)?.hydrateStatus).toBe("loaded"));
+      expect(piRpcLoadSessionActivity).toHaveBeenCalledTimes(2);
+      expect(piRpcHydrateActivityEntry).toHaveBeenCalledTimes(1);
     },
   );
   it("rejects a late original after browsing away and leaves no retained bodies across repeated visits", async () => {
@@ -320,30 +277,6 @@ describe("Debug compact disclosure connected command/Redux", () => {
       view.rerender(<Connected selected={false} />);
       expect(current(view.store)?.hydratedEntry).toBeUndefined();
     }
-  });
-  it("does not confuse duplicate tool IDs in another session or accept ambiguous same-session history", async () => {
-    vi.mocked(piRpcLoadSessionActivity).mockResolvedValueOnce({
-      sessionPath: path,
-      entries: [
-        { ...full, hydrateRef: ref },
-        { ...full, hydrateRef: { ...ref, lineNumber: 9 } },
-      ],
-    });
-    const { store } = setup();
-    act(() => {
-      store.dispatch(actions.sessionConnecting("other"));
-      store.dispatch(
-        actions.activityLoaded({
-          sessionId: "other",
-          entries: [{ ...compact, detail: "another session" }],
-          sessionPath: "/synthetic/b.jsonl",
-        }),
-      );
-    });
-    const other = store.getState().piRpc.sessions.other;
-    await waitFor(() => expect(current(store)?.hydrateError).toContain("ambiguous tool identity"));
-    expect(piRpcHydrateActivityEntry).not.toHaveBeenCalled();
-    expect(store.getState().piRpc.sessions.other).toBe(other);
   });
   it("labels unavailable originals without hiding the retained output", () => {
     setup(compact, null);

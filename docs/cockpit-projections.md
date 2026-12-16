@@ -7,17 +7,19 @@ session is unregistered or its RPC mapping changes.
 
 ## Public contracts and ownership
 
-| Responsibility                    | Source / public consumer contract                                                                                                                                     |
-| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Artifact IO ordering and fallback | `features/cockpit/application/artifactReads.ts`: `createCockpitArtifactReads`, `ArtifactReadCapabilities`                                                             |
-| Task activation sequencing        | `features/cockpit/application/taskActivation.ts`: `activateCockpitTask`, `TaskActivationCapabilities`                                                                 |
-| Artifact parsing/projection       | `features/cockpit/domain/`: friction, read-only tabs, progress and optional Tech Spec; reusable checklist/trace parsing in `shared/documents/`                        |
-| Activity/inspection projection    | `features/cockpit/domain/`: activity browser, AI pin/stream projection and General widgets                                                                            |
-| Redux read adapters               | `features/cockpit/state/cockpitSelectors.ts`                                                                                                                          |
-| Cockpit presentation              | `features/cockpit/ui/TaskCockpitPane.tsx`; hooks adapt projections and explicit user commands                                                                         |
-| Editor reuse                      | Shared `shared/ui/StructuredChecklistPane.tsx` and `StructuredTracePane.tsx`; see [editor documents](editor-documents.md)                                             |
-| Shared activity identity          | `shared/aiActivityMessageIdentity.ts`, `piToolIdentity.ts`, `aiSessionContext.ts`; used by event/launch/session/Cockpit consumers, without Redux or UI                |
-| Cross-feature composition         | `store/thunks/harnessThunks.ts`: binds Cockpit capabilities to workspace, editor, native services, shared reducers, receipt delivery, naming and Kanban planning cost |
+| Responsibility                      | Source / public consumer contract                                                                                                                                      |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Artifact IO ordering and fallback   | `features/cockpit/application/artifactReads.ts`: `createCockpitArtifactReads`, `ArtifactReadCapabilities`                                                              |
+| Task activation sequencing          | `features/cockpit/application/taskActivation.ts`: `activateCockpitTask`, `TaskActivationCapabilities`                                                                  |
+| Artifact parsing/projection         | `features/cockpit/domain/`: friction, read-only tabs, progress and optional Tech Spec; reusable checklist/trace parsing in `shared/documents/`                         |
+| Activity/inspection projection      | `features/cockpit/domain/`: activity browser, AI pin/stream projection and General widgets                                                                             |
+| Widget analysis and Friction launch | `application/cockpitSessionLaunch.ts` sequences launch; `domain/cockpitLaunchOrigins.ts` owns origin and entry identity; hooks own confirmation and wiring             |
+| Debug original lifetime             | `domain/debugHydrationRules.ts` checks eligibility and whether a request is still current; the hook owns Debug’s leases and scope; Session interaction reads originals |
+| Redux read adapters                 | `features/cockpit/state/cockpitSelectors.ts` and `cockpitLaunchSelectors.ts`                                                                                           |
+| Cockpit presentation                | `features/cockpit/ui/TaskCockpitPane.tsx`; hooks adapt projections and explicit user commands                                                                          |
+| Editor reuse                        | Shared `shared/ui/StructuredChecklistPane.tsx` and `StructuredTracePane.tsx`; see [editor documents](editor-documents.md)                                              |
+| Shared activity identity            | `shared/aiActivityMessageIdentity.ts`, `piToolIdentity.ts`, `aiSessionContext.ts`; used by event/launch/session/Cockpit consumers, without Redux or UI                 |
+| Cross-feature composition           | `store/thunks/harnessThunks.ts`: binds Cockpit capabilities to workspace, editor, native services, shared reducers, receipt delivery, naming and Kanban planning cost  |
 
 The checked feature owner declarations, explicit outside-feature assignments and
 named public entrypoint/dependency lists live in `frontend-tooling/frontend-ownership.json`.
@@ -203,20 +205,20 @@ Returned bytes are not disk file size. Foreign reference paths remain foreign, n
 lines in the selected raw file. Analysis requests bounded lookup by exact file/tool ID
 or recorded line, never whole-history mining or eager hydration.
 
-Rendering only expresses the widget gesture; the feature-local hook retains narrow
-origin identity while a model/thinking confirmation is open. No prompt or session is
-created before confirmation. The hook revalidates workspace, registered source/RPC,
-task and raw path before and after prompt-template IO, then samples current eligible
-activity coherently, including normal same-source appends. It forwards optional
-choices to the existing ordinary opener with null shell context; unset uses existing
-defaults. Cancel/unmount suppresses late completion; stale context stays a visible
-error rather than selecting another source. Each fresh confirmation resets choices.
+Rendering only expresses the gesture; the hook retains a narrow origin snapshot
+while the model/thinking confirmation is open. No prompt or session is created
+before Start. The shared launch workflow checks workspace, registered source/RPC,
+task and raw path before and after prompt-template IO. Widget analysis then samples
+current eligible activity, including normal same-source appends. Friction proposal
+also requires the selected entry's ordinal, heading and body to match on selection
+and at both Start checks; it never retargets a changed entry.
 
-The selected Friction entry action uses the same confirmation UI but keeps its own
-entry/role owner: ordinal, heading and body must still match at confirmation and
-after template IO. Launching its proposal session grants no ticket-publication or
-implementation approval. Existing conversational approval/delegation remains separate.
-Both confirmations use [background wrench launch](session-launch-workflows.md#improvement-intake-and-historical-review-t1381).
+Both actions forward optional choices to the existing ordinary opener with null
+shell context; unset uses existing defaults. Cancel/unmount suppresses late
+completion, stale context stays a visible error, and each fresh confirmation resets
+choices. Both use [background wrench launch](session-launch-workflows.md#improvement-intake-and-historical-review-t1381).
+Launching a Friction proposal grants no ticket-publication or implementation
+approval; conversational approval and delegation remain separate.
 No selected source hides the actions; each empty eligible list independently disables
 its own action, including when its count badge is absent. No summary-strip/per-row
 analysis action is added. File opening, AI Trace controls and Friction proposals keep

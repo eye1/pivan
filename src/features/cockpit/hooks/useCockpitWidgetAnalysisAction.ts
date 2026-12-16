@@ -1,20 +1,23 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback } from "react";
 import { useAppDispatch, useAppSelector, useAppStore } from "../../../store/hooks";
 import { workspaceErrorSet } from "../../../store/slices/uiPrefsSlice";
-import {
-  selectLiveCockpitSessionId,
-  selectLivePiRpcSessionId,
-} from "../../../store/selectors/harnessSelectors";
 import { selectPiRpcActivityLogForSession } from "../../session-interaction/state/piRpcSelectors";
 import type { PiSessionShellContextValue } from "../../session-launch/hooks/usePiSessionShell";
 import type { PiSessionOverrides } from "../../../lib/piSessionOverrides";
-import { selectCockpitTaskPath } from "../state/cockpitSelectors";
 import {
-  buildCockpitWidgetAnalysisPrompt,
+  hasCockpitLaunchOrigin,
+  matchesCockpitLaunchOrigin,
+  widgetAnalysisDisabledReason,
+  type CockpitLaunchOrigin,
+} from "../domain/cockpitLaunchOrigins";
+import { selectCockpitLaunchFacts } from "../state/cockpitLaunchSelectors";
+import {
+  buildRequiredCockpitWidgetAnalysisPrompt,
   WIDGET_ANALYSES,
   type CockpitAnalysisWidget,
 } from "../model/cockpitWidgetAnalysisPrompt";
 import { readBundledPromptTemplate } from "../../../services/promptTemplates";
+import { useCockpitSessionConfirmation } from "./useCockpitSessionConfirmation";
 
 export interface CockpitWidgetAnalysisAction {
   visible: boolean;
@@ -28,6 +31,13 @@ export interface CockpitWidgetAnalysisAction {
   } | null;
 }
 
+const messages = {
+  stale:
+    "The source session context changed or is unavailable. Cancel and select the current widget again.",
+  template: "Unable to load the widget analysis prompt.",
+  launch: "Unable to start a widget analysis AI session.",
+};
+
 export function useCockpitWidgetAnalysisAction({
   canOpenPiSession,
   openPiSession,
@@ -37,57 +47,18 @@ export function useCockpitWidgetAnalysisAction({
 >): CockpitWidgetAnalysisAction {
   const dispatch = useAppDispatch();
   const store = useAppStore();
-  const workspaceRoot = useAppSelector((s) => s.workspace.summary?.root ?? null);
-  const sourceSessionId = useAppSelector(selectLivePiRpcSessionId);
-  const cockpitId = useAppSelector(selectLiveCockpitSessionId);
-  const taskPath = useAppSelector(selectCockpitTaskPath);
-  const rawSessionPath = useAppSelector((s) =>
-    sourceSessionId ? (s.piRpc.sessions[sourceSessionId]?.activeSessionPath ?? null) : null,
-  );
-  const registered = useAppSelector(
-    (s) =>
-      cockpitId !== null &&
-      s.harness.piRpcSessionIds.includes(cockpitId) &&
-      Boolean(sourceSessionId && s.piRpc.sessions[sourceSessionId]),
-  );
-  const disabledReason =
-    !canOpenPiSession || !workspaceRoot
-      ? "Load a workspace before opening an analysis session."
-      : !registered
-        ? "Select an available source session."
-        : null;
-  const [pending, setPending] = useState<{
+  const origin = useAppSelector(selectCockpitLaunchFacts);
+  const disabledReason = widgetAnalysisDisabledReason(canOpenPiSession, origin);
+  const { pending, request, cancel, start } = useCockpitSessionConfirmation<{
+    origin: CockpitLaunchOrigin;
     widget: CockpitAnalysisWidget;
-    generation: number;
-    workspaceRoot: string;
-    sourceSessionId: string;
-    cockpitId: number;
-    taskPath: string | null;
-    rawSessionPath: string | null;
-  } | null>(null);
-  const generation = useRef(0);
-  const submitting = useRef(false);
-  useEffect(
-    () => () => {
-      generation.current += 1;
-    },
-    [],
-  );
+  }>();
   const onAnalyze = useCallback(
     (widget: CockpitAnalysisWidget) => {
-      const current = store.getState();
       if (
         disabledReason ||
-        !workspaceRoot ||
-        !sourceSessionId ||
-        cockpitId === null ||
-        current.workspace.summary?.root !== workspaceRoot ||
-        selectLiveCockpitSessionId(current) !== cockpitId ||
-        selectLivePiRpcSessionId(current) !== sourceSessionId ||
-        !current.harness.piRpcSessionIds.includes(cockpitId) ||
-        !current.piRpc.sessions[sourceSessionId] ||
-        selectCockpitTaskPath(current) !== taskPath ||
-        (current.piRpc.sessions[sourceSessionId]?.activeSessionPath ?? null) !== rawSessionPath
+        !hasCockpitLaunchOrigin(origin) ||
+        !matchesCockpitLaunchOrigin(origin, selectCockpitLaunchFacts(store.getState()))
       ) {
         dispatch(
           workspaceErrorSet(
@@ -96,102 +67,48 @@ export function useCockpitWidgetAnalysisAction({
         );
         return;
       }
-      if (submitting.current) return;
-      generation.current += 1;
-      setPending({
-        widget,
-        generation: generation.current,
-        workspaceRoot,
-        sourceSessionId,
-        cockpitId,
-        taskPath,
-        rawSessionPath,
-      });
+      request({ origin, widget });
     },
-    [
-      cockpitId,
-      disabledReason,
-      dispatch,
-      rawSessionPath,
-      sourceSessionId,
-      store,
-      taskPath,
-      workspaceRoot,
-    ],
+    [disabledReason, origin, store, dispatch, request],
   );
-  const onCancel = () => {
-    generation.current += 1;
-    setPending(null);
-  };
-  const onStart = async (overrides?: PiSessionOverrides) => {
-    if (!pending || submitting.current || pending.generation !== generation.current) return;
-    submitting.current = true;
-    const token = generation.current;
-    const currentSource = () => {
-      const current = store.getState();
-      if (
-        !canOpenPiSession ||
-        current.workspace.summary?.root !== pending.workspaceRoot ||
-        selectLiveCockpitSessionId(current) !== pending.cockpitId ||
-        selectLivePiRpcSessionId(current) !== pending.sourceSessionId ||
-        !current.harness.piRpcSessionIds.includes(pending.cockpitId) ||
-        !current.piRpc.sessions[pending.sourceSessionId] ||
-        selectCockpitTaskPath(current) !== pending.taskPath ||
-        (current.piRpc.sessions[pending.sourceSessionId]?.activeSessionPath ?? null) !==
-          pending.rawSessionPath
-      )
-        throw new Error(
-          "The source session context changed or is unavailable. Cancel and select the current widget again.",
-        );
-      return current;
-    };
-    try {
-      currentSource();
-      const template = await readBundledPromptTemplate("cockpit-widget-analysis").catch(() => {
-        throw new Error("Unable to load the widget analysis prompt.");
-      });
-      if (token !== generation.current) return;
-      const current = currentSource();
-      const model = buildCockpitWidgetAnalysisPrompt(template, {
-        ...pending,
-        activityLog: selectPiRpcActivityLogForSession(current, pending.sourceSessionId),
-        capturedAt: Date.now(),
-      });
-      if (!model.hasEvidence) throw new Error("No eligible evidence remains in this widget.");
-      const label = `Analyze ${WIDGET_ANALYSES[pending.widget].label.toLowerCase()}`;
-      let id;
-      try {
-        id = openPiSession({
-          backgroundStartLabel: `Starting analysis: ${WIDGET_ANALYSES[pending.widget].label.toLowerCase()}`,
-          label,
-          sessionName: label,
-          initialPrompt: model.prompt,
+  const widgetLabel = pending && WIDGET_ANALYSES[pending.widget].label.toLowerCase();
+  const onStart = (overrides?: PiSessionOverrides) =>
+    start({
+      messages,
+      readCurrentOrigin: ({ origin }) => {
+        const state = store.getState();
+        return canOpenPiSession &&
+          matchesCockpitLaunchOrigin(origin, selectCockpitLaunchFacts(state))
+          ? () => selectPiRpcActivityLogForSession(state, origin.sourceSessionId)
+          : null;
+      },
+      readTemplate: () => readBundledPromptTemplate("cockpit-widget-analysis"),
+      buildPrompt: (template, { widget, origin }, readActivity) =>
+        buildRequiredCockpitWidgetAnalysisPrompt(template, {
+          ...origin,
+          widget,
+          activityLog: readActivity(),
+          capturedAt: Date.now(),
+        }),
+      openSession: (initialPrompt) =>
+        openPiSession({
+          backgroundStartLabel: `Starting analysis: ${widgetLabel}`,
+          label: `Analyze ${widgetLabel}`,
+          sessionName: `Analyze ${widgetLabel}`,
+          initialPrompt,
           shellContext: null,
           overrides,
-        });
-      } catch {
-        throw new Error("Unable to start a widget analysis AI session.");
-      }
-      if (!id) throw new Error("Unable to start a widget analysis AI session.");
-      generation.current += 1;
-      setPending(null);
-    } catch (error) {
-      if (token !== generation.current) return;
-      dispatch(workspaceErrorSet((error as Error).message));
-      throw error;
-    } finally {
-      submitting.current = false;
-    }
-  };
+        }),
+    });
   return {
-    visible: Boolean(sourceSessionId),
+    visible: Boolean(origin.sourceSessionId),
     disabledReason,
     onAnalyze,
     confirmation: pending
       ? {
           requestId: pending.generation,
-          title: `Analyze ${WIDGET_ANALYSES[pending.widget].label.toLowerCase()}`,
-          onCancel,
+          title: `Analyze ${widgetLabel}`,
+          onCancel: cancel,
           onStart,
         }
       : null,
