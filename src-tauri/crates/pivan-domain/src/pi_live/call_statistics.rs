@@ -372,7 +372,12 @@ impl Statistics {
     pub fn saved(&self) -> SavedStatistics {
         SavedStatistics {
             summary: self.summary.clone(),
-            records: self.order.iter().map(|k| self.records[k].clone()).collect(),
+            records: self
+                .order
+                .iter()
+                .filter_map(|key| self.records.get(key))
+                .cloned()
+                .collect(),
         }
     }
     pub fn restore(&mut self, saved: SavedStatistics) -> bool {

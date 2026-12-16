@@ -18,7 +18,15 @@ pub trait SuccessorEvidence {
 }
 
 pub fn authorized(evidence: &impl SuccessorEvidence, ledger: &Ledger, binding: &Binding) -> bool {
-    ledger.edges.iter().any(|edge| {
+    authorized_by_edges(evidence, &ledger.edges, binding)
+}
+
+fn authorized_by_edges(
+    evidence: &impl SuccessorEvidence,
+    edges: &[Edge],
+    binding: &Binding,
+) -> bool {
+    edges.iter().any(|edge| {
         edge.enabled
             && edge.predecessor == binding.predecessor
             && edge.successor == binding.successor
@@ -36,17 +44,16 @@ pub fn operation(
 ) -> Result<Value, String> {
     if operation == "pending" {
         let mut pending = Vec::new();
-        for index in 0..ledger.runs.len() {
-            let run = &ledger.runs[index];
+        for run in &mut ledger.runs {
             if !matches!(
                 run.status.as_str(),
                 "awaiting-registration" | "registered" | "eligible"
             ) {
                 continue;
             }
-            if !authorized(evidence, ledger, &run.binding) {
-                ledger.runs[index].status = "rejected".into();
-                ledger.runs[index].message =
+            if !authorized_by_edges(evidence, &ledger.edges, &run.binding) {
+                run.status = "rejected".into();
+                run.message =
                     "Operator authorization revoked or replaced; no automatic continuation.".into();
                 continue;
             }
@@ -54,31 +61,29 @@ pub fn operation(
                 continue;
             }
             if !evidence.request_matches(run) {
-                ledger.runs[index].status = "rejected".into();
-                ledger.runs[index].message = "Invalid or foreign successor registration.".into();
+                run.status = "rejected".into();
+                run.message = "Invalid or foreign successor registration.".into();
                 continue;
             }
             if !run.released {
-                ledger.runs[index].status = "registered".into();
+                run.status = "registered".into();
                 continue;
             }
             let validation = evidence.records(run);
             let valid = validation.is_ok();
-            ledger.runs[index].message = validation.err().unwrap_or_default();
-            ledger.runs[index].status = if valid { "eligible" } else { "rejected" }.into();
+            run.message = validation.err().unwrap_or_default();
+            run.status = if valid { "eligible" } else { "rejected" }.into();
             if valid {
-                let run = &ledger.runs[index];
                 pending.push(serde_json::json!({"id":run.binding.request_id,"taskPath":run.binding.successor,"workspaceRoot":run.binding.workspace_root}));
             }
         }
         return Ok(serde_json::json!(pending));
     }
-    let index = ledger
+    let run = ledger
         .runs
-        .iter()
-        .position(|run| Some(run.binding.request_id.as_str()) == id)
+        .iter_mut()
+        .find(|run| Some(run.binding.request_id.as_str()) == id)
         .ok_or("Unknown successor request")?;
-    let run = &ledger.runs[index];
     if operation == "finish" {
         if outcome == Some("started") && run.status != "started" {
             if run.status != "launching" {
@@ -105,8 +110,8 @@ pub fn operation(
             }
         }
         if run.status == "claimed" || run.status == "launching" {
-            ledger.runs[index].status = ready_outcome(outcome).into();
-            ledger.runs[index].message = if outcome == Some("started") {
+            run.status = ready_outcome(outcome).into();
+            run.message = if outcome == Some("started") {
                 String::new()
             } else {
                 "Inspect retained successor Kanban/session/startup claim. Resume a preserved session; never blindly retry Start.".into()
@@ -122,7 +127,7 @@ pub fn operation(
             return Ok(serde_json::json!({"status":"already-consumed"}));
         }
         let validation = (|| {
-            if !authorized(evidence, ledger, &run.binding) || !run.released {
+            if !authorized_by_edges(evidence, &ledger.edges, &run.binding) || !run.released {
                 return Err("Successor consent revoked or predecessor still owned".to_string());
             }
             evidence.records(run)?;
@@ -132,24 +137,20 @@ pub fn operation(
             }
             Ok(())
         })();
-        ledger.runs[index].status = if validation.is_ok() {
+        run.status = if validation.is_ok() {
             "claimed"
         } else {
             "rejected"
         }
         .into();
         if let Err(message) = validation {
-            ledger.runs[index].message = message.chars().take(600).collect();
-            return Ok(
-                serde_json::json!({"status":"rejected","message":ledger.runs[index].message}),
-            );
+            run.message = message.chars().take(600).collect();
+            return Ok(serde_json::json!({"status":"rejected","message":run.message}));
         }
     } else {
         return Err("Unknown successor operation".into());
     }
-    Ok(
-        serde_json::json!({"status":ledger.runs[index].status,"taskPath":ledger.runs[index].binding.successor}),
-    )
+    Ok(serde_json::json!({"status":run.status,"taskPath":run.binding.successor}))
 }
 
 pub fn launch<T>(
@@ -161,16 +162,16 @@ pub fn launch<T>(
     session: &str,
     spawn: impl FnOnce() -> Result<T, String>,
 ) -> Result<Result<T, String>, String> {
-    let index = ledger
+    let (index, run) = ledger
         .runs
-        .iter()
-        .position(|run| run.binding.request_id == id)
+        .iter_mut()
+        .enumerate()
+        .find(|(_, run)| run.binding.request_id == id)
         .ok_or("Unknown successor request")?;
-    let run = &ledger.runs[index];
     if run.status != "claimed"
         || run.binding.successor != successor
         || !run.released
-        || !authorized(evidence, ledger, &run.binding)
+        || !authorized_by_edges(evidence, &ledger.edges, &run.binding)
     {
         return Err("Successor launch authority changed; inspect retained evidence".into());
     }
@@ -193,14 +194,18 @@ pub fn launch<T>(
         return Err("Successor startup identity or ownership changed".into());
     }
     evidence.verify_ready(successor)?;
-    ledger.runs[index].status = "launching".into();
-    ledger.runs[index].attempt_rpc = Some(rpc.into());
-    ledger.runs[index].attempt_session = Some(session.into());
+    run.status = "launching".into();
+    run.attempt_rpc = Some(rpc.into());
+    run.attempt_session = Some(session.into());
     evidence.persist_launch(ledger)?;
     let result = spawn();
     if result.is_err() {
-        ledger.runs[index].status = "uncertain".into();
-        ledger.runs[index].message = "RPC spawn failed after durable attempt commitment; inspect session evidence before manual recovery.".into();
+        let run = ledger
+            .runs
+            .get_mut(index)
+            .ok_or("Unknown successor request")?;
+        run.status = "uncertain".into();
+        run.message = "RPC spawn failed after durable attempt commitment; inspect session evidence before manual recovery.".into();
     }
     Ok(result)
 }

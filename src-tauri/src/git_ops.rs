@@ -28,9 +28,11 @@ mod comparison;
 pub(crate) mod inspection;
 
 mod mutation_lock;
+mod status;
 #[cfg(test)]
 use mutation_lock::GIT_SYNC_LOCK;
 use mutation_lock::{Admission, MutationGuard, INTERACTIVE_WAIT, REFUSE};
+use status::{selected_status_path_pair, unmerged_status_paths};
 
 fn wait(interactive: bool) -> std::time::Duration {
     if interactive {
@@ -680,19 +682,9 @@ fn selected_status_paths_for_commit(
     let status_lines = workspace_status_lines(repo_root)?;
 
     for line in status_lines {
-        if line.len() < 4 {
+        let Some((first_path, final_path)) = selected_status_path_pair(&line) else {
             continue;
-        }
-        let raw_path = line[3..].trim().trim_end_matches('/');
-        let mut rename_parts = raw_path.split(" -> ");
-        let first_path = rename_parts
-            .next()
-            .unwrap_or(raw_path)
-            .trim_end_matches('/');
-        let final_path = rename_parts
-            .last()
-            .unwrap_or(first_path)
-            .trim_end_matches('/');
+        };
         if requested.contains(final_path) {
             selected.insert(final_path.to_string());
             if final_path != first_path {
@@ -887,27 +879,9 @@ fn unmerged_paths_from_status(repo_root: &Path) -> Result<Vec<String>, String> {
         ));
     }
 
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    let mut paths = Vec::new();
-    for record in stdout.split('\0').filter(|record| !record.is_empty()) {
-        if record.len() < 4 {
-            continue;
-        }
-        let status = &record[..2];
-        let is_unmerged = status.contains('U') || matches!(status, "AA" | "DD");
-        if is_unmerged {
-            let path = record[3..]
-                .split(" -> ")
-                .last()
-                .unwrap_or("")
-                .trim_end_matches('/')
-                .to_string();
-            if !path.is_empty() {
-                paths.push(path);
-            }
-        }
-    }
-    Ok(paths)
+    Ok(unmerged_status_paths(&String::from_utf8_lossy(
+        &output.stdout,
+    )))
 }
 
 fn unmerged_paths_from_index(repo_root: &Path) -> Result<Vec<String>, String> {

@@ -114,7 +114,9 @@ pub fn is_git_metadata_path(path: &Path) -> bool {
     let Some(git_idx) = components.iter().position(|component| component == ".git") else {
         return false;
     };
-    let rest = &components[git_idx + 1..];
+    let Some(rest) = components.get(git_idx + 1..) else {
+        return false;
+    };
     if rest.is_empty() {
         return false;
     }
@@ -131,7 +133,9 @@ pub fn is_git_watch_container(path: &Path) -> bool {
     let Some(index) = parts.iter().position(|part| *part == ".git") else {
         return false;
     };
-    let rest = &parts[index + 1..];
+    let Some(rest) = parts.get(index + 1..) else {
+        return false;
+    };
     rest.is_empty()
         || matches!(rest, [name] if *name == "logs" || *name == "worktrees")
         || matches!(rest, [dir, _] if *dir == "worktrees")

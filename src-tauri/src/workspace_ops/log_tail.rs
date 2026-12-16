@@ -189,6 +189,16 @@ fn open_regular(_path: &Path) -> Result<File, String> {
     Err("Safe log reads are unavailable on this platform".into())
 }
 
+fn log_utf8(bytes: &[u8]) -> Option<&str> {
+    match std::str::from_utf8(bytes) {
+        Ok(text) => Some(text),
+        Err(e) if e.error_len().is_none() => {
+            std::str::from_utf8(bytes.get(..e.valid_up_to())?).ok()
+        }
+        Err(_) => None,
+    }
+}
+
 fn read_with_roots(path: &str, roots: &[PathBuf]) -> LogTailSnapshot {
     let unavailable = |state, message: &str| LogTailSnapshot::unavailable(state, path, message);
     let requested = Path::new(path);
@@ -234,12 +244,8 @@ fn read_with_roots(path: &str, roots: &[PathBuf]) -> LogTailSnapshot {
         Ok(count) => count,
         Err(e) => return unavailable("unavailable", &e.to_string()),
     };
-    let sample = match std::str::from_utf8(&header[..count]) {
-        Ok(text) => text,
-        Err(e) if e.error_len().is_none() => {
-            std::str::from_utf8(&header[..e.valid_up_to()]).unwrap_or("")
-        }
-        Err(_) => return unavailable("nontext", "File header is not UTF-8 text"),
+    let Some(sample) = header.get(..count).and_then(log_utf8) else {
+        return unavailable("nontext", "File header is not UTF-8 text");
     };
     if binary_controls(sample) {
         return unavailable("nontext", "File header contains binary control data");
@@ -262,13 +268,8 @@ fn read_with_roots(path: &str, roots: &[PathBuf]) -> LogTailSnapshot {
         bytes.drain(..skip);
         start += skip as u64;
     }
-    let text = match std::str::from_utf8(&bytes) {
-        Ok(v) => v.to_string(),
-        Err(e) if e.error_len().is_none() => match std::str::from_utf8(&bytes[..e.valid_up_to()]) {
-            Ok(v) => v.to_string(),
-            Err(_) => return unavailable("nontext", "File is not UTF-8 text"),
-        },
-        Err(_) => return unavailable("nontext", "File is not UTF-8 text"),
+    let Some(text) = log_utf8(&bytes).map(str::to_owned) else {
+        return unavailable("nontext", "File is not UTF-8 text");
     };
     if binary_controls(&text) {
         return unavailable("nontext", "File contains binary control data");

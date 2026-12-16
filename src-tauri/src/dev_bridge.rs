@@ -132,38 +132,31 @@ fn read_request(stream: &mut TcpStream) -> Result<Request, (u16, String)> {
             .read(&mut temp)
             .map_err(|err| (400, format!("read failed: {err}")))?;
         if n == 0 {
-            return Err((400, "connection closed before headers".to_string()));
+            return Err((400, "connection closed before headers".into()));
         }
-        buffer.extend_from_slice(&temp[..n]);
+        buffer.extend(temp.into_iter().take(n));
         if buffer.len() > MAX_BODY_BYTES {
-            return Err((413, "request too large".to_string()));
+            return Err((413, "request too large".into()));
         }
         if let Some(pos) = find_header_end(&buffer) {
             break pos;
         }
     };
 
-    let header = String::from_utf8_lossy(&buffer[..header_end]);
+    let header = String::from_utf8_lossy(buffer.get(..header_end).unwrap_or_default());
     let mut lines = header.lines();
-    let request_line = lines
-        .next()
-        .ok_or_else(|| (400, "missing request line".to_string()))?;
-    let mut request_parts = request_line.split_whitespace();
-    let method = request_parts
-        .next()
-        .ok_or_else(|| (400, "missing method".to_string()))?
-        .to_string();
-    let path = request_parts
-        .next()
-        .ok_or_else(|| (400, "missing path".to_string()))?
-        .to_string();
+    let bad = |message: &str| (400, message.to_owned());
+    let request_line = lines.next().ok_or_else(|| bad("missing request line"))?;
+    let mut parts = request_line.split_whitespace();
+    let method = parts.next().ok_or_else(|| bad("missing method"))?.into();
+    let path = parts.next().ok_or_else(|| bad("missing path"))?.into();
     let content_length = lines
         .filter_map(|line| line.split_once(':'))
         .find(|(name, _)| name.eq_ignore_ascii_case("content-length"))
         .and_then(|(_, value)| value.trim().parse::<usize>().ok())
         .unwrap_or(0);
     if content_length > MAX_BODY_BYTES {
-        return Err((413, "request body too large".to_string()));
+        return Err((413, "request body too large".into()));
     }
 
     let body_start = header_end + 4;
@@ -172,18 +165,22 @@ fn read_request(stream: &mut TcpStream) -> Result<Request, (u16, String)> {
             .read(&mut temp)
             .map_err(|err| (400, format!("body read failed: {err}")))?;
         if n == 0 {
-            return Err((400, "connection closed before body".to_string()));
+            return Err((400, "connection closed before body".into()));
         }
-        buffer.extend_from_slice(&temp[..n]);
+        buffer.extend(temp.into_iter().take(n));
         if buffer.len() > body_start + MAX_BODY_BYTES {
-            return Err((413, "request too large".to_string()));
+            return Err((413, "request too large".into()));
         }
     }
 
     Ok(Request {
         method,
         path,
-        body: buffer[body_start..body_start + content_length].to_vec(),
+        body: buffer
+            .into_iter()
+            .skip(body_start)
+            .take(content_length)
+            .collect(),
     })
 }
 

@@ -118,8 +118,11 @@ pub fn parse_git_status_line(
     if line.len() < 4 {
         return Ok(Vec::new());
     }
-    let status = line[..2].trim().to_string();
-    let raw_path = line[3..].trim();
+    let (Some(status), Some(raw_path)) = (line.get(..2), line.get(3..)) else {
+        return Ok(Vec::new());
+    };
+    let status = status.trim().to_string();
+    let raw_path = raw_path.trim();
     let repo_relative_path = raw_path
         .split(" -> ")
         .last()

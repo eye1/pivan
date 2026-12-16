@@ -186,7 +186,7 @@ fn adapters() -> Result<PathBuf, String> {
         hash.update(script.len().to_be_bytes());
         hash.update(script);
     }
-    let key = format!("{:x}", hash.finalize());
+    let key: String = format!("{:x}", hash.finalize()).chars().take(24).collect();
     #[cfg(not(test))]
     let support = crate::app_paths::pivan_app_support_dir()
         .filter(|path| path.is_absolute())
@@ -198,7 +198,7 @@ fn adapters() -> Result<PathBuf, String> {
     let install = || -> std::io::Result<PathBuf> {
         fs::create_dir_all(&support)?;
         let mut directory = support;
-        for component in ["runtime", "git-tools", &key[..24]] {
+        for component in ["runtime", "git-tools", key.as_str()] {
             directory.push(component);
             match fs::DirBuilder::new().mode(0o700).create(&directory) {
                 Ok(()) => (),
@@ -288,7 +288,7 @@ pub(crate) fn command(tool: &str) -> Command {
                 SystemTime::now(),
                 SERIAL.fetch_add(1, Ordering::Relaxed)
             );
-            let id = format!("{:x}", Sha256::digest(seed.as_bytes()))[..32].to_string();
+            let id: String = format!("{:x}", Sha256::digest(seed.as_bytes())).chars().take(32).collect();
             let mut command = python_command()?;
             command.args([
                 "-I",

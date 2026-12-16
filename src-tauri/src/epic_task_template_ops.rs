@@ -76,8 +76,9 @@ fn discover(
     epic_id: &str,
 ) -> Result<EpicTaskTemplateCatalog, String> {
     if epic_id.len() < 5
-        || !epic_id.starts_with('E')
-        || !epic_id[1..].bytes().all(|c| c.is_ascii_digit())
+        || !epic_id
+            .strip_prefix('E')
+            .is_some_and(|digits| digits.bytes().all(|c| c.is_ascii_digit()))
     {
         return Err("Choose a valid existing epic ID".into());
     }
@@ -92,12 +93,11 @@ fn discover(
                 .is_some_and(|v| v.starts_with(&prefix))
         })
         .collect();
-    if matches.len() != 1 {
+    let [epic] = matches.as_slice() else {
         return Err(format!(
             "Epic {epic_id} is missing or ambiguous in the selected workspace"
         ));
-    }
-    let epic = &matches[0];
+    };
     directory(epic)?;
     let marker = fs::symlink_metadata(epic.join("epic.md"))
         .map_err(|e| format!("Epic marker unavailable: {e}"))?;
