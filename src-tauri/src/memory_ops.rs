@@ -439,7 +439,7 @@ fn collect_pi_memory(
         let before: Measurements = std::iter::once((app_pid, Ok(app.clone())))
             .chain(members.iter().map(|(pid, _)| (*pid, usage(*pid))))
             .collect();
-        let after_rows = read_after().map_err(|_| PiMemoryUnavailable::ProcessTable)?;
+        let after_rows = read_after().map_err(|_e| PiMemoryUnavailable::ProcessTable)?;
         let after_members = pi_tree(&after_rows, app_pid)?;
         let comparison = PiTreeComparison::between(&members, &after_members);
         let after = std::iter::once(app_pid)
@@ -472,7 +472,7 @@ fn collect_pi_memory(
 pub(crate) fn get_memory_snapshot() -> Result<MemorySnapshot, String> {
     let _guard = COLLECTION
         .lock()
-        .map_err(|_| "memory collection lock unavailable")?;
+        .map_err(|_e| "memory collection lock unavailable")?;
     let started = Instant::now();
     let app_pid = std::process::id();
     let app_before = footprint::usage(app_pid);

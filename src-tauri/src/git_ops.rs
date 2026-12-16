@@ -660,7 +660,7 @@ fn selected_file_paths_to_repo_relative(
         let rel = selected_path
             .strip_prefix(workspace_root)
             .or_else(|_| selected_path.strip_prefix(repo_root))
-            .map_err(|_| format!("Selected path is outside the harness repo: {path}"))?
+            .map_err(|_e| format!("Selected path is outside the harness repo: {path}"))?
             .to_string_lossy()
             .replace('\\', "/");
         if rel.is_empty() || rel.starts_with("repos/") || rel == ".git" || rel.starts_with(".git/")

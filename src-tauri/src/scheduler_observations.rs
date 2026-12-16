@@ -242,7 +242,7 @@ pub(crate) fn snapshot() -> Result<Vec<Observation>, String> {
     registry()
         .lock()
         .map(|state| state.cells.clone())
-        .map_err(|_| "Native scheduler collection unavailable".into())
+        .map_err(|_e| "Native scheduler collection unavailable".into())
 }
 
 #[cfg(test)]

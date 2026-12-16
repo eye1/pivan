@@ -559,7 +559,7 @@ fn read_cut(
         }
     }
     current()?;
-    let cut = received.map_err(|_| "Live recovery snapshot timed out; no work was replayed")??;
+    let cut = received.map_err(|_e| "Live recovery snapshot timed out; no work was replayed")??;
     Ok((recovery, cut))
 }
 

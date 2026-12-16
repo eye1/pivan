@@ -1,4 +1,5 @@
 use crate::writer_lock::{inherited_lease, keep_across_exec, Admission, InheritedLease, Resource};
+use pivan_domain::pi_history::redaction::sanitize_diagnostic;
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::fs::{self, OpenOptions};
@@ -14,7 +15,14 @@ pub(crate) struct Ownership {
 
 impl Ownership {
     pub(super) fn acquire(root: &Path, rpc: &str) -> Result<Arc<Self>, String> {
-        fs::create_dir_all(root).map_err(|_| "Cannot prepare native ownership directory")?;
+        fs::create_dir_all(root)
+            .inspect_err(|e| {
+                eprintln!(
+                    "[pi-live ownership] create dir: {}",
+                    sanitize_diagnostic(&e.to_string())
+                )
+            })
+            .map_err(|_e| "Cannot prepare native ownership directory")?;
         let lease = Arc::new(Self {
             root: root.to_owned(),
             locks: Mutex::new(HashMap::new()),
@@ -38,7 +46,13 @@ impl Ownership {
     pub(super) fn task(&self, path: &Path) -> Result<(), String> {
         let canonical = path
             .canonicalize()
-            .map_err(|_| "Cannot verify task identity; start refused")?;
+            .inspect_err(|e| {
+                eprintln!(
+                    "[pi-live ownership] canonicalize task: {}",
+                    sanitize_diagnostic(&e.to_string())
+                )
+            })
+            .map_err(|_e| "Cannot verify task identity; start refused")?;
         self.reserve(&[format!("task:{}", canonical.display())])
     }
 
@@ -46,7 +60,7 @@ impl Ownership {
         let mut held = self
             .locks
             .lock()
-            .map_err(|_| "Native ownership lock unavailable")?;
+            .map_err(|_e| "Native ownership lock unavailable")?;
         let mut added = Vec::new();
         for key in keys {
             let digest = format!("{:x}", Sha256::digest(key.as_bytes()));
@@ -62,7 +76,13 @@ impl Ownership {
                 .mode(0o600)
                 .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
                 .open(&path)
-                .map_err(|_| "Cannot verify native ownership; start refused")?;
+                .inspect_err(|e| {
+                    eprintln!(
+                        "[pi-live ownership] open lock: {}",
+                        sanitize_diagnostic(&e.to_string())
+                    )
+                })
+                .map_err(|_e| "Cannot verify native ownership; start refused")?;
             let lease = match inherited_lease(file, Resource::Worker)? {
                 Admission::Held(lease) => lease,
                 busy @ Admission::Busy(_) => return busy.held().map(|_| ()),
@@ -80,7 +100,7 @@ impl Ownership {
         let locks = self
             .locks
             .lock()
-            .map_err(|_| "Native ownership lock unavailable")?;
+            .map_err(|_e| "Native ownership lock unavailable")?;
         keep_across_exec(command, locks.values());
         Ok(())
     }
@@ -97,7 +117,13 @@ fn canonical_target(path: &Path) -> Result<PathBuf, String> {
                 .parent()
                 .ok_or("Missing session parent")?
                 .canonicalize()
-                .map_err(|_| "Cannot verify session parent; Resume refused")?;
+                .inspect_err(|e| {
+                    eprintln!(
+                        "[pi-live ownership] canonicalize parent: {}",
+                        sanitize_diagnostic(&e.to_string())
+                    )
+                })
+                .map_err(|_e| "Cannot verify session parent; Resume refused")?;
             Ok(parent.join(path.file_name().ok_or("Missing session filename")?))
         }
         Err(_) => Err("Cannot verify session identity; Resume refused".into()),

@@ -354,13 +354,13 @@ fn wait_for_command_result(
     let guard = pending
         .result
         .lock()
-        .map_err(|_| (500, "pending command mutex poisoned".to_string()))?;
+        .map_err(|_e| (500, "pending command mutex poisoned".to_string()))?;
     let (mut guard, wait_result) = pending
         .ready
         .wait_timeout_while(guard, Duration::from_millis(timeout_ms), |result| {
             result.is_none()
         })
-        .map_err(|_| (500, "pending command mutex poisoned".to_string()))?;
+        .map_err(|_e| (500, "pending command mutex poisoned".to_string()))?;
     let result = guard.take();
     drop(guard);
     remove_pending_command(request_id);
@@ -384,14 +384,14 @@ fn wait_for_command_result(
 pub(crate) fn complete_command(request_id: String, result: JsonValue) -> Result<(), String> {
     let pending = pending_commands()
         .lock()
-        .map_err(|_| "pending command mutex poisoned".to_string())?
+        .map_err(|_e| "pending command mutex poisoned".to_string())?
         .get(&request_id)
         .cloned()
         .ok_or_else(|| format!("unknown dev bridge requestId: {request_id}"))?;
     let mut guard = pending
         .result
         .lock()
-        .map_err(|_| "pending command mutex poisoned".to_string())?;
+        .map_err(|_e| "pending command mutex poisoned".to_string())?;
     *guard = Some(result);
     pending.ready.notify_all();
     Ok(())

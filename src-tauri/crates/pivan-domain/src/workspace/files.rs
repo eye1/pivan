@@ -47,7 +47,7 @@ pub const MAX_SCREENSHOT_ENTRIES: usize = 512;
 pub fn screenshot_task_parts(root: &Path, task: &Path) -> Result<(String, String), String> {
     let relative = task
         .strip_prefix(root)
-        .map_err(|_| "Task is outside selected workspace")?;
+        .map_err(|_e| "Task is outside selected workspace")?;
     let parts: Vec<_> = relative.components().collect();
     let (root_name, epic_name, task_name) = match parts.as_slice() {
         [root_c, epic_c, task_c]

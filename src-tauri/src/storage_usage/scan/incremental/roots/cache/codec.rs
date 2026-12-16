@@ -43,7 +43,7 @@ impl Encoder<'_> {
             let capacity = end.saturating_add(64 * 1024).min(MAX_PAYLOAD);
             self.bytes
                 .try_reserve_exact(capacity - self.bytes.len())
-                .map_err(|_| "cache-allocation-bound")?;
+                .map_err(|_e| "cache-allocation-bound")?;
         }
         self.bytes.extend_from_slice(bytes);
         Ok(())
@@ -63,7 +63,7 @@ impl Encoder<'_> {
     fn count(&mut self, n: usize) -> Result<()> {
         self.put(
             &u32::try_from(n)
-                .map_err(|_| "cache-payload-bound")?
+                .map_err(|_e| "cache-payload-bound")?
                 .to_le_bytes(),
         )
     }
@@ -129,7 +129,7 @@ pub(super) fn encode(
     if records.len() > MAX_ROOTS {
         return Err("cache-payload-bound");
     }
-    let scope = serde_json::to_vec(scope).map_err(|_| "cache-serialization")?;
+    let scope = serde_json::to_vec(scope).map_err(|_e| "cache-serialization")?;
     if scope.len() > SCOPE_BYTES - 8 {
         return Err("cache-payload-bound");
     }
@@ -243,7 +243,7 @@ impl<'a> Decoder<'a> {
         Ok(value)
     }
     fn array<const N: usize>(&mut self) -> Result<[u8; N]> {
-        self.take(N)?.try_into().map_err(|_| "cache-invalid")
+        self.take(N)?.try_into().map_err(|_e| "cache-invalid")
     }
     fn byte(&mut self) -> Result<u8> {
         let [value] = self.array()?;
@@ -274,7 +274,7 @@ impl<'a> Decoder<'a> {
         self.take(n)
     }
     fn episode(&mut self) -> Result<String> {
-        String::from_utf8(self.blob(128)?.to_vec()).map_err(|_| "cache-invalid")
+        String::from_utf8(self.blob(128)?.to_vec()).map_err(|_e| "cache-invalid")
     }
     fn optional_time(&mut self) -> Result<Option<i64>> {
         if self.boolean()? {
@@ -326,7 +326,7 @@ impl<'a> Decoder<'a> {
         let mut values = Vec::new();
         values
             .try_reserve_exact(count)
-            .map_err(|_| "cache-allocation-bound")?;
+            .map_err(|_e| "cache-allocation-bound")?;
         for _ in 0..count {
             values.push(read(self)?);
         }
@@ -344,7 +344,7 @@ pub(super) fn decode(
     }
     let mut d = Decoder { bytes, cancelled };
     let saved: Scope =
-        serde_json::from_slice(d.blob(SCOPE_BYTES - 8)?).map_err(|_| "cache-invalid")?;
+        serde_json::from_slice(d.blob(SCOPE_BYTES - 8)?).map_err(|_e| "cache-invalid")?;
     if saved != *scope {
         return Err("cache-incompatible");
     }
@@ -353,7 +353,7 @@ pub(super) fn decode(
     let mut budget = Budget::default();
     for _ in 0..count {
         let path = d.blob(MAX_PATH)?;
-        charge(&mut budget.paths, path.len(), MAX_ROOT_PATH_BYTES).map_err(|_| "cache-invalid")?;
+        charge(&mut budget.paths, path.len(), MAX_ROOT_PATH_BYTES).map_err(|_e| "cache-invalid")?;
         if std::str::from_utf8(path).is_err() {
             return Err("cache-invalid");
         }
@@ -385,7 +385,7 @@ pub(super) fn decode(
             }
             let churn = d.boolean()?;
             let n = d.count(MAX_IDENTITIES)?;
-            charge(&mut budget.memberships, n, MAX_MEMBERSHIPS).map_err(|_| "cache-invalid")?;
+            charge(&mut budget.memberships, n, MAX_MEMBERSHIPS).map_err(|_e| "cache-invalid")?;
             let shared = d.vector(n, 70, |d| {
                 Ok(Membership {
                     node: d.node()?,
@@ -395,12 +395,12 @@ pub(super) fn decode(
             })?;
             let mut seen = std::collections::HashSet::new();
             seen.try_reserve(shared.len())
-                .map_err(|_| "cache-allocation-bound")?;
+                .map_err(|_e| "cache-allocation-bound")?;
             if shared.iter().any(|m| !seen.insert(m.node.identity())) {
                 return Err("cache-invalid");
             }
             let n = d.count(MAX_DIRECTORY_IDS)?;
-            charge(&mut budget.directories, n, MAX_DIRECTORY_IDS).map_err(|_| "cache-invalid")?;
+            charge(&mut budget.directories, n, MAX_DIRECTORY_IDS).map_err(|_e| "cache-invalid")?;
             let directories = d.vector(n, 16, |d| Ok((d.number()?, d.number()?)))?;
             Some(Sample {
                 shallow,

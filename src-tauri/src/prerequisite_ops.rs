@@ -150,7 +150,7 @@ fn parse_pi_auth_check_result(
             display_exit_code(exit_code)
         ));
     }
-    let value: JsonValue = serde_json::from_str(trimmed).map_err(|_| {
+    let value: JsonValue = serde_json::from_str(trimmed).map_err(|_e| {
         "auth-check output was not a single valid JSON object; raw output discarded".to_string()
     })?;
     let object = value
@@ -162,7 +162,7 @@ fn parse_pi_auth_check_result(
         );
     }
     let parsed: PiAuthCheckResult = serde_json::from_value(value)
-        .map_err(|_| "auth-check JSON used unsupported status, reason, auth type, or provider fields; raw output discarded".to_string())?;
+        .map_err(|_e| "auth-check JSON used unsupported status, reason, auth type, or provider fields; raw output discarded".to_string())?;
     let provider = parsed.provider.trim();
     if provider.is_empty() || provider.len() > 128 {
         return Err(

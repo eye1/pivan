@@ -57,7 +57,7 @@ pub(super) fn git_mutation(
         Admission::Busy(resource) => return Ok(Admission::Busy(resource)),
     };
     let held = guard.0.metadata().map_err(|e| e.to_string())?;
-    let named = fs::symlink_metadata(&path).map_err(|_| unsafe_lock())?;
+    let named = fs::symlink_metadata(&path).map_err(|_e| unsafe_lock())?;
     let after = fs::metadata(anchor).map_err(|e| e.to_string())?;
     let current = fs::symlink_metadata(common).map_err(|e| e.to_string())?;
     if !safe(&held)

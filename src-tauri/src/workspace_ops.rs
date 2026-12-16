@@ -229,7 +229,7 @@ pub(crate) fn directory_missing_beneath(root: &Path, requested: &Path) -> Result
     }
     let relative = requested
         .strip_prefix(&root)
-        .map_err(|_| "Directory is outside observation root")?;
+        .map_err(|_e| "Directory is outside observation root")?;
     let mut current = root;
     for part in relative.components() {
         current.push(part);

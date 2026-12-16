@@ -21,7 +21,7 @@ pub(crate) fn claim(
     }
     let relative = task
         .strip_prefix(workspace)
-        .map_err(|_| "foreign task workspace")?;
+        .map_err(|_e| "foreign task workspace")?;
     let parts: Vec<_> = relative.components().collect();
     let (epic_part, task_part) = match parts.as_slice() {
         [p0, p1, p2] if p0.as_os_str() == "epics" => {

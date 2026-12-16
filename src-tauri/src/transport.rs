@@ -1015,7 +1015,7 @@ pub(crate) async fn get_claude_code_subscription(
 ) -> Result<crate::claude_code_subscription::Snapshot, String> {
     tauri::async_runtime::spawn_blocking(crate::claude_code_subscription::get)
         .await
-        .map_err(|_| "Claude Code settings read interrupted")?
+        .map_err(|_e| "Claude Code settings read interrupted")?
 }
 
 #[tauri::command]
@@ -1027,7 +1027,7 @@ pub(crate) async fn save_claude_code_subscription(
         crate::claude_code_subscription::save(enabled, expected_revision)
     })
     .await
-    .map_err(|_| "Claude Code settings save interrupted")?
+    .map_err(|_e| "Claude Code settings save interrupted")?
 }
 
 #[tauri::command]
@@ -1035,7 +1035,7 @@ pub(crate) async fn recheck_claude_code_subscription(
 ) -> Result<crate::claude_code_subscription::Snapshot, String> {
     tauri::async_runtime::spawn_blocking(crate::claude_code_subscription::recheck)
         .await
-        .map_err(|_| "Claude Code presence check interrupted")?
+        .map_err(|_e| "Claude Code presence check interrupted")?
 }
 
 #[tauri::command]
@@ -1101,13 +1101,13 @@ pub(crate) async fn read_session_timing(
     let root = app
         .path()
         .app_data_dir()
-        .map_err(|_| "Timing storage unavailable")?
+        .map_err(|_e| "Timing storage unavailable")?
         .join("session-timing/v1");
     tauri::async_runtime::spawn_blocking(move || {
         pi_rpc_ops::timing_storage::read(owner, &root, &session_path)
     })
     .await
-    .map_err(|_| "Timing read interrupted")?
+    .map_err(|_e| "Timing read interrupted")?
 }
 
 #[tauri::command]
@@ -1122,13 +1122,13 @@ pub(crate) async fn write_session_timing(
     let root = app
         .path()
         .app_data_dir()
-        .map_err(|_| "Timing storage unavailable")?
+        .map_err(|_e| "Timing storage unavailable")?
         .join("session-timing/v1");
     tauri::async_runtime::spawn_blocking(move || {
         pi_rpc_ops::timing_storage::write(owner, &root, &session_path, snapshot)
     })
     .await
-    .map_err(|_| "Timing write interrupted")?
+    .map_err(|_e| "Timing write interrupted")?
 }
 
 #[tauri::command]
