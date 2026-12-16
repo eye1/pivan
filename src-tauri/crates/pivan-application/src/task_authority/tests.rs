@@ -520,6 +520,25 @@ impl PublicationRead for Evidence {
     }
 }
 #[test]
+fn publication_validate_handles_non_ascii_paths_without_panic() {
+    let e = Evidence::default();
+    let binding = || Origin {
+        origin: "origin",
+        workspace: Path::new("/fixture"),
+        created_at: 90,
+    };
+    let mut r = receipt();
+    r.task_path = "epics/E123é-demo/T0001-test".into();
+    publication::validate(&e, binding(), &r, Path::new("/fixture")).ok();
+    let mut r2 = receipt();
+    r2.task_path = "tasks/E0001-test/T0001-test".into();
+    assert_eq!(
+        publication::validate(&e, binding(), &r2, Path::new("/fixture")).err(),
+        Some("invalid-task-path")
+    );
+}
+
+#[test]
 fn publication_rejection_has_no_authority_or_navigation_effects() {
     let e = Evidence::default();
     let mut r = receipt();

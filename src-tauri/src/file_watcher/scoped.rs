@@ -712,7 +712,7 @@ mod macos {
                 .collect();
             let mut paths = BTreeSet::new();
             let mut topology = false;
-            for event in &events[..count as usize] {
+            for event in events.get(..count as usize).unwrap_or(&[]) {
                 let ident = event.ident;
                 if let Some(path) = by_fd.get(&ident) {
                     let stamp = self

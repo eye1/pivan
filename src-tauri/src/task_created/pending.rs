@@ -128,12 +128,10 @@ impl Channel {
                 .to_str()
                 .ok_or("pending publication task path invalid")?;
             let parts: Vec<_> = relative.split('/').collect();
-            if canonical != task
-                || parts.len() != 3
-                || parts[0] != "epics"
-                || !parts[1].starts_with('E')
-                || !parts[2].starts_with('T')
-            {
+            let path_valid = matches!(parts.as_slice(),
+                [root, epic, task] if *root == "epics" && epic.starts_with('E') && task.starts_with('T')
+            );
+            if canonical != task || !path_valid {
                 return Err("pending publication task path rejected".into());
             }
             #[cfg(unix)]

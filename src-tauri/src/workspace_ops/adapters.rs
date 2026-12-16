@@ -160,11 +160,23 @@ fn refuse_newer_task_write(root: &Path, path: &Path) -> Result<(), String> {
     let Ok(relative) = path.strip_prefix(root) else {
         return Ok(());
     };
-    let parts: Vec<_> = relative.components().collect();
-    if parts.len() < 3 || parts[0].as_os_str() != "epics" {
+    let mut components = relative.components();
+    let Some(root_component) = components.next() else {
+        return Ok(());
+    };
+    if root_component.as_os_str() != "epics" {
         return Ok(());
     }
-    let task = root.join(parts[0]).join(parts[1]).join(parts[2]);
+    let Some(epic_component) = components.next() else {
+        return Ok(());
+    };
+    let Some(task_component) = components.next() else {
+        return Ok(());
+    };
+    let task = root
+        .join(root_component)
+        .join(epic_component)
+        .join(task_component);
     let metadata = task.join("kanban.json");
     if let Ok(content) = fs::read_to_string(metadata) {
         if serde_json::from_str::<serde_json::Value>(&content)
@@ -278,3 +290,6 @@ impl pivan_application::workspace::lifecycle::SetupFacts for NativeWorkspace {
         super::scaffold_preview()
     }
 }
+
+#[cfg(test)]
+mod tests;

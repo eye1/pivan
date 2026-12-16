@@ -87,12 +87,6 @@
       "reason": "Existing enum matches use catch-alls that should enumerate variants where possible to expose new cases."
     },
     {
-      "path": "src-tauri/crates/pivan-application/src/task_authority/publication.rs",
-      "lint": "clippy::indexing_slicing",
-      "count": 5,
-      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
-    },
-    {
       "path": "src-tauri/crates/pivan-application/src/task_authority/start.rs",
       "lint": "clippy::indexing_slicing",
       "count": 14,
@@ -127,12 +121,6 @@
       "lint": "clippy::string_slice",
       "count": 2,
       "reason": "Existing byte-indexed string slicing needs checked boundaries to avoid a panic on invalid UTF-8 boundaries."
-    },
-    {
-      "path": "src-tauri/crates/pivan-domain/src/git_sync/paths.rs",
-      "lint": "clippy::indexing_slicing",
-      "count": 19,
-      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
     },
     {
       "path": "src-tauri/crates/pivan-domain/src/native_diagnostics/tests.rs",
@@ -187,6 +175,18 @@
       "lint": "clippy::indexing_slicing",
       "count": 11,
       "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
+    },
+    {
+      "path": "src-tauri/crates/pivan-domain/src/pi_live/auto_continue.rs",
+      "lint": "clippy::match_same_arms",
+      "count": 2,
+      "reason": "Existing separate branches with identical outcomes can be combined where their intent stays clear."
+    },
+    {
+      "path": "src-tauri/crates/pivan-domain/src/pi_live/auto_continue.rs",
+      "lint": "clippy::struct_excessive_bools",
+      "count": 1,
+      "reason": "Existing state records model choices as independent flags rather than named states or grouped fields."
     },
     {
       "path": "src-tauri/crates/pivan-domain/src/pi_live/call_statistics.rs",
@@ -279,24 +279,6 @@
       "reason": "Existing byte-indexed string slicing needs checked boundaries to avoid a panic on invalid UTF-8 boundaries."
     },
     {
-      "path": "src-tauri/crates/pivan-domain/src/task/identity.rs",
-      "lint": "clippy::indexing_slicing",
-      "count": 3,
-      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
-    },
-    {
-      "path": "src-tauri/crates/pivan-domain/src/task/identity/association_compat.rs",
-      "lint": "clippy::indexing_slicing",
-      "count": 2,
-      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
-    },
-    {
-      "path": "src-tauri/crates/pivan-domain/src/task/identity/association_compat.rs",
-      "lint": "clippy::string_slice",
-      "count": 1,
-      "reason": "Existing byte-indexed string slicing needs checked boundaries to avoid a panic on invalid UTF-8 boundaries."
-    },
-    {
       "path": "src-tauri/crates/pivan-domain/src/task/metadata.rs",
       "lint": "clippy::indexing_slicing",
       "count": 11,
@@ -352,21 +334,9 @@
     },
     {
       "path": "src-tauri/crates/pivan-domain/src/workspace/files.rs",
-      "lint": "clippy::indexing_slicing",
-      "count": 8,
-      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
-    },
-    {
-      "path": "src-tauri/crates/pivan-domain/src/workspace/files.rs",
       "lint": "clippy::map_err_ignore",
       "count": 1,
       "reason": "Existing error translations discard source details that need a deliberate preservation decision."
-    },
-    {
-      "path": "src-tauri/crates/pivan-domain/src/workspace/files.rs",
-      "lint": "clippy::string_slice",
-      "count": 1,
-      "reason": "Existing byte-indexed string slicing needs checked boundaries to avoid a panic on invalid UTF-8 boundaries."
     },
     {
       "path": "src-tauri/crates/pivan-domain/src/workspace/task_templates/tests.rs",
@@ -616,16 +586,6 @@
     },
     {
       "path": "src-tauri/src/file_watcher/scoped.rs",
-      "lint": "clippy::indexing_slicing",
-      "count": 1,
-      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration.",
-      "platforms": {
-        "linux": 0,
-        "macos": 1
-      }
-    },
-    {
-      "path": "src-tauri/src/file_watcher/scoped.rs",
       "lint": "clippy::let_underscore_must_use",
       "count": 5,
       "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site.",
@@ -821,12 +781,6 @@
       "lint": "clippy::too_many_lines",
       "count": 1,
       "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
-    },
-    {
-      "path": "src-tauri/src/kanban_start.rs",
-      "lint": "clippy::indexing_slicing",
-      "count": 4,
-      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
     },
     {
       "path": "src-tauri/src/kanban_start.rs",
@@ -1155,18 +1109,6 @@
       "lint": "clippy::let_underscore_must_use",
       "count": 1,
       "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
-    },
-    {
-      "path": "src-tauri/src/pi_live/auto_continue.rs",
-      "lint": "clippy::match_same_arms",
-      "count": 2,
-      "reason": "Existing separate branches with identical outcomes can be combined where their intent stays clear."
-    },
-    {
-      "path": "src-tauri/src/pi_live/auto_continue.rs",
-      "lint": "clippy::struct_excessive_bools",
-      "count": 1,
-      "reason": "Existing state records model choices as independent flags rather than named states or grouped fields."
     },
     {
       "path": "src-tauri/src/pi_live/auto_continue.rs",
@@ -1533,12 +1475,6 @@
       "lint": "clippy::map_err_ignore",
       "count": 6,
       "reason": "Existing error translations discard source details that need a deliberate preservation decision."
-    },
-    {
-      "path": "src-tauri/src/pi_rpc_ops/shell_context.rs",
-      "lint": "clippy::indexing_slicing",
-      "count": 1,
-      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
     },
     {
       "path": "src-tauri/src/pi_rpc_ops/shell_context.rs",
@@ -2185,7 +2121,7 @@
     {
       "path": "src-tauri/src/task_created/pending.rs",
       "lint": "clippy::indexing_slicing",
-      "count": 7,
+      "count": 4,
       "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
     },
     {
@@ -2437,7 +2373,7 @@
     {
       "path": "src-tauri/src/task_successor.rs",
       "lint": "clippy::indexing_slicing",
-      "count": 10,
+      "count": 6,
       "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
     },
     {
@@ -2559,12 +2495,6 @@
       "lint": "clippy::used_underscore_binding",
       "count": 1,
       "reason": "Existing used bindings carry names that misleadingly signal an intentionally unused value."
-    },
-    {
-      "path": "src-tauri/src/workspace_ops/adapters.rs",
-      "lint": "clippy::indexing_slicing",
-      "count": 4,
-      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
     },
     {
       "path": "src-tauri/src/workspace_ops/dropped_entries.rs",

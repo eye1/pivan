@@ -11,6 +11,7 @@ use crate::{
     workspace_selection_diagnostics,
 };
 use pivan_domain::local_ci_history::LocalCiHistoryErrorRequest;
+use pivan_domain::pi_live::auto_continue::Settings;
 use pivan_domain::workspace::files::{FileSearchResult, FileTreeEntry};
 use serde::Serialize;
 use tauri::{AppHandle, Manager, Runtime, State};
@@ -1038,17 +1039,14 @@ pub(crate) async fn recheck_claude_code_subscription(
 }
 
 #[tauri::command]
-pub(crate) async fn get_kanban_auto_continue() -> Result<pi_rpc_ops::auto_continue::Settings, String>
-{
+pub(crate) async fn get_kanban_auto_continue() -> Result<Settings, String> {
     tauri::async_runtime::spawn_blocking(pi_rpc_ops::auto_continue::settings)
         .await
         .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
-pub(crate) async fn save_kanban_auto_continue(
-    settings: pi_rpc_ops::auto_continue::Settings,
-) -> Result<pi_rpc_ops::auto_continue::Settings, String> {
+pub(crate) async fn save_kanban_auto_continue(settings: Settings) -> Result<Settings, String> {
     tauri::async_runtime::spawn_blocking(move || pi_rpc_ops::auto_continue::save_settings(settings))
         .await
         .map_err(|error| error.to_string())?

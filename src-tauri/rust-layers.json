@@ -48,11 +48,6 @@
     },
     {
       "flag": "domainInside",
-      "path": "src/pi_live/auto_continue.rs",
-      "reason": "Continuation caps, escalation and idle policy are planned to move to domain pi_live; this allowance retires with the auto-continue-policy slice."
-    },
-    {
-      "flag": "domainInside",
       "path": "src/pi_live/commands.rs",
       "reason": "Pi live command classification and encoding implement the native provider protocol."
     },
@@ -140,7 +135,7 @@
     },
     {
       "path": "src/file_watcher/scoped.rs",
-      "bytes": 34184,
+      "bytes": 34202,
       "reason": "Bounds scoped watcher thread startup, reconciliation and teardown."
     },
     {
@@ -169,11 +164,6 @@
       "reason": "Bounds the native transcript cursor, snapshot reads, session catalog and settings adapters."
     },
     {
-      "path": "src/pi_live/auto_continue.rs",
-      "bytes": 15503,
-      "reason": "Pins native continuation dispatch and pending policy until the auto-continue-policy slice."
-    },
-    {
       "path": "src/pi_live/commands.rs",
       "bytes": 3258,
       "reason": "Bounds classification and encoding of commands written to the Pi session."
@@ -185,7 +175,7 @@
     },
     {
       "path": "src/pi_live/recovery.rs",
-      "bytes": 24124,
+      "bytes": 24121,
       "reason": "Bounds shared live recovery state, snapshots and their timing bindings."
     },
     {
@@ -195,7 +185,7 @@
     },
     {
       "path": "src/pi_rpc_ops/shell_context.rs",
-      "bytes": 16415,
+      "bytes": 16511,
       "reason": "Bounds native shell context assembly and Bash export rendering."
     },
     {

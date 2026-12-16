@@ -2,6 +2,32 @@ use super::*;
 use std::process::Command;
 use tempfile::tempdir;
 
+#[test]
+fn pi_rpc_shell_context_handles_non_ascii_epic_slug_without_panic() {
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path();
+    let output = root.join("context.sh");
+    let context = Some(PiRpcShellContextInput {
+        task_path: Some(
+            root.join("epics/E123é-demo/T0001-task")
+                .to_string_lossy()
+                .into_owned(),
+        ),
+        ..Default::default()
+    });
+    write_pi_rpc_shell_context_file(&output, root, root, root, &context).ok();
+    let legacy_context = Some(PiRpcShellContextInput {
+        task_path: Some(
+            root.join("epics/E0001-example/T001-old")
+                .to_string_lossy()
+                .into_owned(),
+        ),
+        ..Default::default()
+    });
+    let result = write_pi_rpc_shell_context_file(&output, root, root, root, &legacy_context);
+    assert!(result.unwrap_err().contains("migration required"));
+}
+
 fn render_fixture_context(
     path: &Path,
     workspace_root: &Path,
