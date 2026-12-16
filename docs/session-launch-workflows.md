@@ -26,9 +26,10 @@ all affected readers rather than treating a matrix row as the full contract.
   context. `openPiSession` still returns the new ID synchronously (or null without
   a workspace). The provider owns pending tab details, drafts, composer focus and
   portal placement. The tab highlight follows the harness selection, pending or registered.
-- `features/session-launch/hooks/useEditorPiSessionLaunchActions.ts` and `ui/`
-  own intake/mode gestures, cancellation, local Check/harness-sync repair and epic
-  launch adapters. Cancelling intake starts nothing. Remote CI Repair no longer
+- `features/session-launch/hooks/useEditorPiSessionLaunchActions.ts` binds intake,
+  epic launch and local Check/harness-sync repair gestures to the application
+  workflows. The dialogs own submit state and cancellation; cancelling intake starts
+  nothing. Remote CI Repair no longer
   enters ordinary launch: app-level `EditorKanban` composes its deterministic owning
   task publication with normal Kanban Start; see [repair ownership](monitoring-workflows.md#explicit-remote-ci-repair-t1250).
 - `domain/shellModel.ts` owns tab merge/selection/close policy. Naming transactions
@@ -148,14 +149,17 @@ projection and shell-facing UI/hooks remain public for actual consumers. The
 [public contract inventory](frontend-public-contracts.md) records every retained
 consumer class; no facade or new provider lifetime is introduced.
 
-Harness-sync and local Check direct/workspace builders share their diagnostic
-projection. The [repair diagnostic presentation contract](monitoring-workflows.md#repair-diagnostic-presentation-t1485)
-owns literal-data formatting, finite UTF-16 budgets and zero/invalid knob handling;
-the existing single model/thinking confirmation forwards its choices unchanged.
-Cancel/unmount during prompt-template IO suppresses late badge launches, and changed
-workspace identity refuses with visible recovery. The dialog request/cancel and
-cleanup callbacks retain their isolated, catalog-free scopes; each role's authority
-and ordinary default precedence remain unchanged.
+`launchManualSession` owns manual mode routing: Create waits for the guided launch
+before closing, Resume rejects a missing or already-open selection, and ordinary or
+epic launch captures focus before prompt preparation. The New AI Session dialog
+owns local submit feedback and rechecks the exact Resume file before handing off.
+
+`launchRepairSession` is the shared prelaunch sequence for harness sync and local
+Check. It reads the dialog lifetime before building the role-specific prompt;
+cancellation, a newer request or unmount suppresses late completion, and a changed
+workspace refuses with recovery text. Valid confirmation forwards model/thinking
+choices unchanged. The [repair diagnostic presentation contract](monitoring-workflows.md#repair-diagnostic-presentation-t1485)
+owns the shared builders' literal-data formatting, finite UTF-16 budgets and zero/invalid knob handling.
 
 <a id="callback-capture-lifetime-t1239"></a>
 
@@ -176,8 +180,8 @@ Portal/draft and native lifetimes remain independent of UI focus.
 
 The editor launch hook likewise creates its six stable dialog request/cancel callbacks
 in setter-only hook invocations. Its mounted-ref effect and cleanup have their own
-scope, separate from catalog-bearing launch callbacks. Keep these boundaries when
-changing dialog wiring: a callback need not read a catalog to retain its shared
+scope, separate from catalog-bearing callbacks that bind the application ports.
+Keep these boundaries when changing dialog wiring: a callback need not read a catalog to retain its shared
 render environment. Dialog identity, proposal-review cancellation and render-captured
 launch inputs are unchanged; no latest-state indirection or GC trigger is added.
 `EditorPiSessionLaunchLifetime.ui.test.tsx` checks mounted callbacks and the actual

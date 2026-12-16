@@ -161,6 +161,17 @@ describe("editor launch callback lifetime", () => {
     },
   );
 
+  it("keeps mounted cleanup callbacks separate from catalog and launch state", async () => {
+    const fixture = mountActions();
+    fixture.refresh(1);
+    for (const cleanup of fixture.mountedCleanups()) {
+      const bindings = await capturedBindings(cleanup);
+      expect(bindings).not.toContain("openPiSession");
+      expect(bindings).not.toContain("startOrdinaryPiSession");
+      expect(bindings).not.toContain("allReposGitStatus");
+    }
+  });
+
   it("keeps the Epic dialog and landing unchanged when prompt construction rejects", async () => {
     const { store, read, hideKanbanBoard, setPiTabs } = mountActions();
     const error = new Error("prompt unavailable");
