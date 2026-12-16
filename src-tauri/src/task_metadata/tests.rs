@@ -23,7 +23,10 @@ fn native_checklist_reads_real_utf8() {
 #[test]
 fn native_kanban_reads_canonical_cards_and_keeps_diagnostics_transient() {
     let root = tempfile::tempdir().unwrap();
-    let task = TaskWorld::new(root.path()).task("E0005-metadata", "T0001-card", "🟡 In progress");
+    let task = TaskWorld::new(root.path())
+        .epic("E0005-metadata")
+        .join("T0001-card");
+    fs::create_dir(&task).unwrap();
     let path = task.join("kanban.json");
     let read = || read_task_kanban_metadata(&FsWorkspaceCatalog, &task);
     assert!(read().is_none());
