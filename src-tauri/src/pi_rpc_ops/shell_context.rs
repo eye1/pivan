@@ -61,9 +61,7 @@ pub(super) fn write_pi_rpc_shell_context_file(
             && components
                 .next()
                 .and_then(|c| c.as_os_str().to_str())
-                .is_some_and(|name| {
-                    pivan_domain::task::identity::task_parts(name).is_some()
-                })
+                .is_some_and(|name| pivan_domain::task::identity::task_parts(name).is_some())
             && components.next().is_none();
         if !valid {
             return Err(pivan_domain::task::identity::MIGRATION_GUIDANCE.into());

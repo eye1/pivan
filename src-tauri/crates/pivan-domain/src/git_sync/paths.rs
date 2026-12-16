@@ -50,8 +50,7 @@ pub fn epic_index_conflict_slug(rel: &str) -> Option<String> {
     let [root, epic, name] = parts.as_slice() else {
         return None;
     };
-    (*root == "epics" && epic.starts_with('E') && *name == "INDEX.md")
-        .then(|| (*epic).to_string())
+    (*root == "epics" && epic.starts_with('E') && *name == "INDEX.md").then(|| (*epic).to_string())
 }
 
 pub fn epic_status_path_slug(rel: &str) -> Option<String> {

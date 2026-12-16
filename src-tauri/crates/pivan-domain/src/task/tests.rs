@@ -513,5 +513,8 @@ fn historical_path_parser_handles_invalid_input_without_panic() {
     })
     .to_string();
     let results = parse_historical_paths(content.as_bytes()).unwrap();
-    assert!(results.iter().any(|r| r.is_err()), "expected at least one error entry");
+    assert!(
+        results.iter().any(|r| r.is_err()),
+        "expected at least one error entry"
+    );
 }

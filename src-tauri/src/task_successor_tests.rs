@@ -598,10 +598,16 @@ mod contract {
         let workspace = root.path().canonicalize().unwrap();
         let bad = workspace.join("epics/E123é-x/T0001-task");
         fs::create_dir_all(&bad).unwrap();
-        assert!(task(&workspace, bad.to_str().unwrap()).is_err(), "non-ASCII epic ID must reject");
+        assert!(
+            task(&workspace, bad.to_str().unwrap()).is_err(),
+            "non-ASCII epic ID must reject"
+        );
         let no_id = workspace.join("epics/epic-name/T0001-task");
         fs::create_dir_all(&no_id).unwrap();
-        assert!(task(&workspace, no_id.to_str().unwrap()).is_err(), "epic without numeric ID must reject");
+        assert!(
+            task(&workspace, no_id.to_str().unwrap()).is_err(),
+            "epic without numeric ID must reject"
+        );
         let valid = workspace.join("epics/E0001-valid/T0001-task");
         fs::create_dir_all(&valid).unwrap();
         let result = task(&workspace, valid.to_str().unwrap());

@@ -53,18 +53,23 @@ pub fn screenshot_task_parts(root: &Path, task: &Path) -> Result<(String, String
         [root_c, epic_c, task_c]
             if matches!(root_c, std::path::Component::Normal(_))
                 && matches!(epic_c, std::path::Component::Normal(_))
-                && matches!(task_c, std::path::Component::Normal(_)) => (
-            root_c.as_os_str().to_string_lossy(),
-            epic_c.as_os_str().to_string_lossy(),
-            task_c.as_os_str().to_string_lossy(),
-        ),
+                && matches!(task_c, std::path::Component::Normal(_)) =>
+        {
+            (
+                root_c.as_os_str().to_string_lossy(),
+                epic_c.as_os_str().to_string_lossy(),
+                task_c.as_os_str().to_string_lossy(),
+            )
+        }
         _ => return Err("Expected canonical epics/Edddd-slug/Tdddd-slug task".into()),
     };
     fn identity(name: &str, prefix: char) -> bool {
         let bytes = name.as_bytes();
         bytes.len() > 6
             && bytes.first() == Some(&(prefix as u8))
-            && bytes.get(1..5).is_some_and(|id| id.iter().all(u8::is_ascii_digit))
+            && bytes
+                .get(1..5)
+                .is_some_and(|id| id.iter().all(u8::is_ascii_digit))
             && bytes.get(5) == Some(&b'-')
             && (prefix != 'T' || bytes.get(1..5) != Some(b"0000"))
     }
@@ -198,11 +203,27 @@ mod tests {
     #[test]
     fn screenshot_task_parts_handles_invalid_input_without_panic() {
         let root = Path::new("/workspace");
-        assert!(screenshot_task_parts(root, Path::new("/workspace/epics/E123é-demo/T0001-task")).is_err());
-        assert!(screenshot_task_parts(root, Path::new("/workspace/epics/E0001-valid/T0001-task")).is_ok());
-        assert!(screenshot_task_parts(root, Path::new("/workspace/epics/E0001-émoji/T0001-task")).is_ok());
-        assert!(screenshot_task_parts(root, Path::new("/workspace/epics/E0001-valid/T0000-zero")).is_err());
+        assert!(
+            screenshot_task_parts(root, Path::new("/workspace/epics/E123é-demo/T0001-task"))
+                .is_err()
+        );
+        assert!(
+            screenshot_task_parts(root, Path::new("/workspace/epics/E0001-valid/T0001-task"))
+                .is_ok()
+        );
+        assert!(
+            screenshot_task_parts(root, Path::new("/workspace/epics/E0001-émoji/T0001-task"))
+                .is_ok()
+        );
+        assert!(
+            screenshot_task_parts(root, Path::new("/workspace/epics/E0001-valid/T0000-zero"))
+                .is_err()
+        );
         assert!(screenshot_task_parts(root, Path::new("/workspace/epics/E0001-valid")).is_err());
-        assert!(screenshot_task_parts(root, Path::new("/workspace/epics/E0001-valid/T0001-task/child")).is_err());
+        assert!(screenshot_task_parts(
+            root,
+            Path::new("/workspace/epics/E0001-valid/T0001-task/child")
+        )
+        .is_err());
     }
 }

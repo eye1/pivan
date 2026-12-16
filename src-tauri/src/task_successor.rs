@@ -114,10 +114,8 @@ fn task(workspace: &Path, value: &str) -> Result<PathBuf, String> {
     let valid = match parts.as_slice() {
         [p0, p1, p2]
             if p0.as_os_str() == "epics"
-                && pivan_domain::task::identity::task_parts(
-                    &p2.as_os_str().to_string_lossy(),
-                )
-                .is_some() =>
+                && pivan_domain::task::identity::task_parts(&p2.as_os_str().to_string_lossy())
+                    .is_some() =>
         {
             p1.as_os_str()
                 .to_string_lossy()
