@@ -49,7 +49,7 @@ export interface SetupCapabilities<Workspace extends { root: string }> {
 type SetupFailure = { kind: "failed"; error: unknown; verb: string };
 type CheckResult<Report> = { kind: "started" } | { kind: "checked"; report: Report } | SetupFailure;
 
-export type ConnectedWorkspace<Workspace> = {
+type ConnectedWorkspace<Workspace> = {
   kind: "connected";
   summary: Workspace;
   setupState: WorkspaceSetupState;

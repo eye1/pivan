@@ -5,8 +5,6 @@ import {
   formatCommand,
   joinPath,
   lastPathSegment,
-  parentPath,
-  repositoryNameFromRemote,
 } from "../features/onboarding/domain/workspaceSetupHelpers";
 
 import {
@@ -102,25 +100,27 @@ describe("workspace setup helpers", () => {
     expect(joinPath("/Users/dev/IdeaProjects/", "pivan-workspace")).toBe(
       "/Users/dev/IdeaProjects/pivan-workspace",
     );
-    expect(parentPath("C:\\Users\\dev\\pivan-workspace\\")).toBe("C:\\Users\\dev");
+    expect(
+      cloneTargetForRemoteEdit(remote, "C:\\Users\\dev\\pivan-workspace\\", undefined, false),
+    ).toBe("C:\\Users\\dev/operator-space");
   });
 
   it("accepts supported Git remote forms and sanitizes repository names", () => {
-    expect(repositoryNameFromRemote("git@github.com:OWNER/pivan-workspace.git")).toBe(
-      "pivan-workspace",
-    );
-    expect(repositoryNameFromRemote("https://gitlab.example/acme/operator_space.git")).toBe(
-      "operator_space",
-    );
-    expect(repositoryNameFromRemote("ssh://git@git.example/team/.repo.git")).toBe("repo");
-    expect(repositoryNameFromRemote("git@github.com:OWNER/repo///")).toBe("repo");
+    const target = (remote: string) =>
+      cloneTargetForDestination("/picked", remote, "/default/fallback");
+    expect(target("git@github.com:OWNER/pivan-workspace.git")).toBe("/picked/pivan-workspace");
+    expect(target("https://gitlab.example/acme/operator_space.git")).toBe("/picked/operator_space");
+    expect(target("ssh://git@git.example/team/.repo.git")).toBe("/picked/repo");
+    expect(target("git@github.com:OWNER/repo///")).toBe("/picked/repo");
   });
 
   it("rejects malformed, ambiguous, and credential-bearing remotes", () => {
-    expect(repositoryNameFromRemote("")).toBeNull();
-    expect(repositoryNameFromRemote("https://user:token@github.com/OWNER/repo.git")).toBeNull();
-    expect(repositoryNameFromRemote("https://github.com/OWNER/repo.git?token=1")).toBeNull();
-    expect(repositoryNameFromRemote("git@github.com:OWNER/..git")).toBeNull();
-    expect(repositoryNameFromRemote("not-a-remote")).toBeNull();
+    const edit = (remote: string) =>
+      cloneTargetForRemoteEdit(remote, "/chosen/old", undefined, false);
+    expect(edit("")).toBeNull();
+    expect(edit("https://user:token@github.com/OWNER/repo.git")).toBeNull();
+    expect(edit("https://github.com/OWNER/repo.git?token=1")).toBeNull();
+    expect(edit("git@github.com:OWNER/..git")).toBeNull();
+    expect(edit("not-a-remote")).toBeNull();
   });
 });

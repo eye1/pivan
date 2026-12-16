@@ -11,7 +11,7 @@ export function joinPath(parent: string, child: string) {
   return `${parent.replace(/[\\/]+$/, "")}/${child}`;
 }
 
-export function repositoryNameFromRemote(remote: string) {
+function repositoryNameFromRemote(remote: string) {
   const value = remote.trim();
   if (!value || /\s|[?#]/.test(value)) return null;
   let path: string;
@@ -40,7 +40,7 @@ export function repositoryNameFromRemote(remote: string) {
   return safe && safe !== ".." ? safe : null;
 }
 
-export function parentPath(path: string) {
+function parentPath(path: string) {
   return path.replace(/[\\/]+$/, "").replace(/[\\/][^\\/]+$/, "");
 }
 

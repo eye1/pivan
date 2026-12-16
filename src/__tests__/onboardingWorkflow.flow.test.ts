@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   createSetupWorkflow,
-  type ConnectedWorkspace,
   type SetupCapabilities,
   type SetupOutcome,
+  type WorkspaceAction,
 } from "../features/onboarding/application/setupWorkflow";
 import { evaluateWorkspaceActionGate } from "../features/onboarding/domain/workspaceActionGate";
 import type { WorkspaceScaffoldPlan } from "../shared/onboarding";
@@ -24,7 +24,7 @@ const state = makeSetupState({ hasWorkspace: true, workspaceRoot: summary.root, 
 const prerequisiteReport = { checks: [], setupLog: [] };
 const piReport = makePiReadiness();
 const gate = evaluateWorkspaceActionGate(prerequisiteReport, false);
-type Outcome = SetupOutcome | ConnectedWorkspace<typeof summary>;
+type Outcome = SetupOutcome | Parameters<WorkspaceAction<typeof summary>["onConnected"]>[0];
 type Port = keyof SetupCapabilities<typeof summary>;
 
 function deferred<T>() {
