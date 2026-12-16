@@ -148,7 +148,7 @@ describe("conditional compiled Create assets", () => {
   it("routes screenshot and handoff details to existing source owners", () => {
     const assets = bundledGuidedCreatePrompts();
     for (const [asset, path, heading] of [
-      [assets.imageRetention, "task/task-lifecycle.md", "Create a new task"],
+      [assets.imageRetention, "task/task-create.md", "Create a new task"],
       [assets.autostartHandoff, "task/SKILL.md", "Unified run contract"],
     ] as const) {
       expect(asset.content).toContain(`\`${path}\` → ${heading}`);

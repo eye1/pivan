@@ -179,6 +179,7 @@ fn additive_asset_damage_is_rejected_without_repairing_bytes() {
         "documentation/SKILL.md",
         "task/task-execution.md",
         "ui-design/SKILL.md",
+        "task/task-create.md",
     ] {
         for damage in ["changed", "missing", "symlink"] {
             let support = tempfile::tempdir().unwrap();

@@ -78,7 +78,7 @@ Sessions without an active task (epic assistant, operational or analysis session
 
 Capture stays here regardless of severity or recurrence. A sweep must not publish a ticket, reserve an ID, modify epic policy or stop authorized work for improvement approval. You may name an existing owner without creating or modifying that owner.
 
-Turning findings into work is a separate, operator-requested step: the Cockpit friction wrench for one entry, or the **Friction scan** task type for a batch. Follow [Where improvements belong](task-lifecycle.md#where-improvements-belong) for routing by change type and source availability. The sweep itself never routes or creates a ticket.
+Turning findings into work is a separate, operator-requested step: the Cockpit friction wrench for one entry, or the **Friction scan** task type for a batch. Follow [Where improvements belong](task-create.md#where-improvements-belong) for routing by change type and source availability. The sweep itself never routes or creates a ticket.
 
 ## 1. Append `trace.md`
 
@@ -113,7 +113,7 @@ Run `pivan-harness sync-progress <task-directory>` once to verify and sync. Neve
 
 ## 5. Retained artifacts
 
-Task inputs, attachments and outputs (even small text) belong in the primary workspace's `artifacts/<epic>/<task>/`, not task `content/` or scratch, and need no commit. Screenshots submitted to guided Create are the exception: temporary evidence under task-lifecycle create step 9, never smoke proof. Promoting a reusable output into tracked epic `content/` is a deliberate, reviewed change, not a close step. Scratch stays in `scratch.noindex/<epic>/<task>/`.
+Task inputs, attachments and outputs (even small text) belong in the primary workspace's `artifacts/<epic>/<task>/`, not task `content/` or scratch, and need no commit. Screenshots submitted to guided Create are the exception: temporary evidence under [task creation](task-create.md#create-a-new-task) step 9, never smoke proof. Promoting a reusable output into tracked epic `content/` is a deliberate, reviewed change, not a close step. Scratch stays in `scratch.noindex/<epic>/<task>/`.
 
 ## Rules
 
