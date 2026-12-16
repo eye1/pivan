@@ -23,6 +23,6 @@ fn supports(runtime_root: &Path, capability: &str) -> bool {
                 .get("schemaVersion")
                 .and_then(serde_json::Value::as_i64)
                 == Some(1)
-                && value[capability] == 1
+                && value.get(capability).and_then(serde_json::Value::as_i64) == Some(1)
         })
 }

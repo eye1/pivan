@@ -380,15 +380,18 @@ impl Channel {
             write_json(&outcome_path, &result)?;
             return Ok(result);
         }
-        let claiming = matches!(operation, "claim" | "idle-claim");
-        if !claiming && operation != "verify" {
-            return Err("unsupported readiness operation".into());
-        }
-        if claiming && outcome_path.exists() {
-            return Ok(json!({"status":"already-consumed", "taskPath":receipt.task_path}));
-        }
-        if operation == "verify" && read_json(&outcome_path)?["status"] != "claimed" {
-            return Err("request is not claimed".into());
+        match operation {
+            "claim" | "idle-claim" if outcome_path.exists() => {
+                return Ok(json!({"status":"already-consumed", "taskPath":receipt.task_path}));
+            }
+            "claim" | "idle-claim" => {}
+            "verify" => {
+                let previous = read_json(&outcome_path)?;
+                if previous.get("status").and_then(Value::as_str) != Some("claimed") {
+                    return Err("request is not claimed".into());
+                }
+            }
+            _ => return Err("unsupported readiness operation".into()),
         }
         if operation == "idle-claim" && !request_path.exists() {
             let produced = self.produce_ready(workspace, &receipt);
@@ -416,14 +419,13 @@ impl Channel {
                 .map_err(|_| "invalid readiness schema")?;
             ready::verify(self, workspace, event_id, &receipt, &request)
         })();
-        let result = match validation {
+        let mut result = match validation {
             Ok(()) => json!({"status":"claimed", "taskPath":receipt.task_path}),
             Err(message) => {
                 json!({"status":"rejected", "taskPath":receipt.task_path,"message":message})
             }
         };
         write_json(&outcome_path, &result)?;
-        let mut result = result;
         if let Consent::Captured(true, Some(selection)) = &self.ready_consent {
             if result.get("status").and_then(Value::as_str) == Some("claimed") {
                 result
