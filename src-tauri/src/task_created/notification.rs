@@ -80,7 +80,7 @@ fn inventory(directory: &Path) -> Result<Inventory, String> {
 }
 
 pub(super) struct Notification {
-    _inventory_reads: Arc<std::sync::atomic::AtomicUsize>,
+    inventory_reads: Arc<std::sync::atomic::AtomicUsize>,
     active: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
 }
@@ -95,10 +95,13 @@ impl Notification {
         }
         let mut native = Native::new(&directory)?;
         let mut previous = inventory(&directory)?;
-        let active = Arc::new(AtomicBool::new(true));
-        let running = active.clone();
-        let inventory_reads = Arc::new(std::sync::atomic::AtomicUsize::new(1));
-        let reads = inventory_reads.clone();
+        let mut notification = Self {
+            inventory_reads: Arc::new(std::sync::atomic::AtomicUsize::new(1)),
+            active: Arc::new(AtomicBool::new(true)),
+            thread: None,
+        };
+        let running = notification.active.clone();
+        let reads = notification.inventory_reads.clone();
         let thread = thread::Builder::new()
             .name("pivan-publication-hints".into())
             .spawn(move || {
@@ -141,11 +144,8 @@ impl Notification {
                 running.store(false, Ordering::Release);
             })
             .or(Err("publication notification thread unavailable"))?;
-        Ok(Self {
-            active,
-            thread: Some(thread),
-            _inventory_reads: inventory_reads,
-        })
+        notification.thread = Some(thread);
+        Ok(notification)
     }
     pub(super) fn is_active(&self) -> bool {
         self.active.load(Ordering::Acquire)

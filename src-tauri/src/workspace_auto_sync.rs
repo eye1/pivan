@@ -124,15 +124,12 @@ pub(crate) fn set(workspace_root: String, enabled: bool) -> Result<Preference, S
     })
 }
 
-pub(crate) fn admitted(request: &Preference) -> Result<bool, String> {
+pub(crate) fn admitted(request: &Preference) -> bool {
     if !request.enabled {
-        return Ok(false);
+        return false;
     }
-    let current = match get(request.workspace_root.clone()) {
-        Ok(value) => value,
-        Err(_) => return Ok(false),
-    };
-    Ok(current.enabled && current.revision == request.revision)
+    get(request.workspace_root.clone())
+        .is_ok_and(|current| current.enabled && current.revision == request.revision)
 }
 
 #[cfg(test)]

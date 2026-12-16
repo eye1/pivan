@@ -116,7 +116,7 @@ fn admit_live_files(
 pub(crate) struct FileWatcher {
     workspace_root: PathBuf,
     interests: WatchInterests,
-    _scoped: scoped::ScopedWatch,
+    scoped: scoped::ScopedWatch,
 }
 
 impl FileWatcher {
@@ -167,7 +167,7 @@ impl FileWatcher {
         Ok(Self {
             workspace_root,
             interests,
-            _scoped: watcher,
+            scoped: watcher,
         })
     }
 }
@@ -215,7 +215,7 @@ impl FileWatcherState {
             .map_err(|_e| "File watcher state lock was poisoned".to_string())?;
         if watcher
             .as_ref()
-            .is_some_and(|current| current._scoped.is_active())
+            .is_some_and(|current| current.scoped.is_active())
             && !watcher_root_needs_replacement(
                 watcher
                     .as_ref()
@@ -271,12 +271,12 @@ impl FileWatcherState {
                 }
             }
         });
-        if current.interests == interests && current._scoped.is_active() {
+        if current.interests == interests && current.scoped.is_active() {
             return Ok(outcome);
         }
-        if current._scoped.is_active() {
+        if current.scoped.is_active() {
             current.interests = interests.clone();
-            current._scoped.update(interests)?;
+            current.scoped.update(interests)?;
         } else {
             watcher.take();
             *watcher = Some(FileWatcher::start(
@@ -562,7 +562,9 @@ fn configured_git_directory(path: &Path, allowed_roots: &[PathBuf]) -> Option<Pa
                     return None;
                 }
             }
-            component => normalized.push(component.as_os_str()),
+            component @ (std::path::Component::Prefix(_)
+            | std::path::Component::RootDir
+            | std::path::Component::Normal(_)) => normalized.push(component.as_os_str()),
         }
     }
     let root = allowed_roots

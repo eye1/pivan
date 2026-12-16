@@ -225,7 +225,7 @@ fn search_snapshot_covers_older_cross_workspace_labels_paths_and_changing_files(
     let home = tempdir().unwrap();
     let _home = HomeGuard::set(home.path());
     assert_eq!(
-        sessions_snapshot("anything").unwrap()["sessions"],
+        sessions_snapshot("anything")["sessions"],
         serde_json::json!([])
     );
     let root = home.path().join(".pi/agent/sessions");
@@ -245,21 +245,18 @@ fn search_snapshot_covers_older_cross_workspace_labels_paths_and_changing_files(
         .unwrap();
     }
     assert_eq!(
-        sessions_snapshot("").unwrap()["sessions"]
-            .as_array()
-            .unwrap()
-            .len(),
+        sessions_snapshot("")["sessions"].as_array().unwrap().len(),
         30
     );
-    let found = sessions_snapshot("  ARCHIVED DESIGN ").unwrap();
+    let found = sessions_snapshot("  ARCHIVED DESIGN ");
     assert_eq!(found["sessions"].as_array().unwrap().len(), 1);
     assert_eq!(
         found["sessions"][0]["path"],
         older.to_string_lossy().as_ref()
     );
-    assert_eq!(sessions_snapshot("OLDER-PATH").unwrap(), found);
+    assert_eq!(sessions_snapshot("OLDER-PATH"), found);
     assert_eq!(
-        sessions_snapshot("private-body-only").unwrap()["sessions"],
+        sessions_snapshot("private-body-only")["sessions"],
         serde_json::json!([])
     );
     fs::write(
@@ -268,17 +265,17 @@ fn search_snapshot_covers_older_cross_workspace_labels_paths_and_changing_files(
     )
     .unwrap();
     assert_eq!(
-        sessions_snapshot("fallback prompt").unwrap()["sessions"][0]["label"],
+        sessions_snapshot("fallback prompt")["sessions"][0]["label"],
         "Fallback prompt"
     );
     fs::write(&older, "malformed\n").unwrap();
     assert_eq!(
-        sessions_snapshot("older-path").unwrap()["sessions"][0]["label"],
+        sessions_snapshot("older-path")["sessions"][0]["label"],
         "older-path"
     );
     fs::remove_file(&older).unwrap();
     assert_eq!(
-        sessions_snapshot("older-path").unwrap()["sessions"],
+        sessions_snapshot("older-path")["sessions"],
         serde_json::json!([])
     );
     assert_eq!(
@@ -309,19 +306,19 @@ fn search_snapshot_finds_header_identity_beyond_recent_without_changing_wire_id(
         )
         .unwrap();
     }
-    assert!(!sessions_snapshot("").unwrap()["sessions"]
+    assert!(!sessions_snapshot("")["sessions"]
         .as_array()
         .unwrap()
         .iter()
         .any(|session| session["id"] == "unrelated-archive"));
-    let found = sessions_snapshot("  01A11A5B-26F9-75A4-B119-486B42EA7233  ").unwrap();
+    let found = sessions_snapshot("  01A11A5B-26F9-75A4-B119-486B42EA7233  ");
     assert_eq!(found["sessions"].as_array().unwrap().len(), 1);
     assert_eq!(found["sessions"][0]["id"], "unrelated-archive");
     assert_eq!(
         found["sessions"][0]["path"],
         older.to_string_lossy().as_ref()
     );
-    assert_eq!(sessions_snapshot("26f9-75a4").unwrap(), found);
+    assert_eq!(sessions_snapshot("26f9-75a4"), found);
     assert_eq!(fs::read(&older).unwrap(), bytes);
 }
 
@@ -358,13 +355,13 @@ fn search_snapshot_does_not_match_non_header_identifiers() {
     fs::create_dir_all(&root).unwrap();
     fs::write(root.join("legacy.jsonl"), "{\"type\":\"session\"}\n{\"type\":\"session_info\",\"id\":\"info-only\",\"name\":\"Legacy name\"}\n{\"type\":\"message\",\"id\":\"message-only\",\"message\":{\"role\":\"assistant\",\"content\":\"body-only\"}}\n{\"type\":\"tool_execution_end\",\"id\":\"tool-only\"}\n").unwrap();
     for query in ["info-only", "message-only", "body-only", "tool-only"] {
-        assert!(sessions_snapshot(query).unwrap()["sessions"]
+        assert!(sessions_snapshot(query)["sessions"]
             .as_array()
             .unwrap()
             .is_empty());
     }
     assert_eq!(
-        sessions_snapshot("legacy name").unwrap()["sessions"]
+        sessions_snapshot("legacy name")["sessions"]
             .as_array()
             .unwrap()
             .len(),
@@ -389,12 +386,12 @@ fn search_snapshot_run_id_paths_keep_attempts_distinct() {
         )
         .unwrap();
     }
-    let found = sessions_snapshot(&format!("  {}  ", run_id.to_uppercase())).unwrap();
+    let found = sessions_snapshot(&format!("  {}  ", run_id.to_uppercase()));
     let sessions = found["sessions"].as_array().unwrap();
     assert_eq!(sessions.len(), 2);
     assert_ne!(sessions[0]["path"], sessions[1]["path"]);
     assert!(sessions[0]["path"].as_str().unwrap().contains("attempt-2"));
-    assert!(sessions_snapshot("unknown-run").unwrap()["sessions"]
+    assert!(sessions_snapshot("unknown-run")["sessions"]
         .as_array()
         .unwrap()
         .is_empty());
@@ -416,7 +413,7 @@ fn search_large_synthetic_catalog_returns_every_match() {
         fs::write(root.join(format!("synthetic-{index:04}.jsonl")), &content).unwrap();
     }
     let started = std::time::Instant::now();
-    let snapshot = sessions_snapshot("synthetic match").unwrap();
+    let snapshot = sessions_snapshot("synthetic match");
     assert_eq!(snapshot["sessions"].as_array().unwrap().len(), 1000);
     eprintln!(
         "T1012 synthetic catalog: 1000 files, 101 records/file, all 1000 matches, elapsed {:?}",
@@ -740,7 +737,7 @@ fn test_list_sessions_json_returns_empty_when_directory_missing() {
     let dir = tempdir().unwrap();
     let _home = HomeGuard::set(dir.path());
 
-    let raw = list_sessions_json().unwrap();
+    let raw = list_sessions_json();
     let json: JsonValue = serde_json::from_str(&raw).unwrap();
     assert_eq!(json["sessions"], serde_json::json!([]));
 }
@@ -814,7 +811,7 @@ fn test_list_sessions_json_returns_sorted_sessions() {
     )
     .unwrap();
 
-    let raw = list_sessions_json().unwrap();
+    let raw = list_sessions_json();
     let json: JsonValue = serde_json::from_str(&raw).unwrap();
     let sessions = json["sessions"].as_array().unwrap();
 

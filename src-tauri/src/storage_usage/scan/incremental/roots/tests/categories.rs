@@ -275,7 +275,7 @@ fn container_notification_survives_failed_checkpoint_and_old_slot_restart() {
         let target = f
             .workspace
             .join(if category == 2 { "epics" } else { "artifacts" });
-        let cache = f._temp.path().canonicalize().unwrap().join("cache");
+        let cache = f.temp.path().canonicalize().unwrap().join("cache");
         let run = |s: &mut RootSession, now| {
             s.cycle_at(
                 ScanBinding::new(&f.workspace, 1, Some(&f.repos), Some(&f.trees)),
@@ -404,7 +404,7 @@ fn native_partial_delete_old_slot_reload_and_failed_checkpoint_preserve_obligati
         fs::create_dir_all(&target).unwrap();
         fs::write(target.join("gone"), vec![5; 65536]).unwrap();
         fs::write(target.join("keep"), vec![3; 8192]).unwrap();
-        let cache = f._temp.path().canonicalize().unwrap().join("cache");
+        let cache = f.temp.path().canonicalize().unwrap().join("cache");
         let run = |s: &mut RootSession, now| {
             s.cycle_at(
                 ScanBinding::new(&f.workspace, 1, Some(&f.repos), Some(&f.trees)),
@@ -453,7 +453,7 @@ fn persisted_child_fingerprint_rejects_old_slot_freshness_without_root_stamp_cha
     let root = root(&f, 3);
     fs::create_dir_all(root.join("T0001")).unwrap();
     fs::write(root.join("T0001/output"), vec![1; 65536]).unwrap();
-    let cache = f._temp.path().canonicalize().unwrap().join("cache");
+    let cache = f.temp.path().canonicalize().unwrap().join("cache");
     let run = |s: &mut RootSession, now| {
         s.cycle_at(
             ScanBinding::new(&f.workspace, 1, Some(&f.repos), Some(&f.trees)),

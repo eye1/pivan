@@ -66,7 +66,7 @@ fn settled_idle_watchers_do_no_inventory_io_and_capacity_fails_closed() {
     let count = || {
         watches
             .iter()
-            .map(|watch| watch._inventory_reads.load(Ordering::Relaxed))
+            .map(|watch| watch.inventory_reads.load(Ordering::Relaxed))
             .sum::<usize>()
     };
     let before = count();

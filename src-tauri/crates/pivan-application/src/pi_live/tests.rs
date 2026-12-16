@@ -250,7 +250,25 @@ impl EventSink for Stream {
             PiRpcEvent::AgentSettled { .. } => self.facts.push("done".into()),
             PiRpcEvent::Error { message, .. } => self.facts.push(message),
             PiRpcEvent::Response { id, success, .. } => self.responses.push((id, success)),
-            _ => self.facts.push("activity".into()),
+            PiRpcEvent::TextDelta(_)
+            | PiRpcEvent::ThinkingDelta(_)
+            | PiRpcEvent::ThinkingEnd
+            | PiRpcEvent::MessageEnd { .. }
+            | PiRpcEvent::AssistantBoundary { .. }
+            | PiRpcEvent::ToolUse { .. }
+            | PiRpcEvent::ToolResult { .. }
+            | PiRpcEvent::ToolCallStart { .. }
+            | PiRpcEvent::ToolCallDelta { .. }
+            | PiRpcEvent::ToolCallEnd { .. }
+            | PiRpcEvent::Question { .. }
+            | PiRpcEvent::TurnStart
+            | PiRpcEvent::TurnEnd
+            | PiRpcEvent::QueueUpdate { .. }
+            | PiRpcEvent::ToolExecutionUpdate { .. }
+            | PiRpcEvent::Progress { .. }
+            | PiRpcEvent::CompactionStart { .. }
+            | PiRpcEvent::CompactionEnd { .. }
+            | PiRpcEvent::Skipped(_) => self.facts.push("activity".into()),
         }
     }
     fn status(&mut self, status: &str) {
@@ -287,32 +305,31 @@ impl LiveStream for Stream {
         self.facts.push("stopped".into());
     }
 }
-fn event(event: PiRpcEvent) -> Result<StreamItem, String> {
-    Ok(StreamItem::Event(event))
-}
-
 #[test]
 fn acceptance_rejection_and_agent_end_never_settle_an_active_run() {
     let mut stream = Stream {
-        input: VecDeque::from([
-            event(PiRpcEvent::AgentStart),
-            event(PiRpcEvent::Response {
-                id: Some("accepted".into()),
-                command: "prompt".into(),
-                data: serde_json::Value::Null,
-                success: true,
-                error: None,
-            }),
-            event(PiRpcEvent::AgentEnd { will_retry: true }),
-            event(PiRpcEvent::Response {
-                id: Some("rejected".into()),
-                command: "prompt".into(),
-                data: serde_json::Value::Null,
-                success: false,
-                error: Some("already active".into()),
-            }),
-            event(PiRpcEvent::AgentSettled { aborted: None }),
-        ]),
+        input: VecDeque::from(
+            [
+                PiRpcEvent::AgentStart,
+                PiRpcEvent::Response {
+                    id: Some("accepted".into()),
+                    command: "prompt".into(),
+                    data: serde_json::Value::Null,
+                    success: true,
+                    error: None,
+                },
+                PiRpcEvent::AgentEnd { will_retry: true },
+                PiRpcEvent::Response {
+                    id: Some("rejected".into()),
+                    command: "prompt".into(),
+                    data: serde_json::Value::Null,
+                    success: false,
+                    error: Some("already active".into()),
+                },
+                PiRpcEvent::AgentSettled { aborted: None },
+            ]
+            .map(|event| Ok(StreamItem::Event(event))),
+        ),
         ..Default::default()
     };
     run(&mut stream);
@@ -347,7 +364,7 @@ fn settlement_cancellation_preserves_both_channel_attempts() {
     for aborted in [None, Some(false), Some(true)] {
         let mut stream = Stream {
             start_failure: true,
-            input: VecDeque::from([event(PiRpcEvent::AgentSettled { aborted })]),
+            input: VecDeque::from([Ok(StreamItem::Event(PiRpcEvent::AgentSettled { aborted }))]),
             ..Default::default()
         };
         run(&mut stream);
@@ -369,10 +386,12 @@ fn cancellation_boundary_and_failed_settlement_preserve_order_and_continue_clean
         successor_failure: true,
         ..Default::default()
     };
-    stream.input.push_back(event(PiRpcEvent::Error {
-        message: "transport failed".into(),
-        is_context_overflow: false,
-    }));
+    stream
+        .input
+        .push_back(Ok(StreamItem::Event(PiRpcEvent::Error {
+            message: "transport failed".into(),
+            is_context_overflow: false,
+        })));
     run(&mut stream);
     assert_eq!(
         &stream.facts[..5],

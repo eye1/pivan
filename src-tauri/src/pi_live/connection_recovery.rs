@@ -278,7 +278,7 @@ pub(super) fn publish_state<R: Runtime>(
         match connection.policy.phase() {
             Phase::Active => ("cleared", None),
             Phase::Resuming if ONLINE.load(Ordering::Acquire) => ("resuming", None),
-            _ => ("waiting", None),
+            Phase::Waiting | Phase::Checking | Phase::Resuming => ("waiting", None),
         }
     };
     notice(app, sid, connection, state, message);
@@ -431,9 +431,8 @@ fn hint(code: u32) {
     };
     let next = events.current + 1;
     match code {
-        0 => {}
         1 if !ONLINE.swap(true, Ordering::AcqRel) => events.restored = next,
-        1 => {}
+        0 | 1 => {}
         2 => {
             ONLINE.store(false, Ordering::Release);
             events.offline = next;

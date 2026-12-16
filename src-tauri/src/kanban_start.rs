@@ -60,9 +60,12 @@ pub(crate) fn claim(
         .mode(0o600)
         .custom_flags(libc::O_NOFOLLOW)
         .open(&path)
-        .map_err(|error| match error.kind() {
-            ErrorKind::AlreadyExists => STARTUP_RESERVED.to_string(),
-            _ => format!("Cannot create startup claim; no Start was attempted: {error}"),
+        .map_err(|error| {
+            if error.kind() == ErrorKind::AlreadyExists {
+                STARTUP_RESERVED.to_string()
+            } else {
+                format!("Cannot create startup claim; no Start was attempted: {error}")
+            }
         })?;
     if let Err(error) = file
         .write_all(token.as_bytes())

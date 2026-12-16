@@ -200,8 +200,7 @@ impl<N: FnMut() -> SystemTime, F: FnMut()> Maintenance for NativeMaintenance<'_,
     }
     fn stop_requested(&mut self) -> bool {
         match self.receive.try_recv() {
-            Ok(Signal::Stop) => true,
-            Err(std::sync::mpsc::TryRecvError::Disconnected) => true,
+            Ok(Signal::Stop) | Err(std::sync::mpsc::TryRecvError::Disconnected) => true,
             Err(std::sync::mpsc::TryRecvError::Empty) => false,
         }
     }

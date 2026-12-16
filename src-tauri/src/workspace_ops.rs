@@ -354,10 +354,10 @@ pub(crate) fn ensure_workspace_path(
     Ok(canonical)
 }
 
-fn summary_repositories_root(_root: &Path) -> Result<PathBuf, String> {
-    #[cfg(test)]
-    return Ok(_root.join("canonical-repositories"));
-    #[cfg(not(test))]
+fn summary_repositories_root(root: &Path) -> Result<PathBuf, String> {
+    if cfg!(test) {
+        return Ok(root.join("canonical-repositories"));
+    }
     pivan_repositories_root()
         .ok_or_else(|| "HOME is required unless PIVAN_REPOSITORIES_ROOT is set".to_string())
 }

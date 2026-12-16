@@ -104,7 +104,7 @@ fn persisted_story_preserves_transcript_unknown_settings_and_foreign_files() {
         r#"{"unknown":{"keep":[1,2]},"retryEnabled":true}"#,
     )
     .unwrap();
-    let listed: JsonValue = serde_json::from_str(&list_sessions_json().unwrap()).unwrap();
+    let listed: JsonValue = serde_json::from_str(&list_sessions_json()).unwrap();
     assert_eq!(listed["sessions"][0]["label"], "retained fixture");
     assert_eq!(
         resolve_session_path(Some(path.to_str().unwrap())).unwrap(),

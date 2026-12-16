@@ -1,9 +1,10 @@
 use super::*;
 
-pub(super) fn current_process_uid() -> Option<u32> {
-    *process_uid_override_slot()
+pub(super) fn process_is_non_root() -> bool {
+    process_uid_override_slot()
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .is_some_and(|uid| uid != 0)
 }
 
 pub(super) fn current_account_home_dir() -> Option<PathBuf> {

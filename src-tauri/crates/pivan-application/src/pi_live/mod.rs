@@ -65,16 +65,30 @@ pub trait EventSink {
 }
 
 pub fn project(event: PiRpcEvent, sink: &mut impl EventSink) -> Option<bool> {
-    let status = match &event {
-        PiRpcEvent::AgentStart | PiRpcEvent::TurnStart => Some("running"),
-        PiRpcEvent::AgentSettled { .. } => Some("idle"),
-        PiRpcEvent::Error { .. } => Some("error"),
-        _ => None,
-    };
-    let boundary = match &event {
-        PiRpcEvent::AgentSettled { aborted } => Some(*aborted == Some(true)),
-        PiRpcEvent::Error { .. } => Some(true),
-        _ => None,
+    let (status, boundary) = match &event {
+        PiRpcEvent::AgentStart | PiRpcEvent::TurnStart => (Some("running"), None),
+        PiRpcEvent::AgentSettled { aborted } => (Some("idle"), Some(*aborted == Some(true))),
+        PiRpcEvent::Error { .. } => (Some("error"), Some(true)),
+        PiRpcEvent::TextDelta(_)
+        | PiRpcEvent::ThinkingDelta(_)
+        | PiRpcEvent::ThinkingEnd
+        | PiRpcEvent::MessageEnd { .. }
+        | PiRpcEvent::AssistantBoundary { .. }
+        | PiRpcEvent::ToolUse { .. }
+        | PiRpcEvent::ToolResult { .. }
+        | PiRpcEvent::ToolCallStart { .. }
+        | PiRpcEvent::ToolCallDelta { .. }
+        | PiRpcEvent::ToolCallEnd { .. }
+        | PiRpcEvent::Question { .. }
+        | PiRpcEvent::AgentEnd { .. }
+        | PiRpcEvent::TurnEnd
+        | PiRpcEvent::QueueUpdate { .. }
+        | PiRpcEvent::ToolExecutionUpdate { .. }
+        | PiRpcEvent::Progress { .. }
+        | PiRpcEvent::Response { .. }
+        | PiRpcEvent::CompactionStart { .. }
+        | PiRpcEvent::CompactionEnd { .. }
+        | PiRpcEvent::Skipped(_) => (None, None),
     };
     sink.publish(event);
     if let Some(status) = status {

@@ -12,7 +12,7 @@ fn checkout_root(repos: &Path, trees: &Path, requested: &str) -> Result<PathBuf,
 }
 
 struct Fixture {
-    _temp: TempDir,
+    temp: TempDir,
     repos: PathBuf,
     trees: PathBuf,
     checkout: PathBuf,
@@ -28,7 +28,7 @@ impl Fixture {
         fs::create_dir_all(trees.join("sample/task/.git")).unwrap();
         fs::write(checkout.join("file.txt"), "before").unwrap();
         Self {
-            _temp: temp,
+            temp,
             repos,
             trees,
             checkout,
@@ -62,7 +62,7 @@ fn directory_missing_observes_only_safe_configured_targets() {
     assert_eq!(observe(&f.trees.join("absent/task")).unwrap(), true);
     assert!(observe(&f.repos.join("../foreign")).is_err());
     assert!(observe(&f.checkout.join("nested")).is_err());
-    assert!(observe(&f._temp.path().join("foreign")).is_err());
+    assert!(observe(&f.temp.path().join("foreign")).is_err());
     let file = f.repos.join("file");
     fs::write(&file, "not a directory").unwrap();
     assert!(observe(&file).is_err());
@@ -86,7 +86,7 @@ fn workspace_absence_is_selected_root_bound_and_rejects_unsafe_ancestors() {
     use std::os::unix::fs::symlink;
     let _env = env_guard();
     let f = Fixture::new();
-    let root = f._temp.path().canonicalize().unwrap();
+    let root = f.temp.path().canonicalize().unwrap();
     fs::create_dir(root.join("epics")).unwrap();
     fs::create_dir_all(root.join(".agents/skills")).unwrap();
     fs::write(root.join("README.md"), "fixture").unwrap();
@@ -121,7 +121,7 @@ fn worktree_transport_rejects_primary_stale_workspace_and_unknown_fields() {
     use std::os::unix::fs::PermissionsExt;
     let _env = env_guard();
     let f = Fixture::new();
-    let root = f._temp.path().canonicalize().unwrap();
+    let root = f.temp.path().canonicalize().unwrap();
     fs::create_dir(root.join("epics")).unwrap();
     fs::create_dir_all(root.join(".agents/skills")).unwrap();
     fs::write(root.join("README.md"), "fixture").unwrap();

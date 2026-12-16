@@ -69,7 +69,7 @@ impl pivan_application::pi_history::settings::SettingsStore for NativeControlSet
 }
 pub(crate) fn control_settings_snapshot() -> Result<JsonValue, String> {
     use pivan_application::pi_history::settings::SettingsStore;
-    let content = NativeControlSettings(pi_agent_dir()?.join("settings.json")).read()?;
+    let content = NativeControlSettings(pi_agent_dir().join("settings.json")).read()?;
     pivan_domain::pi_history::settings::parse_control_settings(&content)
 }
 pub(crate) fn write_control_setting(key: &str, value: &JsonValue) -> Result<JsonValue, String> {
@@ -77,7 +77,7 @@ pub(crate) fn write_control_setting(key: &str, value: &JsonValue) -> Result<Json
     if !value.is_boolean() {
         return Err("Pi configuration controls must be boolean".into());
     }
-    let path = pi_agent_dir()?.join("settings.json");
+    let path = pi_agent_dir().join("settings.json");
     if let Ok(metadata) = fs::symlink_metadata(&path) {
         if !metadata.file_type().is_file() {
             return Err("settings.json must be a regular file, not a link or directory".into());

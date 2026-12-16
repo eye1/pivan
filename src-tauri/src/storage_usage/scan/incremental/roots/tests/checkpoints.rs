@@ -84,7 +84,7 @@ fn inventory(
 #[test]
 fn scalable_checkpoint_roundtrip() {
     let f = Fixture::new();
-    let path = f._temp.path().canonicalize().unwrap().join("cache");
+    let path = f.temp.path().canonicalize().unwrap().join("cache");
     for (roots, dirs, shared) in [
         (16, 0, 0),
         (16, 32, 0),

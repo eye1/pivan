@@ -1,14 +1,14 @@
 use super::*;
 
 pub(super) fn sync_operational_state_paths_to_main(
-    _workspace_root: &Path,
+    workspace_root: &Path,
     repo_root: &Path,
     paths: &[String],
     reason: &str,
 ) -> Result<String, String> {
     execution::sync_operational_state_paths_to_main(
         &sync::NativeSync,
-        _workspace_root,
+        workspace_root,
         repo_root,
         paths,
         reason,

@@ -291,11 +291,14 @@ pub(crate) fn configure<R: tauri::Runtime>(
     });
     builder.on_window_event(|window, event| {
         if window.label() == "main" {
-            match event {
-                tauri::WindowEvent::Focused(true) => record(Event::WindowFocused),
-                tauri::WindowEvent::Focused(false) => record(Event::WindowUnfocused),
-                tauri::WindowEvent::Destroyed => record(Event::WindowDestroyed),
-                _ => (),
+            if let tauri::WindowEvent::Focused(focused) = event {
+                record(if *focused {
+                    Event::WindowFocused
+                } else {
+                    Event::WindowUnfocused
+                });
+            } else if matches!(event, tauri::WindowEvent::Destroyed) {
+                record(Event::WindowDestroyed);
             }
         }
     })

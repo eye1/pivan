@@ -98,11 +98,11 @@ fn pi_identity_requires_executable_or_node_script_not_arbitrary_arguments() {
     )));
 }
 
-fn observed(start: u64, footprint_kb: u64) -> Result<Usage, String> {
-    Ok(Usage {
+fn observed(start: u64, footprint_kb: u64) -> Usage {
+    Usage {
         start,
         footprint_kb,
-    })
+    }
 }
 
 #[test]
@@ -128,16 +128,16 @@ fn pi_sum_skips_arrivals_exits_reuse_denial_and_changed_parent_edges() {
         [20, 21, 22, 23, 24]
     );
     let first = BTreeMap::from([
-        (10, observed(1, 999)),
-        (20, observed(2, 100)),
-        (21, observed(3, 200)),
-        (22, observed(4, 500)),
-        (23, observed(5, 600)),
-        (24, observed(0, 700)),
+        (10, Ok(observed(1, 999))),
+        (20, Ok(observed(2, 100))),
+        (21, Ok(observed(3, 200))),
+        (22, Ok(observed(4, 500))),
+        (23, Ok(observed(5, 600))),
+        (24, Ok(observed(0, 700))),
     ]);
     let mut last = first.clone();
-    last.insert(21, observed(3, 250));
-    last.insert(22, observed(9, 500));
+    last.insert(21, Ok(observed(3, 250)));
+    last.insert(22, Ok(observed(9, 500)));
     last.insert(23, Err("permission denied".into()));
     assert_eq!(
         comparison.footprint(10, &first, &last).unwrap(),
@@ -151,7 +151,7 @@ fn pi_sum_skips_arrivals_exits_reuse_denial_and_changed_parent_edges() {
 
 #[test]
 fn pi_sum_distinguishes_all_skipped_from_verified_empty() {
-    let measured = BTreeMap::from([(10, observed(1, 999))]);
+    let measured = BTreeMap::from([(10, Ok(observed(1, 999)))]);
     for (members, skipped_count) in [(&[][..], 0), (&[(20, 10)][..], 1)] {
         let comparison = PiTreeComparison::between(members, members);
         assert_eq!(
@@ -170,15 +170,15 @@ fn pi_sum_rejects_app_birth_loss_or_change_and_overflow_without_partial_values()
     let members = [(20, 10), (21, 20)];
     let comparison = PiTreeComparison::between(&members, &members);
     let before = BTreeMap::from([
-        (10, observed(1, 999)),
-        (20, observed(2, 100)),
-        (21, observed(3, 200)),
+        (10, Ok(observed(1, 999))),
+        (20, Ok(observed(2, 100))),
+        (21, Ok(observed(3, 200))),
     ]);
     for app_after in [
         None,
         Some(Err("denied".into())),
-        Some(observed(0, 999)),
-        Some(observed(9, 999)),
+        Some(Ok(observed(0, 999))),
+        Some(Ok(observed(9, 999))),
     ] {
         let mut after = before.clone();
         after.remove(&10);
@@ -189,7 +189,7 @@ fn pi_sum_rejects_app_birth_loss_or_change_and_overflow_without_partial_values()
         );
     }
     let mut overflow = before;
-    overflow.insert(20, observed(2, u64::MAX));
+    overflow.insert(20, Ok(observed(2, u64::MAX)));
     assert_eq!(
         comparison.footprint(10, &overflow, &overflow),
         Err(PiMemoryUnavailable::Overflow)

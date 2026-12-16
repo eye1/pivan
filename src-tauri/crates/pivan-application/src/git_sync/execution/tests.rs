@@ -72,10 +72,10 @@ fn root() -> &'static Path {
 
 impl WorkspacePaths for Script {
     fn resolve_git_root(&self, _root: &Path) -> Result<Option<PathBuf>, String> {
-        match self.next("resolve_git_root")? {
-            Reply::Root(value) => Ok(value),
-            _ => panic!("wrong reply for resolve_git_root"),
-        }
+        let Reply::Root(value) = self.next("resolve_git_root")? else {
+            panic!("wrong reply for resolve_git_root");
+        };
+        Ok(value)
     }
     fn pending_repo_relative_paths(
         &self,
@@ -83,248 +83,263 @@ impl WorkspacePaths for Script {
         _root: &Path,
         _paths: &[String],
     ) -> HashSet<String> {
-        match self
+        let Reply::Set(value) = self
             .next("pending_repo_relative_paths")
             .expect("infallible observation")
-        {
-            Reply::Set(value) => value,
-            _ => panic!("wrong reply for pending_repo_relative_paths"),
-        }
+        else {
+            panic!("wrong reply for pending_repo_relative_paths");
+        };
+        value
     }
     fn filter_task_locks_without_root_checklist(
         &self,
         _root: &Path,
         _paths: Vec<String>,
     ) -> Vec<String> {
-        match self
+        let Reply::Paths(value) = self
             .next("filter_task_locks_without_root_checklist")
             .expect("infallible observation")
-        {
-            Reply::Paths(value) => value,
-            _ => panic!("wrong reply for filter_task_locks_without_root_checklist"),
-        }
+        else {
+            panic!("wrong reply for filter_task_locks_without_root_checklist");
+        };
+        value
     }
 }
 impl GitMutation for Script {
     fn workspace_sync_state(&self, _root: &Path) -> Result<WorkspaceSyncState, String> {
-        match self.next("workspace_sync_state")? {
-            Reply::Facts(value) => Ok(value),
-            _ => panic!("wrong reply for workspace_sync_state"),
-        }
+        let Reply::Facts(value) = self.next("workspace_sync_state")? else {
+            panic!("wrong reply for workspace_sync_state");
+        };
+        Ok(value)
     }
     fn workspace_status_lines(&self, _root: &Path) -> Result<Vec<String>, String> {
-        match self.next("workspace_status_lines")? {
-            Reply::Paths(value) => Ok(value),
-            _ => panic!("wrong reply for workspace_status_lines"),
-        }
+        let Reply::Paths(value) = self.next("workspace_status_lines")? else {
+            panic!("wrong reply for workspace_status_lines");
+        };
+        Ok(value)
     }
     fn current_branch(&self, _root: &Path) -> Result<Option<String>, String> {
-        match self.next("current_branch")? {
-            Reply::OptionalText(value) => Ok(value),
-            _ => panic!("wrong reply for current_branch"),
-        }
+        let Reply::OptionalText(value) = self.next("current_branch")? else {
+            panic!("wrong reply for current_branch");
+        };
+        Ok(value)
     }
     fn remote_changed_paths_since_head(&self, _root: &Path) -> Result<HashSet<String>, String> {
-        match self.next("remote_changed_paths_since_head")? {
-            Reply::Set(value) => Ok(value),
-            _ => panic!("wrong reply for remote_changed_paths_since_head"),
-        }
+        let Reply::Set(value) = self.next("remote_changed_paths_since_head")? else {
+            panic!("wrong reply for remote_changed_paths_since_head");
+        };
+        Ok(value)
     }
     fn epic_status_dirty_diff_is_status_only(
         &self,
         _root: &Path,
         _path: &str,
     ) -> Result<bool, String> {
-        match self.next("epic_status_dirty_diff_is_status_only")? {
-            Reply::Bool(value) => Ok(value),
-            _ => panic!("wrong reply for epic_status_dirty_diff_is_status_only"),
-        }
+        let Reply::Bool(value) = self.next("epic_status_dirty_diff_is_status_only")? else {
+            panic!("wrong reply for epic_status_dirty_diff_is_status_only");
+        };
+        Ok(value)
     }
     fn epic_status_commit_diff_is_status_only(
         &self,
         _root: &Path,
         _path: &str,
     ) -> Result<bool, String> {
-        match self.next("epic_status_commit_diff_is_status_only")? {
-            Reply::Bool(value) => Ok(value),
-            _ => panic!("wrong reply for epic_status_commit_diff_is_status_only"),
-        }
+        let Reply::Bool(value) = self.next("epic_status_commit_diff_is_status_only")? else {
+            panic!("wrong reply for epic_status_commit_diff_is_status_only");
+        };
+        Ok(value)
     }
     fn checkout_head(&self, _root: &Path, _paths: &[String]) -> Result<(), String> {
-        match self.next("checkout_head")? {
-            Reply::Unit => Ok(()),
-            _ => panic!("wrong reply for checkout_head"),
-        }
+        assert!(
+            matches!(self.next("checkout_head")?, Reply::Unit),
+            "wrong reply for checkout_head"
+        );
+        Ok(())
     }
     fn checkout_ours(&self, _root: &Path, _paths: &[String]) -> Result<(), String> {
-        match self.next("checkout_ours")? {
-            Reply::Unit => Ok(()),
-            _ => panic!("wrong reply for checkout_ours"),
-        }
+        assert!(
+            matches!(self.next("checkout_ours")?, Reply::Unit),
+            "wrong reply for checkout_ours"
+        );
+        Ok(())
     }
-    fn git_add_paths(&self, _root: &Path, _paths: &[String]) -> Result<(), String> {
-        self.staged.borrow_mut().push(_paths.to_vec());
-        match self.next("git_add_paths")? {
-            Reply::Unit => Ok(()),
-            _ => panic!("wrong reply for git_add_paths"),
-        }
+    fn git_add_paths(&self, _root: &Path, paths: &[String]) -> Result<(), String> {
+        self.staged.borrow_mut().push(paths.to_vec());
+        assert!(
+            matches!(self.next("git_add_paths")?, Reply::Unit),
+            "wrong reply for git_add_paths"
+        );
+        Ok(())
     }
     fn has_staged_changes(&self, _root: &Path) -> Result<bool, String> {
-        match self.next("has_staged_changes")? {
-            Reply::Bool(value) => Ok(value),
-            _ => panic!("wrong reply for has_staged_changes"),
-        }
+        let Reply::Bool(value) = self.next("has_staged_changes")? else {
+            panic!("wrong reply for has_staged_changes");
+        };
+        Ok(value)
     }
     fn unpushed_commit_count(&self, _root: &Path) -> Result<u32, String> {
-        match self.next("unpushed_commit_count")? {
-            Reply::Count(value) => Ok(value),
-            _ => panic!("wrong reply for unpushed_commit_count"),
-        }
+        let Reply::Count(value) = self.next("unpushed_commit_count")? else {
+            panic!("wrong reply for unpushed_commit_count");
+        };
+        Ok(value)
     }
     fn sync_commit_message(&self, _root: &Path, _reason: &str) -> String {
-        match self
+        let Reply::Text(value) = self
             .next("sync_commit_message")
             .expect("infallible observation")
-        {
-            Reply::Text(value) => value,
-            _ => panic!("wrong reply for sync_commit_message"),
-        }
+        else {
+            panic!("wrong reply for sync_commit_message");
+        };
+        value
     }
     fn is_rebase_in_progress(&self, _root: &Path) -> Result<bool, String> {
-        match self.next("is_rebase_in_progress")? {
-            Reply::Bool(value) => Ok(value),
-            _ => panic!("wrong reply for is_rebase_in_progress"),
-        }
+        let Reply::Bool(value) = self.next("is_rebase_in_progress")? else {
+            panic!("wrong reply for is_rebase_in_progress");
+        };
+        Ok(value)
     }
     fn unmerged_paths(&self, _root: &Path) -> Result<Vec<String>, String> {
-        match self.next("unmerged_paths")? {
-            Reply::Paths(value) => Ok(value),
-            _ => panic!("wrong reply for unmerged_paths"),
-        }
+        let Reply::Paths(value) = self.next("unmerged_paths")? else {
+            panic!("wrong reply for unmerged_paths");
+        };
+        Ok(value)
     }
     fn fetch_main(&self, _root: &Path) -> Result<(), String> {
-        match self.next("fetch_main")? {
-            Reply::Unit => Ok(()),
-            _ => panic!("wrong reply for fetch_main"),
-        }
+        assert!(
+            matches!(self.next("fetch_main")?, Reply::Unit),
+            "wrong reply for fetch_main"
+        );
+        Ok(())
     }
     fn fast_forward_main(&self, _root: &Path) -> Result<(), String> {
-        match self.next("fast_forward_main")? {
-            Reply::Unit => Ok(()),
-            _ => panic!("wrong reply for fast_forward_main"),
-        }
+        assert!(
+            matches!(self.next("fast_forward_main")?, Reply::Unit),
+            "wrong reply for fast_forward_main"
+        );
+        Ok(())
     }
     fn push_main(&self, _root: &Path) -> Result<(), String> {
-        match self.next("push_main")? {
-            Reply::Unit => Ok(()),
-            _ => panic!("wrong reply for push_main"),
-        }
+        assert!(
+            matches!(self.next("push_main")?, Reply::Unit),
+            "wrong reply for push_main"
+        );
+        Ok(())
     }
     fn pull_rebase_main(&self, _root: &Path) -> Result<(), String> {
-        match self.next("pull_rebase_main")? {
-            Reply::Unit => Ok(()),
-            _ => panic!("wrong reply for pull_rebase_main"),
-        }
+        assert!(
+            matches!(self.next("pull_rebase_main")?, Reply::Unit),
+            "wrong reply for pull_rebase_main"
+        );
+        Ok(())
     }
     fn abort_rebase(&self, _root: &Path) -> Result<(), String> {
-        match self.next("abort_rebase")? {
-            Reply::Unit => Ok(()),
-            _ => panic!("wrong reply for abort_rebase"),
-        }
+        assert!(
+            matches!(self.next("abort_rebase")?, Reply::Unit),
+            "wrong reply for abort_rebase"
+        );
+        Ok(())
     }
     fn skip_rebase(&self, _root: &Path) -> Result<(), String> {
-        match self.next("skip_rebase")? {
-            Reply::Unit => Ok(()),
-            _ => panic!("wrong reply for skip_rebase"),
-        }
+        assert!(
+            matches!(self.next("skip_rebase")?, Reply::Unit),
+            "wrong reply for skip_rebase"
+        );
+        Ok(())
     }
     fn commit_index(&self, _root: &Path, _message: &str) -> Result<(), String> {
-        match self.next("commit_index")? {
-            Reply::Unit => Ok(()),
-            _ => panic!("wrong reply for commit_index"),
-        }
+        assert!(
+            matches!(self.next("commit_index")?, Reply::Unit),
+            "wrong reply for commit_index"
+        );
+        Ok(())
     }
     fn head_revision(&self, _root: &Path) -> Result<String, String> {
-        match self.next("head_revision")? {
-            Reply::Text(value) => Ok(value),
-            _ => panic!("wrong reply for head_revision"),
-        }
+        let Reply::Text(value) = self.next("head_revision")? else {
+            panic!("wrong reply for head_revision");
+        };
+        Ok(value)
     }
     fn main_revision(&self, _root: &Path) -> Result<String, String> {
-        match self.next("main_revision")? {
-            Reply::Text(value) => Ok(value),
-            _ => panic!("wrong reply for main_revision"),
-        }
+        let Reply::Text(value) = self.next("main_revision")? else {
+            panic!("wrong reply for main_revision");
+        };
+        Ok(value)
     }
     fn local_ahead_details(&self, _root: &Path) -> Result<Vec<AheadCommit>, String> {
-        match self.next("local_ahead_details")? {
-            Reply::AheadDetails(value) => Ok(value),
-            _ => panic!("wrong reply for local_ahead_details"),
-        }
+        let Reply::AheadDetails(value) = self.next("local_ahead_details")? else {
+            panic!("wrong reply for local_ahead_details");
+        };
+        Ok(value)
     }
     fn local_ahead_paths(&self, _root: &Path) -> Result<String, String> {
-        match self.next("local_ahead_paths")? {
-            Reply::Text(value) => Ok(value),
-            _ => panic!("wrong reply for local_ahead_paths"),
-        }
+        let Reply::Text(value) = self.next("local_ahead_paths")? else {
+            panic!("wrong reply for local_ahead_paths");
+        };
+        Ok(value)
     }
     fn continue_rebase(&self, _root: &Path) -> Result<RebaseContinuation, String> {
-        match self.next("continue_rebase")? {
-            Reply::Continuation(value) => Ok(value),
-            _ => panic!("wrong reply for continue_rebase"),
-        }
+        let Reply::Continuation(value) = self.next("continue_rebase")? else {
+            panic!("wrong reply for continue_rebase");
+        };
+        Ok(value)
     }
 }
 impl SummaryWorkspace for Script {
     fn epics_with_tasks(&self, _root: &Path) -> Result<Vec<String>, String> {
-        match self.next("epics_with_tasks")? {
-            Reply::Paths(value) => Ok(value),
-            _ => panic!("wrong reply for epics_with_tasks"),
-        }
+        let Reply::Paths(value) = self.next("epics_with_tasks")? else {
+            panic!("wrong reply for epics_with_tasks");
+        };
+        Ok(value)
     }
     fn first_task_id_for_epic(&self, _root: &Path, _epic: &str) -> Result<String, String> {
-        match self.next("first_task_id_for_epic")? {
-            Reply::Text(value) => Ok(value),
-            _ => panic!("wrong reply for first_task_id_for_epic"),
-        }
+        let Reply::Text(value) = self.next("first_task_id_for_epic")? else {
+            panic!("wrong reply for first_task_id_for_epic");
+        };
+        Ok(value)
     }
     fn task_ids_for_epic(&self, _root: &Path, _epic: &str) -> Result<Vec<String>, String> {
-        match self.next("task_ids_for_epic")? {
-            Reply::Paths(value) => Ok(value),
-            _ => panic!("wrong reply for task_ids_for_epic"),
-        }
+        let Reply::Paths(value) = self.next("task_ids_for_epic")? else {
+            panic!("wrong reply for task_ids_for_epic");
+        };
+        Ok(value)
     }
     fn run_sync_progress(&self, _root: &Path, _epic: &str, _task: &str) -> Result<(), String> {
-        match self.next("run_sync_progress")? {
-            Reply::Unit => Ok(()),
-            _ => panic!("wrong reply for run_sync_progress"),
-        }
+        assert!(
+            matches!(self.next("run_sync_progress")?, Reply::Unit),
+            "wrong reply for run_sync_progress"
+        );
+        Ok(())
     }
     fn epic_status_conflict_slug(
         &self,
         _root: &Path,
         _path: &str,
     ) -> Result<Option<String>, String> {
-        match self.next("epic_status_conflict_slug")? {
-            Reply::OptionalText(value) => Ok(value),
-            _ => panic!("wrong reply for epic_status_conflict_slug"),
-        }
+        let Reply::OptionalText(value) = self.next("epic_status_conflict_slug")? else {
+            panic!("wrong reply for epic_status_conflict_slug");
+        };
+        Ok(value)
     }
     fn path_exists(&self, _root: &Path, _path: &str) -> bool {
-        match self.next("path_exists").expect("infallible observation") {
-            Reply::Bool(value) => value,
-            _ => panic!("wrong reply for path_exists"),
-        }
+        let Reply::Bool(value) = self.next("path_exists").expect("infallible observation") else {
+            panic!("wrong reply for path_exists");
+        };
+        value
     }
     fn ensure_generated_summary_paths_marker_free(
         &self,
         _root: &Path,
         _paths: &[String],
     ) -> Result<(), String> {
-        match self.next("ensure_generated_summary_paths_marker_free")? {
-            Reply::Unit => Ok(()),
-            _ => panic!("wrong reply for ensure_generated_summary_paths_marker_free"),
-        }
+        assert!(
+            matches!(
+                self.next("ensure_generated_summary_paths_marker_free")?,
+                Reply::Unit
+            ),
+            "wrong reply for ensure_generated_summary_paths_marker_free"
+        );
+        Ok(())
     }
 }
 

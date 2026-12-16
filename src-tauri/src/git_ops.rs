@@ -322,14 +322,14 @@ pub(crate) fn sync_workspace_on_pi_start(
     let Admission::Held(_guard) = sync_guard(true)? else {
         return Ok(crate::workspace_auto_sync::SKIPPED.into());
     };
-    if !crate::workspace_auto_sync::admitted(&request)? {
+    if !crate::workspace_auto_sync::admitted(&request) {
         return Ok(crate::workspace_auto_sync::SKIPPED.into());
     }
     let workspace_root = PathBuf::from(&request.workspace_root);
     let Admission::Held(_creation) = creation_mutation_guard(&workspace_root, true)? else {
         return Ok(crate::workspace_auto_sync::SKIPPED.into());
     };
-    if !crate::workspace_auto_sync::admitted(&request)? {
+    if !crate::workspace_auto_sync::admitted(&request) {
         return Ok(crate::workspace_auto_sync::SKIPPED.into());
     }
     let _resource_lease = crate::task_resource_fence::admit(&workspace_root)?;
@@ -343,14 +343,14 @@ pub(crate) fn sync_workspace_on_pi_turn_done(
     let Admission::Held(_guard) = sync_guard(true)? else {
         return Ok(crate::workspace_auto_sync::SKIPPED.into());
     };
-    if !crate::workspace_auto_sync::admitted(&request)? {
+    if !crate::workspace_auto_sync::admitted(&request) {
         return Ok(crate::workspace_auto_sync::SKIPPED.into());
     }
     let workspace_root = PathBuf::from(&request.workspace_root);
     let Admission::Held(_creation) = creation_mutation_guard(&workspace_root, true)? else {
         return Ok(crate::workspace_auto_sync::SKIPPED.into());
     };
-    if !crate::workspace_auto_sync::admitted(&request)? {
+    if !crate::workspace_auto_sync::admitted(&request) {
         return Ok(crate::workspace_auto_sync::SKIPPED.into());
     }
     let _resource_lease = crate::task_resource_fence::admit(&workspace_root)?;
@@ -363,14 +363,14 @@ pub(crate) fn sync_workspace_harness_changes(
     let Admission::Held(_guard) = sync_guard(true)? else {
         return Ok(crate::workspace_auto_sync::SKIPPED.into());
     };
-    if !crate::workspace_auto_sync::admitted(&request)? {
+    if !crate::workspace_auto_sync::admitted(&request) {
         return Ok(crate::workspace_auto_sync::SKIPPED.into());
     }
     let workspace_root = PathBuf::from(&request.workspace_root);
     let Admission::Held(_creation) = creation_mutation_guard(&workspace_root, true)? else {
         return Ok(crate::workspace_auto_sync::SKIPPED.into());
     };
-    if !crate::workspace_auto_sync::admitted(&request)? {
+    if !crate::workspace_auto_sync::admitted(&request) {
         return Ok(crate::workspace_auto_sync::SKIPPED.into());
     }
     let _resource_lease = crate::task_resource_fence::admit(&workspace_root)?;
@@ -387,7 +387,7 @@ pub(crate) fn sync_workspace_background_observed(
             return Ok(crate::workspace_auto_sync::SKIPPED.into());
         };
         if !crate::git_background::environment_allowed()
-            || !crate::workspace_auto_sync::admitted(&request)?
+            || !crate::workspace_auto_sync::admitted(&request)
         {
             return Ok(crate::workspace_auto_sync::SKIPPED.into());
         }
@@ -396,7 +396,7 @@ pub(crate) fn sync_workspace_background_observed(
             return Ok(crate::workspace_auto_sync::SKIPPED.into());
         };
         let _lease = crate::task_resource_fence::admit(root)?;
-        if !current() || !crate::workspace_auto_sync::admitted(&request)? {
+        if !current() || !crate::workspace_auto_sync::admitted(&request) {
             return Ok(crate::workspace_auto_sync::SKIPPED.into());
         }
         admitted();
@@ -437,13 +437,13 @@ pub(crate) fn reconcile_pending_publication(
     };
     if !crate::git_background::environment_allowed()
         || !current()
-        || !crate::workspace_auto_sync::admitted(&request)?
+        || !crate::workspace_auto_sync::admitted(&request)
     {
         return Err("publication owner unavailable; no effect admitted".into());
     }
     let root = Path::new(&request.workspace_root);
     let _lease = crate::task_resource_fence::admit(root)?;
-    if !current() || !crate::workspace_auto_sync::admitted(&request)? {
+    if !current() || !crate::workspace_auto_sync::admitted(&request) {
         return Err("publication owner changed; no effect admitted".into());
     }
     crate::app_operations::call(
@@ -804,15 +804,15 @@ fn task_ids_for_epic(repo_root: &Path, epic_slug: &str) -> Result<Vec<String>, S
         let Some(task_id) = name.split('-').next().filter(|part| part.starts_with('T')) else {
             continue;
         };
-        if task_dir_has_root_checklist(&entry.path())? {
+        if task_dir_has_root_checklist(&entry.path()) {
             task_ids.push(task_id.to_string());
         }
     }
     Ok(task_ids)
 }
 
-fn task_dir_has_root_checklist(task_dir: &Path) -> Result<bool, String> {
-    Ok(task_dir.join("checklist.md").is_file())
+fn task_dir_has_root_checklist(task_dir: &Path) -> bool {
+    task_dir.join("checklist.md").is_file()
 }
 
 fn run_sync_progress(repo_root: &Path, epic_slug: &str, task_id: &str) -> Result<(), String> {
@@ -1005,7 +1005,7 @@ fn discover_git_repo_candidates(
                 GitRootKind::CanonicalClone,
                 &mut candidates,
                 &mut seen_roots,
-            )?;
+            );
         }
     }
 
@@ -1027,9 +1027,9 @@ fn discover_direct_repo_candidate(
     root_kind: GitRootKind,
     candidates: &mut Vec<GitRepoCandidate>,
     seen_roots: &mut HashSet<PathBuf>,
-) -> Result<(), String> {
+) {
     let Some(repo_root) = git_entry_root(path) else {
-        return Ok(());
+        return;
     };
     push_candidate(
         candidates,
@@ -1043,7 +1043,6 @@ fn discover_direct_repo_candidate(
             display_prefix: Some(name.to_string()),
         },
     );
-    Ok(())
 }
 
 fn discover_worktree_candidates(

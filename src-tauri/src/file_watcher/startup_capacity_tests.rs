@@ -162,9 +162,7 @@ fn assert_live_growth(
         "file-changed",
         "changed later",
     );
-    let FileWatcher {
-        _scoped: scoped, ..
-    } = state.watcher.get_mut().unwrap().as_ref().unwrap();
+    let FileWatcher { scoped, .. } = state.watcher.get_mut().unwrap().as_ref().unwrap();
     assert!(scoped.is_active());
 
     if !adequate {

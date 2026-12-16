@@ -51,7 +51,9 @@ fn open_directory(path: &Path) -> Result<File, String> {
             Component::Normal(part) => {
                 directory = open_at(&directory, part, libc::O_RDONLY | libc::O_DIRECTORY)?;
             }
-            _ => return Err("Refusing traversing image directory".into()),
+            Component::Prefix(_) | Component::CurDir | Component::ParentDir => {
+                return Err("Refusing traversing image directory".into())
+            }
         }
     }
     Ok(directory)

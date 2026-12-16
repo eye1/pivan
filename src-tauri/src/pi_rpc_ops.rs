@@ -717,7 +717,7 @@ fn provision_session_channels(
     ) {
         crate::task_created::Channel::provision(
             &require_app_support_dir()?.join("task-created-receipts"),
-            &default_session_dir_for_cwd(workspace_root)?,
+            &default_session_dir_for_cwd(workspace_root),
             workspace_root,
             session_id,
             session_file,
@@ -768,7 +768,7 @@ fn select_session_file(
     } else if let Some(path) = session_file {
         path.to_owned()
     } else {
-        let directory = default_session_dir_for_cwd(workspace_root)?;
+        let directory = default_session_dir_for_cwd(workspace_root);
         fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
         directory
             .join(format!(
@@ -1142,15 +1142,15 @@ pub(crate) fn update_pi_rpc_shell_context(
     Ok(())
 }
 
-fn default_session_dir_for_cwd(cwd: &Path) -> Result<PathBuf, String> {
+fn default_session_dir_for_cwd(cwd: &Path) -> PathBuf {
     let resolved_cwd = cwd.canonicalize().unwrap_or_else(|_| cwd.to_path_buf());
     let cwd_string = resolved_cwd.to_string_lossy();
     let trimmed = cwd_string
         .trim_start_matches(std::path::MAIN_SEPARATOR)
         .replace(['/', '\\', ':'], "-");
-    Ok(pi_agent_dir()?
+    pi_agent_dir()
         .join("sessions")
-        .join(format!("--{}--", trimmed)))
+        .join(format!("--{}--", trimmed))
 }
 
 fn sanitize_session_file_segment(value: &str) -> String {
@@ -1231,7 +1231,7 @@ pub(crate) fn build_kanban_session_path(
         "kanban__{}__attempt-{}__{}__epic.md__{}",
         run_id, attempt, epic_slug, task_slug
     ));
-    let directory = default_session_dir_for_cwd(&workspace_root)?;
+    let directory = default_session_dir_for_cwd(&workspace_root);
     fs::create_dir_all(&directory)
         .map_err(|error| format!("Cannot prepare Kanban session directory: {error}"))?;
     let session_path = directory.join(format!("{stem}.jsonl"));
@@ -1400,13 +1400,12 @@ fn run_stderr_event_loop<R: Runtime>(stderr: impl BufRead, emitter: EventLoopEmi
     loop {
         line.clear();
         match reader.read_line(&mut line) {
-            Ok(0) => break,
+            Ok(0) | Err(_) => break,
             Ok(_) => {
                 if let Some(message) = terminal_error_message_from_stderr_line(&line) {
                     emitter.handle_progress("stderr_error".into(), message);
                 }
             }
-            Err(_) => break,
         }
     }
 }

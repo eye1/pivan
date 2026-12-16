@@ -12,17 +12,16 @@ pub(in super::super) struct Faults {
 }
 
 impl Faults {
-    pub(super) fn check(&self, point: &str) -> Result<(), &'static str> {
+    pub(super) fn error_for(&self, point: &str) -> Option<&'static str> {
         if self.point == Some(point) {
-            Err(match point {
-                "write" => "cache-write",
+            Some(match point {
                 "sync" => "cache-sync",
                 "rename" => "cache-rename",
                 "directory-sync" => "cache-directory-sync",
                 _ => "cache-write",
             })
         } else {
-            Ok(())
+            None
         }
     }
 }

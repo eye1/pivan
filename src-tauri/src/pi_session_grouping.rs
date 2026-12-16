@@ -181,8 +181,8 @@ pub(crate) fn valid_epic(workspace: &Path, epic: &str) -> bool {
             })
         })
 }
-fn root() -> Result<PathBuf, String> {
-    Ok(crate::pi_history::pi_agent_dir()?.join("pivan-session-groups"))
+fn root() -> PathBuf {
+    crate::pi_history::pi_agent_dir().join("pivan-session-groups")
 }
 fn check_root(root: &Path) -> Result<(), String> {
     match fs::symlink_metadata(root) {
@@ -322,7 +322,7 @@ impl LiveGrouping {
         let saved = source.and_then(|path| {
             let read_source = || {
                 let identity = Identity::read(Path::new(path), Path::new(workspace))?;
-                let saved = load(&root()?, &identity)?;
+                let saved = load(&root(), &identity)?;
                 identity.revalidate()?;
                 Ok::<_, String>(saved)
             };
@@ -360,13 +360,7 @@ impl LiveGrouping {
             epic.as_deref()
                 .filter(|epic| valid_epic(&identity.workspace, epic))
         });
-        save(
-            &root()?,
-            &identity,
-            self.generation,
-            epic,
-            self.display_type,
-        )?;
+        save(&root(), &identity, self.generation, epic, self.display_type)?;
         self.published = Some(key);
         Ok(())
     }
@@ -455,7 +449,7 @@ pub(crate) fn picker_epics(
 }
 
 pub(crate) fn read(path: &Path, workspace: &Path) -> Result<Option<Value>, String> {
-    read_from(&root()?, path, workspace)
+    read_from(&root(), path, workspace)
 }
 fn read_from(root: &Path, path: &Path, workspace: &Path) -> Result<Option<Value>, String> {
     let identity = Identity::read(path, workspace)?;

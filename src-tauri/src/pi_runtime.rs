@@ -285,12 +285,9 @@ fn bundled_node_root(resource_dir: Option<&Path>) -> Result<PathBuf, String> {
     if let Some(resource_dir) = resource_dir {
         return Ok(resource_dir.join(BUNDLED_NODE_RESOURCE_DIR));
     }
-    #[cfg(debug_assertions)]
-    {
+    if cfg!(debug_assertions) {
         Ok(Path::new(env!("CARGO_MANIFEST_DIR")).join(BUNDLED_NODE_RESOURCE_DIR))
-    }
-    #[cfg(not(debug_assertions))]
-    {
+    } else {
         Err(format!(
             "Pivan could not resolve the bundled Node.js resource directory. {NODE_REPAIR_HINT}."
         ))
@@ -320,12 +317,9 @@ fn bundled_pi_root(resource_dir: Option<&Path>) -> Result<PathBuf, String> {
     if let Some(resource_dir) = resource_dir {
         return Ok(resource_dir.join(BUNDLED_PI_RESOURCE_DIR));
     }
-    #[cfg(debug_assertions)]
-    {
+    if cfg!(debug_assertions) {
         Ok(Path::new(env!("CARGO_MANIFEST_DIR")).join(BUNDLED_PI_RESOURCE_DIR))
-    }
-    #[cfg(not(debug_assertions))]
-    {
+    } else {
         Err(format!(
             "Pivan could not resolve the bundled Pi resource directory; rebuild or reinstall Pivan, or set {BUNDLED_PI_DIR_ENV} for a diagnostic override."
         ))
