@@ -6,32 +6,6 @@
     "uiWorkflowBytes": 2048,
     "hookWorkflowBytes": 3072
   },
-  "milestones": [
-    {
-      "name": "A",
-      "date": "2027-01-31",
-      "slices": "1–4",
-      "rulesInside": 1,
-      "workflowInside": 14,
-      "pairedRenderBytes": 290000
-    },
-    {
-      "name": "B",
-      "date": "2027-02-28",
-      "slices": "5–8",
-      "rulesInside": 1,
-      "workflowInside": 6,
-      "pairedRenderBytes": 90000
-    },
-    {
-      "name": "C",
-      "date": "2027-03-31",
-      "slices": "9–12",
-      "rulesInside": 0,
-      "workflowInside": 2,
-      "pairedRenderBytes": 15000
-    }
-  ],
   "flagAllowlist": [
     {
       "flag": "rulesInside",
