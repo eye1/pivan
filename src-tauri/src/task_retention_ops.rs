@@ -85,15 +85,16 @@ pub(crate) fn start(
             observer.finish(attempt, outcome);
             match result {
                 Ok(report) => {
-                    let diagnostics = report["items"]
-                        .as_array()
+                    let diagnostics = report
+                        .get("items")
+                        .and_then(serde_json::Value::as_array)
                         .map(|items| {
                             items
                                 .iter()
                                 .take(3)
                                 .map(|item| {
-                                    item["reason"]
-                                        .as_str()
+                                    item.get("reason")
+                                        .and_then(serde_json::Value::as_str)
                                         .unwrap_or("")
                                         .chars()
                                         .take(500)
@@ -106,8 +107,8 @@ pub(crate) fn start(
                     eprintln!(
                         "Task retention {}: {}; system temp: {}; {}",
                         requested.display(),
-                        report["counts"],
-                        report["systemTemp"],
+                        report.get("counts").unwrap_or(&serde_json::Value::Null),
+                        report.get("systemTemp").unwrap_or(&serde_json::Value::Null),
                         diagnostics
                     );
                 }
@@ -128,14 +129,21 @@ fn attempt_outcome(cancelled: bool, result: &Result<serde_json::Value, String>) 
     if cancelled {
         "cancelled"
     } else if result.as_ref().map_or(true, |report| {
-        report["counts"]["failed"].as_u64().unwrap_or(0) > 0
-            || report["systemTemp"]["errors"].as_u64().unwrap_or(0) > 0
+        report
+            .pointer("/counts/failed")
+            .and_then(serde_json::Value::as_u64)
+            .unwrap_or(0)
+            > 0
+            || report
+                .pointer("/systemTemp/errors")
+                .and_then(serde_json::Value::as_u64)
+                .unwrap_or(0)
+                > 0
     }) {
         "failure"
-    } else if result
-        .as_ref()
-        .is_ok_and(|report| report["deferred"] == true)
-    {
+    } else if result.as_ref().is_ok_and(|report| {
+        report.get("deferred").and_then(serde_json::Value::as_bool) == Some(true)
+    }) {
         "cancelled"
     } else {
         "success"

@@ -126,9 +126,10 @@ impl AdmissionLease {
                 .map_err(|error| error.to_string())?;
             let old: serde_json::Value =
                 serde_json::from_slice(&old).map_err(|error| error.to_string())?;
-            if old["schemaVersion"] != 1
-                || old["runId"]
-                    .as_str()
+            if old.get("schemaVersion").and_then(serde_json::Value::as_i64) != Some(1)
+                || old
+                    .get("runId")
+                    .and_then(serde_json::Value::as_str)
                     .is_none_or(|id| id.is_empty() || id.len() > 200)
             {
                 return Err("Corrupt native retention diagnostic; preserve and reconcile".into());

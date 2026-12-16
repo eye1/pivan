@@ -490,7 +490,12 @@ pub(crate) fn pi_rpc_load_session_activity(
     )?;
     if let Ok(workspace) = current_workspace_root() {
         match crate::pi_session_grouping::read(path, &workspace) {
-            Ok(Some(grouping)) => history["savedEpicGrouping"] = grouping,
+            Ok(Some(grouping)) => {
+                history
+                    .as_object_mut()
+                    .ok_or("Invalid session activity history")?
+                    .insert("savedEpicGrouping".into(), grouping);
+            }
             Ok(None) => {}
             Err(error) => eprintln!("[session grouping] {error}"),
         }

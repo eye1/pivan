@@ -117,11 +117,11 @@ pub(super) fn owned(path: &Path, name: &str) -> Result<(), String> {
     let manifest: serde_json::Value =
         serde_json::from_slice(&fs::read(path.join("package.json")).map_err(|e| e.to_string())?)
             .map_err(|e| e.to_string())?;
-    if manifest["name"] != "pivan-harness-skills"
-        || manifest["private"] != true
-        || manifest["pi"]["skills"] != serde_json::json!(["./.agents/skills"])
-        || manifest["pi"]["extensions"] != serde_json::json!([])
-        || manifest["pi"]["themes"] != serde_json::json!([])
+    if manifest.get("name").and_then(serde_json::Value::as_str) != Some("pivan-harness-skills")
+        || manifest.get("private").and_then(serde_json::Value::as_bool) != Some(true)
+        || manifest.pointer("/pi/skills") != Some(&serde_json::json!(["./.agents/skills"]))
+        || manifest.pointer("/pi/extensions") != Some(&serde_json::json!([]))
+        || manifest.pointer("/pi/themes") != Some(&serde_json::json!([]))
         || !paths
             .iter()
             .filter(|p| {
@@ -154,11 +154,10 @@ pub(super) fn owned(path: &Path, name: &str) -> Result<(), String> {
     if retired != 0 && retired != RETIRED_SKILL_ASSETS.len() {
         return Err("partial retired skill inventory".into());
     }
-    let prompts = &manifest["pi"]["prompts"];
+    let prompts = manifest.pointer("/pi/prompts");
     let has_prompt = inventory.contains(RETIRED_PROMPT);
-    if (has_prompt && *prompts != serde_json::json!(["./prompts/rh-hygiene.md"]))
-        || (!has_prompt
-            && !(manifest["pi"].get("prompts").is_none() || *prompts == serde_json::json!([])))
+    if (has_prompt && prompts != Some(&serde_json::json!(["./prompts/rh-hygiene.md"])))
+        || (!has_prompt && prompts.is_some_and(|prompts| prompts != &serde_json::json!([])))
     {
         return Err("retained prompt manifest does not match known inventory".into());
     }

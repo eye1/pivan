@@ -154,9 +154,15 @@ impl Channel {
         let metadata =
             task.and_then(|path| read_metadata(&Path::new(path).join("kanban.json")).ok());
         let fresh = metadata.as_ref().is_some_and(|value| {
-            value["scheduler"]["runState"] == "preflight"
-                && value["scheduler"]["piSession"] == rpc
-                && value["scheduler"]["piSessionPath"].as_str() == session
+            value.pointer("/scheduler/runState").and_then(Value::as_str) == Some("preflight")
+                && value
+                    .pointer("/scheduler/piSession")
+                    .and_then(Value::as_str)
+                    == Some(rpc)
+                && value
+                    .pointer("/scheduler/piSessionPath")
+                    .and_then(Value::as_str)
+                    == session
         });
         let context = Context {
             schema_version: 1,
@@ -165,9 +171,12 @@ impl Channel {
             rpc_session_id: rpc.into(),
             task_path: if fresh { task.map(str::to_owned) } else { None },
             run_id: if fresh {
-                metadata
-                    .as_ref()
-                    .and_then(|value| value["scheduler"]["runId"].as_str().map(str::to_owned))
+                metadata.as_ref().and_then(|value| {
+                    value
+                        .pointer("/scheduler/runId")
+                        .and_then(Value::as_str)
+                        .map(str::to_owned)
+                })
             } else {
                 None
             },
@@ -428,7 +437,13 @@ impl Channel {
         let attempt = self.attempts.get(id).ok_or("Unknown task-start attempt")?;
         let mut result = json!({"status":attempt.status,"taskPath":attempt.request.target,"launchIdentity":attempt.launch_identity});
         if let Some(selection) = &attempt.request.selection {
-            result["selection"] = serde_json::to_value(selection).map_err(|e| e.to_string())?;
+            result
+                .as_object_mut()
+                .ok_or("Invalid task-start outcome")?
+                .insert(
+                    "selection".into(),
+                    serde_json::to_value(selection).map_err(|e| e.to_string())?,
+                );
         }
         write(&self.directory.join(format!("outcome-{id}.json")), &result)?;
         Ok(result)
@@ -484,8 +499,11 @@ impl Channel {
 
     pub(crate) fn check_connection_recovery(&self, task: &str, rpc: &str) -> Result<(), String> {
         self.check_continuation(task, rpc, |metadata| {
-            metadata["substate"] == "Running"
-                && !matches!(metadata["currentLane"].as_str(), Some("Done" | "Cancelled"))
+            metadata.get("substate").and_then(Value::as_str) == Some("Running")
+                && !matches!(
+                    metadata.get("currentLane").and_then(Value::as_str),
+                    Some("Done" | "Cancelled")
+                )
         })
     }
 
@@ -525,11 +543,15 @@ impl Channel {
             .run_id
             .as_deref()
             .ok_or("Current task run unavailable")?;
-        if metadata["scheduler"]["runId"].as_str() != Some(run)
-            || metadata["scheduler"]["runState"] != "running"
+        if metadata.pointer("/scheduler/runId").and_then(Value::as_str) != Some(run)
+            || metadata
+                .pointer("/scheduler/runState")
+                .and_then(Value::as_str)
+                != Some("running")
             || !eligible(&metadata)
-            || metadata["hitlGates"]
-                .as_object()
+            || metadata
+                .get("hitlGates")
+                .and_then(Value::as_object)
                 .is_none_or(|gates| gates.values().any(|gate| gate != &Value::Bool(false)))
         {
             return Err(
@@ -579,33 +601,39 @@ impl Channel {
 }
 
 fn auto_continue_card(metadata: &Value, task: &str, rpc: &str, history: &str) -> bool {
-    let scheduler = &metadata["scheduler"];
+    let scheduler = metadata.get("scheduler").unwrap_or(&Value::Null);
     matches!(
         (
-            metadata["currentLane"].as_str(),
-            metadata["substate"].as_str()
+            metadata.get("currentLane").and_then(Value::as_str),
+            metadata.get("substate").and_then(Value::as_str)
         ),
         (Some("Coding" | "QA"), Some("Running"))
             | (
                 Some("Review/PR"),
                 Some("Running" | "Delivering" | "PR open")
             )
-    ) && scheduler["taskPath"].as_str() == Some(task)
-        && scheduler["piSessionPath"].as_str() == Some(history)
-        && scheduler["piSession"].as_str().is_some_and(|session| {
-            session == rpc
-                || session
-                    .split_once(" cockpit:")
-                    .is_some_and(|(id, cockpit)| id == rpc && cockpit.parse::<u32>().is_ok())
-        })
+    ) && scheduler.get("taskPath").and_then(Value::as_str) == Some(task)
+        && scheduler.get("piSessionPath").and_then(Value::as_str) == Some(history)
+        && scheduler
+            .get("piSession")
+            .and_then(Value::as_str)
+            .is_some_and(|session| {
+                session == rpc
+                    || session
+                        .split_once(" cockpit:")
+                        .is_some_and(|(id, cockpit)| id == rpc && cockpit.parse::<u32>().is_ok())
+            })
         && ["stopRequested", "pauseRequested"]
             .iter()
             .all(|key| matches!(scheduler.get(*key), Some(Value::Null | Value::Bool(false))))
-        && metadata["hitlGates"].as_object().is_some_and(|gates| {
-            ["reviewPr", "qaManualSmoke", "deployRelease"]
-                .iter()
-                .all(|key| gates.get(*key) == Some(&Value::Bool(false)))
-        })
+        && metadata
+            .get("hitlGates")
+            .and_then(Value::as_object)
+            .is_some_and(|gates| {
+                ["reviewPr", "qaManualSmoke", "deployRelease"]
+                    .iter()
+                    .all(|key| gates.get(*key) == Some(&Value::Bool(false)))
+            })
 }
 
 fn canonical_target(workspace: &Path, target: &str) -> Result<(), String> {
@@ -633,15 +661,17 @@ static REPAIR_INTENTS: std::sync::Mutex<BTreeMap<String, (PathBuf, String)>> =
     std::sync::Mutex::new(BTreeMap::new());
 
 pub(crate) fn capture_repair(workspace: &Path, result: &Value) -> Result<(), String> {
-    let key = result["key"]
-        .as_str()
+    let key = result
+        .get("key")
+        .and_then(Value::as_str)
         .filter(|key| key.len() == 64 && key.bytes().all(|byte| byte.is_ascii_hexdigit()))
         .ok_or("Invalid repair publication key")?;
-    let target = result["taskPath"]
-        .as_str()
+    let target = result
+        .get("taskPath")
+        .and_then(Value::as_str)
         .ok_or("Missing published repair target")?;
-    if result["publication"]["state"] != "published"
-        || result["start"]["state"] != "authorized"
+    if result.pointer("/publication/state").and_then(Value::as_str) != Some("published")
+        || result.pointer("/start/state").and_then(Value::as_str) != Some("authorized")
         || Path::new(target).parent().and_then(Path::parent)
             != Some(workspace.join("epics").as_path())
     {
@@ -675,9 +705,9 @@ pub(crate) fn begin_repair(
         workspace,
         crate::app_operations::Operation::BeginRemoteCiRepair(&binding),
     )?;
-    if result["taskPath"] != target
-        || result["rpcSessionId"] != rpc
-        || result["sessionPath"] != session
+    if result.get("taskPath").and_then(Value::as_str) != Some(target)
+        || result.get("rpcSessionId").and_then(Value::as_str) != Some(rpc)
+        || result.get("sessionPath").and_then(Value::as_str) != Some(session)
     {
         return Err(
             "repair Start commitment response changed; inspect exact session, never replay".into(),
@@ -690,8 +720,14 @@ pub(crate) fn check_worker_controls(target: &str) -> Result<(), String> {
     let path = Path::new(target).join("kanban.json");
     if path.exists() {
         let metadata = read_metadata(&path)?;
-        if metadata["scheduler"]["stopRequested"] == true
-            || metadata["scheduler"]["pauseRequested"] == true
+        if metadata
+            .pointer("/scheduler/stopRequested")
+            .and_then(Value::as_bool)
+            == Some(true)
+            || metadata
+                .pointer("/scheduler/pauseRequested")
+                .and_then(Value::as_bool)
+                == Some(true)
         {
             return Err("Worker start paused by current Stop/Pause; inspection and reports remain available. Clear the saved control explicitly before execution.".into());
         }
@@ -705,19 +741,23 @@ fn verify_target(workspace: &Path, target: &str) -> Result<(), String> {
     let path = Path::new(target).join("kanban.json");
     if path.exists() {
         let metadata = read_metadata(&path)?;
-        let scheduler = &metadata["scheduler"];
-        if scheduler["runState"].as_str().is_some_and(|state| {
-            matches!(
-                state,
-                "queued"
-                    | "preflight"
-                    | "starting"
-                    | "running"
-                    | "pausing"
-                    | "stopping"
-                    | "handoff-writing"
-            )
-        }) {
+        let scheduler = metadata.get("scheduler").unwrap_or(&Value::Null);
+        if scheduler
+            .get("runState")
+            .and_then(Value::as_str)
+            .is_some_and(|state| {
+                matches!(
+                    state,
+                    "queued"
+                        | "preflight"
+                        | "starting"
+                        | "running"
+                        | "pausing"
+                        | "stopping"
+                        | "handoff-writing"
+                )
+            })
+        {
             return Err("Task start has active or uncertain run ownership; preserve its transcript and use exact-session Resume/reconciliation, not another Start.".into());
         }
     }

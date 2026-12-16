@@ -11,7 +11,10 @@ const REVOKED_MESSAGE: &str = "Creator origin revoked by a conversation identity
 pub(super) fn revoke(directory: &Path, successor: Option<&Path>) -> Result<(), String> {
     let mut marker = json!({"taskCreateSession":1,"revoked":true});
     if let Some(successor) = successor {
-        marker["successor"] = json!(successor);
+        marker
+            .as_object_mut()
+            .ok_or("Invalid creator revocation record")?
+            .insert("successor".into(), json!(successor));
     }
     write(&directory.join(REVOKED), &marker)
 }
@@ -191,7 +194,9 @@ impl Channel {
             .creation
             .attempts
             .iter()
-            .filter(|(_, (_, result))| result["status"] == "claimed")
+            .filter(|(_, (_, result))| {
+                result.get("status").and_then(Value::as_str) == Some("claimed")
+            })
             .map(|(_, (request, _))| request.clone())
             .collect();
         for request in claimed {
@@ -256,19 +261,23 @@ impl Channel {
             }
             if operation == "claim" {
                 return Ok(
-                    json!({"status":"already-consumed","requestId":id,"creatorSessionId":result["creatorSessionId"]}),
+                    json!({"status":"already-consumed","requestId":id,"creatorSessionId":result.get("creatorSessionId")}),
                 );
             }
             if matches!(
-                result["status"].as_str(),
+                result.get("status").and_then(Value::as_str),
                 Some("started" | "rejected" | "uncertain")
             ) {
                 return Ok(result.clone());
             }
-            if operation == "started" && result["status"] != "launching" {
+            if operation == "started"
+                && result.get("status").and_then(Value::as_str) != Some("launching")
+            {
                 return Err("Creator startup not confirmed".into());
             }
-            if operation == "rejected" && result["status"] != "claimed" {
+            if operation == "rejected"
+                && result.get("status").and_then(Value::as_str) != Some("claimed")
+            {
                 return Err(
                     "Already attempted creator cannot be reported rejected before launch".into(),
                 );
@@ -302,11 +311,9 @@ impl Channel {
         if let Err(error) = self.creator_live(workspace) {
             if self.invalidated
                 && self.creator_observable(workspace).is_ok()
-                && self
-                    .creation
-                    .attempts
-                    .get(id)
-                    .is_some_and(|(_, result)| result["status"] == "claimed")
+                && self.creation.attempts.get(id).is_some_and(|(_, result)| {
+                    result.get("status").and_then(Value::as_str) == Some("claimed")
+                })
             {
                 let request = self.creation.attempts[id].0.clone();
                 self.creator_save(request, "rejected")?;
@@ -320,7 +327,7 @@ impl Channel {
             .get(id)
             .ok_or("Creator request not claimed")?;
         if original != &request
-            || result["status"] != "claimed"
+            || result.get("status").and_then(Value::as_str) != Some("claimed")
             || session != format!("guided-create-task-request-{id}")
         {
             return Err(
