@@ -222,7 +222,7 @@ Rank slices by expected test savings against effort and risk. Extract the decisi
 
 |   # | Slice                      | Owners                                                                                              | Estimated rewrite |
 | --: | -------------------------- | --------------------------------------------------------------------------------------------------- | ----------------: |
-|   1 | Git state tab              | `TaskCockpitGitStateTab`, `TaskCockpitShell`                                                        |   5 tests, 127 KB |
+|   1 | Git state tab              | `TaskCockpitGitStateTab`, `taskGitState`, `gitSlice`                                                |    2 tests, 87 KB |
 |   2 | App settings               | `AppSettingsModal`                                                                                  |    3 tests, 78 KB |
 |   3 | Workspace setup flow       | `useWorkspaceSetupFlow`                                                                             |     1 test, 44 KB |
 |   4 | Kanban velocity            | `KanbanVelocityDialog`                                                                              |     1 test, 32 KB |

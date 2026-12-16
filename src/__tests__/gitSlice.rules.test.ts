@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { gitSlice } from "../features/git/state/gitSlice";
-import type { GitRepoStatus } from "../shared/git";
+import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
+import type { GitComparisonEntry, GitRepoStatus } from "../shared/git";
+import { createTestStore, makeWorkspaceSummary } from "./factories";
 
 const { reducer, actions } = gitSlice;
 type GitState = ReturnType<typeof gitSlice.getInitialState>;
@@ -420,5 +422,117 @@ describe("gitSlice — pending native git sync", () => {
 
     const cleared = reducer(withDiagnostic, actions.gitSyncDiagnosticCleared());
     expect(cleared.currentGitSyncDiagnostic).toBeNull();
+  });
+});
+
+describe("gitSlice — comparison context safety", () => {
+  const entry: GitComparisonEntry = {
+    path: "same.txt",
+    oldPath: null,
+    status: "M",
+    scope: "branch",
+  };
+
+  it("preserves the first-open invalidation fact baseline and advances only retained return epochs", () => {
+    const store = createTestStore();
+    store.dispatch(actions.comparisonOpened("ctx"));
+    expect(store.getState().git.comparisonContexts.ctx.invalidationRevision).toBe(0);
+    store.dispatch(actions.comparisonClosed("ctx"));
+    store.dispatch(actions.comparisonInvalidated(null));
+    expect(store.getState().git.comparisonContexts.ctx.invalidationRevision).toBe(0);
+    store.dispatch(actions.comparisonOpened("ctx"));
+    expect(store.getState().git.comparisonContexts.ctx.invalidationRevision).toBe(1);
+    store.dispatch(actions.comparisonInvalidated(null));
+    expect(store.getState().git.comparisonContexts.ctx.invalidationRevision).toBe(2);
+  });
+  it("bounds recent reviews, promotes return recency, invalidates association replacement and keeps inactive hints quiet", () => {
+    const store = createTestStore();
+    const open = (id: string, taskPath = id) =>
+      store.dispatch(actions.comparisonOpened({ contextId: id, taskPath }));
+    open("A");
+    store.dispatch(
+      actions.comparisonReviewChanged({
+        contextId: "A",
+        visibleCount: 200,
+        collapsedRoots: ["/repo"],
+        viewport: { listTop: 93, viewerTop: 140, viewerLeft: 60 },
+      }),
+    );
+    store.dispatch(
+      actions.comparisonFileSelected({ contextId: "A", selected: { root: "/repo", entry } }),
+    );
+    store.dispatch(actions.comparisonClosed("A"));
+    for (const id of ["B", "C", "D"]) {
+      open(id);
+      store.dispatch(actions.comparisonClosed(id));
+    }
+    const inactive = store.getState().git.comparisonContexts.A;
+    store.dispatch(actions.comparisonInvalidated(null));
+    expect(store.getState().git.comparisonContexts.A).toBe(inactive);
+    open("A");
+    expect(store.getState().git.comparisonContexts.A.review.visibleCount).toBe(200);
+    expect(store.getState().git.comparisonContexts.A.selected?.entry).toEqual(entry);
+    store.dispatch(actions.comparisonClosed("A"));
+    open("E");
+    expect(Object.keys(store.getState().git.comparisonContexts)).toEqual(["C", "D", "A", "E"]);
+    store.dispatch(actions.comparisonClosed("E"));
+    open("A-new-association", "A");
+    expect(store.getState().git.comparisonContexts.A).toBeUndefined();
+    expect(store.getState().git.comparisonContexts["A-new-association"].selected).toBeNull();
+    open("A");
+    expect(store.getState().git.comparisonContexts.A.review.viewport.listTop).toBe(0);
+    expect(store.getState().git.comparisonContexts.A.review.visibleCount).toBe(100);
+  });
+
+  it("invalidates all retained reviews on actual workspace replacement, not same-root summary refresh", () => {
+    const store = createTestStore();
+    store.dispatch(workspaceLoaded(makeWorkspaceSummary({ root: "/first" })));
+    store.dispatch(actions.comparisonOpened("A"));
+    store.dispatch(actions.comparisonClosed("A"));
+    const generation = store.getState().git.workspaceGeneration;
+    store.dispatch(workspaceLoaded(makeWorkspaceSummary({ root: "/first" })));
+    expect(store.getState().git.comparisonContexts.A).toBeTruthy();
+    store.dispatch(workspaceLoaded(makeWorkspaceSummary({ root: "/second" })));
+    expect(store.getState().git.comparisonContexts).toEqual({});
+    expect(store.getState().git.workspaceGeneration).toBe(generation + 1);
+    store.dispatch(workspaceLoaded(makeWorkspaceSummary({ root: "/first" })));
+    store.dispatch(actions.comparisonOpened("A"));
+    expect(store.getState().git.comparisonContexts.A.selected).toBeNull();
+    expect(store.getState().git.comparisonContexts.A.observations).toEqual([]);
+  });
+
+  it("leaves idle and unchanged facts stable while explicit relevant invalidations retain freshness", () => {
+    const store = createTestStore();
+    store.dispatch(actions.allReposGitStatusLoaded([]));
+    const idle = store.getState().git;
+    store.dispatch(actions.allReposGitStatusRefreshed([]));
+    expect(store.getState().git).toEqual(idle);
+    store.dispatch(actions.comparisonOpened("ctx"));
+    const context = store.getState().git.comparisonContexts.ctx;
+    store.dispatch(actions.allReposGitStatusRefreshed([]));
+    expect(store.getState().git.comparisonContexts.ctx).toBe(context);
+    store.dispatch(actions.comparisonInvalidated(null));
+    expect(store.getState().git.comparisonContexts.ctx.invalidationRevision).toBe(
+      context.invalidationRevision + 1,
+    );
+    store.dispatch(actions.comparisonClosed("ctx"));
+    const closed = store.getState().git;
+    store.dispatch(actions.allReposGitStatusRefreshed([]));
+    expect(store.getState().git).toEqual(closed);
+  });
+
+  it("reducer default never replaces an existing selection, including an unavailable one", () => {
+    const store = createTestStore();
+    store.dispatch(actions.comparisonOpened({ contextId: "c", taskPath: "/t" }));
+    const gone = { root: "/repo", entry: { ...entry, path: "gone.txt" } };
+    store.dispatch(actions.comparisonFileSelected({ contextId: "c", selected: gone }));
+    const revision = store.getState().git.comparisonContexts.c.selectionRevision;
+    store.dispatch(
+      actions.comparisonDefaultSelected({ contextId: "c", selected: { root: "/repo", entry } }),
+    );
+    expect(store.getState().git.comparisonContexts.c.selected).toEqual(gone);
+    expect(store.getState().git.comparisonContexts.c.selectionRevision).toBe(revision);
+    store.dispatch(actions.comparisonDefaultSelected({ contextId: "missing", selected: gone }));
+    expect(store.getState().git.comparisonContexts.missing).toBeUndefined();
   });
 });
