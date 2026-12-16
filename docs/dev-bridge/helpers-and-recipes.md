@@ -2,7 +2,7 @@
 
 ← [Dev bridge runbook](../dev-bridge.md)
 
-Read this page for one of the small smoke recipes below. The runbook's launch, isolation and [evidence](../dev-bridge.md#smoke-evidence-contract) rules apply. Raw commands here have no wrapper form; send them with `scripts/dev_bridge.sh raw` (see `scripts/dev_bridge.sh help raw`).
+Read this page for one of the small smoke recipes below. Follow the [runbook's launch and isolation rules](../dev-bridge.md#launch-modes) and the [smoke evidence contract](screenshots.md#smoke-evidence-contract). Raw commands here have no wrapper form; send them with `scripts/dev_bridge.sh raw` (see `scripts/dev_bridge.sh help raw`).
 
 ## Evidence selection examples
 
@@ -42,7 +42,7 @@ scripts/dev_bridge.sh send-pi-input '/name SmokeBridge'
 scripts/dev_bridge.sh wait-for-text 'SmokeBridge' 10000 '.pi-session-tab-button.active'
 ```
 
-The cockpit should be open with `SmokeBridge` selected in Sidebar AI Sessions. Use the [capture helper](../dev-bridge.md#screenshot-capture) to inspect the result.
+The cockpit should be open with `SmokeBridge` selected in Sidebar AI Sessions. Use the [capture helper](screenshots.md#screenshot-capture) to inspect the result.
 
 ## First-run wizard smoke
 

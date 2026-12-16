@@ -18,5 +18,5 @@ repeat allocated-block, reclaimability and sample-age explanations verbatim; dee
 measurement caveats belong in existing diagnostics/docs. This is a placement example,
 not mandated strings or a request for new measurement/breakdown capabilities.
 
-For Pivan, [Smoke evidence](dev-bridge.md#smoke-evidence-contract) owns how the
+For Pivan, [Smoke evidence](dev-bridge/screenshots.md#smoke-evidence-contract) owns how the
 rendered result is proved and the limits of that proof.

@@ -2,7 +2,7 @@
 
 ← [Dev bridge runbook](../dev-bridge.md)
 
-Start with the runbook's [disposable smoke example](../dev-bridge.md#disposable-development-smoke-recommended-for-task-fixtures). Apply the fixture, isolation and admission rules here before running it. The runbook's [evidence contract](../dev-bridge.md#smoke-evidence-contract) still applies.
+Start with the runbook's [disposable smoke example](../dev-bridge.md#disposable-development-smoke-recommended-for-task-fixtures). Apply the fixture, isolation and admission rules here before running it. Follow the [smoke evidence contract](screenshots.md#smoke-evidence-contract).
 
 ## Managed sessions
 

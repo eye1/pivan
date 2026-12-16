@@ -320,6 +320,6 @@ Review and validate the source baseline first, then align only the selected work
 when authorized and needed, in a separate worktree/PR. Rerun drift: required drift
 must be zero or explicitly classified; extras and seed variance remain informational.
 Shared workspace guidance has separate ownership. Apply [guidance adoption](#bundled-harness-skills)
-and the [explicit production-verification route](development-testing.md#explicit-local-production-verification)
+and the [explicit production-verification route](contributor-setup.md#explicit-local-production-verification)
 for packaged/scaffold behavior; docs or policy alignment alone needs no install.
 This does not authorize multi-workspace sync.

@@ -38,12 +38,6 @@
       "reason": "Existing interface contract includes wire cases and refusal conditions."
     },
     {
-      "path": "docs/development-testing.md",
-      "section": "## Validation",
-      "bytes": 8286,
-      "reason": "The local validation command list keeps the Rust gate and informational report together alongside the harness commands and retains the pre-push guard requirements."
-    },
-    {
       "path": "docs/editor-documents.md",
       "section": "## Read-only tool log previews",
       "bytes": 8493,

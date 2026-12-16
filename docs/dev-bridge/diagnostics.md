@@ -36,7 +36,7 @@ identity in diagnostics; port/app labels alone do not prove profile isolation.
 Do not bypass the disposable launcher's scratch-only boundary. Sharing an existing
 Pi login needs operator authority; do not duplicate or log credential values.
 
-After [checkout preparation](../development-testing.md#prepare-a-checkout), set the
+After [checkout preparation](../contributor-setup.md#prepare-a-checkout), set the
 inputs below to qualified paths, a unique instance label and unused ports.
 `PROFILE` must be a fresh private directory; `CARGO_HOME` and `RUSTUP_HOME` must
 point to the existing toolchain, not the new HOME. `PRIMARY_REPO` is the canonical
