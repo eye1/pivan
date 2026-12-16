@@ -118,7 +118,7 @@
     {
       "path": "docs/pivan-harness-cli.md",
       "section": "(file)",
-      "bytes": 173618,
+      "bytes": 173615,
       "reason": "T2291 replaces the long reference with a command index and owner-specific command guides."
     },
     {
@@ -237,7 +237,7 @@
     },
     {
       "path": "src-tauri/harness-prompts/guided-create-task.md",
-      "bytes": 9527,
+      "bytes": 9072,
       "reason": "T2294 routes rare guided intake and publication instructions to the task skill while retaining the template inputs."
     },
     {
@@ -252,13 +252,8 @@
     },
     {
       "path": "src-tauri/harness-skills/.agents/skills/task/task-execution.md",
-      "bytes": 18743,
+      "bytes": 18734,
       "reason": "Keeps saved CI, foreground waiting, checked merge and stop details out of the preloaded task entry. Move diagnosis and repair to a focused helper to fit."
-    },
-    {
-      "path": "src-tauri/harness-skills/.agents/skills/task/task-lifecycle.md",
-      "bytes": 18227,
-      "reason": "T2293 moves guided creation into its own helper, leaving activation and completion in the lifecycle guide."
     }
   ]
 }

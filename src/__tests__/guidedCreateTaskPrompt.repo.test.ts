@@ -54,6 +54,7 @@ const templateHeading = "### Selected task template/type — original guidance";
 const operatorHeading = "### Operator additions — rough idea from creation dialog";
 const attachmentHeading = "## Submitted screenshots — operator evidence";
 const handoffHeading = "## Autostart implementation — captured operator opt-in";
+const creationPath = "src-tauri/harness-skills/.agents/skills/task/task-create.md";
 const lifecyclePath = "src-tauri/harness-skills/.agents/skills/task/task-lifecycle.md";
 
 function promptFor(intake: GuidedCreateTaskIntake = general) {
@@ -228,9 +229,9 @@ describe("Guided Create supplied inputs", () => {
       "/private/var/alias-like/",
     ])
       expect(prompt).not.toContain(absent);
-    const lifecycle = readFileSync(lifecyclePath, "utf8");
-    expect(lifecycle).toContain(importCommand);
-    expect(lifecycle).toContain("A nonzero exit or broken link blocks readiness and autostart");
+    const creation = readFileSync(creationPath, "utf8");
+    expect(creation).toContain(importCommand);
+    expect(creation).toContain("A nonzero exit or broken link blocks readiness and autostart");
   });
 
   it("omits retention work for text-only intake", () => {
@@ -253,7 +254,7 @@ describe("Guided Create repository contracts", () => {
       "Check duplicates and overlap with bounded `INDEX.md` searches by id, slug or title",
       "`task/SKILL.md`",
       "`task/task-state.md`",
-      "`task/task-lifecycle.md` → Create a new task",
+      "`task/task-create.md` → Create a new task",
       "read only matching candidate checklists",
       "name in the packet the doc sections",
       "verified source/test entry points",
@@ -276,8 +277,8 @@ describe("Guided Create repository contracts", () => {
       "Once complete, do not ask for a separate final approval",
       "**Where improvements belong**",
       "`PIVAN_SOURCE_AVAILABLE`",
-      "For new Kanban defaults, follow `task/task-lifecycle.md` → Create a new task",
-      "While still `creating`, follow `task/task-lifecycle.md` → Create a new task for packet checks and progress sync",
+      "For new Kanban defaults, follow `task/task-create.md` → Create a new task",
+      "While still `creating`, follow `task/task-create.md` → Create a new task for packet checks and progress sync",
       "Post-creation summary",
     ])
       expect(prompt).toContain(rule);
@@ -301,9 +302,9 @@ describe("Guided Create repository contracts", () => {
     expect(prompt).not.toMatch(/read the selected epic[^.]*INDEX\.md;|\{\{\w+\}\}/i);
   });
 
-  it("uses the lifecycle's combined check after screenshot import and before progress sync", () => {
+  it("uses the creation helper's combined check after screenshot import and before progress sync", () => {
     const creation = section(
-      readFileSync(lifecyclePath, "utf8"),
+      readFileSync(creationPath, "utf8"),
       "## Create a new task",
       "### Intent-first engineering formation",
     );
@@ -368,17 +369,25 @@ describe("Guided Create repository contracts", () => {
       const chainHeading = "## Executable successor chains";
       expect(prompt.split(chainHeading)).toHaveLength(2);
       const chain = section(prompt, chainHeading, "## Start configuration");
+      expect(chain).toContain("`task/task-create.md` → Requested executable chains");
+      const owner = section(
+        readFileSync(creationPath, "utf8"),
+        "### Requested executable chains",
+        "### Prepared change",
+      );
       for (const rule of [
-        "`task/task-lifecycle.md` → Requested executable chains",
-        "`docs/task-successors.md` → Guided creation recipe",
-        "clarify ambiguous dependency-only requests",
+        "Guided creation recipe",
+        "ask when a dependency-only request is ambiguous",
+        "An explicit chain request authorizes declaration only",
         "never invoke `task-start`, `--approve-chain` or successor registration",
         "Links declared",
         "Chain validated",
         "Approval granted",
         "Execution started",
-      ])
-        expect(chain).toContain(rule);
+      ]) {
+        expect(owner).toContain(rule);
+        expect(chain).not.toContain(rule);
+      }
       if (autostartImplementation) {
         expect(prompt.indexOf(handoffHeading)).toBeGreaterThan(prompt.indexOf(chainHeading));
       } else {
@@ -402,8 +411,8 @@ describe("Guided Create repository contracts", () => {
   });
 
   it("limits bounded-fix guidance to newly declared chains in the creation owners", () => {
-    const lifecycle = readFileSync(lifecyclePath, "utf8");
-    const [creation, iteration] = lifecycle.split("## Start a new iteration");
+    const creation = readFileSync(creationPath, "utf8");
+    const iteration = readFileSync(lifecyclePath, "utf8");
     const recipe = readFileSync("docs/task-successors.md", "utf8");
     const topic = "Bounded task-needed fixes in new chain contracts";
     expect(creation.split("### Requested executable chains")[1]).toContain(topic);

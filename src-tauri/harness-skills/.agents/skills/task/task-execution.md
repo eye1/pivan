@@ -39,7 +39,7 @@ Start consent. Stop/Pause, worker ownership and successor consent remain separat
 4. Read the epic's `repos.json` in full when present. Retained task inputs and
    outputs go in primary-workspace `artifacts/<epic>/<task>/`, not legacy `content/`.
    Guided Create screenshots instead follow the temporary-evidence rule in
-   [task creation](task-lifecycle.md#create-a-new-task).
+   [task creation](task-create.md#create-a-new-task).
 5. Summarize state briefly, then do the next unfinished item unless a real gate
    blocks it. Missing optional packet material may itself be the work.
 
@@ -66,10 +66,10 @@ A task is for development and risky delivery, not for operating the workspace. W
 
 - **Workspace administration**, including installing an existing custom skill or package as supplied, with its scripts and dependency metadata. A Git-tracked workspace or a script inside the package is not a task trigger.
 - **App operations** from existing sources and runbooks: open, rebuild or restart, without editing maintained source. Ignored build output is not a tracked change.
-- **Inspection, debugging and bounded RCA** that leave maintained source unchanged. A fix you find is development: stop there and use its owning task, or ask about one. Alternatively, once the operator confirms, prepare it in scratch for a delivery-only task ([prepared change](task-lifecycle.md#prepared-change-bookkeeping-delivery)).
+- **Inspection, debugging and bounded RCA** that leave maintained source unchanged. A fix you find is development: stop there and use its owning task, or ask about one. Alternatively, once the operator confirms, prepare it in scratch for a delivery-only task ([prepared change](task-create.md#prepared-change-bookkeeping-delivery)).
 - Read-only inspection, rerunning validation and unchanged authorized mirroring.
 
-Use a task before developing or changing maintained implementation (including authoring or modifying those scripts), a release or tag, a manual deploy or production change, a substantive policy/safety/visibility/approval decision or bypass request, or a separately scoped durable deliverable. Bookkeeping inside an existing task needs no second task. Harness improvements are never implemented inline; follow [Where improvements belong](task-lifecycle.md#where-improvements-belong) for their intake.
+Use a task before developing or changing maintained implementation (including authoring or modifying those scripts), a release or tag, a manual deploy or production change, a substantive policy/safety/visibility/approval decision or bypass request, or a separately scoped durable deliverable. Bookkeeping inside an existing task needs no second task. Harness improvements are never implemented inline; follow [Where improvements belong](task-create.md#where-improvements-belong) for their intake.
 
 An epic assistant records such task-free operations and operator decisions in the epic trace (`epic` skill → Epic trace).
 

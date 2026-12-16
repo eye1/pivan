@@ -259,9 +259,7 @@ for (const path of ["direct", "compiled asset"] as const) {
         expect(parts[manifestAt + 1].title).toBe(
           "Attachment inspection and retention requirements",
         );
-        expect(parts[manifestAt + 1].body).toContain(
-          "`task/task-lifecycle.md` → Create a new task",
-        );
+        expect(parts[manifestAt + 1].body).toContain("`task/task-create.md` → Create a new task");
         expect(prompt).not.toContain(image.name);
         const operator = parts.find(({ title }) => title.startsWith("Operator additions"))!;
         expect(operator.body).toContain(
@@ -376,7 +374,7 @@ for (const path of ["direct", "compiled asset"] as const) {
         target: { mode: "new" },
       });
       const prereads = sections(prompt).find(({ title }) => title === "Before drafting")!;
-      expect(prereads.body).toContain("`task/task-lifecycle.md` → **Where improvements belong**");
+      expect(prereads.body).toContain("`task/task-create.md` → **Where improvements belong**");
       expect(prereads.body).toContain("`PIVAN_SOURCE_AVAILABLE`");
       expect(prompt).not.toContain("ordinary `🟡 Not started` tasks in **E0001**");
     });
@@ -417,7 +415,7 @@ for (const path of ["direct", "compiled asset"] as const) {
 }
 
 it("keeps the bundled improvement intake owner explicit about source and report-only routes", () => {
-  const skill = readFileSync(`${skillsRoot}/task/task-lifecycle.md`, "utf8");
+  const skill = readFileSync(`${skillsRoot}/task/task-create.md`, "utf8");
   const routing = sections(skill).find(({ title }) => title === "Where improvements belong")!.body;
   expect(routing).toContain("`0` or unset means it is not");
   expect(routing).toMatch(/Pivan prompt files \| Product epic \| \*\*E0001\*\*/);

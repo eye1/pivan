@@ -30,8 +30,9 @@ Resolve advertised helpers relative to this skill, never legacy copies. Read onl
 what the action needs:
 
 - [Task state](task-state.md): mandatory sweep, friction, trace and progress sync.
-- [Lifecycle](task-lifecycle.md): list, create, iterate, [reopen a Done task](task-lifecycle.md#reopen-a-done-task),
-  release lock and prepared change; closing reads both close judgment and close ceremony.
+- [Creation](task-create.md): create a task, route an improvement, declare a chain or prepare a change.
+- [Lifecycle](task-lifecycle.md): list, iterate, [reopen a Done task](task-lifecycle.md#reopen-a-done-task)
+  and release lock; closing reads both close judgment and close ceremony.
 - [Execution details](task-execution.md): action-specific procedures routed below.
 - [Kanban stages](kanban-stages.md): stage selection before planning or moving a card.
 - [Checklist schema](checklist-schema.md): task-file format and structural verification.
@@ -50,7 +51,7 @@ Readiness is not Start consent; existing Stop/Pause, worker and successor contro
 ### Ordinary intake and legacy Proposed safety
 
 New tasks, including harness improvements, are complete and `🟡 Not started` under
-[creation](task-lifecycle.md#create-a-new-task). Historical `🔵 Proposed` is closed
+[creation](task-create.md#create-a-new-task). Historical `🔵 Proposed` is closed
 history, never started or converted.
 
 ## Active execution rhythm
@@ -76,7 +77,7 @@ It is not source delivery or permission for a manual direct-main push.
 ## Ticket boundary for operational actions
 
 Before deciding whether an operation needs a task, read [the ticket boundary](task-execution.md#ticket-boundary-for-operational-actions).
-For an approved content-only handoff, read [prepared change](task-lifecycle.md#prepared-change-bookkeeping-delivery).
+For an approved content-only handoff, read [prepared change](task-create.md#prepared-change-bookkeeping-delivery).
 
 ## Unified run contract
 

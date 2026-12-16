@@ -49,7 +49,7 @@ and operator agree a plan in conversation, a tool can save it and a view can sho
 it, without the view starting to grade or veto plans. Explicitly requested editing or
 automation is legitimate scope; do not reject it merely because another task did.
 [clean-code](../clean-code/SKILL.md#separation-of-concerns-first) owns boundary design;
-[task formation](../task/task-lifecycle.md#intent-first-engineering-formation)
+[task formation](../task/task-create.md#intent-first-engineering-formation)
 owns the procedure, not a new semantic validator.
 
 ## Recognize the detour and choose a better alternative
