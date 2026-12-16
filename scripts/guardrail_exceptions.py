@@ -319,6 +319,16 @@ def render_suppressions(lines: list[str], suppressions: dict, since: str | None)
         lines.append(f"  not scanned (unparseable): {path}")
 
 
+def byte_limit_changes(registries: list[dict]) -> Counter:
+    changes: Counter = Counter()
+    for entry in registries:
+        for item in entry["changed"]:
+            old, new = item["fields"].get("bytes", (None, None))
+            if type(old) is int and type(new) is int:
+                changes["raised" if new > old else "lowered"] += 1
+    return changes
+
+
 def render_text(report: dict) -> str:
     total = sum(entry["count"] for entry in report["registries"])
     head = f"Guardrail exceptions: {total} registry rows in {len(report['registries'])} lists"
@@ -328,6 +338,8 @@ def render_text(report: dict) -> str:
         removed = sum(len(entry["removed"]) for entry in report["registries"])
         changed = sum(len(entry["changed"]) for entry in report["registries"])
         head += f"; since {report['ref']}: +{added} -{removed} ~{changed}, net {signed(net)}"
+        byte_limits = byte_limit_changes(report["registries"])
+        head += f"; byte limits: {byte_limits['raised']} raised, {byte_limits['lowered']} lowered"
     lines = [head, "", "Registries"]
     width = max(len(f"{entry['file']}:{entry['list']}") for entry in report["registries"])
     for entry in report["registries"]:
@@ -379,7 +391,7 @@ def write_outputs(root: Path, args: argparse.Namespace) -> None:
 
 def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--since", metavar="REF", help="also show rows and suppressions added or removed since this Git ref")
+    parser.add_argument("--since", metavar="REF", help="also show additions, removals and changes since this Git ref")
     parser.add_argument("--oldest", metavar="N", type=int, default=10, help="number of oldest rows to list (default: 10)")
     parser.add_argument("--json", action="store_true", help="print the report as JSON")
     parser.add_argument("--facts", metavar="PATH", help="write the review measurements as JSON for an analysis")
