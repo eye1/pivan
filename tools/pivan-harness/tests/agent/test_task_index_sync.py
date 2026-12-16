@@ -87,6 +87,27 @@ def test_refusal_or_warning_leaves_files_untouched(facts, monkeypatch, problem, 
     assert contents == snapshot
 
 
+def test_checked_summary_uses_verified_snapshot_even_if_target_changes(facts, monkeypatch):
+    root, epic, task, contents, calls = facts
+    checklist = task / "checklist.md"
+    monkeypatch.setattr(sync, "exact_task_directory", lambda *_: (task, "T0001"))
+    valid = ("# Task T0001 — Fixture\n\n## Status: 🟡 In progress\n**Epic:** E9999-demo\n\n"
+             "## Goal\n\nFixture.\n\n## Phases\n\n### Phase 1 — Work\n- [x] A\n- [ ] B\n")
+
+    def read_then_replace(path):
+        calls.append(("verified-read", path))
+        contents[checklist] = "## Status: ✅ Done\n"
+        return valid
+
+    monkeypatch.setattr(sync, "read_creation_file", read_then_replace)
+    sync.sync_checked_progress(root, task, lambda kind, *_: calls.append((kind,)))
+    assert ("read", checklist) not in calls
+    assert calls.count(("verified-read", checklist)) == 1
+    assert calls.index(("verified",)) < calls.index(("write", epic / "INDEX.md"))
+    assert "50% | 🟡 In progress" in contents[epic / "INDEX.md"]
+    assert "🟡 In progress" in contents[root / "README.md"]
+
+
 def test_duplicate_guard_gathers_both_kinds_of_evidence_before_refusing(monkeypatch):
     epic = Path("/fixture/epics/E9999-demo")
     index = epic / "INDEX.md"

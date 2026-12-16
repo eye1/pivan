@@ -17,6 +17,7 @@ VIEW_FIELDS = FIELDS + ",mergeCommit,mergedAt"
 REPO_URL = "https://github.com/eye1/pivan"
 REASON = "workflow identity unavailable and repository is not enrolled"
 BRIEF = "Operators see the task brief on top of each new PR."
+REFERENCE = "Task: T0961 — task-pr"
 STUB_GOAL = "Task stub for `task-pr`. Expand this section with the real task goal before work begins."
 
 
@@ -223,6 +224,7 @@ class TaskPrTest(unittest.TestCase):
         create = next(c["args"] for c in self.calls() if c["args"][:2] == ["pr", "create"])
         self.assertEqual(create[create.index("--body-file") + 1], str(body.resolve()))
         self.assertEqual(self.create_count(), 1)
+        self.assertEqual((self.root / "created-body").read_bytes(), body.read_bytes())
 
     def test_open_pr_idempotence_without_title(self):
         for _ in range(2):
@@ -638,21 +640,21 @@ class TaskPrTest(unittest.TestCase):
     def test_new_pr_body_starts_with_goal_for_inline_file_and_default_bodies(self):
         task = self.task(goal=BRIEF)
         self.assertEqual(self.created_body("--task", str(task), "--body", "What changed\n\nWorker body."),
-                         f"{BRIEF}\n\nWhat changed\n\nWorker body.")
+                         f"{BRIEF}\n\nWhat changed\n\nWorker body.\n\n{REFERENCE}\n")
         worker = self.root / "worker body.md"
-        worker.write_text("## What changed\n- one\n")
-        self.assertEqual(self.created_body("--task", str(task), "--body-file", str(worker)),
-                         f"{BRIEF}\n\n## What changed\n- one\n")
-        self.assertEqual(worker.read_text(), "## What changed\n- one\n")
-        self.assertEqual(self.created_body("--task", str(task)), f"{BRIEF}\n\nPivan task PR")
+        worker.write_text(f"## What changed\n- one\n\n{REFERENCE}\n")
+        self.assertEqual(self.created_body("--task", str(task / "kanban.json"), "--body-file", str(worker)),
+                         f"{BRIEF}\n\n## What changed\n- one\n\n{REFERENCE}\n")
+        self.assertEqual(worker.read_text(), f"## What changed\n- one\n\n{REFERENCE}\n")
+        self.assertEqual(self.created_body("--task", str(task)), f"{BRIEF}\n\nPivan task PR\n\n{REFERENCE}\n")
 
     def test_goal_links_reduce_to_labels_and_lines_collapse(self):
         goal = "Operators see the [task brief](plan.md)\non top of each new PR."
         task = self.task(goal=goal)
         self.assertEqual(self.created_body("--task", str(task), "--body", "Body"),
-                         "Operators see the task brief on top of each new PR.\n\nBody")
+                         f"{BRIEF}\n\nBody\n\n{REFERENCE}\n")
 
-    def test_no_task_or_unusable_goal_leaves_body_unchanged(self):
+    def test_reference_is_independent_of_brief_availability(self):
         self.assertEqual(self.created_body("--body", "Plain body"), "Plain body")
         cases = {
             "no goal section": "## Status: 🟡 In progress\n**Task creation state:** finalized\n\n## Phases\n\n- [ ] Step.\n",
@@ -662,12 +664,26 @@ class TaskPrTest(unittest.TestCase):
         for name, text in cases.items():
             with self.subTest(name):
                 task = self.task_with_checklist(text)
-                self.assertEqual(self.created_body("--task", str(task), "--body", "Plain body"), "Plain body")
+                self.assertEqual(self.created_body("--task", str(task), "--body", "Plain body"),
+                                 f"Plain body\n\n{REFERENCE}\n")
 
     def test_existing_brief_is_not_added_twice(self):
         task = self.task(goal=BRIEF)
         body = f"{BRIEF}\n\nWorker body."
-        self.assertEqual(self.created_body("--task", str(task), "--body", body), body)
+        self.assertEqual(self.created_body("--task", str(task), "--body", body), f"{body}\n\n{REFERENCE}\n")
+
+    def test_conflicting_reference_warns_in_preview_and_creation_without_replacement(self):
+        task = self.task(goal=BRIEF)
+        body = "Body.\n\nTask: T2222 — different-task\n"
+        args = ("--repo", str(self.repo), "--title", "Reference test", "--task", str(task), "--body", body)
+        preview = self.run_helper(*args, "--dry-run")
+        self.assertEqual(preview.returncode, 0, preview.stderr)
+        self.assertIn(f"expected {REFERENCE}", preview.stderr)
+        self.assertEqual(self.calls(), [])
+        result = self.run_helper(*args)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(f"expected {REFERENCE}", result.stderr)
+        self.assertEqual((self.root / "created-body").read_text(), f"{BRIEF}\n\n{body}")
 
     def test_dry_run_states_brief_without_github_calls(self):
         task = self.task(goal=BRIEF)
@@ -675,6 +691,7 @@ class TaskPrTest(unittest.TestCase):
                                  "--body", "Body", "--dry-run")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn(BRIEF, result.stdout)
+        self.assertIn(REFERENCE, result.stdout)
         self.assertEqual(self.calls(), [])
 
     def test_reused_open_pr_is_neither_recreated_nor_edited(self):

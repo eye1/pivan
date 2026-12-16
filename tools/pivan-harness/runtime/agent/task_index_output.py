@@ -2,6 +2,7 @@ import sys
 
 
 _NOTICES = {
+    "verified": "✅ verified {} checklist.md",
     "task": "  task: {} → {} (checklist.md) | {}",
     "blank-line-repair": "  INDEX.md: repaired blank-line table break",
     "deprecated-status-removed": "  INDEX.md: removed deprecated epic status line",

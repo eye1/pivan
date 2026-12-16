@@ -9,6 +9,7 @@ TITLE=""
 BODY=""
 BODY_FILE=""
 TASK_PATH=""
+EXPLICIT_TASK=0
 DRAFT=0
 DRY_RUN=0
 VIEW_ONLY=0
@@ -35,8 +36,9 @@ Options:
   --body <text>         Inline PR body for a new PR
   --body-file <path>    PR body file; relative paths use the caller directory
   --task <path>         Task folder or kanban.json. Required explicitly with --save.
-                        For publication, records the PR and enrolls CI; if omitted, a canonical
-                        PR body backlink `- Task folder: <path>` is used when present.
+                        New PRs with a canonical explicit task get a `Task: TNNNN — <slug>` line.
+                        Dry-run previews it; conflicting authored references are kept with a warning.
+                        For recording and CI, omission still permits a `- Task folder: <path>` backlink.
   --draft               Create a draft PR
   --view-only           Print existing PR JSON and a compact fact line, including merge facts when merged
   --save                With --view-only, also save PR JSON to task evidence scratch and print its path
@@ -101,6 +103,7 @@ while [ $# -gt 0 ]; do
     --task)
       [ $# -ge 2 ] || fail "--task requires a value"
       TASK_PATH="$2"
+      EXPLICIT_TASK=1
       shift
       ;;
     --pr)
@@ -242,9 +245,12 @@ elif [ -n "$TASK_PATH" ]; then
 fi
 
 RUNTIME_DIR="$(cd "$(dirname "$0")" && pwd -P)"
+BRIEF_HELPER="$RUNTIME_DIR/rh-task-pr-brief.py"
+REFERENCE_TASK=""
+if [ "$EXPLICIT_TASK" -eq 1 ]; then REFERENCE_TASK="$TASK_PATH"; fi
 BRIEF=""
 if [ -n "$TASK_PATH" ] && [ "$VIEW_ONLY" -eq 0 ]; then
-  BRIEF=$(python3 "$RUNTIME_DIR/rh-task-pr-brief.py" brief "$TASK_PATH") || fail "could not read the task brief from the checklist Goal"
+  BRIEF=$(python3 "$BRIEF_HELPER" brief "$TASK_PATH") || fail "could not read the task brief from the checklist Goal"
 fi
 
 if [ "$DRY_RUN" -eq 1 ]; then
@@ -260,6 +266,9 @@ if [ "$DRY_RUN" -eq 1 ]; then
       "$(quote_for_display "$HEAD")" "$(quote_for_display "$BASE")"
     if [ -n "$BRIEF" ]; then
       printf 'Would prepend the task brief to the PR body: %s\n' "$BRIEF"
+    fi
+    if [ -n "$REFERENCE_TASK" ]; then
+      python3 "$BRIEF_HELPER" compose "$BRIEF" "$REFERENCE_TASK" "${BODY:-Pivan task PR}" "$BODY_FILE" || fail "could not preview the PR body"
     fi
     printf 'Would run from %s: gh pr create --base %s --head %s --title %s' \
       "$(quote_for_display "$REPO")" "$(quote_for_display "$BASE")" \
@@ -356,17 +365,11 @@ fi
 
 create_args=(pr create --repo "$REPOSITORY_URL" --base "$BASE" --head "$HEAD" --title "$TITLE")
 if [ "$DRAFT" -eq 1 ]; then create_args=("${create_args[@]}" --draft); fi
-if [ -n "$BRIEF" ]; then
+if [ -n "$BRIEF" ] || [ -n "$REFERENCE_TASK" ]; then
   BRIEF_TMP_DIR=$(mktemp -d) || fail "could not create PR body staging directory"
   trap 'rm -rf "$BRIEF_TMP_DIR"' EXIT
-  if [ -n "$BODY_FILE" ]; then
-    body_source="$BODY_FILE"
-  else
-    body_source="$BRIEF_TMP_DIR/body.md"
-    printf '%s' "${BODY:-Pivan task PR}" >"$body_source"
-  fi
   composed_body="$BRIEF_TMP_DIR/pr-body.md"
-  python3 "$RUNTIME_DIR/rh-task-pr-brief.py" compose "$BRIEF" "$body_source" "$composed_body" || fail "could not compose the PR body with the task brief"
+  python3 "$BRIEF_HELPER" compose "$BRIEF" "$REFERENCE_TASK" "${BODY:-Pivan task PR}" "$BODY_FILE" "$composed_body" || fail "could not compose the PR body"
   create_args=("${create_args[@]}" --body-file "$composed_body")
 elif [ -n "$BODY_FILE" ]; then
   create_args=("${create_args[@]}" --body-file "$BODY_FILE")

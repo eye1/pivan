@@ -36,6 +36,19 @@ def require_task_directory(path: Path) -> str:
     return match[1]
 
 
+def exact_task_directory(path: Path, workspace: Path) -> tuple[Path, str]:
+    path = path.absolute()
+    root = workspace / "epics"
+    if (path.parent.parent != root or not re.fullmatch(r"E[0-9]{4}-[a-z0-9]+(?:-[a-z0-9]+)*", path.parent.name)):
+        raise ValueError(f"Expected a task directory under {root}/E000N-slug/TNNNN-slug: {path}")
+    if any(part.is_symlink() for part in (root, path.parent, path)):
+        raise ValueError(f"Use the canonical task directory without symlinks: {path}")
+    task_id = require_task_directory(path)
+    if not path.is_dir():
+        raise ValueError(f"Task directory not found: {path}. Pass the existing directory, not a checklist file or task ID.")
+    return path, task_id
+
+
 def validate_task_path_argument(value: str, workspace: Path, invoker: Path | None = None) -> None:
     from caller_paths import resolve_relative
 
