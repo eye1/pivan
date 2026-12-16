@@ -53,6 +53,7 @@ it("keeps compact settings in order and the dismissal footer outside the scroll 
     "Claude Code",
     "AI sessions",
     "Kanban",
+    "Diagnostics",
     "Pi configuration",
   ]);
   expect(within(dialog).getByText("/fixture/Application Support/worktrees")).toBeVisible();

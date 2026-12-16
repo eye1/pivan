@@ -558,8 +558,8 @@
     "src/__tests__/factories/scenario.ts": 6450,
     "src/__tests__/factories/sessionEventAdapterHarness.ts": 8062,
     "src/__tests__/factories/settingsNative.ts": {
-      "bytes": 1717,
-      "reason": "Share typed Settings read fixtures between presentation and connected preference tests without duplicating native responses."
+      "bytes": 1796,
+      "reason": "Adds the Web Inspector status read the Settings modal now issues on open."
     },
     "src/__tests__/factories/shellParserClock.ts": 599,
     "src/__tests__/factories/store.ts": 2311,

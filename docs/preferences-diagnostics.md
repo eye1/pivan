@@ -296,6 +296,20 @@ enable; saved On remains disableable. The adjacent accessible disclosure retains
 full historical warning; essential billing/privacy/application meaning stays visible.
 [Integration behavior and limits](claude-code-subscription.md) owns the full contract.
 
+<a id="web-inspector-opt-in-t2271"></a>
+
+## Web Inspector opt-in
+
+Settings → **Diagnostics** shows `WebInspectorSettingsSection`, a switch backed only
+by `get_web_inspector_status` and `set_web_inspector_enabled`. The native
+`WKWebView.isInspectable` readback is authoritative: no Redux, `localStorage` or saved
+preference exists, and opening Settings queries it again. The app starts not inspectable
+(`devtools: false` stays in every window config); only the main window can enable it,
+on macOS 13.3 or newer. Enabling takes effect without a restart. Closing Settings leaves
+it on; disabling or quitting Pivan revokes it. A failed or late acknowledgement leaves the
+state unknown, with a visible refresh, never an assumed rollback. There is no dev-bridge
+route. The [heap snapshot runbook](web-inspector-heap-snapshot.md) owns the procedure.
+
 ## Retained outer owners (intentional, not pure by directory)
 
 - `store/slices/uiPrefsSlice.ts` remains the sole shared-consumer Redux owner;
