@@ -5,7 +5,7 @@ use std::os::unix::fs::{symlink, MetadataExt};
 mod localized;
 
 struct Fixture {
-    _temp: tempfile::TempDir,
+    temp: tempfile::TempDir,
     workspace: PathBuf,
     repos: PathBuf,
     trees: PathBuf,
@@ -18,7 +18,7 @@ impl Fixture {
             workspace: root.join("workspace"),
             repos: root.join("repos"),
             trees: root.join("trees"),
-            _temp: temp,
+            temp,
         };
         for p in [
             f.workspace.join("epics"),
@@ -206,7 +206,7 @@ fn rebind_generation_cancel_and_replaced_ancestors_release_streams() {
     let cancel = AtomicBool::new(false);
     f.cycle(&mut session, 7);
     fs::rename(f.workspace.join("epics"), f.workspace.join("old-epics")).unwrap();
-    symlink(f._temp.path(), f.workspace.join("epics")).unwrap();
+    symlink(f.temp.path(), f.workspace.join("epics")).unwrap();
     let changed = f.cycle(&mut session, 7);
     assert_eq!(changed.stage, "invalidated");
     cancel.store(true, Ordering::Release);
@@ -355,7 +355,7 @@ fn physical_partition_ignores_receipts_holds_and_lookalikes_without_writes() {
         fs::create_dir_all(tmp.join(path)).unwrap();
         fs::write(tmp.join(path).join("other"), b"not disposable").unwrap();
     }
-    let outside = f._temp.path().join("outside");
+    let outside = f.temp.path().join("outside");
     fs::create_dir(&outside).unwrap();
     fs::write(outside.join("sentinel"), vec![5; 32768]).unwrap();
     symlink(&outside, tmp.join("E0006")).unwrap();
@@ -634,7 +634,7 @@ fn deferred_shared_completion_publishes_even_without_another_step_in_that_row() 
     }
     let source = f.workspace.join("scratch.noindex/shared");
     fs::write(&source, vec![1; 8192]).unwrap();
-    fs::hard_link(&source, f._temp.path().join("outside-link")).unwrap();
+    fs::hard_link(&source, f.temp.path().join("outside-link")).unwrap();
     let mut session = Session::default();
     let mut deferred = false;
     for _ in 0..200 {

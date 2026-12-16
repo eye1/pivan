@@ -12,14 +12,19 @@ fn bounded_count(value: &Value) -> Option<Value> {
             .as_u64()
             .filter(|n| *n <= 9_007_199_254_740_991)
             .map(Value::from),
-        _ => None,
+        Value::Bool(_) | Value::String(_) | Value::Array(_) | Value::Object(_) => None,
     }
 }
 
 fn line(value: &Value) -> Option<Value> {
     match bounded_count(value)? {
         Value::Number(n) if n.as_u64() == Some(0) => None,
-        other => Some(other),
+        other @ (Value::Null
+        | Value::Bool(_)
+        | Value::Number(_)
+        | Value::String(_)
+        | Value::Array(_)
+        | Value::Object(_)) => Some(other),
     }
 }
 

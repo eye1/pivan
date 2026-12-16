@@ -225,21 +225,21 @@ fn decode(raw: &[u8], id: &str, operation: &str) -> Result<Value, String> {
         | "task.ready-verify"
         | "task.ready-inspect"
         | "retention.inspect"
-        | "remote-ci.repair-inspect" => &[],
-        "remote-ci.repair-create" => &["exact-task-publication"],
+        | "remote-ci.repair-inspect"
+        | "source-worktree.inspect"
+        | "source-worktree.inspect-destructive" => &[],
+        "remote-ci.repair-create" | "task.publication-reconcile" => &["exact-task-publication"],
         "remote-ci.repair-start" => &["repair-start-commitment"],
         "retention.sweep" => &[
             "task-local-resource-deletion",
             "origin-branch-deletion",
             "system-temp-deletion",
         ],
-        "source-worktree.inspect" | "source-worktree.inspect-destructive" => &[],
         "source-worktree.remove" => &["worktree-only-removal"],
         "source-worktree.remove-destructive" => &["destructive-worktree-only-removal"],
         "workspace.check-and-repair" | "summaries.regenerate" => &["generated-summaries"],
         "remote-ci.observe" => &["local-ci-evidence", "pr-change-size-record"],
         "processes.cleanup-safe" => &["safe-stale-process-termination"],
-        "task.publication-reconcile" => &["exact-task-publication"],
         "task.ready-produce" => &["generated-summaries", "guided-ready-request"],
         _ => return Err("Unknown native app operation".to_string()),
     };

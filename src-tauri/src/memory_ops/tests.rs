@@ -70,11 +70,11 @@ fn live_pi_tree_uses_native_footprint_without_provider_or_per_pid_commands() {
 
 const PI_ROWS: &str = "10 1 01:00 S Pivan\n20 10 00:30 S pi\n21 20 00:10 S tool\n";
 
-fn pi_usage(pid: u32) -> Result<Usage, String> {
-    Ok(Usage {
+fn pi_usage(pid: u32) -> Usage {
+    Usage {
         start: u64::from(pid),
         footprint_kb: 100,
-    })
+    }
 }
 
 fn assert_pi_unavailable(pi: PiMemory, reason: &str) {
@@ -93,10 +93,10 @@ fn pi_collection_measures_only_intersecting_edges_after_churn_and_stays_independ
     let pi = collect_pi_memory(
         &rows,
         10,
-        &pi_usage(10),
+        &Ok(pi_usage(10)),
         |pid| {
             calls.push(pid);
-            pi_usage(pid)
+            Ok(pi_usage(pid))
         },
         || checked_ps_rows("10 1 01:00 S Pivan\n20 10 00:30 S pi\n22 20 00:01 S new tool"),
     );
@@ -127,7 +127,13 @@ fn pi_collection_distinguishes_empty_from_all_skipped() {
     let rows = checked_ps_rows(PI_ROWS).unwrap();
     let empty = &rows[..1];
     for (before, skipped) in [(empty, 0), (rows.as_slice(), 2)] {
-        let pi = collect_pi_memory(before, 10, &pi_usage(10), pi_usage, || Ok(empty.to_vec()));
+        let pi = collect_pi_memory(
+            before,
+            10,
+            &Ok(pi_usage(10)),
+            |pid| Ok(pi_usage(pid)),
+            || Ok(empty.to_vec()),
+        );
         assert_eq!(pi.status, "available");
         assert_eq!(pi.total_kb, Some(0));
         assert_eq!(pi.process_count, 0);
@@ -155,10 +161,10 @@ fn pi_collection_enforces_row_and_member_caps_in_each_cut() {
     let at_cap = collect_pi_memory(
         &max,
         10,
-        &pi_usage(10),
+        &Ok(pi_usage(10)),
         |pid| {
             calls += 1;
-            pi_usage(pid)
+            Ok(pi_usage(pid))
         },
         || Ok(max.clone()),
     );
@@ -171,7 +177,7 @@ fn pi_collection_enforces_row_and_member_caps_in_each_cut() {
         let first = collect_pi_memory(
             &over,
             10,
-            &pi_usage(10),
+            &Ok(pi_usage(10)),
             |_| panic!("first cut must reject before any probe"),
             || panic!("first cut must reject before the second cut"),
         );
@@ -180,10 +186,10 @@ fn pi_collection_enforces_row_and_member_caps_in_each_cut() {
         let second = collect_pi_memory(
             &rows,
             10,
-            &pi_usage(10),
+            &Ok(pi_usage(10)),
             |pid| {
                 calls.push(pid);
-                pi_usage(pid)
+                Ok(pi_usage(pid))
             },
             || Ok(over),
         );
@@ -206,24 +212,42 @@ fn pi_collection_returns_closed_reasons_without_partial_totals() {
         checked_ps_rows("10 1 00:10 S"),
         Ok(vec![rows[0].clone(); 2]),
     ] {
-        let pi = collect_pi_memory(&rows, 10, &pi_usage(10), pi_usage, || second_cut);
+        let pi = collect_pi_memory(
+            &rows,
+            10,
+            &Ok(pi_usage(10)),
+            |pid| Ok(pi_usage(pid)),
+            || second_cut,
+        );
         assert_pi_unavailable(pi, "process-table");
     }
     let no_app = &rows[1..];
     for (first, last) in [(no_app, rows.as_slice()), (rows.as_slice(), no_app)] {
-        let pi = collect_pi_memory(first, 10, &pi_usage(10), pi_usage, || Ok(last.to_vec()));
+        let pi = collect_pi_memory(
+            first,
+            10,
+            &Ok(pi_usage(10)),
+            |pid| Ok(pi_usage(pid)),
+            || Ok(last.to_vec()),
+        );
         assert_pi_unavailable(pi, "app-identity");
     }
-    let changed = collect_pi_memory(&rows, 10, &pi_usage(11), pi_usage, || Ok(rows.clone()));
+    let changed = collect_pi_memory(
+        &rows,
+        10,
+        &Ok(pi_usage(11)),
+        |pid| Ok(pi_usage(pid)),
+        || Ok(rows.clone()),
+    );
     assert_pi_unavailable(changed, "app-identity");
     let overflow = collect_pi_memory(
         &rows,
         10,
-        &pi_usage(10),
+        &Ok(pi_usage(10)),
         |pid| {
             Ok(Usage {
                 footprint_kb: u64::MAX,
-                ..pi_usage(pid)?
+                ..pi_usage(pid)
             })
         },
         || Ok(rows.clone()),

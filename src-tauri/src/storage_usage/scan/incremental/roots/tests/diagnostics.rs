@@ -3,7 +3,7 @@ use super::*;
 #[test]
 fn valid_high_identity_count_persists_and_keeps_the_previous_slot() {
     let f = Fixture::new();
-    let path = f._temp.path().canonicalize().unwrap().join("cache");
+    let path = f.temp.path().canonicalize().unwrap().join("cache");
     let mut s = RootSession::default();
     let initial = s.cycle_at(
         ScanBinding::new(&f.workspace, 1, Some(&f.repos), Some(&f.trees)),

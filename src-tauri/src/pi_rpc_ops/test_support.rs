@@ -29,6 +29,6 @@ pub(super) fn handle_stdout_line<R: Runtime>(
                 edits: pending_file_edits,
             },
         ),
-        _ => None,
+        StreamItem::Skip | StreamItem::Eof => None,
     }
 }

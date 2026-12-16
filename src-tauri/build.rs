@@ -108,7 +108,10 @@ fn validate_manifest_path(path: &str) -> Result<(), String> {
     for component in parsed.components() {
         match component {
             Component::Normal(_) => {}
-            _ => {
+            Component::Prefix(_)
+            | Component::RootDir
+            | Component::CurDir
+            | Component::ParentDir => {
                 return Err(
                     "must not contain absolute, prefix, current, or parent components".to_string(),
                 )

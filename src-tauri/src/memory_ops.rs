@@ -312,13 +312,26 @@ fn build_memory_snapshot(
     let mut web_kit_gpu_footprint = MemoryFootprintBucket::for_sample(&helpers);
     let mut web_kit_networking_footprint = MemoryFootprintBucket::for_sample(&helpers);
     for process in cohort {
-        if process.kind == Kind::App {
-            continue;
-        }
-        let sample = if process.kind == Kind::WebContent {
-            &primary
-        } else {
-            &helpers
+        let (sample, command, details, bucket) = match process.kind {
+            Kind::App => continue,
+            Kind::WebContent => (
+                &primary,
+                "com.apple.WebKit.WebContent",
+                &mut processes.web_content,
+                &mut web_content_footprint,
+            ),
+            Kind::Gpu => (
+                &helpers,
+                "com.apple.WebKit.GPU",
+                &mut processes.web_kit_gpu,
+                &mut web_kit_gpu_footprint,
+            ),
+            Kind::Networking => (
+                &helpers,
+                "com.apple.WebKit.Networking",
+                &mut processes.web_kit_networking,
+                &mut web_kit_networking_footprint,
+            ),
         };
         let value = sample.values.get(&process.pid);
         let placeholder = Row {
@@ -326,25 +339,12 @@ fn build_memory_snapshot(
             ppid: 0,
             elapsed_seconds: None,
             stat: "unknown".into(),
-            command: match process.kind {
-                Kind::WebContent => "com.apple.WebKit.WebContent",
-                Kind::Gpu => "com.apple.WebKit.GPU",
-                _ => "com.apple.WebKit.Networking",
-            }
-            .into(),
+            command: command.into(),
         };
         let row = rows
             .iter()
             .find(|r| r.pid == process.pid)
             .unwrap_or(&placeholder);
-        let (details, bucket) = match process.kind {
-            Kind::WebContent => (&mut processes.web_content, &mut web_content_footprint),
-            Kind::Gpu => (&mut processes.web_kit_gpu, &mut web_kit_gpu_footprint),
-            _ => (
-                &mut processes.web_kit_networking,
-                &mut web_kit_networking_footprint,
-            ),
-        };
         details.push(process_summary(row, value));
         if let Some(value) = value {
             bucket.add(value.footprint_kb);

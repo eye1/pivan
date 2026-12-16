@@ -115,7 +115,7 @@
   "sizes": [
     {
       "path": "src/app_operations.rs",
-      "bytes": 31024,
+      "bytes": 30988,
       "reason": "JSON index access converted to checked access"
     },
     {
@@ -140,7 +140,7 @@
     },
     {
       "path": "src/memory_ops.rs",
-      "bytes": 19734,
+      "bytes": 19695,
       "reason": "Bounds process sampling, ps decoding and delivery of native memory snapshots."
     },
     {
@@ -150,7 +150,7 @@
     },
     {
       "path": "src/pi_history.rs",
-      "bytes": 11147,
+      "bytes": 11028,
       "reason": "Bounds the native transcript cursor, snapshot reads, session catalog and settings adapters."
     },
     {
@@ -170,7 +170,7 @@
     },
     {
       "path": "src/pi_live/wire.rs",
-      "bytes": 21417,
+      "bytes": 21316,
       "reason": "JSON index access converted to checked access"
     },
     {
@@ -180,7 +180,7 @@
     },
     {
       "path": "src/state_log.rs",
-      "bytes": 2677,
+      "bytes": 2628,
       "reason": "Bounds the diagnostic append command and native state log writer."
     },
     {

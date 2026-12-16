@@ -15,14 +15,14 @@ impl pivan_application::pi_history::settings::SettingsStore for NativeSettings {
 
 pub(crate) fn read_settings_json() -> Result<String, String> {
     pivan_application::pi_history::settings::read_settings_json(&NativeSettings {
-        path: pi_agent_dir()?.join("settings.json"),
+        path: pi_agent_dir().join("settings.json"),
     })
 }
 
 pub(crate) fn write_settings_key(key: &str, value: &JsonValue) -> Result<(), String> {
     pivan_application::pi_history::settings::write_settings_key(
         &NativeSettings {
-            path: pi_agent_dir()?.join("settings.json"),
+            path: pi_agent_dir().join("settings.json"),
         },
         key,
         value,

@@ -149,7 +149,7 @@ fn init_state_log_prunes_existing_log_directory() {
         thread::sleep(Duration::from_millis(5));
     }
 
-    init_state_log(&dir.path().display().to_string()).unwrap();
+    init_state_log(&dir.path().display().to_string());
 
     let count = fs::read_dir(&log_dir)
         .unwrap()

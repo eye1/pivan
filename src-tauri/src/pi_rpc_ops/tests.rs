@@ -570,63 +570,66 @@ fn pi_spawn_error_names_guarded_rpc_command() {
 #[test]
 fn test_map_text_delta() {
     let raw = r#"{"type":"message_update","assistantMessageEvent":{"type":"text_delta","delta":"Hello"}}"#;
-    match map_raw_event(raw) {
-        PiRpcEvent::TextDelta(d) => assert_eq!(d, "Hello"),
-        other => panic!("Expected TextDelta, got {:?}", other),
-    }
+    let other = map_raw_event(raw);
+    let PiRpcEvent::TextDelta(d) = other else {
+        panic!("Expected TextDelta, got {:?}", other);
+    };
+    assert_eq!(d, "Hello");
 }
 
 #[test]
 fn test_map_text_delta_with_cumulative_usage() {
     let raw = r#"{"type":"message_update","usage":{"input":100,"output":1,"cacheRead":0,"cacheWrite":0,"totalTokens":101,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"assistantMessageEvent":{"type":"text_delta","delta":"Hello"}}"#;
-    match map_raw_event(raw) {
-        PiRpcEvent::TextDelta(d) => assert_eq!(d, "Hello"),
-        other => panic!("Expected TextDelta, got {:?}", other),
-    }
+    let other = map_raw_event(raw);
+    let PiRpcEvent::TextDelta(d) = other else {
+        panic!("Expected TextDelta, got {:?}", other);
+    };
+    assert_eq!(d, "Hello");
 }
 
 #[test]
 fn test_map_thinking_delta() {
     let raw = r#"{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"Let me think..."}}"#;
-    match map_raw_event(raw) {
-        PiRpcEvent::ThinkingDelta(d) => assert_eq!(d, "Let me think..."),
-        other => panic!("Expected ThinkingDelta, got {:?}", other),
-    }
+    let other = map_raw_event(raw);
+    let PiRpcEvent::ThinkingDelta(d) = other else {
+        panic!("Expected ThinkingDelta, got {:?}", other);
+    };
+    assert_eq!(d, "Let me think...");
 }
 
 #[test]
 fn test_map_tool_use() {
     let raw = r#"{"type":"tool_execution_start","toolCallId":"call_1","toolName":"bash","args":{"command":"ls -la"}}"#;
-    match map_raw_event(raw) {
-        PiRpcEvent::ToolUse {
-            id, name, input, ..
-        } => {
-            assert_eq!(id, "call_1");
-            assert_eq!(name, "bash");
-            assert_eq!(input["command"], "ls -la");
-        }
-        other => panic!("Expected ToolUse, got {:?}", other),
-    }
+    let other = map_raw_event(raw);
+    let PiRpcEvent::ToolUse {
+        id, name, input, ..
+    } = other
+    else {
+        panic!("Expected ToolUse, got {:?}", other);
+    };
+    assert_eq!(id, "call_1");
+    assert_eq!(name, "bash");
+    assert_eq!(input["command"], "ls -la");
 }
 
 #[test]
 fn test_map_tool_result() {
     let raw = r#"{"type":"tool_execution_end","toolCallId":"call_1","result":{"content":[{"type":"text","text":"total 42"}],"details":{"diff":"-1 old\n+1 new"}},"isError":false}"#;
-    match map_raw_event(raw) {
-        PiRpcEvent::ToolResult {
-            tool_use_id,
-            content,
-            is_error,
-            details,
-            ..
-        } => {
-            assert_eq!(tool_use_id, "call_1");
-            assert_eq!(content, "total 42");
-            assert!(!is_error);
-            assert_eq!(details.unwrap()["diff"], "-1 old\n+1 new");
-        }
-        other => panic!("Expected ToolResult, got {:?}", other),
-    }
+    let other = map_raw_event(raw);
+    let PiRpcEvent::ToolResult {
+        tool_use_id,
+        content,
+        is_error,
+        details,
+        ..
+    } = other
+    else {
+        panic!("Expected ToolResult, got {:?}", other);
+    };
+    assert_eq!(tool_use_id, "call_1");
+    assert_eq!(content, "total 42");
+    assert!(!is_error);
+    assert_eq!(details.unwrap()["diff"], "-1 old\n+1 new");
 }
 
 #[test]
@@ -657,19 +660,19 @@ fn pi_150_additive_metadata_preserves_terminal_and_tool_authority() {
         "durationMs":12, "isError":true,
         "result":{"content":[{"type":"text", "text":"- path: missing"}]}
     });
-    match map_raw_event(&raw.to_string()) {
-        PiRpcEvent::ToolResult {
-            tool_use_id,
-            content,
-            is_error,
-            ..
-        } => {
-            assert_eq!(tool_use_id, "pi150");
-            assert_eq!(content, "- path: missing");
-            assert!(is_error);
-        }
-        other => panic!("Expected recoverable tool result, got {other:?}"),
-    }
+    let other = map_raw_event(&raw.to_string());
+    let PiRpcEvent::ToolResult {
+        tool_use_id,
+        content,
+        is_error,
+        ..
+    } = other
+    else {
+        panic!("Expected recoverable tool result, got {other:?}");
+    };
+    assert_eq!(tool_use_id, "pi150");
+    assert_eq!(content, "- path: missing");
+    assert!(is_error);
     for disposition in ["started", "queued", "handled"] {
         let raw = serde_json::json!({"type":"response", "id":"input150", "command":"prompt", "success":true, "data":{"disposition":disposition}});
         assert!(!matches!(
@@ -682,10 +685,11 @@ fn pi_150_additive_metadata_preserves_terminal_and_tool_authority() {
 #[test]
 fn test_map_agent_end_is_non_terminal() {
     let raw = r#"{"type":"agent_end","willRetry":true,"messages":[{"role":"assistant","content":[{"type":"text","text":"Done"}]}]}"#;
-    match map_raw_event(raw) {
-        PiRpcEvent::AssistantBoundary { will_retry, .. } => assert!(will_retry),
-        other => panic!("Expected AgentEnd, got {:?}", other),
-    }
+    let other = map_raw_event(raw);
+    let PiRpcEvent::AssistantBoundary { will_retry, .. } = other else {
+        panic!("Expected AgentEnd, got {:?}", other);
+    };
+    assert!(will_retry);
 }
 
 #[test]
@@ -704,12 +708,15 @@ fn assistant_failures_survive_raw_boundaries_and_history() {
         };
         for boundary in ["message_end", "turn_end", "agent_end"] {
             let raw = serde_json::json!({"type":boundary, "message":message, "messages":[message], "willRetry":true}).to_string();
-            let projected = match map_raw_event(&raw) {
-                PiRpcEvent::MessageEnd {
-                    message: Some(message),
-                }
-                | PiRpcEvent::AssistantBoundary { message, .. } => message,
-                other => panic!("unexpected projection: {other:?}"),
+            let other = map_raw_event(&raw);
+            let (PiRpcEvent::MessageEnd {
+                message: Some(projected),
+            }
+            | PiRpcEvent::AssistantBoundary {
+                message: projected, ..
+            }) = other
+            else {
+                panic!("unexpected projection: {other:?}");
             };
             assert_eq!(projected["errorMessage"], expected);
             assert_eq!(projected["timestamp"], 42);
@@ -773,17 +780,17 @@ fn raw_diagnostic_matrix_preserves_visibility_without_inventing_terminality() {
             "Unknown Pi RPC event ignored",
         ),
     ] {
-        match map_raw_event(raw) {
-            PiRpcEvent::Progress {
-                event_type,
-                message,
-                ..
-            } => {
-                assert_eq!(event_type, kind);
-                assert_eq!(message, expected);
-            }
-            other => panic!("unexpected diagnostic: {other:?}"),
-        }
+        let other = map_raw_event(raw);
+        let PiRpcEvent::Progress {
+            event_type,
+            message,
+            ..
+        } = other
+        else {
+            panic!("unexpected diagnostic: {other:?}");
+        };
+        assert_eq!(event_type, kind);
+        assert_eq!(message, expected);
     }
     for stop in ["stop", "aborted"] {
         assert!(assistant_failure(&serde_json::json!({"role":"assistant", "stopReason":stop, "errorMessage":"not a failure"})).is_none());
@@ -810,10 +817,11 @@ fn shared_diagnostic_fixture_preserves_exact_output_and_idempotence() {
 
 #[test]
 fn malformed_wire_diagnostic_does_not_echo_credentials() {
-    match map_raw_event("not json Authorization: Bearer sample") {
-        PiRpcEvent::Error { message, .. } => assert!(!message.contains("sample")),
-        other => panic!("expected framing error: {other:?}"),
-    }
+    let other = map_raw_event("not json Authorization: Bearer sample");
+    let PiRpcEvent::Error { message, .. } = other else {
+        panic!("expected framing error: {other:?}");
+    };
+    assert!(!message.contains("sample"));
 }
 
 #[test]
@@ -823,19 +831,19 @@ fn raw_failed_tool_diagnostics_preserve_context_without_settlement() {
     for (input, expected) in cases {
         for is_error in [true, false] {
             let raw = serde_json::json!({"type":"tool_execution_end", "toolCallId":"fixture-tool", "toolName":"bash", "isError":is_error, "result":{"content":[{"type":"text","text":input}]}}).to_string();
-            match map_raw_event(&raw) {
-                PiRpcEvent::ToolResult {
-                    tool_use_id,
-                    content,
-                    is_error: mapped_error,
-                    ..
-                } => {
-                    assert_eq!(tool_use_id, "fixture-tool");
-                    assert_eq!(mapped_error, is_error);
-                    assert_eq!(&content, if is_error { &expected } else { &input });
-                }
-                other => panic!("failed tools must stay nonterminal tool results: {other:?}"),
-            }
+            let other = map_raw_event(&raw);
+            let PiRpcEvent::ToolResult {
+                tool_use_id,
+                content,
+                is_error: mapped_error,
+                ..
+            } = other
+            else {
+                panic!("failed tools must stay nonterminal tool results: {other:?}");
+            };
+            assert_eq!(tool_use_id, "fixture-tool");
+            assert_eq!(mapped_error, is_error);
+            assert_eq!(&content, if is_error { &expected } else { &input });
         }
     }
 }
@@ -877,53 +885,56 @@ fn failed_metadata_responses_and_stderr_reach_native_consumers() {
 #[test]
 fn test_map_agent_settled_is_terminal() {
     let raw = r#"{"type":"agent_settled"}"#;
-    match map_raw_event(raw) {
-        PiRpcEvent::AgentSettled { aborted: None } => {}
-        other => panic!("Expected AgentSettled, got {:?}", other),
-    }
+    let other = map_raw_event(raw);
+    assert!(
+        matches!(other, PiRpcEvent::AgentSettled { aborted: None }),
+        "Expected AgentSettled, got {:?}",
+        other
+    );
 }
 
 #[test]
 fn test_map_tool_execution_update_preserves_accumulated_partial() {
     let raw = r#"{"type":"tool_execution_update","toolCallId":"call_1","toolName":"bash","args":{"command":"printf hi"},"partialResult":{"content":[{"type":"text","text":"hi"}]}}"#;
-    match map_raw_event(raw) {
-        PiRpcEvent::ToolExecutionUpdate {
-            tool_use_id,
-            name,
-            input,
-            partial_result,
-        } => {
-            assert_eq!(tool_use_id, "call_1");
-            assert_eq!(name, "bash");
-            assert_eq!(input["command"], "printf hi");
-            assert_eq!(partial_result["content"][0]["text"], "hi");
-        }
-        other => panic!("Expected ToolExecutionUpdate, got {:?}", other),
-    }
+    let other = map_raw_event(raw);
+    let PiRpcEvent::ToolExecutionUpdate {
+        tool_use_id,
+        name,
+        input,
+        partial_result,
+    } = other
+    else {
+        panic!("Expected ToolExecutionUpdate, got {:?}", other);
+    };
+    assert_eq!(tool_use_id, "call_1");
+    assert_eq!(name, "bash");
+    assert_eq!(input["command"], "printf hi");
+    assert_eq!(partial_result["content"][0]["text"], "hi");
 }
 
 #[test]
 fn test_map_jsonl_accepts_crlf_and_preserves_unicode_separators() {
     let raw = "{\"type\":\"message_update\",\"assistantMessageEvent\":{\"type\":\"text_delta\",\"delta\":\"a\\u2028b\\u2029c\"}}\r\n";
-    match map_raw_event(raw) {
-        PiRpcEvent::TextDelta(delta) => assert_eq!(delta, "a\u{2028}b\u{2029}c"),
-        other => panic!("Expected TextDelta, got {:?}", other),
-    }
+    let other = map_raw_event(raw);
+    let PiRpcEvent::TextDelta(delta) = other else {
+        panic!("Expected TextDelta, got {:?}", other);
+    };
+    assert_eq!(delta, "a\u{2028}b\u{2029}c");
 }
 
 #[test]
 fn test_map_error() {
     let raw = r#"{"type":"error","error":{"message":"Something went wrong"}}"#;
-    match map_raw_event(raw) {
-        PiRpcEvent::Error {
-            message,
-            is_context_overflow,
-        } => {
-            assert_eq!(message, "Something went wrong");
-            assert!(!is_context_overflow);
-        }
-        other => panic!("Expected Error, got {:?}", other),
-    }
+    let other = map_raw_event(raw);
+    let PiRpcEvent::Error {
+        message,
+        is_context_overflow,
+    } = other
+    else {
+        panic!("Expected Error, got {:?}", other);
+    };
+    assert_eq!(message, "Something went wrong");
+    assert!(!is_context_overflow);
 }
 
 #[test]
@@ -972,213 +983,215 @@ fn test_pi_1_7_stderr_warnings_are_not_terminal_errors() {
 #[test]
 fn test_unknown_error_shaped_event_is_nonterminal_diagnostic() {
     let raw = r#"{"type":"future_provider_event","errorMessage":"Codex error: The usage limit has been reached"}"#;
-    match map_raw_event(raw) {
-        PiRpcEvent::Progress {
-            message,
-            event_type,
-            ..
-        } => {
-            assert_eq!(message, "Codex error: The usage limit has been reached");
-            assert_eq!(event_type, "diagnostic");
-        }
-        other => panic!("Expected Error, got {:?}", other),
-    }
+    let other = map_raw_event(raw);
+    let PiRpcEvent::Progress {
+        message,
+        event_type,
+        ..
+    } = other
+    else {
+        panic!("Expected Error, got {:?}", other);
+    };
+    assert_eq!(message, "Codex error: The usage limit has been reached");
+    assert_eq!(event_type, "diagnostic");
 }
 
 #[test]
 fn test_unknown_provider_rate_limit_event_is_nonterminal_diagnostic() {
     let raw = r#"{"type":"future_provider_event","error":{"message":"Provider returned error","code":429,"metadata":{"raw":"stealth/ox-alpha is temporarily rate-limited upstream. Please retry shortly.","provider_name":"Stealth","limit_source":"upstream_provider_shared_pool"}}}"#;
-    match map_raw_event(raw) {
-        PiRpcEvent::Progress {
-            message,
-            event_type,
-            ..
-        } => {
-            assert!(message.contains("Provider returned error"));
-            assert!(message.contains("code 429"));
-            assert!(message.contains("rate-limited upstream"));
-            assert_eq!(event_type, "diagnostic");
-        }
-        other => panic!("Expected Error, got {:?}", other),
-    }
+    let other = map_raw_event(raw);
+    let PiRpcEvent::Progress {
+        message,
+        event_type,
+        ..
+    } = other
+    else {
+        panic!("Expected Error, got {:?}", other);
+    };
+    assert!(message.contains("Provider returned error"));
+    assert!(message.contains("code 429"));
+    assert!(message.contains("rate-limited upstream"));
+    assert_eq!(event_type, "diagnostic");
 }
 
 #[test]
 fn test_unknown_non_error_event_stays_progress() {
     let raw = r#"{"type":"future_provider_event","message":"indexing model catalog"}"#;
-    match map_raw_event(raw) {
-        PiRpcEvent::Progress { message, .. } => {
-            assert_eq!(message, "Unknown Pi RPC event ignored");
-        }
-        other => panic!("Expected Progress, got {:?}", other),
-    }
+    let other = map_raw_event(raw);
+    let PiRpcEvent::Progress { message, .. } = other else {
+        panic!("Expected Progress, got {:?}", other);
+    };
+    assert_eq!(message, "Unknown Pi RPC event ignored");
 }
 
 #[test]
 fn test_map_context_overflow_error() {
     let raw = r#"{"type":"error","error":{"type":"invalid_request_error","code":"context_length_exceeded","message":"Your input exceeds the context window of this model."}}"#;
-    match map_raw_event(raw) {
-        PiRpcEvent::Error {
-            message,
-            is_context_overflow,
-        } => {
-            assert_eq!(
-                message,
-                "Your input exceeds the context window of this model."
-            );
-            assert!(is_context_overflow);
-        }
-        other => panic!("Expected Error, got {:?}", other),
-    }
+    let other = map_raw_event(raw);
+    let PiRpcEvent::Error {
+        message,
+        is_context_overflow,
+    } = other
+    else {
+        panic!("Expected Error, got {:?}", other);
+    };
+    assert_eq!(
+        message,
+        "Your input exceeds the context window of this model."
+    );
+    assert!(is_context_overflow);
 }
 
 #[test]
 fn test_map_compaction_events() {
     let start = r#"{"type":"compaction_start","reason":"overflow"}"#;
-    match map_raw_event(start) {
-        PiRpcEvent::CompactionStart { reason } => assert_eq!(reason, "overflow"),
-        other => panic!("Expected CompactionStart, got {:?}", other),
-    }
+    let other = map_raw_event(start);
+    let PiRpcEvent::CompactionStart { reason } = other else {
+        panic!("Expected CompactionStart, got {:?}", other);
+    };
+    assert_eq!(reason, "overflow");
 
     let end = r#"{"type":"compaction_end","reason":"overflow","result":{"summary":"short"},"aborted":false,"willRetry":true}"#;
-    match map_raw_event(end) {
-        PiRpcEvent::CompactionEnd {
-            reason,
-            result,
-            aborted,
-            will_retry,
-            error_message,
-        } => {
-            assert_eq!(reason, "overflow");
-            assert_eq!(result.unwrap()["summary"], "short");
-            assert!(!aborted);
-            assert!(will_retry);
-            assert!(error_message.is_none());
-        }
-        other => panic!("Expected CompactionEnd, got {:?}", other),
-    }
+    let other = map_raw_event(end);
+    let PiRpcEvent::CompactionEnd {
+        reason,
+        result,
+        aborted,
+        will_retry,
+        error_message,
+    } = other
+    else {
+        panic!("Expected CompactionEnd, got {:?}", other);
+    };
+    assert_eq!(reason, "overflow");
+    assert_eq!(result.unwrap()["summary"], "short");
+    assert!(!aborted);
+    assert!(will_retry);
+    assert!(error_message.is_none());
 }
 
 #[test]
 fn test_map_question_select() {
     let raw = r#"{"type":"extension_ui_request","id":"q1","method":"select","title":"Pick one","options":["A","B"]}"#;
-    match map_raw_event(raw) {
-        PiRpcEvent::Question {
-            id,
-            method,
-            options,
-            ..
-        } => {
-            assert_eq!(id, "q1");
-            assert_eq!(method, "select");
-            assert_eq!(options.unwrap(), vec!["A".to_string(), "B".to_string()]);
-        }
-        other => panic!("Expected Question, got {:?}", other),
-    }
+    let other = map_raw_event(raw);
+    let PiRpcEvent::Question {
+        id,
+        method,
+        options,
+        ..
+    } = other
+    else {
+        panic!("Expected Question, got {:?}", other);
+    };
+    assert_eq!(id, "q1");
+    assert_eq!(method, "select");
+    assert_eq!(options.unwrap(), vec!["A".to_string(), "B".to_string()]);
 }
 
 #[test]
 fn test_map_agent_start_is_active_event() {
     let raw = r#"{"type":"agent_start"}"#;
-    match map_raw_event(raw) {
-        PiRpcEvent::AgentStart => {}
-        other => panic!("Expected AgentStart, got {:?}", other),
-    }
+    let other = map_raw_event(raw);
+    assert!(
+        matches!(other, PiRpcEvent::AgentStart),
+        "Expected AgentStart, got {:?}",
+        other
+    );
 }
 
 #[test]
 fn test_map_message_end() {
     let raw = r#"{"type":"message_end","message":{"role":"assistant","content":[{"type":"text","text":"final"}]}}"#;
-    match map_raw_event(raw) {
-        PiRpcEvent::MessageEnd { message } => {
-            assert_eq!(message.unwrap()["content"][0]["text"], "final");
-        }
-        other => panic!("Expected MessageEnd, got {:?}", other),
-    }
+    let other = map_raw_event(raw);
+    let PiRpcEvent::MessageEnd { message } = other else {
+        panic!("Expected MessageEnd, got {:?}", other);
+    };
+    assert_eq!(message.unwrap()["content"][0]["text"], "final");
 }
 
 #[test]
 fn test_map_invalid_json() {
     let raw = "not json at all";
-    match map_raw_event(raw) {
-        PiRpcEvent::Error {
-            message,
-            is_context_overflow,
-        } => {
-            assert!(message.starts_with("Failed to parse JSONL"));
-            assert!(!is_context_overflow);
-        }
-        other => panic!("Expected Error, got {:?}", other),
-    }
+    let other = map_raw_event(raw);
+    let PiRpcEvent::Error {
+        message,
+        is_context_overflow,
+    } = other
+    else {
+        panic!("Expected Error, got {:?}", other);
+    };
+    assert!(message.starts_with("Failed to parse JSONL"));
+    assert!(!is_context_overflow);
 }
 
 #[test]
 fn test_map_malformed_streaming_toolcall_delta_is_skipped() {
     let raw = r####"{"type":"message_update","assistantMessageEvent":{"type":"toolcall_delta","contentIndex":0,"delta":"{\"newText\":\"## Status: \ud83d"}}"####;
-    match map_raw_event(raw) {
-        PiRpcEvent::Skipped(PiRpcSkippedReason::Internal) => {}
-        other => panic!("Expected Skipped(Internal), got {:?}", other),
-    }
+    let other = map_raw_event(raw);
+    assert!(
+        matches!(other, PiRpcEvent::Skipped(PiRpcSkippedReason::Internal)),
+        "Expected Skipped(Internal), got {:?}",
+        other
+    );
 }
 
 #[test]
 fn test_map_malformed_non_streaming_json_still_errors() {
     let raw = r##"{"type":"tool_execution_start","toolCallId":"call_1","toolName":"bash","args":"unterminated"##;
-    match map_raw_event(raw) {
-        PiRpcEvent::Error {
-            message,
-            is_context_overflow,
-        } => {
-            assert!(message.starts_with("Failed to parse JSONL"));
-            assert!(!is_context_overflow);
-        }
-        other => panic!("Expected Error, got {:?}", other),
-    }
+    let other = map_raw_event(raw);
+    let PiRpcEvent::Error {
+        message,
+        is_context_overflow,
+    } = other
+    else {
+        panic!("Expected Error, got {:?}", other);
+    };
+    assert!(message.starts_with("Failed to parse JSONL"));
+    assert!(!is_context_overflow);
 }
 
 #[test]
 fn test_map_toolcall_start_extracts_id_and_name() {
     let raw = r#"{"type":"message_update","message":{"content":[{"type":"tool_use","id":"call_42","name":"bash"}]},"assistantMessageEvent":{"type":"toolcall_start","contentIndex":0}}"#;
-    match map_raw_event(raw) {
-        PiRpcEvent::ToolCallStart {
-            content_index,
-            tool_name,
-            tool_call_id,
-        } => {
-            assert_eq!(content_index, 0);
-            assert_eq!(tool_name, "bash");
-            assert_eq!(tool_call_id, "call_42");
-        }
-        other => panic!("Expected ToolCallStart, got {:?}", other),
-    }
+    let other = map_raw_event(raw);
+    let PiRpcEvent::ToolCallStart {
+        content_index,
+        tool_name,
+        tool_call_id,
+    } = other
+    else {
+        panic!("Expected ToolCallStart, got {:?}", other);
+    };
+    assert_eq!(content_index, 0);
+    assert_eq!(tool_name, "bash");
+    assert_eq!(tool_call_id, "call_42");
 }
 
 #[test]
 fn test_map_toolcall_start_missing_id_yields_empty() {
     let raw = r#"{"type":"message_update","message":{"content":[{"type":"tool_use","name":"read"}]},"assistantMessageEvent":{"type":"toolcall_start","contentIndex":1}}"#;
-    match map_raw_event(raw) {
-        PiRpcEvent::ToolCallStart { tool_call_id, .. } => {
-            assert_eq!(tool_call_id, "");
-        }
-        other => panic!("Expected ToolCallStart, got {:?}", other),
-    }
+    let other = map_raw_event(raw);
+    let PiRpcEvent::ToolCallStart { tool_call_id, .. } = other else {
+        panic!("Expected ToolCallStart, got {:?}", other);
+    };
+    assert_eq!(tool_call_id, "");
 }
 
 #[test]
 fn test_map_toolcall_start_uses_content_index_not_first_tool_use() {
     let raw = r#"{"type":"message_update","message":{"content":[{"type":"tool_use","id":"call_read","name":"read"},{"type":"tool_use","id":"call_edit","name":"edit"}]},"assistantMessageEvent":{"type":"toolcall_start","contentIndex":1}}"#;
-    match map_raw_event(raw) {
-        PiRpcEvent::ToolCallStart {
-            content_index,
-            tool_name,
-            tool_call_id,
-        } => {
-            assert_eq!(content_index, 1);
-            assert_eq!(tool_name, "edit");
-            assert_eq!(tool_call_id, "call_edit");
-        }
-        other => panic!("Expected ToolCallStart, got {:?}", other),
-    }
+    let other = map_raw_event(raw);
+    let PiRpcEvent::ToolCallStart {
+        content_index,
+        tool_name,
+        tool_call_id,
+    } = other
+    else {
+        panic!("Expected ToolCallStart, got {:?}", other);
+    };
+    assert_eq!(content_index, 1);
+    assert_eq!(tool_name, "edit");
+    assert_eq!(tool_call_id, "call_edit");
 }
 
 #[test]
@@ -1200,10 +1213,15 @@ fn test_final_tool_call_prefers_authoritative_end_payload() {
 #[test]
 fn test_map_fire_and_forget_extension_ui_request() {
     let raw = r#"{"type":"extension_ui_request","id":"q1","method":"setStatus","status":"ok"}"#;
-    match map_raw_event(raw) {
-        PiRpcEvent::Skipped(PiRpcSkippedReason::FireAndForget) => {}
-        other => panic!("Expected Skipped(FireAndForget), got {:?}", other),
-    }
+    let other = map_raw_event(raw);
+    assert!(
+        matches!(
+            other,
+            PiRpcEvent::Skipped(PiRpcSkippedReason::FireAndForget)
+        ),
+        "Expected Skipped(FireAndForget), got {:?}",
+        other
+    );
 }
 
 #[test]
@@ -1875,127 +1893,127 @@ fn test_send_raw_rejects_invalid_or_tauri_level_commands() {
 #[test]
 fn test_map_response_event() {
     let raw = r#"{"type":"response","id":42,"command":"get_state","data":{"sessionId":"abc"},"success":true}"#;
-    match map_raw_event(raw) {
-        PiRpcEvent::Response {
-            id,
-            command,
-            data,
-            success,
-            error,
-        } => {
-            assert_eq!(id.unwrap(), serde_json::json!(42));
-            assert_eq!(command, "get_state");
-            assert_eq!(data["sessionId"], "abc");
-            assert!(success);
-            assert!(error.is_none());
-        }
-        other => panic!("Expected Response, got {:?}", other),
-    }
+    let other = map_raw_event(raw);
+    let PiRpcEvent::Response {
+        id,
+        command,
+        data,
+        success,
+        error,
+    } = other
+    else {
+        panic!("Expected Response, got {:?}", other);
+    };
+    assert_eq!(id.unwrap(), serde_json::json!(42));
+    assert_eq!(command, "get_state");
+    assert_eq!(data["sessionId"], "abc");
+    assert!(success);
+    assert!(error.is_none());
 }
 
 #[test]
 fn test_map_failed_response_preserves_id_and_error() {
     let raw = r#"{"type":"response","id":"abc","command":"get_state","success":false,"error":{"message":"bad"},"data":{"message":"data fallback"}}"#;
-    match map_raw_event(raw) {
-        PiRpcEvent::Response {
-            id,
-            command,
-            success,
-            error,
-            ..
-        } => {
-            assert_eq!(id.unwrap(), serde_json::json!("abc"));
-            assert_eq!(command, "get_state");
-            assert!(!success);
-            assert_eq!(error.unwrap()["message"], "bad");
-        }
-        other => panic!("Expected Response, got {:?}", other),
-    }
+    let other = map_raw_event(raw);
+    let PiRpcEvent::Response {
+        id,
+        command,
+        success,
+        error,
+        ..
+    } = other
+    else {
+        panic!("Expected Response, got {:?}", other);
+    };
+    assert_eq!(id.unwrap(), serde_json::json!("abc"));
+    assert_eq!(command, "get_state");
+    assert!(!success);
+    assert_eq!(error.unwrap()["message"], "bad");
 }
 
 #[test]
 fn test_map_question_confirm_and_input() {
     let confirm =
         r#"{"type":"extension_ui_request","id":"q2","method":"confirm","message":"Proceed?"}"#;
-    match map_raw_event(confirm) {
-        PiRpcEvent::Question {
-            id,
-            method,
-            message,
-            ..
-        } => {
-            assert_eq!(id, "q2");
-            assert_eq!(method, "confirm");
-            assert_eq!(message.as_deref(), Some("Proceed?"));
-        }
-        other => panic!("Expected confirm Question, got {:?}", other),
-    }
+    let other = map_raw_event(confirm);
+    let PiRpcEvent::Question {
+        id,
+        method,
+        message,
+        ..
+    } = other
+    else {
+        panic!("Expected confirm Question, got {:?}", other);
+    };
+    assert_eq!(id, "q2");
+    assert_eq!(method, "confirm");
+    assert_eq!(message.as_deref(), Some("Proceed?"));
 
     let input =
         r#"{"type":"extension_ui_request","id":"q3","method":"input","placeholder":"Type here"}"#;
-    match map_raw_event(input) {
-        PiRpcEvent::Question {
-            id,
-            method,
-            message,
-            ..
-        } => {
-            assert_eq!(id, "q3");
-            assert_eq!(method, "input");
-            assert_eq!(message.as_deref(), Some("Type here"));
-        }
-        other => panic!("Expected input Question, got {:?}", other),
-    }
+    let other = map_raw_event(input);
+    let PiRpcEvent::Question {
+        id,
+        method,
+        message,
+        ..
+    } = other
+    else {
+        panic!("Expected input Question, got {:?}", other);
+    };
+    assert_eq!(id, "q3");
+    assert_eq!(method, "input");
+    assert_eq!(message.as_deref(), Some("Type here"));
 }
 
 #[test]
 fn test_map_toolcall_delta_and_end() {
     let delta = r#"{"type":"message_update","assistantMessageEvent":{"type":"toolcall_delta","contentIndex":2,"delta":"{\"path\":\"a\"}"}}"#;
-    match map_raw_event(delta) {
-        PiRpcEvent::ToolCallDelta {
-            content_index,
-            delta,
-        } => {
-            assert_eq!(content_index, 2);
-            assert_eq!(delta, "{\"path\":\"a\"}");
-        }
-        other => panic!("Expected ToolCallDelta, got {:?}", other),
-    }
+    let other = map_raw_event(delta);
+    let PiRpcEvent::ToolCallDelta {
+        content_index,
+        delta,
+    } = other
+    else {
+        panic!("Expected ToolCallDelta, got {:?}", other);
+    };
+    assert_eq!(content_index, 2);
+    assert_eq!(delta, "{\"path\":\"a\"}");
 
     let end = r#"{"type":"message_update","assistantMessageEvent":{"type":"toolcall_end","contentIndex":2,"toolCall":{"id":"call_9","name":"write","input":{"path":"notes.md","content":"hello"}}}}"#;
-    match map_raw_event(end) {
-        PiRpcEvent::ToolCallEnd {
-            content_index,
-            tool_call_id,
-            tool_name,
-            args_json,
-        } => {
-            assert_eq!(content_index, 2);
-            assert_eq!(tool_call_id, "call_9");
-            assert_eq!(tool_name, "write");
-            assert!(args_json.contains("notes.md"));
-        }
-        other => panic!("Expected ToolCallEnd, got {:?}", other),
-    }
+    let other = map_raw_event(end);
+    let PiRpcEvent::ToolCallEnd {
+        content_index,
+        tool_call_id,
+        tool_name,
+        args_json,
+    } = other
+    else {
+        panic!("Expected ToolCallEnd, got {:?}", other);
+    };
+    assert_eq!(content_index, 2);
+    assert_eq!(tool_call_id, "call_9");
+    assert_eq!(tool_name, "write");
+    assert!(args_json.contains("notes.md"));
 }
 
 #[test]
 fn test_map_toolcall_end_preserves_arguments_shape() {
     let end = r#"{"type":"message_update","assistantMessageEvent":{"type":"toolcall_end","contentIndex":0,"toolCall":{"id":"call_stub","name":"bash","arguments":{"command":"set -euo pipefail\npivan-harness create-task-stub \"/ws/epics/E0007-repohub-gui\" \"current-webcontent-memory-bucket-rca-fix\" --title \"Profile current WebContent memory and fix if proven\" --json"}}}}"#;
-    match map_raw_event(end) {
-        PiRpcEvent::ToolCallEnd {
-            tool_call_id,
-            tool_name,
-            args_json,
-            ..
-        } => {
-            assert_eq!(tool_call_id, "call_stub");
-            assert_eq!(tool_name, "bash");
-            assert!(args_json.contains("create-task-stub"));
-            assert!(args_json.contains("current-webcontent-memory-bucket-rca-fix"));
-        }
-        other => panic!("Expected ToolCallEnd, got {:?}", other),
-    }
+    let other = map_raw_event(end);
+    let PiRpcEvent::ToolCallEnd {
+        tool_call_id,
+        tool_name,
+        args_json,
+        ..
+    } = other
+    else {
+        panic!("Expected ToolCallEnd, got {:?}", other);
+    };
+    assert_eq!(tool_call_id, "call_stub");
+    assert_eq!(tool_name, "bash");
+    assert!(args_json.contains("create-task-stub"));
+    assert!(args_json.contains("current-webcontent-memory-bucket-rca-fix"));
 }
 
 #[test]

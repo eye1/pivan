@@ -232,14 +232,20 @@ struct Turn {
 impl Turn {
     fn command(&mut self, value: &Value) {
         match value["type"].as_str() {
-            Some("prompt" | "steer" | "follow_up") => {
-                self.ready = false;
-            }
             Some("abort") => {
                 self.aborted = true;
                 self.ready = false;
             }
-            Some("compact" | "bash" | "set_model" | "cycle_model" | "extension_ui_response") => {
+            Some(
+                "prompt"
+                | "steer"
+                | "follow_up"
+                | "compact"
+                | "bash"
+                | "set_model"
+                | "cycle_model"
+                | "extension_ui_response",
+            ) => {
                 self.ready = false;
             }
             _ => {}

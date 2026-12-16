@@ -42,8 +42,8 @@ pub(super) struct Faults {
 }
 #[cfg(not(test))]
 impl Faults {
-    fn check(&self, _point: &str) -> Result<(), &'static str> {
-        Ok(())
+    fn error_for(&self, _point: &str) -> Option<&'static str> {
+        None
     }
 }
 struct SlotHeader {
@@ -270,7 +270,7 @@ impl Cache {
             });
             let policy_valid = match &r.policy.life {
                 super::policy::Life::Closed(episode) => episode.len() <= 128,
-                _ => true,
+                super::policy::Life::Unknown | super::policy::Life::Active => true,
             } && r
                 .policy
                 .final_episode
@@ -394,7 +394,7 @@ impl Cache {
         result
     }
     fn fault(&self, point: &str) -> Result<(), &'static str> {
-        self.fault.check(point)
+        self.fault.error_for(point).map_or(Ok(()), Err)
     }
     fn write(
         &self,

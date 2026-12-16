@@ -46,7 +46,7 @@ fn pin(path: &Path) -> std::io::Result<File> {
                 }
                 file = unsafe { File::from_raw_fd(fd) };
             }
-            _ => {
+            Component::Prefix(_) | Component::CurDir | Component::ParentDir => {
                 return Err(std::io::Error::other(
                     "Nonordinary deletion observation path",
                 ))

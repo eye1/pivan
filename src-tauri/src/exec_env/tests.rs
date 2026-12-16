@@ -90,7 +90,9 @@ fn resolve_prefers_inherited_path() {
         ExecResolution::InPath(path) => {
             assert_eq!(path, dir.path().join("gadget").to_string_lossy());
         }
-        other => panic!("expected InPath, got {other:?}"),
+        other @ (ExecResolution::KnownLocation(_) | ExecResolution::NotFound) => {
+            panic!("expected InPath, got {other:?}")
+        }
     }
 }
 
@@ -112,7 +114,9 @@ fn resolve_falls_back_to_known_nvm_location() {
                     .to_string_lossy()
             );
         }
-        other => panic!("expected KnownLocation, got {other:?}"),
+        other @ (ExecResolution::InPath(_) | ExecResolution::NotFound) => {
+            panic!("expected KnownLocation, got {other:?}")
+        }
     }
 }
 

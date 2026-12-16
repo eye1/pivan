@@ -86,7 +86,7 @@ pub(crate) async fn snapshot(query: String, request: PickerRequest) -> Result<Js
     }
     let work_scope = scope.clone();
     let result = tauri::async_runtime::spawn_blocking(move || {
-        let root = pi_agent_dir()?.join("sessions");
+        let root = pi_agent_dir().join("sessions");
         page(
             &root,
             &query,

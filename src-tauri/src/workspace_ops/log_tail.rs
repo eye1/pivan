@@ -158,7 +158,10 @@ fn open_regular(path: &Path) -> Result<File, String> {
         .components()
         .filter_map(|c| match c {
             Component::Normal(v) => Some(v),
-            _ => None,
+            Component::Prefix(_)
+            | Component::RootDir
+            | Component::CurDir
+            | Component::ParentDir => None,
         })
         .collect();
     for (index, component) in components.iter().enumerate() {

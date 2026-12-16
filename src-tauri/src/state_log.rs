@@ -12,13 +12,11 @@ const MAX_LOG_FILES: usize = 10;
 
 static WRITE_LOCK: Mutex<()> = Mutex::new(());
 
-pub(crate) fn init_state_log(workspace_root: &str) -> Result<(), String> {
-    if !cfg!(debug_assertions) {
-        return Ok(());
+pub(crate) fn init_state_log(workspace_root: &str) {
+    if cfg!(debug_assertions) {
+        let log_dir = state_log_dir(workspace_root);
+        prune_old_logs(&log_dir);
     }
-    let log_dir = state_log_dir(workspace_root);
-    prune_old_logs(&log_dir);
-    Ok(())
 }
 
 #[tauri::command]

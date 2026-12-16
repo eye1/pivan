@@ -155,9 +155,8 @@ fn presence_in(command: &str, path: &str) -> (Presence, Option<String>) {
                 }
                 uncertain = true;
             }
-            Ok(_) => uncertain = true,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(_) => uncertain = true,
+            Ok(_) | Err(_) => uncertain = true,
         }
     }
     if uncertain {

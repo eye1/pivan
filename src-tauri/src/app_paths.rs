@@ -30,17 +30,17 @@ fn env_home_dir() -> Option<PathBuf> {
 }
 
 fn should_ignore_home_env_for_app_support(home: &Path) -> bool {
-    home == Path::new("/var/root") && current_process_uid().is_some_and(|uid| uid != 0)
+    home == Path::new("/var/root") && process_is_non_root()
 }
 
 #[cfg(all(unix, not(test)))]
-fn current_process_uid() -> Option<u32> {
-    Some(unsafe { libc::getuid() as u32 })
+fn process_is_non_root() -> bool {
+    unsafe { libc::getuid() != 0 }
 }
 
 #[cfg(all(not(unix), not(test)))]
-fn current_process_uid() -> Option<u32> {
-    None
+fn process_is_non_root() -> bool {
+    false
 }
 
 #[cfg(all(unix, not(test)))]
@@ -84,7 +84,7 @@ mod tests;
 #[cfg(test)]
 mod test_support;
 #[cfg(test)]
-use test_support::{current_account_home_dir, current_process_uid};
+use test_support::{current_account_home_dir, process_is_non_root};
 #[cfg(test)]
 pub(crate) use test_support::{
     set_account_home_override, set_process_uid_override, test_runtime_support_dir,
