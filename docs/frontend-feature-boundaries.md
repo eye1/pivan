@@ -220,18 +220,17 @@ From the repository root, run `node scripts/check_frontend_decisions.mjs --repor
 
 Rank slices by expected test savings against effort and risk. Extract the decision first, then move its test cases to the cheapest appropriate level and update the [test manifest](frontend-testing.md#maintain-the-manifest) in the same PR. Keep connected proof of behavior that only wiring can supply. The estimates are for suites to rewrite, not guaranteed net savings; re-measure including replacement tests and helpers. Budget one PR and one hosted-CI repair round per slice.
 
-|   # | Slice                      | Owners                                                                                              | Estimated rewrite |
-| --: | -------------------------- | --------------------------------------------------------------------------------------------------- | ----------------: |
-|   1 | Git state tab              | `TaskCockpitGitStateTab`, `taskGitState`, `gitSlice`                                                |    2 tests, 87 KB |
-|   2 | App settings               | `AppSettingsModal`                                                                                  |    3 tests, 78 KB |
-|   3 | Workspace setup flow       | `useWorkspaceSetupFlow`                                                                             |     1 test, 44 KB |
-|   5 | Cockpit actions            | `useCockpitWidgetAnalysisAction`, `useCockpitFrictionProposalAction`, `useCockpitActivityHydration` |    5 tests, 57 KB |
-|   7 | Session restore and launch | `useOpenSessionRestore`, `useEditorPiSessionLaunchActions`, `NewPiSessionModeDialog`                |    5 tests, 54 KB |
-|   8 | Pi auth dialog             | `usePiAuthDialogController`                                                                         |    2 tests, 36 KB |
-|   9 | Pi harness panel           | `PiHarnessPanel`, `usePiHarnessInputController`                                                     |    3 tests, 48 KB |
-|  10 | Remote CI repair           | `RemoteCiRepairDialog`, `useRemoteCiRepair`                                                         |     1 test, 10 KB |
-|  11 | Recents picker             | `RecentsPickerModal`                                                                                |    2 tests, 16 KB |
-|  12 | App lifecycle              | `useAppLifecycle`, `nativeEditMenu`                                                                 |     1 test, 13 KB |
+|   # | Slice                | Owners                                                                                              | Estimated rewrite |
+| --: | -------------------- | --------------------------------------------------------------------------------------------------- | ----------------: |
+|   1 | Git state tab        | `TaskCockpitGitStateTab`, `taskGitState`, `gitSlice`                                                |    2 tests, 87 KB |
+|   2 | App settings         | `AppSettingsModal`                                                                                  |    3 tests, 78 KB |
+|   3 | Workspace setup flow | `useWorkspaceSetupFlow`                                                                             |     1 test, 44 KB |
+|   5 | Cockpit actions      | `useCockpitWidgetAnalysisAction`, `useCockpitFrictionProposalAction`, `useCockpitActivityHydration` |    5 tests, 57 KB |
+|   8 | Pi auth dialog       | `usePiAuthDialogController`                                                                         |    2 tests, 36 KB |
+|   9 | Pi harness panel     | `PiHarnessPanel`, `usePiHarnessInputController`                                                     |    3 tests, 48 KB |
+|  10 | Remote CI repair     | `RemoteCiRepairDialog`, `useRemoteCiRepair`                                                         |     1 test, 10 KB |
+|  11 | Recents picker       | `RecentsPickerModal`                                                                                |    2 tests, 16 KB |
+|  12 | App lifecycle        | `useAppLifecycle`, `nativeEditMenu`                                                                 |     1 test, 13 KB |
 
 `storageUsage`, `SchedulerDialog`, `CockpitAiTracePane` and `AboutDialog` are heavy suites but not separate slices: their owners have little or no decision code to extract. `AboutDialog` pairs because the suite also imports `AppSettingsModal`. `KanbanVelocityDialog` is not a separate slice: its velocity rules already live in the Kanban model, and the flagged code handles the chart viewport.
 

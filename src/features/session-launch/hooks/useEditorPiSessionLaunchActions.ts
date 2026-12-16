@@ -7,9 +7,10 @@ import type { PiSessionOverrides } from "../../../lib/piSessionOverrides";
 import type { MultiRepoGitStatus } from "../../../shared/git";
 import type { WorkspaceCiMonitorRecord } from "../../../shared/monitoring";
 import {
-  buildEpicAssistantPiSessionLabel,
-  buildEpicAssistantPiSessionName,
-} from "../domain/newPiSessionModes";
+  launchManualSession,
+  launchRepairSession,
+  type RepairDialogSnapshot,
+} from "../application/editorSessionLaunch";
 import { buildWorkspaceEpicAssistantPrompt } from "../prompts/epicAssistantPrompt";
 import { buildEpicPiRpcShellContext } from "../../../lib/piRpcShellContext";
 import { buildWorkspaceHarnessSyncRepairPrompt } from "../prompts/harnessSyncRepairPrompt";
@@ -35,7 +36,7 @@ export type EditorPiSessionLaunchActionsInput = {
 };
 
 type RepairDialogLifetime = {
-  current: { generation: number; mounted: boolean; workspaceRoot?: string };
+  current: RepairDialogSnapshot;
 };
 
 function useRepairDialogLifetime(): RepairDialogLifetime {
@@ -119,96 +120,49 @@ export function useEditorPiSessionLaunchActions({
   );
 
   const startManualPiSession = useCallback(
-    async ({
-      mode,
-      overrides,
-      implementationOverrides,
-      epic,
-      guidedCreateTaskIntake,
-      resumeSession,
-    }: NewPiSessionModeDialogStart) => {
-      if (mode === "create-task") {
-        if (!guidedCreateTaskIntake) throw new Error("Create task intake is missing.");
-        await dispatch(
-          startGuidedCreateTaskSession({
-            intake: guidedCreateTaskIntake,
-            sessionOverrides: overrides,
-            implementationOverrides,
+    (input: NewPiSessionModeDialogStart) =>
+      launchManualSession(input, {
+        startCreateTask: (intake, overrides, implementationOverrides) =>
+          dispatch(
+            startGuidedCreateTaskSession({
+              intake,
+              sessionOverrides: overrides,
+              implementationOverrides,
+            }),
+          ).unwrap(),
+        isResumeOpen: (path) =>
+          openResumeSessionPaths(currentTabs.current, store.getState().piRpc.sessions).has(path),
+        captureFocus: () => captureSessionLaunchFocus(dispatch, store.getState),
+        buildEpicPrompt: (epic) => buildWorkspaceEpicAssistantPrompt({ epic, workspaceRoot }),
+        close: () => setShowManualPiSession(false),
+        startOrdinary: startOrdinaryPiSession,
+        startEpic: (epic, options) =>
+          startOrdinaryPiSession({
+            ...options,
+            shellContext: buildEpicPiRpcShellContext(epic),
+            launchIdentity: { role: "epic", epicId: epic.id },
           }),
-        ).unwrap();
-        setShowManualPiSession(false);
-        return;
-      }
-
-      if (mode === "resume") {
-        if (!resumeSession?.path.trim()) throw new Error("Choose a session to resume.");
-        if (
-          openResumeSessionPaths(currentTabs.current, store.getState().piRpc.sessions).has(
-            resumeSession.path,
-          )
-        ) {
-          throw new Error("This session is already open. Choose another session to resume.");
-        }
-        setShowManualPiSession(false);
-        startOrdinaryPiSession({ resumeSession });
-        return;
-      }
-
-      const canLand = captureSessionLaunchFocus(dispatch, store.getState);
-      const initialPrompt =
-        mode === "epic-assistant" && epic
-          ? await buildWorkspaceEpicAssistantPrompt({ epic, workspaceRoot })
-          : undefined;
-
-      setShowManualPiSession(false);
-      if (mode === "epic-assistant" && epic && initialPrompt) {
-        startOrdinaryPiSession({
-          overrides,
-          canLand,
-          label: buildEpicAssistantPiSessionLabel(),
-          sessionName: buildEpicAssistantPiSessionName(),
-          initialPrompt,
-          shellContext: buildEpicPiRpcShellContext(epic),
-          launchIdentity: { role: "epic", epicId: epic.id },
-        });
-        return;
-      }
-      startOrdinaryPiSession({ overrides, canLand });
-    },
+      }),
     [dispatch, startOrdinaryPiSession, store, workspaceRoot],
   );
 
   const startHarnessSyncRepairPiSession = useCallback(
-    async (overrides?: PiSessionOverrides) => {
-      const generation = harnessRepairLifetime.current.generation;
-      let prompt: string;
-      try {
-        prompt = await buildWorkspaceHarnessSyncRepairPrompt({
-          workspaceRoot,
-          statuses: allReposGitStatus,
-          indicator: harnessDivergenceIndicator,
-        });
-      } catch (error) {
-        throw error instanceof Error ? error : new Error(String(error));
-      }
-      if (
-        !harnessRepairLifetime.current.mounted ||
-        generation !== harnessRepairLifetime.current.generation
-      )
-        return;
-      if (
-        harnessRepairLifetime.current.workspaceRoot !== workspaceRoot ||
-        store.getState().workspace.summary?.root !== workspaceRoot
-      )
-        throw new Error("The repair workspace changed. Cancel and open repair again.");
-      setShowHarnessSyncRepairSession(false);
-      startOrdinaryPiSession({
-        overrides,
-        label: "Harness sync repair",
-        sessionName: "Harness sync repair",
-        initialPrompt: prompt,
-      });
-    },
+    (overrides?: PiSessionOverrides) =>
+      launchRepairSession(
+        { label: "Harness sync repair", workspaceRoot, overrides },
+        {
+          readLifetime: () => harnessRepairLifetime.current,
+          currentWorkspace: () => store.getState().workspace.summary?.root,
+          buildPrompt: () =>
+            buildWorkspaceHarnessSyncRepairPrompt({
+              workspaceRoot,
+              statuses: allReposGitStatus,
+              indicator: harnessDivergenceIndicator,
+            }),
+          close: () => setShowHarnessSyncRepairSession(false),
+          start: startOrdinaryPiSession,
+        },
+      ),
     [
       allReposGitStatus,
       harnessDivergenceIndicator,
@@ -220,38 +174,24 @@ export function useEditorPiSessionLaunchActions({
   );
 
   const startLocalHarnessCheckRepairPiSession = useCallback(
-    async (overrides?: PiSessionOverrides) => {
-      const generation = localRepairLifetime.current.generation;
-      let prompt: string;
-      try {
-        prompt = await buildWorkspaceLocalHarnessCheckRepairPrompt({
-          workspaceRoot,
-          record: workspaceCiMonitorRecord,
-          sweepInFlight: ciMonitorInFlight,
-          lastSweepAt: ciMonitorLastSweepAt,
-          lastError: ciMonitorLastError,
-        });
-      } catch (error) {
-        throw error instanceof Error ? error : new Error(String(error));
-      }
-      if (
-        !localRepairLifetime.current.mounted ||
-        generation !== localRepairLifetime.current.generation
-      )
-        return;
-      if (
-        localRepairLifetime.current.workspaceRoot !== workspaceRoot ||
-        store.getState().workspace.summary?.root !== workspaceRoot
-      )
-        throw new Error("The repair workspace changed. Cancel and open repair again.");
-      setShowLocalHarnessCheckRepairSession(false);
-      startOrdinaryPiSession({
-        overrides,
-        label: "Local Check repair",
-        sessionName: "Local Check repair",
-        initialPrompt: prompt,
-      });
-    },
+    (overrides?: PiSessionOverrides) =>
+      launchRepairSession(
+        { label: "Local Check repair", workspaceRoot, overrides },
+        {
+          readLifetime: () => localRepairLifetime.current,
+          currentWorkspace: () => store.getState().workspace.summary?.root,
+          buildPrompt: () =>
+            buildWorkspaceLocalHarnessCheckRepairPrompt({
+              workspaceRoot,
+              record: workspaceCiMonitorRecord,
+              sweepInFlight: ciMonitorInFlight,
+              lastSweepAt: ciMonitorLastSweepAt,
+              lastError: ciMonitorLastError,
+            }),
+          close: () => setShowLocalHarnessCheckRepairSession(false),
+          start: startOrdinaryPiSession,
+        },
+      ),
     [
       ciMonitorInFlight,
       ciMonitorLastError,
