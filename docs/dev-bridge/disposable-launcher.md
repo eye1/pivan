@@ -6,7 +6,7 @@ Start with the runbook's [disposable smoke example](../dev-bridge.md#disposable-
 
 ## Managed sessions
 
-Resolve both [task scratch categories](../task-scratch.md#explicit-recovery-and-disposable-categories): put the fixture in `disposable/`, and pass `--task-path "$PIVAN_TASK_PATH"` with the canonical task scratch root as `--scratch`. Runtime goes in disposable; receipts and logs in evidence. Launch from the default task worktree or a registered [secondary allocation](../pivan-harness-cli.md#recovering-and-selecting-allocations), each with its own `src-tauri/target`. The launcher refuses primary, foreign or redirected targets and foreign `CARGO_TARGET_DIR` overrides. Preserve needed reproduction inputs before closure.
+Resolve both [task scratch categories](../task-scratch.md#explicit-recovery-and-disposable-categories): put the fixture in `disposable/`, and pass `--task-path "$PIVAN_TASK_PATH"` with the canonical task scratch root as `--scratch`. Runtime goes in disposable; receipts and logs in evidence. Launch from the default task worktree or a registered [secondary allocation](../cli/source.md#recovering-and-selecting-allocations), each with its own `src-tauri/target`. The launcher refuses primary, foreign or redirected targets and foreign `CARGO_TARGET_DIR` overrides. Preserve needed reproduction inputs before closure.
 
 ## Fixture rules
 

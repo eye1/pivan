@@ -91,6 +91,36 @@ Then use Pivan startup readiness and App Settings to recheck:
 
 Auth, model selection, SSH keys, provider config, API keys, and per-repo developer toolchains remain operator-owned steps. The installer can install safe software prerequisites, but it does not create or store credentials.
 
+## Migration from 0.1.33 and earlier
+
+The `/Library/Pivan` layout does not depend on `/usr/local/share` ownership or permissions.
+Both PKGs validate the install root and existing payload destinations **before payload
+extraction**, rejecting symlinks, unexpected owners, writable contents and allow
+ACLs on ancestors instead of recursively chowning/chmodding existing trees. The
+privileged ancestor chain must be root-owned and non-writable by other users.
+A rejected destination names its exact path/reason and needs explicit administrator
+review; do not change shared Homebrew directories to satisfy this check.
+
+Migration provisions a fresh venv at its final `/Library/Pivan` generation path.
+Legacy `/usr/local/share/pivan-harness` and `pivan-prerequisites` contents are never
+executed, copied, moved, or deleted by installer hooks, including broken links and
+Python-only shims. They remain unreferenced for explicit later administrator
+cleanup. No compatibility shim is installed through the unsafe shared ancestor.
+
+Upgrade app, launcher and runtime together with a **new unified installer**.
+The support prerequisite PKG repairs only the `/Library/Pivan` runtime: it does not retrofit
+older apps or launchers that still select the legacy path. App-only rebuilds do
+not deliver this migration. Downgrading to an old PKG restores its old path
+contract and can reproduce the original shared-directory failure; it is not a
+supported repair. `doctor` reports the installed version/path pairing.
+
+Retrying failed provisioning preserves a previously healthy `/Library/Pivan`
+entrypoint and builds a fresh generation; healthy repeats download
+nothing. This is not a globally atomic app-plus-Python transaction: a failed PKG
+postinstall may already have installed the new app/payload. Retry the compatible
+installer after resolving the reported dependency/path failure. Alternate-volume
+PKG installs are rejected rather than accidentally provisioning the startup host.
+
 ## Support artifacts and troubleshooting
 
 DMG artifacts such as `Pivan_<version>_<arch>.dmg` remain maintainer/support artifacts for inspecting or handing off the app bundle directly. Normal operators should use the unified installer first.

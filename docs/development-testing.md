@@ -204,7 +204,7 @@ Examples, not a whitelist:
 
 - **Neutral main:** unrelated docs/fragments arrive while relevant source, tests, config, dependencies and environment are unchanged. Retain unaffected test evidence and refresh formatting, links, contracts and current smoke. A sync alone does not require a full rerun.
 - **Relevant main:** shared prompts, consumers, fixtures, config or dependencies changed. Run fresh affected behavior plus adjacent regression/integration. Mixed changes still need the affected checks; uncertain integration broadens the relevant coverage, not automatically every suite.
-- **Local/hosted split:** publish on sufficient targeted local evidence with hosted CI pending. Merge needs fresh exact-head, current-attempt success of every required check from its trusted producer, as saved for the repository and base in the reviewed epic `repos.json` ([saved CI setup](pivan-harness-cli.md#saved-repository-ci-setup)) and refreshed only on operator request. The repository's [Required CI](ci-infrastructure.md#required-ci) verdict owns applicable-job coverage. Missing, stale, pending or skipped is not green; explicit CI=no is hosted N/A, not a test pass. Missing or contradictory saved setup refuses to its owner, and real provider, review and protection refusals still bind. Managed foreground wait and merge follow [task](../src-tauri/harness-skills/.agents/skills/task/SKILL.md#unified-run-contract).
+- **Local/hosted split:** publish on sufficient targeted local evidence with hosted CI pending. Merge needs fresh exact-head, current-attempt success of every required check from its trusted producer, as saved for the repository and base in the reviewed epic `repos.json` ([saved CI setup](cli/source.md#saved-repository-ci-setup)) and refreshed only on operator request. The repository's [Required CI](ci-infrastructure.md#required-ci) verdict owns applicable-job coverage. Missing, stale, pending or skipped is not green; explicit CI=no is hosted N/A, not a test pass. Missing or contradictory saved setup refuses to its owner, and real provider, review and protection refusals still bind. Managed foreground wait and merge follow [task](../src-tauri/harness-skills/.agents/skills/task/SKILL.md#unified-run-contract).
 - **Local-only:** Linux cannot prove macOS/native/artifact/build/toolchain behavior. Refresh the required local evidence; a changed environment invalidates affected retained results. Unknown impact or a missing replacement needs broader local coverage or escalation.
 - **Suite growth:** prefer a rendered-prompt fixture when text is the contract; keep integration where it uniquely proves behavior. Weigh runtime × frequency × concurrency, without quarantine, weakened assertions, blind retries or a new reporting ritual.
 
@@ -248,7 +248,7 @@ Before opening a PR, see the contribution policy in [CONTRIBUTING.md](../CONTRIB
 Apply [Validation](#validation), its [sequencing preference](#early-behavior-feedback-and-stable-head-validation)
 and [adaptive impact review](#adaptive-validation-and-parallel-worktrees). At final
 delivery, integrate the current upstream `main` into your feature branch. For Pivan-managed
-work, use the [task base-sync command](pivan-harness-cli.md#pre-pr-task-base-sync).
+work, use the [task base-sync command](cli/source.md#pre-pr-task-base-sync).
 
 Review incoming/whole-branch/local/environment impact, refresh affected checks/current
 [smoke](dev-bridge/screenshots.md#smoke-evidence-contract), and commit every reviewed deliverable

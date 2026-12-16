@@ -9,7 +9,7 @@ without interpreting evidence, checkbox completeness, PR state or rationale word
 Absent, expired or malformed optional reports/selectors do not veto completion.
 Original failed/open/unknown observations, unchecked work and actual worker outcomes
 survive. The saved next action stays as-is unless the closing session supplies
-[`--next-action`](pivan-harness-cli.md#attributed-task-completion) on the Kanban close.
+[`--next-action`](cli/task.md#attributed-task-completion) on the Kanban close.
 The session must explain accepted unfinished delivery; Done is neither a passing-test
 certificate nor a merged-PR claim.
 
@@ -27,7 +27,7 @@ merge do not assess terminal reports; head, check and protection gates still app
 
 Finalization records one actual closure instant and identity in checklist metadata
 (`Closed at` / `Closure ID`) alongside status, including non-Kanban completion.
-Repeated close or tail recovery preserves this fact. [Reopen a Done task](pivan-harness-cli.md#reopen-a-done-task)
+Repeated close or tail recovery preserves this fact. [Reopen a Done task](cli/task.md#reopen-a-done-task)
 removes it so the next close records a new one. Kanban projects the same instant,
 so asynchronous persistence cannot create a second
 closure clock. Legacy already-terminal completion never stamps a fabricated current
@@ -58,7 +58,7 @@ still refuses its own tail after lifecycle persistence. No live historical recon
 follows; apply [runtime adoption](components-overview.md#runtime-dependencies-and-delivery).
 
 First-close pre-write target/representation/foreign-lock failures persist no new
-lifecycle. The [finalizer command contract](pivan-harness-cli.md#attributed-task-completion)
+lifecycle. The [finalizer command contract](cli/task.md#attributed-task-completion)
 owns current Git admission, dry-run effects and recovery options; retired attachment
 content is not a close-cleanliness requirement. [Warning-first scratch hygiene](task-scratch.md#warning-first-pre-close-hygiene)
 owns the independent placement check and exact recovery bindings. [Encoded record
