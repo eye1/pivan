@@ -242,11 +242,12 @@ impl<'a> Decoder<'a> {
         self.bytes = rest;
         Ok(value)
     }
+    fn array<const N: usize>(&mut self) -> Result<[u8; N]> {
+        self.take(N)?.try_into().map_err(|_| "cache-invalid")
+    }
     fn byte(&mut self) -> Result<u8> {
-        match self.take(1)? {
-            [value] => Ok(*value),
-            _ => Err("cache-invalid"),
-        }
+        let [value] = self.array()?;
+        Ok(value)
     }
     fn boolean(&mut self) -> Result<bool> {
         match self.byte()? {
@@ -256,17 +257,13 @@ impl<'a> Decoder<'a> {
         }
     }
     fn number(&mut self) -> Result<u64> {
-        Ok(u64::from_le_bytes(
-            self.take(8)?.try_into().map_err(|_| "cache-invalid")?,
-        ))
+        Ok(u64::from_le_bytes(self.array()?))
     }
     fn signed(&mut self) -> Result<i64> {
-        Ok(i64::from_le_bytes(
-            self.take(8)?.try_into().map_err(|_| "cache-invalid")?,
-        ))
+        Ok(i64::from_le_bytes(self.array()?))
     }
     fn count(&mut self, max: usize) -> Result<usize> {
-        let n = u32::from_le_bytes(self.take(4)?.try_into().map_err(|_| "cache-invalid")?) as usize;
+        let n = u32::from_le_bytes(self.array()?) as usize;
         if n > max {
             return Err("cache-invalid");
         }

@@ -210,7 +210,7 @@
     },
     {
       "path": "src/storage_usage/scan/incremental/roots/cache/codec.rs",
-      "bytes": 15029,
+      "bytes": 15015,
       "reason": "Bounds decoding and encoding of the persisted root cache."
     },
     {
