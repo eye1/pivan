@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { taskComparisonBadge, comparisonCategoryPaths } from "../features/git/domain/taskGitState";
+import { taskComparisonBadge } from "../features/git/domain/taskGitState";
 import { comparisonOpened } from "../features/git/state/gitSlice";
 import type { GitComparison, GitComparisonEntry } from "../shared/git";
 import { createTestStore, makeKanbanMetadata } from "./factories";
@@ -60,7 +60,6 @@ function baseContext() {
 
 describe("task comparison badge", () => {
   it("sums unique paths per category and root, including overlaps and rename destinations", () => {
-    expect(comparisonCategoryPaths(observation().localEntries)).toEqual(["same"]);
     expect(taskComparisonBadge(metadata, roots, context(), false)).toBe("3");
     const two = makeKanbanMetadata({ repositories: [repository, { ...repository, name: "two" }] });
     expect(

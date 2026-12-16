@@ -13,7 +13,6 @@ export const bodySeconds: Readonly<Record<string, number>> = {
   "src/__tests__/SchedulerDialog.test.tsx": 2.7,
   "src/__tests__/SourcesTreeStability.test.tsx": 2.7,
   "src/__tests__/TaskResources.component.test.tsx": 8.02,
-  "src/__tests__/WorkspaceSetupWizard.test.tsx": 3.44,
   "src/__tests__/appComposition.journey.test.tsx": 1.7,
   "src/__tests__/demoSceneScript.repo.test.ts": 4.39,
   "src/__tests__/devLauncher.repo.test.ts": 15.36,
