@@ -2,135 +2,24 @@
 
 ← [README](../README.md) · [Source guide](pivan-overview.md)
 
-This guide owns repository preparation, validation and the contributor PR path. CI
+This guide owns repository validation and the contributor PR path. CI
 internals and local-CI diagnostics live in [CI infrastructure](ci-infrastructure.md).
 Nothing here requires Pivan installation, a control workspace, task IDs or a scheduler.
 For contributions, see [CONTRIBUTING.md](../CONTRIBUTING.md) before opening a PR. Use an ordinary feature branch; never push directly to protected/base branches.
 Optional managed task/helper contracts live in [the CLI reference](pivan-harness-cli.md).
 Workspace/epic approvals apply only to work managed under them, not standalone contributors.
 
-## GUI contributor setup
+## Checkout and build setup
 
-Use an ordinary clone wherever you keep source. Install source/build prerequisites:
+<a id="gui-contributor-setup"></a>
+<a id="optional-pivan-managed-source-layout"></a>
+<a id="run-the-development-app"></a>
+<a id="explicit-local-production-verification"></a>
+<a id="prepare-a-checkout"></a>
 
-- Node.js 22 + npm;
-- Rust + Cargo;
-- Xcode command line tools on macOS;
-- Python 3.9+ for source helpers; Python 3.12 plus committed test pins for portable harness parity;
-- compatible Git/gh for operations that use them (see the [managed Git/gh policy](installer.md#managed-git-and-gh));
-- optional Apple Development signing identity for explicitly authorized local production/TCC verification.
-
-```bash
-git clone https://github.com/eye1/pivan.git
-cd pivan
-git switch -c contributor/my-change
-npm ci
-npm run build
-npm test
-```
-
-`npm run build` builds the frontend; a macOS desktop app build uses
-`./build-prod.sh --bundles app` and needs the native toolchain. Neither installs
-Pivan. Continue with [Prepare a checkout](#prepare-a-checkout) and [Validation](#validation).
-
-### Optional Pivan-managed source layout
-
-If you already use a control workspace, app-managed clones/worktrees and
-`pivan-harness bootstrap --gui-dev --clone-gui --install-gui-deps` are conveniences,
-not contribution prerequisites. Managed source clones normally live at
-`~/Library/Application Support/com.pivan.app/repositories/pivan`; task worktrees
-live under `~/Library/Application Support/com.pivan.app/worktrees/pivan`.
-See [helper contracts](pivan-harness-cli.md#source-setup-and-worktree-contracts).
-
-`PIVAN_REPOSITORIES_ROOT` overrides the whole canonical clone root; `PIVAN_GUI_PATH`/`--gui-path` explicitly overrides only the GUI clone. Pivan never discovers `$PIVAN_WORKSPACE_ROOT/repos` implicitly. Existing nested clones are not migrated automatically: first verify dirty and untracked files, unpushed commits, remotes, and `git worktree list --porcelain`; never move a primary clone with linked worktrees. Prefer a fresh external clone, verify it, and retire the old ignored clone only through a separate operator-controlled migration.
-
-### Run the development app
-
-App behavior needs a compatible workspace as runtime **data**, not a requirement
-to manage your contribution there. For repeatable smoke without the operator's
-workspace, use the [disposable fixture recipe](dev-bridge.md#disposable-development-smoke-recommended-for-task-fixtures);
-it works with an explicitly declared ordinary scratch directory, no installed harness.
-The ordinary launch path accepts explicit workspace selection (or inference):
-
-```bash
-PIVAN_WORKSPACE_ROOT=/absolute/compatible/workspace ./launch-dev.sh
-```
-
-It prepares bundled Pi; wait for bridge/frontend readiness before claiming success.
-Ports/labels alone do not isolate HOME or remembered workspace selection.
-A direct launch watches `src-tauri` and rebuilds and restarts on Rust changes. Set
-`PIVAN_DEV_NO_WATCH=1` to add `--no-watch` instead, so the app keeps running until you
-relaunch it (`0` or unset keeps the watch; any other value exits 2). Frontend hot reload
-is unaffected.
-For explicit dev-instance ports:
-
-```bash
-PIVAN_DEV_INSTANCE_ID=t123 \
-PIVAN_DEV_PORT=15123 \
-PIVAN_DEV_BRIDGE_PORT=18123 \
-PIVAN_WORKSPACE_ROOT=~/IdeaProjects/pivan-workspace \
-./launch-dev.sh
-```
-
-### Explicit local production verification
-
-The following commands **install/restart** a local app; they are not ordinary build,
-PR validation or release steps. Use only when separately authorized, never against
-the operator app as incidental smoke. Build/install to the stable app path:
-
-```bash
-IDENTITY=$(security find-identity -v -p codesigning | awk -F '"' '/Apple Development/ {print $2; exit}')
-if [ -n "$IDENTITY" ]; then
-  PIVAN_CODESIGN_IDENTITY="$IDENTITY" ./install-prod.sh
-else
-  ./install-prod.sh --no-sign
-fi
-./launch-prod.sh
-```
-
-Do not use `build-prod.sh` plus direct target-bundle launch as the normal production path; `install-prod.sh` and `launch-prod.sh` preserve the stable installed-app path used by macOS permissions. If the production app has no remembered workspace, startup setup is the supported way to select, clone, or create one.
-
-## Prepare a checkout
-
-Run `scripts/prepare_dev_checkout.sh` in the checkout that will validate; `--check`
-is a non-mutating preflight. It checks Python, Node/npm, Rust and smoke helpers,
-warns when the selected Python cannot import the development-only Vulture pin, and
-installs checkout-local ignored npm dependencies only when missing/stale. It does
-not create worktrees or provision Python. Ordinary clones may live anywhere.
-
-Preparation also enables the repository's pre-push hook when `core.hooksPath` is
-unset. The setting is shared by the clone and its linked worktrees. `--check` only
-reports the setting; preparation warns and preserves any different value. If the
-setting is unset and you only want the hook, run this once from the clone or a linked worktree:
-
-```bash
-git config --local core.hooksPath .githooks
-```
-
-Without `PIVAN_HARNESS_PYTHON`, helpers accept PATH Python >=3.9. If explicitly set,
-that variable must name an absolute executable managed Python 3.12.x, including
-paths with spaces; invalid selection fails without ambient fallback before npm/Rust
-actions. [Session Python](pivan-harness-cli.md#session-python-defaults-and-project-overrides)
-owns managed selection. `PIVAN_PRIMARY_REPO_PATH`, if supplied, must be an absolute
-existing Git root, not a logical repository name. Roots/aliases are canonicalized;
-using a valid primary warns rather than bans ordinary contributor work.
-
-For portable harness parity use Python 3.12 and the committed pins, optionally in
-an ordinary project venv (no installer needed):
-
-```bash
-python3.12 -m venv .venv
-. .venv/bin/activate
-python3 -m pip install --only-binary=:all: --no-deps -r installer/pivan-python-requirements.txt -r scripts/python-dead-code-requirements.txt -r scripts/python-lint-requirements.txt
-```
-
-The Vulture and Ruff pins are development-only tools for the [Python production-only
-dead-code check](dead-code.md#python-production-only-ratchet) and the
-[Python correctness lint](python-lint.md); neither ships in the installer runtime.
-For managed sessions set `PIVAN_HARNESS_PYTHON` to the absolute `.venv/bin/python3`
-path. If a session startup hook reselects the managed interpreter in a new Bash, use
-`env -u BASH_ENV PIVAN_HARNESS_PYTHON="$(pwd)/.venv/bin/python3" /bin/bash scripts/local-full-ci.sh --final`.
-This is project interpreter selection, not a live runtime upgrade.
+Use [contributor setup](contributor-setup.md#gui-contributor-setup) to clone, build
+and run the app, then [prepare your checkout](contributor-setup.md#prepare-a-checkout)
+before validation.
 
 ## Validation
 
@@ -196,7 +85,7 @@ cargo test --manifest-path src-tauri/Cargo.toml task_metadata::tests:: -- --test
 python3 scripts/collect_release_note_fragments.py --check
 ```
 
-### Production file sizes
+## Production file sizes
 
 `python3 scripts/check_production_file_sizes.py` caps production `.rs`, `.py`,
 `.ts`, `.tsx` and `.mjs` files at **32,768 bytes on disk**. The check covers
@@ -210,7 +99,7 @@ oversized files at their exact size with a reason. Split or shrink an oversized
 file rather than raising its record. When a recorded file shrinks, lower its
 record; remove the record when the file reaches the ceiling or leaves scope.
 
-### Time disposable Git-heavy tests without the managed adapter
+## Time disposable Git-heavy tests without the managed adapter
 
 For disposable test workloads where managed operation records are not needed,
 run `pivan-harness doctor --json` and read `gitTools.git.path` and `gitTools.git.version`.
@@ -242,87 +131,14 @@ Git version. Use managed Git for delivery, index-lock diagnosis and any
 operation where provenance matters. Report which route was timed; compare the
 same workload and Git executable when measuring adapter overhead.
 
-## Guardrail exception report
+## Reviewing guardrail exceptions
 
-`python3 scripts/guardrail_exceptions.py` shows, in one read-only report, every
-row in the guardrail exception registries named in its `REGISTRIES` table
-(harness layers, [Rust layers](backend-architecture.md#enforcement-and-validation),
-[frontend decision allowances and sizes](frontend-feature-boundaries.md#decision-placement),
-doc budgets, production file sizes, Python dead code, Python lint and
-[Rust lint](rust-lint.md)), with a count per list. It also flags rows whose reason is missing,
-generic, very short or shared by many rows, lists the oldest rows by the date
-of the commit that added them, and counts inline suppressions (`eslint-disable`,
-`@ts-ignore`, `@ts-expect-error`, `noqa`, `type: ignore`, `pragma: no cover` and
-Rust `allow` or `expect`) by type and file. A footer names exception sources it
-does not read, such as rule overrides in `eslint.config.mjs`.
+<a id="guardrail-exception-report"></a>
+<a id="guardrail-exception-review-page"></a>
 
-```bash
-python3 scripts/guardrail_exceptions.py                  # current tree
-python3 scripts/guardrail_exceptions.py --since v0.5.18  # rows and suppressions added, removed or changed
-python3 scripts/guardrail_exceptions.py --json --oldest 20
-```
-
-The report enforces nothing: the checks above own each registry's rules, and
-the flags are advice for review. The [locking boundary check](git-workflows.md#locking-boundary-check)
-validates its own exception inventory independently of this report. It exits nonzero only when a registry, the ref
-or the checkout cannot be read. A registry file or list missing at the `--since`
-ref counts all its current rows as added. For a page that answers whether
-exceptions are under control, use the [review page](#guardrail-exception-review-page).
-
-## Guardrail exception review page
-
-The review page answers one question: are guardrail exceptions under control?
-The script measures; the verdict and advice need judgment, so an AI session or
-a person writes them in a separate analysis file. Build it in three steps, with
-both output paths outside the checkout:
-
-```bash
-python3 scripts/guardrail_exceptions.py --facts /tmp/guardrail/facts.json
-python3 scripts/guardrail_exceptions.py --html /tmp/guardrail/report.html --analysis /tmp/guardrail/analysis.json
-```
-
-1. **Measure.** `--facts` writes the measurements: limits raised and lowered
-   since each registry started (from Git history, linking each change), files
-   over the production size cap, docs over budget, inline lint exceptions in
-   production code by language with their reasons, recorded Python lint
-   findings, accepted-by-design counts and the config files to review. Every
-   item has an `id`, and the file has a `factsId`.
-2. **Analyse.** Read the facts, the linked changes and the config files named
-   in `configSources`, then write `analysis.json`:
-
-   ```json
-   {
-     "schemaVersion": 1,
-     "factsId": "<copied from facts>",
-     "author": "<model or person>",
-     "verdict": { "status": "ok|watch|act", "headline": "≤80 chars", "summary": "≤400 chars" },
-     "takeaways": [{ "action": "≤80 chars", "detail": "≤300 chars", "refs": ["<fact id>"] }],
-     "notes": { "<fact id>": { "status": "ok|watch|act", "text": "≤240 chars" } },
-     "configRelaxations": [
-       {
-         "language": "TypeScript|Rust|Python",
-         "source": "<file>",
-         "scope": "<files affected>",
-         "relaxed": "<what>",
-         "why": "<reason>"
-       }
-     ]
-   }
-   ```
-
-   Lead with the decision the reader needs: whether exceptions are growing,
-   which items to fix first, and what can be ignored. Use one to seven
-   takeaways, most important first, each an action with its evidence. Add
-   notes only where an item needs a judgment; unmarked items need none. List
-   every rule turned off, downgraded or narrowed in `configSources`, and add
-   a row saying nothing is relaxed when a language has none. Facts marked
-   `inactive` are annotations that suppress nothing.
-
-3. **Render.** `--html` with `--analysis` draws the page. Without an
-   analysis, or when its `factsId` no longer matches the measurements, the
-   page shows a banner and the script reports it on stderr. A malformed
-   analysis, an unknown fact id or a text over its limit fails with the field
-   to fix.
+Use the [read-only report](guardrail-exceptions.md#guardrail-exception-report) to
+inspect existing exceptions, or build the [review page](guardrail-exceptions.md#guardrail-exception-review-page)
+for a judgment with evidence.
 
 ## Early behavior feedback and stable-head validation
 
@@ -435,13 +251,13 @@ delivery, integrate the current upstream `main` into your feature branch. For Pi
 work, use the [task base-sync command](pivan-harness-cli.md#pre-pr-task-base-sync).
 
 Review incoming/whole-branch/local/environment impact, refresh affected checks/current
-[smoke](dev-bridge.md#smoke-evidence-contract), and commit every reviewed deliverable
+[smoke](dev-bridge/screenshots.md#smoke-evidence-contract), and commit every reviewed deliverable
 plus [required fragment](release-notes.md#close-time-checklist-for-agents). Confirm
 nothing intended remains uncommitted; push the feature and open a main-targeted PR.
 Include intent, tested source/commands/results/limits, smoke, fragment decision and
 actual CI/merge state. Nonvisual work uses screenshot N/A + link/source/route proof;
 never commit/upload new screenshots. The only exception is the curated
-[README product images](dev-bridge.md#curated-product-images).
+[README product images](dev-bridge/screenshots.md#curated-product-images).
 
 Apply [Validation's hosted-merge contract](#adaptive-validation-and-parallel-worktrees)
 and [focused failure recovery](#isolated-focused-checks-and-failure-recovery).

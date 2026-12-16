@@ -143,7 +143,7 @@ class TestPythonLint(unittest.TestCase):
             with self.subTest(text=text):
                 outcome = self.invoke(version=result)
                 self.assert_refusal(outcome, text)
-                self.assertIn("docs/development-testing.md#prepare-a-checkout", outcome[2])
+                self.assertIn("docs/contributor-setup.md#prepare-a-checkout", outcome[2])
                 self.assertEqual(len(outcome[3]), 1)
         self.write(lint.PIN_FILE, self.pin * 2)
         self.assert_refusal(self.invoke(), "invalid Ruff pin")

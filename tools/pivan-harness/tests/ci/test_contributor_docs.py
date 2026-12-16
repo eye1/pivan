@@ -13,7 +13,8 @@ BRIDGE_PAGES = tuple(sorted(path.relative_to(ROOT).as_posix()
                             for path in (ROOT / "docs/dev-bridge").glob("*.md")))
 DOCS = (
     "README.md", "SETUP.md", "docs/pivan-overview.md",
-    "docs/development-testing.md", BRIDGE_RUNBOOK, *BRIDGE_PAGES,
+    "docs/development-testing.md", "docs/contributor-setup.md",
+    "docs/guardrail-exceptions.md", BRIDGE_RUNBOOK, *BRIDGE_PAGES,
     "docs/pivan-harness-cli.md", "docs/bundled-harness-skills.md",
     "docs/components-overview.md", "docs/task-scratch.md",
     "docs/frontend-reset-recovery.md", "docs/release-notes.md",

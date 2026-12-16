@@ -12,7 +12,7 @@ scenario's steps together so the validation flow stays easy to follow. Under
 and redefinitions, and `S108` is ignored for hard-coded temporary paths. All
 other selected rules still apply. Ruff does not format or sort imports.
 
-From the repository root, using the [prepared Python environment](development-testing.md#prepare-a-checkout):
+From the repository root, using the [prepared Python environment](contributor-setup.md#prepare-a-checkout):
 
 ```bash
 python3 scripts/check_python_lint.py

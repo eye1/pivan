@@ -57,5 +57,5 @@ The [installer reference](docs/installer.md) covers what the installer provision
 
 You do not need any of this to use Pivan.
 
-- **Contributors:** [GUI contributor setup](docs/development-testing.md#gui-contributor-setup) covers the clone, build tools and development app.
+- **Contributors:** [GUI contributor setup](docs/contributor-setup.md#gui-contributor-setup) covers the clone, build tools and development app.
 - **Release maintainers:** follow the [release runbook](docs/release-notes.md#releaseversion-cut-runbook).

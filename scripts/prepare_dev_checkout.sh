@@ -67,7 +67,7 @@ info "Repo root: $ROOT_DIR"
 pivan_select_python || exit $?
 info "Python: $PYTHON ($PYTHON_VERSION)"
 if ! "$PYTHON" -I -B -c 'import vulture' >/dev/null 2>&1; then
-  warn "Vulture is not importable by $PYTHON; the Python dead-code check refuses and its harness tests skip locally. Recipe: docs/development-testing.md#prepare-a-checkout"
+  warn "Vulture is not importable by $PYTHON; the Python dead-code check refuses and its harness tests skip locally. Recipe: docs/contributor-setup.md#prepare-a-checkout"
 fi
 if [ "$CHECK_ONLY" -eq 0 ]; then
   . "$ROOT_DIR/scripts/cargo_worktree.sh"

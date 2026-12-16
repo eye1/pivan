@@ -13,7 +13,7 @@ from scripts.guardrail_exceptions import ReportError, build_report, git
 from scripts.guardrail_suppressions import current_directives
 
 FACTS_SCHEMA = 1
-DOC_ANCHOR = "docs/development-testing.md#guardrail-exception-report"
+DOC_ANCHOR = "docs/guardrail-exceptions.md#guardrail-exception-report"
 LIMITS = (
     ("tools/pivan-harness/harness-layers.json", "sizes", ("module",), "bytes", "Harness module size"),
     ("docs/doc-budgets.json", "exceptions", ("path", "section"), "bytes", "Doc size budget"),
