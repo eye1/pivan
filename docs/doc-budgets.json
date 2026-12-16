@@ -38,12 +38,6 @@
       "reason": "Existing interface contract includes wire cases and refusal conditions."
     },
     {
-      "path": "docs/development-testing.md",
-      "section": "## Validation",
-      "bytes": 8238,
-      "reason": "The local validation command list keeps the Rust gate and informational report together alongside the harness commands and retains the pre-push guard requirements."
-    },
-    {
       "path": "docs/editor-documents.md",
       "section": "## Read-only tool log previews",
       "bytes": 8493,
@@ -213,12 +207,12 @@
     },
     {
       "path": "src-tauri/harness-prompts/guided-create-task.md",
-      "bytes": 9543,
+      "bytes": 9527,
       "reason": "Existing intake and publication procedure exceeds the procedure budget; retain the complete flow until rare detail can move to its owner."
     },
     {
       "path": "src-tauri/harness-prompts/kanban-dispatcher.md",
-      "bytes": 9896,
+      "bytes": 9880,
       "reason": "Existing dispatcher run contract exceeds the procedure budget; retain required gates, handoff instructions and the post-finalization follow-up rule until duplication can be removed."
     },
     {
@@ -228,8 +222,8 @@
     },
     {
       "path": "src-tauri/harness-skills/.agents/skills/task/task-execution.md",
-      "bytes": 16460,
-      "reason": "Existing on-demand procedures combine operational choices, safety boundaries and recovery steps."
+      "bytes": 18743,
+      "reason": "Holds on-demand execution and recovery procedures, including saved CI and foreground waiting, checked merge and stop details kept off the preloaded task entry."
     },
     {
       "path": "src-tauri/harness-skills/.agents/skills/task/task-lifecycle.md",

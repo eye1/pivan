@@ -13,7 +13,7 @@ CONFIG = "ruff.toml"
 MANIFEST = "scripts/python-lint.json"
 PIN_FILE = "scripts/python-lint-requirements.txt"
 INSTALL_RECIPE = (f"Install {PIN_FILE} in the selected Python environment; "
-                  "see docs/development-testing.md#prepare-a-checkout.")
+                  "see docs/contributor-setup.md#prepare-a-checkout.")
 
 
 class CheckError(Exception):

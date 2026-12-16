@@ -53,7 +53,7 @@ If the release notes say the build is not notarized, macOS may require an explic
 
 ## Readiness checks
 
-Installer verification checks Git, gh and managed Python, not Node.js or npm. Neither is an installed-app prerequisite; see [GUI contributor setup](development-testing.md#gui-contributor-setup) for source-build requirements. App readiness checks the bundled Node as a required runtime.
+Installer verification checks Git, gh and managed Python, not Node.js or npm. Neither is an installed-app prerequisite; see [GUI contributor setup](contributor-setup.md#gui-contributor-setup) for source-build requirements. App readiness checks the bundled Node as a required runtime.
 
 ### Bundled Node
 

@@ -258,7 +258,7 @@ def test_missing_tool_has_actionable_dev_setup(monkeypatch):
                       "scripts/python-dead-code-requirements.txt",
                       "PIVAN_HARNESS_PYTHON",
                       "env -u BASH_ENV",
-                      "docs/development-testing.md#prepare-a-checkout"):
+                      "docs/contributor-setup.md#prepare-a-checkout"):
         assert essential in message
 
 

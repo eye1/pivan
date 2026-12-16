@@ -2,7 +2,7 @@
 
 ← [Dev bridge runbook](../dev-bridge.md)
 
-Read this page when a task changes Remote CI monitoring or repair, the Scheduler report, native Git background sync or Git comparison. Each fixture runs on the [disposable launcher](../dev-bridge.md#disposable-development-smoke-recommended-for-task-fixtures); its fixture, isolation, readiness, stop and capture rules apply unchanged, and so does the [evidence contract](../dev-bridge.md#smoke-evidence-contract). None of these fixtures contacts a live provider or starts a worker.
+Read this page when a task changes Remote CI monitoring or repair, the Scheduler report, native Git background sync or Git comparison. Each fixture runs on the [disposable launcher](../dev-bridge.md#disposable-development-smoke-recommended-for-task-fixtures); its fixture, isolation, readiness, stop and capture rules apply unchanged, and so does the [evidence contract](screenshots.md#smoke-evidence-contract). None of these fixtures contacts a live provider or starts a worker.
 
 ## Protected-branch monitoring
 

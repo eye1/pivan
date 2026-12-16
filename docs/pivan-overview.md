@@ -1,7 +1,7 @@
 # Pivan — Source guide
 
 Read this compact core, then the relevant sections below. Start with ordinary
-[contributor setup](development-testing.md#gui-contributor-setup) and the [validation read map](development-testing.md#validation).
+[contributor setup](contributor-setup.md#gui-contributor-setup) and the [validation read map](development-testing.md#validation).
 Pivan installation, managed tasks and native sessions are optional contribution tools.
 
 ## Orientation and authority
@@ -29,8 +29,8 @@ Read the owners for the affected action; this router does not restate their cont
   [sequencing](development-testing.md#early-behavior-feedback-and-stable-head-validation),
   [focused recovery](development-testing.md#isolated-focused-checks-and-failure-recovery)
   and [proposing a change](development-testing.md#propose-a-change).
-- **Smoke and images:** [Evidence contract](dev-bridge.md#smoke-evidence-contract),
-  including its nonvisual route, and the narrow [curated product-image exception](dev-bridge.md#curated-product-images).
+- **Smoke and images:** [Visual and nonvisual evidence](dev-bridge/screenshots.md#smoke-evidence-contract)
+  and the [curated-image exception](dev-bridge/screenshots.md#curated-product-images).
 - **Release, production or operator-app effects:** the complete release route below
   and the active scope/authority policy. [Launch modes](dev-bridge.md#launch-modes)
   owns dev/production opt-ins; the release runbook owns artifact-only release smoke.
@@ -74,14 +74,14 @@ Before finalizing UI-affecting plans, read [UI design and copy](ui-design-and-co
 and carry proportionate presentation intent into the existing plan/technical packet.
 Use the same guidance and packet intent during UI implementation and review.
 
-For repository changes read [preparation](development-testing.md#prepare-a-checkout),
+For repository changes read [preparation](contributor-setup.md#prepare-a-checkout),
 the [validation core](development-testing.md#validation),
 [sequencing](development-testing.md#early-behavior-feedback-and-stable-head-validation),
 [adaptive evidence selection](development-testing.md#adaptive-validation-and-parallel-worktrees)
 and [proposing a change](development-testing.md#propose-a-change). Compiler admission,
 CI internals and focused recovery follow the validation map's action triggers.
-Before app smoke read the [Dev bridge common read map](dev-bridge.md), including
-the selected launch mode, capture, evidence recipe and summary. App fixtures are runtime
+Before app smoke follow the [Dev bridge read map](dev-bridge.md) for the selected
+launch mode, capture and evidence guidance, risk-selected recipe and summary. App fixtures are runtime
 inputs, not a requirement to manage the contribution through Pivan.
 
 Public-docs/operator/repo-operation impact reads [fragment checklist](release-notes.md#close-time-checklist-for-agents)
