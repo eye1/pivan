@@ -189,6 +189,18 @@
       "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
     },
     {
+      "path": "src-tauri/crates/pivan-domain/src/pi_live/auto_continue.rs",
+      "lint": "clippy::match_same_arms",
+      "count": 2,
+      "reason": "Existing separate branches with identical outcomes can be combined where their intent stays clear."
+    },
+    {
+      "path": "src-tauri/crates/pivan-domain/src/pi_live/auto_continue.rs",
+      "lint": "clippy::struct_excessive_bools",
+      "count": 1,
+      "reason": "Existing state records model choices as independent flags rather than named states or grouped fields."
+    },
+    {
       "path": "src-tauri/crates/pivan-domain/src/pi_live/call_statistics.rs",
       "lint": "clippy::cast_possible_truncation",
       "count": 3,
@@ -1155,18 +1167,6 @@
       "lint": "clippy::let_underscore_must_use",
       "count": 1,
       "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
-    },
-    {
-      "path": "src-tauri/src/pi_live/auto_continue.rs",
-      "lint": "clippy::match_same_arms",
-      "count": 2,
-      "reason": "Existing separate branches with identical outcomes can be combined where their intent stays clear."
-    },
-    {
-      "path": "src-tauri/src/pi_live/auto_continue.rs",
-      "lint": "clippy::struct_excessive_bools",
-      "count": 1,
-      "reason": "Existing state records model choices as independent flags rather than named states or grouped fields."
     },
     {
       "path": "src-tauri/src/pi_live/auto_continue.rs",

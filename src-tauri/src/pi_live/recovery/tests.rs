@@ -276,7 +276,7 @@ fn auto_continue_preserves_health_checks_before_settlement_clears_live_state() {
         observe(&mut live, json!({"type":"agent_start"}));
         observe(&mut live, event.clone());
         observe(&mut live, json!({"type":"agent_settled"}));
-        assert!(!live.auto_continue.turn.take_ready(), "{event}");
+        assert!(!live.auto_continue.take_ready(), "{event}");
     }
 }
 

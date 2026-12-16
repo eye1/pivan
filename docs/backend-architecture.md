@@ -602,10 +602,9 @@ filesystem, thread or lock type enters the application contracts.
   Each spawned GUI Pi process receives the compiled questionnaire clarification
   asset alongside the skill-context append, not as a user prompt or terminal policy.
 - **Installation:** application captures native pipes, registers, then starts
-  workers. Registration failure kills/waits only the newly owned child. The same
-  stderr and stdout threads, 500 ms initial-prompt sender and session-map lock
-  scopes remain. Lease/channel attachment still occurs after worker startup; this
-  structural change does not claim to fix that existing race or change ordering.
+  workers. Registration failure kills/waits only the newly owned child. Native
+  owns the stderr/stdout threads, 500 ms initial-prompt sender and session-map
+  lock. Lease/channel attachment follows worker startup, leaving a race.
 - **Command acceptance:** native `pi_live/commands.rs` classifies wire intent and
   encodes the existing aliases. Application cancels successor evidence best-effort
   before abort/identity change; identity changes invalidate start then creation
@@ -656,27 +655,28 @@ filesystem, thread or lock type enters the application contracts.
   native registry owns the open-session [wake/path/host lookup effects](integration-event-sources.md#wake-and-connectivity-recovery).
   Correlated reads preserve frontend attachment priority; the existing same-session
   prompt boundary retains process/lease, history/model and fresh task authority checks.
-- **Resources:** idle still retains admission. Explicit close removes the handle,
-  invalidates channels/signals the child and removes numeric cockpit registration;
-  Drop removes shell context, managed-Python shim and session-owned image copies.
-  Ordinary prompt batches survive composer cleanup, later turns and uncertain writes;
-  identity-change invalidation drops ordinary and guided sources before transport.
-  Exact guided initial staged references reuse their existing manifest without another
-  staging pass. No cleanup follows retained task destinations. Historical process-group
-  receipts remain for retention safety. `session_id_ops.rs` stays outer-only:
-  atomic allocation/map locking has no independent policy to extract.
-  `tool_boundary_guard.rs` owns each live session’s independent atomic config file
-  . Preparation initializes enabled before spawn; installation attaches its
-  lifetime to the exact handle before worker startup/initial prompt. Targeted
-  read/set commands resolve only that live string RPC ID; failed publication
-  retains the confirmed value. Drop disposes only that session’s temporary directory.
-  No app-global preference/hydration, persistence or restart authority remains.
-  Optional baseline/shadow/strict mode publication uses that same exact native target. The startup writer publishes an exact-byte effect manifest;
-  `tool_boundary_context.rs` owns its native mechanism. The combined materialized
-  extension passes an explicit guard closure to the existing Bash delegate after
-  spawn-hook effects and before local exec. [Guard contract](tool-boundary-guard.md)
-  owns supported syntax, unresolved dynamic bindings, packaging and check/use limits;
-  no executor replacement or OS confinement is implied.
+- **Kanban automatic continuation:** domain `pi_live::auto_continue` owns settings
+  validation, turn and idle eligibility, caps and escalation. Native owns settings
+  file I/O, task authority checks, Pi requests and continuation input, Kanban and
+  trace recording, and progress emission.
+- **Resources:** idle retains admission. Explicit close removes the handle and
+  numeric cockpit registration, invalidates channels and signals the child. Drop
+  removes shell context, the managed-Python shim and session-owned image copies.
+  Ordinary prompt batches survive composer cleanup, later turns and uncertain writes.
+  Identity changes invalidate ordinary and guided sources before transport. Exact
+  guided initial references reuse the staging manifest. Cleanup never follows
+  retained task destinations; retention keeps historical process-group receipts.
+  Atomic ID allocation and map locking stay in native `session_id_ops.rs`.
+  `tool_boundary_guard.rs` owns each live session’s atomic config, enabled before
+  spawn and attached to its handle before workers or the initial prompt. Reads, writes
+  and optional baseline/shadow/strict updates target the live string RPC ID; failed
+  publication keeps the confirmed value. Drop removes only that session’s temp
+  directory. There is no app-global preference, hydration, persistence or restart
+  authority. `tool_boundary_context.rs` owns the exact-byte startup effect manifest.
+  The combined extension passes a guard closure to the existing Bash delegate after
+  spawn-hook effects and before local exec. The [guard contract](tool-boundary-guard.md)
+  owns syntax, unresolved bindings, packaging and check/use limits; it replaces no
+  executor and provides no OS confinement.
 
 Compatibility caveats are deliberately not fixes: missing pipe capture returns
 before explicit kill/wait; failed startup does not roll back the numeric cockpit

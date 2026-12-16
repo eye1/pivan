@@ -1,3 +1,4 @@
+pub mod auto_continue;
 pub mod call_statistics;
 pub mod connection_recovery;
 pub mod measurement;
