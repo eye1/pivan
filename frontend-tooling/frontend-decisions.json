@@ -55,11 +55,6 @@
     },
     {
       "flag": "workflowInside",
-      "path": "src/features/editor/ui/RecentsPickerModal.tsx",
-      "reason": "Recents picker slice extracts recent item selection and open workflows."
-    },
-    {
-      "flag": "workflowInside",
       "path": "src/features/editor/ui/TabEditorPane.tsx",
       "reason": "Keeps mounted Monaco autosave, dirty tracking, native Select All, recents subscriptions and snapshot capture/release next to the editor lifecycle."
     },
@@ -89,11 +84,6 @@
       "path": "src/features/cockpit/ui/TaskCockpitShell.tsx",
       "bytes": 7246,
       "reason": "Holds the cockpit header, measured tab rail and Git count badge projection."
-    },
-    {
-      "path": "src/features/editor/ui/RecentsPickerModal.tsx",
-      "bytes": 6481,
-      "reason": "Holds recent file, task and workspace choices and picker interactions."
     },
     {
       "path": "src/features/editor/ui/TabEditorPane.tsx",
