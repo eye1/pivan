@@ -163,7 +163,7 @@ class CapabilityGraph:
         except (OSError, ValueError) as error:
             self.errors.append(f'{rel}: unsupported capability source: {error}')
 
-    def scan(self, tokens: list[str], module: tuple, path: Path, directory: Path):
+    def scan(self, tokens: list[str], module: tuple, path: Path, directory: Path, grouped=False):
         rel = str(path.relative_to(self.root))
         i = 0
         attributes = []
@@ -178,13 +178,23 @@ class CapabilityGraph:
                 i = end + 1
                 continue
             if any(cfg_test_only(attribute) for attribute in attributes):
-                while i < len(tokens) and tokens[i] not in ('{', ';'):
-                    if tokens[i] in ('(', '['):
+                angle_depth = 0
+                while i < len(tokens):
+                    current = tokens[i]
+                    if current in ('{', ';') or (grouped and current == ',' and not angle_depth):
+                        break
+                    if current in ('(', '['):
                         i = group_end(tokens, i)
+                    elif current == '<':
+                        angle_depth += 1
+                    elif current == '>' and angle_depth and tokens[i - 1:i] != ['-']:
+                        angle_depth -= 1
                     i += 1
                 if i == len(tokens):
-                    raise ValueError('unterminated cfg(test) item')
-                i = group_end(tokens, i) + 1 if tokens[i] == '{' else i + 1
+                    if not grouped or angle_depth:
+                        raise ValueError('unterminated cfg(test) item')
+                else:
+                    i = group_end(tokens, i) + 1 if tokens[i] == '{' else i + 1
                 attributes = []
                 continue
             if token == 'pub':
@@ -261,7 +271,7 @@ class CapabilityGraph:
                 continue
             if token in ('{', '(', '['):
                 end = group_end(tokens, i)
-                self.scan(tokens[i + 1:end], module, path, directory)
+                self.scan(tokens[i + 1:end], module, path, directory, grouped=True)
                 i = end + 1
                 continue
             if re.fullmatch(r'[^\W\d]\w*', token) and tokens[i + 1:i + 2] == ['::']:

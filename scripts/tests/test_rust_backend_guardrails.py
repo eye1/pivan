@@ -397,6 +397,26 @@ use crate::facade;
 '''
         self.assertEqual(self.violations(source), [])
 
+    def test_cfg_test_list_items_skip_only_test_code(self):
+        source = '''
+struct Record { #[cfg(test)] field: HashMap<K, Vec<crate::commands::Value>>, other: bool }
+fn run() {
+    let _ = Record { #[cfg(test)] field: crate::commands::make::<K, V>(), other: true };
+    #[cfg(test)] let unused = crate::commands::launch();
+}
+#[cfg(test)] fn helper<A, B>() -> Vec<(A, B)> { crate::commands::launch(); }
+'''
+        self.assertEqual(self.violations(source), [])
+        for production in (
+            'struct Record { #[cfg(test)] field: HashMap<K, V>, other: crate::commands::launch }',
+            'fn run() { let _ = Record { #[cfg(test)] field: make::<K, V>(), other: crate::commands::launch() }; }',
+            '#[cfg(test)] fn helper<A, B>() {} fn run() { crate::commands::launch(); }',
+        ):
+            with self.subTest(production=production):
+                self.assertTrue(any('src/commands.rs' in error for error in self.violations(production)))
+        self.assertTrue(any('unterminated' in error for error in
+                            self.violations('struct Record { #[cfg(test)] field: HashMap<K, V>')))
+
     def test_cfg_union_and_test_like_filename_are_production(self):
         self.file('tests.rs', 'use crate::commands::launch;', 'pi-live')
         (self.src / 'lib.rs').write_text('mod live; mod authority; mod commands; mod facade; mod tests;')
@@ -1155,7 +1175,8 @@ const TEXT: &str = r###"#[cfg(test)] mod helpers { { \" }"###;
 #[cfg(any(test, unix))] mod platform { fn ordinary() {} }
 #[cfg(test)] use support::hook;
 #[cfg(test)] mod support;
-struct Record { #[cfg(test)] value: bool }
+struct Record { #[cfg(test)] value: bool, other: bool }
+fn record() -> Record { Record { #[cfg(test)] value: true, other: false } }
 enum Kind { #[cfg(test)] Mock, Real }
 fn run() -> bool {
     #[cfg(test)] let result = hook();
