@@ -437,6 +437,7 @@ pub(crate) mod timing_storage;
 #[path = "pi_live/wire.rs"]
 mod wire;
 use events::{EventLoopEmitter, PendingFileEditMap, ToolCallAccumulator};
+use measurement_storage::elapsed_ms;
 use pivan_application::pi_live::{self, EventSink, LiveStream, StreamItem};
 use pivan_domain::pi_live::PiRpcEvent;
 use wire::terminal_error_message_from_stderr_line;
@@ -1441,9 +1442,7 @@ fn run_stdout_event_loop<R: Runtime>(
     );
     pi_live::run(&mut NativeLiveStream {
         child,
-        reader: measurement::ReceiptReader::new(stdout, move || {
-            measurement_clock.elapsed().as_millis() as u64
-        }),
+        reader: measurement::ReceiptReader::new(stdout, move || elapsed_ms(measurement_clock)),
         emitter,
         state,
         line: String::new(),

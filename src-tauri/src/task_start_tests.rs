@@ -11,7 +11,7 @@ mod contract {
         let path = root.path().join("record.json");
         for limit in [RECORD_LIMIT, TASK_METADATA_LIMIT] {
             let mut payload = "{\"text\":\"é\"}".as_bytes().to_vec();
-            payload.resize(limit as usize, b' ');
+            payload.resize(usize::try_from(limit).unwrap(), b' ');
             fs::write(&path, &payload).unwrap();
             assert_eq!(read_limited(&path, limit).unwrap(), json!({"text":"é"}));
             payload.push(b' ');
@@ -27,7 +27,7 @@ mod contract {
             assert_eq!(reader.position(), limit + 1);
         }
         let mut payload = b"{}".to_vec();
-        payload.resize(TASK_METADATA_LIMIT as usize, b' ');
+        payload.resize(usize::try_from(TASK_METADATA_LIMIT).unwrap(), b' ');
         fs::write(&path, &payload).unwrap();
         assert!(read_metadata(&path).is_ok());
         assert!(read(&path).is_err());

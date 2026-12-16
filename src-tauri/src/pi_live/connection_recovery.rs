@@ -38,7 +38,7 @@ fn connectivity_events() -> (ConnectivityEvents, bool) {
 }
 static NEXT_PROMPT: AtomicU64 = AtomicU64::new(1);
 fn now() -> u64 {
-    CLOCK.get_or_init(Instant::now).elapsed().as_millis() as u64
+    u64::try_from(CLOCK.get_or_init(Instant::now).elapsed().as_millis()).unwrap_or(u64::MAX)
 }
 
 #[derive(Default)]

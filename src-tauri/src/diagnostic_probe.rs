@@ -61,8 +61,8 @@ pub(crate) fn output_cancellable(
     let status = loop {
         if cancelled.load(std::sync::atomic::Ordering::Acquire) {
             #[cfg(unix)]
-            unsafe {
-                libc::kill(-(child.id() as i32), libc::SIGTERM);
+            if let Ok(group) = i32::try_from(child.id()) {
+                unsafe { libc::kill(-group, libc::SIGTERM) };
             }
             let grace = Instant::now() + Duration::from_secs(1);
             while matches!(child.try_wait(), Ok(None)) && Instant::now() < grace {
@@ -78,8 +78,8 @@ pub(crate) fn output_cancellable(
         }
     };
     #[cfg(unix)]
-    unsafe {
-        libc::kill(-(child.id() as i32), libc::SIGKILL);
+    if let Ok(group) = i32::try_from(child.id()) {
+        unsafe { libc::kill(-group, libc::SIGKILL) };
     }
     crate::child_process::reap(&mut child, true, "diagnostic-probe").ok();
     let status = status?;

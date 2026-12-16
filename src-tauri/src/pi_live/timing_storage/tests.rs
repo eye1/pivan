@@ -142,7 +142,7 @@ fn corrupt_unsupported_symlink_replaced_header_and_failed_write_preserve_bytes()
             value["schemaVersion"] = 99.into();
             serde_json::to_vec(&value).unwrap()
         },
-        vec![b'x'; MAX_BYTES as usize + 1],
+        vec![b'x'; usize::try_from(MAX_BYTES).unwrap() + 1],
     ] {
         fs::write(&target, &bytes).unwrap();
         assert!(read(owner.clone(), &root, &path).is_err());

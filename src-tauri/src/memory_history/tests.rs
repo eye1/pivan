@@ -32,7 +32,7 @@ fn native_run_survives_documents_but_fresh_store_is_empty() {
         store.reload(sequence, 10_000 + sequence * 1000, 13_000);
         let recovered = store.observe(Some("birth"), Some(point(1, 10_000)), 13_000);
         assert_eq!(recovered.samples.len(), 1);
-        assert_eq!(recovered.reloads.len(), sequence as usize);
+        assert_eq!(recovered.reloads.len(), usize::try_from(sequence).unwrap());
     }
     assert!(Store::default().history.samples.is_empty());
     assert!(Store::default().history.reloads.is_empty());

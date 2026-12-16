@@ -382,7 +382,11 @@ fn invalid_existing_records_and_failed_publication_remain_truthful_errors() {
         .contains("invalid"));
     assert_eq!((reads.opens, reads.bytes), (0, 0));
     fs::write(&target, original).unwrap();
-    fs::write(&target, vec![b' '; MAX_RECORD_BYTES as usize + 1]).unwrap();
+    fs::write(
+        &target,
+        vec![b' '; usize::try_from(MAX_RECORD_BYTES).unwrap() + 1],
+    )
+    .unwrap();
     assert!(load(&sessions, &|| false, &mut reads)
         .unwrap_err()
         .contains("too large"));

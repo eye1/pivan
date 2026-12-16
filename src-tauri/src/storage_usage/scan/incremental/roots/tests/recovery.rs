@@ -186,7 +186,11 @@ fn monotonic_root_and_catalog_deadlines_progress_with_unchanged_wall_values() {
         .unwrap();
     let root = s.records.get_mut(&key).unwrap();
     root.age_at_bind = policy::UNKNOWN_AGE as u64 + 1;
-    s.catalog_due_mono = Some(Instant::now() - Duration::from_millis(1));
+    s.catalog_due_mono = Some(
+        Instant::now()
+            .checked_sub(Duration::from_millis(1))
+            .unwrap(),
+    );
     let refreshed = f.finish(&mut s, 1_000_000, 4096);
     assert!(refreshed.refresh.unwrap().refreshed > 0);
     assert_eq!(
@@ -221,7 +225,11 @@ fn final_close_expiry_releases_an_incomplete_cursor_without_rearming_the_episode
         .unwrap();
     assert!(s.cursors.iter().any(|w| w.key == root));
     let before = s.records[&root].sample.as_ref().unwrap().end;
-    s.records.get_mut(&root).unwrap().final_mono = Some(Instant::now() - Duration::from_millis(1));
+    s.records.get_mut(&root).unwrap().final_mono = Some(
+        Instant::now()
+            .checked_sub(Duration::from_millis(1))
+            .unwrap(),
+    );
     f.finish(&mut s, 1_300_000, 4096);
     assert!(!s.cursors.iter().any(|w| w.key == root));
     assert_eq!(s.records[&root].sample.as_ref().unwrap().end, before);
@@ -318,7 +326,7 @@ fn worktree_hint_requires_current_physical_workspace_task_and_git_registration()
             n.device,
             n.inode,
             libc::S_IFDIR,
-            n.birth.map(|[s, ns]| s as f64 + ns as f64 / 1e9)
+            n.birth.map(policy::seconds)
         ])
     };
     let mut data = serde_json::json!({"schemaVersion":1,"exclusive":true,"workspace":f.workspace,"task":"epics/E0005-test/T0001-task","identity":identity(&tree),"registration":identity(&admin),"workspaceIdentity":identity(&f.workspace),"taskIdentity":identity(&task)});
@@ -387,7 +395,7 @@ fn cache_scope_eviction_schema_and_oversized_inputs_are_bounded() {
             serde_json::from_slice(&original[52..52 + scope_len]).unwrap();
         scope["version"] = serde_json::json!(99);
         let scope = serde_json::to_vec(&scope).unwrap();
-        let mut payload = (scope.len() as u32).to_le_bytes().to_vec();
+        let mut payload = u32::try_from(scope.len()).unwrap().to_le_bytes().to_vec();
         payload.extend_from_slice(&scope);
         payload.extend_from_slice(&original[52 + scope_len..]);
         let mut hash = Sha256::new();

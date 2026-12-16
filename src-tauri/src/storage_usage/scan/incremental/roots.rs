@@ -137,18 +137,17 @@ impl Record {
         self.age_at_bind = self
             .sample
             .as_ref()
-            .map_or(0, |s| now.saturating_sub(s.end).max(0) as u64);
+            .map_or(0, |s| now.saturating_sub(s.end).max(0).unsigned_abs());
         if self.sample.as_ref().is_some_and(|s| now < s.end) {
             self.policy.dirty = true;
         }
-        self.retry_mono = self.retry_at.map(|at| {
-            mono + Duration::from_millis(at.saturating_sub(now).clamp(0, self.policy.age()) as u64)
-        });
-        self.final_mono = self.policy.final_until.map(|at| {
-            mono + Duration::from_millis(
-                at.saturating_sub(now).clamp(0, policy::FINAL_WINDOW) as u64
-            )
-        });
+        self.retry_mono = self
+            .retry_at
+            .map(|at| mono + policy::millis(at.saturating_sub(now).min(self.policy.age())));
+        self.final_mono = self
+            .policy
+            .final_until
+            .map(|at| mono + policy::millis(at.saturating_sub(now).min(policy::FINAL_WINDOW)));
     }
     fn deadline(&self, mono: Instant) -> Option<Instant> {
         if self.policy.dirty
@@ -159,9 +158,8 @@ impl Record {
         }
         self.sampled_mono
             .map(|at| {
-                at + Duration::from_millis(
-                    (self.policy.age() as u64).saturating_sub(self.age_at_bind),
-                )
+                at + policy::millis(self.policy.age())
+                    .saturating_sub(Duration::from_millis(self.age_at_bind))
             })
             .or(self.sample.as_ref().map(|_| mono))
     }
@@ -192,7 +190,7 @@ impl Record {
         self.resource_limit = None;
         self.last_attempt = Some(now);
         self.retry_at = Some(now.saturating_add(delay));
-        self.retry_mono = Some(mono + Duration::from_millis(delay as u64));
+        self.retry_mono = Some(mono + policy::millis(delay));
     }
     fn selectable(&self, now: i64, mono: Instant) -> bool {
         let retry_due = self.retry_at.is_none_or(|at| {
@@ -909,10 +907,7 @@ impl RootSession {
                 .last_wall
                 .zip(self.last_mono)
                 .is_some_and(|(previous, at)| {
-                    let elapsed = mono
-                        .saturating_duration_since(at)
-                        .as_millis()
-                        .min(i64::MAX as u128) as i64;
+                    let elapsed = policy::ms(mono.saturating_duration_since(at));
                     now.saturating_sub(previous)
                         .saturating_sub(elapsed)
                         .unsigned_abs()
@@ -1004,9 +999,7 @@ impl RootSession {
                 r.policy.hint(hint, now);
                 if old_final != r.policy.final_until {
                     r.final_mono = r.policy.final_until.map(|until| {
-                        mono + Duration::from_millis(
-                            until.saturating_sub(now).clamp(0, policy::FINAL_WINDOW) as u64,
-                        )
+                        mono + policy::millis(until.saturating_sub(now).min(policy::FINAL_WINDOW))
                     });
                 }
             }
@@ -1116,7 +1109,7 @@ impl RootSession {
             walk.last_wall = sampled_wall;
             walk.start = walk.start.min(sampled_wall);
             walk.end = walk.end.max(sampled_wall);
-            steps += result.steps as usize;
+            steps = steps.saturating_add(usize::try_from(result.steps).unwrap_or(usize::MAX));
             cycle_churn |= result.churn_observed;
             cause = result.cause;
             if result.outcome == "success" {
@@ -1323,11 +1316,7 @@ impl RootSession {
                 .filter_map(|r| r.deadline(observed_mono))
                 .min();
             let due_at = native_due.map(|at| {
-                observed_now.saturating_add(
-                    at.saturating_duration_since(observed_mono)
-                        .as_millis()
-                        .min(i64::MAX as u128) as i64,
-                )
+                observed_now.saturating_add(policy::ms(at.saturating_duration_since(observed_mono)))
             });
             let clock_uncertain = relevant
                 .iter()
@@ -1410,7 +1399,7 @@ impl RootSession {
                 row.reasons.push("measurement-clock-changed");
             }
             row.reasons.truncate(8);
-            row.issues = row.reasons.len() as u32;
+            row.issues = u32::try_from(row.reasons.len()).unwrap_or(u32::MAX);
         }
         let was_cancelled = cancelled.load(Ordering::Acquire);
         if was_cancelled {

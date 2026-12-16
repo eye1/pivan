@@ -360,7 +360,9 @@ fn native_start_failed_process_record_kills_and_reaps_only_owned_child() {
     unsafe {
         command.pre_exec(move || {
             let pid = libc::getpid().to_ne_bytes();
-            if libc::write(fd, pid.as_ptr().cast(), pid.len()) != pid.len() as isize {
+            if libc::write(fd, pid.as_ptr().cast(), pid.len())
+                != isize::try_from(pid.len()).unwrap_or(isize::MAX)
+            {
                 return Err(std::io::Error::last_os_error());
             }
             Ok(())
@@ -394,7 +396,7 @@ fn native_start_failed_process_record_kills_and_reaps_only_owned_child() {
         Some(libc::ECHILD)
     );
     assert_eq!(
-        unsafe { libc::kill(f.owner.id() as i32, 0) },
+        unsafe { libc::kill(i32::try_from(f.owner.id()).unwrap(), 0) },
         0,
         "unrelated caller must survive"
     );

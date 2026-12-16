@@ -100,7 +100,11 @@ fn saved_compaction_count_never_certifies_partial_invalid_or_unreadable_totals()
         assert_eq!(cache.read(p, "saved"), None);
         assert_eq!(fs::read_to_string(&path).unwrap(), body);
     }
-    fs::write(&path, vec![b' '; MAX_LINE_BYTES as usize + 1]).unwrap();
+    fs::write(
+        &path,
+        vec![b' '; usize::try_from(MAX_LINE_BYTES).unwrap() + 1],
+    )
+    .unwrap();
     assert_eq!(cache.read(p, "saved"), None);
     let file = fs::File::create(&path).unwrap();
     file.set_len(MAX_FILE_BYTES + 1).unwrap();

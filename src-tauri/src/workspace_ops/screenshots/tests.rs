@@ -177,3 +177,24 @@ fn rejects_symlinks_and_limits() {
     std::os::unix::fs::symlink(root, &folder).unwrap();
     assert!(list(root, workspace, &task).is_err());
 }
+#[test]
+fn modified_time_before_the_epoch_reports_zero() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let workspace = root.to_str().unwrap();
+    let (task, folder) = fixture(root);
+    std::fs::create_dir_all(&folder).unwrap();
+    let path = folder.join("old.png");
+    image::RgbaImage::new(2, 2).save(&path).unwrap();
+    let before_epoch = std::time::UNIX_EPOCH
+        .checked_sub(std::time::Duration::from_secs(86_400))
+        .unwrap();
+    std::fs::File::options()
+        .write(true)
+        .open(&path)
+        .unwrap()
+        .set_modified(before_epoch)
+        .unwrap();
+    let items = list(root, workspace, &task).unwrap();
+    assert_eq!(items[0].modified_ms, 0);
+}

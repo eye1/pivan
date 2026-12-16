@@ -30,5 +30,5 @@ fn malformed_metadata_and_limits_fail_closed() {
         "x".repeat(121)
     ))
     .is_err());
-    assert!(parse_template(&"x".repeat(MAX_TEMPLATE_BYTES as usize + 1)).is_err());
+    assert!(parse_template(&"x".repeat(usize::try_from(MAX_TEMPLATE_BYTES).unwrap() + 1)).is_err());
 }

@@ -94,7 +94,7 @@ fn wait_for_scheduler_cooldown(
         if elapsed >= interval {
             return true;
         }
-        match clock.receive(command_rx, interval - elapsed) {
+        match clock.receive(command_rx, interval.saturating_sub(elapsed)) {
             Ok(command) if command.stops_scheduler() => return false,
             Ok(_) => *refresh_metadata = true,
             Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return false,

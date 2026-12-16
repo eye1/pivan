@@ -97,7 +97,7 @@ mod contract {
         let path = f.workspace.join("record.json");
         for limit in [BINDING_LIMIT, TASK_METADATA_LIMIT] {
             let mut payload = "{\"text\":\"é\"}".as_bytes().to_vec();
-            payload.resize(limit as usize, b' ');
+            payload.resize(usize::try_from(limit).unwrap(), b' ');
             fs::write(&path, &payload).unwrap();
             assert_eq!(bytes_limited(&path, limit).unwrap(), payload);
             payload.push(b' ');
@@ -113,7 +113,7 @@ mod contract {
             assert_eq!(reader.position(), limit + 1);
         }
         let mut binding = serde_json::to_vec(&f.binding).unwrap();
-        binding.resize(BINDING_LIMIT as usize, b' ');
+        binding.resize(usize::try_from(BINDING_LIMIT).unwrap(), b' ');
         fs::write(&path, &binding).unwrap();
         assert!(read_binding(&path).unwrap() == f.binding);
         binding.push(b' ');

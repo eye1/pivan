@@ -414,7 +414,11 @@ fn repository_preview_preserves_file_errors_and_limits() {
         .unwrap_err()
         .contains("Not a file"));
     let large = root.join("large.png");
-    fs::write(&large, vec![b'a'; MAX_PREVIEW_FILE_SIZE as usize + 1]).unwrap();
+    fs::write(
+        &large,
+        vec![b'a'; usize::try_from(MAX_PREVIEW_FILE_SIZE).unwrap() + 1],
+    )
+    .unwrap();
     assert!(read("large.png")
         .unwrap_err()
         .contains("File too large to preview"));
@@ -467,14 +471,21 @@ fn test_read_workspace_file_allows_exact_preview_limit() {
     let workspace = tempfile::tempdir().unwrap();
     create_current_harness_root(workspace.path());
     let file_path = workspace.path().join("exact.jsonl");
-    fs::write(&file_path, vec![b'a'; MAX_PREVIEW_FILE_SIZE as usize]).unwrap();
+    fs::write(
+        &file_path,
+        vec![b'a'; usize::try_from(MAX_PREVIEW_FILE_SIZE).unwrap()],
+    )
+    .unwrap();
     let workspace_root = workspace.path().canonicalize().unwrap();
     env::set_var("PIVAN_WORKSPACE_ROOT", &workspace_root);
     set_runtime_workspace_root(workspace_root);
 
     let content = read_workspace_file("exact.jsonl".to_string()).unwrap();
 
-    assert_eq!(content.len(), MAX_PREVIEW_FILE_SIZE as usize);
+    assert_eq!(
+        content.len(),
+        usize::try_from(MAX_PREVIEW_FILE_SIZE).unwrap()
+    );
 }
 
 #[test]
@@ -483,7 +494,11 @@ fn test_read_workspace_file_rejects_over_preview_limit() {
     let workspace = tempfile::tempdir().unwrap();
     create_current_harness_root(workspace.path());
     let file_path = workspace.path().join("oversized.jsonl");
-    fs::write(&file_path, vec![b'a'; MAX_PREVIEW_FILE_SIZE as usize + 1]).unwrap();
+    fs::write(
+        &file_path,
+        vec![b'a'; usize::try_from(MAX_PREVIEW_FILE_SIZE).unwrap() + 1],
+    )
+    .unwrap();
     let workspace_root = workspace.path().canonicalize().unwrap();
     env::set_var("PIVAN_WORKSPACE_ROOT", &workspace_root);
     set_runtime_workspace_root(workspace_root);
@@ -500,7 +515,11 @@ fn test_read_workspace_asset_data_url_rejects_over_preview_limit() {
     let workspace = tempfile::tempdir().unwrap();
     create_current_harness_root(workspace.path());
     let file_path = workspace.path().join("oversized.png");
-    fs::write(&file_path, vec![0_u8; MAX_PREVIEW_FILE_SIZE as usize + 1]).unwrap();
+    fs::write(
+        &file_path,
+        vec![0_u8; usize::try_from(MAX_PREVIEW_FILE_SIZE).unwrap() + 1],
+    )
+    .unwrap();
     let workspace_root = workspace.path().canonicalize().unwrap();
     env::set_var("PIVAN_WORKSPACE_ROOT", &workspace_root);
     set_runtime_workspace_root(workspace_root);
@@ -521,7 +540,7 @@ fn test_write_workspace_file_keeps_larger_write_limit() {
     let workspace_root = workspace.path().canonicalize().unwrap();
     env::set_var("PIVAN_WORKSPACE_ROOT", &workspace_root);
     set_runtime_workspace_root(workspace_root);
-    let content = "a".repeat(MAX_PREVIEW_FILE_SIZE as usize + 1);
+    let content = "a".repeat(usize::try_from(MAX_PREVIEW_FILE_SIZE).unwrap() + 1);
 
     write_workspace_file("large-edit.txt".to_string(), content, None).unwrap();
 }
