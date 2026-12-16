@@ -108,6 +108,37 @@ export function estimateContext(messages: unknown): ContextEstimate {
     }
     return size;
   };
+  const applySystemMessage = (message: Record<string, unknown>) => {
+    systemSeen = true;
+    if ("replace" in message || "reset" in message) {
+      reasons.add("unsupported-system-reset");
+      weights.instructions = 0;
+      sections.clear();
+      tools.clear();
+      return;
+    }
+    weights.instructions += content(message.content, "instructions");
+    for (const [name, value] of Object.entries(contextRecord(message.sections) ?? {})) {
+      if (!budget()) break;
+      if (value === null) sections.delete(name);
+      else if (typeof value === "string") sections.set(name, text(value));
+      else reasons.add("unknown-system-section");
+    }
+    if (Array.isArray(message.toolsAdded) || Array.isArray(message.toolsRemoved))
+      declarationsSeen = true;
+    for (const removed of Array.isArray(message.toolsRemoved) ? message.toolsRemoved : []) {
+      if (!budget()) break;
+      const tool = contextRecord(removed);
+      if (typeof tool?.name === "string") tools.delete(tool.name);
+    }
+    for (const added of Array.isArray(message.toolsAdded) ? message.toolsAdded : []) {
+      if (!budget()) break;
+      const tool = contextRecord(added);
+      if (typeof tool?.name === "string")
+        tools.set(tool.name, text(tool.name) + text(tool.description) + json(tool.parameters));
+      else reasons.add("unknown-tool-declaration");
+    }
+  };
   if (!Array.isArray(messages)) reasons.add("missing-messages");
   for (const item of Array.isArray(messages) ? messages : []) {
     if (!budget()) break;
@@ -117,37 +148,9 @@ export function estimateContext(messages: unknown): ContextEstimate {
       continue;
     }
     switch (m.role) {
-      case "system": {
-        systemSeen = true;
-        if ("replace" in m || "reset" in m) {
-          reasons.add("unsupported-system-reset");
-          weights.instructions = 0;
-          sections.clear();
-          tools.clear();
-          break;
-        }
-        weights.instructions += content(m.content, "instructions");
-        for (const [name, value] of Object.entries(contextRecord(m.sections) ?? {})) {
-          if (!budget()) break;
-          if (value === null) sections.delete(name);
-          else if (typeof value === "string") sections.set(name, text(value));
-          else reasons.add("unknown-system-section");
-        }
-        if (Array.isArray(m.toolsAdded) || Array.isArray(m.toolsRemoved)) declarationsSeen = true;
-        for (const removed of Array.isArray(m.toolsRemoved) ? m.toolsRemoved : []) {
-          if (!budget()) break;
-          const tool = contextRecord(removed);
-          if (typeof tool?.name === "string") tools.delete(tool.name);
-        }
-        for (const added of Array.isArray(m.toolsAdded) ? m.toolsAdded : []) {
-          if (!budget()) break;
-          const tool = contextRecord(added);
-          if (typeof tool?.name === "string")
-            tools.set(tool.name, text(tool.name) + text(tool.description) + json(tool.parameters));
-          else reasons.add("unknown-tool-declaration");
-        }
+      case "system":
+        applySystemMessage(m);
         break;
-      }
       case "user":
       case "assistant":
         weights.conversation += content(m.content, "conversation");

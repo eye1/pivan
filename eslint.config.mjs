@@ -166,7 +166,7 @@ export default tseslint.config(
       complexity: ["error", { max: 55 }],
       "no-new-func": "error",
       "no-script-url": "error",
-      "sonarjs/cognitive-complexity": ["error", 80],
+      "sonarjs/cognitive-complexity": ["error", 60],
       "sonarjs/no-duplicated-branches": "error",
       "sonarjs/no-empty-collection": "error",
       "sonarjs/no-hardcoded-passwords": "error",
