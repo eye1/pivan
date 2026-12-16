@@ -360,10 +360,22 @@ fn native_git_interest_and_new_removed_worktree_topology_stay_live() {
         "ref: refs/heads/main\n",
     );
     fs::create_dir_all(trees.join("repo")).unwrap();
+    check_git_interest_worktree_phase(&git, &repo, &trees, &ws, watcher, &rx);
+}
+
+#[cfg(test)]
+fn check_git_interest_worktree_phase(
+    git: &impl Fn(&[&str]),
+    repo: &Path,
+    trees: &Path,
+    workspace: &Path,
+    watcher: FileWatcher,
+    rx: &std::sync::mpsc::Receiver<(String, FileWatchEvent)>,
+) {
     let worktree = trees.join("repo/task");
     git(&["worktree", "add", "-b", "task", worktree.to_str().unwrap()]);
     let head = repo.join(".git/worktrees/task/HEAD");
-    write_until_received(&rx, &head, "git-metadata-changed", "ref: refs/heads/task\n");
+    write_until_received(rx, &head, "git-metadata-changed", "ref: refs/heads/task\n");
     git(&["worktree", "remove", worktree.to_str().unwrap()]);
     let deadline = Instant::now() + Duration::from_secs(8);
     loop {
@@ -390,9 +402,9 @@ fn native_git_interest_and_new_removed_worktree_topology_stay_live() {
                 );
                 assert!(
                     [
-                        repo.clone(),
+                        repo.to_path_buf(),
                         repo.parent().unwrap().to_path_buf(),
-                        trees.clone(),
+                        trees.to_path_buf(),
                         trees.join("repo")
                     ]
                     .iter()
@@ -409,7 +421,12 @@ fn native_git_interest_and_new_removed_worktree_topology_stay_live() {
             Err(error) => panic!("watcher disconnected after Git release: {error}"),
         }
     }
-    write_until_received(&rx, &ws.join("README.md"), "file-changed", "still live");
+    write_until_received(
+        rx,
+        &workspace.join("README.md"),
+        "file-changed",
+        "still live",
+    );
     drop(watcher);
 }
 

@@ -1,6 +1,24 @@
 use super::*;
 use std::{process::Command, sync::Arc};
 
+#[cfg(test)]
+fn setup_pivan_harness_bin(workspace: &Path, repo: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+    let bin = workspace.join(".test-bin");
+    fs::create_dir(&bin).unwrap();
+    let cli = bin.join("pivan-harness");
+    let package = repo.join("tools/pivan-harness/cli.py");
+    fs::write(
+        &cli,
+        format!(
+            "#!/bin/sh\nexec python3 '{}' \"$@\"\n",
+            package.display().to_string().replace('\'', "'\\''")
+        ),
+    )
+    .unwrap();
+    fs::set_permissions(&cli, fs::Permissions::from_mode(0o755)).unwrap();
+}
+
 #[test]
 fn actual_pending_helper_uses_existing_admission_and_never_grants_start() {
     let _environment = crate::test_support::env_guard();
@@ -87,19 +105,26 @@ fn actual_pending_helper_uses_existing_admission_and_never_grants_start() {
     let enabled = crate::workspace_auto_sync::set(root.clone(), true).unwrap();
     owner.reconcile(Some(root.clone()), Ok(enabled));
     fs::remove_file(&hook).unwrap();
-    let bin = workspace.join(".test-bin");
-    fs::create_dir(&bin).unwrap();
-    let cli = bin.join("pivan-harness");
-    let package = repo.join("tools/pivan-harness/cli.py");
-    fs::write(
-        &cli,
-        format!(
-            "#!/bin/sh\nexec python3 '{}' \"$@\"\n",
-            package.display().to_string().replace('\'', "'\\''")
-        ),
-    )
-    .unwrap();
-    fs::set_permissions(&cli, fs::Permissions::from_mode(0o755)).unwrap();
+    setup_pivan_harness_bin(&workspace, repo);
+    check_pending_helper_publication(
+        channel, &workspace, &execute, &result, commit, &pending, &temp,
+    );
+}
+
+#[cfg(test)]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "test helper receives many extracted parameters"
+)]
+fn check_pending_helper_publication(
+    mut channel: Channel,
+    workspace: &Path,
+    execute: &impl Fn(&Path, &str) -> Result<serde_json::Value, String>,
+    result: &serde_json::Value,
+    commit: &str,
+    _pending: &crate::task_created::Snapshot,
+    temp: &tempfile::TempDir,
+) {
     let task = workspace.join(result["task_dir"].as_str().unwrap());
     let trace = task.join("trace.md");
     let prepared_trace = format!(
@@ -118,8 +143,8 @@ fn actual_pending_helper_uses_existing_admission_and_never_grants_start() {
         unsafe { libc::flock(competing.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) },
         0
     );
-    channel.reconcile_pending(&workspace, &execute).unwrap();
-    let busy = channel.snapshot(&workspace);
+    channel.reconcile_pending(workspace, execute).unwrap();
+    let busy = channel.snapshot(workspace);
     assert!(busy.receipts.is_empty());
     assert_eq!(
         busy.pending_publications[0].handoff, "not-admitted",
@@ -132,8 +157,8 @@ fn actual_pending_helper_uses_existing_admission_and_never_grants_start() {
         .join(format!("pending-claim-{commit}.json"))
         .exists());
     drop(competing);
-    channel.reconcile_pending(&workspace, &execute).unwrap();
-    let published = channel.snapshot(&workspace);
+    channel.reconcile_pending(workspace, execute).unwrap();
+    let published = channel.snapshot(workspace);
     assert!(
         published.diagnostics.is_empty(),
         "{:?}",
@@ -153,31 +178,31 @@ fn actual_pending_helper_uses_existing_admission_and_never_grants_start() {
         .join(format!("pending-claim-{commit}.json"))
         .exists());
     channel
-        .configure_ready(&workspace, Some(true), None)
+        .configure_ready(workspace, Some(true), None)
         .unwrap();
     let ready = channel
-        .ready_operation(&workspace, "pending", None, None)
+        .ready_operation(workspace, "pending", None, None)
         .unwrap();
     assert_eq!(
         ready.as_array().unwrap().len(),
         0,
         "Publication must not create Start authority/request"
     );
-    channel.reconcile_pending(&workspace, &execute).unwrap();
-    assert_eq!(channel.snapshot(&workspace).receipts.len(), 1);
+    channel.reconcile_pending(workspace, execute).unwrap();
+    assert_eq!(channel.snapshot(workspace).receipts.len(), 1);
     let session = channel.session_path.clone();
     drop(channel);
     let mut resumed = Channel::provision(
         &temp.path().join("channels"),
         temp.path(),
-        &workspace,
+        workspace,
         "resumed",
         session.to_str(),
     )
     .unwrap()
     .unwrap();
-    resumed.reconcile_pending(&workspace, &execute).unwrap();
-    assert_eq!(resumed.snapshot(&workspace).receipts.len(), 1);
+    resumed.reconcile_pending(workspace, execute).unwrap();
+    assert_eq!(resumed.snapshot(workspace).receipts.len(), 1);
     let count = fs::read_dir(&resumed.directory)
         .unwrap()
         .filter_map(Result::ok)

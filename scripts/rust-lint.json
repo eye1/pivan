@@ -45,31 +45,7 @@
       "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
     },
     {
-      "path": "src-tauri/src/file_watcher/integration_tests.rs",
-      "lint": "clippy::too_many_lines",
-      "count": 1,
-      "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
-    },
-    {
       "path": "src-tauri/src/git_ops/comparison.rs",
-      "lint": "clippy::too_many_lines",
-      "count": 1,
-      "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
-    },
-    {
-      "path": "src-tauri/src/git_ops/comparison/tests.rs",
-      "lint": "clippy::too_many_lines",
-      "count": 1,
-      "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
-    },
-    {
-      "path": "src-tauri/src/git_ops/tests.rs",
-      "lint": "clippy::cognitive_complexity",
-      "count": 1,
-      "reason": "Existing nested control flow predates this limit; break it up as the owning code changes."
-    },
-    {
-      "path": "src-tauri/src/git_ops/tests.rs",
       "lint": "clippy::too_many_lines",
       "count": 1,
       "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
@@ -87,12 +63,6 @@
       "reason": "Existing service loops do not express their exit or process lifetime in the loop condition."
     },
     {
-      "path": "src-tauri/src/managed_git_tools_tests.rs",
-      "lint": "clippy::too_many_lines",
-      "count": 1,
-      "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
-    },
-    {
       "path": "src-tauri/src/memory_ops.rs",
       "lint": "clippy::too_many_lines",
       "count": 1,
@@ -103,36 +73,6 @@
       "lint": "clippy::used_underscore_binding",
       "count": 3,
       "reason": "Existing used bindings carry names that misleadingly signal an intentionally unused value."
-    },
-    {
-      "path": "src-tauri/src/pi_auth_ops/story_tests.rs",
-      "lint": "clippy::cognitive_complexity",
-      "count": 1,
-      "reason": "Existing nested control flow predates this limit; break it up as the owning code changes."
-    },
-    {
-      "path": "src-tauri/src/pi_auth_ops/story_tests.rs",
-      "lint": "clippy::too_many_lines",
-      "count": 1,
-      "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
-    },
-    {
-      "path": "src-tauri/src/pi_history/picker/epic_tests.rs",
-      "lint": "clippy::too_many_lines",
-      "count": 1,
-      "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
-    },
-    {
-      "path": "src-tauri/src/pi_history/story_tests.rs",
-      "lint": "clippy::cognitive_complexity",
-      "count": 1,
-      "reason": "Existing nested control flow predates this limit; break it up as the owning code changes."
-    },
-    {
-      "path": "src-tauri/src/pi_history/story_tests.rs",
-      "lint": "clippy::too_many_lines",
-      "count": 1,
-      "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
     },
     {
       "path": "src-tauri/src/pi_live/auto_continue.rs",
@@ -148,12 +88,6 @@
     },
     {
       "path": "src-tauri/src/pi_live/connection_recovery/connectivity.rs",
-      "lint": "clippy::too_many_lines",
-      "count": 1,
-      "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
-    },
-    {
-      "path": "src-tauri/src/pi_live/connection_recovery/fixture.rs",
       "lint": "clippy::too_many_lines",
       "count": 1,
       "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
@@ -201,33 +135,9 @@
       "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
     },
     {
-      "path": "src-tauri/src/pi_live/recovery/tests.rs",
-      "lint": "clippy::too_many_lines",
-      "count": 1,
-      "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
-    },
-    {
       "path": "src-tauri/src/pi_live/stream_read.rs",
       "lint": "clippy::too_many_lines",
       "count": 1,
-      "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
-    },
-    {
-      "path": "src-tauri/src/pi_live/tests.rs",
-      "lint": "clippy::cognitive_complexity",
-      "count": 1,
-      "reason": "Existing nested control flow predates this limit; break it up as the owning code changes."
-    },
-    {
-      "path": "src-tauri/src/pi_live/tests.rs",
-      "lint": "clippy::too_many_lines",
-      "count": 3,
-      "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
-    },
-    {
-      "path": "src-tauri/src/pi_rpc_ops/tests.rs",
-      "lint": "clippy::too_many_lines",
-      "count": 2,
       "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
     },
     {
@@ -237,19 +147,7 @@
       "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
     },
     {
-      "path": "src-tauri/src/remote_ci_ops/tests.rs",
-      "lint": "clippy::too_many_lines",
-      "count": 2,
-      "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
-    },
-    {
       "path": "src-tauri/src/single_instance.rs",
-      "lint": "clippy::too_many_lines",
-      "count": 1,
-      "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
-    },
-    {
-      "path": "src-tauri/src/source_browser_ops/tests.rs",
       "lint": "clippy::too_many_lines",
       "count": 1,
       "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
@@ -309,24 +207,6 @@
       "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
     },
     {
-      "path": "src-tauri/src/storage_usage/scan/incremental/roots/tests/checkpoints.rs",
-      "lint": "clippy::too_many_lines",
-      "count": 1,
-      "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
-    },
-    {
-      "path": "src-tauri/src/storage_usage/scan/incremental/roots/tests/owner_invalidation.rs",
-      "lint": "clippy::too_many_lines",
-      "count": 2,
-      "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
-    },
-    {
-      "path": "src-tauri/src/storage_usage/tests.rs",
-      "lint": "clippy::cognitive_complexity",
-      "count": 1,
-      "reason": "Existing nested control flow predates this limit; break it up as the owning code changes."
-    },
-    {
       "path": "src-tauri/src/task_created.rs",
       "lint": "clippy::too_many_lines",
       "count": 1,
@@ -339,34 +219,10 @@
       "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
     },
     {
-      "path": "src-tauri/src/task_created/pending/tests.rs",
-      "lint": "clippy::too_many_lines",
-      "count": 1,
-      "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
-    },
-    {
       "path": "src-tauri/src/task_created/ready.rs",
       "lint": "clippy::too_many_lines",
       "count": 1,
       "reason": "Existing long routine predate this limit; extract cohesive work as their owners change them."
-    },
-    {
-      "path": "src-tauri/src/task_created/ready_tests.rs",
-      "lint": "clippy::too_many_lines",
-      "count": 1,
-      "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
-    },
-    {
-      "path": "src-tauri/src/task_created/tests.rs",
-      "lint": "clippy::cognitive_complexity",
-      "count": 1,
-      "reason": "Existing nested control flow predates this limit; break it up as the owning code changes."
-    },
-    {
-      "path": "src-tauri/src/task_created/tests.rs",
-      "lint": "clippy::too_many_lines",
-      "count": 1,
-      "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
     },
     {
       "path": "src-tauri/src/task_start.rs",
@@ -397,24 +253,6 @@
       "lint": "clippy::used_underscore_binding",
       "count": 4,
       "reason": "Existing used bindings carry names that misleadingly signal an intentionally unused value."
-    },
-    {
-      "path": "src-tauri/src/transport/tests.rs",
-      "lint": "clippy::too_many_lines",
-      "count": 1,
-      "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
-    },
-    {
-      "path": "src-tauri/src/workspace_ops/tests.rs",
-      "lint": "clippy::cognitive_complexity",
-      "count": 2,
-      "reason": "Existing nested control flow predates this limit; break it up as the owning code changes."
-    },
-    {
-      "path": "src-tauri/src/workspace_ops/tests.rs",
-      "lint": "clippy::too_many_lines",
-      "count": 1,
-      "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
     },
     {
       "path": "src-tauri/src/writer_lock.rs",

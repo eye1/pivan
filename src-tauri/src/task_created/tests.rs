@@ -279,6 +279,149 @@ fn shared_wire_contract_decodes() {
     assert_eq!(receipt.kind, "task-created");
 }
 
+#[cfg(test)]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "test helper receives many extracted parameters"
+)]
+fn check_actual_helper_resumed_channel(
+    temp: &tempfile::TempDir,
+    workspace: &Path,
+    receipt: &pivan_domain::task_authority::Receipt,
+    session_path: &Path,
+    origin: &str,
+) {
+    let mut channel = Channel::provision(
+        &temp.path().join("channels"),
+        temp.path(),
+        workspace,
+        "resumed",
+        session_path.to_str(),
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(channel.context.origin, origin);
+    let replay = channel.snapshot(workspace);
+    assert_eq!(replay.acknowledged_sequence, 1);
+    assert_eq!(replay.receipts[0].event_id, receipt.event_id);
+    let second = Command::new("python3")
+        .arg(workspace.join("scripts/agent/rh-create-task-stub.py"))
+        .args([
+            "epics/E9999-test-epic",
+            "second",
+            "--work-type",
+            "test",
+            "--area",
+            "guided-create",
+            "--title",
+            "Second publication",
+        ])
+        .env_remove("PIVAN_TERMINAL_READINESS_CAPABILITY")
+        .env("PIVAN_WORKSPACE_ROOT", workspace)
+        .env("PIVAN_TASK_CREATED_CHANNEL", &channel.directory)
+        .env_remove("PIVAN_HARNESS_RUNTIME_ROOT")
+        .env_remove("PIVAN_HARNESS_PYTHON")
+        .current_dir(workspace)
+        .output()
+        .unwrap();
+    assert!(
+        second.status.success(),
+        "{}",
+        String::from_utf8_lossy(&second.stderr)
+    );
+    let snapshot = channel.snapshot(workspace);
+    assert_eq!(snapshot.receipts.len(), 2);
+    assert_eq!(snapshot.receipts[1].task_id, "T0002");
+    channel.acknowledge(&snapshot.receipts[1].event_id).unwrap();
+    assert_eq!(channel.snapshot(workspace).receipts.len(), 1);
+    assert_eq!(channel.acknowledged_sequence, 2);
+    #[cfg(unix)]
+    {
+        let outside = temp.path().join("outside");
+        fs::create_dir(&outside).unwrap();
+        std::os::unix::fs::symlink(
+            &outside,
+            workspace.join("epics/E9999-test-epic/T0999-symlink"),
+        )
+        .unwrap();
+        let mut escaped = receipt.clone();
+        escaped.task_id = "T0999".into();
+        escaped.task_path = "epics/E9999-test-epic/T0999-symlink".into();
+        assert_eq!(
+            channel.validate(&escaped, workspace).map(|_| ()),
+            Err("outside-workspace")
+        );
+    }
+    assert!(channel.is_live_planner());
+    assert!(channel.directory.join("planner-history.json").is_file());
+    channel.invalidate().unwrap();
+    assert!(!channel.directory.join("planner-history.json").exists());
+    assert!(!channel.is_live_planner());
+    assert!(channel.snapshot(workspace).receipts.is_empty());
+}
+
+#[cfg(test)]
+fn check_actual_helper_first_snapshot_and_acknowledge(
+    channel: &mut Channel,
+    workspace: &Path,
+) -> (
+    pivan_domain::task_authority::Receipt,
+    std::path::PathBuf,
+    String,
+) {
+    let snapshot = channel.snapshot(workspace);
+    assert!(
+        snapshot.diagnostics.is_empty(),
+        "{:?}",
+        snapshot.diagnostics
+    );
+    assert_eq!(snapshot.receipts.len(), 1);
+    let receipt = snapshot.receipts.into_iter().next().unwrap();
+    assert_eq!(receipt.task_id, "T0001");
+    let task = workspace.join(&receipt.task_path);
+    for name in ["terminal-evidence.json", "terminal-readiness.json", ".lock"] {
+        assert!(!task.join(name).exists(), "Publication created {name}");
+    }
+    let metadata = pivan_domain::task::metadata::parse_kanban_metadata(
+        &fs::read_to_string(task.join("kanban.json")).unwrap(),
+    );
+    assert!(metadata.read_warnings.is_empty());
+    assert_eq!(
+        metadata.created_with_pivan_version.as_deref(),
+        Some("2.7.0-native-fixture")
+    );
+    assert!(metadata.first_implementation_pivan_version.is_none());
+    assert!(metadata.scheduler.is_none());
+    assert!(metadata.owner_session.is_none());
+    assert_eq!(
+        channel.snapshot(workspace).receipts[0].event_id,
+        receipt.event_id
+    );
+    let mut foreign = receipt.clone();
+    foreign.origin = "foreign".into();
+    assert_eq!(
+        channel.validate(&foreign, workspace).map(|_| ()),
+        Err("invalid-origin")
+    );
+    let mut traversal = receipt.clone();
+    traversal.task_path = "epics/../T0001-created".into();
+    assert_eq!(
+        channel.validate(&traversal, workspace).map(|_| ()),
+        Err("invalid-task-path")
+    );
+    assert!(channel.acknowledge("unknown-event").is_err());
+    assert!(channel
+        .acknowledge_current(workspace, "foreign", &receipt.event_id)
+        .is_err());
+    channel
+        .acknowledge_current(workspace, &receipt.origin, &receipt.event_id)
+        .unwrap();
+    assert_eq!(channel.snapshot(workspace).acknowledged_sequence, 1);
+    let session_path = channel.session_path.clone();
+    let origin = channel.context.origin.clone();
+    (receipt, session_path, origin)
+}
+
 #[test]
 fn actual_helper_publication_reconciles_and_replays() {
     let temp = tempfile::tempdir().unwrap();
@@ -341,124 +484,10 @@ fn actual_helper_publication_reconciles_and_replays() {
             .unwrap(),
         "actual helper rename must notify"
     );
-    let snapshot = channel.snapshot(&workspace);
-    assert!(
-        snapshot.diagnostics.is_empty(),
-        "{:?}",
-        snapshot.diagnostics
-    );
-    assert_eq!(snapshot.receipts.len(), 1);
-    let receipt = &snapshot.receipts[0];
-    assert_eq!(receipt.task_id, "T0001");
-    let task = workspace.join(&receipt.task_path);
-    for name in ["terminal-evidence.json", "terminal-readiness.json", ".lock"] {
-        assert!(!task.join(name).exists(), "Publication created {name}");
-    }
-    let metadata = pivan_domain::task::metadata::parse_kanban_metadata(
-        &fs::read_to_string(task.join("kanban.json")).unwrap(),
-    );
-    assert!(metadata.read_warnings.is_empty());
-    assert_eq!(
-        metadata.created_with_pivan_version.as_deref(),
-        Some("2.7.0-native-fixture")
-    );
-    assert!(metadata.first_implementation_pivan_version.is_none());
-    assert!(metadata.scheduler.is_none());
-    assert!(metadata.owner_session.is_none());
-    assert_eq!(
-        channel.snapshot(&workspace).receipts[0].event_id,
-        receipt.event_id
-    );
-    let mut foreign = receipt.clone();
-    foreign.origin = "foreign".into();
-    assert_eq!(
-        channel.validate(&foreign, &workspace).map(|_| ()),
-        Err("invalid-origin")
-    );
-    let mut traversal = receipt.clone();
-    traversal.task_path = "epics/../T0001-created".into();
-    assert_eq!(
-        channel.validate(&traversal, &workspace).map(|_| ()),
-        Err("invalid-task-path")
-    );
-    assert!(channel.acknowledge("unknown-event").is_err());
-    assert!(channel
-        .acknowledge_current(&workspace, "foreign", &receipt.event_id)
-        .is_err());
-    channel
-        .acknowledge_current(&workspace, &receipt.origin, &receipt.event_id)
-        .unwrap();
-    assert_eq!(channel.snapshot(&workspace).acknowledged_sequence, 1);
-    let session_path = channel.session_path.clone();
-    let origin = channel.context.origin.clone();
+    let (receipt, session_path, origin) =
+        check_actual_helper_first_snapshot_and_acknowledge(&mut channel, &workspace);
     drop(channel);
-    let mut channel = Channel::provision(
-        &temp.path().join("channels"),
-        temp.path(),
-        &workspace,
-        "resumed",
-        session_path.to_str(),
-    )
-    .unwrap()
-    .unwrap();
-    assert_eq!(channel.context.origin, origin);
-    let replay = channel.snapshot(&workspace);
-    assert_eq!(replay.acknowledged_sequence, 1);
-    assert_eq!(replay.receipts[0].event_id, receipt.event_id);
-    let second = Command::new("python3")
-        .arg(workspace.join("scripts/agent/rh-create-task-stub.py"))
-        .args([
-            "epics/E9999-test-epic",
-            "second",
-            "--work-type",
-            "test",
-            "--area",
-            "guided-create",
-            "--title",
-            "Second publication",
-        ])
-        .env_remove("PIVAN_TERMINAL_READINESS_CAPABILITY")
-        .env("PIVAN_WORKSPACE_ROOT", &workspace)
-        .env("PIVAN_TASK_CREATED_CHANNEL", &channel.directory)
-        .env_remove("PIVAN_HARNESS_RUNTIME_ROOT")
-        .env_remove("PIVAN_HARNESS_PYTHON")
-        .current_dir(&workspace)
-        .output()
-        .unwrap();
-    assert!(
-        second.status.success(),
-        "{}",
-        String::from_utf8_lossy(&second.stderr)
-    );
-    let snapshot = channel.snapshot(&workspace);
-    assert_eq!(snapshot.receipts.len(), 2);
-    assert_eq!(snapshot.receipts[1].task_id, "T0002");
-    channel.acknowledge(&snapshot.receipts[1].event_id).unwrap();
-    assert_eq!(channel.snapshot(&workspace).receipts.len(), 1);
-    assert_eq!(channel.acknowledged_sequence, 2);
-    #[cfg(unix)]
-    {
-        let outside = temp.path().join("outside");
-        fs::create_dir(&outside).unwrap();
-        std::os::unix::fs::symlink(
-            &outside,
-            workspace.join("epics/E9999-test-epic/T0999-symlink"),
-        )
-        .unwrap();
-        let mut escaped = receipt.clone();
-        escaped.task_id = "T0999".into();
-        escaped.task_path = "epics/E9999-test-epic/T0999-symlink".into();
-        assert_eq!(
-            channel.validate(&escaped, &workspace).map(|_| ()),
-            Err("outside-workspace")
-        );
-    }
-    assert!(channel.is_live_planner());
-    assert!(channel.directory.join("planner-history.json").is_file());
-    channel.invalidate().unwrap();
-    assert!(!channel.directory.join("planner-history.json").exists());
-    assert!(!channel.is_live_planner());
-    assert!(channel.snapshot(&workspace).receipts.is_empty());
+    check_actual_helper_resumed_channel(&temp, &workspace, &receipt, &session_path, &origin);
 }
 
 #[test]

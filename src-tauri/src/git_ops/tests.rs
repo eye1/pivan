@@ -151,6 +151,22 @@ fn test_inspection_story_preserves_refs_index_and_authored_bytes() {
         clone["files"][0]["repoRelativePath"],
         "inspection/src/main.ts"
     );
+    check_inspection_file_reads(&file, &deleted, &repo);
+    assert_eq!(
+        before,
+        [
+            snapshot(workspace.path()),
+            snapshot(&repo),
+            snapshot(&worktree)
+        ]
+    );
+    assert_eq!(fs::read(&file).unwrap(), b"unstaged\n");
+    assert!(!deleted.exists());
+    assert_eq!(list_all_git_changes(false).unwrap().len(), 2);
+}
+
+#[cfg(test)]
+fn check_inspection_file_reads(file: &Path, deleted: &Path, repo: &Path) {
     assert_eq!(
         read_git_head_file(file.display().to_string()).unwrap(),
         Some("console.log('clean');\n".into())
@@ -190,17 +206,6 @@ fn test_inspection_story_preserves_refs_index_and_authored_bytes() {
     assert!(read_git_working_tree_file(large.display().to_string())
         .unwrap_err()
         .starts_with("File too large"));
-    assert_eq!(
-        before,
-        [
-            snapshot(workspace.path()),
-            snapshot(&repo),
-            snapshot(&worktree)
-        ]
-    );
-    assert_eq!(fs::read(&file).unwrap(), b"unstaged\n");
-    assert!(!deleted.exists());
-    assert_eq!(list_all_git_changes(false).unwrap().len(), 2);
 }
 
 #[test]
@@ -500,6 +505,13 @@ fn test_status_line_path_handles_renames() {
 
 #[test]
 fn test_is_harness_path_classification() {
+    check_harness_path_task_files();
+    check_harness_path_epic_and_root();
+    check_harness_path_repos_json_rejections();
+}
+
+#[cfg(test)]
+fn check_harness_path_task_files() {
     assert!(is_harness_path(
         "epics/E0007-repohub-gui/T0111-task/checklist.md"
     ));
@@ -510,11 +522,6 @@ fn test_is_harness_path_classification() {
         "epics/E0007-repohub-gui/T0111-task/kanban.json"
     ));
     assert!(is_harness_path("epics/E0007-repohub-gui/T0111-task/.lock"));
-    assert!(is_harness_path("epics/E0007-repohub-gui/INDEX.md"));
-    assert!(is_harness_path("epics/E0007-repohub-gui/epic.md"));
-    assert!(is_harness_path("epics/E0007-repohub-gui/repos.json"));
-    assert!(is_harness_path("README.md"));
-    assert!(!is_harness_path(".agents/commands/rh-task.md"));
     assert!(is_harness_path(
         "epics/E0007-repohub-gui/T0111-task/plan.md"
     ));
@@ -524,18 +531,31 @@ fn test_is_harness_path_classification() {
     assert!(!is_harness_path(
         "epics/E0007-repohub-gui/T0111-task/content/spec.md"
     ));
-    assert!(!is_harness_path("repohub-gui/src/App.tsx"));
-    assert!(!is_harness_path("repos/km-payment/src/index.ts"));
     assert!(is_harness_path(
         "epics/E0007-repohub-gui/T0111-task/tech-spec.md"
     ));
-    assert!(!is_harness_path("epics/E0007-repohub-gui/tech-spec.md"));
     assert!(!is_harness_path(
         "epics/E0007-repohub-gui/T0111-task/content/tech-spec.md"
     ));
     assert!(!is_harness_path(
         "epics/E0007-repohub-gui/T0111-task/tech-spec-draft.md"
     ));
+}
+
+#[cfg(test)]
+fn check_harness_path_epic_and_root() {
+    assert!(is_harness_path("epics/E0007-repohub-gui/INDEX.md"));
+    assert!(is_harness_path("epics/E0007-repohub-gui/epic.md"));
+    assert!(is_harness_path("epics/E0007-repohub-gui/repos.json"));
+    assert!(is_harness_path("README.md"));
+    assert!(!is_harness_path(".agents/commands/rh-task.md"));
+    assert!(!is_harness_path("repohub-gui/src/App.tsx"));
+    assert!(!is_harness_path("repos/km-payment/src/index.ts"));
+    assert!(!is_harness_path("epics/E0007-repohub-gui/tech-spec.md"));
+}
+
+#[cfg(test)]
+fn check_harness_path_repos_json_rejections() {
     assert!(!is_harness_path("repos.json"));
     assert!(!is_harness_path(
         "epics/E0007-repohub-gui/T0837-task/repos.json"

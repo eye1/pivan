@@ -304,87 +304,7 @@ fn primary_catalog_and_browsing_do_not_depend_on_worktree_presence() {
         "mixed",
         "final-worktree-gone",
     ] {
-        match state {
-            "empty" => fs::create_dir(&trees).unwrap(),
-            "unrelated" => init(&trees.join("other/task")),
-            "mixed" => init(&trees.join("primary-only/task")),
-            "final-worktree-gone" => {
-                fs::remove_dir_all(trees.join("primary-only/task/.git")).unwrap();
-            }
-            _ => {}
-        }
-        let entries = catalog(&repos, &trees).unwrap();
-        assert_eq!(
-            entries.iter().filter(|c| c.kind == "primary").count(),
-            1,
-            "{state}"
-        );
-        assert_eq!(
-            serde_json::to_value(&entries[0]).unwrap(),
-            serde_json::to_value(&expected).unwrap(),
-            "{state}"
-        );
-        assert_eq!(
-            entries.len(),
-            if state == "mixed" {
-                3
-            } else if trees.join("other/task").exists() {
-                2
-            } else {
-                1
-            },
-            "{state}"
-        );
-        let listing = execute_with_roots(
-            SourceRequest::List {
-                checkout: expected.path.clone(),
-                path: expected.path.clone(),
-            },
-            &repos,
-            &trees,
-        )
-        .unwrap();
-        assert!(
-            listing
-                .as_array()
-                .unwrap()
-                .iter()
-                .any(|e| e["name"] == "note.txt"),
-            "{state}"
-        );
-        assert!(
-            !listing
-                .as_array()
-                .unwrap()
-                .iter()
-                .any(|e| e["name"] == "nested.txt"),
-            "{state}"
-        );
-        assert_eq!(
-            execute_with_roots(
-                SourceRequest::Read {
-                    checkout: expected.path.clone(),
-                    path: primary.join("note.txt").to_string_lossy().into_owned(),
-                    image: false,
-                },
-                &repos,
-                &trees
-            )
-            .unwrap(),
-            "primary contents",
-            "{state}"
-        );
-        for rejected in [
-            repos.join("not-git"),
-            repos.join("not-git/nested"),
-            repos.join("alias"),
-            repos.join("missing"),
-        ] {
-            assert!(
-                checkout_root(&repos, &trees, rejected.to_str().unwrap()).is_err(),
-                "{state}: {rejected:?}"
-            );
-        }
+        check_catalog_and_browsing_state(state, &init, &repos, &trees, &expected, &primary);
     }
     fs::remove_dir_all(primary.join(".git")).unwrap();
     assert!(catalog(&repos, &trees)
@@ -393,7 +313,7 @@ fn primary_catalog_and_browsing_do_not_depend_on_worktree_presence() {
         .all(|c| c.kind != "primary"));
     assert!(execute_with_roots(
         SourceRequest::Read {
-            checkout: expected.path,
+            checkout: expected.path.clone(),
             path: primary.join("note.txt").to_string_lossy().into_owned(),
             image: false,
         },
@@ -405,6 +325,98 @@ fn primary_catalog_and_browsing_do_not_depend_on_worktree_presence() {
         fs::read_to_string(primary.join("note.txt")).unwrap(),
         "primary contents"
     );
+}
+
+#[cfg(test)]
+fn check_catalog_and_browsing_state(
+    state: &str,
+    init: &impl Fn(&Path),
+    repos: &Path,
+    trees: &Path,
+    expected: &SourceCheckout,
+    primary: &Path,
+) {
+    match state {
+        "empty" => fs::create_dir(trees).unwrap(),
+        "unrelated" => init(&trees.join("other/task")),
+        "mixed" => init(&trees.join("primary-only/task")),
+        "final-worktree-gone" => {
+            fs::remove_dir_all(trees.join("primary-only/task/.git")).unwrap();
+        }
+        _ => {}
+    }
+    let entries = catalog(repos, trees).unwrap();
+    assert_eq!(
+        entries.iter().filter(|c| c.kind == "primary").count(),
+        1,
+        "{state}"
+    );
+    assert_eq!(
+        serde_json::to_value(&entries[0]).unwrap(),
+        serde_json::to_value(expected).unwrap(),
+        "{state}"
+    );
+    assert_eq!(
+        entries.len(),
+        if state == "mixed" {
+            3
+        } else if trees.join("other/task").exists() {
+            2
+        } else {
+            1
+        },
+        "{state}"
+    );
+    let listing = execute_with_roots(
+        SourceRequest::List {
+            checkout: expected.path.clone(),
+            path: expected.path.clone(),
+        },
+        repos,
+        trees,
+    )
+    .unwrap();
+    assert!(
+        listing
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|e| e["name"] == "note.txt"),
+        "{state}"
+    );
+    assert!(
+        !listing
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|e| e["name"] == "nested.txt"),
+        "{state}"
+    );
+    assert_eq!(
+        execute_with_roots(
+            SourceRequest::Read {
+                checkout: expected.path.clone(),
+                path: primary.join("note.txt").to_string_lossy().into_owned(),
+                image: false,
+            },
+            repos,
+            trees
+        )
+        .unwrap(),
+        "primary contents",
+        "{state}"
+    );
+    for rejected in [
+        repos.join("not-git"),
+        repos.join("not-git/nested"),
+        repos.join("alias"),
+        repos.join("missing"),
+    ] {
+        assert!(
+            checkout_root(repos, trees, rejected.to_str().unwrap()).is_err(),
+            "{state}: {rejected:?}"
+        );
+    }
 }
 
 #[test]

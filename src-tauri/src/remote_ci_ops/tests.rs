@@ -156,6 +156,26 @@ fn native_latest_helpers_preserve_originals_and_stop_automatic_certification() {
                 })
         },
     );
+    let (warm_start, final_state) =
+        check_latest_helpers_workflow_phase(&observe, &selected, &root, &state_path);
+    check_latest_helpers_final_assertions(
+        &observe,
+        &root,
+        &original,
+        &original_packet,
+        &packet,
+        warm_start,
+        &final_state,
+    );
+}
+
+#[cfg(test)]
+fn check_latest_helpers_workflow_phase(
+    observe: &impl Fn(bool) -> RemoteCiMonitorSnapshot,
+    selected: &impl Fn(&RemoteCiMonitorSnapshot, &str) -> serde_json::Value,
+    root: &tempfile::TempDir,
+    state_path: &Path,
+) -> (usize, serde_json::Value) {
     let warm_start = std::fs::read_to_string(root.path().join("provider-observations.jsonl"))
         .unwrap()
         .lines()
@@ -227,7 +247,20 @@ fn native_latest_helpers_preserve_originals_and_stop_automatic_certification() {
             assert_eq!(row["failures"], serde_json::json!({}));
         }
     }
-    let final_state: Value = serde_json::from_slice(&std::fs::read(&state_path).unwrap()).unwrap();
+    let final_state: Value = serde_json::from_slice(&std::fs::read(state_path).unwrap()).unwrap();
+    (warm_start, final_state)
+}
+
+#[cfg(test)]
+fn check_latest_helpers_final_assertions(
+    observe: &impl Fn(bool) -> RemoteCiMonitorSnapshot,
+    root: &tempfile::TempDir,
+    original: &serde_json::Value,
+    original_packet: &[u8],
+    packet: &Path,
+    warm_start: usize,
+    final_state: &serde_json::Value,
+) {
     assert_eq!(final_state["tasks"], original["tasks"]);
     assert!(final_state["tasks"].as_object().unwrap().len() >= 2);
     let name = "codexa-bh/ai-garmin-trainer";
@@ -235,7 +268,7 @@ fn native_latest_helpers_preserve_originals_and_stop_automatic_certification() {
         final_state["repositories"][name]["contexts"],
         original["repositories"][name]["contexts"]
     );
-    assert_eq!(std::fs::read(&packet).unwrap(), original_packet);
+    assert_eq!(std::fs::read(packet).unwrap(), original_packet);
     let records: Vec<Value> =
         std::fs::read_to_string(root.path().join("provider-observations.jsonl"))
             .unwrap()
@@ -268,7 +301,7 @@ fn native_latest_helpers_preserve_originals_and_stop_automatic_certification() {
         }
     }
     observe(true);
-    assert_eq!(std::fs::read(&packet).unwrap(), original_packet);
+    assert_eq!(std::fs::read(packet).unwrap(), original_packet);
 }
 
 #[test]
@@ -711,6 +744,35 @@ fn native_incremental_helpers_wrap_cursor_and_reuse_scope_until_refresh() {
             .iter()
             .all(|repo| repo.get("monitorMetadata").is_none()));
     }
+    check_incremental_helpers_records_and_refresh(
+        &observe,
+        &root,
+        &state_path,
+        &epic,
+        &catalog,
+        &original_task,
+        &original_state,
+        batches,
+        &original,
+    );
+}
+
+#[cfg(test)]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "test helper receives many extracted parameters"
+)]
+fn check_incremental_helpers_records_and_refresh(
+    observe: &impl Fn(bool) -> RemoteCiMonitorSnapshot,
+    root: &tempfile::TempDir,
+    state_path: &Path,
+    epic: &Path,
+    catalog: &[u8],
+    original_task: &Path,
+    original_state: &serde_json::Value,
+    batches: usize,
+    original: &[u8],
+) {
     let logs = || {
         std::fs::read_to_string(root.path().join("provider-observations.jsonl"))
             .unwrap()
@@ -755,8 +817,8 @@ fn native_incremental_helpers_wrap_cursor_and_reuse_scope_until_refresh() {
         .iter()
         .any(|endpoint| endpoint.as_str().unwrap().contains("/branches?")));
 
-    assert_eq!(std::fs::read(&original_task).unwrap(), original);
-    let final_state: Value = serde_json::from_slice(&std::fs::read(&state_path).unwrap()).unwrap();
+    assert_eq!(std::fs::read(original_task).unwrap(), original);
+    let final_state: Value = serde_json::from_slice(&std::fs::read(state_path).unwrap()).unwrap();
     assert_eq!(final_state["tasks"], original_state["tasks"]);
     assert_eq!(
         final_state["repositories"]["codexa-bh/ai-garmin-trainer"]["contexts"],

@@ -69,95 +69,16 @@ for line in sys.stdin:
     print(json.dumps({'type':'response','command':kind,'id':request.get('id'),'success':not(kind=='prompt' and mode=='reject'),'data':data}),flush=True)
 "#]).arg(&workspace).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
         let state = app.state::<RpcGlobalState>();
-        register_session_handle(
-            "rpc-1",
+        let (identity, reader) = setup_fixture_session(
             &state.0,
             child.stdin.take().unwrap(),
             child.id(),
-            None,
-        )
-        .unwrap();
-        let identity = {
-            let mut handles = state.0.lock().unwrap();
-            let handle = handles.get_mut("rpc-1").unwrap();
-            let owner = Ownership::acquire(&workspace.join("ownership"), "rpc-1").unwrap();
-            owner.transcript(&history).unwrap();
-            if let Some(task) = &task {
-                owner.task(task).unwrap();
-                std::fs::create_dir(workspace.join("runtime")).unwrap();
-                std::fs::write(
-                    workspace.join("runtime/task-start-protocol.json"),
-                    r#"{"taskStart":1}"#,
-                )
-                .unwrap();
-                let mut channel = crate::task_start::Channel::provision(
-                    &workspace.join("channels"),
-                    &workspace,
-                    "rpc-1",
-                    task.to_str(),
-                    history.to_str(),
-                    &workspace.join("runtime"),
-                )
-                .unwrap()
-                .unwrap();
-                channel.worker_started();
-                channel
-                    .operator_input("Genuine operator input, retained unchanged")
-                    .unwrap();
-                handle.start_channel = Some(Arc::new(Mutex::new(channel)));
-                handle.task_path = Some(task.to_str().unwrap().into());
-                let mut metadata: Value =
-                    serde_json::from_slice(&std::fs::read(task.join("kanban.json")).unwrap())
-                        .unwrap();
-                metadata["scheduler"]["runState"] = json!("running");
-                std::fs::write(task.join("kanban.json"), metadata.to_string()).unwrap();
-            }
-            handle.ownership = Some(owner);
-            let mut live = handle.recovery.lock().unwrap();
-            live.workspace = Some(workspace.to_str().unwrap().into());
-            live.command(&json!({"type":"get_state","id":"initial"}));
-            let mut model = json!({"provider":"fixture","id":"smoke"});
-            if mode == "lookup" {
-                model["baseUrl"] = json!("https://fixture.example.com/v1");
-            }
-            live.observe_with_measurement(json!({"type":"response","command":"get_state","id":"initial","success":true,"data":{"sessionFile":history,"isStreaming":false,"isCompacting":false,"pendingMessageCount":0,"model":model}}), 100, None);
-            super::input(&mut live.connection);
-            super::failure(&mut live.connection);
-            super::settled(&mut live.connection);
-            if mode != "lookup" {
-                live.connection.policy.signal(false);
-            }
-            handle.recovery.clone()
-        };
-        let stdout = child.stdout.take().unwrap();
-        let reader_identity = identity.clone();
-        let manual_race = mode == "manual-race";
-        let closed = mode == "closed";
-        let context_changed = mode == "context-change";
-        let dead_transport = mode == "dead";
-        let reader = std::thread::spawn(move || {
-            for line in BufReader::new(stdout).lines() {
-                let line = line.unwrap();
-                let value: Value = serde_json::from_str(&line).unwrap();
-                let mut live = reader_identity.lock().unwrap();
-                if closed {
-                    live.close_timing();
-                }
-                if context_changed {
-                    live.update_grouping_context(Some(crate::pi_rpc_ops::PiRpcShellContextInput {
-                        task_path: Some("/different/task".into()),
-                        ..Default::default()
-                    }));
-                }
-                if manual_race && value["id"] != "foreign" {
-                    live.command(&json!({"type":"prompt","message":"new operator input"}));
-                }
-                live.observe_with_measurement(value, line.len(), None);
-            }
-            if dead_transport {
-                reader_identity.lock().unwrap().disconnect_fixture_read();
-            }
-        });
+            child.stdout.take().unwrap(),
+            &task,
+            &workspace,
+            &history,
+            mode,
+        );
         Self {
             root,
             workspace,
@@ -196,6 +117,106 @@ for line in sys.stdin:
         std::fs::write(path, value.to_string()).unwrap();
     }
 }
+#[cfg(test)]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "test helper receives many extracted parameters"
+)]
+fn setup_fixture_session(
+    state: &std::sync::Arc<
+        std::sync::Mutex<std::collections::HashMap<String, crate::pi_rpc_ops::PiRpcSessionHandle>>,
+    >,
+    stdin: std::process::ChildStdin,
+    pid: u32,
+    child_stdout: std::process::ChildStdout,
+    task: &Option<std::path::PathBuf>,
+    workspace: &std::path::Path,
+    history: &std::path::Path,
+    mode: &str,
+) -> (recovery::Shared, std::thread::JoinHandle<()>) {
+    register_session_handle("rpc-1", state, stdin, pid, None).unwrap();
+    let identity = {
+        let mut handles = state.lock().unwrap();
+        let handle = handles.get_mut("rpc-1").unwrap();
+        let owner = Ownership::acquire(&workspace.join("ownership"), "rpc-1").unwrap();
+        owner.transcript(history).unwrap();
+        if let Some(task) = &task {
+            owner.task(task).unwrap();
+            std::fs::create_dir(workspace.join("runtime")).unwrap();
+            std::fs::write(
+                workspace.join("runtime/task-start-protocol.json"),
+                r#"{"taskStart":1}"#,
+            )
+            .unwrap();
+            let mut channel = crate::task_start::Channel::provision(
+                &workspace.join("channels"),
+                workspace,
+                "rpc-1",
+                task.to_str(),
+                history.to_str(),
+                &workspace.join("runtime"),
+            )
+            .unwrap()
+            .unwrap();
+            channel.worker_started();
+            channel
+                .operator_input("Genuine operator input, retained unchanged")
+                .unwrap();
+            handle.start_channel = Some(Arc::new(Mutex::new(channel)));
+            handle.task_path = Some(task.to_str().unwrap().into());
+            let mut metadata: Value =
+                serde_json::from_slice(&std::fs::read(task.join("kanban.json")).unwrap()).unwrap();
+            metadata["scheduler"]["runState"] = json!("running");
+            std::fs::write(task.join("kanban.json"), metadata.to_string()).unwrap();
+        }
+        handle.ownership = Some(owner);
+        let mut live = handle.recovery.lock().unwrap();
+        live.workspace = Some(workspace.to_str().unwrap().into());
+        live.command(&json!({"type":"get_state","id":"initial"}));
+        let mut model = json!({"provider":"fixture","id":"smoke"});
+        if mode == "lookup" {
+            model["baseUrl"] = json!("https://fixture.example.com/v1");
+        }
+        live.observe_with_measurement(json!({"type":"response","command":"get_state","id":"initial","success":true,"data":{"sessionFile":history,"isStreaming":false,"isCompacting":false,"pendingMessageCount":0,"model":model}}), 100, None);
+        super::input(&mut live.connection);
+        super::failure(&mut live.connection);
+        super::settled(&mut live.connection);
+        if mode != "lookup" {
+            live.connection.policy.signal(false);
+        }
+        handle.recovery.clone()
+    };
+    let reader_identity = identity.clone();
+    let manual_race = mode == "manual-race";
+    let closed = mode == "closed";
+    let context_changed = mode == "context-change";
+    let dead_transport = mode == "dead";
+    let reader = std::thread::spawn(move || {
+        for line in BufReader::new(child_stdout).lines() {
+            let line = line.unwrap();
+            let value: Value = serde_json::from_str(&line).unwrap();
+            let mut live = reader_identity.lock().unwrap();
+            if closed {
+                live.close_timing();
+            }
+            if context_changed {
+                live.update_grouping_context(Some(crate::pi_rpc_ops::PiRpcShellContextInput {
+                    task_path: Some("/different/task".into()),
+                    ..Default::default()
+                }));
+            }
+            if manual_race && value["id"] != "foreign" {
+                live.command(&json!({"type":"prompt","message":"new operator input"}));
+            }
+            live.observe_with_measurement(value, line.len(), None);
+        }
+        if dead_transport {
+            reader_identity.lock().unwrap().disconnect_fixture_read();
+        }
+    });
+    (identity, reader)
+}
+
 impl Drop for Fixture {
     fn drop(&mut self) {
         self.app.state::<RpcGlobalState>().0.lock().unwrap().clear();

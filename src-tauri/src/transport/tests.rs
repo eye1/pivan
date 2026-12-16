@@ -153,6 +153,25 @@ fn cross_capability_commands_preserve_state_and_refuse_unowned_effects() {
             .as_deref(),
         Some("protected\n")
     );
+    check_cross_capability_kanban_and_protect(
+        &git, &workspace, &task, checklist, &head, &index, &home,
+    );
+}
+
+#[cfg(test)]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "test helper receives many extracted parameters"
+)]
+fn check_cross_capability_kanban_and_protect(
+    git: &impl Fn(&[&str]) -> String,
+    workspace: &std::path::Path,
+    task: &std::path::Path,
+    checklist: &str,
+    head: &str,
+    index: &str,
+    home: &std::path::Path,
+) {
     let token =
         tauri::async_runtime::block_on(kanban_start_claim(task.display().to_string(), None))
             .unwrap();

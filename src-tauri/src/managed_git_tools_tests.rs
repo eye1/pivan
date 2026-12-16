@@ -310,6 +310,12 @@ fn native_recording_preserves_streams_context_and_one_record_per_actual_child() 
         .read_to_end(&mut bytes)
         .unwrap();
     assert!(child.wait().unwrap().success());
+    check_git_recording_operations(&bytes, &namespace, &root);
+}
+
+#[cfg(test)]
+fn check_git_recording_operations(bytes: &[u8], namespace: &Path, root: &Path) {
+    use std::os::unix::fs::PermissionsExt;
     assert_eq!(bytes, b"stream bytes\0\xff");
     let result = with_operation_references(|| {
         let output = command("git").arg("fail").output().unwrap();
@@ -327,7 +333,7 @@ fn native_recording_preserves_streams_context_and_one_record_per_actual_child() 
         .status
         .success());
     assert_eq!(
-        fs::metadata(&namespace).unwrap().permissions().mode() & 0o777,
+        fs::metadata(namespace).unwrap().permissions().mode() & 0o777,
         0o755
     );
     assert_eq!(

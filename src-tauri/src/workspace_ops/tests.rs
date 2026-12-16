@@ -905,79 +905,33 @@ fn test_historical_scan_and_refused_mutations_preserve_all_files() {
     env::set_var("PIVAN_WORKSPACE_ROOT", &root);
     set_runtime_workspace_root(root.clone());
     for version in [2, 3] {
-        let task = root.join(format!("epics/E0001-example/T000{version}-history"));
-        fs::create_dir_all(task.join("state")).unwrap();
-        let metadata =
-            serde_json::json!({"schemaVersion":version,"currentLane":"Done","substate":"Complete",
-                "implementationStartedAt":"2026-10-02T10:32:31Z",
-                "transitions":[{"toLane":"Done","at":"2026-10-02T11:51:23Z"}],
-                "scheduler":{"runState":"succeeded"},"future":{"opaque":true}})
-            .to_string();
-        let files = [
-            ("checklist.md", "## Status: ✅ Done\n"),
-            ("kanban.json", metadata.as_str()),
-            ("trace.md", "retained history\n"),
-            ("state/closure.json", "opaque closure\n"),
-            ("state/journal.json", "opaque journal\n"),
-            ("plan.md", "retained plan\n"),
-        ];
-        for (name, text) in &files {
-            fs::write(task.join(name), text).unwrap();
-        }
-        for _ in 0..2 {
-            let summary = scan_current_workspace().unwrap();
-            let item = summary
-                .epics
-                .iter()
-                .flat_map(|e| &e.tasks)
-                .find(|t| t.path == task.display().to_string())
-                .unwrap();
-            assert!(!item.kanban_read_warnings.is_empty());
-            let wire = serde_json::to_value(item).unwrap();
-            assert_eq!(
-                wire["kanbanReadWarnings"],
-                serde_json::json!(item.kanban_read_warnings)
-            );
-            assert_eq!(wire["kanban"]["warnings"], serde_json::json!([]));
-            assert_eq!(item.progress_percent, Some(100));
-            assert!(item.completed_at.is_none());
-            assert!(item
-                .kanban
-                .as_ref()
-                .unwrap()
-                .implementation_started_at
-                .is_none());
-            for (name, text) in &files {
-                let path = task.join(name).display().to_string();
-                assert_eq!(read_workspace_file(path.clone()).unwrap(), *text);
-                assert!(
-                    write_workspace_file(path.clone(), "changed".into(), Some((*text).into()))
-                        .unwrap_err()
-                        .contains("read-only")
-                );
-                assert!(delete_workspace_entry(path)
-                    .unwrap_err()
-                    .contains("read-only"));
-            }
-            assert!(
-                create_workspace_file(task.display().to_string(), "new.md".into(), None)
-                    .unwrap_err()
-                    .contains("read-only")
-            );
-            assert!(
-                create_workspace_directory(task.display().to_string(), "new-dir".into())
-                    .unwrap_err()
-                    .contains("read-only")
-            );
-            assert!(delete_workspace_entry(task.display().to_string())
-                .unwrap_err()
-                .contains("read-only"));
-            for (name, text) in &files {
-                assert_eq!(fs::read(task.join(name)).unwrap(), text.as_bytes());
-            }
-        }
-        let changed = metadata.replace("succeeded", "running");
-        fs::write(task.join("kanban.json"), &changed).unwrap();
+        check_historical_scan_read_phase(version, &root);
+        check_historical_scan_mutation_phase(version, &root);
+    }
+}
+
+#[cfg(test)]
+fn check_historical_scan_read_phase(version: u32, root: &Path) {
+    let task = root.join(format!("epics/E0001-example/T000{version}-history"));
+    fs::create_dir_all(task.join("state")).unwrap();
+    let metadata =
+        serde_json::json!({"schemaVersion":version,"currentLane":"Done","substate":"Complete",
+            "implementationStartedAt":"2026-10-02T10:32:31Z",
+            "transitions":[{"toLane":"Done","at":"2026-10-02T11:51:23Z"}],
+            "scheduler":{"runState":"succeeded"},"future":{"opaque":true}})
+        .to_string();
+    let files = [
+        ("checklist.md", "## Status: ✅ Done\n"),
+        ("kanban.json", metadata.as_str()),
+        ("trace.md", "retained history\n"),
+        ("state/closure.json", "opaque closure\n"),
+        ("state/journal.json", "opaque journal\n"),
+        ("plan.md", "retained plan\n"),
+    ];
+    for (name, text) in &files {
+        fs::write(task.join(name), text).unwrap();
+    }
+    for _ in 0..2 {
         let summary = scan_current_workspace().unwrap();
         let item = summary
             .epics
@@ -986,6 +940,13 @@ fn test_historical_scan_and_refused_mutations_preserve_all_files() {
             .find(|t| t.path == task.display().to_string())
             .unwrap();
         assert!(!item.kanban_read_warnings.is_empty());
+        let wire = serde_json::to_value(item).unwrap();
+        assert_eq!(
+            wire["kanbanReadWarnings"],
+            serde_json::json!(item.kanban_read_warnings)
+        );
+        assert_eq!(wire["kanban"]["warnings"], serde_json::json!([]));
+        assert_eq!(item.progress_percent, Some(100));
         assert!(item.completed_at.is_none());
         assert!(item
             .kanban
@@ -993,37 +954,92 @@ fn test_historical_scan_and_refused_mutations_preserve_all_files() {
             .unwrap()
             .implementation_started_at
             .is_none());
-        assert!(item.kanban.as_ref().unwrap().scheduler.is_none());
-        assert!(write_workspace_file(
-            task.join("kanban.json").display().to_string(),
-            "{\"schemaVersion\":1}".into(),
-            None
-        )
-        .unwrap_err()
-        .contains("read-only"));
-        assert_eq!(
-            fs::read_to_string(task.join("kanban.json")).unwrap(),
-            changed
+        for (name, text) in &files {
+            let path = task.join(name).display().to_string();
+            assert_eq!(read_workspace_file(path.clone()).unwrap(), *text);
+            assert!(
+                write_workspace_file(path.clone(), "changed".into(), Some((*text).into()))
+                    .unwrap_err()
+                    .contains("read-only")
+            );
+            assert!(delete_workspace_entry(path)
+                .unwrap_err()
+                .contains("read-only"));
+        }
+        assert!(
+            create_workspace_file(task.display().to_string(), "new.md".into(), None)
+                .unwrap_err()
+                .contains("read-only")
         );
-        fs::write(task.join(".lock"), "malformed").unwrap();
-        let summary = scan_current_workspace().unwrap();
-        let item = summary
-            .epics
-            .iter()
-            .flat_map(|e| &e.tasks)
-            .find(|t| t.path == task.display().to_string())
-            .unwrap();
-        assert!(item
-            .kanban
-            .as_ref()
-            .unwrap()
-            .implementation_started_at
-            .is_none());
-        assert_eq!(
-            fs::read_to_string(task.join("kanban.json")).unwrap(),
-            changed
+        assert!(
+            create_workspace_directory(task.display().to_string(), "new-dir".into())
+                .unwrap_err()
+                .contains("read-only")
         );
+        assert!(delete_workspace_entry(task.display().to_string())
+            .unwrap_err()
+            .contains("read-only"));
+        for (name, text) in &files {
+            assert_eq!(fs::read(task.join(name)).unwrap(), text.as_bytes());
+        }
     }
+}
+
+#[cfg(test)]
+fn check_historical_scan_mutation_phase(version: u32, root: &Path) {
+    let task = root.join(format!("epics/E0001-example/T000{version}-history"));
+    let metadata = serde_json::json!({"schemaVersion":version,"currentLane":"Done","substate":null,
+        "implementationStartedAt":"2026-10-02T10:32:31Z",
+        "transitions":[{"toLane":"Done","at":"2026-10-02T11:51:23Z"}],
+        "scheduler":{"runState":"succeeded"},"future":{"opaque":true}})
+    .to_string();
+    let changed = metadata.replace("succeeded", "running");
+    fs::write(task.join("kanban.json"), &changed).unwrap();
+    let summary = scan_current_workspace().unwrap();
+    let item = summary
+        .epics
+        .iter()
+        .flat_map(|e| &e.tasks)
+        .find(|t| t.path == task.display().to_string())
+        .unwrap();
+    assert!(!item.kanban_read_warnings.is_empty());
+    assert!(item.completed_at.is_none());
+    assert!(item
+        .kanban
+        .as_ref()
+        .unwrap()
+        .implementation_started_at
+        .is_none());
+    assert!(item.kanban.as_ref().unwrap().scheduler.is_none());
+    assert!(write_workspace_file(
+        task.join("kanban.json").display().to_string(),
+        "{\"schemaVersion\":1}".into(),
+        None
+    )
+    .unwrap_err()
+    .contains("read-only"));
+    assert_eq!(
+        fs::read_to_string(task.join("kanban.json")).unwrap(),
+        changed
+    );
+    fs::write(task.join(".lock"), "malformed").unwrap();
+    let summary = scan_current_workspace().unwrap();
+    let item = summary
+        .epics
+        .iter()
+        .flat_map(|e| &e.tasks)
+        .find(|t| t.path == task.display().to_string())
+        .unwrap();
+    assert!(item
+        .kanban
+        .as_ref()
+        .unwrap()
+        .implementation_started_at
+        .is_none());
+    assert_eq!(
+        fs::read_to_string(task.join("kanban.json")).unwrap(),
+        changed
+    );
 }
 
 #[test]
@@ -1580,24 +1596,69 @@ fn test_scaffold_plan_requires_empty_or_missing_target() {
         .any(|err| err.contains("not empty")));
 }
 
-#[test]
-fn test_create_workspace_scaffold_validates_and_uses_local_git_only() {
-    let _guard = crate::test_support::env_guard();
-    let home = tempfile::tempdir().unwrap();
-    let _home = crate::test_support::HomeGuard::set(home.path());
-    let previous_env = env::var_os("PIVAN_WORKSPACE_ROOT");
-    env::remove_var("PIVAN_WORKSPACE_ROOT");
-    clear_runtime_workspace_root();
-
-    let dir = tempfile::tempdir().unwrap();
-    let target = dir.path().join("new workspace with spaces");
-    let summary = create_workspace_scaffold(target.display().to_string(), true).unwrap();
-
-    assert_eq!(summary.root, target.display().to_string());
-    assert!(persisted_workspace_state_path()
+#[cfg(test)]
+fn check_scaffold_git_ignore_and_tracking(target: &Path) {
+    let marker = target.join("scratch.noindex/.gitkeep");
+    let metadata = fs::symlink_metadata(&marker).unwrap();
+    assert!(metadata.is_file());
+    assert_eq!(metadata.len(), 0);
+    assert!(!target.join("tmp").exists());
+    assert!(!target
+        .join("scratch.noindex/.metadata_never_index")
+        .exists());
+    assert!(target.join("artifacts").is_dir());
+    assert_eq!(fs::read_dir(target.join("artifacts")).unwrap().count(), 0);
+    fs::write(target.join("artifacts/example.pdf"), b"retained output").unwrap();
+    assert_eq!(
+        run_git_command(target, &["check-ignore", "artifacts/example.pdf"])
+            .unwrap()
+            .trim(),
+        "artifacts/example.pdf"
+    );
+    assert!(run_git_command(target, &["ls-files", "artifacts"])
         .unwrap()
-        .starts_with(home.path()));
-    assert_eq!(load_persisted_workspace_root(), Some(target.clone()));
+        .is_empty());
+    assert!(target.join(".tools").is_dir());
+    assert_eq!(fs::read_dir(target.join(".tools")).unwrap().count(), 0);
+    fs::write(target.join(".tools/README.md"), b"shared tools").unwrap();
+    assert_eq!(
+        run_git_command(target, &["check-ignore", ".tools/README.md"])
+            .unwrap()
+            .trim(),
+        ".tools/README.md"
+    );
+    assert_eq!(
+        run_git_command(target, &["check-ignore", "scratch.noindex/.gitkeep"])
+            .unwrap()
+            .trim(),
+        "scratch.noindex/.gitkeep"
+    );
+    assert!(run_git_command(target, &["ls-files", "scratch.noindex"])
+        .unwrap()
+        .is_empty());
+    assert!(run_git_command(target, &["status", "--porcelain"])
+        .unwrap()
+        .is_empty());
+    let remotes = run_git_command(target, &["remote"]).unwrap();
+    assert!(remotes.trim().is_empty());
+    let log = run_git_command(target, &["log", "--oneline", "-1"]).unwrap();
+    assert!(log.contains(WORKSPACE_SCAFFOLD_INITIAL_COMMIT_MESSAGE));
+}
+
+#[cfg(test)]
+fn check_scaffold_workspace_structure(
+    summary: &pivan_domain::workspace::WorkspaceSummary,
+    target: &Path,
+    home: &Path,
+) {
+    assert_eq!(summary.root, target.display().to_string());
+    assert!(crate::workspace_ops::persisted_workspace_state_path()
+        .unwrap()
+        .starts_with(home));
+    assert_eq!(
+        crate::workspace_ops::load_persisted_workspace_root(),
+        Some(target.to_path_buf())
+    );
     assert!(target.join("AGENTS.md").is_file());
     assert!(!target.join(".agents/skills/bash-cli/SKILL.md").exists());
     assert!(!target.join(".agents/skills/clean-code/SKILL.md").exists());
@@ -1625,54 +1686,26 @@ fn test_create_workspace_scaffold_validates_and_uses_local_git_only() {
         .join("epics/E0001-harness-improvements/T0001-fake-completed")
         .exists());
     assert!(target.join(".git").is_dir());
-    assert!(validate_workspace_candidate(&target).valid);
+    assert!(validate_workspace_candidate(target).valid);
     assert!(summary.epics.iter().any(|epic| epic.id == "E0001"));
+}
 
-    let marker = target.join("scratch.noindex/.gitkeep");
-    let metadata = fs::symlink_metadata(&marker).unwrap();
-    assert!(metadata.is_file());
-    assert_eq!(metadata.len(), 0);
-    assert!(!target.join("tmp").exists());
-    assert!(!target
-        .join("scratch.noindex/.metadata_never_index")
-        .exists());
-    assert!(target.join("artifacts").is_dir());
-    assert_eq!(fs::read_dir(target.join("artifacts")).unwrap().count(), 0);
-    fs::write(target.join("artifacts/example.pdf"), b"retained output").unwrap();
-    assert_eq!(
-        run_git_command(&target, &["check-ignore", "artifacts/example.pdf"])
-            .unwrap()
-            .trim(),
-        "artifacts/example.pdf"
-    );
-    assert!(run_git_command(&target, &["ls-files", "artifacts"])
-        .unwrap()
-        .is_empty());
-    assert!(target.join(".tools").is_dir());
-    assert_eq!(fs::read_dir(target.join(".tools")).unwrap().count(), 0);
-    fs::write(target.join(".tools/README.md"), b"shared tools").unwrap();
-    assert_eq!(
-        run_git_command(&target, &["check-ignore", ".tools/README.md"])
-            .unwrap()
-            .trim(),
-        ".tools/README.md"
-    );
-    assert_eq!(
-        run_git_command(&target, &["check-ignore", "scratch.noindex/.gitkeep"])
-            .unwrap()
-            .trim(),
-        "scratch.noindex/.gitkeep"
-    );
-    assert!(run_git_command(&target, &["ls-files", "scratch.noindex"])
-        .unwrap()
-        .is_empty());
-    assert!(run_git_command(&target, &["status", "--porcelain"])
-        .unwrap()
-        .is_empty());
-    let remotes = run_git_command(&target, &["remote"]).unwrap();
-    assert!(remotes.trim().is_empty());
-    let log = run_git_command(&target, &["log", "--oneline", "-1"]).unwrap();
-    assert!(log.contains(WORKSPACE_SCAFFOLD_INITIAL_COMMIT_MESSAGE));
+#[test]
+fn test_create_workspace_scaffold_validates_and_uses_local_git_only() {
+    let _guard = crate::test_support::env_guard();
+    let home = tempfile::tempdir().unwrap();
+    let _home = crate::test_support::HomeGuard::set(home.path());
+    let previous_env = env::var_os("PIVAN_WORKSPACE_ROOT");
+    env::remove_var("PIVAN_WORKSPACE_ROOT");
+    clear_runtime_workspace_root();
+
+    let dir = tempfile::tempdir().unwrap();
+    let target = dir.path().join("new workspace with spaces");
+    let summary = create_workspace_scaffold(target.display().to_string(), true).unwrap();
+
+    check_scaffold_workspace_structure(&summary, &target, home.path());
+
+    check_scaffold_git_ignore_and_tracking(&target);
 
     clear_runtime_workspace_root();
     match previous_env {

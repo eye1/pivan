@@ -192,12 +192,41 @@ fn native_checkpoint_process_smoke() {
         fs::write(newest, b"interrupted checkpoint").unwrap();
     }
     let mut session = RootSession::default();
-    let cycle = session.cycle_at(
-        ScanBinding::new(&workspace, 77, Some(&repos), Some(&trees)),
+    check_checkpoint_cycle_smoke(
+        &mut session,
+        &repos,
+        &trees,
+        &workspace,
         &flag,
-        now + if phase == "seed" { 0 } else { 1000 },
+        now,
+        &phase,
+        &root,
+        &cache_path,
+    );
+}
+
+#[cfg(test)]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "test helper receives many extracted parameters"
+)]
+fn check_checkpoint_cycle_smoke(
+    session: &mut RootSession,
+    repos: &Path,
+    trees: &Path,
+    workspace: &Path,
+    flag: &AtomicBool,
+    now: u64,
+    phase: &str,
+    root: &Path,
+    cache_path: &Path,
+) {
+    let cycle = session.cycle_at(
+        ScanBinding::new(workspace, 77, Some(repos), Some(trees)),
+        flag,
+        i64::try_from(now).unwrap() + if phase == "seed" { 0 } else { 1000 },
         Some(100000),
-        Some(&cache_path),
+        Some(cache_path),
     );
     assert_eq!(cycle.outcome, "success", "{}", cycle.cause);
     let facts = cycle.refresh.as_ref().unwrap();
@@ -215,7 +244,7 @@ fn native_checkpoint_process_smoke() {
         let cache = session.cache.as_mut().unwrap();
         cache.changed();
         cache
-            .checkpoint(&session.records, &flag, Instant::now())
+            .checkpoint(&session.records, flag, Instant::now())
             .unwrap();
     } else {
         assert_eq!(facts.refreshed, 0);
@@ -229,11 +258,11 @@ fn native_checkpoint_process_smoke() {
         fs::create_dir_all(repos.join("repo00/.git")).unwrap();
         fs::write(repos.join("repo00/new"), vec![2; 8192]).unwrap();
         let replaced = session.cycle_at(
-            ScanBinding::new(&workspace, 77, Some(&repos), Some(&trees)),
-            &flag,
-            now + 601000,
+            ScanBinding::new(workspace, 77, Some(repos), Some(trees)),
+            flag,
+            i64::try_from(now).unwrap() + 601000,
             Some(100000),
-            Some(&cache_path),
+            Some(cache_path),
         );
         assert_eq!(replaced.outcome, "success");
         assert!(!session.records[&key]
@@ -242,7 +271,7 @@ fn native_checkpoint_process_smoke() {
             .same_directory(old_identity));
         assert_eq!(
             session.records[&key].sample.as_ref().unwrap().end,
-            now + 601000
+            i64::try_from(now).unwrap() + 601000
         );
         let sample = session.records[&key].sample.as_ref().unwrap();
         assert!(sample.shared.is_empty());

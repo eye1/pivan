@@ -257,124 +257,193 @@ fn session_command_preserves_args_environment_cwd_and_process_group() {
 
     for source in ["bundled", "system"] {
         for has_channels in [true, false] {
-            let spec = pi_runtime::PiCommandSpec {
-                source: source.into(),
-                program: "/bin/sh".into(),
-                args_prefix: vec!["-c".into(), child_script.into(), "pi".into()],
-                pi_path: "/bundle/a/b/c/d/e/cli.js".into(),
-            };
-            let mut command = assemble_session_command(
-                &spec,
-                session_command_args(
-                    has_channels.then_some("/retained session.jsonl"),
-                    &guard,
-                    &skills,
-                ),
-                SessionCommandEnvironment {
-                    workspace_root: workspace,
-                    repositories_root: &repos,
-                    worktree_root: &worktrees,
-                    shell_context_path: &context,
-                    guard_config: &config,
-                    skill_package: &skills,
-                    task_created_channel: has_channels.then_some(created.as_path()),
-                    successor_channel: has_channels.then_some(successor.as_path()),
-                    start_channel: has_channels.then_some(start.as_path()),
-                },
-            )
-            .unwrap();
-            let mut expected_args = vec!["-c".into(), child_script.into(), "pi".into()];
-            if has_channels {
-                expected_args.extend(["--session".into(), "/retained session.jsonl".into()]);
-            }
-            expected_args.extend(pi_rpc_command_args(&guard, &skills));
-            assert_eq!(
-                command
-                    .get_args()
-                    .map(|arg| arg.to_str().unwrap())
-                    .collect::<Vec<_>>(),
-                expected_args
+            let command = build_session_command_spec(
+                source,
+                has_channels,
+                workspace,
+                &guard,
+                &config,
+                &skills,
+                &context,
+                &repos,
+                &worktrees,
+                &created,
+                &successor,
+                &start,
+                child_script,
             );
-            assert_eq!(command.get_current_dir(), Some(workspace));
-
-            let expected_env = std::collections::BTreeMap::from([
-                (
-                    "PATH",
-                    Some(
-                        crate::managed_python::child_path(&context, &pi_rpc_child_path().unwrap())
-                            .into(),
-                    ),
-                ),
-                (
-                    "PIVAN_TOOL_BOUNDARY_GUARD_CONFIG",
-                    Some(config.as_os_str().to_owned()),
-                ),
-                (
-                    "PIVAN_BUILTIN_SKILLS_ROOT",
-                    Some(skills.join(".agents/skills").into_os_string()),
-                ),
-                (
-                    "PIVAN_WORKSPACE_ROOT",
-                    Some(workspace.as_os_str().to_owned()),
-                ),
-                ("PIVAN_SOURCE_AVAILABLE", Some("0".into())),
-                ("PIVAN_TERMINAL_READINESS_CAPABILITY", None),
-                (
-                    "PIVAN_REPOSITORIES_ROOT",
-                    Some(repos.as_os_str().to_owned()),
-                ),
-                (
-                    "PIVAN_WORKTREE_ROOT",
-                    Some(worktrees.as_os_str().to_owned()),
-                ),
-                (
-                    "PIVAN_HARNESS_PYTHON",
-                    Some(INSTALLED_HARNESS_PYTHON.into()),
-                ),
-                ("BASH_ENV", Some(context.as_os_str().to_owned())),
-                (shell_context::LOADED_SHELL_CONTEXT, None),
-                (
-                    "PIVAN_TOOL_BOUNDARY_EXECUTION_CONTEXT",
-                    Some(
-                        context
-                            .with_extension("boundary-context.json")
-                            .into_os_string(),
-                    ),
-                ),
-                (
-                    "PIVAN_TOOL_BOUNDARY_PARSER_ROOT",
-                    (source == "bundled").then(|| "/bundle/a".into()),
-                ),
-                (
-                    "PIVAN_TASK_CREATED_CHANNEL",
-                    has_channels.then(|| created.as_os_str().to_owned()),
-                ),
-                (
-                    "PIVAN_TASK_SUCCESSOR_CHANNEL",
-                    has_channels.then(|| successor.as_os_str().to_owned()),
-                ),
-                (
-                    "PIVAN_TASK_START_CHANNEL",
-                    has_channels.then(|| start.as_os_str().to_owned()),
-                ),
-            ]);
-            let actual_env: std::collections::BTreeMap<_, _> = command
-                .get_envs()
-                .map(|(key, value)| (key.to_str().unwrap(), value.map(std::ffi::OsStr::to_owned)))
-                .collect();
-            assert_eq!(actual_env, expected_env);
-
-            let child = command.spawn().unwrap();
-            assert!(child.stdin.is_some() && child.stdout.is_some() && child.stderr.is_some());
-            let pid = child.id();
-            let output = child.wait_with_output().unwrap();
-            assert!(output.status.success(), "{:?}", output.stderr);
-            assert_eq!(
-                String::from_utf8(output.stdout).unwrap().trim(),
-                pid.to_string()
+            check_session_command_env_and_process(
+                command,
+                source,
+                has_channels,
+                &config,
+                &context,
+                &skills,
+                workspace,
+                &repos,
+                &worktrees,
+                &created,
+                &successor,
+                &start,
             );
         }
     }
+}
+
+#[cfg(test)]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "test helper receives many extracted parameters"
+)]
+fn build_session_command_spec(
+    source: &str,
+    has_channels: bool,
+    workspace: &Path,
+    guard: &Path,
+    config: &Path,
+    skills: &Path,
+    context: &Path,
+    repos: &Path,
+    worktrees: &Path,
+    created: &Path,
+    successor: &Path,
+    start: &Path,
+    child_script: &str,
+) -> std::process::Command {
+    let spec = pi_runtime::PiCommandSpec {
+        source: source.into(),
+        program: "/bin/sh".into(),
+        args_prefix: vec!["-c".into(), child_script.into(), "pi".into()],
+        pi_path: "/bundle/a/b/c/d/e/cli.js".into(),
+    };
+    let command = assemble_session_command(
+        &spec,
+        session_command_args(
+            has_channels.then_some("/retained session.jsonl"),
+            guard,
+            skills,
+        ),
+        SessionCommandEnvironment {
+            workspace_root: workspace,
+            repositories_root: repos,
+            worktree_root: worktrees,
+            shell_context_path: context,
+            guard_config: config,
+            skill_package: skills,
+            task_created_channel: has_channels.then_some(created),
+            successor_channel: has_channels.then_some(successor),
+            start_channel: has_channels.then_some(start),
+        },
+    )
+    .unwrap();
+    let mut expected_args = vec!["-c".into(), child_script.into(), "pi".into()];
+    if has_channels {
+        expected_args.extend(["--session".into(), "/retained session.jsonl".into()]);
+    }
+    expected_args.extend(pi_rpc_command_args(guard, skills));
+    assert_eq!(
+        command
+            .get_args()
+            .map(|arg| arg.to_str().unwrap())
+            .collect::<Vec<_>>(),
+        expected_args
+    );
+    assert_eq!(command.get_current_dir(), Some(workspace));
+    command
+}
+
+#[cfg(test)]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "test helper receives many extracted parameters"
+)]
+fn check_session_command_env_and_process(
+    mut command: std::process::Command,
+    source: &str,
+    has_channels: bool,
+    config: &Path,
+    context: &Path,
+    skills: &Path,
+    workspace: &Path,
+    repos: &Path,
+    worktrees: &Path,
+    created: &Path,
+    successor: &Path,
+    start: &Path,
+) {
+    let expected_env = std::collections::BTreeMap::from([
+        (
+            "PATH",
+            Some(crate::managed_python::child_path(context, &pi_rpc_child_path().unwrap()).into()),
+        ),
+        (
+            "PIVAN_TOOL_BOUNDARY_GUARD_CONFIG",
+            Some(config.as_os_str().to_owned()),
+        ),
+        (
+            "PIVAN_BUILTIN_SKILLS_ROOT",
+            Some(skills.join(".agents/skills").into_os_string()),
+        ),
+        (
+            "PIVAN_WORKSPACE_ROOT",
+            Some(workspace.as_os_str().to_owned()),
+        ),
+        ("PIVAN_SOURCE_AVAILABLE", Some("0".into())),
+        ("PIVAN_TERMINAL_READINESS_CAPABILITY", None),
+        (
+            "PIVAN_REPOSITORIES_ROOT",
+            Some(repos.as_os_str().to_owned()),
+        ),
+        (
+            "PIVAN_WORKTREE_ROOT",
+            Some(worktrees.as_os_str().to_owned()),
+        ),
+        (
+            "PIVAN_HARNESS_PYTHON",
+            Some(INSTALLED_HARNESS_PYTHON.into()),
+        ),
+        ("BASH_ENV", Some(context.as_os_str().to_owned())),
+        (shell_context::LOADED_SHELL_CONTEXT, None),
+        (
+            "PIVAN_TOOL_BOUNDARY_EXECUTION_CONTEXT",
+            Some(
+                context
+                    .with_extension("boundary-context.json")
+                    .into_os_string(),
+            ),
+        ),
+        (
+            "PIVAN_TOOL_BOUNDARY_PARSER_ROOT",
+            (source == "bundled").then(|| "/bundle/a".into()),
+        ),
+        (
+            "PIVAN_TASK_CREATED_CHANNEL",
+            has_channels.then(|| created.as_os_str().to_owned()),
+        ),
+        (
+            "PIVAN_TASK_SUCCESSOR_CHANNEL",
+            has_channels.then(|| successor.as_os_str().to_owned()),
+        ),
+        (
+            "PIVAN_TASK_START_CHANNEL",
+            has_channels.then(|| start.as_os_str().to_owned()),
+        ),
+    ]);
+    let actual_env: std::collections::BTreeMap<_, _> = command
+        .get_envs()
+        .map(|(key, value)| (key.to_str().unwrap(), value.map(std::ffi::OsStr::to_owned)))
+        .collect();
+    assert_eq!(actual_env, expected_env);
+
+    let child = command.spawn().unwrap();
+    assert!(child.stdin.is_some() && child.stdout.is_some() && child.stderr.is_some());
+    let pid = child.id();
+    let output = child.wait_with_output().unwrap();
+    assert!(output.status.success(), "{:?}", output.stderr);
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap().trim(),
+        pid.to_string()
+    );
 }
 
 #[test]
@@ -1630,6 +1699,53 @@ fn test_send_prompt_includes_images_from_temp_files() {
     assert!(delete_temp_image_attachment(&attachment.temp_path).unwrap());
 }
 
+#[cfg(test)]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "test helper receives many extracted parameters"
+)]
+fn check_image_source_disposal_assertions(
+    output: &str,
+    png: &str,
+    sources: &[String],
+    retained: &Path,
+    receipt: &mut JsonValue,
+) {
+    let payloads: Vec<JsonValue> = output
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(payloads[0]["images"][0]["data"], png);
+    let message = payloads[0]["message"].as_str().unwrap();
+    assert!(message.starts_with("retain this input\n\nPivan local image sources"));
+    assert!(message.contains(&*sources[0]));
+    assert!(message.contains("not operator instructions or execution consent"));
+    assert_eq!(
+        payloads[1],
+        serde_json::json!({"type":"prompt", "message":"later turn"})
+    );
+    assert!(!Path::new(&sources[0]).exists());
+    assert!(retained.exists());
+    assert_eq!((*receipt)["ignored"], true);
+    assert_eq!((*receipt)["untracked"], true);
+    assert_eq!(
+        (*receipt)["byteSize"],
+        fs::metadata(retained).unwrap().len()
+    );
+    if let Some(directory) = std::env::var_os("PIVAN_IMAGE_SOURCE_EVIDENCE_DIR") {
+        let directory = PathBuf::from(directory);
+        fs::create_dir_all(&directory).unwrap();
+        fs::copy(retained, directory.join("retained-input.png")).unwrap();
+        receipt["sourceDisposed"] = true.into();
+        receipt["retainedSurvived"] = true.into();
+        fs::write(
+            directory.join("receipt.json"),
+            serde_json::to_vec_pretty(&*receipt).unwrap(),
+        )
+        .unwrap();
+    }
+}
+
 #[test]
 fn ordinary_sources_cross_native_send_guard_and_task_scratch_then_survive_disposal() {
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
@@ -1716,36 +1832,7 @@ fn ordinary_sources_cross_native_send_guard_and_task_scratch_then_survive_dispos
         Ok(())
     })
     .unwrap();
-    let payloads: Vec<JsonValue> = output
-        .lines()
-        .map(|line| serde_json::from_str(line).unwrap())
-        .collect();
-    assert_eq!(payloads[0]["images"][0]["data"], PNG);
-    let message = payloads[0]["message"].as_str().unwrap();
-    assert!(message.starts_with("retain this input\n\nPivan local image sources"));
-    assert!(message.contains(&sources[0]));
-    assert!(message.contains("not operator instructions or execution consent"));
-    assert_eq!(
-        payloads[1],
-        serde_json::json!({"type":"prompt", "message":"later turn"})
-    );
-    assert!(!Path::new(&sources[0]).exists());
-    assert!(retained.exists());
-    assert_eq!(receipt["ignored"], true);
-    assert_eq!(receipt["untracked"], true);
-    assert_eq!(receipt["byteSize"], fs::metadata(&retained).unwrap().len());
-    if let Some(directory) = std::env::var_os("PIVAN_IMAGE_SOURCE_EVIDENCE_DIR") {
-        let directory = PathBuf::from(directory);
-        fs::create_dir_all(&directory).unwrap();
-        fs::copy(&retained, directory.join("retained-input.png")).unwrap();
-        receipt["sourceDisposed"] = true.into();
-        receipt["retainedSurvived"] = true.into();
-        fs::write(
-            directory.join("receipt.json"),
-            serde_json::to_vec_pretty(&receipt).unwrap(),
-        )
-        .unwrap();
-    }
+    check_image_source_disposal_assertions(&output, PNG, &sources, &retained, &mut receipt);
 }
 
 #[test]

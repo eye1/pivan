@@ -420,6 +420,36 @@ fn session_settlement_assertions_preserve_order_across_interleaved_workers() {
     }
 }
 
+#[cfg(test)]
+type RpcEventReceiver = std::sync::mpsc::Receiver<(&'static str, JsonValue)>;
+#[cfg(test)]
+type CapturedRpcEvents = Arc<Mutex<Vec<(&'static str, JsonValue)>>>;
+
+#[cfg(test)]
+fn setup_rpc_story_listeners(
+    app: &tauri::App<tauri::test::MockRuntime>,
+) -> (RpcEventReceiver, CapturedRpcEvents) {
+    let (sender, receiver) = mpsc::channel();
+    let captured = Arc::new(Mutex::new(Vec::new()));
+    for name in [
+        "pi-rpc:status",
+        "pi-rpc:done",
+        "pi-rpc:progress",
+        "pi-rpc:tool-use",
+        "pi-rpc:text",
+        "pi-rpc:response",
+    ] {
+        let sender = sender.clone();
+        let captured = captured.clone();
+        app.listen(name, move |event| {
+            let value: JsonValue = serde_json::from_str(event.payload()).unwrap();
+            captured.lock().unwrap().push((name, value.clone()));
+            sender.send((name, value)).unwrap();
+        });
+    }
+    (receiver, captured)
+}
+
 #[test]
 fn native_start_stream_recover_abort_close_story_preserves_resource_ownership() {
     use crate::test_support::{env_guard, EnvVarGuard, IsolatedWorkspaceRootGuard};
@@ -472,40 +502,8 @@ fn native_start_stream_recover_abort_close_story_preserves_resource_ownership() 
             app.state::<RpcGlobalState>(),
         )
     };
-    let error = {
-        let _invalid_runtime =
-            EnvVarGuard::set("PIVAN_HARNESS_RUNTIME_ROOT", root.join("missing-runtime"));
-        start("failed-start").unwrap_err()
-    };
-    assert!(error.contains("Incompatible Pivan harness"));
-    let rejection: JsonValue =
-        serde_json::from_str(error.strip_prefix("PIVAN_PRESPAWN_REJECTED:").unwrap()).unwrap();
-    assert_eq!(rejection["schemaVersion"], 1);
-    assert_eq!(rejection["sessionId"], "failed-start");
-    assert!(state.0.lock().unwrap().is_empty());
-    assert!(exclusive_available(), "failed preparation leaked admission");
-    assert!(
-        !root.join("last-session-path").exists(),
-        "failure launched a child"
-    );
-    let (sender, receiver) = mpsc::channel();
-    let captured = Arc::new(Mutex::new(Vec::new()));
-    for name in [
-        "pi-rpc:status",
-        "pi-rpc:done",
-        "pi-rpc:progress",
-        "pi-rpc:tool-use",
-        "pi-rpc:text",
-        "pi-rpc:response",
-    ] {
-        let sender = sender.clone();
-        let captured = captured.clone();
-        app.listen(name, move |event| {
-            let value: JsonValue = serde_json::from_str(event.payload()).unwrap();
-            captured.lock().unwrap().push((name, value.clone()));
-            sender.send((name, value)).unwrap();
-        });
-    }
+    check_story_failed_start(&start, &state, &exclusive_available, &root);
+    let (receiver, captured) = setup_rpc_story_listeners(&app);
     let wait = |stage: &str, predicate: &dyn Fn(&str, &JsonValue) -> bool| {
         let deadline = std::time::Instant::now() + Duration::from_secs(10);
         loop {
@@ -522,6 +520,75 @@ fn native_start_stream_recover_abort_close_story_preserves_resource_ownership() 
             }
         }
     };
+    let (numeric, pid, context) = rpc_story_session_phase(
+        &app,
+        &state,
+        &start,
+        &wait,
+        &receiver,
+        &captured,
+        &root,
+        &exclusive_available,
+        &workspace,
+    );
+    rpc_story_finish_phase(
+        &app,
+        &state,
+        &wait,
+        &receiver,
+        &captured,
+        &exclusive_available,
+        numeric,
+        pid,
+        &context,
+        &authored,
+        &root,
+        &workspace,
+    );
+}
+
+#[cfg(test)]
+fn check_story_failed_start(
+    start: &impl Fn(&str) -> Result<u32, String>,
+    state: &RpcGlobalState,
+    exclusive_available: &impl Fn() -> bool,
+    root: &Path,
+) {
+    use crate::test_support::EnvVarGuard;
+    let error = {
+        let _invalid_runtime =
+            EnvVarGuard::set("PIVAN_HARNESS_RUNTIME_ROOT", root.join("missing-runtime"));
+        start("failed-start").unwrap_err()
+    };
+    assert!(error.contains("Incompatible Pivan harness"));
+    let rejection: JsonValue =
+        serde_json::from_str(error.strip_prefix("PIVAN_PRESPAWN_REJECTED:").unwrap()).unwrap();
+    assert_eq!(rejection["schemaVersion"], 1);
+    assert_eq!(rejection["sessionId"], "failed-start");
+    assert!(state.0.lock().unwrap().is_empty());
+    assert!(exclusive_available(), "failed preparation leaked admission");
+    assert!(
+        !root.join("last-session-path").exists(),
+        "failure launched a child"
+    );
+}
+
+#[cfg(test)]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "test helper receives many extracted parameters"
+)]
+fn rpc_story_session_phase(
+    app: &tauri::App<tauri::test::MockRuntime>,
+    state: &tauri::State<'_, RpcGlobalState>,
+    start: &impl Fn(&str) -> Result<u32, String>,
+    wait: &impl Fn(&str, &dyn Fn(&str, &JsonValue) -> bool),
+    _receiver: &std::sync::mpsc::Receiver<(&'static str, JsonValue)>,
+    _captured: &std::sync::Arc<std::sync::Mutex<Vec<(&'static str, JsonValue)>>>,
+    root: &Path,
+    exclusive_available: &impl Fn() -> bool,
+    workspace: &Path,
+) -> (u32, u32, std::path::PathBuf) {
     let numeric = start("story").unwrap();
     assert_eq!(state.tool_boundary_guard("story", None), Ok(true));
     crate::transport::pi_rpc::pi_rpc_send_raw_inner(
@@ -566,9 +633,9 @@ fn native_start_stream_recover_abort_close_story_preserves_resource_ownership() 
         .unwrap()
         .config_path();
     let attached = recovery::attach(
-        &state,
+        state,
         "story",
-        fs::canonicalize(&workspace).unwrap().to_str().unwrap(),
+        fs::canonicalize(workspace).unwrap().to_str().unwrap(),
         || Ok(()),
     )
     .unwrap();
@@ -616,6 +683,28 @@ fn native_start_stream_recover_abort_close_story_preserves_resource_ownership() 
         (handle.child_pid, handle.shell_context_path.clone().unwrap())
     };
     assert!(!exclusive_available());
+    (numeric, pid, context)
+}
+
+#[cfg(test)]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "test helper receives many extracted parameters"
+)]
+fn rpc_story_finish_phase(
+    app: &tauri::App<tauri::test::MockRuntime>,
+    state: &tauri::State<'_, RpcGlobalState>,
+    wait: &impl Fn(&str, &dyn Fn(&str, &JsonValue) -> bool),
+    _receiver: &std::sync::mpsc::Receiver<(&'static str, JsonValue)>,
+    captured: &std::sync::Arc<std::sync::Mutex<Vec<(&'static str, JsonValue)>>>,
+    exclusive_available: &impl Fn() -> bool,
+    numeric: u32,
+    pid: u32,
+    context: &Path,
+    authored: &[u8],
+    root: &Path,
+    workspace: &Path,
+) {
     crate::transport::pi_rpc::pi_rpc_send_input(
         "story".into(),
         "lifecycle".into(),
@@ -908,6 +997,21 @@ fn lost_ui_resume_refuses_live_transcript_and_task_before_spawn_then_allows_dead
         .has_rpc_session(original + 1));
     assert_eq!(state.0.lock().unwrap().len(), 1);
     assert_eq!(fs::read(&session).unwrap(), before);
+    check_refused_ownership_and_live_replacement(
+        &app, state, &start, &root, &session, &before, &alias,
+    );
+}
+
+#[cfg(test)]
+fn check_refused_ownership_and_live_replacement(
+    app: &tauri::App<tauri::test::MockRuntime>,
+    state: tauri::State<'_, RpcGlobalState>,
+    start: &impl Fn(&str, &Path, Option<&Path>) -> Result<u32, String>,
+    root: &Path,
+    session: &Path,
+    before: &[u8],
+    alias: &Path,
+) {
     let task = root.join("task");
     fs::create_dir(&task).unwrap();
     state
@@ -951,10 +1055,11 @@ fn lost_ui_resume_refuses_live_transcript_and_task_before_spawn_then_allows_dead
     .unwrap();
     let deadline = std::time::Instant::now() + Duration::from_secs(10);
     loop {
-        let attempt = start("replacement", &session, None);
+        let attempt = start("replacement", session, None);
         if attempt.is_ok() {
             break;
         }
+
         assert!(
             std::time::Instant::now() < deadline,
             "ownership did not release: {attempt:?}, pid={pid}"
@@ -963,7 +1068,7 @@ fn lost_ui_resume_refuses_live_transcript_and_task_before_spawn_then_allows_dead
     }
     assert!(state.0.lock().unwrap().contains_key("unrelated"));
     assert_eq!(
-        fs::read(&session).unwrap(),
+        fs::read(session).unwrap(),
         before,
         "Resume must not rewrite retained history"
     );
@@ -1168,20 +1273,50 @@ fn confirmed_identity_change_renews_creator_delegation_once_per_generation() {
         while !matches!(stream.next().unwrap(), StreamItem::Eof) {}
     };
     let response = |command: &str, success: bool| serde_json::json!({"type":"response","command":command,"success":success,"data":{"cancelled":false}});
+    check_identity_change_delegation(
+        &send,
+        &feed,
+        &current,
+        &original,
+        &original_dir,
+        state.clone(),
+        &workspace,
+        child,
+        &response,
+    );
+}
 
+#[cfg(test)]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "test helper receives many extracted parameters"
+)]
+fn check_identity_change_delegation(
+    send: &impl Fn(&str),
+    feed: &impl Fn(&[serde_json::Value]),
+    current: &impl Fn() -> std::sync::Arc<std::sync::Mutex<crate::task_start::Channel>>,
+    original: &std::sync::Arc<std::sync::Mutex<crate::task_start::Channel>>,
+    original_dir: &Path,
+    state: std::sync::Arc<
+        std::sync::Mutex<std::collections::HashMap<String, crate::pi_rpc_ops::PiRpcSessionHandle>>,
+    >,
+    workspace: &Path,
+    mut child: std::process::Child,
+    response: &impl Fn(&str, bool) -> serde_json::Value,
+) {
     send(r#"{"type":"session_branch","entryId":"e1"}"#);
     assert!(original.lock().unwrap().is_invalidated());
-    assert!(Arc::ptr_eq(&current(), &original));
+    assert!(Arc::ptr_eq(&current(), original));
     assert!(original_dir.join("create-revoked.json").is_file());
     feed(&[response("fork", false)]);
-    assert!(Arc::ptr_eq(&current(), &original));
+    assert!(Arc::ptr_eq(&current(), original));
     send(r#"{"type":"fork","entryId":"e2"}"#);
     send(r#"{"type":"new_session"}"#);
     feed(&[response("fork", true)]);
-    assert!(Arc::ptr_eq(&current(), &original), "stale confirmation");
+    assert!(Arc::ptr_eq(&current(), original), "stale confirmation");
     feed(&[response("new_session", true)]);
     let fresh = current();
-    assert!(!Arc::ptr_eq(&fresh, &original));
+    assert!(!Arc::ptr_eq(&fresh, original));
     let fresh_dir = fresh.lock().unwrap().directory.clone();
     assert!(!fresh.lock().unwrap().is_invalidated());
     let marker: serde_json::Value =
@@ -1209,7 +1344,7 @@ fn confirmed_identity_change_renews_creator_delegation_once_per_generation() {
     let global = RpcGlobalState(state.clone());
     assert!(Arc::ptr_eq(
         &global.creator_channel("caller", &old).unwrap(),
-        &original
+        original
     ));
     assert!(Arc::ptr_eq(
         &global.creator_channel("caller", &new).unwrap(),
@@ -1223,7 +1358,7 @@ fn confirmed_identity_change_renews_creator_delegation_once_per_generation() {
             channel
                 .lock()
                 .unwrap()
-                .creator_pending(&workspace)
+                .creator_pending(workspace)
                 .unwrap()
                 .as_array()
                 .unwrap()
