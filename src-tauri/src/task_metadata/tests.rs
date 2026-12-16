@@ -113,10 +113,11 @@ fn shared_known_invalid_fixture_refuses_even_with_opaque_extensions() {
         } else if let Some(target) = value.pointer_mut(pointer) {
             *target = mutation["value"].clone();
         } else {
+            let key = pointer.strip_prefix('/').expect("fixture JSON pointer");
             value
                 .as_object_mut()
                 .unwrap()
-                .insert(pointer[1..].to_string(), mutation["value"].clone());
+                .insert(key.to_string(), mutation["value"].clone());
         }
         assert!(
             !parse_kanban_metadata(&value.to_string())
