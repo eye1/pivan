@@ -826,6 +826,7 @@ mod portable {
     use notify::{Event, EventKind, RecursiveMode, Watcher};
     use std::path::Path;
     use std::sync::mpsc::{channel, Receiver};
+    mod registration;
     pub(super) const BACKEND: &str = "explicit-notify-paths";
 
     fn retire_result(path: &Path, result: notify::Result<()>) -> Result<(), String> {
@@ -866,11 +867,11 @@ mod portable {
             let mut batch = self.watcher.paths_mut();
             for (path, value) in next {
                 if old.get(path) != Some(value) {
-                    batch
-                        .add(path, RecursiveMode::NonRecursive)
-                        .map_err(|error| {
-                            format!("Failed to register watch path {}: {error}", path.display())
-                        })?;
+                    registration::tolerate_vanished_add(
+                        path,
+                        !old.is_empty(),
+                        batch.add(path, RecursiveMode::NonRecursive),
+                    )?;
                 }
             }
             batch
