@@ -330,7 +330,6 @@ def cwd_in_run_or_checkout(cwd: str, receipt: dict) -> bool:
 
 
 def inspect_listener(role: str, family: int, address: str, port: int, receipt: dict) -> tuple[dict, str, bool]:
-    """Return the receipt entry, its summary text and whether it is a foreign listener safe to leave running."""
     owner = listener_owner(family, address, port)
     entry = dict(role=role, address=address, port=port, owner=owner)
     if "pid" not in owner:

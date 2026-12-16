@@ -1430,7 +1430,6 @@ if __name__ == "__main__":'''))
             receipt = launcher.read_receipt(run)
             owner = receipt.get('remainingEndpoints', [{}])[0].get('owner', {})
             if owner.get('status') == 'unavailable':
-                # No usable listener lookup on this host: the stop must still fail with its evidence.
                 self.assertNotEqual(stopped.returncode, 0)
                 self.assertEqual(receipt['status'], 'failed')
                 self.assertIn('no foreign process was killed', receipt['cleanup'])
