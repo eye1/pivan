@@ -51,6 +51,8 @@ REGISTRIES = (
     Registry("scripts/python-dead-code.json", "entries", ("path", "kind", "symbol")),
     Registry("scripts/python-lint.json", "entries", ("path", "rule")),
     Registry("scripts/rust-lint.json", "entries", ("path", "lint")),
+    Registry("src-tauri/rust-layers.json", "flagAllowlist", ("flag", "path")),
+    Registry("src-tauri/rust-layers.json", "sizes", ("path",)),
 )
 
 UNCOVERED = (
@@ -169,6 +171,16 @@ def normalized_reason(row: dict) -> str:
     return " ".join(reason.split()) if isinstance(reason, str) else ""
 
 
+def reason_problem(reason: str) -> str | None:
+    if not reason:
+        return "missing reason"
+    if reason.lower().rstrip(".") in GENERIC_REASONS or PLACEHOLDER_WORD.search(reason):
+        return f"generic reason: {reason!r}"
+    if len(reason.split()) < MIN_REASON_WORDS:
+        return f"short reason: {reason!r}"
+    return None
+
+
 def weak_rows(rows_by_registry: dict[Registry, list[dict]]) -> list[dict]:
     repeats = Counter(normalized_reason(row).lower() for rows in rows_by_registry.values()
                       for row in rows if normalized_reason(row))
@@ -176,18 +188,12 @@ def weak_rows(rows_by_registry: dict[Registry, list[dict]]) -> list[dict]:
     for registry, rows in rows_by_registry.items():
         for row in rows:
             reason = normalized_reason(row)
-            key = reason.lower()
-            if not reason:
-                problem = "missing reason"
-            elif key.rstrip(".") in GENERIC_REASONS or PLACEHOLDER_WORD.search(reason):
-                problem = f"generic reason: {reason!r}"
-            elif len(reason.split()) < MIN_REASON_WORDS:
-                problem = f"short reason: {reason!r}"
-            elif repeats[key] >= REPEATED_REASON_ROWS and len(reason.split()) <= REPEATED_REASON_MAX_WORDS:
-                problem = f"repeated reason ({repeats[key]} rows): {reason!r}"
-            else:
-                continue
-            found.append({"registry": registry.name, "identity": identity(registry, row), "problem": problem})
+            count = repeats[reason.lower()]
+            problem = reason_problem(reason)
+            if problem is None and count >= REPEATED_REASON_ROWS and len(reason.split()) <= REPEATED_REASON_MAX_WORDS:
+                problem = f"repeated reason ({count} rows): {reason!r}"
+            if problem is not None:
+                found.append({"registry": registry.name, "identity": identity(registry, row), "problem": problem})
     return found
 
 

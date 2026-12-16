@@ -385,6 +385,7 @@ class TestLocalCiToolchain(unittest.TestCase):
             ("npm", ("run", "-s", "format:rust")),
             ("python3", ("scripts/check-rust-backend-guardrails.py",)),
             ("python3", ("-m", "unittest", "scripts.tests.test_rust_backend_guardrails")),
+            ("python3", ("-m", "unittest", "scripts.tests.test_rust_layers")),
             ("npm", ("run", "-s", "version:check")),
             ("npm", ("run", "-s", "format:js")),
             ("npm", ("run", "-s", "lint")),

@@ -19,6 +19,7 @@ SIZES = "scripts/production-file-sizes.json"
 DEAD = "scripts/python-dead-code.json"
 LINT = "scripts/python-lint.json"
 RUST_LINT = "scripts/rust-lint.json"
+RUST_LAYERS = "src-tauri/rust-layers.json"
 REASON = "Existing parser keeps its grammar tables together."
 
 
@@ -40,6 +41,8 @@ class GuardrailReviewPage(unittest.TestCase):
         self.write_json(LINT, {"entries": [{"path": "x.py", "rule": "B007", "count": 2, "reason": REASON}]})
         self.write_json(RUST_LINT, {"entries": [{"path": "src-tauri/src/lib.rs", "lint": "clippy::indexing_slicing",
                                                "count": 1, "reason": REASON}]})
+        self.write_json(RUST_LAYERS, {"flagAllowlist": [{"flag": "domainInside", "path": "src/lib.rs", "reason": REASON}],
+                                     "sizes": [{"path": "src/lib.rs", "bytes": 9000, "reason": REASON}]})
         self.write("ruff.toml", '[lint]\nselect = ["F", "E9", "B"]\n')
         self.commit("Start the ratchets (#10)", "2026-01-01T00:00:00")
         self.write_json(LAYERS, {"flagAllowlist": [], "sizes": [{"module": "cli", "bytes": 9500, "reason": REASON}]})
@@ -120,6 +123,19 @@ class GuardrailReviewPage(unittest.TestCase):
         changed, = [item for item in self.facts()["limitChanges"]["raised"] if item["kind"] == "Rust lint findings"]
         self.assertEqual((changed["identity"], changed["from"], changed["to"], changed["measure"]),
                          ("src-tauri/src/lib.rs :: clippy::indexing_slicing", 1, 2, "count"))
+
+    def test_facts_report_rust_layers_as_accepted_rows_and_size_changes(self):
+        rows = json.loads((self.root / RUST_LAYERS).read_text())
+        rows["sizes"][0]["bytes"] = 9100
+        self.write_json(RUST_LAYERS, rows)
+        self.commit("Record changed outer file size (#12)", "2026-01-03T00:00:00")
+        facts = self.facts()
+        changed, = [item for item in facts["limitChanges"]["raised"] if item["kind"] == "Rust outer file size"]
+        self.assertEqual((changed["identity"], changed["from"], changed["to"], changed["measure"]),
+                         ("src/lib.rs", 9000, 9100, "bytes"))
+        accepted = {item["registry"]: item["count"] for item in facts["accepted"]}
+        self.assertEqual(accepted[f"{RUST_LAYERS}:flagAllowlist"], 1)
+        self.assertEqual(accepted[f"{RUST_LAYERS}:sizes"], 1)
 
     def test_page_without_analysis_shows_measurements_and_a_banner(self):
         status, out, err = self.run_main("--html", str(self.out / "page.html"))

@@ -52,8 +52,8 @@
     {
       "path": "docs/development-testing.md",
       "section": "## Validation",
-      "bytes": 8120,
-      "reason": "The pre-publication rule names both pre-push guards, so contributors run the doc-budget check locally before hosted CI."
+      "bytes": 8286,
+      "reason": "The local validation command list keeps the Rust gate and informational report together alongside the harness commands and retains the pre-push guard requirements."
     },
     {
       "path": "docs/editor-documents.md",

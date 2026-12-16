@@ -41,7 +41,7 @@ class WorkspaceCoverageTests(unittest.TestCase):
             path.write_text(json.dumps(inventory))
             stderr = io.StringIO()
             with patch.object(guard, 'OWNERSHIP', path), contextlib.redirect_stderr(stderr):
-                self.assertEqual(guard.main(), 1)
+                self.assertEqual(guard.main([]), 1)
             self.assertIn('src/pi_rpc_ops.rs (outer:pi-live): undeclared capability edge '
                           'src/task_start.rs (outer:task-authority)', stderr.getvalue())
 
@@ -1193,13 +1193,12 @@ fn run() -> bool {
 
     def test_command_rejects_new_implementation_then_accepts_external_equivalent(self):
         root = SCRIPT.parents[1]
-        for relative in (f'scripts/{SCRIPT.name}', str(LOCK_MANIFEST), 'scripts/locking_contract.py',
-                         'scripts/rust_locking.py', 'scripts/rust_source_syntax.py'):
-            self.source(relative, (root / relative).read_text())
+        shutil.copytree(root / 'scripts', self.root / 'scripts',
+                        ignore=shutil.ignore_patterns('tests', '__pycache__'))
         tauri = root / 'src-tauri'
         for name in ('src', 'crates'):
             shutil.copytree(tauri / name, self.root / 'src-tauri' / name)
-        for name in ('Cargo.toml', 'Cargo.lock', 'build.rs', 'backend-ownership.json'):
+        for name in ('Cargo.toml', 'Cargo.lock', 'build.rs', 'backend-ownership.json', 'rust-layers.json'):
             self.source('src-tauri/' + name, (tauri / name).read_text())
         for adr in guard.UNSAFE_ADRS:
             self.source(str(adr), (root / adr).read_text())
