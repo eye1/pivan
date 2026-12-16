@@ -484,7 +484,7 @@ ROOT=/absolute/workspace/scratch.noindex/E0005/T0123/disposable/receipt-smoke
 python3 tools/pivan-harness/tests/fixtures/task_created_rpc_driver.py --prepare "$ROOT"
 env -u BASH_ENV -u ENV scripts/launch_dev_smoke.sh start \
   --scratch "$ROOT" --workspace "$ROOT/scenario/ws" --instance receiptsmoke \
-  --port 15866 --hmr-port 15867 --bridge-port 18866 \
+  --port 15866 --hmr-port 16866 --bridge-port 18866 \
   --source-harness --rpc-fixture task-created --timeout 300
 ```
 
@@ -518,7 +518,7 @@ ROOT=/absolute/workspace/scratch.noindex/E0001/T0202/capture-smoke
 python3 tools/pivan-harness/tests/fixtures/guided_prompt_capture_rpc_driver.py --prepare "$ROOT"
 env -u BASH_ENV -u ENV scripts/launch_dev_smoke.sh start \
   --scratch "$ROOT" --workspace "$ROOT/scenario/ws" --instance captureapp \
-  --port 15902 --hmr-port 15903 --bridge-port 18902 \
+  --port 15902 --hmr-port 16902 --bridge-port 18902 \
   --source-harness --rpc-fixture guided-prompt-capture --timeout 900
 python3 scripts/smoke_guided_prompt_capture.py "$ROOT" --instance captureapp
 env -u BASH_ENV -u ENV scripts/launch_dev_smoke.sh stop --run-dir "$ROOT/captureapp"
