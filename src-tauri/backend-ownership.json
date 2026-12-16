@@ -113,7 +113,7 @@
     {
       "capability": "composition",
       "layer": "test",
-      "role": "Tauri registration, transport, managed-state/startup wiring and native test isolation; no domain policy.",
+      "role": "Native test isolation and shared fixtures; no domain policy.",
       "units": [
         "src/test_support"
       ]

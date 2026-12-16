@@ -1,4 +1,7 @@
-use super::metadata::{derive_task_completed_at, read_task_kanban_metadata};
+use super::metadata::{
+    derive_task_completed_at, read_task_created_by, read_task_created_date,
+    read_task_kanban_metadata, read_task_status,
+};
 use super::*;
 use pivan_domain::task::metadata::{KanbanMetadata, KanbanTransition};
 use std::cell::{Cell, RefCell};
@@ -931,4 +934,161 @@ fn creation_and_completion_short_circuit_unnecessary_reads() {
         "finalized"
     );
     assert!(read_task_kanban_metadata(&absent, Path::new("/task")).is_none());
+}
+
+#[test]
+fn checklist_reads_project_task_fields() {
+    let mut catalog = Catalog::default();
+    let path = Path::new("/task/checklist.md");
+    assert_eq!(read_task_status(&catalog, path), (None, None, None));
+    for (status, percent) in [("🟡 In progress", 50), ("✅ Done", 100)] {
+        catalog.file("/task/checklist.md", &format!("**Status:** {status}\n**Progress:** 60%\n\n## Phases\n- [-] Parent\n  - [x] Done\n  - [ ] Pending\n"));
+        assert_eq!(
+            read_task_status(&catalog, path),
+            (
+                Some(status.into()),
+                Some(format!("{percent}%")),
+                Some(percent)
+            )
+        );
+    }
+    for (input, author, date) in [
+        (
+            "**Created by:** Kanban Agent\n**Created:** 2026-07-16",
+            Some("Kanban Agent"),
+            Some("2026-07-16"),
+        ),
+        (
+            "**Created by:**   \n**Created at:** 2026-07-16T10:15:00Z",
+            None,
+            Some("2026-07-16T10:15:00+00:00"),
+        ),
+        (
+            "Created by: prose only\n**Created:** not-a-date",
+            None,
+            None,
+        ),
+        ("## Status: 🟡 Not started", None, None),
+    ] {
+        catalog.file("/task/checklist.md", input);
+        assert_eq!(
+            read_task_created_by(&catalog, path).as_deref(),
+            author,
+            "{input}"
+        );
+        assert_eq!(
+            read_task_created_date(&catalog, path).as_deref(),
+            date,
+            "{input}"
+        );
+    }
+}
+
+#[test]
+fn creation_uses_markers_then_the_plan_stub() {
+    let mut catalog = Catalog::default();
+    let checklist = Path::new("/task/checklist.md");
+    let plan = Path::new("/task/plan.md");
+    for (body, expected) in [
+        ("**Task creation state:** finalized", "finalized"),
+        ("**Task creation state:** creating", "creating"),
+        ("## Goal\n\nReal task.", "finalized"),
+    ] {
+        catalog.file(
+            "/task/checklist.md",
+            &format!("## Status: 🟡 Not started\n{body}"),
+        );
+        assert_eq!(
+            read_task_creation_state(&catalog, checklist, None),
+            expected,
+            "{body}"
+        );
+    }
+    catalog.file(
+        "/task/checklist.md",
+        "## Status: 🟡 Not started\n\n## Goal\n\nRemote-published stub for `demo`.\n",
+    );
+    catalog.file(
+        "/task/plan.md",
+        "## Stub notice\n\nThis is a remote-published Pivan task stub.\n",
+    );
+    assert_eq!(
+        read_task_creation_state(&catalog, checklist, Some(plan)),
+        "creating"
+    );
+}
+
+#[test]
+fn completion_requires_done_and_affirmative_evidence() {
+    let mut catalog = Catalog::default();
+    let task = Path::new("/task");
+    let kanban = KanbanMetadata {
+        transitions: [
+            ("2026-07-20T09:30:00Z", "Done"),
+            ("not-a-date", "Done"),
+            ("2026-07-20T13:30:00+02:00", "Done"),
+            ("2026-07-21T13:30:00Z", "Coding"),
+        ]
+        .into_iter()
+        .map(|(at, lane)| KanbanTransition {
+            at: Some(at.into()),
+            to_lane: Some(lane.into()),
+            ..Default::default()
+        })
+        .collect(),
+        ..Default::default()
+    };
+    for status in ["❌ Cancelled", "🟡 In progress", "✅ Done"] {
+        assert_eq!(
+            derive_task_completed_at(&catalog, task, Some(status), None),
+            None
+        );
+        assert_eq!(
+            derive_task_completed_at(&catalog, task, Some(status), Some(&kanban)).as_deref(),
+            (status == "✅ Done").then_some("2026-07-20T13:30:00+02:00"),
+        );
+    }
+    catalog.file("/task/trace.md", "# Trace\n\n### 2026-02-30 09:15 — impossible date\n\n### 2026-07-18 09:15 — first valid\n\nNot a heading 2026-07-22 10:00\n### 2026-07-19 10:45\n- Canonical finalizer returned RESULT finalized, lifecycle persisted.\n### 2026-07-21 14:45 — later trace heading\n\n- closed\n");
+    for (metadata, expected) in [
+        (None, "2026-07-19T10:45:00"),
+        (Some(&kanban), "2026-07-20T13:30:00+02:00"),
+    ] {
+        assert_eq!(
+            derive_task_completed_at(&catalog, task, Some("✅ Done"), metadata).as_deref(),
+            Some(expected)
+        );
+    }
+}
+
+#[test]
+fn checklist_pr_fallback_preserves_the_link() {
+    use pivan_domain::task::metadata::{KanbanClassification, KanbanRepository};
+
+    let mut catalog = Catalog::default();
+    let card = KanbanMetadata {
+        schema_version: 1,
+        classification: Some(KanbanClassification {
+            work_type: "test".into(),
+            area: "kanban".into(),
+            extensions: Default::default(),
+        }),
+        current_lane: Some("Review/PR".into()),
+        substate: Some("PR open".into()),
+        repositories: vec![KanbanRepository {
+            name: "repohub-gui".into(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let url = "https://github.com/OWNER/repohub-gui/pull/55";
+    catalog.file("/task/kanban.json", &serde_json::to_string(&card).unwrap());
+    catalog.file(
+        "/task/checklist.md",
+        &format!("## Status: 🟡 In progress\n\nPR: {url}\n"),
+    );
+    let card = read_task_kanban_metadata(&catalog, Path::new("/task")).unwrap();
+    let pr = &card.repositories[0].pull_requests[0];
+    assert_eq!(pr.url.as_deref(), Some(url));
+    assert_eq!(pr.number, Some(55));
+    assert_eq!(pr.task_link.as_deref(), Some("/task/checklist.md"));
 }

@@ -1,3 +1,5 @@
+pub(crate) mod task_world;
+
 use std::ffi::OsString;
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard, OnceLock};
