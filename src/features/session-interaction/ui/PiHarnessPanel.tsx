@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSessionTiming } from "../state/piTimingPersistence";
+import { forkSessionHistory } from "../application/sessionFork";
 import { createSessionNameInitialization } from "../application/sessionNameInitialization";
 import {
   createActivityReferenceRefresh,
@@ -292,24 +293,25 @@ export function PiHarnessPanel({
       ? null
       : (s.sessions.byId[cockpitSessionId] ?? null),
   );
-  const runFork = (entryId: string) => {
-    const isCurrent = beginSessionChange();
-    void (async () => {
-      await flushSessionTiming(sessionId);
-      if (!isCurrent()) return;
-      const path = await forkAndPublishSessionHistory({
-        dispatch,
-        rpcSessionId: sessionId,
-        entryId,
-        isCurrent,
-      });
-      if (path && isCurrent()) setActiveSessionPath(path);
-    })().catch((error: unknown) => {
-      if (isCurrent())
-        dispatch(sessionError({ sessionId, message: formatError(error, "fork session history") }));
-    });
+  const dismissForkTree = () => {
     setUserClosedTree(true);
     setTreeEntries([]);
+  };
+  const runFork = (entryId: string) => {
+    void forkSessionHistory(
+      { rpcSessionId: sessionId, entryId, isCurrent: beginSessionChange() },
+      {
+        flushSessionTiming,
+        forkAndPublish: (request) => forkAndPublishSessionHistory({ dispatch, ...request }),
+        setActiveSessionPath,
+        reportError: (error) => {
+          dispatch(
+            sessionError({ sessionId, message: formatError(error, "fork session history") }),
+          );
+        },
+      },
+    );
+    dismissForkTree();
   };
   const handoffChangeSizes = useTaskHandoffChangeSizes(cockpitSessionId);
   const forkConfirmation = usePiForkConfirmation({

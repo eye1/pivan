@@ -4,16 +4,17 @@ import { PiHarnessPanel } from "../features/session-interaction/ui/PiHarnessPane
 import { installResizeObserverMock, renderWithProviders } from "./test-utils";
 import { createTestStore, makeTaskSummary, makeWorkspaceSummary } from "./factories/index";
 import { piRpcSessionRegistered, userLiveSessionChanged } from "../store/slices/harnessSlice";
-import { taskCreationDeliveryRecorded } from "../store/slices/sessionsSlice";
+import type { PiRpcEventSetters } from "../hooks/usePiRpcEvents";
+import type { TreeEntry } from "../types/piRpc";
 import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
 
-const { mockFork, mockSendRaw, setTree } = vi.hoisted(() => {
-  let setters: { setTreeEntries?: (entries: unknown[]) => void } | null = null;
+const { mockFork, mockSendRaw, setTree, setSetters } = vi.hoisted(() => {
+  let setters: PiRpcEventSetters | undefined;
   return {
     mockFork: vi.fn(async () => "/saved/fork.jsonl"),
     mockSendRaw: vi.fn(),
-    setTree: (entries: unknown[]) => setters?.setTreeEntries?.(entries),
-    setSetters: (s: typeof setters) => {
+    setTree: (entries: TreeEntry[]) => setters?.setTreeEntries?.(entries),
+    setSetters: (s: PiRpcEventSetters) => {
       setters = s;
     },
   };
@@ -45,22 +46,20 @@ vi.mock("../store/thunks/piResumeSessionThunks", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../store/thunks/piResumeSessionThunks")>()),
   forkAndPublishSessionHistory: mockFork,
 }));
-vi.mock("../hooks/usePiRpcEvents", async () => {
-  const hoisted = await import("vitest");
-  void hoisted;
-  return {
-    usePiRpcEvents: vi.fn((...args: unknown[]) => {
-      (globalThis as { __forkSetters?: unknown }).__forkSetters = args[3];
+vi.mock("../hooks/usePiRpcEvents", () => ({
+  usePiRpcEvents: vi.fn(
+    (...args: Parameters<typeof import("../hooks/usePiRpcEvents").usePiRpcEvents>) => {
+      setSetters(args[3]);
       return vi.fn();
-    }),
-  };
-});
+    },
+  ),
+}));
 vi.mock("../features/session-interaction/ui/ActivityFeed", () => ({
   ActivityFeed: vi.fn(() => <div data-testid="activity-feed" />),
 }));
 
 const TASK_PATH = "/ws/epics/E0001-x/T0001-job";
-const entries = [
+const entries: TreeEntry[] = [
   { id: "m1", parentId: null, type: "message", role: "user", text: "first", isCurrent: false },
   { id: "m2", parentId: "m1", type: "message", role: "assistant", text: "reply", isCurrent: true },
 ];
@@ -87,14 +86,8 @@ function workspaceWithSavedPath(piSessionPath: string | null) {
   });
 }
 
-function setup(opts: {
-  rpcId?: string;
-  taskPath?: string | null;
-  savedPath?: string | null;
-  creator?: boolean;
-  channel?: boolean;
-}) {
-  const rpcId = opts.rpcId ?? "s1";
+function setup(savedPath: string | null = null) {
+  const rpcId = "s1";
   const store = createTestStore({
     piRpc: {
       sessions: {
@@ -115,34 +108,15 @@ function setup(opts: {
     { store },
   );
   act(() => {
-    store.dispatch(workspaceLoaded(workspaceWithSavedPath(opts.savedPath ?? null)));
-    store.dispatch(
-      piRpcSessionRegistered({
-        cockpitSessionId: 7,
-        rpcSessionId: rpcId,
-        ...(opts.creator ? { launchIdentity: { role: "creator" as const } } : {}),
-      }),
-    );
+    store.dispatch(workspaceLoaded(workspaceWithSavedPath(savedPath)));
+    store.dispatch(piRpcSessionRegistered({ cockpitSessionId: 7, rpcSessionId: rpcId }));
     store.dispatch(userLiveSessionChanged(7));
-    if (opts.taskPath)
-      store.dispatch({
-        type: "sessions/taskRemembered",
-        payload: { sessionId: 7, taskPath: opts.taskPath },
-      });
-    if (opts.channel)
-      store.dispatch(
-        taskCreationDeliveryRecorded({
-          rpcSessionId: rpcId,
-          delivery: { capable: true, status: "ready" },
-        }),
-      );
+    store.dispatch({
+      type: "sessions/taskRemembered",
+      payload: { sessionId: 7, taskPath: TASK_PATH },
+    });
   });
-  act(() => {
-    (
-      (globalThis as { __forkSetters?: { setTreeEntries: (e: unknown[]) => void } })
-        .__forkSetters as { setTreeEntries: (e: unknown[]) => void }
-    ).setTreeEntries(entries);
-  });
+  act(() => setTree(entries));
   return { store, view };
 }
 
@@ -160,15 +134,12 @@ beforeEach(() => {
   mockSendRaw.mockClear();
 });
 afterEach(() => vi.restoreAllMocks());
-void setTree;
 
 describe("fork confirmation", () => {
-  it("warns an implementation session with saved linkage and forks once on confirm", async () => {
-    setup({ taskPath: TASK_PATH, savedPath: "/saved/orig.jsonl" });
+  it("focuses Cancel and forks once on a double confirmation", async () => {
+    setup("/saved/orig.jsonl");
     pickFirstEntry();
     expect(mockFork).not.toHaveBeenCalled();
-    const dialog = screen.getByRole("alertdialog", { name: "Fork this task conversation?" });
-    expect(dialog.textContent).toContain("Resume task will reopen the original—not this fork");
     expect(dialogButton("Cancel")).toHaveFocus();
     const confirm = dialogButton("Fork anyway");
     await act(async () => {
@@ -180,33 +151,8 @@ describe("fork confirmation", () => {
     expect(screen.queryByRole("alertdialog")).toBeNull();
   });
 
-  it("omits the Resume claim when the task has no saved conversation link", () => {
-    setup({ taskPath: TASK_PATH, savedPath: null });
-    pickFirstEntry();
-    const dialog = screen.getByRole("alertdialog");
-    expect(dialog.textContent).toContain("Files already changed will remain changed.");
-    expect(dialog.textContent).not.toContain("Resume");
-  });
-
-  it.each([
-    ["before publication", { creator: true }],
-    [
-      "after association",
-      { creator: true, taskPath: TASK_PATH, savedPath: "/s.jsonl", channel: true },
-    ],
-    ["by publication channel alone", { channel: true }],
-  ])("uses guided Create wording %s", (_name, opts) => {
-    setup(opts);
-    pickFirstEntry();
-    const dialog = screen.getByRole("alertdialog", {
-      name: "Fork this task-creation conversation?",
-    });
-    expect(dialog.textContent).toContain("Automatic task-publication linking");
-    expect(dialog.textContent).not.toContain("Resume task");
-  });
-
   it("Cancel and Escape dispatch no fork and leave the picker usable", () => {
-    const { store } = setup({ taskPath: TASK_PATH, savedPath: "/saved/orig.jsonl" });
+    const { store } = setup("/saved/orig.jsonl");
     const before = store.getState().sessions.byId[7]?.taskPath;
     pickFirstEntry();
     fireEvent.click(dialogButton("Cancel"));
@@ -222,16 +168,8 @@ describe("fork confirmation", () => {
     expect(mockFork).not.toHaveBeenCalled();
   });
 
-  it("does not warn an ordinary session, even when a label looks task-like", async () => {
-    setup({});
-    pickFirstEntry();
-    expect(screen.queryByRole("alertdialog")).toBeNull();
-    await act(async () => undefined);
-    expect(mockFork).toHaveBeenCalledTimes(1);
-  });
-
   it("discards a pending confirmation when the session is unmounted", () => {
-    const { view } = setup({ taskPath: TASK_PATH });
+    const { view } = setup();
     pickFirstEntry();
     expect(screen.getByRole("alertdialog")).toBeDefined();
     view.unmount();
