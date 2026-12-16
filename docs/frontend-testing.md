@@ -48,6 +48,8 @@ Use `src/__tests__/test-utils.tsx` for connected rendering and the typed builder
 
 When a component or module is rewritten or removed, rewrite or remove its tests in the same PR. When a rule moves inward, move its cases to the cheaper level and keep the story that still proves the wiring. An incident regression goes in the owning table as a named row, or in the existing connected suite if only that level can reproduce it. When deleting a duplicate, name the surviving test; don't replace real assertions with snapshots or hide cases behind skips.
 
+Deleting or renaming a test file also updates its [manifest records](#maintain-the-manifest) and any timing hint for it in `frontend-tooling/vitest-sequencer.ts` ([Test suites](ci-infrastructure.md#test-suites) owns the hints). Lint does not check the hints, so run `src/__tests__/frontendTestScheduling.repo.test.ts` with the [focused runner](development-testing.md#isolated-focused-checks-and-failure-recovery) before publishing.
+
 ## Test-type report
 
 Run `node scripts/check_frontend_test_types.mjs --report` for advisory counts and bytes, the test/production ratio, journey counts and milestone status. The report shows test-file and [helper](#maintain-the-manifest) bytes separately, then counts both toward the test total and ratio. Missing a milestone does not fail CI.
