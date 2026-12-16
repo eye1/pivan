@@ -15,7 +15,7 @@ if str(ROOT) not in sys.path:
 
 from scripts import rust_layers, rust_locking
 from scripts.check_production_file_sizes import CheckError
-from scripts.rust_source_syntax import cfg_test_only, group_end, rust_tokens, use_leaves
+from scripts.rust_source_syntax import cfg_test_only, declaration_list, group_end, rust_tokens, skip_test_item, use_leaves
 
 TAURI_SRC = ROOT / "src-tauri" / "src"
 BUILD_RS = ROOT / "src-tauri" / "build.rs"
@@ -91,75 +91,6 @@ def load_inventory(text: str) -> dict:
             result[key] = value
         return result
     return json.loads(text, object_pairs_hook=unique)
-
-
-def angle_end(tokens: list[str], start: int) -> int:
-    depth = 1
-    i = start + 1
-    while i < len(tokens):
-        token = tokens[i]
-        if token in ('{', '(', '['):
-            i = group_end(tokens, i)
-        elif token == '<':
-            depth += 1
-        elif token == '>' and tokens[i - 1] != '-':
-            depth -= 1
-            if not depth:
-                return i + 1
-        i += 1
-    raise ValueError('unterminated Rust generic arguments')
-
-
-def declaration_list(tokens: list[str], start: int) -> dict[int, str]:
-    kind = tokens[start]
-    if kind not in ('struct', 'union', 'fn') or not re.fullmatch(r'[^\W\d]\w*', tokens[start + 1]):
-        return {}
-    i = start + 2
-    if tokens[i:i + 1] == ['<']:
-        i = angle_end(tokens, i)
-    if tokens[i:i + 1] == ['(']:
-        return {i: 'type'}
-    if kind == 'fn':
-        return {}
-    if tokens[i:i + 1] == ['where']:
-        while i < len(tokens) and tokens[i] not in ('{', ';'):
-            if tokens[i] == '<':
-                i = angle_end(tokens, i)
-            elif tokens[i] in ('(', '['):
-                i = group_end(tokens, i) + 1
-            else:
-                i += 1
-    return {i: 'type'} if tokens[i:i + 1] == ['{'] else {}
-
-
-def skip_test_item(tokens: list[str], i: int, list_kind: str | None) -> int:
-    if list_kind is None or (list_kind != 'type' and tokens[i] in (
-        'pub', 'fn', 'mod', 'use', 'struct', 'union', 'enum', 'impl', 'trait', 'type',
-        'const', 'static', 'extern', 'unsafe', 'async', 'default', 'let',
-    )):
-        while i < len(tokens) and tokens[i] not in ('{', ';'):
-            i = group_end(tokens, i) + 1 if tokens[i] in ('(', '[') else i + 1
-        if i == len(tokens):
-            raise ValueError('unterminated cfg(test) item')
-        return group_end(tokens, i) + 1 if tokens[i] == '{' else i + 1
-
-    named_entry = tokens[i + 1:i + 2] == [':']
-    value_start = i + 2 if named_entry else i
-    while i < len(tokens):
-        token = tokens[i]
-        if token in (',', ';'):
-            return i + 1
-        starts_generic_path = i == value_start or tokens[i - 1:i] == ['::']
-        if token == '<' and (list_kind == 'type' or starts_generic_path):
-            i = angle_end(tokens, i)
-        elif token in ('{', '(', '['):
-            end = group_end(tokens, i) + 1
-            if token == '{' and not named_entry and list_kind != 'type':
-                return end
-            i = end
-        else:
-            i += 1
-    return i
 
 
 class CapabilityGraph:
