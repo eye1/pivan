@@ -144,21 +144,32 @@ fn source_snapshot(
     }) {
         return Err("Invalid model-choice identity".into());
     }
-    Ok(
-        json!({"models": models, "claudeCodeError": if general { Value::Null } else { value["error"].clone() }, "error": if general { value["error"].clone() } else { Value::Null }}),
-    )
+    let error = value.get("error").unwrap_or(&Value::Null);
+    Ok(json!({
+        "models": models,
+        "claudeCodeError": if general { &Value::Null } else { error },
+        "error": if general { error } else { &Value::Null },
+    }))
 }
 
 pub(crate) fn discovery_output(snapshot: &Value) -> Result<Value, String> {
-    let models = snapshot["models"]
-        .as_array()
+    let models = snapshot
+        .get("models")
+        .and_then(Value::as_array)
         .ok_or("Model choices unavailable")?;
     let mut projected = Vec::with_capacity(models.len());
     for model in models {
-        let provider = model["provider"].as_str().ok_or("Invalid model choices")?;
-        let id = model["id"].as_str().ok_or("Invalid model choices")?;
-        let levels = model["availableThinkingLevels"]
-            .as_array()
+        let provider = model
+            .get("provider")
+            .and_then(Value::as_str)
+            .ok_or("Invalid model choices")?;
+        let id = model
+            .get("id")
+            .and_then(Value::as_str)
+            .ok_or("Invalid model choices")?;
+        let levels = model
+            .get("availableThinkingLevels")
+            .and_then(Value::as_array)
             .cloned()
             .unwrap_or_default();
         if levels.iter().any(|level| !level.is_string()) {
@@ -168,17 +179,20 @@ pub(crate) fn discovery_output(snapshot: &Value) -> Result<Value, String> {
             "provider": provider,
             "id": id,
             "ref": format!("{provider}/{id}"),
-            "reasoning": model["reasoning"].as_bool().unwrap_or(false),
+            "reasoning": model.get("reasoning").and_then(Value::as_bool).unwrap_or(false),
             "thinkingLevels": levels,
         }));
     }
     let mut warnings = Vec::new();
-    if snapshot["error"].is_string() {
+    if snapshot.get("error").is_some_and(Value::is_string) {
         warnings.push(
             "General Pi model choices unavailable; check the app’s Pi runtime and provider setup.",
         );
     }
-    if snapshot["claudeCodeError"].is_string() {
+    if snapshot
+        .get("claudeCodeError")
+        .is_some_and(Value::is_string)
+    {
         warnings.push("Claude Code choices unavailable; check CLI login and connection.");
     }
     Ok(json!({"status":"ok", "models":projected, "warnings":warnings}))
@@ -194,21 +208,27 @@ pub(crate) fn snapshot(resource: Option<&Path>) -> Result<Value, String> {
             .map_err(|_| "Claude Code catalog worker failed")?;
         let mut result = general
             .unwrap_or_else(|_| json!({"models": [], "error": "Pi model choices unavailable"}));
-        match claude {
+        let claude_error = match claude {
             Ok(value) => {
-                if let (Some(models), Some(extra)) =
-                    (result["models"].as_array_mut(), value["models"].as_array())
-                {
+                if let (Some(models), Some(extra)) = (
+                    result.get_mut("models").and_then(Value::as_array_mut),
+                    value.get("models").and_then(Value::as_array),
+                ) {
                     models.extend(extra.iter().cloned());
                 }
-                result["claudeCodeError"] = value["claudeCodeError"].clone();
+                value.get("claudeCodeError").cloned().unwrap_or_default()
             }
-            Err(error) => result["claudeCodeError"] = Value::String(error),
-        }
-        if result["models"]
-            .as_array()
+            Err(error) => Value::String(error),
+        };
+        result
+            .as_object_mut()
+            .ok_or("Pi model choices unavailable")?
+            .insert("claudeCodeError".into(), claude_error);
+        if result
+            .get("models")
+            .and_then(Value::as_array)
             .is_some_and(|models| models.is_empty())
-            && result["error"].is_string()
+            && result.get("error").is_some_and(Value::is_string)
         {
             return Err("Pi model choices unavailable".into());
         }

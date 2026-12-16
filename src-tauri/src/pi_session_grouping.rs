@@ -72,13 +72,15 @@ impl Identity {
             return Err("Grouping header exceeds bound".into());
         }
         let value: Value = serde_json::from_str(&header).map_err(|_| "Invalid grouping header")?;
-        let id = value["id"]
-            .as_str()
+        let id = value
+            .get("id")
+            .and_then(Value::as_str)
             .filter(|id| !id.is_empty() && id.len() <= 256)
             .ok_or("Missing grouping header ID")?;
-        if value["type"] != "session"
-            || value["cwd"]
-                .as_str()
+        if value.get("type").and_then(Value::as_str) != Some("session")
+            || value
+                .get("cwd")
+                .and_then(Value::as_str)
                 .and_then(|cwd| Path::new(cwd).canonicalize().ok())
                 .as_ref()
                 != Some(&workspace)
@@ -389,8 +391,8 @@ fn read_from(root: &Path, path: &Path, workspace: &Path) -> Result<Option<Value>
             .epic_id
             .filter(|epic| valid_epic(&identity.workspace, epic));
         let mut fact = serde_json::json!({"workspaceRoot": identity.workspace, "epicId": epic});
-        if let Some(display_type) = saved.display_type {
-            fact["displayType"] = serde_json::json!(display_type);
+        if let (Some(display_type), Some(fields)) = (saved.display_type, fact.as_object_mut()) {
+            fields.insert("displayType".into(), serde_json::json!(display_type));
         }
         fact
     }))

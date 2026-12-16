@@ -115,8 +115,8 @@
   "sizes": [
     {
       "path": "src/app_operations.rs",
-      "bytes": 30509,
-      "reason": "Bounds the native dispatch and validation of harness operation replies."
+      "bytes": 31553,
+      "reason": "JSON index access converted to checked access"
     },
     {
       "path": "src/ci_monitor_ops/github.rs",
@@ -145,8 +145,8 @@
     },
     {
       "path": "src/pi_auth_ops.rs",
-      "bytes": 16523,
-      "reason": "Bounds native authentication commands and their provider credential handoff."
+      "bytes": 16902,
+      "reason": "JSON index access converted to checked access"
     },
     {
       "path": "src/pi_history.rs",
@@ -215,8 +215,8 @@
     },
     {
       "path": "src/task_start_ops.rs",
-      "bytes": 7430,
-      "reason": "Bounds native command handling for task starts and successor chains."
+      "bytes": 7651,
+      "reason": "JSON index access converted to checked access"
     }
   ]
 }

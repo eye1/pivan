@@ -259,14 +259,15 @@ fn completed(binding: &Binding) -> Result<(), String> {
         return Err("Task directory replaced since authorization".into());
     }
     let metadata: Value = read(&predecessor.join("kanban.json"))?;
-    let scheduler = &metadata["scheduler"];
-    if scheduler["runId"] != binding.run_id
-        || scheduler["piSessionPath"] != binding.session_path
-        || !scheduler["pauseRequested"].is_null()
-        || !scheduler["stopRequested"].is_null()
+    let scheduler = metadata.get("scheduler").unwrap_or(&Value::Null);
+    if scheduler.get("runId").and_then(Value::as_str) != Some(binding.run_id.as_str())
+        || scheduler.get("piSessionPath").and_then(Value::as_str)
+            != Some(binding.session_path.as_str())
+        || !scheduler.get("pauseRequested").is_none_or(Value::is_null)
+        || !scheduler.get("stopRequested").is_none_or(Value::is_null)
         || predecessor.join(".lock").exists()
-        || metadata["currentLane"] != "Done"
-        || metadata["substate"] != "Complete"
+        || metadata.get("currentLane").and_then(Value::as_str) != Some("Done")
+        || metadata.get("substate").and_then(Value::as_str) != Some("Complete")
     {
         return Err("Predecessor completion/run/release changed".into());
     }
@@ -280,12 +281,17 @@ fn unattempted_successor(successor: &Path) -> Result<(), String> {
     let path = successor.join("kanban.json");
     if path.exists() {
         let metadata: Value = read(&path)?;
-        let scheduler = &metadata["scheduler"];
+        let scheduler = metadata.get("scheduler").unwrap_or(&Value::Null);
         if !scheduler.is_null()
-            && (scheduler["runState"]
-                .as_str()
+            && (scheduler
+                .get("runState")
+                .and_then(Value::as_str)
                 .is_some_and(|state| state != "idle")
-                || scheduler["attempt"].as_u64().unwrap_or(0) > 0
+                || scheduler
+                    .get("attempt")
+                    .and_then(Value::as_u64)
+                    .unwrap_or(0)
+                    > 0
                 || [
                     "runId",
                     "piSession",
@@ -298,8 +304,9 @@ fn unattempted_successor(successor: &Path) -> Result<(), String> {
         {
             return Err("Successor has existing run/session/recovery ownership; use explicit manual Start/Resume, never automatic restart".into());
         }
-        if metadata["historicalExecutionEvidence"]
-            .as_array()
+        if metadata
+            .get("historicalExecutionEvidence")
+            .and_then(Value::as_array)
             .is_some_and(|history| !history.is_empty())
         {
             return Err(
@@ -385,15 +392,16 @@ pub(crate) fn provision(
         };
         let path = task(workspace, predecessor)?;
         let metadata: Value = read(&path.join("kanban.json"))?;
-        let scheduler = &metadata["scheduler"];
-        if scheduler["piSessionPath"] != session
-            || scheduler["piSession"] != rpc
-            || scheduler["runState"] != "preflight"
+        let scheduler = metadata.get("scheduler").unwrap_or(&Value::Null);
+        if scheduler.get("piSessionPath").and_then(Value::as_str) != Some(session)
+            || scheduler.get("piSession").and_then(Value::as_str) != Some(rpc)
+            || scheduler.get("runState").and_then(Value::as_str) != Some("preflight")
         {
             return Ok(None);
         }
-        let run = scheduler["runId"]
-            .as_str()
+        let run = scheduler
+            .get("runId")
+            .and_then(Value::as_str)
             .filter(|s| !s.is_empty())
             .ok_or("Missing predecessor run")?;
         if ledger

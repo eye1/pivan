@@ -4,26 +4,27 @@ use serde_json::Value as JsonValue;
 use std::path::PathBuf;
 
 pub(crate) fn assistant_connection_failure(message: &JsonValue) -> bool {
-    message["role"] == "assistant"
-        && message["stopReason"] == "error"
-        && message["errorMessage"]
-            .as_str()
+    message.get("role").and_then(JsonValue::as_str) == Some("assistant")
+        && message.get("stopReason").and_then(JsonValue::as_str) == Some("error")
+        && message
+            .get("errorMessage")
+            .and_then(JsonValue::as_str)
             .is_some_and(pivan_domain::pi_live::connection_recovery::transient_connection_error)
 }
 
 pub(crate) fn project_assistant_message(message: &JsonValue) -> JsonValue {
-    if message["role"] != "assistant" {
+    if message.get("role").and_then(JsonValue::as_str) != Some("assistant") {
         return message.clone();
     }
     let mut projected = serde_json::json!({
-        "role": "assistant", "content": message["content"],
-        "timestamp": message["timestamp"], "stopReason": message["stopReason"],
-        "id": message["id"], "responseId": message["responseId"],
+        "role": "assistant", "content": message.get("content"),
+        "timestamp": message.get("timestamp"), "stopReason": message.get("stopReason"),
+        "id": message.get("id"), "responseId": message.get("responseId"),
     });
-    if let Some(error) = assistant_failure(message) {
-        projected["errorMessage"] = error.into();
+    if let (Some(error), Some(fields)) = (assistant_failure(message), projected.as_object_mut()) {
+        fields.insert("errorMessage".into(), error.into());
         if assistant_connection_failure(message) {
-            projected["transientConnection"] = true.into();
+            fields.insert("transientConnection".into(), true.into());
         }
     }
     projected

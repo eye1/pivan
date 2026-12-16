@@ -41,11 +41,13 @@ fn model_choices(resource: Option<&Path>, workspace: &Path, only_task_models: bo
     if let Some((refs, complete)) = recent {
         if let Some(models) = result.get_mut("models").and_then(Value::as_array_mut) {
             models.retain(|model| {
-                model["provider"]
-                    .as_str()
+                model
+                    .get("provider")
+                    .and_then(Value::as_str)
                     .is_some_and(|provider| !provider.contains('/'))
-                    && model["ref"]
-                        .as_str()
+                    && model
+                        .get("ref")
+                        .and_then(Value::as_str)
                         .is_some_and(|reference| refs.contains(reference))
             });
         }
@@ -150,7 +152,10 @@ pub(crate) async fn task_start_pending(state: State<'_, RpcGlobalState>) -> Resu
                 .map_err(|e| e.to_string())?
                 .operation(&workspace, "pending", None, None)?;
             for mut request in value.as_array().cloned().unwrap_or_default() {
-                request["rpcSessionId"] = json!(session);
+                request
+                    .as_object_mut()
+                    .ok_or("Invalid pending task-start request")?
+                    .insert("rpcSessionId".into(), json!(session));
                 pending.push(request);
             }
         }
