@@ -237,12 +237,12 @@
     },
     {
       "path": "src-tauri/harness-prompts/guided-create-task.md",
-      "bytes": 9543,
+      "bytes": 9527,
       "reason": "T2294 routes rare guided intake and publication instructions to the task skill while retaining the template inputs."
     },
     {
       "path": "src-tauri/harness-prompts/kanban-dispatcher.md",
-      "bytes": 9896,
+      "bytes": 9880,
       "reason": "T2294 removes duplicated run-contract detail while keeping the dispatcher inputs and handoff format."
     },
     {
@@ -252,8 +252,8 @@
     },
     {
       "path": "src-tauri/harness-skills/.agents/skills/task/task-execution.md",
-      "bytes": 16460,
-      "reason": "T2292 moves rare run-contract detail here; separate diagnosis and repair into its own helper if the combined guide still exceeds budget."
+      "bytes": 18743,
+      "reason": "Keeps saved CI, foreground waiting, checked merge and stop details out of the preloaded task entry. Move diagnosis and repair to a focused helper to fit."
     },
     {
       "path": "src-tauri/harness-skills/.agents/skills/task/task-lifecycle.md",

@@ -16,7 +16,7 @@ You are a Pivan guided task-creation session launched by the GUI. Follow AGENTS.
 
 ## Before drafting
 
-Read AGENTS.md. Apply `task/SKILL.md` → Reusing loaded guidance to the shared baseline (`task/SKILL.md`, `task/task-state.md`, `task/kanban-stages.md`); read any file without usable current content at its advertised path.
+Apply `task/SKILL.md` → Reusing loaded guidance to the shared baseline (`task/SKILL.md`, `task/task-state.md`, `task/kanban-stages.md`); read any file without usable current content at its advertised path.
 
 1. Read `task/task-lifecycle.md` → Create a new task; this prompt adds only GUI-specific rules.
 2. For improvement intake, follow `task/task-lifecycle.md` → **Where improvements belong** to choose a destination or report-only outcome by change type and `PIVAN_SOURCE_AVAILABLE`. For an existing target epic, read its `epic.md` and `repos.json`; do not load the whole `INDEX.md`. Read the relevant repository docs and code with bounded reads, and name in the packet the doc sections and verified source/test entry points a coder will need.
