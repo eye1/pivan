@@ -24,10 +24,8 @@ static NEXT: AtomicU64 = AtomicU64::new(0);
 const LIMIT: u64 = 8192;
 
 pub(crate) fn generation() -> u64 {
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_micros() as u64;
+    let since_epoch = SystemTime::now().duration_since(UNIX_EPOCH);
+    let now = u64::try_from(since_epoch.unwrap_or_default().as_micros()).unwrap_or(u64::MAX);
     NEXT.fetch_max(now, Ordering::SeqCst);
     NEXT.fetch_add(1, Ordering::SeqCst) + 1
 }

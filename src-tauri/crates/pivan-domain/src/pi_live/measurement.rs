@@ -1,4 +1,6 @@
-use super::call_statistics::{Answer, Key, Outcome, Record, Statistics, Summary, TextOutput};
+use super::call_statistics::{
+    to_number, Answer, Key, Outcome, Record, Statistics, Summary, TextOutput,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 
@@ -623,7 +625,11 @@ impl Measurements {
                 && self.estimate_available
                 && self.saw_text
                 && self.active_text.is_none())
-            .then(|| self.samples.back().map(|s| s.tokens as f64))
+            .then(|| {
+                self.samples
+                    .back()
+                    .map(|s| to_number(u64::try_from(s.tokens).unwrap_or(u64::MAX)))
+            })
             .flatten(),
         });
         self.statistics.finish(Record {

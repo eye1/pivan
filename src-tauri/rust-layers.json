@@ -115,8 +115,8 @@
   "sizes": [
     {
       "path": "src/app_operations.rs",
-      "bytes": 30988,
-      "reason": "JSON index access converted to checked access"
+      "bytes": 31058,
+      "reason": "Bounds the harness process adapter; the process-group kill is skipped when the child ID does not fit a signed pid."
     },
     {
       "path": "src/ci_monitor_ops/github.rs",
@@ -130,8 +130,8 @@
     },
     {
       "path": "src/git_ops/comparison.rs",
-      "bytes": 29785,
-      "reason": "Bounds provider and local Git reads in comparison target selection and inspection."
+      "bytes": 29828,
+      "reason": "Bounds provider and local Git reads in comparison target selection and inspection; checked pid and clock conversions."
     },
     {
       "path": "src/memory_footprint.rs",
@@ -140,7 +140,7 @@
     },
     {
       "path": "src/memory_ops.rs",
-      "bytes": 19695,
+      "bytes": 19537,
       "reason": "Bounds process sampling, ps decoding and delivery of native memory snapshots."
     },
     {
@@ -170,7 +170,7 @@
     },
     {
       "path": "src/pi_live/wire.rs",
-      "bytes": 21316,
+      "bytes": 21266,
       "reason": "JSON index access converted to checked access"
     },
     {
@@ -190,7 +190,7 @@
     },
     {
       "path": "src/storage_usage/scan/incremental/roots.rs",
-      "bytes": 59886,
+      "bytes": 59601,
       "reason": "Bounds scheduling of root work, clock checks and native scan transitions."
     },
     {

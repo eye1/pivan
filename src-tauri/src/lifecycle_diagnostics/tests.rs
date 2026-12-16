@@ -125,7 +125,7 @@ fn journal_rotates_to_only_two_bounded_private_generations() {
     let tmp = tempfile::tempdir().unwrap();
     let path = tmp.path().join("lifecycle.jsonl");
     let line = "x".repeat(MAX_RECORD_BYTES - 1);
-    for _ in 0..MAX_BYTES as usize / MAX_RECORD_BYTES {
+    for _ in 0..usize::try_from(MAX_BYTES).unwrap() / MAX_RECORD_BYTES {
         append(tmp.path(), &line).unwrap();
     }
     assert_eq!(fs::metadata(&path).unwrap().len(), MAX_BYTES);
@@ -133,7 +133,7 @@ fn journal_rotates_to_only_two_bounded_private_generations() {
         fs::metadata(&path).unwrap().permissions().mode() & 0o777,
         0o600
     );
-    for _ in 0..MAX_BYTES as usize / MAX_RECORD_BYTES {
+    for _ in 0..usize::try_from(MAX_BYTES).unwrap() / MAX_RECORD_BYTES {
         append(tmp.path(), &line).unwrap();
     }
     append(tmp.path(), r#"{"event":"native_startup"}"#).unwrap();
@@ -231,7 +231,7 @@ fn macos_notifications_have_a_closed_fact_only_vocabulary() {
         Event::ApplicationDidUnhide,
     ];
     for (code, event) in expected.into_iter().enumerate() {
-        assert_eq!(macos_event(code as u32), Some(event));
+        assert_eq!(macos_event(u32::try_from(code).unwrap()), Some(event));
     }
     assert_eq!(macos_event(8), None);
     assert_eq!(macos_event(u32::MAX), None);

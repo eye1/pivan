@@ -165,7 +165,7 @@ fn malformed_unsupported_oversized_and_io_errors_preserve_bytes() {
     let target = root.join(identity.filename());
     for bytes in [
         b"broken".to_vec(),
-        vec![b' '; LIMIT as usize + 1],
+        vec![b' '; usize::try_from(LIMIT).unwrap() + 1],
         serde_json::to_vec(&Envelope {
             schema_version: 99,
             identity: identity.clone(),

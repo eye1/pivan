@@ -54,7 +54,7 @@ fn atomic_versioned_bounded_numeric_snapshot_and_identity_isolation() {
     envelope["schemaVersion"] = serde_json::json!(99);
     fs::write(&file, serde_json::to_vec(&envelope).unwrap()).unwrap();
     assert!(load(&root, &identity).is_err());
-    fs::write(&file, vec![b' '; MAX_BYTES as usize + 1]).unwrap();
+    fs::write(&file, vec![b' '; usize::try_from(MAX_BYTES).unwrap() + 1]).unwrap();
     assert!(load(&root, &identity).is_err());
     fs::remove_file(&path).unwrap();
     assert!(save(&root, &identity, 2, statistics.saved()).is_err());

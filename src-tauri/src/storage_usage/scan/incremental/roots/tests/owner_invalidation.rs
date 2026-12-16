@@ -55,7 +55,10 @@ fn four_category_surviving_child_changes_converge_at_real_owner_opportunities() 
                 let cycle = session.borrow_mut().cycle_with_clock(
                     ScanBinding::new(root, generation, Some(&repos), Some(&trees)),
                     cancelled,
-                    || 1_000_000 + worker_clock.load(Ordering::Acquire) as i64 * 1000,
+                    || {
+                        1_000_000
+                            + i64::try_from(worker_clock.load(Ordering::Acquire)).unwrap() * 1000
+                    },
                     || base + Duration::from_secs(worker_clock.load(Ordering::Acquire)),
                     Some(10000),
                     None,
@@ -172,7 +175,10 @@ fn warm_external_deletion_converges_through_real_owner_cooldown_and_passive_read
                 let cycle = session.borrow_mut().cycle_with_clock(
                     ScanBinding::new(root, generation, Some(&repos), Some(&trees)),
                     cancelled,
-                    || 1_000_000 + worker_clock.load(Ordering::Acquire) as i64 * 1000,
+                    || {
+                        1_000_000
+                            + i64::try_from(worker_clock.load(Ordering::Acquire)).unwrap() * 1000
+                    },
                     || base + Duration::from_secs(worker_clock.load(Ordering::Acquire)),
                     Some(10000),
                     None,

@@ -52,7 +52,7 @@ fn slot_is_bounded_latest_wins_and_never_grants_publication_or_replays_on_resume
     assert!(channel.snapshot(&workspace).creator_slug.is_none());
     write(&origin, "NOT_VALID");
     assert!(channel.snapshot(&workspace).creator_slug.is_none());
-    fs::write(&path, vec![b'x'; LIMIT as usize + 1]).unwrap();
+    fs::write(&path, vec![b'x'; usize::try_from(LIMIT).unwrap() + 1]).unwrap();
     assert!(channel.snapshot(&workspace).creator_slug.is_none());
     fs::write(
         &path,

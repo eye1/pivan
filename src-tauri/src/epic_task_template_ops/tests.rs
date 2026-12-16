@@ -40,7 +40,7 @@ fn bounded_sorted_catalog_keeps_valid_entries_and_diagnostics() {
     fs::write(folder.join("utf8.md"), [0xff]).unwrap();
     fs::write(
         folder.join("large.md"),
-        vec![b'x'; MAX_TEMPLATE_BYTES as usize + 1],
+        vec![b'x'; usize::try_from(MAX_TEMPLATE_BYTES).unwrap() + 1],
     )
     .unwrap();
     fs::write(folder.join("unsafe name.md"), VALID).unwrap();

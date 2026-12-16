@@ -358,7 +358,7 @@ fn run_with<R: Into<scan::Cycle>>(
         state.snapshot = Some(Snapshot {
             workspace_root: root.to_string_lossy().into_owned(), generation,
             observed_at: Some(observed_at), refreshing: false, stale: false,
-            duration_ms: started.elapsed().as_millis().min(u64::MAX as u128) as u64,
+            duration_ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
             scratch_definition: "physical-v1",
             error: (!complete).then(|| "Some allocated usage is incomplete or unavailable; estimates are not complete totals.".into()),
             categories,

@@ -203,7 +203,7 @@ impl Cache {
         Ok(Some(SlotHeader {
             file,
             bytes: header,
-            payload_size: size as usize - HEADER,
+            payload_size: usize::try_from(size).map_err(|_e| "cache-invalid")? - HEADER,
         }))
     }
     fn read_slot(&self, slot: usize) -> Result<Option<(u64, Vec<u8>)>, &'static str> {

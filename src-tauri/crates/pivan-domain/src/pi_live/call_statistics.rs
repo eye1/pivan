@@ -3,6 +3,7 @@ use std::collections::{HashMap, VecDeque};
 
 pub const RECORD_LIMIT: usize = 200;
 const MAX_NUMBER: f64 = 9_007_199_254_740_991.0;
+const MAX_COUNT: u64 = 9_007_199_254_740_991;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -86,7 +87,7 @@ impl Summary {
             self.duration_measured_count,
             self.rate_measured_count,
         ];
-        counts.iter().all(|&n| n <= MAX_NUMBER as u64)
+        counts.iter().all(|&n| n <= MAX_COUNT)
             && self.pending <= 1
             && self
                 .completed
@@ -166,6 +167,12 @@ impl Summary {
     }
 }
 
+pub(super) fn to_number(n: u64) -> f64 {
+    let high = u32::try_from(n >> 32).unwrap_or(u32::MAX);
+    let low = u32::try_from(n & u64::from(u32::MAX)).unwrap_or(u32::MAX);
+    f64::from(high) * 4_294_967_296.0 + f64::from(low)
+}
+
 fn valid_number(n: f64) -> bool {
     n.is_finite() && (0.0..=MAX_NUMBER).contains(&n)
 }
@@ -196,8 +203,8 @@ impl Record {
             && self.key.attempt > 0
             && [self.key.generation, self.key.attempt]
                 .iter()
-                .all(|&n| n <= MAX_NUMBER as u64)
-            && self.duration_ms.is_none_or(|n| n <= MAX_NUMBER as u64)
+                .all(|&n| n <= MAX_COUNT)
+            && self.duration_ms.is_none_or(|n| n <= MAX_COUNT)
             && self
                 .first_ms
                 .is_none_or(|n| self.duration_ms.is_some_and(|d| n <= d))
@@ -297,22 +304,22 @@ impl Statistics {
             Outcome::Unavailable => self.summary.incomplete += 1,
         }
         if let Some(duration) = record.duration_ms {
-            self.summary.duration_ms_sum += duration as f64;
+            self.summary.duration_ms_sum += to_number(duration);
             self.summary.duration_measured_count += 1;
             if let Some(first) = record.first_ms {
-                self.summary.first_ms_sum += first as f64;
+                self.summary.first_ms_sum += to_number(first);
                 self.summary.first_measured_count += 1;
             }
         }
         if let Some(answer) = &record.answer {
             if let Some(first) = answer.first_ms {
-                self.summary.answer.first_ms_sum += first as f64;
+                self.summary.answer.first_ms_sum += to_number(first);
                 self.summary.answer.first_measured_count += 1;
             }
             if record.outcome == Outcome::Completed && answer.output_ms > 0 {
                 if let Some(tokens) = answer.output_tokens {
                     self.summary.answer.output_tokens_sum += tokens;
-                    self.summary.answer.output_ms_sum += answer.output_ms as f64;
+                    self.summary.answer.output_ms_sum += to_number(answer.output_ms);
                     self.summary.answer.rate_measured_count += 1;
                 }
             }
@@ -321,7 +328,7 @@ impl Statistics {
             if let Some(text) = &record.text {
                 if let Some(tokens) = text.output_tokens.filter(|_| text.output_ms > 0) {
                     self.summary.text.output_tokens_sum += tokens;
-                    self.summary.text.output_ms_sum += text.output_ms as f64;
+                    self.summary.text.output_ms_sum += to_number(text.output_ms);
                     self.summary.text.rate_measured_count += 1;
                 }
             }
@@ -336,7 +343,7 @@ impl Statistics {
                 (record.output_tokens, record.duration_ms.filter(|&d| d > 0))
             {
                 self.summary.output_tokens_sum += output;
-                self.summary.rate_duration_ms_sum += duration as f64;
+                self.summary.rate_duration_ms_sum += to_number(duration);
                 self.summary.rate_measured_count += 1;
             }
         }
@@ -363,7 +370,7 @@ impl Statistics {
         record.output_tokens = Some(output);
         if let Some(duration) = record.duration_ms.filter(|&d| d > 0) {
             self.summary.output_tokens_sum += output;
-            self.summary.rate_duration_ms_sum += duration as f64;
+            self.summary.rate_duration_ms_sum += to_number(duration);
             self.summary.rate_measured_count += 1;
         }
         self.revision += 1;

@@ -46,11 +46,8 @@ static STORE: Mutex<Store> = Mutex::new(Store {
 });
 
 pub(crate) fn now_ms() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis()
-        .min(JS_MAX as u128) as u64
+    let since_epoch = SystemTime::now().duration_since(UNIX_EPOCH);
+    u64::try_from(since_epoch.unwrap_or_default().as_millis()).map_or(JS_MAX, |ms| ms.min(JS_MAX))
 }
 impl Store {
     fn advance(&mut self) {

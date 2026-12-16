@@ -153,8 +153,8 @@ fn compute_edit_hunks(
                 &replacement.old_text,
                 &replacement.new_text,
             ) {
-                let delta =
-                    replacement.new_text.len() as isize - replacement.old_text.len() as isize;
+                let delta = isize::try_from(replacement.new_text.len()).unwrap_or(isize::MAX)
+                    - isize::try_from(replacement.old_text.len()).unwrap_or(isize::MAX);
                 prior_edits.push((original_offset, delta));
                 working = next;
             }

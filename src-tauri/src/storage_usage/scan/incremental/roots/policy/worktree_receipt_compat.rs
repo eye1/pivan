@@ -37,7 +37,7 @@ pub(in super::super) fn worktree_task(
             && match node.birth {
                 Some([s, ns]) => birth
                     .as_f64()
-                    .is_some_and(|n| (n - (s as f64 + ns as f64 / 1e9)).abs() < 0.00001),
+                    .is_some_and(|n| (n - super::seconds([s, ns])).abs() < 0.00001),
                 None => birth.is_null(),
             }
     };

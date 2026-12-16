@@ -303,8 +303,8 @@ pub(super) fn map_toolcall_end_event(assistant_event: &Value) -> PiRpcEvent {
 pub(super) fn message_update_content_index(assistant_event: &Value) -> usize {
     assistant_event
         .get("contentIndex")
-        .and_then(|v| v.as_u64())
-        .unwrap_or(0) as usize
+        .and_then(|v| v.as_u64()?.try_into().ok())
+        .unwrap_or(0)
 }
 
 pub(super) fn message_tool_use_at_content_index(
@@ -467,14 +467,10 @@ pub(super) fn map_progress_event(val: &Value) -> PiRpcEvent {
         event_type,
         message: sanitize_diagnostic(&message),
         transient_connection,
-        attempt: val
-            .get("attempt")
-            .and_then(|v| v.as_u64())
-            .map(|v| v as usize),
+        attempt: val.get("attempt").and_then(|v| v.as_u64()?.try_into().ok()),
         max_attempts: val
             .get("maxAttempts")
-            .and_then(|v| v.as_u64())
-            .map(|v| v as usize),
+            .and_then(|v| v.as_u64()?.try_into().ok()),
         delay_ms: val.get("delayMs").and_then(|v| v.as_u64()),
         will_retry: val.get("willRetry").and_then(|v| v.as_bool()),
     }

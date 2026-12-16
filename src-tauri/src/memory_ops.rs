@@ -180,11 +180,20 @@ fn stable_sample(
         error: None,
         values,
         collected_at: Instant::now(),
-        measured_at_ms: SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_millis() as u64,
+        measured_at_ms: epoch_ms(),
     }
+}
+
+fn elapsed_ms(duration: Duration) -> u64 {
+    u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
+}
+
+fn epoch_ms() -> u64 {
+    elapsed_ms(
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default(),
+    )
 }
 
 fn cached_sample(
@@ -406,7 +415,7 @@ fn build_memory_snapshot(
         web_kit_networking_footprint,
         footprint_age_ms: primary
             .available()
-            .then(|| primary.collected_at.elapsed().as_millis() as u64),
+            .then(|| elapsed_ms(primary.collected_at.elapsed())),
         footprint_duration_ms: Some(duration_ms),
         primary_footprint_status: primary.status,
         primary_footprint_error: primary.error,
@@ -454,18 +463,13 @@ fn collect_pi_memory(
             process_count: footprint.process_count,
             skipped_count: Some(footprint.skipped_count),
             reason: None,
-            measured_at_ms: Some(
-                SystemTime::now()
-                    .duration_since(UNIX_EPOCH)
-                    .unwrap_or_default()
-                    .as_millis() as u64,
-            ),
+            measured_at_ms: Some(epoch_ms()),
             app_identity: Some(format!("{app_pid}:{}", app.start)),
             duration_ms: 0,
         })
     })();
     let mut observation = result.unwrap_or_else(|reason| PiMemory::unavailable(Some(reason)));
-    observation.duration_ms = started.elapsed().as_millis() as u64;
+    observation.duration_ms = elapsed_ms(started.elapsed());
     observation
 }
 
@@ -491,10 +495,7 @@ pub(crate) fn get_memory_snapshot() -> Result<MemorySnapshot, String> {
     let result = (|| {
         let cohort = footprint::discover(app_pid)?;
         let observed_at = Instant::now();
-        let observed_at_ms = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_millis() as u64;
+        let observed_at_ms = epoch_ms();
         let before = footprint::measure(&cohort);
         let after_cohort = footprint::discover(app_pid)?;
         let after = footprint::measure(&after_cohort);
@@ -559,7 +560,7 @@ pub(crate) fn get_memory_snapshot() -> Result<MemorySnapshot, String> {
         &cohort,
         primary,
         helpers,
-        started.elapsed().as_millis() as u64,
+        elapsed_ms(started.elapsed()),
     );
     snapshot.pi_memory = pi_memory;
     snapshot.history =

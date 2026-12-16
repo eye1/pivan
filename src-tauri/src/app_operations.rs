@@ -660,8 +660,8 @@ fn call_process(
                 "cancelled"
             });
             #[cfg(unix)]
-            unsafe {
-                libc::kill(-(child.id() as i32), libc::SIGKILL);
+            if let Ok(group) = i32::try_from(child.id()) {
+                unsafe { libc::kill(-group, libc::SIGKILL) };
             }
             stop_child(&mut child);
             break child.wait();
@@ -711,8 +711,8 @@ fn call_process(
     }
     if interrupted.is_some() {
         #[cfg(unix)]
-        unsafe {
-            libc::kill(-(child.id() as i32), libc::SIGKILL);
+        if let Ok(group) = i32::try_from(child.id()) {
+            unsafe { libc::kill(-group, libc::SIGKILL) };
         }
     }
     if let Some(reason) = interrupted {

@@ -82,8 +82,8 @@ fn entry(file: &File, name: String) -> Result<TaskScreenshot, String> {
     Ok(TaskScreenshot {
         name,
         size: meta.len(),
-        modified_ms: (meta.mtime().max(0) as u64).saturating_mul(1000)
-            + (meta.mtime_nsec().max(0) as u64) / 1_000_000,
+        modified_ms: meta.mtime().max(0).unsigned_abs().saturating_mul(1000)
+            + meta.mtime_nsec().max(0).unsigned_abs() / 1_000_000,
         version: format!(
             "{}:{}:{}:{}:{}",
             meta.dev(),

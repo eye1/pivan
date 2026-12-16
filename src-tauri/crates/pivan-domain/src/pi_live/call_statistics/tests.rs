@@ -32,7 +32,7 @@ fn formulas_coverage_and_delta_corrections() {
         s.finish(r);
     }
     assert_eq!(
-        s.summary.first_ms_sum / s.summary.first_measured_count as f64,
+        s.summary.first_ms_sum / to_number(s.summary.first_measured_count),
         1250.0
     );
     assert_eq!(s.summary.duration_ms_sum, 8000.0);
@@ -139,4 +139,13 @@ fn restore_merges_fresh_observations_and_marks_lost_active_incomplete() {
     let mut invalid = old.saved();
     invalid.summary.first_ms_sum = f64::NAN;
     assert!(!fresh.restore(invalid));
+}
+
+#[test]
+fn millisecond_sums_convert_exactly_and_round_like_the_previous_cast() {
+    assert_eq!(to_number(0), 0.0);
+    assert_eq!(to_number(4_294_967_297), 4_294_967_297.0);
+    assert_eq!(to_number(MAX_COUNT), MAX_NUMBER);
+    assert_eq!(to_number(MAX_COUNT + 2), 9_007_199_254_740_992.0);
+    assert_eq!(to_number(u64::MAX), 2.0_f64.powi(64));
 }

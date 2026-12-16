@@ -142,7 +142,7 @@ fn entry(event: Event, boot: &str, counters: &Counters, uptime: Duration) -> ser
         "event": event,
         "sequence": counters.sequence,
         "documentGeneration": counters.document_generation,
-        "nativeUptimeMs": uptime.as_millis().min(u64::MAX as u128) as u64,
+        "nativeUptimeMs": u64::try_from(uptime.as_millis()).unwrap_or(u64::MAX),
         "build": {
             "version": env!("CARGO_PKG_VERSION"),
             "revision": build_revision(),
