@@ -33,7 +33,7 @@ If you already use a control workspace, app-managed clones/worktrees and
 not contribution prerequisites. Managed source clones normally live at
 `~/Library/Application Support/com.pivan.app/repositories/pivan`; task worktrees
 live under `~/Library/Application Support/com.pivan.app/worktrees/pivan`.
-See [helper contracts](pivan-harness-cli.md#source-setup-and-worktree-contracts).
+See [helper contracts](cli/source.md#source-setup-and-worktree-contracts).
 
 `PIVAN_REPOSITORIES_ROOT` overrides the whole canonical clone root; `PIVAN_GUI_PATH`/`--gui-path` explicitly overrides only the GUI clone. Pivan never discovers `$PIVAN_WORKSPACE_ROOT/repos` implicitly. Existing nested clones are not migrated automatically: first verify dirty and untracked files, unpushed commits, remotes, and `git worktree list --porcelain`; never move a primary clone with linked worktrees. Prefer a fresh external clone, verify it, and retire the old ignored clone only through a separate operator-controlled migration.
 
@@ -103,7 +103,7 @@ git config --local core.hooksPath .githooks
 Without `PIVAN_HARNESS_PYTHON`, helpers accept PATH Python >=3.9. If explicitly set,
 that variable must name an absolute executable managed Python 3.12.x, including
 paths with spaces; invalid selection fails without ambient fallback before npm/Rust
-actions. [Session Python](pivan-harness-cli.md#session-python-defaults-and-project-overrides)
+actions. [Session Python](cli/runtime.md#session-python-defaults-and-project-overrides)
 owns managed selection. `PIVAN_PRIMARY_REPO_PATH`, if supplied, must be an absolute
 existing Git root, not a logical repository name. Roots/aliases are canonicalized;
 using a valid primary warns rather than bans ordinary contributor work.

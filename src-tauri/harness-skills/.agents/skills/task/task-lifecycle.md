@@ -24,7 +24,7 @@ Resolve [where improvements belong](#where-improvements-belong) before drafting 
    - **3 `uncertain`** — stop dependent steps and reconcile that exact request.
    - **1** — ordinary failure.
 
-   Never reserve a second ID, renumber, or adopt a matching manual ticket. Do not Start a task whose publication is not verified. Details: source [task publication recovery](https://github.com/eye1/pivan/blob/main/docs/pivan-harness-cli.md#task-publication-recovery).
+   Never reserve a second ID, renumber, or adopt a matching manual ticket. Do not Start a task whose publication is not verified. Details: source [task publication recovery](https://github.com/eye1/pivan/blob/main/docs/cli/task.md#task-publication-recovery).
 
 3. **Write `plan.md`** before the checklist, sized to the change: [documentation → Task packet](../documentation/SKILL.md#task-packet) owns what each packet file holds, what to leave out and how large it should be. For Kanban tasks read [stage semantics](kanban-stages.md); stages describe purpose and grant no Start.
 4. **Decide on `tech-spec.md`** with that guide. A small change gets a plan and a checklist only: write `Technical specification: not applicable — <reason>` in the checklist. Write a spec when the coder needs a technical contract the plan and the code do not give.
@@ -117,7 +117,7 @@ pivan-harness task-reopen <task-path> --reason "Why it needs follow-up" --item "
 
 Repeat `--item` for more work. The command records the follow-up in the checklist
 and returns an existing Kanban card to Implementation. See the
-[CLI contract](https://github.com/eye1/pivan/blob/main/docs/pivan-harness-cli.md#reopen-a-done-task)
+[CLI contract](https://github.com/eye1/pivan/blob/main/docs/cli/task.md#reopen-a-done-task)
 for eligibility, `--dry-run` and recovery of a partial result. Follow-up asked for
 in the task's live session continues there under the same run contract, without
 asking the operator to Start or Resume it. Otherwise use normal Start or Resume when

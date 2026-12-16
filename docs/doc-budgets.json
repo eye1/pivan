@@ -40,7 +40,7 @@
     {
       "path": "docs/backend-architecture.md",
       "section": "(file)",
-      "bytes": 78482,
+      "bytes": 78480,
       "reason": "Split the capability contracts by subsystem, keeping the dependency rules and capability read map in an architecture entry guide."
     },
     {
@@ -70,13 +70,13 @@
     {
       "path": "docs/git-workflows.md",
       "section": "## Runtime contracts",
-      "bytes": 6852,
+      "bytes": 6848,
       "reason": "Split runtime Git ownership and admission from operation serialization and failure handling."
     },
     {
       "path": "docs/integration-event-sources.md",
       "section": "(file)",
-      "bytes": 85046,
+      "bytes": 85017,
       "reason": "Move watcher and native Git event contracts into their own guides, retaining a shared event routing map."
     },
     {
@@ -88,7 +88,7 @@
     {
       "path": "docs/integration-event-sources.md",
       "section": "## Native git sync",
-      "bytes": 6811,
+      "bytes": 6809,
       "reason": "Separate native Git admission and scheduling from its event publication and diagnostics."
     },
     {
@@ -100,7 +100,7 @@
     {
       "path": "docs/kanban-workflows.md",
       "section": "(file)",
-      "bytes": 58233,
+      "bytes": 58229,
       "reason": "Separate task record and compatibility operations from live workflow, renderer and dispatcher contracts."
     },
     {
@@ -114,48 +114,6 @@
       "section": "## Category policy",
       "bytes": 6215,
       "reason": "The selection categories and their evidence requirements form one policy table used to classify recorded runs."
-    },
-    {
-      "path": "docs/pivan-harness-cli.md",
-      "section": "(file)",
-      "bytes": 173618,
-      "reason": "T2291 replaces the long reference with a command index and owner-specific command guides."
-    },
-    {
-      "path": "docs/pivan-harness-cli.md",
-      "section": "## Atomicity, bounds and failure semantics",
-      "bytes": 6167,
-      "reason": "T2291 moves atomicity, observation bounds and recovery failures into the managed Git operations guide."
-    },
-    {
-      "path": "docs/pivan-harness-cli.md",
-      "section": "## Attributed task completion",
-      "bytes": 7704,
-      "reason": "T2291 moves finalization inputs and independent close outcomes into the task lifecycle guide."
-    },
-    {
-      "path": "docs/pivan-harness-cli.md",
-      "section": "## Commands",
-      "bytes": 6493,
-      "reason": "Keep one row per public command in the command index so readers can compare routes without searching multiple tables."
-    },
-    {
-      "path": "docs/pivan-harness-cli.md",
-      "section": "## Explicit workspace maintenance publication",
-      "bytes": 6172,
-      "reason": "T2291 moves exact workspace publication, refusal and reconciliation into its CLI group guide."
-    },
-    {
-      "path": "docs/pivan-harness-cli.md",
-      "section": "## Foreground PR merge and primary sync",
-      "bytes": 10858,
-      "reason": "T2291 moves checked PR merge and primary checkout reconciliation into the delivery guide."
-    },
-    {
-      "path": "docs/pivan-harness-cli.md",
-      "section": "## Operational file manifest",
-      "bytes": 7964,
-      "reason": "T2291 moves the operational-file dispatch and parity inventory out of the command index."
     },
     {
       "path": "docs/preferences-diagnostics.md",
@@ -172,7 +130,7 @@
     {
       "path": "docs/release-notes.md",
       "section": "## Release/version cut runbook",
-      "bytes": 20571,
+      "bytes": 20564,
       "reason": "Move the ordered release cut procedure and artifact verification into a dedicated release runbook."
     },
     {
@@ -208,13 +166,13 @@
     {
       "path": "docs/task-scratch.md",
       "section": "(file)",
-      "bytes": 50659,
+      "bytes": 50566,
       "reason": "Separate resource-specific retention safeguards from scratch categories and the everyday close-time read map."
     },
     {
       "path": "docs/task-scratch.md",
       "section": "## Explicit recovery and disposable categories",
-      "bytes": 6969,
+      "bytes": 6949,
       "reason": "Separate explicit evidence recovery from resource-category placement and disposable output lifetimes."
     },
     {
@@ -232,7 +190,7 @@
     {
       "path": "docs/workspace-browsing.md",
       "section": "## Files storage estimates",
-      "bytes": 6869,
+      "bytes": 6863,
       "reason": "Split estimate classification and sampling limits from refresh behavior and the confirmed cleanup entry point."
     },
     {
@@ -252,12 +210,12 @@
     },
     {
       "path": "src-tauri/harness-skills/.agents/skills/task/task-execution.md",
-      "bytes": 18743,
+      "bytes": 18734,
       "reason": "Keeps saved CI, foreground waiting, checked merge and stop details out of the preloaded task entry. Move diagnosis and repair to a focused helper to fit."
     },
     {
       "path": "src-tauri/harness-skills/.agents/skills/task/task-lifecycle.md",
-      "bytes": 18227,
+      "bytes": 18209,
       "reason": "T2293 moves guided creation into its own helper, leaving activation and completion in the lifecycle guide."
     }
   ]

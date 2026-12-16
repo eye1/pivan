@@ -47,7 +47,7 @@ Start consent. Stop/Pause, worker ownership and successor consent remain separat
 
 Genuine operator approval may authorize an exact-path workspace maintenance edit or supplied-package installation **and its publication** in the selected primary workspace without a new task, worktree or PR. Examples include an epic reference edit, a tracked `.gitkeep` removal or an existing custom skill installed unchanged, scripts included. Approval to edit or install alone is not publication approval. Judge suitability from the actual conversation and exact diff, not extensions, keywords, flags or a semantic tool classifier. Developing or changing source, scripts, configuration or workflows, policy/safety/visibility decisions and risky mutations retain ordinary task/PR/gates; this is not permission to label development as maintenance.
 
-Before publication or recovery, read the [workspace-publish command contract](https://github.com/eye1/pivan/blob/main/docs/pivan-harness-cli.md#explicit-workspace-maintenance-publication)
+Before publication or recovery, read the [workspace-publish command contract](https://github.com/eye1/pivan/blob/main/docs/cli/managed-git.md#explicit-workspace-maintenance-publication)
 and `pivan-harness workspace-publish --help`. That contract owns exact-file selection,
 Git admission, result states and original-commit observation/resume. Review and
 report the exact files and diff, then use only the managed command. Preserve partial
@@ -91,7 +91,7 @@ Use the reviewed, committed primary/main epic `repos.json`, never a feature-bran
 copy. It records hosted CI (`yes`/`no`) per repository and base, with required checks
 and their trusted producer for `yes`. Missing, unknown or contradictory setup is a
 gate for its owner. Refresh only on operator request under the
-[saved CI setup contract](https://github.com/eye1/pivan/blob/main/docs/pivan-harness-cli.md#saved-repository-ci-setup).
+[saved CI setup contract](https://github.com/eye1/pivan/blob/main/docs/cli/source.md#saved-repository-ci-setup).
 
 Own the wait in the foreground using [gh-git's wait procedure](../gh-git/SKILL.md#waiting-for-ci).
 If a wait times out while checks are progressing, run it again: no approval or

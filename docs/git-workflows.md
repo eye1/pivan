@@ -107,9 +107,9 @@ historical errors and operation-ID references; selectors reconcile only matching
 checkout/index observations newer than the diagnostic. Fresh absence changes obsolete
 contention to history, never sync success or pending-path clearing; independent ahead
 or newer unrelated failure remains visible. Candidate process activity is not a
-verified holder. [Native coverage and bounds](pivan-harness-cli.md#native-coverage-and-current-index-lock-observations)
+verified holder. [Native coverage and bounds](cli/managed-git.md#native-coverage-and-current-index-lock-observations)
 explains unavailable passive holder inspection, alias/index limitations and canonical lookup.
-The separate [explicit CLI recovery](pivan-harness-cli.md#explicit-index-lock-inspection-and-recovery)
+The separate [explicit CLI recovery](cli/managed-git.md#explicit-index-lock-inspection-and-recovery)
 requires fresh exact-target confirmation and current macOS evidence; native background
 sync and observation never call it. Read-only native working diffs disable
 `diff.autoRefreshIndex` per command because optional locks alone do not suppress
@@ -249,7 +249,7 @@ the write locks in order. Reopen compares snapshots again; base sync rechecks
 the task, selection and ownership before fetching. Finalization drops its commit locks
 before provider work or child enrollment. It rechecks task identity, checklist,
 owner and board controls at subsequent boundaries, including before summaries
-and lock removal. A refusal after persistence leaves a [partial close](pivan-harness-cli.md#attributed-task-completion), not a new acceptance.
+and lock removal. A refusal after persistence leaves a [partial close](cli/task.md#attributed-task-completion), not a new acceptance.
 
 The native owner is app-wide, not per repository; the flock cannot cover its
 child-helper spans. The Git-mutation flock orders publication across all origins.
@@ -441,7 +441,7 @@ matching.
 
 For managed-workspace maintenance eligibility and consent, use [task's explicit
 maintenance policy](../src-tauri/harness-skills/.agents/skills/task/task-execution.md#explicit-workspace-maintenance).
-The [`workspace-publish` contract](pivan-harness-cli.md#explicit-workspace-maintenance-publication)
+The [`workspace-publish` contract](cli/managed-git.md#explicit-workspace-maintenance-publication)
 owns exact-file publication, admission, remote confirmation and original-commit
 observation/resume. Automatic/native GUI semantics and automatic sync Off stay
 unchanged; this is a separate explicit operation.
@@ -540,5 +540,5 @@ its existing narrower allowlist, not a commit subject or arbitrary path prefix.
 This workflow is covered by disposable bare-origin fixtures (including remote
 advancement, live index-lock refusal, unrelated staging, races and retained partial
 publication). These are integrity tests, not live protected-branch bypass tests.
-Apply [installed-helper compatibility](pivan-harness-cli.md#pivan-harness-cli-and-command-manifest)
+Apply [installed-helper compatibility](cli/runtime.md#installed-helper-compatibility)
 to retention/sync/task-creation helpers.

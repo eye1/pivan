@@ -151,7 +151,7 @@ workspace-level **Clean up storage** session even without estimates. It lists
 largest candidates per category with `storage-report` and waits for a later message
 naming exact paths. `storage-remove` rechecks only those paths. Worktrees need a
 closed task past its cleanup window; artifacts are report-only, and task files and
-system temp are excluded. The [command contract](pivan-harness-cli.md#storage-cleanup-report-and-removal)
+system temp are excluded. The [command contract](cli/storage.md#storage-cleanup-report-and-removal)
 owns eligibility.
 
 **Ownership.** The workspace UI opens an ordinary session without task context;

@@ -357,7 +357,7 @@ shell-runner port.
   Legacy worktrees are discoverable; legacy workspace-contained clones are not.
   The eight-thread Rayon
   pool calls `inspect_candidate` for each root, and its queries run the selected
-  Git directly and unrecorded ([native coverage](pivan-harness-cli.md#native-coverage-and-current-index-lock-observations)).
+  Git directly and unrecorded ([native coverage](cli/managed-git.md#native-coverage-and-current-index-lock-observations)).
   Application reads branch, upstream and divergence from one
   `status --porcelain=v1 --branch --untracked-files=all` header (domain
   `parse_branch_header`); an unborn or unparseable header falls back to the

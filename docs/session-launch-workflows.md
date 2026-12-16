@@ -57,7 +57,7 @@ all affected readers rather than treating a matrix row as the full contract.
 
 ## Initial CLI orientation
 
-Native startup runs the [installed CLI’s top-level help](pivan-harness-cli.md#installed-command)
+Native startup runs the [installed CLI’s top-level help](cli/runtime.md#installed-command)
 for a fresh working conversation (including guided Create, Start and repair), using
 its trusted launcher or the explicit development harness adapter. Launch intent,
 not the presence of a transcript path, distinguishes a fresh worker from Resume.
@@ -390,7 +390,7 @@ readiness under the unchanged strict retention rules. No historical path migrati
 is performed; old alias-containing source strings are not normalized into admission.
 
 Both prompt render paths attach the staged images and direct the creator to
-[`task-scratch import-input-images`](pivan-harness-cli.md#categorized-task-scratch)
+[`task-scratch import-input-images`](cli/storage.md#categorized-task-scratch)
 for each new ticket, without an alternate storage path. The creator inspects the
 retained copies and keeps interpretation, verification and resolving links in
 checklist Notes and the spec (plan if exempt). Failed imports and broken links block
