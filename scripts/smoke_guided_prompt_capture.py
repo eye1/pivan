@@ -181,6 +181,7 @@ def main():
     assert OPERATOR in message and TEMPLATE not in message
     assert "Autostart implementation — captured" not in message
     assert "## Submitted screenshots —" not in message
+    assert "follow `task/task-lifecycle.md` → Create a new task for packet checks and progress sync" in message
     assert not first["request"].get("images")
     settled(1)
     new_guided(template=True)
@@ -200,7 +201,7 @@ def main():
         "task-scratch import-input-images <absolute-new-task-path> --image <absolute-manifest-path>",
         "`task/task-lifecycle.md` → Create a new task",
         "`task/SKILL.md` → Unified run contract",
-        "pivan-harness task-start --help",
+        "Do not start implementation yourself.",
     ):
         assert route in message, route
     image_heading = "## Submitted screenshots —"

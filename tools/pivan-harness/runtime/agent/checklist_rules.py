@@ -47,18 +47,21 @@ def has_phase_checkboxes(lines: Iterable[str]) -> bool:
     return False
 
 
-def verify_content(content: str, path: PurePath) -> list[str]:
-    return verify(visible_lines(content), path)
+def verify_content(content: str, path: PurePath, *, task_identity: tuple[str, str] | None = None) -> list[str]:
+    return verify(visible_lines(content), path, task_identity=task_identity)
 
 
-def verify(lines: Iterable[str], path: PurePath) -> list[str]:
+def verify(lines: Iterable[str], path: PurePath, *, task_identity: tuple[str, str] | None = None) -> list[str]:
     violations = []
     lines = list(lines)
 
     h1_found = False
     for line in lines:
-        if re.match(r'^#\s+(Task\s+T(?!0000)[0-9]{4}|Checklist)\s', line):
+        match = re.match(r'^#\s+(?:Task\s+(T(?!0000)[0-9]{4})|Checklist)\s', line)
+        if match:
             h1_found = True
+            if task_identity and match[1] and match[1] != task_identity[1]:
+                violations.append(f"Checklist heading names {match[1]}, expected {task_identity[1]}.")
             break
     if not h1_found:
         violations.append("R1: Missing or invalid H1 (expected '# Task TNNNN — Title')")
@@ -97,6 +100,10 @@ def verify(lines: Iterable[str], path: PurePath) -> list[str]:
     meta_text = "\n".join(meta_block)
     if "**Epic:**" not in meta_text:
         violations.append("R4: Missing '**Epic:**' metadata line")
+    elif task_identity:
+        epic = task_identity[0]
+        if [value.strip() for value in re.findall(r"^\*\*Epic:\*\*(.*)$", meta_text, re.M)] != [epic]:
+            violations.append(f"Checklist '**Epic:**' must match the epic directory ({epic}).")
 
     created_by_match = re.search(r'^\*\*Created by:\*\*[ \t]*(.*)$', meta_text, re.MULTILINE)
     created_at_match = re.search(r'^\*\*Created at:\*\*[ \t]*(.*)$', meta_text, re.MULTILINE)

@@ -146,10 +146,10 @@ The format is in [checklist-schema.md](checklist-schema.md). Direct edits are fi
 ```bash
 pivan-harness checklist list <file>
 pivan-harness checklist check <file> <phase>/<item> ...
-pivan-harness checklist verify <file>
 ```
 
-Selectors use the phase number and the 1-based checkbox position from a fresh `list` (for example `2/3`). Checking a parent never completes its children. Run `verify` after every edit; it checks structure only and grants no Done.
+Use the phase and 1-based checkbox position from a fresh `list` (e.g. `2/3`).
+Checking a parent never completes its children. Verify every edit per [task state](task-state.md#2-sync-checklistmd-to-reality).
 
 ## Compatibility
 

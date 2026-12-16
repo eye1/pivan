@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Protocol
 
 from atomic_write import write_atomic
-from task_ids import normalize_selector, validate_epic_ids
-from task_index_checklist import MissingChecklistStatus, read_checklist_state
+from checklist_rules import verify_content
+from kanban_validation_files import read_creation_file
+from task_ids import exact_task_directory, normalize_selector, validate_epic_ids
+from task_index_checklist import MissingChecklistStatus, checklist_state, read_checklist_state
 from task_index_rules import (
     canonicalize_task_table_shape, find_duplicate_index_rows,
     find_duplicate_task_dirs as duplicate_task_dirs, format_duplicate_task_id_error,
@@ -77,11 +80,14 @@ def format_task_index_row(task_dir: Path, task_id: str, progress_bar: str, statu
     return render_task_row(task_dir.name, task_id, progress_bar, status_line)
 
 
-def build_task_list(epic_dir: Path, report: Reporter) -> list[tuple[str, str, str, int]]:
+def build_task_list(
+    epic_dir: Path, report: Reporter, *, verified: dict[Path, tuple[str, int]] | None = None,
+) -> list[tuple[str, str, str, int]]:
     tasks = []
+    verified = verified or {}
     for task_dir in sorted(epic_dir.glob("T*/")):
         task_id = task_dir.name.split("-")[0]
-        agg = task_aggregate(task_dir, report)
+        agg = verified[task_dir] if task_dir in verified else task_aggregate(task_dir, report)
         if agg is None:
             continue
         status, avg_pct = agg
@@ -104,6 +110,11 @@ def sync_status_line(path: Path, status: str) -> bool:
 def sync_progress(
     workspace: Path, epic: str, task: str, report: Reporter, *, handoff_digest: str | None = None,
 ) -> None:
+    if re.fullmatch(r"E[0-9]{4}", epic):
+        matches = sorted(path.name for path in (workspace / "epics").glob(epic + "-*") if path.is_dir())
+        if len(matches) != 1:
+            raise SyncRefusal(f"epic ID {epic} matches {len(matches)} epic folders; pass the full folder name")
+        epic = matches[0]
     if handoff_digest is not None:
         task_dir = find_task_dir(workspace / "epics" / epic, task)
         from task_ready import verify
@@ -112,7 +123,32 @@ def sync_progress(
     _sync_progress(workspace, epic, task, report)
 
 
-def _sync_progress(workspace: Path, epic: str, task: str, report: Reporter) -> None:
+def sync_checked_progress(workspace: Path, target: Path, report: Reporter) -> None:
+    try:
+        task_dir, task_id = exact_task_directory(target, workspace)
+    except (OSError, ValueError) as exc:
+        raise SyncRefusal(str(exc)) from exc
+    _sync_progress(workspace, task_dir.parent.name, task_id, report, exact_target=task_dir)
+
+
+def verified_aggregate(task_dir: Path, task_id: str) -> tuple[str, int]:
+    checklist = task_dir / "checklist.md"
+    try:
+        content = read_creation_file(checklist)
+    except UnicodeDecodeError as exc:
+        raise SyncRefusal(f"Cannot decode {checklist}; save it as UTF-8 and retry.") from exc
+    except (OSError, ValueError) as exc:
+        raise SyncRefusal(f"Cannot read {checklist}: {exc}. Use a readable regular checklist, not a symlink.") from exc
+    errors = verify_content(content, checklist, task_identity=(task_dir.parent.name, task_id))
+    if errors:
+        raise SyncRefusal(f"Checklist verification failed for {checklist}:\n" + "\n".join(errors))
+    _, status, percent = checklist_state(content)
+    return status, percent
+
+
+def _sync_progress(
+    workspace: Path, epic: str, task: str, report: Reporter, *, exact_target: Path | None = None,
+) -> None:
     epic_dir = workspace / "epics" / epic
     if not epic_dir.is_dir():
         raise SyncRefusal(f"epic dir not found: {epic_dir}")
@@ -125,10 +161,16 @@ def _sync_progress(workspace: Path, epic: str, task: str, report: Reporter) -> N
     except (ValueError, FileNotFoundError) as exc:
         raise SyncRefusal(str(exc)) from exc
 
-    agg = task_aggregate(task_dir, report)
-    if agg is None:
-        report("missing-checklist", task_id)
-        return
+    if exact_target is not None:
+        if task_dir != exact_target:
+            raise SyncRefusal(f"Task directory does not match the canonical folder: {exact_target}")
+        agg = verified_aggregate(task_dir, task_id)
+        report("verified", task_id)
+    else:
+        agg = task_aggregate(task_dir, report)
+        if agg is None:
+            report("missing-checklist", task_id)
+            return
     task_status, task_pct = agg
     task_progress_bar = make_progress_bar(task_pct)
     report("task", task_id, task_progress_bar, task_status)
@@ -139,7 +181,8 @@ def _sync_progress(workspace: Path, epic: str, task: str, report: Reporter) -> N
         report("blank-line-repair")
     try:
         index_lines, shape_repaired = canonicalize_task_table_shape(index_lines)
-        task_row = format_task_index_row(task_dir, task_id, task_progress_bar, task_status)
+        task_row = (render_task_row(task_dir.name, task_id, task_progress_bar, task_status)
+                    if exact_target is not None else format_task_index_row(task_dir, task_id, task_progress_bar, task_status))
         index_lines, row_changed = replace_task_row(index_lines, task_id, task_row)
     except ValueError as exc:
         raise SyncRefusal(str(exc)) from exc
@@ -159,7 +202,7 @@ def _sync_progress(workspace: Path, epic: str, task: str, report: Reporter) -> N
             report("index-row-inserted", task_id)
         report("index-done")
 
-    all_tasks = build_task_list(epic_dir, report)
+    all_tasks = build_task_list(epic_dir, report, verified={task_dir: agg} if exact_target is not None else None)
 
     readme = workspace / "README.md"
     summary = update_readme(readme.read_text().splitlines(), epic, all_tasks)
