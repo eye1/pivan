@@ -45,9 +45,7 @@ pub(super) fn parse_domain(raw: &str, app_pid: u32) -> Result<Vec<Process>, Stri
         if fields.len() != 3 {
             return Err("malformed launchd service row".into());
         }
-        let pid: u32 = fields[0]
-            .parse()
-            .map_err(|_| "invalid launchd service PID")?;
+        let pid: u32 = fields[0].parse().or(Err("invalid launchd service PID"))?;
         let name = fields[2];
         let kind = if name == "com.apple.WebKit.WebContent"
             || name.starts_with("com.apple.WebKit.WebContent.")
@@ -114,7 +112,7 @@ pub(super) fn run_bounded(command: &mut Command, timeout: Duration) -> Result<St
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|_| "discovery command unavailable")?;
+        .or(Err("discovery command unavailable"))?;
     let started = Instant::now();
     let result = (|| {
         let mut stdout = child.stdout.take().ok_or("missing discovery stdout")?;
@@ -141,15 +139,13 @@ pub(super) fn run_bounded(command: &mut Command, timeout: Duration) -> Result<St
             if !err_done {
                 err_done = drain(&mut stderr, &mut err)?;
             }
-            if let Some(status) = child
-                .try_wait()
-                .map_err(|_| "cannot inspect discovery child")?
-            {
+            if let Some(status) = child.try_wait().or(Err("cannot inspect discovery child"))? {
                 if out_done && err_done {
                     if !status.success() {
                         return Err("discovery command failed or permission denied".into());
                     }
-                    return String::from_utf8(out).map_err(|_| "invalid discovery encoding".into());
+                    let stdout = String::from_utf8(out).or(Err("invalid discovery encoding"))?;
+                    return Ok(stdout);
                 }
             }
             if out.len() + err.len() == previous_len {
@@ -199,7 +195,7 @@ pub(super) fn usage(pid: u32) -> Result<Usage, String> {
         ) -> libc::c_int;
     }
     let mut info = RusageInfoV0::default();
-    let pid = i32::try_from(pid).map_err(|_| "invalid process PID")?;
+    let pid = i32::try_from(pid).or(Err("invalid process PID"))?;
     let result = unsafe { proc_pid_rusage(pid, 0, (&mut info as *mut RusageInfoV0).cast()) };
     if result != 0 || info.start == 0 || info.exit != 0 {
         return Err(format!(

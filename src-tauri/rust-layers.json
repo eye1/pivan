@@ -18,11 +18,6 @@
     },
     {
       "flag": "useCaseInside",
-      "path": "src/file_watcher/scoped.rs",
-      "reason": "Watcher thread startup and subscription reconciliation sequence native effects in their platform owner."
-    },
-    {
-      "flag": "useCaseInside",
       "path": "src/git_ops/comparison.rs",
       "reason": "The reviewed comparison target choice stays outer because it selects the base between dependent gh and Git reads."
     },
@@ -134,18 +129,13 @@
       "reason": "Bounds the native development bridge entrypoint and request routing."
     },
     {
-      "path": "src/file_watcher/scoped.rs",
-      "bytes": 34202,
-      "reason": "Bounds scoped watcher thread startup, reconciliation and teardown."
-    },
-    {
       "path": "src/git_ops/comparison.rs",
       "bytes": 29364,
       "reason": "Bounds provider and local Git reads in comparison target selection and inspection."
     },
     {
       "path": "src/memory_footprint.rs",
-      "bytes": 7597,
+      "bytes": 7544,
       "reason": "Bounds assembly of the native process footprint report from platform observations."
     },
     {

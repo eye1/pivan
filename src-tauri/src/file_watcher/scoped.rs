@@ -229,6 +229,163 @@ fn add_shallow_topology_hints(
     paths.extend(parents);
 }
 
+fn requested_plan(
+    plan: &Plan,
+    scope: &WatchScope,
+    interests: &WatchInterests,
+    requested: &WatchInterests,
+    roots: &impl Fn(bool) -> Result<Vec<WatchRoot>, String>,
+) -> Result<Plan, String> {
+    let mut next: Plan = plan
+        .iter()
+        .filter(|(path, _)| workspace_path_allowed(scope, path))
+        .map(|(path, value)| (path.clone(), value.clone()))
+        .collect();
+    let released: BTreeSet<_> = interests
+        .live_workspace_files
+        .iter()
+        .filter(|path| !requested.live_workspace_files.contains(path))
+        .filter_map(|path| path.parent())
+        .filter(|folder| is_task_folder(scope, folder))
+        .map(Path::to_path_buf)
+        .collect();
+    replan_task_folders(&mut next, scope, &released)?;
+    let metadata_roots: Vec<_> = roots(requested.git_live)?
+        .into_iter()
+        .filter(|root| root.path != scope.workspace_root)
+        .collect();
+    next.extend(collect_plan(scope, &metadata_roots, &requested.paths())?);
+    Ok(next)
+}
+
+fn receive_batch(
+    native: &mut Native,
+    running: &AtomicBool,
+) -> Result<(BTreeSet<PathBuf>, bool), String> {
+    let window = Duration::from_millis(DEBOUNCE_WINDOW_MS);
+    let start = Instant::now();
+    let (mut paths, mut topology) = native.receive(window)?;
+    while !paths.is_empty() && start.elapsed() < window && running.load(Ordering::Acquire) {
+        let (more, changed) = native.receive(window.saturating_sub(start.elapsed()))?;
+        paths.extend(more);
+        topology |= changed;
+    }
+    Ok((paths, topology))
+}
+
+fn topology_plan(
+    plan: &Plan,
+    scope: &WatchScope,
+    paths: &BTreeSet<PathBuf>,
+    scratch_root: &Path,
+    interests: &WatchInterests,
+    roots: &impl Fn(bool) -> Result<Vec<WatchRoot>, String>,
+) -> Result<Plan, String> {
+    let scratch_only = paths.iter().all(|path| path.starts_with(scratch_root));
+    let discovery = if scratch_only {
+        Vec::new()
+    } else {
+        roots(interests.git_live)?
+    };
+    let mut next: Plan = plan
+        .iter()
+        .filter(|(path, _)| {
+            if scratch_only {
+                !path.starts_with(scratch_root)
+            } else {
+                workspace_path_allowed(scope, path)
+            }
+        })
+        .map(|(path, value)| (path.clone(), value.clone()))
+        .collect();
+    let mut workspace_changes = BTreeSet::new();
+    for path in paths {
+        if !workspace_path_allowed(scope, path) {
+            continue;
+        }
+        let directory = plan.get(path).is_some_and(|node| node.directory);
+        if let Some(root) = if directory {
+            Some(path.as_path())
+        } else {
+            path.parent()
+        } {
+            workspace_changes.insert(root.to_path_buf());
+        }
+    }
+    for root in workspace_changes {
+        next.retain(|path, _| !path.starts_with(&root));
+        collect_tree(&mut next, scope, &root, true)?;
+    }
+    let metadata_roots: Vec<_> = discovery
+        .into_iter()
+        .filter(|root| root.path != scope.workspace_root)
+        .collect();
+    next.extend(collect_plan(scope, &metadata_roots, &interests.paths())?);
+    if !next.contains_key(&scope.workspace_root) {
+        return Err("Selected workspace watch root disappeared".into());
+    }
+    Ok(next)
+}
+
+fn extend_topology_paths(
+    paths: &mut BTreeSet<PathBuf>,
+    scratch_hints: &mut BTreeMap<PathBuf, bool>,
+    plan: &Plan,
+    next: &Plan,
+    scratch_root: &Path,
+) {
+    for (path, value) in next {
+        if plan.get(path) != Some(value) {
+            paths.insert(path.clone());
+        }
+    }
+    for path in plan.keys() {
+        if !next.contains_key(path) {
+            paths.insert(path.clone());
+        }
+    }
+    for path in &*paths {
+        if path.starts_with(scratch_root) && next.get(path).is_some_and(|node| node.directory) {
+            scratch_hints.insert(path.clone(), true);
+        }
+    }
+    for (path, present) in scratch_hints {
+        *present = next.get(path).is_some_and(|node| node.directory);
+    }
+}
+
+fn emit_paths(
+    paths: BTreeSet<PathBuf>,
+    scratch_hints: &BTreeMap<PathBuf, bool>,
+    scratch_root: &Path,
+    interests: &WatchInterests,
+    scope: &WatchScope,
+    running: &AtomicBool,
+    sink: &impl Fn(&str, FileWatchEvent) -> Result<(), String>,
+) -> Result<(), String> {
+    for path in paths {
+        if !running.load(Ordering::Acquire) {
+            break;
+        }
+        if !interests.git_live && scope.is_external_path(&path) && is_git_metadata_path(&path) {
+            continue;
+        }
+        if let Some(present) = scratch_hints.get(&path) {
+            sink(
+                "directory-changed",
+                FileWatchEvent {
+                    path: path.display().to_string(),
+                    kind: if *present { "modified" } else { "deleted" }.into(),
+                },
+            )?;
+        } else if !path.starts_with(scratch_root) || interests.live_workspace_files.contains(&path)
+        {
+            emit_event_for_path(&path, sink, scope);
+        }
+    }
+    Ok(())
+}
+
 pub(super) struct ScopedWatch {
     active: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
@@ -278,29 +435,7 @@ impl ScopedWatch {
                 while running.load(Ordering::Acquire) {
                     for (requested, reply) in updates.try_iter() {
                         let result = (|| {
-                            let mut next: Plan = plan
-                                .iter()
-                                .filter(|(path, _)| workspace_path_allowed(&scope, path))
-                                .map(|(path, value)| (path.clone(), value.clone()))
-                                .collect();
-                            let released: BTreeSet<_> = interests
-                                .live_workspace_files
-                                .iter()
-                                .filter(|path| !requested.live_workspace_files.contains(path))
-                                .filter_map(|path| path.parent())
-                                .filter(|folder| is_task_folder(&scope, folder))
-                                .map(Path::to_path_buf)
-                                .collect();
-                            replan_task_folders(&mut next, &scope, &released)?;
-                            let metadata_roots: Vec<_> = roots(requested.git_live)?
-                                .into_iter()
-                                .filter(|root| root.path != scope.workspace_root)
-                                .collect();
-                            next.extend(collect_plan(
-                                &scope,
-                                &metadata_roots,
-                                &requested.paths(),
-                            )?);
+                            let next = requested_plan(&plan, &scope, &interests, &requested, &roots)?;
                             native.reconcile(&plan, &next)?;
                             eprintln!(
                                 "[file_watcher] scope updated: paths={} git_live={} live_files={} shallow_directories={}",
@@ -316,7 +451,7 @@ impl ScopedWatch {
                         if let Err(error) = &result {
                             eprintln!("[file_watcher] Scope update stopped observation: {error}");
                             if running.load(Ordering::Acquire) {
-                                let _ = sink(
+                                let _reported = sink(
                                     "file-watcher-failed",
                                     FileWatchEvent {
                                         path: scope.workspace_root.display().to_string(),
@@ -326,7 +461,7 @@ impl ScopedWatch {
                             }
                             running.store(false, Ordering::Release);
                         }
-                        let _ = reply.send(result);
+                        drop(reply.send(result));
                         if !running.load(Ordering::Acquire) {
                             break;
                         }
@@ -335,18 +470,7 @@ impl ScopedWatch {
                         break;
                     }
                     let result = (|| {
-                        let window = Duration::from_millis(DEBOUNCE_WINDOW_MS);
-                        let start = Instant::now();
-                        let (mut paths, mut topology) = native.receive(window)?;
-                        while !paths.is_empty()
-                            && start.elapsed() < window
-                            && running.load(Ordering::Acquire)
-                        {
-                            let (more, changed) =
-                                native.receive(window.saturating_sub(start.elapsed()))?;
-                            paths.extend(more);
-                            topology |= changed;
-                        }
+                        let (mut paths, mut topology) = receive_batch(&mut native, &running)?;
                         if !running.load(Ordering::Acquire) {
                             return Ok(());
                         }
@@ -359,89 +483,17 @@ impl ScopedWatch {
                             .filter(|path| path.starts_with(&scratch_root) && plan.get(*path).is_some_and(|node| node.directory))
                             .map(|path| (path.clone(), true)).collect();
                         if topology {
-                            let scratch_only = paths.iter().all(|path| path.starts_with(&scratch_root));
-                            let discovery = if scratch_only { Vec::new() } else { roots(interests.git_live)? };
-                            let mut next: Plan = plan
-                                .iter()
-                                .filter(|(path, _)| if scratch_only { !path.starts_with(&scratch_root) } else { workspace_path_allowed(&scope, path) })
-                                .map(|(path, value)| (path.clone(), value.clone()))
-                                .collect();
-                            let mut workspace_changes = BTreeSet::new();
-                            for path in &paths {
-                                if !workspace_path_allowed(&scope, path) {
-                                    continue;
-                                }
-                                let directory = plan.get(path).is_some_and(|node| node.directory);
-                                if let Some(root) = if directory {
-                                    Some(path.as_path())
-                                } else {
-                                    path.parent()
-                                } {
-                                    workspace_changes.insert(root.to_path_buf());
-                                }
-                            }
-                            for root in workspace_changes {
-                                next.retain(|path, _| !path.starts_with(&root));
-                                collect_tree(&mut next, &scope, &root, true)?;
-                            }
-                            let metadata_roots: Vec<_> = discovery
-                                .into_iter()
-                                .filter(|root| root.path != scope.workspace_root)
-                                .collect();
-                            next.extend(collect_plan(
-                                &scope,
-                                &metadata_roots,
-                                &interests.paths(),
-                            )?);
-                            if !next.contains_key(&scope.workspace_root) {
-                                return Err("Selected workspace watch root disappeared".into());
-                            }
+                            let next = topology_plan(&plan, &scope, &paths, &scratch_root, &interests, &roots)?;
                             native.reconcile(&plan, &next)?;
-                            for (path, value) in &next {
-                                if plan.get(path) != Some(value) {
-                                    paths.insert(path.clone());
-                                }
-                            }
-                            for path in plan.keys() {
-                                if !next.contains_key(path) {
-                                    paths.insert(path.clone());
-                                }
-                            }
-                            for path in &paths {
-                                if path.starts_with(&scratch_root) && next.get(path).is_some_and(|node| node.directory) {
-                                    scratch_hints.insert(path.clone(), true);
-                                }
-                            }
-                            for (path, present) in &mut scratch_hints {
-                                *present = next.get(path).is_some_and(|node| node.directory);
-                            }
+                            extend_topology_paths(&mut paths, &mut scratch_hints, &plan, &next, &scratch_root);
                             plan = next;
                         }
-                        for path in paths {
-                            if !running.load(Ordering::Acquire) {
-                                break;
-                            }
-                            if !interests.git_live
-                                && scope.is_external_path(&path)
-                                && is_git_metadata_path(&path)
-                            {
-                                continue;
-                            }
-                            if let Some(present) = scratch_hints.get(&path) {
-                                sink("directory-changed", FileWatchEvent {
-                                    path: path.display().to_string(),
-                                    kind: if *present { "modified" } else { "deleted" }.into(),
-                                })?;
-                            } else if !path.starts_with(&scratch_root) || interests.live_workspace_files.contains(&path) {
-                                emit_event_for_path(&path, &sink, &scope);
-                            }
-                        }
-                        Ok::<_, String>(())
+                        emit_paths(paths, &scratch_hints, &scratch_root, &interests, &scope, &running, &sink)
                     })();
                     if let Err(error) = result {
                         eprintln!("[file_watcher] Scoped observation stopped: {error}");
                         if running.load(Ordering::Acquire) {
-                            let _ = sink(
+                            let _reported = sink(
                                 "file-watcher-failed",
                                 FileWatchEvent {
                                     path: scope.workspace_root.display().to_string(),
@@ -465,7 +517,7 @@ impl Drop for ScopedWatch {
     fn drop(&mut self) {
         self.active.store(false, Ordering::Release);
         if let Some(thread) = self.thread.take() {
-            let _ = thread.join();
+            drop(thread.join());
         }
     }
 }
@@ -605,7 +657,8 @@ mod macos {
                 }
                 let file = unsafe { fs::File::from_raw_fd(fd) };
                 let mut change: libc::kevent = unsafe { std::mem::zeroed() };
-                change.ident = file.as_raw_fd() as libc::uintptr_t;
+                change.ident =
+                    libc::uintptr_t::try_from(fd).or(Err("Invalid reserved vnode descriptor"))?;
                 change.filter = libc::EVFILT_VNODE;
                 change.flags = libc::EV_ADD | libc::EV_CLEAR | libc::EV_RECEIPT;
                 change.fflags = libc::NOTE_WRITE
@@ -626,12 +679,18 @@ mod macos {
                 .filter(|(path, value)| value.directory && self.files.contains_key(*path))
                 .map(|(path, _)| path.clone())
                 .collect();
+            self.register_changes(&changes)
+        }
+
+        fn register_changes(&mut self, changes: &[libc::kevent]) -> Result<(), String> {
             if changes.is_empty() {
                 return Ok(());
             }
+            let capacity =
+                i32::try_from(changes.len()).or(Err("Too many native watch registrations"))?;
             self.batches += 1;
             self.additions += changes.len() as u64;
-            let mut receipts = changes.clone();
+            let mut receipts = changes.to_vec();
             let timeout = libc::timespec {
                 tv_sec: 0,
                 tv_nsec: 0,
@@ -640,9 +699,9 @@ mod macos {
                 libc::kevent(
                     self.queue.as_raw_fd(),
                     changes.as_ptr(),
-                    changes.len() as i32,
+                    capacity,
                     receipts.as_mut_ptr(),
-                    receipts.len() as i32,
+                    capacity,
                     &timeout,
                 )
             };
@@ -652,7 +711,7 @@ mod macos {
                     std::io::Error::last_os_error()
                 ));
             }
-            if count as usize != changes.len() {
+            if count != capacity {
                 return Err("Incomplete native watch registration receipts".into());
             }
             for receipt in receipts {
@@ -663,12 +722,16 @@ mod macos {
                     let path = self
                         .files
                         .iter()
-                        .find(|(_, file)| file.as_raw_fd() as libc::uintptr_t == receipt.ident)
+                        .find(|(_, file)| {
+                            libc::uintptr_t::try_from(file.as_raw_fd()).ok() == Some(receipt.ident)
+                        })
                         .map(|(path, _)| path.display().to_string())
                         .unwrap_or_default();
+                    let code = i32::try_from(receipt.data)
+                        .or(Err("Invalid native watch registration errno"))?;
                     return Err(format!(
                         "Failed to register watch path {path}: {}",
-                        std::io::Error::from_raw_os_error(receipt.data as i32)
+                        std::io::Error::from_raw_os_error(code)
                     ));
                 }
             }
@@ -680,17 +743,19 @@ mod macos {
             window: Duration,
         ) -> Result<(BTreeSet<PathBuf>, bool), String> {
             let timeout = libc::timespec {
-                tv_sec: window.as_secs() as _,
+                tv_sec: window.as_secs().cast_signed(),
                 tv_nsec: window.subsec_nanos() as _,
             };
             let mut events: [libc::kevent; 256] = unsafe { std::mem::zeroed() };
+            let capacity =
+                i32::try_from(events.len()).or(Err("Invalid native watch event capacity"))?;
             let count = unsafe {
                 libc::kevent(
                     self.queue.as_raw_fd(),
                     std::ptr::null(),
                     0,
                     events.as_mut_ptr(),
-                    events.len() as i32,
+                    capacity,
                     &timeout,
                 )
             };
@@ -701,6 +766,7 @@ mod macos {
                 }
                 return Err(format!("Failed to receive native watch events: {error}"));
             }
+            let count = usize::try_from(count).or(Err("Invalid native watch event count"))?;
             self.raw_events += count as u64;
             if count == 0 {
                 return Ok((BTreeSet::new(), false));
@@ -708,11 +774,15 @@ mod macos {
             let by_fd: BTreeMap<_, _> = self
                 .files
                 .iter()
-                .map(|(path, file)| (file.as_raw_fd() as libc::uintptr_t, path))
+                .filter_map(|(path, file)| {
+                    libc::uintptr_t::try_from(file.as_raw_fd())
+                        .ok()
+                        .map(|fd| (fd, path))
+                })
                 .collect();
             let mut paths = BTreeSet::new();
             let mut topology = false;
-            for event in events.get(..count as usize).unwrap_or(&[]) {
+            for event in events.get(..count).unwrap_or(&[]) {
                 let ident = event.ident;
                 if let Some(path) = by_fd.get(&ident) {
                     let stamp = self
@@ -778,7 +848,7 @@ mod portable {
         pub(super) fn new() -> Result<Self, String> {
             let (send, events) = channel();
             let watcher = notify::recommended_watcher(move |event| {
-                let _ = send.send(event);
+                drop(send.send(event));
             })
             .map_err(|error| error.to_string())?;
             Ok(Self {

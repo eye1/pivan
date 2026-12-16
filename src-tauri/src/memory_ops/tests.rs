@@ -7,9 +7,9 @@ fn live_pi_tree_uses_native_footprint_without_provider_or_per_pid_commands() {
     impl Drop for OwnedTree {
         fn drop(&mut self) {
             unsafe {
-                libc::kill(-(self.0.id() as i32), libc::SIGTERM);
+                libc::kill(-i32::try_from(self.0.id()).unwrap(), libc::SIGTERM);
             }
-            let _ = self.0.wait();
+            let _reaped = self.0.wait();
         }
     }
     let temp = tempfile::tempdir().unwrap();

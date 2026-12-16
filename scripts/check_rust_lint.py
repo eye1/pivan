@@ -13,7 +13,6 @@ import sys
 WORKSPACE = "src-tauri"
 PIN_FILE = "rust-toolchain.toml"
 MANIFEST = "scripts/rust-lint.json"
-PLATFORMS = {"darwin": "macos", "linux": "linux"}
 
 
 class CheckError(Exception):
@@ -105,7 +104,7 @@ def unique_object(pairs):
     return result
 
 
-def baseline(root, inventory, version, ratcheted, platform):
+def baseline(root, inventory, version, ratcheted):
     data = json.loads((root / MANIFEST).read_text(encoding="utf-8"), object_pairs_hook=unique_object)
     if (not isinstance(data, dict) or set(data) != {"schemaVersion", "clippy", "entries"}
             or type(data["schemaVersion"]) is not int or data["schemaVersion"] != 1
@@ -116,8 +115,11 @@ def baseline(root, inventory, version, ratcheted, platform):
     accepted = {}
     required_fields = {"path", "lint", "count"}
     for row in data["entries"]:
+        if isinstance(row, dict) and "platforms" in row:
+            raise CheckError(f"baseline row for {row.get('path')!r} {row.get('lint')!r} uses platforms; "
+                             "use one count shared by macOS and Linux")
         if (not isinstance(row, dict) or not required_fields <= row.keys()
-                or row.keys() - required_fields - {"reason", "platforms"}
+                or row.keys() - required_fields - {"reason"}
                 or not isinstance(row["path"], str) or not isinstance(row["lint"], str)
                 or type(row["count"]) is not int or row["count"] < 1):
             raise CheckError(f"malformed baseline row: {row!r}")
@@ -135,13 +137,6 @@ def baseline(root, inventory, version, ratcheted, platform):
             raise CheckError(f"baseline lint is not ratcheted in Cargo.toml: {lint}")
         if pair in accepted:
             raise CheckError(f"duplicate baseline row: {path} {lint}")
-        if "platforms" in row:
-            counts = row["platforms"]
-            if (not isinstance(counts, dict) or set(counts) != set(PLATFORMS.values())
-                    or any(type(value) is not int or not 0 <= value <= count for value in counts.values())
-                    or counts["macos"] == counts["linux"] or max(counts.values()) != count):
-                raise CheckError(f"malformed platform counts for {path} {lint}: expected differing macos and linux counts, with count as their maximum")
-            count = counts[platform]
         accepted[pair] = count
     if list(accepted) != sorted(accepted):
         raise CheckError(f"rows in {MANIFEST} must be sorted by path, then lint")
@@ -256,13 +251,10 @@ def compare(findings, accepted):
 
 
 def run(root, candidates):
-    platform = PLATFORMS.get(sys.platform)
-    if platform is None:
-        raise CheckError(f"unsupported platform: {sys.platform}; expected macOS or Linux")
     ratcheted = ratcheted_lints(root)
     version = require_version(root / WORKSPACE, pinned_release(root))
     inventory = rust_inventory(root)
-    accepted = {} if candidates else baseline(root, inventory, version, ratcheted, platform)
+    accepted = {} if candidates else baseline(root, inventory, version, ratcheted)
     findings = scan(root, inventory, ratcheted)
     if candidates:
         entries = [{"path": path, "lint": lint, "count": findings[path, lint], "reason": ""}
@@ -272,7 +264,7 @@ def run(root, candidates):
         print(f"Fix new findings or shrink stale rows in {MANIFEST}.")
         return 3
     else:
-        print(f"Clippy {version} ({platform}): {len(findings)} rows, {sum(findings.values())} findings")
+        print(f"Clippy {version}: {len(findings)} rows, {sum(findings.values())} findings")
     return 0
 
 
