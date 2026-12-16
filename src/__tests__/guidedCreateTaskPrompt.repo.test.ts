@@ -392,6 +392,15 @@ describe("Guided Create repository contracts", () => {
     },
   );
 
+  it("keeps downstream members Not started while declaring predecessor dependencies", () => {
+    const recipe = section(
+      readFileSync("docs/task-successors.md", "utf8"),
+      "## Guided creation recipe",
+      "## Operator-directed coding requests",
+    );
+    expect(recipe).toMatch(/^4\. Keep each downstream member `🟡 Not started`[^\n]*`Blocked by:/m);
+  });
+
   it("limits bounded-fix guidance to newly declared chains in the creation owners", () => {
     const lifecycle = readFileSync(lifecyclePath, "utf8");
     const [creation, iteration] = lifecycle.split("## Start a new iteration");
