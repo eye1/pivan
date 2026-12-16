@@ -16,7 +16,7 @@ export type TaskGitStateView =
   | { status: "clean"; changedFileCount: 0; repos: GitRepoStatus[]; repoLabels: string[] }
   | { status: "dirty"; changedFileCount: number; repos: GitRepoStatus[]; repoLabels: string[] };
 
-export function comparisonCategoryPaths(entries: GitComparisonEntry[]) {
+function comparisonCategoryPaths(entries: GitComparisonEntry[]) {
   return [...new Set(entries.map((entry) => entry.path))];
 }
 
