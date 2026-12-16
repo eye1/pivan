@@ -35,11 +35,6 @@
   "flagAllowlist": [
     {
       "flag": "rulesInside",
-      "path": "src/features/cockpit/ui/TaskCockpitGitStateTab.tsx",
-      "reason": "Git state tab slice extracts comparison status, grouping and default selection rules."
-    },
-    {
-      "flag": "rulesInside",
       "path": "src/features/cockpit/ui/TaskCockpitShell.tsx",
       "reason": "Tab packing measures the live tab rail and applies offsets locally; keep this layout in the shell."
     },
@@ -149,11 +144,6 @@
       "path": "src/features/cockpit/hooks/useCockpitWidgetAnalysisAction.ts",
       "bytes": 6990,
       "reason": "Holds widget analysis preflight, dialog state and the launch action."
-    },
-    {
-      "path": "src/features/cockpit/ui/TaskCockpitGitStateTab.tsx",
-      "bytes": 26609,
-      "reason": "Holds the comparison panel, repository selection, changed file list and preview."
     },
     {
       "path": "src/features/cockpit/ui/TaskCockpitShell.tsx",

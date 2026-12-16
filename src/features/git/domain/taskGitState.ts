@@ -1,10 +1,13 @@
 import type {
+  GitComparison,
   GitComparisonContext,
   GitComparisonEntry,
+  GitComparisonSelection,
   GitRepoStatus,
   MultiRepoGitStatus,
 } from "../../../shared/git";
 import type { KanbanMetadata, KanbanRepository } from "../../../shared/kanban";
+import { sortChangedEntries } from "./changedFileOrder";
 
 export type TaskGitStateView =
   | { status: "loading"; changedFileCount: 0; repos: [] }
@@ -13,8 +16,91 @@ export type TaskGitStateView =
   | { status: "clean"; changedFileCount: 0; repos: GitRepoStatus[]; repoLabels: string[] }
   | { status: "dirty"; changedFileCount: number; repos: GitRepoStatus[]; repoLabels: string[] };
 
-export function comparisonCategoryPaths(entries: GitComparisonEntry[]) {
+function comparisonCategoryPaths(entries: GitComparisonEntry[]) {
   return [...new Set(entries.map((entry) => entry.path))];
+}
+
+export function comparisonRowStatus(entry: GitComparisonEntry) {
+  const localLabels = { staged: "Staged", unstaged: "Unstaged", untracked: "New" };
+  return entry.scope === "branch"
+    ? `${entry.status} · Committed`
+    : `${entry.status} · ${localLabels[entry.scope]}`;
+}
+
+export function comparisonReadStatus(
+  context: GitComparisonContext | undefined,
+  view: TaskGitStateView,
+) {
+  const loading = !context || context.revision === 0 || Boolean(context.requestId);
+  const message = context?.observations.length
+    ? null
+    : view.status === "loading"
+      ? "Loading task git state"
+      : view.status === "no-task-repos"
+        ? "No task repository metadata"
+        : view.status === "no-match"
+          ? "No matching task git root"
+          : null;
+  const selectedObservation = context?.observations.find((o) => o.root === context.selected?.root);
+  const stale = Boolean(
+    context?.selected &&
+    (context.rootErrors[context.selected.root] ||
+      (context.selected.entry.scope === "branch" && selectedObservation?.branchError)),
+  );
+  const reviewStatus = context?.contentError
+    ? `${context.contentObservation ? "Last successful comparison" : "Comparison unavailable"} · ${context.contentError}`
+    : stale
+      ? `${context?.contentObservation ? "Last successful comparison" : "Comparison unavailable"} · Refresh Git to retry`
+      : "";
+  const statusMessage = context?.error
+    ? `Last-known / incomplete: ${context.error}`
+    : (message ??
+      (context?.observations.some((o) => o.branchError) ? "Comparison incomplete" : ""));
+  return { loading, message, statusMessage, reviewStatus };
+}
+
+export function comparisonGroupRows(
+  observation: GitComparison,
+  group: "local" | "branch",
+  visibleCount: number,
+) {
+  const entries = sortChangedEntries(
+    group === "branch" ? observation.branchEntries : observation.localEntries,
+  );
+  const names = comparisonCategoryPaths(entries);
+  const shown = new Set(names.slice(0, visibleCount));
+  return {
+    names,
+    available: group === "local" || Boolean(observation.target),
+    rows: entries.filter((entry) => shown.has(entry.path)),
+  };
+}
+
+export function defaultComparisonSelection(
+  active: boolean,
+  context: GitComparisonContext | undefined,
+): GitComparisonSelection | null {
+  if (!active || !context || context.selected) return null;
+  const { collapsedRoots, visibleCount } = context.review;
+  for (const observation of context.observations) {
+    if (collapsedRoots.includes(observation.root)) continue;
+    for (const group of ["local", "branch"] as const) {
+      const { available, rows } = comparisonGroupRows(observation, group, visibleCount);
+      if (available && rows.length) return { root: observation.root, entry: rows[0] };
+    }
+  }
+  return null;
+}
+
+export function missingRootsLabel(view: TaskGitStateView, rootCount: number) {
+  if (!("repoLabels" in view)) return null;
+  const missing = Math.max(0, view.repoLabels.length - rootCount);
+  if (!missing) return null;
+  const [one, many] =
+    new Set(view.repoLabels).size < view.repoLabels.length
+      ? ["allocation", "allocations"]
+      : ["repository", "repositories"];
+  return `${missing} recorded ${missing === 1 ? `${one} has` : `${many} have`} no unique matching checkout. Counts are incomplete.`;
 }
 
 export function taskHasRecordedFeatureBranch(metadata: KanbanMetadata | null | undefined) {
