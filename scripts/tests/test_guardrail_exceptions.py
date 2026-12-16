@@ -17,6 +17,8 @@ DEAD = "scripts/python-dead-code.json"
 LINT = "scripts/python-lint.json"
 RUST_LINT = "scripts/rust-lint.json"
 RUST_LAYERS = "src-tauri/rust-layers.json"
+FRONTEND_DECISIONS = "frontend-tooling/frontend-decisions.json"
+PANEL = "src/features/sample/ui/Panel.tsx"
 SPECIFIC = "Existing parser keeps its grammar tables together."
 
 
@@ -50,6 +52,10 @@ class GuardrailExceptions(unittest.TestCase):
                                                "count": 1, "reason": SPECIFIC}]})
         self.write_json(RUST_LAYERS, {"flagAllowlist": [{"flag": "domainInside", "path": "src/lib.rs", "reason": SPECIFIC}],
                                      "sizes": [size_row("src/lib.rs")]})
+        self.write_json(FRONTEND_DECISIONS, {
+            "flagAllowlist": [{"flag": "rulesInside", "path": PANEL, "reason": SPECIFIC}],
+            "sizes": [size_row(PANEL, 9000)],
+        })
 
     def git(self, *args):
         return subprocess.run(["git", "-C", str(self.root), *args], check=True, capture_output=True,
@@ -90,13 +96,14 @@ class GuardrailExceptions(unittest.TestCase):
         self.assertEqual(counts, {(LAYERS, "flagAllowlist"): 1, (LAYERS, "sizes"): 1, (BUDGETS, "exceptions"): 2,
                                   (BUDGETS, "procedurePrompts"): 1, (SIZES, "entries"): 1, (DEAD, "entries"): 2,
                                   (LINT, "entries"): 1, (RUST_LINT, "entries"): 1,
-                                  (RUST_LAYERS, "flagAllowlist"): 1, (RUST_LAYERS, "sizes"): 1})
+                                  (RUST_LAYERS, "flagAllowlist"): 1, (RUST_LAYERS, "sizes"): 1,
+                                  (FRONTEND_DECISIONS, "flagAllowlist"): 1, (FRONTEND_DECISIONS, "sizes"): 1})
         self.assertIsNone(data["ref"])
         self.assertIsNone(self.registry(data, SIZES, "entries")["netDelta"])
         self.assertIn("eslint.config.mjs", [item["source"] for item in data["uncovered"]])
         status, text, _ = self.run_report()
         self.assertEqual(status, 0)
-        self.assertTrue(text.startswith("Guardrail exceptions: 12 registry rows in 10 lists\n"))
+        self.assertTrue(text.startswith("Guardrail exceptions: 14 registry rows in 12 lists\n"))
         self.assertIn([f"{RUST_LINT}:entries", "1"], [line.split() for line in text.splitlines()])
         self.assertIn("Not read by this report", text)
 
@@ -109,6 +116,22 @@ class GuardrailExceptions(unittest.TestCase):
         allowances = self.registry(data, RUST_LAYERS, "flagAllowlist")
         self.assertEqual([row["identity"] for row in allowances["added"]], ["transportInside :: src/lib.rs"])
         self.assertEqual(self.registry(data, RUST_LAYERS, "sizes")["netDelta"], 0)
+
+    def test_frontend_decision_identities_and_weak_reasons(self):
+        base = self.commit()
+        rows = json.loads((self.root / FRONTEND_DECISIONS).read_text())
+        rows["flagAllowlist"].append({"flag": "workflowInside", "path": PANEL, "reason": "legacy"})
+        rows["sizes"][0]["reason"] = "TODO determine the size rationale"
+        self.write_json(FRONTEND_DECISIONS, rows)
+        data = self.json_report("--since", base)
+        allowances = self.registry(data, FRONTEND_DECISIONS, "flagAllowlist")
+        self.assertEqual([row["identity"] for row in allowances["added"]], [f"workflowInside :: {PANEL}"])
+        sizes = self.registry(data, FRONTEND_DECISIONS, "sizes")
+        self.assertEqual([row["identity"] for row in sizes["changed"]], [PANEL])
+        weak = {(row["registry"], row["identity"]): row["problem"] for row in data["weakRows"]}
+        self.assertEqual(weak[(f"{FRONTEND_DECISIONS}:flagAllowlist", f"workflowInside :: {PANEL}")],
+                         "generic reason: 'legacy'")
+        self.assertIn("generic reason", weak[(f"{FRONTEND_DECISIONS}:sizes", PANEL)])
 
     def test_since_reports_added_removed_and_changed_rows_with_net_delta(self):
         base = self.commit()

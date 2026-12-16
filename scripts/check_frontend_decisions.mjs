@@ -4,6 +4,15 @@ import { pathToFileURL } from "node:url";
 import ts from "typescript";
 import { productionFiles } from "../frontend-tooling/frontend-boundaries.mjs";
 import {
+  allowanceKey,
+  decisionManifestPath,
+  decisionViolations,
+  isRecord,
+  productionSizesPath,
+  validCount,
+  validateDecisionManifest,
+} from "../frontend-tooling/frontend-decision-gate.mjs";
+import {
   analyzeModule,
   parseSource,
   relativeValueImports,
@@ -14,13 +23,6 @@ import {
   testRoot,
 } from "../frontend-tooling/frontend-test-types.mjs";
 
-const manifestPath = "frontend-tooling/frontend-decisions.json";
-const thresholdKeys = [
-  "minDecisionUnitBytes",
-  "rulesInsideBytes",
-  "uiWorkflowBytes",
-  "hookWorkflowBytes",
-];
 const metrics = [
   ["rulesInside", "rules inside", ""],
   ["workflowInside", "workflow inside", ""],
@@ -28,9 +30,6 @@ const metrics = [
 ];
 const resolution = { moduleResolution: ts.ModuleResolutionKind.Bundler };
 const byFile = (a, b) => a.file.localeCompare(b.file, "en");
-const validCount = (value) => Number.isSafeInteger(value) && value >= 0;
-const nonempty = (value) => typeof value === "string" && Boolean(value.trim());
-const isRecord = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const relativePath = (root, path) => relative(root, path).replaceAll("\\", "/");
 const stem = (file) =>
   basename(file)
@@ -46,36 +45,26 @@ function readJson(root, file) {
   }
 }
 
-function readDecisionManifest(root) {
-  const manifest = readJson(root, manifestPath);
-  if (manifest?.schemaVersion !== 1) throw new Error(`${manifestPath}: expected schemaVersion 1`);
-  for (const key of thresholdKeys) {
-    const value = manifest.thresholds?.[key];
-    if (!validCount(value) || value === 0) {
-      throw new Error(`${manifestPath}: thresholds.${key} must be a positive integer`);
-    }
+function readProductionSizes(root) {
+  const raw = readJson(root, productionSizesPath);
+  if (raw?.schemaVersion !== 1 || !Array.isArray(raw.entries)) {
+    throw new Error(`${productionSizesPath}: expected schemaVersion 1 and an entries array`);
   }
-  if (!Array.isArray(manifest.milestones) || manifest.milestones.length === 0) {
-    throw new Error(`${manifestPath}: expected a non-empty milestones array`);
-  }
-  const names = new Set();
-  for (const [index, milestone] of manifest.milestones.entries()) {
-    const date = milestone?.date;
+  const sizes = new Map();
+  for (const [index, row] of raw.entries.entries()) {
     if (
-      !nonempty(milestone?.name) ||
-      names.has(milestone.name) ||
-      !nonempty(milestone.slices) ||
-      typeof date !== "string" ||
-      !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
-      !Number.isFinite(Date.parse(date)) ||
-      new Date(date).toISOString().slice(0, 10) !== date ||
-      !metrics.every(([key]) => validCount(milestone[key]))
+      !isRecord(row) ||
+      typeof row.path !== "string" ||
+      !validCount(row.bytes) ||
+      sizes.has(row.path)
     ) {
-      throw new Error(`${manifestPath}: invalid milestone at index ${index}`);
+      throw new Error(
+        `${productionSizesPath}: correct the path or bytes in entries row ${index + 1}`,
+      );
     }
-    names.add(milestone.name);
+    sizes.set(row.path, row.bytes);
   }
-  return manifest;
+  return sizes;
 }
 
 function readRenderBytes(root) {
@@ -95,15 +84,33 @@ function readRenderBytes(root) {
   });
 }
 
-function scanModules(root, thresholds) {
-  return new Map(
+function prepareDecisionScan(root) {
+  const raw = readJson(root, decisionManifestPath);
+  const files = new Set(
     productionFiles(resolve(root, "src"))
-      .filter((file) => /(?<!\.d)\.tsx?$/.test(file))
-      .map((path) => {
-        const file = relativePath(root, path);
-        return [file, analyzeModule(file, readFileSync(path, "utf8"), thresholds)];
-      }),
+      .filter((file) => /(?<!\.d)\.tsx?$/.test(file) && !isTestFile(file))
+      .map((file) => relativePath(root, file)),
   );
+  return { files, manifest: validateDecisionManifest(raw, files) };
+}
+
+function scanModules(root, files, thresholds) {
+  return new Map(
+    [...files].map((file) => {
+      const data = readFileSync(resolve(root, file));
+      return [
+        file,
+        { ...analyzeModule(file, data.toString("utf8"), thresholds), fileBytes: data.length },
+      ];
+    }),
+  );
+}
+
+export function checkFrontendDecisions(root) {
+  const { files, manifest } = prepareDecisionScan(root);
+  if (manifest.problems.length > 0) return manifest.problems;
+  const sharedSizes = readProductionSizes(root);
+  return decisionViolations(scanModules(root, files, manifest.thresholds), manifest, sharedSizes);
 }
 
 function scanRenderTests(root, modules) {
@@ -151,8 +158,10 @@ function milestoneLine({ name, date, slices, ...targets }, totals) {
 }
 
 export function frontendDecisionReport(root) {
-  const { thresholds, milestones } = readDecisionManifest(root);
-  const modules = scanModules(root, thresholds);
+  const { files, manifest } = prepareDecisionScan(root);
+  if (manifest.problems.length > 0) throw new Error(manifest.problems.join("\n"));
+  const { thresholds, milestones, allowances } = manifest;
+  const modules = scanModules(root, files, thresholds);
   const sortedModules = [...modules.values()].sort(byFile);
   const rules = sortedModules.filter((module) => module.rulesInside);
   const workflows = sortedModules.filter((module) => module.workflowInside);
@@ -164,15 +173,15 @@ export function frontendDecisionReport(root) {
     workflowInside: workflows.length,
     pairedRenderBytes: sumBytes(pairedTests),
   };
-  const moduleLine = (key) => (module) =>
-    `  ${module.file}: ${module.fileBytes} B file, ${module[key]} B flagged`;
+  const moduleLine = (key, flag) => (module) =>
+    `  ${module.file}: ${module.fileBytes} B file, ${module[key]} B flagged${allowances.has(allowanceKey(flag, module.file)) ? " (allowlisted)" : ""}`;
   const testLine = ({ file, bytes, owner }) =>
     `  ${file}: ${bytes} B; owner: ${owner ? `${owner.file} (${owner.decisionBytes} B decisions)` : "none identified"}`;
   return [
     `Rules inside: ${rules.length} modules`,
-    ...rules.map(moduleLine("pureRuleBytes")),
+    ...rules.map(moduleLine("pureRuleBytes", "rulesInside")),
     `Workflow inside: ${workflows.length} modules`,
-    ...workflows.map(moduleLine("workflowBytes")),
+    ...workflows.map(moduleLine("workflowBytes", "workflowInside")),
     `Paired untyped render: ${pairedTests.length} tests, ${totals.pairedRenderBytes} B`,
     ...pairedTests.map(
       (test) => `${testLine(test)}; pairs: ${test.paired.map(({ file }) => file).join(", ")}`,
@@ -186,7 +195,16 @@ export function frontendDecisionReport(root) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    console.log(frontendDecisionReport(resolve(import.meta.dirname, "..")));
+    const root = resolve(import.meta.dirname, "..");
+    if (process.argv.includes("--report")) {
+      console.log(frontendDecisionReport(root));
+    } else {
+      const problems = checkFrontendDecisions(root);
+      if (problems.length > 0) {
+        console.error(problems.join("\n"));
+        process.exitCode = 1;
+      }
+    }
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;

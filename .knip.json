@@ -17,7 +17,7 @@
     "scripts/demo_scene.mjs!",
     "scripts/check_no_demo_in_bundle.mjs!",
     "scripts/check_notices_in_bundle.mjs!",
-    "scripts/report_frontend_decisions.mjs!",
+    "scripts/check_frontend_decisions.mjs!",
     "scripts/generate-third-party-notices.mjs!",
     "demo/mocks/*.ts!",
     "src/demo/sceneFormat.ts!",

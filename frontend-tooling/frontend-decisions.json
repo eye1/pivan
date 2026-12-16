@@ -31,5 +31,209 @@
       "workflowInside": 2,
       "pairedRenderBytes": 15000
     }
+  ],
+  "flagAllowlist": [
+    {
+      "flag": "rulesInside",
+      "path": "src/features/cockpit/ui/TaskCockpitGitStateTab.tsx",
+      "reason": "Git state tab slice extracts comparison status, grouping and default selection rules."
+    },
+    {
+      "flag": "rulesInside",
+      "path": "src/features/cockpit/ui/TaskCockpitShell.tsx",
+      "reason": "Tab packing measures the live tab rail and applies offsets locally; keep this layout in the shell."
+    },
+    {
+      "flag": "rulesInside",
+      "path": "src/features/kanban/ui/KanbanVelocityDialog.tsx",
+      "reason": "Chart zoom ranges follow the local ECharts viewport and reset with the displayed period."
+    },
+    {
+      "flag": "rulesInside",
+      "path": "src/hooks/useAppLifecycle.ts",
+      "reason": "App lifecycle slice extracts copy shortcut and selectable text eligibility decisions."
+    },
+    {
+      "flag": "workflowInside",
+      "path": "src/app/useRemoteCiRepair.ts",
+      "reason": "Remote CI repair slice extracts repair launch and duplicate job handling."
+    },
+    {
+      "flag": "workflowInside",
+      "path": "src/features/cockpit/hooks/useCockpitActivityHydration.ts",
+      "reason": "Cockpit actions slice extracts activity refresh and hydration scheduling."
+    },
+    {
+      "flag": "workflowInside",
+      "path": "src/features/cockpit/hooks/useCockpitFrictionProposalAction.ts",
+      "reason": "Cockpit actions slice extracts friction proposal preparation and session launch."
+    },
+    {
+      "flag": "workflowInside",
+      "path": "src/features/cockpit/hooks/useCockpitWidgetAnalysisAction.ts",
+      "reason": "Cockpit actions slice extracts widget analysis preparation and session launch."
+    },
+    {
+      "flag": "workflowInside",
+      "path": "src/features/editor/ui/RecentsPickerModal.tsx",
+      "reason": "Recents picker slice extracts recent item selection and open workflows."
+    },
+    {
+      "flag": "workflowInside",
+      "path": "src/features/editor/ui/TabEditorPane.tsx",
+      "reason": "Tab editor pane slice extracts editor content and link opening workflows."
+    },
+    {
+      "flag": "workflowInside",
+      "path": "src/features/monitoring/ui/RemoteCiRepairDialog.tsx",
+      "reason": "Remote CI repair slice extracts repair preflight and acceptance workflow."
+    },
+    {
+      "flag": "workflowInside",
+      "path": "src/features/onboarding/hooks/useWorkspaceSetupFlow.ts",
+      "reason": "Workspace setup flow slice extracts workspace validation, connect, clone and scaffold orchestration."
+    },
+    {
+      "flag": "workflowInside",
+      "path": "src/features/preferences/ui/AppSettingsModal.tsx",
+      "reason": "App settings slice extracts preference persistence and related workflow decisions."
+    },
+    {
+      "flag": "workflowInside",
+      "path": "src/features/session-interaction/hooks/usePiAuthDialogController.ts",
+      "reason": "Pi auth dialog slice extracts login, logout and prompt response orchestration."
+    },
+    {
+      "flag": "workflowInside",
+      "path": "src/features/session-interaction/hooks/usePiHarnessInputController.ts",
+      "reason": "Pi harness panel slice extracts prompt submission and questionnaire response workflows."
+    },
+    {
+      "flag": "workflowInside",
+      "path": "src/features/session-interaction/ui/PiHarnessPanel.tsx",
+      "reason": "Pi harness panel slice extracts the session response and fork workflows."
+    },
+    {
+      "flag": "workflowInside",
+      "path": "src/features/session-launch/hooks/useEditorPiSessionLaunchActions.ts",
+      "reason": "Session restore and launch slice extracts editor session launch and repair routing."
+    },
+    {
+      "flag": "workflowInside",
+      "path": "src/features/session-launch/hooks/useOpenSessionRestore.ts",
+      "reason": "Session restore and launch slice extracts restore eligibility, sequencing and outcome aggregation."
+    },
+    {
+      "flag": "workflowInside",
+      "path": "src/features/session-launch/ui/NewPiSessionModeDialog.tsx",
+      "reason": "Session restore and launch slice extracts launch input and restored session routing decisions."
+    },
+    {
+      "flag": "workflowInside",
+      "path": "src/hooks/nativeEditMenu.ts",
+      "reason": "App lifecycle slice extracts native edit command routing and fallback decisions."
+    }
+  ],
+  "sizes": [
+    {
+      "path": "src/app/useRemoteCiRepair.ts",
+      "bytes": 4992,
+      "reason": "Holds remote repair job identity, in-flight tracking and launch dispatch."
+    },
+    {
+      "path": "src/features/cockpit/hooks/useCockpitActivityHydration.ts",
+      "bytes": 7661,
+      "reason": "Holds cockpit activity loading, refresh coordination and cleanup."
+    },
+    {
+      "path": "src/features/cockpit/hooks/useCockpitFrictionProposalAction.ts",
+      "bytes": 8361,
+      "reason": "Holds proposal preflight, dialog state and the launch action."
+    },
+    {
+      "path": "src/features/cockpit/hooks/useCockpitWidgetAnalysisAction.ts",
+      "bytes": 6990,
+      "reason": "Holds widget analysis preflight, dialog state and the launch action."
+    },
+    {
+      "path": "src/features/cockpit/ui/TaskCockpitGitStateTab.tsx",
+      "bytes": 26609,
+      "reason": "Holds the comparison panel, repository selection, changed file list and preview."
+    },
+    {
+      "path": "src/features/cockpit/ui/TaskCockpitShell.tsx",
+      "bytes": 7246,
+      "reason": "Holds the cockpit header, measured tab rail and Git count badge projection."
+    },
+    {
+      "path": "src/features/editor/ui/RecentsPickerModal.tsx",
+      "bytes": 6481,
+      "reason": "Holds recent file, task and workspace choices and picker interactions."
+    },
+    {
+      "path": "src/features/editor/ui/TabEditorPane.tsx",
+      "bytes": 18550,
+      "reason": "Holds Monaco editor integration, preview and view-state restoration."
+    },
+    {
+      "path": "src/features/kanban/ui/KanbanVelocityDialog.tsx",
+      "bytes": 16310,
+      "reason": "Holds velocity controls, chart integration and per-epic legend presentation."
+    },
+    {
+      "path": "src/features/monitoring/ui/RemoteCiRepairDialog.tsx",
+      "bytes": 9161,
+      "reason": "Holds the repair target picker, launch options and owner guidance."
+    },
+    {
+      "path": "src/features/onboarding/hooks/useWorkspaceSetupFlow.ts",
+      "bytes": 16009,
+      "reason": "Holds the setup form state and the workspace creation and connection steps."
+    },
+    {
+      "path": "src/features/preferences/ui/AppSettingsModal.tsx",
+      "bytes": 24051,
+      "reason": "Holds application settings, live preferences and diagnostics controls."
+    },
+    {
+      "path": "src/features/session-interaction/hooks/usePiAuthDialogController.ts",
+      "bytes": 11001,
+      "reason": "Holds authentication operations, live event handling and prompt state."
+    },
+    {
+      "path": "src/features/session-interaction/hooks/usePiHarnessInputController.ts",
+      "bytes": 15004,
+      "reason": "Holds composer drafts, attachments, prompt history and send handling."
+    },
+    {
+      "path": "src/features/session-interaction/ui/PiHarnessPanel.tsx",
+      "bytes": 28080,
+      "reason": "Holds the session transcript, composer wiring and activity interactions."
+    },
+    {
+      "path": "src/features/session-launch/hooks/useEditorPiSessionLaunchActions.ts",
+      "bytes": 9958,
+      "reason": "Holds editor session launch actions and repair dialog lifetimes."
+    },
+    {
+      "path": "src/features/session-launch/hooks/useOpenSessionRestore.ts",
+      "bytes": 9469,
+      "reason": "Holds open-session discovery, restore progress and summary handling."
+    },
+    {
+      "path": "src/features/session-launch/ui/NewPiSessionModeDialog.tsx",
+      "bytes": 23825,
+      "reason": "Holds the new session modes, epic picker and resume choices."
+    },
+    {
+      "path": "src/hooks/nativeEditMenu.ts",
+      "bytes": 3452,
+      "reason": "Holds native menu listeners, editable target selection and command execution."
+    },
+    {
+      "path": "src/hooks/useAppLifecycle.ts",
+      "bytes": 7049,
+      "reason": "Holds app-level reload and copy shortcuts plus the lifecycle listeners."
+    }
   ]
 }

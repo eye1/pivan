@@ -21,6 +21,7 @@ LIMITS = (
     ("scripts/python-lint.json", "entries", ("path", "rule"), "count", "Python lint findings"),
     ("scripts/rust-lint.json", "entries", ("path", "lint"), "count", "Rust lint findings"),
     ("src-tauri/rust-layers.json", "sizes", ("path",), "bytes", "Rust outer file size"),
+    ("frontend-tooling/frontend-decisions.json", "sizes", ("path",), "bytes", "Frontend decision module size"),
 )
 CONFIG_SOURCES = (
     {"path": "eslint.config.mjs", "language": "TypeScript",
@@ -44,6 +45,10 @@ ACCEPTED = (
      "Rust outer files allowed to keep a layer flag."),
     ("src-tauri/rust-layers.json", "sizes", "Pinned Rust outer file sizes",
      "Every allowlisted Rust outer file has its size pinned so growth is visible."),
+    ("frontend-tooling/frontend-decisions.json", "flagAllowlist", "Frontend decision flag allowances",
+     "Frontend UI and hook modules allowed to keep a decision flag."),
+    ("frontend-tooling/frontend-decisions.json", "sizes", "Pinned frontend decision module sizes",
+     "Every allowlisted frontend module has its size pinned so growth is visible."),
 )
 PR_NUMBER = re.compile(r"\(#(\d+)\)\s*$")
 GITHUB_REMOTE = re.compile(r"github\.com[:/]([^/\s]+/[^/\s]+?)(?:\.git)?/?$")
