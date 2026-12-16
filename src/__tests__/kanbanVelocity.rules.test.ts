@@ -346,6 +346,51 @@ describe("decoded coverage preserves Velocity eligibility and accounting", () =>
       expect(projections[2]).toEqual(projections[0]);
     },
   );
+
+  it.each(coverageVariants.flatMap((variant) => [4, 5].map((count) => ({ variant, count }))))(
+    "accounts for $variant coverage with $count eligible tickets at the display floor",
+    ({ count, variant }) => {
+      const completedAt = new Date(2026, 6, 21, 10).toISOString();
+      const startedAt = new Date(2026, 6, 21, 9).toISOString().replace(".000Z", "Z");
+      const datedTask = (implementationStartedAt: string | null) =>
+        makeTaskSummary({
+          statusText: "✅ Done",
+          completedAt,
+          kanban: decodedCoverageMetadata({ implementationStartedAt }, variant),
+        });
+      const tasks = [
+        ...Array.from({ length: count }, () => datedTask(startedAt)),
+        datedTask(null),
+        makeTaskSummary({ statusText: "✅ Done", completedAt: "2025-01-01T12:00:00" }),
+      ];
+      const workspace = makeWorkspaceSummary({ epics: [makeEpicSummary({ tasks })] });
+      const before = JSON.stringify(workspace);
+      const now = new Date(2026, 6, 21, 12);
+      const timing = { medianMs: HOUR_MS, includedCount: count, excludedCount: 1 };
+      for (const mode of ["daily", "weekly"] as const) {
+        const model = deriveKanbanVelocity(workspace, mode, now);
+        expect(model.grandTotal).toBe(count + 1);
+        expect(model.executionTime).toEqual(timing);
+        const bucket = model.buckets.at(-1)!;
+        expect(bucket.total).toBe(count + 1);
+        const detail = describeVelocityBucket(bucket);
+        if (mode === "daily") {
+          expect(bucket.rollingExecutionTime).toEqual(timing);
+          expect(detail).toContain(
+            `rolling median execution time (this day and the six before) 60 min (${count} tickets, 1 excluded)`,
+          );
+        } else {
+          expect(detail).toContain(
+            count === 5
+              ? "median execution time 60 min (5 tickets, 1 ticket excluded)"
+              : "fewer than 5 tickets (4 tickets, 1 ticket excluded)",
+          );
+        }
+        expect(deriveKanbanVelocity(workspace, mode, now, 1).grandTotal).toBe(0);
+      }
+      expect(JSON.stringify(workspace)).toBe(before);
+    },
+  );
 });
 const DAY_MS = 24 * HOUR_MS;
 
@@ -1120,6 +1165,26 @@ describe("deriveKanbanVelocity", () => {
     expect(describeVelocityBucket(model.buckets[model.buckets.length - 1]!)).toContain(
       "1 task completed",
     );
+  });
+
+  it.each([
+    ["daily", 0],
+    ["daily", DAY_MS],
+    ["weekly", 0],
+    ["weekly", DAY_MS],
+  ] as const)("keeps a single-ticket %s range median of %i ms", (mode, ms) => {
+    const completed = new Date(2026, 6, 21, 10);
+    const task = makeTaskSummary({
+      statusText: "✅ Done",
+      completedAt: completed.toISOString(),
+      kanban: makeMetadata({
+        implementationStartedAt: new Date(completed.getTime() - ms).toISOString(),
+      }),
+    });
+    const workspace = makeWorkspaceSummary({ epics: [makeEpicSummary({ tasks: [task] })] });
+    const model = deriveKanbanVelocity(workspace, mode, new Date(2026, 6, 21, 12));
+    expect(model.grandTotal).toBe(1);
+    expect(model.executionTime).toEqual({ medianMs: ms, includedCount: 1, excludedCount: 0 });
   });
 
   it("computes bucket-wide and range-wide medians across epics while disclosing exclusions", () => {
