@@ -148,6 +148,17 @@ class TestPythonLint(unittest.TestCase):
         self.write(lint.PIN_FILE, self.pin * 2)
         self.assert_refusal(self.invoke(), "invalid Ruff pin")
 
+    def test_new_rules_are_reported_as_violations_instead_of_refusals(self):
+        for code in (
+            "S102", "S103", "S104", "S108", "S113", "S202", "S301", "S306",
+            "S307", "S323", "S501", "S506", "S602", "S604", "S605", "S701",
+            "RUF100", "PGH004", "C901",
+        ):
+            with self.subTest(code=code):
+                status, output, error, _ = self.invoke([diagnostic(code=code)])
+                self.assertEqual((status, error), (3, ""))
+                self.assertIn(f"new violation: sample.py {code}", output)
+
     def test_invalid_or_incomplete_scanner_results(self):
         self.assert_refusal(self.invoke(scan=subprocess.CompletedProcess([], 2, "", "error")), "scan incomplete")
         self.assert_refusal(self.invoke(scan=subprocess.CompletedProcess([], 1, "[]", "")), "do not agree")
@@ -155,7 +166,7 @@ class TestPythonLint(unittest.TestCase):
         self.assert_refusal(self.invoke(scan=subprocess.CompletedProcess([], 0, "", "")), "Expecting value")
         self.assert_refusal(self.invoke([diagnostic("unknown.py")]), "outside the Python inventory")
         self.assert_refusal(self.invoke([{"filename": "sample.py", "code": "F821"}]), "malformed Ruff finding")
-        for code in ("invalid-syntax", "E999", "B904", "B905", "I001"):
+        for code in ("invalid-syntax", "E999", "B904", "B905", "I001", "S603", "S324", "RUF101", "PGH003", "C902"):
             with self.subTest(code=code):
                 text = "could not parse" if code in ("invalid-syntax", "E999") else "unselected rule"
                 self.assert_refusal(self.invoke([diagnostic(code=code)]), text)

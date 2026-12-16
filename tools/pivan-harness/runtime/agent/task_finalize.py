@@ -255,7 +255,7 @@ def backstop_change_size(ctx: FinalizeContext, result: FinalizeResult, *, rechec
             if outcome["record"] == "recorded":
                 result.changed.append("recorded PR change-size breakdown")
         return json.loads(task_completion.read_regular(ctx.kanban_path))
-    except Exception as exc:  # noqa: BLE001 - never blocks completion
+    except Exception as exc:
         print(f"WARNING: change-size backstop failed: {str(exc)[:200]}", file=sys.stderr)
         return None
 
