@@ -243,7 +243,10 @@ impl<'a> Decoder<'a> {
         Ok(value)
     }
     fn byte(&mut self) -> Result<u8> {
-        Ok(self.take(1)?[0])
+        match self.take(1)? {
+            [value] => Ok(*value),
+            _ => Err("cache-invalid"),
+        }
     }
     fn boolean(&mut self) -> Result<bool> {
         match self.byte()? {

@@ -61,8 +61,7 @@ impl Category {
 }
 
 fn work_order(previous: &[Category; 7]) -> [usize; 5] {
-    let key = |i: usize| {
-        let row = &previous[i];
+    let key = |i: usize, row: &Category| {
         (
             row.allocated_bytes.is_some(),
             if row.retained {
@@ -75,9 +74,16 @@ fn work_order(previous: &[Category; 7]) -> [usize; 5] {
             i,
         )
     };
-    let mut order = [0, 1, 2, 3, 5];
-    order.sort_by_key(|&i| if i == 5 { key(4).min(key(5)) } else { key(i) });
-    order
+    let [r0, r1, r2, r3, r4, r5, _system_temp] = previous;
+    let mut keyed = [
+        (key(0, r0), 0),
+        (key(1, r1), 1),
+        (key(2, r2), 2),
+        (key(3, r3), 3),
+        (key(4, r4).min(key(5, r5)), 5),
+    ];
+    keyed.sort_by_key(|&(order_key, _)| order_key);
+    keyed.map(|(_, i)| i)
 }
 
 fn merge_category(previous: &Category, mut next: Category, at: i64, attempt: u64) -> Category {

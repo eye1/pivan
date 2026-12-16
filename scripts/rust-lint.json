@@ -1700,12 +1700,6 @@
     },
     {
       "path": "src-tauri/src/storage_usage.rs",
-      "lint": "clippy::indexing_slicing",
-      "count": 1,
-      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
-    },
-    {
-      "path": "src-tauri/src/storage_usage.rs",
       "lint": "clippy::map_err_ignore",
       "count": 1,
       "reason": "Existing error translations discard source details that need a deliberate preservation decision."
@@ -1818,12 +1812,6 @@
     },
     {
       "path": "src-tauri/src/storage_usage/scan/incremental/roots/cache.rs",
-      "lint": "clippy::indexing_slicing",
-      "count": 4,
-      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
-    },
-    {
-      "path": "src-tauri/src/storage_usage/scan/incremental/roots/cache.rs",
       "lint": "clippy::map_err_ignore",
       "count": 26,
       "reason": "Existing error translations discard source details that need a deliberate preservation decision."
@@ -1831,7 +1819,7 @@
     {
       "path": "src-tauri/src/storage_usage/scan/incremental/roots/cache.rs",
       "lint": "clippy::string_slice",
-      "count": 6,
+      "count": 3,
       "reason": "Existing byte-indexed string slicing needs checked boundaries to avoid a panic on invalid UTF-8 boundaries."
     },
     {
@@ -1845,12 +1833,6 @@
       "lint": "clippy::wildcard_enum_match_arm",
       "count": 1,
       "reason": "Existing enum matches use catch-alls that should enumerate variants where possible to expose new cases."
-    },
-    {
-      "path": "src-tauri/src/storage_usage/scan/incremental/roots/cache/codec.rs",
-      "lint": "clippy::indexing_slicing",
-      "count": 1,
-      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
     },
     {
       "path": "src-tauri/src/storage_usage/scan/incremental/roots/cache/codec.rs",
@@ -1911,12 +1893,6 @@
       "lint": "clippy::cast_precision_loss",
       "count": 2,
       "reason": "Existing numeric conversions need an explicit precision decision at their call sites."
-    },
-    {
-      "path": "src-tauri/src/storage_usage/scan/incremental/roots/policy/worktree_receipt_compat.rs",
-      "lint": "clippy::indexing_slicing",
-      "count": 16,
-      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
     },
     {
       "path": "src-tauri/src/storage_usage/scan/incremental/roots/shallow.rs",
@@ -2025,12 +2001,6 @@
       "lint": "clippy::used_underscore_binding",
       "count": 3,
       "reason": "Existing used bindings carry names that misleadingly signal an intentionally unused value."
-    },
-    {
-      "path": "src-tauri/src/storage_usage/scan/system_temp.rs",
-      "lint": "clippy::indexing_slicing",
-      "count": 1,
-      "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
     },
     {
       "path": "src-tauri/src/storage_usage/scan/system_temp.rs",
