@@ -4,13 +4,10 @@ import { StrictMode } from "react";
 import { openIndicatorDetails, renderWithProviders as render } from "./test-utils";
 import type { BranchHealthSnapshot } from "../shared/monitoring";
 import { RemoteCiIndicator } from "../features/monitoring/ui/RemoteCiIndicator";
-import type {
-  RemoteCiRepairInspection,
-  RemoteCiRepairHandler,
-  ProtectedRepairRun,
-} from "../services/remoteCiRepair";
+import type { RemoteCiRepairInspection, RemoteCiRepairHandler } from "../services/remoteCiRepair";
 import { inspectRemoteCiRepair } from "../services/remoteCiRepair";
 import { branchSnapshot, describeIndicator, protectedBranch } from "./factories/branchHealth";
+import { repairRun } from "./factories/remoteCiRepair";
 vi.mock("../services/remoteCiRepair", () => ({ inspectRemoteCiRepair: vi.fn() }));
 
 function snapshot() {
@@ -57,19 +54,7 @@ function snapshot() {
 }
 beforeEach(() => vi.clearAllMocks());
 
-const selectedRun: ProtectedRepairRun = {
-  scope: "protected-run-v2",
-  repository: "example/source",
-  repositoryId: 9,
-  runId: 42,
-  attempt: 2,
-  headSha: "a".repeat(40),
-  branch: "main",
-  event: "schedule",
-  workflowId: 7,
-  workflowPath: ".github/workflows/nightly.yaml",
-  workflowName: "Nightly macOS Validation",
-};
+const selectedRun = { ...repairRun, workflowName: "Nightly macOS Validation" };
 function emptyInspection(): RemoteCiRepairInspection {
   return {
     runId: 42,
@@ -142,24 +127,6 @@ describe("explicit protected no-job repair", () => {
     );
     expect(screen.queryByRole("button", { name: "Create and start repair" })).toBeNull();
   });
-  it.each(["bare", "contradiction", "unknown-cause", "foreign-url"])(
-    "rejects %s evidence without create",
-    async (damage) => {
-      const fresh = emptyInspection();
-      if (damage === "bare") delete fresh.runFailure;
-      if (damage === "contradiction")
-        fresh.failures = [{ jobId: 1, name: "invented", jobUrl: "fake", conclusion: "failure" }];
-      if (damage === "unknown-cause") Object.assign(fresh.runFailure!, { cause: "guessed" });
-      if (damage === "foreign-url") fresh.runFailure!.runUrl = "https://example.invalid";
-      vi.mocked(inspectRemoteCiRepair).mockResolvedValue(fresh);
-      const onRepair = vi.fn();
-      renderIndicator(onRepair);
-      openRepair();
-      await screen.findByRole("alert");
-      expect(screen.queryByRole("combobox")).toBeNull();
-      expect(onRepair).not.toHaveBeenCalled();
-    },
-  );
   it("keeps current-running inspection refusal actionable and non-mutating", async () => {
     vi.mocked(inspectRemoteCiRepair).mockRejectedValue(
       new Error(

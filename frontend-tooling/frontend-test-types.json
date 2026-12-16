@@ -427,12 +427,12 @@
     "src/__tests__/remoteCiFreshness.test.tsx": 5789,
     "src/__tests__/remoteCiIdleWork.test.tsx": 6516,
     "src/__tests__/remoteCiNamedLinks.test.tsx": 12754,
-    "src/__tests__/remoteCiProtectedRepair.test.tsx": 11056,
+    "src/__tests__/remoteCiProtectedRepair.test.tsx": 9981,
     "src/__tests__/remoteCiRepairComposition.test.tsx": {
-      "bytes": 10718,
-      "reason": "Prove the no-effect refusal message and that a second gesture reaches Start in the existing connected flow."
+      "bytes": 4562,
+      "reason": "Proves normal Start receives fresh task gates and the exact key, the running marker follows the job, and the failure dialog is workspace-scoped and dismiss-only."
     },
-    "src/__tests__/remoteCiRepairTasks.test.tsx": 14910,
+    "src/__tests__/remoteCiRepairTasks.test.tsx": 14262,
     "src/__tests__/selectedResumeInlineDiffStory.test.tsx": 6503,
     "src/__tests__/selectedResumeTaskStory.test.tsx": 17222,
     "src/__tests__/sessionThinkingIsolation.test.tsx": 5593,
@@ -554,6 +554,10 @@
     "src/__tests__/factories/piEventBridge.ts": 2654,
     "src/__tests__/factories/piResponseMeasurement.ts": 2379,
     "src/__tests__/factories/piSessionShellMocks.ts": 1608,
+    "src/__tests__/factories/remoteCiRepair.ts": {
+      "bytes": 385,
+      "reason": "Shares the exact protected-run locator across the repair rule, flow and connected suites."
+    },
     "src/__tests__/factories/scenario.ts": 6450,
     "src/__tests__/factories/sessionEventAdapterHarness.ts": 8062,
     "src/__tests__/factories/settingsNative.ts": {
