@@ -11,7 +11,7 @@ Task IDs use the strict **T0001–T9999** contract. See [four-digit identity](ta
 
 ## Commands
 
-Every command, grouped as `pivan-harness --help` shows them. For the options of one command, run `pivan-harness <command> --help`. The sections further down explain the contracts in detail.
+Command groups match `pivan-harness --help`. Use `pivan-harness <command> --help` for options; see the sections below for contracts.
 
 **Task and epic lifecycle**
 
@@ -34,7 +34,7 @@ Every command, grouped as `pivan-harness --help` shows them. For the options of 
 | `checklist`           | Inspect, verify or complete selected task checkboxes.                                  |
 | `repo-catalog`        | Verify versioned JSON repository catalogs (read-only).                                 |
 | `trace`               | Append a canonical entry to an existing task trace.                                    |
-| `sync-progress`       | Regenerate task and epic summaries from checklists.                                    |
+| `sync-progress`       | Verify a task checklist and sync summaries, or use legacy selectors.                   |
 | `plan-checklist-lint` | Check one task for duplicated plan/checklist action steps; warns above 50 Goal words.  |
 | `task-creation-check` | Check one new task packet, including relative links; read-only.                         |
 | `validate-harness`    | Run workspace harness consistency checks and audits.                                   |
@@ -46,7 +46,7 @@ Every command, grouped as `pivan-harness --help` shows them. For the options of 
 | ----------------------- | ---------------------------------------------------------------------------------------- |
 | `task-source-setup`     | Create the task's source worktree and record it in Kanban (one-step setup).              |
 | `task-base-sync`        | Sync a clean task worktree with its saved origin base.                                  |
-| `task-pr`               | Open or inspect a task PR and register task-linked CI.                                   |
+| `task-pr`               | Open a PR with a task reference, inspect PRs or register task-linked CI.                  |
 | `task-pr-merge`         | Merge a specific checked PR and safely reconcile the primary checkout.                   |
 | `task-ci-wait`          | Observe exact-current-head required CI within a bounded foreground wait.                 |
 | `kanban-pr-disposition` | Record descriptive PR delivery intent without executing it.                              |
@@ -392,10 +392,18 @@ installed tooling or authorize broad live repair.
 
 ## Summary synchronization and guided handoff
 
-`sync-progress <epic-slug> <task-id>` derives and writes summaries once. The retired
-workspace-overlap effect admission and its contention recovery are absent;
-there is no replacement lock, sleep/backoff or transient classification. Real
-parsing/validation/storage/write failures and partial effects propagate without replay.
+`sync-progress <task-directory>` verifies the selected root `checklist.md` before
+updating the task INDEX row, epic README row and epic status. Pass the exact task
+folder in the selected workspace (absolute, or [relative](#relative-path-arguments));
+from the task folder, use `sync-progress .`. Missing, ambiguous, malformed,
+symlinked or mismatched targets and invalid or unreadable checklists fail before
+summary writes. The selected task's row and contribution to epic counters use the
+verified content. Checklist, trace and Kanban are not changed; use `checklist verify`
+for verification without summary writes.
+
+The legacy two-selector form `sync-progress <epic-slug> <task-id>` still syncs
+without schema verification. Summaries are written once in either form; storage
+failures and partial effects propagate without replay, contention recovery or a new lock.
 
 Opted-in guided Create hands finalized tickets to the app when the creator goes idle.
 [Creator coordination](git-workflows.md#creator-coordination) defines admission and recovery.
@@ -598,13 +606,16 @@ It also saves the JSON as `pr-<number>-<state>-<unique>.json` in the task's
 [local evidence scratch](#categorized-task-scratch) without overwriting existing
 files, and prints its path. Viewing never writes Kanban metadata or enrolls CI.
 
-A newly created PR body starts with the task brief: the checklist `## Goal` as plain prose
-(markdown links reduce to their label), then a blank line, then the supplied body unchanged.
-Without `--task`, a Goal that is empty, a stub or not yet finalized, or a body that already
-starts with the brief, the body is unchanged. Reused PRs are never edited.
-`--dry-run` performs no GitHub calls or evidence writes; for creation it states the brief it would add.
-Relative task/body paths remain relative to the invocation directory; `--task` accepts either a task folder
-or its `kanban.json`.
+On creation, a usable task brief (the finalized checklist `## Goal` as plain prose,
+with Markdown links reduced to their labels) goes above the body unless already there.
+With an explicit canonical `--task`, the helper adds `Task: TNNNN — <slug>` as the
+final paragraph of the inline, file or default body, even when there is no usable brief.
+A matching authored reference is left alone. A conflicting reference is preserved with
+a warning, not replaced or followed by a competing reference. Body files are not changed.
+Without explicit `--task`, legacy body-based task lookup is unchanged and no reference
+is added. Reusing or viewing a PR never edits it. Creation `--dry-run` previews the
+brief and reference without GitHub calls or evidence writes. Relative task/body paths
+remain relative to the invocation directory; `--task` accepts the task folder or its `kanban.json`.
 After a reported PR, an In-progress Kanban task gets the advisory
 [checklist progress reminder](kanban-workflows.md#checklist-progress-reminders-t1751); it never changes the exit code.
 

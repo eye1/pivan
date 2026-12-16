@@ -56,9 +56,7 @@ Use `plan.md` for rationale and the epic `repos.json` for repo guidance. Follow 
 - GUI source changes need the repository's dev-app smoke. Screenshots count only after you open and inspect them; record them per `smoke-testing` → Recording screenshot evidence:
   {{smokeAssetCommand}}
   Non-visual or docs-only work records `Screenshot: not applicable — <reason>` with stronger textual evidence.
-- Open or update the PR with `pivan-harness task-pr --repo <source-worktree> --task {{taskPath}} --title "<plain outcome (TNNNN)>" --body-file <pr-body.md>`, then record PR metadata and choose the stage per `kanban-stages.md`. Use `needs-operator` only for a real gate. Write the title and body in the format of `gh-git` → Opening and updating PRs. End the body with this line:
-
-{{pivanTaskBacklinkBlock}}
+- Open or update the PR with `pivan-harness task-pr --repo <source-worktree> --task {{taskPath}} --title "<plain outcome (TNNNN)>" --body-file <pr-body.md>`, then record PR metadata and choose the stage per `kanban-stages.md`. Use `needs-operator` only for a real gate. Write the title and body per `gh-git` → Opening and updating PRs.
 
 ## 5. Stopping and reporting
 
