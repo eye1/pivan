@@ -279,6 +279,6 @@ not return promises. `switch-exhaustiveness-check` requires union cases to be
 handled explicitly or by an intentional default.
 
 Production functions have cyclomatic complexity at most 55 and cognitive
-complexity at most 80. The production SonarJS rules also reject inverted boolean
+complexity at most 60. The production SonarJS rules also reject inverted boolean
 checks and element overwrites. Adopt or tighten rules at zero findings without
 baseline suppressions or raised thresholds.

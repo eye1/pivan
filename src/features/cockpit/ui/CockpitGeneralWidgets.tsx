@@ -24,10 +24,10 @@ import { WIDGET_ANALYSES, type CockpitAnalysisWidget } from "../model/cockpitWid
 import { CockpitCallStatistics } from "./CockpitCallStatistics";
 import { unambiguousWorkspaceRelativePath, workspaceRelativePath } from "../../../utils";
 
-function largestFilesShownLabel(rowsLength: number, sizedFileCount: number): string {
-  return rowsLength === sizedFileCount
+function shownCount(rowsLength: number, eligibleCount: number): string {
+  return rowsLength === eligibleCount
     ? `${rowsLength} shown`
-    : `${rowsLength} of ${sizedFileCount} shown`;
+    : `${rowsLength} of ${eligibleCount} shown`;
 }
 
 const INFERRED_READ_TOOLTIP = "Estimated from a Bash command; size from the file and line range.";
@@ -51,13 +51,10 @@ function inferredTotalLabel(sizeLabel: string | null, unavailable: number): stri
   return `${sizeLabel} inferred${unknown ? ` · ${unknown}` : ""}`;
 }
 
-function formatLongestToolCallsShownLabel(
-  rowsLength: number,
-  eligibleDurationCount: number,
-): string {
-  return rowsLength === eligibleDurationCount
-    ? `${rowsLength} shown`
-    : `${rowsLength} of ${eligibleDurationCount} shown`;
+function longestToolCallsEmptyMessage(eligibleDurationCount: number, rowCount: number) {
+  if (eligibleDurationCount === 0)
+    return "No completed tool calls with reliable durations captured for this AI session.";
+  return rowCount === 0 ? "Tool calls completed, but none lasted 5s or longer." : null;
 }
 
 export function CockpitGeneralWidgets({
@@ -112,18 +109,19 @@ export function CockpitGeneralWidgets({
     largestFileReads.completedReadCount > 0 || largestFileReads.inferredReadCount > 0;
   const hasInferredFileReads = largestFileReads.inferredReadCount > 0;
   const sizedFileCount = largestFileReads.exactReadCount + largestFileReads.inferredFileCount;
-  const longestToolCallsShownLabel = formatLongestToolCallsShownLabel(
+  const longestToolCallsShownLabel = shownCount(
     longestToolCalls.rows.length,
     longestToolCalls.eligibleDurationCount,
   );
-  const largestFileReadsShownLabel = largestFilesShownLabel(
-    largestFileReads.rows.length,
-    sizedFileCount,
+  const longestToolCallsEmpty = longestToolCallsEmptyMessage(
+    longestToolCalls.eligibleDurationCount,
+    longestToolCalls.rows.length,
   );
-  const largestToolResultsShownLabel =
-    largestToolResults.rows.length === largestToolResults.exactResultCount
-      ? `${largestToolResults.rows.length} shown`
-      : `${largestToolResults.rows.length} of ${largestToolResults.exactResultCount} shown`;
+  const largestFileReadsShownLabel = shownCount(largestFileReads.rows.length, sizedFileCount);
+  const largestToolResultsShownLabel = shownCount(
+    largestToolResults.rows.length,
+    largestToolResults.exactResultCount,
+  );
 
   const analysisButton = (widget: CockpitAnalysisWidget, hasRows: boolean) =>
     analysisAction?.visible ? (
@@ -193,14 +191,8 @@ export function CockpitGeneralWidgets({
                 ) : null}
               </div>
             </div>
-            {longestToolCalls.eligibleDurationCount === 0 ? (
-              <div className="cockpit-read-files-empty">
-                No completed tool calls with reliable durations captured for this AI session.
-              </div>
-            ) : longestToolCalls.rows.length === 0 ? (
-              <div className="cockpit-read-files-empty">
-                Tool calls completed, but none lasted 5s or longer.
-              </div>
+            {longestToolCallsEmpty ? (
+              <div className="cockpit-read-files-empty">{longestToolCallsEmpty}</div>
             ) : (
               <div
                 className="task-cockpit-tool-call-list"

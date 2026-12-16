@@ -42,6 +42,37 @@ function messageId(entry: AssistantEntry): string | undefined {
   );
 }
 
+function hasFinalizedContent(
+  log: PiRpcActivityEntry[],
+  type: "thinking" | "text",
+  content: string,
+  finalId: string | undefined,
+  hasCurrentEntries: boolean,
+): boolean {
+  for (let i = log.length - 1; i >= 0; i--) {
+    const entry = log[i];
+    if (userBoundary(entry)) break;
+    if (!assistantEntry(entry) || originalType(entry) !== type || !finalized(entry)) continue;
+    if (finalId) {
+      if (messageId(entry) === finalId) return true;
+    } else if (!hasCurrentEntries) {
+      const intervening = log.slice(i + 1);
+      return (
+        !messageId(entry) &&
+        entry.type === type &&
+        entry.delta === content &&
+        !intervening.some(
+          (item) =>
+            executionBoundary(item) ||
+            (assistantEntry(item) &&
+              (!finalized(item) || originalType(item) === type || Boolean(messageId(item)))),
+        )
+      );
+    }
+  }
+  return false;
+}
+
 export function finalizeAssistantMessage(
   log: PiRpcActivityEntry[],
   message: FinalMessage,
@@ -71,31 +102,11 @@ export function finalizeAssistantMessage(
   for (const type of ["thinking", "text"] as const) {
     const content = message[type];
     const indices = [...current].filter((i) => originalType(log[i]) === type).sort((a, b) => a - b);
-    if (content === undefined) continue;
-
-    let alreadyPresent = false;
-    for (let i = log.length - 1; i >= 0; i--) {
-      const entry = log[i];
-      if (userBoundary(entry)) break;
-      if (!assistantEntry(entry) || originalType(entry) !== type || !finalized(entry)) continue;
-      if (message.messageId) {
-        if (messageId(entry) === message.messageId) alreadyPresent = true;
-      } else if (current.size === 0) {
-        const intervening = log.slice(i + 1);
-        alreadyPresent =
-          !messageId(entry) &&
-          entry.type === type &&
-          entry.delta === content &&
-          !intervening.some(
-            (item) =>
-              executionBoundary(item) ||
-              (assistantEntry(item) &&
-                (!finalized(item) || originalType(item) === type || Boolean(messageId(item)))),
-          );
-        break;
-      }
-    }
-    if (alreadyPresent) continue;
+    if (
+      content === undefined ||
+      hasFinalizedContent(log, type, content, message.messageId, current.size > 0)
+    )
+      continue;
     if (content === "") {
       indices.forEach((i) => removed.add(i));
       continue;
