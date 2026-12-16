@@ -52,6 +52,4 @@ Deleting or renaming a test file also updates its [manifest records](#maintain-t
 
 ## Test-type report
 
-Run `node scripts/check_frontend_test_types.mjs --report` for advisory counts and bytes, the test/production ratio, journey counts and milestone status. The report shows test-file and [helper](#maintain-the-manifest) bytes separately, then counts both toward the test total and ratio. Missing a milestone does not fail CI.
-
-The [test-type manifest](../frontend-tooling/frontend-test-types.json) owns the test-side milestone dates and targets; ratio targets are not per-suite quotas. For what to untangle next, see [Decision placement](frontend-feature-boundaries.md#decision-placement).
+Run `node scripts/check_frontend_test_types.mjs --report` for advisory counts and bytes by test type, the test/production ratio and journey counts by feature. The report shows test-file and [helper](#maintain-the-manifest) bytes separately, then counts both toward the test total and ratio. See [Decision placement](frontend-feature-boundaries.md#decision-placement) for the report that pairs untyped render suites with flagged modules.

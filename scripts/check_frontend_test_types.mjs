@@ -76,7 +76,6 @@ export function frontendTestReport({ tests, helpers, excludedHelpers, production
   const helperBytes = [...helpers.values()].reduce((sum, bytes) => sum + bytes, 0);
   const total = testBytes + helperBytes;
   const ratio = productionBytes ? total / productionBytes : Infinity;
-  const renderBytes = groups["untyped render"].bytes;
   return [
     ...Object.entries(groups).map(
       ([label, { count, bytes }]) => `${label}: ${count} files, ${bytes} B`,
@@ -92,11 +91,6 @@ export function frontendTestReport({ tests, helpers, excludedHelpers, production
         .map(([feature, count]) => `${feature}: ${count}`)
         .join(", ") || "none"
     }`,
-    ...manifest.milestones.map(({ name, date, slices, untypedRenderBytes, testProdRatio }) => {
-      const renderMet = renderBytes <= untypedRenderBytes;
-      const ratioMet = ratio <= testProdRatio;
-      return `${name} (${slices}, by ${date}): ${renderMet && ratioMet ? "met" : "not met"} (render ≤ ${untypedRenderBytes} B: ${renderMet ? "met" : "not met"}; ratio ≤ ${testProdRatio}: ${ratioMet ? "met" : "not met"})`;
-    }),
   ].join("\n");
 }
 
@@ -111,10 +105,9 @@ function parseManifest(text, label, { baseline = false } = {}) {
     !record(manifest) ||
     !record(manifest.legacy) ||
     !record(manifest.renderBytes) ||
-    !record(manifest.journeys) ||
-    !Array.isArray(manifest.milestones)
+    !record(manifest.journeys)
   ) {
-    throw new Error(`${label}: expected legacy, renderBytes, journeys and milestones`);
+    throw new Error(`${label}: expected legacy, renderBytes and journeys`);
   }
   for (const key of ["nonRenderBytes", "helperBytes"]) {
     if (baseline && !Object.hasOwn(manifest, key)) continue;

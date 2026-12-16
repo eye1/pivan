@@ -15,6 +15,7 @@ import type {
 import type { PiRpcActivityEntry } from "../../../shared/piActivity";
 import type { CockpitAiToolGroup, CockpitAiToolGroups } from "../../../shared/cockpitAiToolGroups";
 import { formatAiActivityRecordedTime } from "./aiActivityTime";
+import { describeAiTraceSelection } from "../model/aiTraceDescription";
 
 import { isHydratableActivityType } from "../../../shared/piRpcActivityLog";
 
@@ -368,25 +369,11 @@ export function CockpitAiTracePane({
         <div>
           <h3>AI Trace</h3>
           <p>
-            {selectedAiMessage
-              ? selectedAiMessageIsStreaming
-                ? "Live preview from the current Pi response."
-                : selectedIsTool
-                  ? `Browsing ${selectedAiMessage.name} tool-call activity from the live AI session.`
-                  : selectedAiMessage.diagnostic
-                    ? "Connection diagnostic"
-                    : selectedAiMessage.category === "operator"
-                      ? selectedAiMessage.isCompacted
-                        ? "Retained compact summary of a captured operator message."
-                        : isShowingLatestAiMessage
-                          ? "Newest captured operator message from the live AI session."
-                          : "Browsing a prior captured operator message from the live AI session."
-                      : isShowingLatestAiMessage
-                        ? selectedAiMessage.category === "assistant"
-                          ? "Newest completed assistant output from the live AI session."
-                          : "Newest completed thinking output from the live AI session."
-                        : `Browsing prior ${selectedAiMessage.label.toLowerCase()} output from the live AI session.`
-              : "Assistant, thinking, tool-call, or operator activity appears here when enabled and captured."}
+            {describeAiTraceSelection(
+              selectedAiMessage,
+              selectedAiMessageIsStreaming,
+              isShowingLatestAiMessage,
+            )}
           </p>
         </div>
         {aiActivityBrowser.items.length > 0 || !isAiPinnedToLatest

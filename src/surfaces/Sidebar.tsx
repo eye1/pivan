@@ -61,6 +61,44 @@ function useGroupedSidebarEpics(hideDone: boolean) {
   );
 }
 
+function ToggleDiffGroupsButton({
+  expanded,
+  disabled,
+  onClick,
+}: {
+  expanded: boolean;
+  disabled: boolean;
+  onClick: () => void;
+}) {
+  const label = expanded ? "Collapse all repos" : "Expand all repos";
+  const chevrons = expanded
+    ? ["M4 9.5 8 6 12 9.5", "M4 13 8 9.5 12 13"]
+    : ["M4 6.5 8 10 12 6.5", "M4 3 8 6.5 12 3"];
+  return (
+    <button
+      className="secondary-button compact-button icon-button"
+      onClick={onClick}
+      disabled={disabled}
+      title={label}
+      aria-label={label}
+    >
+      <svg viewBox="0 0 16 16" aria-hidden="true">
+        {chevrons.map((path) => (
+          <path
+            key={path}
+            d={path}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        ))}
+      </svg>
+    </button>
+  );
+}
+
 export function Sidebar({
   isFileSearchVisible,
   setIsFileSearchVisible,
@@ -617,53 +655,11 @@ export function Sidebar({
               <div className="section-title-row">
                 <div className="section-title no-margin">Diff</div>
                 <div className="task-filter-row diff-header-actions">
-                  <button
-                    className="secondary-button compact-button icon-button"
-                    onClick={toggleAllRepoGroups}
+                  <ToggleDiffGroupsButton
+                    expanded={allReposExpanded}
                     disabled={reposWithChanges.length === 0}
-                    title={allReposExpanded ? "Collapse all repos" : "Expand all repos"}
-                    aria-label={allReposExpanded ? "Collapse all repos" : "Expand all repos"}
-                  >
-                    {allReposExpanded ? (
-                      <svg viewBox="0 0 16 16" aria-hidden="true">
-                        <path
-                          d="M4 9.5 8 6 12 9.5"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="1.4"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        />
-                        <path
-                          d="M4 13 8 9.5 12 13"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="1.4"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        />
-                      </svg>
-                    ) : (
-                      <svg viewBox="0 0 16 16" aria-hidden="true">
-                        <path
-                          d="M4 6.5 8 10 12 6.5"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="1.4"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        />
-                        <path
-                          d="M4 3 8 6.5 12 3"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="1.4"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        />
-                      </svg>
-                    )}
-                  </button>
+                    onClick={toggleAllRepoGroups}
+                  />
                 </div>
               </div>
               {allReposGitStatus === null ? (

@@ -214,21 +214,7 @@ When a change edits a decision rule or workflow inside a component or hook, extr
 
 `npm run lint` fails when a UI or hook module has substantial top-level pure rules or workflow code unless the [decision manifest](../frontend-tooling/frontend-decisions.json) has a reviewed, file-specific allowance for that flag. Remove the allowance when the flag clears. Each allowlisted file has one exact on-disk size record; remove it with the last allowance. If the file shrinks, lower the record. If it grows, move the added decision code out or raise the record with a reviewed reason. If the file also has a [production size record](../scripts/production-file-sizes.json), both must match the on-disk size.
 
-From the repository root, run `node scripts/check_frontend_decisions.mjs --report` to see flags and allowances, untyped render suites that import flagged modules directly or through a same-named component's hook, and the heaviest suites with their production owners even when unflagged. The check uses syntax, not data flow: indirect calls through props can be missed, and local layout logic can be flagged. Read the owner before choosing what to extract. Milestone targets in the manifest are report-only.
-
-### Ranked slices
-
-Rank slices by expected test savings against effort and risk. Extract the decision first, then move its test cases to the cheapest appropriate level and update the [test manifest](frontend-testing.md#maintain-the-manifest) in the same PR. Keep connected proof of behavior that only wiring can supply. The estimates are for suites to rewrite, not guaranteed net savings; re-measure including replacement tests and helpers. Budget one PR and one hosted-CI repair round per slice.
-
-|   # | Slice                | Owners                                                                                              | Estimated rewrite |
-| --: | -------------------- | --------------------------------------------------------------------------------------------------- | ----------------: |
-|   1 | Git state tab        | `TaskCockpitGitStateTab`, `taskGitState`, `gitSlice`                                                |    2 tests, 87 KB |
-|   2 | App settings         | `AppSettingsModal`                                                                                  |    3 tests, 78 KB |
-|   3 | Workspace setup flow | `useWorkspaceSetupFlow`                                                                             |     1 test, 44 KB |
-|   5 | Cockpit actions      | `useCockpitWidgetAnalysisAction`, `useCockpitFrictionProposalAction`, `useCockpitActivityHydration` |    5 tests, 57 KB |
-|   8 | Pi auth dialog       | `usePiAuthDialogController`                                                                         |    2 tests, 36 KB |
-
-`storageUsage`, `SchedulerDialog`, `CockpitAiTracePane` and `AboutDialog` are heavy suites but not separate slices: their owners have little or no decision code to extract. `AboutDialog` pairs because the suite also imports `AppSettingsModal`. `KanbanVelocityDialog` is not a separate slice: its velocity rules already live in the Kanban model, and the flagged code handles the chart viewport.
+From the repository root, run `node scripts/check_frontend_decisions.mjs --report` to see flags and allowances, untyped render suites that import flagged modules directly or through a same-named component's hook, and the heaviest suites with their production owners even when unflagged. The check uses syntax, not data flow: indirect calls through props can be missed, and local layout logic can be flagged. A large suite can have little or no decision code in its owner. Read the owner and the paired modules before choosing what to extract.
 
 ## Ongoing maintenance
 
