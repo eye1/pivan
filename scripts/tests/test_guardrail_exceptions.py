@@ -152,6 +152,25 @@ class GuardrailExceptions(unittest.TestCase):
         self.assertIn(f"  - {LINT}:entries  x.py :: B007", text)
         self.assertIn(f"  ~ {SIZES}:entries  big.rs  (bytes 40000 -> 39000)", text)
 
+    def test_since_separates_byte_raises_from_lowers_and_keeps_old_and_new_sizes(self):
+        manifest = json.loads((self.root / BUDGETS).read_text())
+        manifest["exceptions"].append({"path": "a.md", "section": "(file)", "bytes": 50_000, "reason": SPECIFIC})
+        self.write_json(BUDGETS, manifest)
+        base = self.commit()
+        manifest["exceptions"][0]["bytes"] = 6900
+        manifest["exceptions"][2]["bytes"] = 51_000
+        self.write_json(BUDGETS, manifest)
+        result = self.registry(self.json_report("--since", base), BUDGETS, "exceptions")
+        self.assertEqual(result["added"], [])
+        self.assertEqual(result["changed"], [
+            {"identity": "a.md :: ## A", "fields": {"bytes": [7000, 6900]}},
+            {"identity": "a.md :: (file)", "fields": {"bytes": [50_000, 51_000]}},
+        ])
+        status, text, _ = self.run_report("--since", base)
+        self.assertEqual(status, 0)
+        self.assertIn("byte limits: 1 raised, 1 lowered", text.splitlines()[0])
+        self.assertIn("a.md :: (file)  (bytes 50000 -> 51000)", text)
+
     def test_optional_identity_fields_and_shared_fingerprints_stay_distinct(self):
         base = self.commit()
         self.write_json(BUDGETS, {"procedurePrompts": [{"path": "p.md", "reason": SPECIFIC}],

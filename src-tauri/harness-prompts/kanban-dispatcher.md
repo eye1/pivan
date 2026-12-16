@@ -31,7 +31,7 @@ Follow `task/SKILL.md` → Unified run contract and `pivan-harness task-start --
 
 ## 2. Read and start
 
-Read AGENTS.md. Apply `task/SKILL.md` → Reusing loaded guidance to the shared baseline (`task/SKILL.md`, `task/task-state.md`, `task/kanban-stages.md`); read any file without usable current content at its advertised path.
+Apply `task/SKILL.md` → Reusing loaded guidance to the shared baseline (`task/SKILL.md`, `task/task-state.md`, `task/kanban-stages.md`); read any file without usable current content at its advertised path.
 
 Read current task state:
 

@@ -66,6 +66,7 @@ describe("app-owned prompt corpus", () => {
       (["guided-create-task", "kanban-dispatcher"] as const).map(async (id) => {
         const { content } = await readBundledPromptTemplate(id);
         expect(content).not.toContain("### Bundled file:");
+        expect(content).not.toMatch(/\bread\s+`?AGENTS\.md/i);
         return content.split("\n").find((line) => line.includes("→ Reusing loaded guidance"));
       }),
     );
@@ -184,12 +185,16 @@ describe("app-owned prompt corpus", () => {
     const skills = "src-tauri/harness-skills/.agents/skills";
     const owner = readFileSync(join(skills, "task/SKILL.md"), "utf8");
     const boundary = owner.split("### Delivery before agent completion\n")[1].split("\n### ")[0];
-    expect(boundary).toMatch(/every PR required for the agreed delivery is merged/);
+    expect(boundary).toContain("every PR required for the agreed delivery must be merged");
     expect(boundary).toContain("task-execution.md#diagnosis-and-bounded-necessary-repair");
-    expect(boundary).toMatch(/Only the operator may explicitly accept completion/);
-    expect(boundary).toMatch(/cannot self-accept[\s\S]*actor-name attribution or silence/);
+    expect(boundary).toContain(
+      "Only explicit operator acceptance of this particular unfinished delivery",
+    );
+    expect(boundary).toMatch(
+      /Never infer it from A3, Start, no HITL[^\n]*actor-name attribution or silence/,
+    );
     expect(boundary).toContain("not runtime PR-state admission");
-    expect(boundary).toContain("no historical completion rewrite or automatic closer");
+    expect(boundary).toMatch(/no historical completion rewrite or automatic closer/i);
     for (const relative of ["task/task-lifecycle.md", "task/task-state.md", "gh-git/SKILL.md"]) {
       expect(readFileSync(join(skills, relative), "utf8")).toContain(
         "#delivery-before-agent-completion",
