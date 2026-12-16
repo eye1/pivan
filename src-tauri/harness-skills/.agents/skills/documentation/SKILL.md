@@ -34,7 +34,7 @@ Documents are read far more often than they are written, mostly by sessions that
 | Prompt              | Role, boundaries and pointers for one session type                   | Rules a skill already owns                             | 4 KB; 8 KB with procedure          |
 | Repository README   | What the project is, how to start, where to read next                | Contracts and internals                                | 15 KB                              |
 | Entry router        | Which guide to read for which change                                 | The contracts themselves                               | 16 KB, read whole                  |
-| Contract guide      | Current behavior, invariants and interfaces of one area              | Task history, evidence logs                            | 6 KB per section                   |
+| Contract guide      | Current behavior, invariants and interfaces of one area              | Task history, evidence logs                            | 6 KiB per section; 48 KiB per file |
 | Runbook             | Exact steps for one operation                                        | Policy and rationale                                   | 30 KB                              |
 | Task trace/evidence | Change decisions, observations, retired inventories and measurements | Live guidance, copies of superseded prose (use PR/Git) | No guidance budget; read as needed |
 | Release note        | The outcome for the operator                                         | The implementation story                               | One bullet, two sub-items          |

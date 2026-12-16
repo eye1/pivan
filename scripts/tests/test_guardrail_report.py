@@ -122,6 +122,31 @@ class GuardrailReviewPage(unittest.TestCase):
         self.assertEqual(len(facts["factsId"]), 16)
         self.assertEqual(self.facts()["factsId"], facts["factsId"])
 
+    def test_file_rows_use_the_guide_limit_in_facts_and_review(self):
+        rows = json.loads((self.root / BUDGETS).read_text())
+        rows["exceptions"].extend([
+            {"path": "docs/a.md", "section": "(file)", "bytes": 51_200, "reason": REASON},
+            {"path": "docs/fits.md", "section": "(file)", "bytes": 49_152, "reason": REASON},
+        ])
+        self.write_json(BUDGETS, rows)
+        self.commit("Record guide limits (#12)", "2026-01-03T00:00:00")
+        rows["exceptions"][0]["bytes"] = 6900
+        rows["exceptions"][1]["bytes"] = 52_224
+        self.write_json(BUDGETS, rows)
+        self.commit("Change whole guide and section separately (#13)", "2026-01-04T00:00:00")
+        facts = self.facts()
+        items = facts["docsOverBudget"]["items"]
+        self.assertEqual([(item["section"], item["bytes"], item["budget"], item["over"]) for item in items], [
+            ("(file)", 52_224, 49_152, 3072), ("## A", 6900, 6144, 756),
+        ])
+        raised = facts["limitChanges"]["raised"]
+        self.assertIn(("docs/a.md :: (file)", 51_200, 52_224),
+                      [(item["identity"], item["from"], item["to"]) for item in raised])
+        html = page.render(facts, None, "missing")
+        self.assertIn("lowered 2 times and raised 2 times", html)
+        self.assertIn("<b>a.md</b><br><span class='muted small'>(file)</span>", html)
+        self.assertIn("51 KB <span class='muted'>/ 48 KB</span>", html)
+
     def test_facts_report_rust_lint_count_limit_changes(self):
         self.write_json(RUST_LINT, {"entries": [{"path": "src-tauri/src/lib.rs", "lint": "clippy::indexing_slicing",
                                                "count": 2, "reason": REASON}]})

@@ -23,207 +23,237 @@
       "path": "docs/adr/0005-unsafe-ffi-invariants.md",
       "section": "## Decision",
       "bytes": 8598,
-      "reason": "Existing decision keeps the unsafe invariants together; adds the Web Inspector toggle to the native bridge invariant."
+      "reason": "Keep the recorded ADR decision intact as the provenance for the native FFI safety invariants."
     },
     {
       "path": "docs/app-operations.md",
       "section": "## Deterministic owning Remote CI Repair",
       "bytes": 6562,
-      "reason": "Existing interface contract includes wire cases and refusal conditions."
+      "reason": "Read Remote CI Repair target binding and refusal cases with its launch response so a broker cannot infer authority from a receipt."
     },
     {
       "path": "docs/app-operations.md",
       "section": "## Wire contract v1",
       "bytes": 6575,
-      "reason": "Existing interface contract includes wire cases and refusal conditions."
+      "reason": "Keep the v1 envelope, decoding rules and typed refusal responses together for clients implementing the wire protocol."
+    },
+    {
+      "path": "docs/backend-architecture.md",
+      "section": "(file)",
+      "bytes": 78482,
+      "reason": "Split the capability contracts by subsystem, keeping the dependency rules and capability read map in an architecture entry guide."
     },
     {
       "path": "docs/editor-documents.md",
       "section": "## Read-only tool log previews",
       "bytes": 8493,
-      "reason": "Existing preview contract keeps content boundaries, lifecycle and evidence together."
+      "reason": "Split preview admission and opening from byte rendering, lifetime and evidence."
     },
     {
       "path": "docs/features.md",
       "section": "## Cockpit",
       "bytes": 6434,
-      "reason": "Existing Cockpit reference groups related behavior and operator affordances."
+      "reason": "Split Cockpit features by surface: Overview, Session, Integration and Debug."
     },
     {
       "path": "docs/frontend-lint-enforcement.md",
       "section": "## Resolved feature ownership",
       "bytes": 6904,
-      "reason": "Existing ownership reference explains resolution and boundary cases together."
+      "reason": "Keep ownership resolution and ambiguous-path examples together so reviewers can predict which rule applies."
     },
     {
       "path": "docs/git-workflows.md",
       "section": "## Cockpit branch and local comparisons",
       "bytes": 9532,
-      "reason": "Existing Git workflow contract groups operation boundaries and behavior across cases."
+      "reason": "Split branch, working tree and upstream comparison contracts along their existing subheadings."
     },
     {
       "path": "docs/git-workflows.md",
       "section": "## Runtime contracts",
       "bytes": 6852,
-      "reason": "Existing Git workflow contract groups operation boundaries and behavior across cases."
+      "reason": "Split runtime Git ownership and admission from operation serialization and failure handling."
+    },
+    {
+      "path": "docs/integration-event-sources.md",
+      "section": "(file)",
+      "bytes": 85046,
+      "reason": "Move watcher and native Git event contracts into their own guides, retaining a shared event routing map."
     },
     {
       "path": "docs/integration-event-sources.md",
       "section": "## File watcher artifact and git metadata refresh",
       "bytes": 6344,
-      "reason": "Existing event-source contract groups lifecycle, ordering and integration conditions."
+      "reason": "Promote the watcher identity, routing and refresh contracts to separate sections."
     },
     {
       "path": "docs/integration-event-sources.md",
       "section": "## Native git sync",
       "bytes": 6811,
-      "reason": "Existing event-source contract groups lifecycle, ordering and integration conditions."
+      "reason": "Separate native Git admission and scheduling from its event publication and diagnostics."
     },
     {
       "path": "docs/integration-event-sources.md",
       "section": "## Pi RPC conformance matrix (current bundle)",
       "bytes": 7915,
-      "reason": "Existing event-source contract groups lifecycle, ordering and integration conditions."
+      "reason": "The conformance table aligns Pi event names, owner and effects in a single matrix for cross-event comparison."
+    },
+    {
+      "path": "docs/kanban-workflows.md",
+      "section": "(file)",
+      "bytes": 58233,
+      "reason": "Separate task record and compatibility operations from live workflow, renderer and dispatcher contracts."
     },
     {
       "path": "docs/kanban-workflows.md",
       "section": "## Await and failure contract",
       "bytes": 8533,
-      "reason": "Existing await contract keeps task-state outcomes and their failure semantics together."
+      "reason": "Keep the await lifecycle and its failed, cancelled and unknown settlement cases together to prevent treating pending evidence as success."
     },
     {
       "path": "docs/local-ci-history.md",
       "section": "## Category policy",
       "bytes": 6215,
-      "reason": "Existing history policy groups categories and selection boundaries."
+      "reason": "The selection categories and their evidence requirements form one policy table used to classify recorded runs."
+    },
+    {
+      "path": "docs/pivan-harness-cli.md",
+      "section": "(file)",
+      "bytes": 173615,
+      "reason": "T2291 replaces the long reference with a command index and owner-specific command guides."
     },
     {
       "path": "docs/pivan-harness-cli.md",
       "section": "## Atomicity, bounds and failure semantics",
       "bytes": 6167,
-      "reason": "Existing CLI reference groups the interface, limits and recovery behavior at its routed heading."
+      "reason": "T2291 moves atomicity, observation bounds and recovery failures into the managed Git operations guide."
     },
     {
       "path": "docs/pivan-harness-cli.md",
       "section": "## Attributed task completion",
       "bytes": 7704,
-      "reason": "Existing CLI reference groups the interface, limits and recovery behavior at its routed heading."
+      "reason": "T2291 moves finalization inputs and independent close outcomes into the task lifecycle guide."
     },
     {
       "path": "docs/pivan-harness-cli.md",
       "section": "## Commands",
       "bytes": 6493,
-      "reason": "The complete public command catalog includes a row for task-base-sync."
+      "reason": "Keep one row per public command in the command index so readers can compare routes without searching multiple tables."
     },
     {
       "path": "docs/pivan-harness-cli.md",
       "section": "## Explicit workspace maintenance publication",
       "bytes": 6172,
-      "reason": "Existing CLI reference groups the interface, limits and recovery behavior at its routed heading."
+      "reason": "T2291 moves exact workspace publication, refusal and reconciliation into its CLI group guide."
     },
     {
       "path": "docs/pivan-harness-cli.md",
       "section": "## Foreground PR merge and primary sync",
       "bytes": 10858,
-      "reason": "Existing CLI reference groups the interface, limits and recovery behavior at its routed heading."
+      "reason": "T2291 moves checked PR merge and primary checkout reconciliation into the delivery guide."
     },
     {
       "path": "docs/pivan-harness-cli.md",
       "section": "## Operational file manifest",
       "bytes": 7964,
-      "reason": "The dispatch parity table includes the task-base-sync runtime path."
+      "reason": "T2291 moves the operational-file dispatch and parity inventory out of the command index."
     },
     {
       "path": "docs/preferences-diagnostics.md",
       "section": "## Memory indicator visibility and current-run history",
       "bytes": 6344,
-      "reason": "Existing memory indicator contract keeps display semantics and observation limits together."
+      "reason": "Split memory indicator visibility and stale-state interpretation from sample lifetime and the history caps."
     },
     {
       "path": "docs/product-overview.md",
       "section": "## What it solves",
       "bytes": 6227,
-      "reason": "Existing overview groups concrete operator problems and how Pivan addresses them."
+      "reason": "Split the operator problem list by workspace navigation, task execution and delivery."
     },
     {
       "path": "docs/release-notes.md",
       "section": "## Release/version cut runbook",
       "bytes": 20571,
-      "reason": "Existing release runbook keeps the full ordered procedure and verification together."
+      "reason": "Move the ordered release cut procedure and artifact verification into a dedicated release runbook."
     },
     {
       "path": "docs/response-measurements.md",
       "section": "## Current-connection exclusive timing totals",
       "bytes": 14413,
-      "reason": "Existing measurement contract keeps accounting rules and evidence limits together."
+      "reason": "On the next timing-contract change, split exclusive timing attribution from diagnostic examples and evidence interpretation."
     },
     {
       "path": "docs/response-measurements.md",
       "section": "## Estimated current-context composition",
       "bytes": 6855,
-      "reason": "Existing measurement contract keeps accounting rules and evidence limits together."
+      "reason": "Keep context estimate inputs, attribution caveats and uncertainty together so a partial calculation is not read as measured usage."
     },
     {
       "path": "docs/sources-browser.md",
       "section": "## Confirmed worktree removal",
       "bytes": 7748,
-      "reason": "Existing removal contract groups confirmation, admission checks and effect boundaries."
+      "reason": "Read worktree removal identity, committed settlement, competing claims and final revalidation as one admission contract."
     },
     {
       "path": "docs/state-architecture.md",
       "section": "## Architecture rules A10-A15",
       "bytes": 8820,
-      "reason": "Existing state rules retain their invariants and examples under one route."
+      "reason": "Keep the numbered A10–A15 rules and their examples together as the architecture review reference."
     },
     {
       "path": "docs/state-architecture.md",
       "section": "## Slice boundaries",
       "bytes": 7769,
-      "reason": "Existing state rules retain their invariants and examples under one route."
+      "reason": "Split slice boundaries by state family and route the feature-specific tables from the state overview."
+    },
+    {
+      "path": "docs/task-scratch.md",
+      "section": "(file)",
+      "bytes": 50659,
+      "reason": "Separate resource-specific retention safeguards from scratch categories and the everyday close-time read map."
     },
     {
       "path": "docs/task-scratch.md",
       "section": "## Explicit recovery and disposable categories",
       "bytes": 6969,
-      "reason": "Existing scratch contract groups retention boundaries with exact recovery and verification steps."
+      "reason": "Separate explicit evidence recovery from resource-category placement and disposable output lifetimes."
     },
     {
       "path": "docs/task-scratch.md",
       "section": "## Warning-first pre-close hygiene",
       "bytes": 8842,
-      "reason": "Existing scratch contract groups retention boundaries with exact recovery and verification steps."
+      "reason": "Separate the executable-tree declaration format from the operator-facing hygiene and close-time prerequisites."
     },
     {
       "path": "docs/task-successors.md",
       "section": "## Guided creation recipe",
       "bytes": 7705,
-      "reason": "Existing guided creation recipe keeps ordered steps and consent boundaries together."
+      "reason": "Keep declaration, review, approval and Start order together so the creation recipe does not imply execution consent."
     },
     {
       "path": "docs/workspace-browsing.md",
       "section": "## Files storage estimates",
       "bytes": 6869,
-      "reason": "Existing storage estimate contract groups observation limits, classifications and display behavior."
+      "reason": "Split estimate classification and sampling limits from refresh behavior and the confirmed cleanup entry point."
     },
     {
       "path": "src-tauri/harness-prompts/guided-create-task.md",
       "bytes": 9072,
-      "reason": "Existing intake and publication procedure exceeds the procedure budget; retain the complete flow until rare detail can move to its owner."
+      "reason": "T2294 routes rare guided intake and publication instructions to the task skill while retaining the template inputs."
     },
     {
       "path": "src-tauri/harness-prompts/kanban-dispatcher.md",
       "bytes": 9880,
-      "reason": "Existing dispatcher run contract exceeds the procedure budget; retain required gates, handoff instructions and the post-finalization follow-up rule until duplication can be removed."
+      "reason": "T2294 removes duplicated run-contract detail while keeping the dispatcher inputs and handoff format."
     },
     {
       "path": "src-tauri/harness-skills/.agents/skills/task/kanban-json-schema.md",
       "bytes": 19232,
-      "reason": "Existing field reference includes control and historical compatibility detail needed by task workers."
+      "reason": "Move the field-use and cardinality matrix into a focused schema helper, retaining field validation and compatibility routes here."
     },
     {
       "path": "src-tauri/harness-skills/.agents/skills/task/task-execution.md",
       "bytes": 18734,
-      "reason": "Holds on-demand execution and recovery procedures, including saved CI and foreground waiting, checked merge and stop details kept off the preloaded task entry."
+      "reason": "Keeps saved CI, foreground waiting, checked merge and stop details out of the preloaded task entry. Move diagnosis and repair to a focused helper to fit."
     }
   ]
 }

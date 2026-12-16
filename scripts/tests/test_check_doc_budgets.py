@@ -1,3 +1,5 @@
+from contextlib import redirect_stderr
+import io
 import json
 from pathlib import Path
 import unittest
@@ -84,6 +86,76 @@ class TestDocBudgets(unittest.TestCase):
                 self.write_size(path, section, limit)
                 self.manifest(procedures=[row(PROCEDURE)])
 
+    def write_guide(self, size):
+        width, remainder = divmod(size, 9)
+        content = []
+        for index in range(9):
+            heading = f"## Section {index}\n".encode()
+            content.append(heading + b"x" * (width + (index < remainder) - len(heading) - 1) + b"\n")
+        self.write(GUIDE, b"".join(content))
+
+    def test_whole_guide_limit_and_exact_size_record(self):
+        limit = 49_152
+        self.write_guide(limit)
+        self.assertEqual(budgets.check(self.root), [])
+        self.write_guide(limit + 1)
+        self.assert_failure(f"{GUIDE} [(file)]", "new violation", "49,153 bytes", "budget 49,152")
+        self.manifest(procedures=[row(PROCEDURE)], exceptions=[row(GUIDE, limit + 1, "(file)")])
+        self.assertEqual(budgets.check(self.root), [])
+        self.write_guide(limit + 2)
+        self.assert_failure(f"{GUIDE} [(file)]", "growth", "recorded 49,153")
+        self.manifest(procedures=[row(PROCEDURE)], exceptions=[row(GUIDE, limit + 2, "(file)")])
+        self.write_guide(limit + 1)
+        self.assert_failure(f"{GUIDE} [(file)]", "unlowered shrink", "lower the record")
+        self.write_guide(limit)
+        self.assert_failure(f"{GUIDE} [(file)]", "stale exception", "remove")
+        self.manifest(procedures=[row(PROCEDURE)])
+        self.assertEqual(budgets.check(self.root), [])
+
+    def test_task_ids_in_anchors_and_atx_headings_fail(self):
+        cases = (
+            (GUIDE, b'<a id="route-t1234"></a>\n', "anchor"),
+            (PLAIN_PROMPT, b"<a class='route'\n  name='older-t1234-alias'></a>\n", "anchor"),
+            ("README.md", b"# Published under T1234\n", "heading"),
+            (f"{budgets.SKILLS}/task/SKILL.md", b"   ######\tRule (T1234)\n", "heading"),
+        )
+        for path, content, kind in cases:
+            with self.subTest(path=path, kind=kind):
+                original = (self.root / path).read_bytes() if (self.root / path).exists() else b""
+                self.write(path, b"Intro\n" + content)
+                self.assert_failure(f"{path}:2: task-ID {kind}", "without a task ID")
+                if original:
+                    self.write(path, original)
+                else:
+                    (self.root / path).unlink()
+
+    def test_fenced_code_and_prose_are_not_anchor_violations(self):
+        self.write(GUIDE, b'An example task is T1234.\n<a data-id="route-t1234"></a>\n'
+                   b'## T12345 is not a task ID\n````md\n<a id="route-t1234"></a>\n```\n'
+                   b'## T1234\n````\n~~~md\n# T2345\n<a name="old-t2345"></a>\n~~~\n')
+        self.assertEqual(budgets.check(self.root), [])
+        content = (self.root / GUIDE).read_bytes()
+        self.write(GUIDE, content + b"## Now outside the fence (T1234)\n")
+        self.assert_failure(f"{GUIDE}:13: task-ID heading")
+
+    def test_named_file_warning_band_exits_successfully(self):
+        for path, _, limit in CASES:
+            if path in budgets.FILE_LIMITS:
+                self.write_size(path, None, limit // 2)
+        router = "docs/pivan-overview.md"
+        self.write_size(router, None, 15_565)
+        self.write_size(SCENARIO, None, 47_999)
+        warning = io.StringIO()
+        with redirect_stderr(warning):
+            self.assertEqual(budgets.main(self.root), 0)
+        self.assertEqual(warning.getvalue(),
+                         f"warning: {router}: near file budget: 15,565 bytes of 16,384 (819 bytes remaining)\n")
+        self.write_size(router, None, 15_564)
+        warning = io.StringIO()
+        with redirect_stderr(warning):
+            self.assertEqual(budgets.main(self.root), 0)
+        self.assertEqual(warning.getvalue(), "")
+
     def test_both_dev_bridge_failures_keep_recipe_guidance(self):
         for path, limit in ((BRIDGE, 30_000), (SCENARIO, 48_000)):
             with self.subTest(path=path):
@@ -150,6 +222,7 @@ class TestDocBudgets(unittest.TestCase):
             ([{**valid, "path": f"{budgets.PROMPTS}/nested/not-covered.md"}], "covered Markdown path"),
             ([{**valid, "section": None}], "name the H2 heading"),
             ([row(BRIDGE, 31_000, HEADING)], "whole file"),
+            ([row(BRIDGE, 31_000, "(file)")], "whole file"),
             ([valid, valid], "duplicate exception"),
         )
         for entries, error in invalid_cases:
