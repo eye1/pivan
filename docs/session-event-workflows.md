@@ -158,8 +158,6 @@ cannot start a new readiness reconciliation. This is frontend follow-up suppress
 not cancellation or rollback of native/thunk work already admitted; those owners retain
 their identity/stale-read/admission checks.
 
-<a id="enforced-dependencies-and-migration-handoff"></a>
-
 ## Enforced dependencies and current composition
 
 `frontend-tooling/frontend-ownership.json` declares owners, outside-feature assignments and
@@ -169,10 +167,9 @@ own inward modules and checked pure leaves. Existing reused DTOs/diagnostic/name
 are explicitly pure-shared in place; `types/piRpcDiff.ts` owns the diff wire
 contract, so `types/piRpc.ts` does not import mixed `types.ts`.
 `shared/piThinkingLevel.ts` is the leaf normalization contract. Consumers import
-these leaves directly; no root diff re-export or obsolete event-router
-compatibility facade remains. Existing A14 event-only and transport restrictions cover every new event
-adapter and application owner; pure-shared files also reject ambient effects. The
-response hotspot exemption was removed, not copied or enlarged.
+these leaves directly; do not add a root diff re-export or event-router facade.
+A14 event-only and transport restrictions apply to event adapters and application
+owners; pure-shared files also reject ambient effects.
 
 Exact outer compatibility edges remain, not inward exemptions:
 
@@ -184,7 +181,4 @@ Exact outer compatibility edges remain, not inward exemptions:
 | Subscriptions/context                              | Platform typed transport/profiling, app React lifetime and erased Redux contract; the supplied browser clock stays outer.                             |
 | Presentation                                       | Session-interaction callbacks and command-response focus acknowledgment.                                                                              |
 
-These are checked current composition contracts, not promised future removals.
-Inward code cannot import outer adapters through a historical ledger. Do not recreate deleted
-`hooks/piRpcEventRouter`, `hooks/piRpcResponseHandlers`, `hooks/piRpcEventRouting` or
-`lib/piRpcToolMetadata`; policy belongs to this feature.
+Inward code cannot import outer adapters; event policy belongs to this feature.

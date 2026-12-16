@@ -3,8 +3,6 @@
 Execution coordination, presentation and native authority have separate owners.
 Explicit Resume preserves saved QA/review/deploy HITL gates.
 
-<a id="five-stage-projection-and-compatible-writes-t1612"></a>
-
 ## Five-stage projection and compatible writes
 
 The board projects five ordered stages: Intake, Implementation, Validation,
@@ -26,9 +24,8 @@ updating their existing substate/run-state. Bookkeeping remains same-lane and ca
 change execution or PR metadata. The pre-close done preset is not finalization.
 Scheduler observations (including failed/succeeded settlement and Resume) preserve
 selected stage/ownership/controls; explicit fresh Start retains Implementation entry.
-Strict malformed-known-field/unsupported-version refusals and opaque extensions
-are unchanged. No schema migration or scan-time mutation occurs; old installed
-helpers may retain old preset semantics until separately authorized adoption.
+Malformed known fields and unsupported versions still refuse; extensions stay opaque.
+Old installed helpers may retain old preset semantics until separately authorized adoption.
 
 <a id="t1131-restored-flow-contract"></a>
 
@@ -62,7 +59,7 @@ safeguards remain independent. Native ownership guards reject competing workers
 and Resume opens the exact saved transcript without a second session switch.
 Latest valid v1 Done transition precedes trace fallback; missing/invalid stored
 starts remain exclusions, without scan/render recovery. See
-[execution-time evidence](execution-time-evidence.md#migrated-records-use-ordinary-v1-timing-t1182).
+[ordinary v1 timing for converted records](execution-time-evidence.md#migrated-records-use-ordinary-v1-timing).
 
 The provider-free real-app regression is `python3 scripts/smoke_simple_kanban.py
 --scratch <fresh-task-scratch-child> --instance <name> --port <vite-port>
@@ -75,8 +72,6 @@ This schema1 flow reconciles only proven cancellation-only pending replacement; 
 It retains cancelled history and asynchronous ownership, not synthetic success,
 new schema fields, a recovery subsystem or permission to reset failed schedulers.
 
-<a id="schema-v1-additive-compatibility-t1281"></a>
-
 ## Schema-v1 additive compatibility
 
 Supported v1 readers validate required known keys and recognized values, not an
@@ -85,7 +80,7 @@ opaque JSON of any shape, including extra HITL gate names. They are not policy,
 approval, execution intent or successful observations. Unsupported versions,
 malformed known fields, native ownership, Stop/Pause and writer admission still
 refuse independently. This applies to active, not-started and terminal records;
-no read/scan migration or schema-corruption warning is emitted for extras alone.
+extras alone emit no schema-corruption warning.
 
 Python writers retain raw documents; TypeScript projections copy own properties
 before overwriting validated known fields; native serde uses flattened extension
@@ -112,8 +107,6 @@ Schema-v1 `scheduler.deadline` is optional inert legacy input (including malform
 
 The dispatcher renderer rejects obsolete constraints in the app-owned compiled corpus with a source-correction/rebuild diagnostic. It never aligns or edits workspace prompt copies. Already-delivered session prompts and historical tasks remain unchanged; operators receive new corpus bytes through a subsequent app update.
 
-<a id="current-qa-failure-projection-t1629"></a>
-
 ## Current QA failure projection
 
 Done and Cancelled cards do not show **blocked** or **QA failed**. On unfinished
@@ -123,8 +116,6 @@ current substates `QA failed`, `Validation failed`, `Failed guardrail`, and
 handoff, history and worker outcomes do not establish a current QA failure; absence
 of the badge does not mean QA passed. CI, worker, guardrail details and continuation
 retain their independent facts and controls.
-
-<a id="card-hints-and-deliberate-details-t1530"></a>
 
 ## Card hints and deliberate details
 
@@ -143,8 +134,6 @@ clicked control's action. Card and Details buttons open or replace the target;
 interactions inside the rail or its portaled dialogs do not dismiss it. Close remains
 available by keyboard. Navigation to Cockpit or an editor artifact retains the target
 unless it was deliberately dismissed; Start/Resume never force Details open.
-
-<a id="task-details-and-version-provenance-t1502"></a>
 
 ## Task Details and version provenance
 
@@ -203,17 +192,13 @@ and a failed refresh marks retained facts last known; neither becomes clean or z
 
 Both Kanban and Cockpit use the shared Details renderer: **General info** retains the former Operator next step contents and places **Created with Pivan** and **Implemented with Pivan** after Last updated and Run ID. The unchanged Task resources section immediately precedes Workspace and branch context. Missing version evidence displays Unknown; there is no read-time mutation or historical backfill.
 
-The [schema contract](../src-tauri/harness-skills/.agents/skills/task/kanban-json-schema.md#pivan-version-provenance-t1502) owns both optional nullable root strings. Creation captures the creating harness distribution once; confirmed Start and successful explicit exact-session Resume obtain the running app's native About.version through the existing outer service composition. First known values survive later runs and ordinary writers. A newly observed legacy Resume is prospective provenance, not proof of its original historical implementation. These facts grant no lifecycle/start/merge authority; existing ownership, controls, expected-content and partial-write semantics remain unchanged.
-
-<a id="planner-model-and-clean-model-labels-t1509"></a>
+The [schema contract](../src-tauri/harness-skills/.agents/skills/task/kanban-json-schema.md#pivan-version-provenance) owns both optional nullable root strings. Creation captures the creating harness distribution once; confirmed Start and successful explicit exact-session Resume obtain the running app's native About.version through the existing outer service composition. First known values survive later runs and ordinary writers. A newly observed legacy Resume is prospective provenance, not proof of its original historical implementation. These facts grant no lifecycle/start/merge authority; existing ownership, controls, expected-content and partial-write semantics remain unchanged.
 
 ## Planner model and clean model labels
 
 The shared Kanban/Cockpit Task brief summary places **Planner model** then **Execution model** after the Execution field. Known values show only `provider/model`; absent/unresolvable evidence shows Unknown. The presentation recognizes only the existing App Settings default, explicit Start override and Pi current model suffixes, preserving punctuation in real IDs. Raw execution facts/warnings remain unchanged. The summary reflows with pane width and long values wrap. Adjacent version/info/resource behavior remains unchanged.
 
-The [planner schema contract](../src-tauri/harness-skills/.agents/skills/task/kanban-json-schema.md#planner-model-provenance-t1509) owns the optional nullable field, original-attempt capture and live native binding. Canonical creation snapshots the exact guided session's actual model before reservation/publication retries, then the original committed object retains it across delayed receipts, pending reconciliation, cost updates and later model switches/Start/Resume. No read-time default/backfill, model-selection change, approval or Start effect is introduced; old/unavailable evidence remains Unknown. [Runtime adoption](components-overview.md#runtime-dependencies-and-delivery) applies.
-
-<a id="new-task-configuration-validation-t1469"></a>
+The [planner schema contract](../src-tauri/harness-skills/.agents/skills/task/kanban-json-schema.md#planner-model-provenance) owns the optional nullable field, original-attempt capture and live native binding. Canonical creation snapshots the exact guided session's actual model before reservation/publication retries, then the original committed object retains it across delayed receipts, pending reconciliation, cost updates and later model switches/Start/Resume. No read-time default/backfill, model-selection change, approval or Start effect is introduced; old/unavailable evidence remains Unknown. [Runtime adoption](components-overview.md#runtime-dependencies-and-delivery) applies.
 
 ## New-task configuration validation
 
@@ -254,8 +239,6 @@ rerun; do not clear a lock to force classification. For workspaces without the
 backfill, coordinate an equivalent classification-only update before adoption.
 Rerun `kanban-json-validate` to verify the result. There is no automatic migration.
 
-<a id="recorded-pr-delivery-feedback-t1280"></a>
-
 ## Recorded PR delivery feedback
 
 Done and Cancelled cards are eligible for a PR badge for 72 hours after a known
@@ -283,10 +266,8 @@ Known fields are validated across Python/TypeScript/native readers; opaque addit
 remain retained. This acknowledges intentionally unfinished delivery, not evidence,
 content approval or unattended merge consent. Same-identity ordinary refreshes retain
 it unless explicitly replaced/cleared. Use the supported [descriptive CLI writer](pivan-harness-cli.md#pr-delivery-disposition)
-for one existing repository/PR, including after Done. No migration/backfill occurs;
-[matching-participant adoption](components-overview.md#runtime-dependencies-and-delivery) applies.
-
-<a id="checklist-progress-reminders-t1751"></a>
+for one existing repository/PR, including after Done. Use
+[matching participants](components-overview.md#runtime-dependencies-and-delivery).
 
 ## Checklist progress reminders
 
@@ -312,8 +293,6 @@ output (`task-finalize --capabilities`, `task-pr --dry-run`) stays unchanged.
 reflects the pre-close state. Missing, non-UTF-8 or unaddressable checklists are
 silent; an internal error is at most one stderr note. `checklist`, `sync-progress`
 and `checklist verify` are unchanged.
-
-<a id="proposed-ticket-review-t1148"></a>
 
 ## Proposed ticket review
 
@@ -347,8 +326,6 @@ Start/dispatcher eligibility and Resume traceability independently refuse Propos
 Unknown/newer-schema warning records do not gain a Review or execution action.
 No approval journal, state migration or automatic task worker is introduced.
 
-<a id="exact-queued-merge-controls-t1230"></a>
-
 ## Exact queued merge controls
 
 Task Details has no merge inspection/delegation/revocation controls.
@@ -359,13 +336,9 @@ session still owns the next action, not an invented operator approval step.
 
 For delivery-session ownership and foreground CI/merge, apply [task's run
 contract](../src-tauri/harness-skills/.agents/skills/task/SKILL.md#unified-run-contract).
-[Legacy compatibility](monitoring-workflows.md#exact-revocable-unattended-merge-t1230)
-keeps strict v1/v2 history and in-flight facts readable, with no control operation,
-replay or migration. No replacement advanced
-panel is added. Stop/Pause and all independent gates remain. Facts never navigate,
-grant, launch or certify delivery.
-
-<a id="dispatcher-instruction-hierarchy-t1484"></a>
+[Unattended merge compatibility](monitoring-workflows.md#exact-revocable-unattended-merge)
+owns strict v1/v2 history and in-flight facts. Stop/Pause and independent gates still
+apply. Facts never navigate, grant, launch or certify delivery.
 
 ## Dispatcher instruction hierarchy
 
@@ -443,8 +416,8 @@ launch preference adapters and session interaction fact actions.
 App composition binds cockpit activation and shared harness facts, Workspace's public
 refresh API, Git projections and platform services through the checked named public
 contracts. Shared root/store contracts and platform transport have explicit owners in
-`frontend-tooling/frontend-ownership.json`; there is no pending migration ledger. Task-created
-receipt/recovery and retention protocols retain their own transport and lifetime owners.
+`frontend-tooling/frontend-ownership.json`. Task-created receipt/recovery and retention
+protocols have separate transport and lifetime owners.
 
 Kanban exposes only the three Start gesture types through `domain/startIntent.ts` for
 app command composition. The mixed scheduler facade is private; its duplicate prompt
@@ -494,8 +467,6 @@ and before awaiting task artifacts or sending continuation input. The fresh work
 scan supplies relative-path resolution. Kanban keeps its explicit task assignment;
 it does not use picker task inference or reconstruct diffs from current disk/Git.
 
-<a id="confirmed-start-lifecycle-t1412"></a>
-
 ### Confirmed Start lifecycle
 
 All manual, guided, shared and successor Starts use one lifecycle promotion owner in
@@ -523,8 +494,6 @@ Fresh Start and explicit Resume are deliberately not a new transactional protoco
 An interrupted native launch, partial filesystem write or stale cross-process edit
 still requires existing native recovery/operator evidence. Frontend fakes cannot
 prove disk atomicity, consent validity or a live provider outcome.
-
-<a id="unfinished-task-resume-availability-t1025"></a>
 
 ## Unfinished-task Resume availability
 
@@ -569,8 +538,6 @@ existing exact-file continuation, retained name/history, prompt suppression and
 saved HITL gates remain authoritative. Connected tests replace only external IO;
 disposable visual smoke separately verifies cold-mount availability.
 
-<a id="action-scoped-explicit-continuation-t1231"></a>
-
 ## Action-scoped explicit continuation
 
 Explicit Start (including a native operator-message request) does not use blocked
@@ -595,8 +562,6 @@ applies; older participants can retain their former semantic refusal. No claims
 are cleared or live sessions adopted. Rollback preserves transcripts and current
 controls and must reconcile any live/uncertain worker first; prefer a compatible
 forward fix rather than erase observations to satisfy an old reader.
-
-<a id="plain-language-stop-explanations-t1260"></a>
 
 ## Plain-language stop explanations
 
@@ -657,8 +622,6 @@ Tasks with human approval gates, Stop/Pause, questions, queued input, active too
 
 The feature is off by default. See [Kanban settings](preferences-diagnostics.md#kanban-auto-continue) to enable it. Manual Resume is unchanged.
 
-<a id="mechanical-launch-readiness-t1232"></a>
-
 ## Mechanical launch readiness
 
 The shared app/helper verifier checks the canonical target and actual consumed
@@ -678,8 +641,6 @@ Provider-free real-app coverage adds `--mechanical-readiness` to
 packet bytes and digest, then actual Start creates missing trace and exact-session
 Resume retains adjacent unsupported records. Inspect captures separately.
 
-<a id="semantic-session-compatibility-t1017"></a>
-
 ## Semantic session compatibility
 
 Five operations cover the existing wire seam: `readCurrentModel`, `setModel`,
@@ -697,8 +658,6 @@ and error identity remain unchanged.
 
 [`task/kanban-json-schema.md`](../src-tauri/harness-skills/.agents/skills/task/kanban-json-schema.md) owns the field contract; this section owns record operations and history.
 
-<a id="supported-only-validation-after-t1182"></a>
-
 ### Supported-only validation
 
 Strict and local Check sweeps require schema1. Schema2/3 archives have no separate validator, in-memory projection or manual-removal admission path.
@@ -711,7 +670,7 @@ The v1 reader also accepts optional `remoteCi.runHistory[].coverage` with requir
 
 Sources confirmed worktree-only removal uses strict supported metadata and committed provenance to assess manual settlement. Unsupported versions refuse. The [manual activity protections](task-scratch.md#activity-coordination-and-manual-separation) distinguish a live worker from a stale saved claim without erasing history. File/cwd use, unique ownership/association, reference/alias and clean delivered Git proofs also remain mandatory through final pre-effect revalidation. This assessment grants no automatic-retention clock, writer, Resume, launch, delivery-assessment or finalizer authority.
 
-For schema1, the exact T0969 and T0994 checklist-created historical start-recovery suffixes can supply manual nonownership only with committed prior terminal history and a verified source-checklist digest, creation line and time at their introduction commit. T0969 retains its implementation/null/Coding suffix and typed relative source fact; T0994 requires its no-phase/null/null suffix, exact absolute same-task checklist path and original opaque evidence string. No on-disk sorting, generic unordered-history exception or automatic clock relaxation is performed. Genuine reopens, uncertain provenance and task-specific admission after retained settlement refuse. Workspace-only admission is a freshness input, not task-specific reopen proof; both scopes' original bytes/identity are bound through confirmation and final revalidation.
+For schema1, only the two exact checklist-created recovery forms in [`task_manual_settlement.py`](../tools/pivan-harness/runtime/agent/task_manual_settlement.py) can establish manual nonownership. Both need committed prior terminal history and the source-checklist digest, creation line and time verified at the introduction commit. The Implementation form requires the implementation/null/Coding suffix and typed relative source fact; the phase-less form requires the no-phase/null/null suffix, exact absolute same-task checklist path and original opaque evidence string. No on-disk sorting, generic unordered-history exception or automatic clock relaxation is performed. Genuine reopens, uncertain provenance and task-specific admission after retained settlement refuse. Workspace-only admission is a freshness input, not task-specific reopen proof; both scopes' original bytes/identity are bound through confirmation and final revalidation.
 
 Receipt-less manual targets require an independently unique concrete task association and current physical Git repository/registration/branch proof before any explicit-null claimant can be excluded through committed terminal nonownership and current absence of use. Unknown/missing/malformed identities, invalid existing receipts and competing aliases/claims still refuse. No receipt is adopted and automatic callers retain their existing strict ownership and aggregate admission semantics.
 

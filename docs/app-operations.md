@@ -26,8 +26,6 @@ production callers. Native Git/file operations remain native.
 
 `task_retention_ops` additionally owns `retention.sweep` (`task-local-resource-deletion`, `origin-branch-deletion` and `system-temp-deletion` effects), with `retention.inspect` as a read-only domain operation. Task resources come from the selected workspace's ownership records; the [system temp folder pass](task-scratch.md#system-temp-folder) uses the application environment. Neither operation accepts frontend-supplied deletion paths. See [terminal-task retention](task-scratch.md#automatic-terminal-task-retention) for eligibility, admission, ownership and evidence-expiry rules. Scheduling does not depend on Pi or Remote CI readiness. Open/resume sweeps are immediate; subsequent sweeps run one hour after completion. Lifecycle/CI hints and eligibility deadlines never accelerate cleanup or grant deletion authority.
 
-<a id="storage-proof-observation-t1512"></a>
-
 ## Storage proof observation
 
 `storage.disposable-inventory` remains a legacy read-only compatibility operation
@@ -111,7 +109,7 @@ live-effect authority. See [registration reconciliation and scope](task-scratch.
 are unsupported app operations. Old app-interface requests refuse before effects.
 Native/application observation never merges or starts a session. The task-start
 channel ignores leftover merge and handoff request or outcome files without writing
-new outcomes. See [merge compatibility](monitoring-workflows.md#exact-revocable-unattended-merge-t1230)
+new outcomes. See [merge compatibility](monitoring-workflows.md#exact-revocable-unattended-merge)
 for historical records, foreground delivery and how to reconcile unknown effects.
 
 ## Guided ready production
@@ -123,8 +121,6 @@ The native caller checks live consent and the selected workspace before invoking
 for a validated receipt. The shared creator producer returns `retained`, `skipped`,
 `sync-failed` or `unavailable`; only native claim can consume a written request.
 See [guided autostart](integration-event-sources.md#opt-in-verified-implementation-handoff).
-
-<a id="deterministic-owning-remote-ci-repair-t1545"></a>
 
 ## Deterministic owning Remote CI Repair
 

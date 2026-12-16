@@ -1,8 +1,7 @@
-<a id="frontend-app-composition-t1003"></a>
 
 # Frontend app composition
 
-The feature migration is complete. `frontend-tooling/frontend-ownership.json` declares feature
+`frontend-tooling/frontend-ownership.json` declares feature
 owners and explicit assignments outside `src/features/`. Within a declared feature,
 the folder determines ownership without per-file entries; unknown feature folders
 are rejected. Complete browser enumeration checks every source, CSS asset and ambient
@@ -48,8 +47,6 @@ is enforced for type imports and re-exports as well as value imports. Shared and
 platform modules cannot depend on feature policy or app implementation (only outer
 Redux adapters may reference the erased state contract).
 
-<a id="native-edit-menu-routing-t1337"></a>
-
 ## Native Edit menu routing
 
 The existing app lifecycle installs `hooks/nativeEditMenu.ts`. Working predefined
@@ -74,13 +71,11 @@ distinct evidence. Complete history checks before DOM self-capture: its cloned
 document/iframe can perturb WebKit history, so capture is not a neutral history
 observation.
 
-<a id="editor-composition-responsibilities-t1018"></a>
-
 ## Editor composition responsibilities
 
-`surfaces/EditorArea.tsx` still composes the shell, active keyed tab, shortcuts,
-launch dialogs and status/preferences surfaces. It no longer implements diff rows
-or board commands/toolbar markup:
+`surfaces/EditorArea.tsx` composes the shell, active keyed tab, shortcuts, launch
+dialogs and status/preferences surfaces. Feature owners supply diff rows and board
+commands and toolbar markup:
 
 - `features/git/ui/GitDiffViewer.tsx` owns selected-file text/image/loading/notice
   presentation. Its explicit values include `GitPreview`; it needs no Redux store,
@@ -103,7 +98,6 @@ identity is not promised; draft continuity is. No new store, persistence or feat
 dependency edge is required. The inventory admits only the named feature views;
 Kanban composition remains app-owned rather than a new feature-to-app entrypoint.
 
-<a id="public-contract-follow-up-t1019"></a>
 
 <a id="public-contract-follow-up"></a>
 
@@ -130,8 +124,7 @@ redaction, memory display/trend and export projections. Consumers include prefer
 UI/workflows, Redux instrumentation and the dev bridge. They have explicit inputs,
 no Redux/native/browser dependencies, and unchanged error/bounds/default semantics.
 Settings/About-specific workflows, sparkline/pressure policy and UI remain in the
-preferences feature. Shared model/thinking labels no longer reach through launch
-adapters to discover their contract.
+preferences feature. Shared model/thinking labels do not depend on launch adapters.
 
 Root `types.ts` defines workspace/task/browser-tree records only. Consumers use
 `shared/editorTabs`, `shared/cockpitFacts`, `shared/git`, `shared/monitoring`,

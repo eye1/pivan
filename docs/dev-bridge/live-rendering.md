@@ -91,7 +91,6 @@ CSS/HTML-hidden elements, `document.visibilityState`, `document.hasFocus()`, nat
 4. **Try only supported, hypothesis-driven recovery.** Correct a proven fixture/selector/readiness/identity mistake and re-exercise the unchanged assertion. If launch state is suspect and relaunch is authorized, retain evidence, stop only the owned instance through its live supervisor, then use a fresh disposable instance with distinct free ports and verify readiness/identity again. Never restart the operator app or kill by stored PID/name. Fresh launch is an isolation experiment, not a promised visibility fix. One unchanged retry needs evidence of transient timing/infrastructure; deterministic failures need diagnosis, not reruns to green. Stop unchanged loops and stop when no useful safe hypothesis remains; keep missing frame telemetry and unsupported recovery explicit.
 5. **Escalate only the unresolved required invariant after supported investigation.** If required assertions passed, finish quietly with exact limits, not a manual-visibility handoff. Otherwise name the still-failed invariant and why missing live/native evidence is necessary. Request manual visibility of the exact owned dev instance only when that is the supported next hypothesis and current policy permits seeking it, or an explicitly accepted fallback/blocker under the active task policy. Include instance/workspace/ports and current live ownership (or that it was stopped), tested revision/configuration, failed assertion, attempts/results, original error/log/DOM and inspected capture references, unavailable telemetry and the exact next action. Manual visibility alone is not a pass or an accepted fallback: after it changes, recheck the same failed scenario assertions (for changed follow: real resize/growth/follow, scrollback-pause, bottom-resume and adjacent outer-scroll behavior). Failed required smoke still blocks delivery unless the applicable authority explicitly accepts a disposition; do not silently substitute static evidence. Retain original failures even after recovery.
 
-<a id="observed-macos-case-and-remaining-gap-t1513"></a>
 
 <a id="observed-macos-case-and-remaining-gap"></a>
 
@@ -104,7 +103,6 @@ universal visibility fix. Unit clocks and DOM captures do not certify macOS live
 rendering. If required live progress still fails, retain original failures and
 report the boundary; do not silently substitute static evidence or change permissions.
 
-<a id="native-snapshot-feasibility-decision-t1520"></a>
 <a id="native-snapshot-feasibility-decision"></a>
 
 ## Native WebKit stills

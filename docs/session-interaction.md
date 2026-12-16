@@ -1,4 +1,3 @@
-<a id="session-interaction-t0993"></a>
 
 # Session interaction
 
@@ -33,8 +32,6 @@ Service doubles establish no native credential-write or cancellation guarantee.
 - Typed RPC/auth service tests check production serialization against mocked Tauri;
   those are adapter contracts, not native/durable integrity evidence.
 
-<a id="auth-response-settlement-t0986"></a>
-
 ## Auth response settlement
 
 A prompt-response invoke acknowledges the write, not the next UI state. A provider
@@ -49,12 +46,10 @@ payloads or credential semantics.
 
 ## Remote CI and session input
 
-[Protected-branch CI](monitoring-workflows.md#protected-branch-health-t1625) reports
+[Protected-branch CI](monitoring-workflows.md#protected-branch-health) reports
 observations without resuming sessions or sending prompts. Explicit repair and ordinary
 Resume retain their independent native gates. Unknown slash commands are sent to Pi
 as ordinary prompts.
-
-<a id="questionnaire-detection-allocation-cost-t1239"></a>
 
 ## Questionnaire detection allocation cost
 
@@ -105,8 +100,6 @@ Request IDs plus history/connection/context generations prevent late reads from
 repopulating released or replaced entries, including close/reopen during a read.
 The recovered string remains available for ordinary text selection; last disclosure
 release drops its full body from Redux/DOM.
-
-<a id="model-choices-and-authentication-presentation-t1727"></a>
 
 ## Queued operator input
 
@@ -214,8 +207,6 @@ fresh authoritative reads, not UI-cache certification. A vanished explicit overr
 keeps its provider/model payload and a visible unverified warning; it cannot silently
 become an unset override. Planning/implementation consent remains independent.
 
-<a id="screenshot-paste-and-readable-sources-t1383"></a>
-
 ## Screenshot paste and readable sources
 
 Shared Sidebar/Cockpit chat suppresses accompanying clipboard paths and prose when
@@ -247,8 +238,6 @@ Verified task copies survive session disposal but expire with existing scratch c
 Never commit/upload images; keep essential interpretation in durable task text and keep
 submitted images separate from smoke `screenshots/`.
 
-<a id="per-session-tool-boundary-guard-t1486"></a>
-
 ## Per-session tool-boundary guard
 
 The visibly labeled **Tool-boundary guard** checkbox at the far right of the outer
@@ -279,8 +268,6 @@ before execution; unknown/error strict decisions do not downgrade to baseline.
 [Policy, support, replay, limits and rollback](tool-boundary-guard.md) own the location
 table, finite strict envelope and nonvisual validation recipe.
 
-<a id="thinking-and-global-pi-configuration-t1261"></a>
-
 ## Thinking and global Pi configuration
 
 The Session status-bar thinking indicator opens a dedicated model-aware picker for
@@ -306,10 +293,10 @@ project configuration may override them. Already connected processes are unchang
 Malformed/unreadable configuration, wrong types, busy locks and failed writes are
 visible errors, never permission to erase the file or report success.
 
-## Delivered APIs and migration ledger
+## Session interaction ownership
 
 - `features/session-interaction/ui/`: session panel, input/status controls, transcript,
-  questionnaire and picker rendering. Props, keys and DOM behavior are unchanged.
+  questionnaire and picker rendering.
 - `hooks/`: local focus/scroll/history/autocomplete and auth presentation lifetimes.
 - `domain/`: questionnaire protocol, auth provider/prompt model, transcript feed plan,
   markdown and prompt-history models. No React, Redux, Tauri or platform effects.
@@ -320,8 +307,7 @@ visible errors, never permission to erase the file or report success.
   outcomes via injected ports. The domain model resolves a provider reference to a match
   or chooser. The hook renders outcomes and clears the API-key field on login settlement.
 - `application/inputCommands.ts`: command effects and input-facts-before-transport.
-  Prompt rejection remains visible through the original caller policy; the extraction
-  does not silently alter questionnaire transport failure behavior.
+  Callers surface prompt rejection, including questionnaire transport failures.
 - `application/sessionFork.ts`: flushes session timing before forking history, then
   applies the returned path or reports an error only while the request is current.
   The panel owns picker dismissal and adapts the existing timing and history effects.
@@ -329,10 +315,9 @@ visible errors, never permission to erase the file or report success.
   hydrate; named public workflow reused by Session and Debug. It validates durable
   path/type/tool identity and admits an optional caller-current guard around async
   boundaries. Caller/reducer retains loading/release settlement.
-- `state/`: original session slice and selectors, moved without state/schema changes.
-- `adapters/piAuth.ts`: unchanged native names/payloads; inward types in `domain/authTypes`.
-  `adapters/piImageAttachments.ts` remains effectful clipboard/native preparation, not
-  mislabeled pure policy.
+- `state/`: session slice and selectors.
+- `adapters/piAuth.ts`: native command names and payloads; inward types live in
+  `domain/authTypes`. `adapters/piImageAttachments.ts` owns clipboard/native preparation.
 - `shared/piActivity.ts`, `piRpcActivityLog.ts`, `pi.ts`, `piModel.ts`,
   `piSessionStatus.ts`, `pendingToolElapsed.ts`: actual event/launch/cockpit/interaction
   shared contracts. Pure type-only consumers do not import the Redux slice.
@@ -340,19 +325,14 @@ visible errors, never permission to erase the file or report success.
 - `session-launch/ui/PiSessionShellPresentation.tsx`: provider presentation stays with
   launch, retaining the single draft owner and using interaction public UI contracts.
 
-Exact public modules, acyclic public dependencies and legacy edges are checked in
-`frontend-tooling/frontend-ownership.json`; no barrel imports all features. Existing event and
-launch APIs are reused, not reimplemented. The old moved owners have no source/test
-consumers; no runtime compatibility wrappers were left. Slice/auth type re-exports
-remain only where mixed imports have real consumers; unused model re-exports were removed.
+`frontend-tooling/frontend-ownership.json` checks public modules and acyclic edges;
+no barrel imports all features. Reuse the public event and launch APIs.
 
 App composes the shared store/root contracts and cross-feature wiring; platform
 owns typed RPC and shared owns reused UI utilities. Cockpit owns inspection and
-selected-resume projection; Editor owns file navigation. Tool-boundary guard service/thunk remains its existing frontend
-adapter, not a native authority migration. The event hook remains the predecessor's
-published React lifecycle seam; moving Redux state does not relocate event ingestion.
-Feature-private/inward rejection and valid controls supplement all prior A13–A15,
-transport, helper React/JSX and existing exact complexity limits.
+selected-resume projection; Editor owns file navigation. The tool-boundary guard
+service and thunk are frontend adapters. The event hook owns React lifecycle wiring,
+not event ingestion. A13–A15, transport, React/JSX and complexity limits still apply.
 
 ## Evidence interpretation
 
@@ -361,5 +341,4 @@ input/steering payload ordering, durable reference recovery/missing references a
 real reducer rejection of a late released hydration while another session stays unchanged.
 `piAuthAdapter.flow.test.ts` verifies actual native command/event serialization with Tauri
 replaced; `piRpcService.flow.test.ts` retains RPC contracts. Neither implies native credential
-writes. Existing connected suites retain their collaborators and expected outcomes.
-Final isolated app smoke and post-sync local profile are recorded in the task/PR.
+writes.

@@ -1,4 +1,3 @@
-<a id="delegated-gui-task-creation-t1443"></a>
 
 # Delegated GUI task creation
 
@@ -157,8 +156,6 @@ transient Redux notifications.
 - Caller close/underlying session switch invalidates future launch authority.
   Workspace replacement rejects stale delivery/follow-ups. An already admitted
   creator is not automatically closed when its advisory caller stops.
-
-<a id="after-fork-new-clone-switch-or-resume-t1763"></a>
 
 ### After fork, new, clone, switch or resume
 

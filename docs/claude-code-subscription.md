@@ -30,7 +30,7 @@ unknown credentials without inferring API-key use or billing guarantees. Pre-lau
 controls prepare choices while the dialog is open; general choices need not wait
 for a slow/unavailable Claude Code catalog. Warm results are presentation-only, not
 authentication or launch authorization. Explicit unavailable selections remain visible
-and retained for launch verification. [Preparation lifetime](session-interaction.md#model-choices-and-authentication-presentation-t1727)
+and retained for launch verification. [Preparation lifetime](session-interaction.md#model-choices-and-authentication-presentation)
 owns reuse, cancellation and freshness limits. The full warning below is unchanged.
 
 The pin's fallback catalog can map an older model ID to a moving CLI alias, which
@@ -78,7 +78,7 @@ Model stream retains actual frontend-observed non-thinking coverage, independent
 Output availability. A replayed burst can legitimately be shorter than the existing
 two-second legend threshold; no slice or generation interval is fabricated. Thinking
 and confirmed execution retain their own attribution. See [measurement bases and
-limits](response-measurements.md#numbers-only-session-statistics-t1223).
+limits](response-measurements.md#numbers-only-session-statistics).
 
 ## Warning
 

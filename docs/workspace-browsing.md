@@ -4,8 +4,6 @@ The workspace feature groups Workspace/Sources browsing, file-entry operations, 
 controlled trees in `src/features/workspace/`. Workspace listings are shallow;
 Sources browsing does not drive recursive watchers.
 
-<a id="built-in-asset-browsing-t1708"></a>
-
 ## Built-in asset browsing
 
 Files uses one row: Workspace, Sources, Built-ins. Home/End and wrapping arrows
@@ -98,8 +96,6 @@ picks the next free numbered name, and **Skip** (including Escape) leaves both i
 alone. Successful transfers remain in place if another item fails. The tree refreshes
 and selects the last item placed without opening it.
 
-<a id="workspace-listing-freshness-t1694"></a>
-
 ## Workspace listing freshness
 
 Files → Workspace has an accessible **Refresh Workspace files** action beside Search.
@@ -137,8 +133,6 @@ Regression evidence: `workspaceFreshness.test.ts`, `workspaceRefreshControl.test
 bursts, slow reads/final follow-up, stale lifetimes, manual busy/error handling,
 no-follow refusal and independent owners. Actual macOS smoke separately proves vnode
 behavior and inspected changed/adjacent rendering; mocks are not OS-event evidence.
-
-<a id="files-storage-estimates-t1512"></a>
 
 ## Files storage estimates
 

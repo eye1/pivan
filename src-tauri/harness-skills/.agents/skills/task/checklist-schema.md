@@ -100,14 +100,11 @@ Exact `## Notes` must be last. Everything below is free-form/unparsed (including
 | R3   | Status uses canonical emoji/text                                        |
 | R4   | Bold Epic metadata follows status/blockers                              |
 | R5   | Retired: stored Progress metadata is ignored                            |
-| R6   | Retired: legacy summary presence is not required                        |
 | R7   | Active tasks have Goal                                                  |
-| R8   | Retired: legacy summary phase references are inert                      |
 | R9   | Phase headings match `### Phase N — Name` or `### Phase N`              |
 | R10  | Phase bodies contain checkboxes; structured blockers may precede them   |
 | R11  | Notes, if present, is last                                              |
 | R12  | No orphan text between H1/navigation and first H2                       |
-| R13  | Retired: legacy summary/body consistency is not checked                 |
 | R14  | Present creator is nonempty; required when creation state is `creating` |
 | R15  | Present Created at is canonical UTC and valid; required when creation state is `creating` |
 | R17  | Not started, In progress and Proposed checklists have checkboxes in the first `## Phases` section and no top-level `## Phase N` headings |
