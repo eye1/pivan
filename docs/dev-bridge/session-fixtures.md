@@ -200,6 +200,27 @@ total, live and after reopen. The real Bash delegate is covered separately by
 
 **`pi-fidelity` widget evidence.** The `widget-evidence` scenario persists twelve file reads, twelve distinct-generation context reads, twelve large non-read results and twelve failed calls with synthetic timing. Click each Indicators wrench and inspect its destination prompt and source-file pointers. `widget-evidence-live` keeps the session active for click-time checks before history refresh. The fixture runs no tools, publishes nothing and contacts no provider. Resume the source to exercise physical-line history, and a destination to check source-task inference isolation.
 
+<a id="quiet-context-chart-sample"></a>
+
+**Quiet Context chart sample.** The context reader suspends while the development WebView is hidden, so in a quiet run Indicators correctly shows Context composition as unavailable, and none of the fixtures above fills it. For chart layout or rendering checks, seed one accepted sample into a synthetic session through the bridge:
+
+```bash
+b=scripts/dev_bridge.sh
+"$b" dispatch '{"type":"harness/piRpcSessionRegistered","payload":{"cockpitSessionId":103,"rpcSessionId":"context-fixture","label":"Context fixture"}}'
+"$b" dispatch '{"type":"piRpc/sessionConnecting","payload":"context-fixture"}'
+"$b" dispatch '{"type":"piRpc/sessionConnected","payload":"context-fixture"}'
+"$b" dispatch '{"type":"piRpc/sessionStatusSnapshotUpdated","payload":{"sessionId":"context-fixture","currentModel":"fixture/context","contextWindow":200000}}'
+value='{"state":"known","capacity":200000,"occupied":100000,"estimate":{"partial":false,"reasons":[],"weights":{"instructions":5000,"tools":0,"conversation":3000,"toolActivity":0,"readMaterial":0,"injected":0,"summaries":0,"images":0}}}'
+for gen in $(seq 1 40); do
+  "$b" dispatch "{\"type\":\"piRpc/contextCompositionReceived\",\"payload\":{\"sessionId\":\"context-fixture\",\"connectionGeneration\":$gen,\"contextGeneration\":2,\"value\":$value}}"
+done
+```
+
+- The reducer silently drops a sample unless the session is connected, both generations match, and `capacity` equals the session's `contextWindow`. `contextGeneration` is 2 after connecting a new session and setting its model and capacity once. `connectionGeneration` counts every connection in the running app, and the bridge cannot read it, so the loop sends each candidate value. Only the matching one is accepted. In a disposable instance that had earlier connections, the matching value was 7, so the bound must exceed the app's connection count; 40 leaves room beyond that.
+- This sample renders 200K capacity, 50.0% Free, 46.0% Unattributed, 2.5% Instructions and 1.5% Conversation. To check estimator output instead, put `estimateContext` from `src/shared/contextComposition.ts` into `weights`. `src/__tests__/contextComposition.connected.test.tsx` is the authority for the payload shape.
+- Select the session, open Cockpit Indicators, then wait for `50.0%` in `.cockpit-context-composition`. Without a sample the panel shows only `Unavailable`, and `.cockpit-context-capacity` is not rendered at all, so `50.0%` is the wait target that proves the sample was accepted.
+- A seeded sample proves rendering only. Sampling, refresh and freshness are covered by the connected tests, or need an [explicitly authorized visible window](live-rendering.md#explicitly-authorized-visible-window) with a live session.
+
 **`pi-fidelity` inline diffs.** `inline-diffs` runs an `edit`, a `write` over an existing file and a `write` that creates a file, against fixture files in the workspace root, with real tool-result diff shapes. The Session feed shows each diff inline, live and after Resume; the created file renders the code preview rather than a diff.
 
 <a id="tool-log-links-and-previews"></a>
