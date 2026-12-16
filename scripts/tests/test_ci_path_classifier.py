@@ -177,6 +177,8 @@ class TestCiPathClassifier(unittest.TestCase):
 
     def test_harness_owned_exact_paths_select_harness_only(self):
         for path in ("scripts/check_harness_layers.py", "scripts/tests/test_check_harness_layers.py",
+                     "scripts/python_ast_paths.py", "scripts/python_test_separation.py",
+                     "scripts/tests/test_python_test_separation.py",
                      "tools/pivan-harness/harness-layers.json", "scripts/python-dead-code.json",
                      "scripts/check_production_file_sizes.py", "scripts/production-file-sizes.json",
                      "scripts/tests/test_check_production_file_sizes.py",

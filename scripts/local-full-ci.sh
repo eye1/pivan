@@ -467,7 +467,7 @@ if [ "$profile" != "none" ]; then
   python3 scripts/check_adr_code_locations.py
   step "Harness layers"
   python3 scripts/check_harness_layers.py
-  python3 -m unittest scripts.tests.test_check_harness_layers
+  python3 -m unittest scripts.tests.test_check_harness_layers scripts.tests.test_python_test_separation
   step "Production file sizes"
   python3 scripts/check_production_file_sizes.py
   python3 -m unittest scripts.tests.test_check_production_file_sizes

@@ -73,6 +73,12 @@ class TestHarnessLayers(unittest.TestCase):
         for finding in findings:
             self.assertIn(finding, output.getvalue())
 
+    def test_separation_finding_fails_guard_outside_the_harness_tree(self):
+        self.source("core")
+        self.declare(family("domain", "core"))
+        (self.root / "scripts" / "production.py").write_text("import pytest\n", encoding="utf-8")
+        self.check(1, "python-test-definition: scripts/production.py:1")
+
     def test_static_and_nested_outward_imports(self):
         self.source("core", """\
             def use():
