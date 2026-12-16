@@ -8,6 +8,7 @@ from friction_scan_files import (
     iter_session_files,
     load_rows,
     read_friction_text,
+    read_path_roots,
 )
 from friction_scan_rules import (
     AggregateSummary,
@@ -54,6 +55,7 @@ def scan(
             if session_dir is None:
                 raise SessionDiscoveryError
         files = iter_session_files(session_dir, limit)
+    read_roots = read_path_roots(workspace_root)
     sessions: list[SessionSummary] = []
     for path in files:
         rows = load_rows(path)
@@ -63,6 +65,7 @@ def scan(
             max_snippets=max_snippets,
             snippet_chars=snippet_chars,
             include_thinking_signals=include_thinking_signals,
+            read_roots=read_roots,
         )
         apply_min_tools(summary, min_tools)
         sessions.append(summary)
@@ -80,7 +83,8 @@ def scan(
                 )
             )
 
-    agg = summarize(sessions, session_dir, workspace_root, top_reads=top_reads, friction_files=friction_summaries)
+    agg = summarize(sessions, session_dir, workspace_root, top_reads=top_reads, friction_files=friction_summaries,
+                    read_roots=read_roots)
     if recent_entries > 0:
         entries: list[FrictionEntry] = []
         for path in friction_paths:

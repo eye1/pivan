@@ -15,7 +15,7 @@ if str(ROOT) not in sys.path:
 
 from scripts import rust_layers, rust_locking
 from scripts.check_production_file_sizes import CheckError
-from scripts.rust_source_syntax import cfg_test_only, group_end, rust_tokens, use_leaves
+from scripts.rust_source_syntax import cfg_test_only, declaration_list, group_end, rust_tokens, skip_test_item, use_leaves
 
 TAURI_SRC = ROOT / "src-tauri" / "src"
 BUILD_RS = ROOT / "src-tauri" / "build.rs"
@@ -163,10 +163,11 @@ class CapabilityGraph:
         except (OSError, ValueError) as error:
             self.errors.append(f'{rel}: unsupported capability source: {error}')
 
-    def scan(self, tokens: list[str], module: tuple, path: Path, directory: Path):
+    def scan(self, tokens: list[str], module: tuple, path: Path, directory: Path, list_kind: str | None = None):
         rel = str(path.relative_to(self.root))
         i = 0
         attributes = []
+        declaration_lists = {}
         while i < len(tokens):
             token = tokens[i]
             if token == '#' and tokens[i + 1:i + 2] == ['[']:
@@ -178,13 +179,7 @@ class CapabilityGraph:
                 i = end + 1
                 continue
             if any(cfg_test_only(attribute) for attribute in attributes):
-                while i < len(tokens) and tokens[i] not in ('{', ';'):
-                    if tokens[i] in ('(', '['):
-                        i = group_end(tokens, i)
-                    i += 1
-                if i == len(tokens):
-                    raise ValueError('unterminated cfg(test) item')
-                i = group_end(tokens, i) + 1 if tokens[i] == '{' else i + 1
+                i = skip_test_item(tokens, i, list_kind)
                 attributes = []
                 continue
             if token == 'pub':
@@ -250,6 +245,7 @@ class CapabilityGraph:
                 continue
             if token in ('fn', 'struct', 'enum', 'trait', 'type', 'const', 'static', 'union') and i + 1 < len(tokens):
                 self.items[module].add(tokens[i + 1])
+                declaration_lists.update(declaration_list(tokens, i))
             if token in ('macro_rules', 'extern') and tokens[i + 1:i + 2] in (['!'], ['crate']):
                 raise ValueError('macro definitions and extern crate aliases are unsupported')
             if token == 'include' and tokens[i + 1:i + 2] == ['!']:
@@ -261,7 +257,7 @@ class CapabilityGraph:
                 continue
             if token in ('{', '(', '['):
                 end = group_end(tokens, i)
-                self.scan(tokens[i + 1:end], module, path, directory)
+                self.scan(tokens[i + 1:end], module, path, directory, declaration_lists.get(i, 'expression'))
                 i = end + 1
                 continue
             if re.fullmatch(r'[^\W\d]\w*', token) and tokens[i + 1:i + 2] == ['::']:
