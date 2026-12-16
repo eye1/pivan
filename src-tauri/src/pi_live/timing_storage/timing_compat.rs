@@ -1,5 +1,5 @@
-use pivan_domain::pi_history::redaction::sanitize_diagnostic;
 use super::{valid, Envelope, Identity, MAX_BYTES, MAX_SAFE};
+use pivan_domain::pi_history::redaction::sanitize_diagnostic;
 use std::{fs::OpenOptions, io::Read, os::unix::fs::OpenOptionsExt, path::Path};
 
 pub(super) fn load(root: &Path, identity: &Identity) -> Result<Option<Envelope>, String> {
@@ -18,13 +18,23 @@ pub(super) fn load(root: &Path, identity: &Identity) -> Result<Option<Envelope>,
     let mut bytes = Vec::new();
     file.take(MAX_BYTES + 1)
         .read_to_end(&mut bytes)
-        .inspect_err(|e| eprintln!("[timing storage compat] read snapshot: {}", sanitize_diagnostic(&e.to_string())))
+        .inspect_err(|e| {
+            eprintln!(
+                "[timing storage compat] read snapshot: {}",
+                sanitize_diagnostic(&e.to_string())
+            )
+        })
         .map_err(|_e| "Timing snapshot read failed")?;
     if bytes.len() as u64 > MAX_BYTES {
         return Err("Timing snapshot exceeds bound".into());
     }
     let saved: Envelope = serde_json::from_slice(&bytes)
-        .inspect_err(|e| eprintln!("[timing storage compat] parse snapshot: {}", sanitize_diagnostic(&e.to_string())))
+        .inspect_err(|e| {
+            eprintln!(
+                "[timing storage compat] parse snapshot: {}",
+                sanitize_diagnostic(&e.to_string())
+            )
+        })
         .map_err(|_e| "Invalid timing snapshot")?;
     if !matches!(saved.schema_version, 1 | 2)
         || (saved.schema_version == 1 && saved.totals.split.is_some())

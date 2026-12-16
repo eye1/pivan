@@ -173,7 +173,12 @@ impl Channel {
                     Ok(raw) => raw
                         .trim()
                         .parse::<u64>()
-                        .inspect_err(|e| eprintln!("[task-created] parse ack: {}", sanitize_diagnostic(&e.to_string())))
+                        .inspect_err(|e| {
+                            eprintln!(
+                                "[task-created] parse ack: {}",
+                                sanitize_diagnostic(&e.to_string())
+                            )
+                        })
                         .map_err(|_e| "invalid task-created acknowledgment")?,
                     Err(e) if e.kind() == std::io::ErrorKind::NotFound => 0,
                     Err(e) => return Err(format!("task-created acknowledgment unavailable: {e}")),
@@ -399,7 +404,12 @@ impl Channel {
         }
         self.owner.verify(&self.directory.join("owner.lock"))?;
         launch_consent::remove(&self.directory)
-            .inspect_err(|e| eprintln!("[task-created] remove launch consent: {}", sanitize_diagnostic(&e.to_string())))
+            .inspect_err(|e| {
+                eprintln!(
+                    "[task-created] remove launch consent: {}",
+                    sanitize_diagnostic(&e.to_string())
+                )
+            })
             .map_err(|_e| "launch consent could not be invalidated")?;
         match fs::remove_file(self.directory.join("planner-history.json")) {
             Ok(()) => Ok(()),
@@ -463,7 +473,12 @@ impl Channel {
             *attempts += 1;
             let result = (|| {
                 let metadata = fs::symlink_metadata(&path)
-                    .inspect_err(|e| eprintln!("[task-created] receipt metadata: {}", sanitize_diagnostic(&e.to_string())))
+                    .inspect_err(|e| {
+                        eprintln!(
+                            "[task-created] receipt metadata: {}",
+                            sanitize_diagnostic(&e.to_string())
+                        )
+                    })
                     .map_err(|_e| "receipt-unavailable")?;
                 if !metadata.is_file() || metadata.len() > 16384 {
                     return Err("invalid-receipt-size-or-type");
@@ -475,21 +490,36 @@ impl Channel {
                     use std::os::unix::fs::OpenOptionsExt;
                     options.custom_flags(libc::O_NOFOLLOW);
                 }
-                let file = options.open(&path)
-                    .inspect_err(|e| eprintln!("[task-created] open receipt: {}", sanitize_diagnostic(&e.to_string())))
+                let file = options
+                    .open(&path)
+                    .inspect_err(|e| {
+                        eprintln!(
+                            "[task-created] open receipt: {}",
+                            sanitize_diagnostic(&e.to_string())
+                        )
+                    })
                     .map_err(|_e| "receipt-unavailable")?;
                 let mut raw = Vec::new();
                 file.take(16385)
                     .read_to_end(&mut raw)
-                    .inspect_err(|e| eprintln!("[task-created] read receipt: {}", sanitize_diagnostic(&e.to_string())))
+                    .inspect_err(|e| {
+                        eprintln!(
+                            "[task-created] read receipt: {}",
+                            sanitize_diagnostic(&e.to_string())
+                        )
+                    })
                     .map_err(|_e| "receipt-unavailable")?;
                 if raw.len() > 16384 {
                     return Err("invalid-receipt-size-or-type");
                 }
-                let receipt: Receipt =
-                    serde_json::from_slice(&raw)
-                        .inspect_err(|e| eprintln!("[task-created] parse receipt: {}", sanitize_diagnostic(&e.to_string())))
-                        .map_err(|_e| "invalid-schema")?;
+                let receipt: Receipt = serde_json::from_slice(&raw)
+                    .inspect_err(|e| {
+                        eprintln!(
+                            "[task-created] parse receipt: {}",
+                            sanitize_diagnostic(&e.to_string())
+                        )
+                    })
+                    .map_err(|_e| "invalid-schema")?;
                 self.validate(&receipt, workspace)
             })();
             match result {

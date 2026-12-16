@@ -34,11 +34,21 @@ fn bytes_limited(path: &Path, limit: u64) -> Result<Vec<u8>, String> {
     }
     let file = options
         .open(path)
-        .inspect_err(|e| eprintln!("[task-successor] open record: {}", sanitize_diagnostic(&e.to_string())))
+        .inspect_err(|e| {
+            eprintln!(
+                "[task-successor] open record: {}",
+                sanitize_diagnostic(&e.to_string())
+            )
+        })
         .map_err(|_e| "Successor record unavailable")?;
     let meta = file
         .metadata()
-        .inspect_err(|e| eprintln!("[task-successor] record metadata: {}", sanitize_diagnostic(&e.to_string())))
+        .inspect_err(|e| {
+            eprintln!(
+                "[task-successor] record metadata: {}",
+                sanitize_diagnostic(&e.to_string())
+            )
+        })
         .map_err(|_e| "Successor record unavailable")?;
     if !meta.is_file() || meta.len() > limit {
         return Err(format!(
@@ -52,7 +62,12 @@ fn bounded_bytes(reader: impl Read, limit: u64) -> Result<Vec<u8>, String> {
     reader
         .take(limit + 1)
         .read_to_end(&mut bytes)
-        .inspect_err(|e| eprintln!("[task-successor] read record: {}", sanitize_diagnostic(&e.to_string())))
+        .inspect_err(|e| {
+            eprintln!(
+                "[task-successor] read record: {}",
+                sanitize_diagnostic(&e.to_string())
+            )
+        })
         .map_err(|_e| "Successor record unreadable")?;
     if bytes.len() as u64 > limit {
         return Err(format!(
@@ -63,13 +78,23 @@ fn bounded_bytes(reader: impl Read, limit: u64) -> Result<Vec<u8>, String> {
 }
 fn read<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T, String> {
     serde_json::from_slice(&bytes(path)?)
-        .inspect_err(|e| eprintln!("[task-successor] parse record: {}", sanitize_diagnostic(&e.to_string())))
+        .inspect_err(|e| {
+            eprintln!(
+                "[task-successor] parse record: {}",
+                sanitize_diagnostic(&e.to_string())
+            )
+        })
         .map_err(|_e| "Invalid successor record schema".into())
 }
 fn read_binding(path: &Path) -> Result<Binding, String> {
     let raw = bytes_limited(path, BINDING_LIMIT)?;
     serde_json::from_slice(&raw)
-        .inspect_err(|e| eprintln!("[task-successor] parse binding: {}", sanitize_diagnostic(&e.to_string())))
+        .inspect_err(|e| {
+            eprintln!(
+                "[task-successor] parse binding: {}",
+                sanitize_diagnostic(&e.to_string())
+            )
+        })
         .map_err(|_e| "Invalid successor binding schema".into())
 }
 pub(crate) fn same_identity(saved: &str, current: &str) -> bool {
@@ -88,7 +113,12 @@ pub(crate) fn directory_identity(path: &Path) -> Result<String, String> {
     {
         use std::os::unix::fs::MetadataExt;
         let metadata = fs::symlink_metadata(path)
-            .inspect_err(|e| eprintln!("[task-successor] symlink_metadata: {}", sanitize_diagnostic(&e.to_string())))
+            .inspect_err(|e| {
+                eprintln!(
+                    "[task-successor] symlink_metadata: {}",
+                    sanitize_diagnostic(&e.to_string())
+                )
+            })
             .map_err(|_e| "Task identity unavailable")?;
         if !metadata.is_dir() {
             return Err("Task identity is not a directory".into());
@@ -114,7 +144,18 @@ fn write(path: &Path, value: &impl Serialize) -> Result<(), String> {
 }
 fn task(workspace: &Path, value: &str) -> Result<PathBuf, String> {
     let path = Path::new(value);
-    if !path.is_absolute() || path.canonicalize().inspect_err(|e| eprintln!("[task-successor] canonicalize task: {}", sanitize_diagnostic(&e.to_string()))).map_err(|_e| "Task unavailable")? != path {
+    if !path.is_absolute()
+        || path
+            .canonicalize()
+            .inspect_err(|e| {
+                eprintln!(
+                    "[task-successor] canonicalize task: {}",
+                    sanitize_diagnostic(&e.to_string())
+                )
+            })
+            .map_err(|_e| "Task unavailable")?
+            != path
+    {
         return Err("Noncanonical successor task".into());
     }
     let relative = path
@@ -330,7 +371,12 @@ fn records(run: &Run) -> Result<(), String> {
     let channel = Path::new(&run.channel);
     if channel
         .canonicalize()
-        .inspect_err(|e| eprintln!("[task-successor] canonicalize channel: {}", sanitize_diagnostic(&e.to_string())))
+        .inspect_err(|e| {
+            eprintln!(
+                "[task-successor] canonicalize channel: {}",
+                sanitize_diagnostic(&e.to_string())
+            )
+        })
         .map_err(|_e| "Successor channel unavailable")?
         != channel
     {

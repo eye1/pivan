@@ -1,10 +1,10 @@
-use pivan_domain::pi_history::redaction::sanitize_diagnostic;
 use super::{
     git, output_bounded, text, ComparisonContent, ComparisonEntry, GitComparison, NativeDiff,
 };
 use crate::git_image::{validate_image, MAX_BYTES};
 use pivan_application::git_inspection::GitPaths;
 use pivan_domain::git_inspection::{fallback, GitImagePreview};
+use pivan_domain::pi_history::redaction::sanitize_diagnostic;
 use std::{
     fs::OpenOptions,
     io::Read,
@@ -78,7 +78,12 @@ fn working(file: &Path) -> GitImagePreview {
         }
         let file = options
             .open(file)
-            .inspect_err(|e| eprintln!("[git comparison] open image: {}", sanitize_diagnostic(&e.to_string())))
+            .inspect_err(|e| {
+                eprintln!(
+                    "[git comparison] open image: {}",
+                    sanitize_diagnostic(&e.to_string())
+                )
+            })
             .map_err(|_e| fallback("unreadable", "Cannot open working-tree image."))?;
         if !file.metadata().is_ok_and(|m| m.is_file()) {
             return Err(fallback(
@@ -89,7 +94,12 @@ fn working(file: &Path) -> GitImagePreview {
         let mut bytes = Vec::new();
         file.take(MAX_BYTES + 1)
             .read_to_end(&mut bytes)
-            .inspect_err(|e| eprintln!("[git comparison] read image: {}", sanitize_diagnostic(&e.to_string())))
+            .inspect_err(|e| {
+                eprintln!(
+                    "[git comparison] read image: {}",
+                    sanitize_diagnostic(&e.to_string())
+                )
+            })
             .map_err(|_e| fallback("unreadable", "Cannot read working-tree image."))?;
         Ok(bytes)
     };
@@ -120,7 +130,12 @@ fn blob(root: &Path, revision: &str, path: &str, source: &'static str) -> GitIma
                 &["--literal-pathspecs", "ls-tree", "-z", revision, "--", path],
             )
         }
-        .inspect_err(|e| eprintln!("[git comparison] inspect blob: {}", sanitize_diagnostic(&e.to_string())))
+        .inspect_err(|e| {
+            eprintln!(
+                "[git comparison] inspect blob: {}",
+                sanitize_diagnostic(&e.to_string())
+            )
+        })
         .map_err(|_e| fallback("unreadable", "Cannot inspect image blob."))?;
         if mode.is_empty() {
             return Err(fallback(

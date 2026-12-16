@@ -307,7 +307,10 @@ pub(crate) async fn pi_rpc_prepare_guided_images(
     })
     .await
     .map_err(|e| format!("Image preparation interrupted: {e}"))??;
-    let mut sessions = state.0.lock().map_err(|_e| "Session registry unavailable")?;
+    let mut sessions = state
+        .0
+        .lock()
+        .map_err(|_e| "Session registry unavailable")?;
     let handle = sessions
         .get_mut(&session_id)
         .ok_or("Creator session is no longer available")?;

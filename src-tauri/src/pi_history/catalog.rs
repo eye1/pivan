@@ -1,7 +1,7 @@
 mod transcript_compat;
-use pivan_domain::pi_history::redaction::sanitize_diagnostic;
 use pivan_application::pi_history::SessionCatalogMeta;
 use pivan_domain::pi_history::metadata::SessionMeta;
+use pivan_domain::pi_history::redaction::sanitize_diagnostic;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::fs;
@@ -71,7 +71,12 @@ fn read_record(path: &Path) -> Result<Record, String> {
     }
     let file = fs::File::open(path).map_err(storage_error)?;
     let record: Record = serde_json::from_reader(file.take(MAX_RECORD_BYTES + 1))
-        .inspect_err(|e| eprintln!("[catalog] parse record: {}", sanitize_diagnostic(&e.to_string())))
+        .inspect_err(|e| {
+            eprintln!(
+                "[catalog] parse record: {}",
+                sanitize_diagnostic(&e.to_string())
+            )
+        })
         .map_err(|_e| "Resume catalog record is invalid or unsupported")?;
     let transcript = Path::new(&record.path);
     if record.schema_version != 1

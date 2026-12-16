@@ -188,7 +188,12 @@ fn read(path: &Path) -> Result<Saved, String> {
     };
     let metadata = file
         .metadata()
-        .inspect_err(|e| eprintln!("[claude-code] metadata: {}", sanitize_diagnostic(&e.to_string())))
+        .inspect_err(|e| {
+            eprintln!(
+                "[claude-code] metadata: {}",
+                sanitize_diagnostic(&e.to_string())
+            )
+        })
         .map_err(|_e| "Cannot inspect Claude Code settings")?;
     if !metadata.is_file() || metadata.len() > LIMIT {
         return Err("Invalid or oversized Claude Code settings".into());
@@ -196,14 +201,26 @@ fn read(path: &Path) -> Result<Saved, String> {
     let mut bytes = Vec::new();
     file.take(LIMIT + 1)
         .read_to_end(&mut bytes)
-        .inspect_err(|e| eprintln!("[claude-code] read settings: {}", sanitize_diagnostic(&e.to_string())))
+        .inspect_err(|e| {
+            eprintln!(
+                "[claude-code] read settings: {}",
+                sanitize_diagnostic(&e.to_string())
+            )
+        })
         .map_err(|_e| "Cannot read Claude Code settings")?;
     if bytes.len() as u64 > LIMIT {
         return Err("Oversized Claude Code settings".into());
     }
     let saved: Saved = serde_json::from_slice(&bytes)
-        .inspect_err(|e| eprintln!("[claude-code] parse settings: {}", sanitize_diagnostic(&e.to_string())))
-        .map_err(|_e| "Malformed Claude Code settings; repair the saved file before changing the choice")?;
+        .inspect_err(|e| {
+            eprintln!(
+                "[claude-code] parse settings: {}",
+                sanitize_diagnostic(&e.to_string())
+            )
+        })
+        .map_err(|_e| {
+            "Malformed Claude Code settings; repair the saved file before changing the choice"
+        })?;
     if saved.revision > 9_007_199_254_740_991 {
         return Err("Unsupported Claude Code settings revision".into());
     }
@@ -224,16 +241,31 @@ fn save_at(path: &Path, enabled: bool, revision: u64) -> Result<Saved, String> {
         .parent()
         .ok_or("Claude Code settings directory unavailable")?;
     fs::create_dir_all(parent)
-        .inspect_err(|e| eprintln!("[claude-code] create dir: {}", sanitize_diagnostic(&e.to_string())))
+        .inspect_err(|e| {
+            eprintln!(
+                "[claude-code] create dir: {}",
+                sanitize_diagnostic(&e.to_string())
+            )
+        })
         .map_err(|_e| "Cannot create Claude Code settings directory")?;
     let bytes = serde_json::to_vec(&saved)
-        .inspect_err(|e| eprintln!("[claude-code] encode settings: {}", sanitize_diagnostic(&e.to_string())))
+        .inspect_err(|e| {
+            eprintln!(
+                "[claude-code] encode settings: {}",
+                sanitize_diagnostic(&e.to_string())
+            )
+        })
         .map_err(|_e| "Cannot encode Claude Code settings")?;
     if bytes.len() as u64 > LIMIT {
         return Err("Claude Code settings exceed storage capacity".into());
     }
     crate::atomic_file::replace(path, &bytes)
-        .inspect_err(|e| eprintln!("[claude-code] save settings: {}", sanitize_diagnostic(&e.to_string())))
+        .inspect_err(|e| {
+            eprintln!(
+                "[claude-code] save settings: {}",
+                sanitize_diagnostic(&e.to_string())
+            )
+        })
         .map_err(|_e| "Cannot save Claude Code settings; saved choice was not replaced")?;
     Ok(saved)
 }

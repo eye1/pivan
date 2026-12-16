@@ -10,7 +10,12 @@ impl PublicationRead for NativePublication {
     }
     fn historical_path(&self, workspace: &Path, path: &str) -> Result<String, &'static str> {
         crate::task_identity::read_historical_paths(workspace)
-            .inspect_err(|e| eprintln!("[task-publication] historical paths: {}", sanitize_diagnostic(e)))
+            .inspect_err(|e| {
+                eprintln!(
+                    "[task-publication] historical paths: {}",
+                    sanitize_diagnostic(e)
+                )
+            })
             .map_err(|_e| "invalid-task-associations")?
             .get(path)
             .cloned()
@@ -18,7 +23,12 @@ impl PublicationRead for NativePublication {
     }
     fn canonical_task(&self, task: &Path) -> Result<PathBuf, &'static str> {
         task.canonicalize()
-            .inspect_err(|e| eprintln!("[task-publication] canonicalize task: {}", sanitize_diagnostic(&e.to_string())))
+            .inspect_err(|e| {
+                eprintln!(
+                    "[task-publication] canonicalize task: {}",
+                    sanitize_diagnostic(&e.to_string())
+                )
+            })
             .map_err(|_e| "pending-task-visibility")
     }
     fn verify_commit(&self, workspace: &Path, commit: &str) -> Result<(), &'static str> {
@@ -28,7 +38,12 @@ impl PublicationRead for NativePublication {
             .arg(workspace)
             .args(["cat-file", "-t", commit])
             .output()
-            .inspect_err(|e| eprintln!("[task-publication] git cat-file commit: {}", sanitize_diagnostic(&e.to_string())))
+            .inspect_err(|e| {
+                eprintln!(
+                    "[task-publication] git cat-file commit: {}",
+                    sanitize_diagnostic(&e.to_string())
+                )
+            })
             .map_err(|_e| "publication-unavailable")?;
         if !result.status.success() || result.stdout != b"commit\n" {
             return Err("invalid-publication");
@@ -44,7 +59,12 @@ impl PublicationRead for NativePublication {
             .arg(workspace)
             .args(["cat-file", "-e", &object])
             .output()
-            .inspect_err(|e| eprintln!("[task-publication] git cat-file checklist: {}", sanitize_diagnostic(&e.to_string())))
+            .inspect_err(|e| {
+                eprintln!(
+                    "[task-publication] git cat-file checklist: {}",
+                    sanitize_diagnostic(&e.to_string())
+                )
+            })
             .map_err(|_e| "publication-unavailable")?;
         if !result.status.success() {
             return Err("publication-unavailable");

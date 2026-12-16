@@ -133,10 +133,14 @@ fn source_snapshot(
             "Claude Code catalog failed, cancelled or timed out; check CLI login and connection"
         }
     })?;
-    let value: Value =
-        serde_json::from_str(&output)
-            .inspect_err(|e| eprintln!("[model catalog] parse response: {}", sanitize_diagnostic(&e.to_string())))
-            .map_err(|_e| "Invalid model-choice response")?;
+    let value: Value = serde_json::from_str(&output)
+        .inspect_err(|e| {
+            eprintln!(
+                "[model catalog] parse response: {}",
+                sanitize_diagnostic(&e.to_string())
+            )
+        })
+        .map_err(|_e| "Invalid model-choice response")?;
     let models = value
         .get("models")
         .and_then(Value::as_array)

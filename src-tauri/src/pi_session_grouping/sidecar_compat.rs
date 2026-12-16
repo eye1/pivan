@@ -1,5 +1,5 @@
-use pivan_domain::pi_history::redaction::sanitize_diagnostic;
 use super::{check_root, DisplayType, Identity, LIMIT};
+use pivan_domain::pi_history::redaction::sanitize_diagnostic;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::{
@@ -72,14 +72,24 @@ pub(super) fn read_saved(path: &Path) -> Result<Option<SavedEnvelope>, String> {
     let mut bytes = Vec::new();
     file.take(LIMIT + 1)
         .read_to_end(&mut bytes)
-        .inspect_err(|e| eprintln!("[session grouping sidecar] read: {}", sanitize_diagnostic(&e.to_string())))
+        .inspect_err(|e| {
+            eprintln!(
+                "[session grouping sidecar] read: {}",
+                sanitize_diagnostic(&e.to_string())
+            )
+        })
         .map_err(|_e| "Grouping read failed")?;
     if bytes.len() as u64 > LIMIT {
         return Err("Grouping metadata exceeds bound".into());
     }
     serde_json::from_slice(&bytes)
         .map(Some)
-        .inspect_err(|e| eprintln!("[session grouping sidecar] parse: {}", sanitize_diagnostic(&e.to_string())))
+        .inspect_err(|e| {
+            eprintln!(
+                "[session grouping sidecar] parse: {}",
+                sanitize_diagnostic(&e.to_string())
+            )
+        })
         .map_err(|_e| "Invalid grouping metadata".into())
 }
 fn consistent(saved: &SavedEnvelope, identity: &Identity) -> bool {
@@ -90,7 +100,12 @@ fn consistent(saved: &SavedEnvelope, identity: &Identity) -> bool {
 }
 fn legacy(root: &Path, identity: &Identity) -> Result<Option<SavedEnvelope>, String> {
     let paths = fs::read_dir(root)
-        .inspect_err(|e| eprintln!("[session grouping sidecar] read dir: {}", sanitize_diagnostic(&e.to_string())))
+        .inspect_err(|e| {
+            eprintln!(
+                "[session grouping sidecar] read dir: {}",
+                sanitize_diagnostic(&e.to_string())
+            )
+        })
         .map_err(|_e| "Grouping directory unavailable")?
         .map(|entry| {
             entry

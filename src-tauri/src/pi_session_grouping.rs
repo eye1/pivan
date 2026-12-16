@@ -1,11 +1,11 @@
 mod sidecar_compat;
 #[cfg(test)]
 mod tests;
+use pivan_domain::pi_history::redaction::sanitize_diagnostic;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use sidecar_compat::{load, load_indexed, read_saved, MAX_SIDECARS};
-use pivan_domain::pi_history::redaction::sanitize_diagnostic;
 use std::{
     collections::{HashMap, HashSet},
     fs::{self, OpenOptions},
@@ -47,24 +47,44 @@ impl Identity {
         }
         let transcript = path
             .canonicalize()
-            .inspect_err(|e| eprintln!("[session grouping] canonicalize history: {}", sanitize_diagnostic(&e.to_string())))
+            .inspect_err(|e| {
+                eprintln!(
+                    "[session grouping] canonicalize history: {}",
+                    sanitize_diagnostic(&e.to_string())
+                )
+            })
             .map_err(|_e| "Grouping history unavailable")?;
         if fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_symlink()) {
             return Err("Grouping history alias refused".into());
         }
         let workspace = workspace
             .canonicalize()
-            .inspect_err(|e| eprintln!("[session grouping] canonicalize workspace: {}", sanitize_diagnostic(&e.to_string())))
+            .inspect_err(|e| {
+                eprintln!(
+                    "[session grouping] canonicalize workspace: {}",
+                    sanitize_diagnostic(&e.to_string())
+                )
+            })
             .map_err(|_e| "Grouping workspace unavailable")?;
         let file = OpenOptions::new()
             .read(true)
             .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
             .open(&transcript)
-            .inspect_err(|e| eprintln!("[session grouping] open history: {}", sanitize_diagnostic(&e.to_string())))
+            .inspect_err(|e| {
+                eprintln!(
+                    "[session grouping] open history: {}",
+                    sanitize_diagnostic(&e.to_string())
+                )
+            })
             .map_err(|_e| "Grouping history unavailable")?;
         let meta = file
             .metadata()
-            .inspect_err(|e| eprintln!("[session grouping] metadata: {}", sanitize_diagnostic(&e.to_string())))
+            .inspect_err(|e| {
+                eprintln!(
+                    "[session grouping] metadata: {}",
+                    sanitize_diagnostic(&e.to_string())
+                )
+            })
             .map_err(|_e| "Grouping identity unavailable")?;
         if !meta.is_file() {
             return Err("Grouping history is not a regular file".into());
@@ -72,13 +92,23 @@ impl Identity {
         let mut header = String::new();
         BufReader::new(file.take(LIMIT))
             .read_line(&mut header)
-            .inspect_err(|e| eprintln!("[session grouping] read header: {}", sanitize_diagnostic(&e.to_string())))
+            .inspect_err(|e| {
+                eprintln!(
+                    "[session grouping] read header: {}",
+                    sanitize_diagnostic(&e.to_string())
+                )
+            })
             .map_err(|_e| "Grouping header read failed")?;
         if !header.ends_with('\n') {
             return Err("Grouping header exceeds bound".into());
         }
         let value: Value = serde_json::from_str(&header)
-            .inspect_err(|e| eprintln!("[session grouping] parse header: {}", sanitize_diagnostic(&e.to_string())))
+            .inspect_err(|e| {
+                eprintln!(
+                    "[session grouping] parse header: {}",
+                    sanitize_diagnostic(&e.to_string())
+                )
+            })
             .map_err(|_e| "Invalid grouping header")?;
         let id = value
             .get("id")
@@ -171,13 +201,23 @@ fn save(
     let _disk = DISK.lock().map_err(|_e| "Grouping storage busy")?;
     check_root(root)?;
     fs::create_dir_all(root)
-        .inspect_err(|e| eprintln!("[session grouping] create dir: {}", sanitize_diagnostic(&e.to_string())))
+        .inspect_err(|e| {
+            eprintln!(
+                "[session grouping] create dir: {}",
+                sanitize_diagnostic(&e.to_string())
+            )
+        })
         .map_err(|_e| "Grouping directory unavailable")?;
     let directory = OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW)
         .open(root)
-        .inspect_err(|e| eprintln!("[session grouping] open dir: {}", sanitize_diagnostic(&e.to_string())))
+        .inspect_err(|e| {
+            eprintln!(
+                "[session grouping] open dir: {}",
+                sanitize_diagnostic(&e.to_string())
+            )
+        })
         .map_err(|_e| "Grouping directory unavailable")?;
     crate::writer_lock::exclusive(
         &directory,
@@ -217,25 +257,41 @@ fn save(
         epic_id,
         display_type,
     })
-    .inspect_err(|e| eprintln!("[session grouping] encode: {}", sanitize_diagnostic(&e.to_string())))
+    .inspect_err(|e| {
+        eprintln!(
+            "[session grouping] encode: {}",
+            sanitize_diagnostic(&e.to_string())
+        )
+    })
     .map_err(|_e| "Grouping encoding failed")?;
     if bytes.len() as u64 > LIMIT {
         return Err("Grouping metadata exceeds bound".into());
     }
-    let mut file =
-        tempfile::NamedTempFile::new_in(root)
-            .inspect_err(|e| eprintln!("[session grouping] tempfile: {}", sanitize_diagnostic(&e.to_string())))
-            .map_err(|_e| "Grouping preparation failed")?;
+    let mut file = tempfile::NamedTempFile::new_in(root)
+        .inspect_err(|e| {
+            eprintln!(
+                "[session grouping] tempfile: {}",
+                sanitize_diagnostic(&e.to_string())
+            )
+        })
+        .map_err(|_e| "Grouping preparation failed")?;
     file.write_all(&bytes)
         .and_then(|_| file.as_file().sync_all())
-        .inspect_err(|e| eprintln!("[session grouping] write: {}", sanitize_diagnostic(&e.to_string())))
+        .inspect_err(|e| {
+            eprintln!(
+                "[session grouping] write: {}",
+                sanitize_diagnostic(&e.to_string())
+            )
+        })
         .map_err(|_e| "Grouping write failed")?;
     identity.revalidate()?;
-    file.persist(root.join(identity.filename()))
-        .map_err(|e| {
-            eprintln!("[session grouping] persist: {}", sanitize_diagnostic(&e.to_string()));
-            "Grouping replacement failed"
-        })?;
+    file.persist(root.join(identity.filename())).map_err(|e| {
+        eprintln!(
+            "[session grouping] persist: {}",
+            sanitize_diagnostic(&e.to_string())
+        );
+        "Grouping replacement failed"
+    })?;
     Ok(())
 }
 

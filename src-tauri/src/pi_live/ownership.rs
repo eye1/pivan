@@ -16,7 +16,12 @@ pub(crate) struct Ownership {
 impl Ownership {
     pub(super) fn acquire(root: &Path, rpc: &str) -> Result<Arc<Self>, String> {
         fs::create_dir_all(root)
-            .inspect_err(|e| eprintln!("[pi-live ownership] create dir: {}", sanitize_diagnostic(&e.to_string())))
+            .inspect_err(|e| {
+                eprintln!(
+                    "[pi-live ownership] create dir: {}",
+                    sanitize_diagnostic(&e.to_string())
+                )
+            })
             .map_err(|_e| "Cannot prepare native ownership directory")?;
         let lease = Arc::new(Self {
             root: root.to_owned(),
@@ -41,7 +46,12 @@ impl Ownership {
     pub(super) fn task(&self, path: &Path) -> Result<(), String> {
         let canonical = path
             .canonicalize()
-            .inspect_err(|e| eprintln!("[pi-live ownership] canonicalize task: {}", sanitize_diagnostic(&e.to_string())))
+            .inspect_err(|e| {
+                eprintln!(
+                    "[pi-live ownership] canonicalize task: {}",
+                    sanitize_diagnostic(&e.to_string())
+                )
+            })
             .map_err(|_e| "Cannot verify task identity; start refused")?;
         self.reserve(&[format!("task:{}", canonical.display())])
     }
@@ -66,7 +76,12 @@ impl Ownership {
                 .mode(0o600)
                 .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
                 .open(&path)
-                .inspect_err(|e| eprintln!("[pi-live ownership] open lock: {}", sanitize_diagnostic(&e.to_string())))
+                .inspect_err(|e| {
+                    eprintln!(
+                        "[pi-live ownership] open lock: {}",
+                        sanitize_diagnostic(&e.to_string())
+                    )
+                })
                 .map_err(|_e| "Cannot verify native ownership; start refused")?;
             let lease = match inherited_lease(file, Resource::Worker)? {
                 Admission::Held(lease) => lease,
@@ -102,7 +117,12 @@ fn canonical_target(path: &Path) -> Result<PathBuf, String> {
                 .parent()
                 .ok_or("Missing session parent")?
                 .canonicalize()
-                .inspect_err(|e| eprintln!("[pi-live ownership] canonicalize parent: {}", sanitize_diagnostic(&e.to_string())))
+                .inspect_err(|e| {
+                    eprintln!(
+                        "[pi-live ownership] canonicalize parent: {}",
+                        sanitize_diagnostic(&e.to_string())
+                    )
+                })
                 .map_err(|_e| "Cannot verify session parent; Resume refused")?;
             Ok(parent.join(path.file_name().ok_or("Missing session filename")?))
         }

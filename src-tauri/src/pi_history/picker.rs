@@ -1,6 +1,6 @@
-use pivan_domain::pi_history::redaction::sanitize_diagnostic;
 use super::{catalog, pi_agent_dir};
 use pivan_application::pi_history::{SessionCatalog, SessionCatalogMeta};
+use pivan_domain::pi_history::redaction::sanitize_diagnostic;
 use serde::Deserialize;
 use serde_json::Value as JsonValue;
 use std::collections::{HashMap, HashSet};
@@ -151,7 +151,12 @@ fn page_with_accounting(
                 return Err("Invalid Resume workspace".to_owned());
             }
             path.canonicalize()
-                .inspect_err(|e| eprintln!("[picker] canonicalize workspace: {}", sanitize_diagnostic(&e.to_string())))
+                .inspect_err(|e| {
+                    eprintln!(
+                        "[picker] canonicalize workspace: {}",
+                        sanitize_diagnostic(&e.to_string())
+                    )
+                })
                 .map_err(|_e| "Resume workspace unavailable".to_owned())
         })
         .transpose()?;
@@ -203,7 +208,12 @@ fn page_with_accounting(
             .ok_or("Invalid session page; Retry to refresh")?;
         let offset = offset
             .parse::<usize>()
-            .inspect_err(|e| eprintln!("[picker] parse page: {}", sanitize_diagnostic(&e.to_string())))
+            .inspect_err(|e| {
+                eprintln!(
+                    "[picker] parse page: {}",
+                    sanitize_diagnostic(&e.to_string())
+                )
+            })
             .map_err(|_e| "Invalid session page; Retry to refresh")?;
         if cursor_view != view || offset == 0 || offset % PAGE_SIZE != 0 || offset > entries.len() {
             return Err("Session list changed; Retry to refresh".into());

@@ -222,7 +222,8 @@ impl Cache {
         file.take(size as u64 + 1)
             .read_to_end(&mut bytes)
             .map_err(|_e| "cache-unavailable")?;
-        let generation = u64::from_le_bytes(header[8..16].try_into().map_err(|_e| "cache-invalid")?);
+        let generation =
+            u64::from_le_bytes(header[8..16].try_into().map_err(|_e| "cache-invalid")?);
         if bytes.len() != size || digest(generation, &bytes) != header[16..HEADER] {
             return Err("cache-invalid");
         }

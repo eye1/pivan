@@ -1,5 +1,5 @@
-use pivan_domain::pi_history::redaction::sanitize_diagnostic;
 use super::{read, read_limited, write, Channel};
+use pivan_domain::pi_history::redaction::sanitize_diagnostic;
 use serde_json::{json, Value};
 use std::{fs, path::Path, time::Duration};
 
@@ -19,7 +19,12 @@ pub(super) fn provision(directory: &Path, runtime: &Path) -> Result<bool, String
         return Ok(false);
     }
     fs::File::create(directory.join(LOCK))
-        .inspect_err(|e| eprintln!("[models] create lock: {}", sanitize_diagnostic(&e.to_string())))
+        .inspect_err(|e| {
+            eprintln!(
+                "[models] create lock: {}",
+                sanitize_diagnostic(&e.to_string())
+            )
+        })
         .map_err(|_e| "Cannot create model discovery lock")?;
     write(&directory.join(CONTEXT), &json!({"models":1}))?;
     write(
@@ -103,7 +108,12 @@ impl Channel {
         };
         let mut outcome = json!({"requestId": request.0, "result": result});
         if serde_json::to_vec(&outcome)
-            .inspect_err(|e| eprintln!("[models] encode outcome: {}", sanitize_diagnostic(&e.to_string())))
+            .inspect_err(|e| {
+                eprintln!(
+                    "[models] encode outcome: {}",
+                    sanitize_diagnostic(&e.to_string())
+                )
+            })
             .map_err(|_e| "Cannot encode model choices")?
             .len()
             > OUTCOME_LIMIT

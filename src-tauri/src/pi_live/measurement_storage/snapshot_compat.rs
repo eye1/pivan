@@ -1,5 +1,5 @@
-use pivan_domain::pi_history::redaction::sanitize_diagnostic;
 use super::{Envelope, Identity, MAX_BYTES};
+use pivan_domain::pi_history::redaction::sanitize_diagnostic;
 use pivan_domain::pi_live::call_statistics::SavedStatistics;
 use serde_json::Value;
 use std::{fs::OpenOptions, io::Read, os::unix::fs::OpenOptionsExt, path::Path};
@@ -29,14 +29,24 @@ fn read_snapshot(path: &Path) -> Result<Option<Value>, String> {
     let mut bytes = Vec::new();
     file.take(MAX_BYTES + 1)
         .read_to_end(&mut bytes)
-        .inspect_err(|e| eprintln!("[measurement storage compat] read snapshot: {}", sanitize_diagnostic(&e.to_string())))
+        .inspect_err(|e| {
+            eprintln!(
+                "[measurement storage compat] read snapshot: {}",
+                sanitize_diagnostic(&e.to_string())
+            )
+        })
         .map_err(|_e| "Snapshot read failed")?;
     if bytes.len() as u64 > MAX_BYTES {
         return Err("Oversized numeric snapshot".into());
     }
     serde_json::from_slice(&bytes)
         .map(Some)
-        .inspect_err(|e| eprintln!("[measurement storage compat] parse snapshot: {}", sanitize_diagnostic(&e.to_string())))
+        .inspect_err(|e| {
+            eprintln!(
+                "[measurement storage compat] parse snapshot: {}",
+                sanitize_diagnostic(&e.to_string())
+            )
+        })
         .map_err(|_e| "Invalid numeric snapshot".into())
 }
 
@@ -55,7 +65,12 @@ fn decode_snapshot(
         return Err("Text facts in legacy snapshot".into());
     }
     let saved: Envelope = serde_json::from_value(value)
-        .inspect_err(|e| eprintln!("[measurement storage compat] decode snapshot: {}", sanitize_diagnostic(&e.to_string())))
+        .inspect_err(|e| {
+            eprintln!(
+                "[measurement storage compat] decode snapshot: {}",
+                sanitize_diagnostic(&e.to_string())
+            )
+        })
         .map_err(|_e| "Invalid numeric snapshot")?;
     if (if legacy {
         !matches!(saved.schema_version, 1 | 2)

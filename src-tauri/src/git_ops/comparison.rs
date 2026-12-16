@@ -1,9 +1,9 @@
-use pivan_domain::pi_history::redaction::sanitize_diagnostic;
 use super::inspection::NativeDiff;
 use pivan_application::{
     git_comparison::{bind_provider, name_status, ProviderTarget, FILE_LIMIT},
     git_inspection::GitPaths,
 };
+use pivan_domain::pi_history::redaction::sanitize_diagnostic;
 use pivan_domain::{
     git_comparison::{ComparisonContent, ComparisonEntry, ComparisonTarget, GitComparison},
     git_inspection::normalize_git_hub_remote,
@@ -115,7 +115,12 @@ fn git(root: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
 fn text(root: &Path, args: &[&str]) -> Result<String, String> {
     String::from_utf8(git(root, args)?)
         .map(|s| s.trim().to_string())
-        .inspect_err(|e| eprintln!("[git comparison] text decode: {}", sanitize_diagnostic(&e.to_string())))
+        .inspect_err(|e| {
+            eprintln!(
+                "[git comparison] text decode: {}",
+                sanitize_diagnostic(&e.to_string())
+            )
+        })
         .map_err(|_e| "Non-UTF8 Git identity".into())
 }
 fn sha(root: &Path, reference: &str) -> Result<String, String> {
@@ -375,10 +380,14 @@ fn local_entries(root: &Path) -> Result<(Vec<ComparisonEntry>, bool), String> {
     let (working, working_limited) = diff_entries(root, &[], "unstaged")?;
     staged.extend(working);
     let untracked = git(root, &["ls-files", "--others", "--exclude-standard", "-z"])?;
-    let paths =
-        std::str::from_utf8(&untracked)
-            .inspect_err(|e| eprintln!("[git comparison] untracked decode: {}", sanitize_diagnostic(&e.to_string())))
-            .map_err(|_e| "Non-UTF8 untracked paths unavailable")?;
+    let paths = std::str::from_utf8(&untracked)
+        .inspect_err(|e| {
+            eprintln!(
+                "[git comparison] untracked decode: {}",
+                sanitize_diagnostic(&e.to_string())
+            )
+        })
+        .map_err(|_e| "Non-UTF8 untracked paths unavailable")?;
     staged.extend(
         paths
             .split('\0')
@@ -474,7 +483,12 @@ fn feature_identity(root: &Path) -> Result<FeatureIdentity, String> {
         }
     };
     let value = std::str::from_utf8(&bytes)
-        .inspect_err(|e| eprintln!("[git comparison] bytes decode: {}", sanitize_diagnostic(&e.to_string())))
+        .inspect_err(|e| {
+            eprintln!(
+                "[git comparison] bytes decode: {}",
+                sanitize_diagnostic(&e.to_string())
+            )
+        })
         .map_err(|_e| "Non-UTF8 Git identity")?;
     let lines: Vec<_> = value.lines().collect();
     let &[index, git_dir, common_dir, head, branch] = lines.as_slice() else {

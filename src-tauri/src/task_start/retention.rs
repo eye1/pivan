@@ -1,7 +1,7 @@
-use pivan_domain::pi_history::redaction::sanitize_diagnostic;
 use crate::writer_lock::{
     exclusive, inherited_lease, keep_across_exec, Admission, InheritedLease, Resource, COMMAND_WAIT,
 };
+use pivan_domain::pi_history::redaction::sanitize_diagnostic;
 use std::{
     ffi::{CStr, OsStr},
     fs::{self, File, OpenOptions},
@@ -36,7 +36,12 @@ impl Lease {
             .mode(0o600)
             .custom_flags(libc::O_NOFOLLOW)
             .open(lease_path(directory))
-            .inspect_err(|e| eprintln!("[task-start] create lease: {}", sanitize_diagnostic(&e.to_string())))
+            .inspect_err(|e| {
+                eprintln!(
+                    "[task-start] create lease: {}",
+                    sanitize_diagnostic(&e.to_string())
+                )
+            })
             .map_err(|_e| "Cannot create task-start channel lease")?;
         match inherited_lease(file, Resource::StartChannel) {
             Ok(Admission::Held(lease)) => Ok(Self(lease)),
@@ -61,7 +66,12 @@ impl Lease {
 
 fn store_file(root: &Path) -> Result<File, String> {
     let meta = fs::symlink_metadata(root)
-        .inspect_err(|e| eprintln!("[task-start] storage metadata: {}", sanitize_diagnostic(&e.to_string())))
+        .inspect_err(|e| {
+            eprintln!(
+                "[task-start] storage metadata: {}",
+                sanitize_diagnostic(&e.to_string())
+            )
+        })
         .map_err(|_e| "Task-start storage unavailable")?;
     if !meta.is_dir() || root.canonicalize().ok().as_deref() != Some(root) {
         return Err("Unsafe task-start storage path; preserve it for reviewed recovery".into());
@@ -75,7 +85,12 @@ fn store_file(root: &Path) -> Result<File, String> {
         .mode(0o600)
         .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
         .open(root.join(".retention.lock"))
-        .inspect_err(|e| eprintln!("[task-start] open retention lock: {}", sanitize_diagnostic(&e.to_string())))
+        .inspect_err(|e| {
+            eprintln!(
+                "[task-start] open retention lock: {}",
+                sanitize_diagnostic(&e.to_string())
+            )
+        })
         .map_err(|_e| "Cannot verify task-start store ownership")?;
     let metadata = file.metadata().map_err(|e| e.to_string())?;
     if !metadata.is_file() || metadata.nlink() != 1 {

@@ -57,7 +57,12 @@ fn prepare(
 ) -> Result<(tempfile::NamedTempFile, std::path::PathBuf), String> {
     identity.revalidate()?;
     fs::create_dir_all(root)
-        .inspect_err(|e| eprintln!("[timing storage] create dir: {}", sanitize_diagnostic(&e.to_string())))
+        .inspect_err(|e| {
+            eprintln!(
+                "[timing storage] create dir: {}",
+                sanitize_diagnostic(&e.to_string())
+            )
+        })
         .map_err(|_e| "Timing directory unavailable")?;
     let target = root.join(identity.filename());
     let bytes = serde_json::to_vec(&Envelope {
@@ -66,18 +71,32 @@ fn prepare(
         revision,
         totals,
     })
-    .inspect_err(|e| eprintln!("[timing storage] encode: {}", sanitize_diagnostic(&e.to_string())))
+    .inspect_err(|e| {
+        eprintln!(
+            "[timing storage] encode: {}",
+            sanitize_diagnostic(&e.to_string())
+        )
+    })
     .map_err(|_e| "Timing encoding failed")?;
     if bytes.len() as u64 > MAX_BYTES {
         return Err("Timing snapshot exceeds bound".into());
     }
-    let mut file =
-        tempfile::NamedTempFile::new_in(root)
-            .inspect_err(|e| eprintln!("[timing storage] tempfile: {}", sanitize_diagnostic(&e.to_string())))
-            .map_err(|_e| "Timing preparation failed")?;
+    let mut file = tempfile::NamedTempFile::new_in(root)
+        .inspect_err(|e| {
+            eprintln!(
+                "[timing storage] tempfile: {}",
+                sanitize_diagnostic(&e.to_string())
+            )
+        })
+        .map_err(|_e| "Timing preparation failed")?;
     file.write_all(&bytes)
         .and_then(|_| file.as_file().sync_all())
-        .inspect_err(|e| eprintln!("[timing storage] write: {}", sanitize_diagnostic(&e.to_string())))
+        .inspect_err(|e| {
+            eprintln!(
+                "[timing storage] write: {}",
+                sanitize_diagnostic(&e.to_string())
+            )
+        })
         .map_err(|_e| "Timing write failed")?;
     Ok((file, target))
 }
@@ -176,11 +195,13 @@ pub(crate) fn write(
     if owner.timing_binding(path)? != (workspace, epoch) {
         return Err("Timing identity changed".into());
     }
-    file.persist(target)
-        .map_err(|e| {
-            eprintln!("[timing storage] persist: {}", sanitize_diagnostic(&e.to_string()));
-            "Timing replacement failed"
-        })?;
+    file.persist(target).map_err(|e| {
+        eprintln!(
+            "[timing storage] persist: {}",
+            sanitize_diagnostic(&e.to_string())
+        );
+        "Timing replacement failed"
+    })?;
     Ok(revision)
 }
 

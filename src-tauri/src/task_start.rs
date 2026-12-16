@@ -76,11 +76,21 @@ fn read_limited(path: &Path, limit: u64) -> Result<Value, String> {
     }
     let file = options
         .open(path)
-        .inspect_err(|e| eprintln!("[task-start] open record: {}", sanitize_diagnostic(&e.to_string())))
+        .inspect_err(|e| {
+            eprintln!(
+                "[task-start] open record: {}",
+                sanitize_diagnostic(&e.to_string())
+            )
+        })
         .map_err(|_e| "Task-start record unavailable")?;
     let metadata = file
         .metadata()
-        .inspect_err(|e| eprintln!("[task-start] record metadata: {}", sanitize_diagnostic(&e.to_string())))
+        .inspect_err(|e| {
+            eprintln!(
+                "[task-start] record metadata: {}",
+                sanitize_diagnostic(&e.to_string())
+            )
+        })
         .map_err(|_e| "Task-start record unavailable")?;
     if !metadata.is_file() || metadata.len() > limit {
         return Err(format!(
@@ -89,7 +99,12 @@ fn read_limited(path: &Path, limit: u64) -> Result<Value, String> {
     }
     let bytes = bounded_bytes(file, limit)?;
     serde_json::from_slice(&bytes)
-        .inspect_err(|e| eprintln!("[task-start] parse record: {}", sanitize_diagnostic(&e.to_string())))
+        .inspect_err(|e| {
+            eprintln!(
+                "[task-start] parse record: {}",
+                sanitize_diagnostic(&e.to_string())
+            )
+        })
         .map_err(|_e| "Invalid task-start record".into())
 }
 fn bounded_bytes(reader: impl std::io::Read, limit: u64) -> Result<Vec<u8>, String> {
@@ -98,7 +113,12 @@ fn bounded_bytes(reader: impl std::io::Read, limit: u64) -> Result<Vec<u8>, Stri
     reader
         .take(limit + 1)
         .read_to_end(&mut bytes)
-        .inspect_err(|e| eprintln!("[task-start] read record: {}", sanitize_diagnostic(&e.to_string())))
+        .inspect_err(|e| {
+            eprintln!(
+                "[task-start] read record: {}",
+                sanitize_diagnostic(&e.to_string())
+            )
+        })
         .map_err(|_e| "Task-start record unreadable")?;
     if bytes.len() as u64 > limit {
         return Err(format!(
@@ -307,7 +327,12 @@ impl Channel {
         }
         let request: Request =
             serde_json::from_value(read(&self.directory.join(format!("request-{id}.json")))?)
-                .inspect_err(|e| eprintln!("[task-start] parse request schema: {}", sanitize_diagnostic(&e.to_string())))
+                .inspect_err(|e| {
+                    eprintln!(
+                        "[task-start] parse request schema: {}",
+                        sanitize_diagnostic(&e.to_string())
+                    )
+                })
                 .map_err(|_e| "Invalid task-start request schema")?;
         start::validate_request(
             &NativeStart {
@@ -338,7 +363,12 @@ impl Channel {
         if operation == "pending" {
             let mut requests = Vec::new();
             let entries = fs::read_dir(&self.directory)
-                .inspect_err(|e| eprintln!("[task-start] read dir: {}", sanitize_diagnostic(&e.to_string())))
+                .inspect_err(|e| {
+                    eprintln!(
+                        "[task-start] read dir: {}",
+                        sanitize_diagnostic(&e.to_string())
+                    )
+                })
                 .map_err(|_e| "Task-start channel unavailable")?
                 .filter(|entry| {
                     !entry.as_ref().is_ok_and(|entry| {
@@ -347,7 +377,12 @@ impl Channel {
                 })
                 .take(260)
                 .collect::<Result<Vec<_>, _>>()
-                .inspect_err(|e| eprintln!("[task-start] iter dir: {}", sanitize_diagnostic(&e.to_string())))
+                .inspect_err(|e| {
+                    eprintln!(
+                        "[task-start] iter dir: {}",
+                        sanitize_diagnostic(&e.to_string())
+                    )
+                })
                 .map_err(|_e| "Task-start channel unreadable")?;
             if entries.len() >= 260 {
                 return Err("Task-start request capacity reached".into());
@@ -654,7 +689,16 @@ fn canonical_target(workspace: &Path, target: &str) -> Result<(), String> {
         .map_err(|_e| "Cross-workspace task start forbidden")?
         .to_string_lossy();
     if !pivan_domain::task::identity::valid_task_reference(&relative)
-        || path.canonicalize().inspect_err(|e| eprintln!("[task-start] canonicalize task: {}", sanitize_diagnostic(&e.to_string()))).map_err(|_e| "Task unavailable")? != path
+        || path
+            .canonicalize()
+            .inspect_err(|e| {
+                eprintln!(
+                    "[task-start] canonicalize task: {}",
+                    sanitize_diagnostic(&e.to_string())
+                )
+            })
+            .map_err(|_e| "Task unavailable")?
+            != path
         || !path.is_dir()
     {
         return Err("Task must be an existing canonical same-workspace directory".into());

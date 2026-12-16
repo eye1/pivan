@@ -100,7 +100,12 @@ fn read(path: &Path) -> Result<Saved, String> {
     };
     let metadata = file
         .metadata()
-        .inspect_err(|e| eprintln!("[task-cleanup] metadata: {}", sanitize_diagnostic(&e.to_string())))
+        .inspect_err(|e| {
+            eprintln!(
+                "[task-cleanup] metadata: {}",
+                sanitize_diagnostic(&e.to_string())
+            )
+        })
         .map_err(|_e| "Cannot inspect cleanup settings")?;
     if !metadata.is_file() || metadata.len() > LIMIT {
         return Err("Invalid or oversized cleanup settings file".into());
@@ -108,14 +113,26 @@ fn read(path: &Path) -> Result<Saved, String> {
     let mut bytes = Vec::new();
     file.take(LIMIT + 1)
         .read_to_end(&mut bytes)
-        .inspect_err(|e| eprintln!("[task-cleanup] read settings: {}", sanitize_diagnostic(&e.to_string())))
+        .inspect_err(|e| {
+            eprintln!(
+                "[task-cleanup] read settings: {}",
+                sanitize_diagnostic(&e.to_string())
+            )
+        })
         .map_err(|_e| "Cannot read cleanup settings")?;
     if bytes.len() as u64 > LIMIT {
         return Err("Oversized cleanup settings file".into());
     }
     let saved: Saved = serde_json::from_slice(&bytes)
-        .inspect_err(|e| eprintln!("[task-cleanup] parse settings: {}", sanitize_diagnostic(&e.to_string())))
-        .map_err(|_e| "Malformed cleanup settings; repair the saved file before changing periods")?;
+        .inspect_err(|e| {
+            eprintln!(
+                "[task-cleanup] parse settings: {}",
+                sanitize_diagnostic(&e.to_string())
+            )
+        })
+        .map_err(|_e| {
+            "Malformed cleanup settings; repair the saved file before changing periods"
+        })?;
     if saved.schema_version != 1 || saved.revision > MAX_REVISION {
         return Err("Unsupported cleanup settings version/revision".into());
     }
@@ -127,16 +144,31 @@ fn write(path: &Path, saved: &Saved) -> Result<(), String> {
         .parent()
         .ok_or("Cleanup settings directory unavailable")?;
     fs::create_dir_all(parent)
-        .inspect_err(|e| eprintln!("[task-cleanup] create dir: {}", sanitize_diagnostic(&e.to_string())))
+        .inspect_err(|e| {
+            eprintln!(
+                "[task-cleanup] create dir: {}",
+                sanitize_diagnostic(&e.to_string())
+            )
+        })
         .map_err(|_e| "Cannot create cleanup settings directory")?;
     let bytes = serde_json::to_vec(saved)
-        .inspect_err(|e| eprintln!("[task-cleanup] encode settings: {}", sanitize_diagnostic(&e.to_string())))
+        .inspect_err(|e| {
+            eprintln!(
+                "[task-cleanup] encode settings: {}",
+                sanitize_diagnostic(&e.to_string())
+            )
+        })
         .map_err(|_e| "Cannot encode cleanup settings")?;
     if bytes.len() as u64 > LIMIT {
         return Err("Cleanup settings exceed storage capacity".into());
     }
     crate::atomic_file::replace(path, &bytes)
-        .inspect_err(|e| eprintln!("[task-cleanup] save settings: {}", sanitize_diagnostic(&e.to_string())))
+        .inspect_err(|e| {
+            eprintln!(
+                "[task-cleanup] save settings: {}",
+                sanitize_diagnostic(&e.to_string())
+            )
+        })
         .map_err(|_e| "Cannot save cleanup settings".into())
 }
 fn snapshot(saved: Saved) -> Preference {
