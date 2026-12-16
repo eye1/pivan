@@ -1,4 +1,3 @@
-<a id="parser-backed-tool-boundary-t1518"></a>
 
 # Parser-backed tool boundary
 
@@ -168,7 +167,6 @@ Grep/rg patterns, git revisions, printf/echo arguments and trace `--bullet`/`--n
 values are data, not paths. Tilde matters only at the start of a path word. Shell
 substitutions within otherwise data-bearing words are still checked.
 
-<a id="literal-trace-stdin-body-t0219"></a>
 
 Heredoc/herestring bodies are shell data, not file operands. Opaque interpreter input
 (Python, Node, Ruby, Perl, osascript, awk and sed programs) is separately scanned for

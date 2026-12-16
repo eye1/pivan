@@ -80,7 +80,7 @@ The bridge can export while About is closed. About offers ordinary **Copy diagno
 
 Interpretation guidance:
 
-- Export schema is `pivan.memory-diagnostic.v2` (breaking migration from v1). Memory snapshots and maintained reports no longer serialize resident-size values or select a fallback metric. Require `attributionStatus: verified`, available primary status, and complete WebContent count before treating a total as valid. Unavailable values are null, not zero.
+- Export schema is `pivan.memory-diagnostic.v2`, incompatible with v1. Memory snapshots and reports omit resident-size values and have no fallback metric. Require `attributionStatus: verified`, available primary status, and complete WebContent count before treating a total as valid. Unavailable values are null, not zero.
 - Attribution reads the current app's launchd PID-domain WebKit XPC services, not process ages, names, PPIDs or shared coalitions. Public `proc_pid_rusage` supplies physical footprint and precise process-birth identity; cohort/service/birth checks detect exit or replacement during collection. Discovery output is bounded and drained while running; raw launchd environment output is never exported. Unsupported/changed command output fails closed.
 - The toolbar retains its last complete footprint on failure, visibly marked stale with advancing age and measurement timestamp; without history it shows `?`. Stale/pending/cache replays do not generate growth warnings or fresh trend points. App identity changes clear history; native success/failure cache windows remain 30/5 seconds and polling remains one minute after settlement.
 - Compare `webContent`, `webKitGpu`, `webKitNetworking`, direct Pi child, defunct Pi child, and `otherDirectChildren` buckets before attributing memory to a product leak.
@@ -91,8 +91,6 @@ Interpretation guidance:
 - `ownership.rpc` reports `sharedListeners` and `handlerRegistrations` in Pivan's shared event registry, `pendingResponseWaits` for its response-wait helper promises, and `pendingMutationSessions` for serialized mutation chains (sessions, not operation count). These are not all SDK/native IPC/callbacks and do not certify late native cleanup after a timeout. Reading them does not listen/unlisten, send, retry, stop, or clear anything; no session/request/event IDs or handler/content objects are exported.
 - These observations narrow ownership hypotheses; they are neither a heap census nor proof of a memory fix. No live recording or forced GC is required by this export.
 - Stable WebKit plateaus are not proof of a leak. File a follow-up leak-fix task only when repeated exports show growth in a bounded reproduction and a contained source owner.
-
-<a id="passive-session-shell-lifetime-observations-t1239"></a>
 
 ### Passive session-shell lifetime observations
 

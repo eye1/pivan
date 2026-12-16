@@ -1,6 +1,4 @@
-# Attributed completion
-
-<a id="attributed-completion-t1229"></a>
+# Terminal evidence
 
 ## Attributed completion
 
@@ -23,9 +21,9 @@ automatic post-merge closer.
 
 The internal terminal-state inspection (the `kanban-terminal-state` command is retired) is read-only structural inspection, not admission. Its
 legacy `RESULT: close-eligible` spelling means supported saved representation only.
-The finalizer does not call it. Frontend handoff records no longer classify prose or
-require PR sentences/selectors. Unattended merging is retired. Bounded foreground CI observation and checked
-foreground merge do not assess terminal reports; head/check/protection gates remain.
+The finalizer does not call it. Frontend handoff records do not classify prose or
+require PR sentences or selectors. Bounded foreground CI observation and checked
+merge do not assess terminal reports; head, check and protection gates still apply.
 
 Finalization records one actual closure instant and identity in checklist metadata
 (`Closed at` / `Closure ID`) alongside status, including non-Kanban completion.

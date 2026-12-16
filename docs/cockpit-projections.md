@@ -50,7 +50,7 @@ assigned, the header shows the existing task information instead.
 Select [artifact reads/activation](#artifact-reads-and-activation),
 [Debug originals](#debug-original-disclosure), [activity browsing](#debug-activity-browsing),
 [read/size widgets](#read-and-size-widget-projection) or
-[targeted analysis](#targeted-widget-analysis-t1728), plus
+[targeted analysis](#targeted-widget-analysis), plus
 [public ownership](#public-contracts-and-ownership). Disclosure/browser changes read
 both Debug contracts; widget analysis also reads the projection it consumes.
 
@@ -189,8 +189,6 @@ presentation builder supplies full/compact size and duration rows; correlation o
 metric-specific name precedence, thresholds, measurements, compact identities and
 bounded preview/detail policies remain independent and unchanged.
 
-<a id="targeted-widget-analysis-t1728"></a>
-
 ## Targeted widget analysis
 
 Five accessible list-header actions analyze largest files, context loads, longest
@@ -216,15 +214,13 @@ and at both Start checks; it never retargets a changed entry.
 Both actions forward optional choices to the existing ordinary opener with null
 shell context; unset uses existing defaults. Cancel/unmount suppresses late
 completion, stale context stays a visible error, and each fresh confirmation resets
-choices. Both use [background wrench launch](session-launch-workflows.md#improvement-intake-and-historical-review-t1381).
+choices. Both use [background wrench launch](session-launch-workflows.md#improvement-intake-and-historical-review).
 Launching a Friction proposal grants no ticket-publication or implementation
 approval; conversational approval and delegation remain separate.
 No selected source hides the actions; each empty eligible list independently disables
 its own action, including when its count badge is absent. No summary-strip/per-row
 analysis action is added. File opening, AI Trace controls and Friction proposals keep
-their existing owners. See [launch isolation](session-launch-workflows.md#improvement-intake-and-historical-review-t1381).
-
-<a id="bulk-derived-result-lifetime-t1239"></a>
+their existing owners. See [launch isolation](session-launch-workflows.md#improvement-intake-and-historical-review).
 
 ## Bulk derived-result lifetime
 
@@ -276,8 +272,6 @@ availability. Assigned sessions show the full rail except four conditional tabs:
 
 An unavailable or unknown saved tab (including a stale `diff` panel) projects Session without rewriting the saved user intent;
 the Session dock stays mounted.
-
-<a id="local-smoke-screenshot-projection-t1180"></a>
 
 ## Local smoke screenshot projection
 

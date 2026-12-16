@@ -139,6 +139,61 @@ def test_min_tools_skip(minimum, skipped):
     assert (agg.scanned, agg.skipped) == (int(not skipped), int(skipped))
 
 
+READ_ROOTS = rules.ReadPathRoots(
+    workspace=Path("/ws"), repositories=Path("/app/repositories"), worktrees=Path("/app/worktrees"),
+    home=Path("/home/me"), epic_repos={"E0005": "pivan"},
+)
+
+
+@pytest.mark.parametrize(("raw", "expected"), [
+    pytest.param("", "(unknown)", id="empty"),
+    pytest.param("docs/a.md", "docs/a.md", id="relative-unchanged"),
+    pytest.param("/ws/epics/E0005-x/INDEX.md", "epics/E0005-x/INDEX.md", id="workspace"),
+    pytest.param("/ws/./README.md", "README.md", id="normalized-dots"),
+    pytest.param("/app/harness-skills/abc123/.agents/skills/task/SKILL.md", "skills/task/SKILL.md",
+                 id="skill-generation"),
+    pytest.param("/app/repositories/pivan/docs/a.md", "pivan:docs/a.md", id="primary-clone"),
+    pytest.param("/app/worktrees/pivan/e0005-t1-x/docs/a.md", "pivan:docs/a.md", id="app-worktree"),
+    pytest.param("/app/worktrees/pivan/e0005-t1-x/src-tauri/harness-skills/.agents/skills/task/SKILL.md",
+                 "pivan:src-tauri/harness-skills/.agents/skills/task/SKILL.md", id="skill-source-in-worktree"),
+    pytest.param("/ws/scratch.noindex/E0005/T0001/source-worktree/docs/a.md", "pivan:docs/a.md",
+                 id="scratch-default-alias"),
+    pytest.param("/ws/scratch.noindex/E0005/T0001/source-worktrees/pivan/docs/a.md", "pivan:docs/a.md",
+                 id="scratch-named-alias"),
+    pytest.param("/ws/scratch.noindex/E0009/T0001/source-worktree/docs/a.md",
+                 "scratch.noindex/E0009/T0001/source-worktree/docs/a.md", id="scratch-unknown-epic-repo"),
+    pytest.param("/ws/scratch.noindex/E0005/T0001/evidence/a.md", "scratch.noindex/E0005/T0001/evidence/a.md",
+                 id="scratch-other"),
+    pytest.param("/home/me/notes/a.md", "~/notes/a.md", id="home"),
+    pytest.param("/etc/hosts", "/etc/hosts", id="other-absolute"),
+    pytest.param("/app/worktrees/pivan", "/app/worktrees/pivan", id="worktree-root-only"),
+])
+def test_normalize_read_path(raw, expected):
+    assert rules.normalize_read_path(raw, READ_ROOTS) == expected
+    assert rules.normalize_read_path(expected, READ_ROOTS) == expected
+
+
+def test_read_aliases_fold_into_one_row_and_distinct_skills_stay_apart():
+    rows = [message("assistant", [
+        {"type": "toolCall", "name": "read", "arguments": {"path": path}} for path in (
+            "/app/harness-skills/g1/.agents/skills/task/SKILL.md",
+            "/app/harness-skills/g2/.agents/skills/epic/SKILL.md",
+            "/ws/scratch.noindex/E0005/T0001/source-worktree/docs/a.md",
+            "/app/worktrees/pivan/e0005-t2-y/docs/a.md",
+        )
+    ])]
+    session = rules.parse_session(Path("s.jsonl"), rows, read_roots=READ_ROOTS)
+    assert session.read_count == 4
+    assert session.unique_reads == 3
+    other = rules.parse_session(Path("o.jsonl"), [])
+    other.tool_count = 1
+    other.top_reads = [("/app/repositories/pivan/docs/a.md", 2),
+                       ("/app/harness-skills/g3/.agents/skills/task/SKILL.md", 1)]
+    report = rules.summarize([session, other], Path("/sessions"), Path("/ws"), read_roots=READ_ROOTS)
+    assert dict(report.top_reads) == {"pivan:docs/a.md": 4, "skills/task/SKILL.md": 2, "skills/epic/SKILL.md": 1}
+    assert "SKILL.md" not in dict(report.top_reads)
+
+
 def test_aggregate_groups_by_epic_and_flags_candidates():
     first = rules.parse_session(Path("a.jsonl"), [message("user", "epics/E0006-x/T0112-foo")])
     first.tool_count = first.read_count = 10

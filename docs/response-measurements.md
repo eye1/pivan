@@ -1,4 +1,3 @@
-<a id="shared-response-delivery-indicators-t1203"></a>
 
 # Shared response delivery indicators
 
@@ -7,8 +6,6 @@ status label and `SessionIndicatorSet` on the right, with unchanged model/settin
 context, turns, cost and Elapsed interactions. Cockpit Indicators has compact statistics with a timing donut/legend, not a live-status row. Its `general`
 tab identity and widget grid/inspection are unchanged. Cockpit consumes originating
 RPC-session selectors; it never ingests or owns measurements.
-
-<a id="hint-and-detail-presentation-t1530"></a>
 
 ## Hint and detail presentation
 
@@ -100,8 +97,6 @@ page visibility stop it for hidden docks/windows; clocks never dispatch provider
 facts. Both status regions wrap; labels retain units/approximation and tooltips
 explain bases. There are no per-tick live-region announcements.
 
-<a id="live-tool-execution-timer-t1268"></a>
-
 ## Live tool execution timer
 
 Session's left-hand status region also shows one `Executing Ns` timer, even when model
@@ -122,8 +117,6 @@ whole-turn elapsed or detailed historical tool duration. Tooltips identify the c
 tool and this basis. Feed tool rows have no live timers and no time-based STALE state;
 actual running/streaming/result/error routes and AI Trace inspection remain intact.
 Existing model-rate formulas and completed timing statistics are unchanged.
-
-<a id="completed-tool-duration-t1440"></a>
 
 ## Completed tool duration
 
@@ -146,8 +139,6 @@ wall-clock totals, replace response measurements, alter ranking thresholds or ch
 cost accounting. History reads preserve original transcript bytes. Synthetic fixture
 smoke proves mapping/presentation, not real execution latency or installed adoption.
 
-<a id="numbers-only-session-statistics-t1223"></a>
-
 ## Numbers-only session statistics
 
 **Layout.** Indicators (not the compact Session status bar) shows metrics in compact three-column tracks: Cost/Cache hit/Calls, then Avg first/Output/Nohup calls, then optional Compactions and Operator replies (sharing a row when they fit). A coordinated timing region centers reported Total in a five-category donut with the legend Model wait → Model stream → Tool execute → Operator wait → Unknown. Regions sit side by side when wide and reflow as whole regions when narrow; values stay on one line. Operator wait appears only in timing. Total first, Response, measurement-coverage counts, pending annotations and Retries/Failures are collected but not rendered. Short hints are available on pointer/focus, without per-tick announcements or a storage-status caption.
@@ -165,8 +156,6 @@ smoke proves mapping/presentation, not real execution latency or installed adopt
 **Sampling and storage.** The existing 10-second visibility-aware sampler samples the token/time pair and its basis together; render batching and phase clocks do not change it. DEV builds expose `data-output-tokens`, `data-output-receipt-ms` and `data-output-sampled-at`. Output decode pairs are runtime-only: legacy/restored histories give `—`, never an old-arithmetic fallback, and same-native attachment can reuse a validated snapshot. Counters update at semantic boundaries without history scans; the latest 200 numeric records are kept in a FIFO, and eviction never subtracts lifetime totals. Retry ordinals deduplicate within a cycle.
 
 **Persistence.** Native `response-measurements/v1/` holds versioned atomic numeric snapshots keyed by a SHA-256 of transcript path, workspace and session-header ID. Text-only rates use envelope v3 in `<identity-hash>.text.json`; the legacy `<identity-hash>.json` is left unchanged and read only when the v3 file is absent. Corrupt or unsupported data stays unavailable and is never overwritten. Only explicit saved-session associations restore snapshots, after validating paths, schema, bounds and consistency; unsaved sessions get no invented history. One native worker serializes restore and coalesced writes; epoch checks reject stale restores, and a pending attempt saved at shutdown becomes incomplete on reopen. New/switch/fork identities stay isolated; clearing activity keeps statistics; deleting a provider session leaves no reconstructed summary. All counts are observations since collection began.
-
-<a id="recorded-nohup-calls-t1534"></a>
 
 ## Recorded Nohup calls
 
@@ -193,8 +182,6 @@ Missing selected-session data also renders `—`. Only a positive count is a nat
 button: it explicitly inspects the most recent proven exact ID through existing AI
 Trace. Previous/Next stays unfiltered; new activity never pins automatically.
 Session/path/history-generation guards reject obsolete gestures. There is no replacement Measurement details UI.
-
-<a id="session-wide-cache-hit-rate-t1320"></a>
 
 ## Session-wide cache hit rate
 
@@ -226,8 +213,6 @@ available recorded session usage, not "since measurement collection began". It
 neither proves complete provider accounting nor measures cache effectiveness as a
 provider benchmark. No extra polling, provider requests or persistence are added.
 
-<a id="saved-session-compactions-t1339"></a>
-
 ## Saved-session compactions
 
 Indicators groups **Compactions** with the scalar metrics, before timing, only for a known positive integer;
@@ -258,8 +243,6 @@ the pill; count validity does not depend on token-usage validity. Connection,
 session-change, completed-step, successful-compaction and settlement snapshots
 refresh this observation; it is not a continuously live counter.
 
-<a id="saved-session-operator-messages-t1487"></a>
-
 ## Saved-session operator messages
 
 Indicators groups **Operator replies** with the scalar metrics, after Compactions when present, only when
@@ -285,8 +268,6 @@ authoritative matching saved snapshots rather than persisting a second counter.
 Selected saved-session startup requests a new state/stats snapshot **after** history
 and preference restoration completes; startup snapshots rejected during restoration
 cannot be the only observation. This also applies to a fresh app/native process.
-
-<a id="current-connection-exclusive-timing-totals-t1292"></a>
 
 ## Current-connection exclusive timing totals
 
@@ -382,8 +363,6 @@ Cost/cache recover only from matching authoritative stats;
 unavailable Cost remains unavailable rather than fabricated zero. The bases and partial
 coverage are documented here; missing epochs render unavailable, measured zeros zero.
 
-<a id="timing-donut-presentation-t1488"></a>
-
 ### Timing donut presentation
 
 The original chart projects supported thinking out of raw Model stream into Model wait
@@ -452,8 +431,6 @@ positive known components may still show relative shares. Unsafe derived geometr
 fall back without changing measurements. Phase reconnect/reset and collection semantics remain unchanged; the timing-only presentation
 cadence and disclosure continuity follow the visibility-aware sampler above. Display retention does not shorten Total.
 
-<a id="timing-attribution-and-indicators-presentation-t1611-t1630"></a>
-
 ### Timing attribution and Indicators presentation
 
 Indicators shows one timing donut alongside metrics and context composition. Its legend
@@ -471,8 +448,6 @@ Execution > active question > compaction/wait > output precedence remains sessio
 Numeric fine/coarse snapshots recover together once, with no open clock/reset/offline
 backfill, transcript reconstruction or per-token IO. [Runtime adoption](components-overview.md#runtime-dependencies-and-delivery)
 applies to the timing changes.
-
-<a id="estimated-current-context-composition-t1510"></a>
 
 ## Estimated current-context composition
 

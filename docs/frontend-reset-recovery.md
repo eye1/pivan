@@ -1,4 +1,3 @@
-<a id="frontend-only-reset-recovery-t1393"></a>
 
 # Frontend-only reset recovery
 
@@ -12,7 +11,7 @@ starts without any recovered navigation or live session; reopening the sessions
 that were open is a separate, explicit-Resume-based feature with its own setting
 ([Reopen open AI sessions on launch](session-launch-workflows.md#reopening-open-sessions-on-launch)).
 Existing preferences and explicit Start/Resume behavior are unchanged.
-The independent [memory chart](preferences-diagnostics.md#memory-indicator-visibility-and-current-run-history-t1347)
+The independent [memory chart](preferences-diagnostics.md#memory-indicator-visibility-and-current-run-history)
 retains bounded numeric samples/reload markers in native process memory across
 replaced documents; memory observations are diagnostic only and cannot request replacement.
 No manual product reload control is added. Drafts, questionnaire answers, physical file
@@ -66,8 +65,6 @@ credited until an explicit matching completion after recovery. New post-mount us
 surface intent wins over delayed restore. Workspace changes discard the old
 checkpoint and recovered UI projections, never terminate the native processes.
 
-<a id="diagnostic-only-memory-observations-t1472"></a>
-
 ## Diagnostic-only memory observations
 
 Memory sampling, including hidden-indicator collection and repeated high readings,
@@ -108,7 +105,7 @@ An additive numeric observed/durable-restored marker distinguishes unavailable c
 and avoids applying saved timing twice after this same-native attachment. Durable
 snapshots never preserve pending Idle or open clock boundaries. Identity replacement
 starts a fresh live epoch and only that exact saved identity may restore prior totals.
-See [timing coverage and Unknown](response-measurements.md#current-connection-exclusive-timing-totals-t1292).
+See [timing coverage and Unknown](response-measurements.md#current-connection-exclusive-timing-totals).
 
 Pinned Pi's `get_entries` command snapshots original SessionManager entries synchronously, including
 unflushed first messages and forked/switched histories. `get_messages` is compacted

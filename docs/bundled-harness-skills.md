@@ -11,17 +11,11 @@ and [`kanbanDispatcherPrompt.repo.test.ts`](../src/__tests__/kanbanDispatcherPro
 include them when changing those contracts, before expensive assembly checks.
 [`test_reference_docs.py`](../tools/pivan-harness/tests/test_reference_docs.py) checks that bundled skills and prompts name only live harness commands.
 
-This page states the rules in force. Retired assets, historical generation inventories
-and the procedure for retiring legacy workspace copies are in
-[Bundled skills: legacy and history](bundled-harness-skills-legacy.md).
-
 **Adoption.** Skill and prompt edits ship in a rebuilt or updated app under the
 [runtime delivery boundary](components-overview.md#runtime-dependencies-and-delivery).
 New builds do not rewrite existing generations, running sessions, historical
 packets, legacy workspace copies or custom resources. Report source, dev-app,
 packaged-asset and installed-app evidence separately.
-
-<a id="read-only-browser-t1708"></a>
 
 ## Read-only browser
 
@@ -92,8 +86,7 @@ to at most **ten published app-owned generations** across both name formats.
   existing oversized cache is reconciled at the next materialization.
 - Only recognized direct-child generation names with native package ownership and a
   matching original digest over their **retained** assets/context are eligible. Old
-  bytes need not equal today's compiled assets; the finite set of recognized older
-  inventories is listed in [legacy and history](bundled-harness-skills-legacy.md#recognized-historical-inventories).
+  bytes need not equal today's compiled assets; see [recognized historical inventories](#recognized-historical-inventories).
   A canonical inventory must contain the complete current package, never a mixture of
   old and new names.
 - Unrecognized inventories, malformed ownership, corruption or unsafe links are
@@ -123,6 +116,24 @@ remaining bytes for reviewed repair, identify the affected sessions, and restore
 reviewed matching assets or prepare a new repaired generation. Do not repeatedly
 retry a deterministic damaged inventory. An unchanged reinstall cannot repair
 deliberately corrupted retained bytes.
+
+## Recognized historical inventories
+
+The [generation validator](../src-tauri/src/bundled_skills/retention/generation_compat.rs)
+recognizes only complete inventory shapes with their original bytes, paths and digest
+order. Retired assets are never materialized by the current package.
+
+- Recognized additive inventories may omit `smoke-testing`, `pragmatic-engineering`,
+  `ci-design` or the repository-catalog schema helper in the supported order. Fixture
+  counts of eight, nine and ten include the retired fleet skill.
+- Pre-rename inventories keep the original `rh-epic`, `rh-gh-git`,
+  `rh-resolve-conflicts` and `rh-task` paths. Recognized retired assets include the
+  hygiene prompt after `package.json` with its matching manifest, the complete five
+  fleet assets after `rh-gh-git/SKILL.md`, and `e0001-proposals.md`. A partial set refuses.
+- Canonical-name inventories recognize the base set, then `documentation`, then
+  `task/task-execution.md`, then `ui-design`. A later asset without its required predecessor
+  or any other missing canonical asset refuses. The current package requires the full
+  compiled inventory.
 
 ## Reads and optional plugins
 
@@ -256,14 +267,23 @@ legacy workspace skills.
 built-in copies. Workspace recognition and harness validation do not require a local
 skills tree or `.agents/commands`. Existing built-in copies, custom skills and
 registry bytes are **preserved byte-for-byte**: launch never rewrites, backs up,
-removes or relocates tracked workspace content, and no name-only deletion or recursive
-backup discovery is permitted. Native authoritative selection makes this repeatable
-without a destructive startup migration.
+removes or relocates tracked workspace content. Name-only deletion and recursive
+backup discovery are not permitted. Guidance can point to advertised locations while
+preserving copies for old apps that still advertise workspace paths.
 
-The maintained workspace can align its guidance to advertised locations while keeping
-legacy copies: an old Pivan advertises workspace locations, a new Pivan advertises
-bundled ones. Retiring legacy copies is an explicit, reversible workspace PR, never a
-background app action; follow the [retirement procedure](bundled-harness-skills-legacy.md#retiring-legacy-workspace-copies).
+## Retiring legacy workspace copies
+
+Retire built-in copies under `.agents/skills/` and the old `.agents/commands/rh-hygiene.md`
+only in an explicit, reversible workspace PR:
+
+1. Verify the new runtime's advertised, readable built-ins, plugins and Resume behavior.
+2. Review each path. Preserve changed bytes in a reviewed location outside every active
+   skill-discovery root, including configured and package roots. Git history alone is
+   not permission to discard unknown customizations.
+3. Keep paths used by old apps or running sessions; do not bulk-rewrite historical
+   packets or mutable custom prompts.
+4. Review the staged moves or deletions and validation in the PR. Record backup paths
+   and restore them before rolling back to an app that requires the copies.
 
 ## Scaffold ownership and drift
 
@@ -302,4 +322,4 @@ must be zero or explicitly classified; extras and seed variance remain informati
 Shared workspace guidance has separate ownership. Apply [guidance adoption](#bundled-harness-skills)
 and the [explicit production-verification route](contributor-setup.md#explicit-local-production-verification)
 for packaged/scaffold behavior; docs or policy alignment alone needs no install.
-No multi-workspace sync or legacy restoration/deletion is implied.
+This does not authorize multi-workspace sync.
