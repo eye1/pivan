@@ -226,7 +226,6 @@ Rank slices by expected test savings against effort and risk. Extract the decisi
 |   2 | App settings               | `AppSettingsModal`                                                                                  |    3 tests, 78 KB |
 |   3 | Workspace setup flow       | `useWorkspaceSetupFlow`                                                                             |     1 test, 44 KB |
 |   5 | Cockpit actions            | `useCockpitWidgetAnalysisAction`, `useCockpitFrictionProposalAction`, `useCockpitActivityHydration` |    5 tests, 57 KB |
-|   6 | Tab editor pane            | `TabEditorPane`                                                                                     |    3 tests, 51 KB |
 |   7 | Session restore and launch | `useOpenSessionRestore`, `useEditorPiSessionLaunchActions`, `NewPiSessionModeDialog`                |    5 tests, 54 KB |
 |   8 | Pi auth dialog             | `usePiAuthDialogController`                                                                         |    2 tests, 36 KB |
 |   9 | Pi harness panel           | `PiHarnessPanel`, `usePiHarnessInputController`                                                     |    3 tests, 48 KB |

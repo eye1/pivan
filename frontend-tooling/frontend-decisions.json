@@ -76,7 +76,7 @@
     {
       "flag": "workflowInside",
       "path": "src/features/editor/ui/TabEditorPane.tsx",
-      "reason": "Tab editor pane slice extracts editor content and link opening workflows."
+      "reason": "Keeps mounted Monaco autosave, dirty tracking, native Select All, recents subscriptions and snapshot capture/release next to the editor lifecycle."
     },
     {
       "flag": "workflowInside",
@@ -147,7 +147,7 @@
     },
     {
       "path": "src/features/editor/ui/TabEditorPane.tsx",
-      "bytes": 18550,
+      "bytes": 15805,
       "reason": "Holds Monaco editor integration, preview and view-state restoration."
     },
     {
