@@ -11,11 +11,11 @@ import {
   compactHydrationFailed,
   compactHydrationReleased,
 } from "../../session-interaction/state/piRpcSlice";
-import type { PiRpcActivityEntry } from "../../../shared/piActivity";
-
-import { isHydratableActivityType } from "../../../shared/piRpcActivityLog";
-
-type Compact = Extract<PiRpcActivityEntry, { type: "compact" }>;
+import {
+  eligibleDebugHydration,
+  findDebugCompact,
+  isDebugHydrationCurrent,
+} from "../domain/debugHydrationRules";
 
 export function useCockpitActivityHydration({
   sessionId,
@@ -46,8 +46,8 @@ export function useCockpitActivityHydration({
     const log = sessionId ? state.piRpc.sessions[sessionId]?.activityLog : undefined;
     return JSON.stringify(
       compactIds.map((compactId) => {
-        const entry = log?.find((item) => item.type === "compact" && item.id === compactId);
-        return entry?.type === "compact" ? [Boolean(entry.hydrateRef), entry.originalType] : null;
+        const entry = findDebugCompact(log, compactId);
+        return entry ? [Boolean(entry.hydrateRef), entry.originalType] : null;
       }),
     );
   });
@@ -67,14 +67,8 @@ export function useCockpitActivityHydration({
     ) {
       const selectedIds = JSON.parse(scope)[2] as string[];
       for (const compactId of selectedIds) {
-        const entry = session?.activityLog.find(
-          (item) => item.type === "compact" && item.id === compactId,
-        );
-        if (
-          entry?.type !== "compact" ||
-          (!entry.hydratedEntry && entry.hydrateStatus !== "loading")
-        )
-          continue;
+        const entry = findDebugCompact(session?.activityLog, compactId);
+        if (!entry || (!entry.hydratedEntry && entry.hydrateStatus !== "loading")) continue;
         const consumerId = `debug:${ownerId}:${++sequence.current}`;
         const lease = { sessionId, compactId, consumerId };
         owned.set(compactId, lease);
@@ -91,53 +85,48 @@ export function useCockpitActivityHydration({
 
   const hydrate = useCallback(
     (compactId: string): boolean => {
-      if (!sessionId || activeScope.current !== scope || !compactIds.includes(compactId))
-        return false;
       const state = store.getState();
-      const session = state.piRpc.sessions[sessionId];
-      if (
-        selectLivePiRpcSessionId(state) !== sessionId ||
-        !session ||
-        (session.activeSessionPath ?? null) !== sessionPath
-      )
-        return false;
-      const compact = session.activityLog.find(
-        (entry): entry is Compact => entry.type === "compact" && entry.id === compactId,
-      );
-      if (!compact || !isHydratableActivityType(compact.originalType)) return false;
-      if (!compact.hydrateRef && !sessionPath) return false;
-      if (compact.hydrateRef && sessionPath && compact.hydrateRef.sessionPath !== sessionPath)
-        return false;
-      if (leases.current.has(compactId) && compact.hydrateStatus === "loading") return false;
-      const consumerId =
-        leases.current.get(compactId)?.consumerId ?? `debug:${ownerId}:${++sequence.current}`;
-      const lease = { sessionId, compactId, consumerId };
+      const owned = leases.current.get(compactId);
+      const target = eligibleDebugHydration({
+        sessionId,
+        liveSessionId: selectLivePiRpcSessionId(state),
+        session: sessionId ? state.piRpc.sessions[sessionId] : undefined,
+        sessionPath,
+        activeScope: activeScope.current,
+        scope,
+        compactIds,
+        compactId,
+        hasLease: Boolean(owned),
+      });
+      if (!target) return false;
+      const { session, compact, sessionId: targetId } = target;
+      const consumerId = owned?.consumerId ?? `debug:${ownerId}:${++sequence.current}`;
+      const lease = { sessionId: targetId, compactId, consumerId };
       leases.current.set(compactId, lease);
       store.dispatch(compactHydrationStarted({ ...lease, requestId: consumerId }));
       if (compact.hydrateStatus === "loading" || compact.hydratedEntry) return true;
-      const connection = session.connectionGeneration;
-      const history = session.activityGeneration;
-      const context = session.contextGeneration;
-      const selection = state.uiPrefs.cockpitAiSelection;
+      const { connectionGeneration, activityGeneration, contextGeneration } = session;
+      const request = {
+        scope,
+        sessionId: targetId,
+        sessionPath,
+        selection: state.uiPrefs.cockpitAiSelection,
+        connectionGeneration,
+        activityGeneration,
+        contextGeneration,
+        requestId: consumerId,
+      };
       const isCurrent = () => {
         const current = store.getState();
-        const live = current.piRpc.sessions[sessionId];
-        const entry = live?.activityLog.find(
-          (item) => item.type === "compact" && item.id === compactId,
-        );
-        return (
-          activeScope.current === scope &&
-          leases.current.get(compactId) === lease &&
-          selectLivePiRpcSessionId(current) === sessionId &&
-          current.uiPrefs.cockpitAiSelection === selection &&
-          (live?.activeSessionPath ?? null) === sessionPath &&
-          live?.connectionGeneration === connection &&
-          live?.activityGeneration === history &&
-          live?.contextGeneration === context &&
-          entry?.type === "compact" &&
-          entry.hydrateRequestId === consumerId &&
-          entry.hydrateStatus === "loading"
-        );
+        const live = current.piRpc.sessions[targetId];
+        return isDebugHydrationCurrent(request, {
+          scope: activeScope.current,
+          ownsLease: leases.current.get(compactId) === lease,
+          sessionId: selectLivePiRpcSessionId(current),
+          selection: current.uiPrefs.cockpitAiSelection,
+          session: live,
+          compact: findDebugCompact(live?.activityLog, compactId),
+        });
       };
       void hydrateCompactActivity(
         { compactId, activityLog: session.activityLog, sessionPath },
@@ -145,7 +134,8 @@ export function useCockpitActivityHydration({
           isCurrent,
           loadHistory: piRpcLoadSessionActivity,
           restoreReferences: (loaded) => {
-            if (isCurrent()) store.dispatch(activityHydrateRefsRestored({ sessionId, ...loaded }));
+            if (isCurrent())
+              store.dispatch(activityHydrateRefsRestored({ sessionId: targetId, ...loaded }));
           },
           hydrate: async (ref, originalType) => {
             const result = await piRpcHydrateActivityEntry(ref, originalType);

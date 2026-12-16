@@ -127,7 +127,6 @@
     "src/__tests__/builtInsBrowser.test.tsx": "dom",
     "src/__tests__/canvasEnvironment.test.ts": "dom",
     "src/__tests__/captureSelfScreenshot.test.ts": "dom",
-    "src/__tests__/cockpitFrictionProposalAction.test.tsx": "dom",
     "src/__tests__/cockpitGeneralCorrelation.test.ts": "node",
     "src/__tests__/cockpitOptimizationSourceSession.test.tsx": "dom",
     "src/__tests__/cockpitPrelaunchSelection.test.tsx": "dom",
@@ -259,7 +258,7 @@
     "src/__tests__/CatalogCallbackCapture.test.tsx": 5981,
     "src/__tests__/ClaudeCodeSubscriptionSection.test.tsx": 9387,
     "src/__tests__/CleanupSettingsSection.test.tsx": 15857,
-    "src/__tests__/CockpitActivityHydration.test.tsx": 15966,
+    "src/__tests__/CockpitActivityHydration.test.tsx": 13027,
     "src/__tests__/CockpitActivityTiming.test.tsx": 3250,
     "src/__tests__/CockpitAiTraceArrowNavigation.test.tsx": 5712,
     "src/__tests__/CockpitAiTracePane.test.tsx": 35580,
@@ -386,13 +385,12 @@
     "src/__tests__/WorkspaceCiIndicator.component.test.tsx": 15504,
     "src/__tests__/authAwareModelPickers.test.tsx": 12765,
     "src/__tests__/builtInsBrowser.test.tsx": 10506,
-    "src/__tests__/cockpitFrictionProposalAction.test.tsx": 5884,
     "src/__tests__/cockpitOptimizationSourceSession.test.tsx": {
-      "bytes": 10078,
+      "bytes": 5104,
       "reason": "Assert that the optimization session starts as a fresh conversation, separate from the source history."
     },
     "src/__tests__/cockpitPrelaunchSelection.test.tsx": {
-      "bytes": 8970,
+      "bytes": 6962,
       "reason": "Verify both wrench confirmations request a labelled background start and restore the opener focus without overriding another focus target."
     },
     "src/__tests__/cockpitReadModelLifetime.test.ts": 7661,

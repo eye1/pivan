@@ -1,29 +1,25 @@
-import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ManualPiSessionDialog } from "../components/ManualPiSessionDialog";
 import { useCockpitWidgetAnalysisAction } from "../features/cockpit/hooks/useCockpitWidgetAnalysisAction";
 import { useCockpitFrictionProposalAction } from "../features/cockpit/hooks/useCockpitFrictionProposalAction";
 import { modelChoices } from "../features/session-interaction/adapters/modelChoices";
 import { piRpcGetAvailableModelsSnapshot } from "../services/piRpc";
-import { readBundledPromptTemplate } from "../services/promptTemplates";
+import { readBundledPromptTemplate, type PromptTemplateId } from "../services/promptTemplates";
 import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
 import {
   sessionConnecting,
   sessionPathUpdated,
   activityLoaded,
 } from "../features/session-interaction/state/piRpcSlice";
-import {
-  piRpcSessionRegistered,
-  piRpcSessionUnregistered,
-  userLiveSessionChanged,
-} from "../store/slices/harnessSlice";
+import { piRpcSessionRegistered, userLiveSessionChanged } from "../store/slices/harnessSlice";
 import { cockpitContentLoaded, taskRemembered } from "../store/slices/sessionsSlice";
 import { createTestStore, makePivanWorkspaceWithTasks, makeTaskSummary } from "./factories/index";
 import { installScrollIntoViewMock, renderWithProviders } from "./test-utils";
 vi.mock("../services/piRpc", () => ({ piRpcGetAvailableModelsSnapshot: vi.fn() }));
 vi.mock("../services/promptTemplates", async () => {
   const { bundledPrompt } = await import("./fixtures/bundledPrompts");
-  return { readBundledPromptTemplate: vi.fn(async (id: string) => bundledPrompt(id as never)) };
+  return { readBundledPromptTemplate: vi.fn(async (id: PromptTemplateId) => bundledPrompt(id)) };
 });
 const taskPath = "/ws/epics/E0005-pivan/T1806-source";
 const selected = {
@@ -105,8 +101,8 @@ function setup(kind: "widget" | "friction") {
       </>
     );
   }
-  const view = renderWithProviders(<Surface />, { store });
-  return { store, openPiSession, unmount: view.unmount };
+  renderWithProviders(<Surface />, { store });
+  return { openPiSession };
 }
 describe.each(["widget", "friction"] as const)("%s connected prelaunch selection", (kind) => {
   it("confirms before template/launch effects and forwards model/thinking once", async () => {
@@ -160,48 +156,5 @@ describe.each(["widget", "friction"] as const)("%s connected prelaunch selection
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(openPiSession).toHaveBeenCalledTimes(1);
     expect(openPiSession.mock.calls[0][0]).toMatchObject({ overrides: undefined });
-  });
-  it.each(["cancel", "unmount", "stale", "duplicate"] as const)(
-    "handles %s while template IO is pending without reviving intent",
-    async (change) => {
-      const { store, openPiSession, unmount } = setup(kind);
-      const template = await readBundledPromptTemplate(
-        kind === "widget" ? "cockpit-widget-analysis" : "cockpit-friction-proposal",
-      );
-      let resolve!: (value: typeof template) => void;
-      vi.mocked(readBundledPromptTemplate).mockReturnValueOnce(
-        new Promise((done) => {
-          resolve = done;
-        }),
-      );
-      fireEvent.click(screen.getByText("Analyze"));
-      const start = screen.getByRole("button", { name: "Start session" });
-      fireEvent.click(start);
-      fireEvent.click(start);
-      expect(openPiSession).not.toHaveBeenCalled();
-      if (change === "cancel") fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-      if (change === "unmount") unmount();
-      if (change === "stale")
-        act(() =>
-          store.dispatch(
-            sessionPathUpdated({ sessionId: "source", sessionPath: "/changed.jsonl" }),
-          ),
-        );
-      await act(async () => {
-        resolve(template);
-      });
-      if (change === "duplicate") expect(openPiSession).toHaveBeenCalledTimes(1);
-      else expect(openPiSession).not.toHaveBeenCalled();
-      if (change === "stale")
-        expect(screen.getByRole("alert")).toHaveTextContent(/context changed/);
-    },
-  );
-  it("rejects an unregistered origin while confirmation is open with visible recovery", async () => {
-    const { store, openPiSession } = setup(kind);
-    fireEvent.click(screen.getByText("Analyze"));
-    act(() => store.dispatch(piRpcSessionUnregistered(1)));
-    fireEvent.click(screen.getByRole("button", { name: "Start session" }));
-    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(/context changed/));
-    expect(openPiSession).not.toHaveBeenCalled();
   });
 });

@@ -56,17 +56,7 @@
     {
       "flag": "workflowInside",
       "path": "src/features/cockpit/hooks/useCockpitActivityHydration.ts",
-      "reason": "Cockpit actions slice extracts activity refresh and hydration scheduling."
-    },
-    {
-      "flag": "workflowInside",
-      "path": "src/features/cockpit/hooks/useCockpitFrictionProposalAction.ts",
-      "reason": "Cockpit actions slice extracts friction proposal preparation and session launch."
-    },
-    {
-      "flag": "workflowInside",
-      "path": "src/features/cockpit/hooks/useCockpitWidgetAnalysisAction.ts",
-      "reason": "Cockpit actions slice extracts widget analysis preparation and session launch."
+      "reason": "Debug owns per-view hydration leases: claim selected originals, release them on scope cleanup, and publish only for the current lease. Eligibility and request validity are domain rules."
     },
     {
       "flag": "workflowInside",
@@ -127,18 +117,8 @@
     },
     {
       "path": "src/features/cockpit/hooks/useCockpitActivityHydration.ts",
-      "bytes": 7661,
-      "reason": "Holds cockpit activity loading, refresh coordination and cleanup."
-    },
-    {
-      "path": "src/features/cockpit/hooks/useCockpitFrictionProposalAction.ts",
-      "bytes": 8361,
-      "reason": "Holds proposal preflight, dialog state and the launch action."
-    },
-    {
-      "path": "src/features/cockpit/hooks/useCockpitWidgetAnalysisAction.ts",
-      "bytes": 6990,
-      "reason": "Holds widget analysis preflight, dialog state and the launch action."
+      "bytes": 6837,
+      "reason": "Retains Debug lease ownership, scope effects and guarded Redux publication."
     },
     {
       "path": "src/features/cockpit/ui/TaskCockpitShell.tsx",

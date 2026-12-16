@@ -176,3 +176,11 @@ export function buildCockpitWidgetAnalysisPrompt(
     prompt: renderBundledPromptTemplate(template, keys, keys, values),
   };
 }
+
+export function buildRequiredCockpitWidgetAnalysisPrompt(
+  ...args: Parameters<typeof buildCockpitWidgetAnalysisPrompt>
+): string {
+  const model = buildCockpitWidgetAnalysisPrompt(...args);
+  if (!model.hasEvidence) throw new Error("No eligible evidence remains in this widget.");
+  return model.prompt;
+}
