@@ -307,7 +307,7 @@
     "src/__tests__/KanbanStartPreference.test.tsx": 8373,
     "src/__tests__/KanbanStartTaskDialog.test.tsx": 9887,
     "src/__tests__/KanbanTaskDetailEvidence.test.tsx": 26029,
-    "src/__tests__/KanbanVelocityDialog.test.tsx": 32827,
+    "src/__tests__/KanbanVelocityDialog.test.tsx": 20580,
     "src/__tests__/LazyActivityDetails.test.tsx": 1296,
     "src/__tests__/MarkdownPreviewPane.test.tsx": 7388,
     "src/__tests__/MarkdownSearchBar.test.tsx": 5740,
