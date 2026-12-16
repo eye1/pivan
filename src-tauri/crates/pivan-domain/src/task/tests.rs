@@ -501,3 +501,17 @@ fn terminal_age_selects_latest_valid_event_without_changing_successful_completio
         "### 2026-09-22 10:30 — latest\n### 2026-09-01 10:20 — older\n### 2026-99-99 10:20 — invalid\n2027-01-01 00:00 body\n### 2027-01-01 00:00 — "
     ).as_deref(), Some("2026-09-22T10:30:00"));
 }
+
+#[test]
+fn historical_path_parser_handles_invalid_input_without_panic() {
+    let content = serde_json::json!({
+        "schemaVersion": 1,
+        "paths": {
+            "epics/E0001-example/T01é-task": "epics/E0001-example/T0001-task",
+            "epics/E0001-example/T001-valid": "epics/E0001-example/T0001-valid",
+        }
+    })
+    .to_string();
+    let results = parse_historical_paths(content.as_bytes()).unwrap();
+    assert!(results.iter().any(|r| r.is_err()), "expected at least one error entry");
+}

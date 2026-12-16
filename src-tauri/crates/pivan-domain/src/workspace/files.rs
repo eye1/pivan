@@ -49,29 +49,29 @@ pub fn screenshot_task_parts(root: &Path, task: &Path) -> Result<(String, String
         .strip_prefix(root)
         .map_err(|_| "Task is outside selected workspace")?;
     let parts: Vec<_> = relative.components().collect();
-    if parts.len() != 3
-        || parts
-            .iter()
-            .any(|part| !matches!(part, std::path::Component::Normal(_)))
-    {
-        return Err("Expected canonical epics/Edddd-slug/Tdddd-slug task".into());
-    }
-    let names: Vec<_> = parts
-        .iter()
-        .map(|part| part.as_os_str().to_string_lossy())
-        .collect();
+    let (root_name, epic_name, task_name) = match parts.as_slice() {
+        [root_c, epic_c, task_c]
+            if matches!(root_c, std::path::Component::Normal(_))
+                && matches!(epic_c, std::path::Component::Normal(_))
+                && matches!(task_c, std::path::Component::Normal(_)) => (
+            root_c.as_os_str().to_string_lossy(),
+            epic_c.as_os_str().to_string_lossy(),
+            task_c.as_os_str().to_string_lossy(),
+        ),
+        _ => return Err("Expected canonical epics/Edddd-slug/Tdddd-slug task".into()),
+    };
     fn identity(name: &str, prefix: char) -> bool {
         let bytes = name.as_bytes();
         bytes.len() > 6
-            && bytes[0] == prefix as u8
-            && bytes[1..5].iter().all(u8::is_ascii_digit)
-            && bytes[5] == b'-'
-            && (prefix != 'T' || &name[1..5] != "0000")
+            && bytes.first() == Some(&(prefix as u8))
+            && bytes.get(1..5).is_some_and(|id| id.iter().all(u8::is_ascii_digit))
+            && bytes.get(5) == Some(&b'-')
+            && (prefix != 'T' || bytes.get(1..5) != Some(b"0000"))
     }
-    if names[0] != "epics" || !identity(&names[1], 'E') || !identity(&names[2], 'T') {
+    if root_name != "epics" || !identity(&epic_name, 'E') || !identity(&task_name, 'T') {
         return Err("Expected canonical epics/Edddd-slug/Tdddd-slug task".into());
     }
-    Ok((names[1].to_string(), names[2].to_string()))
+    Ok((epic_name.to_string(), task_name.to_string()))
 }
 
 pub fn screenshot_mime(name: &str) -> Option<&'static str> {
@@ -187,5 +187,22 @@ pub fn prompt_relative_path(id: &str) -> Option<&'static str> {
         "cockpit-widget-analysis" => Some("harness-prompts/cockpit-widget-analysis.md"),
         "storage-cleanup" => Some("harness-prompts/storage-cleanup.md"),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::screenshot_task_parts;
+    use std::path::Path;
+
+    #[test]
+    fn screenshot_task_parts_handles_invalid_input_without_panic() {
+        let root = Path::new("/workspace");
+        assert!(screenshot_task_parts(root, Path::new("/workspace/epics/E123é-demo/T0001-task")).is_err());
+        assert!(screenshot_task_parts(root, Path::new("/workspace/epics/E0001-valid/T0001-task")).is_ok());
+        assert!(screenshot_task_parts(root, Path::new("/workspace/epics/E0001-émoji/T0001-task")).is_ok());
+        assert!(screenshot_task_parts(root, Path::new("/workspace/epics/E0001-valid/T0000-zero")).is_err());
+        assert!(screenshot_task_parts(root, Path::new("/workspace/epics/E0001-valid")).is_err());
+        assert!(screenshot_task_parts(root, Path::new("/workspace/epics/E0001-valid/T0001-task/child")).is_err());
     }
 }

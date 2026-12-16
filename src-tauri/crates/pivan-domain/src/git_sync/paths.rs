@@ -7,32 +7,35 @@ pub fn is_operational_state_path(rel: &str) -> bool {
 
 fn is_epic_state_path(rel: &str) -> bool {
     let parts: Vec<&str> = rel.split('/').collect();
-    parts.len() == 3
-        && parts[0] == "epics"
-        && parts[1].starts_with('E')
+    let [root, epic, name] = parts.as_slice() else {
+        return false;
+    };
+    *root == "epics"
+        && epic.starts_with('E')
         && matches!(
-            parts[2],
+            *name,
             "INDEX.md" | "epic.md" | "repos.json" | "notes.md" | "trace.md"
         )
 }
 
 fn is_task_lock_path(rel: &str) -> bool {
     let parts: Vec<&str> = rel.split('/').collect();
-    parts.len() == 4
-        && parts[0] == "epics"
-        && parts[1].starts_with('E')
-        && parts[2].starts_with('T')
-        && parts[3] == ".lock"
+    let [root, epic, task, name] = parts.as_slice() else {
+        return false;
+    };
+    *root == "epics" && epic.starts_with('E') && task.starts_with('T') && *name == ".lock"
 }
 
 fn is_root_task_state_path(rel: &str) -> bool {
     let parts: Vec<&str> = rel.split('/').collect();
-    parts.len() == 4
-        && parts[0] == "epics"
-        && parts[1].starts_with('E')
-        && parts[2].starts_with('T')
+    let [root, epic, task, name] = parts.as_slice() else {
+        return false;
+    };
+    *root == "epics"
+        && epic.starts_with('E')
+        && task.starts_with('T')
         && matches!(
-            parts[3],
+            *name,
             "checklist.md"
                 | "plan.md"
                 | "trace.md"
@@ -44,25 +47,19 @@ fn is_root_task_state_path(rel: &str) -> bool {
 
 pub fn epic_index_conflict_slug(rel: &str) -> Option<String> {
     let parts = rel.split('/').collect::<Vec<_>>();
-    if parts.len() == 3
-        && parts[0] == "epics"
-        && parts[1].starts_with('E')
-        && parts[2] == "INDEX.md"
-    {
-        Some(parts[1].to_string())
-    } else {
-        None
-    }
+    let [root, epic, name] = parts.as_slice() else {
+        return None;
+    };
+    (*root == "epics" && epic.starts_with('E') && *name == "INDEX.md")
+        .then(|| (*epic).to_string())
 }
 
 pub fn epic_status_path_slug(rel: &str) -> Option<String> {
     let parts = rel.split('/').collect::<Vec<_>>();
-    if parts.len() == 3 && parts[0] == "epics" && parts[1].starts_with('E') && parts[2] == "epic.md"
-    {
-        Some(parts[1].to_string())
-    } else {
-        None
-    }
+    let [root, epic, name] = parts.as_slice() else {
+        return None;
+    };
+    (*root == "epics" && epic.starts_with('E') && *name == "epic.md").then(|| (*epic).to_string())
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

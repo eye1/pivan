@@ -356,6 +356,28 @@ fn unreadable_or_aliased_checklists_keep_full_task_coverage() {
 }
 
 #[test]
+fn non_ascii_epic_folder_does_not_panic_is_task_folder() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    let scope = WatchScope::new(root.clone(), None, None);
+    for bad_epic in [
+        "epics/E123é-x/T0001-task",
+        "epics/E0001éx/T0001-task",
+        "epics/É0001-x/T0001-task",
+        "epics/E0001-valid/not-a-task",
+    ] {
+        let path = root.join(bad_epic);
+        assert!(!is_task_folder(&scope, &path), "{bad_epic}");
+    }
+    let valid = root.join("epics/E0001-valid/T0001-task");
+    assert!(is_task_folder(&scope, &valid), "expected valid path to be recognised");
+    let non_ascii_slug = root.join("epics/E0001-émoji/T0001-task");
+    assert!(is_task_folder(&scope, &non_ascii_slug), "non-ASCII slug must be accepted");
+    assert!(!is_task_folder(&scope, &root.join("epics/E0001-valid")));
+    assert!(!is_task_folder(&scope, &root.join("epics/E0001-valid/T0001-task/child")));
+}
+
+#[test]
 fn checklist_status_flip_replans_only_that_folder() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().canonicalize().unwrap();

@@ -1,4 +1,22 @@
 use super::*;
+
+#[test]
+fn claim_rejects_malformed_task_paths_without_panic() {
+    let root = tempfile::tempdir().unwrap();
+    let workspace = root.path().canonicalize().unwrap();
+    let bad_task = workspace.join("epics/E0001-valid/not-a-task");
+    fs::create_dir_all(&bad_task).unwrap();
+    let result = claim(&workspace, bad_task.to_str().unwrap(), None);
+    assert!(result.is_err(), "expected error for invalid task part");
+    let short = workspace.join("epics/E0001-valid");
+    fs::create_dir_all(&short).unwrap();
+    let result = claim(&workspace, short.to_str().unwrap(), None);
+    assert!(result.is_err(), "expected error for short path");
+    let non_ascii_epic = workspace.join("epics/E0001-émoji/T0001-task");
+    fs::create_dir_all(&non_ascii_epic).unwrap();
+    claim(&workspace, non_ascii_epic.to_str().unwrap(), None).ok();
+}
+
 #[test]
 fn only_one_start_can_claim_and_only_its_owner_can_release() {
     let root = tempfile::tempdir().unwrap();

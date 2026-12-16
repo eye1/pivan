@@ -11,7 +11,10 @@ pub fn task_directory_candidate(value: &str) -> bool {
 }
 
 fn numbered_id(bytes: &[u8], prefix: u8) -> bool {
-    bytes.len() == 5 && bytes[0] == prefix && bytes[1..].iter().all(u8::is_ascii_digit)
+    let Some((&first, rest)) = bytes.split_first() else {
+        return false;
+    };
+    bytes.len() == 5 && first == prefix && rest.iter().all(u8::is_ascii_digit)
 }
 
 pub fn valid_task_id(value: &str) -> bool {
@@ -40,11 +43,14 @@ fn epic_parts(value: &str) -> Option<(&str, &str)> {
 
 fn path_parts(value: &str) -> Option<(&str, &str)> {
     let parts: Vec<_> = value.split('/').collect();
-    if parts.len() != 3 || parts[0] != "epics" {
+    let [root, epic, task] = parts.as_slice() else {
+        return None;
+    };
+    if *root != "epics" {
         return None;
     }
-    epic_parts(parts[1])?;
-    Some((parts[1], parts[2]))
+    epic_parts(epic)?;
+    Some((epic, task))
 }
 
 pub fn valid_task_reference(value: &str) -> bool {
@@ -83,7 +89,9 @@ pub fn is_disposable_scratch_path(relative: &Path) -> bool {
 
 pub fn catalog_folder_selector(name: &[u8], prefix: u8, allow_slug_suffix: bool) -> Option<&str> {
     let id = name.get(..5)?;
-    if !numbered_id(id, prefix) || !(name.len() == 5 || (allow_slug_suffix && name[5] == b'-')) {
+    if !numbered_id(id, prefix)
+        || !(name.len() == 5 || (allow_slug_suffix && name.get(5) == Some(&b'-')))
+    {
         return None;
     }
     std::str::from_utf8(id).ok()

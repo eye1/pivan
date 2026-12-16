@@ -60,17 +60,21 @@ fn is_task_folder(scope: &WatchScope, path: &Path) -> bool {
     let Ok(relative) = path.strip_prefix(&scope.workspace_root) else {
         return false;
     };
-    let parts: Vec<_> = relative
+    let mut parts = relative
         .components()
-        .map(|part| part.as_os_str().to_string_lossy())
-        .collect();
-    parts.len() == 3
-        && parts[0] == "epics"
-        && parts[1].len() > 6
-        && parts[1].starts_with('E')
-        && parts[1][1..5].bytes().all(|byte| byte.is_ascii_digit())
-        && parts[1].as_bytes()[5] == b'-'
-        && parts[2].starts_with('T')
+        .map(|part| part.as_os_str().to_string_lossy());
+    parts.next().as_deref() == Some("epics")
+        && parts.next().is_some_and(|epic| {
+            epic.len() > 6
+                && epic.starts_with('E')
+                && epic
+                    .as_bytes()
+                    .get(1..5)
+                    .is_some_and(|id| id.iter().all(u8::is_ascii_digit))
+                && epic.as_bytes().get(5) == Some(&b'-')
+        })
+        && parts.next().is_some_and(|task| task.starts_with('T'))
+        && parts.next().is_none()
 }
 
 fn is_terminal_task_folder(scope: &WatchScope, path: &Path) -> bool {
@@ -723,7 +727,7 @@ mod macos {
                 .collect();
             let mut paths = BTreeSet::new();
             let mut topology = false;
-            for event in &events[..count as usize] {
+            for event in events.get(..count as usize).unwrap_or(&[]) {
                 let ident = event.ident;
                 if let Some(path) = by_fd.get(&ident) {
                     let stamp = self
