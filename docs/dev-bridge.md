@@ -101,6 +101,8 @@ printf '# Fixture guidance\n' > "$SCRATCH/fixture/AGENTS.md"
 # Add only the synthetic task/data needed by your scenario.
 # Required markers: README.md, AGENTS.md, epics/, .agents/skills/.
 # The skills directory may be empty; custom skill files are optional.
+# Epics or tasks you add must follow the launcher page's fixture rules to pass local Check,
+# and a fixture with its own Git repository needs the exclusions listed there.
 env -u BASH_ENV -u ENV scripts/launch_dev_smoke.sh start \
   --scratch "$SCRATCH" --workspace "$SCRATCH/fixture" --instance t0123smoke \
   --port 15123 --hmr-port 16123 --bridge-port 18123 --timeout 180
