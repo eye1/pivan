@@ -88,8 +88,13 @@ fn merge_distinguishes_skipped_empty_partial_failure_and_retained_observation() 
     assert_eq!(smaller.allocated_bytes, Some(128));
     assert_eq!(smaller.observed_at, Some(250));
     assert!(!smaller.retained);
+    check_merge_failure_replacement_and_reuse(&full);
+}
+
+#[cfg(test)]
+fn check_merge_failure_replacement_and_reuse(full: &Category) {
     let failed = merge_category(
-        &full,
+        full,
         Category {
             attempted: true,
             ..Category::unknown()
@@ -99,12 +104,12 @@ fn merge_distinguishes_skipped_empty_partial_failure_and_retained_observation() 
     );
     assert!(failed.retained);
     assert_eq!(failed.observed_at, Some(100));
-    let replaced = merge_category(&full, Category::empty(), 400, 4);
+    let replaced = merge_category(full, Category::empty(), 400, 4);
     assert!(!replaced.retained);
     assert_eq!(replaced.allocated_bytes, Some(0));
     assert_eq!(replaced.observed_at, Some(400));
     let reused = merge_category(
-        &full,
+        full,
         Category {
             attempted: false,
             ..full.clone()
@@ -157,26 +162,7 @@ fn real_owner_serializes_replacements_slow_scans_close_and_fake_clock_wake() {
     let worker_disposals = disposals.clone();
     let base = Instant::now();
     let worker = std::thread::spawn(move || {
-        run_with(
-            shared,
-            || base + Duration::from_secs(time.load(Ordering::Acquire)),
-            || {
-                worker_disposals.fetch_add(1, Ordering::AcqRel);
-            },
-            |root, cancellation, _order, _generation| {
-                starts
-                    .send((root.to_path_buf(), cancellation.load(Ordering::Acquire)))
-                    .unwrap();
-                permits.recv_timeout(Duration::from_secs(3)).unwrap();
-                (
-                    std::array::from_fn(|_| Category::empty()),
-                    Category {
-                        allocated_bytes: Some(4096),
-                        ..Category::empty()
-                    },
-                )
-            },
-        )
+        run_owner_fixture_scan(shared, starts, permits, base, time, worker_disposals)
     });
     assert_eq!(
         observed.recv_timeout(Duration::from_secs(3)).unwrap().0,
@@ -232,6 +218,38 @@ fn real_owner_serializes_replacements_slow_scans_close_and_fake_clock_wake() {
     assert!(disposals.load(Ordering::Acquire) >= 3);
     assert!(owner.snapshot().unwrap().is_none());
 }
+
+#[cfg(test)]
+fn run_owner_fixture_scan(
+    shared: std::sync::Arc<crate::storage_usage::Owner>,
+    starts: std::sync::mpsc::Sender<(std::path::PathBuf, bool)>,
+    permits: std::sync::mpsc::Receiver<()>,
+    base: std::time::Instant,
+    time: std::sync::Arc<std::sync::atomic::AtomicU64>,
+    worker_disposals: std::sync::Arc<std::sync::atomic::AtomicU64>,
+) {
+    run_with(
+        shared,
+        || base + Duration::from_secs(time.load(Ordering::Acquire)),
+        || {
+            worker_disposals.fetch_add(1, Ordering::AcqRel);
+        },
+        |root, cancellation, _order, _generation| {
+            starts
+                .send((root.to_path_buf(), cancellation.load(Ordering::Acquire)))
+                .unwrap();
+            permits.recv_timeout(Duration::from_secs(3)).unwrap();
+            (
+                std::array::from_fn(|_| Category::empty()),
+                Category {
+                    allocated_bytes: Some(4096),
+                    ..Category::empty()
+                },
+            )
+        },
+    )
+}
+
 #[test]
 fn passive_read_derives_row_staleness_independently_of_latest_scan() {
     let owner = StorageUsageState::default();

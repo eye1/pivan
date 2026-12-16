@@ -73,6 +73,33 @@ fn four_category_surviving_child_changes_converge_at_real_owner_opportunities() 
             },
         );
     });
+    check_category_surviving_child_cycle(
+        &owner,
+        &roots,
+        &clock,
+        base,
+        before_blocks,
+        worker,
+        &receive,
+        blocks,
+    );
+}
+
+#[cfg(test)]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "test helper receives many extracted parameters"
+)]
+fn check_category_surviving_child_cycle(
+    owner: &StorageUsageState,
+    roots: &[std::path::PathBuf; 4],
+    clock: &Arc<AtomicU64>,
+    base: std::time::Instant,
+    before_blocks: [u64; 4],
+    worker: std::thread::JoinHandle<()>,
+    receive: &std::sync::mpsc::Receiver<(u64, [Option<u64>; 6])>,
+    blocks: impl Fn(&std::path::Path) -> u64,
+) {
     let published = |expected_next| {
         let state = owner.0.state.lock().unwrap();
         let (state, _) = owner
@@ -89,14 +116,14 @@ fn four_category_surviving_child_changes_converge_at_real_owner_opportunities() 
     };
     let initial = receive.recv_timeout(Duration::from_secs(3)).unwrap().1;
     published(310);
-    advance_clock_and_wake(&owner, &clock, 1810);
+    advance_clock_and_wake(owner, clock, 1810);
     assert_eq!(
         receive.recv_timeout(Duration::from_secs(3)).unwrap(),
         (1810, initial)
     );
     published(2120);
     clock.store(1821, Ordering::Release);
-    for root in &roots {
+    for root in roots.iter() {
         fs::remove_file(root.join("content/payload")).unwrap();
     }
     let old = owner.snapshot().unwrap().unwrap();
@@ -110,9 +137,9 @@ fn four_category_surviving_child_changes_converge_at_real_owner_opportunities() 
         }
     }
     assert!(receive.try_recv().is_err());
-    advance_clock_and_wake(&owner, &clock, 2119);
+    advance_clock_and_wake(owner, clock, 2119);
     assert!(receive.try_recv().is_err());
-    advance_clock_and_wake(&owner, &clock, 2120);
+    advance_clock_and_wake(owner, clock, 2120);
     let (at, after) = receive.recv_timeout(Duration::from_secs(3)).unwrap();
     assert_eq!(at, 2120);
     published(2430);
@@ -203,12 +230,37 @@ fn warm_external_deletion_converges_through_real_owner_cooldown_and_passive_read
             Some(base + Duration::from_secs(expected_next))
         );
     };
+    check_warm_external_deletion_cycles(
+        &published,
+        &owner,
+        &clock,
+        expected_disposable,
+        &scratch,
+        worker,
+        &receive,
+    );
+}
+
+#[cfg(test)]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "test helper receives many extracted parameters"
+)]
+fn check_warm_external_deletion_cycles(
+    published: &impl Fn(u64),
+    owner: &StorageUsageState,
+    clock: &Arc<AtomicU64>,
+    expected_disposable: u64,
+    scratch: &Path,
+    worker: std::thread::JoinHandle<()>,
+    receive: &std::sync::mpsc::Receiver<(u64, Option<u64>)>,
+) {
     assert_eq!(
         receive.recv_timeout(Duration::from_secs(3)).unwrap(),
         (0, Some(expected_disposable))
     );
     published(310);
-    advance_clock_and_wake(&owner, &clock, 310);
+    advance_clock_and_wake(owner, clock, 310);
     assert_eq!(
         receive.recv_timeout(Duration::from_secs(3)).unwrap(),
         (310, Some(expected_disposable))
@@ -225,9 +277,9 @@ fn warm_external_deletion_converges_through_real_owner_cooldown_and_passive_read
         );
     }
     assert!(receive.try_recv().is_err());
-    advance_clock_and_wake(&owner, &clock, 619);
+    advance_clock_and_wake(owner, clock, 619);
     assert!(receive.try_recv().is_err());
-    advance_clock_and_wake(&owner, &clock, 620);
+    advance_clock_and_wake(owner, clock, 620);
     assert_eq!(
         receive.recv_timeout(Duration::from_secs(3)).unwrap(),
         (620, Some(0))

@@ -151,6 +151,20 @@ fn persisted_story_preserves_transcript_unknown_settings_and_foreign_files() {
         .unwrap_err()
         .contains("no longer contains"));
     assert_eq!(fs::read_to_string(&path).unwrap(), transcript);
+}
+
+#[test]
+fn settings_persist_and_image_attachments_are_guarded() {
+    let _env = env_guard();
+    let dir = tempdir().unwrap();
+    let _home = HomeGuard::set(dir.path());
+    let agent = dir.path().join(".pi/agent");
+    fs::create_dir_all(&agent).unwrap();
+    fs::write(
+        agent.join("settings.json"),
+        r#"{"unknown":{"keep":[1,2]},"retryEnabled":true}"#,
+    )
+    .unwrap();
     write_settings_key("hideThinking", &serde_json::json!(true)).unwrap();
     let raw = read_settings_json().unwrap();
     let settings: JsonValue = serde_json::from_str(&raw).unwrap();

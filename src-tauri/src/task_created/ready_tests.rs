@@ -354,13 +354,36 @@ fn per_ticket_claims_revalidate_readiness_and_preserve_all_publications() {
     )
     .unwrap();
     assert!(stored.get("implementationOverrides").is_none());
+    check_per_ticket_claims_mutation(
+        &mut channel,
+        &workspace,
+        &claim,
+        &first,
+        &second,
+        &selection,
+    );
+}
+
+#[cfg(test)]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "test helper receives many extracted parameters"
+)]
+fn check_per_ticket_claims_mutation(
+    channel: &mut crate::task_created::Channel,
+    workspace: &Path,
+    _claim: &serde_json::Value,
+    first: &pivan_domain::task_authority::Receipt,
+    second: &pivan_domain::task_authority::Receipt,
+    selection: &serde_json::Value,
+) {
     let target = workspace.join(&first.task_path);
     fs::write(target.join("plan.md"), "Changed editorial scope.\n").unwrap();
     fs::remove_file(target.join("trace.md")).unwrap();
     fs::remove_file(target.parent().unwrap().join("INDEX.md")).unwrap();
     assert_eq!(
         channel
-            .ready_operation(&workspace, "verify", Some(&first.event_id), None)
+            .ready_operation(workspace, "verify", Some(&first.event_id), None)
             .unwrap()["status"],
         "claimed"
     );
@@ -369,43 +392,38 @@ fn per_ticket_claims_revalidate_readiness_and_preserve_all_publications() {
     write_status(&target, "🟡 Not started");
     assert_eq!(
         channel
-            .ready_operation(&workspace, "verify", Some(&first.event_id), None)
+            .ready_operation(workspace, "verify", Some(&first.event_id), None)
             .unwrap()["status"],
         "rejected"
     );
     assert_eq!(
         channel
-            .ready_operation(&workspace, "claim", Some(&second.event_id), None)
+            .ready_operation(workspace, "claim", Some(&second.event_id), None)
             .unwrap()["status"],
         "claimed"
     );
     assert_eq!(
         channel
-            .ready_operation(&workspace, "verify", Some(&second.event_id), None)
+            .ready_operation(workspace, "verify", Some(&second.event_id), None)
             .unwrap()["status"],
         "claimed"
     );
     assert_eq!(
         channel
-            .ready_operation(&workspace, "verify", Some(&second.event_id), None)
+            .ready_operation(workspace, "verify", Some(&second.event_id), None)
             .unwrap()["implementationOverrides"],
-        selection
+        selection.clone()
     );
     assert_eq!(
         channel
-            .ready_operation(
-                &workspace,
-                "finish",
-                Some(&second.event_id),
-                Some("started")
-            )
+            .ready_operation(workspace, "finish", Some(&second.event_id), Some("started"))
             .unwrap()["status"],
         "started"
     );
     assert_eq!(
         channel
             .ready_operation(
-                &workspace,
+                workspace,
                 "finish",
                 Some(&second.event_id),
                 Some("uncertain")
@@ -415,7 +433,7 @@ fn per_ticket_claims_revalidate_readiness_and_preserve_all_publications() {
     );
     assert_eq!(
         channel
-            .ready_operation(&workspace, "pending", None, None)
+            .ready_operation(workspace, "pending", None, None)
             .unwrap(),
         json!([])
     );

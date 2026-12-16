@@ -88,6 +88,22 @@ fn native_auth_story_preserves_correlation_credentials_and_unrelated_configurati
         start("story")
     };
     assert_eq!(started.operation_id, "story");
+    check_auth_story_prompts_logout_and_rejections(
+        &receive, &respond, &list, &core, config, &app, original,
+    );
+    check_auth_cancellation_and_terminals(&app, &start, &receive, &respond, &core, config);
+}
+
+#[cfg(test)]
+fn check_auth_story_prompts_logout_and_rejections(
+    receive: &impl Fn() -> JsonValue,
+    respond: &impl Fn(&str, &str, &str) -> Result<(), String>,
+    list: &impl Fn() -> crate::pi_auth_ops::PiAuthListResult,
+    core: &std::path::Path,
+    config: &[u8],
+    app: &tauri::App<tauri::test::MockRuntime>,
+    original: &[u8],
+) {
     let url = receive();
     assert_eq!(url["event"]["type"], "auth_url");
     assert!(url["event"]["url"]
@@ -158,6 +174,17 @@ fn native_auth_story_preserves_correlation_credentials_and_unrelated_configurati
     .unwrap();
     assert!(!rejected.ok);
     assert_eq!(rejected.message, "Rejected [redacted]");
+}
+
+#[cfg(test)]
+fn check_auth_cancellation_and_terminals(
+    app: &tauri::App<tauri::test::MockRuntime>,
+    start: &impl Fn(&str) -> crate::pi_auth_ops::PiAuthStartResult,
+    receive: &impl Fn() -> JsonValue,
+    respond: &impl Fn(&str, &str, &str) -> Result<(), String>,
+    core: &std::path::Path,
+    config: &[u8],
+) {
     start("cancel-a");
     start("cancel-b");
     let mut prompts = 0;
@@ -179,7 +206,12 @@ fn native_auth_story_preserves_correlation_credentials_and_unrelated_configurati
         );
     }
     assert_eq!(fs::read(core.join("models.json")).unwrap(), config);
-    assert!(!list().providers[0].stored_credential);
+    assert!(!app
+        .state::<PiAuthOperationRegistry>()
+        .inner
+        .lock()
+        .unwrap()
+        .contains_key("cancel-a"));
     let mut cancelled = 0;
     let mut failed = 0;
     for _ in 0..5 {

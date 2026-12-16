@@ -147,6 +147,15 @@ fn recorded_bases_bind_remote_and_provider_fallback_without_guessing() {
         &["update-ref", "refs/remotes/second/main", "origin/main"],
     );
     assert!(get("main").is_err());
+    check_recorded_bases_remote_fallback(&get, &reader, root);
+}
+
+#[cfg(test)]
+fn check_recorded_bases_remote_fallback(
+    get: &impl Fn(&str) -> Result<crate::git_ops::comparison::ComparisonTarget, String>,
+    reader: &NativeDiff<'_>,
+    root: &Path,
+) {
     assert_eq!(
         get("second/main").unwrap().reference,
         "refs/remotes/second/main"
@@ -192,13 +201,14 @@ fn recorded_bases_bind_remote_and_provider_fallback_without_guessing() {
     );
     seed(root, Err("Provider unavailable".into()));
     std::fs::write(root.join("file.txt"), "local\n").unwrap();
-    let unavailable = observe(&reader, root.to_str().unwrap(), "origin/main", false).unwrap();
+    let unavailable = observe(reader, root.to_str().unwrap(), "origin/main", false).unwrap();
     assert!(unavailable
         .branch_error
         .unwrap()
         .contains("Provider unavailable"));
     assert_eq!(unavailable.local_entries.len(), 1);
 }
+
 #[test]
 fn qualified_base_can_prove_valid_empty() {
     let dir = fixture();

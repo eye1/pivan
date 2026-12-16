@@ -58,49 +58,21 @@ fn copies_saved_grouping_only_after_a_current_success_and_new_path() {
         ("session_branch", "fork"),
         ("clone", "clone"),
     ] {
-        let mut resumed = start();
-        snapshot(&mut resumed, &source);
-        let target = history(command);
-        for (success, cancelled) in [(true, true), (false, false)] {
-            resumed.command(&json!({"type":command, "id":"cancelled"}));
-            assert!(snapshot(&mut resumed, &target).get("sessionFile").is_none());
-            observe(
-                &mut resumed,
-                copy_reply(wire, "cancelled", success, cancelled),
-            );
-            assert!(snapshot(&mut resumed, &source)
-                .get("forkedFromSessionFile")
-                .is_none());
-            assert!(read(&target, &workspace).unwrap().is_none());
-        }
-        resumed.command(&json!({"type":command, "id":"current"}));
-        observe(&mut resumed, copy_reply(wire, "stale", true, false));
-        assert!(snapshot(&mut resumed, &target).get("sessionFile").is_none());
-        observe(&mut resumed, copy_reply(wire, "current", true, false));
-        assert!(snapshot(&mut resumed, &source)
-            .get("forkedFromSessionFile")
-            .is_none());
-        let data = snapshot(&mut resumed, &target);
-        assert_eq!(data["forkedFromSessionFile"], json!(source));
-        resumed.update_grouping_context(None);
-        let saved = read(&target, &workspace).unwrap().unwrap();
-        assert_eq!(saved["epicId"], "E0005");
-        assert_eq!(saved["displayType"], "epic");
-        assert_eq!(std::fs::read(&original_sidecar).unwrap(), original_bytes);
-        for command in [
-            "new_session",
-            "switch_session",
-            "resume_session",
-            "navigate_tree",
-        ] {
-            let unrelated = history(command);
-            resumed.command(&json!({"type":command}));
-            assert!(snapshot(&mut resumed, &unrelated)
-                .get("forkedFromSessionFile")
-                .is_none());
-            assert!(read(&unrelated, &workspace).unwrap().is_none());
-        }
+        check_one_copy_command(
+            command,
+            wire,
+            &source,
+            &workspace,
+            &original_sidecar,
+            &original_bytes,
+            &start,
+            &snapshot,
+            &copy_reply,
+            &history,
+            &read,
+        );
     }
+
     for sidecar in std::fs::read_dir(&groups)
         .unwrap()
         .map(|entry| entry.unwrap().path())
@@ -124,6 +96,68 @@ fn copies_saved_grouping_only_after_a_current_success_and_new_path() {
         observe(&mut resumed, copy_reply("clone", "clone", true, false));
         snapshot(&mut resumed, &target);
         assert!(read(&target, &workspace).unwrap().unwrap()["epicId"].is_null());
+    }
+}
+
+#[cfg(test)]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "test helper receives many extracted parameters"
+)]
+fn check_one_copy_command(
+    command: &str,
+    wire: &str,
+    source: &std::path::Path,
+    workspace: &std::path::Path,
+    original_sidecar: &std::path::Path,
+    original_bytes: &[u8],
+    start: &impl Fn() -> LiveRecovery,
+    snapshot: &impl Fn(&mut LiveRecovery, &std::path::Path) -> serde_json::Value,
+    copy_reply: &impl Fn(&str, &str, bool, bool) -> serde_json::Value,
+    history: &impl Fn(&str) -> std::path::PathBuf,
+    read: &impl Fn(&std::path::Path, &std::path::Path) -> Result<Option<serde_json::Value>, String>,
+) {
+    let mut resumed = start();
+    snapshot(&mut resumed, source);
+    let target = history(command);
+    for (success, cancelled) in [(true, true), (false, false)] {
+        resumed.command(&json!({"type":command, "id":"cancelled"}));
+        assert!(snapshot(&mut resumed, &target).get("sessionFile").is_none());
+        observe(
+            &mut resumed,
+            copy_reply(wire, "cancelled", success, cancelled),
+        );
+        assert!(snapshot(&mut resumed, source)
+            .get("forkedFromSessionFile")
+            .is_none());
+        assert!(read(&target, workspace).unwrap().is_none());
+    }
+    resumed.command(&json!({"type":command, "id":"current"}));
+    observe(&mut resumed, copy_reply(wire, "stale", true, false));
+    assert!(snapshot(&mut resumed, &target).get("sessionFile").is_none());
+    observe(&mut resumed, copy_reply(wire, "current", true, false));
+    assert!(snapshot(&mut resumed, source)
+        .get("forkedFromSessionFile")
+        .is_none());
+    let data = snapshot(&mut resumed, &target);
+    assert_eq!(data["forkedFromSessionFile"], json!(source));
+    resumed.update_grouping_context(None);
+    let saved = read(&target, workspace).unwrap().unwrap();
+    assert_eq!(saved["epicId"], "E0005");
+    assert_eq!(saved["displayType"], "epic");
+    assert_eq!(std::fs::read(original_sidecar).unwrap(), original_bytes);
+    for unrelated_command in [
+        "new_session",
+        "switch_session",
+        "resume_session",
+        "navigate_tree",
+    ] {
+        let unrelated = history(unrelated_command);
+        resumed.command(&json!({"type":unrelated_command}));
+        assert!(snapshot(&mut resumed, &unrelated)
+            .get("forkedFromSessionFile")
+            .is_none());
+        assert!(read(&unrelated, workspace).unwrap().is_none());
     }
 }
 

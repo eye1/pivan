@@ -114,6 +114,21 @@ fn scope_intersects_full_catalog_search_before_paging_and_binds_continuations() 
         &|| false
     )
     .is_err());
+    check_scope_boundary_and_error_cases(&sessions, cursor, &sidecars, &agent, &workspace);
+}
+
+#[cfg(test)]
+fn check_scope_boundary_and_error_cases(
+    sessions: &Path,
+    cursor: &str,
+    sidecars: &[std::path::PathBuf],
+    agent: &Path,
+    workspace: &Path,
+) {
+    let view = |filter| PickerView {
+        workspace_root: Some(workspace.to_owned()),
+        epic_filter: filter,
+    };
     let foreign = agent.join("foreign");
     fs::create_dir_all(foreign.join("epics/E0001-collision")).unwrap();
     let foreign_view = PickerView {
@@ -123,18 +138,18 @@ fn scope_intersects_full_catalog_search_before_paging_and_binds_continuations() 
         },
     };
     assert!(
-        super::page(&sessions, "", None, &foreign_view, &|| false).unwrap()["sessions"]
+        super::page(sessions, "", None, &foreign_view, &|| false).unwrap()["sessions"]
             .as_array()
             .unwrap()
             .is_empty()
     );
-    assert!(super::page(&sessions, "", Some(cursor), &foreign_view, &|| false).is_err());
+    assert!(super::page(sessions, "", Some(cursor), &foreign_view, &|| false).is_err());
     let mut saved: serde_json::Value =
         serde_json::from_slice(&fs::read(&sidecars[0]).unwrap()).unwrap();
     saved["epicId"] = serde_json::json!("E0002");
     fs::write(&sidecars[0], saved.to_string()).unwrap();
     assert!(super::page(
-        &sessions,
+        sessions,
         "",
         Some(cursor),
         &view(EpicFilter::Epic {
@@ -146,7 +161,7 @@ fn scope_intersects_full_catalog_search_before_paging_and_binds_continuations() 
     .contains("changed"));
     let mut accounting = catalog::ReadAccounting::default();
     super::page_with_accounting(
-        &sessions,
+        sessions,
         "",
         None,
         &view(EpicFilter::Epic {
@@ -158,7 +173,7 @@ fn scope_intersects_full_catalog_search_before_paging_and_binds_continuations() 
     .unwrap();
     assert_eq!((accounting.opens, accounting.bytes), (0, 0));
     assert!(super::page(
-        &sessions,
+        sessions,
         "",
         None,
         &PickerView {
@@ -172,7 +187,7 @@ fn scope_intersects_full_catalog_search_before_paging_and_binds_continuations() 
     .unwrap_err()
     .contains("Choose a workspace"));
     assert!(super::page(
-        &sessions,
+        sessions,
         "",
         None,
         &view(EpicFilter::Epic {
