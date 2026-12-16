@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -97,7 +98,10 @@ def run_rpc(args: list[str], incoming=None, emit=None) -> int:
     directory = capture_directory(run)
     appends = [args[i + 1] for i, arg in enumerate(args[:-1]) if arg == "--append-system-prompt"]
     if appends:
-        private_json(directory / "startup.json", {"sessionPath": str(session), "appendSystemPrompts": appends})
+        guidance = os.environ.pop("PIVAN_STARTUP_TASK_GUIDANCE", "").encode("utf-8")
+        private_json(directory / "startup.json", {"sessionPath": str(session), "appendSystemPrompts": appends,
+                     "taskGuidanceBytes": len(guidance),
+                     "taskGuidanceSha256": hashlib.sha256(guidance).hexdigest() if guidance else None})
     name, thinking = "Guided prompt capture", "medium"
     sequence, total = 0, 0
     listeners_ready, pending_settlement = False, False

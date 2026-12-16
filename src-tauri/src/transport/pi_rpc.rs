@@ -26,6 +26,7 @@ pub(crate) fn pi_rpc_start_session_inner<R: Runtime>(
     display_type: Option<pivan_domain::pi_history::PiSessionDisplayType>,
     creator_epic_id: Option<String>,
     fresh_conversation: bool,
+    task_guidance_role: Option<String>,
     app: AppHandle<R>,
     state: State<RpcGlobalState>,
 ) -> Result<u32, String> {
@@ -40,6 +41,7 @@ pub(crate) fn pi_rpc_start_session_inner<R: Runtime>(
             creator_epic_id,
             session_file_path: session_path.as_deref(),
             fresh_conversation,
+            task_guidance_role: task_guidance_role.as_deref(),
             authority: pi_rpc_ops::LaunchOriginInput {
                 successor_request_id: authority.successor_request_id.as_deref(),
                 task_start_claim: authority.task_start_claim.as_ref(),
@@ -72,6 +74,7 @@ pub(crate) fn pi_rpc_start_session(
     display_type: Option<pivan_domain::pi_history::PiSessionDisplayType>,
     creator_epic_id: Option<String>,
     fresh_conversation: Option<bool>,
+    task_guidance_role: Option<String>,
     app: AppHandle,
     state: State<RpcGlobalState>,
 ) -> Result<u32, String> {
@@ -84,6 +87,7 @@ pub(crate) fn pi_rpc_start_session(
         display_type,
         creator_epic_id,
         fresh_conversation.unwrap_or(false),
+        task_guidance_role,
         app,
         state,
     )

@@ -213,12 +213,12 @@
     },
     {
       "path": "src-tauri/harness-prompts/guided-create-task.md",
-      "bytes": 9661,
+      "bytes": 9543,
       "reason": "Existing intake and publication procedure exceeds the procedure budget; retain the complete flow until rare detail can move to its owner."
     },
     {
       "path": "src-tauri/harness-prompts/kanban-dispatcher.md",
-      "bytes": 10148,
+      "bytes": 9896,
       "reason": "Existing dispatcher run contract exceeds the procedure budget; retain required gates, handoff instructions and the post-finalization follow-up rule until duplication can be removed."
     },
     {

@@ -54,11 +54,15 @@ describe("piRpc service wrappers", () => {
 
   it("passes fresh intent independently of a reserved path or Start authority", async () => {
     mockInvoke.mockResolvedValue(7);
-    for (const freshConversation of [true, undefined]) {
+    for (const options of [
+      { freshConversation: true, taskGuidanceRole: "task-worker" },
+      { freshConversation: true },
+      {},
+    ] as const) {
       await expect(
         piRpcStartSession("session", undefined, {
           sessionPath: "/reserved.jsonl",
-          freshConversation,
+          ...options,
         }),
       ).resolves.toBe(7);
       expect(mockInvoke).toHaveBeenLastCalledWith("pi_rpc_start_session", {
@@ -66,7 +70,7 @@ describe("piRpc service wrappers", () => {
         sessionPrompt: null,
         sessionPath: "/reserved.jsonl",
         sessionContext: null,
-        ...(freshConversation ? { freshConversation: true } : {}),
+        ...options,
       });
     }
   });

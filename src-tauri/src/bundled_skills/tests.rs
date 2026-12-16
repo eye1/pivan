@@ -69,6 +69,32 @@ fn complete_baseline_is_readable_repeatable_and_content_preserving() {
 }
 
 #[test]
+fn startup_guidance_matches_three_full_advertised_files_in_order() {
+    let support = tempfile::tempdir().unwrap();
+    let root = materialize(support.path()).unwrap();
+    let section = startup_task_guidance(&root).unwrap();
+    let mut files = section.split("\n### Bundled file: ");
+    assert!(files
+        .next()
+        .unwrap()
+        .starts_with("## Pivan shared task guidance\n"));
+    for name in ["SKILL.md", "task-state.md", "kanban-stages.md"] {
+        let (path, body) = files.next().unwrap().split_once("\n\n").unwrap();
+        let expected = root.join(".agents/skills/task").join(name);
+        assert_eq!(Path::new(path), expected);
+        assert_eq!(
+            body.strip_suffix('\n').unwrap(),
+            fs::read_to_string(expected).unwrap()
+        );
+    }
+    assert!(files.next().is_none());
+    assert_eq!(
+        startup_task_guidance(&materialize(support.path()).unwrap()),
+        Some(section)
+    );
+}
+
+#[test]
 fn materialized_context_carries_guided_routing_once_on_creation_and_reuse() {
     let support = tempfile::tempdir().unwrap();
     let root = materialize(support.path()).unwrap();

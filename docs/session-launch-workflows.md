@@ -71,6 +71,23 @@ messages, tool events or saved transcript entries. Switching history in the same
 process does not carry the catalog forward. This reference grants no permission
 and does not change runtime admission or command-specific help.
 
+## Shared task guidance
+
+Fresh Guided Create conversations (direct or delegated) and fresh dispatcher
+workers receive `task/SKILL.md`, `task/task-state.md` and `task/kanban-stages.md`
+in that order. The launch paths send an explicit context-only role; unknown or
+absent roles, Resume/restoration, picker/probe, ordinary, epic and standalone
+repair do not receive the guides. A reserved worker transcript does not make
+Start a Resume. The hint is independent of display identity and Start authority.
+
+Native startup uses the exact text and advertised paths of the validated bundled
+generation. Pi consumes the startup value before tools run and adds one system
+section from the first request through the conversation, without writing the
+contents to the user prompt, transcript, tool events or logs. Shutdown and history
+switch discard it. CLI help success is not a prerequisite, and mandatory package
+validation still fails closed. [Workspace read rules](bundled-harness-skills.md#reads-and-optional-plugins)
+cover absent or unusable context; Pivan supplies bytes, not proof the model followed them.
+
 ## Durable session display identity
 
 Known epic grouping and display type (epic/creator/task/other) are

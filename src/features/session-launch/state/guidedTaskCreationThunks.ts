@@ -104,6 +104,7 @@ export const startGuidedCreateTaskSession = createAsyncThunk<
             const id = await piRpcStartSession(rpcSessionId, undefined, {
               displayType: "creator",
               freshConversation: true,
+              taskGuidanceRole: "guided-create",
               ...(epicId ? { creatorEpicId: epicId } : {}),
               ...(delegation ? { creatorClaim: delegation.claim } : {}),
             });

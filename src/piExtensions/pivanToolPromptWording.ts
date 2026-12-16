@@ -53,21 +53,27 @@ export function overrideToolPromptWording<T extends PromptOptions>(options: T) {
 }
 
 export default function pivanToolPromptWording(pi: PiApi) {
-  const startupReference = process.env.PIVAN_STARTUP_CLI_ORIENTATION;
+  const orientation = process.env.PIVAN_STARTUP_CLI_ORIENTATION;
+  const guidance = process.env.PIVAN_STARTUP_TASK_GUIDANCE;
   delete process.env.PIVAN_STARTUP_CLI_ORIENTATION;
-  if (startupReference) {
-    let reference: string | undefined;
+  delete process.env.PIVAN_STARTUP_TASK_GUIDANCE;
+  if (orientation || guidance) {
+    let pending: Record<string, string> | undefined = {
+      ...(orientation ? { pivan_cli_orientation: orientation } : {}),
+      ...(guidance ? { pivan_task_guidance: guidance } : {}),
+    };
+    let active: Record<string, string> | undefined;
     pi.on("session_start", ({ reason }) => {
-      reference = reason === "startup" ? startupReference : undefined;
+      active = reason === "startup" ? pending : undefined;
+      pending = undefined;
     });
     pi.on("session_shutdown", () => {
-      reference = undefined;
+      active = pending = undefined;
     });
     pi.on("context_with_system", ({ messages }) => {
       const [head, ...rest] = messages;
-      if (!reference || head?.role !== "system") return;
-      const sections = { ...head.sections, pivan_cli_orientation: reference };
-      return { messages: [{ ...head, sections }, ...rest] };
+      if (!active || head?.role !== "system") return;
+      return { messages: [{ ...head, sections: { ...head.sections, ...active } }, ...rest] };
     });
   }
   pi.on("before_agent_start", ({ systemPromptOptions }) => {
