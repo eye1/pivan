@@ -106,59 +106,9 @@ fn capacity_child_fixture() {
     } else {
         assert!(raised.rlim_cur > limit.rlim_cur);
     }
-    let vnode_flags = unsafe { libc::fcntl(SPAWN_DESCRIPTOR_BOUNDARY, libc::F_GETFD) };
-    if expects_high_vnodes(ceiling) {
-        assert!(vnode_flags >= 0, "high vnode descriptor must be open");
-        assert_eq!(vnode_flags & libc::FD_CLOEXEC, libc::FD_CLOEXEC);
-    } else {
-        assert_eq!(
-            vnode_flags, -1,
-            "low-range watcher must not open high vnodes"
-        );
-        assert_eq!(
-            std::io::Error::last_os_error().raw_os_error(),
-            Some(libc::EBADF)
-        );
-    }
-    let artifact = workspace.join("fixture-0.md");
-    super::integration_tests::write_until_received(&rx, &artifact, "file-changed", "after");
-
-    let growth = workspace.join("growth");
-    fs::create_dir(&growth).unwrap();
-    fs::write(growth.join("later.md"), "new").unwrap();
-    super::integration_tests::write_until_received(
-        &rx,
-        &growth.join("later.md"),
-        "file-changed",
-        "changed later",
-    );
-    assert!(state
-        .watcher
-        .get_mut()
-        .unwrap()
-        .as_ref()
-        .unwrap()
-        ._scoped
-        .is_active());
-
-    if !adequate {
-        assert!(
-            limits().rlim_cur > raised.rlim_cur,
-            "growth must admit its larger plan budget"
-        );
-    }
-
-    let child = Command::new("/usr/bin/printf")
-        .arg("child-stdio-ok")
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .spawn()
-        .unwrap();
-    assert!(child.stdout.as_ref().unwrap().as_raw_fd() < SPAWN_DESCRIPTOR_BOUNDARY);
-    assert!(child.stderr.as_ref().unwrap().as_raw_fd() < SPAWN_DESCRIPTOR_BOUNDARY);
-    let output = child.wait_with_output().unwrap();
-    assert!(output.status.success());
-    assert_eq!(output.stdout, b"child-stdio-ok");
+    assert_vnode_descriptor(ceiling);
+    assert_live_growth(&mut state, &rx, &workspace, adequate, raised.rlim_cur);
+    assert_child_stdio_below_vnode_boundary();
     let soft_before_stop = limits().rlim_cur;
     state.stop().unwrap();
     assert!(state.watcher.get_mut().unwrap().is_none());
@@ -174,4 +124,67 @@ fn capacity_child_fixture() {
     }
     assert_eq!(limits().rlim_cur, soft_before_stop);
     assert_eq!(limits().rlim_max, hard);
+}
+
+fn assert_vnode_descriptor(ceiling: libc::rlim_t) {
+    let vnode_flags = unsafe { libc::fcntl(SPAWN_DESCRIPTOR_BOUNDARY, libc::F_GETFD) };
+    if expects_high_vnodes(ceiling) {
+        assert!(vnode_flags >= 0, "high vnode descriptor must be open");
+        assert_eq!(vnode_flags & libc::FD_CLOEXEC, libc::FD_CLOEXEC);
+    } else {
+        assert_eq!(
+            vnode_flags, -1,
+            "low-range watcher must not open high vnodes"
+        );
+        assert_eq!(
+            std::io::Error::last_os_error().raw_os_error(),
+            Some(libc::EBADF)
+        );
+    }
+}
+
+fn assert_live_growth(
+    state: &mut FileWatcherState,
+    rx: &std::sync::mpsc::Receiver<(String, FileWatchEvent)>,
+    workspace: &Path,
+    adequate: bool,
+    raised_soft: libc::rlim_t,
+) {
+    let artifact = workspace.join("fixture-0.md");
+    super::integration_tests::write_until_received(rx, &artifact, "file-changed", "after");
+
+    let growth = workspace.join("growth");
+    fs::create_dir(&growth).unwrap();
+    fs::write(growth.join("later.md"), "new").unwrap();
+    super::integration_tests::write_until_received(
+        rx,
+        &growth.join("later.md"),
+        "file-changed",
+        "changed later",
+    );
+    let FileWatcher {
+        _scoped: scoped, ..
+    } = state.watcher.get_mut().unwrap().as_ref().unwrap();
+    assert!(scoped.is_active());
+
+    if !adequate {
+        assert!(
+            limits().rlim_cur > raised_soft,
+            "growth must admit its larger plan budget"
+        );
+    }
+}
+
+fn assert_child_stdio_below_vnode_boundary() {
+    let child = Command::new("/usr/bin/printf")
+        .arg("child-stdio-ok")
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    assert!(child.stdout.as_ref().unwrap().as_raw_fd() < SPAWN_DESCRIPTOR_BOUNDARY);
+    assert!(child.stderr.as_ref().unwrap().as_raw_fd() < SPAWN_DESCRIPTOR_BOUNDARY);
+    let output = child.wait_with_output().unwrap();
+    assert!(output.status.success());
+    assert_eq!(output.stdout, b"child-stdio-ok");
 }

@@ -138,7 +138,7 @@ mod macos {
                 height,
             })
         };
-        let _ = send.try_send(value);
+        drop(send.try_send(value));
     }
 
     extern "C" fn dispose(context: *mut ffi::c_void) {

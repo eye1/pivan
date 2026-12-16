@@ -9,7 +9,7 @@
     { "path": "src-tauri/crates/pivan-application/src/git_sync/execution.rs", "bytes": 40297, "reason": "Existing Git sync executor owns guarded operations and partial results." },
     { "path": "src-tauri/crates/pivan-domain/src/readiness.rs", "bytes": 37790, "reason": "Existing readiness rules combine task admission, controls and blockers." },
     { "path": "src-tauri/crates/pivan-domain/src/task/metadata.rs", "bytes": 52939, "reason": "Existing task metadata owner parses task packets and assembles catalog records." },
-    { "path": "src-tauri/src/file_watcher/scoped.rs", "bytes": 34202, "reason": "Existing scoped watcher owns registration, event routing and watch lifetime." },
+    { "path": "src-tauri/src/file_watcher/scoped.rs", "bytes": 34148, "reason": "Existing scoped watcher owns registration, event routing and watch lifetime." },
     { "path": "src-tauri/src/git_ops.rs", "bytes": 44349, "reason": "Existing Git adapter spans read-only inspection and guarded command execution." },
     { "path": "src-tauri/src/pi_rpc_ops.rs", "bytes": 56533, "reason": "JSON index access converted to checked access" },
     { "path": "src-tauri/src/prerequisite_ops.rs", "bytes": 39144, "reason": "Existing prerequisite checks assemble tool and runtime readiness evidence." },

@@ -163,7 +163,7 @@ pub(crate) fn start() {
             }
             let (mut major, mut minor, mut patch) = (0, 0, 0);
             unsafe { pivan_lifecycle_os_version(&mut major, &mut minor, &mut patch) };
-            let _ = OS_VERSION.set([major, minor, patch]);
+            let _initialized = OS_VERSION.set([major, minor, patch]);
         }
         record(Event::NativeStartup);
         #[cfg(target_os = "macos")]
@@ -180,7 +180,7 @@ pub(crate) fn start() {
             record(Event::MacosObserversStarted);
         }
         let observer = crate::scheduler_observations::observe("heartbeat", None, true, "5 min");
-        let _ = std::thread::Builder::new()
+        let _detached = std::thread::Builder::new()
             .name("pivan-lifecycle".into())
             .spawn(move || {
                 record(Event::NativeHeartbeatStarted);
@@ -261,10 +261,10 @@ pub(crate) fn configure<R: tauri::Runtime>(
     support_root: Option<PathBuf>,
 ) -> tauri::Builder<R> {
     if let Some(support_root) = support_root {
-        let _ = ROOT.set(support_root.join("diagnostics"));
+        let _root_initialized = ROOT.set(support_root.join("diagnostics"));
     }
-    let _ = CLOCK.set(Instant::now());
-    let _ = PROCESS_STARTED_AT.set(SystemTime::now());
+    let _clock_initialized = CLOCK.set(Instant::now());
+    let _startup_initialized = PROCESS_STARTED_AT.set(SystemTime::now());
     let builder = builder.on_page_load(|webview, payload| {
         let event = match payload.event() {
             tauri::webview::PageLoadEvent::Started => Event::DocumentLoadStarted,
