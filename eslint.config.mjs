@@ -11,6 +11,7 @@ import {
   nativeTransportOnlyThroughSeam,
 } from "./frontend-tooling/eslint/architecture.mjs";
 import { frontendTestTypeLint } from "./frontend-tooling/eslint/frontend-test-types.mjs";
+import { inlineDirectives } from "./frontend-tooling/eslint/disable-reason.mjs";
 
 const noHarnessUiDispatch = {
   meta: {
@@ -90,6 +91,7 @@ export default tseslint.config(
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
+    linterOptions: { reportUnusedDisableDirectives: "error" },
     plugins: {
       "react-hooks": reactHooks,
     },
@@ -116,6 +118,29 @@ export default tseslint.config(
     },
   },
   frontendTestTypeLint,
+  {
+    files: ["src/**/*.{ts,tsx,js,mjs,cjs}"],
+    ignores: ["src/__tests__/**"],
+    plugins: { "inline-directives": inlineDirectives },
+    processor: "inline-directives/retain-reason-errors",
+    rules: { "inline-directives/require-disable-reason": "error" },
+  },
+  {
+    name: "frontend-production/typed",
+    files: ["src/**/*.{ts,tsx}"],
+    ignores: ["src/__tests__/**"],
+    languageOptions: {
+      parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
+    },
+    rules: {
+      "@typescript-eslint/no-floating-promises": "error",
+      "@typescript-eslint/no-misused-promises": "error",
+      "@typescript-eslint/switch-exhaustiveness-check": [
+        "error",
+        { considerDefaultExhaustiveForUnions: true },
+      ],
+    },
+  },
   {
     name: "frontend-tests/a12-skip-if-exception",
     files: ["src/__tests__/bundledPiToolPromptWording.repo.test.ts"],

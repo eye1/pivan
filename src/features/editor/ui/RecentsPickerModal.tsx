@@ -86,7 +86,7 @@ export function RecentsPickerModal() {
         e.stopPropagation();
         const entry = entries[selectedIndex];
         if (entry) {
-          dispatch(openFile({ path: entry.path, source: entry.source }));
+          void dispatch(openFile({ path: entry.path, source: entry.source }));
           dispatch(userRecentsPickerHidden());
         }
         return;
@@ -144,7 +144,7 @@ export function RecentsPickerModal() {
               if (e.key === "Enter") {
                 const entry = entries[selectedIndex];
                 if (entry) {
-                  dispatch(openFile({ path: entry.path, source: entry.source }));
+                  void dispatch(openFile({ path: entry.path, source: entry.source }));
                   dispatch(userRecentsPickerHidden());
                 }
               }
@@ -164,7 +164,7 @@ export function RecentsPickerModal() {
                   key={entry.path}
                   className={`recents-picker-item${idx === selectedIndex ? " selected" : ""}`}
                   onClick={() => {
-                    dispatch(openFile({ path: entry.path, source: entry.source }));
+                    void dispatch(openFile({ path: entry.path, source: entry.source }));
                     dispatch(userRecentsPickerHidden());
                   }}
                   onMouseEnter={() => setSelectedIndex(idx)}

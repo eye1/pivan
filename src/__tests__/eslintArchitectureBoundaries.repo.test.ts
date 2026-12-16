@@ -1,10 +1,10 @@
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { ESLint } from "eslint";
 import { assert, describe, expect, it } from "vitest";
+import { createVirtualPathEslint } from "./virtualEslint";
 
-const eslint = new ESLint();
+const eslint = createVirtualPathEslint();
 const transportRule = "no-raw-tauri-invoke/no-raw-tauri-invoke";
 const eventRule = "no-harness-ui-dispatch/no-harness-ui-dispatch";
 const repoRoot = fileURLToPath(new URL("../../", import.meta.url));

@@ -21,7 +21,7 @@ export function useCreatorRequests(enabled = true) {
       }
     };
     void pollCreatorRequestsBestEffort();
-    const timer = setInterval(pollCreatorRequestsBestEffort, 1000);
+    const timer = setInterval(() => void pollCreatorRequestsBestEffort(), 1000);
     return () => {
       disposed = true;
       clearInterval(timer);

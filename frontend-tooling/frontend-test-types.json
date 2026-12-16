@@ -507,7 +507,10 @@
     "src/__tests__/mermaidRenderer.test.ts": 3571,
     "src/__tests__/modelChoicesService.test.ts": 958,
     "src/__tests__/nativeEditMenu.test.ts": 7903,
-    "src/__tests__/nativeTransport.test.ts": 2811,
+    "src/__tests__/nativeTransport.test.ts": {
+      "bytes": 2850,
+      "reason": "Keep the transport probes on virtual paths without loading the production TypeScript project."
+    },
     "src/__tests__/performanceTrace.test.ts": 4319,
     "src/__tests__/piRpcEventHelpers.test.ts": 12687,
     "src/__tests__/piSessionNaming.test.ts": 9531,
@@ -531,6 +534,10 @@
     "src/__tests__/workspaceWatcherContracts.test.ts": 5023
   },
   "helperBytes": {
+    "src/__tests__/virtualEslint.ts": {
+      "bytes": 485,
+      "reason": "Share actual ESLint configuration across architecture probes that require nonexistent file paths."
+    },
     "src/__tests__/__mocks__/tauri.ts": 2548,
     "src/__tests__/__snapshots__/cockpitGeneralCorrelation.test.ts.snap": 33988,
     "src/__tests__/callbackCapture.ts": 1694,

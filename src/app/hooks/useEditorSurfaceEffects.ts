@@ -17,7 +17,7 @@ export function useEditorSurfaceNavigation({
   const dispatch = useAppDispatch();
   const openCockpit = useCallback(() => {
     hideKanban();
-    dispatch(userOpenCockpit());
+    void dispatch(userOpenCockpit());
   }, [dispatch, hideKanban]);
   const openEditor = useCallback(() => {
     hideKanban();

@@ -178,7 +178,7 @@ export function EditorArea({ kanban }: { kanban: ReturnType<typeof useEditorKanb
             <div className="editor-toolbar-group">
               <button
                 className="tab"
-                onClick={() => dispatch(refreshActiveTab())}
+                onClick={() => void dispatch(refreshActiveTab())}
                 title="Refresh content"
                 aria-label="Refresh content"
               >

@@ -21,10 +21,12 @@ export function useAppListeners() {
   useEffect(() => {
     let cancelled = false;
     let cleanup: (() => void) | undefined;
-    startFileWatcherListener(store.dispatch, store.getState).then((fn) => {
-      if (!cancelled) cleanup = fn;
-      else fn();
-    });
+    void startFileWatcherListener(store.dispatch, store.getState)
+      .then((fn) => {
+        if (!cancelled) cleanup = fn;
+        else fn();
+      })
+      .catch((error: unknown) => console.error("File watcher subscription failed", error));
     return () => {
       cancelled = true;
       cleanup?.();

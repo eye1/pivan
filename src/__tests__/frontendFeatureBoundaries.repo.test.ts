@@ -1,6 +1,5 @@
 import { readFileSync } from "node:fs";
 import { resolve, relative, dirname } from "node:path";
-import { ESLint } from "eslint";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import {
@@ -8,8 +7,9 @@ import {
   createOwnership,
   productionFiles,
 } from "../../frontend-tooling/frontend-boundaries.mjs";
+import { createVirtualPathEslint } from "./virtualEslint";
 
-const eslint = new ESLint();
+const eslint = createVirtualPathEslint();
 const rule = "frontend-boundaries/imports";
 const domain = "src/features/kanban/domain/probe.ts";
 async function messages(code: string, filePath = domain, ruleId = rule) {
