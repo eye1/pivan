@@ -568,6 +568,10 @@ argument precedence. Application contracts use no Tauri or native effect types.
   native registry owns the open-session [wake/path/host lookup effects](integration-event-sources.md#wake-and-connectivity-recovery).
   Correlated reads keep frontend attachment priority. Same-session prompting
   requires process/lease, history/model and fresh task authority checks.
+- **Kanban automatic continuation:** domain `pi_live::auto_continue` owns settings
+  validation, turn and idle eligibility, caps and escalation. Native owns settings
+  file I/O, task authority checks, Pi requests and continuation input, Kanban and
+  trace recording, and progress emission.
 - **Resources:** idle retains admission. Close removes the handle, invalidates
   channels, signals the child and removes numeric cockpit registration. Drop
   removes shell context, the managed-Python shim and session-owned image copies,

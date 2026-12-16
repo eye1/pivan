@@ -1,5 +1,5 @@
-use super::Model;
 use chrono::{SecondsFormat, Utc};
+use pivan_domain::pi_live::auto_continue::Model;
 use pivan_domain::workspace::WORKSPACE_SCRATCH_DIR;
 use serde_json::{json, Value};
 use std::{

@@ -3,7 +3,10 @@ mod grouping;
 
 use super::{PiRpcShellContextInput, RpcGlobalState};
 use grouping::GroupingCapture;
-use pivan_domain::{pi_history::PiSessionDisplayType, pi_live::measurement::Snapshot};
+use pivan_domain::{
+    pi_history::PiSessionDisplayType,
+    pi_live::{auto_continue::Continuation, measurement::Snapshot},
+};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -17,7 +20,7 @@ const READ_TIMEOUT: Duration = Duration::from_secs(5);
 #[derive(Default)]
 pub(crate) struct LiveRecovery {
     pub(super) connection: super::connection_recovery::SessionRecovery,
-    pub(super) auto_continue: super::auto_continue::Continuation,
+    pub(super) auto_continue: Continuation,
     pub(crate) workspace: Option<String>,
     pub(crate) context: Option<PiRpcShellContextInput>,
     pub(crate) cockpit_id: u32,
@@ -242,8 +245,8 @@ impl LiveRecovery {
         wire_bytes: usize,
         measurement: Option<Snapshot>,
     ) -> bool {
-        let healthy = self.auto_continue_healthy();
-        self.auto_continue.turn.observe(&value, healthy);
+        self.auto_continue
+            .observe(&value, self.auto_continue_healthy());
         self.connection.observe(&value);
         if value["type"] == "response" {
             self.grouping.response(&value);
