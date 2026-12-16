@@ -487,7 +487,10 @@
     "src/__tests__/aboutService.test.ts": 2936,
     "src/__tests__/actionLog.test.ts": 17863,
     "src/__tests__/canvasEnvironment.test.ts": 719,
-    "src/__tests__/captureSelfScreenshot.test.ts": 15529,
+    "src/__tests__/captureSelfScreenshot.test.ts": {
+      "bytes": 20388,
+      "reason": "Exercise clone-only values and placeholders, password masking, live focus and direct scrolled control crops at the capture boundary."
+    },
     "src/__tests__/cockpitGeneralCorrelation.test.ts": 5081,
     "src/__tests__/cockpitWorkflows.test.ts": 15216,
     "src/__tests__/defaultPiModel.test.ts": 3742,
