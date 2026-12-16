@@ -145,7 +145,7 @@
     },
     {
       "path": "src/file_watcher/scoped.rs",
-      "bytes": 34535,
+      "bytes": 34184,
       "reason": "Bounds scoped watcher thread startup, reconciliation and teardown."
     },
     {
@@ -180,7 +180,7 @@
     },
     {
       "path": "src/pi_live/commands.rs",
-      "bytes": 3300,
+      "bytes": 3258,
       "reason": "Bounds classification and encoding of commands written to the Pi session."
     },
     {
