@@ -1,5 +1,6 @@
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
+use std::fmt::Write;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 
@@ -95,6 +96,27 @@ pub(crate) fn browser_assets() -> impl Iterator<Item = (&'static str, &'static [
         .iter()
         .copied()
         .filter(|(path, _)| path.starts_with(".agents/skills/") && path.ends_with(".md"))
+}
+
+pub(crate) fn startup_task_guidance(validated_root: &Path) -> Option<String> {
+    let mut section = String::from("## Pivan shared task guidance\n\nFull app-supplied guides from the advertised built-in generation. Follow the workspace read and plugin rules.\n");
+    for relative in [
+        ".agents/skills/task/SKILL.md",
+        ".agents/skills/task/task-state.md",
+        ".agents/skills/task/kanban-stages.md",
+    ] {
+        let (_, bytes) = ASSETS.iter().find(|(path, _)| *path == relative)?;
+        let text = std::str::from_utf8(bytes)
+            .ok()
+            .filter(|s| !s.contains('\0'))?;
+        write!(
+            section,
+            "\n### Bundled file: {}\n\n{text}\n",
+            validated_root.join(relative).display()
+        )
+        .ok()?;
+    }
+    Some(section)
 }
 
 fn generation() -> String {

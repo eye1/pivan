@@ -405,8 +405,9 @@ for (const path of ["direct", "compiled asset"] as const) {
       const formation = sections(prompt).find(
         ({ title }) => title === "Execution-first task formation",
       )!;
-      expect(formation.body).toContain("This Create session is the planning phase.");
-      expect(formation.body).toContain("Never make it the ticket's first phase.");
+      expect(formation.body).toContain("Plan here; the board has no planning stage.");
+      expect(formation.body).toContain("Do requested pre-decision work here");
+      expect(formation.body).toContain("The ticket starts at implementation.");
       expect(formation.body).toContain('"Try a few mockups before we settle"');
       expect(
         sections(prompt).find(({ title }) => title.startsWith("Ready to create"))!.body,

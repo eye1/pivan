@@ -445,6 +445,7 @@ fn native_start_stream_recover_abort_close_story_preserves_resource_ownership() 
             None,
             None,
             false,
+            None,
             app.handle().clone(),
             app.state::<RpcGlobalState>(),
         )
@@ -524,6 +525,7 @@ fn native_start_stream_recover_abort_close_story_preserves_resource_ownership() 
         None,
         None,
         false,
+        None,
         app.handle().clone(),
         app.state(),
     )
@@ -847,6 +849,7 @@ fn lost_ui_resume_refuses_live_transcript_and_task_before_spawn_then_allows_dead
             None,
             None,
             false,
+            None,
             app.handle().clone(),
             app.state(),
         )

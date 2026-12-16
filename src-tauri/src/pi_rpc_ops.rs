@@ -440,66 +440,13 @@ pub(crate) struct PiRpcStartRequest<'a> {
     pub(crate) creator_epic_id: Option<String>,
     pub(crate) session_file_path: Option<&'a str>,
     pub(crate) fresh_conversation: bool,
+    pub(crate) task_guidance_role: Option<&'a str>,
     pub(crate) authority: LaunchOriginInput<'a>,
 }
 
-#[derive(Default)]
-pub(crate) struct LaunchOriginInput<'a> {
-    pub(crate) successor_request_id: Option<&'a str>,
-    pub(crate) task_start_claim: Option<&'a crate::task_start::StartClaim>,
-    pub(crate) repair_start_key: Option<&'a str>,
-    pub(crate) creator_claim: Option<&'a crate::task_start::StartClaim>,
-}
-
-#[derive(Clone, Copy)]
-enum LaunchOrigin<'a> {
-    Ordinary,
-    TaskStart(&'a crate::task_start::StartClaim),
-    Successor(&'a str),
-    Repair(&'a str),
-    Creator(&'a crate::task_start::StartClaim),
-}
-
-impl<'a> LaunchOriginInput<'a> {
-    fn resolve(
-        self,
-        has_shell_context: bool,
-        has_session_file: bool,
-    ) -> Result<LaunchOrigin<'a>, String> {
-        let Self {
-            successor_request_id,
-            task_start_claim,
-            repair_start_key,
-            creator_claim,
-        } = self;
-        if let Some(key) = repair_start_key {
-            if task_start_claim.is_some()
-                || successor_request_id.is_some()
-                || creator_claim.is_some()
-            {
-                return Err(
-                    "Repair Start cannot carry another origin; no authority fallback".into(),
-                );
-            }
-            return Ok(LaunchOrigin::Repair(key));
-        }
-        if let Some(claim) = creator_claim {
-            if task_start_claim.is_some()
-                || successor_request_id.is_some()
-                || has_shell_context
-                || has_session_file
-            {
-                return Err("Creator request cannot carry task Start/Resume authority".into());
-            }
-            return Ok(LaunchOrigin::Creator(claim));
-        }
-        Ok(match (task_start_claim, successor_request_id) {
-            (Some(claim), _) => LaunchOrigin::TaskStart(claim),
-            (None, Some(request)) => LaunchOrigin::Successor(request),
-            (None, None) => LaunchOrigin::Ordinary,
-        })
-    }
-}
+mod launch_origin;
+use launch_origin::LaunchOrigin;
+pub(crate) use launch_origin::LaunchOriginInput;
 
 pub(crate) fn spawn_rpc_session<R: Runtime>(
     session_id: &str,
@@ -515,6 +462,7 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
         creator_epic_id,
         session_file_path,
         fresh_conversation,
+        task_guidance_role,
         authority,
     } = request;
     let origin = authority.resolve(shell_context.is_some(), session_file_path.is_some())?;
@@ -562,6 +510,7 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
         creator_epic_id,
         session_file_path,
         fresh_conversation,
+        task_guidance_role,
         origin,
         shell_context,
         app_handle,
@@ -579,6 +528,7 @@ struct NativeStartup<'a, R: Runtime> {
     creator_epic_id: Option<String>,
     session_file_path: Option<&'a str>,
     fresh_conversation: bool,
+    task_guidance_role: Option<&'a str>,
     origin: LaunchOrigin<'a>,
     shell_context: Option<PiRpcShellContextInput>,
     app_handle: AppHandle<R>,
@@ -876,6 +826,12 @@ impl<R: Runtime> NativeStartup<'_, R> {
         if let Some(channel) = &channels.start {
             channel.inherit(&mut command);
         }
+        prompt_context::attach_task_guidance(
+            &mut command,
+            self.fresh_conversation,
+            self.task_guidance_role,
+            || crate::bundled_skills::startup_task_guidance(&runtime.skill_package),
+        );
         prompt_context::attach_cli_orientation(&mut command, self.fresh_conversation, || {
             prompt_context::cli_help(&self.workspace_root)
         });

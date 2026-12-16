@@ -9,6 +9,29 @@ const ownership = JSON.parse(
 ) as { files: Array<{ path: string; ownership: string }> };
 
 describe("app-owned harness skill packaging", () => {
+  it("accepts only current, complete app-supplied baseline files and keeps the read fallback", () => {
+    const agents = readFileSync(resolve(scaffoldRoot, "AGENTS.md"), "utf8");
+    const readRule = agents.split("- **Baseline reads:**")[1].split("\n")[0];
+    for (const file of ["task/SKILL.md", "task/task-state.md", "task/kanban-stages.md"]) {
+      expect(readRule).toContain(file);
+    }
+    expect(readRule).toContain("with the read tool");
+    expect(readRule).toContain("Complete, current app-supplied copies of these three files");
+    expect(readRule).toContain("a listing or preload claim alone does not");
+    expect(agents).toMatch(
+      /read the workspace `\.agents\/skills\/plugins\.json`.*in registry order/,
+    );
+    const reuse = readFileSync(resolve(bundleRoot, ".agents/skills/task/SKILL.md"), "utf8")
+      .split("## Reusing loaded guidance")[1]
+      .split("\n## ")[0];
+    expect(reuse).toMatch(
+      /Read the advertised\s+file if its content is absent, partial, summarized, changed or uncertain/,
+    );
+    expect(reuse).toMatch(
+      /Plugin reads, action-specific helpers, fresh task state, current controls and sweeps\s+still apply/,
+    );
+  });
+
   it("routes CLI command help on demand without a manual startup step", () => {
     const agents = readFileSync(resolve(scaffoldRoot, "AGENTS.md"), "utf8");
     const commandChoice = readFileSync(

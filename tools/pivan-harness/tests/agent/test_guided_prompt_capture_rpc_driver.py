@@ -1,3 +1,4 @@
+import hashlib
 import importlib.util
 import io
 import json
@@ -45,14 +46,24 @@ class PromptCaptureTests(unittest.TestCase):
     def records(self):
         return [json.loads(path.read_text()) for path in sorted((self.run / "captures").glob("*/request-*.json"))]
 
-    def test_startup_captures_only_append_arguments_without_a_prompt(self):
+    def test_startup_captures_append_arguments_and_only_the_guidance_digest(self):
         args = ["--session", str(self.session), "--append-system-prompt", "skill path",
                 "--append-system-prompt", "shared text", "--unrelated", "not captured"]
-        with patch.dict(os.environ, self.env, clear=True):
-            self.assertEqual(fixture.run_rpc(args, io.BytesIO(b""), lambda event: None), 0)
-        path, = (self.run / "captures").glob("*/startup.json")
-        self.assertEqual(json.loads(path.read_text()), {
-            "sessionPath": str(self.session), "appendSystemPrompts": ["skill path", "shared text"]})
+        guidance = "fixture bytes — complete\n"
+        encoded = guidance.encode("utf-8")
+        for supplied in (True, False):
+            with self.subTest(supplied=supplied), patch.dict(os.environ, self.env, clear=True):
+                if supplied:
+                    os.environ["PIVAN_STARTUP_TASK_GUIDANCE"] = guidance
+                self.assertEqual(fixture.run_rpc(args, io.BytesIO(b""), lambda event: None), 0)
+                self.assertNotIn("PIVAN_STARTUP_TASK_GUIDANCE", os.environ)
+        paths = (self.run / "captures").glob("*/startup.json")
+        rows = [json.loads(path.read_text()) for path in paths]
+        self.assertCountEqual(rows, [
+            {"sessionPath": str(self.session), "appendSystemPrompts": ["skill path", "shared text"],
+             "taskGuidanceBytes": size, "taskGuidanceSha256": digest}
+            for size, digest in [(len(encoded), hashlib.sha256(encoded).hexdigest()), (0, None)]
+        ])
         self.assertEqual(self.records(), [])
 
     def test_exact_payload_correlation_and_settlement_without_channel(self):

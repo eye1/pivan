@@ -83,6 +83,7 @@ export type KanbanRunCapabilities = {
       options?: {
         sessionPath?: string;
         freshConversation?: boolean;
+        taskGuidanceRole?: "task-worker";
         displayType?: import("../../../shared/piSessionIdentity").PiSessionDisplayType;
         sessionContext?: ShellContext;
         successorRequestId?: string;

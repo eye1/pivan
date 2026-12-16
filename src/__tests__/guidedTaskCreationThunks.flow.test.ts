@@ -145,6 +145,7 @@ describe("startGuidedCreateTaskSession", () => {
         creatorClaim: { sessionId: "caller", requestId: delegatedRequest.id },
         displayType: "creator",
         freshConversation: true,
+        taskGuidanceRole: "guided-create",
         creatorEpicId: "E0007",
       },
     );
@@ -235,6 +236,7 @@ describe("startGuidedCreateTaskSession", () => {
     expect(piRpcStartSessionMock).toHaveBeenCalledWith(payload.rpcSessionId, undefined, {
       displayType: "creator",
       freshConversation: true,
+      taskGuidanceRole: "guided-create",
     });
     expect(payload.prompt).toContain("Target: New epic intent");
     if (target.proposedEpicName) expect(payload.prompt).toContain(target.proposedEpicName);
@@ -776,7 +778,12 @@ describe("startGuidedCreateTaskSession", () => {
     expect(piRpcStartSessionMock).toHaveBeenCalledWith(
       "guided-create-task-20260615-230000Z",
       undefined,
-      { displayType: "creator", freshConversation: true, creatorEpicId: "E0007" },
+      {
+        displayType: "creator",
+        freshConversation: true,
+        taskGuidanceRole: "guided-create",
+        creatorEpicId: "E0007",
+      },
     );
     expect(piRpcSendRawAndWaitForResponseMock).toHaveBeenCalledWith(
       "guided-create-task-20260615-230000Z",

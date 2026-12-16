@@ -503,9 +503,9 @@ For prompt-layout/attachment dispatch checks that must **not** publish a ticket,
 select the separate `guided-prompt-capture` fixture. Unlike `task-created`,
 `task-ready` and `task-create-session`, it records the entire observed RPC prompt
 request and immediately emits normal settlement events without interpreting the
-message, invoking a helper or using a provider. It also records only the native
-append-system-prompt arguments and synthetic session path in a private startup
-record for each process, including idle and resumed sessions. `complete`,
+message, invoking a helper or using a provider. Its private startup record for each
+process contains the native append-system-prompt arguments, synthetic session path,
+and the byte count and hash (not the text) of any shared task guidance. `complete`,
 `finalize`, `replay`, questionnaire answers and helper-looking strings are inert
 data. This proves compiled Create-dialog dispatch and startup arguments, not Pi's
 interpretation, creator behavior, image decoding, publication, implementation

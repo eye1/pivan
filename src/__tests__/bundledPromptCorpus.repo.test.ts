@@ -61,6 +61,20 @@ beforeEach(() => {
 });
 
 describe("app-owned prompt corpus", () => {
+  it("routes fresh Create and task workers through the same shared read and fallback rule", async () => {
+    const lines = await Promise.all(
+      (["guided-create-task", "kanban-dispatcher"] as const).map(async (id) => {
+        const { content } = await readBundledPromptTemplate(id);
+        expect(content).not.toContain("### Bundled file:");
+        return content.split("\n").find((line) => line.includes("→ Reusing loaded guidance"));
+      }),
+    );
+    expect(lines[0]).toContain(
+      "read any file without usable current content at its advertised path",
+    );
+    expect(lines[1]).toBe(lines[0]);
+  });
+
   it("begins Storage Cleanup with read-only reporting, not generic CLI help", async () => {
     const { content } = await readBundledPromptTemplate("storage-cleanup");
     const reportPhase = content.split("## Phase 2")[0];
@@ -390,7 +404,7 @@ describe("app-owned prompt corpus", () => {
       },
     });
     expect(prepared.prompt).toContain("literal {{notASecondPass}}");
-    expect(prepared.prompt).toContain("advertised location");
+    expect(prepared.prompt).toContain("at its advertised path");
     for (const route of [
       "Delivery before agent completion",
       "Unified run contract",
