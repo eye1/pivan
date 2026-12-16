@@ -46,7 +46,7 @@ The cockpit should be open with `SmokeBridge` selected in Sidebar AI Sessions. U
 
 ## First-run wizard smoke
 
-Use the [isolated foreground launch](diagnostics.md#operator-driven-manual-diagnostic-instance) with a fresh private profile, unused ports and `WORKSPACE` pointing to a **nonexistent** path under your scratch root instead of a real workspace. With no saved selection, the app should open the wizard. In a separate shell, point the bridge at that instance and check `.workspace-setup-wizard` and `.pi-readiness-panel`. Check the folder and clone setup surfaces without selecting a real workspace, running a clone or changing Pi settings. Stop only the foreground instance you launched.
+Use the [isolated foreground launch](diagnostics.md#operator-driven-manual-diagnostic-instance) with a fresh private profile, unused ports and `WORKSPACE` pointing to a **nonexistent** path instead of a real workspace. The development resolver searches every ancestor of that path for a Pivan workspace, so no ancestor may be one: task scratch inside the operator workspace does not qualify, while a nonexistent child of the physical source worktree usually does. Keep the profile, logs and evidence in task scratch. Before any interaction, `get-about-info` must report a null `workspaceRoot`; if it names a workspace, stop the instance you launched and claim no pass. With no saved selection, the app should open the wizard. In a separate shell, point the bridge at that instance and check `.workspace-setup-wizard` and `.pi-readiness-panel`. Check the folder and clone setup surfaces without selecting a real workspace, running a clone or changing Pi settings. Stop only the foreground instance you launched.
 
 ## Tooltip focus and Escape smoke (full bridge only)
 
