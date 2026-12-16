@@ -96,6 +96,7 @@
     "display_type",
     "creator_epic_id",
     "fresh_conversation",
+    "task_guidance_role",
     "app",
     "state"
   ],

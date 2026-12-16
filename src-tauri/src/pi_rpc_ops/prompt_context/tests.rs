@@ -9,6 +9,42 @@ fn reference(command: &Command) -> Option<&str> {
 }
 
 #[test]
+fn shared_guidance_uses_only_explicit_fresh_roles_and_is_independent_of_cli_help() {
+    for (fresh, role, available, expected) in [
+        (true, Some("guided-create"), true, Some("guides")),
+        (true, Some("task-worker"), true, Some("guides")),
+        (false, Some("task-worker"), true, None),
+        (false, Some("guided-create"), true, None),
+        (true, Some("repair"), true, None),
+        (true, Some("future-role"), true, None),
+        (true, None, true, None),
+        (false, None, true, None),
+        (true, Some("guided-create"), false, None),
+    ] {
+        let mut pi = Command::new("pi");
+        pi.env(TASK_GUIDANCE_ENV, "inherited guidance must not survive");
+        let mut requested = false;
+        attach_task_guidance(&mut pi, fresh, role, || {
+            requested = true;
+            available.then(|| "guides".into())
+        });
+        attach_cli_orientation(&mut pi, fresh, || None);
+        assert_eq!(
+            requested,
+            expected.is_some() || !available,
+            "{fresh} {role:?}"
+        );
+        let env = pi
+            .get_envs()
+            .find(|(name, _)| *name == TASK_GUIDANCE_ENV)
+            .unwrap();
+        assert_eq!(env.1.and_then(|value| value.to_str()), expected);
+        assert_eq!(reference(&pi).is_some(), fresh);
+        assert_eq!(pi.get_args().count(), 0);
+    }
+}
+
+#[test]
 fn startup_passes_the_source_cli_catalog_once_and_only_for_fresh_work() {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../tools/pivan-harness/cli.py");
     let mut cli = Command::new("python3");

@@ -677,6 +677,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
         sessionPath: "/Users/test/.pi/agent/sessions/kanban-workflow-1-epic.md.jsonl",
         displayType: "task",
         freshConversation: true,
+        taskGuidanceRole: "task-worker",
         sessionContext: {
           taskPath: "/ws/epics/E0007-repohub-gui/T0207-kanban-cockpit-open-resume-fixes",
           epicId: "E0007",

@@ -129,6 +129,7 @@ impl Fixture {
             creator_epic_id: None,
             session_file_path: Some("/fixture/next.jsonl"),
             fresh_conversation: false,
+            task_guidance_role: None,
             origin: LaunchOriginInput {
                 successor_request_id: successor,
                 task_start_claim: claim,

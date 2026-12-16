@@ -851,6 +851,7 @@ fn pi_rpc_start_session_registers_rpc_session_and_sends_initial_prompt() {
         None,
         None,
         false,
+        None,
         app.handle().clone(),
         app.state::<RpcGlobalState>(),
     )
@@ -945,6 +946,7 @@ fn pi_rpc_start_session_surfaces_initial_prompt_send_failure() {
         None,
         None,
         false,
+        None,
         app.handle().clone(),
         app.state::<RpcGlobalState>(),
     )

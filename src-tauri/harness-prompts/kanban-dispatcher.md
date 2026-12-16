@@ -31,16 +31,14 @@ Follow `task/SKILL.md` → Unified run contract and `pivan-harness task-start --
 
 ## 2. Read and start
 
-Read first (built-in skills resolve to their advertised location, not legacy workspace copies):
+Read AGENTS.md. Apply `task/SKILL.md` → Reusing loaded guidance to the shared baseline (`task/SKILL.md`, `task/task-state.md`, `task/kanban-stages.md`); read any file without usable current content at its advertised path.
 
-1. AGENTS.md
-2. {{taskStatePath}}/checklist.md
-3. {{taskStatePath}}/tech-spec.md when the packet declares one (a missing required spec is a gap to repair, not a launch veto)
-4. The latest relevant entries of {{taskStatePath}}/trace.md
-5. {{taskStatePath}}/kanban.json
-6. `task/SKILL.md` and `task/task-state.md`, and `task/kanban-stages.md` before choosing a stage
+Read current task state:
 
-Then, as needed: `plan.md` for rationale; the epic `repos.json` and the repository's entry docs; `clean-code` before the first code edit; `bash-cli` for non-trivial shell commands; `gh-git` before git/PR work; `task/task-lifecycle.md` for close. Readiness checks the target, not packet completeness: missing optional files may be the work itself. Unclear intent and real safety or human gates still need clarification.
+- {{taskStatePath}}/checklist.md and {{taskStatePath}}/tech-spec.md if declared
+- Latest relevant entries of {{taskStatePath}}/trace.md and saved controls in {{taskStatePath}}/kanban.json
+
+Use `plan.md` for rationale and the epic `repos.json` for repo guidance. Follow AGENTS and `task` for action-specific reads (including `clean-code`, `bash-cli` and `gh-git`). Readiness checks the target, not packet completeness: repair missing required material; optional files may be the work. Clarify unclear intent and respect real safety or human gates.
 
 ## 3. Execute and persist
 
@@ -49,7 +47,7 @@ Then, as needed: `plan.md` for rationale; the epic `repos.json` and the reposito
 - Keep output bounded: save chatty logs under `scratch.noindex/<epic-id>/<task-id>/` and print the result, the log path and a short excerpt.
 - Bash calls receive Pivan shell context: prefer `${PIVAN_TASK_PATH}`, `${PIVAN_EPIC_PATH}`, `${PIVAN_REPOSITORIES_ROOT}`, `${PIVAN_WORKTREE_ROOT}`, and after source setup `${PIVAN_SOURCE_WORKTREE}` / `${PIVAN_SOURCE_REPO}` (or indexed `${PIVAN_SOURCE_REPO_<N>_*}` for several repos). Unset means unknown; do not guess.
 - Source setup: `pivan-harness task-source-setup {{taskPath}}` (add `--repo <name>` for several repos). For `pivan-workspace` changes add `--repo pivan-workspace --repo-path <absolute workspace>`; keep the primary checkout on `main`.
-- Tick each `checklist.md` item as soon as it is finished, before starting the next; never batch ticks at the end. Append `trace.md` after each meaningful change. Checklist statuses: 🟡 Not started, 🟡 In progress, ✅ Done, 🔴 Blocked, ❌ Cancelled. Current lane, state, next action, repository and PR facts live only in `kanban.json`, written with:
+- Tick finished `checklist.md` items before the next; append meaningful changes to `trace.md`. Use `task` for the sweep and `kanban-stages.md` for current `kanban.json` facts, written with:
   {{transitionCommand}}
 
 ## 4. Validate, smoke and deliver
