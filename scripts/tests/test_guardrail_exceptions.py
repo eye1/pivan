@@ -16,6 +16,7 @@ SIZES = "scripts/production-file-sizes.json"
 DEAD = "scripts/python-dead-code.json"
 LINT = "scripts/python-lint.json"
 RUST_LINT = "scripts/rust-lint.json"
+RUST_LAYERS = "src-tauri/rust-layers.json"
 SPECIFIC = "Existing parser keeps its grammar tables together."
 
 
@@ -47,6 +48,8 @@ class GuardrailExceptions(unittest.TestCase):
         self.write_json(LINT, {"entries": [{"path": "x.py", "rule": "B007", "count": 1, "reason": SPECIFIC}]})
         self.write_json(RUST_LINT, {"entries": [{"path": "src-tauri/src/lib.rs", "lint": "clippy::indexing_slicing",
                                                "count": 1, "reason": SPECIFIC}]})
+        self.write_json(RUST_LAYERS, {"flagAllowlist": [{"flag": "domainInside", "path": "src/lib.rs", "reason": SPECIFIC}],
+                                     "sizes": [size_row("src/lib.rs")]})
 
     def git(self, *args):
         return subprocess.run(["git", "-C", str(self.root), *args], check=True, capture_output=True,
@@ -86,15 +89,26 @@ class GuardrailExceptions(unittest.TestCase):
         counts = {(item["file"], item["list"]): item["count"] for item in data["registries"]}
         self.assertEqual(counts, {(LAYERS, "flagAllowlist"): 1, (LAYERS, "sizes"): 1, (BUDGETS, "exceptions"): 2,
                                   (BUDGETS, "procedurePrompts"): 1, (SIZES, "entries"): 1, (DEAD, "entries"): 2,
-                                  (LINT, "entries"): 1, (RUST_LINT, "entries"): 1})
+                                  (LINT, "entries"): 1, (RUST_LINT, "entries"): 1,
+                                  (RUST_LAYERS, "flagAllowlist"): 1, (RUST_LAYERS, "sizes"): 1})
         self.assertIsNone(data["ref"])
         self.assertIsNone(self.registry(data, SIZES, "entries")["netDelta"])
         self.assertIn("eslint.config.mjs", [item["source"] for item in data["uncovered"]])
         status, text, _ = self.run_report()
         self.assertEqual(status, 0)
-        self.assertTrue(text.startswith("Guardrail exceptions: 10 registry rows in 8 lists\n"))
+        self.assertTrue(text.startswith("Guardrail exceptions: 12 registry rows in 10 lists\n"))
         self.assertIn([f"{RUST_LINT}:entries", "1"], [line.split() for line in text.splitlines()])
         self.assertIn("Not read by this report", text)
+
+    def test_second_rust_flag_for_the_same_file_has_its_own_identity(self):
+        base = self.commit()
+        rows = json.loads((self.root / RUST_LAYERS).read_text())
+        rows["flagAllowlist"].append({"flag": "transportInside", "path": "src/lib.rs", "reason": SPECIFIC})
+        self.write_json(RUST_LAYERS, rows)
+        data = self.json_report("--since", base)
+        allowances = self.registry(data, RUST_LAYERS, "flagAllowlist")
+        self.assertEqual([row["identity"] for row in allowances["added"]], ["transportInside :: src/lib.rs"])
+        self.assertEqual(self.registry(data, RUST_LAYERS, "sizes")["netDelta"], 0)
 
     def test_since_reports_added_removed_and_changed_rows_with_net_delta(self):
         base = self.commit()

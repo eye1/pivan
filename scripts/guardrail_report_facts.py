@@ -20,6 +20,7 @@ LIMITS = (
     ("scripts/production-file-sizes.json", "entries", ("path",), "bytes", "Production file size"),
     ("scripts/python-lint.json", "entries", ("path", "rule"), "count", "Python lint findings"),
     ("scripts/rust-lint.json", "entries", ("path", "lint"), "count", "Rust lint findings"),
+    ("src-tauri/rust-layers.json", "sizes", ("path",), "bytes", "Rust outer file size"),
 )
 CONFIG_SOURCES = (
     {"path": "eslint.config.mjs", "language": "TypeScript",
@@ -39,6 +40,10 @@ ACCEPTED = (
      "Prompts allowed the procedure budget instead of the prompt budget."),
     ("tools/pivan-harness/harness-layers.json", "sizes", "Pinned module sizes",
      "Every harness command module has its size pinned so growth is visible."),
+    ("src-tauri/rust-layers.json", "flagAllowlist", "Rust layer flag allowances",
+     "Rust outer files allowed to keep a layer flag."),
+    ("src-tauri/rust-layers.json", "sizes", "Pinned Rust outer file sizes",
+     "Every allowlisted Rust outer file has its size pinned so growth is visible."),
 )
 PR_NUMBER = re.compile(r"\(#(\d+)\)\s*$")
 GITHUB_REMOTE = re.compile(r"github\.com[:/]([^/\s]+/[^/\s]+?)(?:\.git)?/?$")

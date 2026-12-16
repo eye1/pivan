@@ -1170,6 +1170,12 @@ target/dev/build dependencies, and nested production checks. They resolve local
 dummy crates and never execute unsafe code. Run them with
 `python3 -m unittest scripts.tests.test_rust_backend_guardrails`.
 
+`--report` shows layer and test totals, with effect estimates. Like the
+[harness gates](harness-architecture.md#enforcement), outer domain, use-case
+and transport flags need [allowances](../src-tauri/rust-layers.json); stale
+rows fail. The same manifest pins allowlisted files to exact bytes that must
+agree with any `production-file-sizes.json` record.
+
 ### Test placement
 
 Keep unit tests and movable test-only functions, types, impls, constants and
