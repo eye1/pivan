@@ -1,6 +1,6 @@
 mod transcript_compat;
-use super::SessionMeta;
 use pivan_application::pi_history::SessionCatalogMeta;
+use pivan_domain::pi_history::metadata::SessionMeta;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::fs;
@@ -160,7 +160,7 @@ fn import_record(
     let mut meta = SessionMeta::new(path);
     let mut cwd = None;
     let mut name = None;
-    let mut fallback = meta.default_label.clone();
+    let mut fallback = meta.default_label().to_owned();
     let mut record = Vec::new();
     loop {
         if cancelled() {
@@ -192,7 +192,7 @@ fn import_record(
     Ok(Record {
         schema_version: 1,
         path: path.to_str().ok_or("Session path is not UTF-8")?.into(),
-        session_id: meta.session_id,
+        session_id: meta.finish().session_id,
         name,
         fallback,
         cwd,

@@ -44,7 +44,7 @@
     {
       "flag": "domainInside",
       "path": "src/pi_history.rs",
-      "reason": "Transcript activity projection is planned to move to domain pi_history; this allowance retires with the history-projection slice."
+      "reason": "Native JSONL framing, physical line numbering, read-ahead and snapshot/cursor wiring stay with the native reader; transcript projection is domain-owned."
     },
     {
       "flag": "domainInside",
@@ -65,11 +65,6 @@
       "flag": "domainInside",
       "path": "src/pi_live/wire.rs",
       "reason": "Pi JSONL to PiRpcEvent mapping is wire decoding owned by the native stream adapter."
-    },
-    {
-      "flag": "domainInside",
-      "path": "src/pi_protocol.rs",
-      "reason": "Diagnostic redaction is planned to move to a core owner; this allowance retires with the diagnostic-redaction slice."
     },
     {
       "flag": "domainInside",
@@ -165,8 +160,8 @@
     },
     {
       "path": "src/pi_history.rs",
-      "bytes": 35811,
-      "reason": "JSON index access converted to checked access"
+      "bytes": 14593,
+      "reason": "Bounds the native transcript cursor, snapshot reads, session catalog and settings adapters."
     },
     {
       "path": "src/pi_live/commands.rs",
@@ -175,7 +170,7 @@
     },
     {
       "path": "src/pi_live/measurement.rs",
-      "bytes": 23388,
+      "bytes": 23387,
       "reason": "JSON index access converted to checked access"
     },
     {
@@ -185,13 +180,8 @@
     },
     {
       "path": "src/pi_live/wire.rs",
-      "bytes": 22262,
+      "bytes": 21417,
       "reason": "JSON index access converted to checked access"
-    },
-    {
-      "path": "src/pi_protocol.rs",
-      "bytes": 16676,
-      "reason": "Pins Pi message decoding and pending sanitizing rules until the diagnostic-redaction slice."
     },
     {
       "path": "src/pi_rpc_ops/shell_context.rs",

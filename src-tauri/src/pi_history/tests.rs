@@ -3,32 +3,50 @@ use crate::test_support::{env_guard, HomeGuard};
 use tempfile::tempdir;
 
 #[test]
-fn saved_reads_bind_header_cwd_not_the_current_workspace() {
+fn native_history_keeps_physical_lines_and_supplies_projection_effects() {
+    let _env = env_guard();
     let directory = tempdir().unwrap();
-    let path = directory.path().join("read-origins.jsonl");
-    for cwd in [Some("/old workspace"), None] {
-        let raw = [
-            serde_json::json!({"type":"session", "version":3, "id":"saved", "cwd":cwd}),
-            serde_json::json!({"type":"message", "id":"a", "message":{"role":"assistant","content":[{"type":"toolCall","id":"relative","name":"read","arguments":{"path":"docs/file.md"}},{"type":"toolCall","id":"absolute","name":"read","arguments":{"path":"/other/docs/file.md"}}]}}),
-            serde_json::json!({"type":"message", "id":"r1", "message":{"role":"toolResult","toolCallId":"relative","toolName":"read","content":"synthetic read"}}),
-            serde_json::json!({"type":"message", "id":"r2", "message":{"role":"toolResult","toolCallId":"absolute","toolName":"read","content":"second read"}}),
-        ].iter().map(|entry| format!("{entry}\n")).collect::<String>();
-        fs::write(&path, &raw).unwrap();
-        let loaded = load_session_activity(&path, 20, None).unwrap();
-        let reads: Vec<_> = loaded["entries"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .filter(|entry| entry["type"] == "tool-result")
-            .collect();
-        assert_eq!(
-            reads[0]["filePath"],
-            cwd.map(|root| format!("{root}/docs/file.md"))
-                .unwrap_or_else(|| "docs/file.md".into())
-        );
-        assert_eq!(reads[1]["filePath"], "/other/docs/file.md");
-        assert_eq!(reads[0]["exactResultBytes"], 14);
-        assert_eq!(fs::read_to_string(&path).unwrap(), raw);
+    let root = directory.path().canonicalize().unwrap();
+    let workspace = root.join("workspace");
+    let home = root.join("home");
+    fs::create_dir_all(workspace.join("epics")).unwrap();
+    fs::create_dir_all(workspace.join(".agents/skills")).unwrap();
+    fs::write(workspace.join("README.md"), "Fixture").unwrap();
+    fs::write(workspace.join("AGENTS.md"), "Fixture").unwrap();
+    fs::create_dir(&home).unwrap();
+    let _workspace = crate::test_support::IsolatedWorkspaceRootGuard::set(&workspace, &home);
+    let path = root.join("source.jsonl");
+    let records = vec![
+        serde_json::json!({"id":"user","message":{"role":"user","content":"abc"}}),
+        serde_json::json!({"id":"call","message":{"role":"assistant","content":[{"type":"toolCall","id":"edit","name":"edit","arguments":{"path":"src.rs"}}]}}),
+        serde_json::json!({"id":"result","message":{"role":"toolResult","toolCallId":"edit","content":"done"}}),
+    ];
+    let raw = format!(
+        "malformed\n[]\n{}\n{}\n{}\n",
+        records[0], records[1], records[2]
+    );
+    fs::write(&path, &raw).unwrap();
+    let native = load_session_activity(&path, 20, None).unwrap();
+    let entries = native["entries"].as_array().unwrap();
+    assert_eq!(entries.len(), 3);
+    assert_eq!(entries[0]["hydrateRef"]["lineNumber"], 3);
+    assert_eq!(entries[2]["hydrateRef"]["lineNumber"], 5);
+    assert_eq!(
+        entries[0]["operatorKey"],
+        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    );
+    assert_eq!(
+        entries[2]["filePath"],
+        workspace.join("src.rs").to_string_lossy().as_ref()
+    );
+    assert_eq!(fs::read_to_string(&path).unwrap(), raw);
+
+    let snapshot = load_recovery_activity(&path, records).unwrap();
+    let entries = snapshot["entries"].as_array().unwrap();
+    assert_eq!(entries.len(), 3);
+    for (entry, id) in entries.iter().zip(["user", "call", "result"]) {
+        assert_eq!(entry["hydrateRef"]["messageId"], id);
+        assert!(entry["hydrateRef"].get("lineNumber").is_none());
     }
 }
 
@@ -123,34 +141,6 @@ fn session_range_has_credible_provenance_and_unbounded_hours() {
 }
 
 #[test]
-fn pi150_saved_tool_duration_is_validated_and_read_only() {
-    let directory = tempdir().unwrap();
-    let path = directory.path().join("duration.jsonl");
-    for (value, expected) in [
-        (serde_json::json!(0), Some(0.0)),
-        (serde_json::json!(12.5), Some(12.5)),
-        (serde_json::json!(null), None),
-        (serde_json::json!("12"), None),
-        (serde_json::json!(true), None),
-        (serde_json::json!(-1), None),
-        (serde_json::json!(1e100), None),
-    ] {
-        let message = serde_json::json!({"type":"message", "id":"result", "message":{"role":"toolResult","toolCallId":"a","toolName":"bash","content":[{"type":"text","text":"failure"}],"isError":true,"durationMs":value,"timestamp":1000}});
-        let raw = format!("{message}\n");
-        fs::write(&path, &raw).unwrap();
-        let loaded = load_session_activity(&path, 20, None).unwrap();
-        let result = &loaded["entries"][0];
-        assert_eq!(result["durationMs"].as_f64(), expected);
-        assert_eq!(
-            result.get("durationBasis").and_then(JsonValue::as_str),
-            expected.map(|_| "native-execution")
-        );
-        assert_eq!(result["isError"], true);
-        assert_eq!(fs::read_to_string(&path).unwrap(), raw);
-    }
-}
-
-#[test]
 fn image_source_context_is_model_only_in_history_and_catalog_without_rewriting_transcript() {
     let directory = tempdir().unwrap();
     let path = directory.path().join("image-history.jsonl");
@@ -177,9 +167,8 @@ fn image_source_context_is_model_only_in_history_and_catalog_without_rewriting_t
         };
         let loaded = load_session_activity(&path, 20, None).unwrap();
         assert_eq!(loaded["entries"][0]["text"], expected);
-        let mut meta = SessionMeta::new(&path);
-        apply_session_message_meta(&mut meta, &entry);
-        assert_eq!(meta.label, expected);
+        let meta = SessionMeta::new(&path);
+        assert_eq!(meta.user_fallback(&entry), expected);
         assert_eq!(fs::read_to_string(&path).unwrap(), raw);
     }
 }
@@ -473,147 +462,6 @@ fn persisted_read_sizes_survive_load_and_hydration() {
 }
 
 #[test]
-fn persisted_read_sizes_require_authoritative_successful_text() {
-    let dir = tempdir().unwrap();
-    let session_path = dir.path().join("read-cases.jsonl");
-    let cases = [
-        ("read", serde_json::json!("ASCII"), false, Some(5)),
-        ("READ", serde_json::json!("é🦀"), false, Some(6)),
-        ("read", serde_json::json!(""), false, Some(0)),
-        (
-            "read",
-            serde_json::json!([{"type": "text", "text": ""}]),
-            false,
-            Some(0),
-        ),
-        (
-            "read",
-            serde_json::json!([{"type": "text", "text": "é"}, {"type": "text", "content": "🦀"}]),
-            false,
-            Some(7),
-        ),
-        (
-            "read",
-            serde_json::json!([{"type": "text", "output": "legacy"}]),
-            false,
-            Some(6),
-        ),
-        ("read", JsonValue::Null, false, None),
-        ("read", serde_json::json!([]), false, None),
-        ("read", serde_json::json!([{"type": "text"}]), false, None),
-        (
-            "read",
-            serde_json::json!([{"type": "text", "text": 123}]),
-            false,
-            None,
-        ),
-        (
-            "read",
-            serde_json::json!([{"type": "image", "data": "opaque"}]),
-            false,
-            None,
-        ),
-        (
-            "read",
-            serde_json::json!([{"type": "text", "text": "image preview"}, {"type": "image", "data": "opaque"}]),
-            false,
-            None,
-        ),
-        ("read", serde_json::json!("failed"), true, None),
-        ("bash", serde_json::json!("not a read"), false, None),
-    ];
-    let mut lines = Vec::new();
-    for (index, (name, content, is_error, _)) in cases.iter().enumerate() {
-        lines.push(serde_json::json!({"type": "message", "message": {
-            "role": "assistant", "content": [{"type": "tool_use", "id": index.to_string(),
-            "name": name, "input": {"file_path": "/fixture/repeated.txt"}}]
-        }}));
-        lines.push(serde_json::json!({"type": "message", "message": {
-            "role": "tool_result", "tool_use_id": index.to_string(),
-            "content": content, "isError": is_error
-        }}));
-    }
-    lines.push(serde_json::json!({"type": "message", "message": {
-        "role": "toolResult", "toolCallId": "missing", "toolName": "read", "content": "body"
-    }}));
-    fs::write(
-        &session_path,
-        lines
-            .iter()
-            .map(|line| format!("{line}\n"))
-            .collect::<String>(),
-    )
-    .unwrap();
-    let loaded = load_session_activity(&session_path, 100, None).unwrap();
-    let entries = loaded["entries"].as_array().unwrap();
-    for (index, (_, _, _, expected)) in cases.iter().enumerate() {
-        assert_eq!(
-            entries[index * 2 + 1]["exactResultBytes"].as_u64(),
-            *expected,
-            "case {index}"
-        );
-    }
-    assert!(entries.last().unwrap().get("exactResultBytes").is_none());
-}
-
-#[test]
-fn test_load_session_activity_preserves_tool_result_diff_payload() {
-    let dir = tempdir().unwrap();
-    let edited_path = dir.path().join("src.rs");
-    let session_path = dir.path().join("session.jsonl");
-    let assistant = serde_json::json!({
-        "type": "message",
-        "id": "assistant-1",
-        "message": {
-            "role": "assistant",
-            "timestamp": 1000,
-            "content": [{
-                "type": "toolCall",
-                "id": "call_1",
-                "name": "edit",
-                "arguments": {"path": edited_path, "oldText": "old", "newText": "new"}
-            }]
-        }
-    });
-    let result = serde_json::json!({
-        "type": "message",
-        "id": "result-1",
-        "message": {
-            "role": "toolResult",
-            "timestamp": 1001,
-            "toolCallId": "call_1",
-            "toolName": "edit",
-            "content": [{"type": "text", "text": "ok"}],
-            "details": {"diff": " 9 before\n-10 old\n+10 new\n 11 after"}
-        }
-    });
-    fs::write(&session_path, format!("{}\n{}\n", assistant, result)).unwrap();
-
-    let loaded = load_session_activity(&session_path, 20, None).unwrap();
-    let entries = loaded["entries"].as_array().unwrap();
-    let tool_result = entries
-        .iter()
-        .find(|entry| entry["type"] == "tool-result")
-        .unwrap();
-
-    assert_eq!(
-        tool_result["filePath"].as_str().unwrap(),
-        edited_path.to_string_lossy()
-    );
-    assert_eq!(
-        tool_result["diffPayload"]["source"],
-        "pi-rpc-tool-result-diff"
-    );
-    assert_eq!(tool_result["diffPayload"]["before"], "before\nold\nafter");
-    assert_eq!(tool_result["diffPayload"]["after"], "before\nnew\nafter");
-    assert_eq!(tool_result["diffPayload"]["hunks"][0]["beforeStartLine"], 9);
-    assert_eq!(tool_result["diffPayload"]["hunks"][0]["afterStartLine"], 9);
-    assert_eq!(tool_result["hydrateRef"]["lineNumber"], 2);
-    assert_eq!(tool_result["hydrateRef"]["messageId"], "result-1");
-    assert_eq!(tool_result["hydrateRef"]["toolUseId"], "call_1");
-}
-
-#[test]
 fn pi_087_structural_entries_preserve_raw_history_and_visible_originals() {
     let dir = tempdir().unwrap();
     let path = dir.path().join("structural.jsonl");
@@ -666,256 +514,6 @@ fn pi_150_model_and_usage_metadata_do_not_rewrite_original_history() {
     assert_eq!(entries[0]["text"], "original Ω");
     assert_eq!(entries[1]["delta"], "original response");
     assert_eq!(fs::read_to_string(&path).unwrap(), raw);
-}
-
-#[test]
-fn test_load_session_activity_preserves_resume_text_and_tool_calls() {
-    let dir = tempdir().unwrap();
-    let session_path = dir.path().join("what-this-repo.jsonl");
-    let user = serde_json::json!({
-        "type": "message",
-        "id": "user-1",
-        "message": {
-            "role": "user",
-            "timestamp": 1000,
-            "content": [{"type": "text", "text": "what this repo?"}]
-        }
-    });
-    let assistant_tools = serde_json::json!({
-        "type": "message",
-        "id": "assistant-tools",
-        "message": {
-            "role": "assistant",
-            "timestamp": 1001,
-            "content": [
-                {
-                    "type": "thinking",
-                    "thinking": "**Evaluating repository details**\n\nI need to figure out which repository we're talking about. The user’s request is a bit vague."
-                },
-                {"type": "toolCall", "id": "call_skill", "name": "read", "arguments": {"path": ".agents/skills/rh-task/SKILL.md"}},
-                {"type": "toolCall", "id": "call_readme", "name": "read", "arguments": {"path": "README.md", "limit": 120}}
-            ]
-        }
-    });
-    let skill_result = serde_json::json!({
-        "type": "message",
-        "id": "skill-result",
-        "message": {
-            "role": "toolResult",
-            "timestamp": 1002,
-            "toolCallId": "call_skill",
-            "toolName": "read",
-            "content": [{"type": "text", "text": "skill body"}]
-        }
-    });
-    let readme_result = serde_json::json!({
-        "type": "message",
-        "id": "readme-result",
-        "message": {
-            "role": "toolResult",
-            "timestamp": 1003,
-            "toolCallId": "call_readme",
-            "toolName": "read",
-            "content": [{"type": "text", "text": "repo README body"}]
-        }
-    });
-    let assistant_answer = serde_json::json!({
-        "type": "message",
-        "id": "assistant-answer",
-        "message": {
-            "role": "assistant",
-            "timestamp": 1004,
-            "content": [
-                {
-                    "type": "thinking",
-                    "thinking": "**Clarifying the repo description**\n\nI need to provide a concise answer that mentions details from the README."
-                },
-                {
-                    "type": "text",
-                    "text": "This repo is **`pivan-workspace`**: an AI-operated engineering workspace / task hub.\n\n- `epics/` — larger bodies of work\n- `.agents/skills/` — operational workflows"
-                }
-            ]
-        }
-    });
-    fs::write(
-        &session_path,
-        format!(
-            "{}\n{}\n{}\n{}\n{}\n",
-            user, assistant_tools, skill_result, readme_result, assistant_answer
-        ),
-    )
-    .unwrap();
-
-    let loaded = load_session_activity(&session_path, 20, None).unwrap();
-    let entries = loaded["entries"].as_array().unwrap();
-
-    assert_eq!(entries[0]["type"], "user-input");
-    assert_eq!(entries[0]["text"], "what this repo?");
-    assert_eq!(entries[1]["type"], "thinking");
-    assert!(entries[1]["delta"]
-        .as_str()
-        .unwrap()
-        .contains("I need to figure out which repository"));
-    assert_eq!(entries[2]["type"], "tool-use");
-    assert_eq!(entries[2]["name"], "read");
-    assert_eq!(
-        entries[2]["input"]["path"],
-        ".agents/skills/rh-task/SKILL.md"
-    );
-    assert_eq!(entries[3]["type"], "tool-use");
-    assert_eq!(entries[4]["type"], "tool-result");
-    assert_eq!(entries[4]["toolUseId"], "call_skill");
-    assert_eq!(entries[6]["type"], "thinking");
-    assert!(entries[7]["delta"]
-        .as_str()
-        .unwrap()
-        .contains("This repo is"));
-    assert!(entries[7]["delta"].as_str().unwrap().contains("`epics/`"));
-}
-
-#[test]
-fn persisted_failed_tool_diagnostics_preserve_context_on_reopen() {
-    let dir = tempdir().unwrap();
-    let path = dir.path().join("synthetic-diagnostics.jsonl");
-    let cases: Vec<(String, String)> =
-        serde_json::from_str(include_str!("../../test-fixtures/pi_diagnostic_cases.json")).unwrap();
-    let mut records = String::new();
-    for (index, (input, _)) in cases.iter().enumerate() {
-        let entry = serde_json::json!({"type":"message", "id":format!("result-{index}"), "message":{"role":"toolResult", "toolCallId":format!("tool-{index}"), "toolName":"bash", "isError":true, "content":[{"type":"text", "text":input}]}});
-        records.push_str(&format!("{entry}\n"));
-    }
-    fs::write(&path, &records).unwrap();
-    let first = load_session_activity(&path, 100, None).unwrap();
-    let reopened = load_session_activity(&path, 100, None).unwrap();
-    assert_eq!(first, reopened);
-    let entries = reopened["entries"].as_array().unwrap();
-    assert_eq!(entries.len(), cases.len());
-    for (entry, (_, expected)) in entries.iter().zip(cases) {
-        assert_eq!(entry["type"], "tool-result");
-        assert_eq!(entry["isError"], true);
-        assert_eq!(entry["content"], expected);
-    }
-    assert_eq!(
-        fs::read_to_string(path).unwrap(),
-        records,
-        "projection must not rewrite raw history"
-    );
-}
-
-#[test]
-fn test_load_session_activity_includes_top_level_provider_error() {
-    let dir = tempdir().unwrap();
-    let session_path = dir.path().join("provider-error.jsonl");
-    let user = serde_json::json!({
-        "type": "message",
-        "id": "user-1",
-        "message": {
-            "role": "user",
-            "timestamp": 1000,
-            "content": [{"type": "text", "text": "continue"}]
-        }
-    });
-    let error = serde_json::json!({
-        "type": "error",
-        "error": {"message": "Error: 402 Insufficient Balance"}
-    });
-    fs::write(&session_path, format!("{}\n{}\n", user, error)).unwrap();
-
-    let loaded = load_session_activity(&session_path, 20, None).unwrap();
-    let entries = loaded["entries"].as_array().unwrap();
-
-    assert_eq!(entries[0]["type"], "user-input");
-    assert_eq!(entries[1]["type"], "status");
-    assert_eq!(
-        entries[1]["status"],
-        "error: Error: 402 Insufficient Balance"
-    );
-}
-
-#[test]
-fn test_load_session_activity_includes_provider_rate_limit_error_detail() {
-    let dir = tempdir().unwrap();
-    let session_path = dir.path().join("provider-rate-limit-error.jsonl");
-    let user = serde_json::json!({
-        "type": "message",
-        "id": "user-1",
-        "message": {
-            "role": "user",
-            "timestamp": 1000,
-            "content": [{"type": "text", "text": "continue"}]
-        }
-    });
-    let error = serde_json::json!({
-        "type": "error",
-        "error": {
-            "message": "Provider returned error",
-            "code": 429,
-            "metadata": {
-                "raw": "stealth/ox-alpha is temporarily rate-limited upstream. Please retry shortly.",
-                "provider_name": "Stealth",
-                "limit_source": "upstream_provider_shared_pool"
-            }
-        }
-    });
-    fs::write(&session_path, format!("{}\n{}\n", user, error)).unwrap();
-
-    let loaded = load_session_activity(&session_path, 20, None).unwrap();
-    let entries = loaded["entries"].as_array().unwrap();
-
-    assert_eq!(entries[0]["type"], "user-input");
-    assert_eq!(entries[1]["type"], "status");
-    assert_eq!(
-            entries[1]["status"],
-            "error: Provider returned error (code 429): stealth/ox-alpha is temporarily rate-limited upstream. Please retry shortly."
-        );
-}
-
-#[test]
-fn test_load_session_activity_accepts_snake_case_tool_use_blocks() {
-    let dir = tempdir().unwrap();
-    let session_path = dir.path().join("snake-tool-use.jsonl");
-    let assistant = serde_json::json!({
-        "type": "message",
-        "id": "assistant-1",
-        "message": {
-            "role": "assistant",
-            "timestamp": 1000,
-            "content": [
-                {"type": "thinking", "content": "checking tool"},
-                {
-                    "type": "tool_use",
-                    "id": "call_snake",
-                    "tool_name": "read",
-                    "input": {"path": "README.md"}
-                }
-            ]
-        }
-    });
-    let result = serde_json::json!({
-        "type": "message",
-        "id": "result-1",
-        "message": {
-            "role": "tool_result",
-            "timestamp": 1001,
-            "tool_use_id": "call_snake",
-            "content": [{"type": "text", "content": "read body"}]
-        }
-    });
-    fs::write(&session_path, format!("{}\n{}\n", assistant, result)).unwrap();
-
-    let loaded = load_session_activity(&session_path, 20, None).unwrap();
-    let entries = loaded["entries"].as_array().unwrap();
-
-    assert_eq!(entries[0]["type"], "thinking");
-    assert_eq!(entries[0]["delta"], "checking tool");
-    assert_eq!(entries[1]["type"], "tool-use");
-    assert_eq!(entries[1]["id"], "call_snake");
-    assert_eq!(entries[1]["name"], "read");
-    assert_eq!(entries[1]["input"]["path"], "README.md");
-    assert_eq!(entries[2]["type"], "tool-result");
-    assert_eq!(entries[2]["toolUseId"], "call_snake");
-    assert_eq!(entries[2]["toolName"], "read");
-    assert_eq!(entries[2]["content"], "read body");
 }
 
 #[test]
@@ -1104,57 +702,6 @@ fn test_write_settings_key_creates_and_updates_mapped_file() {
     let json: JsonValue = serde_json::from_str(&written).unwrap();
     assert_eq!(json["defaultThinkingLevel"], "xhigh");
     assert_eq!(json["blockImages"], true);
-}
-
-#[test]
-fn test_read_session_meta_uses_first_user_message_and_last_timestamp() {
-    let dir = tempdir().unwrap();
-    let session_path = dir.path().join("session-1.jsonl");
-    let long_text = "a".repeat(130);
-    let lines = [
-            r#"{"type":"session","timestamp":"2026-05-23T06:00:00Z"}"#.to_string(),
-            r#"{"type":"message","timestamp":"2026-05-23T06:01:00Z","message":{"role":"assistant","content":"ignored"}}"#.to_string(),
-            format!(
-                "{{\"type\":\"message\",\"timestamp\":\"2026-05-23T06:02:00Z\",\"message\":{{\"role\":\"user\",\"content\":[{{\"text\":\"{}\"}}]}}}}",
-                long_text
-            ),
-            r#"{"type":"tool_execution_end","timestamp":"2026-05-23T06:03:00Z"}"#.to_string(),
-        ];
-    fs::write(&session_path, lines.join("\n")).unwrap();
-
-    let SessionCatalogMeta {
-        label,
-        created_ts,
-        last_ts,
-        ..
-    } = read_session_meta(&session_path);
-
-    assert_eq!(created_ts, "2026-05-23T06:00:00Z");
-    assert_eq!(last_ts, "2026-05-23T06:03:00Z");
-    assert_eq!(label.chars().count(), 121);
-    assert!(label.ends_with('…'));
-}
-
-#[test]
-fn test_read_session_meta_falls_back_to_filename_and_created_timestamp() {
-    let dir = tempdir().unwrap();
-    let session_path = dir.path().join("fallback.jsonl");
-    fs::write(
-            &session_path,
-            "{\"type\":\"session\",\"timestamp\":\"2026-05-23T06:00:00Z\"}\n{\"type\":\"message\",\"message\":{\"role\":\"assistant\",\"content\":\"ignored\"}}\n",
-        )
-        .unwrap();
-
-    let SessionCatalogMeta {
-        label,
-        created_ts,
-        last_ts,
-        ..
-    } = read_session_meta(&session_path);
-
-    assert_eq!(label, "fallback");
-    assert_eq!(created_ts, "2026-05-23T06:00:00Z");
-    assert_eq!(last_ts, "2026-05-23T06:00:00Z");
 }
 
 #[test]

@@ -128,13 +128,7 @@ pub fn hydrate_session_activity_entry(
     Err("Referenced session entry was not found in the session history file".to_string())
 }
 
-#[derive(Clone, Debug, Default)]
-pub struct SessionCatalogMeta {
-    pub label: String,
-    pub created_ts: String,
-    pub last_ts: String,
-    pub session_id: Option<String>,
-}
+pub use pivan_domain::pi_history::metadata::SessionCatalogMeta;
 
 pub trait SessionCatalog {
     fn candidates(&self) -> Vec<PathBuf>;

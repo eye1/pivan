@@ -1317,14 +1317,8 @@
     {
       "path": "src-tauri/src/pi_protocol.rs",
       "lint": "clippy::indexing_slicing",
-      "count": 11,
+      "count": 2,
       "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
-    },
-    {
-      "path": "src-tauri/src/pi_protocol.rs",
-      "lint": "clippy::too_many_lines",
-      "count": 1,
-      "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
     },
     {
       "path": "src-tauri/src/pi_rpc_ops.rs",
