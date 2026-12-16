@@ -76,12 +76,7 @@
     {
       "flag": "workflowInside",
       "path": "src/features/session-interaction/hooks/usePiHarnessInputController.ts",
-      "reason": "Pi harness panel slice extracts prompt submission and questionnaire response workflows."
-    },
-    {
-      "flag": "workflowInside",
-      "path": "src/features/session-interaction/ui/PiHarnessPanel.tsx",
-      "reason": "Pi harness panel slice extracts the session response and fork workflows."
+      "reason": "Wires the composer's application operations to dispatch and transport ports and handles local keyboard gestures, focus, selection and paste."
     },
     {
       "flag": "workflowInside",
@@ -134,11 +129,6 @@
       "path": "src/features/session-interaction/hooks/usePiHarnessInputController.ts",
       "bytes": 15004,
       "reason": "Holds composer drafts, attachments, prompt history and send handling."
-    },
-    {
-      "path": "src/features/session-interaction/ui/PiHarnessPanel.tsx",
-      "bytes": 28080,
-      "reason": "Holds the session transcript, composer wiring and activity interactions."
     },
     {
       "path": "src/features/session-launch/ui/NewPiSessionModeDialog.tsx",
