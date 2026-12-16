@@ -398,24 +398,42 @@ use crate::facade;
         self.assertEqual(self.violations(source), [])
 
     def test_cfg_test_list_items_skip_only_test_code(self):
+        self.file('commands.rs', 'pub struct Value; pub fn launch() {} '
+                  'pub fn make<K, V>() {} pub fn number() -> u8 { 0 }')
         source = '''
-struct Record { #[cfg(test)] field: HashMap<K, Vec<crate::commands::Value>>, other: bool }
+struct Fields {
+    #[cfg(test)] pub field: HashMap<String, Vec<crate::commands::Value>>,
+    #[cfg(test)] callback: Box<dyn Fn() -> crate::commands::Value>,
+    #[cfg(test)] last: crate::commands::Value
+}
+struct Record { #[cfg(test)] field: (), other: bool }
 fn run() {
-    let _ = Record { #[cfg(test)] field: crate::commands::make::<K, V>(), other: true };
+    let _ = Record { #[cfg(test)] field: crate::commands::make::<u8, u16>(), other: true };
+    let _ = Comparison { #[cfg(test)] field: crate::commands::number() < 5, other: true };
     #[cfg(test)] let unused = crate::commands::launch();
 }
-#[cfg(test)] fn helper<A, B>() -> Vec<(A, B)> { crate::commands::launch(); }
+#[cfg(test)] fn helper<A, B>() { crate::commands::launch(); }
+impl Record { #[cfg(test)] fn helper<A, B>() { crate::commands::launch(); } }
 '''
         self.assertEqual(self.violations(source), [])
-        for production in (
-            'struct Record { #[cfg(test)] field: HashMap<K, V>, other: crate::commands::launch }',
+
+    def test_cfg_test_list_skip_preserves_following_production_references(self):
+        self.file('commands.rs', 'pub struct Value; pub fn launch() -> i32 { 0 }')
+        for source in (
+            'struct Record { #[cfg(test)] field: HashMap<K, V>, other: crate::commands::Value }',
             'fn run() { let _ = Record { #[cfg(test)] field: make::<K, V>(), other: crate::commands::launch() }; }',
+            'fn run() { let _ = Record { #[cfg(test)] field: x < y, other: crate::commands::launch() > 0 }; }',
             '#[cfg(test)] fn helper<A, B>() {} fn run() { crate::commands::launch(); }',
         ):
-            with self.subTest(production=production):
-                self.assertTrue(any('src/commands.rs' in error for error in self.violations(production)))
+            with self.subTest(source=source):
+                errors = self.violations(source)
+                self.assertTrue(any('undeclared capability edge src/commands.rs' in error for error in errors), errors)
+
+    def test_cfg_test_list_requires_closing_delimiters(self):
         self.assertTrue(any('unterminated' in error for error in
                             self.violations('struct Record { #[cfg(test)] field: HashMap<K, V>')))
+        self.assertTrue(any('unterminated' in error for error in
+                            self.violations('struct Record { #[cfg(test)] field: HashMap<K, V }')))
 
     def test_cfg_union_and_test_like_filename_are_production(self):
         self.file('tests.rs', 'use crate::commands::launch;', 'pi-live')
@@ -1175,6 +1193,7 @@ const TEXT: &str = r###"#[cfg(test)] mod helpers { { \" }"###;
 #[cfg(any(test, unix))] mod platform { fn ordinary() {} }
 #[cfg(test)] use support::hook;
 #[cfg(test)] mod support;
+struct Single { #[cfg(test)] value: bool }
 struct Record { #[cfg(test)] value: bool, other: bool }
 fn record() -> Record { Record { #[cfg(test)] value: true, other: false } }
 enum Kind { #[cfg(test)] Mock, Real }

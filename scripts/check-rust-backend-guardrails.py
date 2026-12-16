@@ -93,6 +93,77 @@ def load_inventory(text: str) -> dict:
     return json.loads(text, object_pairs_hook=unique)
 
 
+def angle_end(tokens: list[str], start: int) -> int:
+    depth = 1
+    i = start + 1
+    while i < len(tokens):
+        token = tokens[i]
+        if token in ('{', '(', '['):
+            i = group_end(tokens, i)
+        elif token == '<':
+            depth += 1
+        elif token == '>' and tokens[i - 1] != '-':
+            depth -= 1
+            if not depth:
+                return i + 1
+        i += 1
+    raise ValueError('unterminated Rust generic arguments')
+
+
+def declaration_list(tokens: list[str], start: int) -> dict[int, str]:
+    kind = tokens[start]
+    if kind not in ('struct', 'union', 'fn') or not re.fullmatch(r'[^\W\d]\w*', tokens[start + 1]):
+        return {}
+    i = start + 2  # Skip the declaration keyword and name.
+    if tokens[i:i + 1] == ['<']:
+        i = angle_end(tokens, i)
+    if tokens[i:i + 1] == ['(']:
+        return {i: 'type'}
+    if kind == 'fn':
+        return {}
+    if tokens[i:i + 1] == ['where']:
+        while i < len(tokens) and tokens[i] not in ('{', ';'):
+            if tokens[i] == '<':
+                i = angle_end(tokens, i)
+            elif tokens[i] in ('(', '['):
+                i = group_end(tokens, i) + 1
+            else:
+                i += 1
+    return {i: 'type'} if tokens[i:i + 1] == ['{'] else {}
+
+
+def skip_test_item(tokens: list[str], i: int, list_kind: str | None) -> int:
+    # Items and statements keep their body/semicolon boundary, including in an impl or block.
+    if list_kind is None or (list_kind != 'type' and tokens[i] in (
+        'pub', 'fn', 'mod', 'use', 'struct', 'union', 'enum', 'impl', 'trait', 'type',
+        'const', 'static', 'extern', 'unsafe', 'async', 'default', 'let',
+    )):
+        while i < len(tokens) and tokens[i] not in ('{', ';'):
+            i = group_end(tokens, i) + 1 if tokens[i] in ('(', '[') else i + 1
+        if i == len(tokens):
+            raise ValueError('unterminated cfg(test) item')
+        return group_end(tokens, i) + 1 if tokens[i] == '{' else i + 1
+
+    named_entry = tokens[i + 1:i + 2] == [':']
+    value_start = i + 2 if named_entry else i
+    while i < len(tokens):
+        token = tokens[i]
+        if token in (',', ';'):
+            return i + 1
+        # In expressions, a bare '<' between operands is a comparison, not a
+        # reason to skip commas. Only types and explicit generic paths are grouped.
+        if token == '<' and (list_kind == 'type' or i == value_start or tokens[i - 1:i] == ['::']):
+            i = angle_end(tokens, i)
+        elif token in ('{', '(', '['):
+            end = group_end(tokens, i) + 1
+            if token == '{' and not named_entry and list_kind != 'type':
+                return end
+            i = end
+        else:
+            i += 1
+    return i  # The enclosing group was already checked for a closing delimiter.
+
+
 class CapabilityGraph:
 
     def __init__(self, root: Path, inventory: dict):
@@ -163,10 +234,11 @@ class CapabilityGraph:
         except (OSError, ValueError) as error:
             self.errors.append(f'{rel}: unsupported capability source: {error}')
 
-    def scan(self, tokens: list[str], module: tuple, path: Path, directory: Path, grouped=False):
+    def scan(self, tokens: list[str], module: tuple, path: Path, directory: Path, list_kind: str | None = None):
         rel = str(path.relative_to(self.root))
         i = 0
         attributes = []
+        declaration_lists = {}
         while i < len(tokens):
             token = tokens[i]
             if token == '#' and tokens[i + 1:i + 2] == ['[']:
@@ -178,23 +250,7 @@ class CapabilityGraph:
                 i = end + 1
                 continue
             if any(cfg_test_only(attribute) for attribute in attributes):
-                angle_depth = 0
-                while i < len(tokens):
-                    current = tokens[i]
-                    if current in ('{', ';') or (grouped and current == ',' and not angle_depth):
-                        break
-                    if current in ('(', '['):
-                        i = group_end(tokens, i)
-                    elif current == '<':
-                        angle_depth += 1
-                    elif current == '>' and angle_depth and tokens[i - 1:i] != ['-']:
-                        angle_depth -= 1
-                    i += 1
-                if i == len(tokens):
-                    if not grouped or angle_depth:
-                        raise ValueError('unterminated cfg(test) item')
-                else:
-                    i = group_end(tokens, i) + 1 if tokens[i] == '{' else i + 1
+                i = skip_test_item(tokens, i, list_kind)
                 attributes = []
                 continue
             if token == 'pub':
@@ -260,6 +316,7 @@ class CapabilityGraph:
                 continue
             if token in ('fn', 'struct', 'enum', 'trait', 'type', 'const', 'static', 'union') and i + 1 < len(tokens):
                 self.items[module].add(tokens[i + 1])
+                declaration_lists.update(declaration_list(tokens, i))
             if token in ('macro_rules', 'extern') and tokens[i + 1:i + 2] in (['!'], ['crate']):
                 raise ValueError('macro definitions and extern crate aliases are unsupported')
             if token == 'include' and tokens[i + 1:i + 2] == ['!']:
@@ -271,7 +328,7 @@ class CapabilityGraph:
                 continue
             if token in ('{', '(', '['):
                 end = group_end(tokens, i)
-                self.scan(tokens[i + 1:end], module, path, directory, grouped=True)
+                self.scan(tokens[i + 1:end], module, path, directory, declaration_lists.get(i, 'expression'))
                 i = end + 1
                 continue
             if re.fullmatch(r'[^\W\d]\w*', token) and tokens[i + 1:i + 2] == ['::']:
