@@ -141,6 +141,12 @@ it("limits the development keyboard driver to the supported shortcuts", async ()
     }),
   );
   expect(button("Open Editor")).toHaveAttribute("aria-pressed", "true");
+  const keydown = vi.fn<(event: KeyboardEvent) => void>();
+  window.addEventListener("keydown", keydown, { once: true });
+  expect(deliverKeyCommand({ ...command, key: "e" })).toMatchObject({ ok: true, isTrusted: false });
+  expect(keydown).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ key: "e", metaKey: true, shiftKey: false }),
+  );
   await act(async () => {});
 });
 

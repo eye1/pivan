@@ -18,7 +18,7 @@
     },
     {
       "path": "scripts/release_full.py",
-      "bytes": 37563,
+      "bytes": 37485,
       "reason": "Existing release driver coordinates build, signing, packaging and verification."
     },
     {

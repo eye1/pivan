@@ -405,6 +405,16 @@ def rpc():
         elif kind == "get_entries":
             entries = [entry for entry in map(json.loads, session.read_text().splitlines()) if entry.get("type") != "session"]
             data = {"entries": entries, "leafId": entries[-1]["id"] if entries else None}
+        elif kind == "get_fork_messages":
+            data = {"messages": [
+                {"entryId": entry["id"], "role": "user", "text": entry["message"]["content"]}
+                for entry in map(json.loads, session.read_text().splitlines())
+                if entry.get("type") == "message" and entry["message"]["role"] == "user"
+            ]}
+        elif kind == "fork":
+            emit({"type": "response", "command": kind, "id": request.get("id"), "success": False,
+                  "error": "Read-only tree fixture cannot fork"})
+            continue
         elif kind == "get_messages":
             data = {"messages": [entry["message"] for entry in map(json.loads, session.read_text().splitlines()) if entry.get("type") == "message"]}
         elif kind == "get_commands":

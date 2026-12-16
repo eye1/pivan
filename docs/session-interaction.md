@@ -27,6 +27,9 @@ Service doubles establish no native credential-write or cancellation guarantee.
   cleanup, form state and gestures with the auth adapter replaced. `piAuthDialogOperations.flow.test.ts`
   covers late provider loads, one-shot outcomes and prompt settlement behind fake ports;
   `piAuthDialogModel.rules.test.ts` covers provider-reference resolution.
+- `sessionFork.flow.test.ts` covers success, cancellation, stale results and errors.
+  `forkConfirmation.rules.test.ts` owns confirmation kind and copy; the connected panel
+  test covers confirm, cancel, focus and discard on unmount.
 - Typed RPC/auth service tests check production serialization against mocked Tauri;
   those are adapter contracts, not native/durable integrity evidence.
 
@@ -319,6 +322,9 @@ visible errors, never permission to erase the file or report success.
 - `application/inputCommands.ts`: command effects and input-facts-before-transport.
   Prompt rejection remains visible through the original caller policy; the extraction
   does not silently alter questionnaire transport failure behavior.
+- `application/sessionFork.ts`: flushes session timing before forking history, then
+  applies the returned path or reports an error only while the request is current.
+  The panel owns picker dismissal and adapts the existing timing and history effects.
 - `application/hydrateActivity.ts`: reference recovery → publish recovered references →
   hydrate; named public workflow reused by Session and Debug. It validates durable
   path/type/tool identity and admits an optional caller-current guard around async

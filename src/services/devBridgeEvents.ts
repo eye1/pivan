@@ -48,7 +48,7 @@ export type DevBridgeCommand = RequestFields &
         type: "press-editor-shortcut";
         selector?: string;
         index?: number;
-        key?: "5" | "6" | "7" | "N";
+        key?: "5" | "6" | "7" | "N" | "e";
       }
     | { type: "select-text"; selector?: string; index?: number; text?: string }
     | { type: "set-input-value"; selector?: string; index?: number; value?: string }
