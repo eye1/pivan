@@ -37,22 +37,6 @@ with (root / "commands.jsonl").open("ab") as log:
                "RUSTC_WORKSPACE_WRAPPER", "RUSTUP_TOOLCHAIN", "BASH_ENV", "PYTHONDONTWRITEBYTECODE"}]
     log.write(b"\0".join(field.encode() for field in fields) + b"\0\0")
 scenario = os.environ.get("SCENARIO", "")
-failures = {
-    "rust-format": ("npm", ["run", "-s", "format:rust"], 41),
-    "backend-script": ("python3", ["scripts/check-rust-backend-guardrails.py"], 42),
-    "backend-unittest": ("python3", ["-m", "unittest", "scripts.tests.test_rust_backend_guardrails"], 43),
-    "frontend-tests": ("npm", ["test"], 44),
-    "app-build": ("npm", ["fixture-app-build", "--bundles", "app"], 45),
-    "python-analysis": ("python3", ["scripts/check_python_dead_code.py"], 46),
-    "production-file-sizes": ("python3", ["scripts/check_production_file_sizes.py"], 48),
-    "doc-budgets": ("python3", ["scripts/check_doc_budgets.py"], 1),
-}
-for failure in scenario.split(","):
-    if failure in failures:
-        command, argv, status = failures[failure]
-        if (name, args) == (command, argv):
-            print(f"intentional {failure} failure", file=sys.stderr)
-            sys.exit(status)
 if name == "python3":
     if len(args) > 1 and args[0] == "-B" and args[1].endswith('/cargo_worktree.py'):
         os.execv(sys.executable, [sys.executable, *args])
@@ -161,7 +145,6 @@ class TestLocalCiToolchain(unittest.TestCase):
                               (self.selected, ("cargo", "rustc", "rustdoc"))):
             for name in names:
                 self.executable(folder / name, '#!/bin/bash\nexec /bin/bash "$PROBE_DRIVER" "$0" "$@"\n')
-                (folder / (name + ".py")).write_text(DRIVER)
 
     def executable(self, path, content):
         path.write_text(content)
@@ -202,6 +185,8 @@ class TestLocalCiToolchain(unittest.TestCase):
         return result
 
     def test_native_shape_probe_matches_extensible_python_driver(self):
+        driver = self.root / "shape-parity.py"
+        driver.write_text(DRIVER)
         cases = [
             ("npm", ["literal space", "", "line\nbreak"], ""),
             ("python3", ["scripts/local_full_ci_applicability.py", "--tier", "final"], ""),
@@ -214,7 +199,7 @@ class TestLocalCiToolchain(unittest.TestCase):
             with self.subTest(name=name, args=args, scenario=scenario):
                 env = {**self.env, "SCENARIO": scenario, "RUSTUP_AUTO_INSTALL": "0",
                        "PIVAN_BUILD_SENTINEL": "space and\nnewline"}
-                python = subprocess.run([sys.executable, str(self.bin / (name + ".py")), name, *args],
+                python = subprocess.run([sys.executable, str(driver), name, *args],
                                         env=env, capture_output=True, text=True)
                 native = subprocess.run([str(self.bin / name), *args], env=env, capture_output=True, text=True)
                 self.assertEqual(python.returncode, native.returncode)

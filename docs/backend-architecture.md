@@ -1183,8 +1183,9 @@ support in explicit owner-local test modules. Declare them with `#[cfg(test)]`
 (or a cfg provably false when `test` is false) and use ordinary Rust resolution,
 for example `mod tests;` in `owner.rs` and the body in `owner/tests.rs`. Keep the
 module name when moving a test so Cargo discovery and filters stay stable. Use
-literal `#[path]` only where existing module layout requires it. Core purity
-checks still apply to both production and test files.
+literal `#[path]` only where existing module layout requires it.
+
+See [Backend testing](backend-testing.md) for what each test level proves.
 
 Production files may hold these external declarations, minimal cfg-gated imports
 or re-exports, and hooks tied to production structure or execution: a gated
