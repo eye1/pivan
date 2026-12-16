@@ -152,7 +152,7 @@ class SmokeLaunchTests(unittest.TestCase):
         for name in ("README.md", "AGENTS.md"):
             (self.fixture / name).write_text("disposable fixture\n")
         for name in ("launch-dev.sh", "scripts/launch_dev_smoke.sh", "scripts/dev_smoke_launch.py",
-                     "scripts/dev_smoke_rpc_fixture.py", "scripts/dev_bridge.sh", "scripts/python_runtime.sh",
+                     "scripts/dev_smoke_rpc_fixture.py", "scripts/dev_smoke_listeners.py", "scripts/dev_bridge.sh", "scripts/python_runtime.sh",
                      "scripts/cargo_worktree.py", "scripts/cargo_worktree.sh"):
             shutil.copy2(SOURCE / name, self.repo / name)
         self.executable("npm", '#!/bin/bash\n[ "$(<mode)" != prep-failure ] || exit 42\necho prepared\n')
