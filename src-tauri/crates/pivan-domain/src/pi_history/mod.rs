@@ -1,12 +1,16 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value as JsonValue;
+pub mod activity;
 pub mod activity_range;
 pub mod attachments;
 pub mod compactions;
 pub mod diff;
 pub mod inferred_reads;
 mod layout_compat;
+pub mod metadata;
 pub mod origin;
+pub mod protocol;
+pub mod redaction;
 pub mod settings;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
