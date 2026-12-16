@@ -11,9 +11,9 @@ Read this page before capturing from a production build. Ordinary task smoke use
 
 ## Production build
 
-For an explicitly authorized production rebuild or restart, [install at the stable app path](../development-testing.md#explicit-local-production-verification) and use `./launch-prod.sh` so the app inherits capture environment settings. The normal [production singleton admission](../git-workflows.md#production-singleton-admission-t1471) applies; the launcher does not stop any existing instance. Production workspace selection comes from persisted startup setup, not `PIVAN_WORKSPACE_ROOT`.
+For an explicitly authorized production rebuild or restart, [install at the stable app path](../contributor-setup.md#explicit-local-production-verification) and use `./launch-prod.sh` so the app inherits capture environment settings. The normal [production singleton admission](../git-workflows.md#production-singleton-admission) applies; the launcher does not stop any existing instance. Production workspace selection comes from persisted startup setup, not `PIVAN_WORKSPACE_ROOT`.
 
-Verify the installed identity and capture from the already-running instance on its [capture port](../dev-bridge.md#screenshot-capture):
+Verify the installed identity and capture from the already-running instance on its [capture port](screenshots.md#screenshot-capture):
 
 ```bash
 scripts/prod_app_identity.sh --app "$HOME/Applications/Pivan.app"

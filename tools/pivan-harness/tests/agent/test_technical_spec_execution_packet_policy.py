@@ -7,7 +7,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[4]
 BUNDLE = ROOT / "src-tauri/harness-skills"
 RH_TASK = BUNDLE / ".agents/skills/task/SKILL.md"
-RH_TASK_LIFECYCLE = BUNDLE / ".agents/skills/task/task-lifecycle.md"
+RH_TASK_CREATE = BUNDLE / ".agents/skills/task/task-create.md"
 DOCUMENTATION = BUNDLE / ".agents/skills/documentation/SKILL.md"
 
 
@@ -21,11 +21,11 @@ class TechnicalSpecExecutionPacketPolicyTests(unittest.TestCase):
         cls.rh_task = RH_TASK.read_text(encoding="utf-8")
         cls.execution = RH_TASK.with_name("task-execution.md").read_text(encoding="utf-8")
         cls.documentation = DOCUMENTATION.read_text(encoding="utf-8")
-        cls.lifecycle = RH_TASK_LIFECYCLE.read_text(encoding="utf-8")
+        cls.creation = RH_TASK_CREATE.read_text(encoding="utf-8")
         cls.packet = DOCUMENTATION.read_text(encoding="utf-8").split("## Task packet\n", 1)[1].split("\n## ", 1)[0]
 
     def test_create_flow_routes_the_spec_decision_to_the_packet_owner(self) -> None:
-        create = section(self.lifecycle, "## Create a new task")
+        create = section(self.creation, "## Create a new task")
         self.assertIn("tech-spec.md", create)
         self.assertIn("Technical specification: not applicable — <reason>", create)
         for route in (
@@ -85,7 +85,7 @@ class TechnicalSpecExecutionPacketPolicyTests(unittest.TestCase):
         self.assertIn("../documentation/SKILL.md", owner)
         self.assertIn("before changing docs", owner)
         self.assertIn("State the rule in force", self.documentation)
-        self.assertNotIn("### Nonredundant packet authoring", self.lifecycle)
+        self.assertNotIn("### Nonredundant packet authoring", self.creation)
 
 
 if __name__ == "__main__":

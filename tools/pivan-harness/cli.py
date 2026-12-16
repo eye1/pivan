@@ -290,8 +290,8 @@ Machine interface:
   app                        Machine-facing JSON interface; not an ordinary command-help entry.
 
 For named operational commands, use: {CLI_NAME} <command> --help
-The workspace is the Pivan session's (PIVAN_WORKSPACE_ROOT), else the one selected in the app.
-For the machine JSON interface, see docs/app-operations.md in the source repository.
+Workspace: PIVAN_WORKSPACE_ROOT in a Pivan session, otherwise the app selection.
+Source guides: docs/pivan-harness-cli.md; app JSON: docs/app-operations.md.
 """
 
 

@@ -39,7 +39,7 @@ Start consent. Stop/Pause, worker ownership and successor consent remain separat
 4. Read the epic's `repos.json` in full when present. Retained task inputs and
    outputs go in primary-workspace `artifacts/<epic>/<task>/`, not legacy `content/`.
    Guided Create screenshots instead follow the temporary-evidence rule in
-   [task creation](task-lifecycle.md#create-a-new-task).
+   [task creation](task-create.md#create-a-new-task).
 5. Summarize state briefly, then do the next unfinished item unless a real gate
    blocks it. Missing optional packet material may itself be the work.
 
@@ -47,7 +47,7 @@ Start consent. Stop/Pause, worker ownership and successor consent remain separat
 
 Genuine operator approval may authorize an exact-path workspace maintenance edit or supplied-package installation **and its publication** in the selected primary workspace without a new task, worktree or PR. Examples include an epic reference edit, a tracked `.gitkeep` removal or an existing custom skill installed unchanged, scripts included. Approval to edit or install alone is not publication approval. Judge suitability from the actual conversation and exact diff, not extensions, keywords, flags or a semantic tool classifier. Developing or changing source, scripts, configuration or workflows, policy/safety/visibility decisions and risky mutations retain ordinary task/PR/gates; this is not permission to label development as maintenance.
 
-Before publication or recovery, read the [workspace-publish command contract](https://github.com/eye1/pivan/blob/main/docs/pivan-harness-cli.md#explicit-workspace-maintenance-publication-t1740)
+Before publication or recovery, read the [workspace-publish command contract](https://github.com/eye1/pivan/blob/main/docs/cli/managed-git.md#explicit-workspace-maintenance-publication)
 and `pivan-harness workspace-publish --help`. That contract owns exact-file selection,
 Git admission, result states and original-commit observation/resume. Review and
 report the exact files and diff, then use only the managed command. Preserve partial
@@ -66,10 +66,10 @@ A task is for development and risky delivery, not for operating the workspace. W
 
 - **Workspace administration**, including installing an existing custom skill or package as supplied, with its scripts and dependency metadata. A Git-tracked workspace or a script inside the package is not a task trigger.
 - **App operations** from existing sources and runbooks: open, rebuild or restart, without editing maintained source. Ignored build output is not a tracked change.
-- **Inspection, debugging and bounded RCA** that leave maintained source unchanged. A fix you find is development: stop there and use its owning task, or ask about one. Alternatively, once the operator confirms, prepare it in scratch for a delivery-only task ([prepared change](task-lifecycle.md#prepared-change-bookkeeping-delivery)).
+- **Inspection, debugging and bounded RCA** that leave maintained source unchanged. A fix you find is development: stop there and use its owning task, or ask about one. Alternatively, once the operator confirms, prepare it in scratch for a delivery-only task ([prepared change](task-create.md#prepared-change-bookkeeping-delivery)).
 - Read-only inspection, rerunning validation and unchanged authorized mirroring.
 
-Use a task before developing or changing maintained implementation (including authoring or modifying those scripts), a release or tag, a manual deploy or production change, a substantive policy/safety/visibility/approval decision or bypass request, or a separately scoped durable deliverable. Bookkeeping inside an existing task needs no second task. Harness improvements are never implemented inline; follow [Where improvements belong](task-lifecycle.md#where-improvements-belong) for their intake.
+Use a task before developing or changing maintained implementation (including authoring or modifying those scripts), a release or tag, a manual deploy or production change, a substantive policy/safety/visibility/approval decision or bypass request, or a separately scoped durable deliverable. Bookkeeping inside an existing task needs no second task. Harness improvements are never implemented inline; follow [Where improvements belong](task-create.md#where-improvements-belong) for their intake.
 
 An epic assistant records such task-free operations and operator decisions in the epic trace (`epic` skill → Epic trace).
 
@@ -84,6 +84,45 @@ At consequential choices, and as discoveries accumulate, compare the **whole out
 3. Narrow permission covers only that named work. Record its source and scope in plan/spec/trace. Changed proposals need renewed approval.
 
 Small localized task-needed adaptations, validation and clearly necessary repairs remain autonomous; unplanned files or ordinary test failures are not material by themselves. Current Stop/Pause, ownership and independent safety/human gates still bind.
+
+## Saved CI and foreground wait
+
+Use the reviewed, committed primary/main epic `repos.json`, never a feature-branch
+copy. It records hosted CI (`yes`/`no`) per repository and base, with required checks
+and their trusted producer for `yes`. Missing, unknown or contradictory setup is a
+gate for its owner. Refresh only on operator request under the
+[saved CI setup contract](https://github.com/eye1/pivan/blob/main/docs/cli/source.md#saved-repository-ci-setup).
+
+Own the wait in the foreground using [gh-git's wait procedure](../gh-git/SKILL.md#waiting-for-ci).
+If a wait times out while checks are progressing, run it again: no approval or
+session end is needed. Diagnose failures, stalls and auth or provider errors instead of looping.
+
+## Checked PR merge
+
+Under A3, merge a clean, non-draft PR with `pivan-harness task-pr-merge` only if
+[action-specific stops](#action-specific-stops) (including Review/PR or deploy HITL)
+and task/repo policy permit. Every required check must succeed for the **exact current
+head**: pending, skipped or neutral is not success. `CI=no` means no hosted CI is
+expected, not that tests passed. A changed head or base needs fresh results; the
+base merely moving ahead does not. Real provider, review and protection refusals bind.
+
+Repository-configured push-triggered CI/CD may run after merge; that is not a manual
+deployment. Post-merge main CI is monitored asynchronously, not a close wait. An
+ordinary merge needs no install proof.
+
+## Action-specific stops
+
+Stop only the affected action for selected HITL gates; explicit no-deploy policy;
+out-of-scope manual deploys, reruns or releases, production changes or fleet
+rollout/reprovision; known failed required checks or guardrails; unregistered hosted
+failures or pending evidence; protected-branch bypass or direct-push requests;
+conflicts; unsafe branch state; missing credentials or network; operator scope or
+safety decisions; or unclear scope.
+
+A failed test, open PR or past worker failure does not block authorized analysis,
+repair or Resume. Never clear metadata or claim success to bypass a stop. Say which
+action is blocked, why, what is still safe and how to resolve it. On Resume, re-read
+current controls; operator changes apply from then on without rewriting earlier facts.
 
 ## Diagnosis and bounded necessary repair
 

@@ -181,7 +181,7 @@ def main():
     assert OPERATOR in message and TEMPLATE not in message
     assert "Autostart implementation — captured" not in message
     assert "## Submitted screenshots —" not in message
-    assert "follow `task/task-lifecycle.md` → Create a new task for packet checks and progress sync" in message
+    assert "follow `task/task-create.md` → Create a new task for packet checks and progress sync" in message
     assert not first["request"].get("images")
     settled(1)
     new_guided(template=True)
@@ -199,7 +199,7 @@ def main():
     message = third["request"]["message"]
     for route in (
         "task-scratch import-input-images <absolute-new-task-path> --image <absolute-manifest-path>",
-        "`task/task-lifecycle.md` → Create a new task",
+        "`task/task-create.md` → Create a new task",
         "`task/SKILL.md` → Unified run contract",
         "Do not start implementation yourself.",
     ):

@@ -10,6 +10,7 @@ const routeOwners = [
   `${bundle}/task/SKILL.md`,
   `${bundle}/task/task-state.md`,
   `${bundle}/task/task-lifecycle.md`,
+  `${bundle}/task/task-create.md`,
   `${bundle}/delivery-engineering/SKILL.md`,
   `${bundle}/gh-git/SKILL.md`,
 ];

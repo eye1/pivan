@@ -2,7 +2,7 @@
 
 ← [Dev bridge runbook](../dev-bridge.md)
 
-Read this page when a task needs disposable Kanban metadata or deterministic session content without a provider. Use the [disposable launcher](../dev-bridge.md#disposable-development-smoke-recommended-for-task-fixtures); its fixture, isolation, readiness, stop and capture rules apply unchanged, and so does the [evidence contract](../dev-bridge.md#smoke-evidence-contract).
+Read this page when a task needs disposable Kanban metadata or deterministic session content without a provider. Use the [disposable launcher](../dev-bridge.md#disposable-development-smoke-recommended-for-task-fixtures); its fixture, isolation, readiness, stop and capture rules apply unchanged, and so does the [evidence contract](screenshots.md#smoke-evidence-contract).
 
 ## Kanban metadata for disposable fixtures
 
@@ -28,8 +28,6 @@ python3 tools/pivan-harness/cli.py kanban-json-validate "$TASK_DIR/kanban.json"
 ```
 
 To inspect the task in Cockpit without starting a worker, use the [Sidebar AI Session recipe](#sidebar-ai-session-row-states) to register and connect just the synthetic task row, using `TASK_DIR` as its `taskPath`. Select that row in Sidebar AI Sessions and open Cockpit. Opening Cockpit alone does not select a task.
-
-<a id="text-stream-measurement-smoke-t1626"></a>
 
 ## Text-stream measurement smoke
 
@@ -170,8 +168,6 @@ retained escalation model, an idle stop notice and no input after a recorded
 operator wait. Inspect the Settings and Session captures. This fixture does not
 exercise a real provider or catalog, and the launcher stops its owned app afterward.
 
-<a id="saved-operator-message-indicator-smoke-t1487"></a>
-
 ## Saved operator-message indicator smoke
 
 Use `--source-harness --rpc-fixture operator-messages` with a disposable fixture
@@ -241,8 +237,6 @@ under the session’s inherited environment and reports 0, 1 or unavailable. Ass
 in the still-open original. Turn it off again and check another fresh session.
 Inspect Settings captures. This checks native launch and Bash inheritance without
 calling a model or changing the operator’s settings.
-
-<a id="nonpublishing-guided-create-capture-t0202"></a>
 
 ## Nonpublishing guided Create capture
 

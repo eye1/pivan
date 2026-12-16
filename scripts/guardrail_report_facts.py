@@ -13,7 +13,7 @@ from scripts.guardrail_exceptions import ReportError, build_report, git
 from scripts.guardrail_suppressions import current_directives
 
 FACTS_SCHEMA = 1
-DOC_ANCHOR = "docs/development-testing.md#guardrail-exception-report"
+DOC_ANCHOR = "docs/guardrail-exceptions.md#guardrail-exception-report"
 LIMITS = (
     ("tools/pivan-harness/harness-layers.json", "sizes", ("module",), "bytes", "Harness module size"),
     ("docs/doc-budgets.json", "exceptions", ("path", "section"), "bytes", "Doc size budget"),
@@ -134,8 +134,12 @@ def docs_over_budget(root: Path) -> dict:
         if not isinstance(row.get("path"), str) or type(row.get("bytes")) is not int:
             continue
         section = row.get("section")
-        budget = check_doc_budgets.SECTION_BYTES if section is not None else (
-            check_doc_budgets.file_budget(row["path"], procedures) or check_doc_budgets.SECTION_BYTES)
+        if section == check_doc_budgets.GUIDE_FILE:
+            budget = check_doc_budgets.GUIDE_BYTES
+        elif section is not None:
+            budget = check_doc_budgets.SECTION_BYTES
+        else:
+            budget = check_doc_budgets.file_budget(row["path"], procedures) or check_doc_budgets.SECTION_BYTES
         if row["bytes"] > budget:
             items.append({"id": f"doc:{row['path']}#{section or ''}", "path": row["path"], "section": section,
                           "bytes": row["bytes"], "budget": budget, "over": row["bytes"] - budget,

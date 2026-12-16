@@ -13,8 +13,11 @@ BRIDGE_PAGES = tuple(sorted(path.relative_to(ROOT).as_posix()
                             for path in (ROOT / "docs/dev-bridge").glob("*.md")))
 DOCS = (
     "README.md", "SETUP.md", "docs/pivan-overview.md",
-    "docs/development-testing.md", BRIDGE_RUNBOOK, *BRIDGE_PAGES,
-    "docs/pivan-harness-cli.md", "docs/bundled-harness-skills.md",
+    "docs/development-testing.md", "docs/contributor-setup.md",
+    "docs/guardrail-exceptions.md", BRIDGE_RUNBOOK, *BRIDGE_PAGES,
+    "docs/pivan-harness-cli.md", "docs/cli/app.md", "docs/cli/kanban.md",
+    "docs/cli/managed-git.md", "docs/cli/runtime.md", "docs/cli/source.md",
+    "docs/cli/storage.md", "docs/cli/task.md", "docs/bundled-harness-skills.md",
     "docs/components-overview.md", "docs/task-scratch.md",
     "docs/frontend-reset-recovery.md", "docs/release-notes.md",
 )
@@ -87,7 +90,7 @@ def test_retired_workflow_has_no_active_document_consumers():
 
 
 def test_documented_smoke_helper_options_match_source_interface(tmp_path):
-    text = (ROOT / "docs/pivan-harness-cli.md").read_text()
+    text = (ROOT / "docs/cli/kanban.md").read_text()
     example = next(line for line in text.splitlines()
                    if line.startswith('`pivan-harness smoke-evidence --source-worktree '))
     argv = shlex.split(example.strip("`"))

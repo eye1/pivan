@@ -4,8 +4,6 @@ The workspace feature groups Workspace/Sources browsing, file-entry operations, 
 controlled trees in `src/features/workspace/`. Workspace listings are shallow;
 Sources browsing does not drive recursive watchers.
 
-<a id="built-in-asset-browsing-t1708"></a>
-
 ## Built-in asset browsing
 
 Files uses one row: Workspace, Sources, Built-ins. Home/End and wrapping arrows
@@ -98,8 +96,6 @@ picks the next free numbered name, and **Skip** (including Escape) leaves both i
 alone. Successful transfers remain in place if another item fails. The tree refreshes
 and selects the last item placed without opening it.
 
-<a id="workspace-listing-freshness-t1694"></a>
-
 ## Workspace listing freshness
 
 Files → Workspace has an accessible **Refresh Workspace files** action beside Search.
@@ -138,8 +134,6 @@ bursts, slow reads/final follow-up, stale lifetimes, manual busy/error handling,
 no-follow refusal and independent owners. Actual macOS smoke separately proves vnode
 behavior and inspected changed/adjacent rendering; mocks are not OS-event evidence.
 
-<a id="files-storage-estimates-t1512"></a>
-
 ## Files storage estimates
 
 **Presentation.** A shared, scrollable footer below both Files panes leaves tree
@@ -157,7 +151,7 @@ workspace-level **Clean up storage** session even without estimates. It lists
 largest candidates per category with `storage-report` and waits for a later message
 naming exact paths. `storage-remove` rechecks only those paths. Worktrees need a
 closed task past its cleanup window; artifacts are report-only, and task files and
-system temp are excluded. The [command contract](pivan-harness-cli.md#storage-cleanup-report-and-removal)
+system temp are excluded. The [command contract](cli/storage.md#storage-cleanup-report-and-removal)
 owns eligibility.
 
 **Ownership.** The workspace UI opens an ordinary session without task context;

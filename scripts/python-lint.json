@@ -21,12 +21,6 @@
       "reason": "The fake callback closes over the current batch and event sink in the fixture loop."
     },
     {
-      "path": "tools/pivan-harness/runtime/agent/friction_scan_rules.py",
-      "rule": "F541",
-      "count": 1,
-      "reason": "The friction renderer uses an f-string for a fixed label with no interpolation."
-    },
-    {
       "path": "tools/pivan-harness/runtime/agent/rh-task-retention.py",
       "rule": "F841",
       "count": 1,

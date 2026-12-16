@@ -84,8 +84,6 @@ legacy thinking setting alias preserves request IDs and uses the same live comma
 not global storage. The dedicated picker uses the originating model's capabilities;
 `/settings` is user-owned App Settings navigation, not an RPC event.
 
-<a id="response-delivery-measurements-t1203"></a>
-
 ## Response delivery measurements
 
 The native raw-receipt adapter emits bounded additive `response_measurement`
@@ -108,8 +106,6 @@ streaming, not exact remote compute; phase clocks remain independent.
 Final output usage is
 correlated independently of transcript projection; incremental usage is not a
 live token count. See [measurement definitions and limits](response-measurements.md).
-
-<a id="live-model-wait-projection-t1162"></a>
 
 ## Live model-wait projection
 
@@ -255,8 +251,6 @@ For successful `edit`, `diffPayload` is built from Pi's own `tool_execution_end.
 
 ---
 
-<a id="pi-150-fact-fidelity-t1440"></a>
-
 ## Pi 1.5.0 fact fidelity
 
 The published 1.5.0 serializer and producer source are the wire authority. Successful
@@ -281,7 +275,7 @@ legacy snapshots remain a fallback. Complete canonical `steering`/`followUp` str
 arrays replace queue counts, including empty arrays; valid aliases/counts support
 older producers. Incomplete malformed snapshots are ignored instead of inventing
 zero counts. Bodies never enter the queue projection. Completed tool timing and its
-separate observation bases are described in [response measurements](response-measurements.md#completed-tool-duration-t1440).
+separate observation bases are described in [response measurements](response-measurements.md#completed-tool-duration).
 
 For deterministic app smoke, the disposable launcher accepts `--source-harness
 --rpc-fixture pi-fidelity` only with `AGENTS.md` exactly `# Disposable Pi fidelity
@@ -293,8 +287,6 @@ admission, and makes no provider calls. It supports exact-folder/header-validate
 and same-native recovery smoke; persisted entry timestamps reflect actual fixture time.
 No timing totals are injected by the fixture. Inspect current captures and stop only the
 owned supervisor. Fixture duration is not a live-provider measurement.
-
-<a id="pi-152-upgrade-dispositions-t1776"></a>
 
 ## Current bundled Pi compatibility
 
@@ -365,7 +357,7 @@ After a Pi-confirmed identity change, native renews only a fresh
 delegation-only creator capability, linked from the revoked origin. Pending
 reconciliation reads every origin of a live session, isolated per origin; exact
 requests settle and route in the origin that holds them, and nothing is copied or
-replayed ([recovery](task-create-session.md#after-fork-new-clone-switch-or-resume-t1763)).
+replayed ([recovery](task-create-session.md#after-fork-new-clone-switch-or-resume)).
 
 ## Explicit guided task publication receipts
 
@@ -378,7 +370,7 @@ the wire schema. Choose [publishing](#executable-isolated-app-smoke),
 [handoff](#verified-handoff-fixture) or [nonpublishing dispatch](#nonpublishing-guided-prompt-dispatch-smoke)
 fixtures according to behavior under test; fixture reads do not grant execution.
 
-New guided Create RPC launches provision a private native-owned receipt directory and an explicit Pi session path in the normal workspace session directory. `PIVAN_TASK_CREATED_CHANNEL` is inherited by the helper independently of mutable Bash task context. The canonical stub helper writes a receipt only after verified publication (a successful push or fresh remote proof recovering a failed push), with or without `--json`; [publication recovery](pivan-harness-cli.md#task-publication-recovery) retains the original commit identity. Notification errors remain post-publication warnings and never trigger reservation, rollback, or publication retry.
+New guided Create RPC launches provision a private native-owned receipt directory and an explicit Pi session path in the normal workspace session directory. `PIVAN_TASK_CREATED_CHANNEL` is inherited by the helper independently of mutable Bash task context. The canonical stub helper writes a receipt only after verified publication (a successful push or fresh remote proof recovering a failed push), with or without `--json`; [publication recovery](cli/task.md#task-publication-recovery) retains the original commit identity. Notification errors remain post-publication warnings and never trigger reservation, rollback, or publication retry.
 
 Wire v1 is shared in `tools/pivan-harness/tests/fixtures/task-created-v1.json`: schema/type, stable publication-commit event ID, native origin capability, canonical workspace root, relative task path and ID, commit, per-origin publication sequence, and publication timestamp. [Managed Git mutation locking](git-workflows.md#managed-git-mutation-locking) orders concurrent helper invocations; atomic receipt replacement prevents partial reads. Native registration binds the capability to the exact workspace and originating Pi session path. [Creator coordination](git-workflows.md#creator-coordination) separates exclusive origin ownership, optional naming, notification and ready production. Switching/forking the underlying Pi session invalidates the old creation channel.
 
@@ -407,11 +399,11 @@ The task-owned one-time workspace conversion records [historical task identity a
 
 Accepted explicit assignment also updates a provably app-owned guided Create name to `Create task · <ticket> · <slug>` for future accepted publications; existing saved names are not migrated. Startup establishes authority only after Pi confirms the initial name and session file; prefix resemblance alone grants no authority. Naming checks the accepted event, workspace, task and session identity across awaits, persists through correlated Pi RPC, then projects the confirmed registered label even for background sessions. Operator `/name` revokes automatic authority immediately and is serialized after any already-issued automatic write; underlying session changes invalidate pending naming. Duplicate receipts do not retry names or notifications. Naming failure leaves assignment/artifacts and acknowledgment intact and emits a bounded warning. Reopened/unknown ownership is preserved rather than backfilled; the already saved name survives Resume.
 
-Planner provenance is captured before the original helper publication attempt, not by this asynchronous receipt consumer. Native provisioning publishes a narrow exact-context `planner-history.json` observation marker while owning the origin lock; session identity invalidation removes it before transport changes. The helper reads that exact bounded session history/current branch and stores the actual provider/model in the original task Git object. Missing/invalid/old/inactive binding remains Unknown without preventing ordinary creation. Receipts, acknowledgments, assignment/cost/naming and pending/Start authority are unchanged; delayed delivery never samples a later current model. See the [schema contract](../src-tauri/harness-skills/.agents/skills/task/kanban-json-schema.md#planner-model-provenance-t1509).
+Planner provenance is captured before the original helper publication attempt, not by this asynchronous receipt consumer. Native provisioning publishes a narrow exact-context `planner-history.json` observation marker while owning the origin lock; session identity invalidation removes it before transport changes. The helper reads that exact bounded session history/current branch and stores the actual provider/model in the original task Git object. Missing/invalid/old/inactive binding remains Unknown without preventing ordinary creation. Receipts, acknowledgments, assignment/cost/naming and pending/Start authority are unchanged; delayed delivery never samples a later current model. See the [schema contract](../src-tauri/harness-skills/.agents/skills/task/kanban-json-schema.md#planner-model-provenance).
 
 ## Recoverable pending publication
 
-The helper's opt-in [typed pending contract](pivan-harness-cli.md#opt-in-recoverable-pending-publication)
+The helper's opt-in [typed pending contract](cli/task.md#opt-in-recoverable-pending-publication)
 is separate from publication-v1 receipts. Immutable exact requests in the live
 creation origin bind original commit/task/directory identity; they permit safe
 preparation only. Native `pendingPublication: 1` capability and
@@ -448,7 +440,7 @@ Guided Create offers **Autostart implementation**, unchecked by default and reme
 
 Whenever a live creator settles idle, the app runs the existing receipt and readiness drain, even if another ticket has an open questionnaire. An idle during a drain coalesces into one follow-up. For each eligible same-origin publication without a retained request or outcome, the app verifies the target and chain, runs canonical progress sync and writes the ready request exclusively. A ticket without an explicit `finalized` marker, an explicitly dependent ticket or an otherwise ineligible target is skipped without a new warning. If autostart was on but consent is unavailable, an eligible publication with neither a ready request nor an outcome gets one warning to use **Start** in Kanban. The capability file may indicate opt-in for this diagnostic only. This check creates no launch request. A sync failure or busy producer leaves the ticket intact, warns without looping and can be checked again on a later idle.
 
-Finish all creator writes, checks and the creation sweep before setting `finalized`; never write that ticket again. [Finalize a chain's initial member last](task-successors.md#guided-creation-recipe). Optional early `pivan-harness task-start <absolute-task-path>` uses the same [ready producer and progress sync](pivan-harness-cli.md#summary-synchronization-and-guided-handoff), not another publication. Packet lint is not Start admission. A bounded CLI wait reports the real native outcome or unknown, even when idle produced the request first. A retained request never syncs again or causes a second worker.
+Finish all creator writes, checks and the creation sweep before setting `finalized`; never write that ticket again. [Finalize a chain's initial member last](task-successors.md#guided-creation-recipe). Optional early `pivan-harness task-start <absolute-task-path>` uses the same [ready producer and progress sync](cli/task.md#summary-synchronization-and-guided-handoff), not another publication. Packet lint is not Start admission. A bounded CLI wait reports the real native outcome or unknown, even when idle produced the request first. A retained request never syncs again or causes a second worker.
 
 Protocol `taskReady: 1` extends the packaged capability descriptor without changing publication v1. Opted-in channels retain up to 64 publication receipts rather than pruning older assignment facts. Separate immutable `ready-<publication>.json` and native `outcome-<publication>.json` records track every ticket independently. Native revalidates publication/path/readiness, durably claims once, and rechecks the target digest under the shared startup exclusion before launch. Digests bind canonical directory path/device/inode, not checklist/plan/trace/spec editorial bytes or planning-cost Kanban projection. Optional files are not consumed; the dispatcher refreshes current Kanban eligibility under its startup claim. Old content-digest requests remain preserved but incompatible, without conversion or replay. Latest Cockpit assignment/cost/naming semantics remain unchanged.
 
@@ -495,7 +487,7 @@ PIVAN_TASK_CREATED_SMOKE_HOME="$ROOT/receiptsmoke/home" \
   python3 tools/pivan-harness/tests/fixtures/task_created_rpc_driver.py --verify "$ROOT"
 ```
 
-Capture and inspect any visual evidence using the [capture contract](dev-bridge.md#smoke-evidence-contract), then stop with `scripts/launch_dev_smoke.sh stop --run-dir "$ROOT/receiptsmoke"`. This is deterministic integration evidence, not an LLM/provider or historical incident reproduction.
+Capture and inspect any visual evidence using the [capture contract](dev-bridge/screenshots.md#smoke-evidence-contract), then stop with `scripts/launch_dev_smoke.sh stop --run-dir "$ROOT/receiptsmoke"`. This is deterministic integration evidence, not an LLM/provider or historical incident reproduction.
 
 ## Nonpublishing guided prompt dispatch smoke
 
@@ -595,7 +587,7 @@ Content writes to existing files do not reload Files listings; create/delete/unk
 
 **Interest.** `startFileWatcherScope` derives transient interest from the Diff sidebar, open git-diff tabs and active Cockpit Git comparison contexts. The selected task's badge keeps its bounded comparison metadata active even with Git closed; Details, Sources and task cleanup add no ongoing Git interest. `liveWorkspaceFiles` carries open Workspace scratch tabs, open task-folder tabs and loaded Cockpit artifacts so they stay individually watched. It also covers readable friction files of recently closed tasks while their count is relevant to the Kanban badge; this keeps in-place edits fresh without watching all closed-task friction files. The typed `set_file_watcher_interests` command takes `{ workspaceRoot, interests: { gitLive, liveWorkspaceFiles, shallowWorkspaceDirectories? } }` (directories default empty; a stopped/different workspace refuses) and replies `{ previewOnlyFiles, rejectedWorkspaceFiles, rejectedWorkspaceDirectories }` naming omitted candidates. Live files must be `scratch.noindex/`, direct task-folder files or an epic-root `trace.md`; paths are checked parent-first; existing regular external alias targets become preview-only without registration; broken/escaping aliases are rejected; genuine observer failures reject the command. The frontend reports rejected candidates once per unchanged scope, serializes requests and rejects obsolete ones. Interest changes reconcile descriptor deltas only. Switching or clearing the workspace retires the old owner first; re-selecting the same workspace recovers a stopped observer.
 
-**Shallow `scratch.noindex` directories.** Only visibly expanded selected-workspace `scratch.noindex` directories in Files → Workspace get shallow interest: exact admitted directory inodes, no content enumeration, no recursive coverage, aliases/foreign paths refused. Events trigger a fresh, coalesced visible-directory read (one active read plus a dirty follow-up), never summary, Git status or harness checks. See [listing freshness](workspace-browsing.md#workspace-listing-freshness-t1694).
+**Shallow `scratch.noindex` directories.** Only visibly expanded selected-workspace `scratch.noindex` directories in Files → Workspace get shallow interest: exact admitted directory inodes, no content enumeration, no recursive coverage, aliases/foreign paths refused. Events trigger a fresh, coalesced visible-directory read (one active read plus a dirty follow-up), never summary, Git status or harness checks. See [listing freshness](workspace-browsing.md#workspace-listing-freshness).
 
 **Git surfaces.** Live Diff source freshness is mount/focus/manual-refresh driven, not continuous source observation. Details keeps its last observation until explicit Refresh Git context or a new opening. Metadata/topology changes refresh all live Git surfaces and the selected diff through bounded queues. Partial registration is not success: a failed observation retires resources and emits `file-watcher-failed` (`path` = workspace root, `kind` = diagnostic), shown as an error for the current workspace only. Diagnostics report counts, never file contents.
 
@@ -618,7 +610,7 @@ and fact-only frontend presentation retain their separate owners.
 
 Git behavior needed by the GUI is native and watcher-gated:
 
-- **Settings → Workspace Git → Automatic workspace Git sync** controls Pivan-owned automatic commit/pull/push for the selected workspace. Fresh installations default Off; an upgrade preserves On for the valid previously selected workspace. Choices live locally in app-support `workspace-auto-sync.json`, never in tracked workspace files. Newly selected roots default Off; explicit saved choices win.
+- **Settings → Workspace Git → Automatic workspace Git sync** controls Pivan-owned automatic commit/pull/push for the selected workspace. The default is Off for fresh installations and new roots. An upgrade preserves On for the valid prior selection; explicit saved choices win. Choices live in local app-support `workspace-auto-sync.json`, not tracked workspace files.
 - Native initialization records migration before startup/onboarding can persist a selection (including supported RepoHub selection recovery). Malformed/unreadable preference storage denies automatic work and Settings shows an error rather than silently enabling. Repair local storage and use **Reload sync preference**; a save is acknowledged only after atomic native persistence.
 - Dev builds additionally require `VITE_PIVAN_DEV_NATIVE_GIT_SYNC=1`, so a dev app cannot consume production sync by default. This opt-in never overrides workspace Off; Settings displays the saved choice and explains the inactive dev gate.
 - Pi RPC connect calls `sync_workspace_on_pi_start` to fetch/pull-rebase when safe, but only when native Pi git sync is enabled for the build/launch.
@@ -627,7 +619,7 @@ Git behavior needed by the GUI is native and watcher-gated:
 - While the native app is running with a selected root, the Rust background owner gives the same safe harness/control cleanup then pull a minimum opportunity to run about once per minute, independently of React mounts, JavaScript timers and WebView subscriptions. A scheduled tick is skipped when native Pi git sync is disabled, no workspace root is loaded, a sync is already in flight, or any relevant native sync attempt (cleanup or Pi turn-done flush) already ran within the last ~60 seconds. The scheduled path reuses the existing native harness cleanup and never broadens the selected-workspace ownership boundary or reviewed-deliverable exclusions. Behind `origin/main` states fast-forward automatically when Git can preserve local dirty files; generated-summary dirt in `README.md` / `epics/*/INDEX.md` can be regenerated after fast-forward. Pivan only warns when local commits, non-`main` state, untracked-overwrite risk, or true content conflicts require operator action.
 - Epic-root `epics/E…/notes.md` is authored operational state, eligible for the same watcher/lifecycle/scheduled sync as `epic.md`. Task-local, nested, source and external notes gain no eligibility. Notes content conflicts are never regenerated as generated summaries; normal authored-conflict safety stops apply.
 - Native GUI git sync passes only pending harness/control paths. Deleted/missing paths remain valid pending paths so tracked removals can be staged.
-- The explicit task-optional [`workspace-publish`](pivan-harness-cli.md#explicit-workspace-maintenance-publication-t1740) request may publish approved exact-path maintenance even while automatic sync is Off. It shares managed writer exclusion, not watcher/background eligibility; it refuses unpublished ancestors and never enables or relies on automatic sync to finish publication. Existing GUI manual commit semantics are unchanged.
+- The explicit task-optional [`workspace-publish`](cli/managed-git.md#explicit-workspace-maintenance-publication) request may publish approved exact-path maintenance even while automatic sync is Off. It shares managed writer exclusion, not watcher/background eligibility; it refuses unpublished ancestors and never enables or relies on automatic sync to finish publication. Existing GUI manual commit semantics are unchanged.
 - This is **automatic workspace sync**, not globally disabled Git or broader source auto-commit. Status/diff inspection, explicit manual commit/push, source worktrees/PRs, agent-issued Git, CLI task publication and external hooks are unchanged. Missing-HEAD inspection errors remain real errors.
 - Native selected-root/preference reconciliation gates automatic startup, watcher and periodic work; uiPrefs admission continues to gate explicit Pi requests. Off cancels queued cleanup/refresh; On resumes normal scheduling once. Captured root/revision and request identities reject stale workspace results and queued native requests after the Git lock. Already admitted Git operations finish safely; cleanup rechecks admission before its separate pull. A native skipped outcome is quiet and never treated as successful synchronization. Recorded Git failures remain owner-specific diagnostics while Off; no independent Network recovery timer or badge remains.
 - `get_workspace_git_background` is a read-only snapshot; `workspace-git-background` events carry selected root, generation, preference revision, ordered sequence, running/attempt facts and bounded latest outcome. Subscribe-before-read projection rejects stale facts and rehydrates on remount without mutation. The independent frontend stale-process owner consumes eligible native `refreshOpportunity` facts without gaining deletion permission.
@@ -638,7 +630,7 @@ Git behavior needed by the GUI is native and watcher-gated:
 
 ## Removed HTTP event names
 
-These legacy names are retained here only as migration references; no supported GUI runtime path emits or accepts them.
+No supported GUI runtime path emits or accepts these event names.
 
 | Removed event                                                                                                       | Final disposition                                                                                 |
 | ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |

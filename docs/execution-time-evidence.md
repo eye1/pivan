@@ -10,12 +10,9 @@ The chart never resolves transitions, reads session stores or filesystem dates,
 or writes a migration. Exact and approved estimated timestamps are displayed
 identically; provenance is retained separately for review.
 
-<a id="migrated-records-use-ordinary-v1-timing-t1182"></a>
-
 ## Migrated records use ordinary v1 timing
 
-Converted records use the ordinary v1 analytics path, with no runtime migration
-or second display/timing DTO.
+Converted records use the ordinary v1 analytics path and the same display/timing DTO.
 Unsupported records retain metadata warnings and strict write/execution refusal;
 archive files are never loaded as current authority.
 
@@ -30,8 +27,6 @@ Data adoption requires compatible installed readers and coordinated writers unde
 [runtime delivery](components-overview.md#runtime-dependencies-and-delivery). Rollback requires matching converted
 outputs/current ownership and the archived preimages with a compatible runtime,
 not blind overwrite of legitimate observations made after conversion.
-
-<a id="completion-evidence-t1449"></a>
 
 ## Completion evidence
 
@@ -107,8 +102,7 @@ never bypass an old validator.
 
 ## Repository values, finalization and corrections
 
-The chart stays field-only: there is no automatic historical migration or lower
-sample floor. An absent field on a launch recorded before the writers existed is
+The chart uses stored fields only, with no lower sample floor. An absent field on a launch recorded before the writers existed is
 not proof that the writers failed.
 
 New repository values supplied to the phase helper must use JSON `null` for

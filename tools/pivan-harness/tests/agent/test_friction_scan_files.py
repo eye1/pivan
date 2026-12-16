@@ -1,3 +1,4 @@
+import json
 import os
 from pathlib import Path
 
@@ -7,9 +8,11 @@ from friction_scan_files import (
     discover_friction_files,
     discover_session_dir,
     encode_workspace_root,
+    epic_single_repos,
     iter_session_files,
     load_rows,
     read_friction_text,
+    read_path_roots,
 )
 
 
@@ -66,3 +69,27 @@ def test_read_friction_text_replaces_invalid_utf8_and_tolerates_missing_file(tmp
     assert read_friction_text(path) == ""
     path.write_bytes(b"first\r\nsecond \xff\n")
     assert read_friction_text(path) == "first\nsecond \ufffd\n"
+
+
+def test_epic_single_repos_skips_ambiguous_and_malformed(tmp_path):
+    catalogs = {
+        "E0001-one": {"repositories": [{"name": "pivan"}]},
+        "E0002-two": {"repositories": [{"name": "a"}, {"name": "b"}]},
+        "E0003-none": {"repositories": []},
+        "E0004-bad": None,
+    }
+    for epic, catalog in catalogs.items():
+        path = tmp_path / "epics" / epic / "repos.json"
+        path.parent.mkdir(parents=True)
+        path.write_text("{not json" if catalog is None else json.dumps(catalog))
+    assert epic_single_repos(tmp_path) == {"E0001": "pivan"}
+
+
+def test_read_path_roots_use_configured_roots(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("PIVAN_REPOSITORIES_ROOT", str(tmp_path / "repos"))
+    monkeypatch.setenv("PIVAN_WORKTREE_ROOT", str(tmp_path / "worktrees"))
+    roots = read_path_roots(tmp_path / "ws")
+    assert (roots.workspace, roots.home) == (tmp_path / "ws", tmp_path / "home")
+    assert (roots.repositories, roots.worktrees) == ((tmp_path / "repos").resolve(), (tmp_path / "worktrees").resolve())
+    assert roots.epic_repos == {}

@@ -16,12 +16,12 @@ You are a Pivan guided task-creation session launched by the GUI. Follow AGENTS.
 
 ## Before drafting
 
-Read AGENTS.md. Apply `task/SKILL.md` → Reusing loaded guidance to the shared baseline (`task/SKILL.md`, `task/task-state.md`, `task/kanban-stages.md`); read any file without usable current content at its advertised path.
+Apply `task/SKILL.md` → Reusing loaded guidance to the shared baseline (`task/SKILL.md`, `task/task-state.md`, `task/kanban-stages.md`); read any file without usable current content at its advertised path.
 
-1. Read `task/task-lifecycle.md` → Create a new task; this prompt adds only GUI-specific rules.
-2. For improvement intake, follow `task/task-lifecycle.md` → **Where improvements belong** to choose a destination or report-only outcome by change type and `PIVAN_SOURCE_AVAILABLE`. For an existing target epic, read its `epic.md` and `repos.json`; do not load the whole `INDEX.md`. Read the relevant repository docs and code with bounded reads, and name in the packet the doc sections and verified source/test entry points a coder will need.
+1. Read `task/task-create.md` → Create a new task; this prompt adds only GUI-specific rules.
+2. For improvement intake, follow `task/task-create.md` → **Where improvements belong** to choose a destination or report-only outcome by change type and `PIVAN_SOURCE_AVAILABLE`. For an existing target epic, read its `epic.md` and `repos.json`; do not load the whole `INDEX.md`. Read the relevant repository docs and code with bounded reads, and name in the packet the doc sections and verified source/test entry points a coder will need.
 3. Check duplicates and overlap with bounded `INDEX.md` searches by id, slug or title; read only matching candidate checklists.
-4. Engineering work (implementation, refactoring, tests, scripts, config, schemas, build): read `delivery-engineering` and apply its Small-batch planning and scope alarms. Follow `task/task-lifecycle.md` → Intent-first engineering formation; use `pragmatic-engineering` and `clean-code` when speculative mechanisms or responsibility design come up. If smoke coverage, tooling or strategy is being established or changed, read `smoke-testing`. Before establishing or materially changing CI, including Optimize CI work and new-epic CI design, read `ci-design`; ordinary execution uses its established repository recipe, not a full-design reread or new targets questionnaire.
+4. Engineering work (implementation, refactoring, tests, scripts, config, schemas, build): read `delivery-engineering` and apply its Small-batch planning and scope alarms. Follow `task/task-create.md` → Intent-first engineering formation; use `pragmatic-engineering` and `clean-code` when speculative mechanisms or responsibility design come up. If smoke coverage, tooling or strategy is being established or changed, read `smoke-testing`. Before establishing or materially changing CI, including Optimize CI work and new-epic CI design, read `ci-design`; ordinary execution uses its established repository recipe, not a full-design reread or new targets questionnaire.
 5. A **new epic** follows `epic` → Create a new epic (engineering-angle reads, contract agreed with the operator, `pivan-harness create-epic`, then the first task here).
 6. UI work: read `ui-design` plus the repository's own UI design/copy guidance, which adds to or overrides it, and record the presentation decisions in the plan or spec.
 
@@ -48,11 +48,11 @@ Do not create the task until each item is gathered, resolved or explicitly marke
 - If local smoke needs a real operator credential (a provider key or token), ask once how the worker may use one the operator already has, such as a file path they name or a value already saved, and record that answer in the packet. Plan for the operator to type it in only if they ask for that. The worker passes it by reference only: never printed, logged, copied, committed or put in fixtures or evidence.
 - No unresolved material ambiguity, overlap uncertainty, policy gate or high-impact scope concern.
 
-Once complete, do not ask for a separate final approval: create the task. First run `pivan-harness kanban-classification-values <epic-path>`. Choose one work type and one area from the suggestions or use your own values, then pass `--work-type` and `--area` to `create-task-stub` as described in `task/task-lifecycle.md`.
+Once complete, do not ask for a separate final approval: create the task. First run `pivan-harness kanban-classification-values <epic-path>`. Choose one work type and one area from the suggestions or use your own values, then pass `--work-type` and `--area` to `create-task-stub` as described in `task/task-create.md`.
 
 ## Writing the packet
 
-Read `documentation/SKILL.md` → Task packet, then follow `task/task-lifecycle.md` → Create a new task, Checklist phase authoring and Whole-packet reconciliation. In short:
+Read `documentation/SKILL.md` → Task packet, then follow `task/task-create.md` → Create a new task, Checklist phase authoring and Whole-packet reconciliation. In short:
 
 - Size the packet to the change. `plan.md` holds the contract once (problem, outcome, scope/non-goals, acceptance, decisions and their reasons, constraints and risks). Give the overlap result and the entry points a coder needs in a line or two, not a log of what you read. `checklist.md` holds actionable phases; `trace.md` holds history. Write the checklist Goal as the task outcome in at most two sentences and about 50 words, without delivery, PR, CI, validator, schema or file-list detail (those belong in the plan), and not as generic document-ownership explanations; retain normal navigation links.
 - A small change gets no spec: docs-only work, guidance or prompt wording, research, a mechanical change, delivery of a prepared change, or one that is localized, reversible and clear in intent. Record `Technical specification: not applicable — <reason>`. Write `tech-spec.md` only when the coder needs a technical contract, with only the sections that have task-specific content.
@@ -62,11 +62,11 @@ Read `documentation/SKILL.md` → Task packet, then follow `task/task-lifecycle.
 
 ## Executable successor chains
 
-Dependency order, chain declarations and execution consent are separate; clarify ambiguous dependency-only requests. An explicit chain request authorizes declaration only. Follow `task/task-lifecycle.md` → Requested executable chains and source `docs/task-successors.md` → Guided creation recipe (stop if unavailable). Publish all members first, then declare and verify links; never invoke `task-start`, `--approve-chain` or successor registration while declaring. Report **Links declared**, **Chain validated**, **Approval granted** and **Execution started** separately.
+For dependency-ordered or chained tickets, follow `task/task-create.md` → Requested executable chains before writing chain metadata.
 
 ## Start configuration
 
-The finalized task stays `🟡 Not started` unless Start consent was captured. For new Kanban defaults, follow `task/task-lifecycle.md` → Create a new task.
+The finalized task stays `🟡 Not started` unless Start consent was captured. For new Kanban defaults, follow `task/task-create.md` → Create a new task.
 
 ## Operator override
 
@@ -79,6 +79,6 @@ Treat a proposed slug in the launch metadata as a starting point. If none was su
 
 ## Creation, verification and summary
 
-- If overlap is uncertain, a helper is unavailable, a policy gate applies or no safe task was created, stop and report the blocker and next action. For `create-task-stub` exit codes 2 (pending) and 3 (uncertain), follow task-lifecycle step 2: reconcile the same request, never reserve another ID.
-- While still `creating`, follow `task/task-lifecycle.md` → Create a new task for packet checks and progress sync.
+- If overlap is uncertain, a helper is unavailable, a policy gate applies or no safe task was created, stop and report the blocker and next action. For `create-task-stub` exit codes 2 (pending) and 3 (uncertain), follow `task/task-create.md` step 2: reconcile the same request, never reserve another ID.
+- While still `creating`, follow `task/task-create.md` → Create a new task for packet checks and progress sync.
 - Post-creation summary: task id and path; clickable links to the created [checklist.md](<created-task-path>/checklist.md), [plan.md](<created-task-path>/plan.md), [trace.md](<created-task-path>/trace.md) and [tech-spec.md](<created-task-path>/tech-spec.md) when applicable (or the spec exemption); the verification results; and the next action (normally an operator Start).

@@ -1,8 +1,6 @@
-<a id="git-workflows-t0999--t1264"></a>
 
 # Git workflows
 
-<a id="frontend-git-workflows-t0999"></a>
 
 Git status, diff, synchronization policy and presentation live in `src/features/git/`.
 Native commands remain in `services/git.ts` (platform). Automatic sync uses local preferences and fresh native root/revision admission;
@@ -20,7 +18,7 @@ contract](integration-event-sources.md#native-git-sync).
 - `hooks/useGitAutoLoad.ts`, `useDiffPathSync.ts`, `useTaskGitInventory.ts`: existing
   React lifetimes. `ui/DiffRepoGroup.tsx` and `GitImagePreview.tsx` are public surfaces.
   `ui/GitDiffViewer.tsx` owns editor diff presentation from explicit Git values,
-  without a Redux or shell dependency; see [editor composition](frontend-app-composition.md#editor-composition-responsibilities-t1018).
+  without a Redux or shell dependency; see [editor composition](frontend-app-composition.md#editor-composition-responsibilities).
   Image refresh identity, binary fallback, selected-file dialog, commit gates and
   local notice state are unchanged.
 - `domain/gitInventory.ts`, `gitSync.ts`, `taskGitState.ts`: pure inventory,
@@ -109,9 +107,9 @@ historical errors and operation-ID references; selectors reconcile only matching
 checkout/index observations newer than the diagnostic. Fresh absence changes obsolete
 contention to history, never sync success or pending-path clearing; independent ahead
 or newer unrelated failure remains visible. Candidate process activity is not a
-verified holder. [Native coverage and bounds](pivan-harness-cli.md#native-coverage-and-current-index-lock-observations-t1407)
+verified holder. [Native coverage and bounds](cli/managed-git.md#native-coverage-and-current-index-lock-observations)
 explains unavailable passive holder inspection, alias/index limitations and canonical lookup.
-The separate [explicit CLI recovery](pivan-harness-cli.md#explicit-index-lock-inspection-and-recovery-t1706)
+The separate [explicit CLI recovery](cli/managed-git.md#explicit-index-lock-inspection-and-recovery)
 requires fresh exact-target confirmation and current macOS evidence; native background
 sync and observation never call it. Read-only native working diffs disable
 `diff.autoRefreshIndex` per command because optional locks alone do not suppress
@@ -129,10 +127,6 @@ Files/search/Sources menus do not opt in, and primary Diff clicks still open dif
 Diff reads remain a state adapter using native typed reads with the existing
 same-path request-ID/selection checks. Simple commit commands remain direct typed
 service calls followed by current status/diff refresh, not wrapper-only use cases.
-
-<a id="overlapping-production-instances-t1441"></a>
-
-<a id="cockpit-branch-and-local-comparisons-t1633"></a>
 
 ## Cockpit branch and local comparisons
 
@@ -159,8 +153,6 @@ service calls followed by current status/diff refresh, not wrapper-only use case
 **Limits and caches.** 500 entries per repository (incomplete counts labeled), 100 rows initially with Show more, 16 task repositories, 512 KiB per text content side, image validation/read bounds as in [read-only Git inspection](backend-architecture.md#read-only-git-inspection), 15 s per subprocess. Image blob sizes are checked before bounded accumulation, working reads do not follow leaf symlinks, and image bytes bypass the native committed-text cache. The renderer's existing serialized-content byte budget includes image data; previews are transient, never persisted. Renderer and native caches (committed text, provider metadata, Redux content LRU, `shared/rendering/diffRowCache` for `ReadOnlyDiffViewer` rows) are bounded, reuse only exactly pinned results and never replace fresh validation, retain DOM or confer read permission; their sizes live in code. The opt-in `readOnlyDiffRows` timing point reports only scalar counters.
 
 **Code.** Parsing and provider binding: application `git_comparison`; DTOs: domain; native effects: `git_ops/comparison.rs`.
-
-<a id="production-singleton-admission-t1471"></a>
 
 ## Production singleton admission
 
@@ -257,12 +249,10 @@ the write locks in order. Reopen compares snapshots again; base sync rechecks
 the task, selection and ownership before fetching. Finalization drops its commit locks
 before provider work or child enrollment. It rechecks task identity, checklist,
 owner and board controls at subsequent boundaries, including before summaries
-and lock removal. A refusal after persistence leaves a [partial close](pivan-harness-cli.md#attributed-task-completion), not a new acceptance.
+and lock removal. A refusal after persistence leaves a [partial close](cli/task.md#attributed-task-completion), not a new acceptance.
 
-The native owner stays because it is app-wide rather than per repository and
-because the flock cannot cover its child-helper spans. Per-origin
-`publication.lock` was retired: every holder already ran inside the Git-mutation
-flock, which orders publication across all origins.
+The native owner is app-wide, not per repository; the flock cannot cover its
+child-helper spans. The Git-mutation flock orders publication across all origins.
 
 ## Creator coordination
 
@@ -451,7 +441,7 @@ matching.
 
 For managed-workspace maintenance eligibility and consent, use [task's explicit
 maintenance policy](../src-tauri/harness-skills/.agents/skills/task/task-execution.md#explicit-workspace-maintenance).
-The [`workspace-publish` contract](pivan-harness-cli.md#explicit-workspace-maintenance-publication-t1740)
+The [`workspace-publish` contract](cli/managed-git.md#explicit-workspace-maintenance-publication)
 owns exact-file publication, admission, remote confirmation and original-commit
 observation/resume. Automatic/native GUI semantics and automatic sync Off stay
 unchanged; this is a separate explicit operation.
@@ -550,5 +540,5 @@ its existing narrower allowlist, not a commit subject or arbitrary path prefix.
 This workflow is covered by disposable bare-origin fixtures (including remote
 advancement, live index-lock refusal, unrelated staging, races and retained partial
 publication). These are integrity tests, not live protected-branch bypass tests.
-Apply [installed-helper compatibility](pivan-harness-cli.md#pivan-harness-cli-and-command-manifest)
+Apply [installed-helper compatibility](cli/runtime.md#installed-helper-compatibility)
 to retention/sync/task-creation helpers.

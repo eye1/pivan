@@ -24,6 +24,7 @@ describe("app-owned harness skill packaging", () => {
     const reuse = readFileSync(resolve(bundleRoot, ".agents/skills/task/SKILL.md"), "utf8")
       .split("## Reusing loaded guidance")[1]
       .split("\n## ")[0];
+    expect(reuse).toMatch(/The app-supplied `AGENTS\.md` in project context\s+counts as read/);
     expect(reuse).toMatch(
       /Read the advertised\s+file if its content is absent, partial, summarized, changed or uncertain/,
     );
@@ -172,12 +173,12 @@ describe("app-owned harness skill packaging", () => {
   it("routes documentation guidance through its consumers without a startup preload", () => {
     const read = (path: string) =>
       readFileSync(resolve(bundleRoot, ".agents/skills", path), "utf8");
-    for (const consumer of ["task/SKILL.md", "task/task-lifecycle.md"]) {
+    for (const consumer of ["task/SKILL.md", "task/task-create.md"]) {
       expect(read(consumer), consumer).toContain("(../documentation/SKILL.md");
     }
     const text = read("documentation/SKILL.md");
     expect(text).not.toMatch(/\/Users\/|epics\/E\d{4}/);
-    expect(read("task/task-lifecycle.md")).not.toContain("Execution outcome and guardrails");
+    expect(read("task/task-create.md")).not.toContain("Execution outcome and guardrails");
     for (const match of text.matchAll(/\]\((\.\.\/[^)#]+)(?:#([^)]*))?\)/g)) {
       const target = readFileSync(
         resolve(bundleRoot, ".agents/skills/documentation", match[1]),
@@ -256,11 +257,11 @@ describe("app-owned harness skill packaging", () => {
   });
 
   it("places intent assessment before stub publication and reconciliation before finalized state", () => {
-    const lifecycle = readFileSync(
-      resolve(bundleRoot, ".agents/skills/task/task-lifecycle.md"),
+    const creation = readFileSync(
+      resolve(bundleRoot, ".agents/skills/task/task-create.md"),
       "utf8",
     );
-    const create = lifecycle.split("## Create a new task\n")[1].split("\n## ")[0];
+    const create = creation.split("## Create a new task\n")[1].split("\n## ")[0];
     const assessmentAt = create.indexOf("(#intent-first-engineering-formation)");
     expect(assessmentAt).toBeGreaterThan(0);
     expect(assessmentAt).toBeLessThan(create.indexOf("pivan-harness create-task-stub"));
@@ -278,6 +279,7 @@ describe("app-owned harness skill packaging", () => {
     const capture = sweep.slice(sweep.indexOf("## 0."), sweep.indexOf("## 1."));
     expect(capture).toContain("must not publish a ticket, reserve an ID, modify epic policy");
     expect(skill("task-lifecycle.md")).not.toContain("--status proposed");
+    expect(skill("task-create.md")).not.toContain("--status proposed");
     expect(existsSync(resolve(bundleRoot, ".agents/skills/task/e0001-proposals.md"))).toBe(false);
   });
 

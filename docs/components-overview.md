@@ -87,7 +87,7 @@ Select those supporting sections when the affected design or uncertainty calls f
 
 Here, **LLM session** means the model working through Pi's local model/tool loop: the provider returns model responses, while Pi executes local tools. **Harness** is shorthand for cooperating owners, not one all-powerful process: the CLI implements supported helper procedures; the app owns orchestration and UI projection. The session interprets current operator intent and task/workspace/run guidance. Saved controls govern their named effects until explicitly changed through supported paths; generated prompts and observations are not consent.
 
-This is the current **source contract**. [Completion compatibility](terminal-evidence.md#attributed-completion-t1229) and [operation controls](app-operations.md#wire-contract-v1) own their detailed boundaries; [runtime delivery](#runtime-dependencies-and-delivery) distinguishes source changes from installed capability.
+This is the current **source contract**. [Completion compatibility](terminal-evidence.md#attributed-completion) and [operation controls](app-operations.md#wire-contract-v1) own their detailed boundaries; [runtime delivery](#runtime-dependencies-and-delivery) distinguishes source changes from installed capability.
 
 ## Responsibility matrix
 
@@ -141,9 +141,9 @@ The [app operation contract](app-operations.md) owns the full effect/lifecycle/c
 
 Both adapters share packaged Python/Bash and managed Git/gh. Native callers never select private scripts/agent commands. The app allowlist is **not a capability sandbox**. Process success, structured result and completed remote check are distinct evidence.
 
-Unattended merging is retired. Delivery merges in the **foreground**: the session waits for CI with `task-ci-wait` and merges with `task-pr-merge`, which checks the exact head commit against fresh provider evidence. Persisted `merge-pending` and legacy delegation records are **not a grant**; they stay readable as inert history, without controls. CI observation, reports, worker outcomes and Done grant nothing.
+Delivery merges in the **foreground**: the session waits for CI with `task-ci-wait` and merges with `task-pr-merge`, which checks the exact head commit against fresh provider evidence. Persisted `merge-pending` and legacy delegation records are **not a grant**; they stay readable as inert history, without controls. CI observation, reports, worker outcomes and Done grant nothing.
 
-Both app and legacy CLI observation are fact-only. Confirmed merge enrolls base CI; interrupted mutation requires provider reconciliation, not blind retry. Ordinary authorized **foreground LLM delivery** still follows task/run instructions and checked-merge gates without a new consent ceremony. See [merge compatibility](monitoring-workflows.md#exact-revocable-unattended-merge-t1230) and [PR/CI outcomes](pivan-harness-cli.md#task-pr-selection-and-remote-ci-outcomes).
+Both app and legacy CLI observation are fact-only. Confirmed merge enrolls base CI; interrupted mutation requires provider reconciliation, not blind retry. Ordinary authorized **foreground LLM delivery** still follows task/run instructions and checked-merge gates without a new consent ceremony. See [merge compatibility](monitoring-workflows.md#exact-revocable-unattended-merge) and [PR/CI outcomes](cli/source.md#task-pr-selection-and-remote-ci-outcomes).
 
 ## Runtime dependencies and delivery
 
@@ -154,7 +154,7 @@ Both app and legacy CLI observation are fact-only. Confirmed merge enrolls base 
 | Managed external Git/gh                                                           | Homebrew-backed entrypoints with compatible fallback, common minimum/selection across native/helpers/Pi Bash; not embedded binaries. gh serves GitHub workflows                                 |
 | Project/operator prerequisites                                                    | SDKs/compilers/tools/environments and provider/Git credentials depend on project. Rust/Cargo builds Pivan, not normal installed use; credentials are not installed                              |
 
-Readiness verifies; installation/explicit repair provisions. Startup never silently installs/updates tools. App-bundle installation alone does not provision the operational runtime. The [installer reference](installer.md) and [runtime layout](pivan-harness-cli.md#canonical-package-layout) own versions, paths, repair and authentication.
+Readiness verifies; installation/explicit repair provisions. Startup never silently installs/updates tools. App-bundle installation alone does not provision the operational runtime. The [installer reference](installer.md) and [runtime layout](cli/runtime.md#canonical-package-layout) own versions, paths, repair and authentication.
 
 Source delivery does not establish installed capability or end-to-end behavioral
 verification. Use matching app/runtime/guidance; old or mixed participants may still

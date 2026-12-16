@@ -1,4 +1,3 @@
-<a id="delegated-gui-task-creation-t1443"></a>
 
 # Delegated GUI task creation
 
@@ -109,7 +108,7 @@ path, and only `friction-scan` needs `frictionLookbackSessions`. See [task types
 Unknown fields, malformed types, unsupported types/presets, unavailable/foreign
 epics and invalid identifier/size bounds reject before launch. Thinking-only or
 unset-model choices retain the normal App Settings/Pi default semantics. A string
-model must match an entry in the [live catalog](pivan-harness-cli.md#discover-models-for-task-sessions);
+model must match an entry in the [live catalog](cli/task.md#discover-models-for-task-sessions);
 the helper uses the longest matching provider prefix and submits the same `{provider,id}`
 shape as the object form. If Other does not identify a listed ref, ask again instead of
 guessing. If discovery is unavailable during reconciliation, inspect the exact creator
@@ -157,8 +156,6 @@ transient Redux notifications.
 - Caller close/underlying session switch invalidates future launch authority.
   Workspace replacement rejects stale delivery/follow-ups. An already admitted
   creator is not automatically closed when its advisory caller stops.
-
-<a id="after-fork-new-clone-switch-or-resume-t1763"></a>
 
 ### After fork, new, clone, switch or resume
 
@@ -228,7 +225,7 @@ same request: pass the retained handoff path and a compact summary inside `idea`
 There are no handoff fields, and nothing in the handoff is interpolated into shell.
 The created task validates the change itself; the handoff carries no test results.
 Preparation needs the operator's separate confirmation; the procedure is owned
-by [task-lifecycle → Prepared change, bookkeeping delivery](../src-tauri/harness-skills/.agents/skills/task/task-lifecycle.md#prepared-change-bookkeeping-delivery).
+by [task creation → Prepared change, bookkeeping delivery](../src-tauri/harness-skills/.agents/skills/task/task-create.md#prepared-change-bookkeeping-delivery).
 
 ## Evidence
 

@@ -39,7 +39,7 @@ def scanner():
                          "Select that venv with PIVAN_HARNESS_PYTHON=<absolute venv python> "
                          "and run local-full CI as `env -u BASH_ENV ...` (BASH_ENV reselects "
                          "the managed interpreter). Recipe: "
-                         "docs/development-testing.md#prepare-a-checkout. "
+                         "docs/contributor-setup.md#prepare-a-checkout. "
                          "Reinstalling Pivan does not provision this development tool.") from error
     if vulture.__version__ != version:
         raise CheckError(f"Vulture version {vulture.__version__}; expected {version}. "

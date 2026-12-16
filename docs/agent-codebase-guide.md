@@ -4,7 +4,7 @@ After [`pivan-overview.md`](pivan-overview.md), read only the sections you need.
 
 ## Runtime and build boundary
 
-Use [contributor setup](development-testing.md#gui-contributor-setup) for the development
+Use [contributor setup](contributor-setup.md#gui-contributor-setup) for the development
 stack and optional system-Pi selection; [runtime dependencies](components-overview.md#runtime-dependencies-and-delivery)
 and the [installer reference](installer.md#managed-git-and-gh) own production tools and version requirements.
 
@@ -98,12 +98,12 @@ field names rather than treating this router as a second behavior specification.
 
 | Surface or lifecycle                        | Contract owner                                                                                                                                                     |
 | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Sidebar, Workspace, Sources and Built-ins   | [Workspace browsing](workspace-browsing.md), [Sources](sources-browser.md), [built-in browser](bundled-harness-skills.md#read-only-browser-t1708)                  |
+| Sidebar, Workspace, Sources and Built-ins   | [Workspace browsing](workspace-browsing.md), [Sources](sources-browser.md), [built-in browser](bundled-harness-skills.md#read-only-browser)                  |
 | Editor tabs and diff rendering              | [Editor documents](editor-documents.md), [Git workflows](git-workflows.md)                                                                                         |
 | Cockpit visibility, tabs and projections    | [Cockpit projections](cockpit-projections.md), [state rules](state-architecture.md#architecture-rules-a10-a15)                                                     |
 | Pi launch, transport and session identities | [Session launch read map](session-launch-workflows.md#public-contracts-and-single-owners), [Pi event read map](integration-event-sources.md#pi-rpc-cockpit-events) |
 | Task assignment and activation              | [Assignment matrix](integration-event-sources.md#task-assignment-and-activation)                                                                                   |
-| Workspace discovery and refresh             | [Workspace scanning](backend-architecture.md#task-metadata-and-workspace-scanning-t0978)                                                                           |
+| Workspace discovery and refresh             | [Workspace scanning](backend-architecture.md#task-metadata-and-workspace-scanning)                                                                           |
 | Native restart and frontend-only recovery   | [Persistence](state-architecture.md#localstorage-persistence), [frontend recovery](frontend-reset-recovery.md)                                                     |
 
 ## Removed runtime paths
@@ -121,7 +121,7 @@ Do not maintain per-file inventories here; they drift. Use these durable routes.
 - Board/scheduler/serialization projections: `src/features/kanban/model/` and `prompts/`.
 - Orchestration: `src/features/kanban/application/`, composed by `state/kanbanThunks.ts`; native-driven reconciliation lives in `events/`.
 - Parsed task metadata: `src-tauri/crates/pivan-domain/src/task/metadata.rs`; read orchestration in `pivan-application/src/workspace/metadata.rs`.
-- Task-run helper: `pivan-harness kanban-transition` enters through `tools/pivan-harness/runtime/agent/kanban_transition.py`; `kanban_writer.py` sequences the write using `kanban_transition_rules.py`. Local smoke evidence uses `pivan-harness smoke-evidence`; see the [CLI helper contract](pivan-harness-cli.md#gui-prompt-helper-commands).
+- Task-run helper: `pivan-harness kanban-transition` enters through `tools/pivan-harness/runtime/agent/kanban_transition.py`; `kanban_writer.py` sequences the write using `kanban_transition_rules.py`. Local smoke evidence uses `pivan-harness smoke-evidence`; see the [CLI helper contract](cli/kanban.md#gui-prompt-helper-commands).
 
 **Cockpit**
 
@@ -134,7 +134,7 @@ Do not maintain per-file inventories here; they drift. Use these durable routes.
 
 **Remote CI Repair**
 
-- The deterministic repair packet is built by `runtime/agent/remote_ci_repair_tasks.py` and `remote_ci_repair_packet.py` under `tools/pivan-harness/`; `EditorKanban` composes the explicit failed-job gesture with normal Kanban Start. Repair does not use the ordinary launch path, and the retained diagnostic prompt ID is not a launch contract. See the [owning-task contract](monitoring-workflows.md#explicit-remote-ci-repair-t1250).
+- The deterministic repair packet is built by `runtime/agent/remote_ci_repair_tasks.py` and `remote_ci_repair_packet.py` under `tools/pivan-harness/`; `EditorKanban` composes the explicit failed-job gesture with normal Kanban Start. Repair does not use the ordinary launch path, and the retained diagnostic prompt ID is not a launch contract. See the [owning-task contract](monitoring-workflows.md#explicit-remote-ci-repair).
 
 ## Guided Create and questionnaire source routing
 
@@ -155,6 +155,6 @@ Guided task creation is the **New AI Session → Create task** path. Do not conf
 ## Other routes
 
 - Dev bridge and screenshot smoke commands: [`dev-bridge.md`](dev-bridge.md).
-- Validation, checkout preparation and PRs: [validation read map](development-testing.md#validation), [preparation](development-testing.md#prepare-a-checkout) and [PR delivery](development-testing.md#propose-a-change); CI internals: [`ci-infrastructure.md`](ci-infrastructure.md).
+- Validation, checkout preparation and PRs: [validation read map](development-testing.md#validation), [preparation](contributor-setup.md#prepare-a-checkout) and [PR delivery](development-testing.md#propose-a-change); CI internals: [`ci-infrastructure.md`](ci-infrastructure.md).
 - Release-note fragments and release-cut workflow: [`release-notes.md`](release-notes.md).
 - Blank windows, HMR storms, cursor jumps, stale process groups, recurring Pi RPC gotchas: [`gotchas.md`](gotchas.md).

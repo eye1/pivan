@@ -12,7 +12,7 @@ repair worker or CI-driven Git sync.
 | Durable remote facts       | `tools/pivan-harness/runtime/agent/branch_health_store.py`: selected-workspace Git-private atomic state, short persistence lock, generation checks and independent single-flight observation                                                                              |
 | Provider evidence          | `branch_health_provider.py` and private `branch_health_transport.py`: bounded fresh GitHub repository/protection/tip/workflow/run/attempt/job acquisition                                                                                                                 |
 | Enrollment/reduction       | `branch_health.py` / `branch_health_latest.py`: canonical repositories, fair latest reporting and retained legacy/frozen facts                                                                                                                                            |
-| Routine portable entry     | `rh-kanban-remote-ci.py` and app operation `remote-ci.observe` call `remote_ci_registration.py`. `observe_workspace_result` observes branch health, then records the [change-size breakdown](pivan-harness-cli.md#pr-change-size-breakdown) for provider-merged task PRs. |
+| Routine portable entry     | `rh-kanban-remote-ci.py` and app operation `remote-ci.observe` call `remote_ci_registration.py`. `observe_workspace_result` observes branch health, then records the [change-size breakdown](cli/source.md#pr-change-size-breakdown) for provider-merged task PRs. |
 | Native projection/lifetime | Domain/application remote CI plus `src-tauri/src/remote_ci_ops`: validate versioned facts, retain the existing scheduler, no executor/notification callback                                                                                                               |
 | Remote frontend lifetime   | `features/monitoring/application/remoteMonitor.ts`, hooks/state: selected workspace root, subscribe before start, reject late/foreign snapshots                                                                                                                           |
 | Pure remote decisions      | `features/monitoring/domain/branchHealth.ts`, indicator/policy helpers: versioned projection, branch attention and unavailable/freshness semantics                                                                                                                        |
@@ -45,8 +45,6 @@ larger intervals retain their requested start spacing. Neither timer requests Gi
 sync. Missing workspace stops its lifetime; empty remote enrollment does not stop
 workspace observation or mean CI passed.
 
-<a id="protected-branch-health-t1625"></a>
-
 ## Protected-branch health
 
 Read [Contracts and single owners](#contracts-and-single-owners), then
@@ -57,7 +55,7 @@ Wire/consumer changes add [wire compatibility](#wire-presentation-and-finite-tas
 widget work adds [report presentation](#protected-health-report-presentation), and
 Task Details or attribution work adds [finite results](#finite-task-results-and-historical-evidence).
 Shared reductions affect wire and presentation too; union those reads. The complete
-[fixture scenario](dev-bridge/git-ci-fixtures.md#protected-branch-monitoring-t1625)
+[fixture scenario](dev-bridge/git-ci-fixtures.md#protected-branch-monitoring)
 is selected for validation, not an unrelated runtime prerequisite.
 
 ## Enrollment and canonical identity
@@ -108,7 +106,7 @@ Normal monitoring is **latest execution reporting**, not a protected-tip/
 event/history audit. Current identity is numeric/canonical repository,
 workflow ID and actual protected ref, including release paths. This is not proof
 of current HEAD, delivered revision, job coverage or repository-wide health.
-Independent [checked merge](pivan-harness-cli.md#saved-repository-ci-setup), explicit
+Independent [checked merge](cli/source.md#saved-repository-ci-setup), explicit
 hosted evidence and fresh Repair inspection retain their own stricter readers.
 
 At metadata refresh, complete Actions workflow inventory supplies current ID,
@@ -345,8 +343,6 @@ Grouping and raw receipt details are unchanged; historical success is not a fini
 revision result. Done, merged, empty requests and enrollment alone never imply
 checked=true. Historical records have no Repair affordance; exact failed protected-run actions belong to the current report, without inventing historical provenance.
 
-<a id="equivalent-post-merge-enrollment-t1609"></a>
-
 ## Equivalent post-merge enrollment
 
 Ordinary direct/PR/finalizer registration returns a durable repository-enrollment
@@ -363,8 +359,6 @@ owns enrollment and classifies provider and retained facts for the
 `remote_ci_observation.py` coverage reader. Unknown/ambiguous
 identity refuses, and raw historical receipts are never retrofitted.
 
-<a id="concurrent-close-and-observation-persistence-t1444"></a>
-
 ## Concurrent close and observation persistence
 
 Routine branch observation writes only its Git-private state, not historical
@@ -377,11 +371,9 @@ lifecycle or authority updates across a close.
 Finalizer tail failures retain accepted closure as `finalized-partial` with exact
 unfinished enrollment facts. Use the printed supported recovery only after current
 controls/ownership and prior effects are inspected. Do not unlink locks, blindly
-retry or reaccept lifecycle. [Attributed completion](terminal-evidence.md#attributed-completion-t1229)
+retry or reaccept lifecycle. [Attributed completion](terminal-evidence.md#attributed-completion)
 owns that ceremony. Per-file atomic writes are not a multi-file transaction or
 worker/merge certificate.
-
-<a id="exact-revocable-unattended-merge-t1230"></a>
 
 ## Exact revocable unattended merge
 
@@ -391,8 +383,8 @@ no merge or dispatch port. Foreground delivery alone owns authorized checked
 merge and provider confirmation.
 
 For managed delivery, apply [task's unified run contract](../src-tauri/harness-skills/.agents/skills/task/SKILL.md#unified-run-contract).
-The [foreground observer](pivan-harness-cli.md#bounded-foreground-ci-observation)
-and [checked-merge contract](pivan-harness-cli.md#foreground-pr-merge-and-primary-sync)
+The [foreground observer](cli/source.md#bounded-foreground-ci-observation)
+and [checked-merge contract](cli/source.md#foreground-pr-merge-and-primary-sync)
 own saved setup, trusted exact-head/current-attempt results and progressing-timeout
 handling. Branch health, enrollment and historical coverage are not those delivery
 checks; post-merge branch health remains asynchronous.
@@ -403,8 +395,6 @@ Marked/in-flight/unknown external effects require provider observation, never re
 or a rollback claim. A confirmed merge does not authorize retrospective task-history
 rewrites; explicit current enrollment can record its finite context. Already-running
 old participants may still finish an external effect; source delivery cannot undo it.
-
-<a id="registered-asynchronous-failure-lifecycle-t1192"></a>
 
 ## Registered asynchronous failure lifecycle
 
@@ -417,8 +407,6 @@ Ordinary agent close requires all agreed delivery PRs confirmed merged and remai
 work complete unless the operator explicitly accepts that particular unfinished
 delivery. No lifecycle state grants merge, repair, Start, release or cleanup.
 
-<a id="incremental-obligation-resolution-t1238"></a>
-
 ## Retained CI receipts and enrollment reuse
 
 Saved CI receipts remain readable in Task Details and can prevent duplicate explicit
@@ -426,8 +414,6 @@ hosted-CI enrollment when exact request identity and provider evidence agree. Ra
 job conclusions and adverse history are preserved. A receipt is not a fresh
 required check, and repository enrollment alone is not proof of success. The harness
 does not reconstruct per-job coverage by interpreting old workflow versions.
-
-<a id="successful-same-run-reruns-t1373"></a>
 
 ### Successful same-run reruns
 
@@ -440,16 +426,12 @@ Same-repository PR runs need actual `head_repository`; forks/unknown events and
 `pull_request_target` refuse. Distinct runs require creation order and inclusion.
 Later adverse attempts cannot borrow older success.
 
-<a id="complementary-incremental-repair-witnesses-t1297"></a>
-
 ### Retained repair incidents
 
 Frozen [repair cohort](../tools/pivan-harness/tests/fixtures/incremental-repair-cohort.md)
 and [captured incidents](../tools/pivan-harness/tests/fixtures/remote-ci-incidents.md)
 retain their original receipts. A later workflow result does not rewrite an older
 job result or create a synthetic job.
-
-<a id="canonical-coverage-reader-compatibility-t1275"></a>
 
 ### Canonical coverage reader compatibility
 
@@ -458,8 +440,6 @@ required checks and optional exact feature/merge/PR binding. Typed readers prese
 it and compatible opaque data; absent witnesses stay absent. Representation is not
 proof, consent or success. Ordinary metadata writers preserve original timing and
 adverse/unknown fields; no render-time or historical recovery migration occurs.
-
-<a id="explicit-remote-ci-repair-t1250"></a>
 
 ## Explicit Remote CI Repair
 
@@ -537,9 +517,7 @@ scheduled workflow, after the correction is on the affected branch, the worker m
 same-workflow run on that fixed branch and must prove its relevant coverage succeeded and the warning
 cleared. Cancellation, arbitrary reruns, release/deploy, installed patch/restart, historical migration
 or cleanup do not follow.
-See [typed repair operations](app-operations.md#deterministic-owning-remote-ci-repair-t1545).
-
-<a id="remote-failure-notifications-t1041"></a>
+See [typed repair operations](app-operations.md#deterministic-owning-remote-ci-repair).
 
 ## Remote failure notifications
 
@@ -552,8 +530,6 @@ replayed, reset or retroactively settled. Retained native historical-session saf
 adapters do not revive notification delivery. Apply [runtime adoption](components-overview.md#runtime-dependencies-and-delivery)
 to old installed participants.
 
-<a id="repair-diagnostic-presentation-t1485"></a>
-
 ## Repair diagnostic presentation
 
 The maintained pure `lib/repairDiagnosticPresentation.ts` formatter treats supplied
@@ -564,8 +540,6 @@ surrogate pairs are not split. Missing evidence and shortened/omitted evidence a
 distinct. Current limits include eight failed/pending local checks, eight remote
 requirements, twelve sync files and 2,400-unit errors. This is presentation, not
 security enforcement or ticket/Start/delivery authority; live rechecks still bind.
-
-<a id="deliberate-indicator-details-t1530"></a>
 
 ## Deliberate indicator details
 

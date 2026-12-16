@@ -57,7 +57,7 @@ Use the harness observer, not ad-hoc polling loops:
 pivan-harness task-ci-wait --task <absolute-task-path> --repository <owner/name> --pr <n> --head <full-sha> --base <branch>
 ```
 
-If it times out while checks are progressing, run it again. See the [CI wait contract](https://github.com/eye1/pivan/blob/main/docs/pivan-harness-cli.md#bounded-foreground-ci-observation) for timing and outcomes.
+If it times out while checks are progressing, run it again. See the [CI wait contract](https://github.com/eye1/pivan/blob/main/docs/cli/source.md#bounded-foreground-ci-observation) for timing and outcomes.
 
 ## Diagnosing CI failures
 

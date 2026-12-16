@@ -144,6 +144,7 @@
       "role": "Task friction counts, Pi session and friction scan parsing, redaction, aggregation and pure report formatting.",
       "modules": [
         "friction_entry_rules",
+        "friction_read_paths",
         "friction_scan_rules"
       ]
     },
@@ -431,7 +432,7 @@
     {"module": "app_interface", "bytes": 17239, "reason": "Route read-only idle handoff inspection to the same target verifier as ready production."},
     {"module": "branch_health", "bytes": 7783, "reason": "Enrollment and report rules moved to domain; locked sequencing stays in application."},
     {"module": "branch_health_store", "bytes": 6378, "reason": "Store validation moved to domain; file and lock mechanics, including the typed busy refusal, stay in the adapter."},
-    {"module": "cli", "bytes": 33909, "reason": "Explain checked sync and automatic PR references in grouped help."},
+    {"module": "cli", "bytes": 33886, "reason": "Explain checked sync and automatic PR references in grouped help."},
     {"module": "kanban_pr_disposition", "bytes": 3731, "reason": "Acquire Kanban before the task snapshot with explicit command waits."},
     {"module": "kanban_pr_record", "bytes": 2764, "reason": "Apply the shared caller-relative path contract at the existing CLI boundary (T2200)."},
     {"module": "kanban_transition", "bytes": 5775, "reason": "Apply the shared caller-relative path contract at the existing CLI boundary (T2200)."},
