@@ -171,7 +171,6 @@
     "src/__tests__/monitoringStory.test.tsx": "dom",
     "src/__tests__/nativeEditMenu.test.ts": "dom",
     "src/__tests__/nativeTransport.test.ts": "dom",
-    "src/__tests__/openSessionRestore.test.tsx": "dom",
     "src/__tests__/performanceTrace.test.ts": "dom",
     "src/__tests__/piResponseMeasurement.test.tsx": "dom",
     "src/__tests__/piRpcEventHelpers.test.ts": "dom",
@@ -418,7 +417,6 @@
     "src/__tests__/mergeDelegation.test.tsx": 4767,
     "src/__tests__/modelChoiceContext.test.tsx": 3283,
     "src/__tests__/monitoringStory.test.tsx": 7792,
-    "src/__tests__/openSessionRestore.test.tsx": 12981,
     "src/__tests__/piResponseMeasurement.test.tsx": 28618,
     "src/__tests__/piSessionCompactions.test.tsx": 4761,
     "src/__tests__/piSessionOperatorMessages.test.tsx": 4638,
@@ -594,6 +592,7 @@
   "journeys": {
     "src/__tests__/PiHarnessPanel.journey.test.tsx": "session-interaction",
     "src/__tests__/PiSessionPanel.journey.test.tsx": "session-launch",
+    "src/__tests__/openSessionRestore.journey.test.tsx": "session-launch",
     "src/__tests__/TaskCockpitActivity.journey.test.tsx": "cockpit",
     "src/__tests__/TaskCockpitCreate.journey.test.tsx": "cockpit",
     "src/__tests__/TaskCockpitDetails.journey.test.tsx": "cockpit",

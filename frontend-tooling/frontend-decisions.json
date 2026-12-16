@@ -100,11 +100,6 @@
     },
     {
       "flag": "workflowInside",
-      "path": "src/features/session-launch/hooks/useOpenSessionRestore.ts",
-      "reason": "Session restore and launch slice extracts restore eligibility, sequencing and outcome aggregation."
-    },
-    {
-      "flag": "workflowInside",
       "path": "src/features/session-launch/ui/NewPiSessionModeDialog.tsx",
       "reason": "Session restore and launch slice extracts launch input and restored session routing decisions."
     },
@@ -174,11 +169,6 @@
       "path": "src/features/session-launch/hooks/useEditorPiSessionLaunchActions.ts",
       "bytes": 9958,
       "reason": "Holds editor session launch actions and repair dialog lifetimes."
-    },
-    {
-      "path": "src/features/session-launch/hooks/useOpenSessionRestore.ts",
-      "bytes": 9469,
-      "reason": "Holds open-session discovery, restore progress and summary handling."
     },
     {
       "path": "src/features/session-launch/ui/NewPiSessionModeDialog.tsx",
