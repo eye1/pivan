@@ -88,7 +88,7 @@ For an isolated running Session fixture, use `raw '{"type":"press-ctrl-c-selecto
 
 ## Editor shortcut smoke
 
-Use `raw '{"type":"press-editor-shortcut","selector":".editor-panel","key":"7"}'` in the full development bridge. Only `5`, `6`, `7` (command only) and `N` (shift-command) are accepted. It uses the same synthetic keydown semantics as the arrow command. Assert the resulting pressed surface or New AI Session dialog separately.
+Use `raw '{"type":"press-editor-shortcut","selector":".editor-panel","key":"7"}'` in the full development bridge. It accepts `5`, `6`, `7` or `e` (command only), and `N` (shift-command). It uses the same synthetic keydown semantics as the arrow command. Assert the resulting pressed surface, Recent files picker or New AI Session dialog separately.
 
 ## Synthetic image paste
 

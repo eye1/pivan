@@ -47,6 +47,15 @@ export function RecentsPickerModal() {
     selected?.scrollIntoView({ block: "nearest" });
   }, [selectedIndex, visible]);
 
+  const openEntry = useCallback(
+    (entry: RecentsEntry | undefined) => {
+      if (!entry) return;
+      dispatch(openFile({ path: entry.path, source: entry.source }));
+      dispatch(userRecentsPickerHidden());
+    },
+    [dispatch],
+  );
+
   useEffect(() => {
     if (!visible) return;
 
@@ -84,11 +93,7 @@ export function RecentsPickerModal() {
       if (e.key === "Enter") {
         e.preventDefault();
         e.stopPropagation();
-        const entry = entries[selectedIndex];
-        if (entry) {
-          dispatch(openFile({ path: entry.path, source: entry.source }));
-          dispatch(userRecentsPickerHidden());
-        }
+        openEntry(entries[selectedIndex]);
         return;
       }
       if (e.key.length === 1 && !e.metaKey && !e.ctrlKey) {
@@ -98,7 +103,7 @@ export function RecentsPickerModal() {
 
     window.addEventListener("keydown", handleKeyDown, { capture: true });
     return () => window.removeEventListener("keydown", handleKeyDown, { capture: true });
-  }, [visible, dispatch, entries, selectedIndex]);
+  }, [visible, dispatch, entries, selectedIndex, openEntry]);
 
   const handleBackdropClick = useCallback(
     (e: React.MouseEvent) => {
@@ -141,13 +146,7 @@ export function RecentsPickerModal() {
               e.stopPropagation();
               if (e.key === "Escape") dispatch(userRecentsPickerHidden());
               if (e.key === "ArrowUp") listRef.current?.focus();
-              if (e.key === "Enter") {
-                const entry = entries[selectedIndex];
-                if (entry) {
-                  dispatch(openFile({ path: entry.path, source: entry.source }));
-                  dispatch(userRecentsPickerHidden());
-                }
-              }
+              if (e.key === "Enter") openEntry(entries[selectedIndex]);
             }
           }}
         />
@@ -163,10 +162,7 @@ export function RecentsPickerModal() {
                 <button
                   key={entry.path}
                   className={`recents-picker-item${idx === selectedIndex ? " selected" : ""}`}
-                  onClick={() => {
-                    dispatch(openFile({ path: entry.path, source: entry.source }));
-                    dispatch(userRecentsPickerHidden());
-                  }}
+                  onClick={() => openEntry(entry)}
                   onMouseEnter={() => setSelectedIndex(idx)}
                 >
                   <span className="recents-picker-filename">{filename}</span>

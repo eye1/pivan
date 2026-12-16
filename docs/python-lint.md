@@ -1,10 +1,14 @@
 # Python correctness lint
 
-Ruff checks Python 3.12 correctness: Pyflakes (`F`), syntax errors (`E9`) and
+Ruff checks Python 3.12 with Pyflakes (`F`), syntax checks (`E9`) and
 flake8-bugbear (`B`), except `B904` (explicit exception chaining) and `B905`
-(explicit `zip` strictness). Ruff does not format or sort imports. Under `tests/`
-and `test-fixtures/` directories, `F401` and `F811` are disabled to accommodate
-fixture imports and redefinitions. The other rules still apply.
+(explicit `zip` strictness). It also checks for unsafe calls with the security
+rules selected in [`ruff.toml`](../ruff.toml), rejects unused or blanket `noqa`
+directives (`RUF100`, `PGH004`), and rejects functions above a McCabe complexity
+of 128 (`C901`). Under `tests/` and `test-fixtures/`, `F401` and `F811` are
+ignored for fixture imports and redefinitions, and `S108` is ignored for
+hard-coded temporary paths. All other selected rules still apply. Ruff does
+not format or sort imports.
 
 From the repository root, using the [prepared Python environment](development-testing.md#prepare-a-checkout):
 

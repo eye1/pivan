@@ -163,10 +163,10 @@ def lock_clock_waits(directory):
     return [wait for wait in map(float, log.read_text().splitlines()) if wait] if log.exists() else []
 
 
-def executable(path, body, shell="sh"):
+def executable(path, body, interpreter="sh"):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(f"#!/bin/{shell}\n{body}")
+    path.write_text(f"#!/bin/{interpreter}\n{body}")
     path.chmod(0o755)
     return path
 
