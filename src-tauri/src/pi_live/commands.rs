@@ -66,7 +66,10 @@ pub(super) fn encode(original: &str, value: &Value) -> Result<String, String> {
         _ => return Ok(original.to_owned()),
     };
     if let Some(id) = value.get("id") {
-        command["id"] = id.clone();
+        command
+            .as_object_mut()
+            .ok_or("Invalid Pi command")?
+            .insert("id".into(), id.clone());
     }
     serde_json::to_string(&command).map_err(|error| error.to_string())
 }

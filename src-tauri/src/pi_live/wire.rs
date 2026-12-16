@@ -1,11 +1,13 @@
-use crate::pi_protocol::{
-    error_message_from_value, message_content_text, project_assistant_message, sanitize_diagnostic,
-    text_mentions_provider_rate_limit_error, tool_call_block_input, tool_failure_detail,
-    unknown_event_error_message_from_value,
+use crate::pi_protocol::project_assistant_message;
+use pivan_domain::pi_history::protocol::{
+    error_message_from_value, message_content_text, text_mentions_provider_rate_limit_error,
+    tool_call_block_input, tool_failure_detail, unknown_event_error_message_from_value,
 };
+use pivan_domain::pi_history::redaction::sanitize_diagnostic;
 use pivan_domain::pi_live::{
     connection_recovery::transient_connection_error, PiRpcEvent, PiRpcSkippedReason,
 };
+use serde_json::Value;
 pub(super) fn text_mentions_context_overflow(text: &str) -> bool {
     let lower = text.to_ascii_lowercase();
     lower.contains("context_length_exceeded")
@@ -15,11 +17,11 @@ pub(super) fn text_mentions_context_overflow(text: &str) -> bool {
         || lower.contains("input exceeds")
 }
 
-pub(super) fn json_mentions_context_overflow(value: &serde_json::Value) -> bool {
+pub(super) fn json_mentions_context_overflow(value: &Value) -> bool {
     match value {
-        serde_json::Value::String(text) => text_mentions_context_overflow(text),
-        serde_json::Value::Array(items) => items.iter().any(json_mentions_context_overflow),
-        serde_json::Value::Object(map) => map.values().any(json_mentions_context_overflow),
+        Value::String(text) => text_mentions_context_overflow(text),
+        Value::Array(items) => items.iter().any(json_mentions_context_overflow),
+        Value::Object(map) => map.values().any(json_mentions_context_overflow),
         _ => false,
     }
 }
@@ -29,7 +31,7 @@ pub(crate) fn map_raw_event(raw: &str) -> PiRpcEvent {
     if record.is_empty() {
         return PiRpcEvent::Skipped(PiRpcSkippedReason::Internal);
     }
-    let val: serde_json::Value = match serde_json::from_str(record) {
+    let val: Value = match serde_json::from_str(record) {
         Ok(value) => value,
         Err(_) if is_malformed_streaming_toolcall_delta(record) => {
             return PiRpcEvent::Skipped(PiRpcSkippedReason::Internal);
@@ -41,16 +43,22 @@ pub(crate) fn map_raw_event(raw: &str) -> PiRpcEvent {
         return response;
     }
 
-    match val["type"].as_str().unwrap_or("") {
+    let event_type = val.get("type").and_then(Value::as_str);
+    match event_type.unwrap_or("") {
         "agent_start" => PiRpcEvent::AgentStart,
         "agent_end" => {
-            let will_retry = val["willRetry"].as_bool().unwrap_or(false);
-            match val["messages"].as_array().and_then(|messages| {
-                messages
-                    .iter()
-                    .rev()
-                    .find(|message| message["role"] == "assistant")
-            }) {
+            let will_retry = val
+                .get("willRetry")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            match val
+                .get("messages")
+                .and_then(Value::as_array)
+                .and_then(|messages| {
+                    messages.iter().rev().find(|message| {
+                        message.get("role").and_then(Value::as_str) == Some("assistant")
+                    })
+                }) {
                 Some(message) => PiRpcEvent::AssistantBoundary {
                     message: project_assistant_message(message),
                     will_retry,
@@ -59,11 +67,13 @@ pub(crate) fn map_raw_event(raw: &str) -> PiRpcEvent {
             }
         }
         "agent_settled" => PiRpcEvent::AgentSettled {
-            aborted: val.get("aborted").and_then(serde_json::Value::as_bool),
+            aborted: val.get("aborted").and_then(Value::as_bool),
         },
         "turn_start" => PiRpcEvent::TurnStart,
-        "turn_end" if val["message"]["role"] == "assistant" => map_message_end_event(&val),
-        "turn_end" => PiRpcEvent::TurnEnd,
+        "turn_end" => match val.pointer("/message/role").and_then(Value::as_str) {
+            Some("assistant") => map_message_end_event(&val),
+            _ => PiRpcEvent::TurnEnd,
+        },
         "message_start" => PiRpcEvent::Skipped(PiRpcSkippedReason::Internal),
         "message_update" => map_message_update_event(&val),
         "message_end" => map_message_end_event(&val),
@@ -108,7 +118,7 @@ pub(crate) fn map_raw_event(raw: &str) -> PiRpcEvent {
                 };
             }
             PiRpcEvent::Progress {
-                event_type: val["type"].as_str().unwrap_or("unknown").to_string(),
+                event_type: event_type.unwrap_or("unknown").to_string(),
                 message: "Unknown Pi RPC event ignored".to_string(),
                 transient_connection: false,
                 attempt: None,
@@ -136,7 +146,7 @@ pub(super) fn is_malformed_streaming_toolcall_delta(raw: &str) -> bool {
     raw.contains("\"message_update\"") && raw.contains("\"toolcall_delta\"")
 }
 
-pub(super) fn map_response_event(val: &serde_json::Value) -> Option<PiRpcEvent> {
+pub(super) fn map_response_event(val: &Value) -> Option<PiRpcEvent> {
     if val.get("type").and_then(|v| v.as_str()) != Some("response") {
         return None;
     }
@@ -146,7 +156,7 @@ pub(super) fn map_response_event(val: &serde_json::Value) -> Option<PiRpcEvent> 
         .map(|command| PiRpcEvent::Response {
             id: val.get("id").cloned(),
             command: command.to_string(),
-            data: val.get("data").cloned().unwrap_or(serde_json::Value::Null),
+            data: val.get("data").cloned().unwrap_or(Value::Null),
             success: val
                 .get("success")
                 .and_then(|v| v.as_bool())
@@ -155,7 +165,7 @@ pub(super) fn map_response_event(val: &serde_json::Value) -> Option<PiRpcEvent> 
         })
 }
 
-pub(super) fn map_message_update_event(val: &serde_json::Value) -> PiRpcEvent {
+pub(super) fn map_message_update_event(val: &Value) -> PiRpcEvent {
     let Some(assistant_event) = val.get("assistantMessageEvent") else {
         return PiRpcEvent::Skipped(PiRpcSkippedReason::Internal);
     };
@@ -193,7 +203,7 @@ pub(super) fn map_message_update_event(val: &serde_json::Value) -> PiRpcEvent {
     }
 }
 
-pub(super) fn map_text_delta_event(assistant_event: &serde_json::Value) -> PiRpcEvent {
+pub(super) fn map_text_delta_event(assistant_event: &Value) -> PiRpcEvent {
     let delta = assistant_event
         .get("delta")
         .and_then(|v| v.as_str())
@@ -206,7 +216,7 @@ pub(super) fn map_text_delta_event(assistant_event: &serde_json::Value) -> PiRpc
     }
 }
 
-pub(super) fn map_thinking_delta_event(assistant_event: &serde_json::Value) -> PiRpcEvent {
+pub(super) fn map_thinking_delta_event(assistant_event: &Value) -> PiRpcEvent {
     let delta = assistant_event
         .get("delta")
         .and_then(|v| v.as_str())
@@ -219,14 +229,12 @@ pub(super) fn map_thinking_delta_event(assistant_event: &serde_json::Value) -> P
     }
 }
 
-pub(super) fn map_toolcall_start_event(
-    val: &serde_json::Value,
-    assistant_event: &serde_json::Value,
-) -> PiRpcEvent {
+pub(super) fn map_toolcall_start_event(val: &Value, assistant_event: &Value) -> PiRpcEvent {
     let content_index = message_update_content_index(assistant_event);
-    let direct_identity = assistant_event["id"]
-        .as_str()
-        .zip(assistant_event["toolName"].as_str())
+    let direct_identity = assistant_event
+        .get("id")
+        .and_then(Value::as_str)
+        .zip(assistant_event.get("toolName").and_then(Value::as_str))
         .filter(|(id, name)| !id.trim().is_empty() && !name.trim().is_empty());
     let (tool_call_id, tool_name) = direct_identity
         .map(|(id, name)| (id.to_string(), name.to_string()))
@@ -255,7 +263,7 @@ pub(super) fn map_toolcall_start_event(
     }
 }
 
-pub(super) fn map_toolcall_delta_event(assistant_event: &serde_json::Value) -> PiRpcEvent {
+pub(super) fn map_toolcall_delta_event(assistant_event: &Value) -> PiRpcEvent {
     let content_index = message_update_content_index(assistant_event);
     let delta = assistant_event
         .get("delta")
@@ -272,7 +280,7 @@ pub(super) fn map_toolcall_delta_event(assistant_event: &serde_json::Value) -> P
     }
 }
 
-pub(super) fn map_toolcall_end_event(assistant_event: &serde_json::Value) -> PiRpcEvent {
+pub(super) fn map_toolcall_end_event(assistant_event: &Value) -> PiRpcEvent {
     let content_index = message_update_content_index(assistant_event);
     let Some(tool_call) = assistant_event.get("toolCall") else {
         return PiRpcEvent::Skipped(PiRpcSkippedReason::Internal);
@@ -294,7 +302,7 @@ pub(super) fn map_toolcall_end_event(assistant_event: &serde_json::Value) -> PiR
     }
 }
 
-pub(super) fn message_update_content_index(assistant_event: &serde_json::Value) -> usize {
+pub(super) fn message_update_content_index(assistant_event: &Value) -> usize {
     assistant_event
         .get("contentIndex")
         .and_then(|v| v.as_u64())
@@ -302,43 +310,61 @@ pub(super) fn message_update_content_index(assistant_event: &serde_json::Value) 
 }
 
 pub(super) fn message_tool_use_at_content_index(
-    val: &serde_json::Value,
+    val: &Value,
     content_index: usize,
-) -> Option<&serde_json::Value> {
+) -> Option<&Value> {
     val.get("message")
         .and_then(|m| m.get("content"))
         .and_then(|c| c.as_array())
         .and_then(|blocks| blocks.get(content_index))
-        .filter(|block| matches!(block["type"].as_str(), Some("tool_use" | "toolCall")))
+        .filter(|block| {
+            matches!(
+                block.get("type").and_then(Value::as_str),
+                Some("tool_use" | "toolCall")
+            )
+        })
 }
 
-pub(super) fn map_message_end_event(val: &serde_json::Value) -> PiRpcEvent {
+pub(super) fn map_message_end_event(val: &Value) -> PiRpcEvent {
     PiRpcEvent::MessageEnd {
         message: val.get("message").map(project_assistant_message),
     }
 }
 
-pub(super) fn map_tool_execution_start_event(val: &serde_json::Value) -> PiRpcEvent {
+pub(super) fn map_tool_execution_start_event(val: &Value) -> PiRpcEvent {
     PiRpcEvent::ToolUse {
-        id: val["toolCallId"].as_str().unwrap_or("").to_string(),
-        name: val["toolName"].as_str().unwrap_or("tool").to_string(),
-        input: val["args"].clone(),
+        id: val
+            .get("toolCallId")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string(),
+        name: val
+            .get("toolName")
+            .and_then(Value::as_str)
+            .unwrap_or("tool")
+            .to_string(),
+        input: val.get("args").cloned().unwrap_or_default(),
     }
 }
 
-pub(super) fn map_tool_execution_update_event(val: &serde_json::Value) -> PiRpcEvent {
+pub(super) fn map_tool_execution_update_event(val: &Value) -> PiRpcEvent {
     PiRpcEvent::ToolExecutionUpdate {
-        tool_use_id: val["toolCallId"].as_str().unwrap_or("").to_string(),
-        name: val["toolName"].as_str().unwrap_or("tool").to_string(),
-        input: val.get("args").cloned().unwrap_or(serde_json::Value::Null),
-        partial_result: val
-            .get("partialResult")
-            .cloned()
-            .unwrap_or(serde_json::Value::Null),
+        tool_use_id: val
+            .get("toolCallId")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string(),
+        name: val
+            .get("toolName")
+            .and_then(Value::as_str)
+            .unwrap_or("tool")
+            .to_string(),
+        input: val.get("args").cloned().unwrap_or(Value::Null),
+        partial_result: val.get("partialResult").cloned().unwrap_or(Value::Null),
     }
 }
 
-pub(super) fn map_bash_execution_update_event(val: &serde_json::Value) -> PiRpcEvent {
+pub(super) fn map_bash_execution_update_event(val: &Value) -> PiRpcEvent {
     let id = val
         .get("id")
         .and_then(|v| v.as_str())
@@ -353,18 +379,23 @@ pub(super) fn map_bash_execution_update_event(val: &serde_json::Value) -> PiRpcE
             .or_else(|| val.get("output"))
             .or_else(|| val.get("delta"))
             .cloned()
-            .unwrap_or(serde_json::Value::Null),
+            .unwrap_or(Value::Null),
     }
 }
 
-pub(super) fn map_tool_execution_end_event(val: &serde_json::Value) -> PiRpcEvent {
-    let is_error = val["isError"].as_bool().unwrap_or(false);
-    let content = message_content_text(&val["result"]["content"]);
+pub(super) fn map_tool_execution_end_event(val: &Value) -> PiRpcEvent {
+    let is_error = val.get("isError").and_then(Value::as_bool).unwrap_or(false);
+    let content = message_content_text(val.pointer("/result/content").unwrap_or(&Value::Null));
     PiRpcEvent::ToolResult {
-        duration_ms: val["durationMs"]
-            .as_f64()
+        duration_ms: val
+            .get("durationMs")
+            .and_then(Value::as_f64)
             .filter(|n| n.is_finite() && *n >= 0.0 && *n <= 9_007_199_254_740_991.0),
-        tool_use_id: val["toolCallId"].as_str().unwrap_or("").to_string(),
+        tool_use_id: val
+            .get("toolCallId")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string(),
         content: if is_error {
             tool_failure_detail(&content)
         } else {
@@ -378,11 +409,11 @@ pub(super) fn map_tool_execution_end_event(val: &serde_json::Value) -> PiRpcEven
     }
 }
 
-pub(super) fn map_queue_update_event(val: &serde_json::Value) -> PiRpcEvent {
+pub(super) fn map_queue_update_event(val: &Value) -> PiRpcEvent {
     let count = |canonical: &str, aliases: &[&str], numeric: &str| {
         val[canonical]
             .as_array()
-            .filter(|items| items.iter().all(serde_json::Value::is_string))
+            .filter(|items| items.iter().all(Value::is_string))
             .map(Vec::len)
             .or_else(|| {
                 aliases
@@ -403,11 +434,16 @@ pub(super) fn map_queue_update_event(val: &serde_json::Value) -> PiRpcEvent {
     }
 }
 
-pub(super) fn map_progress_event(val: &serde_json::Value) -> PiRpcEvent {
-    let event_type = if val["type"] == "auto_retry_end" && val["success"] == false {
+pub(super) fn map_progress_event(val: &Value) -> PiRpcEvent {
+    let event_type = if val.get("type").and_then(Value::as_str) == Some("auto_retry_end")
+        && val.get("success").and_then(Value::as_bool) == Some(false)
+    {
         "auto_retry_failed".to_string()
     } else {
-        val["type"].as_str().unwrap_or("progress").to_string()
+        val.get("type")
+            .and_then(Value::as_str)
+            .unwrap_or("progress")
+            .to_string()
     };
     let message = val
         .get("errorMessage")
@@ -426,7 +462,7 @@ pub(super) fn map_progress_event(val: &serde_json::Value) -> PiRpcEvent {
         .unwrap_or(event_type.as_str())
         .to_string();
     let transient_connection = matches!(
-        val["type"].as_str(),
+        val.get("type").and_then(Value::as_str),
         Some("auto_retry_start" | "auto_retry_end")
     ) && transient_connection_error(&message);
     PiRpcEvent::Progress {
@@ -446,14 +482,25 @@ pub(super) fn map_progress_event(val: &serde_json::Value) -> PiRpcEvent {
     }
 }
 
-pub(super) fn map_extension_ui_request_event(val: &serde_json::Value) -> PiRpcEvent {
-    let method = val["method"].as_str().unwrap_or("notify").to_string();
+pub(super) fn map_extension_ui_request_event(val: &Value) -> PiRpcEvent {
+    let method = val
+        .get("method")
+        .and_then(Value::as_str)
+        .unwrap_or("notify")
+        .to_string();
     match method.as_str() {
         "select" => PiRpcEvent::Question {
-            id: val["id"].as_str().unwrap_or("").to_string(),
+            id: val
+                .get("id")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string(),
             method,
-            title: val["title"].as_str().map(|s| s.to_string()),
-            options: val["options"].as_array().map(|arr| {
+            title: val
+                .get("title")
+                .and_then(Value::as_str)
+                .map(|s| s.to_string()),
+            options: val.get("options").and_then(Value::as_array).map(|arr| {
                 arr.iter()
                     .filter_map(|v| v.as_str().map(|s| s.to_string()))
                     .collect()
@@ -461,25 +508,41 @@ pub(super) fn map_extension_ui_request_event(val: &serde_json::Value) -> PiRpcEv
             message: None,
         },
         "confirm" => PiRpcEvent::Question {
-            id: val["id"].as_str().unwrap_or("").to_string(),
+            id: val
+                .get("id")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string(),
             method,
             title: None,
             options: None,
-            message: val["message"].as_str().map(|s| s.to_string()),
+            message: val
+                .get("message")
+                .and_then(Value::as_str)
+                .map(|s| s.to_string()),
         },
         "input" | "editor" => PiRpcEvent::Question {
-            id: val["id"].as_str().unwrap_or("").to_string(),
+            id: val
+                .get("id")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string(),
             method,
             title: None,
             options: None,
-            message: val["placeholder"].as_str().map(|s| s.to_string()),
+            message: val
+                .get("placeholder")
+                .and_then(Value::as_str)
+                .map(|s| s.to_string()),
         },
-        "notify" if val["notifyType"] == "error" => map_progress_event(val),
+        "notify" if val.get("notifyType").and_then(Value::as_str) == Some("error") => {
+            map_progress_event(val)
+        }
         _ => PiRpcEvent::Skipped(PiRpcSkippedReason::FireAndForget),
     }
 }
 
-pub(super) fn map_compaction_start_event(val: &serde_json::Value) -> PiRpcEvent {
+pub(super) fn map_compaction_start_event(val: &Value) -> PiRpcEvent {
     PiRpcEvent::CompactionStart {
         reason: val
             .get("reason")
@@ -489,7 +552,7 @@ pub(super) fn map_compaction_start_event(val: &serde_json::Value) -> PiRpcEvent 
     }
 }
 
-pub(super) fn map_compaction_end_event(val: &serde_json::Value) -> PiRpcEvent {
+pub(super) fn map_compaction_end_event(val: &Value) -> PiRpcEvent {
     PiRpcEvent::CompactionEnd {
         reason: val
             .get("reason")
@@ -512,7 +575,7 @@ pub(super) fn map_compaction_end_event(val: &serde_json::Value) -> PiRpcEvent {
     }
 }
 
-pub(super) fn map_error_event(val: &serde_json::Value) -> PiRpcEvent {
+pub(super) fn map_error_event(val: &Value) -> PiRpcEvent {
     let error_value = val.get("error");
     let message = error_message_from_value(val);
 

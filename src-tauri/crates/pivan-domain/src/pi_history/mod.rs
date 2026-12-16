@@ -1,12 +1,16 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value as JsonValue;
+pub mod activity;
 pub mod activity_range;
 pub mod attachments;
 pub mod compactions;
 pub mod diff;
 pub mod inferred_reads;
 mod layout_compat;
+pub mod metadata;
 pub mod origin;
+pub mod protocol;
+pub mod redaction;
 pub mod settings;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -69,11 +73,11 @@ pub fn bounded_session_activity_entries(
 
 pub fn resume_settings_entry(entry: &JsonValue) -> JsonValue {
     serde_json::json!({
-        "id": entry["id"], "parentId": entry["parentId"], "type": entry["type"],
-        "provider": entry["provider"], "modelId": entry["modelId"],
-        "thinkingLevel": entry["thinkingLevel"],
-        "message": {"role": entry["message"]["role"],
-                    "provider": entry["message"]["provider"], "model": entry["message"]["model"]}
+        "id": entry.get("id"), "parentId": entry.get("parentId"), "type": entry.get("type"),
+        "provider": entry.get("provider"), "modelId": entry.get("modelId"),
+        "thinkingLevel": entry.get("thinkingLevel"),
+        "message": {"role": entry.pointer("/message/role"),
+                    "provider": entry.pointer("/message/provider"), "model": entry.pointer("/message/model")}
     })
 }
 
@@ -89,20 +93,25 @@ pub fn saved_session_settings(entries: &[JsonValue]) -> JsonValue {
     let mut thinking = None;
     let mut has_messages = false;
     for entry in branch {
-        match entry["type"].as_str() {
-            Some("thinking_level_change") => thinking = nonempty(&entry["thinkingLevel"]),
+        match entry.get("type").and_then(JsonValue::as_str) {
+            Some("thinking_level_change") => {
+                thinking = entry.get("thinkingLevel").and_then(nonempty)
+            }
             Some("model_change") => {
-                model = match (nonempty(&entry["provider"]), nonempty(&entry["modelId"])) {
+                model = match (
+                    entry.get("provider").and_then(nonempty),
+                    entry.get("modelId").and_then(nonempty),
+                ) {
                     (Some(provider), Some(id)) => serde_json::json!({"provider":provider,"id":id}),
                     _ => JsonValue::Null,
                 };
             }
             Some("message") => {
                 has_messages = true;
-                if entry["message"]["role"] == "assistant" {
+                if entry.pointer("/message/role").and_then(JsonValue::as_str) == Some("assistant") {
                     model = match (
-                        nonempty(&entry["message"]["provider"]),
-                        nonempty(&entry["message"]["model"]),
+                        entry.pointer("/message/provider").and_then(nonempty),
+                        entry.pointer("/message/model").and_then(nonempty),
                     ) {
                         (Some(provider), Some(id)) => {
                             serde_json::json!({"provider":provider,"id":id})

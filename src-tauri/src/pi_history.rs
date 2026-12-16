@@ -1,18 +1,15 @@
-use crate::pi_protocol::{
-    assistant_failure, block_text, error_message_from_value, input_path, is_tool_call_block,
-    is_tool_call_type, message_content_text, tool_call_block_id, tool_call_block_input,
-    tool_call_block_name, tool_failure_detail,
-};
-use crate::pi_rpc_diff::diff_payload_from_pi_tool_diff;
+use crate::pi_protocol::input_path;
 use pivan_application::pi_history::SessionCatalogMeta;
-use pivan_domain::pi_history::diff::PiRpcDiffPayload;
+use pivan_domain::pi_history::activity::{
+    ends_origin_search, is_tool_result, ActivityProjector, ProjectionEffects,
+};
+use pivan_domain::pi_history::metadata::{apply_session_meta_entry, SessionMeta};
 #[cfg(test)]
 use pivan_domain::pi_history::settings::frontend_to_settings_key;
 #[cfg(test)]
 use pivan_domain::pi_history::settings::parse_settings_response;
 use pivan_domain::pi_history::PiRpcActivityHydrateRef;
 use serde_json::Value as JsonValue;
-use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
@@ -122,123 +119,6 @@ fn read_session_meta(path: &Path) -> SessionCatalogMeta {
         }
     }
     meta.finish()
-}
-
-struct SessionMeta {
-    default_label: String,
-    label: String,
-    created_ts: String,
-    last_ts: String,
-    session_id: Option<String>,
-}
-
-impl SessionMeta {
-    fn new(path: &Path) -> Self {
-        let default_label = path
-            .file_stem()
-            .and_then(|n| n.to_str())
-            .unwrap_or("unknown")
-            .to_string();
-        Self {
-            label: default_label.clone(),
-            default_label,
-            created_ts: String::new(),
-            last_ts: String::new(),
-            session_id: None,
-        }
-    }
-
-    fn finish(mut self) -> SessionCatalogMeta {
-        if self.last_ts.is_empty() {
-            self.last_ts = self.created_ts.clone();
-        }
-        SessionCatalogMeta {
-            label: self.label,
-            created_ts: self.created_ts,
-            last_ts: self.last_ts,
-            session_id: self.session_id,
-        }
-    }
-}
-
-fn apply_session_meta_entry(meta: &mut SessionMeta, entry: &JsonValue) {
-    if let Some(ts) = entry.get("timestamp").and_then(|v| v.as_str()) {
-        if !ts.is_empty() {
-            meta.last_ts = ts.to_string();
-        }
-    }
-
-    match entry.get("type").and_then(|v| v.as_str()).unwrap_or("") {
-        "session_info" => apply_session_info_meta(meta, entry),
-        "session" => apply_session_start_meta(meta, entry),
-        "message" => apply_session_message_meta(meta, entry),
-        _ => {}
-    }
-}
-
-fn apply_session_info_meta(meta: &mut SessionMeta, entry: &JsonValue) {
-    if let Some(name) = entry.get("name").and_then(|v| v.as_str()) {
-        if !name.trim().is_empty() {
-            meta.label = name.to_string();
-        }
-    }
-}
-
-fn apply_session_start_meta(meta: &mut SessionMeta, entry: &JsonValue) {
-    if meta.session_id.is_none() {
-        meta.session_id = entry
-            .get("id")
-            .and_then(JsonValue::as_str)
-            .filter(|id| !id.trim().is_empty())
-            .map(str::to_owned);
-    }
-    if let Some(ts) = entry.get("timestamp").and_then(|v| v.as_str()) {
-        meta.created_ts = ts.to_string();
-    }
-}
-
-fn apply_session_message_meta(meta: &mut SessionMeta, entry: &JsonValue) {
-    let Some(msg) = entry.get("message") else {
-        return;
-    };
-    if meta.label != meta.default_label || msg.get("role").and_then(|v| v.as_str()) != Some("user")
-    {
-        return;
-    }
-    let Some(content) = msg.get("content") else {
-        return;
-    };
-    let text = message_content_label_text(content);
-    let text =
-        pivan_domain::pi_history::attachments::image_prompt_display_text(&text).unwrap_or(text);
-    if !text.is_empty() {
-        meta.label = truncate_session_label(&text);
-    }
-}
-
-fn message_content_label_text(content: &JsonValue) -> String {
-    if let Some(s) = content.as_str() {
-        return s.to_string();
-    }
-    content
-        .as_array()
-        .map(|blocks| {
-            blocks
-                .iter()
-                .filter_map(|block| block.get("text").and_then(|v| v.as_str()))
-                .collect::<Vec<_>>()
-                .join(" ")
-        })
-        .unwrap_or_default()
-}
-
-fn truncate_session_label(text: &str) -> String {
-    let truncated: String = text.chars().take(120).collect();
-    if text.len() > 120 {
-        format!("{}…", truncated)
-    } else {
-        truncated
-    }
 }
 
 struct SessionFileCandidate {
@@ -360,13 +240,6 @@ pub(crate) fn resolve_session_path(session_path: Option<&str>) -> Result<Option<
     Ok(None)
 }
 
-fn session_activity_ts(message: &JsonValue, fallback: usize) -> u64 {
-    message
-        .get("timestamp")
-        .and_then(|v| v.as_u64())
-        .unwrap_or(fallback as u64)
-}
-
 #[derive(Default)]
 struct NativeHistory {
     snapshot: Option<std::sync::Arc<[u8]>>,
@@ -374,13 +247,9 @@ struct NativeHistory {
 struct NativeHistoryCursor {
     path: PathBuf,
     lines: std::iter::Enumerate<std::io::Lines<Box<dyn BufRead>>>,
-    snapshot: bool,
-    read_cwd: Option<PathBuf>,
+    projector: ActivityProjector,
     current: JsonValue,
     line_number: usize,
-    tool_calls: HashMap<String, (String, JsonValue)>,
-    origins: HashMap<String, JsonValue>,
-    pending_origins: HashSet<String>,
 }
 impl pivan_application::pi_history::HistoryRead for NativeHistory {
     type Cursor = NativeHistoryCursor;
@@ -395,13 +264,9 @@ impl pivan_application::pi_history::HistoryRead for NativeHistory {
         Ok(NativeHistoryCursor {
             path: path.to_path_buf(),
             lines: reader.lines().enumerate(),
-            snapshot: self.snapshot.is_some(),
-            read_cwd: None,
+            projector: ActivityProjector::new(self.snapshot.is_some()),
             current: JsonValue::Null,
             line_number: 0,
-            tool_calls: HashMap::new(),
-            origins: HashMap::new(),
-            pending_origins: HashSet::new(),
         })
     }
 }
@@ -418,146 +283,60 @@ impl pivan_application::pi_history::HistoryCursor for NativeHistoryCursor {
         ))
     }
     fn advance(&mut self) -> Option<(usize, Option<String>)> {
-        if self.current["message"]["role"] == "toolResult" {
-            if let Some(call) = self.current["message"]["toolCallId"].as_str() {
-                self.origins.remove(call);
-            }
-        }
+        self.projector.finish_entry(&self.current);
         for (line_index, line) in self.lines.by_ref() {
             let Some(val) = parse_session_activity_line(line) else {
                 continue;
             };
             self.line_number = line_index + 1;
-            if line_index == 0 && val["type"] == "session" {
-                self.read_cwd = val["cwd"]
-                    .as_str()
-                    .map(PathBuf::from)
-                    .filter(|p| p.is_absolute());
-            }
-            let id = val.get("id").and_then(|v| v.as_str()).map(str::to_string);
-            if val["message"]["role"] == "assistant" {
-                if let Some(blocks) = val["message"]["content"].as_array() {
-                    for block in blocks {
-                        if is_tool_call_block(block) {
-                            let call = tool_call_block_id(block);
-                            self.origins.remove(call);
-                            self.pending_origins.insert(call.to_string());
-                        }
-                    }
-                }
-            }
-            if val["message"]["role"] == "toolResult" {
-                if let Some(call) = val["message"]["toolCallId"].as_str() {
-                    self.pending_origins.remove(call);
-                }
-            }
-            if val["type"] == "custom"
-                && val["customType"] == "pivan-tool-origin"
-                && val["data"]["schemaVersion"] == 1
-            {
-                if let Some(call) = val["data"]["toolCallId"].as_str() {
-                    if let Some(origin) =
-                        pivan_domain::pi_history::origin::validated_origin(&val["data"], call)
-                    {
-                        if self.pending_origins.contains(call) {
-                            self.origins.insert(call.to_string(), origin);
-                        }
-                    }
-                }
-            }
+            self.projector.observe(&val, self.line_number);
+            let id = val
+                .get("id")
+                .and_then(JsonValue::as_str)
+                .map(str::to_string);
             self.current = val;
             return Some((self.line_number, id));
         }
         None
     }
     fn project(&mut self) -> Vec<JsonValue> {
-        if self.current["type"] == "custom" && self.current["customType"] == "pivan-tool-origin" {
-            if self.current["data"]["schemaVersion"] == 1 {
-                if let Some(origin) = self.current["data"]["toolCallId"].as_str().and_then(|id| {
-                    self.pending_origins
-                        .contains(id)
-                        .then(|| {
-                            pivan_domain::pi_history::origin::validated_origin(
-                                &self.current["data"],
-                                id,
-                            )
-                        })
-                        .flatten()
-                }) {
-                    return vec![serde_json::json!({"type":"tool-log-origin", "origin":origin})];
-                }
-            }
-            return Vec::new();
-        }
-        let mut entries = Vec::new();
-        append_session_activity_entries(
-            &mut entries,
-            &mut self.tool_calls,
+        self.projector.project(
             &self.current,
             &self.path,
             self.line_number,
-        );
-        for entry in &mut entries {
-            if entry["type"] == "tool-result"
-                && entry["toolName"]
-                    .as_str()
-                    .is_some_and(|name| name.eq_ignore_ascii_case("read"))
-            {
-                if let Some((_, input)) = entry["toolUseId"]
-                    .as_str()
-                    .and_then(|id| self.tool_calls.get(id))
-                {
-                    if let Some(path) =
-                        crate::pi_protocol::input_path_at(input, self.read_cwd.as_deref())
-                    {
-                        entry["filePath"] = serde_json::json!(path.to_string_lossy());
-                    }
-                }
-            }
-        }
-        if self.snapshot {
-            for entry in &mut entries {
-                if let Some(reference) = entry
-                    .get_mut("hydrateRef")
-                    .and_then(JsonValue::as_object_mut)
-                {
-                    reference.remove("lineNumber");
-                }
-            }
-        }
-        entries
+            ProjectionEffects {
+                operator_key,
+                workspace_input_path: input_path,
+            },
+        )
     }
     fn index_tool_calls(&mut self) {
-        index_session_activity_tool_calls(&mut self.tool_calls, &self.current);
+        self.projector.index_tool_calls(&self.current);
     }
     fn origin_for(&mut self, call: &str) -> Option<JsonValue> {
-        if let Some(origin) = self.origins.get(call) {
-            return Some(origin.clone());
+        if let Some(origin) = self.projector.origin(call) {
+            return Some(origin);
         }
-        if self.current["message"]["role"] == "toolResult" {
+        if is_tool_result(&self.current) {
             return None;
         }
         while self.advance().is_some() {
-            if self.current["message"]["toolCallId"].as_str() == Some(call) {
+            if ends_origin_search(&self.current, call) {
                 return None;
             }
-            if self.current["message"]["content"]
-                .as_array()
-                .is_some_and(|blocks| {
-                    blocks
-                        .iter()
-                        .any(|block| is_tool_call_block(block) && tool_call_block_id(block) == call)
-                })
-            {
-                return None;
-            }
-            if let Some(origin) = self.origins.get(call) {
-                return Some(origin.clone());
+            if let Some(origin) = self.projector.origin(call) {
+                return Some(origin);
             }
         }
         None
     }
 }
+
+fn operator_key(text: &str) -> String {
+    use sha2::{Digest, Sha256};
+    format!("{:x}", Sha256::digest(text.as_bytes()))
+}
+
 pub(crate) fn load_recovery_activity(
     path: &Path,
     original: Vec<JsonValue>,
@@ -600,368 +379,10 @@ pub(crate) fn hydrate_session_activity_entry(
     )
 }
 
-fn index_session_activity_tool_calls(
-    tool_calls: &mut HashMap<String, (String, JsonValue)>,
-    val: &JsonValue,
-) {
-    let Some(message) = val.get("message") else {
-        return;
-    };
-    if message.get("role").and_then(|v| v.as_str()) != Some("assistant") {
-        return;
-    }
-    let Some(blocks) = message.get("content").and_then(|v| v.as_array()) else {
-        return;
-    };
-    for block in blocks {
-        if !is_tool_call_block(block) {
-            continue;
-        }
-        let id = tool_call_block_id(block);
-        if id.is_empty() {
-            continue;
-        }
-        let name = tool_call_block_name(block);
-        let input = tool_call_block_input(block);
-        tool_calls.insert(id.to_string(), (name.to_string(), input));
-    }
-}
-
 fn parse_session_activity_line(line: std::io::Result<String>) -> Option<JsonValue> {
     let raw = line.ok()?;
     let val: JsonValue = serde_json::from_str(&raw).ok()?;
     val.is_object().then_some(val)
-}
-
-fn append_session_activity_entries(
-    entries: &mut Vec<JsonValue>,
-    tool_calls: &mut HashMap<String, (String, JsonValue)>,
-    val: &JsonValue,
-    session_path: &Path,
-    line_number: usize,
-) {
-    let message = val.get("message").unwrap_or(&JsonValue::Null);
-    let ts = session_activity_ts(message, line_number);
-    if matches!(
-        val.get("type").and_then(|v| v.as_str()),
-        Some("error" | "extension_error")
-    ) {
-        append_session_error_activity(entries, val, ts);
-        return;
-    }
-
-    match message.get("role").and_then(|v| v.as_str()).unwrap_or("") {
-        "user" => append_user_activity(entries, val, message, session_path, line_number, ts),
-        "assistant" => append_assistant_activity(
-            entries,
-            tool_calls,
-            val,
-            message,
-            session_path,
-            line_number,
-            ts,
-        ),
-        "toolResult" | "tool_result" => append_tool_result_activity(
-            entries,
-            tool_calls,
-            val,
-            message,
-            session_path,
-            line_number,
-            ts,
-        ),
-        _ => {}
-    }
-}
-
-fn append_user_activity(
-    entries: &mut Vec<JsonValue>,
-    val: &JsonValue,
-    message: &JsonValue,
-    session_path: &Path,
-    line_number: usize,
-    ts: u64,
-) {
-    use sha2::{Digest, Sha256};
-    let text = message_content_text(message.get("content").unwrap_or(&JsonValue::Null));
-    let text =
-        pivan_domain::pi_history::attachments::image_prompt_display_text(&text).unwrap_or(text);
-    if !text.is_empty() {
-        entries.push(serde_json::json!({
-            "type": "user-input",
-            "operatorKey": format!("{:x}", Sha256::digest(text.as_bytes())),
-            "text": text,
-            "ts": ts,
-            "hydrateRef": session_activity_hydrate_ref(session_path, line_number, val["id"].as_str(), None, None),
-        }));
-    }
-}
-
-fn append_session_error_activity(entries: &mut Vec<JsonValue>, val: &JsonValue, ts: u64) {
-    let message = error_message_from_value(val);
-    if message.trim().is_empty() {
-        return;
-    }
-    entries.push(serde_json::json!({
-        "type": "status",
-        "status": format!("error: {message}"),
-        "ts": ts,
-    }));
-}
-
-struct SessionActivityLineContext<'a> {
-    val: &'a JsonValue,
-    session_path: &'a Path,
-    line_number: usize,
-    ts: u64,
-}
-
-fn append_assistant_activity(
-    entries: &mut Vec<JsonValue>,
-    tool_calls: &mut HashMap<String, (String, JsonValue)>,
-    val: &JsonValue,
-    message: &JsonValue,
-    session_path: &Path,
-    line_number: usize,
-    ts: u64,
-) {
-    if let Some(error) = assistant_failure(message) {
-        entries.push(
-            serde_json::json!({ "type": "status", "status": format!("error: {error}"), "ts": ts }),
-        );
-    }
-    let Some(blocks) = message.get("content").and_then(|v| v.as_array()) else {
-        return;
-    };
-    let context = SessionActivityLineContext {
-        val,
-        session_path,
-        line_number,
-        ts,
-    };
-    for (block_index, block) in blocks.iter().enumerate() {
-        append_assistant_activity_block(entries, tool_calls, block, block_index, &context);
-    }
-}
-
-fn append_assistant_activity_block(
-    entries: &mut Vec<JsonValue>,
-    tool_calls: &mut HashMap<String, (String, JsonValue)>,
-    block: &JsonValue,
-    block_index: usize,
-    context: &SessionActivityLineContext<'_>,
-) {
-    match block.get("type").and_then(|v| v.as_str()).unwrap_or("") {
-        "thinking" => append_assistant_text_block(
-            entries,
-            "thinking",
-            "thinking",
-            block,
-            block_index,
-            context,
-        ),
-        "text" => append_assistant_text_block(entries, "text", "text", block, block_index, context),
-        raw_type if is_tool_call_type(raw_type) => {
-            append_tool_call_activity(entries, tool_calls, block, block_index, context)
-        }
-        _ => {}
-    }
-}
-
-fn session_activity_hydrate_ref(
-    session_path: &Path,
-    line_number: usize,
-    message_id: Option<&str>,
-    block_index: Option<usize>,
-    tool_use_id: Option<&str>,
-) -> JsonValue {
-    serde_json::to_value(PiRpcActivityHydrateRef {
-        session_path: session_path.to_string_lossy().to_string(),
-        line_number: Some(line_number),
-        message_id: message_id.map(|id| id.to_string()),
-        block_index,
-        tool_use_id: tool_use_id.map(|id| id.to_string()),
-    })
-    .unwrap_or(JsonValue::Null)
-}
-
-fn append_assistant_text_block(
-    entries: &mut Vec<JsonValue>,
-    entry_type: &str,
-    block_key: &str,
-    block: &JsonValue,
-    block_index: usize,
-    context: &SessionActivityLineContext<'_>,
-) {
-    let delta = block_text(block, block_key);
-    if delta.is_empty() {
-        return;
-    }
-    let mut entry = serde_json::json!({
-        "type": entry_type,
-        "delta": delta,
-        "ts": context.ts,
-        "hydrateRef": session_activity_hydrate_ref(
-            context.session_path,
-            context.line_number,
-            context.val.get("id").and_then(|v| v.as_str()),
-            Some(block_index),
-            None,
-        ),
-    });
-    if entry_type == "thinking" {
-        entry["complete"] = serde_json::json!(true);
-    }
-    entries.push(entry);
-}
-
-fn append_tool_call_activity(
-    entries: &mut Vec<JsonValue>,
-    tool_calls: &mut HashMap<String, (String, JsonValue)>,
-    block: &JsonValue,
-    block_index: usize,
-    context: &SessionActivityLineContext<'_>,
-) {
-    let id = tool_call_block_id(block);
-    let name = tool_call_block_name(block);
-    let input = tool_call_block_input(block);
-    if !id.is_empty() {
-        tool_calls.insert(id.to_string(), (name.to_string(), input.clone()));
-    }
-    entries.push(serde_json::json!({
-        "type": "tool-use",
-        "id": id,
-        "name": name,
-        "input": input,
-        "ts": context.ts,
-        "hydrateRef": session_activity_hydrate_ref(
-            context.session_path,
-            context.line_number,
-            context.val.get("id").and_then(|v| v.as_str()),
-            Some(block_index),
-            Some(id),
-        ),
-    }));
-}
-
-fn append_tool_result_activity(
-    entries: &mut Vec<JsonValue>,
-    tool_calls: &HashMap<String, (String, JsonValue)>,
-    val: &JsonValue,
-    message: &JsonValue,
-    session_path: &Path,
-    line_number: usize,
-    ts: u64,
-) {
-    let content = message_content_text(message.get("content").unwrap_or(&JsonValue::Null));
-    let content = if message["isError"] == true {
-        tool_failure_detail(&content)
-    } else {
-        content
-    };
-    let tool_call_id = message
-        .get("toolCallId")
-        .or_else(|| message.get("toolUseId"))
-        .or_else(|| message.get("tool_use_id"))
-        .and_then(|v| v.as_str())
-        .unwrap_or("");
-    let stored_tool = tool_calls.get(tool_call_id);
-    let tool_name = session_activity_tool_name(message, stored_tool);
-    let file_path = stored_tool.and_then(|(_, input)| {
-        if tool_name.eq_ignore_ascii_case("read") {
-            crate::pi_protocol::input_path_at(input, None)
-        } else {
-            input_path(input)
-        }
-    });
-    let diff_payload =
-        session_activity_diff_payload(message, stored_tool, &file_path, tool_call_id, tool_name);
-
-    let mut entry = serde_json::json!({
-        "type": "tool-result",
-        "toolUseId": tool_call_id,
-        "toolName": tool_name,
-        "content": content,
-        "isError": message.get("isError").and_then(|v| v.as_bool()).unwrap_or(false),
-        "ts": ts,
-        "hydrateRef": session_activity_hydrate_ref(
-            session_path,
-            line_number,
-            val.get("id").and_then(|v| v.as_str()),
-            None,
-            Some(tool_call_id),
-        ),
-    });
-    if let Some(duration) = message["durationMs"]
-        .as_f64()
-        .filter(|n| n.is_finite() && *n >= 0.0 && *n <= 9_007_199_254_740_991.0)
-    {
-        entry["durationMs"] = serde_json::json!(duration);
-        entry["durationBasis"] = serde_json::json!("native-execution");
-    }
-    if let Some(path) = file_path {
-        entry["filePath"] = serde_json::json!(path.to_string_lossy());
-        if tool_name.eq_ignore_ascii_case("read")
-            && message["isError"] != true
-            && has_authoritative_read_text(&message["content"])
-        {
-            entry["exactResultBytes"] = serde_json::json!(content.len());
-        }
-    }
-    if let Some(payload) = diff_payload {
-        entry["diffPayload"] = serde_json::to_value(payload).unwrap_or(JsonValue::Null);
-    }
-    if message["isError"] != true {
-        if let Some(reads) =
-            pivan_domain::pi_history::inferred_reads::validated_inferred_reads(&message["details"])
-        {
-            entry["inferredReads"] = reads;
-        }
-    }
-    entries.push(entry);
-}
-
-fn has_authoritative_read_text(content: &JsonValue) -> bool {
-    content.is_string()
-        || content.as_array().is_some_and(|blocks| {
-            !blocks.is_empty()
-                && blocks.iter().all(|block| {
-                    block["type"] == "text"
-                        && ["text", "content", "output"]
-                            .iter()
-                            .find_map(|key| block.get(key))
-                            .is_some_and(JsonValue::is_string)
-                })
-        })
-}
-
-fn session_activity_tool_name<'a>(
-    message: &'a JsonValue,
-    stored_tool: Option<&'a (String, JsonValue)>,
-) -> &'a str {
-    message
-        .get("toolName")
-        .or_else(|| message.get("tool_name"))
-        .or_else(|| message.get("name"))
-        .and_then(|v| v.as_str())
-        .or_else(|| stored_tool.map(|(name, _)| name.as_str()))
-        .unwrap_or("tool")
-}
-
-pub(crate) fn session_activity_diff_payload(
-    message: &JsonValue,
-    stored_tool: Option<&(String, JsonValue)>,
-    file_path: &Option<PathBuf>,
-    tool_call_id: &str,
-    tool_name: &str,
-) -> Option<PiRpcDiffPayload> {
-    let diff = message
-        .get("details")
-        .and_then(|details| details.get("diff"))
-        .and_then(|value| value.as_str())?;
-    stored_tool?;
-    let path = file_path.as_ref()?;
-    diff_payload_from_pi_tool_diff(tool_call_id, tool_name, &path.to_string_lossy(), diff).ok()
 }
 
 pub(crate) fn scan_agent_commands(workspace_root: &Path) -> Vec<serde_json::Value> {

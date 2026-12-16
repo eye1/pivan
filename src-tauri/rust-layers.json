@@ -44,7 +44,7 @@
     {
       "flag": "domainInside",
       "path": "src/pi_history.rs",
-      "reason": "Transcript activity projection is planned to move to domain pi_history; this allowance retires with the history-projection slice."
+      "reason": "Native JSONL framing, physical line numbering, read-ahead and snapshot/cursor wiring stay with the native reader; transcript projection is domain-owned."
     },
     {
       "flag": "domainInside",
@@ -65,11 +65,6 @@
       "flag": "domainInside",
       "path": "src/pi_live/wire.rs",
       "reason": "Pi JSONL to PiRpcEvent mapping is wire decoding owned by the native stream adapter."
-    },
-    {
-      "flag": "domainInside",
-      "path": "src/pi_protocol.rs",
-      "reason": "Diagnostic redaction is planned to move to a core owner; this allowance retires with the diagnostic-redaction slice."
     },
     {
       "flag": "domainInside",
@@ -165,33 +160,28 @@
     },
     {
       "path": "src/pi_history.rs",
-      "bytes": 33321,
-      "reason": "Pins the native transcript cursor and pending activity projection until the history-projection slice."
+      "bytes": 14593,
+      "reason": "Bounds the native transcript cursor, snapshot reads, session catalog and settings adapters."
     },
     {
       "path": "src/pi_live/commands.rs",
-      "bytes": 3258,
-      "reason": "Bounds classification and encoding of commands written to the Pi session."
+      "bytes": 3355,
+      "reason": "JSON index access converted to checked access"
     },
     {
       "path": "src/pi_live/measurement.rs",
-      "bytes": 21680,
-      "reason": "Bounds the native stream measurement adapter and its tokenizer integration."
+      "bytes": 23387,
+      "reason": "JSON index access converted to checked access"
     },
     {
       "path": "src/pi_live/recovery.rs",
-      "bytes": 24121,
-      "reason": "Bounds shared live recovery state, snapshots and their timing bindings."
+      "bytes": 26346,
+      "reason": "JSON index access converted to checked access"
     },
     {
       "path": "src/pi_live/wire.rs",
-      "bytes": 20139,
-      "reason": "Bounds Pi event mapping at the native stream wire boundary."
-    },
-    {
-      "path": "src/pi_protocol.rs",
-      "bytes": 16676,
-      "reason": "Pins Pi message decoding and pending sanitizing rules until the diagnostic-redaction slice."
+      "bytes": 21417,
+      "reason": "JSON index access converted to checked access"
     },
     {
       "path": "src/pi_rpc_ops/shell_context.rs",

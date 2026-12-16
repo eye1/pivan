@@ -1,4 +1,4 @@
-use crate::pi_protocol::text_mentions_provider_rate_limit_error;
+use pivan_domain::pi_history::protocol::text_mentions_provider_rate_limit_error as mentions_rate_limit;
 use pivan_domain::pi_live::call_statistics::{Key, Outcome, RECORD_LIMIT};
 use pivan_domain::pi_live::measurement::{
     Measurements, OutputRateBasis, OutputSubtype, Phase, Snapshot,
@@ -83,12 +83,15 @@ fn identity(message: &Value) -> Option<String> {
 }
 
 fn upstream_receipt(update: &Value) -> Option<u64> {
-    let source = &update["streamTiming"];
-    if source.as_object()?.len() != 2 || source["basis"] != "anthropicSse" {
+    let source = update.get("streamTiming").unwrap_or(&Value::Null);
+    if source.as_object()?.len() != 2
+        || source.get("basis").and_then(Value::as_str) != Some("anthropicSse")
+    {
         return None;
     }
-    source["receivedMs"]
-        .as_u64()
+    source
+        .get("receivedMs")
+        .and_then(Value::as_u64)
         .filter(|ms| *ms <= 9_007_199_254_740_991)
 }
 
@@ -120,7 +123,7 @@ impl ReceiptMeasurements {
     }
 
     pub(super) fn observe(&mut self, value: &Value, now: u64) -> Option<Snapshot> {
-        let event = value["type"].as_str()?;
+        let event = value.get("type").and_then(Value::as_str)?;
         match event {
             "turn_start" if self.tools.is_empty() && !self.compacting && !self.tools_overflowed => {
                 if !matches!(self.measurements.phase(), Phase::Waiting | Phase::Streaming) {
@@ -133,8 +136,10 @@ impl ReceiptMeasurements {
                 }
                 self.measurements.start(now);
             }
-            "message_start" if value["message"]["role"] == "assistant" => {
-                let id = identity(&value["message"]);
+            "message_start"
+                if value.pointer("/message/role").and_then(Value::as_str) == Some("assistant") =>
+            {
+                let id = identity(value.get("message").unwrap_or(&Value::Null));
                 if id.as_ref().is_some_and(|id| self.finals.contains_key(id)) {
                     return None;
                 }
@@ -150,9 +155,10 @@ impl ReceiptMeasurements {
                         self.identity = id;
                     }
                 }
-                self.claude_code =
-                    self.identified_start && value["message"]["provider"] == "claude-code";
-                let basis = match value["message"]["provider"].as_str() {
+                self.claude_code = self.identified_start
+                    && value.pointer("/message/provider").and_then(Value::as_str)
+                        == Some("claude-code");
+                let basis = match value.pointer("/message/provider").and_then(Value::as_str) {
                     Some("claude-code") if self.identified_start => {
                         if self.measurements.output_rate_basis() == OutputRateBasis::UpstreamStream
                         {
@@ -174,7 +180,7 @@ impl ReceiptMeasurements {
                 return Some(self.measurements.snapshot(now));
             }
             "message_update" => {
-                let id = identity(&value["message"]);
+                let id = identity(value.get("message").unwrap_or(&Value::Null));
                 if id.as_ref().is_some_and(|id| self.finals.contains_key(id)) {
                     return None;
                 }
@@ -200,12 +206,12 @@ impl ReceiptMeasurements {
                 if self.identity.is_none() {
                     self.identity = id;
                 }
-                let update = &value["assistantMessageEvent"];
+                let update = value.get("assistantMessageEvent").unwrap_or(&Value::Null);
                 let source_ms = if self.claude_code
                     && self.identified_start
                     && correlated
                     && matches!(
-                        update["type"].as_str(),
+                        update.get("type").and_then(Value::as_str),
                         Some(
                             "text_start"
                                 | "text_delta"
@@ -226,15 +232,19 @@ impl ReceiptMeasurements {
                 } else {
                     None
                 };
-                match update["type"].as_str()? {
+                match update.get("type").and_then(Value::as_str)? {
                     kind @ ("text_start" | "text_delta" | "text_end") => {
-                        if update["type"] == "text_delta"
-                            && update["delta"].as_str().is_some_and(|s| !s.is_empty())
+                        if update.get("type").and_then(Value::as_str) == Some("text_delta")
+                            && update
+                                .get("delta")
+                                .and_then(Value::as_str)
+                                .is_some_and(|s| !s.is_empty())
                         {
                             self.measurements.first_output(now);
                         }
-                        let Some(index) = update["contentIndex"]
-                            .as_u64()
+                        let Some(index) = update
+                            .get("contentIndex")
+                            .and_then(Value::as_u64)
                             .filter(|i| *i <= 9_007_199_254_740_991)
                         else {
                             self.measurements.invalidate_text();
@@ -256,7 +266,8 @@ impl ReceiptMeasurements {
                                 self.measurements.text_end(now, index);
                             }
                             _ => {
-                                let Some(delta) = update["delta"].as_str() else {
+                                let Some(delta) = update.get("delta").and_then(Value::as_str)
+                                else {
                                     self.measurements.invalidate_text();
                                     self.measurements.invalidate_model_output();
                                     return Some(self.measurements.snapshot(now));
@@ -284,13 +295,17 @@ impl ReceiptMeasurements {
                     }
                     kind @ ("toolcall_start" | "toolcall_delta" | "toolcall_end") => {
                         if kind == "toolcall_delta"
-                            && update["delta"].as_str().is_some_and(|s| !s.is_empty())
+                            && update
+                                .get("delta")
+                                .and_then(Value::as_str)
+                                .is_some_and(|s| !s.is_empty())
                         {
                             self.measurements.first_output(now);
                         }
                         self.measurements.exclude_text(now);
-                        let Some(index) = update["contentIndex"]
-                            .as_u64()
+                        let Some(index) = update
+                            .get("contentIndex")
+                            .and_then(Value::as_u64)
                             .filter(|i| *i <= 9_007_199_254_740_991)
                         else {
                             self.measurements.invalidate_model_output();
@@ -315,7 +330,10 @@ impl ReceiptMeasurements {
                                     );
                                 }
                             }
-                            _ => match (update["delta"].as_str(), TOKENIZER.as_ref()) {
+                            _ => match (
+                                update.get("delta").and_then(Value::as_str),
+                                TOKENIZER.as_ref(),
+                            ) {
                                 (Some(delta), Some(tokenizer)) => {
                                     if correlated {
                                         self.measurements.model_delta_at(
@@ -335,7 +353,10 @@ impl ReceiptMeasurements {
                     "thinking_delta" => {
                         self.measurements.model_thinking(
                             now,
-                            update["delta"].as_str().is_some_and(|s| !s.is_empty()),
+                            update
+                                .get("delta")
+                                .and_then(Value::as_str)
+                                .is_some_and(|s| !s.is_empty()),
                         );
                         self.measurements.thinking(now);
                     }
@@ -346,13 +367,18 @@ impl ReceiptMeasurements {
                     _ => return None,
                 }
             }
-            "message_end" | "turn_end" if value["message"]["role"] == "assistant" => {
-                let message = &value["message"];
+            "message_end" | "turn_end"
+                if value.pointer("/message/role").and_then(Value::as_str) == Some("assistant") =>
+            {
+                let message = value.get("message").unwrap_or(&Value::Null);
                 let id = identity(message);
                 if let Some(key) = id.as_ref().and_then(|id| self.finals.get(id)) {
                     return self
                         .measurements
-                        .correct_usage(*key, message["usage"]["output"].as_f64())
+                        .correct_usage(
+                            *key,
+                            message.pointer("/usage/output").and_then(Value::as_f64),
+                        )
                         .then(|| self.measurements.snapshot(now));
                 }
                 if id.is_none() || id != self.identity {
@@ -364,7 +390,7 @@ impl ReceiptMeasurements {
                     return None;
                 }
                 let successful = matches!(
-                    message["stopReason"].as_str(),
+                    message.get("stopReason").and_then(Value::as_str),
                     Some("stop" | "length" | "toolUse" | "tool_use")
                 );
                 let key = self.measurements.attempt_key();
@@ -372,14 +398,17 @@ impl ReceiptMeasurements {
                 let outcome = if successful {
                     Outcome::Completed
                 } else {
-                    match message["stopReason"].as_str() {
+                    match message.get("stopReason").and_then(Value::as_str) {
                         Some("error") => Outcome::Failed,
                         Some("aborted") => Outcome::Cancelled,
                         _ => Outcome::Unavailable,
                     }
                 };
-                self.measurements
-                    .finish_outcome(now, message["usage"]["output"].as_f64(), outcome);
+                self.measurements.finish_outcome(
+                    now,
+                    message.pointer("/usage/output").and_then(Value::as_f64),
+                    outcome,
+                );
                 if let Some(id) = id.clone().filter(|_| active) {
                     if self.final_order.len() == RECORD_LIMIT {
                         if let Some(old) = self.final_order.pop_front() {
@@ -397,7 +426,7 @@ impl ReceiptMeasurements {
                 }
             }
             "tool_execution_start" => {
-                if let Some(id) = value["toolCallId"].as_str() {
+                if let Some(id) = value.get("toolCallId").and_then(Value::as_str) {
                     if self.tools.len() < 128 && id.len() <= 256 {
                         self.tools.insert(id.to_string());
                     } else {
@@ -408,18 +437,19 @@ impl ReceiptMeasurements {
                     .pause_at(now, Phase::Tools, Outcome::Interrupted);
             }
             "tool_execution_end" => {
-                if let Some(id) = value["toolCallId"].as_str() {
+                if let Some(id) = value.get("toolCallId").and_then(Value::as_str) {
                     self.tools.remove(id);
                 }
                 return None;
             }
             "auto_retry_start" | "summarization_retry_scheduled" => {
-                let diagnostic = value["errorMessage"]
-                    .as_str()
-                    .or(value["error"].as_str())
-                    .or(value["message"].as_str())
+                let diagnostic = value
+                    .get("errorMessage")
+                    .and_then(Value::as_str)
+                    .or(value.get("error").and_then(Value::as_str))
+                    .or(value.get("message").and_then(Value::as_str))
                     .unwrap_or("");
-                let distinct = if let Some(ordinal) = value["attempt"].as_u64() {
+                let distinct = if let Some(ordinal) = value.get("attempt").and_then(Value::as_u64) {
                     if self.retries.get(event).is_some_and(|&seen| ordinal <= seen) {
                         false
                     } else {
@@ -437,9 +467,9 @@ impl ReceiptMeasurements {
                         return None;
                     }
                     self.measurements.retry(
-                        value["attempt"].as_u64(),
-                        value["delayMs"].as_u64(),
-                        text_mentions_provider_rate_limit_error(diagnostic),
+                        value.get("attempt").and_then(Value::as_u64),
+                        value.get("delayMs").and_then(Value::as_u64),
+                        mentions_rate_limit(diagnostic),
                     );
                     return Some(self.measurements.snapshot(now));
                 }
@@ -447,9 +477,9 @@ impl ReceiptMeasurements {
                 self.measurements
                     .pause_at(now, Phase::Retrying, Outcome::Interrupted);
                 self.measurements.retry(
-                    value["attempt"].as_u64(),
-                    value["delayMs"].as_u64(),
-                    text_mentions_provider_rate_limit_error(diagnostic),
+                    value.get("attempt").and_then(Value::as_u64),
+                    value.get("delayMs").and_then(Value::as_u64),
+                    mentions_rate_limit(diagnostic),
                 );
                 self.identity = None;
                 self.identified_start = false;
@@ -465,7 +495,7 @@ impl ReceiptMeasurements {
             }
             "extension_ui_request"
                 if matches!(
-                    value["method"].as_str(),
+                    value.get("method").and_then(Value::as_str),
                     Some("select" | "input" | "confirm" | "editor")
                 ) =>
             {
@@ -476,7 +506,9 @@ impl ReceiptMeasurements {
                 self.measurements.pause_at(
                     now,
                     Phase::Idle,
-                    if event == "agent_settled" && value["aborted"] == true {
+                    if event == "agent_settled"
+                        && value.get("aborted").and_then(Value::as_bool) == Some(true)
+                    {
                         Outcome::Cancelled
                     } else {
                         Outcome::Unavailable
@@ -489,9 +521,9 @@ impl ReceiptMeasurements {
                 self.identified_start = false;
             }
             "response"
-                if value["success"] == true
+                if value.get("success").and_then(Value::as_bool) == Some(true)
                     && matches!(
-                        value["command"].as_str(),
+                        value.get("command").and_then(Value::as_str),
                         Some("new_session" | "switch_session" | "resume_session" | "fork")
                     ) =>
             {

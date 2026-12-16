@@ -99,14 +99,29 @@ pub fn launch<T>(
         return Err("Task-start consent already consumed or target changed".into());
     }
     let metadata = evidence.task_metadata(target)?;
-    if metadata["scheduler"]["runState"] != "preflight"
-        || metadata["scheduler"]["piSession"] != rpc
-        || metadata["scheduler"]["piSessionPath"] != session
+    if metadata
+        .pointer("/scheduler/runState")
+        .and_then(Value::as_str)
+        != Some("preflight")
+        || metadata
+            .pointer("/scheduler/piSession")
+            .and_then(Value::as_str)
+            != Some(rpc)
+        || metadata
+            .pointer("/scheduler/piSessionPath")
+            .and_then(Value::as_str)
+            != Some(session)
     {
         return Err("Task-start dispatcher identity changed".into());
     }
-    if metadata["scheduler"]["stopRequested"] == true
-        || metadata["scheduler"]["pauseRequested"] == true
+    if metadata
+        .pointer("/scheduler/stopRequested")
+        .and_then(Value::as_bool)
+        == Some(true)
+        || metadata
+            .pointer("/scheduler/pauseRequested")
+            .and_then(Value::as_bool)
+            == Some(true)
     {
         return Err("Task start paused by current Stop/Pause; inspection remains available. Clear the control explicitly before execution.".into());
     }
@@ -133,9 +148,13 @@ pub fn finish(
                 .as_ref()
                 .ok_or("No native launch commitment")?;
             let metadata = evidence.task_metadata(&attempt.request.target)?;
-            if metadata["scheduler"]["piSessionPath"] != *session
-                || !metadata["scheduler"]["piSession"]
-                    .as_str()
+            if metadata
+                .pointer("/scheduler/piSessionPath")
+                .and_then(Value::as_str)
+                != Some(session.as_str())
+                || !metadata
+                    .pointer("/scheduler/piSession")
+                    .and_then(Value::as_str)
                     .is_some_and(|value| value.starts_with(&format!("{rpc} cockpit:")))
             {
                 return Err(

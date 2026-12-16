@@ -47,7 +47,7 @@ pub fn load_session_activity(
         let projected = cursor.project();
         let has_activity = projected
             .iter()
-            .any(|entry| entry["type"] != "tool-log-origin");
+            .any(|entry| entry.get("type").and_then(Value::as_str) != Some("tool-log-origin"));
         if let Some(fact) = cursor.activity_range_entry(has_activity) {
             range_entries.push(fact);
         } else {
@@ -71,16 +71,16 @@ pub fn load_session_activity(
         Vec::new()
     } else {
         entries.iter().take(entries.len().saturating_sub(max_entries))
-            .filter(|entry| entry["type"] == "user-input")
+            .filter(|entry| entry.get("type").and_then(Value::as_str) == Some("user-input"))
             .map(|entry| {
-                let text = entry["text"].as_str().unwrap_or("");
+                let text = entry.get("text").and_then(Value::as_str).unwrap_or("");
                 let preview = text.split_whitespace().collect::<Vec<_>>().join(" ");
                 let detail: String = preview.chars().take(180).collect();
                 serde_json::json!({"type":"compact", "originalType":"user-input", "title":"User",
-                    "id":format!("saved-user:{}", entry["hydrateRef"]), "ts":entry["ts"],
+                    "id":format!("saved-user:{}", entry.get("hydrateRef").unwrap_or(&Value::Null)), "ts":entry.get("ts"),
                     "detail":if preview.chars().count() > 180 {format!("{detail}…")} else {detail},
                     "meta":format!("{} lines · {} chars", text.split('\n').count(), text.encode_utf16().count()),
-                    "operatorKey":entry["operatorKey"], "hydrateRef":entry["hydrateRef"]})
+                    "operatorKey":entry.get("operatorKey"), "hydrateRef":entry.get("hydrateRef")})
             }).collect()
     };
     Ok(
@@ -103,13 +103,16 @@ pub fn hydrate_session_activity_entry(
                 .into_iter()
                 .find(|entry| hydrated_entry_matches(entry, reference, original_type))
             {
-                if let Some(id) = entry["id"]
-                    .as_str()
-                    .or_else(|| entry["toolUseId"].as_str())
+                if let Some(id) = entry
+                    .get("id")
+                    .and_then(Value::as_str)
+                    .or_else(|| entry.get("toolUseId").and_then(Value::as_str))
                     .map(str::to_string)
                 {
                     if let Some(origin) = cursor.origin_for(&id) {
-                        entry["origin"] = origin;
+                        if let Some(fields) = entry.as_object_mut() {
+                            fields.insert("origin".into(), origin);
+                        }
                     }
                 }
                 return Ok(
@@ -125,13 +128,7 @@ pub fn hydrate_session_activity_entry(
     Err("Referenced session entry was not found in the session history file".to_string())
 }
 
-#[derive(Clone, Debug, Default)]
-pub struct SessionCatalogMeta {
-    pub label: String,
-    pub created_ts: String,
-    pub last_ts: String,
-    pub session_id: Option<String>,
-}
+pub use pivan_domain::pi_history::metadata::SessionCatalogMeta;
 
 pub trait SessionCatalog {
     fn candidates(&self) -> Vec<PathBuf>;

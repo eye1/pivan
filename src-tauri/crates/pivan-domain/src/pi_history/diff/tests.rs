@@ -125,3 +125,72 @@ fn test_compute_write_hunks_new_file_uses_null_before_range() {
     assert_eq!(hunks[0].after_end_line, Some(3));
     assert_eq!(hunks[0].match_status, "write");
 }
+
+fn parse(diff: &str) -> Result<PiRpcDiffPayload, String> {
+    diff_payload_from_pi_tool_diff("call", "edit", "/fixture", diff)
+}
+
+#[test]
+fn serialized_numbered_diff_and_permissive_lines() {
+    let expected = serde_json::json!({
+        "before":"before\nold\nafter", "after":"before\nnew\nafter",
+        "source":"pi-rpc-tool-result-diff", "toolCallId":"call", "toolName":"edit",
+        "hunks":[{"toolCallId":"call","toolName":"edit","path":"/fixture",
+            "beforeStartLine":9,"beforeEndLine":11,"afterStartLine":9,"afterEndLine":11,
+            "oldText":"before\nold\nafter","newText":"before\nnew\nafter","matchStatus":"pi-tool-diff"}]
+    });
+    assert_eq!(
+        serde_json::to_value(parse(" 9 before\n-10 old\n+10 new\n 11 after").unwrap()).unwrap(),
+        expected
+    );
+    let permissive = parse("ignored\n-x old\n+ new\n ...\n+7 tail").unwrap();
+    assert_eq!(permissive.before, "old\n…");
+    assert_eq!(permissive.after, "\n…\ntail");
+    assert_eq!(permissive.hunks[0].before_start_line, None);
+    assert_eq!(permissive.hunks[0].after_start_line, Some(7));
+    for diff in ["", "ignored", "+", "-1 "] {
+        assert_eq!(
+            parse(diff).unwrap_err(),
+            "Pi tool diff did not contain parseable lines"
+        );
+    }
+}
+
+#[test]
+fn test_diff_payload_from_pi_tool_diff_builds_static_hunk_models() {
+    let diff = " 8 before context\n-9 old value\n+9 new value\n 10 after context\n   ...\n 42 later context";
+
+    let payload =
+        diff_payload_from_pi_tool_diff("call_1", "edit", "/tmp/example.md", diff).unwrap();
+
+    assert_eq!(payload.source, "pi-rpc-tool-result-diff");
+    assert_eq!(
+        payload.before,
+        "before context\nold value\nafter context\n…\nlater context"
+    );
+    assert_eq!(
+        payload.after,
+        "before context\nnew value\nafter context\n…\nlater context"
+    );
+    assert_eq!(payload.hunks[0].before_start_line, Some(8));
+    assert_eq!(payload.hunks[0].before_end_line, Some(42));
+    assert_eq!(payload.hunks[0].after_start_line, Some(8));
+    assert_eq!(payload.hunks[0].after_end_line, Some(42));
+    assert_eq!(payload.hunks[0].match_status, "pi-tool-diff");
+}
+
+#[test]
+fn parser_byte_cap_is_inclusive_and_counts_utf8() {
+    let exact = "é".repeat(MAX_RPC_DIFF_PAYLOAD_BYTES / 2);
+    assert_eq!(
+        parse(&format!("+1 {exact}")).unwrap().after.len(),
+        MAX_RPC_DIFF_PAYLOAD_BYTES
+    );
+    assert_eq!(
+        parse(&format!("+1 {exact}x")).unwrap_err(),
+        "Pi RPC edit diff payload exceeds size cap"
+    );
+    let half = "é".repeat(MAX_RPC_DIFF_PAYLOAD_BYTES / 4);
+    assert!(parse(&format!(" 1 {half}")).is_ok());
+    assert!(parse(&format!(" 1 {half}x")).is_err());
+}

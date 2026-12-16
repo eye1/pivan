@@ -681,7 +681,7 @@
     },
     "outer:pi-live": {
       "outer:bundled-skills": "Working-session preparation obtains a complete app-owned native skill-only package; no broader extension discovery or workspace migration.",
-      "outer:pi-history": "Live adapters reuse persisted-history owners for wire decoding/redaction, diff and compaction projection, session grouping, prompt attachments and the shared agent directory; no history-to-live authority inversion or new live effects in decoders.",
+      "outer:pi-history": "Live adapters reuse native tool path lookup and edit input normalization, saved-compaction reads, session grouping, prompt attachments and the shared agent directory. Shared Pi decoding and redaction are domain-owned; no history-to-live authority inversion.",
       "outer:readiness": "Owned Pi process, creator renewal and metadata-helper preparation: installed runtime identity, Pi executable/resources, managed Git/Python/Node child environments, saved resource/integration choices and bounded diagnostic probes; no readiness command dependency or CLI presence refresh.",
       "outer:resource-admission": "Hold native admission through the entire filesystem/Git/session operation.",
       "outer:task-authority": "Native session lifetime provisions/invalidates receipt, start-claim and successor channels and inherits the origin storage lease (T1020 seam); no command transport, cached consent or registry back-edge.",
