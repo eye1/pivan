@@ -87,8 +87,10 @@ pub(crate) fn worktree(request: WorktreeRequest) -> Result<serde_json::Value, St
         _ => return Err("Inspect first and confirm the exact current worktree".into()),
     };
     let result = crate::app_operations::call_cancellable(&workspace, operation, Some(&cancelled))?;
-    if result["workspace"].as_str() != Some(request.workspace.as_str())
-        || result["checkout"].as_str() != Some(request.checkout.as_str())
+    if result.get("workspace").and_then(serde_json::Value::as_str)
+        != Some(request.workspace.as_str())
+        || result.get("checkout").and_then(serde_json::Value::as_str)
+            != Some(request.checkout.as_str())
     {
         return Err("Worktree result identity mismatch; reconcile before retrying".into());
     }

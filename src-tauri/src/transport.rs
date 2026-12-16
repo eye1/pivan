@@ -936,12 +936,13 @@ pub(crate) async fn remote_ci_repair_task(
                 remote_ci_ops::inspect_repair(&workspace, &payload)
             }
             "create-only" | "create-and-start" if run_locator.is_none() => {
-                let mut payload = serde_json::json!({"epicPath": epic_path.ok_or("Choose an active owning epic")?});
-                payload["action"] = serde_json::json!(action);
-                payload["selection"] =
-                    serde_json::json!(selection.ok_or("inspect the complete failed run first")?);
+                let payload = serde_json::json!({
+                    "epicPath": epic_path.ok_or("Choose an active owning epic")?,
+                    "action": action,
+                    "selection": selection.ok_or("inspect the complete failed run first")?,
+                });
                 let result = git_ops::create_remote_ci_repair(&workspace, &payload)?;
-                if action == "create-and-start" && result["start"]["state"] == "authorized" {
+                if action == "create-and-start" && result.pointer("/start/state").and_then(serde_json::Value::as_str) == Some("authorized") {
                     if workspace_ops::current_workspace_root()? != workspace {
                         return Err(
                             "Repair task retained; workspace changed before native intent capture"

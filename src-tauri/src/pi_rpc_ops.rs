@@ -161,17 +161,26 @@ impl PiRpcSessionHandle {
                     })
             });
             if guided_refs_match {
-                payload["images"] =
-                    serde_json::Value::Array(prompt_images_from_temp_files(images)?);
+                payload
+                    .as_object_mut()
+                    .ok_or("Invalid Pi prompt payload")?
+                    .insert(
+                        "images".into(),
+                        JsonValue::Array(prompt_images_from_temp_files(images)?),
+                    );
             } else {
                 payload = self.prompt_images.prepare_prompt(message, images)?;
             }
         }
+        let fields = payload.as_object_mut().ok_or("Invalid Pi prompt payload")?;
         if let Some(id) = request_id {
-            payload["id"] = serde_json::Value::String(id.to_string());
+            fields.insert("id".into(), JsonValue::String(id.to_string()));
         }
         if let Some(behavior) = streaming_behavior {
-            payload["streamingBehavior"] = serde_json::Value::String(behavior.to_string());
+            fields.insert(
+                "streamingBehavior".into(),
+                JsonValue::String(behavior.to_string()),
+            );
         }
         self.send_raw(&serde_json::to_string(&payload).map_err(|e| e.to_string())?)
     }
