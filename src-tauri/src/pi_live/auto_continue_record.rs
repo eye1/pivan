@@ -78,7 +78,9 @@ impl Target {
             return Err("Kanban record is oversized".into());
         }
         let card: Value = serde_json::from_str(&expected).map_err(|error| error.to_string())?;
-        if card["schemaVersion"] != 1 || !card["scheduler"].is_object() {
+        if card.get("schemaVersion").and_then(Value::as_i64) != Some(1)
+            || !card.get("scheduler").is_some_and(Value::is_object)
+        {
             return Err("Unsupported Kanban scheduler record".into());
         }
         Ok(Self {
@@ -101,13 +103,20 @@ impl Target {
     ) -> Result<(), String> {
         let now = Utc::now();
         let model = model.label();
-        let scheduler = &mut self.card["scheduler"];
-        scheduler["autoContinue"] = json!({
-            "count": count, "cap": cap, "model": model, "escalated": escalated,
-            "lastAt": now.to_rfc3339_opts(SecondsFormat::Secs, true), "stopReason": reason,
-        });
+        let scheduler = self
+            .card
+            .get_mut("scheduler")
+            .and_then(Value::as_object_mut)
+            .ok_or("Unsupported Kanban scheduler record")?;
+        scheduler.insert(
+            "autoContinue".into(),
+            json!({
+                "count": count, "cap": cap, "model": model, "escalated": escalated,
+                "lastAt": now.to_rfc3339_opts(SecondsFormat::Secs, true), "stopReason": reason,
+            }),
+        );
         let entry = if let Some(reason) = reason {
-            scheduler["lastOutcome"] = json!(reason);
+            scheduler.insert("lastOutcome".into(), json!(reason));
             format!("Automatic continuation stopped after {count}/{cap} continues (model {model}): {reason}")
         } else {
             let escalation = if escalated { ", escalated" } else { "" };

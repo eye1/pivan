@@ -43,16 +43,22 @@ pub(crate) fn map_raw_event(raw: &str) -> PiRpcEvent {
         return response;
     }
 
-    match val["type"].as_str().unwrap_or("") {
+    let event_type = val.get("type").and_then(Value::as_str);
+    match event_type.unwrap_or("") {
         "agent_start" => PiRpcEvent::AgentStart,
         "agent_end" => {
-            let will_retry = val["willRetry"].as_bool().unwrap_or(false);
-            match val["messages"].as_array().and_then(|messages| {
-                messages
-                    .iter()
-                    .rev()
-                    .find(|message| message["role"] == "assistant")
-            }) {
+            let will_retry = val
+                .get("willRetry")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            match val
+                .get("messages")
+                .and_then(Value::as_array)
+                .and_then(|messages| {
+                    messages.iter().rev().find(|message| {
+                        message.get("role").and_then(Value::as_str) == Some("assistant")
+                    })
+                }) {
                 Some(message) => PiRpcEvent::AssistantBoundary {
                     message: project_assistant_message(message),
                     will_retry,
@@ -64,8 +70,10 @@ pub(crate) fn map_raw_event(raw: &str) -> PiRpcEvent {
             aborted: val.get("aborted").and_then(Value::as_bool),
         },
         "turn_start" => PiRpcEvent::TurnStart,
-        "turn_end" if val["message"]["role"] == "assistant" => map_message_end_event(&val),
-        "turn_end" => PiRpcEvent::TurnEnd,
+        "turn_end" => match val.pointer("/message/role").and_then(Value::as_str) {
+            Some("assistant") => map_message_end_event(&val),
+            _ => PiRpcEvent::TurnEnd,
+        },
         "message_start" => PiRpcEvent::Skipped(PiRpcSkippedReason::Internal),
         "message_update" => map_message_update_event(&val),
         "message_end" => map_message_end_event(&val),
@@ -110,7 +118,7 @@ pub(crate) fn map_raw_event(raw: &str) -> PiRpcEvent {
                 };
             }
             PiRpcEvent::Progress {
-                event_type: val["type"].as_str().unwrap_or("unknown").to_string(),
+                event_type: event_type.unwrap_or("unknown").to_string(),
                 message: "Unknown Pi RPC event ignored".to_string(),
                 transient_connection: false,
                 attempt: None,
@@ -223,9 +231,10 @@ pub(super) fn map_thinking_delta_event(assistant_event: &Value) -> PiRpcEvent {
 
 pub(super) fn map_toolcall_start_event(val: &Value, assistant_event: &Value) -> PiRpcEvent {
     let content_index = message_update_content_index(assistant_event);
-    let direct_identity = assistant_event["id"]
-        .as_str()
-        .zip(assistant_event["toolName"].as_str())
+    let direct_identity = assistant_event
+        .get("id")
+        .and_then(Value::as_str)
+        .zip(assistant_event.get("toolName").and_then(Value::as_str))
         .filter(|(id, name)| !id.trim().is_empty() && !name.trim().is_empty());
     let (tool_call_id, tool_name) = direct_identity
         .map(|(id, name)| (id.to_string(), name.to_string()))
@@ -308,7 +317,12 @@ pub(super) fn message_tool_use_at_content_index(
         .and_then(|m| m.get("content"))
         .and_then(|c| c.as_array())
         .and_then(|blocks| blocks.get(content_index))
-        .filter(|block| matches!(block["type"].as_str(), Some("tool_use" | "toolCall")))
+        .filter(|block| {
+            matches!(
+                block.get("type").and_then(Value::as_str),
+                Some("tool_use" | "toolCall")
+            )
+        })
 }
 
 pub(super) fn map_message_end_event(val: &Value) -> PiRpcEvent {
@@ -319,16 +333,32 @@ pub(super) fn map_message_end_event(val: &Value) -> PiRpcEvent {
 
 pub(super) fn map_tool_execution_start_event(val: &Value) -> PiRpcEvent {
     PiRpcEvent::ToolUse {
-        id: val["toolCallId"].as_str().unwrap_or("").to_string(),
-        name: val["toolName"].as_str().unwrap_or("tool").to_string(),
-        input: val["args"].clone(),
+        id: val
+            .get("toolCallId")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string(),
+        name: val
+            .get("toolName")
+            .and_then(Value::as_str)
+            .unwrap_or("tool")
+            .to_string(),
+        input: val.get("args").cloned().unwrap_or_default(),
     }
 }
 
 pub(super) fn map_tool_execution_update_event(val: &Value) -> PiRpcEvent {
     PiRpcEvent::ToolExecutionUpdate {
-        tool_use_id: val["toolCallId"].as_str().unwrap_or("").to_string(),
-        name: val["toolName"].as_str().unwrap_or("tool").to_string(),
+        tool_use_id: val
+            .get("toolCallId")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string(),
+        name: val
+            .get("toolName")
+            .and_then(Value::as_str)
+            .unwrap_or("tool")
+            .to_string(),
         input: val.get("args").cloned().unwrap_or(Value::Null),
         partial_result: val.get("partialResult").cloned().unwrap_or(Value::Null),
     }
@@ -354,13 +384,18 @@ pub(super) fn map_bash_execution_update_event(val: &Value) -> PiRpcEvent {
 }
 
 pub(super) fn map_tool_execution_end_event(val: &Value) -> PiRpcEvent {
-    let is_error = val["isError"].as_bool().unwrap_or(false);
-    let content = message_content_text(&val["result"]["content"]);
+    let is_error = val.get("isError").and_then(Value::as_bool).unwrap_or(false);
+    let content = message_content_text(val.pointer("/result/content").unwrap_or(&Value::Null));
     PiRpcEvent::ToolResult {
-        duration_ms: val["durationMs"]
-            .as_f64()
+        duration_ms: val
+            .get("durationMs")
+            .and_then(Value::as_f64)
             .filter(|n| n.is_finite() && *n >= 0.0 && *n <= 9_007_199_254_740_991.0),
-        tool_use_id: val["toolCallId"].as_str().unwrap_or("").to_string(),
+        tool_use_id: val
+            .get("toolCallId")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string(),
         content: if is_error {
             tool_failure_detail(&content)
         } else {
@@ -400,10 +435,15 @@ pub(super) fn map_queue_update_event(val: &Value) -> PiRpcEvent {
 }
 
 pub(super) fn map_progress_event(val: &Value) -> PiRpcEvent {
-    let event_type = if val["type"] == "auto_retry_end" && val["success"] == false {
+    let event_type = if val.get("type").and_then(Value::as_str) == Some("auto_retry_end")
+        && val.get("success").and_then(Value::as_bool) == Some(false)
+    {
         "auto_retry_failed".to_string()
     } else {
-        val["type"].as_str().unwrap_or("progress").to_string()
+        val.get("type")
+            .and_then(Value::as_str)
+            .unwrap_or("progress")
+            .to_string()
     };
     let message = val
         .get("errorMessage")
@@ -422,7 +462,7 @@ pub(super) fn map_progress_event(val: &Value) -> PiRpcEvent {
         .unwrap_or(event_type.as_str())
         .to_string();
     let transient_connection = matches!(
-        val["type"].as_str(),
+        val.get("type").and_then(Value::as_str),
         Some("auto_retry_start" | "auto_retry_end")
     ) && transient_connection_error(&message);
     PiRpcEvent::Progress {
@@ -443,13 +483,24 @@ pub(super) fn map_progress_event(val: &Value) -> PiRpcEvent {
 }
 
 pub(super) fn map_extension_ui_request_event(val: &Value) -> PiRpcEvent {
-    let method = val["method"].as_str().unwrap_or("notify").to_string();
+    let method = val
+        .get("method")
+        .and_then(Value::as_str)
+        .unwrap_or("notify")
+        .to_string();
     match method.as_str() {
         "select" => PiRpcEvent::Question {
-            id: val["id"].as_str().unwrap_or("").to_string(),
+            id: val
+                .get("id")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string(),
             method,
-            title: val["title"].as_str().map(|s| s.to_string()),
-            options: val["options"].as_array().map(|arr| {
+            title: val
+                .get("title")
+                .and_then(Value::as_str)
+                .map(|s| s.to_string()),
+            options: val.get("options").and_then(Value::as_array).map(|arr| {
                 arr.iter()
                     .filter_map(|v| v.as_str().map(|s| s.to_string()))
                     .collect()
@@ -457,20 +508,36 @@ pub(super) fn map_extension_ui_request_event(val: &Value) -> PiRpcEvent {
             message: None,
         },
         "confirm" => PiRpcEvent::Question {
-            id: val["id"].as_str().unwrap_or("").to_string(),
+            id: val
+                .get("id")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string(),
             method,
             title: None,
             options: None,
-            message: val["message"].as_str().map(|s| s.to_string()),
+            message: val
+                .get("message")
+                .and_then(Value::as_str)
+                .map(|s| s.to_string()),
         },
         "input" | "editor" => PiRpcEvent::Question {
-            id: val["id"].as_str().unwrap_or("").to_string(),
+            id: val
+                .get("id")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string(),
             method,
             title: None,
             options: None,
-            message: val["placeholder"].as_str().map(|s| s.to_string()),
+            message: val
+                .get("placeholder")
+                .and_then(Value::as_str)
+                .map(|s| s.to_string()),
         },
-        "notify" if val["notifyType"] == "error" => map_progress_event(val),
+        "notify" if val.get("notifyType").and_then(Value::as_str) == Some("error") => {
+            map_progress_event(val)
+        }
         _ => PiRpcEvent::Skipped(PiRpcSkippedReason::FireAndForget),
     }
 }

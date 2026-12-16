@@ -25,24 +25,29 @@ fn allowed(name: &str) -> bool {
         .is_some_and(|v| !v.is_empty() && v.chars().all(|c| c.is_ascii_digit()))
 }
 pub fn validated_origin(value: &Value, call: &str) -> Option<Value> {
-    if value["toolCallId"].as_str() != Some(call)
-        || !text(&value["sessionId"])
-        || !text(&value["workspaceRoot"])
-        || !text(&value["cwd"])
-        || !value["workspaceRoot"].as_str()?.starts_with('/')
-        || !value["cwd"].as_str()?.starts_with('/')
+    if value.get("toolCallId").and_then(Value::as_str) != Some(call)
+        || !value.get("sessionId").is_some_and(text)
+        || !value.get("workspaceRoot").is_some_and(text)
+        || !value.get("cwd").is_some_and(text)
+        || !value
+            .get("workspaceRoot")
+            .and_then(Value::as_str)?
+            .starts_with('/')
+        || !value.get("cwd").and_then(Value::as_str)?.starts_with('/')
         || serde_json::to_vec(value).ok()?.len() > 65536
     {
         return None;
     }
-    let values = value["values"]
-        .as_object()?
+    let values = value
+        .get("values")
+        .and_then(Value::as_object)?
         .iter()
         .filter(|(key, v)| allowed(key) && text(v))
         .map(|(k, v)| (k.clone(), v.clone()))
         .collect::<serde_json::Map<_, _>>();
-    let aliases = value["pathAliases"]
-        .as_object()
+    let aliases = value
+        .get("pathAliases")
+        .and_then(Value::as_object)
         .map(|a| {
             a.iter()
                 .filter(|(k, v)| {
@@ -56,7 +61,7 @@ pub fn validated_origin(value: &Value, call: &str) -> Option<Value> {
         })
         .unwrap_or_default();
     Some(
-        serde_json::json!({"workspaceRoot":value["workspaceRoot"], "cwd":value["cwd"], "sessionId":value["sessionId"], "toolCallId":call, "values":values, "pathAliases":aliases}),
+        serde_json::json!({"workspaceRoot":value.get("workspaceRoot"), "cwd":value.get("cwd"), "sessionId":value.get("sessionId"), "toolCallId":call, "values":values, "pathAliases":aliases}),
     )
 }
 pub fn attach_origins(entries: Vec<Value>) -> Vec<Value> {
@@ -64,27 +69,31 @@ pub fn attach_origins(entries: Vec<Value>) -> Vec<Value> {
     let mut pending: HashMap<String, usize> = HashMap::new();
     let mut projected: Vec<Value> = Vec::new();
     for mut entry in entries {
-        if entry["type"] == "tool-log-origin" {
-            if let Some(id) = entry["origin"]["toolCallId"].as_str() {
+        if entry.get("type").and_then(Value::as_str) == Some("tool-log-origin") {
+            if let Some(id) = entry.pointer("/origin/toolCallId").and_then(Value::as_str) {
                 if let Some(&index) = pending.get(id) {
-                    let origin = entry["origin"].clone();
-                    projected[index]["origin"] = origin.clone();
+                    let origin = entry.get("origin").cloned().unwrap_or_default();
+                    if let Some(fields) = projected[index].as_object_mut() {
+                        fields.insert("origin".into(), origin.clone());
+                    }
                     origins.insert(id.to_string(), origin);
                 }
             }
             continue;
         }
-        if entry["type"] == "tool-use" {
-            if let Some(id) = entry["id"].as_str() {
+        if entry.get("type").and_then(Value::as_str) == Some("tool-use") {
+            if let Some(id) = entry.get("id").and_then(Value::as_str) {
                 origins.remove(id);
                 pending.insert(id.to_string(), projected.len());
             }
         }
-        if entry["type"] == "tool-result" {
-            if let Some(id) = entry["toolUseId"].as_str() {
+        if entry.get("type").and_then(Value::as_str) == Some("tool-result") {
+            if let Some(id) = entry.get("toolUseId").and_then(Value::as_str) {
                 let id = id.to_string();
                 if let Some(origin) = origins.remove(&id) {
-                    entry["origin"] = origin;
+                    if let Some(fields) = entry.as_object_mut() {
+                        fields.insert("origin".into(), origin);
+                    }
                 }
                 pending.remove(&id);
             }

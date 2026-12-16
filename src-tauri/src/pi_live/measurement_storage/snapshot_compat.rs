@@ -43,9 +43,10 @@ fn decode_snapshot(
     legacy: bool,
 ) -> Result<SavedStatistics, String> {
     if legacy
-        && (value["statistics"]["summary"].get("text").is_some()
-            || value["statistics"]["records"]
-                .as_array()
+        && (value.pointer("/statistics/summary/text").is_some()
+            || value
+                .pointer("/statistics/records")
+                .and_then(Value::as_array)
                 .is_some_and(|records| records.iter().any(|r| r.get("text").is_some())))
     {
         return Err("Text facts in legacy snapshot".into());

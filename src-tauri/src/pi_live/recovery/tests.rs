@@ -440,6 +440,22 @@ fn manual_compaction_end_and_settlement_release_only_current_retention() {
 }
 
 #[test]
+fn manual_compaction_end_without_retry_flag_releases_retention() {
+    let mut live = LiveRecovery::default();
+    live.command(&json!({"type":"compact"}));
+    observe(
+        &mut live,
+        json!({"type":"compaction_start", "reason":"manual"}),
+    );
+    assert!(live.running && live.compacting);
+    observe(
+        &mut live,
+        json!({"type":"compaction_end", "reason":"manual"}),
+    );
+    assert!(!live.running && !live.compacting);
+}
+
+#[test]
 fn private_history_replies_are_consumed_even_after_document_disposal() {
     let mut live = LiveRecovery::default();
     assert!(live.observe(json!({"type":"response", "id":"pivan-recovery-old", "command":"get_entries", "success":true, "data":{"entries":[]}}), 100));

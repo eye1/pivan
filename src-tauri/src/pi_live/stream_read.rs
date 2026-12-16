@@ -15,9 +15,12 @@ impl<R: Runtime, B: Read, C: FnMut() -> u64> NativeLiveStream<'_, R, B, C> {
             Ok((_, received_ms)) => {
                 if let Ok(value) = serde_json::from_str::<JsonValue>(&self.line) {
                     #[cfg(debug_assertions)]
-                    if value["type"] == "pivan_connection_recovery_fixture_hint" {
-                        let code = value["code"]
-                            .as_u64()
+                    if value.get("type").and_then(JsonValue::as_str)
+                        == Some("pivan_connection_recovery_fixture_hint")
+                    {
+                        let code = value
+                            .get("code")
+                            .and_then(JsonValue::as_u64)
                             .and_then(|code| u32::try_from(code).ok())
                             .ok_or("Invalid fixture connection hint")?;
                         connection_recovery::fixture_hint(
@@ -28,10 +31,11 @@ impl<R: Runtime, B: Read, C: FnMut() -> u64> NativeLiveStream<'_, R, B, C> {
                         return Ok(StreamItem::Skip);
                     }
                     self.measurements.observe_at(&value, received_ms);
-                    if value["type"] == "response"
-                        && value["command"] == "get_entries"
-                        && value["id"]
-                            .as_str()
+                    if value.get("type").and_then(JsonValue::as_str) == Some("response")
+                        && value.get("command").and_then(JsonValue::as_str) == Some("get_entries")
+                        && value
+                            .get("id")
+                            .and_then(JsonValue::as_str)
                             .is_some_and(|id| id.starts_with("pivan-recovery-"))
                     {
                         let recovery = self.state.lock().ok().and_then(|sessions| {
@@ -53,9 +57,10 @@ impl<R: Runtime, B: Read, C: FnMut() -> u64> NativeLiveStream<'_, R, B, C> {
                         }
                     }
                     self.auto_continue_response(&value);
-                    let mut state_response = (value["command"] == "get_state")
-                        .then(|| map_response_event(&value))
-                        .flatten();
+                    let mut state_response = (value.get("command").and_then(JsonValue::as_str)
+                        == Some("get_state"))
+                    .then(|| map_response_event(&value))
+                    .flatten();
                     let mut renewal = None;
                     if let Ok(mut sessions) = self.state.lock() {
                         if let Some(handle) = sessions.get_mut(&self.emitter.sid) {
@@ -64,13 +69,17 @@ impl<R: Runtime, B: Read, C: FnMut() -> u64> NativeLiveStream<'_, R, B, C> {
                             {
                                 renewal = Some((generation, channel.clone()));
                             }
-                            if value["type"] == "response"
-                                && value["command"] == "get_state"
-                                && value["success"] == true
+                            if value.get("type").and_then(JsonValue::as_str) == Some("response")
+                                && value.get("command").and_then(JsonValue::as_str)
+                                    == Some("get_state")
+                                && value.get("success").and_then(JsonValue::as_bool) == Some(true)
                             {
-                                if let (Some(owner), Some(path)) =
-                                    (&handle.ownership, value["data"]["sessionFile"].as_str())
-                                {
+                                if let (Some(owner), Some(path)) = (
+                                    &handle.ownership,
+                                    value
+                                        .pointer("/data/sessionFile")
+                                        .and_then(JsonValue::as_str),
+                                ) {
                                     owner.transcript(Path::new(path))?;
                                 }
                             }

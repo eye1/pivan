@@ -46,8 +46,12 @@ impl GroupingCapture {
 
     pub(super) fn response(&mut self, value: &Value) {
         if let Some(copy) = &mut self.copy {
-            if value["command"] == copy.command && value["id"] == copy.id {
-                if value["success"] == true && value["data"]["cancelled"] != true {
+            if value.get("command").and_then(Value::as_str) == Some(copy.command)
+                && value.get("id").unwrap_or(&Value::Null) == &copy.id
+            {
+                if value.get("success").and_then(Value::as_bool) == Some(true)
+                    && value.pointer("/data/cancelled").and_then(Value::as_bool) != Some(true)
+                {
                     copy.confirmed = true;
                 } else {
                     self.copy = None;

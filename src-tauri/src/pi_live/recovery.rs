@@ -205,31 +205,34 @@ impl LiveRecovery {
         if !self.auto_continue.command(value) {
             self.connection.command(value);
         }
-        match value["type"].as_str().unwrap_or("") {
+        match value.get("type").and_then(Value::as_str).unwrap_or("") {
             "get_state" => {
                 if self.grouping_reads.len() == 32 {
                     self.grouping_reads.pop_front();
                 }
-                self.grouping_reads
-                    .push_back((value["id"].as_str().map(str::to_owned), self.identity_epoch));
+                self.grouping_reads.push_back((
+                    value.get("id").and_then(Value::as_str).map(str::to_owned),
+                    self.identity_epoch,
+                ));
             }
             "prompt" | "steer" | "follow_up" | "bash" | "compact" => self.running = true,
             "extension_ui_response"
-                if self
-                    .question
-                    .as_ref()
-                    .is_some_and(|question| question["id"] == value["id"]) =>
+                if self.question.as_ref().is_some_and(|question| {
+                    question.get("id").unwrap_or(&Value::Null)
+                        == value.get("id").unwrap_or(&Value::Null)
+                }) =>
             {
                 self.question = None
             }
             "clone" | "fork" | "session_branch" => {
                 self.invalidate_timing();
-                let command = if value["type"] == "clone" {
+                let command = if value.get("type").and_then(Value::as_str) == Some("clone") {
                     "clone"
                 } else {
                     "fork"
                 };
-                self.grouping.copying(command, value["id"].clone());
+                self.grouping
+                    .copying(command, value.get("id").cloned().unwrap_or_default());
             }
             "switch_session" | "resume_session" | "new_session" | "navigate_tree" => {
                 self.invalidate_timing();
@@ -248,25 +251,26 @@ impl LiveRecovery {
         self.auto_continue
             .observe(&value, self.auto_continue_healthy());
         self.connection.observe(&value);
-        if value["type"] == "response" {
+        if value.get("type").and_then(Value::as_str) == Some("response") {
             self.grouping.response(&value);
         }
-        if value["type"] == "response"
-            && value["command"] == "get_state"
-            && value["success"] == true
+        if value.get("type").and_then(Value::as_str) == Some("response")
+            && value.get("command").and_then(Value::as_str) == Some("get_state")
+            && value.get("success").and_then(Value::as_bool) == Some(true)
         {
-            let id = value["id"].as_str().map(str::to_owned);
+            let id = value.get("id").and_then(Value::as_str).map(str::to_owned);
             let epoch = self
                 .grouping_reads
                 .iter()
                 .position(|(pending, _)| *pending == id)
                 .and_then(|index| self.grouping_reads.remove(index))
                 .map(|(_, epoch)| epoch);
-            let path = value["data"]["sessionFile"]
-                .as_str()
+            let path = value
+                .pointer("/data/sessionFile")
+                .and_then(Value::as_str)
                 .filter(|path| path.starts_with('/') && path.len() <= 4096)
                 .map(str::to_owned);
-            let model = connection_model(&value["data"]["model"]);
+            let model = value.pointer("/data/model").and_then(connection_model);
             if epoch == Some(self.identity_epoch) && path.is_some() && model.is_some() {
                 let binding_changed =
                     self.connection_path != path || self.connection_model != model;
@@ -288,15 +292,16 @@ impl LiveRecovery {
                 }
             }
         }
-        if value["type"] == "response"
-            && value["id"]
-                .as_str()
+        if value.get("type").and_then(Value::as_str) == Some("response")
+            && value
+                .get("id")
+                .and_then(Value::as_str)
                 .is_some_and(|id| id.starts_with(REQUEST_PREFIX))
         {
             if self
                 .waiter
                 .as_ref()
-                .is_some_and(|(id, _)| value["id"].as_str() == Some(id))
+                .is_some_and(|(id, _)| value.get("id").and_then(Value::as_str) == Some(id))
             {
                 if let Some((_, sender)) = self.waiter.take() {
                     let result = if wire_bytes > 32 * 1_048_576 {
@@ -312,7 +317,7 @@ impl LiveRecovery {
             }
             return true;
         }
-        match value["type"].as_str().unwrap_or("") {
+        match value.get("type").and_then(Value::as_str).unwrap_or("") {
             "agent_start" | "turn_start" => self.running = true,
             "message_update" => {
                 let message = if value.get("message").is_some() {
@@ -330,14 +335,16 @@ impl LiveRecovery {
                     }
                 }
             }
-            "message_end" if value["message"]["role"] == "assistant" => {
+            "message_end"
+                if value.pointer("/message/role").and_then(Value::as_str) == Some("assistant") =>
+            {
                 self.partial_unavailable = false;
                 self.partial = None;
             }
             "tool_execution_start" | "tool_execution_update" => {
-                if let Some(id) = value["toolCallId"].as_str() {
+                if let Some(id) = value.get("toolCallId").and_then(Value::as_str) {
                     if id.len() <= 512 && (self.tools.contains_key(id) || self.tools.len() < 64) {
-                        self.tools.insert(id.into(), json!({"toolCallId":id, "toolName":value["toolName"].as_str().unwrap_or("").chars().take(256).collect::<String>()}));
+                        self.tools.insert(id.into(), json!({"toolCallId":id, "toolName":value.get("toolName").and_then(Value::as_str).unwrap_or("").chars().take(256).collect::<String>()}));
                     } else {
                         self.invalid =
                             Some("Current tool state exceeds the bounded recovery window".into());
@@ -345,13 +352,13 @@ impl LiveRecovery {
                 }
             }
             "tool_execution_end" => {
-                if let Some(id) = value["toolCallId"].as_str() {
+                if let Some(id) = value.get("toolCallId").and_then(Value::as_str) {
                     self.tools.remove(id);
                 }
             }
             "extension_ui_request"
                 if matches!(
-                    value["method"].as_str(),
+                    value.get("method").and_then(Value::as_str),
                     Some("select" | "confirm" | "input" | "editor")
                 ) =>
             {
@@ -374,15 +381,18 @@ impl LiveRecovery {
                 }
             }
             "session_info_changed" => {
-                self.name = value["name"]
-                    .as_str()
+                self.name = value
+                    .get("name")
+                    .and_then(Value::as_str)
                     .map(|name| name.chars().take(1024).collect())
             }
             "ui_prompt_end" => self.question = None,
             "compaction_start" => self.compacting = true,
             "compaction_end" => {
                 self.compacting = false;
-                if value["reason"] == "manual" && value["willRetry"] != true {
+                if value.get("reason").and_then(Value::as_str) == Some("manual")
+                    && value.get("willRetry").and_then(Value::as_bool) != Some(true)
+                {
                     self.running = false;
                 }
             }
@@ -395,10 +405,10 @@ impl LiveRecovery {
                 self.invalid = None;
             }
             "response"
-                if value["success"] == true
-                    && value["data"]["cancelled"] != true
+                if value.get("success").and_then(Value::as_bool) == Some(true)
+                    && value.pointer("/data/cancelled").and_then(Value::as_bool) != Some(true)
                     && matches!(
-                        value["command"].as_str(),
+                        value.get("command").and_then(Value::as_str),
                         Some(
                             "switch_session"
                                 | "resume_session"
@@ -431,33 +441,45 @@ impl LiveRecovery {
         if self.partial_unavailable {
             return Err("Current assistant output exceeds the bounded recovery window".into());
         }
-        if reply["success"] != true {
+        if reply.get("success").and_then(Value::as_bool) != Some(true) {
             return Err("Live recovery read was refused; no work was replayed".into());
         }
-        let data = reply["data"].take();
-        match reply["command"].as_str() {
+        let data = reply.get_mut("data").map(Value::take).unwrap_or_default();
+        match reply.get("command").and_then(Value::as_str) {
             Some("get_state")
-                if data["sessionFile"].is_string()
-                    && data["isStreaming"].is_boolean()
-                    && data["isCompacting"].is_boolean()
-                    && data["pendingMessageCount"].as_u64().is_some() =>
+                if data.get("sessionFile").is_some_and(Value::is_string)
+                    && data.get("isStreaming").is_some_and(Value::is_boolean)
+                    && data.get("isCompacting").is_some_and(Value::is_boolean)
+                    && data
+                        .get("pendingMessageCount")
+                        .and_then(Value::as_u64)
+                        .is_some() =>
             {
-                self.running |= data["isStreaming"] == true
-                    || data["pendingMessageCount"].as_u64().unwrap_or(0) > 0;
-                self.compacting = data["isCompacting"] == true;
+                self.running |= data.get("isStreaming").and_then(Value::as_bool) == Some(true)
+                    || data
+                        .get("pendingMessageCount")
+                        .and_then(Value::as_u64)
+                        .unwrap_or(0)
+                        > 0;
+                self.compacting = data.get("isCompacting").and_then(Value::as_bool) == Some(true);
             }
             Some("get_session_stats") if data.is_object() => {}
             Some("get_entries")
-                if data["entries"].as_array().is_some_and(|entries| {
-                    entries.iter().all(|entry| {
-                        entry.is_object()
-                            && entry["type"].is_string()
-                            && entry["id"]
-                                .as_str()
-                                .is_some_and(|id| !id.is_empty() && id.len() <= 512)
-                            && (entry["type"] != "message" || entry["message"]["role"].is_string())
-                    })
-                }) => {}
+                if data
+                    .get("entries")
+                    .and_then(Value::as_array)
+                    .is_some_and(|entries| {
+                        entries.iter().all(|entry| {
+                            entry.is_object()
+                                && entry.get("type").is_some_and(Value::is_string)
+                                && entry
+                                    .get("id")
+                                    .and_then(Value::as_str)
+                                    .is_some_and(|id| !id.is_empty() && id.len() <= 512)
+                                && (entry.get("type").and_then(Value::as_str) != Some("message")
+                                    || entry.pointer("/message/role").is_some_and(Value::is_string))
+                        })
+                    }) => {}
             _ => return Err("Live recovery snapshot is incomplete".into()),
         }
         Ok(Cut {
@@ -543,8 +565,8 @@ fn read_cut(
 
 fn connection_model(model: &Value) -> Option<(String, String, Option<String>)> {
     Some((
-        model["provider"].as_str()?.into(),
-        model["id"].as_str()?.into(),
+        model.get("provider").and_then(Value::as_str)?.into(),
+        model.get("id").and_then(Value::as_str)?.into(),
         super::connection_recovery::model_host(model),
     ))
 }
@@ -558,22 +580,24 @@ pub(super) fn connection_inactive(
 ) -> Result<bool, String> {
     let (owner, cut) = read_cut(state, session_id, root, "get_state", false, &|| Ok(()))?;
     let live = identity.lock().map_err(|e| e.to_string())?;
-    let model = connection_model(&cut.data["model"]);
+    let model = cut.data.get("model").and_then(connection_model);
     if model.is_none() || model != live.connection_model {
         return Err("Connection recovery model is unconfirmed".into());
     }
     if !Arc::ptr_eq(identity, &owner)
         || cut.identity_epoch != live.identity_epoch
-        || cut.data["sessionFile"].as_str() != Some(history)
+        || cut.data.get("sessionFile").and_then(Value::as_str) != Some(history)
     {
         return Err("Connection recovery identity changed".into());
     }
-    Ok(cut.data["isStreaming"] == false
-        && cut.data["isCompacting"] == false
-        && cut.data["pendingMessageCount"].as_u64() == Some(0)
-        && cut.tools.is_empty()
-        && cut.question.is_none()
-        && !cut.compacting)
+    Ok(
+        cut.data.get("isStreaming").and_then(Value::as_bool) == Some(false)
+            && cut.data.get("isCompacting").and_then(Value::as_bool) == Some(false)
+            && cut.data.get("pendingMessageCount").and_then(Value::as_u64) == Some(0)
+            && cut.tools.is_empty()
+            && cut.question.is_none()
+            && !cut.compacting,
+    )
 }
 
 pub(crate) fn attach(
@@ -591,31 +615,41 @@ pub(crate) fn attach(
     let stats = stats_cut.and_then(|(owner, stats)| {
         (Arc::ptr_eq(&owner, &recovery) && stats.identity_epoch == cut.identity_epoch).then(|| {
             json!({
-                "sessionId": stats.data["sessionId"].as_str(),
-                "sessionFile": stats.data["sessionFile"].as_str(),
-                "cost": stats.data["cost"].as_f64(),
+                "sessionId": stats.data.get("sessionId").and_then(Value::as_str),
+                "sessionFile": stats.data.get("sessionFile").and_then(Value::as_str),
+                "cost": stats.data.get("cost").and_then(Value::as_f64),
                 "tokens": {
-                    "input": stats.data["tokens"]["input"].as_f64(),
-                    "cacheRead": stats.data["tokens"]["cacheRead"].as_f64(),
-                    "cacheWrite": stats.data["tokens"]["cacheWrite"].as_f64(),
+                    "input": stats.data.pointer("/tokens/input").and_then(Value::as_f64),
+                    "cacheRead": stats.data.pointer("/tokens/cacheRead").and_then(Value::as_f64),
+                    "cacheWrite": stats.data.pointer("/tokens/cacheWrite").and_then(Value::as_f64),
                 }
             })
         })
     });
     let mut runtime = state_cut.data;
     if let Some(name) = cut.name {
-        runtime["sessionName"] = Value::String(name);
+        runtime
+            .as_object_mut()
+            .ok_or("Missing live history path")?
+            .insert("sessionName".into(), Value::String(name));
     }
-    let path = runtime["sessionFile"]
-        .as_str()
+    let path = runtime
+        .get("sessionFile")
+        .and_then(Value::as_str)
         .ok_or("Missing live history path")?;
-    let Value::Array(entries) = cut.data["entries"].take() else {
+    let Some(Value::Array(entries)) = cut.data.get_mut("entries").map(Value::take) else {
         return Err("Missing original history".into());
     };
     let mut history =
         crate::pi_history::load_recovery_activity(std::path::Path::new(path), entries)?;
-    if history["activityRange"].is_object() {
-        history["activityRange"]["sessionId"] = runtime["sessionId"].clone();
+    if let Some(range) = history
+        .get_mut("activityRange")
+        .and_then(Value::as_object_mut)
+    {
+        range.insert(
+            "sessionId".into(),
+            runtime.get("sessionId").cloned().unwrap_or_default(),
+        );
     }
     current()?;
     let handles = state.0.lock().map_err(|e| e.to_string())?;

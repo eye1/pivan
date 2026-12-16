@@ -70,15 +70,19 @@ impl Identity {
             return Err("Session header exceeds bound".into());
         }
         let value: Value = serde_json::from_str(&header).map_err(|_| "Invalid session header")?;
-        if value["type"] != "session" {
+        if value.get("type").and_then(Value::as_str) != Some("session") {
             return Err("Missing session header".into());
         }
-        let cwd = value["cwd"].as_str().ok_or("Missing session workspace")?;
+        let cwd = value
+            .get("cwd")
+            .and_then(Value::as_str)
+            .ok_or("Missing session workspace")?;
         if Path::new(cwd).canonicalize().ok().as_ref() != Some(&workspace) {
             return Err("Foreign session workspace".into());
         }
-        let header_id = value["id"]
-            .as_str()
+        let header_id = value
+            .get("id")
+            .and_then(Value::as_str)
             .filter(|id| !id.is_empty() && id.len() <= 256)
             .ok_or("Missing durable session ID")?;
         Ok(Self {
@@ -241,10 +245,10 @@ impl StoredMeasurements {
             return;
         };
         let before = state.receipt.measurements.statistics.revision;
-        let changed_session = value["type"] == "response"
-            && value["success"] == true
+        let changed_session = value.get("type").and_then(Value::as_str) == Some("response")
+            && value.get("success").and_then(Value::as_bool) == Some(true)
             && matches!(
-                value["command"].as_str(),
+                value.get("command").and_then(Value::as_str),
                 Some("new_session" | "switch_session" | "resume_session" | "fork")
             );
         if changed_session {
@@ -265,12 +269,13 @@ impl StoredMeasurements {
             }
             (self.publish)(snapshot);
         }
-        if value["type"] == "response"
-            && value["command"] == "get_state"
-            && value["success"] == true
+        if value.get("type").and_then(Value::as_str) == Some("response")
+            && value.get("command").and_then(Value::as_str) == Some("get_state")
+            && value.get("success").and_then(Value::as_bool) == Some(true)
         {
-            if let Some(path) = value["data"]["sessionFile"]
-                .as_str()
+            if let Some(path) = value
+                .pointer("/data/sessionFile")
+                .and_then(Value::as_str)
                 .filter(|s| s.len() <= 4096 && Path::new(s).is_absolute())
             {
                 let path = PathBuf::from(path);
