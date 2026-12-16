@@ -145,7 +145,7 @@
     },
     {
       "path": "src/file_watcher/scoped.rs",
-      "bytes": 34184,
+      "bytes": 34202,
       "reason": "Bounds scoped watcher thread startup, reconciliation and teardown."
     },
     {
@@ -205,7 +205,7 @@
     },
     {
       "path": "src/pi_rpc_ops/shell_context.rs",
-      "bytes": 16415,
+      "bytes": 16511,
       "reason": "Bounds native shell context assembly and Bash export rendering."
     },
     {
