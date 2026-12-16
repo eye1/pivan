@@ -158,7 +158,7 @@ async function smokeEditShortcuts(
     !import.meta.env.VITE_PIVAN_DISPOSABLE_DEV_START ||
     import.meta.env.VITE_PIVAN_DEMO === "1"
   )
-    return fail("Edit shortcuts smoke requires a disposable dev launcher run");
+    return fail("Edit shortcuts smoke requires a fresh disposable dev launcher run");
   const about = await getAboutInfo();
   const root = store.getState().workspace.summary?.root;
   if (

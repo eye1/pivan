@@ -92,7 +92,7 @@ Use `raw '{"type":"press-editor-shortcut","selector":".editor-panel","key":"7"}'
 
 ## Edit shortcuts in a disposable app
 
-Use `raw` with `type: "edit-shortcuts-smoke"`, the launcher's `expectedInstance` and absolute `expectedWorkspace`, and one action. Open a Markdown fixture and select part of its preview with `select-text`. `copy-preview` sends Cmd+C through the app listener and intercepts the write for just that synthetic event; assert the returned `clipboard` text. `select-preview` requires partial preview selection and asserts the resulting whole-preview range. `select-field` requires a visible, nonempty Workspace filename search and asserts its full input selection. Both Select All actions emit the exact `native-edit-menu-action` inside the owned app. They exercise the frontend consumer, not native menu activation, permissions, trusted input or the system clipboard.
+Start a fresh disposable app (not a relaunch). Use `raw` with `type: "edit-shortcuts-smoke"`, the launcher's `expectedInstance` and absolute `expectedWorkspace`, and one action. Open a Markdown fixture and select part of its preview with `select-text`. `copy-preview` sends Cmd+C through the app listener and intercepts the write for just that synthetic event; assert the returned `clipboard` text. `select-preview` requires partial preview selection and asserts the resulting whole-preview range. `select-field` requires a visible, nonempty Workspace filename search and asserts its full input selection. Both Select All actions emit the exact `native-edit-menu-action` inside the owned app. They exercise the frontend consumer, not native menu activation, permissions, trusted input or the system clipboard.
 
 ## Synthetic image paste
 
