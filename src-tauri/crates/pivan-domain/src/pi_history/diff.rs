@@ -328,3 +328,31 @@ pub fn file_edit_payload(
 
 #[cfg(test)]
 mod tests;
+
+fn parse_pi_tool_diff_line(line: &str) -> Option<(char, Option<usize>, String)> {
+    let marker = line.chars().next()?;
+    if marker != '+' && marker != '-' && marker != ' ' {
+        return None;
+    }
+    let rest = line.get(marker.len_utf8()..)?.trim_start();
+    if rest == "..." {
+        return Some((marker, None, "…".to_string()));
+    }
+    let (line_no_raw, content) = rest.split_once(' ').unwrap_or((rest, ""));
+    let line_no = line_no_raw.parse::<usize>().ok();
+    Some((marker, line_no, content.to_string()))
+}
+
+pub fn diff_payload_from_pi_tool_diff(
+    tool_call_id: &str,
+    tool_name: &str,
+    path: &str,
+    diff: &str,
+) -> Result<PiRpcDiffPayload, String> {
+    diff_payload_from_lines(
+        tool_call_id,
+        tool_name,
+        path,
+        diff.lines().filter_map(parse_pi_tool_diff_line),
+    )
+}

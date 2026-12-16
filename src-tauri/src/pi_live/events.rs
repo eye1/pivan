@@ -1,6 +1,9 @@
-use crate::pi_protocol::{error_message_from_value, input_path, sanitize_diagnostic};
-use crate::pi_rpc_diff::{diff_payload_from_pi_tool_diff, file_edit_payload};
+use crate::pi_protocol::input_path;
+use crate::pi_rpc_diff::file_edit_payload;
+use pivan_domain::pi_history::diff::diff_payload_from_pi_tool_diff;
 use pivan_domain::pi_history::diff::PiRpcDiffPayload;
+use pivan_domain::pi_history::protocol::{error_message_from_value, input_path_at};
+use pivan_domain::pi_history::redaction::sanitize_diagnostic;
 use pivan_domain::pi_live::{
     final_tool_call_args_and_name, streaming_tool_call_update_id, PiRpcEvent,
     ToolCallAccumulatorEntry,
@@ -443,7 +446,7 @@ impl<R: Runtime> EventLoopEmitter<R> {
                 id: Some(id),
                 file_path: name
                     .eq_ignore_ascii_case("read")
-                    .then(|| crate::pi_protocol::input_path_at(&input, self.read_cwd.as_deref()))
+                    .then(|| input_path_at(&input, self.read_cwd.as_deref()))
                     .flatten()
                     .map(|path| path.to_string_lossy().into_owned()),
                 name: Some(name),

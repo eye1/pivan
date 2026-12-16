@@ -1,4 +1,4 @@
-use crate::pi_protocol::text_mentions_provider_rate_limit_error;
+use pivan_domain::pi_history::protocol::text_mentions_provider_rate_limit_error as mentions_rate_limit;
 use pivan_domain::pi_live::call_statistics::{Key, Outcome, RECORD_LIMIT};
 use pivan_domain::pi_live::measurement::{
     Measurements, OutputRateBasis, OutputSubtype, Phase, Snapshot,
@@ -439,7 +439,7 @@ impl ReceiptMeasurements {
                     self.measurements.retry(
                         value["attempt"].as_u64(),
                         value["delayMs"].as_u64(),
-                        text_mentions_provider_rate_limit_error(diagnostic),
+                        mentions_rate_limit(diagnostic),
                     );
                     return Some(self.measurements.snapshot(now));
                 }
@@ -449,7 +449,7 @@ impl ReceiptMeasurements {
                 self.measurements.retry(
                     value["attempt"].as_u64(),
                     value["delayMs"].as_u64(),
-                    text_mentions_provider_rate_limit_error(diagnostic),
+                    mentions_rate_limit(diagnostic),
                 );
                 self.identity = None;
                 self.identified_start = false;

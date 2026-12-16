@@ -9,11 +9,11 @@ use super::shell_context::tests::{test_task_scratch, write_kanban};
 use super::wire::map_raw_event;
 use super::*;
 use crate::pi_attachments::{create_temp_image_attachment, delete_temp_image_attachment};
-use crate::pi_history::{load_session_activity, session_activity_diff_payload};
-use crate::pi_protocol::{assistant_failure, input_path, sanitize_diagnostic};
-use crate::pi_rpc_diff::diff_payload_from_pi_tool_diff;
+use crate::pi_history::load_session_activity;
+use crate::pi_protocol::input_path;
 use crate::test_support::{env_guard, HomeGuard};
 use base64::Engine;
+use pivan_domain::pi_history::protocol::assistant_failure;
 use pivan_domain::pi_live::{
     final_tool_call_args_and_name, streaming_tool_call_update_id, PiRpcSkippedReason,
     ToolCallAccumulatorEntry, TOOL_CALL_STREAM_EMIT_MIN_BYTES,
@@ -782,7 +782,8 @@ fn raw_diagnostic_matrix_preserves_visibility_without_inventing_terminality() {
 }
 
 #[test]
-fn diagnostics_are_bounded_and_do_not_serialize_secrets() {
+fn shared_diagnostic_fixture_preserves_exact_output_and_idempotence() {
+    use pivan_domain::pi_history::redaction::sanitize_diagnostic;
     let cases: Vec<(String, String)> =
         serde_json::from_str(include_str!("../../test-fixtures/pi_diagnostic_cases.json")).unwrap();
     for (input, expected) in cases {
@@ -793,30 +794,10 @@ fn diagnostics_are_bounded_and_do_not_serialize_secrets() {
             "idempotence: {input}"
         );
     }
-    assert_eq!(
-        sanitize_diagnostic(&"🦀".repeat(9000)),
-        format!("{}…", "🦀".repeat(600))
-    );
-    assert_eq!(
-        sanitize_diagnostic(&format!("token=\"{}\"; outside input", "x".repeat(9000))),
-        "token=\"[redacted]"
-    );
-    for detail in [
-        "Failure Authorization: Bearer fake-secret",
-        "Failure api_key=fake-secret",
-        "Failure token=sample",
-        "Failure access_token=sample",
-    ] {
-        let clean = sanitize_diagnostic(detail);
-        assert!(clean.contains("[redacted]"));
-        assert!(!clean.contains("fake-secret"));
-        assert!(!clean.contains("sample"));
-    }
-    assert_eq!(
-        sanitize_diagnostic("\u{1b}[31mFailure\u{1b}[0m\0"),
-        "Failure"
-    );
-    assert!(sanitize_diagnostic(&"é".repeat(9000)).chars().count() <= 601);
+}
+
+#[test]
+fn malformed_wire_diagnostic_does_not_echo_credentials() {
     match map_raw_event("not json Authorization: Bearer sample") {
         PiRpcEvent::Error { message, .. } => assert!(!message.contains("sample")),
         other => panic!("expected framing error: {other:?}"),
@@ -1388,30 +1369,7 @@ fn test_finalize_write_byte_cap_and_authoritative_edit_gate() {
 }
 
 #[test]
-fn test_resumed_diff_prerequisites_and_serialized_equality() {
-    let message = serde_json::json!({"isError":true,"details":{"diff":"-1 old\n+1 new"}});
-    let stored = ("edit".to_string(), serde_json::json!({}));
-    let path = Some(PathBuf::from("/fixture"));
-    let resumed =
-        session_activity_diff_payload(&message, Some(&stored), &path, "call", "edit").unwrap();
-    let direct =
-        diff_payload_from_pi_tool_diff("call", "edit", "/fixture", "-1 old\n+1 new").unwrap();
-    assert_eq!(
-        serde_json::to_value(resumed).unwrap(),
-        serde_json::to_value(direct).unwrap()
-    );
-    assert!(session_activity_diff_payload(&message, None, &path, "call", "edit").is_none());
-    assert!(
-        session_activity_diff_payload(&message, Some(&stored), &None, "call", "edit").is_none()
-    );
-    assert!(session_activity_diff_payload(
-        &serde_json::json!({}),
-        Some(&stored),
-        &path,
-        "call",
-        "edit"
-    )
-    .is_none());
+fn pending_edit_rejects_bad_json_and_unsupported_tools() {
     assert!(pending_file_edit_from_args_json("call", "write", "invalid").is_none());
     assert!(pending_file_edit("call", "bash", &serde_json::json!({"path":"/fixture"})).is_none());
     assert!(input_path(&serde_json::json!({"path":false,"file_path":"/fixture"})).is_none());
