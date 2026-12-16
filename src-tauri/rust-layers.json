@@ -165,28 +165,28 @@
     },
     {
       "path": "src/pi_history.rs",
-      "bytes": 33321,
-      "reason": "Pins the native transcript cursor and pending activity projection until the history-projection slice."
+      "bytes": 35811,
+      "reason": "JSON index access converted to checked access"
     },
     {
       "path": "src/pi_live/commands.rs",
-      "bytes": 3258,
-      "reason": "Bounds classification and encoding of commands written to the Pi session."
+      "bytes": 3355,
+      "reason": "JSON index access converted to checked access"
     },
     {
       "path": "src/pi_live/measurement.rs",
-      "bytes": 21680,
-      "reason": "Bounds the native stream measurement adapter and its tokenizer integration."
+      "bytes": 23388,
+      "reason": "JSON index access converted to checked access"
     },
     {
       "path": "src/pi_live/recovery.rs",
-      "bytes": 24121,
-      "reason": "Bounds shared live recovery state, snapshots and their timing bindings."
+      "bytes": 26346,
+      "reason": "JSON index access converted to checked access"
     },
     {
       "path": "src/pi_live/wire.rs",
-      "bytes": 20139,
-      "reason": "Bounds Pi event mapping at the native stream wire boundary."
+      "bytes": 22262,
+      "reason": "JSON index access converted to checked access"
     },
     {
       "path": "src/pi_protocol.rs",

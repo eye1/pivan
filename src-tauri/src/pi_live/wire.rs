@@ -6,6 +6,8 @@ use crate::pi_protocol::{
 use pivan_domain::pi_live::{
     connection_recovery::transient_connection_error, PiRpcEvent, PiRpcSkippedReason,
 };
+use serde_json::Value;
+
 pub(super) fn text_mentions_context_overflow(text: &str) -> bool {
     let lower = text.to_ascii_lowercase();
     lower.contains("context_length_exceeded")
@@ -41,23 +43,20 @@ pub(crate) fn map_raw_event(raw: &str) -> PiRpcEvent {
         return response;
     }
 
-    match val
-        .get("type")
-        .and_then(serde_json::Value::as_str)
-        .unwrap_or("")
-    {
+    let event_type = val.get("type").and_then(Value::as_str);
+    match event_type.unwrap_or("") {
         "agent_start" => PiRpcEvent::AgentStart,
         "agent_end" => {
             let will_retry = val
                 .get("willRetry")
-                .and_then(serde_json::Value::as_bool)
+                .and_then(Value::as_bool)
                 .unwrap_or(false);
             match val
                 .get("messages")
-                .and_then(serde_json::Value::as_array)
+                .and_then(Value::as_array)
                 .and_then(|messages| {
                     messages.iter().rev().find(|message| {
-                        message.get("role").and_then(serde_json::Value::as_str) == Some("assistant")
+                        message.get("role").and_then(Value::as_str) == Some("assistant")
                     })
                 }) {
                 Some(message) => PiRpcEvent::AssistantBoundary {
@@ -71,15 +70,10 @@ pub(crate) fn map_raw_event(raw: &str) -> PiRpcEvent {
             aborted: val.get("aborted").and_then(serde_json::Value::as_bool),
         },
         "turn_start" => PiRpcEvent::TurnStart,
-        "turn_end"
-            if val
-                .pointer("/message/role")
-                .and_then(serde_json::Value::as_str)
-                == Some("assistant") =>
-        {
-            map_message_end_event(&val)
-        }
-        "turn_end" => PiRpcEvent::TurnEnd,
+        "turn_end" => match val.pointer("/message/role").and_then(Value::as_str) {
+            Some("assistant") => map_message_end_event(&val),
+            _ => PiRpcEvent::TurnEnd,
+        },
         "message_start" => PiRpcEvent::Skipped(PiRpcSkippedReason::Internal),
         "message_update" => map_message_update_event(&val),
         "message_end" => map_message_end_event(&val),
@@ -124,11 +118,7 @@ pub(crate) fn map_raw_event(raw: &str) -> PiRpcEvent {
                 };
             }
             PiRpcEvent::Progress {
-                event_type: val
-                    .get("type")
-                    .and_then(serde_json::Value::as_str)
-                    .unwrap_or("unknown")
-                    .to_string(),
+                event_type: event_type.unwrap_or("unknown").to_string(),
                 message: "Unknown Pi RPC event ignored".to_string(),
                 transient_connection: false,
                 attempt: None,
