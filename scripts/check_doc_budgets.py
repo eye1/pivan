@@ -5,7 +5,7 @@ import json
 from pathlib import Path, PurePosixPath
 import re
 import sys
-from typing import Optional
+from typing import Callable, Optional
 
 KIB = 1024
 SKILL_BYTES = 12 * KIB
@@ -18,12 +18,14 @@ ROUTER_BYTES = 16 * KIB
 RUNBOOK_BYTES = 30_000
 SCENARIO_BYTES = 48_000
 SECTION_BYTES = 6 * KIB
+GUIDE_BYTES = 48 * KIB
 
 SKILLS = "src-tauri/harness-skills/.agents/skills"
 PROMPTS = "src-tauri/harness-prompts"
 SCENARIOS = "docs/dev-bridge"
 MANIFEST = "docs/doc-budgets.json"
 PREAMBLE = "(preamble)"
+GUIDE_FILE = "(file)"
 FILE_LIMITS = {
     "README.md": README_BYTES,
     "src-tauri/workspace-scaffold/AGENTS.md": AGENTS_BYTES,
@@ -31,6 +33,12 @@ FILE_LIMITS = {
     "docs/dev-bridge.md": RUNBOOK_BYTES,
 }
 FENCE = re.compile(rb"^ {0,3}(`{3,}|~{3,})(.*)")
+TASK_ANCHOR = re.compile(
+    rb"""<a(?=\s)(?:[^"'<>]|"[^"]*"|'[^']*')*?\s(?:id|name)\s*=\s*"""
+    rb"""(?:"[^"]*-t[0-9]{4}[^"]*"|'[^']*-t[0-9]{4}[^']*')(?:[^"'<>]|"[^"]*"|'[^']*')*>""",
+    re.IGNORECASE,
+)
+TASK_HEADING = re.compile(rb"^ {0,3}#{1,6}[ \t]+[^\n]*\bT[0-9]{4}\b", re.MULTILINE)
 Key = tuple[str, Optional[str]]
 
 
@@ -129,9 +137,9 @@ def read_exception(row, exceptions):
     path = entry_path(row, ("bytes",), ("section",))
     section = row.get("section")
     if file_budget(path, ()) is None:
-        if not isinstance(section, str) or not (section == PREAMBLE or
+        if not isinstance(section, str) or not (section in (PREAMBLE, GUIDE_FILE) or
                 (section.startswith("## ") and "\n" not in section and "\r" not in section)):
-            raise ValueError(f"{path}: name the H2 heading or use {PREAMBLE!r}")
+            raise ValueError(f"{path}: name the H2 heading or use {PREAMBLE!r} or {GUIDE_FILE!r}")
     elif section is not None:
         raise ValueError(f"{path}: this budget applies to the whole file, not a section")
     key = path, section
@@ -153,17 +161,37 @@ def discover(root):
     return sorted(paths)
 
 
-def section_sizes(content):
-    sections = {}
-    heading, size, fence = PREAMBLE, 0, None
+def markdown_lines(content):
+    fence = None
     for line in content.splitlines(keepends=True):
         match = FENCE.match(line)
         if fence:
             if match and match[1][:1] == fence[:1] and len(match[1]) >= len(fence) and not match[2].strip():
                 fence = None
+            yield line, False
         elif match and (match[1][:1] == b"~" or b"`" not in match[2]):
             fence = match[1]
-        elif line.startswith(b"## "):
+            yield line, False
+        else:
+            yield line, True
+
+
+def anchor_failures(relative, content):
+    prose = b"".join(line if outside_fence else b"\n" for line, outside_fence in markdown_lines(content))
+    violations = []
+    for pattern, kind in ((TASK_ANCHOR, "anchor"), (TASK_HEADING, "heading")):
+        for match in pattern.finditer(prose):
+            line = prose.count(b"\n", 0, match.start()) + 1
+            violations.append((line, kind))
+    return [f"{relative}:{line}: task-ID {kind}; use a current heading without a task ID"
+            for line, kind in sorted(violations)]
+
+
+def section_sizes(content):
+    sections = {}
+    heading, size = PREAMBLE, 0
+    for line, outside_fence in markdown_lines(content):
+        if outside_fence and line.startswith(b"## "):
             sections[heading] = size
             heading, size = line.rstrip(b"\r\n").decode("utf-8"), 0
             if heading in sections:
@@ -181,11 +209,14 @@ def measure(root, paths, procedures):
             path = checked_path(root, relative)
             if not path.is_file():
                 raise ValueError("missing or nonregular covered file; restore a regular file")
+            content = path.read_bytes()
             budget = file_budget(relative, procedures)
+            failures.extend(anchor_failures(relative, content))
             if budget is not None:
-                measurements[relative, None] = path.stat().st_size, budget
+                measurements[relative, None] = len(content), budget
             else:
-                for section, size in section_sizes(path.read_bytes()).items():
+                measurements[relative, GUIDE_FILE] = len(content), GUIDE_BYTES
+                for section, size in section_sizes(content).items():
                     measurements[relative, section] = size, SECTION_BYTES
         except (OSError, ValueError) as error:
             failures.append(f"{relative}: {error}")
@@ -212,7 +243,18 @@ def size_failure(size, budget, recorded):
     return None
 
 
-def check(root):
+def warn_near_limit(measurements, warn):
+    for path in FILE_LIMITS:
+        measured = measurements.get((path, None))
+        if measured is None:
+            continue
+        size, budget = measured
+        if 95 * budget <= 100 * size <= 100 * budget:
+            warn(f"{path}: near file budget: {size:,} bytes of {budget:,} "
+                 f"({budget - size:,} bytes remaining)")
+
+
+def check(root, *, warn: Optional[Callable[[str], None]] = None):
     try:
         procedures, exceptions = load_manifest(root)
     except (OSError, ValueError) as error:
@@ -222,6 +264,8 @@ def check(root):
     except (OSError, ValueError) as error:
         return [str(error)]
     measurements, failures = measure(root, paths, procedures)
+    if warn is not None:
+        warn_near_limit(measurements, warn)
     for key, (size, budget) in measurements.items():
         problem = size_failure(size, budget, exceptions.get(key))
         if problem:
@@ -241,8 +285,10 @@ def check(root):
     return failures
 
 
-def main():
-    failures = check(Path(__file__).resolve().parents[1])
+def main(root=None):
+    if root is None:
+        root = Path(__file__).resolve().parents[1]
+    failures = check(root, warn=lambda message: print(f"warning: {message}", file=sys.stderr))
     for failure in failures:
         print(failure.replace("\n", r"\n").replace("\r", r"\r"), file=sys.stderr)
     return int(bool(failures))
