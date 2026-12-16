@@ -228,7 +228,7 @@
     },
     {
       "path": "src-tauri/harness-skills/.agents/skills/task/task-execution.md",
-      "bytes": 18749,
+      "bytes": 18743,
       "reason": "Holds on-demand execution and recovery procedures, including saved CI and foreground waiting, checked merge and stop details kept off the preloaded task entry."
     },
     {
