@@ -1,27 +1,115 @@
 {
   "schemaVersion": 1,
   "entries": [
-    { "path": "demo/mocks/base.ts", "bytes": 37726, "reason": "Existing shared mock dataset for the demo workspace." },
-    { "path": "scripts/check-rust-backend-guardrails.py", "bytes": 62715, "reason": "The existing backend entrypoint dispatches layer reports, shares test placement and ownership, and enforces the outer file ratchet without moving existing checks." },
-    { "path": "scripts/dev_smoke_launch.py", "bytes": 53942, "reason": "Existing smoke launcher owns checkout identity, launch preparation and process lifecycle." },
-    { "path": "scripts/release_full.py", "bytes": 37563, "reason": "Existing release driver coordinates build, signing, packaging and verification." },
-    { "path": "scripts/smoke_simple_kanban.py", "bytes": 38057, "reason": "Existing Kanban smoke driver covers fixture setup and scenario assertions." },
-    { "path": "src-tauri/crates/pivan-application/src/git_sync/execution.rs", "bytes": 40245, "reason": "Existing Git sync executor owns guarded operations and partial results." },
-    { "path": "src-tauri/crates/pivan-domain/src/readiness.rs", "bytes": 37784, "reason": "Existing readiness rules combine task admission, controls and blockers." },
-    { "path": "src-tauri/crates/pivan-domain/src/task/metadata.rs", "bytes": 52930, "reason": "Existing task metadata owner parses task packets and assembles catalog records." },
-    { "path": "src-tauri/src/file_watcher/scoped.rs", "bytes": 34148, "reason": "Existing scoped watcher owns registration, event routing and watch lifetime." },
-    { "path": "src-tauri/src/git_ops.rs", "bytes": 43526, "reason": "Existing Git adapter spans read-only inspection and guarded command execution." },
-    { "path": "src-tauri/src/pi_rpc_ops.rs", "bytes": 54492, "reason": "Startup authority resolution has its own module; the remaining adapter owns live Pi process effects" },
-    { "path": "src-tauri/src/prerequisite_ops.rs", "bytes": 38892, "reason": "Existing prerequisite checks assemble tool and runtime readiness evidence." },
-    { "path": "src-tauri/src/storage_usage/scan/incremental/roots.rs", "bytes": 59886, "reason": "Existing incremental scanner coordinates root walks, reuse and scan results." },
-    { "path": "src-tauri/src/transport.rs", "bytes": 41239, "reason": "JSON index access converted to checked access; one module declaration for the Web Inspector commands" },
-    { "path": "src-tauri/src/workspace_ops.rs", "bytes": 42305, "reason": "Existing workspace command adapter covers workspace selection and bounded file operations." },
-    { "path": "src/features/kanban/model/kanbanJson.ts", "bytes": 34583, "reason": "Existing Kanban model handles validation and compatibility for saved card state." },
-    { "path": "src/features/session-interaction/state/piRpcSlice.ts", "bytes": 33013, "reason": "Existing session reducer handles Pi RPC events and state transitions." },
-    { "path": "tools/pivan-harness/managed_tools.py", "bytes": 69771, "reason": "Existing managed tool adapter resolves tools and coordinates invocation and results." },
-    { "path": "tools/pivan-harness/runtime/agent/friction_scan_rules.py", "bytes": 40540, "reason": "Existing friction scanner maintains the rule set for classifying session evidence." },
-    { "path": "tools/pivan-harness/runtime/agent/task_retention_worktrees.py", "bytes": 36305, "reason": "Existing retention logic verifies worktree ownership and cleanup eligibility." },
-    { "path": "tools/pivan-harness/runtime/agent/task_scratch_hygiene.py", "bytes": 39428, "reason": "Existing scratch hygiene logic inspects retained and disposable resources." },
-    { "path": "tools/pivan-harness/runtime/agent/task_stub_publication.py", "bytes": 54149, "reason": "Existing task stub publisher coordinates admission, persistence and recovery." }
+    {
+      "path": "demo/mocks/base.ts",
+      "bytes": 37726,
+      "reason": "Existing shared mock dataset for the demo workspace."
+    },
+    {
+      "path": "scripts/check-rust-backend-guardrails.py",
+      "bytes": 62715,
+      "reason": "The existing backend entrypoint dispatches layer reports, shares test placement and ownership, and enforces the outer file ratchet without moving existing checks."
+    },
+    {
+      "path": "scripts/dev_smoke_launch.py",
+      "bytes": 53942,
+      "reason": "Existing smoke launcher owns checkout identity, launch preparation and process lifecycle."
+    },
+    {
+      "path": "scripts/release_full.py",
+      "bytes": 37563,
+      "reason": "Existing release driver coordinates build, signing, packaging and verification."
+    },
+    {
+      "path": "scripts/smoke_simple_kanban.py",
+      "bytes": 38057,
+      "reason": "Existing Kanban smoke driver covers fixture setup and scenario assertions."
+    },
+    {
+      "path": "src-tauri/crates/pivan-application/src/git_sync/execution.rs",
+      "bytes": 40245,
+      "reason": "Existing Git sync executor owns guarded operations and partial results."
+    },
+    {
+      "path": "src-tauri/crates/pivan-domain/src/readiness.rs",
+      "bytes": 37784,
+      "reason": "Existing readiness rules combine task admission, controls and blockers."
+    },
+    {
+      "path": "src-tauri/crates/pivan-domain/src/task/metadata.rs",
+      "bytes": 52930,
+      "reason": "Existing task metadata owner parses task packets and assembles catalog records."
+    },
+    {
+      "path": "src-tauri/src/file_watcher/scoped.rs",
+      "bytes": 34150,
+      "reason": "Existing scoped watcher owns registration, event routing and watch lifetime."
+    },
+    {
+      "path": "src-tauri/src/git_ops.rs",
+      "bytes": 43527,
+      "reason": "Existing Git adapter spans read-only inspection and guarded command execution."
+    },
+    {
+      "path": "src-tauri/src/pi_rpc_ops.rs",
+      "bytes": 54494,
+      "reason": "Startup authority resolution has its own module; the remaining adapter owns live Pi process effects"
+    },
+    {
+      "path": "src-tauri/src/prerequisite_ops.rs",
+      "bytes": 38894,
+      "reason": "Existing prerequisite checks assemble tool and runtime readiness evidence."
+    },
+    {
+      "path": "src-tauri/src/storage_usage/scan/incremental/roots.rs",
+      "bytes": 59886,
+      "reason": "Existing incremental scanner coordinates root walks, reuse and scan results."
+    },
+    {
+      "path": "src-tauri/src/transport.rs",
+      "bytes": 41246,
+      "reason": "JSON index access converted to checked access; one module declaration for the Web Inspector commands"
+    },
+    {
+      "path": "src-tauri/src/workspace_ops.rs",
+      "bytes": 42306,
+      "reason": "Existing workspace command adapter covers workspace selection and bounded file operations."
+    },
+    {
+      "path": "src/features/kanban/model/kanbanJson.ts",
+      "bytes": 34583,
+      "reason": "Existing Kanban model handles validation and compatibility for saved card state."
+    },
+    {
+      "path": "src/features/session-interaction/state/piRpcSlice.ts",
+      "bytes": 33013,
+      "reason": "Existing session reducer handles Pi RPC events and state transitions."
+    },
+    {
+      "path": "tools/pivan-harness/managed_tools.py",
+      "bytes": 69771,
+      "reason": "Existing managed tool adapter resolves tools and coordinates invocation and results."
+    },
+    {
+      "path": "tools/pivan-harness/runtime/agent/friction_scan_rules.py",
+      "bytes": 40540,
+      "reason": "Existing friction scanner maintains the rule set for classifying session evidence."
+    },
+    {
+      "path": "tools/pivan-harness/runtime/agent/task_retention_worktrees.py",
+      "bytes": 36305,
+      "reason": "Existing retention logic verifies worktree ownership and cleanup eligibility."
+    },
+    {
+      "path": "tools/pivan-harness/runtime/agent/task_scratch_hygiene.py",
+      "bytes": 39428,
+      "reason": "Existing scratch hygiene logic inspects retained and disposable resources."
+    },
+    {
+      "path": "tools/pivan-harness/runtime/agent/task_stub_publication.py",
+      "bytes": 54149,
+      "reason": "Existing task stub publisher coordinates admission, persistence and recovery."
+    }
   ]
 }
