@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildLoginMethodGroups,
   isInteractiveLoginMethod,
-  matchesProviderRef,
+  resolveProviderRef,
   methodDescription,
   methodLabel,
   promptInputType,
@@ -69,14 +69,30 @@ describe("Pi auth dialog presentation", () => {
   });
 
   it.each([
-    [" DUAL-PROVIDER ", true],
-    [" dual provider ", true],
-    ["dual", false],
-    ["", false],
-    ["   ", false],
-    ["unknown", false],
-  ])("matches exact case-insensitive trimmed reference %j", (ref, expected) => {
-    expect(matchesProviderRef(provider, ref)).toBe(expected);
+    [" DUAL-PROVIDER ", { kind: "match", provider }],
+    [" dual provider ", { kind: "match", provider }],
+    ["dual", { kind: "chooser", message: "No provider matched “dual”. Choose a provider below." }],
+    ["", { kind: "chooser", message: null }],
+    ["   ", { kind: "chooser", message: null }],
+    [
+      "unknown",
+      { kind: "chooser", message: "No provider matched “unknown”. Choose a provider below." },
+    ],
+    [
+      "ambiguous",
+      { kind: "chooser", message: "Multiple providers match “ambiguous”. Choose one below." },
+    ],
+  ])("resolves provider reference %j", (ref, expected) => {
+    expect(
+      resolveProviderRef(
+        [
+          provider,
+          { ...provider, id: "ambiguous", name: "Other" },
+          { ...provider, id: "another", name: "Ambiguous" },
+        ],
+        ref,
+      ),
+    ).toEqual(expected);
   });
 
   it("preserves method labels and fallback copy", () => {

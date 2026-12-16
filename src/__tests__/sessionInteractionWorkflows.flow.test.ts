@@ -34,7 +34,12 @@ describe("framework-free live auth lifetime", () => {
     const release = vi.fn();
     const start = vi.fn();
     const cancel = vi.fn(async () => {});
-    const workflow = createLiveAuthWorkflow({ listen: () => subscription.promise, start, cancel });
+    const workflow = createLiveAuthWorkflow({
+      listen: () => subscription.promise,
+      start,
+      cancel,
+      respond: vi.fn(),
+    });
     const receive = vi.fn();
     const pending = workflow.start(request, receive);
     expect(start).not.toHaveBeenCalled();
@@ -59,6 +64,7 @@ describe("framework-free live auth lifetime", () => {
       },
       start: () => started.promise,
       cancel: async () => {},
+      respond: vi.fn(),
     });
     const receive = vi.fn();
     const pending = workflow.start(request, receive);
@@ -84,6 +90,7 @@ describe("framework-free live auth lifetime", () => {
       },
       start,
       cancel: async () => {},
+      respond: vi.fn(),
     });
     expect(await first.start(request, vi.fn())).toEqual({ status: "failed", error });
     expect(start).not.toHaveBeenCalled();
@@ -94,6 +101,7 @@ describe("framework-free live auth lifetime", () => {
         throw error;
       },
       cancel: async () => {},
+      respond: vi.fn(),
     });
     expect(await second.start(request, vi.fn())).toEqual({ status: "failed", error });
     expect(second.operationId).toBeNull();

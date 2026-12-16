@@ -142,11 +142,13 @@ describe("capture-self rendering boundary", () => {
   let frame: HTMLIFrameElement;
   let clonedTarget: HTMLElement;
   let renderError: Error | undefined;
+  let prepareClone: ((clone: Document) => void) | undefined;
   const toDataURL = vi.fn(() => png);
 
   beforeEach(() => {
     vi.clearAllMocks();
     renderError = undefined;
+    prepareClone = undefined;
     document.body.innerHTML = `<section id="footer"><input disabled style="color:color(srgb 0.34 0.34 0.34);border-top-color:color(srgb 0.34 0.34 0.34)"><button id="focus">Cancel</button><span style="background-color:color(srgb 1 0.5 0 / 0.25)">Alpha</span><b style="color:rgb(12, 34, 56)">RGB</b></section><iframe id="other-capture"></iframe>`;
     document.getElementById("focus")!.focus();
     vi.mocked(writeSelfScreenshot).mockResolvedValue(result);
@@ -156,6 +158,7 @@ describe("capture-self rendering boundary", () => {
       const clone = frame.contentDocument!;
       clonedTarget = target.cloneNode(true) as HTMLElement;
       clone.body.append(clonedTarget);
+      prepareClone?.(clone);
       await options?.onclone?.(clone, clonedTarget);
       if (renderError) throw renderError;
       return { toDataURL } as unknown as HTMLCanvasElement;
@@ -205,6 +208,102 @@ describe("capture-self rendering boundary", () => {
     expect(clonedTarget.querySelector("input")!.style.color).toBe("rgb(56, 56, 56)");
     expect(clonedTarget.querySelector("input")!.style.borderTopColor).toBe("rgb(56, 56, 56)");
     expect(document.body.innerHTML).toBe(before);
+  });
+
+  it("paints the current value and muted placeholders without editing live fields, focus or layout styles", async () => {
+    document.body.innerHTML = `<section id="scene">
+      <input id="value" value="Initial" placeholder="Not painted" style="width:180px;height:36px;padding:4px 8px;box-sizing:border-box;margin:3px;flex:0 0 auto;color:rgb(10,20,30)">
+      <input id="filter" type="search" placeholder="Filter models..." style="padding:3px 4px">
+      <textarea id="composer" placeholder="Type a message for pi..." style="padding:6px 8px"></textarea>
+      <input id="password" type="password">
+      <input id="checkbox" type="checkbox" checked>
+    </section>`;
+    const value = document.querySelector<HTMLInputElement>("#value")!;
+    const password = document.querySelector<HTMLInputElement>("#password")!;
+    const composer = document.querySelector<HTMLTextAreaElement>("#composer")!;
+    value.value = "Draft <b>text</b>";
+    password.value = "fake secret";
+    value.focus();
+    const before = document.body.innerHTML;
+    const readPlaceholder = vi.fn();
+    prepareClone = (clone) => {
+      const view = clone.defaultView!;
+      const getStyle = view.getComputedStyle.bind(view);
+      vi.spyOn(view, "getComputedStyle").mockImplementation((element, pseudo) => {
+        if (pseudo === "::placeholder") {
+          readPlaceholder(element.id);
+          return {
+            color: element.id === "filter" ? "color(srgb .4 .4 .4)" : "rgb(91, 94, 103)",
+            opacity: "1",
+          } as CSSStyleDeclaration;
+        }
+        return getStyle(element, pseudo);
+      });
+    };
+
+    await captureSelfScreenshot("out.png", "#scene");
+
+    const rendered = (id: string) => clonedTarget.querySelector<HTMLElement>(id)!;
+    expect(clonedTarget.querySelectorAll("input, textarea")).toHaveLength(1);
+    expect(clonedTarget.querySelector<HTMLInputElement>("#checkbox")!.checked).toBe(true);
+    expect(rendered("#value").textContent).toBe(value.value);
+    expect(rendered("#value").style).toMatchObject({
+      width: "180px",
+      height: "36px",
+      padding: "4px 8px",
+      boxSizing: "border-box",
+      margin: "3px",
+      flex: "0 0 auto",
+      color: "rgb(10, 20, 30)",
+    });
+    expect(rendered("#value").firstElementChild).toHaveStyle({
+      alignItems: "center",
+      whiteSpace: "pre",
+      overflow: "hidden",
+    });
+    expect(rendered("#filter").textContent).toBe("Filter models...");
+    const paintedText = (id: string) => rendered(id).firstElementChild!.firstElementChild!;
+    expect(paintedText("#filter")).toHaveStyle({ color: "rgb(102, 102, 102)" });
+    expect(rendered("#composer").textContent).toBe("Type a message for pi...");
+    expect(paintedText("#composer")).toHaveStyle({ color: "rgb(91, 94, 103)" });
+    expect(rendered("#composer").firstElementChild).toHaveStyle({ whiteSpace: "pre-wrap" });
+    expect(readPlaceholder.mock.calls).toEqual([["filter"], ["composer"]]);
+    expect(rendered("#password").textContent).toBe("•".repeat(password.value.length));
+    expect(clonedTarget.outerHTML).not.toContain(password.value);
+    expect(document.body.innerHTML).toBe(before);
+    expect(document.activeElement).toBe(value);
+    expect(document.querySelector("#value")).toBe(value);
+    expect(value.value).toBe("Draft <b>text</b>");
+    expect(password.value).toBe("fake secret");
+    expect(composer.value).toBe("");
+  });
+
+  it("crops a directly selected control even when its live focus selector cannot match the clone", async () => {
+    document.body.innerHTML =
+      '<section><input data-html2canvas-ignore><textarea id="field">Line one\nLine two</textarea><span>Neighbour</span></section>';
+    const root = document.querySelector("section")!;
+    const field = document.querySelector("textarea")!;
+    field.focus();
+    prepareClone = () => {
+      const cloneField = clonedTarget.querySelector("textarea")!;
+      expect(cloneField.matches(":focus")).toBe(false);
+      clonedTarget.querySelector("input")!.remove();
+      cloneField.scrollTop = 12;
+      vi.spyOn(clonedTarget, "getBoundingClientRect").mockReturnValue(new DOMRect(10, 12, 300, 90));
+      vi.spyOn(cloneField, "getBoundingClientRect").mockReturnValue(new DOMRect(15, 20, 140, 32));
+    };
+
+    await captureSelfScreenshot("out.png", "#field:focus");
+
+    expect(html2canvas).toHaveBeenCalledWith(
+      root,
+      expect.objectContaining({ x: 5, y: 8, width: 140, height: 32 }),
+    );
+    const replacement = clonedTarget.querySelector("#field")!;
+    expect(replacement.textContent).toBe("Line one\nLine two");
+    expect(replacement.querySelector("div > div > div")).toHaveStyle({ top: "-12px" });
+    expect(document.activeElement).toBe(field);
+    expect(field.scrollTop).toBe(0);
   });
 
   it("hides only closed disclosure bodies in the clone and leaves the live disclosures alone", async () => {

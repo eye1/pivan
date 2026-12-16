@@ -101,6 +101,8 @@ printf '# Fixture guidance\n' > "$SCRATCH/fixture/AGENTS.md"
 # Add only the synthetic task/data needed by your scenario.
 # Required markers: README.md, AGENTS.md, epics/, .agents/skills/.
 # The skills directory may be empty; custom skill files are optional.
+# Epics or tasks you add must follow the launcher page's fixture rules to pass local Check,
+# and a fixture with its own Git repository needs the exclusions listed there.
 env -u BASH_ENV -u ENV scripts/launch_dev_smoke.sh start \
   --scratch "$SCRATCH" --workspace "$SCRATCH/fixture" --instance t0123smoke \
   --port 15123 --hmr-port 16123 --bridge-port 18123 --timeout 180
@@ -138,6 +140,8 @@ development builds, `native`. The element limit bounds DOM work, not elapsed tim
 if an admitted whole-window `capture-self` still times out, its `504` points to the
 same alternatives and the original render may still finish.
 Closed native disclosures show only their summary; open disclosures retain their content.
+Self-DOM captures show text-field values and placeholders (passwords stay masked),
+without carets or selections. Font weight and positioning can differ slightly from WebKit.
 `capture-self <out> [css-selector] native` opts into [native WebKit stills](dev-bridge/live-rendering.md#native-webkit-stills)
 in macOS development builds only; pass `""` to omit the selector. Native results say
 `captureMethod: "native-webkit"` and include pixel `width` and `height`. Neither method
