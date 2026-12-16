@@ -79,7 +79,7 @@ it("validates and connects from the live wizard, refreshing the startup blocker 
   expect(screen.queryByLabelText("Startup blockers")).not.toBeInTheDocument();
   expect(native.selectWorkspaceRoot).toHaveBeenCalledExactlyOnceWith(validation.path);
   expect(onWorkspaceReady).toHaveBeenCalledExactlyOnceWith(summary);
-  expect(onStartupReady).toHaveBeenCalledTimes(1);
+  await waitFor(() => expect(onStartupReady).toHaveBeenCalledTimes(1));
 });
 
 it("opens Pi login from the live readiness CTA and rechecks when it closes", async () => {
