@@ -74,7 +74,7 @@ HELP_GROUPS = (
         ("checklist", "Inspect, verify or complete selected task checkboxes."),
         ("repo-catalog", "Verify versioned JSON repository catalogs (read-only)."),
         ("trace", "Append a canonical entry to an existing task trace."),
-        ("sync-progress", "Regenerate task and epic summaries from checklists."),
+        ("sync-progress", "Verify a task checklist and sync summaries, or use legacy selectors."),
         ("plan-checklist-lint", "Check one task for duplicated plan/checklist action steps."),
         ("task-creation-check", "Check one new task packet, including relative links; read-only."),
         ("validate-harness", "Run workspace harness consistency checks and audits."),
@@ -83,7 +83,7 @@ HELP_GROUPS = (
     ("Source and PR delivery", (
         ("task-source-setup", "Create the task's source worktree and record it in Kanban (one-step setup)."),
         ("task-base-sync", "Sync a clean task worktree with its saved origin base."),
-        ("task-pr", "Open or inspect a task PR and register task-linked CI."),
+        ("task-pr", "Open a PR with a task reference, inspect PRs or register task-linked CI."),
         ("task-pr-merge", "Merge a specific checked PR and safely reconcile the primary checkout."),
         ("task-ci-wait", "Observe exact-current-head required CI within a bounded foreground wait."),
         ("kanban-pr-disposition", "Record descriptive PR delivery intent without executing it."),

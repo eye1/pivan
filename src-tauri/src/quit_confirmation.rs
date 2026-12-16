@@ -218,7 +218,7 @@ pub(crate) fn install(app: &AppHandle) -> Result<(), String> {
         extern "C" {
             fn pivan_quit_install(callback: extern "C" fn(u32, u32, u32) -> bool) -> bool;
         }
-        let _ = APP.set(app.clone());
+        drop(APP.set(app.clone()));
         if !unsafe { pivan_quit_install(dock_quit) } {
             return Err("Could not install native quit confirmation".into());
         }

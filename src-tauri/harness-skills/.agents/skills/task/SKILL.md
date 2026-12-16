@@ -14,16 +14,19 @@ Read canonical task state to resume; persist decisions, work and evidence there.
 
 ## Reusing loaded guidance
 
-Read required guidance genuinely on first use. Reuse it while unchanged and usable
-in current context; replies, handoffs and Resume alone do not require rereading.
-Read again when missing, truncated, summarized, changed or uncertain, including a
-changed bundled generation. Reuse never replaces fresh task state, current controls
-or required sweeps.
+Follow the workspace’s read rules. A complete, current app-supplied copy of
+`task/SKILL.md`, `task/task-state.md` or `task/kanban-stages.md` can satisfy its
+first-use read. A skill listing or preload claim alone does not. Read the advertised
+file if its content is absent, partial, summarized, changed or uncertain, including
+on older apps or after a generation change. Otherwise reuse loaded content while
+usable and unchanged; a reply, handoff or Resume alone is not a reread trigger.
+Plugin reads, action-specific helpers, fresh task state, current controls and sweeps
+still apply.
 
 ## Helper refs — read on demand
 
-Resolve helpers relative to this advertised skill, never legacy workspace copies.
-Read only the section for the action you are taking:
+Resolve advertised helpers relative to this skill, never legacy copies. Read only
+what the action needs:
 
 - [Task state](task-state.md): mandatory sweep, friction, trace and progress sync.
 - [Lifecycle](task-lifecycle.md): list, create, iterate, [reopen a Done task](task-lifecycle.md#reopen-a-done-task),
@@ -57,18 +60,12 @@ history, never started or converted.
 
 ## Active execution rhythm
 
-Persist changes to work, evidence, delivery facts, scope and operator decisions as
-they happen. **Tick each finished item before the next; never batch ticks at the end.**
-Finish a phase before moving on; update its spec for changed technical contracts,
-and its plan only for material approach/scope changes.
+Persist work, evidence, delivery facts and decisions as they happen. **Tick each finished item before the next; never batch ticks at the end.**
+Finish each phase; update the spec for changed contracts and the plan only for material approach or scope changes.
 
-Use only resolved roots and bounded output; load `bash-cli` for non-trivial shell
-work or quoting failures. [Task state](task-state.md) owns checklist/trace persistence;
-[Kanban stages](kanban-stages.md) owns current lane/state/next action. Do not create
-missing Kanban records as a fallback.
-
-Run the [task-state sweep](task-state.md) before switching, ending a session or
-releasing a lock, after significant plan/scope decisions, and first when closing.
+Use resolved roots, bounded output and `bash-cli` for non-trivial shell work or quoting failures.
+[Task state](task-state.md) owns checklist/trace updates and the mandatory sweep.
+[Kanban stages](kanban-stages.md) owns lane/state/next action; never create a missing record in its place.
 
 ## Changing a documented rule
 
@@ -141,11 +138,9 @@ Before allocating or reusing smoke/build resources, read [resource placement](ta
 
 ### Scheduler-owned worktree disposal
 
-Pivan's scheduler exclusively owns automatic task-worktree disposal.
-Do not initiate task-worktree deletion, worktree removal, retention apply/sweep
-or broad cleanup, including after Done.
-Keep worktrees and aliases through delivery. Completion deletes nothing; reopen
-before the configured disposal period expires to protect resources. See [retention](https://github.com/eye1/pivan/blob/main/docs/task-scratch.md#automatic-terminal-task-retention).
+The scheduler alone disposes of task worktrees. Do not initiate task-worktree deletion, removal,
+retention apply/sweep or broad cleanup, even after Done. Keep worktrees and aliases through
+delivery. Completion deletes nothing; reopen before the [retention period](https://github.com/eye1/pivan/blob/main/docs/task-scratch.md#automatic-terminal-task-retention) ends to protect resources.
 
 ### Worktree topology
 

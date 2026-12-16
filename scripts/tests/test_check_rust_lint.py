@@ -73,9 +73,9 @@ class RustLintTests(unittest.TestCase):
         stdout = {"git": self.inventory, "rustc": self.rustc_version, "clippy-driver": self.clippy_version}
         return subprocess.CompletedProcess([], 0, stdout[executable], "")
 
-    def invoke(self, *, platform="darwin", candidates=False):
+    def invoke(self, *, candidates=False):
         out, err = io.StringIO(), io.StringIO()
-        with patch.object(lint, "command", self.fake_command), patch.object(lint.sys, "platform", platform), \
+        with patch.object(lint, "command", self.fake_command), \
                 patch.object(lint, "__file__", str(self.root / "scripts/check_rust_lint.py")), \
                 redirect_stdout(out), redirect_stderr(err):
             status = lint.main(["--candidates"] if candidates else [])
@@ -104,14 +104,12 @@ class RustLintTests(unittest.TestCase):
         self.set_output(self.diagnostic(span()))
         self.assertIn("stale", self.invoke()[1])
 
-    def test_platform_counts_apply_including_zero(self):
+    def test_platforms_key_refuses_before_cargo(self):
         self.write_rows(row(count=2, platforms={"macos": 2, "linux": 0}))
-        self.set_output(self.diagnostic(span(), span(start=30)))
-        self.assertEqual(self.invoke()[0], 0)
-        self.assertIn("grew", self.invoke(platform="linux")[1])
-        self.set_output()
-        self.assertEqual(self.invoke(platform="linux")[0], 0)
-        self.assertIn("stale", self.invoke()[1])
+        status, out, error = self.invoke()
+        self.assertEqual((status, out, self.argv), (1, "", []))
+        self.assertIn(SOURCE, error)
+        self.assertIn("uses platforms; use one count shared by macOS and Linux", error)
 
     def test_bad_rows_refuse_before_cargo(self):
         no_reason = row()
@@ -123,11 +121,7 @@ class RustLintTests(unittest.TestCase):
                  ((row(path="src-tauri/src/*.rs"),), "malformed baseline path"),
                  ((row(path="src-tauri/src/renamed.rs"),), "stale baseline row: missing"),
                  ((row(code="clippy::unwrap_used"),), "not ratcheted"),
-                 ((row(path=SECOND), row()), "must be sorted"),
-                 ((row(platforms={"macos": 1, "linux": 1}),), "malformed platform counts"),
-                 ((row(platforms={"macos": 2, "linux": 0}),), "malformed platform counts"),
-                 ((row(platforms={"macos": True, "linux": 0}),), "malformed platform counts"),
-                 ((row(platforms={"macos": 1}),), "malformed platform counts")]
+                 ((row(path=SECOND), row()), "must be sorted")]
         for rows, reason in cases:
             with self.subTest(rows=rows):
                 self.write_rows(*rows)

@@ -37,7 +37,8 @@ elif args[0] in {"scripts/check_adr_code_locations.py", "scripts/check_harness_l
                  "scripts/check_production_file_sizes.py", "scripts/check_doc_budgets.py"}:
     sys.exit(0)
 elif args[:2] == ["-m", "unittest"] and args[2:] in (
-        ["scripts.tests.test_check_harness_layers"], ["scripts.tests.test_check_production_file_sizes"],
+        ["scripts.tests.test_check_harness_layers", "scripts.tests.test_python_test_separation"],
+        ["scripts.tests.test_check_production_file_sizes"],
         ["scripts.tests.test_check_doc_budgets"]):
     sys.exit(0)
 elif args[0] == "scripts/collect_release_note_fragments.py":

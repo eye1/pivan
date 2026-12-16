@@ -277,7 +277,7 @@ describe("Guided Create repository contracts", () => {
       "**Where improvements belong**",
       "`PIVAN_SOURCE_AVAILABLE`",
       "For new Kanban defaults, follow `task/task-lifecycle.md` → Create a new task",
-      "While still `creating`, pass `pivan-harness task-creation-check` and sync progress",
+      "While still `creating`, follow `task/task-lifecycle.md` → Create a new task for packet checks and progress sync",
       "Post-creation summary",
     ])
       expect(prompt).toContain(rule);
@@ -309,7 +309,7 @@ describe("Guided Create repository contracts", () => {
     );
     expect(creation).toMatch(/Dispatcher-managed \/ A3 defaults.*saved HITL gates/);
     expect(creation).toMatch(
-      /task-scratch import-input-images[\s\S]*task-creation-check "<absolute-task-path>"[\s\S]*sync-progress/,
+      /task-scratch import-input-images[\s\S]*task-creation-check "<absolute-task-path>"[\s\S]*task-state\.md#4-sync-generated-progress/,
     );
   });
 

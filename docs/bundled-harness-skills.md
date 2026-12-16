@@ -133,8 +133,10 @@ directory, not the process working directory. Resolve historical built-in
 **Required reads and reuse.** Follow the selected workspace's AGENTS; the
 [scaffold baseline](../src-tauri/workspace-scaffold/AGENTS.md#skills-and-guidance)
 routes first-use and plugin reads, and [task's reuse rule](../src-tauri/harness-skills/.agents/skills/task/SKILL.md#reusing-loaded-guidance)
-owns freshness versus current task state and controls. Compaction or restoration
-alone proves neither retention nor loss. Immutable generation identity supports
+owns what counts as a read, including the three complete, advertised files in
+[eligible startup context](session-launch-workflows.md#shared-task-guidance), and
+when direct reads are required. Compaction or restoration alone proves neither
+retention nor loss. Immutable generation identity supports
 reuse without a per-turn hash/stat/read preflight or persistent reuse ledger.
 
 Read tracking preserves actual bundled, legacy and custom paths and read-size

@@ -71,7 +71,7 @@ vi.mock("../services/promptTemplates", () => {
   const contentFor = (id: string) => {
     switch (id) {
       case "kanban-dispatcher":
-        return "{{taskId}} {{taskSlug}} {{taskPath}} {{taskStatePath}} {{runId}} {{lane}} {{policySummary}} {{hitlGateSummary}} {{transitionCommand}} {{smokeAssetCommand}} {{pivanTaskBacklinkBlock}}";
+        return "{{taskId}} {{taskSlug}} {{taskPath}} {{taskStatePath}} {{runId}} {{lane}} {{policySummary}} {{hitlGateSummary}} {{transitionCommand}} {{smokeAssetCommand}}";
       default:
         return "{{taskId}}";
     }
@@ -677,6 +677,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
         sessionPath: "/Users/test/.pi/agent/sessions/kanban-workflow-1-epic.md.jsonl",
         displayType: "task",
         freshConversation: true,
+        taskGuidanceRole: "task-worker",
         sessionContext: {
           taskPath: "/ws/epics/E0007-repohub-gui/T0207-kanban-cockpit-open-resume-fixes",
           epicId: "E0007",

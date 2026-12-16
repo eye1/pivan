@@ -29,10 +29,6 @@ type DispatcherPromptInput = {
   hitlGates?: Partial<KanbanStartHitlGates> | null;
 };
 
-function buildPivanTaskBacklinkBlock(task: TaskSummary) {
-  return `Task: ${task.id} — ${task.slug}`;
-}
-
 function buildDispatcherPromptContext({
   task,
   metadata,
@@ -50,7 +46,6 @@ function buildDispatcherPromptContext({
     hitlGateSummary: formatHitlGateSummary(normalizeKanbanStartHitlGates(hitlGates)),
     transitionCommand,
     smokeAssetCommand: smokeAssetHelperCommand,
-    pivanTaskBacklinkBlock: buildPivanTaskBacklinkBlock(task),
   };
 }
 

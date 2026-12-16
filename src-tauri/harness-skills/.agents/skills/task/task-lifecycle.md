@@ -35,7 +35,7 @@ Resolve [where improvements belong](#where-improvements-belong) before drafting 
 9. **Finish:** retain genuine accepted attachments (including text) in `artifacts/<epic>/<task>/`.
    - **Exception — guided Create screenshots are temporary evidence.** Per ticket, run `pivan-harness task-scratch import-input-images <absolute-new-task-path> --image <absolute-manifest-path>` for relevant images (repeat `--image`; use paths literally). A nonzero exit or broken link blocks readiness and autostart; report the blocker, not a fallback. Inspect the copies, record essential interpretation and verification, and put the printed links in checklist **Notes** and the spec (plan if exempt). Disclose that the copies are local-only and links can break after evidence expiry. No upload, commit or use as smoke proof.
    - Run `pivan-harness task-creation-check "<absolute-task-path>"` on the finished packet. It grants no Start.
-   - Update `epic.md` only for new workstreams or motivations, then run `pivan-harness sync-progress <epic-slug> <task-id>`.
+   - Change `epic.md` only for new workstreams or motivations. [Sync progress](task-state.md#4-sync-generated-progress).
 
 ### Intent-first engineering formation
 
@@ -103,7 +103,7 @@ An epic assistant or a Cockpit friction session often already knows what a chang
 2. Decide: new scope within the same goal stays in this task; materially different scope becomes a new task.
 3. Lock the task with `pivan-harness lock <task>/.lock` and ask the operator what the iteration covers.
 4. Update `plan.md` before touching code, then extend `checklist.md` with the new phases, repos or deliverables. Never create version folders.
-5. Run `pivan-harness sync-progress <epic-slug> <task-id>`.
+5. [Sync progress](task-state.md#4-sync-generated-progress).
 
 ## Reopen a Done task
 

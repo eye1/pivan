@@ -46,6 +46,7 @@ export function piRpcStartSession(
     creatorEpicId?: string;
     sessionPath?: string | null;
     freshConversation?: boolean;
+    taskGuidanceRole?: "guided-create" | "task-worker";
     sessionContext?: PiRpcShellContext | null;
     successorRequestId?: string;
     repairStartKey?: string;
@@ -61,6 +62,7 @@ export function piRpcStartSession(
     ...(options?.displayType ? { displayType: options.displayType } : {}),
     ...(options?.creatorEpicId ? { creatorEpicId: options.creatorEpicId } : {}),
     ...(options?.freshConversation ? { freshConversation: true } : {}),
+    ...(options?.taskGuidanceRole ? { taskGuidanceRole: options.taskGuidanceRole } : {}),
     ...(options?.successorRequestId ||
     options?.taskStartClaim ||
     options?.creatorClaim ||

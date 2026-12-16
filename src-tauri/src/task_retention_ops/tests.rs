@@ -105,8 +105,8 @@ fn source_native_hourly_fixture_disposes_overdue_worktrees_and_scratch_despite_a
     struct OwnedChild(std::process::Child);
     impl Drop for OwnedChild {
         fn drop(&mut self) {
-            let _ = self.0.kill();
-            let _ = self.0.wait();
+            let _terminated = self.0.kill();
+            let _reaped = self.0.wait();
         }
     }
     let _live = OwnedChild(
@@ -131,6 +131,40 @@ fn source_native_hourly_fixture_disposes_overdue_worktrees_and_scratch_despite_a
         .read_line(&mut ready)
         .unwrap();
     assert_eq!(ready.trim(), "ready");
+    let reports = run_hourly_retention(&root, &workspace, &before);
+    std::fs::write(
+        root.join("native-reports.json"),
+        serde_json::to_vec_pretty(&reports).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(reports.len(), 2);
+    assert_eq!(reports[0]["nextSweepSeconds"], 3600);
+    assert_eq!(reports[0]["counts"]["deleted"], 9, "{reports:?}");
+    assert_eq!(reports[0]["counts"]["failed"], 2, "{reports:?}");
+    assert_eq!(reports[1]["counts"]["deleted"], 2, "{reports:?}");
+    assert!(
+        lease.0.try_wait().unwrap().is_none(),
+        "scratch holder must remain alive"
+    );
+    assert_hourly_scratch_retention(&workspace, &before);
+    assert_hourly_worktree_retention(&root, &workspace, &before, &reports);
+    println!(
+        "Native retention fixture: {}",
+        serde_json::json!({"nativePid": std::process::id(),
+            "root": root, "before": before, "reports": reports,
+            "preserved": ["refs", "red CI history", "all task bytes", "primary", "recent scratch", "reopened scratch", "outside", "recent", "reopened", "unsafe", "receipt"],
+            "activity": ["live worktree cwd", "open scratch file/cwd", "shared workspace lease", "stale PGID receipt", "task lock", "tracked scratch", "nested repository", "FIFO", "source alias to retained worktree"],
+            "retry": "real macOS immutable-file refusal then independent next-hour retry"})
+    );
+}
+
+#[cfg(target_os = "macos")]
+fn run_hourly_retention(
+    root: &Path,
+    workspace: &Path,
+    before: &serde_json::Value,
+) -> Vec<serde_json::Value> {
+    use std::process::Command;
     let (send, receive) = sync_channel(1);
     let cancelled = AtomicBool::new(false);
     let start = SystemTime::now();
@@ -144,7 +178,7 @@ fn source_native_hourly_fixture_disposes_overdue_worktrees_and_scratch_despite_a
         || clocks.next().unwrap_or(start + HOUR),
         || {
             let report = crate::app_operations::call_cancellable(
-                &workspace,
+                workspace,
                 crate::app_operations::Operation::RetentionSweep,
                 Some(&cancelled),
             )
@@ -202,20 +236,11 @@ fn source_native_hourly_fixture_disposes_overdue_worktrees_and_scratch_despite_a
             }
         },
     );
-    std::fs::write(
-        root.join("native-reports.json"),
-        serde_json::to_vec_pretty(&reports).unwrap(),
-    )
-    .unwrap();
-    assert_eq!(reports.len(), 2);
-    assert_eq!(reports[0]["nextSweepSeconds"], 3600);
-    assert_eq!(reports[0]["counts"]["deleted"], 9, "{reports:?}");
-    assert_eq!(reports[0]["counts"]["failed"], 2, "{reports:?}");
-    assert_eq!(reports[1]["counts"]["deleted"], 2, "{reports:?}");
-    assert!(
-        lease.0.try_wait().unwrap().is_none(),
-        "scratch holder must remain alive"
-    );
+    reports
+}
+
+#[cfg(target_os = "macos")]
+fn assert_hourly_scratch_retention(workspace: &Path, before: &serde_json::Value) {
     for label in [
         "scratch-expired",
         "scratch-cancelled",
@@ -275,6 +300,16 @@ fn source_native_hourly_fixture_disposes_overdue_worktrees_and_scratch_despite_a
             text.as_str().unwrap()
         );
     }
+}
+
+#[cfg(target_os = "macos")]
+fn assert_hourly_worktree_retention(
+    root: &Path,
+    workspace: &Path,
+    before: &serde_json::Value,
+    reports: &[serde_json::Value],
+) {
+    use std::process::Command;
     for label in ["expired", "live", "failure"] {
         assert!(!Path::new(before["paths"][label].as_str().unwrap()).exists());
     }
@@ -319,14 +354,6 @@ fn source_native_hourly_fixture_disposes_overdue_worktrees_and_scratch_despite_a
         String::from_utf8(refs.stdout).unwrap().trim(),
         before["refs"].as_str().unwrap()
     );
-    println!(
-        "Native retention fixture: {}",
-        serde_json::json!({"nativePid": std::process::id(),
-            "root": root, "before": before, "reports": reports,
-            "preserved": ["refs", "red CI history", "all task bytes", "primary", "recent scratch", "reopened scratch", "outside", "recent", "reopened", "unsafe", "receipt"],
-            "activity": ["live worktree cwd", "open scratch file/cwd", "shared workspace lease", "stale PGID receipt", "task lock", "tracked scratch", "nested repository", "FIFO", "source alias to retained worktree"],
-            "retry": "real macOS immutable-file refusal then independent next-hour retry"})
-    );
 }
 
 #[cfg(target_os = "macos")]
@@ -356,20 +383,74 @@ fn source_native_hourly_origin_fixture_preserves_local_refs_and_task_history() {
     let before: serde_json::Value = serde_json::from_slice(&prepared.stdout).unwrap();
     let workspace = root.join("workspace");
     let primary = root.join("repositories/demo");
-    let local_refs = || {
-        let result = Command::new("git")
-            .arg("-C")
-            .arg(&primary)
-            .arg("show-ref")
-            .output()
-            .unwrap();
-        assert!(result.status.success());
-        String::from_utf8(result.stdout).unwrap().trim().to_owned()
-    };
-    let mut ref_checkpoints = vec![local_refs()];
+    let mut ref_checkpoints = vec![origin_local_refs(&primary)];
     assert_eq!(ref_checkpoints[0], before["localRefs"].as_str().unwrap());
     let _repositories = EnvVarGuard::set("PIVAN_REPOSITORIES_ROOT", root.join("repositories"));
     let _worktrees = EnvVarGuard::set("PIVAN_WORKTREE_ROOT", root.join("worktrees"));
+    let reports =
+        run_hourly_origin_retention(&root, &workspace, &primary, &before, &mut ref_checkpoints);
+    std::fs::write(
+        root.join("native-reports.json"),
+        serde_json::to_vec_pretty(&reports).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(reports.len(), 2);
+    assert_eq!(reports[0]["nextSweepSeconds"], 3600);
+    assert_eq!(reports[0]["counts"]["deleted"], 9, "{reports:?}");
+    assert_eq!(reports[0]["counts"]["failed"], 3, "{reports:?}");
+    assert_eq!(before["associationCount"], 1505);
+    assert_eq!(reports[1]["counts"]["deleted"], 1, "{reports:?}");
+    assert_eq!(reports[1]["counts"]["failed"], 3, "{reports:?}");
+    let remote = assert_primary_origin_retention(&primary, &before);
+    let workspace_refs = assert_workspace_origin_retention(&workspace, &before);
+    let (events, expected_tasks) = assert_origin_task_history(&root, &workspace, &before, &reports);
+    assert_eq!(
+        std::fs::read_to_string(primary.join("source.txt")).unwrap(),
+        before["primary"].as_str().unwrap()
+    );
+    assert_eq!(
+        std::fs::read_to_string(root.join("outside.txt")).unwrap(),
+        "outside preserved\n"
+    );
+    std::fs::write(
+        root.join("after.json"),
+        serde_json::to_vec_pretty(&serde_json::json!({
+            "originRefs": remote, "workspaceOriginRefs": workspace_refs,
+            "workspaceLocalRefsUnchanged": true, "workspaceConfigUnchanged": true,
+            "localRefsUnchanged": true, "localRefCheckpoints": ref_checkpoints,
+            "latePublisher": "command-only remote without fetch mapping; exact remote SHA verified",
+            "retentionPreservedTaskHistory": true,
+            "intentionalWriterEvents": events, "expectedTasks": expected_tasks,
+            "reports": reports, "nativePid": std::process::id(), "stoppedAfterTwoSweeps": true
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    println!("Native origin retention smoke: {}; two hourly sweeps; disposable closure policy deletions=9+1; three actual server refusals per opportunity; current exact base preserved, late claimant race accepted; local refs/config/task history/primary/unrelated refs preserved; stop prevents next sweep", root.display());
+}
+
+#[cfg(target_os = "macos")]
+fn origin_local_refs(primary: &Path) -> String {
+    use std::process::Command;
+    let result = Command::new("git")
+        .arg("-C")
+        .arg(primary)
+        .arg("show-ref")
+        .output()
+        .unwrap();
+    assert!(result.status.success());
+    String::from_utf8(result.stdout).unwrap().trim().to_owned()
+}
+
+#[cfg(target_os = "macos")]
+fn run_hourly_origin_retention(
+    root: &Path,
+    workspace: &Path,
+    primary: &Path,
+    before: &serde_json::Value,
+    ref_checkpoints: &mut Vec<String>,
+) -> Vec<serde_json::Value> {
+    use std::process::Command;
     let (send, receive) = sync_channel(1);
     let cancelled = AtomicBool::new(false);
     let start = SystemTime::now();
@@ -383,13 +464,13 @@ fn source_native_hourly_origin_fixture_preserves_local_refs_and_task_history() {
         || {
             reports.push(
                 crate::app_operations::call_cancellable(
-                    &workspace,
+                    workspace,
                     crate::app_operations::Operation::RetentionSweep,
                     Some(&cancelled),
                 )
                 .unwrap(),
             );
-            ref_checkpoints.push(local_refs());
+            ref_checkpoints.push(origin_local_refs(primary));
             assert_eq!(
                 ref_checkpoints.last().unwrap(),
                 before["localRefs"].as_str().unwrap(),
@@ -401,7 +482,7 @@ fn source_native_hourly_origin_fixture_preserves_local_refs_and_task_history() {
                 assert!(!before["originRefs"].as_str().unwrap().contains(&late_ref));
                 let published = Command::new("git")
                     .arg("-C")
-                    .arg(&primary)
+                    .arg(primary)
                     .arg("-c")
                     .arg(format!(
                         "remote.pivan-fixture-publisher.url={}",
@@ -417,7 +498,7 @@ fn source_native_hourly_origin_fixture_preserves_local_refs_and_task_history() {
                     .output()
                     .unwrap();
                 assert!(published.status.success(), "{published:?}");
-                ref_checkpoints.push(local_refs());
+                ref_checkpoints.push(origin_local_refs(primary));
                 assert_eq!(
                     ref_checkpoints.last().unwrap(),
                     before["localRefs"].as_str().unwrap(),
@@ -425,7 +506,7 @@ fn source_native_hourly_origin_fixture_preserves_local_refs_and_task_history() {
                 );
                 let remote = Command::new("git")
                     .arg("-C")
-                    .arg(&primary)
+                    .arg(primary)
                     .args(["ls-remote", "--refs", "origin", &late_ref])
                     .output()
                     .unwrap();
@@ -445,21 +526,15 @@ fn source_native_hourly_origin_fixture_preserves_local_refs_and_task_history() {
             }
         },
     );
-    std::fs::write(
-        root.join("native-reports.json"),
-        serde_json::to_vec_pretty(&reports).unwrap(),
-    )
-    .unwrap();
-    assert_eq!(reports.len(), 2);
-    assert_eq!(reports[0]["nextSweepSeconds"], 3600);
-    assert_eq!(reports[0]["counts"]["deleted"], 9, "{reports:?}");
-    assert_eq!(reports[0]["counts"]["failed"], 3, "{reports:?}");
-    assert_eq!(before["associationCount"], 1505);
-    assert_eq!(reports[1]["counts"]["deleted"], 1, "{reports:?}");
-    assert_eq!(reports[1]["counts"]["failed"], 3, "{reports:?}");
+    reports
+}
+
+#[cfg(target_os = "macos")]
+fn assert_primary_origin_retention(primary: &Path, before: &serde_json::Value) -> String {
+    use std::process::Command;
     let refs = Command::new("git")
         .arg("-C")
-        .arg(&primary)
+        .arg(primary)
         .arg("show-ref")
         .output()
         .unwrap();
@@ -470,7 +545,7 @@ fn source_native_hourly_origin_fixture_preserves_local_refs_and_task_history() {
     );
     let remote = Command::new("git")
         .arg("-C")
-        .arg(&primary)
+        .arg(primary)
         .args(["ls-remote", "--refs", "origin"])
         .output()
         .unwrap();
@@ -504,7 +579,7 @@ fn source_native_hourly_origin_fixture_preserves_local_refs_and_task_history() {
     );
     let registered = Command::new("git")
         .arg("-C")
-        .arg(&primary)
+        .arg(primary)
         .args(["worktree", "list", "--porcelain"])
         .output()
         .unwrap();
@@ -513,9 +588,15 @@ fn source_native_hourly_origin_fixture_preserves_local_refs_and_task_history() {
         String::from_utf8(registered.stdout).unwrap().trim(),
         before["registeredWorktrees"].as_str().unwrap()
     );
+    remote
+}
+
+#[cfg(target_os = "macos")]
+fn assert_workspace_origin_retention(workspace: &Path, before: &serde_json::Value) -> String {
+    use std::process::Command;
     let history = Command::new("git")
         .arg("-C")
-        .arg(&workspace)
+        .arg(workspace)
         .args(["log", "--format=%H"])
         .output()
         .unwrap();
@@ -526,7 +607,7 @@ fn source_native_hourly_origin_fixture_preserves_local_refs_and_task_history() {
     );
     let workspace_refs = Command::new("git")
         .arg("-C")
-        .arg(&workspace)
+        .arg(workspace)
         .args(["ls-remote", "--refs", "origin"])
         .output()
         .unwrap();
@@ -538,7 +619,7 @@ fn source_native_hourly_origin_fixture_preserves_local_refs_and_task_history() {
     }
     let workspace_local = Command::new("git")
         .arg("-C")
-        .arg(&workspace)
+        .arg(workspace)
         .arg("show-ref")
         .output()
         .unwrap();
@@ -551,6 +632,16 @@ fn source_native_hourly_origin_fixture_preserves_local_refs_and_task_history() {
         std::fs::read_to_string(workspace.join(".git/config")).unwrap(),
         before["workspaceConfig"].as_str().unwrap()
     );
+    workspace_refs
+}
+
+#[cfg(target_os = "macos")]
+fn assert_origin_task_history(
+    root: &Path,
+    workspace: &Path,
+    before: &serde_json::Value,
+    reports: &[serde_json::Value],
+) -> (Vec<serde_json::Value>, serde_json::Value) {
     let events: serde_json::Value =
         serde_json::from_slice(&std::fs::read(root.join("writer-events.json")).unwrap()).unwrap();
     let events = events.as_array().unwrap();
@@ -596,29 +687,7 @@ fn source_native_hourly_origin_fixture_preserves_local_refs_and_task_history() {
             bytes["kanban"].as_str().unwrap()
         );
     }
-    assert_eq!(
-        std::fs::read_to_string(primary.join("source.txt")).unwrap(),
-        before["primary"].as_str().unwrap()
-    );
-    assert_eq!(
-        std::fs::read_to_string(root.join("outside.txt")).unwrap(),
-        "outside preserved\n"
-    );
-    std::fs::write(
-        root.join("after.json"),
-        serde_json::to_vec_pretty(&serde_json::json!({
-            "originRefs": remote, "workspaceOriginRefs": workspace_refs,
-            "workspaceLocalRefsUnchanged": true, "workspaceConfigUnchanged": true,
-            "localRefsUnchanged": true, "localRefCheckpoints": ref_checkpoints,
-            "latePublisher": "command-only remote without fetch mapping; exact remote SHA verified",
-            "retentionPreservedTaskHistory": true,
-            "intentionalWriterEvents": events, "expectedTasks": expected_tasks,
-            "reports": reports, "nativePid": std::process::id(), "stoppedAfterTwoSweeps": true
-        }))
-        .unwrap(),
-    )
-    .unwrap();
-    println!("Native origin retention smoke: {}; two hourly sweeps; disposable closure policy deletions=9+1; three actual server refusals per opportunity; current exact base preserved, late claimant race accepted; local refs/config/task history/primary/unrelated refs preserved; stop prevents next sweep", root.display());
+    (events.clone(), expected_tasks)
 }
 
 #[cfg(target_os = "macos")]
@@ -687,6 +756,36 @@ fn source_native_orphan_registration_scope_preserves_exclusions() {
             }
         },
     );
+    assert_orphan_retention_reports(&before, &reports);
+    let remote = assert_orphan_git_retention(&root, &before);
+    for number in 1..=7 {
+        assert!(workspace
+            .join(format!("scratch.noindex/E0005/T{number:04}/evidence.txt"))
+            .exists());
+    }
+    for (task, bytes) in before["tasks"].as_object().unwrap() {
+        for name in ["checklist", "kanban"] {
+            let extension = if name == "checklist" { "md" } else { "json" };
+            assert_eq!(
+                std::fs::read_to_string(workspace.join(task).join(format!("{name}.{extension}")))
+                    .unwrap(),
+                bytes[name].as_str().unwrap()
+            );
+        }
+    }
+    std::fs::write(root.join("native-reports.json"), serde_json::to_vec_pretty(&serde_json::json!({
+            "inspect": inspected, "reports": reports, "originAfter": remote, "nativePid": std::process::id(),
+            "preserved": ["local refs", "task bytes", "scratch", "foreign repo", "nonallowlisted", "legacy", "reopened", "protected origin", "young origin"],
+            "stoppedAfterTwoOpportunities": true
+        })).unwrap()).unwrap();
+    println!(
+        "Combined native orphan/scope fixture passed: {}",
+        root.display()
+    );
+}
+
+#[cfg(target_os = "macos")]
+fn assert_orphan_retention_reports(before: &serde_json::Value, reports: &[serde_json::Value]) {
     assert_eq!(reports.len(), 2);
     for label in ["orphan", "physical", "protected", "young"] {
         assert!(
@@ -709,6 +808,11 @@ fn source_native_orphan_registration_scope_preserves_exclusions() {
     assert_eq!(reports[0]["counts"]["failed"], 1, "{reports:?}");
     assert_eq!(reports[1]["counts"]["failed"], 1, "{reports:?}");
     assert_eq!(reports[1]["counts"]["deleted"], 0, "{reports:?}");
+}
+
+#[cfg(target_os = "macos")]
+fn assert_orphan_git_retention(root: &Path, before: &serde_json::Value) -> String {
+    use std::process::Command;
     let primary = root.join("repositories/pivan");
     let refs = |path: &Path, args: &[&str]| {
         let result = Command::new("git")
@@ -746,30 +850,7 @@ fn source_native_orphan_registration_scope_preserves_exclusions() {
     ] {
         assert!(remote.contains(&format!("refs/heads/{branch}")), "{remote}");
     }
-    for number in 1..=7 {
-        assert!(workspace
-            .join(format!("scratch.noindex/E0005/T{number:04}/evidence.txt"))
-            .exists());
-    }
-    for (task, bytes) in before["tasks"].as_object().unwrap() {
-        for name in ["checklist", "kanban"] {
-            let extension = if name == "checklist" { "md" } else { "json" };
-            assert_eq!(
-                std::fs::read_to_string(workspace.join(task).join(format!("{name}.{extension}")))
-                    .unwrap(),
-                bytes[name].as_str().unwrap()
-            );
-        }
-    }
-    std::fs::write(root.join("native-reports.json"), serde_json::to_vec_pretty(&serde_json::json!({
-            "inspect": inspected, "reports": reports, "originAfter": remote, "nativePid": std::process::id(),
-            "preserved": ["local refs", "task bytes", "scratch", "foreign repo", "nonallowlisted", "legacy", "reopened", "protected origin", "young origin"],
-            "stoppedAfterTwoOpportunities": true
-        })).unwrap()).unwrap();
-    println!(
-        "Combined native orphan/scope fixture passed: {}",
-        root.display()
-    );
+    remote
 }
 
 #[cfg(target_os = "macos")]

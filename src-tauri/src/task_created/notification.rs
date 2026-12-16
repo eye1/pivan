@@ -20,7 +20,7 @@ pub(super) struct Identity {
 }
 
 pub(super) fn identity(path: &Path) -> Result<Identity, String> {
-    let metadata = fs::symlink_metadata(path).map_err(|_| "publication directory unavailable")?;
+    let metadata = fs::symlink_metadata(path).or(Err("publication directory unavailable"))?;
     if !metadata.is_dir() || metadata.file_type().is_symlink() {
         return Err("publication directory replaced".into());
     }
@@ -45,12 +45,12 @@ struct Stamp {
 type Inventory = BTreeMap<PathBuf, Stamp>;
 fn inventory(directory: &Path) -> Result<Inventory, String> {
     let mut inventory = Inventory::new();
-    let entries = fs::read_dir(directory).map_err(|_| "publication directory unavailable")?;
+    let entries = fs::read_dir(directory).or(Err("publication directory unavailable"))?;
     for (index, entry) in entries.enumerate() {
         if index >= 512 {
             return Err("publication notification capacity exceeded".into());
         }
-        let entry = entry.map_err(|_| "publication inventory unavailable")?;
+        let entry = entry.or(Err("publication inventory unavailable"))?;
         let name = entry.file_name();
         let name = name.to_string_lossy();
         if name != super::creator_name::RECORD
@@ -63,7 +63,7 @@ fn inventory(directory: &Path) -> Result<Inventory, String> {
             continue;
         }
         let metadata =
-            fs::symlink_metadata(entry.path()).map_err(|_| "publication inventory unavailable")?;
+            fs::symlink_metadata(entry.path()).or(Err("publication inventory unavailable"))?;
         #[cfg(unix)]
         use std::os::unix::fs::MetadataExt;
         inventory.insert(
@@ -140,7 +140,7 @@ impl Notification {
                 }
                 running.store(false, Ordering::Release);
             })
-            .map_err(|_| "publication notification thread unavailable")?;
+            .or(Err("publication notification thread unavailable"))?;
         Ok(Self {
             active,
             thread: Some(thread),
@@ -176,14 +176,16 @@ impl Native {
             .read(true)
             .custom_flags(libc::O_EVTONLY | libc::O_NOFOLLOW | libc::O_CLOEXEC)
             .open(path)
-            .map_err(|_| "publication vnode unavailable")?;
+            .or(Err("publication vnode unavailable"))?;
+        let ident = libc::uintptr_t::try_from(directory.as_raw_fd())
+            .or(Err("publication vnode unavailable"))?;
         let fd = unsafe { libc::kqueue() };
         if fd < 0 {
             return Err("publication event queue unavailable".into());
         }
         let queue = unsafe { std::os::fd::OwnedFd::from_raw_fd(fd) };
         let mut change: libc::kevent = unsafe { std::mem::zeroed() };
-        change.ident = directory.as_raw_fd() as libc::uintptr_t;
+        change.ident = ident;
         change.filter = libc::EVFILT_VNODE;
         change.flags = libc::EV_ADD | libc::EV_CLEAR;
         change.fflags = libc::NOTE_WRITE
@@ -286,11 +288,11 @@ impl Native {
     fn new(path: &Path) -> Result<Self, String> {
         use notify::Watcher;
         let (receive, inbox) = PortableInbox::channel();
-        let mut watcher = notify::recommended_watcher(receive)
-            .map_err(|_| "publication notification unavailable")?;
+        let mut watcher =
+            notify::recommended_watcher(receive).or(Err("publication notification unavailable"))?;
         watcher
             .watch(path, notify::RecursiveMode::NonRecursive)
-            .map_err(|_| "publication notification registration failed")?;
+            .or(Err("publication notification registration failed"))?;
         Ok(Self {
             _watcher: watcher,
             inbox,

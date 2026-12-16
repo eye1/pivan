@@ -86,7 +86,7 @@ impl Node {
         #[cfg(target_os = "linux")]
         let device = m.st_dev;
         #[cfg(not(target_os = "linux"))]
-        let device = m.st_dev as u64;
+        let device = i64::from(m.st_dev).cast_unsigned();
         #[cfg(target_os = "linux")]
         let links = m.st_nlink;
         #[cfg(not(target_os = "linux"))]

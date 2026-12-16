@@ -372,6 +372,7 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
           sessionContext: buildTaskPiRpcShellContext(task),
           displayType: "task",
           freshConversation: true,
+          taskGuidanceRole: "task-worker",
           ...(successorRequestId ? { successorRequestId } : {}),
           ...(taskStartClaim ? { taskStartClaim } : {}),
           repairStartKey,

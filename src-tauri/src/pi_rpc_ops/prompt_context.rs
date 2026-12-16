@@ -10,6 +10,7 @@ pub(super) const QUESTIONNAIRE_CLARIFICATION: &str =
 pub(super) const OPERATOR_STOP_MESSAGES: &str =
     include_str!("../../harness-prompts/operator-stop-messages.md");
 const CLI_ORIENTATION_ENV: &str = "PIVAN_STARTUP_CLI_ORIENTATION";
+const TASK_GUIDANCE_ENV: &str = "PIVAN_STARTUP_TASK_GUIDANCE";
 const HELP_TIMEOUT: Duration = Duration::from_secs(1);
 
 pub(super) fn materialize_tool_prompt_wording(path: &Path) -> Result<(), String> {
@@ -64,6 +65,20 @@ pub(super) fn pi_rpc_command_args(guard_path: &Path, skill_package: &Path) -> Ve
         "--append-system-prompt".to_string(),
         QUESTIONNAIRE_CLARIFICATION.to_string(),
     ]
+}
+
+pub(super) fn attach_task_guidance(
+    pi: &mut Command,
+    fresh_conversation: bool,
+    role: Option<&str>,
+    guidance: impl FnOnce() -> Option<String>,
+) {
+    pi.env_remove(TASK_GUIDANCE_ENV);
+    if fresh_conversation && matches!(role, Some("guided-create" | "task-worker")) {
+        if let Some(section) = guidance() {
+            pi.env(TASK_GUIDANCE_ENV, section);
+        }
+    }
 }
 
 pub(super) fn attach_cli_orientation(

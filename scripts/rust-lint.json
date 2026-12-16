@@ -514,99 +514,9 @@
     },
     {
       "path": "src-tauri/src/file_watcher/scoped.rs",
-      "lint": "clippy::cast_possible_truncation",
-      "count": 4,
-      "reason": "Existing narrowing casts do not yet express their range checks through checked conversions.",
-      "platforms": {
-        "linux": 0,
-        "macos": 4
-      }
-    },
-    {
-      "path": "src-tauri/src/file_watcher/scoped.rs",
-      "lint": "clippy::cast_possible_wrap",
-      "count": 4,
-      "reason": "Existing unsigned-to-signed conversions need explicit bounds or a type that preserves their range.",
-      "platforms": {
-        "linux": 0,
-        "macos": 4
-      }
-    },
-    {
-      "path": "src-tauri/src/file_watcher/scoped.rs",
-      "lint": "clippy::cast_sign_loss",
-      "count": 6,
-      "reason": "Existing signed-to-unsigned casts need to make their nonnegative input range explicit.",
-      "platforms": {
-        "linux": 0,
-        "macos": 6
-      }
-    },
-    {
-      "path": "src-tauri/src/file_watcher/scoped.rs",
-      "lint": "clippy::let_underscore_must_use",
-      "count": 5,
-      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site.",
-      "platforms": {
-        "linux": 5,
-        "macos": 4
-      }
-    },
-    {
-      "path": "src-tauri/src/file_watcher/scoped.rs",
       "lint": "clippy::map_err_ignore",
       "count": 2,
       "reason": "Existing error translations discard source details that need a deliberate preservation decision."
-    },
-    {
-      "path": "src-tauri/src/file_watcher/scoped.rs",
-      "lint": "clippy::too_many_lines",
-      "count": 2,
-      "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them.",
-      "platforms": {
-        "linux": 1,
-        "macos": 2
-      }
-    },
-    {
-      "path": "src-tauri/src/file_watcher/scoped/descriptor_capacity.rs",
-      "lint": "clippy::cast_sign_loss",
-      "count": 2,
-      "reason": "Existing signed-to-unsigned casts need to make their nonnegative input range explicit.",
-      "platforms": {
-        "linux": 0,
-        "macos": 2
-      }
-    },
-    {
-      "path": "src-tauri/src/file_watcher/startup_capacity_tests.rs",
-      "lint": "clippy::cognitive_complexity",
-      "count": 1,
-      "reason": "Existing nested control flow predates this limit; break it up as the owning code changes.",
-      "platforms": {
-        "linux": 0,
-        "macos": 1
-      }
-    },
-    {
-      "path": "src-tauri/src/file_watcher/startup_capacity_tests.rs",
-      "lint": "clippy::too_many_lines",
-      "count": 1,
-      "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them.",
-      "platforms": {
-        "linux": 0,
-        "macos": 1
-      }
-    },
-    {
-      "path": "src-tauri/src/file_watcher/startup_capacity_tests.rs",
-      "lint": "clippy::used_underscore_binding",
-      "count": 1,
-      "reason": "Existing used bindings carry names that misleadingly signal an intentionally unused value.",
-      "platforms": {
-        "linux": 0,
-        "macos": 1
-      }
     },
     {
       "path": "src-tauri/src/git_background.rs",
@@ -784,16 +694,6 @@
     },
     {
       "path": "src-tauri/src/lifecycle_diagnostics.rs",
-      "lint": "clippy::let_underscore_must_use",
-      "count": 5,
-      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site.",
-      "platforms": {
-        "linux": 4,
-        "macos": 5
-      }
-    },
-    {
-      "path": "src-tauri/src/lifecycle_diagnostics.rs",
       "lint": "clippy::wildcard_enum_match_arm",
       "count": 1,
       "reason": "Existing enum matches use catch-alls that should enumerate variants where possible to expose new cases."
@@ -847,16 +747,6 @@
       "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
     },
     {
-      "path": "src-tauri/src/memory_footprint.rs",
-      "lint": "clippy::map_err_ignore",
-      "count": 5,
-      "reason": "Existing error translations discard source details that need a deliberate preservation decision.",
-      "platforms": {
-        "linux": 4,
-        "macos": 5
-      }
-    },
-    {
       "path": "src-tauri/src/memory_history.rs",
       "lint": "clippy::cast_possible_truncation",
       "count": 1,
@@ -891,26 +781,6 @@
       "lint": "clippy::wildcard_enum_match_arm",
       "count": 2,
       "reason": "Existing enum matches use catch-alls that should enumerate variants where possible to expose new cases."
-    },
-    {
-      "path": "src-tauri/src/memory_ops/tests.rs",
-      "lint": "clippy::cast_possible_wrap",
-      "count": 1,
-      "reason": "Existing unsigned-to-signed conversions need explicit bounds or a type that preserves their range.",
-      "platforms": {
-        "linux": 0,
-        "macos": 1
-      }
-    },
-    {
-      "path": "src-tauri/src/memory_ops/tests.rs",
-      "lint": "clippy::let_underscore_must_use",
-      "count": 1,
-      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site.",
-      "platforms": {
-        "linux": 0,
-        "macos": 1
-      }
     },
     {
       "path": "src-tauri/src/memory_ops/tests.rs",
@@ -1424,16 +1294,6 @@
     },
     {
       "path": "src-tauri/src/quit_confirmation.rs",
-      "lint": "clippy::let_underscore_must_use",
-      "count": 1,
-      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site.",
-      "platforms": {
-        "linux": 0,
-        "macos": 1
-      }
-    },
-    {
-      "path": "src-tauri/src/quit_confirmation.rs",
       "lint": "clippy::map_err_ignore",
       "count": 1,
       "reason": "Existing error translations discard source details that need a deliberate preservation decision."
@@ -1461,26 +1321,6 @@
       "lint": "clippy::map_err_ignore",
       "count": 1,
       "reason": "Existing error translations discard source details that need a deliberate preservation decision."
-    },
-    {
-      "path": "src-tauri/src/screenshot_ops/native.rs",
-      "lint": "clippy::let_underscore_must_use",
-      "count": 1,
-      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site.",
-      "platforms": {
-        "linux": 0,
-        "macos": 1
-      }
-    },
-    {
-      "path": "src-tauri/src/single_instance.rs",
-      "lint": "clippy::cast_possible_truncation",
-      "count": 3,
-      "reason": "Existing narrowing casts do not yet express their range checks through checked conversions.",
-      "platforms": {
-        "linux": 3,
-        "macos": 1
-      }
     },
     {
       "path": "src-tauri/src/single_instance.rs",
@@ -1553,16 +1393,6 @@
       "lint": "clippy::too_many_lines",
       "count": 1,
       "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
-    },
-    {
-      "path": "src-tauri/src/storage_usage/scan.rs",
-      "lint": "clippy::cast_sign_loss",
-      "count": 1,
-      "reason": "Existing signed-to-unsigned casts need to make their nonnegative input range explicit.",
-      "platforms": {
-        "linux": 0,
-        "macos": 1
-      }
     },
     {
       "path": "src-tauri/src/storage_usage/scan.rs",
@@ -1872,29 +1702,9 @@
     },
     {
       "path": "src-tauri/src/task_created/notification.rs",
-      "lint": "clippy::cast_sign_loss",
-      "count": 1,
-      "reason": "Existing signed-to-unsigned casts need to make their nonnegative input range explicit.",
-      "platforms": {
-        "linux": 0,
-        "macos": 1
-      }
-    },
-    {
-      "path": "src-tauri/src/task_created/notification.rs",
       "lint": "clippy::let_underscore_must_use",
       "count": 2,
       "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
-    },
-    {
-      "path": "src-tauri/src/task_created/notification.rs",
-      "lint": "clippy::map_err_ignore",
-      "count": 7,
-      "reason": "Existing error translations discard source details that need a deliberate preservation decision.",
-      "platforms": {
-        "linux": 7,
-        "macos": 6
-      }
     },
     {
       "path": "src-tauri/src/task_created/notification/tests.rs",
@@ -1963,12 +1773,6 @@
       "reason": "Existing error translations discard source details that need a deliberate preservation decision."
     },
     {
-      "path": "src-tauri/src/task_metadata.rs",
-      "lint": "clippy::string_slice",
-      "count": 1,
-      "reason": "Existing byte-indexed string slicing needs checked boundaries to avoid a panic on invalid UTF-8 boundaries."
-    },
-    {
       "path": "src-tauri/src/task_resource_fence.rs",
       "lint": "clippy::string_slice",
       "count": 1,
@@ -1991,36 +1795,6 @@
       "lint": "clippy::match_same_arms",
       "count": 2,
       "reason": "Existing separate branches with identical outcomes can be combined where their intent stays clear."
-    },
-    {
-      "path": "src-tauri/src/task_retention_ops/tests.rs",
-      "lint": "clippy::cognitive_complexity",
-      "count": 3,
-      "reason": "Existing nested control flow predates this limit; break it up as the owning code changes.",
-      "platforms": {
-        "linux": 0,
-        "macos": 3
-      }
-    },
-    {
-      "path": "src-tauri/src/task_retention_ops/tests.rs",
-      "lint": "clippy::let_underscore_must_use",
-      "count": 2,
-      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site.",
-      "platforms": {
-        "linux": 0,
-        "macos": 2
-      }
-    },
-    {
-      "path": "src-tauri/src/task_retention_ops/tests.rs",
-      "lint": "clippy::too_many_lines",
-      "count": 3,
-      "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them.",
-      "platforms": {
-        "linux": 0,
-        "macos": 3
-      }
     },
     {
       "path": "src-tauri/src/task_start.rs",
@@ -2267,16 +2041,6 @@
       "lint": "clippy::wildcard_enum_match_arm",
       "count": 1,
       "reason": "Existing enum matches use catch-alls that should enumerate variants where possible to expose new cases."
-    },
-    {
-      "path": "src-tauri/src/workspace_ops/storage_change/inventory.rs",
-      "lint": "clippy::cast_sign_loss",
-      "count": 1,
-      "reason": "Existing signed-to-unsigned casts need to make their nonnegative input range explicit.",
-      "platforms": {
-        "linux": 0,
-        "macos": 1
-      }
     },
     {
       "path": "src-tauri/src/workspace_ops/tests.rs",

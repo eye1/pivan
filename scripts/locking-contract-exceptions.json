@@ -7,7 +7,7 @@
       "call": "libc :: fcntl ( file . as_raw_fd ( ) , libc :: F_SETLK , & lock )",
       "primitive": "libc::fcntl",
       "wait": "bounded",
-      "scopeFingerprint": "28364802c9cf797224871e828dd3616fdcc9c4f913e9b829a4663313202c0290",
+      "scopeFingerprint": "c802b5542f3e150b9bc67d65a8ff1c3f390d4478a2a467e989708c3682bac6bd",
       "resource": "Production singleton for the machine user",
       "reason": "Production startup uses the existing kernel record-lock and owner-PID protocol, not the workspace flock; only the real restart parent gets the five-second wait.",
       "lifetimeOrder": "Acquire before workspace effects; retain through the production process lifetime.",

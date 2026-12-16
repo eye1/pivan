@@ -99,13 +99,7 @@ Put conclusions directly in their owner (task files, PR, code). Do not create pa
 
 ## 2. Sync `checklist.md` to reality
 
-Update lifecycle status, work items, blockers and repo/PR facts. Do not leave unchecked work in a completed phase. History belongs in trace; the current next action belongs only in `kanban.json`. Do not store percentages or progress bars. After every edit:
-
-```bash
-pivan-harness checklist verify <path>
-```
-
-Verification checks structure only. Unchecked accepted work needs a truthful disposition, never a fabricated check. For executable successor chains, read source [task successors](https://github.com/eye1/pivan/blob/main/docs/task-successors.md) → **Guided creation recipe** first.
+Update lifecycle status, work items, blockers and repo/PR facts. No unchecked work in a completed phase, fabricated checks, stored percentages or progress bars. History lives in trace; next action in `kanban.json`. After every checklist edit use checked sync below, or `pivan-harness checklist verify <file>` when no summary write is due. Verification checks structure only. Record the disposition of accepted unfinished work. For chains, read [Guided creation recipe](https://github.com/eye1/pivan/blob/main/docs/task-successors.md#guided-creation-recipe) first.
 
 ## 3. Independent lifecycle, worker and delivery facts
 
@@ -115,13 +109,7 @@ Optional reports never grant or veto completion.
 
 ## 4. Sync generated progress
 
-After the checklist verifies, run once (never hand-edit INDEX/README rows or epic status):
-
-```bash
-pivan-harness sync-progress <epic-slug> <task-id>
-```
-
-Progress is derived from eligible phase checkboxes; Done is 100%, Cancelled 0%. No percentage grants Done.
+Run `pivan-harness sync-progress <task-directory>` once to verify and sync. Never hand-edit INDEX/README rows or epic status. Progress comes from eligible phase leaves; Done is 100%, Cancelled 0%. No percentage grants Done.
 
 ## 5. Retained artifacts
 

@@ -54,9 +54,8 @@ describe("dispatcher prompt structure and routing", () => {
     expect(prompt).toContain("pivan-harness kanban-transition <task-path> --phase");
     expect(prompt).toContain("pivan-harness smoke-evidence --source-worktree");
     expect(prompt).not.toContain("kanban-terminal-state");
-    expect(prompt).toContain("Write the title and body in the format of `gh-git`");
-    expect(prompt).toContain(`End the body with this line:\n\nTask: ${task.id} — ${task.slug}`);
-    expect(prompt).not.toMatch(/## Pivan task|- Checklist:|- Task folder:/);
+    expect(prompt).toContain("`gh-git` → Opening and updating PRs");
+    expect(prompt).not.toMatch(/## Pivan task|- Checklist:|- Task folder:|^Task: T\d+ — /m);
     for (const [key, label] of [
       ["qaManualSmoke", "QA manual smoke gate:"],
       ["reviewPr", "Review/PR gate:"],
