@@ -467,6 +467,7 @@ def test_owned_script_tests_stay_enrolled_in_selected_domains():
     for command in (
         "python3 scripts/check-rust-backend-guardrails.py",
         "python3 -m unittest scripts.tests.test_rust_backend_guardrails",
+        "python3 -m unittest scripts.tests.test_rust_layers",
     ):
         assert command in rust_fast
         assert command in hosted_rust

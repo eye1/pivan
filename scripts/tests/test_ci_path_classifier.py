@@ -230,6 +230,9 @@ class TestCiPathClassifier(unittest.TestCase):
         ownership = {
             "scripts/check-rust-backend-guardrails.py": ("rust", "src-tauri/src/lib.rs"),
             "scripts/tests/test_rust_backend_guardrails.py": ("rust", "src-tauri/src/lib.rs"),
+            "scripts/rust_layers.py": ("rust", "src-tauri/src/lib.rs"),
+            "scripts/tests/test_rust_layers.py": ("rust", "src-tauri/src/lib.rs"),
+            "src-tauri/rust-layers.json": ("rust", "src-tauri/src/lib.rs"),
             "docs/adr/0005-unsafe-ffi-invariants.md": ("rust", "src-tauri/src/lib.rs"),
             "vitest.config.ts": ("node", "src/App.tsx"),
         }

@@ -1,0 +1,252 @@
+{
+  "schemaVersion": 1,
+  "flagAllowlist": [
+    {
+      "flag": "domainInside",
+      "path": "src/app_operations.rs",
+      "reason": "Harness reply-shape validation stays at the native process boundary; the core owns exit interpretation."
+    },
+    {
+      "flag": "domainInside",
+      "path": "src/ci_monitor_ops/github.rs",
+      "reason": "Parsing gh errors and GitHub pull request URLs interprets provider wire formats."
+    },
+    {
+      "flag": "domainInside",
+      "path": "src/dev_bridge.rs",
+      "reason": "Development bridge request decoding and dispatch belong to the native smoke transport."
+    },
+    {
+      "flag": "useCaseInside",
+      "path": "src/file_watcher/scoped.rs",
+      "reason": "Watcher thread startup and subscription reconciliation sequence native effects in their platform owner."
+    },
+    {
+      "flag": "useCaseInside",
+      "path": "src/git_ops/comparison.rs",
+      "reason": "The reviewed comparison target choice stays outer because it selects the base between dependent gh and Git reads."
+    },
+    {
+      "flag": "domainInside",
+      "path": "src/memory_footprint.rs",
+      "reason": "Launchctl domain and process output parsing interprets platform diagnostic formats."
+    },
+    {
+      "flag": "domainInside",
+      "path": "src/memory_ops.rs",
+      "reason": "Parsing ps output and assembling wire snapshots are native adaptation; classification already belongs in domain diagnostics."
+    },
+    {
+      "flag": "transportInside",
+      "path": "src/pi_auth_ops.rs",
+      "reason": "Reviewed placement keeps provider authentication commands with their registered native adapters."
+    },
+    {
+      "flag": "domainInside",
+      "path": "src/pi_history.rs",
+      "reason": "Transcript activity projection is planned to move to domain pi_history; this allowance retires with the history-projection slice."
+    },
+    {
+      "flag": "domainInside",
+      "path": "src/pi_live/auto_continue.rs",
+      "reason": "Continuation caps, escalation and idle policy are planned to move to domain pi_live; this allowance retires with the auto-continue-policy slice."
+    },
+    {
+      "flag": "domainInside",
+      "path": "src/pi_live/commands.rs",
+      "reason": "Pi live command classification and encoding implement the native provider protocol."
+    },
+    {
+      "flag": "domainInside",
+      "path": "src/pi_live/measurement.rs",
+      "reason": "Mapping Pi stream events into measurements uses the native adapter’s tokenizer dependency."
+    },
+    {
+      "flag": "domainInside",
+      "path": "src/pi_live/recovery.rs",
+      "reason": "Grouping and binding bounded recovery snapshots implement the mutex-shared live recovery mechanism."
+    },
+    {
+      "flag": "domainInside",
+      "path": "src/pi_live/wire.rs",
+      "reason": "Pi JSONL to PiRpcEvent mapping is wire decoding owned by the native stream adapter."
+    },
+    {
+      "flag": "domainInside",
+      "path": "src/pi_protocol.rs",
+      "reason": "Diagnostic redaction is planned to move to a core owner; this allowance retires with the diagnostic-redaction slice."
+    },
+    {
+      "flag": "domainInside",
+      "path": "src/pi_rpc_ops/shell_context.rs",
+      "reason": "Rendering Bash context exports and quoting implements the shell environment wire format."
+    },
+    {
+      "flag": "transportInside",
+      "path": "src/state_log.rs",
+      "reason": "Reviewed placement keeps the diagnostic append command next to its native state log sink."
+    },
+    {
+      "flag": "domainInside",
+      "path": "src/storage_usage/scan/incremental.rs",
+      "reason": "Traversal session bookkeeping and scan progress represent the outer incremental filesystem mechanism."
+    },
+    {
+      "flag": "useCaseInside",
+      "path": "src/storage_usage/scan/incremental.rs",
+      "reason": "Incremental scan stepping sequences dependent filesystem effects inside the native traversal session."
+    },
+    {
+      "flag": "useCaseInside",
+      "path": "src/storage_usage/scan/incremental/roots.rs",
+      "reason": "The root scheduler sequences deadlines and filesystem scan steps inside its native traversal owner."
+    },
+    {
+      "flag": "domainInside",
+      "path": "src/storage_usage/scan/incremental/roots/accounting.rs",
+      "reason": "The in-memory accounting ledger implements the storage traversal mechanism, not application policy."
+    },
+    {
+      "flag": "domainInside",
+      "path": "src/storage_usage/scan/incremental/roots/cache/codec.rs",
+      "reason": "Encoding the persisted root cache implements an outer on-disk format."
+    },
+    {
+      "flag": "useCaseInside",
+      "path": "src/storage_usage/scan/incremental/roots/catalog.rs",
+      "reason": "The catalog discovery step sequences dependent native reads and commits traversal observations."
+    },
+    {
+      "flag": "useCaseInside",
+      "path": "src/task_created.rs",
+      "reason": "Publication provisioning sequences retention, claim and acknowledgment under a native channel lock; publication validation already lives in application."
+    },
+    {
+      "flag": "transportInside",
+      "path": "src/task_start_ops.rs",
+      "reason": "Reviewed placement keeps starting and chaining commands with their native task authority adapters."
+    }
+  ],
+  "sizes": [
+    {
+      "path": "src/app_operations.rs",
+      "bytes": 30509,
+      "reason": "Bounds the native dispatch and validation of harness operation replies."
+    },
+    {
+      "path": "src/ci_monitor_ops/github.rs",
+      "bytes": 7488,
+      "reason": "Bounds the GitHub CLI decoding and provider-read adapter."
+    },
+    {
+      "path": "src/dev_bridge.rs",
+      "bytes": 13896,
+      "reason": "Bounds the native development bridge entrypoint and request routing."
+    },
+    {
+      "path": "src/file_watcher/scoped.rs",
+      "bytes": 34535,
+      "reason": "Bounds scoped watcher thread startup, reconciliation and teardown."
+    },
+    {
+      "path": "src/git_ops/comparison.rs",
+      "bytes": 29364,
+      "reason": "Bounds provider and local Git reads in comparison target selection and inspection."
+    },
+    {
+      "path": "src/memory_footprint.rs",
+      "bytes": 7597,
+      "reason": "Bounds assembly of the native process footprint report from platform observations."
+    },
+    {
+      "path": "src/memory_ops.rs",
+      "bytes": 19732,
+      "reason": "Bounds process sampling, ps decoding and delivery of native memory snapshots."
+    },
+    {
+      "path": "src/pi_auth_ops.rs",
+      "bytes": 16523,
+      "reason": "Bounds native authentication commands and their provider credential handoff."
+    },
+    {
+      "path": "src/pi_history.rs",
+      "bytes": 33321,
+      "reason": "Pins the native transcript cursor and pending activity projection until the history-projection slice."
+    },
+    {
+      "path": "src/pi_live/auto_continue.rs",
+      "bytes": 15503,
+      "reason": "Pins native continuation dispatch and pending policy until the auto-continue-policy slice."
+    },
+    {
+      "path": "src/pi_live/commands.rs",
+      "bytes": 3300,
+      "reason": "Bounds classification and encoding of commands written to the Pi session."
+    },
+    {
+      "path": "src/pi_live/measurement.rs",
+      "bytes": 21680,
+      "reason": "Bounds the native stream measurement adapter and its tokenizer integration."
+    },
+    {
+      "path": "src/pi_live/recovery.rs",
+      "bytes": 24124,
+      "reason": "Bounds shared live recovery state, snapshots and their timing bindings."
+    },
+    {
+      "path": "src/pi_live/wire.rs",
+      "bytes": 20139,
+      "reason": "Bounds Pi event mapping at the native stream wire boundary."
+    },
+    {
+      "path": "src/pi_protocol.rs",
+      "bytes": 16676,
+      "reason": "Pins Pi message decoding and pending sanitizing rules until the diagnostic-redaction slice."
+    },
+    {
+      "path": "src/pi_rpc_ops/shell_context.rs",
+      "bytes": 16415,
+      "reason": "Bounds native shell context assembly and Bash export rendering."
+    },
+    {
+      "path": "src/state_log.rs",
+      "bytes": 3269,
+      "reason": "Bounds the diagnostic append command and native state log writer."
+    },
+    {
+      "path": "src/storage_usage/scan/incremental.rs",
+      "bytes": 28782,
+      "reason": "Bounds incremental traversal state and execution of scan steps."
+    },
+    {
+      "path": "src/storage_usage/scan/incremental/roots.rs",
+      "bytes": 61567,
+      "reason": "Bounds scheduling of root work, clock checks and native scan transitions."
+    },
+    {
+      "path": "src/storage_usage/scan/incremental/roots/accounting.rs",
+      "bytes": 15346,
+      "reason": "Bounds ledger updates and rollups for the native traversal."
+    },
+    {
+      "path": "src/storage_usage/scan/incremental/roots/cache/codec.rs",
+      "bytes": 15029,
+      "reason": "Bounds decoding and encoding of the persisted root cache."
+    },
+    {
+      "path": "src/storage_usage/scan/incremental/roots/catalog.rs",
+      "bytes": 14227,
+      "reason": "Bounds catalog discovery and its filesystem-driven progression."
+    },
+    {
+      "path": "src/task_created.rs",
+      "bytes": 19011,
+      "reason": "Bounds the locked native provisioning sequence for task publication."
+    },
+    {
+      "path": "src/task_start_ops.rs",
+      "bytes": 7430,
+      "reason": "Bounds native command handling for task starts and successor chains."
+    }
+  ]
+}

@@ -185,10 +185,11 @@ python3 scripts/check_no_comments.py   # No code comments; decisions go to docs/
 python3 scripts/check_adr_code_locations.py  # ADR paths, symbols and index
 python3 scripts/check_harness_layers.py  # Harness layer gates and byte-size ratchet
 python3 scripts/check_harness_layers.py --report  # Layer shares, baseline rows and flags (informational)
+python3 scripts/check-rust-backend-guardrails.py  # Backend boundaries, layer flags and byte-size ratchet
+python3 scripts/check-rust-backend-guardrails.py --report  # Informational; add --json for structured output
 npm run -s build
 npm test                # Vitest; do not use Jest-only flags
 npx knip --production
-python3 scripts/check-rust-backend-guardrails.py
 python3 -m unittest scripts.tests.test_rust_backend_guardrails  # Includes the Tauri command contract check
 cargo test --manifest-path src-tauri/Cargo.toml
 cargo test --manifest-path src-tauri/Cargo.toml task_metadata::tests:: -- --test-threads=1
@@ -245,8 +246,9 @@ same workload and Git executable when measuring adapter overhead.
 
 `python3 scripts/guardrail_exceptions.py` shows, in one read-only report, every
 row in the guardrail exception registries named in its `REGISTRIES` table
-(harness layers, doc budgets, production file sizes, Python dead code,
-Python lint and [Rust lint](rust-lint.md)), with a count per list. It also flags rows whose reason is missing,
+(harness layers, [Rust layers](backend-architecture.md#enforcement-and-validation),
+doc budgets, production file sizes, Python dead code, Python lint and
+[Rust lint](rust-lint.md)), with a count per list. It also flags rows whose reason is missing,
 generic, very short or shared by many rows, lists the oldest rows by the date
 of the commit that added them, and counts inline suppressions (`eslint-disable`,
 `@ts-ignore`, `@ts-expect-error`, `noqa`, `type: ignore`, `pragma: no cover` and
