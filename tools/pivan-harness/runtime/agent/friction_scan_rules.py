@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 from collections import Counter
 from dataclasses import asdict, dataclass, field
@@ -440,7 +441,8 @@ def newest_friction_entries(entries: list[FrictionEntry], count: int) -> list[di
 def parse_session(path: Path, rows: list[dict[str, Any]], top_reads: int = DEFAULT_TOP_READS,
                   max_snippets: int = DEFAULT_MAX_SNIPPETS,
                   snippet_chars: int = DEFAULT_SNIPPET_CHARS,
-                  include_thinking_signals: bool = False) -> SessionSummary:
+                  include_thinking_signals: bool = False,
+                  read_roots: ReadPathRoots | None = None) -> SessionSummary:
     name = ""
     cwd = ""
     first_user = ""
@@ -494,7 +496,8 @@ def parse_session(path: Path, rows: list[dict[str, Any]], top_reads: int = DEFAU
                     calls[tool_name] += 1
                     args = part.get("arguments") or {}
                     if tool_name == "read":
-                        read_paths[str(args.get("path", "") or "")] += 1
+                        raw = str(args.get("path", "") or "")
+                        read_paths[normalize_read_path(raw, read_roots) if read_roots else raw] += 1
                     if tool_name == "bash":
                         bash_count += 1
             continue
@@ -577,17 +580,65 @@ class AggregateSummary:
     recent_friction_entries: list[dict[str, str]] = field(default_factory=list)
 
 
-def _normalize_read_path(path_str: str, workspace_root: Path) -> str:
+@dataclass(frozen=True)
+class ReadPathRoots:
+    workspace: Path
+    repositories: Path | None = None
+    worktrees: Path | None = None
+    home: Path | None = None
+    epic_repos: dict[str, str] = field(default_factory=dict)
+
+
+SKILL_GENERATION_RE = re.compile(r"/harness-skills/[^/]+/\.agents/skills/(.+)$")
+SCRATCH_SOURCE_RE = re.compile(r"scratch\.noindex/(E\d{4})/T\d{4}/(source-worktrees?)/(.+)$")
+
+
+def _relative_to(path: str, root: Path | None) -> str | None:
+    if root is None:
+        return None
+    prefix = str(root).rstrip("/") + "/"
+    return path[len(prefix):] if path.startswith(prefix) else None
+
+
+def _source_key(repo: str, rest: str) -> str:
+    return f"{repo}:{rest}" if repo and rest else ""
+
+
+def _workspace_key(rest: str, epic_repos: dict[str, str]) -> str:
+    match = SCRATCH_SOURCE_RE.match(rest)
+    if not match:
+        return rest
+    epic, alias, tail = match.groups()
+    if alias == "source-worktrees":
+        repo, _, tail = tail.partition("/")
+        return _source_key(repo, tail) or rest
+    return _source_key(epic_repos.get(epic, ""), tail) or rest
+
+
+def normalize_read_path(path_str: str, roots: ReadPathRoots) -> str:
     if not path_str:
         return "(unknown)"
-    try:
-        p = Path(path_str)
-    except Exception:
+    if not path_str.startswith("/"):
         return path_str
-    root_str = str(workspace_root)
-    if path_str.startswith(root_str + "/"):
-        return path_str[len(root_str) + 1:]
-    return p.name or path_str
+    path = os.path.normpath(path_str)
+    worktree_rest = _relative_to(path, roots.worktrees)
+    if worktree_rest is not None:
+        repo, _, rest = worktree_rest.partition("/")
+        return _source_key(repo, rest.partition("/")[2]) or path
+    repository_rest = _relative_to(path, roots.repositories)
+    if repository_rest is not None:
+        repo, _, rest = repository_rest.partition("/")
+        return _source_key(repo, rest) or path
+    skill = SKILL_GENERATION_RE.search(path)
+    if skill:
+        return f"skills/{skill.group(1)}"
+    workspace_rest = _relative_to(path, roots.workspace)
+    if workspace_rest is not None:
+        return _workspace_key(workspace_rest, roots.epic_repos)
+    home_rest = _relative_to(path, roots.home)
+    if home_rest is not None:
+        return f"~/{home_rest}"
+    return path
 
 
 def session_public_dict(session: SessionSummary) -> dict[str, Any]:
@@ -599,7 +650,9 @@ def session_public_dict(session: SessionSummary) -> dict[str, Any]:
 
 def summarize(sessions: list[SessionSummary], session_dir: Path, workspace_root: Path,
               top_reads: int = DEFAULT_TOP_READS,
-              friction_files: list[FrictionFileSummary] | None = None) -> AggregateSummary:
+              friction_files: list[FrictionFileSummary] | None = None,
+              read_roots: ReadPathRoots | None = None) -> AggregateSummary:
+    read_roots = read_roots or ReadPathRoots(workspace=workspace_root)
     calls_total: Counter = Counter()
     reads_total: Counter = Counter()
     failures_total: Counter = Counter()
@@ -646,7 +699,7 @@ def summarize(sessions: list[SessionSummary], session_dir: Path, workspace_root:
                 if len(thinking_snippets) < DEFAULT_MAX_SNIPPETS:
                     thinking_snippets.append(snippet)
         for path_str, count in s.top_reads:
-            reads_total[_normalize_read_path(path_str, workspace_root)] += count
+            reads_total[normalize_read_path(path_str, read_roots)] += count
 
     by_epic: Counter = Counter()
     by_task: Counter = Counter()
@@ -764,7 +817,7 @@ def _fmt_top_reads(reads: list[tuple[str, int]]) -> str:
 
 def render_text(summary: AggregateSummary) -> str:
     lines: list[str] = []
-    lines.append(f"Pi session friction scan")
+    lines.append("Pi session friction scan")
     lines.append(f"session dir: {summary.session_dir}")
     lines.append(f"workspace:    {summary.workspace_root}")
     lines.append(f"sessions scanned: {summary.scanned}  skipped: {summary.skipped}")
