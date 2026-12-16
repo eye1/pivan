@@ -20,6 +20,8 @@ DEAD = "scripts/python-dead-code.json"
 LINT = "scripts/python-lint.json"
 RUST_LINT = "scripts/rust-lint.json"
 RUST_LAYERS = "src-tauri/rust-layers.json"
+FRONTEND_DECISIONS = "frontend-tooling/frontend-decisions.json"
+PANEL = "src/features/sample/ui/Panel.tsx"
 REASON = "Existing parser keeps its grammar tables together."
 
 
@@ -43,6 +45,10 @@ class GuardrailReviewPage(unittest.TestCase):
                                                "count": 1, "reason": REASON}]})
         self.write_json(RUST_LAYERS, {"flagAllowlist": [{"flag": "domainInside", "path": "src/lib.rs", "reason": REASON}],
                                      "sizes": [{"path": "src/lib.rs", "bytes": 9000, "reason": REASON}]})
+        self.write_json(FRONTEND_DECISIONS, {
+            "flagAllowlist": [{"flag": "rulesInside", "path": PANEL, "reason": REASON}],
+            "sizes": [{"path": PANEL, "bytes": 9000, "reason": REASON}],
+        })
         self.write("ruff.toml", '[lint]\nselect = ["F", "E9", "B"]\n')
         self.commit("Start the ratchets (#10)", "2026-01-01T00:00:00")
         self.write_json(LAYERS, {"flagAllowlist": [], "sizes": [{"module": "cli", "bytes": 9500, "reason": REASON}]})
@@ -136,6 +142,20 @@ class GuardrailReviewPage(unittest.TestCase):
         accepted = {item["registry"]: item["count"] for item in facts["accepted"]}
         self.assertEqual(accepted[f"{RUST_LAYERS}:flagAllowlist"], 1)
         self.assertEqual(accepted[f"{RUST_LAYERS}:sizes"], 1)
+
+    def test_facts_report_frontend_decisions_as_accepted_rows_and_size_changes(self):
+        rows = json.loads((self.root / FRONTEND_DECISIONS).read_text())
+        rows["sizes"][0]["bytes"] = 9100
+        self.write_json(FRONTEND_DECISIONS, rows)
+        self.commit("Record changed decision module size (#12)", "2026-01-03T00:00:00")
+        facts = self.facts()
+        changed, = [item for item in facts["limitChanges"]["raised"]
+                    if item["kind"] == "Frontend decision module size"]
+        self.assertEqual((changed["registry"], changed["identity"], changed["from"], changed["to"], changed["measure"]),
+                         (f"{FRONTEND_DECISIONS}:sizes", PANEL, 9000, 9100, "bytes"))
+        accepted = {item["registry"]: item["count"] for item in facts["accepted"]}
+        self.assertEqual(accepted[f"{FRONTEND_DECISIONS}:flagAllowlist"], 1)
+        self.assertEqual(accepted[f"{FRONTEND_DECISIONS}:sizes"], 1)
 
     def test_page_without_analysis_shows_measurements_and_a_banner(self):
         status, out, err = self.run_main("--html", str(self.out / "page.html"))

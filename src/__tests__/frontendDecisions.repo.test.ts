@@ -7,8 +7,8 @@ import { describe, expect, it } from "vitest";
 const { analyzeModule } = await import(
   pathToFileURL(resolve("frontend-tooling/frontend-decisions.mjs")).href
 );
-const { frontendDecisionReport } = await import(
-  pathToFileURL(resolve("scripts/report_frontend_decisions.mjs")).href
+const { checkFrontendDecisions, frontendDecisionReport } = await import(
+  pathToFileURL(resolve("scripts/check_frontend_decisions.mjs")).href
 );
 const ui = "src/features/sample/ui/Panel.tsx";
 const hook = "src/features/sample/hooks/useWork.ts";
@@ -141,7 +141,142 @@ const milestone = {
   workflowInside: 1,
   pairedRenderBytes: 30,
 };
-const decisionManifest = { schemaVersion: 1, thresholds, milestones: [milestone] };
+const decisionManifest = {
+  schemaVersion: 1,
+  thresholds,
+  milestones: [milestone],
+  flagAllowlist: [],
+  sizes: [],
+};
+const productionSizesPath = "scripts/production-file-sizes.json";
+const moduleSource = `${rule}\nconst run = ${work};\nconst label = 'é';`;
+const bytes = Buffer.byteLength(moduleSource);
+const allowance = {
+  flag: "rulesInside",
+  path: ui,
+  reason: "Sample panel retains selection rules",
+};
+const workflowAllowance = { ...allowance, flag: "workflowInside" };
+const size = { path: ui, bytes, reason: "Sample panel contains selection and loading" };
+const adopted = {
+  ...decisionManifest,
+  flagAllowlist: [allowance, workflowAllowance],
+  sizes: [size],
+};
+
+function checkFixture(
+  overrides: Record<string, unknown>,
+  source = moduleSource,
+  shared: { path: string; bytes: number }[] = [],
+) {
+  let problems: string[] = [];
+  withFixture((root, write) => {
+    write(ui, source);
+    write(decisionsPath, JSON.stringify({ ...adopted, ...overrides }));
+    write(productionSizesPath, JSON.stringify({ schemaVersion: 1, entries: shared }));
+    problems = checkFrontendDecisions(root);
+  });
+  return problems;
+}
+
+describe("frontend decision gate", () => {
+  it("accepts two distinct flags on one sized module, including a matching shared record", () => {
+    expect(checkFixture({}, moduleSource, [size])).toEqual([]);
+  });
+
+  it.each([
+    ["schema", { schemaVersion: 2 }, "expected schemaVersion 1"],
+    ["unknown manifest key", { other: [] }, "unknown field"],
+    ["allowlist shape", { flagAllowlist: {} }, "flagAllowlist must be an array"],
+    ["sizes shape", { sizes: null }, "sizes must be an array"],
+    ["non-object row", { sizes: [0] }, "provide an object"],
+    ["keys", { sizes: [{ ...size, notes: "extra" }] }, "provide exactly path, bytes, reason"],
+    ["unknown flag", { flagAllowlist: [{ ...allowance, flag: "other" }] }, "unknown flag"],
+    ...[
+      "src/features/../Panel.tsx",
+      "src/features//Panel.tsx",
+      "src/features/*/Panel.tsx",
+      "src/features/Panel.test.tsx",
+      "src/__tests__/Panel.tsx",
+      "src/Panel.d.ts",
+      "other/Panel.tsx",
+    ].map(
+      (path) =>
+        [path, { flagAllowlist: [{ ...allowance, path }] }, "normalized production"] as const,
+    ),
+    ["missing file", { sizes: [{ ...size, path: hook }] }, "file is not in the production scan"],
+    [
+      "duplicate flag and path",
+      { flagAllowlist: [allowance, allowance] },
+      "duplicate rulesInside allowance",
+    ],
+    ["duplicate size", { sizes: [size, size] }, "duplicate size row"],
+    ...[-1, 1.5, Number.MAX_SAFE_INTEGER + 1, "42"].map(
+      (bytes) =>
+        [
+          `invalid bytes ${bytes}`,
+          { sizes: [{ ...size, bytes }] },
+          "non-negative safe integer",
+        ] as const,
+    ),
+    ["missing reason", { flagAllowlist: [{ flag: "rulesInside", path: ui }] }, "missing reason"],
+    ["empty reason", { sizes: [{ ...size, reason: " " }] }, "missing reason"],
+    [
+      "generic reason",
+      { sizes: [{ ...size, reason: "Existing code." }] },
+      "generic or placeholder reason",
+    ],
+    [
+      "placeholder",
+      { sizes: [{ ...size, reason: "Remove this allowance after TODO" }] },
+      "generic or placeholder reason",
+    ],
+    ["short reason", { sizes: [{ ...size, reason: "Keep current choices" }] }, "short reason"],
+  ] as const)("reports malformed input: %s", (_name, overrides, problem) => {
+    const problems = checkFixture(overrides);
+    expect(problems.join("\n")).toContain(problem);
+    expect(problems.every((line) => line.startsWith(`${decisionsPath}:`))).toBe(true);
+  });
+
+  it("reports input errors together without parsing a broken module or evaluating findings", () => {
+    expect(
+      checkFixture({ schemaVersion: 2, flagAllowlist: null, sizes: null }, "function broken("),
+    ).toEqual([
+      `${decisionsPath}: expected schemaVersion 1`,
+      `${decisionsPath}: flagAllowlist must be an array`,
+      `${decisionsPath}: sizes must be an array`,
+    ]);
+  });
+
+  it.each([
+    [
+      "unallowlisted flag",
+      { flagAllowlist: [workflowAllowance] },
+      moduleSource,
+      "rulesInside has no allowance",
+    ],
+    [
+      "stale flag",
+      {},
+      moduleSource.replace(rule, " ".repeat(rule.length)),
+      "stale rulesInside allowance",
+    ],
+    ["missing size", { sizes: [] }, moduleSource, "missing sizes row"],
+    ["stale size", { flagAllowlist: [] }, " ".repeat(bytes), "stale sizes row"],
+    ["growth", {}, `${moduleSource} `, `grew from ${bytes} to ${bytes + 1} bytes`],
+    ["shrinkage", {}, moduleSource.slice(0, -1), `shrank from ${bytes} to ${bytes - 1} bytes`],
+  ] as const)("rejects %s", (_name, overrides, source, problem) => {
+    const problems = checkFixture(overrides, source);
+    expect(problems).toEqual([expect.stringContaining(`${ui}: ${problem}`)]);
+    expect(problems[0]).toContain(decisionsPath);
+  });
+
+  it("rejects disagreement with the shared size even when the cohort size is exact", () => {
+    expect(checkFixture({}, moduleSource, [{ ...size, bytes: bytes + 1 }])).toEqual([
+      `${ui}: ${decisionsPath} records ${bytes} bytes but ${productionSizesPath} records ${bytes + 1}; make both records agree with the on-disk size`,
+    ]);
+  });
+});
 
 it("pairs tests through value imports, reports owners and scores all the milestone limits", () => {
   withFixture((root, write) => {
@@ -175,6 +310,7 @@ it("pairs tests through value imports, reports owners and scores all the milesto
       JSON.stringify({
         ...decisionManifest,
         milestones: [milestone, { ...milestone, name: "B", pairedRenderBytes: 29 }],
+        flagAllowlist: [allowance],
       }),
     );
 
@@ -187,6 +323,9 @@ it("pairs tests through value imports, reports owners and scores all the milesto
           `Panel\\.connected\\.test\\.tsx: 10 B; owner: ${ui} \\(\\d+ B decisions\\); pairs: ${hook}, ${ui}$`,
         ),
       ),
+    ]);
+    expect(output.split("\n").filter((line) => line.endsWith(" (allowlisted)"))).toEqual([
+      expect.stringContaining(`${ui}:`),
     ]);
     expect(output).toContain("Paired untyped render: 2 tests, 30 B");
     expect(output).toContain(
@@ -204,6 +343,7 @@ it("pairs tests through value imports, reports owners and scores all the milesto
 
 it("names a malformed manifest or an unparseable source", () => {
   withFixture((root, write) => {
+    write(ui, "function broken(");
     write(
       decisionsPath,
       JSON.stringify({ ...decisionManifest, thresholds: { ...thresholds, rulesInsideBytes: -1 } }),
@@ -212,7 +352,6 @@ it("names a malformed manifest or an unparseable source", () => {
       `${decisionsPath}: thresholds.rulesInsideBytes`,
     );
     write(decisionsPath, JSON.stringify(decisionManifest));
-    write(ui, "function broken(");
     expect(() => frontendDecisionReport(root)).toThrow(`${ui}(1,17)`);
   });
 });

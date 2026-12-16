@@ -45,6 +45,8 @@ class Registry:
 REGISTRIES = (
     Registry("tools/pivan-harness/harness-layers.json", "flagAllowlist", ("flag", "module")),
     Registry("tools/pivan-harness/harness-layers.json", "sizes", ("module",)),
+    Registry("frontend-tooling/frontend-decisions.json", "flagAllowlist", ("flag", "path")),
+    Registry("frontend-tooling/frontend-decisions.json", "sizes", ("path",)),
     Registry("docs/doc-budgets.json", "exceptions", ("path",), ("section",)),
     Registry("docs/doc-budgets.json", "procedurePrompts", ("path",)),
     Registry("scripts/production-file-sizes.json", "entries", ("path",)),
