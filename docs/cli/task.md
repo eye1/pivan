@@ -194,7 +194,7 @@ identity/recovery and unrelated-state protections. A receipt is publication, not
 approval or Start consent; this command never starts a worker. Task-state sweeps
 record friction only; explicit intake uses canonical creation without mandatory
 layer/cost tables, calculator or joint approval. Qualitative layer guidance lives
-in bundled `task/task-lifecycle.md`.
+in bundled `task/task-create.md`.
 
 Existing Proposed records remain visible/inspectable and non-startable, with saved
 approval requirements read from their own packets, without automatic conversion. Older installed helpers

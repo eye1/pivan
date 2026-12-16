@@ -324,13 +324,13 @@ Closing a tab or disposing the provider cancels the frontend launch lifetime (op
 
 Compiled guided-create Markdown, its TypeScript fallback/category guidance and both
 Cockpit widget-analysis and selected-entry proposal prompts follow the bundled task skill’s
-[improvement routing](../src-tauri/harness-skills/.agents/skills/task/task-lifecycle.md#where-improvements-belong)
+[improvement routing](../src-tauri/harness-skills/.agents/skills/task/task-create.md#where-improvements-belong)
 by change type and source availability. Warranted tickets use ordinary finalized Not started intake;
 report-only findings do not publish anything. Evidence qualification, bounded duplicates/grouping
 and normal clarification remain intact.
 The selected-entry wrench still requires conversational approval before delegation
 and never adopts the source task. It implements a remedy only through the
-[prepared-change route](../src-tauri/harness-skills/.agents/skills/task/task-lifecycle.md#prepared-change-bookkeeping-delivery)
+[prepared-change route](../src-tauri/harness-skills/.agents/skills/task/task-create.md#prepared-change-bookkeeping-delivery)
 after the operator confirms it, never in a repository or task worktree. Both Cockpit wrenches start
 in the background: the current view, selected session, Cockpit panel and focus stay put.
 The toolbar shows a labelled background start until the session connects or startup ends without
@@ -353,7 +353,7 @@ so genuine competing executors still refuse while idle sources retain ownership.
 Both wrench owners delegate
 new tickets to dedicated guided creators, retaining normal complete-contract formation; no new persisted Proposed stage or
 layer/cost ceremony is introduced. Qualitative guidance points to bundled
-`task/task-lifecycle.md` and `documentation`, not duplicated tables in each consumer.
+`task/task-create.md` and `documentation`, not duplicated tables in each consumer.
 
 The [Files Storage wrench](workspace-browsing.md#files-storage-estimates) also opens a confirmed workspace-level session with null shell context. Its initial role excludes heuristic task adoption on Resume; explicit task facts retain precedence.
 

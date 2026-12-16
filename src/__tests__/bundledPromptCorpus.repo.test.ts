@@ -161,7 +161,7 @@ describe("app-owned prompt corpus", () => {
     expect(guide).toMatch(/\| Delivery\s+\|/);
     expect(guide).toContain("--phase validation");
     expect(guide).toContain("--phase delivery");
-    for (const file of ["SKILL.md", "task-state.md", "task-lifecycle.md"]) {
+    for (const file of ["SKILL.md", "task-state.md", "task-create.md"]) {
       expect(readFileSync(join(skills, file), "utf8")).toContain("kanban-stages.md");
     }
     for (const id of ids.filter((id) => id.startsWith("kanban-") && id.endsWith("resume"))) {
@@ -247,8 +247,8 @@ describe("app-owned prompt corpus", () => {
   });
   it("routes the prepared-change route to one owner that keeps confirmation and normal delivery", () => {
     const skills = "src-tauri/harness-skills/.agents/skills";
-    const lifecycle = readFileSync(join(skills, "task/task-lifecycle.md"), "utf8");
-    const owner = lifecycle
+    const creation = readFileSync(join(skills, "task/task-create.md"), "utf8");
+    const owner = creation
       .split("### Prepared change, bookkeeping delivery\n")[1]
       .split("\n## ")[0];
     expect(owner).toMatch(/only after the operator confirms/);
@@ -263,14 +263,14 @@ describe("app-owned prompt corpus", () => {
     expect(owner).toContain("#bounded-implementation-deviation");
     expect(owner).toContain("#unified-run-contract");
     expect(owner).toContain("#delivery-before-agent-completion");
-    const route = "`task/task-lifecycle.md` → Prepared change, bookkeeping delivery";
+    const route = "`task/task-create.md` → Prepared change, bookkeeping delivery";
     for (const id of ["epic-assistant", "cockpit-friction-proposal"]) {
       const text = readFileSync(join(root, `${id}.md`), "utf8");
       expect(text, id).toContain(route);
       expect(text, id).toMatch(/only after the operator confirms/);
     }
     expect(readFileSync(join(skills, "task/SKILL.md"), "utf8")).toContain(
-      "task-lifecycle.md#prepared-change-bookkeeping-delivery",
+      "task-create.md#prepared-change-bookkeeping-delivery",
     );
     const widget = readFileSync(join(root, "cockpit-widget-analysis.md"), "utf8");
     expect(widget).not.toContain("Prepared change");
@@ -420,11 +420,11 @@ describe("app-owned prompt corpus", () => {
     ]) {
       expect(prepared.prompt).toContain(route);
     }
-    const lifecycle = readFileSync(
-      "src-tauri/harness-skills/.agents/skills/task/task-lifecycle.md",
+    const creation = readFileSync(
+      "src-tauri/harness-skills/.agents/skills/task/task-create.md",
       "utf8",
     );
-    expect(lifecycle).toContain("### Checklist phase authoring");
+    expect(creation).toContain("### Checklist phase authoring");
     expect(
       prepared.withImages([
         {

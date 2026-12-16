@@ -63,7 +63,7 @@ describe("buildWorkspaceEpicAssistantPrompt", () => {
     const text = await prompt();
     for (const route of [
       "AGENTS → Ticket boundary",
-      "`task/task-lifecycle.md` → Create a new task",
+      "`task/task-create.md` → Create a new task",
       "`task/kanban-stages.md`",
       "`task` → Repo-changing execution",
     ]) {

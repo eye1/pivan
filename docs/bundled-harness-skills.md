@@ -131,7 +131,8 @@ order. Retired assets are never materialized by the current package.
   hygiene prompt after `package.json` with its matching manifest, the complete five
   fleet assets after `rh-gh-git/SKILL.md`, and `e0001-proposals.md`. A partial set refuses.
 - Canonical-name inventories recognize the base set, then `documentation`, then
-  `task/task-execution.md`, then `ui-design`. A later asset without its required predecessor
+  `task/task-execution.md`, then `ui-design`, then `task/task-create.md`. A later asset
+  without its required predecessor
   or any other missing canonical asset refuses. The current package requires the full
   compiled inventory.
 
@@ -216,7 +217,7 @@ not future model compliance.
   require only the applicable section of [execution details](../src-tauri/harness-skills/.agents/skills/task/task-execution.md).
   Existing entry anchors remain routes, not copies of the moved rules. The helper
   is part of the same compiled, browsable resource generation; it is not a startup preload.
-- **Task formation.** The [task creation helper](../src-tauri/harness-skills/.agents/skills/task/task-lifecycle.md#intent-first-engineering-formation)
+- **Task formation.** The [task creation helper](../src-tauri/harness-skills/.agents/skills/task/task-create.md#intent-first-engineering-formation)
   owns proportionate intent assessment, responsibility placement and clarification of
   unresolved material choices before specification. Shared guided Create blocks route
   both direct and compiled launch prompts there, then to whole-packet reconciliation.
@@ -225,7 +226,7 @@ not future model compliance.
   its preread. It adds no checker or gate.
 - [Task-state friction capture](../src-tauri/harness-skills/.agents/skills/task/task-state.md#0-friction--learning-scan-mandatory)
   owns record-only sweeps. Explicit wrench/friction intake instead uses ordinary
-  [task creation](../src-tauri/harness-skills/.agents/skills/task/task-lifecycle.md#create-a-new-task).
+  [task creation](../src-tauri/harness-skills/.agents/skills/task/task-create.md#create-a-new-task).
 - **Smoke resources.** `task` carries the cross-epic smoke/resource contract:
   tool-resolved evidence and disposable paths, identity-verified artifact reuse and
   isolated mutable build state. [Task scratch](task-scratch.md#explicit-recovery-and-disposable-categories)

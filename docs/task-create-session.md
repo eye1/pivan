@@ -225,7 +225,7 @@ same request: pass the retained handoff path and a compact summary inside `idea`
 There are no handoff fields, and nothing in the handoff is interpolated into shell.
 The created task validates the change itself; the handoff carries no test results.
 Preparation needs the operator's separate confirmation; the procedure is owned
-by [task-lifecycle → Prepared change, bookkeeping delivery](../src-tauri/harness-skills/.agents/skills/task/task-lifecycle.md#prepared-change-bookkeeping-delivery).
+by [task creation → Prepared change, bookkeeping delivery](../src-tauri/harness-skills/.agents/skills/task/task-create.md#prepared-change-bookkeeping-delivery).
 
 ## Evidence
 
