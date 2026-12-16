@@ -58,7 +58,7 @@ printf '%s\n' "  Branch:        $branch"
 printf '%s\n' "  Base:          $base (abc1234)"
 printf '%s\n' "  Worktree:      $FAKE_WORKTREE_PATH"
 printf '%s\n' "  HEAD:          abc1234"
-""", shell="bash")
+""", interpreter="bash")
 
 
 def fake_allocator_env(tmp_path, ws, worktree, args_path):

@@ -48,7 +48,7 @@ def run(args: list[str], *, cwd: pathlib.Path, capture: bool = False) -> str:
     }
     if capture:
         kwargs["stdout"] = subprocess.PIPE
-    result = subprocess.run(args, **kwargs)  # noqa: S603 - intentional CLI helper
+    result = subprocess.run(args, **kwargs)
     return result.stdout if capture else ""
 
 
@@ -382,7 +382,7 @@ def command_verify_published_assets(args: argparse.Namespace) -> int:
 
 
 def run_unchecked(args: list[str], *, cwd: pathlib.Path) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(args, cwd=str(cwd), text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False)  # noqa: S603 - intentional CLI helper
+    return subprocess.run(args, cwd=str(cwd), text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False)
 
 
 def publish_signing_identities(args: argparse.Namespace) -> tuple[str | None, str | None]:

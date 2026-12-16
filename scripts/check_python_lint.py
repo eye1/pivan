@@ -77,8 +77,14 @@ def require_version(root, version):
 
 
 def selected_rule(code):
-    return (isinstance(code, str) and re.fullmatch(r"(?:F|E9|B)[0-9]+", code) is not None
-            and code not in {"B904", "B905", "E999"})
+    if not isinstance(code, str):
+        return False
+    return (code in {
+        "S102", "S103", "S104", "S108", "S113", "S202", "S301", "S306",
+        "S307", "S323", "S501", "S506", "S602", "S604", "S605", "S701",
+        "RUF100", "PGH004", "C901",
+    } or (re.fullmatch(r"(?:F|E9|B)[0-9]+", code) is not None
+          and code not in {"B904", "B905", "E999"}))
 
 
 def finding(root, paths, item):
