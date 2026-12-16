@@ -81,7 +81,7 @@ impl DirectoryIndex {
         {
             return Err("overlapping-root");
         }
-        self.owners.try_reserve(1).map_err(|_| "resource-bound")?;
+        self.owners.try_reserve(1).map_err(|_e| "resource-bound")?;
         let owner = self.owners.entry(id).or_insert_with(|| DirectoryOwner {
             key: key.clone(),
             committed: false,
@@ -144,7 +144,7 @@ impl DirectoryIndex {
             .count();
         self.owners
             .try_reserve(additional)
-            .map_err(|_| "resource-bound")?;
+            .map_err(|_e| "resource-bound")?;
         Ok(())
     }
     pub(super) fn replace(
@@ -208,7 +208,7 @@ impl SharedRecognition {
         if self.staged_memberships >= MAX_IDENTITIES {
             return Err("resource-bound");
         }
-        self.refs.try_reserve(1).map_err(|_| "resource-bound")?;
+        self.refs.try_reserve(1).map_err(|_e| "resource-bound")?;
         self.refs.entry(id).or_default().staged += 1;
         self.staged_memberships += 1;
         Ok(())
@@ -236,7 +236,7 @@ impl SharedRecognition {
             .count();
         self.refs
             .try_reserve(additional)
-            .map_err(|_| "resource-bound")?;
+            .map_err(|_e| "resource-bound")?;
         Ok(())
     }
     pub(super) fn apply(&mut self, old: &[Membership], new: &[Membership]) {
@@ -379,7 +379,7 @@ where
                     return Err(serde::de::Error::custom("storage sample bound"));
                 }
                 out.try_reserve(1)
-                    .map_err(|_| serde::de::Error::custom("storage allocation bound"))?;
+                    .map_err(|_e| serde::de::Error::custom("storage allocation bound"))?;
                 out.push(value);
             }
             Ok(out)

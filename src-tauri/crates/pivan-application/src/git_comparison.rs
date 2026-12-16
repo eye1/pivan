@@ -3,7 +3,7 @@ use pivan_domain::git_comparison::{ComparisonEntry, PullLookup};
 pub const FILE_LIMIT: usize = 500;
 
 pub fn name_status(bytes: &[u8], scope: &str) -> Result<(Vec<ComparisonEntry>, bool), String> {
-    let text = std::str::from_utf8(bytes).map_err(|_| "Non-UTF8 comparison paths unavailable")?;
+    let text = std::str::from_utf8(bytes).map_err(|_e| "Non-UTF8 comparison paths unavailable")?;
     let mut fields = text.split('\0').filter(|s| !s.is_empty());
     let mut entries = Vec::new();
     while let Some(status) = fields.next() {

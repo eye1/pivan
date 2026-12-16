@@ -17,7 +17,7 @@ fn io_error(error: std::io::Error) -> String {
 }
 
 fn name(value: &std::ffi::OsStr) -> Result<CString, String> {
-    CString::new(value.as_bytes()).map_err(|_| "Invalid image path component".into())
+    CString::new(value.as_bytes()).map_err(|_e| "Invalid image path component".into())
 }
 
 fn open_at(directory: &File, part: &std::ffi::OsStr, flags: i32) -> Result<File, String> {
@@ -113,7 +113,7 @@ impl TempImageRoot {
         }
         let relative = path
             .strip_prefix(&self.path)
-            .map_err(|_| "Refusing image outside the Pi temp directory")?;
+            .map_err(|_e| "Refusing image outside the Pi temp directory")?;
         let leaf = relative.file_name().ok_or("Missing image filename")?;
         self.verify_current()?;
         let mut directory = self.directory.try_clone().map_err(io_error)?;

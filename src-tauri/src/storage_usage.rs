@@ -235,7 +235,7 @@ impl StorageUsageState {
                     snapshot
                 })
             })
-            .map_err(|_| "Storage snapshot unavailable".into())
+            .map_err(|_e| "Storage snapshot unavailable".into())
     }
 }
 

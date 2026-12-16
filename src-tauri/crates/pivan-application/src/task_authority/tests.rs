@@ -507,16 +507,16 @@ impl PublicationRead for Evidence {
     }
     fn canonical_task(&self, task: &Path) -> Result<PathBuf, &'static str> {
         self.observe("canonical")
-            .map_err(|_| "pending-task-visibility")?;
+            .map_err(|_e| "pending-task-visibility")?;
         Ok(task.into())
     }
     fn verify_commit(&self, _: &Path, _: &str) -> Result<(), &'static str> {
         self.observe("commit-object")
-            .map_err(|_| "invalid-publication")
+            .map_err(|_e| "invalid-publication")
     }
     fn verify_checklist(&self, _: &Path, _: &Receipt) -> Result<(), &'static str> {
         self.observe("checklist-object")
-            .map_err(|_| "publication-unavailable")
+            .map_err(|_e| "publication-unavailable")
     }
 }
 #[test]

@@ -138,7 +138,7 @@ impl auth::Registry for PiAuthOperationRegistry {
         Ok(self
             .inner
             .lock()
-            .map_err(|_| "Pi auth operation registry is unavailable.".to_string())?
+            .map_err(|_e| "Pi auth operation registry is unavailable.".to_string())?
             .get(id)
             .cloned())
     }
@@ -146,7 +146,7 @@ impl auth::Registry for PiAuthOperationRegistry {
         Ok(self
             .inner
             .lock()
-            .map_err(|_| "Pi auth operation registry is unavailable.".to_string())?
+            .map_err(|_e| "Pi auth operation registry is unavailable.".to_string())?
             .remove(id))
     }
 }
@@ -163,7 +163,7 @@ impl auth::RunningOperation for PiAuthRunningOperation {
         let mut stdin = self
             .stdin
             .lock()
-            .map_err(|_| "Pi auth operation input is unavailable.".to_string())?;
+            .map_err(|_e| "Pi auth operation input is unavailable.".to_string())?;
         stdin
             .write_all(line.as_bytes())
             .and_then(|_| stdin.write_all(b"\n"))
@@ -354,7 +354,7 @@ fn start_live_auth_helper<R: Runtime + 'static>(
     registry
         .inner
         .lock()
-        .map_err(|_| "Pi auth operation registry is unavailable.".to_string())?
+        .map_err(|_e| "Pi auth operation registry is unavailable.".to_string())?
         .insert(
             operation_id.clone(),
             PiAuthRunningOperation {

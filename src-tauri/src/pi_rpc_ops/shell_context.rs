@@ -54,7 +54,7 @@ pub(super) fn write_pi_rpc_shell_context_file(
         let task = Path::new(task);
         let relative = task
             .strip_prefix(workspace_root)
-            .map_err(|_| "Task context is outside the selected workspace".to_string())?;
+            .map_err(|_e| "Task context is outside the selected workspace".to_string())?;
         let mut components = relative.components();
         let valid = components.next().is_some_and(|c| c.as_os_str() == "epics")
             && components.next().is_some()

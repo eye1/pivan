@@ -251,7 +251,7 @@ pub(crate) async fn pi_rpc_get_available_models_snapshot<R: Runtime>(
         _ => pi_rpc_ops::get_available_models_snapshot(resource_dir.as_deref()),
     })
     .await
-    .map_err(|_| "Model-choice worker failed".to_string())?
+    .map_err(|e| format!("Model-choice worker failed: {e}"))?
 }
 
 #[tauri::command]
@@ -306,8 +306,11 @@ pub(crate) async fn pi_rpc_prepare_guided_images(
         pi_attachments::GuidedImages::prepare(&images)
     })
     .await
-    .map_err(|_| "Image preparation interrupted")??;
-    let mut sessions = state.0.lock().map_err(|_| "Session registry unavailable")?;
+    .map_err(|e| format!("Image preparation interrupted: {e}"))??;
+    let mut sessions = state
+        .0
+        .lock()
+        .map_err(|_e| "Session registry unavailable")?;
     let handle = sessions
         .get_mut(&session_id)
         .ok_or("Creator session is no longer available")?;

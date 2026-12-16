@@ -85,7 +85,7 @@ pub fn git_text_content(bytes: Vec<u8>) -> Result<String, String> {
     if bytes.contains(&0) {
         return Err("Unsupported binary Git preview".into());
     }
-    String::from_utf8(bytes).map_err(|_| "Unsupported binary Git preview".into())
+    String::from_utf8(bytes).map_err(|_e| "Unsupported binary Git preview".into())
 }
 
 pub fn repo_sort_key(status: &GitRepoStatus) -> String {

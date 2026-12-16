@@ -49,7 +49,7 @@
     {
       "flag": "domainInside",
       "path": "src/pi_live/measurement.rs",
-      "reason": "Mapping Pi stream events into measurements uses the native adapter’s tokenizer dependency."
+      "reason": "Mapping Pi stream events into measurements uses the native adapter\u2019s tokenizer dependency."
     },
     {
       "flag": "domainInside",
@@ -125,12 +125,12 @@
     },
     {
       "path": "src/dev_bridge.rs",
-      "bytes": 13646,
+      "bytes": 13650,
       "reason": "Bounds the native development bridge entrypoint and request routing."
     },
     {
       "path": "src/git_ops/comparison.rs",
-      "bytes": 29166,
+      "bytes": 29785,
       "reason": "Bounds provider and local Git reads in comparison target selection and inspection."
     },
     {
@@ -140,12 +140,12 @@
     },
     {
       "path": "src/memory_ops.rs",
-      "bytes": 19732,
+      "bytes": 19734,
       "reason": "Bounds process sampling, ps decoding and delivery of native memory snapshots."
     },
     {
       "path": "src/pi_auth_ops.rs",
-      "bytes": 16774,
+      "bytes": 16778,
       "reason": "JSON index access converted to checked access"
     },
     {
@@ -165,7 +165,7 @@
     },
     {
       "path": "src/pi_live/recovery.rs",
-      "bytes": 26328,
+      "bytes": 26329,
       "reason": "JSON index access converted to checked access"
     },
     {
@@ -175,7 +175,7 @@
     },
     {
       "path": "src/pi_rpc_ops/shell_context.rs",
-      "bytes": 16511,
+      "bytes": 16512,
       "reason": "Bounds native shell context assembly and Bash export rendering."
     },
     {
@@ -185,7 +185,7 @@
     },
     {
       "path": "src/storage_usage/scan/incremental.rs",
-      "bytes": 28737,
+      "bytes": 28739,
       "reason": "Bounds incremental traversal state and execution of scan steps."
     },
     {
@@ -195,22 +195,22 @@
     },
     {
       "path": "src/storage_usage/scan/incremental/roots/accounting.rs",
-      "bytes": 15299,
+      "bytes": 15304,
       "reason": "Bounds ledger updates and rollups for the native traversal."
     },
     {
       "path": "src/storage_usage/scan/incremental/roots/cache/codec.rs",
-      "bytes": 15014,
+      "bytes": 15025,
       "reason": "Bounds decoding and encoding of the persisted root cache."
     },
     {
       "path": "src/storage_usage/scan/incremental/roots/catalog.rs",
-      "bytes": 13889,
+      "bytes": 13891,
       "reason": "Bounds catalog discovery and its filesystem-driven progression."
     },
     {
       "path": "src/task_created.rs",
-      "bytes": 19010,
+      "bytes": 20629,
       "reason": "Bounds the locked native provisioning sequence for task publication."
     },
     {

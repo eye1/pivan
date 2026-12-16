@@ -256,7 +256,7 @@ impl Catalog {
             ));
             return Ok(result);
         };
-        let name_c = CString::new(name.as_bytes()).map_err(|_| "unsafe-or-unreadable")?;
+        let name_c = CString::new(name.as_bytes()).map_err(|_e| "unsafe-or-unreadable")?;
         let node = match Node::at(frame.file.as_raw_fd(), &name_c) {
             Ok(n) => n,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
@@ -342,7 +342,7 @@ impl Catalog {
                     if frame.shared.len() >= MAX_IDENTITIES {
                         return Err("resource-bound");
                     }
-                    frame.shared.try_reserve(1).map_err(|_| "resource-bound")?;
+                    frame.shared.try_reserve(1).map_err(|_e| "resource-bound")?;
                     frame.shared.stage(node.identity())?;
                     frame.shared.insert(
                         node.identity(),

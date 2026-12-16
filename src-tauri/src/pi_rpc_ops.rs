@@ -358,7 +358,7 @@ impl RpcGlobalState {
     pub(crate) fn timing_owner(&self, session_id: &str) -> Result<recovery::Shared, String> {
         self.0
             .lock()
-            .map_err(|_| "Timing registry unavailable")?
+            .map_err(|_e| "Timing registry unavailable")?
             .get(session_id)
             .map(|handle| handle.recovery.clone())
             .ok_or_else(|| "Timing target is not live".into())
@@ -1194,7 +1194,7 @@ pub(crate) fn build_kanban_session_path(
     };
     let relative_task_path = absolute_task_path
         .strip_prefix(&workspace_root)
-        .map_err(|_| {
+        .map_err(|_e| {
             format!(
                 "Kanban task path {} is outside workspace root {}",
                 absolute_task_path.display(),

@@ -9,6 +9,7 @@ use crate::writer_lock::{
     self, exclusive, exclusive_until_free, Admission, Resource, COMMAND_WAIT,
 };
 use evidence::NativeSuccessor;
+use pivan_domain::pi_history::redaction::sanitize_diagnostic;
 use serde_json::{json, Value};
 use std::{
     fs,
@@ -33,10 +34,22 @@ fn bytes_limited(path: &Path, limit: u64) -> Result<Vec<u8>, String> {
     }
     let file = options
         .open(path)
-        .map_err(|_| "Successor record unavailable")?;
+        .inspect_err(|e| {
+            eprintln!(
+                "[task-successor] open record: {}",
+                sanitize_diagnostic(&e.to_string())
+            )
+        })
+        .map_err(|_e| "Successor record unavailable")?;
     let meta = file
         .metadata()
-        .map_err(|_| "Successor record unavailable")?;
+        .inspect_err(|e| {
+            eprintln!(
+                "[task-successor] record metadata: {}",
+                sanitize_diagnostic(&e.to_string())
+            )
+        })
+        .map_err(|_e| "Successor record unavailable")?;
     if !meta.is_file() || meta.len() > limit {
         return Err(format!(
             "Invalid successor record size/type (limit {limit} encoded bytes)"
@@ -49,7 +62,13 @@ fn bounded_bytes(reader: impl Read, limit: u64) -> Result<Vec<u8>, String> {
     reader
         .take(limit + 1)
         .read_to_end(&mut bytes)
-        .map_err(|_| "Successor record unreadable")?;
+        .inspect_err(|e| {
+            eprintln!(
+                "[task-successor] read record: {}",
+                sanitize_diagnostic(&e.to_string())
+            )
+        })
+        .map_err(|_e| "Successor record unreadable")?;
     if bytes.len() as u64 > limit {
         return Err(format!(
             "Successor record exceeds limit {limit} encoded bytes"
@@ -58,11 +77,25 @@ fn bounded_bytes(reader: impl Read, limit: u64) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 fn read<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T, String> {
-    serde_json::from_slice(&bytes(path)?).map_err(|_| "Invalid successor record schema".into())
+    serde_json::from_slice(&bytes(path)?)
+        .inspect_err(|e| {
+            eprintln!(
+                "[task-successor] parse record: {}",
+                sanitize_diagnostic(&e.to_string())
+            )
+        })
+        .map_err(|_e| "Invalid successor record schema".into())
 }
 fn read_binding(path: &Path) -> Result<Binding, String> {
     let raw = bytes_limited(path, BINDING_LIMIT)?;
-    serde_json::from_slice(&raw).map_err(|_| "Invalid successor binding schema".into())
+    serde_json::from_slice(&raw)
+        .inspect_err(|e| {
+            eprintln!(
+                "[task-successor] parse binding: {}",
+                sanitize_diagnostic(&e.to_string())
+            )
+        })
+        .map_err(|_e| "Invalid successor binding schema".into())
 }
 pub(crate) fn same_identity(saved: &str, current: &str) -> bool {
     match (saved.split_once(':'), current.split_once(':')) {
@@ -79,7 +112,14 @@ pub(crate) fn directory_identity(path: &Path) -> Result<String, String> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
-        let metadata = fs::symlink_metadata(path).map_err(|_| "Task identity unavailable")?;
+        let metadata = fs::symlink_metadata(path)
+            .inspect_err(|e| {
+                eprintln!(
+                    "[task-successor] symlink_metadata: {}",
+                    sanitize_diagnostic(&e.to_string())
+                )
+            })
+            .map_err(|_e| "Task identity unavailable")?;
         if !metadata.is_dir() {
             return Err("Task identity is not a directory".into());
         }
@@ -104,12 +144,23 @@ fn write(path: &Path, value: &impl Serialize) -> Result<(), String> {
 }
 fn task(workspace: &Path, value: &str) -> Result<PathBuf, String> {
     let path = Path::new(value);
-    if !path.is_absolute() || path.canonicalize().map_err(|_| "Task unavailable")? != path {
+    if !path.is_absolute()
+        || path
+            .canonicalize()
+            .inspect_err(|e| {
+                eprintln!(
+                    "[task-successor] canonicalize task: {}",
+                    sanitize_diagnostic(&e.to_string())
+                )
+            })
+            .map_err(|_e| "Task unavailable")?
+            != path
+    {
         return Err("Noncanonical successor task".into());
     }
     let relative = path
         .strip_prefix(workspace)
-        .map_err(|_| "Foreign successor workspace")?;
+        .map_err(|_e| "Foreign successor workspace")?;
     let parts: Vec<_> = relative.components().collect();
     let valid = match parts.as_slice() {
         [p0, p1, p2]
@@ -320,7 +371,13 @@ fn records(run: &Run) -> Result<(), String> {
     let channel = Path::new(&run.channel);
     if channel
         .canonicalize()
-        .map_err(|_| "Successor channel unavailable")?
+        .inspect_err(|e| {
+            eprintln!(
+                "[task-successor] canonicalize channel: {}",
+                sanitize_diagnostic(&e.to_string())
+            )
+        })
+        .map_err(|_e| "Successor channel unavailable")?
         != channel
     {
         return Err("Unsafe successor channel".into());
@@ -414,7 +471,7 @@ pub(crate) fn provision(
         if ledger.runs.len() >= 256 {
             return Err("Successor ledger full; inspect retained evidence".into());
         }
-        let descriptor: Value = read(&runtime.join("task-successor-protocol.json")).map_err(|_| "Successor capability unavailable; upgrade app/runtime together or revoke edge before manual Start")?;
+        let descriptor: Value = read(&runtime.join("task-successor-protocol.json")).map_err(|_e| "Successor capability unavailable; upgrade app/runtime together or revoke edge before manual Start".to_string())?;
         if descriptor != json!({"taskSuccessor":1}) {
             return Err("Incompatible successor runtime".into());
         }

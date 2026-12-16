@@ -110,7 +110,7 @@ impl GitImageRead for NativeImage<'_> {
         let size = String::from_utf8_lossy(&size.stdout)
             .trim()
             .parse::<u64>()
-            .map_err(|_| "Cannot determine HEAD image size")?;
+            .map_err(|_e| "Cannot determine HEAD image size")?;
         if size > MAX_BYTES {
             return Ok(ImageBytes::Fallback(fallback(
                 "too-large",

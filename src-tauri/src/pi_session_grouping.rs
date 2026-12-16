@@ -1,6 +1,7 @@
 mod sidecar_compat;
 #[cfg(test)]
 mod tests;
+use pivan_domain::pi_history::redaction::sanitize_diagnostic;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -46,32 +47,69 @@ impl Identity {
         }
         let transcript = path
             .canonicalize()
-            .map_err(|_| "Grouping history unavailable")?;
+            .inspect_err(|e| {
+                eprintln!(
+                    "[session grouping] canonicalize history: {}",
+                    sanitize_diagnostic(&e.to_string())
+                )
+            })
+            .map_err(|_e| "Grouping history unavailable")?;
         if fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_symlink()) {
             return Err("Grouping history alias refused".into());
         }
         let workspace = workspace
             .canonicalize()
-            .map_err(|_| "Grouping workspace unavailable")?;
+            .inspect_err(|e| {
+                eprintln!(
+                    "[session grouping] canonicalize workspace: {}",
+                    sanitize_diagnostic(&e.to_string())
+                )
+            })
+            .map_err(|_e| "Grouping workspace unavailable")?;
         let file = OpenOptions::new()
             .read(true)
             .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
             .open(&transcript)
-            .map_err(|_| "Grouping history unavailable")?;
+            .inspect_err(|e| {
+                eprintln!(
+                    "[session grouping] open history: {}",
+                    sanitize_diagnostic(&e.to_string())
+                )
+            })
+            .map_err(|_e| "Grouping history unavailable")?;
         let meta = file
             .metadata()
-            .map_err(|_| "Grouping identity unavailable")?;
+            .inspect_err(|e| {
+                eprintln!(
+                    "[session grouping] metadata: {}",
+                    sanitize_diagnostic(&e.to_string())
+                )
+            })
+            .map_err(|_e| "Grouping identity unavailable")?;
         if !meta.is_file() {
             return Err("Grouping history is not a regular file".into());
         }
         let mut header = String::new();
         BufReader::new(file.take(LIMIT))
             .read_line(&mut header)
-            .map_err(|_| "Grouping header read failed")?;
+            .inspect_err(|e| {
+                eprintln!(
+                    "[session grouping] read header: {}",
+                    sanitize_diagnostic(&e.to_string())
+                )
+            })
+            .map_err(|_e| "Grouping header read failed")?;
         if !header.ends_with('\n') {
             return Err("Grouping header exceeds bound".into());
         }
-        let value: Value = serde_json::from_str(&header).map_err(|_| "Invalid grouping header")?;
+        let value: Value = serde_json::from_str(&header)
+            .inspect_err(|e| {
+                eprintln!(
+                    "[session grouping] parse header: {}",
+                    sanitize_diagnostic(&e.to_string())
+                )
+            })
+            .map_err(|_e| "Invalid grouping header")?;
         let id = value
             .get("id")
             .and_then(Value::as_str)
@@ -160,14 +198,27 @@ fn save(
     epic: Option<Option<&str>>,
     display_type: Option<DisplayType>,
 ) -> Result<(), String> {
-    let _disk = DISK.lock().map_err(|_| "Grouping storage busy")?;
+    let _disk = DISK.lock().map_err(|_e| "Grouping storage busy")?;
     check_root(root)?;
-    fs::create_dir_all(root).map_err(|_| "Grouping directory unavailable")?;
+    fs::create_dir_all(root)
+        .inspect_err(|e| {
+            eprintln!(
+                "[session grouping] create dir: {}",
+                sanitize_diagnostic(&e.to_string())
+            )
+        })
+        .map_err(|_e| "Grouping directory unavailable")?;
     let directory = OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW)
         .open(root)
-        .map_err(|_| "Grouping directory unavailable")?;
+        .inspect_err(|e| {
+            eprintln!(
+                "[session grouping] open dir: {}",
+                sanitize_diagnostic(&e.to_string())
+            )
+        })
+        .map_err(|_e| "Grouping directory unavailable")?;
     crate::writer_lock::exclusive(
         &directory,
         crate::writer_lock::Resource::SessionGrouping,
@@ -206,18 +257,41 @@ fn save(
         epic_id,
         display_type,
     })
-    .map_err(|_| "Grouping encoding failed")?;
+    .inspect_err(|e| {
+        eprintln!(
+            "[session grouping] encode: {}",
+            sanitize_diagnostic(&e.to_string())
+        )
+    })
+    .map_err(|_e| "Grouping encoding failed")?;
     if bytes.len() as u64 > LIMIT {
         return Err("Grouping metadata exceeds bound".into());
     }
-    let mut file =
-        tempfile::NamedTempFile::new_in(root).map_err(|_| "Grouping preparation failed")?;
+    let mut file = tempfile::NamedTempFile::new_in(root)
+        .inspect_err(|e| {
+            eprintln!(
+                "[session grouping] tempfile: {}",
+                sanitize_diagnostic(&e.to_string())
+            )
+        })
+        .map_err(|_e| "Grouping preparation failed")?;
     file.write_all(&bytes)
         .and_then(|_| file.as_file().sync_all())
-        .map_err(|_| "Grouping write failed")?;
+        .inspect_err(|e| {
+            eprintln!(
+                "[session grouping] write: {}",
+                sanitize_diagnostic(&e.to_string())
+            )
+        })
+        .map_err(|_e| "Grouping write failed")?;
     identity.revalidate()?;
-    file.persist(root.join(identity.filename()))
-        .map_err(|_| "Grouping replacement failed")?;
+    file.persist(root.join(identity.filename())).map_err(|e| {
+        eprintln!(
+            "[session grouping] persist: {}",
+            sanitize_diagnostic(&e.to_string())
+        );
+        "Grouping replacement failed"
+    })?;
     Ok(())
 }
 
@@ -320,7 +394,7 @@ pub(crate) fn picker_epics(
             if seen >= MAX_SIDECARS {
                 return Err("Grouping metadata inventory exceeds bound".into());
             }
-            let path = entry.map_err(|_| "Grouping directory unavailable")?.path();
+            let path = entry.map_err(|_e| "Grouping directory unavailable")?.path();
             if path.extension().is_none_or(|ext| ext != "json") {
                 continue;
             }

@@ -1,4 +1,5 @@
 use pivan_application::task_authority::publication::PublicationRead;
+use pivan_domain::pi_history::redaction::sanitize_diagnostic;
 use pivan_domain::task_authority::Receipt;
 use std::path::{Path, PathBuf};
 
@@ -9,13 +10,26 @@ impl PublicationRead for NativePublication {
     }
     fn historical_path(&self, workspace: &Path, path: &str) -> Result<String, &'static str> {
         crate::task_identity::read_historical_paths(workspace)
-            .map_err(|_| "invalid-task-associations")?
+            .inspect_err(|e| {
+                eprintln!(
+                    "[task-publication] historical paths: {}",
+                    sanitize_diagnostic(e)
+                )
+            })
+            .map_err(|_e| "invalid-task-associations")?
             .get(path)
             .cloned()
             .ok_or("task-id-migration-required")
     }
     fn canonical_task(&self, task: &Path) -> Result<PathBuf, &'static str> {
-        task.canonicalize().map_err(|_| "pending-task-visibility")
+        task.canonicalize()
+            .inspect_err(|e| {
+                eprintln!(
+                    "[task-publication] canonicalize task: {}",
+                    sanitize_diagnostic(&e.to_string())
+                )
+            })
+            .map_err(|_e| "pending-task-visibility")
     }
     fn verify_commit(&self, workspace: &Path, commit: &str) -> Result<(), &'static str> {
         let result = crate::managed_git_tools::command("git")
@@ -24,7 +38,13 @@ impl PublicationRead for NativePublication {
             .arg(workspace)
             .args(["cat-file", "-t", commit])
             .output()
-            .map_err(|_| "publication-unavailable")?;
+            .inspect_err(|e| {
+                eprintln!(
+                    "[task-publication] git cat-file commit: {}",
+                    sanitize_diagnostic(&e.to_string())
+                )
+            })
+            .map_err(|_e| "publication-unavailable")?;
         if !result.status.success() || result.stdout != b"commit\n" {
             return Err("invalid-publication");
         }
@@ -39,7 +59,13 @@ impl PublicationRead for NativePublication {
             .arg(workspace)
             .args(["cat-file", "-e", &object])
             .output()
-            .map_err(|_| "publication-unavailable")?;
+            .inspect_err(|e| {
+                eprintln!(
+                    "[task-publication] git cat-file checklist: {}",
+                    sanitize_diagnostic(&e.to_string())
+                )
+            })
+            .map_err(|_e| "publication-unavailable")?;
         if !result.status.success() {
             return Err("publication-unavailable");
         }

@@ -175,7 +175,7 @@ impl Walk<'_> {
             };
             self.entries = self.entries.checked_sub(1).ok_or("entry-budget")?;
             if depth != 0 || included(&name) {
-                let name = CString::new(name.as_bytes()).map_err(|_| "unsafe-or-unreadable")?;
+                let name = CString::new(name.as_bytes()).map_err(|_e| "unsafe-or-unreadable")?;
                 self.entry(file, &name, depth)?;
             }
         }

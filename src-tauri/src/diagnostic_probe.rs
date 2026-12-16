@@ -86,7 +86,7 @@ pub(crate) fn output_cancellable(
     let receive = |receiver: Receiver<Result<String, String>>| {
         receiver
             .recv_timeout(deadline.saturating_duration_since(Instant::now()))
-            .map_err(|_| "diagnostic output timed out".to_string())?
+            .map_err(|_e| "diagnostic output timed out".to_string())?
     };
     let stdout = receive(stdout)?;
     let stderr = receive(stderr)?;

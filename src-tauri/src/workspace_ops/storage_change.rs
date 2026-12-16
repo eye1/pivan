@@ -127,7 +127,7 @@ pub(crate) fn begin_workspace_delete(workspace: &Path, target: &Path) -> Result<
     let workspace = workspace.canonicalize().map_err(|e| e.to_string())?;
     let relative = target
         .strip_prefix(&workspace)
-        .map_err(|_| "Deletion outside workspace")?;
+        .map_err(|_e| "Deletion outside workspace")?;
     let parts: Vec<_> = relative.components().collect();
     let depth = match parts.first() {
         Some(Component::Normal(name)) if *name == "epics" => 3,
