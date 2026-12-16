@@ -423,6 +423,7 @@ impl Record { #[cfg(test)] fn helper<A, B>() { crate::commands::launch(); } }
             'struct Record { #[cfg(test)] field: HashMap<K, V>, other: crate::commands::Value }',
             'fn run() { let _ = Record { #[cfg(test)] field: make::<K, V>(), other: crate::commands::launch() }; }',
             'fn run() { let _ = Record { #[cfg(test)] field: x < y, other: crate::commands::launch() > 0 }; }',
+            'fn run() { let _ = Record { #[cfg(test)] r#type: true, other: { crate::commands::launch() } }; }',
             '#[cfg(test)] fn helper<A, B>() {} fn run() { crate::commands::launch(); }',
         ):
             with self.subTest(source=source):

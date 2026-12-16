@@ -112,7 +112,8 @@ def declaration_list(tokens: list[str], start: int) -> dict[int, str]:
 
 
 def skip_test_item(tokens: list[str], i: int, list_kind: str | None) -> int:
-    if list_kind is None or (list_kind != 'type' and tokens[i] in (
+    named_entry = tokens[i + 1:i + 2] == [':']
+    if list_kind is None or (list_kind != 'type' and not named_entry and tokens[i] in (
         'pub', 'fn', 'mod', 'use', 'struct', 'union', 'enum', 'impl', 'trait', 'type',
         'const', 'static', 'extern', 'unsafe', 'async', 'default', 'let',
     )):
@@ -122,7 +123,6 @@ def skip_test_item(tokens: list[str], i: int, list_kind: str | None) -> int:
             raise ValueError('unterminated cfg(test) item')
         return group_end(tokens, i) + 1 if tokens[i] == '{' else i + 1
 
-    named_entry = tokens[i + 1:i + 2] == [':']
     value_start = i + 2 if named_entry else i
     while i < len(tokens):
         token = tokens[i]
