@@ -60,8 +60,8 @@ impl Fixture {
         )
     }
 }
-fn allocations(rows: &[Category; 6]) -> Vec<Option<u64>> {
-    rows.iter().map(|c| c.allocated_bytes).collect()
+fn allocations(rows: &(impl AsRef<[Category]> + ?Sized)) -> Vec<Option<u64>> {
+    rows.as_ref().iter().map(|c| c.allocated_bytes).collect()
 }
 
 #[test]
@@ -389,7 +389,11 @@ fn physical_partition_ignores_receipts_holds_and_lookalikes_without_writes() {
     for budget in [1, 7, 1000] {
         let mut session = Session::default();
         f.cycle(&mut session, 0);
-        session.next_unit = if budget == 7 { 4 } else { 0 };
+        session.next_unit = if budget == 7 {
+            ScanCategory::OtherScratch
+        } else {
+            ScanCategory::MainRepos
+        };
         let (complete, _) = f.finish(&mut session, budget);
         assert_eq!(complete.rows[4].allocated_bytes, Some(expected_disposable));
         assert_eq!(
@@ -417,14 +421,19 @@ fn shared_ledger_cap_and_physical_directory_duplicates_fail_closed() {
     let f = Fixture::new();
     let node = Node::file(&pin(&f.workspace.join("epics")).unwrap()).unwrap();
     let mut session = Session {
-        rows: std::array::from_fn(|_| Category::empty()),
+        rows: ByCategory::from_fn(|_| Category::empty()),
         ..Session::default()
     };
     session
-        .record(Path::new("/synthetic"), node, 2, true)
+        .record(Path::new("/synthetic"), node, ScanCategory::TaskFiles, true)
         .unwrap();
     assert_eq!(
-        session.record(Path::new("/synthetic-alias"), node, 2, true),
+        session.record(
+            Path::new("/synthetic-alias"),
+            node,
+            ScanCategory::TaskFiles,
+            true
+        ),
         Err("unsafe-or-unreadable")
     );
     for i in 0..MAX_SHARED {
@@ -439,7 +448,7 @@ fn shared_ledger_cap_and_physical_directory_duplicates_fail_closed() {
                     blocks: Some(0),
                     ..node
                 },
-                0,
+                ScanCategory::MainRepos,
                 true,
             )
             .unwrap();
@@ -455,7 +464,7 @@ fn shared_ledger_cap_and_physical_directory_duplicates_fail_closed() {
                 blocks: Some(0),
                 ..node
             },
-            0,
+            ScanCategory::MainRepos,
             true
         ),
         Err("resource-bound")
@@ -512,7 +521,7 @@ fn link_creation_and_leaf_replacement_are_interval_samples_across_schedules() {
     fs::write(&source, vec![9; 8192]).unwrap();
     let mut session = Session::default();
     f.cycle(&mut session, 0);
-    session.next_unit = 4;
+    session.next_unit = ScanCategory::OtherScratch;
     f.cycle(&mut session, 7);
     fs::hard_link(&source, f.workspace.join("epics/new-link")).unwrap();
     let mut invalidated = false;
@@ -545,17 +554,23 @@ fn known_shared_mutation_and_link_demotion_use_first_sample_without_underflow() 
     let first = Node::file(&file).unwrap();
     let bytes = first.blocks.unwrap();
     let mut session = Session {
-        rows: std::array::from_fn(|_| Category::empty()),
+        rows: ByCategory::from_fn(|_| Category::empty()),
         ..Session::default()
     };
-    session.record(&link, first, 5, true).unwrap();
+    session
+        .record(&link, first, ScanCategory::OtherScratch, true)
+        .unwrap();
     fs::write(&source, vec![4; 32768]).unwrap();
     fs::remove_file(&link).unwrap();
     let changed = Node::file(&file).unwrap();
     assert_eq!(changed.links, 1);
     assert_ne!(changed.blocks, first.blocks);
-    session.record(&source, changed, 2, true).unwrap();
-    session.record(&source, changed, 2, true).unwrap();
+    session
+        .record(&source, changed, ScanCategory::TaskFiles, true)
+        .unwrap();
+    session
+        .record(&source, changed, ScanCategory::TaskFiles, true)
+        .unwrap();
     assert_eq!(session.shared.len(), 1);
     assert!(session.churn_observed);
     assert_eq!(session.shared_bytes, [0, 0, bytes, 0, 0, 0]);
@@ -571,11 +586,13 @@ fn vanished_enumerated_entry_keeps_parent_cursor_and_remaining_entries() {
     fs::write(root.join("survivor"), vec![2; 4096]).unwrap();
     let mut session = Session::default();
     f.cycle(&mut session, 0);
-    session.step(2).unwrap();
-    let frame = session.units[2].frames.pop().unwrap();
+    session.step(ScanCategory::TaskFiles).unwrap();
+    let frame = session.units[ScanCategory::TaskFiles].frames.pop().unwrap();
     fs::remove_file(root.join("vanished")).unwrap();
-    session.visit(2, frame, "vanished".into()).unwrap();
-    assert_eq!(session.units[2].frames.len(), 1);
+    session
+        .visit(ScanCategory::TaskFiles, frame, "vanished".into())
+        .unwrap();
+    assert_eq!(session.units[ScanCategory::TaskFiles].frames.len(), 1);
     assert!(session.churn_observed);
     let (done, _) = f.finish(&mut session, 3);
     assert_eq!(allocations(&done.rows), allocations(&f.reference()));
@@ -598,11 +615,7 @@ fn replaced_live_directory_is_failed_without_discarding_unrelated_progress() {
     assert!(cycle.rows[2].attempted);
     assert!(cycle.rows[2].reasons.contains(&"filesystem-changed"));
     assert!(cycle.covered_steps >= 8);
-    assert!(session
-        .units
-        .iter()
-        .filter(|u| u.category == 2)
-        .all(|u| u.frames.is_empty()));
+    assert!(session.units[ScanCategory::TaskFiles].frames.is_empty());
     for _ in 0..100 {
         if session.restart {
             break;
@@ -626,7 +639,10 @@ fn deferred_shared_completion_publishes_even_without_another_step_in_that_row() 
     let mut deferred = false;
     for _ in 0..200 {
         let cycle = f.cycle(&mut session, 1);
-        deferred |= session.units.iter().any(|u| u.category == 5 && u.done)
+        deferred |= session
+            .units
+            .unit(ScanCategory::OtherScratch)
+            .is_some_and(|u| u.done)
             && cycle.rows[5].status == "partial";
         if cycle.outcome == "success" {
             assert!(deferred);
@@ -650,26 +666,33 @@ fn failed_shared_transfer_keeps_ledger_consistent_and_numeric_limits_fail_closed
     node.links = 2;
     node.blocks = Some(512);
     let mut session = Session {
-        rows: std::array::from_fn(|_| Category::empty()),
+        rows: ByCategory::from_fn(|_| Category::empty()),
         ..Session::default()
     };
-    session.record(Path::new("/shared"), node, 5, true).unwrap();
+    session
+        .record(Path::new("/shared"), node, ScanCategory::OtherScratch, true)
+        .unwrap();
     session.shared_bytes[0] = MAX_BYTES;
     assert_eq!(
-        session.record(Path::new("/overflow"), node, 0, true),
+        session.record(Path::new("/overflow"), node, ScanCategory::MainRepos, true),
         Err("numeric-overflow")
     );
     assert_eq!(session.shared_bytes[5], 512);
     assert_eq!(session.shared_counts[5], 1);
-    assert_eq!(session.shared[&node.identity()].owner, 5);
+    assert_eq!(
+        session.shared[&node.identity()].owner,
+        ScanCategory::OtherScratch
+    );
     session.shared_bytes[0] = 0;
-    session.record(Path::new("/safe"), node, 0, true).unwrap();
+    session
+        .record(Path::new("/safe"), node, ScanCategory::MainRepos, true)
+        .unwrap();
     assert_eq!(session.shared_bytes[5], 0);
     node.links = 1;
     node.inode += 1;
     node.blocks = Some(MAX_BYTES + 1);
     assert_eq!(
-        session.record(Path::new("/huge"), node, 2, true),
+        session.record(Path::new("/huge"), node, ScanCategory::TaskFiles, true),
         Err("numeric-overflow")
     );
 }

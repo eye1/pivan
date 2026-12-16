@@ -1,6 +1,6 @@
 use super::{
-    io_reason, open_at, pin, Category, Cycle, Directory, Node, ScanBinding, Session, Unit,
-    MAX_BYTES, MAX_FRAMES, MAX_PATH,
+    io_reason, open_at, pin, ByCategory, Category, Cycle, Directory, Node, ScanBinding,
+    ScanCategory, Session, Units, MAX_BYTES, MAX_FRAMES, MAX_PATH,
 };
 use accounting::{
     aggregate, Membership, Sample, MAX_DIRECTORY_IDS, MAX_IDENTITIES, MAX_ROOTS,
@@ -25,6 +25,7 @@ use std::time::{Duration, Instant};
 mod accounting;
 mod cache;
 mod catalog;
+mod lifecycle;
 mod policy;
 pub(super) mod shallow;
 #[cfg(test)]
@@ -222,8 +223,8 @@ pub(in super::super::super) struct RootSession {
     catalog: Option<Catalog>,
     task_paths: BTreeMap<(String, String), PathBuf>,
     ambiguous_tasks: HashSet<(String, String)>,
-    category_errors: [Option<&'static str>; 6],
-    empty_checked: [Option<i64>; 6],
+    category_errors: ByCategory<Option<&'static str>>,
+    empty_checked: ByCategory<Option<i64>>,
     cursors: Vec<Walking>,
     ordinal: u64,
     initialized: bool,
@@ -347,7 +348,7 @@ impl RootSession {
             final_mono: None,
             content_revision: 0,
         });
-        if matches!(desc.category, 0..=3 | 5)
+        if desc.category != ScanCategory::DisposableScratch
             && !desc.container
             && record
                 .sample
@@ -363,18 +364,21 @@ impl RootSession {
         Ok(())
     }
     fn root_sample_lease(&self, desc: &Descriptor) -> Result<Vec<File>, &'static str> {
-        if desc.category >= 4 || desc.container {
+        if desc.category >= ScanCategory::DisposableScratch || desc.container {
             return Ok(vec![]);
         }
         let mut paths = Vec::with_capacity(3);
-        if matches!(desc.category, 2 | 3) {
+        if matches!(
+            desc.category,
+            ScanCategory::TaskFiles | ScanCategory::Artifacts
+        ) {
             let workspace = &self.binding.as_ref().ok_or("catalog-error")?.workspace;
-            paths.push(workspace.join(if desc.category == 2 {
+            paths.push(workspace.join(if desc.category == ScanCategory::TaskFiles {
                 "epics"
             } else {
                 "artifacts"
             }));
-            if desc.category == 2 {
+            if desc.category == ScanCategory::TaskFiles {
                 paths.push(desc.path.parent().ok_or("catalog-error")?.to_owned());
             }
         }
@@ -393,13 +397,13 @@ impl RootSession {
         Ok(leases)
     }
     fn scratch_sample_lease(&self, desc: &Descriptor) -> Result<Option<File>, &'static str> {
-        if desc.category != 5 || desc.container {
+        if desc.category != ScanCategory::OtherScratch || desc.container {
             return Ok(None);
         }
         let Some(ScanBinding { workspace, .. }) = &self.binding else {
             return Err("catalog-error");
         };
-        if self.category_errors[2].is_some()
+        if self.category_errors[ScanCategory::TaskFiles].is_some()
             || self.catalog.as_ref().is_some_and(|c| !c.tasks_complete)
         {
             return Err("catalog-error");
@@ -429,7 +433,8 @@ impl RootSession {
         let desc = &self.records.get(key).ok_or("catalog-error")?.desc;
         let _lease = self.scratch_sample_lease(desc)?;
         let _root_lease = self.root_sample_lease(desc)?;
-        let content_changed = if matches!(desc.category, 0..=3 | 5) && !desc.container {
+        let content_changed = if desc.category != ScanCategory::DisposableScratch && !desc.container
+        {
             let current = pin(&desc.path)
                 .and_then(|f| Node::file(&f))
                 .map_err(io_reason)?;
@@ -516,75 +521,6 @@ impl RootSession {
         self.checkpoint_dirty = true;
         Ok(())
     }
-    fn lifecycle(
-        &mut self,
-        desc: &Descriptor,
-        now: i64,
-        mono: Instant,
-        bytes: &mut usize,
-    ) -> Option<Life> {
-        if desc.container {
-            return Some(Life::Unknown);
-        }
-        let parts: Vec<_> = desc
-            .path
-            .components()
-            .filter_map(|c| {
-                if let Component::Normal(n) = c {
-                    n.to_str()
-                } else {
-                    None
-                }
-            })
-            .collect();
-        let owner = if desc.category == 5 && parts.len() >= 2 {
-            self.task_paths
-                .get(&(
-                    parts[parts.len() - 2].to_owned(),
-                    parts[parts.len() - 1].to_owned(),
-                ))
-                .cloned()
-        } else if desc.category == 2 && self.task_paths.values().any(|p| *p == desc.path) {
-            Some(desc.path.clone())
-        } else {
-            None
-        };
-        let owner = if desc.category == 1 {
-            let key = desc.key();
-            if self
-                .worktree_hints
-                .get(&key)
-                .is_none_or(|(at, checked, _)| {
-                    now < *at
-                        || now.saturating_sub(*at) >= policy::UNKNOWN_AGE
-                        || mono.saturating_duration_since(*checked)
-                            >= Duration::from_millis(policy::UNKNOWN_AGE as u64)
-                })
-            {
-                if *bytes < 40960 {
-                    return None;
-                }
-                *bytes -= 40960;
-                let path = self.binding.as_ref().and_then(|binding| {
-                    binding
-                        .repositories
-                        .as_ref()
-                        .and_then(|repos| policy::worktree_task(desc, &binding.workspace, repos))
-                });
-                self.worktree_hints.insert(key.clone(), (now, mono, path));
-            }
-            self.worktree_hints
-                .get(&key)
-                .and_then(|(_, _, p)| p.clone())
-                .filter(|p| self.task_paths.values().any(|known| known == p))
-        } else {
-            owner
-        };
-        match owner {
-            Some(path) => policy::task_life_cached(&path, &mut self.life_hints, bytes),
-            None => Some(Life::Unknown),
-        }
-    }
     fn bounds(&self, key: &str) -> (usize, usize, usize) {
         let mut directories = 0usize;
         let mut memberships = 0usize;
@@ -617,7 +553,7 @@ impl RootSession {
             binding: Some(binding.clone()),
             retain_completed: true,
             scratch_root: Some(binding.workspace.join(WORKSPACE_SCRATCH_DIR)),
-            rows: std::array::from_fn(|_| Category::empty()),
+            rows: ByCategory::from_fn(|_| Category::empty()),
             frame_limit: Some(frames),
             directory_limit: Some(directories),
             shared_limit: Some(shared),
@@ -625,21 +561,8 @@ impl RootSession {
             shared: SharedMap::bound(self.shared_recognition.clone()),
             ..Session::default()
         };
-        walker.units = [0, 1, 2, 3, 5]
-            .into_iter()
-            .map(|category| Unit {
-                root: None,
-                category,
-                started: true,
-                done: true,
-                frames: vec![],
-            })
-            .collect();
-        let unit = if record.desc.category == 5 {
-            4
-        } else {
-            record.desc.category
-        };
+        walker.units = Units::finished();
+        let unit = record.desc.category.unit_owner();
         walker.units[unit].root = Some(record.desc.path.clone());
         walker.units[unit].done = false;
         walker.push(
@@ -702,7 +625,7 @@ impl RootSession {
                 r.admitted = false;
             }
             return Cycle {
-                rows: std::array::from_fn(|_| Category::unknown()),
+                rows: ByCategory::from_fn(|_| Category::unknown()),
                 stage: "collecting",
                 cause: "cancelled",
                 steps: 0,
@@ -929,10 +852,11 @@ impl RootSession {
                         .map(|(k, _)| k.clone())
                         .collect();
                     for key in absent {
-                        let record = &self.records[&key];
-                        let inadmissible_residual = record.desc.category <= 1
-                            && !record.desc.container
-                            && !matches!(pin(&record.desc.path), Err(e) if e.kind() == std::io::ErrorKind::NotFound);
+                        let inadmissible_residual = self.records.get(&key).is_some_and(|record| {
+                            record.desc.category <= ScanCategory::Worktrees
+                                && !record.desc.container
+                                && !matches!(pin(&record.desc.path), Err(e) if e.kind() == std::io::ErrorKind::NotFound)
+                        });
                         if inadmissible_residual {
                             if let Some(record) = self.records.get_mut(&key) {
                                 record.admitted = false;
@@ -953,13 +877,13 @@ impl RootSession {
                     }
                     removed = before - self.records.len();
                     self.initialized |= !c.failed;
-                    for i in [0, 1, 2, 3, 5] {
+                    for i in ScanCategory::SWEEP {
                         if c.completed_categories[i] {
                             self.category_errors[i] = None;
                             if !self.records.values().any(|r| r.desc.category == i) {
                                 self.empty_checked[i] = Some(now);
-                                if i == 5 {
-                                    self.empty_checked[4] = Some(now);
+                                if let Some(child) = i.disposable_child() {
+                                    self.empty_checked[child] = Some(now);
                                 }
                             }
                         }
@@ -970,10 +894,10 @@ impl RootSession {
             }
         }
         if repositories.is_none() {
-            self.category_errors[0] = Some("unsafe-or-unreadable");
+            self.category_errors[ScanCategory::MainRepos] = Some("unsafe-or-unreadable");
         }
         if worktrees.is_none() {
-            self.category_errors[1] = Some("unsafe-or-unreadable");
+            self.category_errors[ScanCategory::Worktrees] = Some("unsafe-or-unreadable");
         }
         if let Some(error) = self.category_errors.iter().flatten().next() {
             failure = true;
@@ -1045,13 +969,19 @@ impl RootSession {
                 break;
             }
             hint_positions += 1;
-            let key = &keys[(self.next_hint + offset) % keys.len()];
-            let r = &self.records[key];
+            let Some((key, r)) = keys
+                .get((self.next_hint + offset) % keys.len())
+                .and_then(|key| self.records.get(key).map(|r| (key, r)))
+            else {
+                continue;
+            };
             if r.desc.container
                 || !r.admitted
-                || (matches!(r.desc.category, 1 | 5)
-                    && (self.category_errors[2].is_some()
-                        || self.catalog.as_ref().is_some_and(|c| !c.tasks_complete)))
+                || (matches!(
+                    r.desc.category,
+                    ScanCategory::Worktrees | ScanCategory::OtherScratch
+                ) && (self.category_errors[ScanCategory::TaskFiles].is_some()
+                    || self.catalog.as_ref().is_some_and(|c| !c.tasks_complete)))
             {
                 continue;
             }
@@ -1167,7 +1097,11 @@ impl RootSession {
             };
             let slice = (max - steps).min(SLICE);
             let (frames, directories, shared) = self.bounds(&key);
-            let walk = &mut self.cursors[index];
+            let Some(walk) = self.cursors.get_mut(index) else {
+                cause = "catalog-error";
+                failure = true;
+                break;
+            };
             walk.walker.frame_limit = Some(frames);
             walk.walker.directory_limit = Some(directories);
             walk.walker.shared_limit = Some(shared);
@@ -1188,15 +1122,22 @@ impl RootSession {
             if result.outcome == "success" {
                 let walk = self.cursors.remove(index);
                 let sampled_at = wall_clock();
-                let content_changed = self.records[&key].content_revision != walk.content_revision;
+                let (content_changed, shallow) =
+                    self.records.get(&key).map_or((false, None), |record| {
+                        (
+                            record.content_revision != walk.content_revision,
+                            (record.desc.category < ScanCategory::DisposableScratch)
+                                .then_some(walk.walker.shallow),
+                        )
+                    });
                 let sample = Sample {
-                    shallow: (self.records[&key].desc.category < 4).then_some(walk.walker.shallow),
+                    shallow,
                     identity: walk.identity,
                     start: walk.start.min(sampled_at),
                     end: walk.end.max(sampled_at),
                     sequence: 0,
                     clock_changed: walk.clock_changed,
-                    non_shared_sample_bytes: std::array::from_fn(|i| {
+                    non_shared_sample_bytes: ByCategory::from_fn(|i| {
                         walk.walker.rows[i].allocated_bytes.unwrap_or(0)
                     }),
                     shared: walk
@@ -1282,7 +1223,7 @@ impl RootSession {
                         end: w.end.max(observed_now),
                         sequence: self.ordinal.saturating_add(1),
                         clock_changed: w.clock_changed || observed_now < w.last_wall,
-                        non_shared_sample_bytes: std::array::from_fn(|i| {
+                        non_shared_sample_bytes: ByCategory::from_fn(|i| {
                             w.walker.rows[i].allocated_bytes.unwrap_or(0)
                         }),
                         shared: w
@@ -1301,7 +1242,7 @@ impl RootSession {
                 )
             })
             .collect();
-        let unresolved_categories: [bool; 6] = std::array::from_fn(|i| {
+        let unresolved_categories = ByCategory::from_fn(|i| {
             self.records.values().any(|r| {
                 r.desc.category < i && (r.sample.is_none() || !r.admitted || r.error.is_some())
             })
@@ -1315,13 +1256,13 @@ impl RootSession {
         let mut shared = 0;
         let mut uncertain = 0;
         let mut churn = cycle_churn;
-        let mut rows = std::array::from_fn(|_| Category::empty());
+        let mut rows = ByCategory::from_fn(|_| Category::empty());
         match totals {
             Ok(t) => {
                 shared = t.shared;
                 uncertain = t.uncertain;
                 churn |= t.churn && refreshed > 0;
-                for (i, (row, bytes)) in rows.iter_mut().zip(t.bytes).enumerate() {
+                for ((i, row), bytes) in rows.entries_mut().zip(t.bytes) {
                     row.allocated_bytes = Some(if unresolved_categories[i] {
                         uncertain = (uncertain + t.shared_counts[i]).min(shared);
                         bytes - t.shared_bytes[i]
@@ -1333,7 +1274,7 @@ impl RootSession {
             Err(e) => {
                 failure = true;
                 cause = e;
-                for row in &mut rows {
+                for row in rows.iter_mut() {
                     row.allocated_bytes = None;
                 }
             }
@@ -1346,11 +1287,15 @@ impl RootSession {
                 !r.desc.container && r.sample.is_some() && !refreshed_keys.contains(*key)
             })
             .count();
-        for (i, row) in rows.iter_mut().enumerate() {
+        for (i, row) in rows.entries_mut() {
             let relevant: Vec<_> = self
                 .records
                 .values()
-                .filter(|r| r.desc.category == i || (i == 4 && r.desc.category == 5))
+                .filter(|r| {
+                    r.desc.category == i
+                        || (i == ScanCategory::DisposableScratch
+                            && r.desc.category == ScanCategory::OtherScratch)
+                })
                 .collect();
             let unknown = relevant.iter().filter(|r| r.sample.is_none()).count();
             let historical = relevant.iter().filter(|r| !r.admitted).count();
@@ -1401,10 +1346,10 @@ impl RootSession {
                 .iter()
                 .filter_map(|r| r.error.map(RootFailure::reason))
                 .collect::<HashSet<_>>();
-            if let Some(error) = self.category_errors[if i == 4 { 5 } else { i }] {
+            if let Some(error) = self.category_errors[i.unit_owner()] {
                 errors.insert(error);
             }
-            if i != 4 {
+            if i != ScanCategory::DisposableScratch {
                 pending += due;
             }
             let reused_roots = relevant
@@ -1585,21 +1530,16 @@ impl RootSession {
                             },
                         )
                     })
-                    .chain(
-                        self.category_errors
-                            .iter()
-                            .enumerate()
-                            .filter_map(|(i, error)| {
-                                error.map(|cause| {
-                                    crate::scheduler_observations::StorageRootDiagnostic {
-                                        root_id: format!("catalog-{i}"),
-                                        cause,
-                                        stage: Some("catalog"),
-                                        resource_limit: None,
-                                    }
-                                })
-                            }),
-                    )
+                    .chain(self.category_errors.entries().filter_map(|(i, error)| {
+                        error.map(
+                            |cause| crate::scheduler_observations::StorageRootDiagnostic {
+                                root_id: format!("catalog-{}", u8::from(i)),
+                                cause,
+                                stage: Some("catalog"),
+                                resource_limit: None,
+                            },
+                        )
+                    }))
                     .take(8)
                     .collect(),
                 cache_state: self.cache_status,

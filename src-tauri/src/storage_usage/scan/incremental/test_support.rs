@@ -3,7 +3,7 @@ use super::*;
 impl From<[Category; 6]> for Cycle {
     fn from(rows: [Category; 6]) -> Self {
         Self {
-            rows,
+            rows: rows.into(),
             stage: "complete",
             cause: "complete",
             steps: 0,

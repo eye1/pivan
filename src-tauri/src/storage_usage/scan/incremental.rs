@@ -17,13 +17,17 @@ const MAX_PATH: usize = 4096;
 const MAX_SHARED: usize = 262_144;
 const MAX_DIRECTORIES: usize = 262_144;
 const MAX_SWEEP_STEPS: u64 = 32_000_000;
+mod category;
 pub(super) mod roots;
+mod units;
+use category::{ByCategory, ScanCategory};
+use units::{Unit, Units};
 
 struct Frame {
     stream: Directory,
     path: PathBuf,
     node: Node,
-    category: usize,
+    category: ScanCategory,
     levels: usize,
     depth: usize,
 }
@@ -32,24 +36,14 @@ impl Frame {
         unsafe { libc::dirfd(self.stream.0) }
     }
 }
-struct Unit {
-    root: Option<PathBuf>,
-    category: usize,
-    started: bool,
-    done: bool,
-    frames: Vec<Frame>,
-}
 pub(super) struct Shared {
     node: Node,
-    owner: usize,
+    owner: ScanCategory,
     uncertain: bool,
-}
-fn rank(category: usize) -> usize {
-    category
 }
 
 pub(in super::super) struct Cycle {
-    pub rows: [Category; 6],
+    pub rows: ByCategory<Category>,
     pub stage: &'static str,
     pub cause: &'static str,
     pub steps: u64,
@@ -97,16 +91,16 @@ impl<'a> ScanBinding<&'a Path> {
 #[derive(Default)]
 pub(in super::super) struct Session {
     binding: Option<ScanBinding<PathBuf>>,
-    units: Vec<Unit>,
-    rows: [Category; 6],
+    units: Units<Frame>,
+    rows: ByCategory<Category>,
     shared: roots::SharedMap,
     directories: roots::DirectorySet,
-    shared_bytes: [u64; 6],
-    shared_mask: u8,
-    shared_counts: [usize; 6],
-    reported_complete: [bool; 6],
+    shared_bytes: ByCategory<u64>,
+    shared_seen: ByCategory<bool>,
+    shared_counts: ByCategory<usize>,
+    reported_complete: ByCategory<bool>,
     sweep_steps: u64,
-    next_unit: usize,
+    next_unit: ScanCategory,
     restart: bool,
     changed: bool,
     churn_observed: bool,
@@ -120,7 +114,7 @@ pub(in super::super) struct Session {
 }
 
 impl Session {
-    fn issue(&mut self, category: usize, reason: &'static str) {
+    fn issue(&mut self, category: ScanCategory, reason: &'static str) {
         let row = &mut self.rows[category];
         row.status = "partial";
         row.issues = row.issues.saturating_add(1);
@@ -138,32 +132,29 @@ impl Session {
         else {
             return;
         };
-        self.units = [
-            repositories.clone(),
-            worktrees.clone(),
-            Some(workspace.join("epics")),
-            Some(workspace.join("artifacts")),
-            Some(workspace.join(WORKSPACE_SCRATCH_DIR)),
-        ]
-        .into_iter()
-        .zip([0, 1, 2, 3, 5])
-        .map(|(root, category)| Unit {
-            root,
-            category,
+        self.units = Units::armed(|category| Unit {
+            root: match category {
+                ScanCategory::MainRepos => repositories.clone(),
+                ScanCategory::Worktrees => worktrees.clone(),
+                ScanCategory::TaskFiles => Some(workspace.join("epics")),
+                ScanCategory::Artifacts => Some(workspace.join("artifacts")),
+                ScanCategory::DisposableScratch | ScanCategory::OtherScratch => {
+                    Some(workspace.join(WORKSPACE_SCRATCH_DIR))
+                }
+            },
             started: false,
             done: false,
             frames: vec![],
-        })
-        .collect();
-        self.rows = std::array::from_fn(|_| Category::unknown());
+        });
+        self.rows = ByCategory::from_fn(|_| Category::unknown());
         self.shared.clear();
         self.directories.clear();
-        self.shared_bytes = [0; 6];
-        self.shared_mask = 0;
-        self.reported_complete = [false; 6];
-        self.shared_counts = [0; 6];
+        self.shared_bytes = ByCategory::default();
+        self.shared_seen = ByCategory::default();
+        self.reported_complete = ByCategory::default();
+        self.shared_counts = ByCategory::default();
         self.sweep_steps = 0;
-        self.next_unit = 0;
+        self.next_unit = ScanCategory::MainRepos;
         self.restart = false;
         self.changed = false;
         self.churn_observed = false;
@@ -171,23 +162,19 @@ impl Session {
     }
     fn invalidate(&mut self) {
         self.units.clear();
-        self.rows = std::array::from_fn(|_| Category::unknown());
+        self.rows = ByCategory::from_fn(|_| Category::unknown());
         self.shared.clear();
         self.directories.clear();
-        self.shared_bytes = [0; 6];
-        self.shared_counts = [0; 6];
+        self.shared_bytes = ByCategory::default();
+        self.shared_counts = ByCategory::default();
         self.changed = true;
         self.restart = true;
     }
-    fn reject_unit(&mut self, unit: usize, reason: &'static str) {
-        let category = self.units[unit].category;
-        self.issue(category, reason);
-        self.rows[category].allocated_bytes = None;
-        self.rows[category].attempted = true;
-        if category == 5 {
-            self.issue(4, reason);
-            self.rows[4].allocated_bytes = None;
-            self.rows[4].attempted = true;
+    fn reject_unit(&mut self, unit: ScanCategory, reason: &'static str) {
+        for category in [Some(unit), unit.disposable_child()].into_iter().flatten() {
+            self.issue(category, reason);
+            self.rows[category].allocated_bytes = None;
+            self.rows[category].attempted = true;
         }
         self.units[unit].frames.clear();
         self.units[unit].done = true;
@@ -197,10 +184,10 @@ impl Session {
     }
     fn push(
         &mut self,
-        unit: usize,
+        unit: ScanCategory,
         file: File,
         path: PathBuf,
-        category: usize,
+        category: ScanCategory,
         levels: usize,
         depth: usize,
     ) -> Result<(), &'static str> {
@@ -217,22 +204,21 @@ impl Session {
         }
         let node = Node::file(&file).map_err(io_reason)?;
         let stream = Directory::new(&file).map_err(io_reason)?;
-        let category = if levels == 0
-            && category == 5
-            && self.units[unit]
-                .root
-                .as_deref()
-                .and(
-                    self.scratch_root
+        let category = category
+            .disposable_child()
+            .filter(|_| {
+                levels == 0
+                    && self.units[unit]
+                        .root
                         .as_deref()
-                        .or(self.units[unit].root.as_deref()),
-                )
-                .is_some_and(|root| physical_disposable(root, &path))
-        {
-            4
-        } else {
-            category
-        };
+                        .and(
+                            self.scratch_root
+                                .as_deref()
+                                .or(self.units[unit].root.as_deref()),
+                        )
+                        .is_some_and(|root| physical_disposable(root, &path))
+            })
+            .unwrap_or(category);
         self.record(&path, node, category, levels == 0)?;
         self.units[unit].frames.push(Frame {
             stream,
@@ -248,7 +234,7 @@ impl Session {
         &mut self,
         _path: &Path,
         node: Node,
-        category: usize,
+        category: ScanCategory,
         count: bool,
     ) -> Result<(), &'static str> {
         if node.directory {
@@ -277,13 +263,13 @@ impl Session {
         }
         let bytes = node.blocks.ok_or("numeric-overflow")?;
         if !node.directory && (node.links > 1 || self.shared.known(node.identity())) {
-            self.shared_mask |= 1 << category;
+            self.shared_seen[category] = true;
             if let Some(entry) = self.shared.get_mut(&node.identity()) {
                 self.churn_observed |= entry.node != node;
                 entry.uncertain |=
                     entry.node.regular != node.regular || entry.node.birth != node.birth;
                 let bytes = entry.node.blocks.ok_or("numeric-overflow")?;
-                if rank(category) < rank(entry.owner) {
+                if category < entry.owner {
                     let total = self.shared_bytes[category]
                         .checked_add(bytes)
                         .filter(|n| *n <= MAX_BYTES)
@@ -334,7 +320,7 @@ impl Session {
         }
         Ok(())
     }
-    fn guards(&mut self, unit: usize) -> Result<(), &'static str> {
+    fn guards(&mut self, unit: ScanCategory) -> Result<(), &'static str> {
         if let Some(first) = self.units[unit].frames.first() {
             let current = pin(&first.path)
                 .and_then(|f| Node::file(&f))
@@ -347,18 +333,19 @@ impl Session {
                     "filesystem-changed"
                 });
             }
-            for i in 0..self.units[unit].frames.len() {
-                let frame = &self.units[unit].frames[i];
-                let node = if i == 0 {
-                    Node::at(frame.fd(), c".")
-                } else {
+            let mut parent_fd = None;
+            for (i, frame) in self.units[unit].frames.iter().enumerate() {
+                let node = if let Some(parent) = parent_fd {
                     let name = frame
                         .path
                         .file_name()
                         .and_then(|n| CString::new(n.as_bytes()).ok())
                         .ok_or("unsafe-or-unreadable")?;
-                    Node::at(self.units[unit].frames[i - 1].fd(), &name)
+                    Node::at(parent, &name)
+                } else {
+                    Node::at(frame.fd(), c".")
                 };
+                parent_fd = Some(frame.fd());
                 match node {
                     Err(e) if i > 0 && e.kind() == std::io::ErrorKind::NotFound => {
                         self.units[unit].frames.truncate(i);
@@ -393,32 +380,20 @@ impl Session {
         }
         Ok(())
     }
-    fn step(&mut self, unit: usize) -> Result<(), &'static str> {
-        let category = self.units[unit].category;
+    fn step(&mut self, unit: ScanCategory) -> Result<(), &'static str> {
         if !self.units[unit].started {
             self.units[unit].started = true;
-            self.rows[category] = Category::empty();
-            if category == 5 {
-                self.rows[4] = Category::empty();
+            self.rows[unit] = Category::empty();
+            if let Some(child) = unit.disposable_child() {
+                self.rows[child] = Category::empty();
             }
             let Some(root) = self.units[unit].root.clone() else {
                 self.units[unit].done = true;
-                self.rows[category].allocated_bytes = None;
+                self.rows[unit].allocated_bytes = None;
                 return Err("unsafe-or-unreadable");
             };
             match pin(&root) {
-                Ok(file) => self.push(
-                    unit,
-                    file,
-                    root,
-                    category,
-                    match category {
-                        0 => 1,
-                        1 => 2,
-                        _ => 0,
-                    },
-                    0,
-                )?,
+                Ok(file) => self.push(unit, file, root, unit, unit.checkout_levels(), 0)?,
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => self.units[unit].done = true,
                 Err(error) => {
                     self.units[unit].done = true;
@@ -496,7 +471,7 @@ impl Session {
     }
     fn visit(
         &mut self,
-        unit: usize,
+        unit: ScanCategory,
         frame: Frame,
         name: std::ffi::OsString,
     ) -> Result<(), &'static str> {
@@ -513,7 +488,11 @@ impl Session {
         if node.device != frame.node.device {
             return Err("device-changed");
         }
-        if self.retain_completed && frame.depth == 0 && frame.levels == 0 && frame.category < 4 {
+        if self.retain_completed
+            && frame.depth == 0
+            && frame.levels == 0
+            && frame.category.is_shallow()
+        {
             roots::shallow::add(&mut self.shallow, name.as_bytes(), node);
         }
         let path = frame.path.join(name);
@@ -549,7 +528,7 @@ impl Session {
                     && pivan_domain::source_browser::checkout_at_depth(
                         &path,
                         root,
-                        if category == 0 { 1 } else { 2 },
+                        category.checkout_levels(),
                     )
                     && Node::at(file.as_raw_fd(), c".git")
                         .is_ok_and(|git| git.directory || git.regular);
@@ -612,13 +591,13 @@ impl Session {
         let mut failure = false;
         let mut invalidated = false;
         let mut steps = 0;
-        let mut touched = [false; 6];
+        let mut touched = ByCategory::<bool>::default();
         if unsafe_roots {
             self.invalidate();
             cause = "unsafe-or-unreadable";
             failure = true;
         } else {
-            for unit in 0..self.units.len() {
+            for unit in self.units.categories() {
                 if let Err(reason) = self.guards(unit) {
                     invalidated = true;
                     self.reject_unit(unit, reason);
@@ -642,15 +621,14 @@ impl Session {
                 self.invalidate();
                 break;
             }
-            let unit = self.next_unit % 5;
-            self.next_unit = (self.next_unit + 1) % 5;
+            let unit = self.next_unit;
+            self.next_unit = unit.next_unit();
             if self.units[unit].done {
                 continue;
             }
-            let category = self.units[unit].category;
-            touched[category] = true;
-            if category == 5 {
-                touched[4] = true;
+            touched[unit] = true;
+            if let Some(child) = unit.disposable_child() {
+                touched[child] = true;
             }
             steps += 1;
             self.sweep_steps += 1;
@@ -670,17 +648,13 @@ impl Session {
             } else if elapsed() >= max_time && !all_done {
                 cause = "time-budget";
             }
-            for (i, row) in rows.iter_mut().enumerate() {
-                let unit_done = self
-                    .units
-                    .iter()
-                    .find(|u| u.category == if i == 4 { 5 } else { i })
-                    .is_some_and(|u| u.done);
+            for (i, row) in rows.entries_mut() {
+                let unit_done = self.units.unit(i.unit_owner()).is_some_and(|u| u.done);
                 let predecessors_done = self
                     .units
-                    .iter()
-                    .filter(|u| rank(u.category) <= rank(i))
-                    .all(|u| u.done && self.rows[u.category].reasons.is_empty());
+                    .entries()
+                    .filter(|(category, _)| *category <= i)
+                    .all(|(category, u)| u.done && self.rows[category].reasons.is_empty());
                 let verified = unit_done
                     && (self.shared_bytes[i] == 0 || predecessors_done)
                     && row.reasons.is_empty();
@@ -707,13 +681,13 @@ impl Session {
                     if !row.reasons.contains(&cause) {
                         row.reasons.push(cause);
                     }
-                    if self.shared_mask & (1 << i) != 0 {
+                    if self.shared_seen[i] {
                         row.reasons.push("shared-links-unresolved");
                     }
                 }
             }
         } else {
-            for row in &mut rows {
+            for row in rows.iter_mut() {
                 row.status = "partial";
                 row.attempted = true;
                 row.reasons.push(cause);
@@ -721,15 +695,14 @@ impl Session {
         }
         let unresolved_shared = self
             .shared_counts
-            .iter()
-            .enumerate()
-            .filter(|(i, _)| rows[*i].status != "complete")
+            .entries()
+            .filter(|(category, _)| rows[*category].status != "complete")
             .map(|(_, n)| n)
             .sum();
         if cancelled.load(Ordering::Acquire) {
             self.invalidate();
             cause = "cancelled";
-            for row in &mut rows {
+            for row in rows.iter_mut() {
                 row.status = "partial";
                 row.reasons.push(cause);
             }

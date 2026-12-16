@@ -94,13 +94,15 @@ def test_deliberately_broken_mapping_fails_the_contract(layout, monkeypatch):
 
 def test_native_catalog_rules_this_mapping_mirrors_are_unchanged():
     catalog = squash(CATALOG.read_text())
-    assert ('(workspace.join(WORKSPACE_SCRATCH_DIR), 5), (workspace.join("artifacts"), 3), '
-            '(workspace.join("epics"), 2),') in catalog
+    assert ('(workspace.join(WORKSPACE_SCRATCH_DIR), OtherScratch), (workspace.join("artifacts"), Artifacts), '
+            '(workspace.join("epics"), TaskFiles),') in catalog
     domain = squash(DOMAIN.read_text())
     assert f'pub const WORKSPACE_SCRATCH_DIR: &str = "{WORKSPACE_SCRATCH_DIR}";' in domain
-    assert ("let discover = match category { 0 => false, 1 => frame.level == 0, 2 => frame.level == 0, "
-            "5 => frame.level == 0 && selector(&name, b'E', false).is_some(), _ => false, };") in catalog
-    assert 'if category == 0 { 1 } else { 2 }' in catalog
+    assert ("let discover = frame.level == 0 && (matches!(category, Worktrees | TaskFiles) || "
+            "(category == OtherScratch && selector(&name, b'E', false).is_some()));") in catalog
+    category = squash((SOURCE / "scan/incremental/category.rs").read_text())
+    assert "Self::MainRepos => 1, Self::Worktrees => 2," in category
+    assert 'category.checkout_levels()' in catalog
     assert 'Node::at(child.as_raw_fd(), c".git") .is_ok_and(|git| git.directory || git.regular)' in catalog
     assert "path.strip_prefix(tmp).is_ok_and(is_disposable_scratch_path)" in squash(SCAN.read_text())
     identity = squash(IDENTITY.read_text())

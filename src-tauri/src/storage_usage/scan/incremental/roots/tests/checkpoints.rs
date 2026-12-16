@@ -23,7 +23,7 @@ fn inventory(
             "checkout-{i:04}-{}",
             "representative-path-".repeat(9)
         ));
-        r.desc.category = 0;
+        r.desc.category = ScanCategory::MainRepos;
         r.desc.container = false;
         r.desc.identity.device = u64::MAX - 7;
         r.desc.identity.inode = u64::MAX - i as u64;
@@ -32,7 +32,7 @@ fn inventory(
         sample.start = 1_799_999_990_000 + i as i64;
         sample.end = sample.start + 237;
         sample.sequence = (roots - i) as u64;
-        sample.non_shared_sample_bytes = [4096, 0, 0, 0, 0, 0];
+        sample.non_shared_sample_bytes = [4096, 0, 0, 0, 0, 0].into();
         sample.clock_changed = i % 11 == 0;
         sample.churn = i % 7 == 0;
         sample.directories = (i..directories)
@@ -64,7 +64,7 @@ fn inventory(
                         ],
                         birth: Some([1_700_000_000 + (id % 29) as i64, 999_999_999]),
                     },
-                    category: n % 6,
+                    category: ScanCategory::ALL[n % 6],
                     uncertain: id % 53 == 0,
                 }
             })

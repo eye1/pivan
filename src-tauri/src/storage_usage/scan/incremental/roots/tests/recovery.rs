@@ -26,9 +26,11 @@ fn tiny_cycles_publish_small_roots_before_a_large_peer_and_cancel_releases_strea
             .find(|r| r.desc.path == huge.parent().unwrap())
             .is_some_and(|r| r.sample.is_some());
         progressive |= !huge_done
-            && s.records
-                .values()
-                .any(|r| r.desc.category == 3 && !r.desc.container && r.sample.is_some());
+            && s.records.values().any(|r| {
+                r.desc.category == ScanCategory::Artifacts
+                    && !r.desc.container
+                    && r.sample.is_some()
+            });
         if c.outcome == "success" {
             complete = true;
             break;
@@ -324,7 +326,7 @@ fn worktree_hint_requires_current_physical_workspace_task_and_git_registration()
     fs::write(&receipt, serde_json::to_vec(&data).unwrap()).unwrap();
     let desc = Descriptor {
         path: tree,
-        category: 1,
+        category: ScanCategory::Worktrees,
         container: false,
         identity: Node::file(&pin(&f.trees.join("repo/task")).unwrap()).unwrap(),
     };
@@ -429,7 +431,7 @@ fn path_pool_and_non_utf8_root_keys_do_not_turn_cache_failure_into_scan_failure(
         let path = f.workspace.join("x".repeat(2000)).join(format!("r{i}"));
         let result = s.admit(Descriptor {
             path,
-            category: 3,
+            category: ScanCategory::Artifacts,
             container: false,
             identity: node,
         });
@@ -461,7 +463,7 @@ fn path_pool_and_non_utf8_root_keys_do_not_turn_cache_failure_into_scan_failure(
     let mut records = std::mem::take(&mut actual.records);
     let source = records
         .iter()
-        .find(|(_, r)| r.desc.category == 3)
+        .find(|(_, r)| r.desc.category == ScanCategory::Artifacts)
         .map(|(key, _)| key.clone())
         .unwrap();
     let mut record = records.remove(&source).unwrap();

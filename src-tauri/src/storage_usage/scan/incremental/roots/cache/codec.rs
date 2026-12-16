@@ -2,9 +2,9 @@ use super::super::{
     accounting::{Membership, Sample, MAX_DIRECTORY_IDS, MAX_IDENTITIES, MAX_MEMBERSHIPS},
     catalog::Descriptor,
     policy::{Life, Policy},
-    RootFailure,
+    ByCategory, RootFailure,
 };
-use super::{Node, Record, Scope, MAX_PATH, MAX_ROOTS, MAX_ROOT_PATH_BYTES};
+use super::{Node, Record, ScanCategory, Scope, MAX_PATH, MAX_ROOTS, MAX_ROOT_PATH_BYTES};
 use std::collections::BTreeMap;
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::path::PathBuf;
@@ -150,7 +150,7 @@ pub(super) fn encode(
             return Err("cache-serialization");
         }
         e.blob(path)?;
-        e.byte(u8::try_from(r.desc.category).map_err(|_| "cache-serialization")?)?;
+        e.byte(u8::from(r.desc.category))?;
         e.boolean(r.desc.container)?;
         e.node(r.desc.identity)?;
         e.boolean(r.sample.is_some())?;
@@ -182,7 +182,7 @@ pub(super) fn encode(
             e.count(s.shared.len())?;
             for m in &s.shared {
                 e.node(m.node)?;
-                e.byte(u8::try_from(m.category).map_err(|_| "cache-serialization")?)?;
+                e.byte(u8::from(m.category))?;
                 e.boolean(m.uncertain)?;
             }
             e.count(s.directories.len())?;
@@ -360,7 +360,7 @@ pub(super) fn decode(
         let path = PathBuf::from(std::ffi::OsString::from_vec(path.to_vec()));
         let desc = Descriptor {
             path,
-            category: d.byte()? as usize,
+            category: ScanCategory::try_from(d.byte()?)?,
             container: d.boolean()?,
             identity: d.node()?,
         };
@@ -379,8 +379,8 @@ pub(super) fn decode(
             let end = d.signed()?;
             let sequence = d.number()?;
             let clock_changed = d.boolean()?;
-            let mut non_shared_sample_bytes = [0; 6];
-            for n in &mut non_shared_sample_bytes {
+            let mut non_shared_sample_bytes = ByCategory::default();
+            for n in non_shared_sample_bytes.iter_mut() {
                 *n = d.number()?;
             }
             let churn = d.boolean()?;
@@ -389,7 +389,7 @@ pub(super) fn decode(
             let shared = d.vector(n, 70, |d| {
                 Ok(Membership {
                     node: d.node()?,
-                    category: d.byte()? as usize,
+                    category: ScanCategory::try_from(d.byte()?)?,
                     uncertain: d.boolean()?,
                 })
             })?;
