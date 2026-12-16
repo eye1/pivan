@@ -10,6 +10,14 @@ done
 if [ "$has_update" -eq 1 ]; then
   status=0
   python3 scripts/check_no_comments.py || status=1
+  python3 scripts/check_adr_code_locations.py || status=1
+  python3 scripts/check_harness_layers.py || status=1
+  python3 scripts/check_production_file_sizes.py || status=1
   python3 scripts/check_doc_budgets.py || status=1
+  if python3 -I -c 'import ruff' >/dev/null 2>&1; then
+    python3 scripts/check_python_lint.py || status=1
+  else
+    printf '%s\n' 'Skipping Python lint: Ruff is not importable. Install with python3 -m pip install --only-binary=:all: --no-deps -r scripts/python-lint-requirements.txt (see docs/development-testing.md#prepare-a-checkout).' >&2
+  fi
   exit "$status"
 fi

@@ -1,13 +1,15 @@
 import contextlib
 import io
+import json
 import os
 from pathlib import Path
 import shutil
 import subprocess
 import tempfile
 import unittest
+import venv
 
-from scripts import check_no_comments as check
+from scripts import check_no_comments as check, check_python_lint as lint
 
 ROOT = Path(__file__).resolve().parents[2]
 BUDGETED_DOCS = ("README.md", "src-tauri/workspace-scaffold/AGENTS.md", "docs/pivan-overview.md",
@@ -184,6 +186,9 @@ class Entrypoint(unittest.TestCase):
 
 
 class PrePushHook(unittest.TestCase):
+    domain = "tools/pivan-harness/domain.py"
+    adr = "docs/adr/0001-fixture.md"
+
     def setUp(self):
         directory = tempfile.TemporaryDirectory(prefix="pre-push ")
         self.addCleanup(directory.cleanup)
@@ -197,7 +202,11 @@ class PrePushHook(unittest.TestCase):
         self.git("config", "user.name", "Fixture")
         self.git("config", "user.email", "fixture@example.invalid")
         self.git("config", "core.hooksPath", ".githooks")
-        for path in (".githooks/pre-push", "scripts/check_no_comments.py", "scripts/check_doc_budgets.py"):
+        scripts = ("check_no_comments", "check_adr_code_locations", "check_harness_layers",
+                   "check_production_file_sizes", "check_doc_budgets", "check_python_lint",
+                   "python_locking", "python_test_separation", "locking_contract", "python_ast_paths")
+        for path in (".githooks/pre-push", lint.CONFIG, lint.PIN_FILE,
+                     *(f"scripts/{name}.py" for name in scripts)):
             destination = self.repo / path
             destination.parent.mkdir(exist_ok=True)
             shutil.copy2(ROOT / path, destination)
@@ -205,7 +214,31 @@ class PrePushHook(unittest.TestCase):
             self.write(path, "# Doc\n")
         self.write("docs/doc-budgets.json",
                    '{"schemaVersion": 1, "procedurePrompts": [], "exceptions": []}\n')
+        self.write("docs/adr/README.md", "## Index\n| [Fixture](0001-fixture.md) |\n")
+        self.write(self.adr, f"## Code location\n- `{self.domain}` — `VALUE`\n")
+        self.write(self.domain, "VALUE = 1\n")
+        self.write("tools/pivan-harness/harness-layers.json", json.dumps({
+            "schemaVersion": 3,
+            "families": [{"name": "fixture", "layer": "domain", "role": "Pure fixture", "modules": ["domain"]}],
+            "baseline": [], "flagAllowlist": [], "sizes": [],
+        }))
+        self.write("scripts/locking-contract-exceptions.json", '{"schemaVersion": 1, "exceptions": []}\n')
+        self.write("scripts/production-file-sizes.json", '{"schemaVersion": 1, "entries": []}\n')
+        self.ruff_version = lint.pinned_version(self.repo)
+        self.write_lint_manifest()
         self.commit("guard")
+
+    def write_lint_manifest(self, *entries):
+        self.write(lint.MANIFEST, json.dumps({
+            "schemaVersion": 1, "ruff": self.ruff_version, "entries": entries,
+        }))
+
+    def repository_violations(self):
+        return {
+            "large.mjs": ('export default "' + "x" * 32_768 + '";\n', "'large.mjs': 32787 bytes exceeds"),
+            self.domain: ("import os\nVALUE = os.path.sep\n", f"({self.domain}:1)"),
+            self.adr: ("## Code location\n- `missing.py`\n", f"{self.adr}: Code location `missing.py` does not resolve"),
+        }
 
     def write(self, path, text):
         destination = self.repo / path
@@ -245,13 +278,63 @@ class PrePushHook(unittest.TestCase):
         self.assertIn("docs/guide.md [## Contract]: new violation", result.stderr)
         self.assertEqual(self.git("for-each-ref", cwd=self.remote).stdout, "")
 
-    def test_both_guards_report_in_one_refused_push(self):
+    def test_each_added_repository_guard_refuses_push_with_path(self):
+        for path, (content, diagnostic) in self.repository_violations().items():
+            with self.subTest(path=path):
+                file = self.repo / path
+                original = file.read_text() if file.exists() else None
+                self.write(path, content)
+                result = self.push("HEAD:refs/heads/topic")
+                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn(diagnostic, result.stdout + result.stderr)
+                if original is None:
+                    file.unlink()
+                else:
+                    self.write(path, original)
+        self.assertEqual(self.git("for-each-ref", cwd=self.remote).stdout, "")
+
+    def test_all_repository_guards_report_in_one_refused_push(self):
         self.write("bad.py", "x = 1\n# note\n")
         self.write("docs/guide.md", "## Contract\n" + "x" * 6_144)
+        violations = self.repository_violations()
+        for path, (content, _) in violations.items():
+            self.write(path, content)
+        result = self.push("HEAD:refs/heads/topic")
+        output = result.stdout + result.stderr
+        self.assertNotEqual(result.returncode, 0, output)
+        self.assertIn("bad.py:2:", output)
+        self.assertIn("docs/guide.md [## Contract]", output)
+        for _, diagnostic in violations.values():
+            self.assertIn(diagnostic, output)
+
+    def test_ruff_refuses_a_stale_record_with_path(self):
+        version = subprocess.run(["python3", "-I", "-m", "ruff", "--version"], cwd=self.repo, env=self.env,
+                                 check=False, text=True, capture_output=True, timeout=30)
+        if version.returncode or version.stdout.strip() != f"ruff {self.ruff_version}":
+            self.skipTest(f"requires pinned Ruff {self.ruff_version} on PATH Python")
+        self.write_lint_manifest({
+            "path": self.domain, "rule": "F541", "count": 1, "reason": "A fixed lint violation",
+        })
         result = self.push("HEAD:refs/heads/topic")
         self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("bad.py:2:", result.stdout + result.stderr)
-        self.assertIn("docs/guide.md [## Contract]", result.stderr)
+        self.assertIn(f"stale: {self.domain} F541", result.stdout + result.stderr)
+        self.assertEqual(self.git("for-each-ref", cwd=self.remote).stdout, "")
+        self.write_lint_manifest()
+        result = self.push("HEAD:refs/heads/topic")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn(f"Ruff {self.ruff_version}:", result.stdout + result.stderr)
+
+    def test_push_without_ruff_succeeds_with_one_install_hint(self):
+        python_env = self.repo.parent / "without-ruff"
+        venv.EnvBuilder(symlinks=True).create(python_env)
+        self.env["PATH"] = str(python_env / "bin") + os.pathsep + self.env["PATH"]
+        result = self.push("HEAD:refs/heads/topic")
+        output = result.stdout + result.stderr
+        self.assertEqual(result.returncode, 0, output)
+        skips = [line for line in output.splitlines() if "Skipping Python lint:" in line]
+        self.assertEqual(len(skips), 1, output)
+        self.assertIn("python3 -m pip install", skips[0])
+        self.assertIn("-r scripts/python-lint-requirements.txt", skips[0])
 
     def test_clean_push_succeeds(self):
         result = self.push("HEAD:refs/heads/topic")
@@ -275,7 +358,10 @@ class PrePushHook(unittest.TestCase):
         (self.repo / "untracked.py").write_text("# note\n")
         self.write("docs/guide.md", "## Contract\n" + "x" * 6_144)
         result = self.push(":refs/heads/old")
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        output = result.stdout + result.stderr
+        self.assertEqual(result.returncode, 0, output)
+        self.assertNotIn("Skipping Python lint:", output)
+        self.assertNotIn("Ruff ", output)
         self.assertEqual(self.git("for-each-ref", cwd=self.remote).stdout, "")
 
 
