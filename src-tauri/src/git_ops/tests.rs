@@ -2,6 +2,26 @@ use super::*;
 use tempfile::TempDir;
 
 #[test]
+fn selected_status_path_pair_skips_mid_character_path_boundary() {
+    assert_eq!(selected_status_path_pair("M界 path"), None);
+    assert_eq!(selected_status_path_pair(" M "), None);
+    assert_eq!(
+        selected_status_path_pair("R  café.md -> thé.md"),
+        Some(("café.md", "thé.md"))
+    );
+}
+
+#[test]
+fn unmerged_status_paths_skip_mid_character_status() {
+    assert_eq!(unmerged_status_paths("U界 path\0UU café.md\0"), ["café.md"]);
+}
+
+#[test]
+fn unmerged_status_paths_skip_mid_character_path_boundary() {
+    assert_eq!(unmerged_status_paths("UUé path\0UU café.md\0"), ["café.md"]);
+}
+
+#[test]
 fn redirected_git_environment_refuses_at_command_owner() {
     let _env = crate::test_support::env_guard();
     let workspace = init_workspace(false);
@@ -1083,7 +1103,7 @@ fn test_retained_content_blocker_reports_actual_commit_owner_without_mutation() 
         workspace.path(),
     )
     .unwrap_err();
-    assert!(error.contains(&head.trim()[..12]), "{error}");
+    assert!(error.contains(head.trim().get(..12).unwrap()), "{error}");
     assert!(error.contains("Retained content actual subject"), "{error}");
     assert!(error.contains("owner \"E0007/T0309\""), "{error}");
     assert!(error.contains("日本語\\ninput.md"), "{error}");

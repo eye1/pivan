@@ -58,8 +58,9 @@ fn unique_match_offset(haystack: &str, needle: &str) -> Option<usize> {
 }
 
 fn line_number_at_offset(content: &str, offset: usize) -> usize {
-    content[..offset.min(content.len())]
+    content
         .bytes()
+        .take(offset)
         .filter(|byte| *byte == b'\n')
         .count()
         + 1
@@ -95,16 +96,9 @@ fn apply_replacement_at(
     old_text: &str,
     new_text: &str,
 ) -> Option<String> {
-    if !content.get(offset..)?.starts_with(old_text) {
-        return None;
-    }
-    let end = offset + old_text.len();
-    Some(format!(
-        "{}{}{}",
-        &content[..offset],
-        new_text,
-        &content[end..]
-    ))
+    let (prefix, rest) = content.split_at_checked(offset)?;
+    let suffix = rest.strip_prefix(old_text)?;
+    Some(format!("{prefix}{new_text}{suffix}"))
 }
 
 fn compute_edit_hunks(

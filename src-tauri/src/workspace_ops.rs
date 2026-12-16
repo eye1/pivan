@@ -737,11 +737,8 @@ fn is_template_required_file(relative: &str) -> bool {
 }
 
 fn normalize_template_file_bytes(bytes: &[u8]) -> &[u8] {
-    let mut end = bytes.len();
-    while end > 1 && bytes[end - 1] == b'\n' && bytes[end - 2] == b'\n' {
-        end -= 1;
-    }
-    &bytes[..end]
+    let end = bytes.iter().rposition(|b| *b != b'\n').map_or(1, |i| i + 2);
+    bytes.get(..end).unwrap_or(bytes)
 }
 
 fn collect_relative_files(

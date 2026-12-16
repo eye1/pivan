@@ -336,7 +336,10 @@ impl Cache {
             match decoded {
                 Ok(records) => {
                     if rejected {
-                        eprintln!("Storage derived cache {}: rejected invalid data; using compatible checkpoint",&self.base[..12]);
+                        eprintln!(
+                            "Storage derived cache {}: rejected invalid data; using compatible checkpoint",
+                            self.base.get(..12).unwrap_or("unknown")
+                        );
                     }
                     self.state = "loaded";
                     return Ok(records);
@@ -349,7 +352,7 @@ impl Cache {
         if rejected {
             eprintln!(
                 "Storage derived cache {}: no compatible checkpoint; cold inventory",
-                &self.base[..12]
+                self.base.get(..12).unwrap_or("unknown")
             );
             Err("cache-invalid")
         } else {
@@ -381,7 +384,11 @@ impl Cache {
             self.failures = self.failures.saturating_add(1).min(5);
             self.retry_at =
                 Some(now + Duration::from_secs((300u64 << (self.failures - 1)).min(3600)));
-            eprintln!("Storage derived-cache checkpoint unavailable ({}, {}); measurements retained in memory",&self.base[..12],result.as_ref().err().copied().unwrap_or("unknown"));
+            eprintln!(
+                "Storage derived-cache checkpoint unavailable ({}, {}); measurements retained in memory",
+                self.base.get(..12).unwrap_or("unknown"),
+                result.as_ref().err().copied().unwrap_or("unknown")
+            );
         }
         result
     }

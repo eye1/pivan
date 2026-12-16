@@ -34,7 +34,9 @@ impl AdmissionLease {
             let epic_id = epic
                 .get(..5)
                 .filter(|value| {
-                    value.starts_with('E') && value[1..].bytes().all(|byte| byte.is_ascii_digit())
+                    value
+                        .strip_prefix('E')
+                        .is_some_and(|digits| digits.bytes().all(|byte| byte.is_ascii_digit()))
                 })
                 .ok_or("Invalid epic identity")?;
             format!("{epic_id}-{task_id}-generation.json")

@@ -340,11 +340,7 @@ pub fn format_dirty_status_summary(status: &[String]) -> String {
 }
 
 pub fn status_line_code(line: &str) -> String {
-    if line.len() < 2 {
-        "?".to_string()
-    } else {
-        line[..2].trim().to_string()
-    }
+    line.get(..2).map_or("?", str::trim).to_string()
 }
 
 pub fn dirty_path_category(rel: &str) -> &'static str {
@@ -836,7 +832,7 @@ pub fn status_line_path(line: &str) -> Option<String> {
         return None;
     }
     Some(
-        line[3..]
+        line.get(3..)?
             .trim()
             .split(" -> ")
             .last()

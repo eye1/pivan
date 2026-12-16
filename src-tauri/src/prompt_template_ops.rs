@@ -52,11 +52,10 @@ const BUILT_IN_PROMPTS: &[(&str, &str)] = &[
     ),
 ];
 const _: () = {
-    let mut index = 0;
-    while index < BUILT_IN_PROMPTS.len() {
-        let text = BUILT_IN_PROMPTS[index].1;
+    let mut prompts = BUILT_IN_PROMPTS;
+    while let [(_, text), rest @ ..] = prompts {
         assert!(!text.is_empty() && text.len() <= 256 * 1024);
-        index += 1;
+        prompts = rest;
     }
 };
 

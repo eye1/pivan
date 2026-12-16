@@ -78,8 +78,9 @@ impl Request {
         if self.version != 1
             || !valid_id(&self.id)
             || epic.len() != 5
-            || !epic.starts_with('E')
-            || !epic[1..].bytes().all(|c| c.is_ascii_digit())
+            || !epic
+                .strip_prefix('E')
+                .is_some_and(|digits| digits.bytes().all(|c| c.is_ascii_digit()))
             || input.idea.trim().is_empty()
             || input.idea.len() > 24000
         {

@@ -7,7 +7,12 @@ pub fn visible_lines(content: &str) -> Vec<&str> {
             let marker = trimmed.chars().next().filter(|ch| matches!(ch, '`' | '~'));
             let count = marker.map_or(0, |ch| trimmed.chars().take_while(|c| *c == ch).count());
             if let Some((ch, length)) = fence {
-                if marker == Some(ch) && count >= length && trimmed[count..].trim().is_empty() {
+                if marker == Some(ch)
+                    && count >= length
+                    && trimmed
+                        .get(count..)
+                        .is_some_and(|rest| rest.trim().is_empty())
+                {
                     fence = None;
                 }
                 ""
@@ -23,16 +28,18 @@ pub fn visible_lines(content: &str) -> Vec<&str> {
 
 fn heading(line: &str) -> Option<(usize, &str)> {
     let count = line.chars().take_while(|ch| *ch == '#').count();
+    let rest = line.get(count..)?;
     let valid_level = (1..=6).contains(&count);
-    if !valid_level || !line[count..].starts_with(char::is_whitespace) {
+    if !valid_level || !rest.starts_with(char::is_whitespace) {
         return None;
     }
-    Some((count, line[count..].trim()))
+    Some((count, rest.trim()))
 }
 
 fn bullet(line: &str) -> Option<(usize, Option<char>)> {
     let trimmed = line.trim_start();
-    let indent = line[..line.len() - trimmed.len()]
+    let indent = line
+        .strip_suffix(trimmed)?
         .chars()
         .map(|ch| if ch == '\t' { 4 } else { 1 })
         .sum();
