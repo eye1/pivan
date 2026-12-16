@@ -225,7 +225,6 @@ Rank slices by expected test savings against effort and risk. Extract the decisi
 |   1 | Git state tab              | `TaskCockpitGitStateTab`, `TaskCockpitShell`                                                        |   5 tests, 127 KB |
 |   2 | App settings               | `AppSettingsModal`                                                                                  |    3 tests, 78 KB |
 |   3 | Workspace setup flow       | `useWorkspaceSetupFlow`                                                                             |     1 test, 44 KB |
-|   4 | Kanban velocity            | `KanbanVelocityDialog`                                                                              |     1 test, 32 KB |
 |   5 | Cockpit actions            | `useCockpitWidgetAnalysisAction`, `useCockpitFrictionProposalAction`, `useCockpitActivityHydration` |    5 tests, 57 KB |
 |   6 | Tab editor pane            | `TabEditorPane`                                                                                     |    3 tests, 51 KB |
 |   7 | Session restore and launch | `useOpenSessionRestore`, `useEditorPiSessionLaunchActions`, `NewPiSessionModeDialog`                |    5 tests, 54 KB |
@@ -235,7 +234,7 @@ Rank slices by expected test savings against effort and risk. Extract the decisi
 |  11 | Recents picker             | `RecentsPickerModal`                                                                                |    2 tests, 16 KB |
 |  12 | App lifecycle              | `useAppLifecycle`, `nativeEditMenu`                                                                 |     1 test, 13 KB |
 
-`storageUsage`, `SchedulerDialog`, `CockpitAiTracePane` and `AboutDialog` are heavy suites but not separate slices: their owners have little or no decision code to extract. `AboutDialog` pairs because the suite also imports `AppSettingsModal`.
+`storageUsage`, `SchedulerDialog`, `CockpitAiTracePane` and `AboutDialog` are heavy suites but not separate slices: their owners have little or no decision code to extract. `AboutDialog` pairs because the suite also imports `AppSettingsModal`. `KanbanVelocityDialog` is not a separate slice: its velocity rules already live in the Kanban model, and the flagged code handles the chart viewport.
 
 ## Ongoing maintenance
 
