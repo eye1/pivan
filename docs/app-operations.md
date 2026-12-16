@@ -165,7 +165,7 @@ Fresh proof may later recover the original publication receipt. Off/unavailable
 before admission retains creator responsibility. A 120-second native transport
 limit preserves unknown effects for same-request observation, not blind replay.
 Matching app/helper capability is required; unsupported old operations fail without
-agent-CLI fallback. See [pending semantics](pivan-harness-cli.md#opt-in-recoverable-pending-publication).
+agent-CLI fallback. See [pending semantics](cli/task.md#opt-in-recoverable-pending-publication).
 
 ## Lifecycle, delivery and rollback
 

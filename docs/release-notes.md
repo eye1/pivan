@@ -9,7 +9,7 @@ Feature/docs tasks read only [Close-time checklist](#close-time-checklist-for-ag
 - `package.json` `version` is canonical; `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and the Pivan entry in `src-tauri/Cargo.lock` mirror it.
 - `src-tauri/build.rs` injects `PIVAN_APP_VERSION` for the About dialog.
 - `npm run version:check` checks the three manifests; the release cut and production build already run it. It does not alone prove both lockfile mirrors.
-- Hosted CI's [content-proven release-metadata route](ci-infrastructure.md#release-metadata-fast-path) checks all five mirrors in its required lightweight classification job. Only exact owned version edits plus Markdown note promotion qualify; dependency/config/source changes keep normal coverage. Invalid or ambiguous candidate mirrors fail that job. This is not a local-suite, build, signing or artifact-verification waiver. Apply [installed-helper compatibility](pivan-harness-cli.md#pivan-harness-cli-and-command-manifest) to older merge evaluators.
+- Hosted CI's [content-proven release-metadata route](ci-infrastructure.md#release-metadata-fast-path) checks all five mirrors in its required lightweight classification job. Only exact owned version edits plus Markdown note promotion qualify; dependency/config/source changes keep normal coverage. Invalid or ambiguous candidate mirrors fail that job. This is not a local-suite, build, signing or artifact-verification waiver. Apply [installed-helper compatibility](cli/runtime.md#installed-helper-compatibility) to older merge evaluators.
 
 ## Close-time checklist for agents
 
@@ -46,7 +46,7 @@ for foreground CI ownership, progressing waits and checked exact-head merge, plu
 [registered asynchronous observation](monitoring-workflows.md#registered-asynchronous-failure-lifecycle)
 for feature/base history and post-merge main monitoring. Use the task-linked PR and
 finalization helpers for registration; missing/stale observations are not successful CI.
-The [checked-merge evaluator](pivan-harness-cli.md#foreground-pr-merge-and-primary-sync)
+The [checked-merge evaluator](cli/source.md#foreground-pr-merge-and-primary-sync)
 applies even without GitHub protection.
 
 An open/unmerged release PR prevents building the release from it or claiming

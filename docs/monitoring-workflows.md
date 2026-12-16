@@ -12,7 +12,7 @@ repair worker or CI-driven Git sync.
 | Durable remote facts       | `tools/pivan-harness/runtime/agent/branch_health_store.py`: selected-workspace Git-private atomic state, short persistence lock, generation checks and independent single-flight observation                                                                              |
 | Provider evidence          | `branch_health_provider.py` and private `branch_health_transport.py`: bounded fresh GitHub repository/protection/tip/workflow/run/attempt/job acquisition                                                                                                                 |
 | Enrollment/reduction       | `branch_health.py` / `branch_health_latest.py`: canonical repositories, fair latest reporting and retained legacy/frozen facts                                                                                                                                            |
-| Routine portable entry     | `rh-kanban-remote-ci.py` and app operation `remote-ci.observe` call `remote_ci_registration.py`. `observe_workspace_result` observes branch health, then records the [change-size breakdown](pivan-harness-cli.md#pr-change-size-breakdown) for provider-merged task PRs. |
+| Routine portable entry     | `rh-kanban-remote-ci.py` and app operation `remote-ci.observe` call `remote_ci_registration.py`. `observe_workspace_result` observes branch health, then records the [change-size breakdown](cli/source.md#pr-change-size-breakdown) for provider-merged task PRs. |
 | Native projection/lifetime | Domain/application remote CI plus `src-tauri/src/remote_ci_ops`: validate versioned facts, retain the existing scheduler, no executor/notification callback                                                                                                               |
 | Remote frontend lifetime   | `features/monitoring/application/remoteMonitor.ts`, hooks/state: selected workspace root, subscribe before start, reject late/foreign snapshots                                                                                                                           |
 | Pure remote decisions      | `features/monitoring/domain/branchHealth.ts`, indicator/policy helpers: versioned projection, branch attention and unavailable/freshness semantics                                                                                                                        |
@@ -106,7 +106,7 @@ Normal monitoring is **latest execution reporting**, not a protected-tip/
 event/history audit. Current identity is numeric/canonical repository,
 workflow ID and actual protected ref, including release paths. This is not proof
 of current HEAD, delivered revision, job coverage or repository-wide health.
-Independent [checked merge](pivan-harness-cli.md#saved-repository-ci-setup), explicit
+Independent [checked merge](cli/source.md#saved-repository-ci-setup), explicit
 hosted evidence and fresh Repair inspection retain their own stricter readers.
 
 At metadata refresh, complete Actions workflow inventory supplies current ID,
@@ -383,8 +383,8 @@ no merge or dispatch port. Foreground delivery alone owns authorized checked
 merge and provider confirmation.
 
 For managed delivery, apply [task's unified run contract](../src-tauri/harness-skills/.agents/skills/task/SKILL.md#unified-run-contract).
-The [foreground observer](pivan-harness-cli.md#bounded-foreground-ci-observation)
-and [checked-merge contract](pivan-harness-cli.md#foreground-pr-merge-and-primary-sync)
+The [foreground observer](cli/source.md#bounded-foreground-ci-observation)
+and [checked-merge contract](cli/source.md#foreground-pr-merge-and-primary-sync)
 own saved setup, trusted exact-head/current-attempt results and progressing-timeout
 handling. Branch health, enrollment and historical coverage are not those delivery
 checks; post-merge branch health remains asynchronous.

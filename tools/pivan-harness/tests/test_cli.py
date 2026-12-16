@@ -363,13 +363,15 @@ def test_usage_lists_catalog_rows_and_builtins_without_paths():
     assert [(n, s) for n, s in rows if n in cli.COMMANDS] == [row for entries in groups.values() for row in entries]
     assert {name for name, _ in rows} == set(cli.COMMANDS) | {"doctor", "app", "git-index-lock"}
     assert "help, -h, --help" in output and "version, -V, --version" in output and "<command> --help" in output
+    assert "docs/pivan-harness-cli.md" in output and "docs/app-operations.md" in output
     assert not any(path in output for path in cli.COMMANDS.values()) and "\n  run " not in output
     assert len({line.index(s) for line in output.splitlines() for s in ("Show this", "Print the", "Report harn") if s in line}) == 1
 
 
 def test_cli_doc_lists_every_dispatched_command():
-    doc = (PACKAGE.parents[1] / "docs/pivan-harness-cli.md").read_text()
-    manifest, commands = (doc.split(f"## {h}\n", 1)[1].split("\n## ", 1)[0] for h in ("Operational file manifest", "Commands"))
+    docs = PACKAGE.parents[1] / "docs"
+    manifest = (docs / "cli/runtime.md").read_text().split("## Operational file manifest\n", 1)[1].split("\n## ", 1)[0]
+    commands = (docs / "pivan-harness-cli.md").read_text().split("## Commands\n", 1)[1].split("\n## ", 1)[0]
     rows = re.findall(r"\| `runtime/([^`]+)`[^|]*\| `([a-z-]+)`\s*\|", manifest)
     assert {name: path for path, name in rows} == cli.COMMANDS
     assert sorted(re.findall(r"^\| `([a-z-]+)`\s*\|", commands.split("**Built in**", 1)[0], re.M)) == sorted(cli.COMMANDS)

@@ -108,7 +108,7 @@ path, and only `friction-scan` needs `frictionLookbackSessions`. See [task types
 Unknown fields, malformed types, unsupported types/presets, unavailable/foreign
 epics and invalid identifier/size bounds reject before launch. Thinking-only or
 unset-model choices retain the normal App Settings/Pi default semantics. A string
-model must match an entry in the [live catalog](pivan-harness-cli.md#discover-models-for-task-sessions);
+model must match an entry in the [live catalog](cli/task.md#discover-models-for-task-sessions);
 the helper uses the longest matching provider prefix and submits the same `{provider,id}`
 shape as the object form. If Other does not identify a listed ref, ask again instead of
 guessing. If discovery is unavailable during reconciliation, inspect the exact creator

@@ -7,7 +7,7 @@ primary workspace and exact canonical task; never retain copies only in a dispos
 source/workspace feature worktree. Ordinary artifact writes need no Git commit,
 feature worktree, PR or close-time durability inspection. Source/docs/config and
 tracked migration changes still use their normal task feature-worktree/PR policy.
-The separate [explicit workspace-maintenance command](pivan-harness-cli.md#explicit-workspace-maintenance-publication)
+The separate [explicit workspace-maintenance command](cli/managed-git.md#explicit-workspace-maintenance-publication)
 may publish genuinely approved exact-path non-code epic reference maintenance without
 a new task/PR; it does not publish ignored artifacts, revive task-content or authorize
 migration, policy/safety changes, source delivery or automatic content sync.
@@ -30,7 +30,7 @@ copy and source PR, not mandatory close-time duplication or `git mv` of ignored 
 Task `content/` is a retired destination. Existing bytes and links remain readable
 in Workspace and, when present, the **Legacy content** resource shortcut. Opening,
 selecting, starting or closing a task never migrates/deletes legacy content.
-The [legacy command](pivan-harness-cli.md#explicit-local-task-content-commits) is a
+The [legacy command](cli/storage.md#explicit-local-task-content-commits) is a
 nonzero, no-write retirement response, not persistence success. Close does not
 require legacy attachment commits; independent target, writer/lock,
 lifecycle, scratch hygiene and real Git safety still bind. Operational sync never

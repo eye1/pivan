@@ -221,7 +221,7 @@ Finalized dependency-blocked tickets retain their lifecycle/blockers; creating,
 Proposed, active and terminal targets are inapplicable. Keep implementation
 unstarted through Not started status and no Start without captured consent, not
 by nulling configuration. Native claims, Stop/Pause, worker exclusion and all
-saved gates remain independent. See [CLI contract](pivan-harness-cli.md).
+saved gates remain independent. See [creation readiness](cli/task.md#creation-readiness-and-scoped-diagnostics).
 See [bundled-guidance adoption](bundled-harness-skills.md#bundled-harness-skills) for new instructions/flags.
 
 ### Classify existing tasks
@@ -265,7 +265,7 @@ Optional `repositories[].pullRequests[].deliveryDisposition` is null/absent or
 Known fields are validated across Python/TypeScript/native readers; opaque additions
 remain retained. This acknowledges intentionally unfinished delivery, not evidence,
 content approval or unattended merge consent. Same-identity ordinary refreshes retain
-it unless explicitly replaced/cleared. Use the supported [descriptive CLI writer](pivan-harness-cli.md#pr-delivery-disposition)
+it unless explicitly replaced/cleared. Use the supported [descriptive CLI writer](cli/kanban.md#pr-delivery-disposition)
 for one existing repository/PR, including after Done. Use
 [matching participants](components-overview.md#runtime-dependencies-and-delivery).
 
@@ -579,12 +579,12 @@ Only an actual Done or Cancelled judgment includes a handoff. The
 opens it with `## Task handoff <!-- pivan-task-handoff: done -->` on its own line
 (`cancelled` for cancellation), making the handoff expanded by default. Below the
 heading come the outcome, a linked grid of all PRs and their states (or a reason
-there is no PR), what changed, and **Needs you**. When [`task-finalize`](pivan-harness-cli.md#attributed-task-completion)
+there is no PR), what changed, and **Needs you**. When [`task-finalize`](cli/task.md#attributed-task-completion)
 prints a positive friction count, a Done handoff then shows one
 **Friction recorded: N entries** line linked to `friction.md`. Cancelled handoffs
 omit the line. **Worth knowing** follows only for consequential exceptions.
 A Done handoff ends with a plain **Change size** label and one visible
-[breakdown](pivan-harness-cli.md#pr-change-size-breakdown) per merged PR with a
+[breakdown](cli/source.md#pr-change-size-breakdown) per merged PR with a
 recorded measurement, titled by number. The handoff has no toggle for the entire
 breakdown; Task Details still does. Pivan reads the records from the session task's
 saved `kanban.json`; the worker prints nothing. In either surface, switch between
@@ -682,6 +682,6 @@ App/native/frontend and packaged helper consumers must ship together. Older stri
 
 ### Supported adoption
 
-Apply [installed-helper compatibility](pivan-harness-cli.md#pivan-harness-cli-and-command-manifest)
-and the [installer layout](pivan-harness-cli.md#canonical-package-layout) before
+Apply [installed-helper compatibility](cli/runtime.md#installed-helper-compatibility)
+and the [installer layout](cli/runtime.md#canonical-package-layout) before
 expecting a changed live Check result. Any further data migration needs its own reviewed manifest, compatible installed readers, coordinated writers and byte-exact rollback. After authorized adoption, verify `pivan-harness doctor --json` and payload provenance, then rerun the live toolbar Check (or `pivan-harness validate-harness --local-check-noise-policy`). Source or copied-payload smoke is not proof of installed adoption. Rollback uses supported delivery, never evidence deletion.
