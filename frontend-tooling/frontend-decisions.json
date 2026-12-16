@@ -75,11 +75,6 @@
     },
     {
       "flag": "workflowInside",
-      "path": "src/features/session-interaction/hooks/usePiAuthDialogController.ts",
-      "reason": "Pi auth dialog slice extracts login, logout and prompt response orchestration."
-    },
-    {
-      "flag": "workflowInside",
       "path": "src/features/session-interaction/hooks/usePiHarnessInputController.ts",
       "reason": "Pi harness panel slice extracts prompt submission and questionnaire response workflows."
     },
@@ -144,11 +139,6 @@
       "path": "src/features/monitoring/ui/RemoteCiRepairDialog.tsx",
       "bytes": 9161,
       "reason": "Holds the repair target picker, launch options and owner guidance."
-    },
-    {
-      "path": "src/features/session-interaction/hooks/usePiAuthDialogController.ts",
-      "bytes": 11001,
-      "reason": "Holds authentication operations, live event handling and prompt state."
     },
     {
       "path": "src/features/session-interaction/hooks/usePiHarnessInputController.ts",
