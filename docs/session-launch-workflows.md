@@ -217,13 +217,54 @@ guided and Kanban launch still verify the active model before applying thinking;
 unsupported or unverifiable requests warn and use Pi default, never an unsupported
 command. No-model and unset choices retain App Settings/Pi default behavior.
 
+## Durable session catalog
+
+Native discovery lists regular files under `HOME/.pi/agent/sessions` by mtime,
+with exact-path tie ordering. This uses native `pi_agent_dir`'s HOME, independent
+of `PI_CODING_AGENT_DIR`. The schema-v1 record lives at
+`HOME/.pi/agent/pivan-session-catalog-v1/records/<sha256(exact UTF-8 absolute path)>.json`.
+It contains `schemaVersion`, `path`, nullable `sessionId`, nullable authoritative
+`name` (null clears), bounded `fallback` and nullable `cwd`. It carries no messages
+or authority.
+
+The separately materialized `pivanSessionCatalog.ts` loads explicitly with the
+boundary runtime and skills; `--no-extensions` disables user discovery. It reads
+current identity/name facts on Pi `session_start` and `session_info_changed` and
+atomically replaces a complete record through a unique same-directory temporary.
+A session without a file publishes nothing. An unnamed session captures its first
+usable in-memory user fallback once; later appends do not rewrite names and a
+clear cannot revive an earlier explicit name. Write failure reports bounded
+stderr/UI diagnostics and retains the last complete record without failing the
+session. A later successful rename updates the record; no timer, retry queue,
+on-Resume comparison or append-based freshness check repairs a missed rename.
+The producer neither renames Pi nor restores task authority.
+
+Complete records require no transcript reads for **All** (unscoped discovery).
+Only absence triggers full extraction and create-only repair; a racing live
+replacement wins. Invalid records and extraction or storage failures are errors,
+not repairs. For an epic filter, discovery joins display grouping through a
+bounded sidecar inventory and at most two 8192-byte current-header checks per
+relevant history, without message hydration. Missing or unusable grouping yields
+an unassociated result with diagnostic fallback; catalog errors still fail.
+
 ## Resume restoration and picker
 
 Resume has no model/thinking override controls and rejects old override effects at the launch boundary. Pi restores current-branch last-effective values; the existing history reply's `savedSettings` companion distinguishes saved settings from runtime fallback before startup can append defaults. `session-interaction/application/resumePreferences.ts` retains valid choices (including `off`) and applies App defaults only where restoration is absent/unusable, model before capability-verified thinking. Its typed adapter confirms effective state and uses independent non-refreshing provider auth plus file-only catalog discovery for model fallback, without opening a picker or writing global preferences. Real file/state/transport failures and absence of any usable model remain failures. Transient per-session Redux restoration state blocks input until preferences/history finish; late disposed replies cannot unblock another session.
 
 **Resume epic scope.** The compact Epic chooser lists **All** followed by the workspace epics. It starts from the existing remembered New AI Session epic resolver, or **All** when none is valid. **All** includes every local history regardless of epic or workspace association; a real epic matches validated saved association in the selected canonical workspace. Choosing a real epic in this chooser writes the shared remembered New AI Session epic, so Create task and Epic assistant follow it too; choosing **All** narrows only the open dialog and never changes that remembered epic. Neither choice assigns launch context. Scope and literal search intersect before paging. Workspace/scope changes immediately hide old results and revoke selection/cursors and pending resolver handoff; unavailable epics fall back to All. Native grouping inventories optional sidecars once and validates bounded current headers only for relevant candidates, using existing exact identity, legacy precedence and diagnostic fallback. It never guesses from titles or hydrates message bodies.
 
-**Resume picker paging.** New AI Session Resume browses 100 histories per page (**Load more** / **Previous**); the range describes the window, not a search cap. Search covers all local labels, paths, header IDs and filename run IDs independently of pages. A changed catalog, workspace, scope or relevant association continuation refuses with Retry; a failed page in the same view keeps visible rows; a query change resets rows, cursors and selection. The dialog-local `useResumePicker` owns paging and one active plus one replaceable pending request, with debounce, stale-publication checks and immediate native cancellation on query/Retry/exit/close; live session updates trigger no catalog reads. Metadata comes from the [durable session catalog](backend-architecture.md#persisted-pi-history-settings-attachments-and-diffs-t0984): only a missing record triggers full extraction and durable repair, and times/order are filesystem modification recency. A missed rename write can leave a stale name until the next successful rename. Invalid records and extraction/storage failures are reported. Discovery never selects automatically or writes transcripts.
+**Resume picker paging.** New AI Session Resume browses 100 histories per page
+(**Load more** / **Previous**), using the [durable catalog](#durable-session-catalog).
+Search matches all local labels, paths, header IDs and filename run IDs with a
+trimmed, case-insensitive literal query, separately from pagination. Continuations
+bind the canonical workspace, typed epic scope, query, relevant association,
+membership and displayed facts. Changed views refuse with Retry; a failed page
+in the same view keeps visible rows. A query change resets rows, cursors and
+selection. Dialog-local `useResumePicker` owns paging and one active plus one
+replaceable pending request, with debounce, stale-publication checks and immediate
+native cancellation on query/Retry/exit/close. Live session updates trigger no
+catalog reads. Discovery never selects automatically or writes transcripts.
+Resume reads the explicit file, never resolving by name.
 
 **Already open.** Histories open in a Sidebar/Cockpit tab (current `activeSessionPath`, or a selected-resume tab's launch target until RPC identity is known) are disabled rows with a visible, accessible **Already open** reason. Closing the last tab restores eligibility without refetch. Selection/Start and the post-resolver handoff both recheck current membership. This is frontend duplicate prevention, not a cross-window or native file lock.
 
