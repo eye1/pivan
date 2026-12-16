@@ -18,7 +18,7 @@ Every page below follows this runbook's launch and evidence rules. You can skip 
 Read a page when the task:
 
 - uses the disposable launcher: [Disposable launcher details](dev-bridge/disposable-launcher.md) covers fixture setup, isolation, build admission, owned shutdown, restart and fixture captures.
-- needs disposable Kanban metadata or deterministic session content without a provider (text-stream measurements, Sidebar AI Session row states, saved operator-message counts, Indicators widget evidence, tool-log links and previews, a nonpublishing guided Create capture): [Session and Cockpit fixtures](dev-bridge/session-fixtures.md).
+- needs disposable Kanban metadata or deterministic session content without a provider (text-stream measurements, Sidebar AI Session row states, saved operator-message counts, Indicators widget evidence, a quiet Context chart sample, tool-log links and previews, a nonpublishing guided Create capture): [Session and Cockpit fixtures](dev-bridge/session-fixtures.md).
 - changes Remote CI monitoring or repair, the Scheduler report, native Git background sync or Git comparison, or needs fake GitHub (`gh`) responses in the dev app: [Git and CI fixtures](dev-bridge/git-ci-fixtures.md).
 - needs fake GitHub (`gh`) responses for the harness CLI or app operations without the GUI: [Fake GitHub for harness smoke](harness-testing.md#fake-github-for-harness-smoke).
 - changes frame-dependent behavior such as animation, follow or scrolling, needs `--present-window` or `get-rendering-status`, or has a required assertion failing although capture works: [Live rendering and hidden WebView](dev-bridge/live-rendering.md).
