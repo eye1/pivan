@@ -142,11 +142,32 @@ behavior and inspected changed/adjacent rendering; mocks are not OS-event eviden
 
 ## Files storage estimates
 
-**Presentation.** One shared footer sits below both Files panes and can scroll itself on very small windows; tree virtualization uses the real available height. Rows are, in canonical order, **Main repos**, **Worktrees**, **Task files** (`epics/`), **Artifacts** (`artifacts/`), **Disposable scratches**, **Other scratches** and **System temp (Pivan)**. Main repos, Worktrees and System temp (Pivan) are app-wide; the other four rows cover the selected workspace. Rows sort by observed bytes descending (including partial, retained and stale readings); unknown readings follow measured zero, and ties keep canonical order. Seven decorative bars share a linear scale based on the largest reading, not disk capacity; unknown tracks are dashed, distinct from measured zero. No Stale/Retained/Partial captions, age hints or timestamp history are shown; accessible row diagnostics keep quality and reasons. Pane interaction never requests scans.
+**Presentation.** A shared, scrollable footer below both Files panes leaves tree
+virtualization the actual remaining height. Canonical row order is **Main repos**,
+**Worktrees**, **Task files** (`epics/`), **Artifacts** (`artifacts/`), **Disposable
+scratches**, **Other scratches**, **System temp (Pivan)**. Repos, worktrees and temp
+are app-wide; other rows are workspace-scoped. Sort measured bytes descending,
+including partial/retained/stale values; unknown follows zero and ties use canonical
+order. Bars scale linearly to the largest reading, not capacity; unknown is dashed.
+Accessible diagnostics carry quality and reasons without visible quality/age labels
+or timestamp history. Pane interaction never starts scans.
 
-The **Find storage to clean up** wrench opens a model/thinking confirmation, then a workspace-level **Clean up storage** session. The session reports the largest candidates per category with `pivan-harness storage-report` and waits. Only a later message naming exact paths can authorize removal, which the session performs with `pivan-harness storage-remove` on exactly those paths; the command checks each path again. Worktrees qualify only after their owning task has been closed longer than the configured cleanup window. Artifacts are report-only in the session; task files and system temp are excluded. The [command contract](pivan-harness-cli.md#storage-cleanup-report-and-removal) owns the eligibility rules. You can start the session even when the displayed estimates are incomplete or missing.
+The **Find storage to clean up** wrench confirms model/thinking and opens a
+workspace-level **Clean up storage** session even without estimates. It lists
+largest candidates per category with `storage-report` and waits for a later message
+naming exact paths. `storage-remove` rechecks only those paths. Worktrees need a
+closed task past its cleanup window; artifacts are report-only, and task files and
+system temp are excluded. The [command contract](pivan-harness-cli.md#storage-cleanup-report-and-removal)
+owns eligibility.
 
-**Ownership.** The workspace UI owns the confirmation and launches an ordinary session with no task context. The bundled cleanup prompt owns the report and removal instructions; the footer estimates are hints, not permission or a new deletion API. `storage_usage.rs` owns one selected-workspace native worker, independent of pane visibility: it observes at start, then 300 monotonic seconds after each completion, without overlap or catch-up. Switching/closing invalidates the generation and cancels traversal. `get_storage_usage` only copies memory. `useStorageUsage` reads the snapshot at app lifetime (five seconds after each completed read), rejects disposed/foreign/older IO and writes only `workspace.storageUsage`: the single frontend fact, not another scheduler.
+**Ownership.** The workspace UI opens an ordinary session without task context;
+the bundled cleanup prompt owns report/removal instructions. Estimates are hints,
+not permission. One native `storage_usage.rs` worker samples at start and 300
+monotonic seconds after each completion without overlap or catch-up, regardless of
+pane visibility. Workspace switch/close cancels traversal and invalidates pending
+results. `get_storage_usage` copies memory. App-lifetime `useStorageUsage` reads
+again five seconds after completion, rejects disposed/foreign/older replies and
+writes only `workspace.storageUsage`.
 
 **Reading semantics.** Values are best-effort interval estimates using allocated blocks (`st_blocks * 512`), not exact sizes, atomic snapshots, lower bounds or reclaimable space. A skipped row is unknown (Not measured), not zero; a measured empty or missing optional root is `0 B`; unsafe, unreadable or overflowed roots are never zero. A completed refresh replaces the reading even when it decreases; an incomplete refresh keeps an earlier complete reading (with its original time) or publishes the newest partial sample. Retained or overdue values are explicitly stale, and mixed-age readings are never summed into one fresh total. Transport failure keeps prior facts as stale.
 
@@ -158,7 +179,21 @@ The **Find storage to clean up** wrench opens a model/thinking confirmation, the
 
 **Freshness.** Completed roots are reused without traversal; one serialized owner advances root cursors fairly. Roots go dirty when their saved mutable stamp or immediate-entry fingerprint changes, so removing a disposable child or changing Main repos/Worktrees/Task files/Artifacts top-level entries is noticed without waiting for the lifecycle refresh; deeper edits wait for periodic refresh. Bounded hints from task metadata and worktree receipts age active roots after 15 minutes, unknown owners after 6 hours and closed roots after 24 hours (closure gets one 30-minute final refresh). Hints never change membership, permissions or retention.
 
-**Deletion coordination.** Native Sources/Workspace deletion, worktree removal, scratch cleanup and `storage-remove` notify the affected measured root before effects: they take a nonblocking exclusive directory-inode lease (ancestors shared, outer to inner), advance its stamp and hold the lease through the effect. Sampling takes only short shared observations at start/commit, never across a walk. Contention or identity failure refuses before deletion; original filesystem errors stay failed regardless of measurement. These hints grant no cleanup authority.
+**Deletion coordination.** Sources/Workspace deletion, physical worktree removal
+(after proof), scratch cleanup and `storage-remove` notify the measured root
+before effects, not for registration-only or origin operations. Pin a writable
+same-owner inode, take a nonblocking exclusive lease, advance and fsync its
+stamp, and hold the lease through the effect. Scratch uses its task-inode
+transaction. Sampling takes short shared leases at start/commit, never across a
+walk. Descendant owners and compatible samples take shared ancestors outer to inner.
+Workspace container deletion adds fixed-depth, descriptor-relative notification
+under the container's exclusive lease. `storage_change/inventory.rs` bounds it to
+4,096 entries/EOF, 2 MiB of root paths, 4,096 bytes per path, ten cooperative
+seconds and three retained lock descriptors, without retaining a full name list
+or scanning content recursively. Exceeded bounds, unsafe/replaced identities,
+device or protection failures and contention refuse before content effects without
+relaxing permissions. A written hint neither grants cleanup authority nor proves
+deletion; later partial, failed or unknown effects keep their own outcomes.
 
 **Cache.** A bounded derived `storage-usage-cache` under native app support stores measurements (not history) in two SHA-256-protected atomic slots, keyed by schema, accounting policy, scratch definition, workspace and roots. Incompatible or corrupt data is ignored and rebuilt cold without migration; a failed write keeps the prior slot. Cache failure is separate from scan failure and retries with backoff.
 
