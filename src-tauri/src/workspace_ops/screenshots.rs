@@ -35,6 +35,9 @@ fn folder(
         return Err("Selected workspace changed".into());
     }
     let (epic, task) = screenshot_task_parts(root, Path::new(task))?;
+    let (Some(epic_id), Some(task_id)) = (epic.get(..5), task.get(..5)) else {
+        return Err("Expected canonical epics/Edddd-slug/Tdddd-slug task".into());
+    };
     let root = File::options()
         .read(true)
         .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC)
@@ -56,7 +59,7 @@ fn folder(
         return Err("Task checklist is not a regular file".into());
     }
     let mut current = root;
-    let mut parts = vec![WORKSPACE_SCRATCH_DIR, &epic[..5], &task[..5]];
+    let mut parts = vec![WORKSPACE_SCRATCH_DIR, epic_id, task_id];
     if evidence {
         parts.push("evidence");
     }

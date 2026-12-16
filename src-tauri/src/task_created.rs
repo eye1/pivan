@@ -494,9 +494,9 @@ impl Channel {
             }
         }
         receipts.sort_by_key(|r| r.sequence);
-        if receipts.windows(2).any(|r| r[0].sequence == r[1].sequence) {
-            receipts.clear();
+        if !receipts.iter().is_sorted_by(|a, b| a.sequence < b.sequence) {
             diagnostics.push("ambiguous-sequence".into());
+            return vec![];
         }
         receipts
     }

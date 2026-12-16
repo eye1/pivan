@@ -309,14 +309,13 @@ impl Channel {
         spawn: impl FnOnce() -> Result<T, String>,
     ) -> Result<T, String> {
         if let Err(error) = self.creator_live(workspace) {
-            if self.invalidated
-                && self.creator_observable(workspace).is_ok()
-                && self.creation.attempts.get(id).is_some_and(|(_, result)| {
+            if self.invalidated && self.creator_observable(workspace).is_ok() {
+                let claimed = self.creation.attempts.get(id).filter(|(_, result)| {
                     result.get("status").and_then(Value::as_str) == Some("claimed")
-                })
-            {
-                let request = self.creation.attempts[id].0.clone();
-                self.creator_save(request, "rejected")?;
+                });
+                if let Some((request, _)) = claimed {
+                    self.creator_save(request.clone(), "rejected")?;
+                }
             }
             return Err(error);
         }

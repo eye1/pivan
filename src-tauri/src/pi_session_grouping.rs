@@ -130,8 +130,9 @@ struct Envelope {
 
 pub(crate) fn valid_epic(workspace: &Path, epic: &str) -> bool {
     epic.len() == 5
-        && epic.starts_with('E')
-        && epic[1..].bytes().all(|c| c.is_ascii_digit())
+        && epic
+            .strip_prefix('E')
+            .is_some_and(|digits| digits.bytes().all(|c| c.is_ascii_digit()))
         && fs::read_dir(workspace.join("epics")).is_ok_and(|entries| {
             entries.flatten().any(|entry| {
                 entry.file_type().is_ok_and(|kind| kind.is_dir())

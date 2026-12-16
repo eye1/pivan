@@ -76,17 +76,12 @@
     {
       "flag": "workflowInside",
       "path": "src/features/editor/ui/TabEditorPane.tsx",
-      "reason": "Tab editor pane slice extracts editor content and link opening workflows."
+      "reason": "Keeps mounted Monaco autosave, dirty tracking, native Select All, recents subscriptions and snapshot capture/release next to the editor lifecycle."
     },
     {
       "flag": "workflowInside",
       "path": "src/features/monitoring/ui/RemoteCiRepairDialog.tsx",
       "reason": "Remote CI repair slice extracts repair preflight and acceptance workflow."
-    },
-    {
-      "flag": "workflowInside",
-      "path": "src/features/session-interaction/hooks/usePiAuthDialogController.ts",
-      "reason": "Pi auth dialog slice extracts login, logout and prompt response orchestration."
     },
     {
       "flag": "workflowInside",
@@ -147,7 +142,7 @@
     },
     {
       "path": "src/features/editor/ui/TabEditorPane.tsx",
-      "bytes": 18550,
+      "bytes": 15805,
       "reason": "Holds Monaco editor integration, preview and view-state restoration."
     },
     {
@@ -159,11 +154,6 @@
       "path": "src/features/monitoring/ui/RemoteCiRepairDialog.tsx",
       "bytes": 9161,
       "reason": "Holds the repair target picker, launch options and owner guidance."
-    },
-    {
-      "path": "src/features/session-interaction/hooks/usePiAuthDialogController.ts",
-      "bytes": 11001,
-      "reason": "Holds authentication operations, live event handling and prompt state."
     },
     {
       "path": "src/features/session-interaction/hooks/usePiHarnessInputController.ts",

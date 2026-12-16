@@ -1,13 +1,10 @@
-import { openUrl } from "@tauri-apps/plugin-opener";
-import { formatError } from "../../../lib/format";
 import { piRpcLoadSessionActivity } from "../../../services/piRpc";
 import type { AiActivityMessageTarget } from "../../../shared/aiActivityMessageIdentity";
 import { selectLivePiRpcSessionId } from "../../../store/selectors/harnessSelectors";
-import { cockpitAiMessageInspected, workspaceErrorSet } from "../../../store/slices/uiPrefsSlice";
+import { cockpitAiMessageInspected } from "../../../store/slices/uiPrefsSlice";
 import type { AppDispatch } from "../../../store/store";
 import { inspectCockpitAiTool } from "../../../store/thunks/cockpitAiInspectionThunks";
-import { openFile } from "../../editor/commands";
-import { resolveMarkdownLinkTarget } from "../../editor/domain/markdownLinks";
+import { openMarkdownLink } from "../../editor/commands";
 import { activityHydrateRefsRestored } from "./piRpcSlice";
 
 export async function openSessionActivityLink(
@@ -15,26 +12,12 @@ export async function openSessionActivityLink(
   workspaceRoot: string | null,
   rawHref: string | undefined,
 ) {
-  const target = resolveMarkdownLinkTarget(
-    `${workspaceRoot ?? ""}/__pi_rpc_activity__.md`,
-    rawHref,
-  );
-  if (target.type === "external") {
-    try {
-      await openUrl(target.href);
-      dispatch(workspaceErrorSet(null));
-    } catch (error) {
-      dispatch(workspaceErrorSet(formatError(error, `open URL ${target.href}`)));
-    }
-  } else if (target.type === "unsupported") {
-    dispatch(workspaceErrorSet(`Unsupported Pi markdown link protocol: ${target.href}`));
-  } else if (target.type === "workspace") {
-    try {
-      await dispatch(openFile({ path: target.path, source: "project" })).unwrap();
-    } catch (error) {
-      dispatch(workspaceErrorSet(formatError(error, `open link ${rawHref}`)));
-    }
-  }
+  return openMarkdownLink(dispatch, {
+    basePath: `${workspaceRoot ?? ""}/__pi_rpc_activity__.md`,
+    href: rawHref,
+    source: "project",
+    unsupportedLabel: "Unsupported Pi markdown link protocol",
+  });
 }
 
 export function createActivityReferenceRefresh() {

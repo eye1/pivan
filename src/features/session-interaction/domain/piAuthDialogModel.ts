@@ -84,9 +84,23 @@ export function methodDescription(methodType: InteractiveLoginMethodType): strin
   return LOGIN_GROUP_COPY[methodType].methodDescription;
 }
 
-export function matchesProviderRef(provider: PiAuthProviderOption, providerRef: string): boolean {
-  const ref = providerRef.trim().toLowerCase();
-  return provider.id.toLowerCase() === ref || provider.name.toLowerCase() === ref;
+export function resolveProviderRef(
+  providers: PiAuthProviderOption[],
+  providerRef?: string | null,
+): { kind: "match"; provider: PiAuthProviderOption } | { kind: "chooser"; message: string | null } {
+  const ref = providerRef?.trim().toLowerCase();
+  if (!ref) return { kind: "chooser", message: null };
+  const matches = providers.filter(
+    (provider) => provider.id.toLowerCase() === ref || provider.name.toLowerCase() === ref,
+  );
+  if (matches.length === 1) return { kind: "match", provider: matches[0] };
+  return {
+    kind: "chooser",
+    message:
+      matches.length > 1
+        ? `Multiple providers match “${providerRef}”. Choose one below.`
+        : `No provider matched “${providerRef}”. Choose a provider below.`,
+  };
 }
 
 export function promptInputType(prompt: PiAuthPromptRequest): "password" | "text" {

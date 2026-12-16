@@ -175,12 +175,13 @@ fn import_record(
             }
             break;
         }
-        let count = chunk
-            .iter()
-            .position(|b| *b == b'\n')
-            .map_or(chunk.len(), |i| i + 1);
-        record.extend_from_slice(&chunk[..count]);
-        let complete = chunk[count - 1] == b'\n';
+        let prefix = chunk
+            .split_inclusive(|byte| *byte == b'\n')
+            .next()
+            .unwrap_or_default();
+        record.extend_from_slice(prefix);
+        let complete = prefix.ends_with(b"\n");
+        let count = prefix.len();
         reader.consume(count);
         if complete {
             apply_import_entry(&record, &mut meta, &mut cwd, &mut name, &mut fallback)?;

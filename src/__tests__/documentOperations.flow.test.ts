@@ -6,6 +6,10 @@ import {
 } from "../features/editor/application/documents";
 import { documentIO } from "../features/editor/adapters/documentIO";
 import type { OpenTab } from "../shared/editorTabs";
+import { openFile } from "../features/editor/commands";
+import { userTabActivated } from "../features/editor/state/tabsSlice";
+import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
+import { createTestStore, makeWorkspaceSummary } from "./factories";
 
 const transport = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke: transport }));
@@ -233,4 +237,61 @@ describe.each(["capability double", "production adapter"])("DocumentIO contract:
       await expect(io.readText("/missing.txt", checkout)).rejects.toThrow("missing");
     },
   );
+});
+
+describe("outside handoff through the real file command", () => {
+  function workspaceStore() {
+    transport.mockReset();
+    const store = createTestStore();
+    store.dispatch(workspaceLoaded(makeWorkspaceSummary({ root: "/fixture" })));
+    return store;
+  }
+
+  it.each(["/outside/example.md", "/outside/example.png"])(
+    "uses the production adapter without opening an internal tab: %s",
+    async (path) => {
+      const store = workspaceStore();
+      transport.mockImplementation(async (command: string) => {
+        if (command === "read_workspace_file" || command === "read_workspace_asset_data_url") {
+          throw new Error("outside");
+        }
+        if (command === "open_outside_preview_in_default_app") return true;
+        throw new Error(`Unexpected native command: ${command}`);
+      });
+      await store.dispatch(openFile({ path, source: "task-cockpit" }));
+      expect(
+        transport.mock.calls.filter(([name]) => name === "open_outside_preview_in_default_app"),
+      ).toEqual([
+        ["open_outside_preview_in_default_app", { workspace: "/fixture", path, log: false }],
+      ]);
+      const state = store.getState();
+      expect(Object.values(state.tabs.byId)).toHaveLength(0);
+      expect(state.recents.entries).toHaveLength(0);
+      expect(state.uiPrefs.workspaceError).toBeNull();
+    },
+  );
+
+  it.each(["navigation", "abort"])("does not hand off after %s", async (cause) => {
+    const store = workspaceStore();
+    let rejectRead!: (reason: Error) => void;
+    transport.mockImplementation((command: string) => {
+      if (command !== "read_workspace_file")
+        throw new Error(`Unexpected native command: ${command}`);
+      return new Promise((_resolve, reject) => {
+        rejectRead = reject;
+      });
+    });
+    const pending = store.dispatch(
+      openFile({
+        path: "/outside/a.md",
+        source: cause === "abort" ? "project" : "task-cockpit",
+      }),
+    );
+    if (cause === "abort") pending.abort();
+    else store.dispatch(userTabActivated(null));
+    rejectRead(new Error("outside"));
+    await pending;
+    await Promise.resolve();
+    expect(transport.mock.calls.map(([name]) => name)).toEqual(["read_workspace_file"]);
+  });
 });

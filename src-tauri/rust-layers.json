@@ -115,7 +115,7 @@
   "sizes": [
     {
       "path": "src/app_operations.rs",
-      "bytes": 31036,
+      "bytes": 31024,
       "reason": "JSON index access converted to checked access"
     },
     {
@@ -125,17 +125,17 @@
     },
     {
       "path": "src/dev_bridge.rs",
-      "bytes": 13671,
+      "bytes": 13646,
       "reason": "Bounds the native development bridge entrypoint and request routing."
     },
     {
       "path": "src/git_ops/comparison.rs",
-      "bytes": 29337,
+      "bytes": 29166,
       "reason": "Bounds provider and local Git reads in comparison target selection and inspection."
     },
     {
       "path": "src/memory_footprint.rs",
-      "bytes": 7543,
+      "bytes": 7538,
       "reason": "Bounds assembly of the native process footprint report from platform observations."
     },
     {
@@ -150,7 +150,7 @@
     },
     {
       "path": "src/pi_history.rs",
-      "bytes": 11155,
+      "bytes": 11147,
       "reason": "Bounds the native transcript cursor, snapshot reads, session catalog and settings adapters."
     },
     {
@@ -210,7 +210,7 @@
     },
     {
       "path": "src/task_created.rs",
-      "bytes": 19011,
+      "bytes": 19010,
       "reason": "Bounds the locked native provisioning sequence for task publication."
     },
     {

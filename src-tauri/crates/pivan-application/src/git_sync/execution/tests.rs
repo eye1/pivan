@@ -2,6 +2,20 @@ use super::*;
 use std::cell::RefCell;
 use std::collections::VecDeque;
 
+#[test]
+fn status_line_code_uses_fallback_for_mid_character_prefix() {
+    assert_eq!(status_line_code("M界 path"), "?");
+    assert_eq!(status_line_code("M"), "?");
+    assert_eq!(status_line_code(" M café.md"), "M");
+}
+
+#[test]
+fn status_line_path_ignores_mid_character_separator() {
+    assert_eq!(status_line_path("M界 path"), None);
+    assert_eq!(status_line_path(" M "), None);
+    assert_eq!(status_line_path(" M café.md").as_deref(), Some("café.md"));
+}
+
 pub(super) enum Reply {
     Unit,
     Text(String),

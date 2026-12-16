@@ -124,13 +124,11 @@ pub fn bind_pull(
                     .is_some_and(|r| r.full_name.eq_ignore_ascii_case(repository))
         })
         .collect();
-    if pulls.is_empty() {
-        return Ok(None);
-    }
-    if pulls.len() != 1 {
-        return Err("Ambiguous PR targets".into());
-    }
-    let pr = &pulls[0];
+    let pr = match pulls.as_slice() {
+        [] => return Ok(None),
+        [pr] => pr,
+        _ => return Err("Ambiguous PR targets".into()),
+    };
     if pr.head.reference != branch
         || pr.head.sha != head
         || pr

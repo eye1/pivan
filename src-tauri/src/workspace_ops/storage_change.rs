@@ -135,8 +135,9 @@ pub(crate) fn begin_workspace_delete(workspace: &Path, target: &Path) -> Result<
         _ => return Ok(vec![]),
     };
     let boundary = parts.len().min(depth);
-    let root = parts[..boundary]
+    let root = parts
         .iter()
+        .take(boundary)
         .fold(workspace.clone(), |path, part| path.join(part));
     if !std::fs::symlink_metadata(&root)
         .map_err(|e| e.to_string())?
@@ -146,8 +147,9 @@ pub(crate) fn begin_workspace_delete(workspace: &Path, target: &Path) -> Result<
     }
     let mut leases = Vec::with_capacity(3);
     for end in 1..boundary {
-        let ancestor = parts[..end]
+        let ancestor = parts
             .iter()
+            .take(end)
             .fold(workspace.clone(), |path, part| path.join(part));
         leases.push(shared_container(&ancestor)?);
     }

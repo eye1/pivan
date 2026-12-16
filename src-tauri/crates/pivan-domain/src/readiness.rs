@@ -529,13 +529,13 @@ pub fn python_version_is_supported(output: &str) -> bool {
         return false;
     };
     let parts: Vec<_> = version.split('.').collect();
-    parts.len() == 3
-        && parts
-            .iter()
-            .all(|part| !part.is_empty() && part.bytes().all(|ch| ch.is_ascii_digit()))
-        && parts[0].parse::<u64>().ok() == Some(REQUIRED_PYTHON_VERSION.0)
-        && parts[1].parse::<u64>().ok() == Some(REQUIRED_PYTHON_VERSION.1)
-        && parts[2].parse::<u64>().is_ok()
+    let [major, minor, patch] = parts.as_slice() else {
+        return false;
+    };
+    version.bytes().all(|ch| ch.is_ascii_digit() || ch == b'.')
+        && major.parse::<u64>().ok() == Some(REQUIRED_PYTHON_VERSION.0)
+        && minor.parse::<u64>().ok() == Some(REQUIRED_PYTHON_VERSION.1)
+        && patch.parse::<u64>().is_ok()
 }
 
 pub fn node_version_satisfies_minimum(version: &str) -> bool {

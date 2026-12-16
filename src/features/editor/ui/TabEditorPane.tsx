@@ -1,15 +1,19 @@
 import { useEffect, useLayoutEffect, useRef, useState, useCallback, useMemo } from "react";
 import { useAppDispatch, useAppSelector } from "../../../store/hooks";
 import { recentsSlice } from "../state/recentsSlice";
-import { openUrl } from "@tauri-apps/plugin-opener";
 import Editor, { type OnMount } from "@monaco-editor/react";
 import type { MarkdownMode, OpenTab, TabEditorViewState } from "../../../shared/editorTabs";
-import { resolveMarkdownLinkTarget } from "../domain/markdownLinks";
-import { formatError } from "../../../lib/format";
-import { workspaceErrorSet } from "../../../store/slices/uiPrefsSlice";
-import { saveTabContent, openFile } from "../commands";
+import { openMarkdownLink, saveTabContent } from "../commands";
 import { tabContentDirtied, tabEditorSnapshotCaptured } from "../state/tabsSlice";
-import { shouldRenderMarkdownEditorPane, shouldRenderMarkdownPreviewPane } from "../domain/tabView";
+import {
+  emptyEditorViewState,
+  initialViewFromRecent,
+  mergePreviewScroll,
+  recentFilePosition,
+  shouldRenderMarkdownEditorPane,
+  shouldRenderMarkdownPreviewPane,
+  snapshotRecentPosition,
+} from "../domain/tabView";
 import { MarkdownPreviewPane } from "./MarkdownPreviewPane";
 import { registerNativeEditMenuTarget } from "../../../services/nativeEditMenu";
 
@@ -36,18 +40,6 @@ function captureEditorViewState(
     scrollTop: editor.getScrollTop(),
     scrollLeft: editor.getScrollLeft(),
     monacoViewState: editor.saveViewState?.() ?? null,
-  };
-}
-
-function emptyEditorViewState(): TabEditorViewState {
-  return {
-    position: null,
-    selection: null,
-    scrollTop: 0,
-    scrollLeft: 0,
-    markdownPreviewScrollTop: 0,
-    markdownPreviewScrollLeft: 0,
-    monacoViewState: null,
   };
 }
 
@@ -85,14 +77,7 @@ export function TabEditorPane({
   );
   const [initialRecentView] = useState(() => ({
     path,
-    view: recentPosition
-      ? {
-          ...emptyEditorViewState(),
-          position: { lineNumber: recentPosition.cursorLine, column: recentPosition.cursorColumn },
-          scrollTop: recentPosition.scrollTop,
-          markdownPreviewScrollTop: recentPosition.scrollTop,
-        }
-      : null,
+    view: initialViewFromRecent(recentPosition),
   }));
   const viewState =
     currentViewState ?? (initialRecentView.path === path ? initialRecentView.view : null);
@@ -228,11 +213,7 @@ export function TabEditorPane({
         dispatch(
           recentsSlice.actions.positionSaved({
             path,
-            position: {
-              scrollTop: Math.max(0, editor.getScrollTop()),
-              cursorLine: position?.lineNumber ?? 1,
-              cursorColumn: position?.column ?? 1,
-            },
+            position: recentFilePosition(editor.getScrollTop(), position),
           }),
         );
       }, 250);
@@ -256,25 +237,9 @@ export function TabEditorPane({
     const editorViewState = editor
       ? captureEditorViewState(editor)
       : (previousViewState ?? emptyEditorViewState());
-    const previousPreviewScrollTop = previousViewState?.markdownPreviewScrollTop ?? 0;
-    const previousPreviewScrollLeft = previousViewState?.markdownPreviewScrollLeft ?? 0;
-    const latestPreviewScroll = latestPreviewScrollRef.current;
-    const previewScrollTop = latestPreviewScroll?.scrollTop ?? preview?.scrollTop;
-    const previewScrollLeft = latestPreviewScroll?.scrollLeft ?? preview?.scrollLeft;
     const capturedViewState: TabEditorViewState = {
       ...editorViewState,
-      markdownPreviewScrollTop:
-        previewScrollTop === undefined
-          ? previousPreviewScrollTop
-          : previewScrollTop === 0 && previousPreviewScrollTop > 0 && !latestPreviewScroll
-            ? previousPreviewScrollTop
-            : previewScrollTop,
-      markdownPreviewScrollLeft:
-        previewScrollLeft === undefined
-          ? previousPreviewScrollLeft
-          : previewScrollLeft === 0 && previousPreviewScrollLeft > 0 && !latestPreviewScroll
-            ? previousPreviewScrollLeft
-            : previewScrollLeft,
+      ...mergePreviewScroll(previousViewState, preview, latestPreviewScrollRef.current),
     };
     const content = editor ? editor.getValue() : currentTab.content;
     dispatch(
@@ -282,22 +247,11 @@ export function TabEditorPane({
         tabId: currentTab.id,
         content,
         viewState: capturedViewState,
-        recentPosition:
-          currentTab.kind === "project-file" || currentTab.kind === "task-artifact"
-            ? {
-                path: currentTab.path,
-                position: {
-                  scrollTop: Math.max(
-                    0,
-                    currentTab.isMarkdown && latestMarkdownModeRef.current === "preview"
-                      ? capturedViewState.markdownPreviewScrollTop
-                      : capturedViewState.scrollTop,
-                  ),
-                  cursorLine: capturedViewState.position?.lineNumber ?? 1,
-                  cursorColumn: capturedViewState.position?.column ?? 1,
-                },
-              }
-            : undefined,
+        recentPosition: snapshotRecentPosition(
+          currentTab,
+          latestMarkdownModeRef.current,
+          capturedViewState,
+        ),
       }),
     );
     latestViewStateRef.current = capturedViewState;
@@ -427,38 +381,18 @@ export function TabEditorPane({
   }, [markdownMode, tab.id]);
 
   const handleMarkdownLinkClick = useCallback(
-    async (href: string | undefined) => {
-      if (tab.kind === "built-in") return;
-      const target = resolveMarkdownLinkTarget(tab.path, href);
-
-      if (target.type === "external") {
-        try {
-          await openUrl(target.href);
-          dispatch(workspaceErrorSet(null));
-        } catch (error) {
-          dispatch(workspaceErrorSet(formatError(error, `open URL ${target.href}`)));
-        }
-        return;
-      }
-
-      if (target.type === "unsupported") {
-        dispatch(workspaceErrorSet(`Unsupported markdown link protocol: ${target.href}`));
-        return;
-      }
-
-      if (target.type === "ignore") return;
-
-      try {
-        await dispatch(
-          openFile({
-            path: target.path,
-            source: tab.kind === "project-file" ? "project" : "task-artifact",
-          }),
-        ).unwrap();
-      } catch (error) {
-        dispatch(workspaceErrorSet(formatError(error, `open link ${href}`)));
-      }
-    },
+    (href: string | undefined) =>
+      openMarkdownLink(dispatch, {
+        basePath: tab.path,
+        href,
+        source:
+          tab.kind === "project-file"
+            ? "project"
+            : tab.kind === "built-in"
+              ? "built-in"
+              : "task-artifact",
+        unsupportedLabel: "Unsupported markdown link protocol",
+      }),
     [dispatch, tab.kind, tab.path],
   );
 

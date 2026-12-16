@@ -23,9 +23,10 @@ Service doubles establish no native credential-write or cancellation guarantee.
   input-controller suites retain real policies with transport/environment substitutions.
   Protect Other/incomplete answers, confirmation distinction, queued/steering commands,
   history, disabled/busy states, canonical identity, focus and paused/resumed scrolling.
-- `usePiAuthDialogController` and `PiAuthDialog`: real controller/model; typed auth service
-  replaced. Preserve cancellation/no credential submission, aliases, exact result handling,
-  secrets cleared on settlement and original one-shot API-key behavior.
+- `usePiAuthDialogController` and `PiAuthDialog` keep connected coverage of event aliases,
+  cleanup, form state and gestures with the auth adapter replaced. `piAuthDialogOperations.flow.test.ts`
+  covers late provider loads, one-shot outcomes and prompt settlement behind fake ports;
+  `piAuthDialogModel.rules.test.ts` covers provider-reference resolution.
 - Typed RPC/auth service tests check production serialization against mocked Tauri;
   those are adapter contracts, not native/durable integrity evidence.
 
@@ -35,18 +36,13 @@ Service doubles establish no native credential-write or cancellation guarantee.
 
 A prompt-response invoke acknowledges the write, not the next UI state. A provider
 may emit the next prompt or completion before that acknowledgment returns. The
-controller retains synchronous exact prompt identity plus the live operation ID;
-only a still-current response may clear input/prompt or publish its write error.
-Next-prompt, terminal, cancelled and replacement-operation state wins over stale
-success/error. The prompt ref coordinates async delivery with React rendering; it
-contains no separate provider policy and is never persisted. Normal same-prompt
-input retention/retry behavior and typed native payloads remain unchanged.
-
-Ten deterministic reordered-settlement regressions fail on the prior controller
-and pass with correlation; same-prompt failure remains retryable. Existing auth
-UI, workflow and transport contracts remain covered. This is the operator-approved
-frontend correction accompanying the behavior-preserving Rust auth extraction;
-it does not change native prompt matching or credential semantics.
+live auth workflow tracks the exact active prompt and operation ID synchronously,
+independently of React renders. Only a response for both current identities publishes
+settlement. A new prompt, terminal event, cancellation or replacement operation
+wins over late success or failure. The hook applies current updates: success clears
+prompt and input; failure shows the error and leaves both available to retry.
+The workflow does not persist prompt values or change native prompt matching,
+payloads or credential semantics.
 
 ## Remote CI and session input
 
@@ -314,9 +310,12 @@ visible errors, never permission to erase the file or report success.
 - `hooks/`: local focus/scroll/history/autocomplete and auth presentation lifetimes.
 - `domain/`: questionnaire protocol, auth provider/prompt model, transcript feed plan,
   markdown and prompt-history models. No React, Redux, Tauri or platform effects.
-- `application/liveAuth.ts`: one live-operation identity, subscription/start/cancel
-  ordering, stale suppression and cleanup; explicit started/cancelled/failed outcomes.
-  It has no credentials, UI state or native admission authority.
+- `application/liveAuth.ts`: live-operation lifetime, subscription/start/cancel ordering,
+  and [prompt response settlement](#auth-response-settlement). It does not own form state
+  or native admission.
+- `application/piAuthDialogOperations.ts`: provider-load lifetime and one-shot login/logout
+  outcomes via injected ports. The domain model resolves a provider reference to a match
+  or chooser. The hook renders outcomes and clears the API-key field on login settlement.
 - `application/inputCommands.ts`: command effects and input-facts-before-transport.
   Prompt rejection remains visible through the original caller policy; the extraction
   does not silently alter questionnaire transport failure behavior.

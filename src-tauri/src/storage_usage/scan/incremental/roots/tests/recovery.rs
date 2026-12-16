@@ -556,7 +556,13 @@ fn cache_failures_preserve_a_valid_slot_and_interrupted_temps_recover_under_the_
         .unwrap();
         assert_eq!(c.last_error, failure);
     }
-    let base = original.file_name().unwrap().to_str().unwrap()[..64].to_owned();
+    let base = original
+        .file_name()
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .get(..64)
+        .unwrap();
     let interrupted = path.join(format!("{base}.cache.999999.tmp"));
     fs::write(&interrupted, b"interrupted").unwrap();
     c.fault.point = None;

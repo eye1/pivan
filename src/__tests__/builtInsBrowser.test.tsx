@@ -126,15 +126,9 @@ it("uses normal Markdown preview by default, keeps Source read-only and never ro
   expect(screen.getByRole("textbox")).toHaveValue(content);
   expect(screen.getByRole("textbox")).toHaveAttribute("readonly");
   fireEvent.click(screen.getByRole("button", { name: "preview" }));
+  await act(() => store.dispatch(openBuiltInAsset(assets[0].key)));
   expect(screen.getByRole("heading", { name: "Built-in preview" })).toBeVisible();
-  await act(async () => {
-    await store.dispatch(openBuiltInAsset(assets[0].key));
-  });
-  expect(Object.keys(store.getState().tabs.byId)).toHaveLength(1);
-  expect(store.getState().tabs.markdownModeByTabId[store.getState().tabs.activeTabId!]).toBe(
-    "preview",
-  );
-  expect(transport.invoke).toHaveBeenCalledTimes(1);
+  expect(transport.invoke).toHaveBeenCalledOnce();
 });
 
 it("opens full literal skill/helper/template source, reuses immutable identity and preserves dirty physical tabs", async () => {

@@ -26,7 +26,10 @@ pub(super) fn activity_branch(records: &[Value]) -> (Vec<&Value>, bool) {
                 complete = false;
                 break;
             }
-            let entry = history[i];
+            let Some(&entry) = history.get(i) else {
+                complete = false;
+                break;
+            };
             selected.push(entry);
             current = match entry.get("parentId") {
                 Some(Value::Null) => None,
@@ -64,8 +67,11 @@ pub(super) fn settings_branch(entries: &[Value]) -> Vec<&Value> {
     }) {
         let mut visited = HashSet::new();
         while visited.insert(current) {
-            branch.push(&entries[current]);
-            let Some(parent) = entries[current]
+            let Some(entry) = entries.get(current) else {
+                break;
+            };
+            branch.push(entry);
+            let Some(parent) = entry
                 .get("parentId")
                 .and_then(Value::as_str)
                 .and_then(|id| index.get(id))

@@ -112,7 +112,11 @@ fn seed_inventory_with_retired(
         digest.update(b);
     }
     let hash = format!("{:x}", digest.finalize());
-    let root = cache.join(if legacy { &hash } else { &hash[..12] });
+    let root = cache.join(if legacy {
+        &hash
+    } else {
+        hash.get(..12).unwrap()
+    });
     for (p, b) in assets {
         let full = root.join(p);
         fs::create_dir_all(full.parent().unwrap()).unwrap();
@@ -143,7 +147,7 @@ fn compact_identity_is_original_sha256_prefix_and_legacy_preview_stays_bounded()
     }
     assert_eq!(
         current.file_name().unwrap().to_str().unwrap(),
-        &format!("{:x}", original.finalize())[..12]
+        format!("{:x}", original.finalize()).get(..12).unwrap()
     );
     let legacy = seed(&support.path().join("harness-skills"), 0, true, false);
     assert_eq!(legacy.file_name().unwrap().len(), 64);
@@ -309,10 +313,11 @@ fn renamed_retained_generation_uses_original_bytes_not_current_compiled_bytes() 
         digest.update(bytes);
     }
     let hash = format!("{:x}", digest.finalize());
-    let retained = root.parent().unwrap().join(&hash[..12]);
+    let short_hash = hash.get(..12).unwrap();
+    let retained = root.parent().unwrap().join(short_hash);
     fs::rename(&root, &retained).unwrap();
     fs::write(retained.join("pivan-skill-context.txt"), context(&retained)).unwrap();
-    owned(&retained, &hash[..12]).unwrap();
+    owned(&retained, short_hash).unwrap();
     assert!(validate(&retained).is_err());
     let current = materialize(support.path()).unwrap();
     assert_ne!(current, retained);
@@ -324,7 +329,7 @@ fn renamed_retained_generation_uses_original_bytes_not_current_compiled_bytes() 
         .unwrap()
         .replacen("name: task", "name: rh-task", 1);
     fs::write(retained.join(".agents/skills/task/SKILL.md"), &mismatched).unwrap();
-    assert!(owned(&retained, &hash[..12])
+    assert!(owned(&retained, short_hash)
         .unwrap_err()
         .contains("canonical skill identity does not match its path"));
     assert_eq!(
@@ -357,7 +362,10 @@ fn seed_canonical_without(support: &Path, omitted: &[&str]) -> (PathBuf, String)
         digest.update((bytes.len() as u64).to_be_bytes());
         digest.update(bytes);
     }
-    let name = format!("{:x}", digest.finalize())[..12].to_string();
+    let name = format!("{:x}", digest.finalize())
+        .get(..12)
+        .unwrap()
+        .to_owned();
     let retained = root.parent().unwrap().join(&name);
     fs::rename(&root, &retained).unwrap();
     fs::write(retained.join("pivan-skill-context.txt"), context(&retained)).unwrap();
