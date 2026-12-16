@@ -1,3 +1,4 @@
+use super::registration::tolerate_vanished_add;
 use super::{retire_result, Native, PathBuf};
 use notify::event::{AccessKind, AccessMode, DataChange, ModifyKind};
 use notify::{Config, Event, EventKind, RecommendedWatcher, Watcher};
@@ -35,6 +36,23 @@ fn directory_access_neither_publishes_nor_triggers_discovery() {
         .unwrap();
     let (paths, _) = native.receive(Duration::from_millis(1)).unwrap();
     assert_eq!(paths, [file].into_iter().collect());
+}
+
+#[test]
+fn vanished_registration_is_tolerated_only_during_incremental_reconcile() {
+    let path = PathBuf::from("removed-worktree-index");
+    let vanished = || Err(notify::Error::new(notify::ErrorKind::PathNotFound));
+    assert_eq!(tolerate_vanished_add(&path, true, Ok(())), Ok(()));
+    assert_eq!(tolerate_vanished_add(&path, true, vanished()), Ok(()));
+    let initial = tolerate_vanished_add(&path, false, vanished()).unwrap_err();
+    assert!(initial.contains("removed-worktree-index"));
+    let error = tolerate_vanished_add(
+        &path,
+        true,
+        Err(notify::Error::generic("unexpected failure")),
+    )
+    .unwrap_err();
+    assert!(error.contains("unexpected failure"));
 }
 
 #[test]

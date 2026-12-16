@@ -43,7 +43,7 @@
     },
     {
       "path": "src-tauri/src/file_watcher/scoped.rs",
-      "bytes": 34150,
+      "bytes": 34135,
       "reason": "Existing scoped watcher owns registration, event routing and watch lifetime."
     },
     {
