@@ -14,8 +14,11 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from scripts import python_locking
+from scripts import python_locking, python_test_separation
 from scripts.locking_contract import check_sites
+from scripts.python_ast_paths import (
+    FUNCTIONS, LOAD_APIS, argument, assigned_values, imported_names, path_values, qualified_name, scopes,
+)
 
 HARNESS = Path("tools/pivan-harness")
 MANIFEST = HARNESS / "harness-layers.json"
@@ -46,12 +49,6 @@ PATH_EFFECT = set("read_text write_text read_bytes write_bytes exists is_file is
                   "stat lstat resolve open rename touch rmdir is_symlink readlink chmod samefile symlink_to expanduser "
                   "cwd home is_mount absolute hardlink_to walk is_fifo is_socket exec_module".split())
 BUILTIN_EFFECT = set("open print input exit quit __import__ exec eval".split())
-LOAD_APIS = {
-    "importlib.util.spec_from_file_location": (1, "location"),
-    "runpy.run_path": (0, "path_name"),
-}
-FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
-DEFINITIONS = FUNCTIONS + (ast.ClassDef,)
 CALLER_ARGUMENT = "\0"
 PROBE_MODULES = set("subprocess shutil fcntl socket tempfile signal select secrets random".split())
 PROBE_OWNERS = PROBE_MODULES | {"threading", "multiprocessing"}
@@ -212,28 +209,6 @@ def membership(families, modules, findings):
     return layers
 
 
-def imported_names(nodes):
-    for node in nodes:
-        if isinstance(node, ast.Import):
-            for alias in node.names:
-                top = alias.name.split(".")[0]
-                yield alias.asname or top, alias.name if alias.asname else top, alias.name, node.lineno
-        elif isinstance(node, ast.ImportFrom):
-            for alias in node.names:
-                source = f"{node.module}.{alias.name}" if node.module else alias.name
-                yield alias.asname or alias.name, source, node.module or alias.name, node.lineno
-
-
-def qualified_name(node, aliases):
-    if isinstance(node, ast.Name):
-        return aliases.get(node.id, node.id)
-    if isinstance(node, ast.Attribute):
-        base = qualified_name(node.value, aliases)
-        if base:
-            return f"{base}.{node.attr}"
-    return ""
-
-
 def effect_import(name):
     if name == "urllib.request" or name.startswith("urllib.request."):
         return "urllib.request"
@@ -267,79 +242,6 @@ def direct_effect(node, aliases):
     if owner == "json":
         return member in {"dump", "load"}
     return bool(effect_import(owner))
-
-
-def scoped_nodes(node):
-    yield node
-    body = node.body if isinstance(node, DEFINITIONS) else ()
-    for child in ast.iter_child_nodes(node):
-        if child not in body:
-            yield from scoped_nodes(child)
-
-
-def scopes(body, prefix="", definition=None):
-    nodes = [node for statement in body for node in scoped_nodes(statement)]
-    yield prefix or "<module>", definition, nodes
-    for node in nodes:
-        if isinstance(node, DEFINITIONS):
-            yield from scopes(node.body, f"{prefix}.{node.name}" if prefix else node.name, node)
-
-
-def assigned_values(nodes):
-    values = {}
-    for node in nodes:
-        if isinstance(node, ast.Assign):
-            targets = node.targets
-        elif isinstance(node, (ast.AnnAssign, ast.AugAssign)):
-            targets = [node.target]
-        else:
-            continue
-        for target in targets:
-            if isinstance(target, ast.Name):
-                repeated = target.id in values or isinstance(node, ast.AugAssign)
-                values[target.id] = None if repeated else node.value
-    return values
-
-
-def path_values(node, bindings, seen=frozenset()):
-    if isinstance(node, ast.Constant) and isinstance(node.value, str):
-        return {node.value}
-    if isinstance(node, ast.Name) and node.id in bindings and node.id not in seen:
-        return path_values(bindings[node.id], bindings, seen | {node.id})
-    if isinstance(node, ast.IfExp):
-        return path_values(node.body, bindings, seen) | path_values(node.orelse, bindings, seen)
-    if isinstance(node, ast.BinOp):
-        right = path_values(node.right, bindings, seen)
-        if isinstance(node.op, ast.Div):
-            return right
-        if isinstance(node.op, ast.Add):
-            return concatenate(path_values(node.left, bindings, seen), right)
-    if isinstance(node, ast.JoinedStr):
-        values = {""}
-        for part in node.values:
-            values = concatenate(values, path_values(part, bindings, seen))
-        return values
-    if isinstance(node, ast.FormattedValue) and node.conversion == -1 and node.format_spec is None:
-        return path_values(node.value, bindings, seen)
-    if isinstance(node, ast.Call) and not node.keywords:
-        if isinstance(node.func, ast.Attribute):
-            if node.func.attr == "resolve" and not node.args:
-                return path_values(node.func.value, bindings, seen)
-            if node.func.attr == "with_name" and len(node.args) == 1:
-                return path_values(node.args[0], bindings, seen)
-        if len(node.args) == 1 and qualified_name(node.func, {}) in {"str", "Path", "pathlib.Path"}:
-            return path_values(node.args[0], bindings, seen)
-    return {None}
-
-
-def concatenate(left, right):
-    return {a + b if a is not None and b is not None else None for a in left for b in right}
-
-
-def argument(call, position, keyword):
-    if len(call.args) > position and not any(isinstance(arg, ast.Starred) for arg in call.args[:position + 1]):
-        return call.args[position]
-    return next((item.value for item in call.keywords if keyword and item.arg == keyword), None)
 
 
 def first_parameter(definition):
@@ -501,9 +403,10 @@ def check(root):
     size_errors = list(size_violations(modules, layers, sizes))
     flag_errors = list(flag_violations(layer_flags(modules, layers, entries), allowlist))
     lock_errors = check_sites(root, "python", lock_sites, python_locking.has_test)
-    for message in size_errors + flag_errors + lock_errors:
+    test_errors = list(python_test_separation.violations(root, modules))
+    for message in size_errors + flag_errors + lock_errors + test_errors:
         print(message)
-    if findings.keys() != baseline.keys() or size_errors or flag_errors or lock_errors:
+    if findings.keys() != baseline.keys() or size_errors or flag_errors or lock_errors or test_errors:
         return 1
     print(f"Harness layers: {len(modules)} modules, {len(baseline)} baseline violations, "
           f"{len(sizes)} size records, {len(allowlist)} flag exceptions, no new or stale entries.")

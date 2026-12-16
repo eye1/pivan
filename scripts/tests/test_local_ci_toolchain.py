@@ -18,7 +18,8 @@ BASH_32 = subprocess.check_output(
 
 REPOSITORY_CHECKS = [
     ("python3", ("scripts/check_harness_layers.py",)),
-    ("python3", ("-m", "unittest", "scripts.tests.test_check_harness_layers")),
+    ("python3", ("-m", "unittest", "scripts.tests.test_check_harness_layers",
+                 "scripts.tests.test_python_test_separation")),
     ("python3", ("scripts/check_production_file_sizes.py",)),
     ("python3", ("-m", "unittest", "scripts.tests.test_check_production_file_sizes")),
     ("python3", ("scripts/check_doc_budgets.py",)),
