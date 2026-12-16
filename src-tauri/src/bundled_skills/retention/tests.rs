@@ -598,6 +598,24 @@ fn historical_prompt_recognition_remains_finite_and_digest_verified() {
 }
 
 #[test]
+fn prompt_free_generation_accepts_an_absent_prompts_field_but_not_null() {
+    let support = tempfile::tempdir().unwrap();
+    let cache = support.path().join("harness-skills");
+    let old = seed(&cache, 1, true, false);
+    let name = old.file_name().unwrap().to_str().unwrap();
+    owned(&old, name).unwrap();
+
+    let manifest = old.join("package.json");
+    let mut value: serde_json::Value =
+        serde_json::from_slice(&fs::read(&manifest).unwrap()).unwrap();
+    value["pi"]["prompts"] = serde_json::Value::Null;
+    fs::write(&manifest, serde_json::to_vec(&value).unwrap()).unwrap();
+    assert!(owned(&old, name)
+        .unwrap_err()
+        .contains("retained prompt manifest does not match known inventory"));
+}
+
+#[test]
 fn mixed_cache_boundaries_prune_oldest_before_publication_and_on_reuse() {
     for count in [0, 9, 10, 11, 14] {
         let support = tempfile::tempdir().unwrap();

@@ -24,6 +24,10 @@ pub fn acquire_if_enabled() -> Result<Option<Guard>, String> {
         .map_err(|error| format!("Pivan production admission refused: {error}. Keep the existing app running; inspect unsafe storage rather than deleting ownership files."))
 }
 
+fn lock_field(value: impl Into<libc::c_int>) -> Result<libc::c_short, String> {
+    libc::c_short::try_from(value.into()).map_err(|error| error.to_string())
+}
+
 fn acquire(directory: &Path) -> Result<Guard, String> {
     let mut builder = std::fs::DirBuilder::new();
     builder.mode(0o700);
@@ -74,8 +78,8 @@ fn acquire(directory: &Path) -> Result<Guard, String> {
     let mut waiting_reported = false;
     loop {
         let mut lock: libc::flock = unsafe { std::mem::zeroed() };
-        lock.l_type = libc::F_WRLCK as _;
-        lock.l_whence = libc::SEEK_SET as _;
+        lock.l_type = lock_field(libc::F_WRLCK)?;
+        lock.l_whence = lock_field(libc::SEEK_SET)?;
         if unsafe { libc::fcntl(file.as_raw_fd(), libc::F_SETLK, &lock) } == 0 {
             break;
         }
@@ -92,7 +96,7 @@ fn acquire(directory: &Path) -> Result<Guard, String> {
         if unsafe { libc::fcntl(file.as_raw_fd(), libc::F_GETLK, &mut lock) } < 0 {
             return Err(std::io::Error::last_os_error().to_string());
         }
-        if lock.l_type == libc::F_UNLCK as libc::c_short {
+        if lock.l_type == lock_field(libc::F_UNLCK)? {
             if Instant::now() >= deadline {
                 return Err("production admission race exceeded restart deadline".into());
             }

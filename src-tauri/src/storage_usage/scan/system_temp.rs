@@ -65,7 +65,7 @@ fn root_path(path: &Path) -> Option<&Path> {
         return None;
     }
     let end = raw.iter().rposition(|&byte| byte != b'/')? + 1;
-    Some(Path::new(OsStr::from_bytes(&raw[..end])))
+    Some(Path::new(OsStr::from_bytes(raw.get(..end)?)))
 }
 
 fn private_info(info: &Metadata, uid: libc::uid_t) -> bool {

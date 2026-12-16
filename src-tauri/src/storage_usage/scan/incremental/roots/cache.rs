@@ -499,21 +499,18 @@ impl Cache {
             if entries > 32 {
                 return Err("cache-directory-bound");
             }
-            let raw = name.as_bytes();
             let Some(text) = name.to_str() else {
                 continue;
             };
-            let prefix = raw.len() > 64 && raw[..64].iter().all(u8::is_ascii_hexdigit);
-            if !prefix {
+            let Some((base, rest)) = text.split_at_checked(64) else {
+                continue;
+            };
+            if rest.is_empty() || !base.bytes().all(|b| b.is_ascii_hexdigit()) {
                 continue;
             }
-            let slot = raw.len() == 72
-                && matches!(raw[65], b'0' | b'1')
-                && &raw[64..65] == b"."
-                && &raw[66..] == b".cache";
-            let temp = text
-                .get(64..)
-                .and_then(|s| s.strip_prefix(".cache."))
+            let slot = matches!(rest, ".0.cache" | ".1.cache");
+            let temp = rest
+                .strip_prefix(".cache.")
                 .and_then(|s| s.strip_suffix(".tmp"))
                 .is_some_and(|s| {
                     !s.is_empty() && s.len() <= 10 && s.bytes().all(|b| b.is_ascii_digit())
@@ -521,7 +518,7 @@ impl Cache {
             if !slot && !temp {
                 continue;
             }
-            let c = CString::new(raw).map_err(|_| "cache-write-error")?;
+            let c = CString::new(name.as_bytes()).map_err(|_| "cache-write-error")?;
             let file =
                 file_at(&self.directory, &c, libc::O_RDONLY).map_err(|_| "cache-write-error")?;
             let m = file.metadata().map_err(|_| "cache-write-error")?;
@@ -537,14 +534,14 @@ impl Cache {
                 }
                 continue;
             }
-            if text[..64] == self.base {
+            if base == self.base {
                 continue;
             }
-            if prior.as_deref() == Some(&text[..64]) {
+            if prior.as_deref() == Some(base) {
                 protected += 1;
                 continue;
             }
-            let entry = groups.entry(text[..64].to_owned()).or_insert((0, vec![]));
+            let entry = groups.entry(base.to_owned()).or_insert((0, vec![]));
             entry.0 = entry.0.max(m.atime().max(m.mtime()));
             entry.1.push(c);
         }

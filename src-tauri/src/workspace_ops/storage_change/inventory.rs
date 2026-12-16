@@ -130,7 +130,7 @@ fn visit(
         #[cfg(target_os = "linux")]
         let device = info.st_dev;
         #[cfg(not(target_os = "linux"))]
-        let device = info.st_dev as u64;
+        let device = i64::from(info.st_dev).cast_unsigned();
         if current.ino() != info.st_ino || current.dev() != device || current.dev() != parent.dev()
         {
             return Err("Storage notification child identity/device changed before effects".into());

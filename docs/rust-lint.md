@@ -12,11 +12,14 @@ Warnings outside the ratchet and hard-deny findings fail. The exemptions in
 ratcheted lints so a source attribute cannot hide a finding.
 
 [`scripts/rust-lint.json`](../scripts/rust-lint.json) records distinct primary
-spans by repository-relative file and lint, with a reason for each row. When
-macOS and Linux differ, `platforms` records both counts (including zero) and
-`count` is their maximum for reporting. Each platform enforces its own exact
-count. Fix new or increased findings rather than enlarging the baseline. When
-existing findings are fixed, lower the affected counts and remove any row with
-no findings on either platform. A count that fell without a baseline update
-also fails. `python3 scripts/check_rust_lint.py --candidates` prints sorted counts
-for the current platform with empty reasons; it does not edit the baseline.
+spans by repository-relative file and lint, with a reason for each row. The
+baseline is OS-independent: macOS and Linux enforce the same exact `count`,
+and the checker refuses rows with `platforms`. Code compiled only on one OS
+must stay lint-clean. Run the check on macOS and use the hosted Linux
+`Rust checks` job to confirm parity; no local Linux setup is needed.
+
+Fix new or increased findings rather than enlarging the baseline. When fixing
+existing findings, lower the shared count or remove the row when it reaches
+zero. A count that fell without a baseline update also fails.
+`python3 scripts/check_rust_lint.py --candidates` prints sorted counts measured
+on the current host with empty reasons; it does not edit the baseline.

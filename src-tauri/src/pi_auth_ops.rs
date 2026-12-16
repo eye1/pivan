@@ -51,10 +51,16 @@ fn add_claude_code_resource<R: Runtime>(
     input: &mut JsonValue,
 ) -> Result<(), String> {
     if crate::claude_code_subscription::enabled()? {
-        input["claudeCodeExtension"] = JsonValue::String(
-            pi_runtime::claude_code_extension(app.path().resource_dir().ok().as_deref())?
-                .to_string_lossy()
-                .into_owned(),
+        let fields = input
+            .as_object_mut()
+            .ok_or("Invalid Pi authentication request")?;
+        fields.insert(
+            "claudeCodeExtension".into(),
+            JsonValue::String(
+                pi_runtime::claude_code_extension(app.path().resource_dir().ok().as_deref())?
+                    .to_string_lossy()
+                    .into_owned(),
+            ),
         );
     }
     Ok(())
@@ -187,7 +193,10 @@ fn run_auth_helper<R: Runtime>(
     mut input: JsonValue,
 ) -> Result<(JsonValue, Vec<JsonValue>), String> {
     let (node_path, cli_path) = bundled_cli_path(app)?;
-    input["cliPath"] = JsonValue::String(cli_path);
+    input
+        .as_object_mut()
+        .ok_or("Invalid Pi authentication request")?
+        .insert("cliPath".into(), JsonValue::String(cli_path));
     add_claude_code_resource(app, &mut input)?;
     let mut child = Command::new(node_path)
         .arg("--input-type=module")
@@ -310,7 +319,10 @@ fn start_live_auth_helper<R: Runtime + 'static>(
     mut input: JsonValue,
 ) -> Result<(), String> {
     let (node_path, cli_path) = bundled_cli_path(&app)?;
-    input["cliPath"] = JsonValue::String(cli_path);
+    input
+        .as_object_mut()
+        .ok_or("Invalid Pi authentication request")?
+        .insert("cliPath".into(), JsonValue::String(cli_path));
     add_claude_code_resource(&app, &mut input)?;
     let mut child = Command::new(node_path)
         .arg("--input-type=module")
