@@ -31,6 +31,7 @@ const settingsReads: Record<string, unknown> = {
       systemTempSeconds: 86400,
     },
   },
+  get_web_inspector_status: { available: true, enabled: false, reason: null },
   get_workspace_source_available: false,
   pi_rpc_get_available_models_snapshot: { models: settingsModels },
   pi_rpc_get_settings_snapshot: piConfig,

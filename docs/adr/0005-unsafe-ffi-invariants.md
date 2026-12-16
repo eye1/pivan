@@ -45,9 +45,9 @@ Every production `unsafe` block relies on the invariant stated here for its call
   - A `sysctl` query with a constant NUL-terminated name and a null new value never mutates a system-wide limit.
   - Raising `RLIMIT_NOFILE` raises only this process's soft limit, within its unchanged hard limit and the read-only kernel ceiling.
 - **Footprint probe** (`memory_footprint.rs`): both pipe descriptors are owned by the live child invocation, and flavor 0 writes exactly the `repr(C)` public v0 structure.
-- **Native bridge declarations** (`extern "C"` blocks, `set_dev_dock_badge`, `set_app_dock_icon_from_png`, `pivan_lifecycle_os_version`, `pivan_lifecycle_observe`, `pivan_connection_observe`, `pivan_connection_fixture_wake`, `pivan_quit_install`):
+- **Native bridge declarations** (`extern "C"` blocks, `set_dev_dock_badge`, `set_app_dock_icon_from_png`, `pivan_lifecycle_os_version`, `pivan_lifecycle_observe`, `pivan_connection_observe`, `pivan_connection_fixture_wake`, `pivan_quit_install`, `pivan_web_inspector`):
   - Each Rust declaration matches the C signature of the function that `build.rs` compiles from `src-tauri/src/*.m`; Rust `bool` matches C `bool`.
-  - AppKit calls run on the main thread: from Tauri's setup hook, from `run_on_main_thread` or inside `with_webview`.
+  - AppKit calls run on the main thread: from Tauri's setup hook, from `run_on_main_thread` or inside `with_webview`. `pivan_web_inspector` borrows `webview.inner()` with `__bridge`, never takes ownership, refuses a null view or a non-main thread, and only sets and reads the public `inspectable` property.
   - Callbacks are `extern "C"` function items with static lifetime. Registration happens once (`Once`, `OnceLock`), and the C side keeps its observer tokens in statics. A panic in a callback aborts rather than unwinding into C.
   - The dock icon bytes are `include_bytes!` data, so the `NSData` that borrows them without copying never outlives them.
 - **Provider host lookup** (`pivan_connection_resolve`): Rust holds a NUL-terminated `CString` for the whole call. The native resolver runs off the main thread; only synchronous result processing uses the stack-owned `bool` callback context, and the query is deallocated before returning.
@@ -104,6 +104,7 @@ Every production `unsafe` block relies on the invariant stated here for its call
 - `src-tauri/src/workspace_ops/log_tail.rs` — `from_raw_fd`, `openat`
 - `src-tauri/src/workspace_ops/screenshots.rs` — `close`, `closedir`, `dup`, `fdopendir`, `from_ptr`, `from_raw_fd`, `openat`, `readdir`
 - `src-tauri/src/workspace_ops/storage_change.rs` — `from_raw_fd`, `geteuid`, `openat`
+- `src-tauri/src/web_inspector_ops.rs` — `pivan_web_inspector`, `extern "C"`
 - `src-tauri/src/writer_lock.rs` — `fcntl`, `flock`, `last_os_error`
 - `src-tauri/src/workspace_ops/storage_change/inventory.rs` — `__errno_location`, `__error`, `assume_init`, `close`, `closedir`, `fcntl`, `fdopendir`, `from_ptr`, `from_raw_fd`, `fstatat`, `openat`, `readdir`, `*errno`
 - `scripts/check-rust-backend-guardrails.py` — `check_unsafe_invariants`

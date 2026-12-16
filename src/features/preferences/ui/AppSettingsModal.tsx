@@ -36,6 +36,7 @@ import { CleanupSettingsSection } from "./CleanupSettingsSection";
 import { ClaudeCodeSubscriptionSection } from "./ClaudeCodeSubscriptionSection";
 import { WorkspaceSourceAvailableSetting } from "./WorkspaceSourceAvailableSetting";
 import { KanbanAutoContinueSettings } from "./KanbanAutoContinueSettings";
+import { WebInspectorSettingsSection } from "./WebInspectorSettingsSection";
 
 export function AppSettingsModal({
   onClose,
@@ -432,6 +433,7 @@ export function AppSettingsModal({
             </label>
             <KanbanAutoContinueSettings />
           </section>
+          <WebInspectorSettingsSection />
           <PiConfigSettingsSection focusOnOpen={initialSection === "pi"} />
         </div>
 

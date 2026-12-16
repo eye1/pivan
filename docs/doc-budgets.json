@@ -22,8 +22,8 @@
     {
       "path": "docs/adr/0005-unsafe-ffi-invariants.md",
       "section": "## Decision",
-      "bytes": 8386,
-      "reason": "Existing decision keeps the unsafe invariants and their code locations together."
+      "bytes": 8598,
+      "reason": "Existing decision keeps the unsafe invariants together; adds the Web Inspector toggle to the native bridge invariant."
     },
     {
       "path": "docs/app-operations.md",

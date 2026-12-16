@@ -14,7 +14,7 @@
     { "path": "src-tauri/src/pi_rpc_ops.rs", "bytes": 54492, "reason": "Startup authority resolution has its own module; the remaining adapter owns live Pi process effects" },
     { "path": "src-tauri/src/prerequisite_ops.rs", "bytes": 38892, "reason": "Existing prerequisite checks assemble tool and runtime readiness evidence." },
     { "path": "src-tauri/src/storage_usage/scan/incremental/roots.rs", "bytes": 59886, "reason": "Existing incremental scanner coordinates root walks, reuse and scan results." },
-    { "path": "src-tauri/src/transport.rs", "bytes": 41209, "reason": "JSON index access converted to checked access" },
+    { "path": "src-tauri/src/transport.rs", "bytes": 41239, "reason": "JSON index access converted to checked access; one module declaration for the Web Inspector commands" },
     { "path": "src-tauri/src/workspace_ops.rs", "bytes": 42305, "reason": "Existing workspace command adapter covers workspace selection and bounded file operations." },
     { "path": "src/features/kanban/model/kanbanJson.ts", "bytes": 34583, "reason": "Existing Kanban model handles validation and compatibility for saved card state." },
     { "path": "src/features/session-interaction/state/piRpcSlice.ts", "bytes": 33013, "reason": "Existing session reducer handles Pi RPC events and state transitions." },

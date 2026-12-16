@@ -1239,6 +1239,7 @@ pub(crate) async fn frontend_recovery_attach(
 }
 
 pub(crate) mod pi_rpc;
+pub(crate) mod web_inspector;
 pub(crate) mod workspace_entries;
 
 #[cfg(test)]

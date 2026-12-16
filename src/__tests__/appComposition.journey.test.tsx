@@ -119,6 +119,9 @@ function configureNative(
             systemTempSeconds: 86400,
           },
         };
+      case "get_web_inspector_status":
+        expect(args).toBeUndefined();
+        return { available: true, enabled: false, reason: null };
       case "get_workspace_auto_sync":
         return { workspaceRoot: workspace.root, enabled: sync.enabled, revision: 0 };
       case "get_workspace_source_available":

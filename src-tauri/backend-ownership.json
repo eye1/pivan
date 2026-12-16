@@ -209,6 +209,7 @@
         "src/scheduler_observations",
         "src/screenshot_ops",
         "src/state_log",
+        "src/web_inspector_ops",
         "src/webview_origin"
       ]
     },
@@ -561,6 +562,7 @@
       "source_browser_ops": "Static Tauri composition/registration/delegation to this native owner.",
       "task_retention_ops": "Static Tauri composition/registration/delegation to this native owner.",
       "task_start_ops": "Static Tauri composition/registration/delegation to this native owner.",
+      "web_inspector_ops": "Registers the typed main-WebView inspection commands.",
       "workspace_ops": "Static Tauri composition/registration/delegation to this native owner."
     },
     "src/pi_protocol.rs": {
@@ -606,6 +608,9 @@
       "pi_rpc_ops": "Delegates Pi commands to the native session owner.",
       "session_id_ops": "Registers and removes cockpit identifiers during Pi session start and close.",
       "workspace_ops": "Resolves the current workspace for task receipts, workspace commands and session grouping."
+    },
+    "src/transport/web_inspector.rs": {
+      "web_inspector_ops": "Maps typed inspection commands to the native main-WebView adapter."
     },
     "src/transport/workspace_entries.rs": {
       "workspace_ops": "Delegates Workspace entry mutations and dropped-file imports to the native workspace owner."
