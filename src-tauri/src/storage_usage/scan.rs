@@ -135,14 +135,19 @@ fn share_sample(file: &File) -> Result<(), &'static str> {
 }
 
 fn io_reason(error: std::io::Error) -> &'static str {
-    match error.kind() {
-        std::io::ErrorKind::NotFound => "root-missing",
-        std::io::ErrorKind::InvalidInput | std::io::ErrorKind::NotADirectory => {
-            "unsafe-or-unreadable"
-        }
-        _ if error.raw_os_error() == Some(libc::ELOOP) => "unsafe-or-unreadable",
-        _ if error.raw_os_error().is_some() => "io-error",
-        _ => "unsafe-or-unreadable",
+    let kind = error.kind();
+    let raw = error.raw_os_error();
+    if kind == std::io::ErrorKind::NotFound {
+        "root-missing"
+    } else if !matches!(
+        kind,
+        std::io::ErrorKind::InvalidInput | std::io::ErrorKind::NotADirectory
+    ) && raw.is_some()
+        && raw != Some(libc::ELOOP)
+    {
+        "io-error"
+    } else {
+        "unsafe-or-unreadable"
     }
 }
 fn open_at(parent: RawFd, name: &CString) -> std::io::Result<File> {
@@ -174,7 +179,9 @@ fn pin(path: &Path) -> std::io::Result<File> {
             Component::Normal(name) => {
                 file = open_at(file.as_raw_fd(), &CString::new(name.as_bytes())?)?
             }
-            _ => return Err(std::io::Error::other("nonordinary storage root")),
+            Component::Prefix(_) | Component::CurDir | Component::ParentDir => {
+                return Err(std::io::Error::other("nonordinary storage root"));
+            }
         }
     }
     Ok(file)

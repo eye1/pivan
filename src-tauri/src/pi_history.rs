@@ -18,9 +18,9 @@ mod catalog;
 pub(crate) mod compactions;
 pub(crate) mod picker;
 const MAX_RESUME_SESSIONS: usize = 30;
-pub(crate) fn pi_agent_dir() -> Result<std::path::PathBuf, String> {
+pub(crate) fn pi_agent_dir() -> PathBuf {
     let home = std::env::var("HOME").unwrap_or_default();
-    Ok(Path::new(&home).join(".pi/agent"))
+    Path::new(&home).join(".pi/agent")
 }
 
 mod control_settings;
@@ -100,8 +100,8 @@ fn collect_sessions(dir: &Path) -> Vec<JsonValue> {
     collect_sessions_with_meta_reader(dir, MAX_RESUME_SESSIONS, read_session_meta)
 }
 
-pub(crate) fn sessions_snapshot(query: &str) -> Result<JsonValue, String> {
-    let dir = pi_agent_dir()?.join("sessions");
+pub(crate) fn sessions_snapshot(query: &str) -> JsonValue {
+    let dir = pi_agent_dir().join("sessions");
     let sessions = pivan_application::pi_history::search_sessions(
         &mut NativeCatalog {
             dir: &dir,
@@ -110,21 +110,17 @@ pub(crate) fn sessions_snapshot(query: &str) -> Result<JsonValue, String> {
         MAX_RESUME_SESSIONS,
         query,
     );
-    Ok(serde_json::json!({ "sessions": sessions }))
+    serde_json::json!({ "sessions": sessions })
 }
 
-pub(crate) fn list_sessions_json() -> Result<String, String> {
-    let sessions_dir = pi_agent_dir()?.join("sessions");
+pub(crate) fn list_sessions_json() -> String {
+    let sessions_dir = pi_agent_dir().join("sessions");
     if !sessions_dir.exists() {
-        return Ok(
-            serde_json::to_string(&serde_json::json!({ "sessions": [] })).unwrap_or_default(),
-        );
+        return serde_json::to_string(&serde_json::json!({ "sessions": [] })).unwrap_or_default();
     }
     let sessions = collect_sessions(&sessions_dir);
-    Ok(
-        serde_json::to_string(&serde_json::json!({ "sessions": sessions }))
-            .unwrap_or_else(|_| "{\"sessions\":[]}".to_string()),
-    )
+    serde_json::to_string(&serde_json::json!({ "sessions": sessions }))
+        .unwrap_or_else(|_| "{\"sessions\":[]}".to_string())
 }
 
 fn existing_session_file_path(path: &str) -> Result<Option<String>, String> {

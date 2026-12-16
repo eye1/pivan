@@ -48,12 +48,12 @@
     },
     {
       "path": "src-tauri/src/git_ops.rs",
-      "bytes": 43527,
+      "bytes": 43455,
       "reason": "Existing Git adapter spans read-only inspection and guarded command execution."
     },
     {
       "path": "src-tauri/src/pi_rpc_ops.rs",
-      "bytes": 54494,
+      "bytes": 54450,
       "reason": "Startup authority resolution has its own module; the remaining adapter owns live Pi process effects"
     },
     {
@@ -73,7 +73,7 @@
     },
     {
       "path": "src-tauri/src/workspace_ops.rs",
-      "bytes": 42306,
+      "bytes": 42295,
       "reason": "Existing workspace command adapter covers workspace selection and bounded file operations."
     },
     {

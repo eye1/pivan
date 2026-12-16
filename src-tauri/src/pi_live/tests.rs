@@ -278,7 +278,29 @@ fn session_stats_add_saved_compactions_without_transcript_bodies_or_identity_cha
 fn thinking_change_is_a_refresh_fact_not_skipped_or_terminal() {
     match wire::map_raw_event(r#"{"type":"thinking_level_changed","level":"max"}"#) {
         PiRpcEvent::Progress { event_type, .. } => assert_eq!(event_type, "thinking_level_changed"),
-        event => panic!("Unexpected thinking change event: {event:?}"),
+        event @ (PiRpcEvent::TextDelta(_)
+        | PiRpcEvent::ThinkingDelta(_)
+        | PiRpcEvent::ThinkingEnd
+        | PiRpcEvent::MessageEnd { .. }
+        | PiRpcEvent::AssistantBoundary { .. }
+        | PiRpcEvent::ToolUse { .. }
+        | PiRpcEvent::ToolResult { .. }
+        | PiRpcEvent::ToolCallStart { .. }
+        | PiRpcEvent::ToolCallDelta { .. }
+        | PiRpcEvent::ToolCallEnd { .. }
+        | PiRpcEvent::Question { .. }
+        | PiRpcEvent::AgentStart
+        | PiRpcEvent::AgentEnd { .. }
+        | PiRpcEvent::AgentSettled { .. }
+        | PiRpcEvent::TurnStart
+        | PiRpcEvent::TurnEnd
+        | PiRpcEvent::QueueUpdate { .. }
+        | PiRpcEvent::ToolExecutionUpdate { .. }
+        | PiRpcEvent::Response { .. }
+        | PiRpcEvent::CompactionStart { .. }
+        | PiRpcEvent::CompactionEnd { .. }
+        | PiRpcEvent::Error { .. }
+        | PiRpcEvent::Skipped(_)) => panic!("Unexpected thinking change event: {event:?}"),
     }
 }
 

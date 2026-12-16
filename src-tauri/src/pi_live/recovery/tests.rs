@@ -40,9 +40,7 @@ fn copies_saved_grouping_only_after_a_current_success_and_new_path() {
         ..Default::default()
     }));
     snapshot(&mut original, &source);
-    let groups = crate::pi_history::pi_agent_dir()
-        .unwrap()
-        .join("pivan-session-groups");
+    let groups = crate::pi_history::pi_agent_dir().join("pivan-session-groups");
     let original_sidecar = std::fs::read_dir(&groups)
         .unwrap()
         .next()

@@ -279,7 +279,7 @@ pub(crate) async fn pi_rpc_list_sessions_snapshot(
         pi_history::sessions_snapshot(query.as_deref().unwrap_or(""))
     })
     .await
-    .map_err(|error| format!("Failed to load sessions: {error}"))?
+    .map_err(|error| format!("Failed to load sessions: {error}"))
 }
 
 #[tauri::command]
@@ -440,7 +440,7 @@ pub(crate) fn pi_rpc_send_raw_inner<R: Runtime>(
                 return Ok(());
             }
             "list_sessions" => {
-                let content = pi_history::list_sessions_json()?;
+                let content = pi_history::list_sessions_json();
                 let sessions_data: serde_json::Value = serde_json::from_str(&content)
                     .map_err(|e| format!("Failed to parse sessions: {e}"))?;
                 if app

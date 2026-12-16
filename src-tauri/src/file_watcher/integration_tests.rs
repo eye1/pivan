@@ -279,7 +279,7 @@ fn native_directory_growth_atomic_replacement_and_live_scratch_converge() {
     fs::rename(&replacement, &artifact).unwrap();
     write_until_received(&rx, &artifact, "file-changed", "after atomic replacement");
     write_until_received(&rx, &live, "file-changed", "live scratch");
-    watcher._scoped.update(WatchInterests::default()).unwrap();
+    watcher.scoped.update(WatchInterests::default()).unwrap();
     while rx.try_recv().is_ok() {}
     fs::write(&live, "after scope removal").unwrap();
     let events = write_until_received(
@@ -347,7 +347,7 @@ fn native_git_interest_and_new_removed_worktree_topology_stay_live() {
         "Sources-only must not observe external metadata"
     );
     watcher
-        ._scoped
+        .scoped
         .update(WatchInterests {
             git_live: true,
             ..Default::default()
@@ -377,7 +377,7 @@ fn native_git_interest_and_new_removed_worktree_topology_stay_live() {
             break;
         }
     }
-    watcher._scoped.update(WatchInterests::default()).unwrap();
+    watcher.scoped.update(WatchInterests::default()).unwrap();
     while rx.try_recv().is_ok() {}
     fs::write(repo.join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
     let deadline = Instant::now() + Duration::from_millis(300);
@@ -543,14 +543,14 @@ fn terminal_task_folder_events_stay_live_with_fewer_descriptors() {
         .unwrap()
     {}
     watcher
-        ._scoped
+        .scoped
         .update(WatchInterests {
             live_workspace_files: vec![trace.clone()],
             ..Default::default()
         })
         .unwrap();
     write_until_received(&rx, &trace, "file-changed", "live in-place append");
-    watcher._scoped.update(WatchInterests::default()).unwrap();
+    watcher.scoped.update(WatchInterests::default()).unwrap();
     write_until_received(
         &rx,
         &checklist,

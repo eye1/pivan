@@ -15,7 +15,7 @@ mod owner_invalidation;
 mod recovery;
 
 struct Fixture {
-    _temp: tempfile::TempDir,
+    temp: tempfile::TempDir,
     workspace: PathBuf,
     repos: PathBuf,
     trees: PathBuf,
@@ -28,7 +28,7 @@ impl Fixture {
             workspace: root.join("workspace"),
             repos: root.join("repos"),
             trees: root.join("trees"),
-            _temp: temp,
+            temp,
         };
         for p in [
             f.workspace.join("epics/E0005-test/T0001-task"),
@@ -161,7 +161,7 @@ fn cache_reload_preserves_times_and_corruption_contention_and_aliases_are_bounde
     use std::io::Write;
     use std::os::unix::fs::symlink;
     let f = Fixture::new();
-    let path = f._temp.path().canonicalize().unwrap().join("cache");
+    let path = f.temp.path().canonicalize().unwrap().join("cache");
     let mut first = RootSession::default();
     let cold = first.cycle_at(
         ScanBinding::new(&f.workspace, 1, Some(&f.repos), Some(&f.trees)),
@@ -259,7 +259,7 @@ fn stable_closed_cost_is_catalog_only_and_active_nested_changes_are_eventually_m
         fs::write(scratch.join(format!("f{i}")), b"allocated").unwrap();
     }
     let mut s = RootSession::default();
-    let path = f._temp.path().canonicalize().unwrap().join("cache");
+    let path = f.temp.path().canonicalize().unwrap().join("cache");
     let run = |state: &mut RootSession, now: i64| {
         state.cycle_at(
             ScanBinding::new(&f.workspace, 1, Some(&f.repos), Some(&f.trees)),

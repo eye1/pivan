@@ -4,7 +4,7 @@ use std::io::{Seek, SeekFrom, Write};
 use std::os::unix::fs::symlink;
 
 struct Fixture {
-    _temp: tempfile::TempDir,
+    temp: tempfile::TempDir,
     workspace: PathBuf,
     repos: PathBuf,
     trees: PathBuf,
@@ -17,7 +17,7 @@ impl Fixture {
             workspace: root.join("workspace with spaces"),
             repos: root.join("repositories"),
             trees: root.join("worktrees"),
-            _temp: temp,
+            temp,
         };
         for path in [
             &f.workspace.join("epics"),
@@ -52,7 +52,7 @@ fn allocated_sparse_hidden_ignored_hardlinks_and_no_follow_are_read_only() {
     file.seek(SeekFrom::Start(64 * 1024 * 1024)).unwrap();
     file.write_all(b"sentinel").unwrap();
     fs::hard_link(&sparse, repo.join("same-inode")).unwrap();
-    let outside = f._temp.path().join("outside");
+    let outside = f.temp.path().join("outside");
     fs::create_dir(&outside).unwrap();
     fs::write(outside.join("sentinel"), vec![1; 1024 * 1024]).unwrap();
     symlink(&outside, repo.join("outside alias")).unwrap();
@@ -114,7 +114,7 @@ fn app_wide_sources_and_workspace_local_data_do_not_mix() {
     fs::create_dir_all(f.trees.join("other-repo/other-task/.git")).unwrap();
     fs::write(f.repos.join("another-workspace/dependency"), vec![4; 16384]).unwrap();
     fs::write(f.trees.join("other-repo/other-task/build"), vec![5; 32768]).unwrap();
-    let other = f._temp.path().join("other-workspace/epics");
+    let other = f.temp.path().join("other-workspace/epics");
     fs::create_dir_all(&other).unwrap();
     fs::write(other.join("not selected"), vec![6; 65536]).unwrap();
     let result = f.scan();
@@ -138,7 +138,7 @@ fn unsafe_roots_overlap_symlink_ancestors_and_budgets_are_not_complete_zero() {
     assert!(overlap
         .iter()
         .all(|c| c.status == "unavailable" && c.allocated_bytes.is_none()));
-    let alias = f._temp.path().join("aliased");
+    let alias = f.temp.path().join("aliased");
     symlink(&f.repos, &alias).unwrap();
     let result = measure(
         &f.workspace,
@@ -335,7 +335,7 @@ fn pinned_directory_replacement_and_device_rejection_never_escape() {
     fs::write(root.join("owned\nfile"), vec![9; 4096]).unwrap();
     let pinned = pin(&root).unwrap();
     let node = Node::file(&pinned).unwrap();
-    let outside = f._temp.path().join("outside");
+    let outside = f.temp.path().join("outside");
     fs::create_dir(&outside).unwrap();
     fs::write(outside.join("untouched"), vec![9; 32768]).unwrap();
     fs::rename(&root, f.workspace.join("old-artifacts")).unwrap();

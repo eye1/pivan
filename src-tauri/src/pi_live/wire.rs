@@ -22,7 +22,7 @@ pub(super) fn json_mentions_context_overflow(value: &Value) -> bool {
         Value::String(text) => text_mentions_context_overflow(text),
         Value::Array(items) => items.iter().any(json_mentions_context_overflow),
         Value::Object(map) => map.values().any(json_mentions_context_overflow),
-        _ => false,
+        Value::Null | Value::Bool(_) | Value::Number(_) => false,
     }
 }
 
@@ -74,7 +74,9 @@ pub(crate) fn map_raw_event(raw: &str) -> PiRpcEvent {
             Some("assistant") => map_message_end_event(&val),
             _ => PiRpcEvent::TurnEnd,
         },
-        "message_start" => PiRpcEvent::Skipped(PiRpcSkippedReason::Internal),
+        "message_start" | "entry_appended" | "session_info_changed" | "response" => {
+            PiRpcEvent::Skipped(PiRpcSkippedReason::Internal)
+        }
         "message_update" => map_message_update_event(&val),
         "message_end" => map_message_end_event(&val),
         "bash_execution_update" => map_bash_execution_update_event(&val),
@@ -88,9 +90,9 @@ pub(crate) fn map_raw_event(raw: &str) -> PiRpcEvent {
         | "auto_retry_end"
         | "summarization_retry_scheduled"
         | "summarization_retry_attempt_start"
-        | "summarization_retry_finished" => map_progress_event(&val),
+        | "summarization_retry_finished"
+        | "extension_error" => map_progress_event(&val),
         "extension_ui_request" => map_extension_ui_request_event(&val),
-        "extension_error" => map_progress_event(&val),
         "error" => map_error_event(&val),
         "thinking_level_changed" => PiRpcEvent::Progress {
             event_type: "thinking_level_changed".into(),
@@ -101,10 +103,6 @@ pub(crate) fn map_raw_event(raw: &str) -> PiRpcEvent {
             delay_ms: None,
             will_retry: None,
         },
-        "entry_appended" | "session_info_changed" => {
-            PiRpcEvent::Skipped(PiRpcSkippedReason::Internal)
-        }
-        "response" => PiRpcEvent::Skipped(PiRpcSkippedReason::Internal),
         _ => {
             if let Some(message) = unknown_event_error_message_from_value(&val) {
                 return PiRpcEvent::Progress {

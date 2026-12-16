@@ -87,7 +87,7 @@ fn helper(f: &Fixture, action: &str) -> Command {
         )
         .arg(&f.workspace)
         .arg(action)
-        .env("HOME", f._temp.path().join("home"))
+        .env("HOME", f.temp.path().join("home"))
         .env("PIVAN_WORKSPACE_ROOT", &f.workspace)
         .env("PIVAN_REPOSITORIES_ROOT", &f.repos)
         .env("PIVAN_WORKTREE_ROOT", &f.trees);
@@ -96,7 +96,7 @@ fn helper(f: &Fixture, action: &str) -> Command {
 fn prepared() -> Fixture {
     let f = Fixture::new();
     fs::write(
-        f._temp.path().join(".t1645-storage-fixture"),
+        f.temp.path().join(".t1645-storage-fixture"),
         b"owned fixture",
     )
     .unwrap();
@@ -237,7 +237,7 @@ fn real_cleanup_success_partial_refusal_and_lost_reply_reconcile_without_sweep_c
 fn old_checkpoint_after_lost_mutation_or_contended_write_cannot_restore_fresh_scratch() {
     for action in ["partial", "lost"] {
         let f = prepared();
-        let path = f._temp.path().canonicalize().unwrap().join("cache");
+        let path = f.temp.path().canonicalize().unwrap().join("cache");
         let run = |s: &mut RootSession, now| {
             s.cycle_at(
                 ScanBinding::new(&f.workspace, 1, Some(&f.repos), Some(&f.trees)),

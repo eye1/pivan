@@ -92,7 +92,7 @@ fn start_workspace_runtime(
     app: &AppHandle,
     workspace_root: &std::path::Path,
 ) -> Result<(), String> {
-    init_state_log(workspace_root.to_string_lossy().as_ref())?;
+    init_state_log(workspace_root.to_string_lossy().as_ref());
     init_local_ci_history(workspace_root.to_string_lossy().as_ref());
     let git = &app.state::<git_background::GitBackgroundState>().0;
     git.initialize(app.clone());

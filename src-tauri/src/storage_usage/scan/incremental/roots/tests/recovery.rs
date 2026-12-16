@@ -62,7 +62,7 @@ fn partial_catalog_preserves_unseen_contributions_until_authoritative_disappeara
     let first = f.finish(&mut s, 1_000_000, 4096);
     fs::rename(
         f.workspace.join("scratch.noindex/E0005/T0001"),
-        f._temp.path().join("removed"),
+        f.temp.path().join("removed"),
     )
     .unwrap();
     let partial = f.cycle(&mut s, 1_300_000, 1);
@@ -90,7 +90,7 @@ fn unreadable_catalog_parent_is_not_zero_and_other_categories_still_progress() {
     fs::write(f.repos.join("main/data"), vec![1; 16384]).unwrap();
     let mut s = RootSession::default();
     let first = f.finish(&mut s, 1_000_000, 4096);
-    fs::rename(&f.repos, f._temp.path().join("old-repos")).unwrap();
+    fs::rename(&f.repos, f.temp.path().join("old-repos")).unwrap();
     fs::write(&f.repos, b"not a directory").unwrap();
     fs::create_dir_all(f.workspace.join("artifacts/healthy")).unwrap();
     fs::write(f.workspace.join("artifacts/healthy/data"), vec![2; 8192]).unwrap();
@@ -105,7 +105,7 @@ fn unreadable_catalog_parent_is_not_zero_and_other_categories_still_progress() {
     assert!(failed.rows[3].allocated_bytes.unwrap() >= 8192);
     assert_eq!(failed.rows[3].status, "complete");
     fs::remove_file(&f.repos).unwrap();
-    fs::rename(f._temp.path().join("old-repos"), &f.repos).unwrap();
+    fs::rename(f.temp.path().join("old-repos"), &f.repos).unwrap();
     let recovered = f.finish(&mut s, 1_600_000, 4096);
     assert_eq!(
         recovered.rows[0].allocated_bytes,
@@ -119,7 +119,7 @@ fn replacement_and_configuration_changes_cannot_inherit_old_observation_times() 
     fs::write(f.repos.join("main/old"), vec![1; 32768]).unwrap();
     let mut s = RootSession::default();
     f.finish(&mut s, 1_000_000, 4096);
-    fs::rename(f.repos.join("main"), f._temp.path().join("old-checkout")).unwrap();
+    fs::rename(f.repos.join("main"), f.temp.path().join("old-checkout")).unwrap();
     fs::create_dir_all(f.repos.join("main/.git")).unwrap();
     fs::write(f.repos.join("main/new"), b"new").unwrap();
     let replacement = f.finish(&mut s, 1_300_000, 4096);
@@ -130,7 +130,7 @@ fn replacement_and_configuration_changes_cannot_inherit_old_observation_times() 
         .find(|r| r.desc.path == f.repos.join("main"))
         .unwrap();
     assert_eq!(root.sample.as_ref().unwrap().start, 1_300_000);
-    let new_repos = f._temp.path().canonicalize().unwrap().join("other-repos");
+    let new_repos = f.temp.path().canonicalize().unwrap().join("other-repos");
     fs::create_dir_all(new_repos.join("other/.git")).unwrap();
     let rebound = s.cycle_at(
         ScanBinding::new(&f.workspace, 1, Some(&new_repos), Some(&f.trees)),
@@ -352,7 +352,7 @@ fn worktree_hint_requires_current_physical_workspace_task_and_git_registration()
 fn cache_scope_eviction_schema_and_oversized_inputs_are_bounded() {
     use sha2::{Digest, Sha256};
     let f = Fixture::new();
-    let base = f._temp.path().canonicalize().unwrap();
+    let base = f.temp.path().canonicalize().unwrap();
     let path = base.join("cache");
     let now = Instant::now();
     let mut last = None;
@@ -449,7 +449,7 @@ fn path_pool_and_non_utf8_root_keys_do_not_turn_cache_failure_into_scan_failure(
             .sum::<usize>()
             <= MAX_ROOT_PATH_BYTES
     );
-    let cache_dir = f._temp.path().canonicalize().unwrap().join("cache");
+    let cache_dir = f.temp.path().canonicalize().unwrap().join("cache");
     let mut actual = RootSession::default();
     let result = actual.cycle_at(
         ScanBinding::new(&f.workspace, 1, Some(&f.repos), Some(&f.trees)),
@@ -497,7 +497,7 @@ fn path_pool_and_non_utf8_root_keys_do_not_turn_cache_failure_into_scan_failure(
 #[test]
 fn cache_failures_preserve_a_valid_slot_and_interrupted_temps_recover_under_the_lease() {
     let f = Fixture::new();
-    let path = f._temp.path().canonicalize().unwrap().join("cache");
+    let path = f.temp.path().canonicalize().unwrap().join("cache");
     let mut s = RootSession::default();
     let initial = s.cycle_at(
         ScanBinding::new(&f.workspace, 1, Some(&f.repos), Some(&f.trees)),
@@ -576,7 +576,7 @@ fn cache_failures_preserve_a_valid_slot_and_interrupted_temps_recover_under_the_
     assert!(!interrupted.exists());
     assert!(!c.write_error);
     assert_eq!(c.last_error, None);
-    let moved = f._temp.path().canonicalize().unwrap().join("old-cache");
+    let moved = f.temp.path().canonicalize().unwrap().join("old-cache");
     fs::rename(&path, &moved).unwrap();
     fs::create_dir(&path).unwrap();
     c.changed();
