@@ -1,6 +1,22 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Provider } from "react-redux";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import App from "../App";
+import { openFile } from "../features/editor/commands";
+import { gitDiffTabOpened } from "../features/editor/state/tabsSlice";
+import { gitSlice } from "../features/git/state/gitSlice";
+import {
+  sessionConnected,
+  sessionConnecting,
+} from "../features/session-interaction/state/piRpcSlice";
+import { refreshWorkspaceSummary } from "../features/workspace";
+import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
+import { readFrontendSchedulerObservations } from "../lib/schedulerObservations";
+import { piRpcSessionRegistered } from "../store/slices/harnessSlice";
+import { notificationPush } from "../store/slices/uiPrefsSlice";
+import { applyClaudeCodeSubscription } from "../store/thunks/claudeCodeSubscriptionThunks";
+import { applyWorkspaceAutoSync } from "../store/thunks/workspaceAutoSyncThunks";
+import { createTestStore } from "./factories/store";
 import { makeWorkspaceSummary } from "./factories/workspace";
 import { memorySnapshot } from "./factories/memorySnapshot";
 import { makeTaskSummary, makeEpicSummary, makeKanbanMetadata } from "./factories/index";
@@ -11,8 +27,19 @@ const native = vi.hoisted(() => ({
   listeners: new Map<string, Set<(event: { payload: unknown }) => void>>(),
   drag: vi.fn(async () => undefined),
 }));
+let fixtureStore: ReturnType<typeof createTestStore>;
+vi.mock("../store/store", () => ({
+  get store() {
+    return fixtureStore;
+  },
+}));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: native.invoke }));
 vi.mock("@tauri-apps/api/event", () => ({
+  emit: vi.fn(async (name: string) => {
+    if (name === "native-edit-menu-state") return;
+    unexpected.add(`emit:${name}`);
+    throw new Error(`Unconfigured native event: ${name}`);
+  }),
   listen: vi.fn(async (name: string, callback: (event: { payload: unknown }) => void) => {
     const listeners = native.listeners.get(name) ?? new Set();
     listeners.add(callback);
@@ -163,37 +190,9 @@ function configureNative(
 }
 
 async function mountShell() {
-  vi.resetModules();
   installResizeObserverMock();
-  const [
-    { default: App },
-    { store },
-    { refreshWorkspaceSummary },
-    { openFile },
-    { piRpcSessionRegistered },
-    { sessionConnecting, sessionConnected },
-    { workspaceLoaded },
-    { gitDiffTabOpened },
-    { gitSlice },
-    { notificationPush },
-    { applyWorkspaceAutoSync },
-    { applyClaudeCodeSubscription },
-    { readFrontendSchedulerObservations },
-  ] = await Promise.all([
-    import("../App"),
-    import("../store/store"),
-    import("../features/workspace"),
-    import("../features/editor/commands"),
-    import("../store/slices/harnessSlice"),
-    import("../features/session-interaction/state/piRpcSlice"),
-    import("../features/workspace/state/workspaceSlice"),
-    import("../features/editor/state/tabsSlice"),
-    import("../features/git/state/gitSlice"),
-    import("../store/slices/uiPrefsSlice"),
-    import("../store/thunks/workspaceAutoSyncThunks"),
-    import("../store/thunks/claudeCodeSubscriptionThunks"),
-    import("../lib/schedulerObservations"),
-  ]);
+  const store = createTestStore();
+  fixtureStore = store;
   const task = makeTaskSummary({
     slug: "composition-task",
     statusText: "🟡 Not started",
@@ -239,16 +238,6 @@ async function mountShell() {
     mounted,
     openComposition,
     openDraftSession,
-    refreshWorkspaceSummary,
-    piRpcSessionRegistered,
-    sessionConnected,
-    workspaceLoaded,
-    gitDiffTabOpened,
-    gitSlice,
-    notificationPush,
-    applyWorkspaceAutoSync,
-    applyClaudeCodeSubscription,
-    readFrontendSchedulerObservations,
   };
 }
 
@@ -277,7 +266,7 @@ describe("actual app shell composition", () => {
   });
 
   it("opens Kanban filters and analytics and leaves state untouched when a task start is cancelled", async () => {
-    const { store, workspace, task, applyClaudeCodeSubscription } = await mountShell();
+    const { store, workspace, task } = await mountShell();
     openKanban();
     const filters = screen.getByRole("button", { name: "Filters" });
     expect(filters).toHaveAttribute("aria-expanded", "false");
@@ -310,7 +299,7 @@ describe("actual app shell composition", () => {
   });
 
   it("closes task details when the task disappears and opens its checklist when it returns", async () => {
-    const { store, workspace, task, selection, workspaceLoaded } = await mountShell();
+    const { store, workspace, task, selection } = await mountShell();
     openKanban();
     fireEvent.click(within(taskCard()).getByText("Details"));
     act(() => store.dispatch(workspaceLoaded({ ...workspace, epics: [] })));
@@ -328,7 +317,7 @@ describe("actual app shell composition", () => {
   });
 
   it("keeps one Git diff viewer through reloads and closes it on navigation", async () => {
-    const { store, gitDiffTabOpened, gitSlice, openDraftSession } = await mountShell();
+    const { store, openDraftSession } = await mountShell();
     await openDraftSession();
     openKanban();
     fireEvent.click(screen.getByRole("button", { name: "Filters" }));
@@ -381,7 +370,7 @@ describe("actual app shell composition", () => {
   });
 
   it("ignores a superseded workspace refresh", async () => {
-    const { store, workspace, openComposition, refreshWorkspaceSummary } = await mountShell();
+    const { store, workspace, openComposition } = await mountShell();
     await openComposition();
     let finishOld!: (value: typeof workspace) => void;
     native.invoke.mockImplementationOnce(
@@ -405,8 +394,7 @@ describe("actual app shell composition", () => {
   });
 
   it("opens a background creator from its notification and keeps the other draft", async () => {
-    const { store, openDraftSession, notificationPush, piRpcSessionRegistered, sessionConnected } =
-      await mountShell();
+    const { store, openDraftSession } = await mountShell();
     await openDraftSession();
     const backgroundCreatorId = "guided-create-task-request-background";
     act(() => {
@@ -446,8 +434,7 @@ describe("actual app shell composition", () => {
   });
 
   it("shows a sync error without starting extra syncs or a network indicator", async () => {
-    const { store, workspace, sync, applyWorkspaceAutoSync, readFrontendSchedulerObservations } =
-      await mountShell();
+    const { store, workspace, sync } = await mountShell();
     vi.stubEnv("VITE_PIVAN_DEV_NATIVE_GIT_SYNC", "1");
     try {
       sync.enabled = true;
