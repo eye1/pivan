@@ -32,7 +32,7 @@ unknown), not the journal `CLOCK`, because a monotonic `Instant` may not advance
 system sleep. The value is read once per About open and ticks locally while About is open,
 with no polling; a full native relaunch resets it. Failure or absence shows a dash, never zero.
 The same successful atomic observation also records sequence/wall-time facts for
-[memory chart UI-reload lines](preferences-diagnostics.md#memory-indicator-visibility-and-current-run-history-t1347),
+[memory chart UI-reload lines](preferences-diagnostics.md#memory-indicator-visibility-and-current-run-history),
 independent of journal success. Initial startup emits no marker. Native memory caps
 markers at the newest 2,048 sequences within an inclusive rolling 24h window;
 eviction never changes the cumulative counter. Finish/other-window/HMR-only/About
@@ -117,19 +117,15 @@ fix for recurring resets. Apply [runtime adoption](components-overview.md#runtim
 before expecting these fields/events in future production incidents; never
 retrospectively attribute an old incident to a newly published release.
 
-<a id="closed-session-derived-cache-reduction-t1239"></a>
-
 ## Closed-session derived-cache reduction
 
 Closing a session refreshes the Cockpit's module-level bulk artifact and
 hydrated diff results even when the view is hidden/unmounted. See the
-[read-model lifetime contract](cockpit-projections.md#bulk-derived-result-lifetime-t1239).
+[read-model lifetime contract](cockpit-projections.md#bulk-derived-result-lifetime).
 This addresses a demonstrated post-close retention path without altering primary
 session cleanup, native worker ownership, recovery or genuine-crash reload fallback.
 It does not establish how much the path contributed to production memory growth,
 force GC, guarantee physical reclamation or certify overnight reset prevention.
-
-<a id="ui-callback-lexical-lifetime-t1239"></a>
 
 ## UI callback lexical lifetime
 

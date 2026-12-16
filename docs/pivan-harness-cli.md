@@ -123,9 +123,8 @@ skill: [`checklist-schema.md`](../src-tauri/harness-skills/.agents/skills/task/c
 [`kanban-json-schema.md`](../src-tauri/harness-skills/.agents/skills/task/kanban-json-schema.md)
 and [`kanban.schema.json`](../src-tauri/harness-skills/.agents/skills/task/kanban.schema.json).
 Agents read them with the read tool next to the advertised `task/SKILL.md`, which
-lists them under Helper refs. `workspace-hygiene.md` was retired: its advice to run
-removal commands conflicted with scheduler-owned worktree disposal; use
-`worktree-audit --help` and `dev-process-audit --help`.
+lists them under Helper refs. Use `worktree-audit --help` and `dev-process-audit --help`
+for read-only inspection; [the scheduler owns disposal](task-scratch.md#automatic-terminal-task-retention).
 
 `pivan-harness docs ...` (any arguments) prints that location on stderr and exits
 1 without reading or changing anything, and is not offered as a typo suggestion.
@@ -137,22 +136,20 @@ are never touched.
 
 Native app automation uses `pivan-harness app`, a versioned, allowlisted JSON interface, rather than agent command arguments or private script paths. See [App operational interface](app-operations.md) for the complete caller/effect matrix, wire schema, deadlines, cancellation and installer compatibility. Existing agent commands, help, exits and diagnostics remain supported. Protected-branch observation is fact-only and separate from checked foreground delivery.
 
-<a id="protected-branch-monitoring-enrollment-t1625"></a>
-
 ## Protected-branch monitoring enrollment
 
 `task-pr` outcomes and `task-finalize` tails (through the internal remote-CI registration script; the public `kanban-remote-ci` command is retired) enroll a durable workspace-owned repository plus optional finite task/PR revision context. Their version-1 receipt names `monitoring: "protected-branches"`, repository, association ID, generation and whether registration changed state. It is not hosted coverage, merge approval or task success. Duplicate activity coalesces canonical provider identity; new task activity does not append an indefinite historical alarm.
 
 The internal observe entry (`rh-kanban-remote-ci.py observe`) accepts `--workspace`, not a task selector. It and the app's `remote-ci.observe` call the same [observation use case](monitoring-workflows.md#contracts-and-single-owners). Its explicit version-2 result contains task-reference eligibility, actual protection anchors and definition-led latest non-PR workflow/ref executions, retained frozen/pending finite contexts, scoped evidence/attempt times, summary and diagnostics. Registration receipts remain version 1. State lives under the exact selected workspace Git directory at `pivan-branch-health/state.json`; validated v1 state is upgraded without resetting facts, while malformed/unsupported/unavailable identity refuses. The app's `refreshMetadata` input and the internal CLI's `--refresh-metadata` flag explicitly invalidate eligible metadata under the same single-flight and provider/time bounds. No flag bypasses observation ownership or certifies a check.
 
-[Monitoring workflows](monitoring-workflows.md#protected-branch-health-t1625) owns what observation does: 72-hour task-reference eligibility, latest-execution reporting, saved CI=no omission, metadata reuse and 180-second cadence, retained history and frozen results, budgets, aliases and limits. A monitoring result is never saved merge setup, finite delivery proof or a passed check.
+[Monitoring workflows](monitoring-workflows.md#protected-branch-health) owns what observation does: 72-hour task-reference eligibility, latest-execution reporting, saved CI=no omission, metadata reuse and 180-second cadence, retained history and frozen results, budgets, aliases and limits. A monitoring result is never saved merge setup, finite delivery proof or a passed check.
 
 Explicit saved hosted-CI gates require a separate provider-bound workflow and saved check scope. A repository monitoring receipt cannot satisfy them; missing enrollment identity refuses even if monitoring enrollment succeeded. Protection discovery never overwrites saved checked-merge setup below. No live migration, notification replay or worker start follows.
 
 ## Exact delayed merge handoff
 
 There is no unattended merge CLI command. See
-[merge compatibility](monitoring-workflows.md#exact-revocable-unattended-merge-t1230)
+[merge compatibility](monitoring-workflows.md#exact-revocable-unattended-merge)
 for historical records, supported reconciliation and checked foreground delivery.
 
 ## Saved repository CI setup
@@ -416,8 +413,8 @@ Once a request exists, `task-start` only observes its outcome: no more sync, pub
 or launch retry. Unknown or claimed is not started.
 
 Older installed workspace-overlap participants may still perform their narrowly classified
-admission recovery; [installed-helper compatibility](#pivan-harness-cli-and-command-manifest) applies. Never classify a content/validation failure as transient merely because
-an old workspace-effect Busy source has been retired.
+admission recovery; [installed-helper compatibility](#pivan-harness-cli-and-command-manifest)
+applies. A content or validation failure is not a transient Busy result.
 
 ## Source setup and worktree contracts
 
@@ -426,7 +423,7 @@ contribution. Workspace AGENTS and advertised skills own task procedure; the act
 task/epic/run contract owns authority. The helper contracts below grant none.
 
 Read this setup core and [allocation/primary safety](#worktree-allocation-and-primary-safety)
-for setup changes; add [recovery/selection](#recovering-and-selecting-allocations-t1791)
+for setup changes; add [recovery/selection](#recovering-and-selecting-allocations)
 for disposal recovery or multiple allocations. Shared allocation changes read all three.
 
 `task-source-setup <task-path> [--repo <name>]` resolves catalog/`--repo` source, delegates worktrees, upserts `kanban.json.repositories[]`, appends trace and prints the next command. Aliases are `scratch.noindex/<epic-id>/<task-id>/source-worktree` (first/one repo) and `source-worktrees/<repo>` (explicit selection). Pass `--repo <name>` for ambiguous catalogs. Use quoted `$PIVAN_SOURCE_WORKTREE` when set; otherwise select and name a concrete indexed `PIVAN_SOURCE_REPO_<N>_NAME`/`_WORKTREE`, never guess an unset default.
@@ -454,8 +451,6 @@ pivan-harness task-source-setup "$PIVAN_TASK_PATH" --repo pivan-workspace --repo
 `--repo-path <absolute-primary>` requires an explicit nonempty `--repo <name>`; the name stays the alias/metadata identity and the path, passed as one argument to the canonical worktree helper, overrides the default application clone. Identity is never inferred from the path or a catalog declaration, so it works for a selected-workspace primary with no application clone or a same-named decoy clone. The worktree helper validates the primary and keeps all safety refusals, never falling back to another clone. Existing ownership, aliases and repository metadata behavior are kept; a conflicting named alias is never repointed. Missing names, empty/relative paths and missing/non-Git/unsafe primaries fail. Calls without the flag keep catalog/name-only behavior.
 
 New default branches use verified canonical epic/task identity: `epics/E0001-tools/T0208-example` produces `e0001-t0208-example`, independent of selected epic or repository name. Source setup passes the full task path to allocation and ownership binding. Explicit branches and prefixes retain their supported semantics; established current feature records, exclusively owned registered worktrees and repository-verified source aliases are reused unchanged. Missing PR-associated branch identity, duplicate same-branch allocations, ambiguous defaults and unknown/nonexclusive reuse refuse rather than adopting ownership. Multiple distinct branches for the same task/repository are supported with explicit selection below. Repeat source setup also preserves the saved repository base unless `--base` is supplied; PR/CI metadata and aliases are not renamed or repointed. Use a full task path when the same short selector exists across epics.
-
-<a id="recovering-and-selecting-allocations-t1791"></a>
 
 ## Recovering and selecting allocations
 
@@ -519,11 +514,11 @@ evidence. Live recovery remains separately authorized.
 ## Worktree allocation and primary safety
 
 Read with the [setup core](#source-setup-and-worktree-contracts); recovery and
-multiplicity also require [recovery/selection](#recovering-and-selecting-allocations-t1791).
+multiplicity also require [recovery/selection](#recovering-and-selecting-allocations).
 
 Without canonical context, bare-selector compatibility may still create an unbound worktree; names alone cannot claim a task. Explicit `--branch-prefix` remains a caller choice (prefix plus task basename), not a second inferred epic. Existing branches, worktree paths and receipts are never migrated automatically.
 
-The internal worktree helper behind `task-source-setup` (the retired public `task-worktree` command) creates/verifies app-owned `<worktrees-root>/<normalized-repo>/<task-or-branch>` from `origin/main`, using canonical catalog clones under `${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}`. It refuses unsafe primaries, normalizes segments collision-safely, writes no Spotlight marker (older roots may hold a `.metadata_never_index` file, which readers skip and Spotlight ignores), supports `PIVAN_WORKTREE_ROOT`/`--root`, and prints branch/base/path. Legacy-root scans are bounded migration/cleanup only.
+The internal worktree helper behind `task-source-setup` creates/verifies app-owned `<worktrees-root>/<normalized-repo>/<task-or-branch>` from `origin/main`, using canonical catalog clones under `${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}`. It refuses unsafe primaries, normalizes segments collision-safely, writes no Spotlight marker (older roots may hold a `.metadata_never_index` file, which readers skip and Spotlight ignores), supports `PIVAN_WORKTREE_ROOT`/`--root`, and prints branch/base/path. Legacy-root scans are bounded migration/cleanup only.
 
 Primary dirt is classified without staging, cleanup or content inheritance. Unrelated untracked files (including task inputs/outputs) proceed automatically; exact root checklist/plan/trace/tech-spec/friction/Kanban/lock files under existing committed task packets and generated-only README/epic INDEX rows or epic status changes also proceed. Both staged and unstaged summary boundaries must be generated-only; human prose, deletes/renames and arbitrary tracked source/config/docs remain explicit classification gates. Diagnostics show category counts and at most ten escaped, width-bounded path entries; source setup preserves these diagnostics, including on success. The feature checkout starts from the requested committed base, never primary dirt.
 
@@ -617,10 +612,10 @@ is added. Reusing or viewing a PR never edits it. Creation `--dry-run` previews 
 brief and reference without GitHub calls or evidence writes. Relative task/body paths
 remain relative to the invocation directory; `--task` accepts the task folder or its `kanban.json`.
 After a reported PR, an In-progress Kanban task gets the advisory
-[checklist progress reminder](kanban-workflows.md#checklist-progress-reminders-t1751); it never changes the exit code.
+[checklist progress reminder](kanban-workflows.md#checklist-progress-reminders); it never changes the exit code.
 
 Base registration and provider-confirmed merged-feature reconciliation share the
-[compatible enrollment owner](monitoring-workflows.md#equivalent-post-merge-enrollment-t1609).
+[compatible enrollment owner](monitoring-workflows.md#equivalent-post-merge-enrollment).
 Equivalent base registration accumulates required checks without replacing the
 original ID, observations or control provenance. Sparse workflow identity requires
 unambiguous binding; ambiguous or unavailable discovery cannot coalesce contracts.
@@ -938,13 +933,13 @@ and does not change task state, publish or start work.
 ### `kanban-transition`
 
 `pivan-harness kanban-transition <task-path> --phase <phase> --next-action "..." --evidence "..."`
-moves stages (`implementation`/Coding, `validation`/QA, `delivery`/Review/PR; aliases `coding`/`qa`/`review-pr`) or sets operational presets that keep the saved lane. [Stage semantics](../src-tauri/harness-skills/.agents/skills/task/kanban-stages.md) own selection and non-authority. After `updated ...` it may print the advisory [checklist progress reminder](kanban-workflows.md#checklist-progress-reminders-t1751). Manual execution needs all of `--lane`, `--substate` and a canonical `--run-state` (`pending` or a missing run-state refuses). `done` keeps the stage with Done evidence pending; it is not lifecycle finalization, chain approval or launch.
+moves stages (`implementation`/Coding, `validation`/QA, `delivery`/Review/PR; aliases `coding`/`qa`/`review-pr`) or sets operational presets that keep the saved lane. [Stage semantics](../src-tauri/harness-skills/.agents/skills/task/kanban-stages.md) own selection and non-authority. After `updated ...` it may print the advisory [checklist progress reminder](kanban-workflows.md#checklist-progress-reminders). Manual execution needs all of `--lane`, `--substate` and a canonical `--run-state` (`pending` or a missing run-state refuses). `done` keeps the stage with Done evidence pending; it is not lifecycle finalization, chain approval or launch.
 
 `--bookkeeping --next-action "..." --evidence "..."` is descriptive only: it needs an existing valid schema-v1 record, `--lane`/`--substate` may only reaffirm current values, and it changes only `lastUpdated`, `handoffNextAction`, `handoffEvidence` and one appended same-lane transition (`--timestamp`, `--transition-note` customize it). It also works on a Done/Complete task whose checklist agrees (history reason prefixed `bookkeeping —`, attribution kept); Cancelled, Done-evidence-pending and disagreeing states refuse. It cannot combine with phase, run-state, outcome, resume-prompt, repository or PR flags, and grants no execution or close authority.
 
 **PR identity.** PR writes need an explicit positive `--pr-number` and/or canonical `--pr-url` (`https://github.com/<owner>/<repo>/pull/<number>`); repository context alone never supplies one. Both must agree with each other and with the selected repository's existing PR, otherwise the write refuses before any change. Scalar updates are patches (omitted URL/state/CI/taskLink stay; URL-only derives the number; new PRs get null defaults). Scalar branch/PR flags need one `--repo` or the sole saved repository. Example: `--repo pivan --pr-number 959 --pr-ci success` updates only that PR's CI; `--pr-ci success` alone refuses. `--pull-request-json` needs `repository` plus all canonical PR keys (`number`, `url`, `state`, `ci`, `taskLink`); `--repository-json` needs a complete repository object and replaces PR membership/order (an empty list clears it). Duplicate identities refuse; legacy identity-less records stay untouched.
 
-**Validation and writes.** Unknown root/nested keys are opaque JSON, kept across updates; they never grant actions or relax known controls ([compatibility limits](kanban-workflows.md#schema-v1-additive-compatibility-t1281)). Targets in another workspace refuse. Input and the complete candidate pass the canonical validator with the checklist's lifecycle profile before any write; missing records, newer schemas, malformed input and invalid candidates refuse without changing bytes. Writes use the task-directory writer lease, snapshot checks and atomic replacement; competing or stale writes refuse. Gates and Stop/Pause controls are preserved.
+**Validation and writes.** Unknown root/nested keys are opaque JSON, kept across updates; they never grant actions or relax known controls ([compatibility limits](kanban-workflows.md#schema-v1-additive-compatibility)). Targets in another workspace refuse. Input and the complete candidate pass the canonical validator with the checklist's lifecycle profile before any write; missing records, newer schemas, malformed input and invalid candidates refuse without changing bytes. Writes use the task-directory writer lease, snapshot checks and atomic replacement; competing or stale writes refuse. Gates and Stop/Pause controls are preserved.
 
 ### `smoke-evidence`
 
@@ -1000,16 +995,16 @@ pre-write snapshot/identity comparison and atomic replacement are reused. Redire
 foreign, competing and stale targets refuse without overwriting concurrent bytes.
 The acknowledgement suppresses only that PR's Done/open unresolved-intent advisory,
 never the persistent card badge or QA advisory. It grants no merge/start/close or
-cleanup authority. [Feedback semantics and compatibility](kanban-workflows.md#recorded-pr-delivery-feedback-t1280).
+cleanup authority. [Feedback semantics and compatibility](kanban-workflows.md#recorded-pr-delivery-feedback).
 
 ## Managed Git operation records
 
 All recorder work reads this storage/coverage core,
 [reader/schema](#reader-and-downstream-producer-contract) and
 [atomicity/failure](#atomicity-bounds-and-failure-semantics). Native adapter or lock
-correlation changes add [native observations](#native-coverage-and-current-index-lock-observations-t1407);
-helper interval changes add [helper-held locks](#helper-held-index-lock-intervals-t1408).
-Coverage/attribution work also uses the [coverage matrix](#bounded-task-content-inspection-t1431).
+correlation changes add [native observations](#native-coverage-and-current-index-lock-observations);
+helper interval changes add [helper-held locks](#helper-held-index-lock-intervals).
+Coverage/attribution work also uses the [coverage matrix](#cumulative-managed-coverage-and-explicit-limits).
 For a single diagnostic lookup, read this core plus the reader contract; add the
 relevant correlation/failure sections before interpreting unknown results or changing producers.
 
@@ -1156,8 +1151,6 @@ an unwritten start observation; an exactly replaced start can be reconciled firs
 Conflicting revisions/unsafe records are not adopted or overwritten. Helper
 interval updates keep their separate, non-retrying lifecycle.
 
-<a id="native-coverage-and-current-index-lock-observations-t1407"></a>
-
 ## Native coverage and current index-lock observations
 
 `managed_git_tools::command("git")` preserves native Command configuration and
@@ -1226,8 +1219,6 @@ remain historical/unknown. Missing optional fields support older producers safel
 Helper intervals use the same canonical owner and never upgrade candidate correlation
 into verified ownership.
 
-<a id="helper-held-index-lock-intervals-t1408"></a>
-
 ## Helper-held index-lock intervals
 
 The [Pivan-taken index lock](git-workflows.md#managed-git-mutation-locking) records one attempted admission in the same store, with
@@ -1265,8 +1256,6 @@ warning, assert release, hide an ahead refusal or authorize cleanup. Helpers nev
 provenance bytes, another lock descriptor/protocol, acquisition retry, lifecycle writer,
 content publication or broader release authority. Original close/inode-check/unlink and
 historical private-index reconciliation retain their actual effect facts; retirement never rewrites history.
-
-<a id="bounded-task-content-inspection-t1431"></a>
 
 ## Cumulative managed coverage and explicit limits
 
@@ -1373,10 +1362,6 @@ synthetic exit. A post-replace sync failure may leave readable terminal bytes bu
 still degraded durability/health. No repair populates historical missing outcomes. Rollback may disable producers but
 must preserve readable records.
 
-<a id="investigating-unexplained-lock-leftovers-t1424"></a>
-
-<a id="explicit-index-lock-inspection-and-recovery-t1706"></a>
-
 ## Explicit index-lock inspection and recovery
 
 Passive background snapshots, `git-record` and doctor never delete locks. The
@@ -1481,8 +1466,7 @@ Failure semantics are fail-closed: the helper requires the primary workspace che
 `create-task-stub <epic-path> <slug> --title "<title>" --work-type "<type>" --area "<area>" [--json] [--allow-pending]`
 publishes an ordinary task stub for complete expansion and finalized Not started
 intake, including improvement tickets when the [intake guidance](session-launch-workflows.md#improvement-intake-and-historical-review) calls for one. Stubs are always Not started;
-the inert `--status` option was removed, so any `--status ...` is rejected as an
-unknown argument before publication locking, reservation, fetch, filesystem/Git writes
+`--status ...` is rejected as an unknown argument before publication locking, reservation, fetch, filesystem/Git writes
 or receipt effects, even in E0001. Exit codes: 0 published, 1 failed, 2 pending,
 3 uncertain (2/3 only with `--allow-pending`; finish with `--reconcile`).
 
@@ -1494,7 +1478,7 @@ and optional `createdWithPivanVersion`. Planning-cost enrichment only updates an
 existing record. Retries and reconciliation preserve the original classification;
 reconciliation does not accept replacement values.
 No implementation version is inferred at creation. See
-[Pivan version provenance](../src-tauri/harness-skills/.agents/skills/task/kanban-json-schema.md#pivan-version-provenance-t1502)
+[Pivan version provenance](../src-tauri/harness-skills/.agents/skills/task/kanban-json-schema.md#pivan-version-provenance)
 for deterministic version sources, Unknown and first confirmed implementation capture.
 
 Ordinary publication retains helper-owned creator/UTC timestamp/navigation,
@@ -1506,9 +1490,7 @@ layer/cost tables, calculator or joint approval. Qualitative layer guidance live
 in bundled `task/task-lifecycle.md`.
 
 Existing Proposed records remain visible/inspectable and non-startable, with saved
-approval requirements read from their own packets (the legacy `e0001-proposals.md`
-helper is retired).
-There is no automatic conversion or historical rewrite. Older installed helpers
+approval requirements read from their own packets, without automatic conversion. Older installed helpers
 may still offer the retired production mode; report that compatibility limit,
 never patch installed bytes or use a manual-writer fallback.
 
@@ -1530,7 +1512,7 @@ for existing local commits; another task stub is not a publication workaround.
 
 ### Deterministic repair formation
 
-The explicit Remote CI Repair UI uses narrow [app operations](app-operations.md#deterministic-owning-remote-ci-repair-t1545),
+The explicit Remote CI Repair UI uses narrow [app operations](app-operations.md#deterministic-owning-remote-ci-repair),
 not a new agent command or guided LLM planner. It expands the complete ordinary
 packet at this same canonical reservation/publication boundary, classifies it as
 `fix` / `ci`, and validates it before exposure. Protected-run-v2 logical records bind canonical workspace,
@@ -1758,9 +1740,9 @@ TRACE_BODY
 
 Exactly one of the three modes is required. `--stdin` reads the complete stream until EOF and decodes UTF-8 independently of locale; no other mode reads stdin. Both stdin and UTF-8 `--body-file` require each nonblank line to be a nonempty canonical `- ` bullet. Blank lines are ignored, CRLF is normalized like file input, and accepted bullet content is preserved. Repeated bullets and existing body-file callers remain supported.
 
-The helper validates only the target and new entry. It preserves existing bytes, does not parse or repair historical content, and appends the actual current local minute even when an older clock value follows a later historical timestamp. Invalid paths, notes, modes, bullets, body lines, UTF-8 or input-read failures reject before append, with no partial entry from a malformed later line. No shell evaluation or automatic scratch-file fallback occurs. After `appended trace entry`, an In-progress Kanban task also gets the advisory [checklist progress reminder](kanban-workflows.md#checklist-progress-reminders-t1751) progress line (no warning).
+The helper validates only the target and new entry. It preserves existing bytes, does not parse or repair historical content, and appends the actual current local minute even when an older clock value follows a later historical timestamp. Invalid paths, notes, modes, bullets, body lines, UTF-8 or input-read failures reject before append, with no partial entry from a malformed later line. No shell evaluation or automatic scratch-file fallback occurs. After `appended trace entry`, an In-progress Kanban task also gets the advisory [checklist progress reminder](kanban-workflows.md#checklist-progress-reminders) progress line (no warning).
 
-Workspace guidance must use `--stdin` only after compatible runtime/guidance adoption: installed `trace append --help` must expose it. Source/copied-package proof is not installed readiness and grants no install/restart. Older helpers retain safely quoted bullet/file transport; never patch installed bytes or rewrite historical packets to adopt this preference. Necessary legacy transport is not a new evidence report.
+Use `--stdin` only when installed `trace append --help` exposes it; follow the [runtime adoption boundary](components-overview.md#runtime-dependencies-and-delivery). On older helpers, use safely quoted bullet or file input. Do not patch installed bytes, rewrite historical packets or create a separate evidence report for transport.
 
 ## Retired terminal evidence command
 
@@ -1768,8 +1750,6 @@ The `terminal-evidence` command is retired and refuses without effects. Existing
 `terminal-evidence.json` / `terminal-readiness.json` files are plain history that
 nothing reads and completion does not depend on; validation, smoke and delivery
 evidence belong in the task trace and PR.
-
-<a id="explicit-workspace-maintenance-publication-t1740"></a>
 
 ## Explicit workspace maintenance publication
 
@@ -1955,7 +1935,7 @@ it from an unrelated edit.
 `--dry-run` evaluates the same refusals with no lifecycle/enrollment/acknowledgment effects.
 `--pr-json` is optional metadata for the separate post-completion base-CI enrollment tail, not admission.
 Finalized and partial summaries (including already-Done recovery and successful dry runs) print `Friction entries: N` using the card and Cockpit rules: ignore fenced examples, print zero for missing `friction.md` and `unavailable` if it can't be read. The count never gates close.
-After the `RESULT:` block, an In-progress Kanban task gets the advisory [checklist progress reminder](kanban-workflows.md#checklist-progress-reminders-t1751),
+After the `RESULT:` block, an In-progress Kanban task gets the advisory [checklist progress reminder](kanban-workflows.md#checklist-progress-reminders),
 read before lifecycle is written; it never gates completion or changes the exit code.
 
 The checklist owner co-persists `Closed at` / `Closure ID` with a new actual closure,
@@ -1981,9 +1961,8 @@ For each new close attempt, including dry-run, the finalizer runs [warning-first
 The finalizer checks canonical task identity, supported mutation shape, writer ownership
 and concurrent changes. The completion owner retains exact primary/main Git-root,
 HEAD/index, active-operation/conflict and real index-writer safety, with fresh rechecks
-before lifecycle persistence. It no longer inventories or enforces cleanliness of task
-`content/`. Dirty legacy attachments and artifact edits do not force publication;
-close never commits, pushes, migrates or deletes them. Other tickets' dirt, unrelated
+before lifecycle persistence. Task `content/` and artifact edits are outside the
+close-time inventory and publication checks; see [workspace artifacts](workspace-artifacts.md). Other tickets' dirt, unrelated
 staging and ahead/unpushed commits do not alone veto completion. Unsafe Git state,
 foreign task locks and competing writers still refuse their affected action. No remote
 or evidence certificate is added. It atomically replaces individual files, not an entire transaction.
@@ -2018,7 +1997,7 @@ observations; existing schema/reverse-direction errors remain errors.
 Retired `kanban-terminal-state` inspection is internal and read-only; its strict/soft
 exit codes and `RESULT` spellings are unchanged. It does not interpret prose, query
 providers or assess reports. Optional reporting APIs retain their wire behavior,
-not lifecycle authority. See [completion authority, independent gates and compatibility](terminal-evidence.md#attributed-completion-t1229).
+not lifecycle authority. See [completion authority, independent gates and compatibility](terminal-evidence.md#attributed-completion).
 
 ## Reopen a Done task
 

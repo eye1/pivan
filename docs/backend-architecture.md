@@ -27,8 +27,6 @@ chrono disables default/clock features.
 Do not move TypeScript, Python/Bash harness or Pi-owned policy here to fill layers.
 Not every operation needs every layer, a trait or duplicate wire models.
 
-<a id="git-sync-capability-contract-t0975"></a>
-
 ## Git-sync capability contract
 
 `src/lib.rs` wires sync commands through `run_git_job` to `src/git_ops.rs`.
@@ -66,8 +64,6 @@ Git diff or conflict-file text are native responsibilities. Decisions are not
 serialized or cached as mutation permits. History and cause-first errors are
 for diagnosis, not retry authority. See [execution and recovery](#git-synchronization-execution).
 
-<a id="task-metadata-and-workspace-scanning-t0978"></a>
-
 ## Task metadata and workspace scanning
 
 `transport::scan_current_workspace` and `refresh_workspace_summary_paths` run on
@@ -91,7 +87,7 @@ mapping. Aliases are evidence, not selectors. Size/symlink/file checks are nativ
 Domain `task::metadata` owns tolerant text and Kanban interpretation. Schema-v1
 known fields are typed and validated; opaque extension maps carry unknown
 root/nested JSON through transport without giving it meaning or authority.
-Required nullable keys must be present; optional keys may be omitted. See [v1 compatibility](kanban-workflows.md#schema-v1-additive-compatibility-t1281)
+Required nullable keys must be present; optional keys may be omitted. See [v1 compatibility](kanban-workflows.md#schema-v1-additive-compatibility)
 for lossless writer, legacy deadline and matching-participant/rollback constraints.
 Application `workspace::metadata` owns reads and their lazy precedence:
 
@@ -106,7 +102,7 @@ Application `workspace::metadata` owns reads and their lazy precedence:
 - Completion requires successful Done status; latest valid Done transition wins
   by RFC3339 instant without reading trace. Otherwise only affirmative dated
   finalizer-result evidence is accepted, never arbitrary activity headings. See
-  [bounded historical compatibility](execution-time-evidence.md#completion-evidence-t1449).
+  [bounded historical compatibility](execution-time-evidence.md#completion-evidence).
 - Read-only `terminalAt` age evidence applies only to lifecycle Done/Cancelled:
   latest valid Done/Cancelled transition by instant wins, otherwise latest canonical
   trace heading (also for metadata-free tasks). It never uses creation/start dates,
@@ -138,8 +134,6 @@ Read-only `briefSources` contains complete cleaned checklist Goal/Notes and plan
 Goal/Approach text. The frontend selects from the 220-character/first-paragraph
 excerpts once and uses the matching full candidate only in Details. If absent,
 Details uses the excerpt. Neither field is written to task files.
-
-<a id="workspace-lifecycle-and-bounded-files-t0979"></a>
 
 ## Workspace lifecycle and bounded files
 
@@ -200,8 +194,6 @@ preserve unknown `workspace.json` fields; successful selection replaces the file
 with `workspaceRoot` rather than merging unknown fields. Tauri composes maintenance
 cancellation and [watcher replacement](#source-browsing-and-watch-routing).
 
-<a id="epic-local-guidance-discovery-t1008"></a>
-
 ## Epic-local guidance discovery
 
 `epic_task_template_ops.rs` owns bounded native enumeration, current selected-root
@@ -213,8 +205,6 @@ The read-only adapter calls the pure parser directly. Epic-local guidance is
 separate from compiled GUI prompts. Native temporary
 filesystem tests and pure parser tests supplement frontend snapshot/race tests;
 see [authoring and diagnostics](epic-task-templates.md) for the supported format.
-
-<a id="source-browsing-and-watch-routing-t0980"></a>
 
 ## Source browsing and watch routing
 
@@ -288,8 +278,6 @@ child stdio retains low descriptor numbers. Smaller ceilings retain low-range
 allocation only when the full budget fits; impossible capacity fails explicitly
 before partial registration. There is no broad-observer fallback. See the [event/control contract](integration-event-sources.md#file-watcher-artifact-and-git-metadata-refresh).
 
-<a id="read-only-storage-observation-t1512"></a>
-
 ## Read-only storage observation
 
 `storage_usage.rs` owns selected-workspace serial scheduling, cancellation,
@@ -340,18 +328,16 @@ or fresh admission, never fresh zero.
 
 Deletion ports pass the admitted checkout/workspace root to native
 `workspace_ops/storage_change.rs`, not to the scanner. The [deletion coordination
-contract](workspace-browsing.md#files-storage-estimates-t1512) owns pre-effect
+contract](workspace-browsing.md#files-storage-estimates) owns pre-effect
 notifications, refusal bounds and their relationship to sampling.
 
 Scratch display recognizes only opened physical `scratch.noindex/Edddd/Tdddd/disposable`
 directories within the admitted scratch traversal, independently of registrations,
 recovery holds or deletion eligibility. Other scratches is the complement;
 shared blocks prefer Disposable over Other after earlier non-scratch categories.
-The Python [proof operation](app-operations.md#storage-proof-observation-t1512)
+The Python [proof operation](app-operations.md#storage-proof-observation)
 is deletion-proof evidence, not display membership. See [sample and UI
-contracts](workspace-browsing.md#files-storage-estimates-t1512).
-
-<a id="read-only-git-inspection-t0981"></a>
+contracts](workspace-browsing.md#files-storage-estimates).
 
 ## Read-only Git inspection
 
@@ -371,7 +357,7 @@ shell-runner port.
   Legacy worktrees are discoverable; legacy workspace-contained clones are not.
   The eight-thread Rayon
   pool calls `inspect_candidate` for each root, and its queries run the selected
-  Git directly and unrecorded ([native coverage](pivan-harness-cli.md#native-coverage-and-current-index-lock-observations-t1407)).
+  Git directly and unrecorded ([native coverage](pivan-harness-cli.md#native-coverage-and-current-index-lock-observations)).
   Application reads branch, upstream and divergence from one
   `status --porcelain=v1 --branch --untracked-files=all` header (domain
   `parse_branch_header`); an unborn or unparseable header falls back to the
@@ -392,8 +378,6 @@ shell-runner port.
 - Native code resolves configured roots, canonical paths and existing ancestors
   anew for each request. Inspection grants no sync or mutation authority. Status
   may refresh incidental Git metadata, but not refs, index entries or authored bytes.
-
-<a id="git-synchronization-execution-t0982"></a>
 
 ## Git synchronization execution
 
@@ -443,8 +427,6 @@ and does not replace interference guards for unmanaged Git.
   returned successfully is not a successful mutation. Later failure does not roll
   back partial fetch/index/restore/commit effects.
 
-<a id="consumer-bounds-without-new-ports-t1021"></a>
-
 ### Consumer bounds without new ports
 
 Effect-taking functions in `application/git_sync/execution.rs` declare only the
@@ -462,8 +444,6 @@ discovery needs connected fixtures. For unsafe-ahead refusal, read
 `classify_local_ahead_commits`, domain path policy and native two-tip diff behavior.
 Real-Git stories in `git_ops.rs` and core ordered-effect tests cover refusal, retry,
 partial effects and leases.
-
-<a id="runtime-readiness-and-operational-adapters-t0983"></a>
 
 ## Runtime readiness and operational adapters
 
@@ -499,8 +479,6 @@ only source/path report identity, not native `PiCommandSpec` internals.
   report uncertain effects; callers reconcile before retrying. Consumers such
   as Git summary regeneration use typed operations, not arbitrary commands.
 
-<a id="persisted-pi-history-settings-attachments-and-diffs-t0984"></a>
-
 ## Persisted Pi history, settings, attachments and diffs
 
 `lib.rs` commands and file-only RPC interception route through `pi_history` /
@@ -528,8 +506,6 @@ process or sync authority.
   hunks with Unicode byte caps; tool-result context is never shown as a full file.
   Command discovery is outer-only: shallow `.agents/commands/*.md`, first H1,
   native order, legacy `.claude` ignored.
-
-<a id="live-pi-lifecycle-t0985"></a>
 
 ## Live Pi lifecycle
 
@@ -609,8 +585,6 @@ argument precedence. Application contracts use no Tauri or native effect types.
 Tests cover preparation failure releasing admission, registration-failure
 cleanup and normal one-settlement streams separately from the edge cases above.
 
-<a id="provider-authentication-t0986"></a>
-
 ## Provider authentication
 
 The six `pi_auth_ops` commands call application
@@ -645,8 +619,6 @@ the focused registry. `NativeAuthStream` feeds decoded records to application `r
   summaries omit URLs and secrets. The helper owns sanitization and prompt kinds.
   Bounded live stderr and the first-line batch fallback are not guaranteed secret-free.
   Event-delivery failure does not suppress cleanup; Pi owns provider policy.
-
-<a id="task-publication-start-and-continuation-authority-t0987"></a>
 
 ## Task publication, start and continuation authority
 
@@ -702,8 +674,6 @@ own their private binding and outcome records.
   adapter is described
   under [Live Pi lifecycle](#live-pi-lifecycle), not task-start permission policy.
 
-<a id="ci-monitoring-local-history-and-retention-t0988"></a>
-
 ## CI monitoring, local history and retention
 
 `lib.rs` wires `ci_monitor_ops`, `remote_ci_ops`, `local_ci_history` and
@@ -744,9 +714,7 @@ serde/domain classification. Local history uses JSONL schema v1.
   native deadline. The Python helper owns eligibility, deletion and origin refs. The retention policy itself (periods,
   `Closed at` eligibility, safety checks, origin refs, budgets, journals, diagnostics) is
   owned by [task scratch retention](task-scratch.md#automatic-terminal-task-retention) and
-  [scheduled compatibility](task-scratch.md#device-independent-scheduled-ownership-t1475).
-
-<a id="native-diagnostics-and-platform-services-t0989"></a>
+  [scheduled compatibility](task-scratch.md#device-independent-scheduled-ownership).
 
 ## Native diagnostics and platform services
 
@@ -766,14 +734,14 @@ workspace coordination have independent owners.
   for ancestry and identity checks. The native adapter owns table reads, rusage
   calls and wire assembly; the secondary result never enters primary caches/history
   or invalidates primary success.
-  See [scope, budgets and UI semantics](preferences-diagnostics.md#separate-pitools-footprint-t1525).
+  See [scope, budgets and UI semantics](preferences-diagnostics.md#separate-pitools-footprint).
 - **Chart retention:** `memory_history.rs` is the bounded native-process-memory
   helper for completed verified primary samples and authoritative
   main-document reload facts. It retains numeric totals and same-sample Backend and
   Frontend components, times and safe identities, not process payloads. Component
   sums must match the safe total; there is no collector, disk IO or user-content ownership.
   Snapshot responses carry a revision-bound chart cut; full
-  native restart clears it. See [caps and projection rules](preferences-diagnostics.md#memory-indicator-visibility-and-current-run-history-t1347).
+  native restart clears it. See [caps and projection rules](preferences-diagnostics.md#memory-indicator-visibility-and-current-run-history).
 - **Platform availability:** independent thin macOS system-wake and NWPathMonitor
   callbacks forward only closed hints to the live Pi owner. Lifecycle journaling
   remains observation-only and neither gates nor executes continuation.
@@ -798,13 +766,11 @@ production capture-only bridge delegates the two admitted commands (DOM capture
 and read-only memory export) through the same bounded frontend request/result
 correlation as in development. It does not expose generic native invocation.
 
-<a id="final-composition-and-local-reasoning-t0990"></a>
-
 ## Final composition and local reasoning
 
 `lib.rs` owns modules, managed-state registration, plugins, the invoke registry,
 window/menu/dock setup and selected-workspace runtime wiring. In production,
-`main.rs` calls `run` only after [process-lifetime singleton admission](git-workflows.md#production-singleton-admission-t1471);
+`main.rs` calls `run` only after [process-lifetime singleton admission](git-workflows.md#production-singleton-admission);
 development omits that guard. Release and dev-isolation process smoke are required.
 `transport.rs` owns Tauri signatures, off-thread delegation, wire responses and
 explicit cross-capability wiring. About's build/environment/runtime diagnostics
@@ -829,8 +795,6 @@ For Git-sync refusal, follow registration → `transport::sync_workspace_on_pi_s
 policy; native and real-Git tests explain the two-tip observation, exact diagnostics
 and partial effects. Read the relevant adapter for OS errors, lock ownership or
 external helper policy.
-
-<a id="native-pitask-start-seam-t1020"></a>
 
 ## Native Pi/task-start seam
 
@@ -874,8 +838,6 @@ locks, and owned-child cleanup after process-record failure. Exact ops edges and
 fixtures reject returning command-transport dependencies and a reverse dependency
 from native task-start authority into the registry. [Capability reference enforcement](#capability-reference-enforcement)
 resolves non-ops names and import/re-export routes as well.
-
-<a id="capability-reference-enforcement-t1022"></a>
 
 ## Capability reference enforcement
 
@@ -937,7 +899,7 @@ kept by structure: modules that must stay unreachable are their own capability.
   outer capability except the shared native-support leaf.
 - `dev_bridge` is `dev-bridge`: only `composition` references it, and its only
   outward pair carries the two inspection status/revoke routes into `native-platform`
-  (see [Native diagnostics](#native-diagnostics-and-platform-services-t0989)).
+  (see [Native diagnostics](#native-diagnostics-and-platform-services)).
 
 Only `composition` may reference `task-start-commands` or `dev-bridge`. A
 facade re-export retains the ultimate target provenance, so it cannot hide a
@@ -1022,7 +984,7 @@ references. There is no blanket `workspace_ops` exception. Explicit `cfg(test)`
 module declarations, including top-level support, not filenames, provide test context.
 The inventory rejects Rust files under no declared unit, units matching no file,
 duplicate or non-top-level units, wrong crate layers and the capability pairs
-described in [Capability reference enforcement](#capability-reference-enforcement-t1022);
+described in [Capability reference enforcement](#capability-reference-enforcement);
 composition rejects new root policy functions/value definitions and native domain
 re-export facades. Cargo workspace members/defaults must match the three reviewed
 packages, preventing uninspected extra members or silently omitted default tests.

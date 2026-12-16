@@ -1,6 +1,6 @@
 # Web Inspector heap snapshots
 
-How to inspect what retains the JavaScript heap of a running Pivan. The Settings switch contract is in [Preferences and diagnostics](preferences-diagnostics.md#web-inspector-opt-in-t2271).
+How to inspect what retains the JavaScript heap of a running Pivan. The Settings switch contract is in [Preferences and diagnostics](preferences-diagnostics.md#web-inspector-opt-in).
 
 ## Enable and attach
 

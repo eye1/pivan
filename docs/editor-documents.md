@@ -24,11 +24,11 @@ backend semantics retain their own contracts.
   wire payloads, rejection behavior and image capability. `saveEcho.ts` owns the existing
   two-second workspace-save marker (before writing, cleared on failure).
 - `state/`: tabs/recents remain the same root reducers/actions and state owners; selectors
-  project physical/virtual tabs. No new persistence or recents migration. The existing
-  modal is Workspace-owned, not an editor copy.
+  project physical/virtual tabs without changing persisted recents. Workspace owns
+  the modal.
 - `ui/`: TabEditorPane retains its active-only Monaco lifetime, autosave debounce,
   snapshots, preview scroll and restore timing.
-  [Editor composition](frontend-app-composition.md#editor-composition-responsibilities-t1018)
+  [Editor composition](frontend-app-composition.md#editor-composition-responsibilities)
   records its connected evidence and shell boundary. MarkdownPreviewPane chooses structured
   versus fallback rendering. RecentsPickerModal retains keyboard/selection behavior.
 - `shared/editorTabs.ts`: shared OpenTab discriminants and view snapshot format;
@@ -51,8 +51,6 @@ No directory-wide dependency exclusion was introduced. A13–A17 rules continue 
 paths, including shared renderer UI/logic; inward/private/type-import rejection fixtures
 exercise the real ESLint configuration.
 
-<a id="immutable-built-in-documents-t1708"></a>
-
 ## Immutable built-in documents
 
 `openBuiltInAsset(key)` reads only enrolled compiled text and opens/reuses a distinct
@@ -67,8 +65,6 @@ These tabs participate in transient Editor recall, not physical recents, autosav
 watchers, disk refresh, Sources acquisition or OS fallback. Save rejects their kind
 independently of the UI flag. Stale/aborted reads cannot replace newer navigation
 or a changed workspace; existing dirty physical tabs remain untouched.
-
-<a id="editor-return-navigation-t1236"></a>
 
 ## Editor return navigation
 
@@ -96,8 +92,6 @@ identity even on repeat, dismissing a Kanban overlay without replacing a tab,
 reading disk, granting editability or touching content/mode/view snapshots. The
 active selector suppresses Cockpit fallback only for that explicit empty marker;
 normal file, Cockpit and Kanban gestures leave it. Closed tabs are never reopened.
-
-<a id="recent-positions-after-frontend-reset-t1393"></a>
 
 ## Recent positions after frontend reset
 
@@ -149,11 +143,9 @@ behavior, including workspace read errors as notices; that workspace Markdown pa
 is separate from guarded bulk refresh. These checks do not make reads atomic with
 external writes.
 
-<a id="read-only-tool-log-previews-t1185"></a>
-
 ## Read-only tool log previews
 
-Tool-input/output path buttons in Cockpit Session and Debug (formerly AI Trace)
+Tool-input/output path buttons in Cockpit Session and Debug
 use public `openFile` project opening, shared with the workspace and Sources trees.
 Project paths whose final extension is `.log` (case-insensitive) delegate
 to the existing `userOpenLogPreview`; other recognized files retain normal text,
@@ -165,8 +157,7 @@ system-open and non-project artifact/cockpit commands keep their existing behavi
 Only explicit activation opens/reuses a transient log tab keyed by owner workspace
 and admitted canonical path. The tab has no Monaco buffer, autosave, ordinary-file
 refresh or Sources watcher. An explicit outside-root log open may instead delegate to the system app after native log-root classification; admitted logs, including temporary-root logs, retain the viewer. Revisit from either tree or tool
-links reuses the preview and its setting/view; existing dirty document tabs remain
-intact rather than being migrated or replaced.
+links reuses the preview and its settings without replacing dirty document tabs.
 
 Explicit readable log opens/revisits also record their admitted canonical path in
 ⌘E Recent files, using the existing path-deduplicated, 20-entry MRU. Click and keyboard

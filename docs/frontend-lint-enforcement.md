@@ -27,8 +27,6 @@ qualified names and their `concurrent`, `sequential` and `shuffle` chains. It do
 resolve aliases or computed names, follow option variables or spreads, or inspect Vitest
 configuration.
 
-<a id="resolved-feature-ownership-t0977"></a>
-
 ## Resolved feature ownership
 
 `frontend-boundaries/imports` in the real flat config checks browser production imports
@@ -77,9 +75,8 @@ Per-feature enforcement:
 **Session:** real-config session domain/application type/barrel rejection probes and
 valid pure DTO/domain controls. Every session event adapter and application owner is
 covered by the event-only rule. Approved pure-shared leaves inherit ambient-effect
-and React/JSX restrictions directly from the checked inventory; no blanket exemption
-was added. The old response complexity hotspot was removed after separating state
-projection. See [session workflows](session-event-workflows.md) for exact ownership.
+and React/JSX restrictions from the checked inventory. See [session workflows](session-event-workflows.md)
+for exact ownership.
 
 **Interaction:** inward type/barrel and private-import rejection with valid
 shared/domain controls. Relocated UI/hooks/state keep A13–A15/transport/view-handle
@@ -241,7 +238,7 @@ evidence-based routing; this is not a whole-app event call graph.
 
 `src/app/frontendRecovery.ts` is deliberately not an A14.2 event-only owner. It is
 app-lifetime bootstrap composition that applies validated prior navigation through
-existing state owners, under the narrow [T1393 same-native reset exception](state-architecture.md#same-native-frontend-reset)
+existing state owners, under the narrow [same-native reset exception](state-architecture.md#same-native-frontend-reset)
 and [recovery ownership contract](frontend-reset-recovery.md#owners-and-lifetimes).
 This exemption neither allows ordinary Pi/watcher/notification navigation nor
 disables its other applicable lint rules, including the React effect rule.

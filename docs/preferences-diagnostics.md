@@ -1,4 +1,3 @@
-<a id="preferences-and-diagnostics-t1002-t1285"></a>
 
 # Preferences and diagnostics
 
@@ -38,8 +37,6 @@ lower-bound truncation. Older callers have null ownership, not zero. Logical UTF
 slots can overlap/alias; intentionally open review snapshots may outlive sessions.
 Neither is a physical-memory or leak claim. See [memory export interpretation](dev-bridge/diagnostics.md#production-memory-diagnostic-export).
 
-<a id="passive-session-shell-observations-t1239"></a>
-
 ### Passive session-shell observations
 
 `lib/sessionShellLifetime.ts` is a platform-owned, document-local weak observer,
@@ -48,16 +45,14 @@ the two isolated callbacks without sharing provider lexical scopes. Only the
 existing explicit export samples its fixed windows; the shared v2 projection
 copies numeric fields and fixed roles. No extra About UI, timer,
 finalizer, strong target history, snapshot, GC or native command is introduced.
-See [bounds and interpretation](dev-bridge/diagnostics.md#passive-session-shell-lifetime-observations-t1239):
+See [bounds and interpretation](dev-bridge/diagnostics.md#passive-session-shell-lifetime-observations):
 noncollection is inconclusive, evictions/resets are not reclamation, and counts
 are not bytes, reference paths or a leak/prevention verdict.
-
-<a id="model-and-thinking-defaults-t1729"></a>
 
 ### Model and thinking defaults
 
 Settings prepares future-process model choices while open through the existing
-[shared preparation resource](session-interaction.md#model-choices-and-authentication-presentation-t1727).
+[shared preparation resource](session-interaction.md#model-choices-and-authentication-presentation).
 The model picker opens immediately, including during preparation. Exact thinking
 metadata already available for the default model can open its chooser without waiting
 for another provider. Otherwise thinking remains capability-dependent; no levels are
@@ -95,8 +90,6 @@ the feature off. Settings apply to all workspaces at the next eligible turn end.
 See [unrecorded stops](kanban-workflows.md#automatic-continuation-after-an-unrecorded-stop)
 for the stop rules and exclusions.
 
-<a id="deliberate-toolbar-details-t1530"></a>
-
 ## Deliberate toolbar details
 
 Full widget-owned details open on 1000 ms hover or immediate keyboard
@@ -121,8 +114,6 @@ Pointer/focus travel preserves access to Copy with a 1200 ms departure grace.
 Close/Escape restore opener focus without reopening; outside pointer preserves
 its target action. Repair and other primary actions keep their existing
 confirmation and identity checks; merely reading or copying details initiates none.
-
-<a id="memory-indicator-visibility-and-current-run-history-t1347"></a>
 
 ## Memory indicator visibility and current-run history
 
@@ -184,8 +175,6 @@ indicator/Settings/EditorArea tests prove hidden startup, pending success/failur
 repeated toggles, no sample storage, modal disposal, copy/Escape and navigation.
 Short isolated live smoke verifies presentation, not a real-time six-hour soak.
 
-<a id="separate-pitools-footprint-t1525"></a>
-
 ### Separate Pi/tools footprint
 
 Memory details groups **CLI processes** as a smaller third physical-footprint metric
@@ -216,8 +205,6 @@ change is introduced.
 Native/domain fixtures cover scope, churn and cost; connected MemoryIndicator tests
 protect copy/ARIA, independent freshness, hidden/unmount behavior and primary exclusion.
 
-<a id="scheduler-execution-visibility-t1247"></a>
-
 ## Scheduler execution visibility
 
 The toolbar Scheduler dialog is **observation-only**. While open (and only then) it reads `get_scheduler_observations` plus process-memory frontend facts every two seconds in a completion-delayed loop. Opening, reading, Close and Escape never request a poll, scan, sync, cleanup, merge, worker or preference change, and it never mounts Git's effectful background projection.
@@ -238,13 +225,11 @@ Quiet-turn status checks have no Scheduler presentation, including running, fail
 
 **Classification** follows structured owner results: monitors fail on execution errors or missing prerequisites (an observed failed CI verdict alone does not; remote contention is neutral); maintenance fails on a failed sweep/helper or failed count (cancelled is neutral); Git skipped/partial follow-up is neutral and errors fail; frontend reconciliation reports uncertainty as explicit health facts; process cleanup with errors fails (disabled is neutral); memory needs a verified usable snapshot; heartbeat uses the actual log append result.
 
-**Storage estimates detail.** Initial observation, then five minutes after completion. A budget-limited traversal is **incomplete**, not failure: valid best-effort attempts show **Success**, **Success with warnings** or **Completed with warnings**, keeping execution separate from coverage. Pending roots, retained errors, shared uncertainty and cache degradation stay visible; the raw outcome, stage, work, cursor and shared counts and opaque root causes (`cacheError`, root `stage`, `resourceLimit`) sit in the collapsed, keyboard-operable **Storage diagnostics**. IO/admission/resource/depth/numeric failures are Failure; cancellation is neutral. Reused cached roots are not proof of remeasurement. Cache write failure is separate from traversal failure. Root IDs expose no paths or task text. Absent historical fields mean unavailable, not "no failure". Do not inflate caps or erase a valid prior cache slot to make warnings disappear. See [Files storage estimates](workspace-browsing.md#files-storage-estimates-t1512).
+**Storage estimates detail.** Initial observation, then five minutes after completion. A budget-limited traversal is **incomplete**, not failure: valid best-effort attempts show **Success**, **Success with warnings** or **Completed with warnings**, keeping execution separate from coverage. Pending roots, retained errors, shared uncertainty and cache degradation stay visible; the raw outcome, stage, work, cursor and shared counts and opaque root causes (`cacheError`, root `stage`, `resourceLimit`) sit in the collapsed, keyboard-operable **Storage diagnostics**. IO/admission/resource/depth/numeric failures are Failure; cancellation is neutral. Reused cached roots are not proof of remeasurement. Cache write failure is separate from traversal failure. Root IDs expose no paths or task text. Absent historical fields mean unavailable, not "no failure". Do not inflate caps or erase a valid prior cache slot to make warnings disappear. See [Files storage estimates](workspace-browsing.md#files-storage-estimates).
 
 **Presentation details.** Latest execution shows outcome, localized start time, instance attribution and **executed in** duration (`7s 120ms`, `85ms`, `0s` below a minute; `1m 0s`, `60m 0s` above, no wrapping); missing timing or clock rollback shows `executed in —`. Running keeps the previous result. Refresh keeps open disclosures; modal Tab/Shift+Tab covers visible controls and focus returns to the opener.
 
 **Ownership.** `shared/schedulerObservations.ts` owns the framework-free contract, bounded registry and inventory projection; `lib/schedulerObservations.ts` is the frontend process-memory adapter; native `scheduler_observations.rs` owns native facts, copied by the Tauri command without IO. This is diagnostic memory, not Redux UI intent, job authority or persisted history: one current attempt and latest completion per job/scope, at most 32 retired scopes, no prompts, tool inputs or raw provider output. Generation/attempt identity rejects stale results. Starts are recorded after owner eligibility checks (automatic Git after mutex, preference, generation and resource admission). Observation can never change job results, timers, cancellation, notifications or authority. The development/full bridge `scheduler-smoke` seeds `[fixture]`-attributed presentation facts only; production rejects it.
-
-<a id="scheduled-cleanup-settings-t1569"></a>
 
 ## Scheduled cleanup settings
 
@@ -282,8 +267,6 @@ are not scanned. Prerequisite/setup checks remain unchanged; no Pi/auth probes,
 selection, writes, adoption or worker starts are performed. Native disposable fixtures
 and `workspaceDrift.test.tsx` protect these boundaries and stale-result isolation.
 
-<a id="claude-code-subscription-t1716"></a>
-
 ## Claude Code subscription
 
 The feature-local `ClaudeCodeSubscriptionSection` uses one acknowledged native
@@ -295,8 +278,6 @@ reject late replies and saves/rechecks exclude overlapping UI IO. Missing CLI ca
 enable; saved On remains disableable. The adjacent accessible disclosure retains the
 full historical warning; essential billing/privacy/application meaning stays visible.
 [Integration behavior and limits](claude-code-subscription.md) owns the full contract.
-
-<a id="web-inspector-opt-in-t2271"></a>
 
 ## Web Inspector opt-in
 

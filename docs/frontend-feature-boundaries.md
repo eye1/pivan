@@ -10,8 +10,6 @@ Tests and `src/piExtensions/**` are explicitly outside the browser inventory.
 [App composition](frontend-app-composition.md) owns the final app/platform/shared
 map, type/runtime distinction, connected evidence and change-impact probes.
 
-<a id="public-contract-contraction-t1019"></a>
-
 ## Public contract contraction
 
 [Public contracts](frontend-public-contracts.md) owns retained modules' actual foreign
@@ -22,8 +20,6 @@ Inventory tests require actual foreign consumers and exact observed owner depend
 with real-config rejection fixtures for all retired paths. No runtime wrapper or
 behavior change is introduced.
 
-<a id="session-events-t0991"></a>
-
 ## Session events
 
 Session event routing and reconciliation live behind the framework-independent
@@ -31,8 +27,6 @@ Session event routing and reconciliation live behind the framework-independent
 at `src/features/session-events/index.ts`. See [session event workflows](session-event-workflows.md)
 for state lifetimes, capability contracts, protected behavioral evidence, approved
 stale-completion correction and exact successor compatibility responsibilities.
-
-<a id="session-launch-t0992"></a>
 
 ## Session launch
 
@@ -46,19 +40,14 @@ consumers support background creator delegation: app-mounted `useCreatorRequests
 `openCreatorSession`. Request reconciliation stays launch-owned/private; the
 notification is a serialized session target, not a generic action framework.
 
-<a id="session-interaction-t0993"></a>
-
 ## Session interaction
 
 [Session interaction](session-interaction.md) owns input/auth/hydration workflows,
-transcript/questionnaire view models, local UI/hooks and the original Redux session
-state. Shared activity records no longer depend on Redux types. Cancellation during
+transcript/questionnaire view models, local UI/hooks and Redux session state. Shared activity records do not depend on Redux types. Cancellation during
 pending auth listener registration suppresses late startup and disposes its
 listener under explicit operator approval; already-admitted credential operations
 retain their semantics. Existing connected stories, direct workflow tests and
 native-adapter contract fixtures distinguish frontend evidence from native authority.
-
-<a id="kanban-workflows-t0995"></a>
 
 ## Kanban workflows
 
@@ -67,8 +56,6 @@ capabilities, real codecs, feature-local board/state/event adapters, exact await
 failure semantics and connected/durable evidence boundaries. Saved Resume HITL gates
 are preserved under explicit operator approval. Native admission remains unchanged.
 
-<a id="cockpit-projections-t0996"></a>
-
 ## Cockpit projections
 
 [Cockpit projections](cockpit-projections.md) owns artifact reads/activation capabilities,
@@ -76,8 +63,6 @@ pure parsing/activity/inspection projections, feature-local UI and explicit user
 Shared session/diff facts retain one state owner; app composition binds workspace,
 receipt, naming and Kanban effects without a public feature cycle. The only approved
 behavior correction rejects late activation after origin removal or RPC remapping.
-
-<a id="workspace-browsing-t0997"></a>
 
 ## Workspace browsing
 
@@ -88,8 +73,6 @@ selected-workspace retention lifetime are app composition. Operator-approved
 instance cleanup cancels queued work and isolates stale disposers; no other behavior
 or native authority changes. Exact successor edges remain in the checked inventory.
 
-<a id="editor-documents-t0998"></a>
-
 ## Editor documents
 
 [Editor documents](editor-documents.md) owns document capability workflows, pure
@@ -99,8 +82,6 @@ The operator-approved autosave correction preserves newer local text/dirty state
 an older save completes. Connected, use-case and native-adapter evidence remain distinct
 from disposable native smoke. Exact compatibility edges and public APIs are checked.
 
-<a id="git-workflows-t0999"></a>
-
 ## Git workflows
 
 [Git workflows](git-workflows.md) owns explicit status/sync/scheduling capabilities,
@@ -109,8 +90,6 @@ process cleanup remain platform-owned; shared Git contracts and app-level file-e
 composition keep the public graph acyclic. Existing timing, diagnostics, mutation
 gates, state lifetimes and protected connected outcomes are unchanged.
 
-<a id="onboarding-workflows-t1000"></a>
-
 ## Onboarding workflows
 
 [Onboarding workflows](onboarding-workflows.md) owns pure readiness/action gates,
@@ -118,8 +97,6 @@ explicit prepare/confirm capabilities, form/lifecycle adapters and diagnostics.
 Review generations reject superseded scaffold results and disposal suppresses
 frontend follow-ups under explicit operator approval. Existing native operations,
 confirmation, auth distinctions and single form-state ownership remain unchanged.
-
-<a id="monitoring-workflows-t1001"></a>
 
 ## Monitoring workflows
 
@@ -132,8 +109,6 @@ final Remote CI repair confirmation; that acyclic UI dependency does not move
 publication or Start authority. Connected snapshot/recovery/disposal stories and
 production-adapter fixtures retain behavior and distinguish frontend history
 callbacks from native persistence.
-
-<a id="preferences-and-diagnostics-t1002"></a>
 
 ## Preferences and diagnostics
 
@@ -223,6 +198,5 @@ public contracts, and retain connected anchors. Adding a file inside a declared
 feature needs no ownership-list edit; all files still enter coverage and graph checks.
 The named feature owners above own their contracts. App owns bootstrap/store/provider
 and cross-feature wiring; platform owns transport/environment mechanics; shared owns
-reused leaves. None is an unassigned cleanup bucket, and no temporary migration ledger
-remains. Roll back dependent source changes in reverse order or use a compatible
+reused leaves. Roll back dependent source changes in reverse order or use a compatible
 forward fix; do not migrate persisted data for a source-ownership change.
