@@ -171,7 +171,12 @@ export function PiReadinessPanel({
             a Pivan AI session.
           </p>
         </div>
-        <button type="button" className="secondary-button" onClick={refresh} disabled={busy}>
+        <button
+          type="button"
+          className="secondary-button"
+          onClick={() => void refresh()}
+          disabled={busy}
+        >
           {busy ? "Checking…" : "Retry Pi checks"}
         </button>
       </div>

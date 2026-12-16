@@ -50,7 +50,7 @@ export function RecentsPickerModal() {
   const openEntry = useCallback(
     (entry: RecentsEntry | undefined) => {
       if (!entry) return;
-      dispatch(openFile({ path: entry.path, source: entry.source }));
+      void dispatch(openFile({ path: entry.path, source: entry.source }));
       dispatch(userRecentsPickerHidden());
     },
     [dispatch],

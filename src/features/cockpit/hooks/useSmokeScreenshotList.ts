@@ -39,7 +39,7 @@ export function useSmokeScreenshotList(workspaceRoot: string | null, taskPath: s
         busy = false;
         if (!disposed && visible()) {
           if (startedGeneration !== generation) void refresh();
-          else timer = setTimeout(refresh, 2000);
+          else timer = setTimeout(() => void refresh(), 2000);
         }
       }
     }

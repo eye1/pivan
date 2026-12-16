@@ -1,7 +1,7 @@
-import { ESLint } from "eslint";
 import { assert, describe, expect, it } from "vitest";
+import { createVirtualPathEslint } from "./virtualEslint";
 
-const eslint = new ESLint();
+const eslint = createVirtualPathEslint();
 const effectRule = "no-user-action-in-effect/no-user-dispatch-in-effect";
 const harnessRule = "no-harness-ui-dispatch/no-harness-ui-dispatch";
 const appRule = "no-app-tsx-prop-relay/no-app-tsx-prop-relay";

@@ -1,9 +1,10 @@
 # Frontend lint enforcement
 
 `npm run lint` checks `src/` with the real flat config in `eslint.config.mjs`.
-`npm test -- src/__tests__/eslintArchitectureRules.repo.test.ts src/__tests__/eslintArchitectureBoundaries.repo.test.ts`
-exercises detection, valid controls and file routing through ESLint itself; the same tests run in the
-normal Vitest CI shards. A green source baseline alone does not prove rejection.
+The [lint enforcement](../src/__tests__/frontendLintEnforcement.repo.test.ts) and
+[architecture](../src/__tests__/eslintArchitectureRules.repo.test.ts) suites exercise
+rejected and valid controls and file routing through ESLint; they run in the normal
+Vitest CI shards. A green source baseline alone does not prove rejection.
 
 Production files follow the [production file-size rule](development-testing.md#production-file-sizes).
 The separate ESLint `max-lines` limit for `src/__tests__/` still applies.
@@ -135,13 +136,10 @@ when timing, cancellation, focus and saved intent remain equivalent. Intentional
 request-lifetime synchronization, external-clock refresh or identity invalidation
 may instead use a narrow `eslint-disable-next-line react-hooks/set-state-in-effect -- <specific reason>`
 at the reported diagnostic. Explain the particular lifetime/order requirement, not
-just “intentional effect”; remove unused disables. Do not use file/directory
-exemptions, blanket baselines, or move work to layout effects/timers merely to hide
+just “intentional effect”. Do not use file/directory exemptions, blanket
+baselines, or move work to layout effects/timers merely to hide
 a diagnostic. The real-config suite checks an unsuppressed error, a legitimate
 gesture control and a reasoned local exception.
-
-`react-hooks/exhaustive-deps` remains a warning. Source lint requires zero errors,
-not zero total warnings; unrelated warnings still need an honest disposition.
 
 ## Custom architecture checks
 
@@ -265,12 +263,22 @@ boundaries. There is no production dead-code exclusion.
 
 <a id="t873-incremental-candidate-measurement"></a>
 
-## Incremental candidate enforcement
+## Production lint and warning policy
 
-The enabled candidate rules are `sonarjs/no-inverted-boolean-check` and
-`sonarjs/no-element-overwrite`, with focused rejected/accepted controls and no
+`npm run lint` fails on any error or warning, including `react-hooks/exhaustive-deps`
+and warnings inherited from presets. Unused ESLint disable directives are errors.
+Every production `eslint-disable`, `eslint-disable-line` and
+`eslint-disable-next-line` needs a non-empty ` -- <reason>` description. Use the
+narrowest applicable directive; test files don't allow inline configuration.
+
+TypeScript project service checks production `src/` TypeScript and TSX (including
+Pi extensions, excluding `src/__tests__/`). `no-floating-promises` and
+`no-misused-promises` require awaiting ordered work, handling rejection, or explicitly
+detaching work that already handles its errors. Synchronous event callbacks must
+not return promises. `switch-exhaustiveness-check` requires union cases to be
+handled explicitly or by an intentional default.
+
+Production functions have cyclomatic complexity at most 55 and cognitive
+complexity at most 80. The production SonarJS rules also reject inverted boolean
+checks and element overwrites. Adopt or tighten rules at zero findings without
 baseline suppressions or raised thresholds.
-Zero findings is not universal absence of noise. Source lint, rule fixtures
-and native screenshot-transport smoke prove different boundaries; no runtime-source
-change or screenshot is implied by a configuration-only measurement. Roll back the
-scoped config/tooling/test change without a persisted-data migration.

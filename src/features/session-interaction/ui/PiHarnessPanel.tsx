@@ -332,7 +332,7 @@ export function PiHarnessPanel({
     [cockpitTaskArtifacts],
   );
   const handleActivityMarkdownLinkClick = useCallback(
-    (rawHref: string | undefined) => openSessionActivityLink(dispatch, workspaceRoot, rawHref),
+    (rawHref: string | undefined) => void openSessionActivityLink(dispatch, workspaceRoot, rawHref),
     [dispatch, workspaceRoot],
   );
 

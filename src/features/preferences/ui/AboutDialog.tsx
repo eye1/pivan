@@ -345,7 +345,7 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
           <button
             className="secondary-button compact-button"
             disabled={!diagnosticSummary}
-            onClick={copyDiagnostics}
+            onClick={() => void copyDiagnostics()}
           >
             Copy diagnostics
           </button>

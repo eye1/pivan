@@ -347,7 +347,7 @@ export function TaskCockpitPane() {
         onHydrateCompactEntry={hydrateCompactActivityEntry}
         durableSessionPath={inspectionSessionPath}
         onOpenMarkdownLink={(href) =>
-          void handleMarkdownLinkClick(`${workspaceRoot ?? ""}/__pi_rpc_activity__.md`, href)
+          handleMarkdownLinkClick(`${workspaceRoot ?? ""}/__pi_rpc_activity__.md`, href)
         }
         resolveFileReference={resolveFileReference}
       />
@@ -419,7 +419,9 @@ export function TaskCockpitPane() {
           mode="cockpit"
           className="task-cockpit-details-scroll"
           onOpenArtifact={(nextTask, fileName) =>
-            dispatch(openTaskArtifactForTask({ task: nextTask, fileName, source: "task-cockpit" }))
+            void dispatch(
+              openTaskArtifactForTask({ task: nextTask, fileName, source: "task-cockpit" }),
+            )
           }
           onResumeDispatcher={resumeDetailsDispatcher}
           dispatcherSaving={dispatcherSaving}
@@ -584,7 +586,9 @@ export function TaskCockpitPane() {
           roots={comparisonRoots}
           comparison={comparison}
           active={activeCockpitTab === "git"}
-          onRevealFile={(file) => dispatch(revealFileInProjectBrowser({ filePath: file.path }))}
+          onRevealFile={(file) =>
+            void dispatch(revealFileInProjectBrowser({ filePath: file.path }))
+          }
         />
       )}
       {activeCockpitTab !== "session" && activeCockpitTab !== "git" && (

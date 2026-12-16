@@ -23,7 +23,7 @@
     "ci:local-full": "bash scripts/local-full-ci.sh --final",
     "ci:local-full:applicability": "python3 scripts/local_full_ci_applicability.py",
     "test:coverage": "vitest run --coverage",
-    "lint": "node scripts/check_frontend_test_types.mjs && node scripts/check_frontend_decisions.mjs && eslint src/",
+    "lint": "node scripts/check_frontend_test_types.mjs && node scripts/check_frontend_decisions.mjs && eslint --max-warnings=0 src/",
     "format": "npm run -s format:js && npm run -s format:rust",
     "format:fix": "npm run -s format:js:fix && npm run -s format:rust:fix",
     "format:js": "prettier --check src/ --log-level warn",

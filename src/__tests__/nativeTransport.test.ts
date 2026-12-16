@@ -1,6 +1,6 @@
-import { ESLint } from "eslint";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mockInvoke, mockListen, resetTauriMocks } from "./__mocks__/tauri";
+import { createVirtualPathEslint } from "./virtualEslint";
 
 const mockEmit = vi.fn(async () => {});
 vi.mock("@tauri-apps/api/core", () => ({ invoke: mockInvoke }));
@@ -37,7 +37,7 @@ describe("native transport seam with demo off", () => {
 });
 
 describe("native transport lint guard", () => {
-  const eslint = new ESLint();
+  const eslint = createVirtualPathEslint();
   async function violations(code: string, filePath: string) {
     const [result] = await eslint.lintText(code, { filePath });
     expect(result.messages.filter((message) => message.fatal)).toEqual([]);

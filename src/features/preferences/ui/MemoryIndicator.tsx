@@ -90,7 +90,7 @@ export function MemoryIndicator({ visible = true }: { visible?: boolean }) {
       } finally {
         if (!cancelled) {
           setNow(Date.now());
-          timer = window.setTimeout(refresh, MEMORY_TREND_CONSTANTS.pollMs);
+          timer = window.setTimeout(() => void refresh(), MEMORY_TREND_CONSTANTS.pollMs);
         }
       }
     };

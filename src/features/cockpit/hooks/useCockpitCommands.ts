@@ -54,7 +54,7 @@ export function useCockpitCommands({
 
   const handleMarkdownLinkClick = useCallback(
     (tabPath: string, href: string | undefined) =>
-      openMarkdownLink(dispatch, {
+      void openMarkdownLink(dispatch, {
         basePath: tabPath,
         href,
         source: tabPath.endsWith("/__pi_rpc_activity__.md") ? "project" : "task-artifact",

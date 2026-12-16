@@ -401,7 +401,7 @@ function SelectExistingPanel({ flow }: { flow: WorkspaceSetupFlow }) {
         <button
           type="button"
           className="primary-button"
-          onClick={actions.handlePickSelected}
+          onClick={() => void actions.handlePickSelected()}
           disabled={workspace.busy || workspace.workspaceActionGate.blocked}
         >
           {workspace.busy ? "Opening…" : "Choose folder…"}
@@ -415,7 +415,7 @@ function SelectExistingPanel({ flow }: { flow: WorkspaceSetupFlow }) {
         <button
           type="button"
           className="secondary-button"
-          onClick={actions.handleValidateSelected}
+          onClick={() => void actions.handleValidateSelected()}
           disabled={
             workspace.busy ||
             workspace.workspaceActionGate.blocked ||
@@ -427,7 +427,7 @@ function SelectExistingPanel({ flow }: { flow: WorkspaceSetupFlow }) {
         <button
           type="button"
           className="primary-button"
-          onClick={actions.handleConnectSelected}
+          onClick={() => void actions.handleConnectSelected()}
           disabled={
             workspace.busy || workspace.workspaceActionGate.blocked || !workspace.validation?.valid
           }
@@ -456,7 +456,7 @@ function CloneWorkspacePanel({ flow }: { flow: WorkspaceSetupFlow }) {
         <button
           type="button"
           className="secondary-button"
-          onClick={actions.handlePickCloneDestination}
+          onClick={() => void actions.handlePickCloneDestination()}
           disabled={workspace.busy || workspace.workspaceActionGate.blocked}
         >
           {workspace.busy ? "Opening…" : "Choose parent folder…"}
@@ -505,7 +505,7 @@ function CloneWorkspacePanel({ flow }: { flow: WorkspaceSetupFlow }) {
         <button
           type="button"
           className="secondary-button"
-          onClick={actions.handlePrepareClone}
+          onClick={() => void actions.handlePrepareClone()}
           disabled={
             workspace.busy ||
             workspace.workspaceActionGate.blocked ||
@@ -518,7 +518,7 @@ function CloneWorkspacePanel({ flow }: { flow: WorkspaceSetupFlow }) {
         <button
           type="button"
           className="primary-button"
-          onClick={actions.handleClone}
+          onClick={() => void actions.handleClone()}
           disabled={
             workspace.busy ||
             workspace.workspaceActionGate.blocked ||
@@ -567,7 +567,7 @@ function CreateWorkspacePanel({ flow }: { flow: WorkspaceSetupFlow }) {
         <button
           type="button"
           className="primary-button"
-          onClick={actions.handlePickCreateDestination}
+          onClick={() => void actions.handlePickCreateDestination()}
           disabled={workspace.busy || workspace.workspaceActionGate.blocked}
         >
           {workspace.busy ? "Opening…" : "Choose destination…"}
@@ -605,7 +605,7 @@ function CreateWorkspacePanel({ flow }: { flow: WorkspaceSetupFlow }) {
         <button
           type="button"
           className="secondary-button"
-          onClick={actions.handlePrepareScaffold}
+          onClick={() => void actions.handlePrepareScaffold()}
           disabled={
             workspace.busy ||
             workspace.workspaceActionGate.blocked ||
@@ -617,7 +617,7 @@ function CreateWorkspacePanel({ flow }: { flow: WorkspaceSetupFlow }) {
         <button
           type="button"
           className="primary-button"
-          onClick={actions.handleCreateScaffold}
+          onClick={() => void actions.handleCreateScaffold()}
           disabled={
             workspace.busy ||
             workspace.workspaceActionGate.blocked ||

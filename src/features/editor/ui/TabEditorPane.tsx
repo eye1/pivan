@@ -111,7 +111,7 @@ export function TabEditorPane({
       if (editor) {
         const content = editor.getValue();
         dirtyRef.current = false;
-        dispatch(saveTabContent({ tabId: tab.id, path: tab.path, content }));
+        void dispatch(saveTabContent({ tabId: tab.id, path: tab.path, content }));
       }
     }, 750);
   }, [tab.id, tab.path, tab.isReadOnly, tab.kind, dispatch, editorPaneRendered]);
@@ -300,7 +300,7 @@ export function TabEditorPane({
     mountedEditorRef.current = null;
     setMountedEditor(null);
     if (snapshot?.hasEditor && snapshot.content !== snapshot.tab.savedContent) {
-      dispatch(
+      void dispatch(
         saveTabContent({
           tabId: snapshot.tab.id,
           path: snapshot.tab.path,
@@ -382,7 +382,7 @@ export function TabEditorPane({
 
   const handleMarkdownLinkClick = useCallback(
     (href: string | undefined) =>
-      openMarkdownLink(dispatch, {
+      void openMarkdownLink(dispatch, {
         basePath: tab.path,
         href,
         source:

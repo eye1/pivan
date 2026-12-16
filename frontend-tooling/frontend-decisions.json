@@ -77,8 +77,8 @@
     },
     {
       "path": "src/features/editor/ui/TabEditorPane.tsx",
-      "bytes": 15805,
-      "reason": "Holds Monaco editor integration, preview and view-state restoration."
+      "bytes": 15820,
+      "reason": "Keeps Monaco view-state restoration and explicitly detaches autosave and markdown-link work at the existing UI boundaries."
     },
     {
       "path": "src/features/kanban/ui/KanbanVelocityDialog.tsx",

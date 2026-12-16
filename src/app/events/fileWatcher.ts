@@ -150,7 +150,7 @@ export function startFileWatcherScope(
             (registeredGeneration !== generation || !registeredDirectories.has(path)) &&
             visibleScratchDirectories(getState()).includes(path)
           )
-            dispatch?.(
+            void dispatch?.(
               ensureDirectoryLoaded({
                 path,
                 forceRefresh: true,
@@ -360,10 +360,10 @@ export function startFileWatcherListener(
 
     const refreshGitFromMetadata = () => {
       if (!isGitSurfaceLive(getState())) return;
-      dispatch(loadAllGitStatus({ background: true, throttle: true }));
+      void dispatch(loadAllGitStatus({ background: true, throttle: true }));
       const selectedDiffPath = getState().git.selectedDiffPath;
       if (selectedDiffPath) {
-        dispatch(
+        void dispatch(
           loadDiff({
             path: selectedDiffPath,
             openTabs: Object.values(getState().tabs.byId),
@@ -471,14 +471,14 @@ export function startFileWatcherListener(
           coalescedDispatch(`refreshCockpitContent:${sessionId}`, () => {
             const paths = [...(cockpitRefreshPathsBySession.get(sessionId) ?? [])];
             cockpitRefreshPathsBySession.delete(sessionId);
-            dispatch(refreshCockpitContentForTouchedFiles({ sessionId, filePaths: paths }));
+            void dispatch(refreshCockpitContentForTouchedFiles({ sessionId, filePaths: paths }));
           });
           coalescedDispatch(
             `settleCockpitContent:${sessionId}`,
             () => {
               const paths = [...(cockpitSettlePathsBySession.get(sessionId) ?? [])];
               cockpitSettlePathsBySession.delete(sessionId);
-              dispatch(refreshCockpitContentForTouchedFiles({ sessionId, filePaths: paths }));
+              void dispatch(refreshCockpitContentForTouchedFiles({ sessionId, filePaths: paths }));
             },
             250,
             null,
@@ -487,7 +487,7 @@ export function startFileWatcherListener(
 
         const taskPath = deriveTaskPathFromLockPath(payload.path, getState());
         if (taskPath) {
-          dispatch(
+          void dispatch(
             processTaskActivatedForLivePiRpcSession({ taskPath, filePaths: [payload.path] }),
           );
         }
@@ -496,11 +496,11 @@ export function startFileWatcherListener(
       if (routes.refreshTabs) {
         const refreshPath = routes.refreshTabs;
         coalescedDispatch(`refreshTabs:${refreshPath}`, () => {
-          dispatch(refreshOpenCleanTabsFromDisk(refreshPath));
+          void dispatch(refreshOpenCleanTabsFromDisk(refreshPath));
         });
         coalescedDispatch(
           `settleTabs:${refreshPath}`,
-          () => dispatch(refreshOpenCleanTabsFromDisk(refreshPath)),
+          () => void dispatch(refreshOpenCleanTabsFromDisk(refreshPath)),
           250,
           null,
         );
@@ -519,7 +519,7 @@ export function startFileWatcherListener(
           "loadAllGitStatus",
           () => {
             if (isGitSurfaceLive(getState()))
-              dispatch(loadAllGitStatus({ background: true, throttle: true }));
+              void dispatch(loadAllGitStatus({ background: true, throttle: true }));
           },
           GIT_DEBOUNCE_MS,
           1000,
@@ -527,7 +527,7 @@ export function startFileWatcherListener(
       }
       if (routes.refreshDiffPath) {
         coalescedDispatch(`loadDiff:${routes.refreshDiffPath}`, () => {
-          dispatch(
+          void dispatch(
             loadDiff({
               path: routes.refreshDiffPath!,
               openTabs: Object.values(getState().tabs.byId),
@@ -554,7 +554,7 @@ export function startFileWatcherListener(
               !visibleWorkspaceDirectories(fresh).includes(directoryPath))
           )
             return;
-          dispatch(
+          void dispatch(
             ensureDirectoryLoaded({
               path: directoryPath,
               forceRefresh: true,

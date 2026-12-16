@@ -31,7 +31,7 @@ export function useSchedulerObservations(workspaceRoot: string | null) {
         nativeAvailable,
         error,
       });
-      timer = setTimeout(refresh, 2000);
+      timer = setTimeout(() => void refresh(), 2000);
     };
     void refresh();
     return () => {
