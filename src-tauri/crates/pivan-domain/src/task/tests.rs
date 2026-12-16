@@ -1,3 +1,5 @@
+mod wire_tests;
+
 use super::{identity::*, metadata::*};
 
 #[test]

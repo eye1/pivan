@@ -1,6 +1,8 @@
 #[cfg(test)]
 mod contract {
     use super::super::*;
+    use crate::test_support::task_world::{kanban, write_kanban, write_status, TaskWorld};
+    use pivan_domain::task::metadata::{KanbanHitlGates, KanbanScheduler};
     use std::os::unix::fs::PermissionsExt;
 
     #[test]
@@ -191,14 +193,13 @@ mod contract {
         let task = fixture.a.to_str().unwrap();
         let history = "/session/a.jsonl";
         let path = fixture.a.join("kanban.json");
-        let checklist = fixture.a.join("checklist.md");
-        let active = json!({
-            "currentLane": "Coding", "substate": "Running",
-            "hitlGates":{"qaManualSmoke":false,"reviewPr":false,"deployRelease":false},
-            "scheduler":{"runId":"run-1","runState":"running","taskPath":task,
-                "piSession":"rpc-1 cockpit:12","piSessionPath":history,"pauseRequested":null,"stopRequested":null}
-        });
-        fs::write(&checklist, "## Status: 🟡 In progress\n").unwrap();
+        let mut active = kanban("Coding", "Running");
+        active.hitl_gates = Some(KanbanHitlGates::default());
+        let mut scheduler = worker("running", "rpc-1 cockpit:12", history);
+        scheduler.task_path = Some(task.into());
+        active.scheduler = Some(scheduler);
+        let active = serde_json::to_value(active).unwrap();
+        write_status(&fixture.a, "🟡 In progress");
         write(&path, &active).unwrap();
         assert!(fixture
             .channel
@@ -264,12 +265,12 @@ mod contract {
             .channel
             .check_auto_continue(task, "rpc-1", "/another-history")
             .is_err());
-        fs::write(&checklist, "## Status: 🔴 Blocked\n").unwrap();
+        write_status(&fixture.a, "🔴 Blocked");
         assert!(fixture
             .channel
             .check_auto_continue(task, "rpc-1", history)
             .is_err());
-        fs::write(&checklist, "## Status: 🟡 In progress\n").unwrap();
+        write_status(&fixture.a, "🟡 In progress");
         fixture.channel.invalidate();
         assert!(fixture
             .channel
@@ -277,17 +278,27 @@ mod contract {
             .is_err());
     }
 
+    fn worker(state: &str, session: &str, history: &str) -> KanbanScheduler {
+        KanbanScheduler {
+            run_id: Some("run-1".into()),
+            run_state: Some(state.into()),
+            pi_session: Some(session.into()),
+            pi_session_path: Some(history.into()),
+            ..Default::default()
+        }
+    }
+
     impl Fixture {
         fn new() -> Self {
             let root = tempfile::tempdir().unwrap();
             let workspace = root.path().canonicalize().unwrap();
-            let a = workspace.join("epics/E0005-test/T0001-first");
-            let b = workspace.join("epics/E0005-test/T0002-second");
-            let c = workspace.join("epics/E0006-other/T0003-third");
-            for path in [&a, &b, &c] {
-                fs::create_dir_all(path).unwrap();
-                fs::write(path.join("checklist.md"), "## Status: 🟡 Not started\n").unwrap();
-                write(&path.join("kanban.json"), &json!({"scheduler":null})).unwrap();
+            let world = TaskWorld::new(&workspace);
+            let a = world.task("E0005-test", "T0001-first", "🟡 Not started");
+            let b = world.task("E0005-test", "T0002-second", "🟡 Not started");
+            let c = world.task("E0006-other", "T0003-third", "🟡 Not started");
+            let idle = kanban("Intake", "Ready");
+            for task in [&b, &c] {
+                write_kanban(task, &idle);
             }
             fs::create_dir(workspace.join("runtime")).unwrap();
             write(
@@ -299,7 +310,9 @@ mod contract {
             let verifier = workspace.join(".test-bin/pivan-harness");
             fs::write(&verifier, "#!/usr/bin/env python3\nimport json,sys,pathlib\nr=json.load(sys.stdin)\nif pathlib.Path(r['workspace'],'blocked').exists(): sys.exit(1)\nprint(json.dumps(dict(version=1,id=r['id'],operation=r['operation'],ok=True,result={'digest':'a'*64},effects=[],error=None)))\n").unwrap();
             fs::set_permissions(verifier, fs::Permissions::from_mode(0o755)).unwrap();
-            write(&a.join("kanban.json"), &json!({"scheduler":{"runId":"run-1","piSession":"rpc-1","piSessionPath":"/session/a.jsonl","runState":"preflight"}})).unwrap();
+            let mut active = kanban("Intake", "Ready");
+            active.scheduler = Some(worker("preflight", "rpc-1", "/session/a.jsonl"));
+            write_kanban(&a, &active);
             let channel = Channel::provision(
                 &workspace.join("channels"),
                 &workspace,
@@ -707,7 +720,7 @@ mod contract {
         let original =
             crate::task_successor::chain_snapshot(&f.workspace(), f.a.to_str().unwrap()).unwrap();
         crate::task_successor::approve_chain(&f.workspace(), &original).unwrap();
-        fs::write(f.a.join("checklist.md"), "## Status: 🟡 In progress\n").unwrap();
+        write_status(&f.a, "🟡 In progress");
         let mut metadata = read(&f.a.join("kanban.json")).unwrap();
         metadata["scheduler"]["runState"] = json!("running");
         write(&f.a.join("kanban.json"), &metadata).unwrap();
