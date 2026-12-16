@@ -228,7 +228,6 @@ Rank slices by expected test savings against effort and risk. Extract the decisi
 |   5 | Cockpit actions      | `useCockpitWidgetAnalysisAction`, `useCockpitFrictionProposalAction`, `useCockpitActivityHydration` |    5 tests, 57 KB |
 |   8 | Pi auth dialog       | `usePiAuthDialogController`                                                                         |    2 tests, 36 KB |
 |   9 | Pi harness panel     | `PiHarnessPanel`, `usePiHarnessInputController`                                                     |    3 tests, 48 KB |
-|  10 | Remote CI repair     | `RemoteCiRepairDialog`, `useRemoteCiRepair`                                                         |     1 test, 10 KB |
 |  11 | Recents picker       | `RecentsPickerModal`                                                                                |    2 tests, 16 KB |
 |  12 | App lifecycle        | `useAppLifecycle`, `nativeEditMenu`                                                                 |     1 test, 13 KB |
 
