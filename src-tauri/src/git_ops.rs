@@ -22,6 +22,7 @@ use pivan_domain::git_inspection::normalize_git_hub_remote;
 use pivan_domain::git_inspection::{
     parse_git_status_line, GitChangedFile, GitRepoCandidate, GitRepoStatus, GitRootKind,
 };
+use pivan_domain::task::identity::valid_task_reference;
 use pivan_domain::workspace::files::MAX_FILE_SIZE;
 mod comparison;
 pub(crate) mod inspection;
@@ -576,26 +577,15 @@ fn filter_task_locks_without_root_checklist(repo_root: &Path, paths: Vec<String>
         .into_iter()
         .filter(|rel| {
             task_dir_from_lock_path(rel)
-                .map(|task_dir| task_has_root_checklist(repo_root, &task_dir))
+                .map(|task_dir| task_has_root_checklist(repo_root, task_dir))
                 .unwrap_or(true)
         })
         .collect()
 }
 
-fn task_dir_from_lock_path(rel: &str) -> Option<String> {
+fn task_dir_from_lock_path(rel: &str) -> Option<&str> {
     let task_dir = rel.strip_suffix("/.lock")?;
-    let mut parts = task_dir.split('/');
-    let epics = parts.next()?;
-    let epic = parts.next()?;
-    let task = parts.next()?;
-    if parts.next().is_some()
-        || epics != "epics"
-        || !epic.starts_with('E')
-        || !task.starts_with('T')
-    {
-        return None;
-    }
-    Some(task_dir.to_string())
+    valid_task_reference(task_dir).then_some(task_dir)
 }
 
 fn task_has_root_checklist(repo_root: &Path, task_dir: &str) -> bool {

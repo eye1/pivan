@@ -1,4 +1,4 @@
-use pivan_domain::pi_live::CommandIntent;
+use pivan_domain::pi_live::{is_valid_thinking_level, CommandIntent};
 use serde_json::Value;
 
 pub(super) fn intent(kind: &str) -> CommandIntent {
@@ -72,10 +72,8 @@ pub(super) fn encode(original: &str, value: &Value) -> Result<String, String> {
 }
 
 fn validated_thinking_level(value: &Value) -> Result<&str, String> {
-    match value.as_str() {
-        Some(level @ ("off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max")) => {
-            Ok(level)
-        }
-        _ => Err("Invalid Pi thinking level".into()),
-    }
+    value
+        .as_str()
+        .filter(|level| is_valid_thinking_level(level))
+        .ok_or_else(|| "Invalid Pi thinking level".into())
 }

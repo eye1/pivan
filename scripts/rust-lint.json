@@ -281,7 +281,7 @@
     {
       "path": "src-tauri/crates/pivan-domain/src/task/identity.rs",
       "lint": "clippy::indexing_slicing",
-      "count": 7,
+      "count": 3,
       "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
     },
     {
@@ -617,11 +617,11 @@
     {
       "path": "src-tauri/src/file_watcher/scoped.rs",
       "lint": "clippy::indexing_slicing",
-      "count": 8,
+      "count": 1,
       "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration.",
       "platforms": {
-        "linux": 7,
-        "macos": 8
+        "linux": 0,
+        "macos": 1
       }
     },
     {
@@ -639,12 +639,6 @@
       "lint": "clippy::map_err_ignore",
       "count": 2,
       "reason": "Existing error translations discard source details that need a deliberate preservation decision."
-    },
-    {
-      "path": "src-tauri/src/file_watcher/scoped.rs",
-      "lint": "clippy::string_slice",
-      "count": 1,
-      "reason": "Existing byte-indexed string slicing needs checked boundaries to avoid a panic on invalid UTF-8 boundaries."
     },
     {
       "path": "src-tauri/src/file_watcher/scoped.rs",

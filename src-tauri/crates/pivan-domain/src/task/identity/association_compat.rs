@@ -24,8 +24,8 @@ pub fn parse_historical_paths(content: &[u8]) -> Result<Vec<HistoricalPathOutcom
     for (old, new) in &record.paths {
         let outcome = (|| {
             let invalid = || format!("Invalid historical task association: {old} -> {new}");
-            let (old_epic, old_name) = path_parts(old).ok_or_else(invalid)?;
-            let (new_epic, new_name) = path_parts(new).ok_or_else(invalid)?;
+            let (old_epic, old_name) = path_parts(old.split('/')).ok_or_else(invalid)?;
+            let (new_epic, new_name) = path_parts(new.split('/')).ok_or_else(invalid)?;
             let (old_id, old_slug) = old_name.split_once('-').ok_or_else(invalid)?;
             let (new_id, new_slug) = task_parts(new_name).ok_or_else(invalid)?;
             let old_bytes = old_id.as_bytes();

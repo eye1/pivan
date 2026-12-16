@@ -122,6 +122,9 @@ fn live_scratch_admission_rejects_aliases_foreign_paths_and_directories() {
         "epics/E0001-a/T0001-b",
         "epics/E0001-a/T0001-b/evidence/log.txt",
         "epics/E0001-a/T0001-b/.git/HEAD",
+        "epics/E0001-a/content/x.md",
+        "epics/E0005-pivan/task-templates/x.md",
+        "epics/E0001-a/T1/x.md",
         "epics/E0001-a/notes.md",
         "README.md",
     ] {

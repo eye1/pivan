@@ -1,3 +1,4 @@
+use pivan_domain::pi_live::is_valid_thinking_level;
 use pivan_domain::task_authority::{ChainNode, StartAttempt, StartRequest};
 use serde_json::Value;
 
@@ -43,12 +44,10 @@ pub fn validate_request(
             || selection.model.as_ref().is_some_and(|model| {
                 !identifier(&model.provider, 128, false) || !identifier(&model.id, 256, true)
             })
-            || selection.thinking_level.as_deref().is_some_and(|level| {
-                !matches!(
-                    level,
-                    "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max"
-                )
-            })
+            || selection
+                .thinking_level
+                .as_deref()
+                .is_some_and(|level| !is_valid_thinking_level(level))
         {
             return Err("Invalid task-start selection or action".into());
         }

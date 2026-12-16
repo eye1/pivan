@@ -4,6 +4,7 @@ mod descriptor_capacity;
 pub(super) use descriptor_capacity::test_support::{expects_high_vnodes, fixture_ceiling};
 
 use super::{emit_event_for_path, FileWatchEvent, WatchInterests, WatchRoot, DEBOUNCE_WINDOW_MS};
+use pivan_domain::task::identity::valid_task_folder_path;
 use pivan_domain::watching::{
     is_git_metadata_path, is_git_watch_container as git_container, WatchScope,
 };
@@ -57,20 +58,8 @@ fn workspace_path_allowed(scope: &WatchScope, path: &Path) -> bool {
 const TERMINAL_TASK_FILES: [&str; 3] = ["checklist.md", "kanban.json", ".lock"];
 
 fn is_task_folder(scope: &WatchScope, path: &Path) -> bool {
-    let Ok(relative) = path.strip_prefix(&scope.workspace_root) else {
-        return false;
-    };
-    let parts: Vec<_> = relative
-        .components()
-        .map(|part| part.as_os_str().to_string_lossy())
-        .collect();
-    parts.len() == 3
-        && parts[0] == "epics"
-        && parts[1].len() > 6
-        && parts[1].starts_with('E')
-        && parts[1][1..5].bytes().all(|byte| byte.is_ascii_digit())
-        && parts[1].as_bytes()[5] == b'-'
-        && parts[2].starts_with('T')
+    path.strip_prefix(&scope.workspace_root)
+        .is_ok_and(valid_task_folder_path)
 }
 
 fn is_terminal_task_folder(scope: &WatchScope, path: &Path) -> bool {
