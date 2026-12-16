@@ -6,13 +6,21 @@ Pivan bundles the [Pi maintainers' extension](https://github.com/earendil-works/
 
 In **App Settings → Claude Code**, enable the integration after installing the official Claude Code CLI separately. Pivan makes one passive executable-presence observation per native app startup, without executing the CLI, evaluating shell profiles or checking login. Missing/unknown presence prevents enabling; **Recheck** is available only while unavailable. Opening Settings, saving the toggle and launching a session do not repeat that observation. A positive observation is cached for this app run, not proof the executable still exists, is trusted, is authenticated or has subscription access.
 
-The choice is app-wide and persists across workspace changes/native restarts in Pivan's app-support `claude-code-subscription.json`. Confirmed saves are revision-checked and atomic. Read/save errors are visible, not successful Off defaults. Saved On remains visible and can be turned Off when the CLI is missing. Malformed/inaccessible storage must be repaired before it can be saved.
+The native `claude_code_subscription` adapter owns presence observation and
+app-wide enable storage in Pivan's app-support `claude-code-subscription.json`.
+The choice persists across workspace changes and native restarts. Confirmed saves
+are revision-checked and atomic. Read/save errors are visible, not successful Off
+defaults. Saved On remains visible and can be turned Off when the CLI is missing.
+Malformed/inaccessible storage must be repaired before it can be saved.
 
-Changes affect **future Pi processes**, including newly launched Resume. They do not hot-load/unload existing processes, stop turns, select a model or change model/thinking defaults. Existing processes can retain the provider after turning Off. No task/session is started by the setting.
+Only **future Pi processes**, including newly launched Resume, load the pinned
+extension while enabled. Startup preserves `--no-extensions`, the guard, catalog,
+skills and task admission. The setting does not itself launch sessions, change
+model/thinking preferences, stop turns or unload the provider from live processes.
 
 Sign in separately with `claude auth login`; inspect status with `claude auth status`. Installed but signed-out permits enabling, but not authenticated model availability. The provider appears through existing model pickers only when Pi verifies availability. Login/logout remain CLI-owned; Pivan's auth display directs you to the CLI instead of copying credentials. `PI_CLAUDE_CODE_COMMAND` may name the executable, including an explicit path with spaces; passive presence uses inherited PATH plus known installation locations, without shell evaluation. Actual upstream auth/request resolution remains independent.
 
-Unavailable Claude Code defaults and saved Resume models produce explicit errors rather than allowing a Pivan-selected fallback to an API-billed provider. Choose another model deliberately when needed. Existing unrelated-provider behavior is unchanged; a failed Claude Code catalog does not remove unrelated model choices.
+Unavailable Claude Code defaults and saved Resume models produce explicit errors rather than allowing a Pivan-selected fallback to an API-billed provider. Choose another model deliberately when needed.
 
 ## Model choices
 
@@ -32,7 +40,14 @@ alone is not actual-service model proof.
 
 ## Privacy, quota and limitations
 
-While enabled, upstream automatic discovery may contact Claude Code's feature-flag/catalog services and send usage telemetry. It sends no conversation or generation request. Pivan's pre-launch adapter refreshes **only this provider**, leaving unrelated metadata/auth offline/non-refreshing and honoring explicit `PI_OFFLINE`. It loads only the pinned resource, never user/workspace extension lists. Settings reads/Recheck/toggle do not trigger discovery or authentication.
+While enabled, upstream discovery may contact Claude Code's feature-flag/catalog
+services and send telemetry, not conversation or generation requests. The bounded
+native catalog helper uses Pi's exact loader and `ModelRuntime` for the pinned
+resource, never user/workspace extension lists. It refreshes **only this provider**,
+keeps unrelated metadata/auth non-refreshing and honors `PI_OFFLINE`. A failed
+discovery reports a diagnostic without removing unrelated choices. Auth metadata
+uses the same resource without model-network refresh. Settings reads, Recheck and
+toggle do not trigger discovery or authentication.
 
 Upstream preserves inherited `DISABLE_TELEMETRY`, `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`, `DO_NOT_TRACK` and `DISABLE_GROWTHBOOK`. Nonempty values for the first two include `0` and `false`; opt-outs can reduce the catalog and are never cleared to restore models. Conversation workers disable nonessential traffic/telemetry. Updates, marketplace installation, feedback uploads and error reporting remain disabled upstream.
 

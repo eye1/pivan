@@ -38,18 +38,6 @@
       "reason": "Existing interface contract includes wire cases and refusal conditions."
     },
     {
-      "path": "docs/backend-architecture.md",
-      "section": "## Live Pi lifecycle",
-      "bytes": 8118,
-      "reason": "Existing contract groups backend resource bounds, ownership and lifecycle behavior."
-    },
-    {
-      "path": "docs/backend-architecture.md",
-      "section": "## Read-only storage observation",
-      "bytes": 7140,
-      "reason": "Existing contract groups backend resource bounds, ownership and lifecycle behavior."
-    },
-    {
       "path": "docs/development-testing.md",
       "section": "## Validation",
       "bytes": 8286,
@@ -220,7 +208,7 @@
     {
       "path": "docs/workspace-browsing.md",
       "section": "## Files storage estimates",
-      "bytes": 6901,
+      "bytes": 6869,
       "reason": "Existing storage estimate contract groups observation limits, classifications and display behavior."
     },
     {
