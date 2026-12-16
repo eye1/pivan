@@ -945,43 +945,47 @@ fn validate_remote_ci_coverage(
             .unwrap_or("")
             .split('/')
             .collect();
-        if parts.len() != 4
-            || parts[2] != "pull"
-            || parts[3].is_empty()
-            || !parts[3].chars().all(|c| c.is_ascii_digit())
-            || parts[..2].iter().any(|part| {
+        let invalid_pr = || format!("{path}.merge.prUrl must be a pull-request URL");
+        let [owner, repo, "pull", number] = parts.as_slice() else {
+            return Err(invalid_pr());
+        };
+        if number.is_empty()
+            || !number.chars().all(|c| c.is_ascii_digit())
+            || [owner, repo].iter().any(|part| {
                 part.is_empty()
                     || part
                         .chars()
                         .any(|c| c.is_whitespace() || matches!(c, ';' | ','))
             })
         {
-            return Err(format!("{path}.merge.prUrl must be a pull-request URL"));
+            return Err(invalid_pr());
         }
     }
     Ok(())
 }
 
 fn is_coverage_calendar_instant(value: &str) -> bool {
-    if !value.is_ascii() || !matches!(value.len(), 20 | 25) || value.starts_with("0000-") {
+    if !value.is_ascii() || value.starts_with("0000-") {
         return false;
     }
-    let offset_valid = if value.len() == 20 {
-        value.ends_with('Z')
-    } else {
-        let bytes = value.as_bytes();
-        matches!(bytes[19], b'+' | b'-')
-            && bytes[22] == b':'
-            && [bytes[20], bytes[21], bytes[23], bytes[24]]
-                .iter()
-                .all(u8::is_ascii_digit)
-            && value[20..22]
-                .parse::<u32>()
-                .ok()
-                .zip(value[23..25].parse::<u32>().ok())
-                .is_some_and(|(hours, minutes)| hours * 60 + minutes < 24 * 60)
+    let Some((base, offset)) = value.split_at_checked(19) else {
+        return false;
     };
-    offset_valid && &value[17..19] <= "59" && is_kanban_timestamp(&format!("{}Z", &value[..19]))
+    let pair = |s: &str| {
+        if s.len() != 2 || s.bytes().any(|b| !b.is_ascii_digit()) {
+            return None;
+        }
+        s.parse::<u32>().ok()
+    };
+    let offset_valid = offset == "Z"
+        || offset
+            .strip_prefix(['+', '-'])
+            .and_then(|s| s.split_once(':'))
+            .and_then(|(h, m)| pair(h).zip(pair(m)))
+            .is_some_and(|(hours, minutes)| hours * 60 + minutes < 24 * 60);
+    offset_valid
+        && base.get(17..).is_some_and(|seconds| seconds <= "59")
+        && is_kanban_timestamp(&format!("{base}Z"))
 }
 
 fn require_non_empty(value: &str, path: &str) -> Result<(), String> {
@@ -1342,7 +1346,7 @@ pub fn apply_checklist_pr_fallback(
     let url = pr_value
         .starts_with("https://github.com/")
         .then_some(pr_value.clone());
-    let repository_index = url
+    let index = url
         .as_deref()
         .and_then(github_repository_name)
         .and_then(|name| {
@@ -1351,22 +1355,18 @@ pub fn apply_checklist_pr_fallback(
             })
         })
         .or_else(|| (metadata.repositories.len() == 1).then_some(0));
-    let Some(repository_index) = repository_index else {
+    let Some(repo) = index.and_then(|i| metadata.repositories.get_mut(i)) else {
         metadata.read_warnings.push(format!(
             "Checklist PR fallback could not identify one repository for {pr_value}"
         ));
         return;
     };
-    metadata.repositories[repository_index]
-        .pull_requests
-        .push(KanbanPullRequest {
-            number,
-            url,
-            state: None,
-            ci: None,
-            task_link: Some(checklist_path.to_string()),
-            ..Default::default()
-        });
+    repo.pull_requests.push(KanbanPullRequest {
+        number,
+        url,
+        task_link: Some(checklist_path.to_string()),
+        ..Default::default()
+    });
 }
 
 fn clean_task_excerpt_line(line: &str) -> Option<String> {
@@ -1375,8 +1375,11 @@ fn clean_task_excerpt_line(line: &str) -> Option<String> {
         return None;
     }
     cleaned = cleaned.trim_start_matches(['-', '*', ' ']).trim();
-    if cleaned.starts_with("[ ]") || cleaned.starts_with("[x]") || cleaned.starts_with("[X]") {
-        cleaned = cleaned[3..].trim();
+    if let Some(rest) = ["[ ]", "[x]", "[X]"]
+        .into_iter()
+        .find_map(|prefix| cleaned.strip_prefix(prefix))
+    {
+        cleaned = rest.trim();
     }
     cleaned = cleaned
         .trim_start_matches(|ch: char| ch.is_ascii_digit() || ['.', ')'].contains(&ch))

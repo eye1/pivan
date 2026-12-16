@@ -1,5 +1,30 @@
 use super::*;
 
+#[test]
+fn status_line_skips_incomplete_records() {
+    for line in ["M ", " M "] {
+        assert!(parse_git_status_line(Path::new("repo"), line, None)
+            .unwrap()
+            .is_empty());
+    }
+}
+
+#[test]
+fn status_line_skips_mid_character_status() {
+    assert!(parse_git_status_line(Path::new("repo"), "M界 path", None)
+        .unwrap()
+        .is_empty());
+}
+
+#[test]
+fn status_line_skips_mid_character_path_boundary() {
+    assert!(parse_git_status_line(Path::new("repo"), "MMé path", None)
+        .unwrap()
+        .is_empty());
+    let files = parse_git_status_line(Path::new("repo"), " M café.md", None).unwrap();
+    assert_eq!(files.first().unwrap().repo_relative_path, "café.md");
+}
+
 fn header(
     branch: Option<&str>,
     upstream: Option<&str>,

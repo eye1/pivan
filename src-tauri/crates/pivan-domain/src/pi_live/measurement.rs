@@ -123,17 +123,17 @@ fn append_tokens(
     tokenize: impl Fn(&str) -> usize,
 ) -> usize {
     while !delta.is_empty() {
-        let mut take = delta.len().min(BLOCK_BYTES - block.len());
-        while !delta.is_char_boundary(take) {
-            take -= 1;
-        }
+        let take = delta.floor_char_boundary(delta.len().min(BLOCK_BYTES - block.len()));
         if take == 0 {
             *sealed += tokenize(block);
             block.clear();
             continue;
         }
-        block.push_str(&delta[..take]);
-        delta = &delta[take..];
+        let Some((prefix, remaining)) = delta.split_at_checked(take) else {
+            break;
+        };
+        block.push_str(prefix);
+        delta = remaining;
         if block.len() == BLOCK_BYTES {
             *sealed += tokenize(block);
             block.clear();
@@ -533,7 +533,10 @@ impl Measurements {
         }
         self.samples.push_back(sample);
         while self.samples.len() > 2
-            && self.samples[1].at_ms < output_elapsed.saturating_sub(WINDOW_MS)
+            && self
+                .samples
+                .get(1)
+                .is_some_and(|sample| sample.at_ms < output_elapsed.saturating_sub(WINDOW_MS))
         {
             self.samples.pop_front();
         }

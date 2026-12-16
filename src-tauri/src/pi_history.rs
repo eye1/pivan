@@ -328,9 +328,9 @@ pub(crate) fn scan_agent_commands(workspace_root: &Path) -> Vec<serde_json::Valu
             let description = if let Ok(content) = fs::read_to_string(&path) {
                 content
                     .lines()
-                    .find(|l| l.starts_with("# "))
-                    .map(|l| l[2..].trim().to_string())
+                    .find_map(|l| l.strip_prefix("# ").map(str::trim))
                     .unwrap_or_default()
+                    .into()
             } else {
                 String::new()
             };

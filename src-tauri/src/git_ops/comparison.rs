@@ -233,10 +233,10 @@ fn target(
         .iter()
         .filter(|(name, _)| name == "origin")
         .collect();
-    if origins.len() != 1 {
+    let [(_, origin)] = origins.as_slice() else {
         return Err("PR target provider unavailable or ambiguous for this origin".into());
-    }
-    let origin = origins[0].1.clone();
+    };
+    let origin = origin.clone();
     let (outcome, fresh) = provider(root, &origin, branch, head, refresh)?;
     let (repo, base, source, confirmed, recorded) = match outcome {
         ProviderTarget::Published(Some((repo, base, source))) => (repo, base, source, fresh, false),
@@ -281,23 +281,18 @@ fn target(
             }
         }
     }
+    let ref_error = "Target remote-tracking ref missing or ambiguous; fetch separately if needed";
     if !qualifiers.is_empty() {
-        if qualifiers.len() != 1 || !refs.is_empty() {
-            return Err(
-                "Target remote-tracking ref missing or ambiguous; fetch separately if needed"
-                    .into(),
-            );
-        }
-        let (remote, branch) = qualifiers[0];
-        if branch.is_empty()
+        let &[(remote, branch)] = qualifiers.as_slice() else {
+            return Err(ref_error.into());
+        };
+        if !refs.is_empty()
+            || branch.is_empty()
             || !remotes
                 .iter()
                 .any(|(name, repository)| name == remote && repository.eq_ignore_ascii_case(&repo))
         {
-            return Err(
-                "Target remote-tracking ref missing or ambiguous; fetch separately if needed"
-                    .into(),
-            );
+            return Err(ref_error.into());
         }
         git(root, &["check-ref-format", "--branch", branch])?;
         let reference = format!("refs/remotes/{remote}/{branch}");
@@ -306,9 +301,7 @@ fn target(
         }
     }
     if refs.len() != 1 {
-        return Err(
-            "Target remote-tracking ref missing or ambiguous; fetch separately if needed".into(),
-        );
+        return Err(ref_error.into());
     }
     let (reference, target_sha) = refs.remove(0);
     let merge_base = text(root, &["merge-base", head, &target_sha])
@@ -420,11 +413,11 @@ fn metadata_paths(
         .map(PathBuf::from)
         .collect()
     };
-    if directories.len() != 2 {
+    let [git, common] = directories.as_slice() else {
         return Err("Git metadata directories unavailable".into());
-    }
-    let git = directories[0].canonicalize().map_err(|e| e.to_string())?;
-    let common = directories[1].canonicalize().map_err(|e| e.to_string())?;
+    };
+    let git = git.canonicalize().map_err(|e| e.to_string())?;
+    let common = common.canonicalize().map_err(|e| e.to_string())?;
     let mut paths: Vec<_> = [
         git.join("index"),
         git.join("HEAD"),
@@ -478,14 +471,14 @@ fn feature_identity(root: &Path) -> Result<FeatureIdentity, String> {
     };
     let value = std::str::from_utf8(&bytes).map_err(|_| "Non-UTF8 Git identity")?;
     let lines: Vec<_> = value.lines().collect();
-    if lines.len() != 5 {
+    let &[index, git_dir, common_dir, head, branch] = lines.as_slice() else {
         return Err("Git feature identity unavailable".into());
-    }
+    };
     Ok((
-        lines[3].into(),
-        lines[4].strip_prefix("refs/heads/").unwrap_or("").into(),
-        PathBuf::from(lines[0]),
-        vec![PathBuf::from(lines[1]), PathBuf::from(lines[2])],
+        head.into(),
+        branch.strip_prefix("refs/heads/").unwrap_or("").into(),
+        PathBuf::from(index),
+        vec![PathBuf::from(git_dir), PathBuf::from(common_dir)],
     ))
 }
 

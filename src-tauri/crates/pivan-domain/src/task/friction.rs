@@ -30,7 +30,7 @@ fn fence_delimiter(line: &str) -> Option<(u8, usize, &str)> {
         return None;
     }
     let length = trimmed.bytes().take_while(|byte| *byte == marker).count();
-    let rest = &trimmed[length..];
+    let rest = trimmed.get(length..)?;
     (length >= 3 && !rest.contains(['\r', '\u{2028}', '\u{2029}']))
         .then_some((marker, length, rest))
 }
@@ -39,7 +39,7 @@ fn is_entry_heading(line: &str) -> bool {
     let Some(rest) = line.strip_prefix("### ") else {
         return false;
     };
-    let Some(stamp) = rest.get(..16) else {
+    let Some((stamp, rest)) = rest.split_at_checked(16) else {
         return false;
     };
     stamp
@@ -52,7 +52,7 @@ fn is_entry_heading(line: &str) -> bool {
                 byte == *expected
             }
         })
-        && rest[16..].strip_prefix(" — ").is_some_and(|title| {
+        && rest.strip_prefix(" — ").is_some_and(|title| {
             title
                 .chars()
                 .next()
