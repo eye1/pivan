@@ -16,6 +16,12 @@ interprets Pivan values or formats, and in `pivan-application` when it decides a
 use case from observed facts. Native adapters may sequence effects and map external
 wire or protocol formats; they do not interpret Pivan task-file literals.
 
+When a change edits a decision rule in an outer file, move the rule inward in
+the same PR if the move is small, moving its tests to the new level per the
+[retirement rule](backend-testing.md#retirement-rule). Preserve effect order.
+If the move would substantially grow the PR, leave the rule in place and note
+it in the PR. Do not refactor rules the change does not touch.
+
 The core uses reviewed pure serde/JSON and chrono parsing dependencies; core
 chrono disables default/clock features.
 Do not move TypeScript, Python/Bash harness or Pi-owned policy here to fill layers.
