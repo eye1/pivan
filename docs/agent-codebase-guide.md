@@ -98,12 +98,12 @@ field names rather than treating this router as a second behavior specification.
 
 | Surface or lifecycle                        | Contract owner                                                                                                                                                     |
 | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Sidebar, Workspace, Sources and Built-ins   | [Workspace browsing](workspace-browsing.md), [Sources](sources-browser.md), [built-in browser](bundled-harness-skills.md#read-only-browser-t1708)                  |
+| Sidebar, Workspace, Sources and Built-ins   | [Workspace browsing](workspace-browsing.md), [Sources](sources-browser.md), [built-in browser](bundled-harness-skills.md#read-only-browser)                  |
 | Editor tabs and diff rendering              | [Editor documents](editor-documents.md), [Git workflows](git-workflows.md)                                                                                         |
 | Cockpit visibility, tabs and projections    | [Cockpit projections](cockpit-projections.md), [state rules](state-architecture.md#architecture-rules-a10-a15)                                                     |
 | Pi launch, transport and session identities | [Session launch read map](session-launch-workflows.md#public-contracts-and-single-owners), [Pi event read map](integration-event-sources.md#pi-rpc-cockpit-events) |
 | Task assignment and activation              | [Assignment matrix](integration-event-sources.md#task-assignment-and-activation)                                                                                   |
-| Workspace discovery and refresh             | [Workspace scanning](backend-architecture.md#task-metadata-and-workspace-scanning-t0978)                                                                           |
+| Workspace discovery and refresh             | [Workspace scanning](backend-architecture.md#task-metadata-and-workspace-scanning)                                                                           |
 | Native restart and frontend-only recovery   | [Persistence](state-architecture.md#localstorage-persistence), [frontend recovery](frontend-reset-recovery.md)                                                     |
 
 ## Removed runtime paths
@@ -134,7 +134,7 @@ Do not maintain per-file inventories here; they drift. Use these durable routes.
 
 **Remote CI Repair**
 
-- The deterministic repair packet is built by `runtime/agent/remote_ci_repair_tasks.py` and `remote_ci_repair_packet.py` under `tools/pivan-harness/`; `EditorKanban` composes the explicit failed-job gesture with normal Kanban Start. Repair does not use the ordinary launch path, and the retained diagnostic prompt ID is not a launch contract. See the [owning-task contract](monitoring-workflows.md#explicit-remote-ci-repair-t1250).
+- The deterministic repair packet is built by `runtime/agent/remote_ci_repair_tasks.py` and `remote_ci_repair_packet.py` under `tools/pivan-harness/`; `EditorKanban` composes the explicit failed-job gesture with normal Kanban Start. Repair does not use the ordinary launch path, and the retained diagnostic prompt ID is not a launch contract. See the [owning-task contract](monitoring-workflows.md#explicit-remote-ci-repair).
 
 ## Guided Create and questionnaire source routing
 

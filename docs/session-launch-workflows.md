@@ -14,7 +14,7 @@ Add [durable display identity](#durable-session-display-identity) for grouping/R
 consumers, [launch preferences](#launch-preference-precedence) and
 [sampling compatibility](#preference-sampling-compatibility) for model/thinking,
 and [Resume](#resume-restoration-and-picker) or [Pinned AI sessions](#pinned-ai-sessions) for history restoration/discovery.
-Lifetime changes also require [callback capture](#callback-capture-lifetime-t1239);
+Lifetime changes also require [callback capture](#callback-capture-lifetime);
 shared launch changes union
 all affected readers rather than treating a matrix row as the full contract.
 
@@ -29,9 +29,8 @@ all affected readers rather than treating a matrix row as the full contract.
 - `features/session-launch/hooks/useEditorPiSessionLaunchActions.ts` binds intake,
   epic launch and local Check/harness-sync repair gestures to the application
   workflows. The dialogs own submit state and cancellation; cancelling intake starts
-  nothing. Remote CI Repair no longer
-  enters ordinary launch: app-level `EditorKanban` composes its deterministic owning
-  task publication with normal Kanban Start; see [repair ownership](monitoring-workflows.md#explicit-remote-ci-repair-t1250).
+  nothing. For Remote CI Repair, app-level `EditorKanban` composes deterministic
+  owning-task publication with normal Kanban Start; see [repair ownership](monitoring-workflows.md#explicit-remote-ci-repair).
 - `domain/shellModel.ts` owns tab merge/selection/close policy. Naming transactions
   live in `adapters/sessionNaming.ts`, retaining native mutation serialization and
   confirmed-name authority; no new display-name state is introduced.
@@ -158,10 +157,8 @@ owns local submit feedback and rechecks the exact Resume file before handing off
 Check. It reads the dialog lifetime before building the role-specific prompt;
 cancellation, a newer request or unmount suppresses late completion, and a changed
 workspace refuses with recovery text. Valid confirmation forwards model/thinking
-choices unchanged. The [repair diagnostic presentation contract](monitoring-workflows.md#repair-diagnostic-presentation-t1485)
+choices unchanged. The [repair diagnostic presentation contract](monitoring-workflows.md#repair-diagnostic-presentation)
 owns the shared builders' literal-data formatting, finite UTF-16 budgets and zero/invalid knob handling.
-
-<a id="callback-capture-lifetime-t1239"></a>
 
 ## Callback capture lifetime
 
@@ -323,8 +320,6 @@ intentional compatibility, not a generic all-purpose launcher abstraction.
 
 Closing a tab or disposing the provider cancels the frontend launch lifetime (operator-approved): checks after each awaited start, name, preference, readiness and history step suppress later requests and publication, so a late successful startup cannot resurrect a closed tab, re-register its cockpit or send configuration RPCs. Listener readiness cannot revive a cancelled lifetime. This suppresses frontend follow-ups only; it does not cancel or roll back admitted native work.
 
-<a id="improvement-intake-and-historical-review-t1381"></a>
-
 ## Improvement intake and historical review
 
 Compiled guided-create Markdown, its TypeScript fallback/category guidance and both
@@ -360,7 +355,7 @@ new tickets to dedicated guided creators, retaining normal complete-contract for
 layer/cost ceremony is introduced. Qualitative guidance points to bundled
 `task/task-lifecycle.md` and `documentation`, not duplicated tables in each consumer.
 
-The [Files Storage wrench](workspace-browsing.md#files-storage-estimates-t1512) also opens a confirmed workspace-level session with null shell context. Its initial role excludes heuristic task adoption on Resume; explicit task facts retain precedence.
+The [Files Storage wrench](workspace-browsing.md#files-storage-estimates) also opens a confirmed workspace-level session with null shell context. Its initial role excludes heuristic task adoption on Resume; explicit task facts retain precedence.
 
 Existing Proposed review launch/identity/cancellation code remains solely for legacy
 inspection/recovery under saved gates; retirement never approves/finalizes/starts

@@ -95,9 +95,7 @@ Auth, model selection, SSH keys, provider config, API keys, and per-repo develop
 
 DMG artifacts such as `Pivan_<version>_<arch>.dmg` remain maintainer/support artifacts for inspecting or handing off the app bundle directly. Normal operators should use the unified installer first.
 
-The lower-level `Pivan Prerequisites.pkg` support artifact may still be built for maintainer diagnostics, but it is no longer the normal operator install path.
-
-Local beta DMGs (`scripts/package-release-dmg.sh`) and prerequisite support PKGs are separate maintainer workflows, not the standard release path. Releases publish the unified installer PKG and its `.sha256` checksum file. See the [source map](agent-codebase-guide.md#source-map) for where packaging and payload files live.
+Local beta DMGs (`scripts/package-release-dmg.sh`) and the `Pivan Prerequisites.pkg` diagnostic artifact are maintainer workflows, not the standard install path. Releases publish the unified installer PKG and its `.sha256` checksum file. See the [source map](agent-codebase-guide.md#source-map) for where packaging and payload files live.
 
 Useful checks:
 

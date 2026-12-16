@@ -4,8 +4,6 @@
 
 Read this page when a task changes Remote CI monitoring or repair, the Scheduler report, native Git background sync or Git comparison. Each fixture runs on the [disposable launcher](../dev-bridge.md#disposable-development-smoke-recommended-for-task-fixtures); its fixture, isolation, readiness, stop and capture rules apply unchanged, and so does the [evidence contract](../dev-bridge.md#smoke-evidence-contract). None of these fixtures contacts a live provider or starts a worker.
 
-<a id="protected-branch-monitoring-t1625"></a>
-
 ## Protected-branch monitoring
 
 The explicit `--source-harness --branch-health-fixture` opt-in substitutes only
@@ -168,8 +166,6 @@ state to inspect the complete report. Source helper/native
 fixtures and fake-clock regressions separately prove finite-result/clock cleanup
 boundaries; no fixture result proves real GitHub, trusted input or installed adoption.
 
-<a id="deterministic-owning-remote-ci-repair-t1545"></a>
-
 ## Deterministic owning Remote CI Repair
 
 Use the fixed source-only `--rpc-fixture remote-ci-repair` with `--source-harness`.
@@ -237,8 +233,6 @@ GitHub/Pi behavior, trusted native input nor installed adoption. Separate dispos
 resource fixtures prove owning receipts/categories/closure and nonexclusive reuse
 refusal without live resource deletion.
 
-<a id="scheduler-presentation-smoke-t1247"></a>
-
 ## Scheduler presentation smoke
 
 On a disposable development/full-bridge app, `raw '{"type":"scheduler-smoke"}'`
@@ -267,8 +261,6 @@ No scanner/cache/job/worker executes. Files provenance variants can use the exis
 fixture-only Redux dispatch seam. These UI examples must be paired with isolated native
 cache/resource fixtures, not claimed as native incident reproduction or installed behavior.
 
-<a id="native-git-background-smoke-t1264"></a>
-
 ## Native Git background smoke
 
 The disposable launcher forwards only the explicit `VITE_PIVAN_DEV_NATIVE_GIT_SYNC`
@@ -284,8 +276,6 @@ and refresh their facts, not arbitrary invoke or Git arguments. On a task-owned
 fixture, disconnect, change operational files, and verify native outcome plus
 local Git refs/content before reconnecting. A held fixture Git hook can prove Off
 or root replacement permits admitted cleanup but denies obsolete follow-up pull.
-
-<a id="git-comparison-provider-fixture-t1633"></a>
 
 ## Git comparison provider fixture
 

@@ -55,7 +55,7 @@ Validation never writes task state. It prints bounded file, valid, warning, and 
 
 Every validation profile, including creation readiness and local Check, rejects missing or invalid classification. A task folder without a `kanban.json` does not get one as a side effect. For existing records, see [classifying existing tasks](https://github.com/eye1/pivan/blob/main/docs/kanban-workflows.md#classify-existing-tasks).
 
-## Planner model provenance (T1509)
+## Planner model provenance
 
 Optional nullable `plannerModel` is a canonical `provider/model` identity. Provider and model are nonempty printable ASCII without whitespace; provider excludes `/`, while the model may contain slashes and punctuation (including parentheses). Non-string or malformed known values are rejected consistently by TS/Python/native/schema readers. Missing/null means **Unknown**, never an App Settings guess or historical backfill.
 
@@ -63,7 +63,7 @@ The canonical helper snapshots the actual guided model once at the original publ
 
 The original committed task metadata carries the snapshot through publication retries, exact pending recovery and receipt replay. A pending object contains preparation evidence only, not verified publication or Start consent. Receipt/cost callbacks never resample a later current model. Ordinary cost/scheduler/transition/finalization/Resume writes preserve known planner values and opaque data; reading does not write. Shared Details displays clean identities for both models, stripping only supported legacy execution selection suffixes; raw annotated execution values and warnings remain intact. Matching app/harness adoption is required separately; no migration, installation or lifecycle authority follows from this field.
 
-## Pivan version provenance (T1502)
+## Pivan version provenance
 
 Optional nullable strings `createdWithPivanVersion` and `firstImplementationPivanVersion` describe producer versions, never permissions, historical inference, delivery success or the release containing the feature. Missing/null displays **Unknown** in shared Kanban/Cockpit General info; reading/rendering never backfills.
 
@@ -90,7 +90,7 @@ Every profile accepts unknown fields as opaque JSON of any valid shape, includin
 
 ### Local Check active-state warning policy
 
-Unknown repository/PR additions no longer need warning-only exceptions: they are opaque in all profiles. Existing local Check leniency for a recognized structured `ci` value remains active-only; ordinary writers and strict/terminal validation still require string/null `ci`. This change does not relax known-value checks or lock/lifecycle/resource safety.
+Unknown repository and PR fields are opaque in all profiles. Only active-task local Check accepts a recognized structured `ci` value; ordinary writers and strict or terminal validation require a string or null. Known-value, lock, lifecycle and resource checks still apply.
 
 Pivan-owned producers still write recognized branch/deploy/PR fields under `repositories[]` and summarize CI in `ci`; worktree paths, SHAs and helper logs belong in trace/checklist/PR evidence. Extension acceptance is not a new interpreted protocol or permission to emit arbitrary operational controls.
 
@@ -109,4 +109,4 @@ Pivan-owned producers still write recognized branch/deploy/PR fields under `repo
 
 ## Operations and history
 
-Retention/manual-settlement admission, lossless-update compatibility, installed adoption and the T1182 legacy conversion are documented in the source repository's `docs/kanban-workflows.md#kanban-record-operations-and-history`, not here.
+See [Kanban record operations and history](https://github.com/eye1/pivan/blob/main/docs/kanban-workflows.md#kanban-record-operations-and-history) for retention and manual-settlement admission, lossless updates, installed adoption and legacy conversion.

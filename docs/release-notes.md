@@ -43,7 +43,7 @@ Task/worktree/PR, protected-branch and release-publication approvals still apply
 
 Routine releases use [task's unified run contract](../src-tauri/harness-skills/.agents/skills/task/SKILL.md#unified-run-contract)
 for foreground CI ownership, progressing waits and checked exact-head merge, plus
-[registered asynchronous observation](monitoring-workflows.md#registered-asynchronous-failure-lifecycle-t1192)
+[registered asynchronous observation](monitoring-workflows.md#registered-asynchronous-failure-lifecycle)
 for feature/base history and post-merge main monitoring. Use the task-linked PR and
 finalization helpers for registration; missing/stale observations are not successful CI.
 The [checked-merge evaluator](pivan-harness-cli.md#foreground-pr-merge-and-primary-sync)

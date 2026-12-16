@@ -103,7 +103,7 @@ Every slice field added or kept must have at least one selector or component rea
    - Inspection choices: `cockpitAiToolInspected`, `cockpitAiMessageInspected`, `cockpitAiSelectionChanged`, `cockpitAiActivityCategoryEnabledSet`, `smokeScreenshotSelected`.
    - Known direct gesture commands: `openFile`, `openBuiltInAsset`, `openTaskArtifactForTask`, `openTaskByPath`, `revealDirectoryInFileBrowser`, `revealFileInProjectBrowser`, `chooseSmokeScreenshot`. This names direct calls; it does not follow arbitrary thunk bodies.
 3. **Derived UI changes happen through selectors.** If new facts should affect what appears, derive it from state; do not imperatively dispatch UI actions from the event handler.
-4. **Only user gestures originate UI intent.** Clicks, keyboard shortcuts, and explicit surface controls are the source of UI intent. Nested gesture handlers registered by an effect are not effect execution. The narrow [T1393 same-native frontend reset exception](#same-native-frontend-reset) lets `src/app/frontendRecovery.ts` apply validated prior intent as [bootstrap composition](frontend-reset-recovery.md#owners-and-lifetimes); it is deliberately outside whole-file event-only routing, not a general event or effect exemption.
+4. **Only user gestures originate UI intent.** Clicks, keyboard shortcuts, and explicit surface controls are the source of UI intent. Nested gesture handlers registered by an effect are not effect execution. The narrow [same-native frontend reset exception](#same-native-frontend-reset) lets `src/app/frontendRecovery.ts` apply validated prior intent as [bootstrap composition](frontend-reset-recovery.md#owners-and-lifetimes); it is deliberately outside whole-file event-only routing, not a general event or effect exemption.
 
 Facts/loads/content refreshes such as `sessionUpdated`, notification connection/registration,
 `taskRemembered`, `tabContentLoaded`, `tabsRefreshedFromDisk` and watcher refresh thunks
@@ -221,7 +221,7 @@ reader rejects disposed/foreign/old-generation IO; panes only render it. Native
 workspace lifetime, not React mounts or observation reads, owns scans and the
 scope-bound derived cache/lifecycle policy. Renderer state remains transient; no UI
 refresh or persistence scheduler is introduced. Details:
-[Files storage estimates](workspace-browsing.md#files-storage-estimates-t1512).
+[Files storage estimates](workspace-browsing.md#files-storage-estimates).
 
 ## Editor document boundary
 
@@ -325,7 +325,7 @@ per-source facts survive compatible openings/time for the frontend app session;
 refresh-needed is separate from incompatible discard. No persistent/context map or
 timer is added. Redux retains
 workspace/acknowledged integration context, and React retains explicit local choices.
-See [model choices](session-interaction.md#model-choices-and-authentication-presentation-t1727)
+See [model choices](session-interaction.md#model-choices-and-authentication-presentation)
 for lifetime, invalidation and the separation from live-worker/readiness authority.
 
 ### Local-state boundary
@@ -448,7 +448,7 @@ Pi's persisted display name (`get_state.sessionName`) is the naming source of tr
 
 ## Same-native frontend reset
 
-[T1393 frontend recovery](frontend-reset-recovery.md) is a narrow native-lifetime
+[Frontend recovery](frontend-reset-recovery.md) is a narrow native-lifetime
 exception, not general persistence: existing live identities, up to 20 recents/
 positions and validated prior navigation can recover after a document replacement.
 The app coordinator applies explicit prior intent through existing owners; ordinary
@@ -468,8 +468,7 @@ naming and pre-reset publication/start effects; native authority stays unchanged
 Memory-chart diagnostics have a separate native-process-memory owner: bounded numeric
 samples and reload events survive document replacement, not full native restart or
 workspace selection. The component is a read projection of an existing serialized
-snapshot cut; no checkpoint/storage migration, timer or reset-policy authority is
-added. See [memory lifetime and caps](preferences-diagnostics.md#memory-indicator-visibility-and-current-run-history-t1347).
+snapshot cut and owns no checkpoint, timer or reset policy. See [memory lifetime and caps](preferences-diagnostics.md#memory-indicator-visibility-and-current-run-history).
 
 ## localStorage persistence
 

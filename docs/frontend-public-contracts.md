@@ -1,4 +1,3 @@
-<a id="frontend-public-contracts-t1019"></a>
 
 # Frontend public contracts
 
@@ -23,8 +22,7 @@ GUI navigation options), not through scheduler implementation.
 
 ## Reassessment
 
-Ownership migration and inward import enforcement are complete within the checked
-browser inventory, not a proof of whole-program purity. Application/domain policy
+Ownership and inward import checks cover the browser inventory, not whole-program purity. Application/domain policy
 has useful framework-independent seams; UI/state remain deliberately React/Redux.
 Kanban RPC envelope isolation survives. Public cohesion improves through actual
 permission removal and a narrower Start contract, not through reduced path counts
