@@ -773,10 +773,9 @@ pub(crate) async fn record_local_ci_history_error(
     request: LocalCiHistoryErrorRequest,
 ) -> Result<(), String> {
     let history = state.inner().clone();
-    let _ = tauri::async_runtime::spawn_blocking(move || {
-        history.record_orchestration_error(request);
-    })
-    .await;
+    tauri::async_runtime::spawn_blocking(move || history.record_orchestration_error(request))
+        .await
+        .ok();
     Ok(())
 }
 

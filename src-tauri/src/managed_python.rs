@@ -81,6 +81,12 @@ unset __pivan_python_bin
 
 pub(crate) fn cleanup(context: &Path) {
     let dir = adapter_dir(context);
-    let _ = fs::remove_file(dir.join("python3"));
-    let _ = fs::remove_dir(dir);
+    if fs::remove_file(dir.join("python3"))
+        .is_err_and(|error| error.kind() != std::io::ErrorKind::NotFound)
+    {
+        eprintln!("[managed-python] Could not remove the Python adapter");
+    }
+    if fs::remove_dir(dir).is_err_and(|error| error.kind() != std::io::ErrorKind::NotFound) {
+        eprintln!("[managed-python] Could not remove the Python adapter directory");
+    }
 }

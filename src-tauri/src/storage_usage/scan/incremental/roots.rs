@@ -1464,7 +1464,7 @@ impl RootSession {
                 self.checkpoint_dirty = false;
             }
             if !was_cancelled {
-                let _ = cache.checkpoint(&self.records, cancelled, monotonic());
+                cache.checkpoint(&self.records, cancelled, monotonic()).ok();
             }
             self.cache_status = cache.state;
         }

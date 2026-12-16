@@ -228,7 +228,7 @@ fn generate_workspace_scaffold_manifest() -> Result<(), Box<dyn std::error::Erro
     let mut generated = String::new();
     generated.push_str("const WORKSPACE_SCAFFOLD_DIRS: &[&str] = &[\n");
     for dir in dirs {
-        let _ = writeln!(generated, "    {dir:?},");
+        writeln!(generated, "    {dir:?},")?;
     }
     generated.push_str("];\n\n");
     generated.push_str("const WORKSPACE_SCAFFOLD_FILES: &[WorkspaceScaffoldFile] = &[\n");
@@ -237,10 +237,10 @@ fn generate_workspace_scaffold_manifest() -> Result<(), Box<dyn std::error::Erro
             .get(&file)
             .ok_or_else(|| format!("validated manifest missing ownership for {file}"))?;
         let variant = ownership_variant(ownership_value.as_str());
-        let _ = writeln!(
+        writeln!(
             generated,
             "    WorkspaceScaffoldFile {{ path: {file:?}, ownership: {variant}, bytes: include_bytes!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/workspace-scaffold/{file}\")) }},"
-        );
+        )?;
     }
     generated.push_str("];\n");
 

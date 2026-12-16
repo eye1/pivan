@@ -115,7 +115,9 @@ impl PresenceCache {
 fn cache() -> &'static Arc<PresenceCache> {
     PRESENCE.get_or_init(|| {
         let cache = Arc::new(PresenceCache::new());
-        let _ = cache.check(false, observe_presence);
+        if cache.check(false, observe_presence).is_err() {
+            eprintln!("[claude-code] Could not initialize presence cache");
+        }
         cache
     })
 }

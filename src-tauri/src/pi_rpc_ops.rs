@@ -105,8 +105,20 @@ impl Drop for PiRpcSessionHandle {
             recovery.close_timing();
         }
         if let Some(path) = &self.shell_context_path {
-            let _ = fs::remove_file(path);
-            let _ = fs::remove_file(crate::tool_boundary_context::manifest_path(path));
+            for (file, label) in [
+                (path.to_path_buf(), "shell context"),
+                (
+                    crate::tool_boundary_context::manifest_path(path),
+                    "tool boundary manifest",
+                ),
+            ] {
+                match fs::remove_file(file) {
+                    Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                        eprintln!("[pi-rpc] Could not remove {label}: {:?}", error.kind());
+                    }
+                    _ => {}
+                }
+            }
             crate::managed_python::cleanup(path);
         }
     }
@@ -128,10 +140,17 @@ impl PiRpcSessionHandle {
                 channel.invalidate();
             }
         }
-        if let Some(channel) = &self.successor_channel {
-            let _ = crate::task_successor::settle(channel, None, true);
-        }
+        drop(self.cancel_successor());
         signal_child_process(self.child_pid);
+    }
+
+    fn cancel_successor(&self) -> Result<(), String> {
+        if let Some(channel) = &self.successor_channel {
+            crate::task_successor::settle(channel, None, true).inspect_err(|_| {
+                eprintln!("[pi-rpc] Could not cancel pending successor");
+            })?;
+        }
+        Ok(())
     }
 
     pub(crate) fn send_prompt(
@@ -245,9 +264,7 @@ impl PiRpcSessionHandle {
     }
 
     pub(crate) fn send_abort(&mut self) -> Result<(), String> {
-        if let Some(channel) = &self.successor_channel {
-            let _ = crate::task_successor::settle(channel, None, true);
-        }
+        drop(self.cancel_successor());
         let payload = serde_json::json!({"type": "abort"});
         if let Ok(mut recovery) = self.recovery.lock() {
             recovery.command(&payload);
@@ -273,10 +290,7 @@ struct NativeCommand<'a> {
 
 impl pi_live::CommandChannel for NativeCommand<'_> {
     fn cancel_successor(&mut self) -> Result<(), String> {
-        if let Some(channel) = &self.handle.successor_channel {
-            crate::task_successor::settle(channel, None, true)?;
-        }
-        Ok(())
+        self.handle.cancel_successor()
     }
     fn invalidate_start(&mut self) -> Result<(), String> {
         if let Some(channel) = &self.handle.start_channel {
@@ -410,6 +424,8 @@ pub(crate) mod notification;
 #[path = "pi_live/ownership.rs"]
 mod ownership;
 mod prompt_context;
+mod session_catalog;
+use session_catalog::materialize_pivan_session_catalog;
 #[path = "pi_live/recovery.rs"]
 pub(crate) mod recovery;
 #[path = "pi_live/startup_install.rs"]
@@ -1023,38 +1039,6 @@ fn append_claude_code_extension(
     Ok(())
 }
 
-fn materialize_pivan_session_catalog(path: &Path) -> Result<(), String> {
-    let source = include_str!("../../src/piExtensions/pivanSessionCatalog.ts");
-    if fs::read_to_string(path).ok().as_deref() != Some(source) {
-        let temporary = path.with_extension(format!(
-            "{}-{}.tmp",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_err(|e| e.to_string())?
-                .as_nanos()
-        ));
-        let mut created = false;
-        let result = (|| {
-            let mut file = fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(&temporary)?;
-            created = true;
-            file.write_all(source.as_bytes())?;
-            file.sync_all()?;
-            fs::rename(&temporary, path)
-        })();
-        if created {
-            let _ = fs::remove_file(&temporary);
-        }
-        result.map_err(|error: std::io::Error| {
-            format!("Failed to materialize Pi session catalog extension: {error}")
-        })?;
-    }
-    Ok(())
-}
-
 fn installed_harness_python() -> &'static str {
     INSTALLED_HARNESS_PYTHON
 }
@@ -1590,8 +1574,7 @@ fn remove_session_handle(
 }
 
 fn stop_child(child: &mut std::process::Child) {
-    let _ = child.kill();
-    let _ = child.wait();
+    crate::child_process::reap(child, true, "pi-rpc").ok();
 }
 
 #[cfg(unix)]

@@ -155,7 +155,7 @@ impl Drop for Notification {
     fn drop(&mut self) {
         self.active.store(false, Ordering::Release);
         if let Some(thread) = self.thread.take() {
-            let _ = thread.join();
+            let _worker_panic_already_reported = thread.join();
         }
     }
 }
@@ -261,7 +261,7 @@ impl PortableInbox {
                 Ok(event) if matches!(event.kind, notify::EventKind::Access(_)) => return,
                 Ok(_) => {}
             }
-            let _ = send.try_send(());
+            let _wake_already_pending_or_stopped = send.try_send(());
         };
         (receive, Self { events, fault })
     }

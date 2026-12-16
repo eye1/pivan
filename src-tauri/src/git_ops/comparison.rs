@@ -54,15 +54,13 @@ fn output_bounded(command: &mut Command, limit: usize) -> Result<Vec<u8>, String
                 .map_err(|e| e.to_string())
                 .and_then(|_| {
                     if bytes.len() > limit {
-                        Err(format!(
-                            "Comparison output exceeds {} KiB limit",
-                            limit / 1024
-                        ))
+                        let kib = limit / 1024;
+                        Err(format!("Comparison output exceeds {kib} KiB limit"))
                     } else {
                         Ok(bytes)
                     }
                 });
-            let _ = tx.send(result);
+            tx.send(result).ok();
         });
         rx
     };
@@ -87,8 +85,7 @@ fn output_bounded(command: &mut Command, limit: usize) -> Result<Vec<u8>, String
     unsafe {
         libc::kill(-(child.id() as i32), libc::SIGKILL);
     }
-    let _ = child.kill();
-    let _ = child.wait();
+    crate::child_process::reap(&mut child, true, "git-comparison").ok();
     let status = status?;
     let receive = |rx: std::sync::mpsc::Receiver<Result<Vec<u8>, String>>| {
         rx.recv_timeout(deadline.saturating_duration_since(Instant::now()))

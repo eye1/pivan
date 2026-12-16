@@ -20,7 +20,7 @@ use pivan_domain::readiness::{
 };
 use serde_json::Value as JsonValue;
 use std::env;
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
@@ -32,6 +32,8 @@ const PI_AUTH_CHECK_TIMEOUT: Duration = Duration::from_secs(7);
 const PI_AUTH_OUTPUT_LIMIT_BYTES: usize = 16 * 1024;
 
 use crate::harness_runtime::INSTALLED_HARNESS_PYTHON;
+mod probe_process;
+use probe_process::{join_child_pipe, read_child_pipe, stop_probe_child};
 
 pub(crate) fn run_prerequisite_checks(
     resource_dir: Option<PathBuf>,
@@ -748,8 +750,7 @@ fn run_resolved_command(
                 thread::sleep(Duration::from_millis(50));
             }
             Ok(None) => {
-                let _ = child.kill();
-                let output_status = child.wait().ok();
+                let output_status = stop_probe_child(&mut child);
                 return CommandRun {
                     command: command_text,
                     exit_code: output_status.as_ref().and_then(|status| status.code()),
@@ -760,7 +761,7 @@ fn run_resolved_command(
                 };
             }
             Err(err) => {
-                let _ = child.kill();
+                let _reaped = stop_probe_child(&mut child);
                 return CommandRun {
                     command: command_text,
                     exit_code: None,
@@ -772,23 +773,6 @@ fn run_resolved_command(
             }
         }
     }
-}
-
-fn read_child_pipe<T>(mut pipe: T) -> thread::JoinHandle<String>
-where
-    T: Read + Send + 'static,
-{
-    thread::spawn(move || {
-        let mut bytes = Vec::new();
-        let _ = pipe.read_to_end(&mut bytes);
-        String::from_utf8_lossy(&bytes).to_string()
-    })
-}
-
-fn join_child_pipe(handle: Option<thread::JoinHandle<String>>) -> String {
-    handle
-        .and_then(|handle| handle.join().ok())
-        .unwrap_or_default()
 }
 
 fn display_command(program: &str, args: &[&str]) -> String {
@@ -850,7 +834,7 @@ fn run_rpc_models_check(
 
     if let Some(stdin) = child.stdin.as_mut() {
         if let Err(err) = stdin.write_all(b"{\"type\":\"get_available_models\"}\n") {
-            let _ = child.kill();
+            let _reaped = stop_probe_child(&mut child);
             return RpcModelsRun {
                 command,
                 success: false,
@@ -862,7 +846,7 @@ fn run_rpc_models_check(
     }
 
     let Some(stdout) = child.stdout.take() else {
-        let _ = child.kill();
+        let _reaped = stop_probe_child(&mut child);
         return RpcModelsRun {
             command,
             success: false,
@@ -880,13 +864,13 @@ fn run_rpc_models_check(
             .read_line(&mut line)
             .map(|_| line)
             .map_err(|err| err.to_string());
-        let _ = tx.send(result);
+        let _probe_stopped_receiving = tx.send(result);
     });
 
     let line = match rx.recv_timeout(Duration::from_secs(7)) {
         Ok(Ok(line)) => line,
         Ok(Err(err)) => {
-            let _ = child.kill();
+            let _reaped = stop_probe_child(&mut child);
             return RpcModelsRun {
                 command,
                 success: false,
@@ -896,7 +880,7 @@ fn run_rpc_models_check(
             };
         }
         Err(_) => {
-            let _ = child.kill();
+            let _reaped = stop_probe_child(&mut child);
             return RpcModelsRun {
                 command,
                 success: false,
@@ -907,8 +891,7 @@ fn run_rpc_models_check(
         }
     };
 
-    let _ = child.kill();
-    let _ = child.wait();
+    let _reaped = stop_probe_child(&mut child);
 
     match parse_rpc_models_response(&line, selected_model) {
         Ok((model_count, selected_model_found)) => RpcModelsRun {

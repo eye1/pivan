@@ -9,7 +9,7 @@ pub trait CommandChannel {
 
 pub fn send(intent: CommandIntent, channel: &mut impl CommandChannel) -> Result<(), String> {
     if intent != CommandIntent::Continue {
-        let _ = channel.cancel_successor();
+        drop(channel.cancel_successor());
     }
     if intent == CommandIntent::ChangeSession {
         channel.invalidate_start()?;

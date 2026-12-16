@@ -915,7 +915,7 @@ pub fn push_with_rebase_retry(
         if attempt == 3 {
             break;
         }
-        let _ = effects.fetch_main(repo_root);
+        drop(effects.fetch_main(repo_root));
         match effects.pull_rebase_main(repo_root) {
             Ok(()) => {}
             Err(pull_err) => match resolve_generated_summary_rebase_conflicts(effects, repo_root) {
@@ -924,12 +924,12 @@ pub fn push_with_rebase_retry(
                     combined_resolution.merge(resolution);
                 }
                 Ok(None) => {
-                    let _ = effects.abort_rebase(repo_root);
+                    drop(effects.abort_rebase(repo_root));
                     last_err = Some(pull_err);
                     break;
                 }
                 Err(resolve_err) => {
-                    let _ = effects.abort_rebase(repo_root);
+                    drop(effects.abort_rebase(repo_root));
                     return Err(format!(
                         "{pull_err}\nGenerated summary conflict autoresolver stopped: {resolve_err}"
                     ));

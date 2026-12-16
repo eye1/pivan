@@ -153,10 +153,7 @@ pub(super) fn run_bounded(command: &mut Command, timeout: Duration) -> Result<St
             }
         }
     })();
-    if result.is_err() {
-        let _ = child.kill();
-    }
-    let _ = child.wait();
+    crate::child_process::reap(&mut child, result.is_err(), "memory-footprint").ok();
     result
 }
 

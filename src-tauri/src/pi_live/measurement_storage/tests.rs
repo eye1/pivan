@@ -108,7 +108,7 @@ fn existing_state_refresh_republishes_restored_answer_facts_without_recount_or_i
         Some(temp.path().to_owned()),
         Instant::now(),
         move |s| {
-            let _ = sender.send(s);
+            let _sink_stopped_receiving = sender.send(s);
         },
     );
     let state = serde_json::json!({"type":"response","command":"get_state","success":true,"data":{"sessionFile":path}});
@@ -153,7 +153,7 @@ fn asynchronous_restore_reconciles_new_calls_and_switches_without_inheritance() 
         Some(temp.path().to_owned()),
         Instant::now(),
         move |s| {
-            let _ = sender.send(s);
+            let _sink_stopped_receiving = sender.send(s);
         },
     );
     let state = |path: &Path| serde_json::json!({"type":"response","command":"get_state","success":true,"data":{"sessionFile":path}});
@@ -262,7 +262,7 @@ fn streamed_chunks_do_not_queue_numeric_io_or_update_scalar_revision() {
         Some(temp.path().to_owned()),
         Instant::now(),
         move |s| {
-            let _ = sender.send(s);
+            let _sink_stopped_receiving = sender.send(s);
         },
     );
     runtime.observe(&serde_json::json!({"type":"response","command":"get_state","success":true,"data":{"sessionFile":path}}));
@@ -404,7 +404,7 @@ fn corrupt_storage_is_unavailable_and_never_overwritten_by_delivery() {
         Some(temp.path().to_owned()),
         Instant::now(),
         move |s| {
-            let _ = sender.send(s);
+            let _sink_stopped_receiving = sender.send(s);
         },
     );
     runtime.observe(&serde_json::json!({"type":"response","command":"get_state","success":true,"data":{"sessionFile":path}}));

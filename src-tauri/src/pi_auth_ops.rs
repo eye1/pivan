@@ -6,10 +6,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{SystemTime, UNIX_EPOCH};
-use tauri::{AppHandle, Emitter, Manager, Runtime, State};
+use tauri::{AppHandle, Manager, Runtime, State};
 
 use crate::{exec_env, pi_runtime};
-use pivan_application::pi_auth::{self as auth, Events};
+use pivan_application::pi_auth as auth;
 #[cfg(test)]
 use pivan_domain::pi_auth::PiAuthProviderOption;
 use pivan_domain::pi_auth::{PiAuthListResult, PiAuthOperationResult, PiAuthStartResult};
@@ -151,6 +151,9 @@ impl auth::Registry for PiAuthOperationRegistry {
     }
 }
 
+mod live_delivery;
+use live_delivery::TauriAuthEvents;
+
 impl auth::RunningOperation for PiAuthRunningOperation {
     fn respond(&self, prompt_id: &str, value: &str) -> Result<(), String> {
         let line = serde_json::to_string(
@@ -168,23 +171,7 @@ impl auth::RunningOperation for PiAuthRunningOperation {
             .map_err(|error| format!("Failed to send Pi auth prompt response: {error}"))
     }
     fn cancel(&self) {
-        if let Ok(mut stdin) = self.stdin.lock() {
-            let _ = stdin.write_all(b"{\"kind\":\"cancel\"}\n");
-            let _ = stdin.flush();
-        }
-        if let Ok(mut child) = self.child.lock() {
-            let _ = child.kill();
-        }
-    }
-}
-
-struct TauriAuthEvents<R: Runtime>(AppHandle<R>);
-impl<R: Runtime> Events for TauriAuthEvents<R> {
-    fn emit(&self, operation_id: &str, event: JsonValue) {
-        let _ = self.0.emit(
-            PI_AUTH_EVENT_NAME,
-            serde_json::json!({ "operationId": operation_id, "event": event }),
-        );
+        self.cancel_helper();
     }
 }
 
@@ -294,14 +281,22 @@ impl auth::Stream for NativeAuthStream {
         }
     }
     fn wait(&mut self) {
-        let _ = self.child.lock().map(|mut running| running.wait());
+        match self.child.lock() {
+            Ok(mut running) => {
+                if let Err(error) = running.wait() {
+                    eprintln!(
+                        "[pi-auth] Could not reap authentication child: {:?}",
+                        error.kind()
+                    );
+                }
+            }
+            Err(_) => eprintln!("[pi-auth] Authentication child lock unavailable during reap"),
+        }
     }
     fn remove(&mut self, operation_id: &str) {
-        let _ = self
-            .registry
-            .inner
-            .lock()
-            .map(|mut operations| operations.remove(operation_id));
+        if auth::Registry::remove(&self.registry, operation_id).is_err() {
+            eprintln!("[pi-auth] Could not remove authentication operation from registry");
+        }
     }
     fn failure_detail(&self) -> String {
         self.stderr_lines

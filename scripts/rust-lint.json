@@ -4,12 +4,6 @@
   "entries": [
     {
       "path": "src-tauri/build.rs",
-      "lint": "clippy::let_underscore_must_use",
-      "count": 2,
-      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
-    },
-    {
-      "path": "src-tauri/build.rs",
       "lint": "clippy::string_slice",
       "count": 3,
       "reason": "Existing byte-indexed string slicing needs checked boundaries to avoid a panic on invalid UTF-8 boundaries."
@@ -34,12 +28,6 @@
     },
     {
       "path": "src-tauri/crates/pivan-application/src/git_sync/execution.rs",
-      "lint": "clippy::let_underscore_must_use",
-      "count": 3,
-      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
-    },
-    {
-      "path": "src-tauri/crates/pivan-application/src/git_sync/execution.rs",
       "lint": "clippy::string_slice",
       "count": 2,
       "reason": "Existing byte-indexed string slicing needs checked boundaries to avoid a panic on invalid UTF-8 boundaries."
@@ -55,12 +43,6 @@
       "lint": "clippy::wildcard_enum_match_arm",
       "count": 36,
       "reason": "Existing enum matches use catch-alls that should enumerate variants where possible to expose new cases."
-    },
-    {
-      "path": "src-tauri/crates/pivan-application/src/pi_live/mod.rs",
-      "lint": "clippy::let_underscore_must_use",
-      "count": 1,
-      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
     },
     {
       "path": "src-tauri/crates/pivan-application/src/pi_live/mod.rs",
@@ -322,12 +304,6 @@
     },
     {
       "path": "src-tauri/src/app_operations.rs",
-      "lint": "clippy::let_underscore_must_use",
-      "count": 6,
-      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
-    },
-    {
-      "path": "src-tauri/src/app_operations.rs",
       "lint": "clippy::match_same_arms",
       "count": 4,
       "reason": "Existing separate branches with identical outcomes can be combined where their intent stays clear."
@@ -343,12 +319,6 @@
       "lint": "clippy::unnecessary_wraps",
       "count": 1,
       "reason": "Existing always-success paths keep optional or fallible return shapes that should be reconsidered with their callers."
-    },
-    {
-      "path": "src-tauri/src/atomic_file.rs",
-      "lint": "clippy::let_underscore_must_use",
-      "count": 1,
-      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
     },
     {
       "path": "src-tauri/src/bundled_skills.rs",
@@ -369,28 +339,10 @@
       "reason": "Existing byte-indexed string slicing needs checked boundaries to avoid a panic on invalid UTF-8 boundaries."
     },
     {
-      "path": "src-tauri/src/ci_monitor_ops/delivery.rs",
-      "lint": "clippy::let_underscore_must_use",
-      "count": 1,
-      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
-    },
-    {
-      "path": "src-tauri/src/ci_monitor_ops/scheduler.rs",
-      "lint": "clippy::let_underscore_must_use",
-      "count": 1,
-      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
-    },
-    {
       "path": "src-tauri/src/ci_monitor_ops/scheduler.rs",
       "lint": "clippy::unchecked_time_subtraction",
       "count": 1,
       "reason": "Existing instant subtraction does not make the possible underflow or saturation explicit."
-    },
-    {
-      "path": "src-tauri/src/claude_code_subscription.rs",
-      "lint": "clippy::let_underscore_must_use",
-      "count": 1,
-      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
     },
     {
       "path": "src-tauri/src/claude_code_subscription.rs",
@@ -412,12 +364,6 @@
     },
     {
       "path": "src-tauri/src/dev_bridge.rs",
-      "lint": "clippy::let_underscore_must_use",
-      "count": 2,
-      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
-    },
-    {
-      "path": "src-tauri/src/dev_bridge.rs",
       "lint": "clippy::map_err_ignore",
       "count": 4,
       "reason": "Existing error translations discard source details that need a deliberate preservation decision."
@@ -433,12 +379,6 @@
       "lint": "clippy::cast_possible_wrap",
       "count": 2,
       "reason": "Existing unsigned-to-signed conversions need explicit bounds or a type that preserves their range."
-    },
-    {
-      "path": "src-tauri/src/diagnostic_probe.rs",
-      "lint": "clippy::let_underscore_must_use",
-      "count": 3,
-      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
     },
     {
       "path": "src-tauri/src/diagnostic_probe.rs",
@@ -463,18 +403,6 @@
       "lint": "clippy::cast_possible_truncation",
       "count": 1,
       "reason": "Existing narrowing casts do not yet express their range checks through checked conversions."
-    },
-    {
-      "path": "src-tauri/src/exec_env.rs",
-      "lint": "clippy::let_underscore_must_use",
-      "count": 4,
-      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
-    },
-    {
-      "path": "src-tauri/src/exec_env.rs",
-      "lint": "clippy::match_same_arms",
-      "count": 2,
-      "reason": "Existing separate branches with identical outcomes can be combined where their intent stays clear."
     },
     {
       "path": "src-tauri/src/exec_env/tests.rs",
@@ -525,18 +453,6 @@
       "reason": "Existing narrowing casts do not yet express their range checks through checked conversions."
     },
     {
-      "path": "src-tauri/src/git_background.rs",
-      "lint": "clippy::let_underscore_must_use",
-      "count": 1,
-      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
-    },
-    {
-      "path": "src-tauri/src/git_image.rs",
-      "lint": "clippy::let_underscore_must_use",
-      "count": 1,
-      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
-    },
-    {
       "path": "src-tauri/src/git_image.rs",
       "lint": "clippy::map_err_ignore",
       "count": 1,
@@ -580,12 +496,6 @@
     },
     {
       "path": "src-tauri/src/git_ops/comparison.rs",
-      "lint": "clippy::let_underscore_must_use",
-      "count": 3,
-      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
-    },
-    {
-      "path": "src-tauri/src/git_ops/comparison.rs",
       "lint": "clippy::map_err_ignore",
       "count": 4,
       "reason": "Existing error translations discard source details that need a deliberate preservation decision."
@@ -621,12 +531,6 @@
       "reason": "Existing error translations discard source details that need a deliberate preservation decision."
     },
     {
-      "path": "src-tauri/src/git_ops/mutation_lock/tests.rs",
-      "lint": "clippy::let_underscore_must_use",
-      "count": 2,
-      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
-    },
-    {
       "path": "src-tauri/src/git_ops/sync_test_bindings.rs",
       "lint": "clippy::used_underscore_binding",
       "count": 1,
@@ -652,12 +556,6 @@
     },
     {
       "path": "src-tauri/src/kanban_start.rs",
-      "lint": "clippy::let_underscore_must_use",
-      "count": 1,
-      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
-    },
-    {
-      "path": "src-tauri/src/kanban_start.rs",
       "lint": "clippy::map_err_ignore",
       "count": 1,
       "reason": "Existing error translations discard source details that need a deliberate preservation decision."
@@ -667,12 +565,6 @@
       "lint": "clippy::wildcard_enum_match_arm",
       "count": 1,
       "reason": "Existing enum matches use catch-alls that should enumerate variants where possible to expose new cases."
-    },
-    {
-      "path": "src-tauri/src/lib.rs",
-      "lint": "clippy::let_underscore_must_use",
-      "count": 1,
-      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
     },
     {
       "path": "src-tauri/src/lib.rs",
@@ -705,18 +597,6 @@
       "reason": "Existing narrowing casts do not yet express their range checks through checked conversions."
     },
     {
-      "path": "src-tauri/src/local_ci_history.rs",
-      "lint": "clippy::let_underscore_must_use",
-      "count": 1,
-      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
-    },
-    {
-      "path": "src-tauri/src/local_ci_history/storage.rs",
-      "lint": "clippy::let_underscore_must_use",
-      "count": 1,
-      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
-    },
-    {
       "path": "src-tauri/src/managed_git_tools.rs",
       "lint": "clippy::string_slice",
       "count": 2,
@@ -729,22 +609,10 @@
       "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
     },
     {
-      "path": "src-tauri/src/managed_python.rs",
-      "lint": "clippy::let_underscore_must_use",
-      "count": 2,
-      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
-    },
-    {
       "path": "src-tauri/src/memory_footprint.rs",
       "lint": "clippy::indexing_slicing",
       "count": 5,
       "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
-    },
-    {
-      "path": "src-tauri/src/memory_footprint.rs",
-      "lint": "clippy::let_underscore_must_use",
-      "count": 2,
-      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
     },
     {
       "path": "src-tauri/src/memory_history.rs",
@@ -790,12 +658,6 @@
     },
     {
       "path": "src-tauri/src/pi_attachments.rs",
-      "lint": "clippy::let_underscore_must_use",
-      "count": 1,
-      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
-    },
-    {
-      "path": "src-tauri/src/pi_attachments.rs",
       "lint": "clippy::map_err_ignore",
       "count": 2,
       "reason": "Existing error translations discard source details that need a deliberate preservation decision."
@@ -811,12 +673,6 @@
       "lint": "clippy::wildcard_enum_match_arm",
       "count": 1,
       "reason": "Existing enum matches use catch-alls that should enumerate variants where possible to expose new cases."
-    },
-    {
-      "path": "src-tauri/src/pi_auth_ops.rs",
-      "lint": "clippy::let_underscore_must_use",
-      "count": 6,
-      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
     },
     {
       "path": "src-tauri/src/pi_auth_ops.rs",
@@ -844,12 +700,6 @@
     },
     {
       "path": "src-tauri/src/pi_history.rs",
-      "lint": "clippy::let_underscore_must_use",
-      "count": 2,
-      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
-    },
-    {
-      "path": "src-tauri/src/pi_history.rs",
       "lint": "clippy::string_slice",
       "count": 1,
       "reason": "Existing byte-indexed string slicing needs checked boundaries to avoid a panic on invalid UTF-8 boundaries."
@@ -865,12 +715,6 @@
       "lint": "clippy::indexing_slicing",
       "count": 2,
       "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
-    },
-    {
-      "path": "src-tauri/src/pi_history/catalog.rs",
-      "lint": "clippy::let_underscore_must_use",
-      "count": 1,
-      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
     },
     {
       "path": "src-tauri/src/pi_history/catalog.rs",
@@ -916,12 +760,6 @@
     },
     {
       "path": "src-tauri/src/pi_live/auto_continue.rs",
-      "lint": "clippy::let_underscore_must_use",
-      "count": 1,
-      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
-    },
-    {
-      "path": "src-tauri/src/pi_live/auto_continue.rs",
       "lint": "clippy::too_many_lines",
       "count": 1,
       "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
@@ -937,12 +775,6 @@
       "lint": "clippy::cast_possible_truncation",
       "count": 1,
       "reason": "Existing narrowing casts do not yet express their range checks through checked conversions."
-    },
-    {
-      "path": "src-tauri/src/pi_live/connection_recovery.rs",
-      "lint": "clippy::let_underscore_must_use",
-      "count": 2,
-      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
     },
     {
       "path": "src-tauri/src/pi_live/connection_recovery.rs",
@@ -964,12 +796,6 @@
     },
     {
       "path": "src-tauri/src/pi_live/connection_recovery/connectivity.rs",
-      "lint": "clippy::let_underscore_must_use",
-      "count": 1,
-      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
-    },
-    {
-      "path": "src-tauri/src/pi_live/connection_recovery/connectivity.rs",
       "lint": "clippy::too_many_lines",
       "count": 1,
       "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
@@ -979,12 +805,6 @@
       "lint": "clippy::too_many_lines",
       "count": 1,
       "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
-    },
-    {
-      "path": "src-tauri/src/pi_live/events.rs",
-      "lint": "clippy::let_underscore_must_use",
-      "count": 1,
-      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
     },
     {
       "path": "src-tauri/src/pi_live/events.rs",
@@ -1041,18 +861,6 @@
       "reason": "Existing narrowing casts do not yet express their range checks through checked conversions."
     },
     {
-      "path": "src-tauri/src/pi_live/measurement_storage/tests.rs",
-      "lint": "clippy::let_underscore_must_use",
-      "count": 4,
-      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
-    },
-    {
-      "path": "src-tauri/src/pi_live/notification.rs",
-      "lint": "clippy::let_underscore_must_use",
-      "count": 1,
-      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
-    },
-    {
       "path": "src-tauri/src/pi_live/ownership.rs",
       "lint": "clippy::map_err_ignore",
       "count": 6,
@@ -1063,12 +871,6 @@
       "lint": "clippy::cognitive_complexity",
       "count": 1,
       "reason": "Existing nested control flow predates this limit; break it up as the owning code changes."
-    },
-    {
-      "path": "src-tauri/src/pi_live/recovery.rs",
-      "lint": "clippy::let_underscore_must_use",
-      "count": 2,
-      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
     },
     {
       "path": "src-tauri/src/pi_live/recovery.rs",
@@ -1101,12 +903,6 @@
       "reason": "Existing unsigned-to-signed conversions need explicit bounds or a type that preserves their range."
     },
     {
-      "path": "src-tauri/src/pi_live/start_tests.rs",
-      "lint": "clippy::let_underscore_must_use",
-      "count": 2,
-      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
-    },
-    {
       "path": "src-tauri/src/pi_live/stream_read.rs",
       "lint": "clippy::too_many_lines",
       "count": 1,
@@ -1117,12 +913,6 @@
       "lint": "clippy::cognitive_complexity",
       "count": 1,
       "reason": "Existing nested control flow predates this limit; break it up as the owning code changes."
-    },
-    {
-      "path": "src-tauri/src/pi_live/tests.rs",
-      "lint": "clippy::let_underscore_must_use",
-      "count": 3,
-      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
     },
     {
       "path": "src-tauri/src/pi_live/tests.rs",
@@ -1177,12 +967,6 @@
       "lint": "clippy::cast_possible_truncation",
       "count": 1,
       "reason": "Existing narrowing casts do not yet express their range checks through checked conversions."
-    },
-    {
-      "path": "src-tauri/src/pi_rpc_ops.rs",
-      "lint": "clippy::let_underscore_must_use",
-      "count": 7,
-      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
     },
     {
       "path": "src-tauri/src/pi_rpc_ops.rs",
@@ -1264,12 +1048,6 @@
     },
     {
       "path": "src-tauri/src/prerequisite_ops.rs",
-      "lint": "clippy::let_underscore_must_use",
-      "count": 10,
-      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
-    },
-    {
-      "path": "src-tauri/src/prerequisite_ops.rs",
       "lint": "clippy::map_err_ignore",
       "count": 2,
       "reason": "Existing error translations discard source details that need a deliberate preservation decision."
@@ -1297,12 +1075,6 @@
       "lint": "clippy::map_err_ignore",
       "count": 1,
       "reason": "Existing error translations discard source details that need a deliberate preservation decision."
-    },
-    {
-      "path": "src-tauri/src/remote_ci_ops/scheduler.rs",
-      "lint": "clippy::let_underscore_must_use",
-      "count": 1,
-      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
     },
     {
       "path": "src-tauri/src/remote_ci_ops/scheduler.rs",
@@ -1335,12 +1107,6 @@
       "reason": "Existing narrowing casts do not yet express their range checks through checked conversions."
     },
     {
-      "path": "src-tauri/src/single_instance/tests.rs",
-      "lint": "clippy::let_underscore_must_use",
-      "count": 3,
-      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
-    },
-    {
       "path": "src-tauri/src/source_browser_ops/tests.rs",
       "lint": "clippy::cast_possible_truncation",
       "count": 1,
@@ -1357,12 +1123,6 @@
       "lint": "clippy::used_underscore_binding",
       "count": 3,
       "reason": "Existing used bindings carry names that misleadingly signal an intentionally unused value."
-    },
-    {
-      "path": "src-tauri/src/state_log.rs",
-      "lint": "clippy::let_underscore_must_use",
-      "count": 1,
-      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
     },
     {
       "path": "src-tauri/src/state_log.rs",
@@ -1441,12 +1201,6 @@
       "lint": "clippy::cognitive_complexity",
       "count": 1,
       "reason": "Existing nested control flow predates this limit; break it up as the owning code changes."
-    },
-    {
-      "path": "src-tauri/src/storage_usage/scan/incremental/roots.rs",
-      "lint": "clippy::let_underscore_must_use",
-      "count": 1,
-      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
     },
     {
       "path": "src-tauri/src/storage_usage/scan/incremental/roots.rs",
@@ -1555,12 +1309,6 @@
       "lint": "clippy::used_underscore_binding",
       "count": 2,
       "reason": "Existing used bindings carry names that misleadingly signal an intentionally unused value."
-    },
-    {
-      "path": "src-tauri/src/storage_usage/scan/incremental/roots/tests/categories.rs",
-      "lint": "clippy::let_underscore_must_use",
-      "count": 1,
-      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
     },
     {
       "path": "src-tauri/src/storage_usage/scan/incremental/roots/tests/categories.rs",
@@ -1701,12 +1449,6 @@
       "reason": "Existing narrowing casts do not yet express their range checks through checked conversions."
     },
     {
-      "path": "src-tauri/src/task_created/notification.rs",
-      "lint": "clippy::let_underscore_must_use",
-      "count": 2,
-      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
-    },
-    {
       "path": "src-tauri/src/task_created/notification/tests.rs",
       "lint": "clippy::used_underscore_binding",
       "count": 1,
@@ -1756,12 +1498,6 @@
     },
     {
       "path": "src-tauri/src/task_created/tests.rs",
-      "lint": "clippy::let_underscore_must_use",
-      "count": 1,
-      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
-    },
-    {
-      "path": "src-tauri/src/task_created/tests.rs",
       "lint": "clippy::too_many_lines",
       "count": 1,
       "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
@@ -1786,21 +1522,9 @@
     },
     {
       "path": "src-tauri/src/task_retention_ops.rs",
-      "lint": "clippy::let_underscore_must_use",
-      "count": 1,
-      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
-    },
-    {
-      "path": "src-tauri/src/task_retention_ops.rs",
       "lint": "clippy::match_same_arms",
       "count": 2,
       "reason": "Existing separate branches with identical outcomes can be combined where their intent stays clear."
-    },
-    {
-      "path": "src-tauri/src/task_start.rs",
-      "lint": "clippy::let_underscore_must_use",
-      "count": 1,
-      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
     },
     {
       "path": "src-tauri/src/task_start.rs",
@@ -1834,33 +1558,15 @@
     },
     {
       "path": "src-tauri/src/task_start/models.rs",
-      "lint": "clippy::let_underscore_must_use",
-      "count": 2,
-      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
-    },
-    {
-      "path": "src-tauri/src/task_start/models.rs",
       "lint": "clippy::map_err_ignore",
       "count": 2,
       "reason": "Existing error translations discard source details that need a deliberate preservation decision."
-    },
-    {
-      "path": "src-tauri/src/task_start/retention.rs",
-      "lint": "clippy::let_underscore_must_use",
-      "count": 1,
-      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
     },
     {
       "path": "src-tauri/src/task_start/retention.rs",
       "lint": "clippy::map_err_ignore",
       "count": 3,
       "reason": "Existing error translations discard source details that need a deliberate preservation decision."
-    },
-    {
-      "path": "src-tauri/src/task_start_ops.rs",
-      "lint": "clippy::let_underscore_must_use",
-      "count": 1,
-      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
     },
     {
       "path": "src-tauri/src/task_start_ops.rs",
@@ -1893,18 +1599,6 @@
       "reason": "Existing narrowing casts do not yet express their range checks through checked conversions."
     },
     {
-      "path": "src-tauri/src/test_support.rs",
-      "lint": "clippy::let_underscore_must_use",
-      "count": 2,
-      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
-    },
-    {
-      "path": "src-tauri/src/transport.rs",
-      "lint": "clippy::let_underscore_must_use",
-      "count": 1,
-      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
-    },
-    {
       "path": "src-tauri/src/transport.rs",
       "lint": "clippy::map_err_ignore",
       "count": 7,
@@ -1915,12 +1609,6 @@
       "lint": "clippy::used_underscore_binding",
       "count": 4,
       "reason": "Existing used bindings carry names that misleadingly signal an intentionally unused value."
-    },
-    {
-      "path": "src-tauri/src/transport/pi_rpc.rs",
-      "lint": "clippy::let_underscore_must_use",
-      "count": 5,
-      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
     },
     {
       "path": "src-tauri/src/transport/pi_rpc.rs",
@@ -1951,12 +1639,6 @@
       "lint": "clippy::indexing_slicing",
       "count": 3,
       "reason": "Existing production indexing predates the panic-safe indexing rule; replace it with checked access or iteration."
-    },
-    {
-      "path": "src-tauri/src/workspace_ops.rs",
-      "lint": "clippy::let_underscore_must_use",
-      "count": 1,
-      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
     },
     {
       "path": "src-tauri/src/workspace_ops.rs",
@@ -2053,12 +1735,6 @@
       "lint": "clippy::cognitive_complexity",
       "count": 2,
       "reason": "Existing nested control flow predates this limit; break it up as the owning code changes."
-    },
-    {
-      "path": "src-tauri/src/workspace_ops/tests.rs",
-      "lint": "clippy::let_underscore_must_use",
-      "count": 1,
-      "reason": "Existing ignored must-use values need explicit handling or a deliberate discard at the call site."
     },
     {
       "path": "src-tauri/src/workspace_ops/tests.rs",

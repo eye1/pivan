@@ -109,23 +109,13 @@ fn is_falsey(value: Option<&str>) -> bool {
 }
 
 fn handle_stream<R: Runtime>(app: &AppHandle<R>, mut stream: TcpStream, mode: BridgeMode) {
-    match read_request(&mut stream).and_then(|request| handle_request(app, request, mode)) {
-        Ok(response) => {
-            let _ = stream.write_all(response.as_bytes());
-        }
+    let response = match read_request(&mut stream).and_then(|r| handle_request(app, r, mode)) {
+        Ok(response) => response,
         Err((status, message)) => {
-            let _ = stream.write_all(
-                json_response(
-                    status,
-                    &serde_json::json!({
-                        "ok": false,
-                        "error": message,
-                    }),
-                )
-                .as_bytes(),
-            );
+            json_response(status, &serde_json::json!({"ok": false, "error": message}))
         }
-    }
+    };
+    stream.write_all(response.as_bytes()).ok();
 }
 
 struct Request {

@@ -5,6 +5,9 @@ use std::sync::Mutex;
 
 const MAX_LOG_SIZE: u64 = 10 * 1024 * 1024;
 
+mod prune;
+use prune::prune_old_logs;
+
 const MAX_LOG_FILES: usize = 10;
 
 static WRITE_LOCK: Mutex<()> = Mutex::new(());
@@ -85,26 +88,6 @@ fn rotate_log_file(log_dir: &Path, today: &str) -> Result<(), String> {
         }
     }
     Ok(())
-}
-
-fn prune_old_logs(log_dir: &Path) {
-    if let Ok(entries) = fs::read_dir(log_dir) {
-        let mut files: Vec<_> = entries
-            .flatten()
-            .filter(|e| e.path().extension().is_some_and(|ext| ext == "jsonl"))
-            .collect();
-        if files.len() <= MAX_LOG_FILES {
-            return;
-        }
-        files.sort_by_key(|e| {
-            e.metadata()
-                .and_then(|m| m.modified())
-                .unwrap_or(std::time::SystemTime::UNIX_EPOCH)
-        });
-        for f in files.iter().take(files.len() - MAX_LOG_FILES) {
-            let _ = fs::remove_file(f.path());
-        }
-    }
 }
 
 #[cfg(test)]

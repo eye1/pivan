@@ -83,7 +83,7 @@ fn serve_models(channel: &Arc<Mutex<Channel>>, workspace: &Path, resource: Optio
         if let Some(channel) = channel.upgrade() {
             let workspace = crate::workspace_ops::current_workspace_root().unwrap_or_default();
             if let Ok(channel) = channel.lock() {
-                let _ = channel.models_finish(&workspace, &request, result);
+                channel.models_finish(&workspace, &request, result).ok();
             }
         }
     });

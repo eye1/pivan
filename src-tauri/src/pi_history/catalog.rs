@@ -115,8 +115,10 @@ fn publish(root: &Path, path: &Path, bytes: &[u8], create_only: bool) -> Result<
             fs::rename(&temp, path).map(|()| true)
         }
     })();
-    if created {
-        let _ = fs::remove_file(&temp);
+    if created
+        && fs::remove_file(&temp).is_err_and(|error| error.kind() != std::io::ErrorKind::NotFound)
+    {
+        eprintln!("[pi-history] Could not remove temporary catalog file");
     }
     result.map_err(storage_error)
 }

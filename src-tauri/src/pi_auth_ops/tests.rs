@@ -1,4 +1,5 @@
 use super::*;
+use pivan_application::pi_auth::Events;
 
 #[test]
 fn batch_decoder_preserves_malformed_lines_last_result_and_safe_error_contract() {

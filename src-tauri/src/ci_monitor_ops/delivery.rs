@@ -31,7 +31,9 @@ impl<R: Runtime> SnapshotDelivery for NativeDelivery<'_, R> {
         let history = self
             .app
             .state::<crate::local_ci_history::LocalCiHistoryState>();
-        let _ = history.record_observation(observation);
+        if history.record_observation(observation).is_err() {
+            eprintln!("[local-ci-history] Could not record monitor observation");
+        }
     }
     fn emit(&mut self, snapshot: CiMonitorSnapshot) -> Result<(), String> {
         let result = self

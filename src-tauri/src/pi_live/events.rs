@@ -96,7 +96,9 @@ pub(crate) struct PiRpcEventPayload {
 }
 
 pub(super) fn emit_event<R: Runtime>(app: &AppHandle<R>, event: &str, payload: PiRpcEventPayload) {
-    let _ = app.emit(event, payload);
+    if app.emit(event, payload).is_err() {
+        eprintln!("[pi-rpc] Could not emit live session event");
+    }
 }
 
 #[derive(Debug, Clone)]

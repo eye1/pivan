@@ -115,7 +115,7 @@
   "sizes": [
     {
       "path": "src/app_operations.rs",
-      "bytes": 31553,
+      "bytes": 30902,
       "reason": "JSON index access converted to checked access"
     },
     {
@@ -125,17 +125,17 @@
     },
     {
       "path": "src/dev_bridge.rs",
-      "bytes": 13896,
+      "bytes": 13671,
       "reason": "Bounds the native development bridge entrypoint and request routing."
     },
     {
       "path": "src/git_ops/comparison.rs",
-      "bytes": 29364,
+      "bytes": 29337,
       "reason": "Bounds provider and local Git reads in comparison target selection and inspection."
     },
     {
       "path": "src/memory_footprint.rs",
-      "bytes": 7544,
+      "bytes": 7543,
       "reason": "Bounds assembly of the native process footprint report from platform observations."
     },
     {
@@ -145,12 +145,12 @@
     },
     {
       "path": "src/pi_auth_ops.rs",
-      "bytes": 16902,
+      "bytes": 16774,
       "reason": "JSON index access converted to checked access"
     },
     {
       "path": "src/pi_history.rs",
-      "bytes": 14593,
+      "bytes": 11155,
       "reason": "Bounds the native transcript cursor, snapshot reads, session catalog and settings adapters."
     },
     {
@@ -165,7 +165,7 @@
     },
     {
       "path": "src/pi_live/recovery.rs",
-      "bytes": 26346,
+      "bytes": 26328,
       "reason": "JSON index access converted to checked access"
     },
     {
@@ -180,7 +180,7 @@
     },
     {
       "path": "src/state_log.rs",
-      "bytes": 3269,
+      "bytes": 2677,
       "reason": "Bounds the diagnostic append command and native state log writer."
     },
     {
@@ -190,7 +190,7 @@
     },
     {
       "path": "src/storage_usage/scan/incremental/roots.rs",
-      "bytes": 59889,
+      "bytes": 59886,
       "reason": "Bounds scheduling of root work, clock checks and native scan transitions."
     },
     {
@@ -215,7 +215,7 @@
     },
     {
       "path": "src/task_start_ops.rs",
-      "bytes": 7651,
+      "bytes": 7648,
       "reason": "JSON index access converted to checked access"
     }
   ]

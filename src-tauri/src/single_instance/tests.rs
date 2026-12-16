@@ -20,8 +20,8 @@ impl std::ops::DerefMut for OwnedChild {
 impl Drop for OwnedChild {
     fn drop(&mut self) {
         if !matches!(self.0.try_wait(), Ok(Some(_))) {
-            let _ = self.0.kill();
-            let _ = self.0.wait();
+            drop(self.0.kill());
+            drop(self.0.wait());
         }
     }
 }
@@ -191,7 +191,7 @@ fn fixture_protocol_rejects_malformed_eof_partial_and_unbounded_output() {
     let flood = std::thread::spawn(move || writer.write_all(&[b'x'; 8193]));
     let error = read_decision(&mut BufReader::new(socket), Duration::from_secs(1)).unwrap_err();
     assert!(error.contains("fixture output bound"), "{error}");
-    let _ = flood.join().unwrap();
+    let _reader_may_have_closed = flood.join().unwrap();
     let (mut writer, socket) = UnixStream::pair().unwrap();
     writeln!(writer, "{FRAME}REFUSED: unsafe inode").unwrap();
     assert_eq!(

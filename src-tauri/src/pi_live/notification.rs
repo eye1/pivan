@@ -66,7 +66,7 @@ impl NotificationRpc {
             }
             if let Some(id) = value.get("id").and_then(Value::as_str) {
                 if let Some(sender) = self.waiters.remove(id) {
-                    let _ = sender.send(value.clone());
+                    let _requester_stopped_receiving = sender.send(value.clone());
                 }
             }
             return;

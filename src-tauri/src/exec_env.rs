@@ -159,14 +159,8 @@ fn query_login_shell_path() -> Option<String> {
             Ok(None) if start.elapsed() < timeout => {
                 std::thread::sleep(Duration::from_millis(25));
             }
-            Ok(None) => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return None;
-            }
-            Err(_) => {
-                let _ = child.kill();
-                let _ = child.wait();
+            Ok(None) | Err(_) => {
+                crate::child_process::reap(&mut child, true, "exec-env").ok();
                 return None;
             }
         }

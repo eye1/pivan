@@ -8,7 +8,9 @@ const LOCAL_CI_HISTORY_RETENTION_DAYS: i64 = 30;
 static HISTORY_WRITE_LOCK: Mutex<()> = Mutex::new(());
 pub(crate) fn init_local_ci_history(workspace_root: &str) {
     let today = Utc::now().date_naive();
-    let _ = prune_history(&history_dir(workspace_root), today);
+    if prune_history(&history_dir(workspace_root), today).is_err() {
+        eprintln!("[local-ci-history] Could not prune history at startup");
+    }
 }
 
 pub(super) fn workspace_identity(workspace_root: &str) -> String {

@@ -2,7 +2,8 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+mod process;
+use process::{app_command, stop_child};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -596,30 +597,7 @@ fn call_process(
     if input.len() > 8192 {
         return Err("App request exceeds native identity budget".to_string());
     }
-    let mut command = Command::new(path);
-    command.arg("app");
-    #[cfg(test)]
-    if name == "retention.sweep" {
-        command.env_remove("TMPDIR");
-    }
-    if graceful_cancellation {
-        command.arg("--parent-stream");
-    }
-    command
-        .current_dir(workspace)
-        .env("PATH", crate::exec_env::startup_safe_augmented_path())
-        .env("GIT_TERMINAL_PROMPT", "0")
-        .env("GCM_INTERACTIVE", "never")
-        .env("PIVAN_RETENTION_RUN_ID", id)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::CommandExt;
-        command.process_group(0);
-    }
-    let mut child = command
+    let mut child = app_command(path, workspace, name, id, graceful_cancellation)
         .spawn()
         .map_err(|err| format!("Failed to start app operation {name}: {err}"))?;
     let mut stdin = child
@@ -645,18 +623,14 @@ fn call_process(
             .map(|()| Vec::new())
             .map_err(|err| format!("App input write failed: {err}"));
         if graceful_cancellation {
-            let _ = parent_tx.send(stdin);
+            drop(parent_tx.send(stdin));
         } else {
             drop(stdin);
         }
-        let _ = input_tx.send((0, written));
+        drop(input_tx.send((0, written)));
     });
-    thread::spawn(move || {
-        let _ = output_tx.send((1, bounded_read(stdout)));
-    });
-    thread::spawn(move || {
-        let _ = error_tx.send((2, bounded_read(stderr)));
-    });
+    thread::spawn(move || drop(output_tx.send((1, bounded_read(stdout)))));
+    thread::spawn(move || drop(error_tx.send((2, bounded_read(stderr)))));
     let started = Instant::now();
     #[cfg(test)]
     let checkpoint = (name == "retention.sweep").then(|| tests::timeout_marker(workspace));
@@ -685,14 +659,14 @@ fn call_process(
             unsafe {
                 libc::kill(-(child.id() as i32), libc::SIGKILL);
             }
-            let _ = child.kill();
+            stop_child(&mut child);
             break child.wait();
         }
         match child.try_wait() {
             Ok(Some(status)) => break Ok(status),
             Ok(None) => thread::sleep(Duration::from_millis(20)),
             Err(err) => {
-                let _ = child.kill();
+                stop_child(&mut child);
                 break Err(err);
             }
         }

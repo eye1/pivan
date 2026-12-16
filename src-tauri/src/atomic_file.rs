@@ -37,8 +37,11 @@ pub(crate) fn replace_with_mode(path: &Path, bytes: &[u8], mode: u32) -> std::io
     })()
     .and_then(|()| file.sync_all())
     .and_then(|()| fs::rename(&temporary, path));
-    if result.is_err() {
-        let _ = fs::remove_file(&temporary);
+    if result.is_err()
+        && fs::remove_file(&temporary)
+            .is_err_and(|error| error.kind() != std::io::ErrorKind::NotFound)
+    {
+        eprintln!("[atomic-file] Could not remove temporary replacement file");
     }
     result
 }
