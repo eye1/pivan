@@ -149,6 +149,99 @@ async function sendWorkspaceDropSmoke(
   return { ok: true, synthetic: true, position };
 }
 
+async function smokeEditShortcuts(
+  command: Extract<DevBridgeCommand, { type: "edit-shortcuts-smoke" }>,
+  store: SmokeContext["store"],
+): Promise<DevBridgeResult> {
+  if (
+    !import.meta.env.DEV ||
+    !import.meta.env.VITE_PIVAN_DISPOSABLE_DEV_START ||
+    import.meta.env.VITE_PIVAN_DEMO === "1"
+  )
+    return fail("Edit shortcuts smoke requires a disposable dev launcher run");
+  const about = await getAboutInfo();
+  const root = store.getState().workspace.summary?.root;
+  if (
+    !root ||
+    root !== command.expectedWorkspace ||
+    root !== about.workspaceRoot ||
+    !command.expectedInstance ||
+    command.expectedInstance !== about.devInstanceId ||
+    about.buildMode !== "development"
+  )
+    return fail("Edit shortcuts smoke instance or fixture mismatch");
+
+  const preview = document.querySelector<HTMLElement>(".markdown-preview");
+  const selection = window.getSelection();
+  const field = document.querySelector<HTMLInputElement>(
+    "#files-workspace-pane:not([hidden]) .sidebar-search-input",
+  );
+  const selectsField = command.action === "select-field";
+  if (selectsField) {
+    if (!field?.value || !field.getClientRects().length)
+      return fail("Open Workspace filename search with fixture text");
+    field.focus();
+    field.setSelectionRange(0, 0);
+  } else {
+    if (command.action !== "copy-preview" && command.action !== "select-preview")
+      return fail("Unknown edit shortcuts smoke action");
+    if (
+      !preview ||
+      !selection?.rangeCount ||
+      selection.isCollapsed ||
+      !preview.contains(selection.getRangeAt(0).commonAncestorContainer)
+    )
+      return fail("Select fixture text inside the Markdown preview first");
+    if (command.action === "copy-preview") {
+      const expected = selection.toString();
+      const original = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+      let clipboard: string | null = null;
+      try {
+        Object.defineProperty(navigator, "clipboard", {
+          configurable: true,
+          value: {
+            writeText: async (text: string) => {
+              clipboard = text;
+            },
+          },
+        });
+        const event = new KeyboardEvent("keydown", {
+          key: "c",
+          metaKey: true,
+          bubbles: true,
+          cancelable: true,
+        });
+        preview.dispatchEvent(event);
+        return event.defaultPrevented && clipboard === expected
+          ? { ok: true, clipboard, synthetic: true }
+          : fail("Synthetic Cmd+C did not copy the expected preview selection");
+      } finally {
+        if (original) Object.defineProperty(navigator, "clipboard", original);
+        else Reflect.deleteProperty(navigator, "clipboard");
+      }
+    }
+    if (selection.getRangeAt(0).cloneContents().textContent === preview.textContent)
+      return fail("Select only part of the Markdown preview first");
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  }
+
+  const webview = getCurrentWebview();
+  await webview.emitTo(
+    { kind: "Webview", label: webview.label },
+    "native-edit-menu-action",
+    "selectAll",
+  );
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    const selected = selectsField
+      ? field?.selectionStart === 0 && field.selectionEnd === field.value.length
+      : selection?.rangeCount &&
+        selection.getRangeAt(0).cloneContents().textContent === preview?.textContent;
+    if (selected) return { ok: true, synthetic: true, target: selectsField ? "field" : "preview" };
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+  return fail("Synthetic Select All did not select the expected target");
+}
+
 export async function handleDevBridgeSmoke(
   command: Extract<
     DevBridgeCommand,
@@ -158,6 +251,7 @@ export async function handleDevBridgeSmoke(
         | "scheduler-smoke"
         | "git-background-smoke"
         | "protected-report-smoke"
+        | "edit-shortcuts-smoke"
         | "kanban-velocity-smoke";
     }
   >,
@@ -178,6 +272,8 @@ export async function handleDevBridgeSmoke(
       return handleGitBackgroundSmoke(command, store, dispatch);
     case "protected-report-smoke":
       return captureProtectedReport(command.expectedInstance);
+    case "edit-shortcuts-smoke":
+      return smokeEditShortcuts(command, store);
     case "kanban-velocity-smoke":
       return probeVelocityChart(command);
   }

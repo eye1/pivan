@@ -23,7 +23,10 @@ Node/Pi runtime remain separate from browser ownership; native implementation ha
 - `App.tsx`, Sidebar and EditorArea wire named feature APIs. Native window dragging
   goes through `services/window.ts`; primary-button admission remains in App.
   `useAppListeners`, `useAppLifecycle` and `useShellLayout` retain their mount,
-  keyboard, resize and disposal responsibilities. The preferences-owned startup
+  keyboard, resize and disposal responsibilities. App shortcut rules classify key
+  snapshots, decide Sidebar changes and qualify selected text. The lifecycle reads
+  the DOM, binds those decisions to Redux and clipboard effects, and preserves focus
+  and selection across fallback Copy. The preferences-owned startup
   workspace drift observer is composed at App lifetime, independently of About.
   There is no wrapper lifecycle or extra provider.
 - `surfaces/PiSessionPanel.tsx` is the session-launch provider API. Its portal,
@@ -59,7 +62,10 @@ system-provided macOS extras remain unchanged; history repair is not part of thi
 fix. No new invoke command, clipboard payload, persisted preference, undo stack,
 AppKit helper or synthetic keyboard event is added.
 
-Each Select All click resolves live focus again. `TabEditorPane` registers a
+Each Select All click resolves live focus again. The installer reads focus and selection
+snapshots for the app's pure routing rules and owns listener disposal. The app publisher
+serializes availability, coalesces intermediate changes and publishes unavailable on
+disposal. `TabEditorPane` registers a
 disposable selection callback for its mounted model; release, preview-only
 mode and focus movement reject stale editors. Fields select their own text;
 read-only selection stays within its Markdown preview or dialog, not unrelated

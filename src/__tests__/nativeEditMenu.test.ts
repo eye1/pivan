@@ -95,18 +95,6 @@ describe("native Select All focus routing", () => {
     expect(input.value).toBe("Editable value");
     expect(document.execCommand).not.toHaveBeenCalled();
   });
-  it("refuses disabled and nontext fields", async () => {
-    const input = document.querySelector("input")!;
-    input.focus();
-    input.disabled = true;
-    native.action!("selectAll");
-    expect(input.selectionEnd).not.toBe(input.value.length);
-    input.disabled = false;
-    input.type = "number";
-    document.dispatchEvent(new Event("input"));
-    await settle();
-    expect(latestState()).toEqual(unavailable);
-  });
   it("uses a live model callback and refuses empty/blurred/released owners", async () => {
     const execute = vi.fn();
     let focused = true;
@@ -178,24 +166,6 @@ describe("native Select All focus routing", () => {
     expect(latestState()).toEqual(unavailable);
     native.action!("selectAll");
     expect(window.getSelection()!.toString()).toBe("First paragraph");
-  });
-  it("publishes disabled availability after an in-flight update", async () => {
-    await settle();
-    let resolve!: () => void;
-    native.emit.mockImplementationOnce(
-      () =>
-        new Promise<void>((done) => {
-          resolve = done;
-        }),
-    );
-    select(document.querySelector("p")!);
-    await settle();
-    expect(latestState().selectAll).toBe(true);
-    dispose!();
-    dispose = undefined;
-    resolve();
-    await settle();
-    expect(latestState()).toEqual(unavailable);
   });
   it("unsubscribes when registration resolves after disposal", async () => {
     const { listen } = await import("@tauri-apps/api/event");

@@ -38,7 +38,9 @@ vi.mock("../store/hooks", () => ({
     if (selector === selectActiveTabId) return bridge.activeTabId;
     return undefined;
   },
-  useAppStore: () => ({ getState: () => ({ tabs: { byId: {} } }) }),
+  useAppStore: () => ({
+    getState: () => ({ tabs: { byId: {} }, workspace: { summary: { root: "/fixture" } } }),
+  }),
 }));
 
 async function command(payload: Record<string, unknown>) {
@@ -68,6 +70,49 @@ afterEach(() => {
 });
 
 describe("full bridge keyboard commands", () => {
+  it("isolates synthetic preview Copy and restores the clipboard adapter", async () => {
+    const request = {
+      type: "edit-shortcuts-smoke",
+      action: "copy-preview",
+      expectedInstance: "fixture",
+      expectedWorkspace: "/fixture",
+    };
+    vi.mocked(getAboutInfo).mockResolvedValue({
+      buildMode: "development",
+      devInstanceId: "fixture",
+      workspaceRoot: "/fixture",
+    } as Awaited<ReturnType<typeof getAboutInfo>>);
+    vi.stubEnv("VITE_PIVAN_DISPOSABLE_DEV_START", "");
+    try {
+      expect(await command(request)).toMatchObject({ ok: false });
+      vi.stubEnv("VITE_PIVAN_DISPOSABLE_DEV_START", "1");
+      expect(await command({ ...request, expectedWorkspace: "/foreign" })).toMatchObject({
+        ok: false,
+      });
+      document.body.innerHTML = '<div class="markdown-preview">Fixture preview</div>';
+      const preview = document.querySelector(".markdown-preview")!;
+      const range = document.createRange();
+      range.selectNodeContents(preview);
+      window.getSelection()!.removeAllRanges();
+      window.getSelection()!.addRange(range);
+      const original = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+      preview.addEventListener("keydown", (event) => {
+        expect(event).toMatchObject({ key: "c", metaKey: true });
+        event.preventDefault();
+        void navigator.clipboard.writeText("Fixture preview");
+      });
+      expect(await command(request)).toMatchObject({
+        ok: true,
+        clipboard: "Fixture preview",
+        synthetic: true,
+      });
+      expect(Object.getOwnPropertyDescriptor(navigator, "clipboard")).toEqual(original);
+    } finally {
+      window.getSelection()?.removeAllRanges();
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("bounds development-only velocity chart actions to the expected instance and visible buckets", async () => {
     vi.mocked(getAboutInfo).mockResolvedValue({
       buildMode: "development",

@@ -62,9 +62,9 @@ export function deliverKeyCommand(
   }
   if (
     type === "press-editor-shortcut" &&
-    !["5", "6", "7", "N", "e"].some((key) => key === command.key)
+    !["1", "2", "3", "4", "5", "6", "7", "N", "e"].some((key) => key === command.key)
   ) {
-    return fail(`${type} requires 5, 6, 7, N or e`, { index });
+    return fail(`${type} requires 1–7, N or e`, { index });
   }
   if (type === "press-ctrl-c-selector" && !(target instanceof HTMLTextAreaElement)) {
     return fail(`${type} target is not a textarea`, { index });
