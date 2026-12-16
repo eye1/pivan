@@ -62,20 +62,6 @@ function validPath(path) {
   );
 }
 
-function validMilestone(row, names) {
-  const date = row?.date;
-  return (
-    nonempty(row?.name) &&
-    !names.has(row.name) &&
-    nonempty(row.slices) &&
-    typeof date === "string" &&
-    /^\d{4}-\d{2}-\d{2}$/.test(date) &&
-    Number.isFinite(Date.parse(date)) &&
-    new Date(date).toISOString().slice(0, 10) === date &&
-    [...flags, "pairedRenderBytes"].every((key) => validCount(row[key]))
-  );
-}
-
 function readRows(rows, name, keys, files, addProblem) {
   const records = new Map();
   if (!Array.isArray(rows)) {
@@ -130,23 +116,14 @@ export function validateDecisionManifest(raw, files) {
     return { problems };
   }
   if (raw.schemaVersion !== 1) addProblem("expected schemaVersion 1");
-  const manifestKeys = ["schemaVersion", "thresholds", "milestones", "flagAllowlist", "sizes"];
+  const manifestKeys = ["schemaVersion", "thresholds", "flagAllowlist", "sizes"];
   for (const key of Object.keys(raw)) {
     if (!manifestKeys.includes(key)) addProblem(`unknown field ${JSON.stringify(key)}; remove it`);
   }
-  const { thresholds, milestones } = raw;
+  const { thresholds } = raw;
   for (const key of thresholdKeys) {
     if (!validCount(thresholds?.[key]) || thresholds[key] === 0) {
       addProblem(`thresholds.${key} must be a positive integer`);
-    }
-  }
-  if (!Array.isArray(milestones) || milestones.length === 0) {
-    addProblem("expected a non-empty milestones array");
-  } else {
-    const names = new Set();
-    for (const [index, milestone] of milestones.entries()) {
-      if (!validMilestone(milestone, names)) addProblem(`invalid milestone at index ${index}`);
-      else names.add(milestone.name);
     }
   }
   const allowances = readRows(
@@ -157,7 +134,7 @@ export function validateDecisionManifest(raw, files) {
     addProblem,
   );
   const sizes = readRows(raw.sizes, "sizes", ["path", "bytes", "reason"], files, addProblem);
-  return { problems, thresholds, milestones, allowances, sizes };
+  return { problems, thresholds, allowances, sizes };
 }
 
 export function decisionViolations(modules, { allowances, sizes }, sharedSizes) {

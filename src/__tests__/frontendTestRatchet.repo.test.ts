@@ -34,7 +34,6 @@ function fixture() {
     nonRenderBytes: { [testFile]: bytes } as ByteMap,
     helperBytes: { [helperFile]: helperContent.length } as ByteMap,
     journeys: {},
-    milestones: [],
   };
   const previous = structuredClone(current);
   const inventory = () => guard.scanFrontendTests(root);
@@ -241,9 +240,17 @@ describe.each([
   });
 });
 
-it("seeds both maps against an old merge-base but still checks exact sizes", () => {
-  const { legacy, renderBytes, journeys, milestones } = repo.previous;
-  repo.seedBase({ legacy, renderBytes, journeys, milestones });
+it("accepts an old merge-base with milestones and still checks exact sizes", () => {
+  const { legacy, renderBytes, journeys } = repo.previous;
+  const baseline = {
+    legacy,
+    renderBytes,
+    journeys,
+    milestones: [
+      { name: "Fixture", date: "2026-12-14", slices: "A", untypedRenderBytes: 0, testProdRatio: 1 },
+    ],
+  };
+  repo.seedBase(baseline);
   expect(guard.checkFrontendTests(repo.root)).toEqual([]);
   repo.write(testFile, `${nonRenderSource} `);
   repo.write(helperFile, Buffer.from([0xff, 0x00, 0x61, 0x00]));
@@ -271,15 +278,10 @@ it.each(["nonRenderBytes", "helperBytes"] as const)(
   },
 );
 
-it("includes helpers in the ratio and milestone, but not the excluded README", () => {
+it("includes helpers in the ratio, but not the excluded README", () => {
   repo.write(readme, "Notes");
   repo.write("src/example.ts", " ".repeat(bytes));
-  const report: string = guard.frontendTestReport(repo.inventory(), {
-    ...repo.current,
-    milestones: [
-      { name: "Fixture", date: "2026-12-14", slices: "A", untypedRenderBytes: 0, testProdRatio: 1 },
-    ],
-  });
+  const report: string = guard.frontendTestReport(repo.inventory(), repo.current);
   expect(report.split("\n")).toEqual(
     expect.arrayContaining([
       `Test files: 1 files, ${bytes} B`,
@@ -287,7 +289,6 @@ it("includes helpers in the ratio and milestone, but not the excluded README", (
       `Tests incl. helpers: 2 files, ${bytes + 3} B`,
       `Excluded: ${readme}, 5 B`,
       `Production: ${bytes} B; test/prod ratio: ${((bytes + 3) / bytes).toFixed(2)}`,
-      expect.stringContaining("ratio ≤ 1: not met"),
     ]),
   );
 });

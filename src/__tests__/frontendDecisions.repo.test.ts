@@ -133,18 +133,9 @@ function withFixture(run: (root: string, write: (file: string, source: string) =
 }
 
 const decisionsPath = "frontend-tooling/frontend-decisions.json";
-const milestone = {
-  name: "A",
-  date: "2027-01-31",
-  slices: "1–4",
-  rulesInside: 1,
-  workflowInside: 1,
-  pairedRenderBytes: 30,
-};
 const decisionManifest = {
   schemaVersion: 1,
   thresholds,
-  milestones: [milestone],
   flagAllowlist: [],
   sizes: [],
 };
@@ -187,6 +178,7 @@ describe("frontend decision gate", () => {
   it.each([
     ["schema", { schemaVersion: 2 }, "expected schemaVersion 1"],
     ["unknown manifest key", { other: [] }, "unknown field"],
+    ["retired milestones", { milestones: [] }, 'unknown field "milestones"; remove it'],
     ["allowlist shape", { flagAllowlist: {} }, "flagAllowlist must be an array"],
     ["sizes shape", { sizes: null }, "sizes must be an array"],
     ["non-object row", { sizes: [0] }, "provide an object"],
@@ -278,7 +270,7 @@ describe("frontend decision gate", () => {
   });
 });
 
-it("pairs tests through value imports, reports owners and scores all the milestone limits", () => {
+it("pairs tests through value imports and reports their owners", () => {
   withFixture((root, write) => {
     write(
       ui,
@@ -309,7 +301,6 @@ it("pairs tests through value imports, reports owners and scores all the milesto
       decisionsPath,
       JSON.stringify({
         ...decisionManifest,
-        milestones: [milestone, { ...milestone, name: "B", pairedRenderBytes: 29 }],
         flagAllowlist: [allowance],
       }),
     );
@@ -334,10 +325,8 @@ it("pairs tests through value imports, reports owners and scores all the milesto
     expect(output).toContain(
       "Spare.test.tsx: 40 B; owner: src/features/sample/ui/Spare.tsx (0 B decisions)",
     );
-    expect(output).toContain("A (1–4, by 2027-01-31): met");
-    expect(output).toContain(
-      "B (1–4, by 2027-01-31): not met (rules inside ≤ 1: met; workflow inside ≤ 1: met; paired render ≤ 29 B: not met)",
-    );
+    expect(output).toContain("Total untyped render: 5 tests, 180 B");
+    expect(output).toContain("Heaviest untyped render tests (top 5):");
   });
 });
 

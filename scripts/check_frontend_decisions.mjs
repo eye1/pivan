@@ -23,11 +23,6 @@ import {
   testRoot,
 } from "../frontend-tooling/frontend-test-types.mjs";
 
-const metrics = [
-  ["rulesInside", "rules inside", ""],
-  ["workflowInside", "workflow inside", ""],
-  ["pairedRenderBytes", "paired render", " B"],
-];
 const resolution = { moduleResolution: ts.ModuleResolutionKind.Bundler };
 const byFile = (a, b) => a.file.localeCompare(b.file, "en");
 const relativePath = (root, path) => relative(root, path).replaceAll("\\", "/");
@@ -148,19 +143,10 @@ function scanRenderTests(root, modules) {
     .sort((a, b) => b.bytes - a.bytes || byFile(a, b));
 }
 
-function milestoneLine({ name, date, slices, ...targets }, totals) {
-  const met = (key) => totals[key] <= targets[key];
-  const status = (passed) => (passed ? "met" : "not met");
-  const conditions = metrics.map(
-    ([key, label, unit]) => `${label} ≤ ${targets[key]}${unit}: ${status(met(key))}`,
-  );
-  return `${name} (${slices}, by ${date}): ${status(metrics.every(([key]) => met(key)))} (${conditions.join("; ")})`;
-}
-
 export function frontendDecisionReport(root) {
   const { files, manifest } = prepareDecisionScan(root);
   if (manifest.problems.length > 0) throw new Error(manifest.problems.join("\n"));
-  const { thresholds, milestones, allowances } = manifest;
+  const { thresholds, allowances } = manifest;
   const modules = scanModules(root, files, thresholds);
   const sortedModules = [...modules.values()].sort(byFile);
   const rules = sortedModules.filter((module) => module.rulesInside);
@@ -168,11 +154,6 @@ export function frontendDecisionReport(root) {
   const tests = scanRenderTests(root, modules);
   const pairedTests = tests.filter(({ paired }) => paired.length > 0);
   const sumBytes = (entries) => entries.reduce((sum, { bytes }) => sum + bytes, 0);
-  const totals = {
-    rulesInside: rules.length,
-    workflowInside: workflows.length,
-    pairedRenderBytes: sumBytes(pairedTests),
-  };
   const moduleLine = (key, flag) => (module) =>
     `  ${module.file}: ${module.fileBytes} B file, ${module[key]} B flagged${allowances.has(allowanceKey(flag, module.file)) ? " (allowlisted)" : ""}`;
   const testLine = ({ file, bytes, owner }) =>
@@ -182,14 +163,13 @@ export function frontendDecisionReport(root) {
     ...rules.map(moduleLine("pureRuleBytes", "rulesInside")),
     `Workflow inside: ${workflows.length} modules`,
     ...workflows.map(moduleLine("workflowBytes", "workflowInside")),
-    `Paired untyped render: ${pairedTests.length} tests, ${totals.pairedRenderBytes} B`,
+    `Paired untyped render: ${pairedTests.length} tests, ${sumBytes(pairedTests)} B`,
     ...pairedTests.map(
       (test) => `${testLine(test)}; pairs: ${test.paired.map(({ file }) => file).join(", ")}`,
     ),
     `Total untyped render: ${tests.length} tests, ${sumBytes(tests)} B`,
     `Heaviest untyped render tests (top ${Math.min(20, tests.length)}):`,
     ...tests.slice(0, 20).map(testLine),
-    ...milestones.map((milestone) => milestoneLine(milestone, totals)),
   ].join("\n");
 }
 

@@ -7,7 +7,7 @@ import ts from "typescript";
 import { expect, it } from "vitest";
 
 it.each([false, true])(
-  "includes every frontend test in TypeScript with case-sensitive filenames = %s",
+  "includes every frontend test in the TypeScript project with case-sensitive filesystem lookup = %s",
   (useCaseSensitiveFileNames) => {
     const config = ts.readConfigFile("tsconfig.json", ts.sys.readFile);
     expect(config.error).toBeUndefined();
@@ -57,7 +57,6 @@ function testTypeFixture() {
     nonRenderBytes: {} as Record<string, number | { bytes: number; reason: string }>,
     helperBytes: {},
     journeys: {} as Record<string, string>,
-    milestones: [],
   };
   const previous = structuredClone(current);
   return {
