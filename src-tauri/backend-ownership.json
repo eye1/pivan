@@ -621,6 +621,7 @@
       "domain:workspace": "Reuse bounded file values, size limits and lexical names; not workspace selection or watch effects."
     },
     "application:task_authority": {
+      "domain:pi_live": "Validate the requested Pi thinking level before observing native task-start provenance.",
       "domain:task": "Shared lexical task identity validation before native provenance observations."
     },
     "application:workspace": {

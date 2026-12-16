@@ -772,6 +772,11 @@ fn test_filter_task_locks_without_root_checklist_skips_lock_only_task() {
 }
 
 #[test]
+fn test_task_dir_from_lock_path_ignores_noncanonical_folders() {
+    assert_eq!(task_dir_from_lock_path("epics/E0001-a/T1/.lock"), None);
+}
+
+#[test]
 fn test_filter_task_locks_without_root_checklist_allows_lock_with_checklist() {
     let workspace = init_workspace(false);
     let task_dir = workspace.path().join("epics/E0007-repohub-gui/T0135-task");

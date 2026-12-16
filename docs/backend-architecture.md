@@ -1028,9 +1028,7 @@ pairs stale and its new pairs undeclared. Duplicate JSON keys also fail.
 
 Native adapters consume application contracts/domain values, composition wires
 named owners, and shared native effects keep their documented reasons.
-Cross-capability core reuse is limited to the CI/history, source-browser/workspace,
-task-authority/task and workspace/task pairs in the inventory. Existing outer cycles
-are **not** globally banned or newly expanded.
+Existing outer cycles are **not** globally banned or newly expanded.
 
 Because a pair admits every module of the two capabilities, protected seams are
 kept by structure: modules that must stay unreachable are their own capability.

@@ -1,5 +1,37 @@
-use super::{canonical_task_owner, catalog_folder_selector, is_disposable_scratch_path};
+use super::{
+    canonical_task_owner, catalog_folder_selector, is_disposable_scratch_path,
+    valid_task_folder_path, valid_task_reference,
+};
 use std::path::Path;
+
+#[test]
+fn task_folder_shapes_match_for_reference_strings_and_path_components() {
+    let cases = [
+        ("epics/E0001-a/T0001-x", true),
+        ("epics/E0000-a/T0001-x", true),
+        ("epics/E0005-pivan/T0135-task", true),
+        ("epics/E0001-My_Epic/T0001-x", false),
+        ("epics/E0001-a/T1", false),
+        ("epics/E0001-a/Tfoo", false),
+        ("epics/E0001-a/T0000-x", false),
+        ("epics/E0001-a/T0001-Bad", false),
+        ("epics/E0001-a/T0001-", false),
+        ("epics/E000é-x/T0001-a", false),
+        ("epics/E0001-a/content", false),
+        ("epics/E0005-pivan/task-templates", false),
+        ("epics/E0001-a/trace.md", false),
+        ("epics/E0001-a/T0001-x/.lock", false),
+        ("/epics/E0001-a/T0001-x", false),
+    ];
+    for (folder, expected) in cases {
+        assert_eq!(valid_task_reference(folder), expected, "{folder}");
+        assert_eq!(
+            valid_task_folder_path(Path::new(folder)),
+            expected,
+            "{folder}"
+        );
+    }
+}
 
 #[test]
 fn derives_ownership_only_from_canonical_path_identity() {
