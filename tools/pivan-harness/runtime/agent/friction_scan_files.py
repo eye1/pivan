@@ -10,7 +10,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import repository_paths
 import worktree_paths
-from friction_scan_rules import DEFAULT_FRICTION_GLOB, ReadPathRoots
+from friction_read_paths import ReadPathRoots
+from friction_scan_rules import DEFAULT_FRICTION_GLOB
 
 EPIC_REPOS_GLOB = "epics/E[0-9][0-9][0-9][0-9]-*/repos.json"
 
