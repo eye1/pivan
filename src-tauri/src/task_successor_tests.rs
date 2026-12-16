@@ -1,6 +1,8 @@
 #[cfg(test)]
 mod contract {
     use super::super::*;
+    use crate::test_support::task_world::{kanban, write_kanban, TaskWorld};
+    use pivan_domain::task::metadata::KanbanScheduler;
     use std::os::unix::fs::{symlink, PermissionsExt};
 
     struct Fixture {
@@ -15,12 +17,9 @@ mod contract {
         fn new() -> Self {
             let root = tempfile::tempdir().unwrap();
             let workspace = root.path().canonicalize().unwrap();
-            let a = workspace.join("epics/E0005-test/T0001-first");
-            let b = workspace.join("epics/E0005-test/T0002-second");
-            for task in [&a, &b] {
-                fs::create_dir_all(task).unwrap();
-                fs::write(task.join("checklist.md"), "## Status: 🟡 Not started\n").unwrap();
-            }
+            let world = TaskWorld::new(&workspace);
+            let a = world.task("E0005-test", "T0001-first", "🟡 Not started");
+            let b = world.task("E0005-test", "T0002-second", "🟡 Not started");
             transaction(&workspace, |root, ledger| {
                 ledger.edges.push(Edge {
                     predecessor: a.to_string_lossy().into_owned(),
@@ -41,7 +40,9 @@ mod contract {
                 &json!({"taskSuccessor":1}),
             )
             .unwrap();
-            write(&a.join("kanban.json"), &json!({"scheduler":{"runId":"run-1","piSession":"rpc-1","piSessionPath":"/session/first.jsonl","runState":"preflight"}})).unwrap();
+            let mut card = kanban("Intake", "Ready");
+            card.scheduler = Some(predecessor_worker("preflight", "rpc-1"));
+            write_kanban(&a, &card);
             let channel = provision(
                 &workspace,
                 a.to_str().unwrap(),
@@ -68,7 +69,9 @@ mod contract {
         fn complete(&self) {
             write(&self.channel.join("request.json"), &self.binding).unwrap();
             write(&self.channel.join("completion.json"), &self.binding).unwrap();
-            write(&Path::new(&self.a).join("kanban.json"), &json!({"currentLane":"Done","substate":"Complete","scheduler":{"runId":"run-1","piSession":"rpc-1 cockpit:1","piSessionPath":"/session/first.jsonl","runState":"succeeded"}})).unwrap();
+            let mut card = kanban("Done", "Complete");
+            card.scheduler = Some(predecessor_worker("succeeded", "rpc-1 cockpit:1"));
+            write_kanban(Path::new(&self.a), &card);
         }
         fn release(&self) {
             self.complete();
@@ -78,6 +81,16 @@ mod contract {
             operation(&self.workspace, op, Some(&self.binding.request_id), None).unwrap()
         }
     }
+    fn predecessor_worker(state: &str, session: &str) -> KanbanScheduler {
+        KanbanScheduler {
+            run_id: Some("run-1".into()),
+            run_state: Some(state.into()),
+            pi_session: Some(session.into()),
+            pi_session_path: Some("/session/first.jsonl".into()),
+            ..Default::default()
+        }
+    }
+
     #[test]
     fn metadata_and_binding_actual_read_bounds_are_distinct() {
         let f = Fixture::new();

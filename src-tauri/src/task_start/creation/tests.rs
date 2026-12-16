@@ -1,4 +1,6 @@
 use super::*;
+use crate::test_support::task_world::{kanban, write_kanban, TaskWorld};
+use pivan_domain::task::metadata::KanbanScheduler;
 use std::sync::{
     atomic::{AtomicUsize, Ordering},
     Arc, Mutex,
@@ -7,7 +9,7 @@ use std::sync::{
 fn fixture() -> (tempfile::TempDir, Channel, std::path::PathBuf) {
     let root = tempfile::tempdir().unwrap();
     let workspace = root.path().join("workspace");
-    fs::create_dir_all(workspace.join("epics/E0005-test")).unwrap();
+    TaskWorld::new(&workspace).epic("E0005-test");
     let runtime = root.path().join("runtime");
     fs::create_dir_all(&runtime).unwrap();
     write(
@@ -369,8 +371,7 @@ fn revoked_origin_settles_unclaimed_and_claimed_but_preserves_launch_uncertainty
 fn fresh_delegation_is_creator_only_and_never_inherits_origin_records() {
     let (root, mut channel, workspace) = fixture();
     let runtime = root.path().join("runtime");
-    let caller = workspace.join("epics/E0005-test/T0001-caller");
-    fs::create_dir_all(&caller).unwrap();
+    let caller = TaskWorld::new(&workspace).task("E0005-test", "T0001-caller", "🟡 In progress");
     channel.context.task_path = Some(caller.to_string_lossy().into_owned());
     channel.context.run_id = Some("run".into());
     write(
@@ -446,11 +447,12 @@ fn fresh_delegation_is_creator_only_and_never_inherits_origin_records() {
         )
         .is_err());
     assert_eq!(launches.load(Ordering::SeqCst), 1);
-    write(
-        &caller.join("kanban.json"),
-        &json!({"scheduler":{"pauseRequested":true}}),
-    )
-    .unwrap();
+    let mut card = kanban("Coding", "Running");
+    card.scheduler = Some(KanbanScheduler {
+        pause_requested: Some(true),
+        ..Default::default()
+    });
+    write_kanban(&caller, &card);
     let paused = "9".repeat(32);
     submit(&fresh, &paused);
     assert!(fresh
@@ -488,16 +490,19 @@ fn partial_spawn_is_retained_as_launching_without_automatic_reconciliation_retry
 #[test]
 fn current_caller_stop_pause_is_rechecked_before_creator_spawn() {
     let (_root, mut channel, workspace) = fixture();
-    let caller = workspace.join("epics/E0005-test/T0001-caller");
-    fs::create_dir_all(&caller).unwrap();
+    let caller = TaskWorld::new(&workspace).task("E0005-test", "T0001-caller", "🟡 In progress");
     channel.context.task_path = Some(caller.to_string_lossy().into_owned());
     let id = "8".repeat(32);
     submit(&channel, &id);
     channel.creator_operation(&workspace, &id, "claim").unwrap();
-    for control in ["pauseRequested", "stopRequested"] {
-        let mut metadata = json!({"scheduler":{}});
-        metadata["scheduler"][control] = json!(true);
-        write(&caller.join("kanban.json"), &metadata).unwrap();
+    for (pause_requested, stop_requested) in [(Some(true), None), (None, Some(true))] {
+        let mut card = kanban("Coding", "Running");
+        card.scheduler = Some(KanbanScheduler {
+            pause_requested,
+            stop_requested,
+            ..Default::default()
+        });
+        write_kanban(&caller, &card);
         assert!(channel
             .launch_creator::<()>(
                 &workspace,

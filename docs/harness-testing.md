@@ -2,6 +2,14 @@
 
 How tests for `tools/pivan-harness/` are written. The goal is protection per byte: each behavior is proven once, at the cheapest level that can prove it, so the suite stays small enough to read and fast enough to run on every change. [Validation](development-testing.md#validation) owns which suites to run; [harness architecture](harness-architecture.md) owns the layers and where code goes; this guide owns how each layer is tested.
 
+## Keep Python tests separate from production
+
+Under `tools/pivan-harness/` and `scripts/`, put tests and support code in `tests/`, `__tests__/`, `test-fixtures/`, `fixtures/` or `test_support/`, or in `conftest.py`, `test_*.py` or `*_test.py`. Top-level `scripts/smoke_*.py` drivers are also test-side; `scripts/dev_smoke_*.py` are production.
+
+Production modules must not import `pytest`, `_pytest` or `unittest`, or subclass a `*TestCase` base. A module with a module-level `pytest_*` hook may import `pytest` but must not define test functions, test classes or pytest fixtures. A function name alone does not make ordinary code a test.
+
+Production must not import a module found only on the test side, add test-side paths to `sys.path`, or load test-side Python files in process. Passing a test path to a child process is allowed. `python3 scripts/check_harness_layers.py` checks imports and statically identifiable load paths without executing source.
+
 ## One test level per layer
 
 | Layer       | Test level                                                                                                                 | Must prove                                                                                                                                                             | Must not use                                                                               |

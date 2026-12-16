@@ -39,6 +39,21 @@ describe("frontend test type enforcement", () => {
   });
 });
 
+describe("Pi extension test imports", () => {
+  const rule = "no-restricted-imports";
+  it.each([
+    ["src/piExtensions/probe.ts", "../__tests__/helper", 1],
+    ["src/piExtensions/nested/probe.mjs", "../../__tests__", 1],
+    ["src/piExtensions/probe.mjs", "@/__tests__/helper", 1],
+    ["src/piExtensions/probe.ts", "src/__tests__/helper", 1],
+    ["src/piExtensions/probe.mjs", "./toolBoundaryPolicy", 0],
+    ["src/__tests__/probe.repo.test.ts", "../__tests__/helper", 0],
+  ] as const)("lints %s importing %s", async (filePath, specifier, count) => {
+    const code = `import '${specifier}';`;
+    expect(await findings(code, filePath, rule)).toHaveLength(count);
+  });
+});
+
 const intentNames = [
   "tabActivated",
   "tabClosed",

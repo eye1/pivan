@@ -387,6 +387,23 @@ export default tseslint.config(
     rules: { "frontend-boundaries/imports": "error" },
   },
   {
+    files: ["src/piExtensions/**/*.{ts,tsx,js,mjs,cjs}"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: ["**/__tests__", "**/__tests__/**"],
+              message:
+                "Pi extensions must not import frontend tests. Move shared code out of __tests__.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: ["src/features/*/{domain,application}/**/*.{ts,tsx}", ...pureSharedFiles],
     rules: {
       "no-restricted-globals": [
