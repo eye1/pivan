@@ -34,6 +34,33 @@ fn task_folder_shapes_match_for_reference_strings_and_path_components() {
 }
 
 #[test]
+fn invalid_input_identity_parsers_return_correct_result_without_panic() {
+    for path in [
+        "epics/E123é-demo/T0001-task",
+        "",
+        "epics",
+        "epics/E0001-demo",
+    ] {
+        assert!(!valid_task_reference(path), "{path}");
+        assert!(!valid_task_folder_path(Path::new(path)), "{path}");
+    }
+    assert_eq!(
+        canonical_task_owner("epics/E123é-demo/T0001-task/file.md"),
+        None
+    );
+    assert_eq!(canonical_task_owner(""), None);
+    assert_eq!(canonical_task_owner("epics/E0001-demo"), None);
+    assert_eq!(
+        canonical_task_owner("epics/E0001-demo/T0001-task/child/grandchild"),
+        Some("E0001/T0001".to_string())
+    );
+    use super::task_parts;
+    for name in ["T123é-task", "T-task", "T00000-task", "t0001-task", ""] {
+        assert_eq!(task_parts(name), None, "{name}");
+    }
+}
+
+#[test]
 fn derives_ownership_only_from_canonical_path_identity() {
     assert_eq!(
         canonical_task_owner("epics/E0009-research/T0006-input/content/日本語\n.md").as_deref(),

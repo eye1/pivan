@@ -104,6 +104,6 @@ def test_native_catalog_rules_this_mapping_mirrors_are_unchanged():
     assert 'Node::at(child.as_raw_fd(), c".git") .is_ok_and(|git| git.directory || git.regular)' in catalog
     assert "path.strip_prefix(tmp).is_ok_and(is_disposable_scratch_path)" in squash(SCAN.read_text())
     identity = squash(IDENTITY.read_text())
-    assert "bytes.len() == 5 && bytes[0] == prefix && bytes[1..].iter().all(u8::is_ascii_digit)" in identity
+    assert "bytes.len() == 5 && first == prefix && rest.iter().all(u8::is_ascii_digit)" in identity
     assert ("component_is_id(parts.next(), b'E') && component_is_id(parts.next(), b'T') && parts.next() == "
             'Some(Component::Normal("disposable".as_ref())) && parts.next().is_none()') in identity

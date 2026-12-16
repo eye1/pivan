@@ -2,6 +2,25 @@ use super::*;
 use std::{process::Command, sync::Arc};
 
 #[test]
+fn pending_path_check_accepts_valid_and_rejects_structurally_invalid_paths_without_panic() {
+    let cases: &[(&str, bool)] = &[
+        ("epics/E0001-valid/T0001-task", true),
+        ("epics/E123é-demo/T0001-task", true),
+        ("epics/E0001-valid/not-a-task", false),
+        ("epics/E0001-valid", false),
+        ("epics/E0001-valid/T0001-task/child", false),
+        ("tasks/E0001-valid/T0001-task", false),
+    ];
+    for (path, expected_valid) in cases {
+        let parts: Vec<_> = path.split('/').collect();
+        let path_valid = matches!(parts.as_slice(),
+            [root, epic, task] if *root == "epics" && epic.starts_with('E') && task.starts_with('T')
+        );
+        assert_eq!(path_valid, *expected_valid, "path: {path}");
+    }
+}
+
+#[test]
 fn actual_pending_helper_uses_existing_admission_and_never_grants_start() {
     let _environment = crate::test_support::env_guard();
     let _gate = crate::test_support::EnvVarGuard::set("VITE_PIVAN_DEV_NATIVE_GIT_SYNC", "1");

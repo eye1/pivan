@@ -51,18 +51,21 @@ pub fn validate(
     };
     let canonical_parts: Vec<_> = canonical_task_path.split('/').collect();
     let parts: Vec<_> = receipt.task_path.split('/').collect();
-    if parts.len() != 3
-        || parts[0] != "epics"
-        || !parts[1].starts_with('E')
-        || !parts[2].starts_with(&format!("{}-", receipt.task_id))
-        || canonical_parts.len() != 3
-        || identity::task_parts(canonical_parts[2]).is_none()
-        || parts
-            .iter()
-            .any(|p| p.is_empty() || *p == "." || *p == ".." || p.contains('\\'))
-    {
-        return Err("invalid-task-path");
-    }
+    let (task_part, canonical_task_part) = match (parts.as_slice(), canonical_parts.as_slice()) {
+        ([p0, p1, p2], [_, _, c2])
+            if *p0 == "epics"
+                && p1.starts_with('E')
+                && p2.starts_with(&format!("{}-", receipt.task_id))
+                && identity::task_parts(c2).is_some()
+                && parts
+                    .iter()
+                    .all(|p| !p.is_empty() && *p != "." && *p != ".." && !p.contains('\\')) =>
+        {
+            (p2, *c2)
+        }
+        _ => return Err("invalid-task-path"),
+    };
+    let _ = task_part;
     let task = origin.workspace.join(&canonical_task_path);
     let canonical = source.canonical_task(&task)?;
     if canonical != task || !canonical.starts_with(origin.workspace) {
@@ -77,7 +80,7 @@ pub fn validate(
     source.verify_commit(origin.workspace, &receipt.commit)?;
     source.verify_checklist(origin.workspace, receipt)?;
     let mut projected = receipt.clone();
-    projected.task_id = canonical_parts[2]
+    projected.task_id = canonical_task_part
         .split_once('-')
         .ok_or("invalid-task-path")?
         .0

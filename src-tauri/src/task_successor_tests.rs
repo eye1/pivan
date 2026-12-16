@@ -593,6 +593,28 @@ mod contract {
     }
 
     #[test]
+    fn task_function_rejects_non_ascii_and_malformed_paths_without_panic() {
+        let root = tempfile::tempdir().unwrap();
+        let workspace = root.path().canonicalize().unwrap();
+        let bad = workspace.join("epics/E123é-x/T0001-task");
+        fs::create_dir_all(&bad).unwrap();
+        assert!(
+            task(&workspace, bad.to_str().unwrap()).is_err(),
+            "non-ASCII epic ID must reject"
+        );
+        let no_id = workspace.join("epics/epic-name/T0001-task");
+        fs::create_dir_all(&no_id).unwrap();
+        assert!(
+            task(&workspace, no_id.to_str().unwrap()).is_err(),
+            "epic without numeric ID must reject"
+        );
+        let valid = workspace.join("epics/E0001-valid/T0001-task");
+        fs::create_dir_all(&valid).unwrap();
+        let result = task(&workspace, valid.to_str().unwrap());
+        assert!(result.is_ok(), "valid path must be accepted: {result:?}");
+    }
+
+    #[test]
     fn concurrent_provisioning_records_one_run_per_predecessor_run() {
         let f = Fixture::new();
         let runtime = f.workspace.join("runtime");

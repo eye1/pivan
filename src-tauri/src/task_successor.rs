@@ -111,21 +111,29 @@ fn task(workspace: &Path, value: &str) -> Result<PathBuf, String> {
         .strip_prefix(workspace)
         .map_err(|_| "Foreign successor workspace")?;
     let parts: Vec<_> = relative.components().collect();
-    if parts.len() != 3
-        || parts[0].as_os_str() != "epics"
-        || pivan_domain::task::identity::task_parts(&parts[2].as_os_str().to_string_lossy())
-            .is_none()
-        || !parts[1]
-            .as_os_str()
-            .to_string_lossy()
-            .split_once('-')
-            .is_some_and(|(id, slug)| {
-                id.len() == 5
-                    && id.starts_with('E')
-                    && id.as_bytes()[1..].iter().all(u8::is_ascii_digit)
-                    && pivan_domain::task::identity::task_parts(&format!("T0001-{slug}")).is_some()
-            })
-    {
+    let valid = match parts.as_slice() {
+        [p0, p1, p2]
+            if p0.as_os_str() == "epics"
+                && pivan_domain::task::identity::task_parts(&p2.as_os_str().to_string_lossy())
+                    .is_some() =>
+        {
+            p1.as_os_str()
+                .to_string_lossy()
+                .split_once('-')
+                .is_some_and(|(id, slug)| {
+                    id.len() == 5
+                        && id.starts_with('E')
+                        && id
+                            .as_bytes()
+                            .get(1..)
+                            .is_some_and(|tail| tail.iter().all(u8::is_ascii_digit))
+                        && pivan_domain::task::identity::task_parts(&format!("T0001-{slug}"))
+                            .is_some()
+                })
+        }
+        _ => false,
+    };
+    if !valid {
         return Err("Invalid successor task identity".into());
     }
     Ok(path.to_owned())

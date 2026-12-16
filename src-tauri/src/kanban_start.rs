@@ -23,23 +23,22 @@ pub(crate) fn claim(
         .strip_prefix(workspace)
         .map_err(|_| "foreign task workspace")?;
     let parts: Vec<_> = relative.components().collect();
-    if parts.len() != 3
-        || parts[0].as_os_str() != "epics"
-        || pivan_domain::task::identity::task_parts(&parts[2].as_os_str().to_string_lossy())
-            .is_none()
-    {
-        return Err("invalid task path".into());
-    }
+    let (epic_part, task_part) = match parts.as_slice() {
+        [p0, p1, p2] if p0.as_os_str() == "epics" => {
+            let task_name = p2.as_os_str().to_string_lossy();
+            if pivan_domain::task::identity::task_parts(&task_name).is_none() {
+                return Err("invalid task path".into());
+            }
+            (p1.as_os_str().to_string_lossy(), task_name)
+        }
+        _ => return Err("invalid task path".into()),
+    };
     let root = workspace.join(".pivan/kanban-start-claims");
     fs::create_dir_all(&root).map_err(|e| e.to_string())?;
     if root.canonicalize().map_err(|e| e.to_string())? != root {
         return Err("unsafe startup claim root".into());
     }
-    let path = root.join(format!(
-        "{}--{}",
-        parts[1].as_os_str().to_string_lossy(),
-        parts[2].as_os_str().to_string_lossy()
-    ));
+    let path = root.join(format!("{}--{}", epic_part, task_part));
     if let Some(token) = release {
         if fs::read_to_string(&path).map_err(|e| e.to_string())? != token {
             return Err("startup claim ownership changed".into());
