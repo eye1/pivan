@@ -50,8 +50,9 @@ describe("buildWorkspaceLocalHarnessCheckRepairPrompt", () => {
     expect(prompt).toContain("Failing checks 1 status: completed");
     expect(prompt).toContain("Failing checks 1 conclusion: failure");
     expect(prompt).toContain("INDEX audit failed");
-    expect(prompt).toContain("needs no separate task");
+    expect(prompt).toContain("Existing deterministic repairs need no separate task");
     expect(prompt).toContain("pivan-harness validate-harness --repair-generated-progress");
+    expect(prompt).toContain("`task/task-state.md` for single-task verification and sync");
     expect(prompt).toContain("create or switch tasks only when the repair grows beyond");
     expect(prompt).toContain("Stop for foreign locks, conflicts");
     expect(prompt).toContain("validation-semantics changes");
