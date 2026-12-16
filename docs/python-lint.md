@@ -5,10 +5,12 @@ flake8-bugbear (`B`), except `B904` (explicit exception chaining) and `B905`
 (explicit `zip` strictness). It also checks for unsafe calls with the security
 rules selected in [`ruff.toml`](../ruff.toml), rejects unused or blanket `noqa`
 directives (`RUF100`, `PGH004`), and rejects functions above a McCabe complexity
-of 128 (`C901`). Under `tests/` and `test-fixtures/`, `F401` and `F811` are
-ignored for fixture imports and redefinitions, and `S108` is ignored for
-hard-coded temporary paths. All other selected rules still apply. Ruff does
-not format or sort imports.
+of 34 (`C901`). The complexity limit does not apply under `tests/` or
+`test-fixtures/`, or to `scripts/smoke_*.py`: test and smoke drivers can keep a
+scenario's steps together so the validation flow stays easy to follow. Under
+`tests/` and `test-fixtures/`, `F401` and `F811` are ignored for fixture imports
+and redefinitions, and `S108` is ignored for hard-coded temporary paths. All
+other selected rules still apply. Ruff does not format or sort imports.
 
 From the repository root, using the [prepared Python environment](development-testing.md#prepare-a-checkout):
 

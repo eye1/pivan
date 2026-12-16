@@ -21,12 +21,6 @@
       "reason": "The fake callback closes over the current batch and event sink in the fixture loop."
     },
     {
-      "path": "tools/pivan-harness/runtime/agent/checklist_rules.py",
-      "rule": "B007",
-      "count": 2,
-      "reason": "The two checklist parsing loops enumerate lines but use only the line text."
-    },
-    {
       "path": "tools/pivan-harness/runtime/agent/friction_scan_rules.py",
       "rule": "F541",
       "count": 1,

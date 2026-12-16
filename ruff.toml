@@ -12,8 +12,9 @@ select = [
 ignore = ["B904", "B905"]
 
 [lint.per-file-ignores]
-"**/tests/**" = ["F401", "F811", "S108"]
-"**/test-fixtures/**" = ["F401", "F811", "S108"]
+"**/tests/**" = ["F401", "F811", "S108", "C901"]
+"**/test-fixtures/**" = ["F401", "F811", "S108", "C901"]
+"scripts/smoke_*.py" = ["C901"]
 
 [lint.mccabe]
-max-complexity = 128
+max-complexity = 34
