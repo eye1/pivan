@@ -18,6 +18,7 @@ import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from cargo_worktree import FD, acquire, lease
+from dev_smoke_listeners import listener_cwd, listener_owner
 from dev_smoke_rpc_fixture import (GIT_PREFLIGHT_BUDGET, GIT_PUBLISHING_RPC_FIXTURES, RPC_FIXTURES,
                                    git_preflight, rpc_fixture_driver)
 
@@ -26,6 +27,9 @@ SCHEMA = "pivan.disposable-dev.v1"
 DEMO_MARKER = "# Disposable Pivan demo workspace\n"
 DEMO_BASE_MOCK = REPO / "demo/mocks/base.ts"
 CLEANUP_CONFIRMED = "owned process group stopped; endpoints closed; evidence retained"
+CLEANUP_FOREIGN_ONLY = "owned process group stopped; only foreign listeners remain (none killed); evidence retained"
+CLEANUP_CLEAN = (CLEANUP_CONFIRMED, CLEANUP_FOREIGN_ONLY)
+HMR_PORT_OFFSET = 1000
 TERMINAL = ("stopped", "exited", "failed")
 EXPECTED_EXIT_WAIT = 30
 ORIGIN_RELAUNCH_WAIT = 10
@@ -230,68 +234,30 @@ def group_members(group: int | None = None) -> list[int]:
     return members
 
 
-def lsof_listeners(output: str, endpoints: set[str]) -> set[tuple[int, str]]:
-    listeners = set()
-    pid, command = None, ""
-    for line in output.splitlines():
-        field, value = line[:1], line[1:]
-        if field == "p":
-            pid, command = (int(value) if re.fullmatch(r"[1-9][0-9]*", value) else None), ""
-        elif field == "c":
-            command = value
-        elif field == "n" and value in endpoints and pid is not None and command:
-            listeners.add((pid, command))
-    return listeners
+def cwd_in_run_or_checkout(cwd: str, receipt: dict) -> bool:
+    roots = [REPO, *([Path(receipt["runDir"])] if receipt.get("runDir") else [])]
+    path = Path(os.path.realpath(cwd))
+    return any(path == root.resolve() or root.resolve() in path.parents for root in roots)
 
 
-def ss_listeners(output: str, endpoints: set[str]) -> set[tuple[int, str]]:
-    listeners = set()
-    for line in output.splitlines():
-        fields = line.split(maxsplit=5)
-        if len(fields) == 6 and fields[3] in endpoints:
-            listeners.update((int(pid), command) for command, pid in
-                             re.findall(r'\("([^"]+)",pid=([1-9][0-9]*),fd=\d+\)', fields[5]))
-    return listeners
-
-
-def listener_owner(family: int, address: str, port: int) -> dict:
-    def unavailable(reason):
-        return {"status": "unavailable", "reason": reason}
-
-    ipv4 = family == socket.AF_INET
-    endpoints = {f"{address}:{port}", f"*:{port}"}
-    endpoints.update({f"0.0.0.0:{port}"} if ipv4 else {f"[{address}]:{port}", f"[::]:{port}"})
-    if sys.platform == "darwin":
-        tool = "lsof"
-        args = ["-nP", "-a", f"-i{'4' if ipv4 else '6'}TCP:{port}", "-sTCP:LISTEN", "-Fpcn"]
-        parse = lsof_listeners
-    elif sys.platform.startswith("linux"):
-        tool = "ss"
-        args = ["-H", "-ltnp", "-4" if ipv4 else "-6", f"sport = :{port}"]
-        parse = ss_listeners
-    else:
-        return unavailable(f"listener lookup not supported on {sys.platform}")
-    try:
-        result = subprocess.run([tool, *args], capture_output=True, text=True, errors="replace", timeout=1)
-    except FileNotFoundError:
-        return unavailable(f"{tool} not found")
-    except subprocess.TimeoutExpired:
-        return unavailable(f"{tool} timed out")
-    except OSError as error:
-        return unavailable(f"{tool} could not run: {error.strerror or type(error).__name__}")
-    if result.returncode:
-        return unavailable(f"{tool} returned {result.returncode} (lookup failed or no visible listener)")
-    listeners = parse(result.stdout, endpoints)
-    if not listeners:
-        return unavailable(f"{tool} found no visible PID and command for this endpoint")
-    if len(listeners) != 1:
-        return unavailable(f"{tool} found multiple possible owners")
-    pid, command = listeners.pop()
-    try:
-        owned = os.getpgid(pid) == os.getpid()
-    except OSError as error:
-        return unavailable(f"process group for PID {pid} could not be read: {error.strerror or type(error).__name__}")
-    return {"pid": pid, "command": command, "ownedGroup": owned}
+def inspect_listener(role: str, family: int, address: str, port: int, receipt: dict) -> tuple[dict, str, bool]:
+    owner = listener_owner(family, address, port)
+    entry = dict(role=role, address=address, port=port, owner=owner)
+    if "pid" not in owner:
+        return entry, f"{role} [{address}]:{port} (unavailable: {owner['reason']})", False
+    detail = f"PID {owner['pid']} {owner['command']!r}, ownedGroup={owner['ownedGroup']}"
+    foreign = False
+    if not owner["ownedGroup"]:
+        located = listener_cwd(owner["pid"])
+        if "cwd" in located:
+            entry["cwd"] = located["cwd"]
+            inside_run = cwd_in_run_or_checkout(located["cwd"], receipt)
+            detail += f", cwd {located['cwd']}" + ("; inside this checkout or run directory" if inside_run else "")
+            foreign = not inside_run
+        else:
+            entry["cwd"] = located
+            detail += f", cwd unavailable: {located['reason']}"
+    return entry, f"{role} [{address}]:{port} ({detail})", foreign
 
 
 def cleanup(child: subprocess.Popen | None, receipt: dict) -> None:
@@ -321,15 +287,16 @@ def cleanup(child: subprocess.Popen | None, receipt: dict) -> None:
                     except OSError:
                         pass
             if listening:
-                endpoints, summary = [], []
-                for role, family, address, port in listening:
-                    owner = listener_owner(family, address, port)
-                    endpoints.append(dict(role=role, address=address, port=port, owner=owner))
-                    detail = (f"PID {owner['pid']} {owner['command']!r}, ownedGroup={owner['ownedGroup']}"
-                              if "pid" in owner else f"unavailable: {owner['reason']}")
-                    summary.append(f"{role} [{address}]:{port} ({detail})")
-                receipt["remainingEndpoints"] = endpoints
-                raise RuntimeError(f"owned group stopped but endpoints still listen: {'; '.join(summary)}; no foreign process was killed")
+                inspected = [inspect_listener(role, family, address, port, receipt) for role, family, address, port in listening]
+                if not all(foreign for _entry, _summary, foreign in inspected):
+                    receipt["remainingEndpoints"] = [entry for entry, _summary, _foreign in inspected]
+                    summary = "; ".join(text for _entry, text, _foreign in inspected)
+                    raise RuntimeError(f"owned group stopped but endpoints still listen: {summary}; no foreign process was killed")
+                receipt["foreignEndpoints"] = [dict(role=entry["role"], address=entry["address"], port=entry["port"],
+                                                    pid=entry["owner"]["pid"], command=entry["owner"]["command"], cwd=entry["cwd"])
+                                               for entry, _summary, _foreign in inspected]
+                receipt["cleanup"] = CLEANUP_FOREIGN_ONLY
+                return
             receipt["cleanup"] = CLEANUP_CONFIRMED
             return
         time.sleep(0.1)
@@ -683,7 +650,7 @@ def workspace_selection(run: Path) -> Path:
 def start_admitted(args, target: Path | None, build_fd: int) -> int:
     evidence_root = managed_paths(args)
     fixture, run = validate_paths(args.workspace, args.scratch, args.instance)
-    ports = [args.port, args.hmr_port or args.port + 1, args.bridge_port]
+    ports = [args.port, args.hmr_port or args.port + HMR_PORT_OFFSET, args.bridge_port]
     check_ports(ports)
     env, rpc_driver = prepare_environment(args, fixture, run, ports)
     composed = (compose_demo_mock(Path(args.scratch), getattr(args, "overlay", None) or [], env)
@@ -864,7 +831,7 @@ def eligible_receipt(args, run: Path) -> dict:
         if (run / "stop").exists():
             raise ValueError("stop is still pending; the prior run has not ended")
         raise ValueError(f"prior run has not ended: status {previous.get('status')!r}")
-    if previous.get("cleanup") != CLEANUP_CONFIRMED:
+    if previous.get("cleanup") not in CLEANUP_CLEAN:
         raise ValueError("prior run has no confirmed cleanup")
     supervisor = previous.get("supervisorPid")
     if type(supervisor) is not int or supervisor <= 1:
@@ -971,7 +938,7 @@ def wait_terminal(run: Path, seconds: float) -> dict:
 
 def planned_clean_exit(receipt: dict) -> bool:
     return (receipt["status"] == "failed" and receipt.get("exitPhase") == "after-readiness"
-            and receipt.get("launchExitCode") == 0 and receipt.get("cleanup") == CLEANUP_CONFIRMED)
+            and receipt.get("launchExitCode") == 0 and receipt.get("cleanup") in CLEANUP_CLEAN)
 
 
 def stop(run_dir: str, expect_exit: bool = False) -> int:

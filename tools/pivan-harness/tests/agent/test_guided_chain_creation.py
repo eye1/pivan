@@ -122,7 +122,7 @@ def test_invalid_target_or_schema_rejected(chain, bad):
         verify_recipe(root, members)
 
 
-@pytest.mark.parametrize("case", ["self", "cycle", "missing-edge", "wrong-order", "tail", "partial-record", "missing-predecessor", "wrong-predecessor", "phase-only-predecessor", "duplicate-member"])
+@pytest.mark.parametrize("case", ["self", "cycle", "missing-edge", "wrong-order", "tail", "partial-record", "missing-predecessor", "wrong-predecessor", "phase-only-predecessor", "blocked-status", "duplicate-member"])
 def test_incomplete_or_incorrect_chain_rejected(chain, case):
     root, members = chain
     declare(root, members)
@@ -152,6 +152,8 @@ def test_incomplete_or_incorrect_chain_rejected(chain, case):
             text = "\n".join(line for line in text.splitlines() if "E0001/T0001" not in line)
         elif case == "wrong-predecessor":
             text = text.replace("E0001/T0001", "E0001/T0003")
+        elif case == "blocked-status":
+            text = text.replace("## Status: 🟡 Not started", "## Status: 🔴 Blocked", 1)
         else:
             text = text.replace("Blocked by: E0001/T0001", "\n## Phase\nBlocked by: E0001/T0001")
         path.write_text(text)

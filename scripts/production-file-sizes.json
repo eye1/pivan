@@ -3,7 +3,7 @@
   "entries": [
     { "path": "demo/mocks/base.ts", "bytes": 37726, "reason": "Existing shared mock dataset for the demo workspace." },
     { "path": "scripts/check-rust-backend-guardrails.py", "bytes": 62715, "reason": "The existing backend entrypoint dispatches layer reports, shares test placement and ownership, and enforces the outer file ratchet without moving existing checks." },
-    { "path": "scripts/dev_smoke_launch.py", "bytes": 54980, "reason": "Existing smoke launcher owns checkout identity, launch preparation and process lifecycle." },
+    { "path": "scripts/dev_smoke_launch.py", "bytes": 53942, "reason": "Existing smoke launcher owns checkout identity, launch preparation and process lifecycle." },
     { "path": "scripts/release_full.py", "bytes": 37563, "reason": "Existing release driver coordinates build, signing, packaging and verification." },
     { "path": "scripts/smoke_simple_kanban.py", "bytes": 38057, "reason": "Existing Kanban smoke driver covers fixture setup and scenario assertions." },
     { "path": "src-tauri/crates/pivan-application/src/git_sync/execution.rs", "bytes": 40291, "reason": "Existing Git sync executor owns guarded operations and partial results." },

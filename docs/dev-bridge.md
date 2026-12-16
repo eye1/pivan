@@ -103,7 +103,7 @@ printf '# Fixture guidance\n' > "$SCRATCH/fixture/AGENTS.md"
 # The skills directory may be empty; custom skill files are optional.
 env -u BASH_ENV -u ENV scripts/launch_dev_smoke.sh start \
   --scratch "$SCRATCH" --workspace "$SCRATCH/fixture" --instance t0123smoke \
-  --port 15123 --hmr-port 15124 --bridge-port 18123 --timeout 180
+  --port 15123 --hmr-port 16123 --bridge-port 18123 --timeout 180
 
 # start returns zero only after both bridge layers and matching workspace/app identity.
 PIVAN_DEV_BRIDGE_PORT=18123 scripts/dev_bridge.sh get-about-info

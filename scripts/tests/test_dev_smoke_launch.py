@@ -13,6 +13,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import time
 from threading import Barrier
 import unittest
 from unittest.mock import Mock, patch
@@ -151,7 +152,7 @@ class SmokeLaunchTests(unittest.TestCase):
         for name in ("README.md", "AGENTS.md"):
             (self.fixture / name).write_text("disposable fixture\n")
         for name in ("launch-dev.sh", "scripts/launch_dev_smoke.sh", "scripts/dev_smoke_launch.py",
-                     "scripts/dev_smoke_rpc_fixture.py", "scripts/dev_bridge.sh", "scripts/python_runtime.sh",
+                     "scripts/dev_smoke_rpc_fixture.py", "scripts/dev_smoke_listeners.py", "scripts/dev_bridge.sh", "scripts/python_runtime.sh",
                      "scripts/cargo_worktree.py", "scripts/cargo_worktree.sh"):
             shutil.copy2(SOURCE / name, self.repo / name)
         self.executable("npm", '#!/bin/bash\n[ "$(<mode)" != prep-failure ] || exit 42\necho prepared\n')
@@ -1416,7 +1417,7 @@ if __name__ == "__main__":'''))
         self.assertEqual(receipt['status'], 'ready')
         self.assertNotIn(collided[0], receipt['ports'])
 
-    def test_stop_attributes_foreign_listener_without_killing_it(self):
+    def test_stop_treats_foreign_only_listener_as_clean_without_killing_it(self):
         result = self.start()
         self.assertEqual(result.returncode, 0, result.stderr)
         run = self.scratch / 'one'
@@ -1426,25 +1427,130 @@ if __name__ == "__main__":'''))
             foreign.bind(('127.0.0.1', port))
             foreign.listen()
             stopped = self.invoke('stop', '--run-dir', str(run))
-            self.assertNotEqual(stopped.returncode, 0)
             receipt = launcher.read_receipt(run)
-            self.assertEqual(receipt['status'], 'failed')
-            endpoint, = receipt['remainingEndpoints']
-            self.assertEqual((endpoint['role'], endpoint['address'], endpoint['port']), ('dev', '127.0.0.1', port))
-            self.assertIn(f'dev [127.0.0.1]:{port}', receipt['cleanup'])
-            self.assertIn('no foreign process was killed', receipt['cleanup'])
-            owner = endpoint['owner']
+            owner = receipt.get('remainingEndpoints', [{}])[0].get('owner', {})
             if owner.get('status') == 'unavailable':
-                self.assertTrue(owner['reason'])
-                self.assertIn(f"unavailable: {owner['reason']}", receipt['cleanup'])
+                self.assertNotEqual(stopped.returncode, 0)
+                self.assertEqual(receipt['status'], 'failed')
+                self.assertIn('no foreign process was killed', receipt['cleanup'])
             else:
-                self.assertEqual(owner['pid'], os.getpid())
-                self.assertTrue(owner['command'])
-                self.assertIs(owner['ownedGroup'], False)
-                self.assertIn(f"PID {os.getpid()} {owner['command']!r}, ownedGroup=False", receipt['cleanup'])
+                self.assertEqual(stopped.returncode, 0, stopped.stderr)
+                self.assertEqual((receipt['status'], receipt['cleanup']), ('stopped', launcher.CLEANUP_FOREIGN_ONLY))
+                self.assertNotIn('remainingEndpoints', receipt)
+                endpoint, = receipt['foreignEndpoints']
+                self.assertEqual((endpoint['role'], endpoint['address'], endpoint['port'], endpoint['pid']),
+                                 ('dev', '127.0.0.1', port, os.getpid()))
+                self.assertTrue(endpoint['command'])
+                self.assertEqual(Path(endpoint['cwd']).resolve(), Path.cwd().resolve())
             self.assert_process_not_running(ready['appPid'])
             with socket.create_connection(('127.0.0.1', port), timeout=1):
                 pass
+
+    def cleanup_with_listener(self, owner, cwd=None, receipt=None, *, group_members=()):
+        receipt = dict(ports=[25000, 25001, 25002], runDir=str(self.scratch / 'one')) if receipt is None else receipt
+
+        def connect(endpoint, *, timeout):
+            if endpoint == ('::1', 25001):
+                return nullcontext()
+            raise ConnectionRefusedError
+
+        with (patch.object(os, 'getpgrp', return_value=os.getpid()),
+              patch.object(os, 'killpg'),
+              patch.object(signal, 'signal'),
+              patch.object(time, 'sleep'),
+              patch.object(launcher, 'group_members', return_value=list(group_members)),
+              patch.object(socket, 'create_connection', side_effect=connect),
+              patch.object(launcher, 'listener_owner', return_value=owner),
+              patch.object(launcher, 'listener_cwd', return_value=cwd)):
+            try:
+                launcher.cleanup(None, receipt)
+            except RuntimeError as error:
+                return receipt, error
+        return receipt, None
+
+    def test_cleanup_classifies_listener_by_owner_and_working_directory(self):
+        foreign = dict(pid=4242, command='vite', ownedGroup=False)
+        outside = self.root / 'other-task'
+        receipt, error = self.cleanup_with_listener(foreign, dict(cwd=str(outside)))
+        self.assertIsNone(error)
+        self.assertEqual(receipt['cleanup'], launcher.CLEANUP_FOREIGN_ONLY)
+        self.assertEqual(receipt['foreignEndpoints'], [dict(role='hmr', address='::1', port=25001, pid=4242,
+                                                           command='vite', cwd=str(outside))])
+        self.assertNotIn('remainingEndpoints', receipt)
+        self.assertNotIn('endpoints closed', receipt['cleanup'])
+        run = self.scratch / 'one'
+        failing = {
+            'owned group': (dict(pid=4242, command='vite', ownedGroup=True), None),
+            'lookup unavailable': (dict(status='unavailable', reason='lsof not found'), None),
+            'cwd unreadable': (foreign, dict(status='unavailable', reason='lsof timed out')),
+            'cwd in checkout': (foreign, dict(cwd=str(launcher.REPO / 'src-tauri'))),
+            'cwd is run dir': (foreign, dict(cwd=str(run))),
+            'cwd in run dir': (foreign, dict(cwd=str(run / 'home'))),
+        }
+        for name, (owner, cwd) in failing.items():
+            with self.subTest(name):
+                receipt, error = self.cleanup_with_listener(owner, cwd)
+                self.assertIsNotNone(error)
+                self.assertIn('no foreign process was killed', str(error))
+                self.assertEqual(receipt['remainingEndpoints'][0]['port'], 25001)
+                self.assertNotIn('foreignEndpoints', receipt)
+                self.assertNotIn('cleanup', receipt)
+
+    def test_cleanup_fails_when_owned_pids_survive_even_with_foreign_listener(self):
+        with patch.object(time, 'monotonic', side_effect=[0, 0, 100]):
+            receipt, error = self.cleanup_with_listener(dict(pid=4242, command='vite', ownedGroup=False),
+                                                        dict(cwd=str(self.root)), group_members=[os.getpid()])
+        self.assertRegex(str(error), 'remaining owned PIDs')
+        self.assertNotIn('foreignEndpoints', receipt)
+
+    def test_listener_cwd_reads_lsof_and_proc(self):
+        with (patch.object(sys, 'platform', 'darwin'),
+              patch.object(subprocess, 'run', return_value=subprocess.CompletedProcess([], 0, 'p7\nfcwd\nn/tmp/other task\n')) as lookup):
+            self.assertEqual(launcher.listener_cwd(7), dict(cwd='/tmp/other task'))
+            self.assertEqual(lookup.call_args.kwargs['timeout'], 1)
+        with (patch.object(sys, 'platform', 'darwin'),
+              patch.object(subprocess, 'run', side_effect=subprocess.TimeoutExpired('lsof', 1))):
+            self.assertEqual(launcher.listener_cwd(7), dict(status='unavailable', reason='lsof timed out'))
+        with (patch.object(sys, 'platform', 'darwin'),
+              patch.object(subprocess, 'run', return_value=subprocess.CompletedProcess([], 1, ''))):
+            self.assertEqual(launcher.listener_cwd(7)['status'], 'unavailable')
+        with patch.object(sys, 'platform', 'linux'), patch.object(os, 'readlink', return_value='/srv/other') as link:
+            self.assertEqual(launcher.listener_cwd(7), dict(cwd='/srv/other'))
+            link.assert_called_once_with('/proc/7/cwd')
+        with patch.object(sys, 'platform', 'linux'), patch.object(os, 'readlink', side_effect=PermissionError(13, 'denied')):
+            self.assertEqual(launcher.listener_cwd(7)['status'], 'unavailable')
+
+    def test_hmr_port_defaults_to_dev_plus_one_thousand_and_honours_explicit_value(self):
+        ports = FIXTURE_PORTS.allocate()
+        args = dict(workspace=str(self.fixture), scratch=str(self.scratch), instance='hmrdefault',
+                    port=ports[0], bridge_port=ports[2], timeout=8)
+        for hmr, expected in ((None, ports[0] + 1000), (ports[1], ports[1])):
+            with self.subTest(hmr=hmr):
+                parsed = launcher.argparse.Namespace(hmr_port=hmr, **args)
+                with (patch.object(launcher, 'managed_paths', return_value=None),
+                      patch.object(launcher, 'validate_paths', return_value=(self.fixture, self.scratch / 'hmrdefault')),
+                      patch.object(launcher, 'check_ports') as checked,
+                      patch.object(launcher, 'prepare_environment', side_effect=StopIteration)):
+                    with self.assertRaises(StopIteration):
+                        launcher.start_admitted(parsed, None, launcher.FD)
+                self.assertEqual(checked.call_args.args[0], [ports[0], expected, ports[2]])
+
+    def test_relaunch_and_expect_exit_accept_foreign_only_clean_stop(self):
+        run = self.start_then_quit('quit', 'exit-after-ready', settle=True)
+        receipt = launcher.read_receipt(run)
+        receipt['cleanup'] = launcher.CLEANUP_FOREIGN_ONLY
+        receipt['foreignEndpoints'] = []
+        launcher.write_receipt(run, receipt)
+        self.assertTrue(launcher.planned_clean_exit(receipt))
+        self.assert_stop_succeeds(run, '--expect-exit')
+        self.assertEqual(launcher.read_receipt(run)['status'], 'exited')
+        args = launcher.argparse.Namespace(task_path=None, instance='quit')
+        self.assertEqual(launcher.eligible_receipt(args, run)['cleanup'], launcher.CLEANUP_FOREIGN_ONLY)
+        receipt = launcher.read_receipt(run)
+        receipt['cleanup'] = 'owned group stopped but endpoints still listen'
+        launcher.write_receipt(run, receipt)
+        with self.assertRaisesRegex(ValueError, 'no confirmed cleanup'):
+            launcher.eligible_receipt(args, run)
 
     def test_cleanup_fails_when_listener_lookup_is_unavailable(self):
         receipt = {'ports': [25000, 25001, 25002]}
