@@ -42,7 +42,9 @@ impl LocalCiHistory {
             failing_checks: vec![],
             diagnostic: Some(request.error),
         };
-        let _ = self.record_observation(&observation);
+        if self.record_observation(&observation).is_err() {
+            eprintln!("[local-ci-history] Could not record orchestration error");
+        }
     }
     pub(crate) fn record_observation(
         &self,

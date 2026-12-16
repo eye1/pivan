@@ -4,10 +4,11 @@
     {
       "capability": "native-support",
       "layer": "outer",
-      "role": "Leaf mechanisms any native capability may use: app-owned path resolution, durable whole-file replacement and shared writer locks. References no other native capability.",
+      "role": "Leaf mechanisms any native capability may use: app-owned path resolution, durable whole-file replacement, child cleanup and shared writer locks. References no other native capability.",
       "units": [
         "src/app_paths",
         "src/atomic_file",
+        "src/child_process",
         "src/writer_lock"
       ]
     },

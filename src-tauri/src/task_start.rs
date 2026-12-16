@@ -483,7 +483,9 @@ impl Channel {
         self.worker_started = true;
     }
     fn revoke_helper_marker_best_effort(&self) {
-        let _ = creation::revoke(&self.directory, None);
+        if creation::revoke(&self.directory, None).is_err() {
+            eprintln!("[task-start] Could not revoke helper marker");
+        }
     }
 
     pub(crate) fn invalidate(&mut self) {

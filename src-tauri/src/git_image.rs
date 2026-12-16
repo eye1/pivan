@@ -130,7 +130,7 @@ impl GitImageRead for NativeImage<'_> {
             .as_ref()
             .map_or(true, |bytes| bytes.len() as u64 > MAX_BYTES)
         {
-            let _ = child.kill();
+            crate::child_process::stop(&mut child, "git-image").ok();
         }
         let status = child.wait().map_err(|error| error.to_string())?;
         if !status.success() {

@@ -123,9 +123,11 @@ pub(crate) async fn pi_rpc_task_created_snapshot(
                 }
                 use tauri::Emitter;
                 let notification = channel.attach_notifications(move |available| {
-                    let _ = app.emit("pi-rpc:publication-available", serde_json::json!({
+                    if app.emit("pi-rpc:publication-available", serde_json::json!({
                         "sessionId": session_id, "available": available,
-                    }));
+                    })).is_err() {
+                        eprintln!("[pi-rpc] Could not emit publication availability");
+                    }
                 });
                 if notification.is_err() {
                     let mut snapshot = channel.snapshot(&workspace);
@@ -398,57 +400,77 @@ pub(crate) fn pi_rpc_send_raw_inner<R: Runtime>(
         match cmd {
             "get_settings" => {
                 let settings = pi_history::control_settings_snapshot()?;
-                let _ = app.emit(
-                    "pi-rpc:response",
-                    serde_json::json!({
-                        "sessionId": session_id,
-                        "command": "get_settings",
-                        "data": settings,
-                    }),
-                );
+                if app
+                    .emit(
+                        "pi-rpc:response",
+                        serde_json::json!({
+                            "sessionId": session_id,
+                            "command": "get_settings",
+                            "data": settings,
+                        }),
+                    )
+                    .is_err()
+                {
+                    eprintln!("[pi-rpc] Could not emit get_settings response");
+                }
                 return Ok(());
             }
             "set_setting" if val.get("key").and_then(|v| v.as_str()) != Some("thinkingLevel") => {
                 let key = val.get("key").and_then(|v| v.as_str()).unwrap_or("");
                 let value = val.get("value").cloned().unwrap_or(serde_json::Value::Null);
                 pi_history::write_control_setting(key, &value)?;
-                let _ = app.emit(
-                    "pi-rpc:response",
-                    serde_json::json!({
-                        "sessionId": session_id,
-                        "command": "set_setting",
-                        "id": val.get("id"),
-                        "success": true,
-                        "data": { "key": key, "value": value },
-                    }),
-                );
+                if app
+                    .emit(
+                        "pi-rpc:response",
+                        serde_json::json!({
+                            "sessionId": session_id,
+                            "command": "set_setting",
+                            "id": val.get("id"),
+                            "success": true,
+                            "data": { "key": key, "value": value },
+                        }),
+                    )
+                    .is_err()
+                {
+                    eprintln!("[pi-rpc] Could not emit set_setting response");
+                }
                 return Ok(());
             }
             "list_sessions" => {
                 let content = pi_history::list_sessions_json()?;
                 let sessions_data: serde_json::Value = serde_json::from_str(&content)
                     .map_err(|e| format!("Failed to parse sessions: {e}"))?;
-                let _ = app.emit(
-                    "pi-rpc:response",
-                    serde_json::json!({
-                        "sessionId": session_id,
-                        "command": "list_sessions",
-                        "data": sessions_data,
-                    }),
-                );
+                if app
+                    .emit(
+                        "pi-rpc:response",
+                        serde_json::json!({
+                            "sessionId": session_id,
+                            "command": "list_sessions",
+                            "data": sessions_data,
+                        }),
+                    )
+                    .is_err()
+                {
+                    eprintln!("[pi-rpc] Could not emit list_sessions response");
+                }
                 return Ok(());
             }
             "get_commands" => {
                 if let Ok(ws_root) = crate::workspace_ops::current_workspace_root() {
                     let ws_path = std::path::Path::new(&ws_root);
                     let agent_cmds = crate::pi_history::scan_agent_commands(ws_path);
-                    let _ = app.emit(
-                        "pi-rpc:workspace-commands",
-                        serde_json::json!({
-                            "sessionId": session_id,
-                            "commands": agent_cmds,
-                        }),
-                    );
+                    if app
+                        .emit(
+                            "pi-rpc:workspace-commands",
+                            serde_json::json!({
+                                "sessionId": session_id,
+                                "commands": agent_cmds,
+                            }),
+                        )
+                        .is_err()
+                    {
+                        eprintln!("[pi-rpc] Could not emit workspace commands");
+                    }
                 }
             }
             _ => {}

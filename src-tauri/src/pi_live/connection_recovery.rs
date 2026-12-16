@@ -257,10 +257,12 @@ fn notice<R: Runtime>(
         return;
     }
     live.notice = Some(state);
-    let _ = app.emit(
+    if app.emit(
         "pi-rpc:progress",
         json!({"sessionId":sid, "eventType":"connection_recovery", "reason":state, "message":message}),
-    );
+    ).is_err() {
+        eprintln!("[pi-rpc] Could not emit connection recovery status");
+    }
 }
 pub(super) const FALLBACK: &str =
     "Could not resume automatically. Check the session before sending a message or using Resume.";
@@ -399,7 +401,7 @@ fn sweep_session<R: Runtime>(app: &AppHandle<R>, check: Check) {
         .ok()
         .is_some_and(|live| live.connection.pending.as_deref() == Some(&id));
     if attempted {
-        let _ = read();
+        let _acknowledgment_read = read();
         if let Ok(mut live) = identity.lock() {
             let connection = &mut live.connection;
             if connection.pending.as_deref() == Some(&id) {

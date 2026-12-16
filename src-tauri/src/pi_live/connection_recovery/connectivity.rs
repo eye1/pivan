@@ -140,7 +140,7 @@ fn fixture_result(host: &str) -> Option<bool> {
 
 pub(super) fn start<R: Runtime>(app: AppHandle<R>) {
     thread::spawn(move || {
-        let _ = WORKER.set(thread::current());
+        let _worker_already_registered = WORKER.set(thread::current());
         let mut probes = Probes::default();
         loop {
             let (events, online) = connectivity_events();

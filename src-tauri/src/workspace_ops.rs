@@ -748,7 +748,7 @@ fn collect_relative_files(
     root: &Path,
     current: &Path,
     files: &mut Vec<String>,
-) -> Result<(), String> {
+) -> std::io::Result<()> {
     if !current.exists() {
         return Ok(());
     }
@@ -762,10 +762,7 @@ fn collect_relative_files(
         );
         return Ok(());
     }
-    let mut entries = fs::read_dir(current)
-        .map_err(|err| format!("Failed to read {}: {}", current.display(), err))?
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|err| format!("Failed to enumerate {}: {}", current.display(), err))?;
+    let mut entries = fs::read_dir(current)?.collect::<Result<Vec<_>, _>>()?;
     entries.sort_by_key(|entry| entry.path());
     for entry in entries {
         let path = entry.path();
@@ -923,11 +920,15 @@ pub(crate) fn check_workspace_template_drift(
         .collect::<std::collections::HashSet<_>>();
     let mut extra_workspace_files = Vec::new();
     for prefix in TEMPLATE_EXTRA_INFO_PREFIXES {
-        let _ = collect_relative_files(
-            workspace_root,
-            &workspace_root.join(prefix),
-            &mut extra_workspace_files,
-        );
+        let path = workspace_root.join(prefix);
+        if let Err(error) =
+            collect_relative_files(workspace_root, &path, &mut extra_workspace_files)
+        {
+            eprintln!(
+                "[workspace] Extra scaffold file scan incomplete: {:?}",
+                error.kind()
+            );
+        }
     }
     extra_workspace_files.retain(|relative| !embedded_scaffold_set.contains(relative));
     extra_workspace_files.sort();

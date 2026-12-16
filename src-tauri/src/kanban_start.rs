@@ -70,8 +70,11 @@ pub(crate) fn claim(
     {
         let created = file.metadata().map(|m| crate::writer_lock::identity(&m));
         let named = fs::symlink_metadata(&path).map(|m| crate::writer_lock::identity(&m));
-        if matches!((created, named), (Ok(a), Ok(b)) if a == b) {
-            let _ = fs::remove_file(&path);
+        if matches!((created, named), (Ok(a), Ok(b)) if a == b)
+            && fs::remove_file(&path)
+                .is_err_and(|error| error.kind() != std::io::ErrorKind::NotFound)
+        {
+            eprintln!("[kanban-start] Could not remove incomplete startup claim");
         }
         return Err(format!(
             "Cannot record startup claim; no Start was attempted: {error}"

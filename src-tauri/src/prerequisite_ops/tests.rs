@@ -33,6 +33,44 @@ fn write_executable(path: &Path, body: &str) {
 }
 
 #[test]
+fn rpc_models_read_error_reaps_the_probe() {
+    let scratch = tempfile::tempdir().unwrap();
+    let pid_path = scratch.path().join("probe.pid");
+    let command = pi_runtime::PiCommandSpec {
+        source: "fixture".into(),
+        program: "/bin/sh".into(),
+        args_prefix: vec![
+            "-c".into(),
+            r#"printf '%s\n' "$$" > "$1"; printf '\377\n'; exec /bin/sleep 60"#.into(),
+            "probe-fixture".into(),
+            pid_path.to_str().unwrap().into(),
+        ],
+        pi_path: "/bin/sh".into(),
+    };
+    let result = run_rpc_models_check(&command, None);
+    let pid: libc::pid_t = fs::read_to_string(pid_path)
+        .unwrap()
+        .trim()
+        .parse()
+        .unwrap();
+    let mut status = 0;
+    let waited = unsafe { libc::waitpid(pid, &mut status, libc::WNOHANG) };
+    let error = std::io::Error::last_os_error();
+    if waited == 0 {
+        unsafe {
+            libc::kill(pid, libc::SIGKILL);
+            libc::waitpid(pid, &mut status, 0);
+        }
+    }
+    assert!(!result.success);
+    assert!(result
+        .output_summary
+        .starts_with("failed to read Pi RPC response:"));
+    assert_eq!(waited, -1, "probe was not reaped by the readiness check");
+    assert_eq!(error.raw_os_error(), Some(libc::ECHILD));
+}
+
+#[test]
 fn test_github_ssh_authenticated_detects_github_success_message() {
     assert!(github_ssh_authenticated(
         "Hi user! You've successfully authenticated, but GitHub does not provide shell access."

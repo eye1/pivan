@@ -31,7 +31,12 @@ impl CwdGuard {
 
 impl Drop for CwdGuard {
     fn drop(&mut self) {
-        let _ = env::set_current_dir(&self.0);
+        if let Err(error) = env::set_current_dir(&self.0) {
+            eprintln!(
+                "[workspace-test] Could not restore test working directory: {:?}",
+                error.kind()
+            );
+        }
     }
 }
 

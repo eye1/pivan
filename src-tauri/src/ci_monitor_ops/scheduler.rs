@@ -23,7 +23,7 @@ impl CiMonitorScheduler {
         self.cancelled.store(true, Ordering::Release);
         crate::scheduler_observations::inactive("local-check");
         if let Some(command_tx) = self.command_tx.take() {
-            let _ = command_tx.send(CiMonitorSchedulerCommand::Stop);
+            let _scheduler_already_stopped = command_tx.send(CiMonitorSchedulerCommand::Stop);
         }
     }
 

@@ -248,6 +248,17 @@ fn native_start_commands_release_registry_before_channel_work_and_pin_wire_shape
     .is_err());
 }
 
+fn poison_fixture_lock<T: Send + 'static>(lock: Arc<Mutex<T>>) {
+    let worker = std::thread::spawn(move || {
+        let _guard = lock.lock().unwrap();
+        panic!("test poison");
+    });
+    assert!(
+        worker.join().is_err(),
+        "fixture worker must poison the lock"
+    );
+}
+
 #[test]
 fn native_start_claim_precedes_successor_and_rechecks_fresh_consent_before_spawn() {
     let _env = env_guard();
@@ -291,22 +302,8 @@ fn native_start_claim_precedes_successor_and_rechecks_fresh_consent_before_spawn
             .unwrap(),
             "wrong-dispatcher" => fs::write(f.target.join("kanban.json"), "{}").unwrap(),
             "readiness" => fs::write(f.workspace.join("blocked"), "").unwrap(),
-            "poisoned-channel" => {
-                let channel = f.channel.clone();
-                let _ = std::thread::spawn(move || {
-                    let _guard = channel.lock().unwrap();
-                    panic!("test poison");
-                })
-                .join();
-            }
-            "poisoned-registry" => {
-                let state = state.0.clone();
-                let _ = std::thread::spawn(move || {
-                    let _guard = state.lock().unwrap();
-                    panic!("test poison");
-                })
-                .join();
-            }
+            "poisoned-channel" => poison_fixture_lock(f.channel.clone()),
+            "poisoned-registry" => poison_fixture_lock(state.0.clone()),
             _ => {}
         }
         let checklist = fs::read(f.target.join("checklist.md")).unwrap();

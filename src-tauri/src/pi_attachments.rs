@@ -96,7 +96,9 @@ fn persist_image_in(
         .map_err(|error| error.to_string())
         .and_then(|()| root.verify_current())
     {
-        let _ = root.unlink_owned(&temp_path);
+        if root.unlink_owned(&temp_path).is_err() {
+            eprintln!("[pi-attachments] Could not remove incomplete temporary image");
+        }
         return Err(format!(
             "Failed to write Pi image attachment temp file: {error}"
         ));

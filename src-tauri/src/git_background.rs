@@ -245,7 +245,9 @@ impl Runtime {
             return;
         };
         if let Some(app) = sink.as_ref() {
-            let _ = app.emit("workspace-git-background", snapshot);
+            if app.emit("workspace-git-background", snapshot).is_err() {
+                eprintln!("[git-background] Could not emit Git background snapshot");
+            }
         }
     }
     pub(crate) fn reconcile(&self, root: Option<String>, preference: Result<Preference, String>) {

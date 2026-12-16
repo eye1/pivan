@@ -303,7 +303,7 @@ fn actual_helper_publication_reconciles_and_replays() {
     let (hints, events) = std::sync::mpsc::channel();
     channel
         .attach_notifications(move |available| {
-            let _ = hints.send(available);
+            let _sink_stopped_receiving = hints.send(available);
         })
         .unwrap();
     let result = Command::new("python3")

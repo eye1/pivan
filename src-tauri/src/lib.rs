@@ -2,6 +2,7 @@ mod app_operations;
 mod app_paths;
 mod atomic_file;
 mod bundled_skills;
+mod child_process;
 mod ci_monitor_ops;
 mod claude_code_subscription;
 #[cfg(test)]
@@ -120,8 +121,8 @@ pub fn run() {
             if event.id() == "confirm-quit" {
                 quit_confirmation::request(app, quit_confirmation::Source::Menu);
             }
-            if event.id() == "show-about" {
-                let _ = app.emit("show-about", ());
+            if event.id() == "show-about" && app.emit("show-about", ()).is_err() {
+                eprintln!("[app] Could not emit Show About event");
             }
         })
         .manage(quit_confirmation::QuitConfirmation::default())

@@ -312,7 +312,7 @@ impl LiveRecovery {
                             cut
                         })
                     };
-                    let _ = sender.send(result);
+                    sender.send(result).ok();
                 }
             }
             return true;
@@ -537,8 +537,8 @@ fn read_cut(
             if !supersede && live.waiter.is_some() {
                 return Err("Live attachment already has a correlated read in flight".into());
             }
-            if let Some((_, previous)) = live.waiter.replace((id.clone(), sender)) {
-                let _ = previous.send(Err("Live attachment was superseded".into()));
+            if let Some((_, tx)) = live.waiter.replace((id.clone(), sender)) {
+                tx.send(Err("Live attachment was superseded".into())).ok();
             }
         }
         if let Err(error) = handle.send_raw(&json!({"type":command, "id":id}).to_string()) {

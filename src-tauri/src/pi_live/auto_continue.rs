@@ -222,12 +222,19 @@ impl<R: Runtime, B: Read, C: FnMut() -> u64> NativeLiveStream<'_, R, B, C> {
         }
         drop(live);
         drop(handles);
-        let _ = self.emitter.app.emit(
-            "pi-rpc:progress",
-            json!({
-                "sessionId": sid, "eventType": "kanban_auto_continue", "message": notice
-            }),
-        );
+        if self
+            .emitter
+            .app
+            .emit(
+                "pi-rpc:progress",
+                json!({
+                    "sessionId": sid, "eventType": "kanban_auto_continue", "message": notice
+                }),
+            )
+            .is_err()
+        {
+            eprintln!("[pi-rpc] Could not emit continuation notice");
+        }
     }
 }
 

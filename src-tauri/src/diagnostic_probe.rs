@@ -15,7 +15,7 @@ fn reader(pipe: impl Read + Send + 'static, limit: u64) -> Receiver<Result<Strin
             Ok(_) if bytes.len() as u64 > limit => Err("diagnostic output limit exceeded".into()),
             Ok(_) => Ok(String::from_utf8_lossy(&bytes).trim().to_string()),
         };
-        let _ = sender.send(result);
+        let _probe_stopped_receiving = sender.send(result);
     });
     receiver
 }
@@ -81,8 +81,7 @@ pub(crate) fn output_cancellable(
     unsafe {
         libc::kill(-(child.id() as i32), libc::SIGKILL);
     }
-    let _ = child.kill();
-    let _ = child.wait();
+    crate::child_process::reap(&mut child, true, "diagnostic-probe").ok();
     let status = status?;
     let receive = |receiver: Receiver<Result<String, String>>| {
         receiver

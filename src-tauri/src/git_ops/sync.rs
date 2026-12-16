@@ -187,7 +187,11 @@ impl GitMutation for NativeSync {
         run_git_command(root, ["pull", "--rebase", "origin", "main"])
     }
     fn abort_rebase(&self, root: &Path) -> Result<(), String> {
-        run_git_command(root, ["rebase", "--abort"])
+        let result = run_git_command(root, ["rebase", "--abort"]);
+        if result.is_err() && !matches!(is_rebase_in_progress(root), Ok(false)) {
+            eprintln!("[git-sync] Could not abort the rebase; check the worktree state");
+        }
+        result
     }
     fn skip_rebase(&self, root: &Path) -> Result<(), String> {
         run_git_command(root, ["rebase", "--skip"])

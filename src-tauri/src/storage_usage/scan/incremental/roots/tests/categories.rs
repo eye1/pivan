@@ -68,7 +68,7 @@ fn actual_sources_and_workspace_delete_success_partial_refusal_and_lost_reply() 
                 "refused" if category < 2 => remove(&f, category, &root),
                 "refused" => remove(&f, category, &f.workspace),
                 "lost" => {
-                    let _ = remove(&f, category, &target);
+                    let _lost_reply = remove(&f, category, &target);
                     Ok(())
                 }
                 _ => remove(&f, category, &target),

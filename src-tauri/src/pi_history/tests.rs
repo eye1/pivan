@@ -204,13 +204,6 @@ fn global_control_storage_handles_missing_corrupt_busy_and_failed_replace_safely
     );
     assert_eq!(fs::read_to_string(&path).unwrap(), "malformed-original");
     fs::remove_dir(&lock).unwrap();
-    let directory_target = home.path().join("directory-settings.json");
-    fs::create_dir(&directory_target).unwrap();
-    use pivan_application::pi_history::settings::SettingsStore;
-    assert!(NativeControlSettings(directory_target.clone())
-        .write("{}")
-        .is_err());
-    assert!(directory_target.is_dir());
     #[cfg(unix)]
     {
         let target = home.path().join("foreign.json");

@@ -38,7 +38,9 @@ fn request_fields(path: &Path) -> Option<(String, bool)> {
 }
 
 pub(super) fn mark_closed(directory: &Path) {
-    let _ = write(&directory.join(CLOSED), &json!({"closed":true}));
+    if write(&directory.join(CLOSED), &json!({"closed":true})).is_err() {
+        eprintln!("[task-start] Could not record model discovery closure");
+    }
 }
 
 pub(super) fn record_limit(name: &str) -> Option<u64> {
@@ -76,7 +78,7 @@ impl Channel {
             return None;
         }
         if !self.models_live(workspace) {
-            let _ = self.models_finish(workspace, &request, Value::Null);
+            self.models_finish(workspace, &request, Value::Null).ok();
             return None;
         }
         Some(request)
@@ -106,6 +108,8 @@ impl Channel {
                 "result".into(), json!({"status":"unavailable","message":"The Pivan model catalog exceeded the response size limit."}),
             );
         }
-        write(&self.directory.join(OUTCOME), &outcome)
+        write(&self.directory.join(OUTCOME), &outcome).inspect_err(|_| {
+            eprintln!("[task-start] Could not record model discovery outcome");
+        })
     }
 }

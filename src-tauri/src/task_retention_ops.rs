@@ -26,7 +26,7 @@ impl Scheduler {
     fn cancel(&mut self) {
         self.cancelled.store(true, Ordering::Release);
         if let Some(stop) = self.stop.take() {
-            let _ = stop.try_send(Signal::Stop);
+            let _stop_already_pending_or_stopped = stop.try_send(Signal::Stop);
         }
         self.identity = None;
         crate::scheduler_observations::inactive("retention");

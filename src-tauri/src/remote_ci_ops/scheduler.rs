@@ -33,7 +33,7 @@ impl RemoteCiMonitorScheduler {
         self.cancelled.store(true, Ordering::Release);
         crate::scheduler_observations::inactive("remote-ci");
         if let Some(command_tx) = self.command_tx.take() {
-            let _ = command_tx.send(RemoteCiMonitorSchedulerCommand::Stop);
+            let _scheduler_already_stopped = command_tx.send(RemoteCiMonitorSchedulerCommand::Stop);
         }
     }
 

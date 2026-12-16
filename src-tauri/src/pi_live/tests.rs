@@ -858,7 +858,7 @@ fn lost_ui_resume_refuses_live_transcript_and_task_before_spawn_then_allows_dead
     app.listen("pi-rpc:response", move |event| {
         let value: JsonValue = serde_json::from_str(event.payload()).unwrap();
         if value["command"] == "get_state" {
-            let _ = sender.send(value);
+            let _sink_stopped_receiving = sender.send(value);
         }
     });
     let original = start("incumbent", &session, None).unwrap();
@@ -1219,6 +1219,6 @@ fn confirmed_identity_change_renews_creator_delegation_once_per_generation() {
         .join(format!("create-request-{old}.json"))
         .exists());
     drop(state.lock().unwrap().remove("caller"));
-    let _ = child.kill();
-    let _ = child.wait();
+    drop(child.kill());
+    drop(child.wait());
 }

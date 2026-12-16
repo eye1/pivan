@@ -419,6 +419,17 @@ fn catalog_extension_materialization_preserves_complete_packaged_bytes() {
 }
 
 #[test]
+fn catalog_extension_rename_failure_removes_temporary_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("pivanSessionCatalog.ts");
+    fs::create_dir(&path).unwrap();
+    let error = materialize_pivan_session_catalog(&path).unwrap_err();
+    assert!(error.starts_with("Failed to materialize Pi session catalog extension:"));
+    assert!(path.is_dir());
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+}
+
+#[test]
 fn tool_prompt_wording_extension_materializes_packaged_bytes() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join(prompt_context::TOOL_PROMPT_WORDING_FILE);

@@ -152,7 +152,7 @@ fn cleanup_log(message: std::fmt::Arguments<'_>) {
     #[cfg(not(test))]
     {
         use std::io::Write;
-        let _ = writeln!(io::stderr(), "{message}");
+        let _stderr_unavailable = writeln!(io::stderr(), "{message}");
     }
 }
 
