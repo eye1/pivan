@@ -133,16 +133,16 @@ impl Cache {
             return Err("cache-scope-overlap");
         }
         let parent =
-            pin(path.parent().ok_or("cache-unavailable")?).map_err(|_| "cache-unavailable")?;
+            pin(path.parent().ok_or("cache-unavailable")?).map_err(|_e| "cache-unavailable")?;
         let child = CString::new(path.file_name().ok_or("cache-unavailable")?.as_bytes())
-            .map_err(|_| "cache-unavailable")?;
+            .map_err(|_e| "cache-unavailable")?;
         if unsafe { libc::mkdirat(parent.as_raw_fd(), child.as_ptr(), 0o700) } != 0
             && std::io::Error::last_os_error().kind() != std::io::ErrorKind::AlreadyExists
         {
             return Err("cache-unavailable");
         }
-        let directory = open_at(parent.as_raw_fd(), &child).map_err(|_| "cache-unavailable")?;
-        let node = Node::file(&directory).map_err(|_| "cache-unavailable")?;
+        let directory = open_at(parent.as_raw_fd(), &child).map_err(|_e| "cache-unavailable")?;
+        let node = Node::file(&directory).map_err(|_e| "cache-unavailable")?;
         let scope = Scope {
             version: 3,
             semantics: 2,
@@ -153,7 +153,7 @@ impl Cache {
             repositories: repos.map(|p| (p.to_owned(), identity(p))),
             worktrees: trees.map(|p| (p.to_owned(), identity(p))),
         };
-        let encoded = serde_json::to_vec(&scope).map_err(|_| "cache-unavailable")?;
+        let encoded = serde_json::to_vec(&scope).map_err(|_e| "cache-unavailable")?;
         let base = Sha256::digest(&encoded)
             .iter()
             .map(|b| format!("{b:02x}"))
@@ -183,7 +183,7 @@ impl Cache {
         Ok(())
     }
     fn slot_name(&self, slot: usize) -> Result<CString, &'static str> {
-        CString::new(format!("{}.{slot}.cache", self.base)).map_err(|_| "cache-unavailable")
+        CString::new(format!("{}.{slot}.cache", self.base)).map_err(|_e| "cache-unavailable")
     }
     fn slot_header(&self, slot: usize) -> Result<Option<SlotHeader>, &'static str> {
         let mut file = match file_at(&self.directory, &self.slot_name(slot)?, libc::O_RDONLY) {
@@ -191,12 +191,12 @@ impl Cache {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
             Err(_) => return Err("cache-unavailable"),
         };
-        let size = file.metadata().map_err(|_| "cache-unavailable")?.len();
+        let size = file.metadata().map_err(|_e| "cache-unavailable")?.len();
         if size < HEADER as u64 || size > MAX_PAYLOAD as u64 + HEADER as u64 {
             return Err("cache-invalid");
         }
         let mut header = [0; HEADER];
-        file.read_exact(&mut header).map_err(|_| "cache-invalid")?;
+        file.read_exact(&mut header).map_err(|_e| "cache-invalid")?;
         if &header[..8] != MAGIC {
             return Err("cache-incompatible");
         }
@@ -218,11 +218,11 @@ impl Cache {
         let mut bytes = Vec::new();
         bytes
             .try_reserve_exact(size + 1)
-            .map_err(|_| "cache-allocation-bound")?;
+            .map_err(|_e| "cache-allocation-bound")?;
         file.take(size as u64 + 1)
             .read_to_end(&mut bytes)
-            .map_err(|_| "cache-unavailable")?;
-        let generation = u64::from_le_bytes(header[8..16].try_into().map_err(|_| "cache-invalid")?);
+            .map_err(|_e| "cache-unavailable")?;
+        let generation = u64::from_le_bytes(header[8..16].try_into().map_err(|_e| "cache-invalid")?);
         if bytes.len() != size || digest(generation, &bytes) != header[16..HEADER] {
             return Err("cache-invalid");
         }
@@ -317,7 +317,7 @@ impl Cache {
             match self.slot_header(slot) {
                 Ok(Some(SlotHeader { bytes: header, .. })) => {
                     let generation =
-                        u64::from_le_bytes(header[8..16].try_into().map_err(|_| "cache-invalid")?);
+                        u64::from_le_bytes(header[8..16].try_into().map_err(|_e| "cache-invalid")?);
                     candidates.push((generation, slot));
                 }
                 Ok(None) => (),
@@ -403,13 +403,13 @@ impl Cache {
         if cancelled.load(Ordering::Acquire) {
             return Err("cancelled");
         }
-        self.bound().map_err(|_| "cache-binding")?;
+        self.bound().map_err(|_e| "cache-binding")?;
         let lease = file_at(
             &self.directory,
             &c"writer.lock".to_owned(),
             libc::O_CREAT | libc::O_RDWR,
         )
-        .map_err(|_| "cache-lease-open")?;
+        .map_err(|_e| "cache-lease-open")?;
         match crate::writer_lock::exclusive(
             &lease,
             crate::writer_lock::Resource::ScanCache,
@@ -449,26 +449,26 @@ impl Cache {
             }
         })?;
         let temp = CString::new(format!("{}.cache.{}.tmp", self.base, std::process::id()))
-            .map_err(|_| "cache-temp-open")?;
+            .map_err(|_e| "cache-temp-open")?;
         let mut file = file_at(
             &self.directory,
             &temp,
             libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL,
         )
-        .map_err(|_| "cache-temp-open")?;
+        .map_err(|_e| "cache-temp-open")?;
         let result = (|| {
             self.fault("write")?;
             file.write_all(MAGIC)
                 .and_then(|_| file.write_all(&generation.to_le_bytes()))
                 .and_then(|_| file.write_all(&digest(generation, &bytes)))
                 .and_then(|_| file.write_all(&bytes))
-                .map_err(|_| "cache-write")?;
+                .map_err(|_e| "cache-write")?;
             self.fault("sync")?;
-            file.sync_all().map_err(|_| "cache-sync")?;
+            file.sync_all().map_err(|_e| "cache-sync")?;
             if cancelled.load(Ordering::Acquire) {
                 return Err("cancelled");
             }
-            self.bound().map_err(|_| "cache-binding")?;
+            self.bound().map_err(|_e| "cache-binding")?;
             self.fault("rename")?;
             if cancelled.load(Ordering::Acquire) {
                 return Err("cancelled");
@@ -487,7 +487,7 @@ impl Cache {
             self.fault("directory-sync")?;
             self.directory
                 .sync_all()
-                .map_err(|_| "cache-directory-sync")?;
+                .map_err(|_e| "cache-directory-sync")?;
             Ok(())
         })();
         if result.is_err() && self.bound().is_ok() {
@@ -497,13 +497,13 @@ impl Cache {
     }
     fn evict(&self) -> Result<(), &'static str> {
         let fresh = open_at(self.directory.as_raw_fd(), &c".".to_owned())
-            .map_err(|_| "cache-write-error")?;
-        let stream = Directory::new(&fresh).map_err(|_| "cache-write-error")?;
+            .map_err(|_e| "cache-write-error")?;
+        let stream = Directory::new(&fresh).map_err(|_e| "cache-write-error")?;
         let prior = namespace_compat::newest_present(&self.scope, &self.directory)?;
         let mut protected = 0;
         let mut groups: BTreeMap<String, (i64, Vec<CString>)> = BTreeMap::new();
         let mut entries = 0;
-        while let Some(name) = stream.next().map_err(|_| "cache-write-error")? {
+        while let Some(name) = stream.next().map_err(|_e| "cache-write-error")? {
             entries += 1;
             if entries > 32 {
                 return Err("cache-directory-bound");
@@ -527,10 +527,10 @@ impl Cache {
             if !slot && !temp {
                 continue;
             }
-            let c = CString::new(name.as_bytes()).map_err(|_| "cache-write-error")?;
+            let c = CString::new(name.as_bytes()).map_err(|_e| "cache-write-error")?;
             let file =
-                file_at(&self.directory, &c, libc::O_RDONLY).map_err(|_| "cache-write-error")?;
-            let m = file.metadata().map_err(|_| "cache-write-error")?;
+                file_at(&self.directory, &c, libc::O_RDONLY).map_err(|_e| "cache-write-error")?;
+            let m = file.metadata().map_err(|_e| "cache-write-error")?;
             if m.len() > MAX_PAYLOAD as u64 + HEADER as u64 {
                 if unsafe { libc::unlinkat(self.directory.as_raw_fd(), c.as_ptr(), 0) } != 0 {
                     return Err("cache-write-error");

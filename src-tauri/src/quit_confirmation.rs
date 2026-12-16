@@ -133,7 +133,7 @@ pub(crate) fn resolve(app: &AppHandle, id: u64, action: &str) -> Result<(), Stri
         .state::<QuitConfirmation>()
         .0
         .lock()
-        .map_err(|_| "Quit confirmation state unavailable")?
+        .map_err(|_e| "Quit confirmation state unavailable")?
         .resolve(id, action);
     if exit {
         app.exit(0);

@@ -69,7 +69,7 @@ impl Request {
         {
             return Err(SLUG_ERROR.into());
         }
-        serde_json::from_value(value).map_err(|_| "Invalid creation request schema".into())
+        serde_json::from_value(value).map_err(|_e| "Invalid creation request schema".into())
     }
 
     pub fn validate(&self) -> Result<(), String> {

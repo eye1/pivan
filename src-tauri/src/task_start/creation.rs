@@ -1,5 +1,6 @@
 #[cfg(test)]
 mod tests;
+use pivan_domain::pi_history::redaction::sanitize_diagnostic;
 use super::{read, write, Channel};
 use pivan_domain::task_authority::creation::{valid_id, Request, CAPACITY, RECORD_LIMIT as LIMIT};
 use serde_json::{json, Value};
@@ -27,7 +28,9 @@ pub(super) struct Requests {
 
 fn observe_epic(workspace: &Path, epic: &str) -> Result<(), String> {
     let entries =
-        fs::read_dir(workspace.join("epics")).map_err(|_| "Workspace epics unavailable")?;
+        fs::read_dir(workspace.join("epics"))
+            .inspect_err(|e| eprintln!("[task-start creation] read epics dir: {}", sanitize_diagnostic(&e.to_string())))
+            .map_err(|_e| "Workspace epics unavailable")?;
     let mut matches = 0;
     for (index, entry) in entries.take(1025).enumerate() {
         if index == 1024 {
@@ -35,13 +38,15 @@ fn observe_epic(workspace: &Path, epic: &str) -> Result<(), String> {
                 "Workspace epic capacity exceeded; use manual Create after inspection".into(),
             );
         }
-        let entry = entry.map_err(|_| "Workspace epic unavailable")?;
+        let entry = entry.map_err(|_e| "Workspace epic unavailable")?;
         if entry
             .file_name()
             .to_string_lossy()
             .starts_with(&format!("{epic}-"))
         {
-            let metadata = fs::symlink_metadata(entry.path()).map_err(|_| "Epic unavailable")?;
+            let metadata = fs::symlink_metadata(entry.path())
+                .inspect_err(|e| eprintln!("[task-start creation] epic metadata: {}", sanitize_diagnostic(&e.to_string())))
+                .map_err(|_e| "Epic unavailable")?;
             if !metadata.is_dir() || metadata.file_type().is_symlink() {
                 return Err("Epic must be a real same-workspace directory".into());
             }

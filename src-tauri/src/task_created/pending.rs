@@ -1,5 +1,6 @@
 #[cfg(test)]
 mod tests;
+use pivan_domain::pi_history::redaction::sanitize_diagnostic;
 use super::Channel;
 use pivan_domain::task_authority::PendingPublicationRequest as Request;
 use serde::Serialize;
@@ -38,7 +39,9 @@ fn read(path: &Path) -> Result<Request, String> {
         .take(16385)
         .read_to_end(&mut raw)
         .map_err(|e| e.to_string())?;
-    serde_json::from_slice(&raw).map_err(|_| "invalid pending publication record".into())
+    serde_json::from_slice(&raw)
+        .inspect_err(|e| eprintln!("[task-created pending] parse record: {}", sanitize_diagnostic(&e.to_string())))
+        .map_err(|_e| "invalid pending publication record".into())
 }
 
 impl Channel {
@@ -123,10 +126,11 @@ impl Channel {
             let task = workspace.join(task);
             let canonical = task
                 .canonicalize()
-                .map_err(|_| "pending publication task unavailable")?;
+                .inspect_err(|e| eprintln!("[task-created pending] canonicalize: {}", sanitize_diagnostic(&e.to_string())))
+                .map_err(|_e| "pending publication task unavailable")?;
             let relative = canonical
                 .strip_prefix(workspace)
-                .map_err(|_| "pending publication task escaped workspace")?;
+                .map_err(|_e| "pending publication task escaped workspace")?;
             let relative = relative
                 .to_str()
                 .ok_or("pending publication task path invalid")?;

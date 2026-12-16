@@ -99,7 +99,7 @@ impl Observer {
         let fd = unsafe { libc::dirfd(pass.stream.0) };
         match pass.stream.next().map_err(io_reason)? {
             Some(name) => {
-                let name_c = CString::new(name.as_bytes()).map_err(|_| "unsafe-or-unreadable")?;
+                let name_c = CString::new(name.as_bytes()).map_err(|_e| "unsafe-or-unreadable")?;
                 let mut pass = pass;
                 match Node::at(fd, &name_c) {
                     Ok(node) if node.device == pass.identity.device => {

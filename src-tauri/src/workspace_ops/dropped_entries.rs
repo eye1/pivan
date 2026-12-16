@@ -17,7 +17,7 @@ pub(super) fn import(
     static IMPORT: Mutex<()> = Mutex::new(());
     let _guard = IMPORT
         .try_lock()
-        .map_err(|_| "A file drop is already in progress.")?;
+        .map_err(|_e| "A file drop is already in progress.")?;
     let root = super::current_workspace_root()?
         .canonicalize()
         .map_err(|e| e.to_string())?;

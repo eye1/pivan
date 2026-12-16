@@ -1,3 +1,4 @@
+use pivan_domain::pi_history::redaction::sanitize_diagnostic;
 use base64::Engine;
 use pivan_domain::pi_history::attachments::{
     prompt_image_extension, supported_prompt_image_mime_type, MAX_PI_RPC_IMAGE_ATTACHMENT_BYTES,
@@ -136,7 +137,9 @@ impl GuidedImages {
                 return Err("Unsupported Create task image type".into());
             }
             let file = root.open_source(Path::new(&image.temp_path))?;
-            let metadata = file.metadata().map_err(|_| "Image source unavailable")?;
+            let metadata = file.metadata()
+                .inspect_err(|e| eprintln!("[attachments] image metadata: {}", sanitize_diagnostic(&e.to_string())))
+                .map_err(|_e| "Image source unavailable")?;
             if !metadata.is_file()
                 || metadata.len() == 0
                 || metadata.len() > MAX_PI_RPC_IMAGE_ATTACHMENT_BYTES as u64
@@ -146,7 +149,8 @@ impl GuidedImages {
             let mut bytes = Vec::new();
             file.take(MAX_PI_RPC_IMAGE_ATTACHMENT_BYTES as u64 + 1)
                 .read_to_end(&mut bytes)
-                .map_err(|_| "Could not read image source")?;
+                .inspect_err(|e| eprintln!("[attachments] read image: {}", sanitize_diagnostic(&e.to_string())))
+                .map_err(|_e| "Could not read image source")?;
             if bytes.is_empty() || bytes.len() > MAX_PI_RPC_IMAGE_ATTACHMENT_BYTES {
                 return Err("Image must be nonempty and at most 50 MiB".into());
             }

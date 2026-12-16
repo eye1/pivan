@@ -1,3 +1,4 @@
+use pivan_domain::pi_history::redaction::sanitize_diagnostic;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::{HashMap, VecDeque};
@@ -39,14 +40,14 @@ pub(crate) fn register(request: &Request) -> Result<Arc<AtomicBool>, String> {
     }
     let mut requests = requests()
         .lock()
-        .map_err(|_| "Model-choice registry unavailable")?;
+        .map_err(|_e| "Model-choice registry unavailable")?;
     if request.cancel {
         if let Some(flag) = requests.get(&request.id) {
             flag.store(true, Ordering::Release);
         } else {
             let mut early = early_cancellations()
                 .lock()
-                .map_err(|_| "Model-choice cancellation unavailable")?;
+                .map_err(|_e| "Model-choice cancellation unavailable")?;
             early.retain(|(_, at)| at.elapsed() < Duration::from_secs(60));
             if early.len() >= 32 {
                 early.pop_front();
@@ -57,7 +58,7 @@ pub(crate) fn register(request: &Request) -> Result<Arc<AtomicBool>, String> {
     }
     let mut early = early_cancellations()
         .lock()
-        .map_err(|_| "Model-choice cancellation unavailable")?;
+        .map_err(|_e| "Model-choice cancellation unavailable")?;
     early.retain(|(_, at)| at.elapsed() < Duration::from_secs(60));
     if let Some(index) = early.iter().position(|(id, _)| id == &request.id) {
         early.remove(index);
@@ -125,7 +126,7 @@ fn source_snapshot(
         cancelled,
         512 * 1024,
     )
-    .map_err(|_| {
+    .map_err(|_e| {
         if general {
             "Pi model choices failed, cancelled or timed out"
         } else {
@@ -133,7 +134,9 @@ fn source_snapshot(
         }
     })?;
     let value: Value =
-        serde_json::from_str(&output).map_err(|_| "Invalid model-choice response")?;
+        serde_json::from_str(&output)
+            .inspect_err(|e| eprintln!("[model catalog] parse response: {}", sanitize_diagnostic(&e.to_string())))
+            .map_err(|_e| "Invalid model-choice response")?;
     let models = value
         .get("models")
         .and_then(Value::as_array)
@@ -205,7 +208,7 @@ pub(crate) fn snapshot(resource: Option<&Path>) -> Result<Value, String> {
         let general = source_snapshot(resource, Source::General, &AtomicBool::new(false));
         let claude = claude
             .join()
-            .map_err(|_| "Claude Code catalog worker failed")?;
+            .map_err(|e| format!("Claude Code catalog worker failed: {e:?}"))?;
         let mut result = general
             .unwrap_or_else(|_| json!({"models": [], "error": "Pi model choices unavailable"}));
         let claude_error = match claude {

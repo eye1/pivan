@@ -113,7 +113,7 @@ pub(crate) fn read_built_in_asset(
         .find(|(asset, _)| asset.key == key)
         .ok_or_else(|| "Unknown built-in asset".to_string())?;
     let content = std::str::from_utf8(bytes)
-        .map_err(|_| "Invalid built-in text")?
+        .map_err(|_e| "Invalid built-in text")?
         .to_string();
     Ok(pivan_domain::workspace::files::BuiltInContent { asset, content })
 }

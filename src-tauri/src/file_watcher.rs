@@ -190,7 +190,7 @@ impl FileWatcherState {
         let _guard = self
             .lifecycle
             .lock()
-            .map_err(|_| "Watcher lifecycle lock was poisoned")?;
+            .map_err(|_e| "Watcher lifecycle lock was poisoned")?;
         action()
     }
 
@@ -212,7 +212,7 @@ impl FileWatcherState {
         let mut watcher = self
             .watcher
             .lock()
-            .map_err(|_| "File watcher state lock was poisoned".to_string())?;
+            .map_err(|_e| "File watcher state lock was poisoned".to_string())?;
         if watcher
             .as_ref()
             .is_some_and(|current| current._scoped.is_active())
@@ -245,7 +245,7 @@ impl FileWatcherState {
         let mut watcher = self
             .watcher
             .lock()
-            .map_err(|_| "File watcher state lock was poisoned")?;
+            .map_err(|_e| "File watcher state lock was poisoned")?;
         let current = watcher
             .as_mut()
             .ok_or("Selected workspace watcher is stopped")?;
@@ -291,7 +291,7 @@ impl FileWatcherState {
     pub(crate) fn stop(&self) -> Result<(), String> {
         self.watcher
             .lock()
-            .map_err(|_| "File watcher state lock was poisoned".to_string())?
+            .map_err(|_e| "File watcher state lock was poisoned".to_string())?
             .take();
         Ok(())
     }

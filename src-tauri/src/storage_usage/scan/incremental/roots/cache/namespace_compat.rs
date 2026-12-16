@@ -9,14 +9,14 @@ pub(super) fn newest_present(
     for version in (1..current.version).rev() {
         let mut scope = current.clone();
         scope.version = version;
-        let base = Sha256::digest(serde_json::to_vec(&scope).map_err(|_| "cache-write-error")?)
+        let base = Sha256::digest(serde_json::to_vec(&scope).map_err(|_e| "cache-write-error")?)
             .iter()
             .map(|b| format!("{b:02x}"))
             .collect::<String>();
         let mut present = false;
         for slot in 0..2 {
             let name =
-                CString::new(format!("{base}.{slot}.cache")).map_err(|_| "cache-write-error")?;
+                CString::new(format!("{base}.{slot}.cache")).map_err(|_e| "cache-write-error")?;
             match file_at(directory, &name, libc::O_RDONLY) {
                 Ok(_) => present = true,
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),

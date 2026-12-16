@@ -5,6 +5,7 @@ use pivan_domain::pi_live::{
     call_statistics::SavedStatistics,
     measurement::{Persistence, Snapshot},
 };
+use pivan_domain::pi_history::redaction::sanitize_diagnostic;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -51,25 +52,31 @@ impl Identity {
         }
         let transcript = path
             .canonicalize()
-            .map_err(|_| "Saved session unavailable")?;
+            .inspect_err(|e| eprintln!("[measurement storage] canonicalize session: {}", sanitize_diagnostic(&e.to_string())))
+            .map_err(|_e| "Saved session unavailable")?;
         if !fs::metadata(&transcript).is_ok_and(|m| m.is_file()) {
             return Err("Session is not a file".into());
         }
         let workspace = workspace
             .canonicalize()
-            .map_err(|_| "Workspace unavailable")?;
+            .inspect_err(|e| eprintln!("[measurement storage] canonicalize workspace: {}", sanitize_diagnostic(&e.to_string())))
+            .map_err(|_e| "Workspace unavailable")?;
         let mut header = String::new();
         BufReader::new(
             File::open(&transcript)
-                .map_err(|_| "Session unavailable")?
+                .inspect_err(|e| eprintln!("[measurement storage] open session: {}", sanitize_diagnostic(&e.to_string())))
+                .map_err(|_e| "Session unavailable")?
                 .take(8192),
         )
         .read_line(&mut header)
-        .map_err(|_| "Session header unavailable")?;
+        .inspect_err(|e| eprintln!("[measurement storage] read header: {}", sanitize_diagnostic(&e.to_string())))
+        .map_err(|_e| "Session header unavailable")?;
         if !header.ends_with('\n') {
             return Err("Session header exceeds bound".into());
         }
-        let value: Value = serde_json::from_str(&header).map_err(|_| "Invalid session header")?;
+        let value: Value = serde_json::from_str(&header)
+            .inspect_err(|e| eprintln!("[measurement storage] parse header: {}", sanitize_diagnostic(&e.to_string())))
+            .map_err(|_e| "Invalid session header")?;
         if value.get("type").and_then(Value::as_str) != Some("session") {
             return Err("Missing session header".into());
         }
@@ -142,24 +149,33 @@ fn save(
     {
         return Err("Saved session identity changed".into());
     }
-    fs::create_dir_all(root).map_err(|_| "Metadata directory unavailable")?;
+    fs::create_dir_all(root)
+        .inspect_err(|e| eprintln!("[measurement storage] create dir: {}", sanitize_diagnostic(&e.to_string())))
+        .map_err(|_e| "Metadata directory unavailable")?;
     let bytes = serde_json::to_vec(&Envelope {
         schema_version: 3,
         identity: identity.clone(),
         revision: revision.max(1),
         statistics,
     })
-    .map_err(|_| "Snapshot encoding failed")?;
+    .inspect_err(|e| eprintln!("[measurement storage] encode snapshot: {}", sanitize_diagnostic(&e.to_string())))
+    .map_err(|_e| "Snapshot encoding failed")?;
     if bytes.len() as u64 > MAX_BYTES {
         return Err("Oversized numeric snapshot".into());
     }
     let mut file =
-        tempfile::NamedTempFile::new_in(root).map_err(|_| "Snapshot preparation failed")?;
+        tempfile::NamedTempFile::new_in(root)
+            .inspect_err(|e| eprintln!("[measurement storage] tempfile: {}", sanitize_diagnostic(&e.to_string())))
+            .map_err(|_e| "Snapshot preparation failed")?;
     file.write_all(&bytes)
         .and_then(|_| file.as_file().sync_all())
-        .map_err(|_| "Snapshot write failed")?;
+        .inspect_err(|e| eprintln!("[measurement storage] write snapshot: {}", sanitize_diagnostic(&e.to_string())))
+        .map_err(|_e| "Snapshot write failed")?;
     file.persist(root.join(identity.text_filename()))
-        .map_err(|_| "Snapshot replacement failed")?;
+        .map_err(|e| {
+            eprintln!("[measurement storage] persist snapshot: {}", sanitize_diagnostic(&e.to_string()));
+            "Snapshot replacement failed"
+        })?;
     Ok(())
 }
 

@@ -9,12 +9,6 @@
       "reason": "Existing enum matches use catch-alls that should enumerate variants where possible to expose new cases."
     },
     {
-      "path": "src-tauri/crates/pivan-application/src/git_comparison.rs",
-      "lint": "clippy::map_err_ignore",
-      "count": 1,
-      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
-    },
-    {
       "path": "src-tauri/crates/pivan-application/src/git_sync/execution/tests.rs",
       "lint": "clippy::used_underscore_binding",
       "count": 1,
@@ -49,18 +43,6 @@
       "lint": "clippy::too_many_lines",
       "count": 1,
       "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
-    },
-    {
-      "path": "src-tauri/crates/pivan-application/src/task_authority/tests.rs",
-      "lint": "clippy::map_err_ignore",
-      "count": 3,
-      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
-    },
-    {
-      "path": "src-tauri/crates/pivan-domain/src/git_inspection.rs",
-      "lint": "clippy::map_err_ignore",
-      "count": 1,
-      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
     },
     {
       "path": "src-tauri/crates/pivan-domain/src/native_diagnostics/tests.rs",
@@ -159,18 +141,6 @@
       "reason": "Existing narrowing casts do not yet express their range checks through checked conversions."
     },
     {
-      "path": "src-tauri/crates/pivan-domain/src/task_authority/creation.rs",
-      "lint": "clippy::map_err_ignore",
-      "count": 1,
-      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
-    },
-    {
-      "path": "src-tauri/crates/pivan-domain/src/workspace/files.rs",
-      "lint": "clippy::map_err_ignore",
-      "count": 1,
-      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
-    },
-    {
       "path": "src-tauri/crates/pivan-domain/src/workspace/task_templates/tests.rs",
       "lint": "clippy::cast_possible_truncation",
       "count": 1,
@@ -214,21 +184,9 @@
     },
     {
       "path": "src-tauri/src/claude_code_subscription.rs",
-      "lint": "clippy::map_err_ignore",
-      "count": 12,
-      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
-    },
-    {
-      "path": "src-tauri/src/claude_code_subscription.rs",
       "lint": "clippy::match_same_arms",
       "count": 2,
       "reason": "Existing separate branches with identical outcomes can be combined where their intent stays clear."
-    },
-    {
-      "path": "src-tauri/src/dev_bridge.rs",
-      "lint": "clippy::map_err_ignore",
-      "count": 4,
-      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
     },
     {
       "path": "src-tauri/src/dev_process_ops.rs",
@@ -243,12 +201,6 @@
       "reason": "Existing unsigned-to-signed conversions need explicit bounds or a type that preserves their range."
     },
     {
-      "path": "src-tauri/src/diagnostic_probe.rs",
-      "lint": "clippy::map_err_ignore",
-      "count": 1,
-      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
-    },
-    {
       "path": "src-tauri/src/epic_task_template_ops/tests.rs",
       "lint": "clippy::cast_possible_truncation",
       "count": 1,
@@ -259,12 +211,6 @@
       "lint": "clippy::wildcard_enum_match_arm",
       "count": 2,
       "reason": "Existing enum matches use catch-alls that should enumerate variants where possible to expose new cases."
-    },
-    {
-      "path": "src-tauri/src/file_watcher.rs",
-      "lint": "clippy::map_err_ignore",
-      "count": 4,
-      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
     },
     {
       "path": "src-tauri/src/file_watcher.rs",
@@ -291,28 +237,10 @@
       "reason": "Existing used bindings carry names that misleadingly signal an intentionally unused value."
     },
     {
-      "path": "src-tauri/src/file_watcher/scoped.rs",
-      "lint": "clippy::map_err_ignore",
-      "count": 2,
-      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
-    },
-    {
       "path": "src-tauri/src/git_background.rs",
       "lint": "clippy::cast_possible_truncation",
       "count": 2,
       "reason": "Existing narrowing casts do not yet express their range checks through checked conversions."
-    },
-    {
-      "path": "src-tauri/src/git_image.rs",
-      "lint": "clippy::map_err_ignore",
-      "count": 1,
-      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
-    },
-    {
-      "path": "src-tauri/src/git_ops.rs",
-      "lint": "clippy::map_err_ignore",
-      "count": 1,
-      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
     },
     {
       "path": "src-tauri/src/git_ops.rs",
@@ -334,12 +262,6 @@
     },
     {
       "path": "src-tauri/src/git_ops/comparison.rs",
-      "lint": "clippy::map_err_ignore",
-      "count": 4,
-      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
-    },
-    {
-      "path": "src-tauri/src/git_ops/comparison.rs",
       "lint": "clippy::too_many_lines",
       "count": 1,
       "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
@@ -351,22 +273,10 @@
       "reason": "Existing narrowing casts do not yet express their range checks through checked conversions."
     },
     {
-      "path": "src-tauri/src/git_ops/comparison/image.rs",
-      "lint": "clippy::map_err_ignore",
-      "count": 5,
-      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
-    },
-    {
       "path": "src-tauri/src/git_ops/comparison/tests.rs",
       "lint": "clippy::too_many_lines",
       "count": 1,
       "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
-    },
-    {
-      "path": "src-tauri/src/git_ops/mutation_lock.rs",
-      "lint": "clippy::map_err_ignore",
-      "count": 1,
-      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
     },
     {
       "path": "src-tauri/src/git_ops/sync_test_bindings.rs",
@@ -385,12 +295,6 @@
       "lint": "clippy::too_many_lines",
       "count": 1,
       "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
-    },
-    {
-      "path": "src-tauri/src/kanban_start.rs",
-      "lint": "clippy::map_err_ignore",
-      "count": 1,
-      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
     },
     {
       "path": "src-tauri/src/kanban_start.rs",
@@ -454,12 +358,6 @@
     },
     {
       "path": "src-tauri/src/memory_ops.rs",
-      "lint": "clippy::map_err_ignore",
-      "count": 2,
-      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
-    },
-    {
-      "path": "src-tauri/src/memory_ops.rs",
       "lint": "clippy::too_many_lines",
       "count": 1,
       "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
@@ -477,28 +375,10 @@
       "reason": "Existing always-success paths keep optional or fallible return shapes that should be reconsidered with their callers."
     },
     {
-      "path": "src-tauri/src/pi_attachments.rs",
-      "lint": "clippy::map_err_ignore",
-      "count": 2,
-      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
-    },
-    {
-      "path": "src-tauri/src/pi_attachments/temp_storage.rs",
-      "lint": "clippy::map_err_ignore",
-      "count": 2,
-      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
-    },
-    {
       "path": "src-tauri/src/pi_attachments/temp_storage.rs",
       "lint": "clippy::wildcard_enum_match_arm",
       "count": 1,
       "reason": "Existing enum matches use catch-alls that should enumerate variants where possible to expose new cases."
-    },
-    {
-      "path": "src-tauri/src/pi_auth_ops.rs",
-      "lint": "clippy::map_err_ignore",
-      "count": 4,
-      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
     },
     {
       "path": "src-tauri/src/pi_auth_ops.rs",
@@ -525,12 +405,6 @@
       "reason": "Existing always-success paths keep optional or fallible return shapes that should be reconsidered with their callers."
     },
     {
-      "path": "src-tauri/src/pi_history/catalog.rs",
-      "lint": "clippy::map_err_ignore",
-      "count": 1,
-      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
-    },
-    {
       "path": "src-tauri/src/pi_history/catalog/tests.rs",
       "lint": "clippy::cast_possible_truncation",
       "count": 1,
@@ -541,12 +415,6 @@
       "lint": "clippy::cast_possible_truncation",
       "count": 1,
       "reason": "Existing narrowing casts do not yet express their range checks through checked conversions."
-    },
-    {
-      "path": "src-tauri/src/pi_history/picker.rs",
-      "lint": "clippy::map_err_ignore",
-      "count": 3,
-      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
     },
     {
       "path": "src-tauri/src/pi_history/picker/epic_tests.rs",
@@ -639,18 +507,6 @@
       "reason": "Existing narrowing casts do not yet express their range checks through checked conversions."
     },
     {
-      "path": "src-tauri/src/pi_live/measurement_storage.rs",
-      "lint": "clippy::map_err_ignore",
-      "count": 10,
-      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
-    },
-    {
-      "path": "src-tauri/src/pi_live/measurement_storage/snapshot_compat.rs",
-      "lint": "clippy::map_err_ignore",
-      "count": 3,
-      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
-    },
-    {
       "path": "src-tauri/src/pi_live/measurement_storage/test_support.rs",
       "lint": "clippy::cast_possible_truncation",
       "count": 1,
@@ -663,22 +519,10 @@
       "reason": "Existing narrowing casts do not yet express their range checks through checked conversions."
     },
     {
-      "path": "src-tauri/src/pi_live/ownership.rs",
-      "lint": "clippy::map_err_ignore",
-      "count": 6,
-      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
-    },
-    {
       "path": "src-tauri/src/pi_live/recovery.rs",
       "lint": "clippy::cognitive_complexity",
       "count": 1,
       "reason": "Existing nested control flow predates this limit; break it up as the owning code changes."
-    },
-    {
-      "path": "src-tauri/src/pi_live/recovery.rs",
-      "lint": "clippy::map_err_ignore",
-      "count": 1,
-      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
     },
     {
       "path": "src-tauri/src/pi_live/recovery.rs",
@@ -729,22 +573,10 @@
       "reason": "Existing enum matches use catch-alls that should enumerate variants where possible to expose new cases."
     },
     {
-      "path": "src-tauri/src/pi_live/timing_storage.rs",
-      "lint": "clippy::map_err_ignore",
-      "count": 13,
-      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
-    },
-    {
       "path": "src-tauri/src/pi_live/timing_storage/tests.rs",
       "lint": "clippy::cast_possible_truncation",
       "count": 1,
       "reason": "Existing narrowing casts do not yet express their range checks through checked conversions."
-    },
-    {
-      "path": "src-tauri/src/pi_live/timing_storage/timing_compat.rs",
-      "lint": "clippy::map_err_ignore",
-      "count": 2,
-      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
     },
     {
       "path": "src-tauri/src/pi_live/wire.rs",
@@ -772,27 +604,9 @@
     },
     {
       "path": "src-tauri/src/pi_rpc_ops.rs",
-      "lint": "clippy::map_err_ignore",
-      "count": 2,
-      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
-    },
-    {
-      "path": "src-tauri/src/pi_rpc_ops.rs",
       "lint": "clippy::match_same_arms",
       "count": 2,
       "reason": "Existing separate branches with identical outcomes can be combined where their intent stays clear."
-    },
-    {
-      "path": "src-tauri/src/pi_rpc_ops/model_catalog.rs",
-      "lint": "clippy::map_err_ignore",
-      "count": 6,
-      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
-    },
-    {
-      "path": "src-tauri/src/pi_rpc_ops/shell_context.rs",
-      "lint": "clippy::map_err_ignore",
-      "count": 1,
-      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
     },
     {
       "path": "src-tauri/src/pi_rpc_ops/test_support.rs",
@@ -825,18 +639,6 @@
       "reason": "Existing narrowing casts do not yet express their range checks through checked conversions."
     },
     {
-      "path": "src-tauri/src/pi_session_grouping.rs",
-      "lint": "clippy::map_err_ignore",
-      "count": 14,
-      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
-    },
-    {
-      "path": "src-tauri/src/pi_session_grouping/sidecar_compat.rs",
-      "lint": "clippy::map_err_ignore",
-      "count": 4,
-      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
-    },
-    {
       "path": "src-tauri/src/pi_session_grouping/tests.rs",
       "lint": "clippy::cast_possible_truncation",
       "count": 1,
@@ -844,27 +646,9 @@
     },
     {
       "path": "src-tauri/src/prerequisite_ops.rs",
-      "lint": "clippy::map_err_ignore",
-      "count": 2,
-      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
-    },
-    {
-      "path": "src-tauri/src/prerequisite_ops.rs",
       "lint": "clippy::too_many_lines",
       "count": 1,
       "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
-    },
-    {
-      "path": "src-tauri/src/prompt_template_ops.rs",
-      "lint": "clippy::map_err_ignore",
-      "count": 1,
-      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
-    },
-    {
-      "path": "src-tauri/src/quit_confirmation.rs",
-      "lint": "clippy::map_err_ignore",
-      "count": 1,
-      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
     },
     {
       "path": "src-tauri/src/remote_ci_ops/scheduler.rs",
@@ -877,12 +661,6 @@
       "lint": "clippy::too_many_lines",
       "count": 2,
       "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
-    },
-    {
-      "path": "src-tauri/src/scheduler_observations.rs",
-      "lint": "clippy::map_err_ignore",
-      "count": 1,
-      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
     },
     {
       "path": "src-tauri/src/single_instance.rs",
@@ -934,12 +712,6 @@
     },
     {
       "path": "src-tauri/src/storage_usage.rs",
-      "lint": "clippy::map_err_ignore",
-      "count": 1,
-      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
-    },
-    {
-      "path": "src-tauri/src/storage_usage.rs",
       "lint": "clippy::too_many_lines",
       "count": 1,
       "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
@@ -955,12 +727,6 @@
       "lint": "clippy::cognitive_complexity",
       "count": 1,
       "reason": "Existing nested control flow predates this limit; break it up as the owning code changes."
-    },
-    {
-      "path": "src-tauri/src/storage_usage/scan/incremental.rs",
-      "lint": "clippy::map_err_ignore",
-      "count": 2,
-      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
     },
     {
       "path": "src-tauri/src/storage_usage/scan/incremental.rs",
@@ -999,22 +765,10 @@
       "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
     },
     {
-      "path": "src-tauri/src/storage_usage/scan/incremental/roots/accounting.rs",
-      "lint": "clippy::map_err_ignore",
-      "count": 5,
-      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
-    },
-    {
       "path": "src-tauri/src/storage_usage/scan/incremental/roots/cache.rs",
       "lint": "clippy::cast_possible_truncation",
       "count": 1,
       "reason": "Existing narrowing casts do not yet express their range checks through checked conversions."
-    },
-    {
-      "path": "src-tauri/src/storage_usage/scan/incremental/roots/cache.rs",
-      "lint": "clippy::map_err_ignore",
-      "count": 26,
-      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
     },
     {
       "path": "src-tauri/src/storage_usage/scan/incremental/roots/cache.rs",
@@ -1030,33 +784,15 @@
     },
     {
       "path": "src-tauri/src/storage_usage/scan/incremental/roots/cache/codec.rs",
-      "lint": "clippy::map_err_ignore",
-      "count": 11,
-      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
-    },
-    {
-      "path": "src-tauri/src/storage_usage/scan/incremental/roots/cache/codec.rs",
       "lint": "clippy::too_many_lines",
       "count": 1,
       "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
-    },
-    {
-      "path": "src-tauri/src/storage_usage/scan/incremental/roots/cache/namespace_compat.rs",
-      "lint": "clippy::map_err_ignore",
-      "count": 2,
-      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
     },
     {
       "path": "src-tauri/src/storage_usage/scan/incremental/roots/cache/test_support.rs",
       "lint": "clippy::match_same_arms",
       "count": 2,
       "reason": "Existing separate branches with identical outcomes can be combined where their intent stays clear."
-    },
-    {
-      "path": "src-tauri/src/storage_usage/scan/incremental/roots/catalog.rs",
-      "lint": "clippy::map_err_ignore",
-      "count": 2,
-      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
     },
     {
       "path": "src-tauri/src/storage_usage/scan/incremental/roots/catalog.rs",
@@ -1075,12 +811,6 @@
       "lint": "clippy::cast_precision_loss",
       "count": 2,
       "reason": "Existing numeric conversions need an explicit precision decision at their call sites."
-    },
-    {
-      "path": "src-tauri/src/storage_usage/scan/incremental/roots/shallow.rs",
-      "lint": "clippy::map_err_ignore",
-      "count": 1,
-      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
     },
     {
       "path": "src-tauri/src/storage_usage/scan/incremental/roots/test_support.rs",
@@ -1173,12 +903,6 @@
       "reason": "Existing used bindings carry names that misleadingly signal an intentionally unused value."
     },
     {
-      "path": "src-tauri/src/storage_usage/scan/system_temp.rs",
-      "lint": "clippy::map_err_ignore",
-      "count": 1,
-      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
-    },
-    {
       "path": "src-tauri/src/storage_usage/scan/tests.rs",
       "lint": "clippy::used_underscore_binding",
       "count": 4,
@@ -1195,18 +919,6 @@
       "lint": "clippy::unchecked_time_subtraction",
       "count": 1,
       "reason": "Existing instant subtraction does not make the possible underflow or saturation explicit."
-    },
-    {
-      "path": "src-tauri/src/task_cleanup_preferences.rs",
-      "lint": "clippy::map_err_ignore",
-      "count": 8,
-      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
-    },
-    {
-      "path": "src-tauri/src/task_created.rs",
-      "lint": "clippy::map_err_ignore",
-      "count": 6,
-      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
     },
     {
       "path": "src-tauri/src/task_created.rs",
@@ -1228,12 +940,6 @@
     },
     {
       "path": "src-tauri/src/task_created/pending.rs",
-      "lint": "clippy::map_err_ignore",
-      "count": 3,
-      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
-    },
-    {
-      "path": "src-tauri/src/task_created/pending.rs",
       "lint": "clippy::too_many_lines",
       "count": 1,
       "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
@@ -1243,18 +949,6 @@
       "lint": "clippy::too_many_lines",
       "count": 1,
       "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
-    },
-    {
-      "path": "src-tauri/src/task_created/publication.rs",
-      "lint": "clippy::map_err_ignore",
-      "count": 4,
-      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
-    },
-    {
-      "path": "src-tauri/src/task_created/ready.rs",
-      "lint": "clippy::map_err_ignore",
-      "count": 3,
-      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
     },
     {
       "path": "src-tauri/src/task_created/ready_tests.rs",
@@ -1275,12 +969,6 @@
       "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
     },
     {
-      "path": "src-tauri/src/task_identity.rs",
-      "lint": "clippy::map_err_ignore",
-      "count": 1,
-      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
-    },
-    {
       "path": "src-tauri/src/task_resource_fence/tests.rs",
       "lint": "clippy::cast_possible_wrap",
       "count": 2,
@@ -1291,12 +979,6 @@
       "lint": "clippy::match_same_arms",
       "count": 2,
       "reason": "Existing separate branches with identical outcomes can be combined where their intent stays clear."
-    },
-    {
-      "path": "src-tauri/src/task_start.rs",
-      "lint": "clippy::map_err_ignore",
-      "count": 9,
-      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
     },
     {
       "path": "src-tauri/src/task_start.rs",
@@ -1311,24 +993,6 @@
       "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
     },
     {
-      "path": "src-tauri/src/task_start/creation.rs",
-      "lint": "clippy::map_err_ignore",
-      "count": 3,
-      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
-    },
-    {
-      "path": "src-tauri/src/task_start/models.rs",
-      "lint": "clippy::map_err_ignore",
-      "count": 2,
-      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
-    },
-    {
-      "path": "src-tauri/src/task_start/retention.rs",
-      "lint": "clippy::map_err_ignore",
-      "count": 3,
-      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
-    },
-    {
       "path": "src-tauri/src/task_start_ops.rs",
       "lint": "clippy::used_underscore_binding",
       "count": 4,
@@ -1341,18 +1005,6 @@
       "reason": "Existing narrowing casts do not yet express their range checks through checked conversions."
     },
     {
-      "path": "src-tauri/src/task_successor.rs",
-      "lint": "clippy::map_err_ignore",
-      "count": 10,
-      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
-    },
-    {
-      "path": "src-tauri/src/task_successor/chain.rs",
-      "lint": "clippy::map_err_ignore",
-      "count": 1,
-      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
-    },
-    {
       "path": "src-tauri/src/task_successor_tests.rs",
       "lint": "clippy::cast_possible_truncation",
       "count": 2,
@@ -1360,21 +1012,9 @@
     },
     {
       "path": "src-tauri/src/transport.rs",
-      "lint": "clippy::map_err_ignore",
-      "count": 7,
-      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
-    },
-    {
-      "path": "src-tauri/src/transport.rs",
       "lint": "clippy::used_underscore_binding",
       "count": 4,
       "reason": "Existing used bindings carry names that misleadingly signal an intentionally unused value."
-    },
-    {
-      "path": "src-tauri/src/transport/pi_rpc.rs",
-      "lint": "clippy::map_err_ignore",
-      "count": 3,
-      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
     },
     {
       "path": "src-tauri/src/transport/pi_rpc.rs",
@@ -1396,12 +1036,6 @@
     },
     {
       "path": "src-tauri/src/workspace_ops.rs",
-      "lint": "clippy::map_err_ignore",
-      "count": 1,
-      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
-    },
-    {
-      "path": "src-tauri/src/workspace_ops.rs",
       "lint": "clippy::unnecessary_wraps",
       "count": 1,
       "reason": "Existing always-success paths keep optional or fallible return shapes that should be reconsidered with their callers."
@@ -1411,12 +1045,6 @@
       "lint": "clippy::used_underscore_binding",
       "count": 1,
       "reason": "Existing used bindings carry names that misleadingly signal an intentionally unused value."
-    },
-    {
-      "path": "src-tauri/src/workspace_ops/dropped_entries.rs",
-      "lint": "clippy::map_err_ignore",
-      "count": 1,
-      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
     },
     {
       "path": "src-tauri/src/workspace_ops/log_tail.rs",
@@ -1441,18 +1069,6 @@
       "lint": "clippy::cast_sign_loss",
       "count": 2,
       "reason": "Existing signed-to-unsigned casts need to make their nonnegative input range explicit."
-    },
-    {
-      "path": "src-tauri/src/workspace_ops/screenshots.rs",
-      "lint": "clippy::map_err_ignore",
-      "count": 1,
-      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
-    },
-    {
-      "path": "src-tauri/src/workspace_ops/storage_change.rs",
-      "lint": "clippy::map_err_ignore",
-      "count": 1,
-      "reason": "Existing error translations discard source details that need a deliberate preservation decision."
     },
     {
       "path": "src-tauri/src/workspace_ops/storage_change.rs",

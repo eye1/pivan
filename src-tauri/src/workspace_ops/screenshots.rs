@@ -12,7 +12,7 @@ use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::Path;
 
 fn child(parent: &File, name: &str, directory: bool) -> std::io::Result<File> {
-    let name = CString::new(name).map_err(|_| std::io::ErrorKind::InvalidInput)?;
+    let name = CString::new(name).map_err(|_e| std::io::ErrorKind::InvalidInput)?;
     let flags = libc::O_RDONLY
         | libc::O_NOFOLLOW
         | libc::O_CLOEXEC

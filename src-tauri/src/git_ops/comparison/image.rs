@@ -1,3 +1,4 @@
+use pivan_domain::pi_history::redaction::sanitize_diagnostic;
 use super::{
     git, output_bounded, text, ComparisonContent, ComparisonEntry, GitComparison, NativeDiff,
 };
@@ -77,7 +78,8 @@ fn working(file: &Path) -> GitImagePreview {
         }
         let file = options
             .open(file)
-            .map_err(|_| fallback("unreadable", "Cannot open working-tree image."))?;
+            .inspect_err(|e| eprintln!("[git comparison] open image: {}", sanitize_diagnostic(&e.to_string())))
+            .map_err(|_e| fallback("unreadable", "Cannot open working-tree image."))?;
         if !file.metadata().is_ok_and(|m| m.is_file()) {
             return Err(fallback(
                 "unreadable",
@@ -87,7 +89,8 @@ fn working(file: &Path) -> GitImagePreview {
         let mut bytes = Vec::new();
         file.take(MAX_BYTES + 1)
             .read_to_end(&mut bytes)
-            .map_err(|_| fallback("unreadable", "Cannot read working-tree image."))?;
+            .inspect_err(|e| eprintln!("[git comparison] read image: {}", sanitize_diagnostic(&e.to_string())))
+            .map_err(|_e| fallback("unreadable", "Cannot read working-tree image."))?;
         Ok(bytes)
     };
     match read() {
@@ -117,7 +120,8 @@ fn blob(root: &Path, revision: &str, path: &str, source: &'static str) -> GitIma
                 &["--literal-pathspecs", "ls-tree", "-z", revision, "--", path],
             )
         }
-        .map_err(|_| fallback("unreadable", "Cannot inspect image blob."))?;
+        .inspect_err(|e| eprintln!("[git comparison] inspect blob: {}", sanitize_diagnostic(&e.to_string())))
+        .map_err(|_e| fallback("unreadable", "Cannot inspect image blob."))?;
         if mode.is_empty() {
             return Err(fallback(
                 "missing",
@@ -131,7 +135,7 @@ fn blob(root: &Path, revision: &str, path: &str, source: &'static str) -> GitIma
             ));
         }
         let oid = text(root, &["rev-parse", "--verify", &spec])
-            .map_err(|_| fallback("missing", "Image is missing from this comparison side."))?;
+            .map_err(|_e| fallback("missing", "Image is missing from this comparison side."))?;
         let size = text(root, &["cat-file", "-s", &oid])
             .ok()
             .and_then(|s| s.parse::<u64>().ok())
@@ -149,7 +153,7 @@ fn blob(root: &Path, revision: &str, path: &str, source: &'static str) -> GitIma
                 .args(["cat-file", "blob", &oid]),
             MAX_BYTES as usize,
         )
-        .map_err(|_| fallback("unreadable", "Cannot read image blob."))
+        .map_err(|_e| fallback("unreadable", "Cannot read image blob."))
     };
     match read() {
         Ok(bytes) => validate_image(&bytes, source),

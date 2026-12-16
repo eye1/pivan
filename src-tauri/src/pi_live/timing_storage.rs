@@ -2,6 +2,7 @@
 mod timing_compat;
 use super::{measurement_storage::Identity, recovery};
 use pivan_domain::frontend_recovery::TimingTotals;
+use pivan_domain::pi_history::redaction::sanitize_diagnostic;
 use serde::{Deserialize, Serialize};
 use std::{
     fs,
@@ -55,7 +56,9 @@ fn prepare(
     totals: TimingTotals,
 ) -> Result<(tempfile::NamedTempFile, std::path::PathBuf), String> {
     identity.revalidate()?;
-    fs::create_dir_all(root).map_err(|_| "Timing directory unavailable")?;
+    fs::create_dir_all(root)
+        .inspect_err(|e| eprintln!("[timing storage] create dir: {}", sanitize_diagnostic(&e.to_string())))
+        .map_err(|_e| "Timing directory unavailable")?;
     let target = root.join(identity.filename());
     let bytes = serde_json::to_vec(&Envelope {
         schema_version: 2,
@@ -63,21 +66,25 @@ fn prepare(
         revision,
         totals,
     })
-    .map_err(|_| "Timing encoding failed")?;
+    .inspect_err(|e| eprintln!("[timing storage] encode: {}", sanitize_diagnostic(&e.to_string())))
+    .map_err(|_e| "Timing encoding failed")?;
     if bytes.len() as u64 > MAX_BYTES {
         return Err("Timing snapshot exceeds bound".into());
     }
     let mut file =
-        tempfile::NamedTempFile::new_in(root).map_err(|_| "Timing preparation failed")?;
+        tempfile::NamedTempFile::new_in(root)
+            .inspect_err(|e| eprintln!("[timing storage] tempfile: {}", sanitize_diagnostic(&e.to_string())))
+            .map_err(|_e| "Timing preparation failed")?;
     file.write_all(&bytes)
         .and_then(|_| file.as_file().sync_all())
-        .map_err(|_| "Timing write failed")?;
+        .inspect_err(|e| eprintln!("[timing storage] write: {}", sanitize_diagnostic(&e.to_string())))
+        .map_err(|_e| "Timing write failed")?;
     Ok((file, target))
 }
 fn binding(shared: &recovery::Shared, path: &str) -> Result<(String, u64), String> {
     shared
         .lock()
-        .map_err(|_| "Timing owner unavailable")?
+        .map_err(|_e| "Timing owner unavailable")?
         .timing_binding(path)
 }
 
@@ -89,12 +96,12 @@ pub(crate) fn read(
     let (workspace, epoch) = binding(&shared, path)?;
     let store = shared
         .lock()
-        .map_err(|_| "Timing owner unavailable")?
+        .map_err(|_e| "Timing owner unavailable")?
         .timing
         .clone();
-    let mut store = store.lock().map_err(|_| "Timing store unavailable")?;
+    let mut store = store.lock().map_err(|_e| "Timing store unavailable")?;
     store.accepted = None;
-    let _disk = DISK.lock().map_err(|_| "Timing storage busy")?;
+    let _disk = DISK.lock().map_err(|_e| "Timing storage busy")?;
     let identity = Identity::read(Path::new(path), Path::new(&workspace))?;
     let saved = load(root, &identity)?;
     if binding(&shared, path)? != (workspace, epoch) {
@@ -122,10 +129,10 @@ pub(crate) fn write(
     let (workspace, epoch) = binding(&shared, path)?;
     let store = shared
         .lock()
-        .map_err(|_| "Timing owner unavailable")?
+        .map_err(|_e| "Timing owner unavailable")?
         .timing
         .clone();
-    let store = store.lock().map_err(|_| "Timing store unavailable")?;
+    let store = store.lock().map_err(|_e| "Timing store unavailable")?;
     let (identity, accepted_epoch, lease) =
         store.accepted.as_ref().ok_or("Timing restore required")?;
     if *accepted_epoch != epoch
@@ -134,7 +141,7 @@ pub(crate) fn write(
     {
         return Err("Stale timing writer".into());
     }
-    let _disk = DISK.lock().map_err(|_| "Timing storage busy")?;
+    let _disk = DISK.lock().map_err(|_e| "Timing storage busy")?;
     let saved = load(root, identity)?;
     if saved.as_ref().map_or(0, |saved| saved.revision) != input.revision {
         return Err("Timing revision changed".into());
@@ -165,12 +172,15 @@ pub(crate) fn write(
     let revision = input.revision + 1;
     let (file, target) = prepare(root, identity.clone(), revision, input.totals)?;
     identity.revalidate()?;
-    let owner = shared.lock().map_err(|_| "Timing owner unavailable")?;
+    let owner = shared.lock().map_err(|_e| "Timing owner unavailable")?;
     if owner.timing_binding(path)? != (workspace, epoch) {
         return Err("Timing identity changed".into());
     }
     file.persist(target)
-        .map_err(|_| "Timing replacement failed")?;
+        .map_err(|e| {
+            eprintln!("[timing storage] persist: {}", sanitize_diagnostic(&e.to_string()));
+            "Timing replacement failed"
+        })?;
     Ok(revision)
 }
 

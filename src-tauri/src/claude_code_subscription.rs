@@ -1,3 +1,4 @@
+use pivan_domain::pi_history::redaction::sanitize_diagnostic;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
@@ -65,7 +66,7 @@ impl PresenceCache {
         let mut current = self
             .value
             .lock()
-            .map_err(|_| "Claude Code presence unavailable")?;
+            .map_err(|_e| "Claude Code presence unavailable")?;
         if current.presence == Presence::Checking {
             return Ok(());
         }
@@ -95,13 +96,13 @@ impl PresenceCache {
         let current = self
             .value
             .lock()
-            .map_err(|_| "Claude Code presence unavailable")?;
+            .map_err(|_e| "Claude Code presence unavailable")?;
         let (mut current, timeout) = self
             .finished
             .wait_timeout_while(current, Duration::from_secs(2), |value| {
                 value.presence == Presence::Checking
             })
-            .map_err(|_| "Claude Code presence unavailable")?;
+            .map_err(|_e| "Claude Code presence unavailable")?;
         if timeout.timed_out() && current.presence == Presence::Checking {
             current.generation += 1;
             current.presence = Presence::Unknown;
@@ -187,20 +188,22 @@ fn read(path: &Path) -> Result<Saved, String> {
     };
     let metadata = file
         .metadata()
-        .map_err(|_| "Cannot inspect Claude Code settings")?;
+        .inspect_err(|e| eprintln!("[claude-code] metadata: {}", sanitize_diagnostic(&e.to_string())))
+        .map_err(|_e| "Cannot inspect Claude Code settings")?;
     if !metadata.is_file() || metadata.len() > LIMIT {
         return Err("Invalid or oversized Claude Code settings".into());
     }
     let mut bytes = Vec::new();
     file.take(LIMIT + 1)
         .read_to_end(&mut bytes)
-        .map_err(|_| "Cannot read Claude Code settings")?;
+        .inspect_err(|e| eprintln!("[claude-code] read settings: {}", sanitize_diagnostic(&e.to_string())))
+        .map_err(|_e| "Cannot read Claude Code settings")?;
     if bytes.len() as u64 > LIMIT {
         return Err("Oversized Claude Code settings".into());
     }
-    let saved: Saved = serde_json::from_slice(&bytes).map_err(|_| {
-        "Malformed Claude Code settings; repair the saved file before changing the choice"
-    })?;
+    let saved: Saved = serde_json::from_slice(&bytes)
+        .inspect_err(|e| eprintln!("[claude-code] parse settings: {}", sanitize_diagnostic(&e.to_string())))
+        .map_err(|_e| "Malformed Claude Code settings; repair the saved file before changing the choice")?;
     if saved.revision > 9_007_199_254_740_991 {
         return Err("Unsupported Claude Code settings revision".into());
     }
@@ -220,13 +223,18 @@ fn save_at(path: &Path, enabled: bool, revision: u64) -> Result<Saved, String> {
     let parent = path
         .parent()
         .ok_or("Claude Code settings directory unavailable")?;
-    fs::create_dir_all(parent).map_err(|_| "Cannot create Claude Code settings directory")?;
-    let bytes = serde_json::to_vec(&saved).map_err(|_| "Cannot encode Claude Code settings")?;
+    fs::create_dir_all(parent)
+        .inspect_err(|e| eprintln!("[claude-code] create dir: {}", sanitize_diagnostic(&e.to_string())))
+        .map_err(|_e| "Cannot create Claude Code settings directory")?;
+    let bytes = serde_json::to_vec(&saved)
+        .inspect_err(|e| eprintln!("[claude-code] encode settings: {}", sanitize_diagnostic(&e.to_string())))
+        .map_err(|_e| "Cannot encode Claude Code settings")?;
     if bytes.len() as u64 > LIMIT {
         return Err("Claude Code settings exceed storage capacity".into());
     }
     crate::atomic_file::replace(path, &bytes)
-        .map_err(|_| "Cannot save Claude Code settings; saved choice was not replaced")?;
+        .inspect_err(|e| eprintln!("[claude-code] save settings: {}", sanitize_diagnostic(&e.to_string())))
+        .map_err(|_e| "Cannot save Claude Code settings; saved choice was not replaced")?;
     Ok(saved)
 }
 fn snapshot(saved: Saved) -> Result<Snapshot, String> {
@@ -241,13 +249,13 @@ fn snapshot(saved: Saved) -> Result<Snapshot, String> {
 pub(crate) fn get() -> Result<Snapshot, String> {
     let _guard = STORAGE_LOCK
         .lock()
-        .map_err(|_| "Claude Code settings lock unavailable")?;
+        .map_err(|_e| "Claude Code settings lock unavailable")?;
     snapshot(read(&path()?)?)
 }
 pub(crate) fn save(enabled: bool, expected_revision: u64) -> Result<Snapshot, String> {
     let _guard = STORAGE_LOCK
         .lock()
-        .map_err(|_| "Claude Code settings lock unavailable")?;
+        .map_err(|_e| "Claude Code settings lock unavailable")?;
     if enabled && cache().observation()?.0 != Presence::Present {
         return Err("Verify that Claude Code is installed before enabling".into());
     }
@@ -260,7 +268,7 @@ pub(crate) fn recheck() -> Result<Snapshot, String> {
 pub(crate) fn enabled() -> Result<bool, String> {
     let _guard = STORAGE_LOCK
         .lock()
-        .map_err(|_| "Claude Code settings lock unavailable")?;
+        .map_err(|_e| "Claude Code settings lock unavailable")?;
     Ok(read(&path()?)?.enabled)
 }
 

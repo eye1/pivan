@@ -1,3 +1,4 @@
+use pivan_domain::pi_history::redaction::sanitize_diagnostic;
 use super::{launch_consent::Consent, Channel};
 use pivan_application::task_authority::ready::{self, PlannerEvidence};
 use pivan_domain::task_authority::{ready_outcome, ReadyRequest as Request};
@@ -32,7 +33,9 @@ impl ImplementationOverrides {
             return Ok(None);
         };
         let selection: Self =
-            serde_json::from_value(value).map_err(|_| "invalid implementation overrides schema")?;
+            serde_json::from_value(value)
+                .inspect_err(|e| eprintln!("[task-created ready] parse overrides: {}", sanitize_diagnostic(&e.to_string())))
+                .map_err(|_e| "invalid implementation overrides schema")?;
         if selection.model.is_none() && selection.thinking_level.is_none() {
             return Ok(None);
         }
@@ -100,7 +103,9 @@ pub(super) fn read_record<T: DeserializeOwned>(
     if raw.len() as u64 > limit {
         return Err(invalid());
     }
-    serde_json::from_slice(&raw).map_err(|_| "invalid ready record".into())
+    serde_json::from_slice(&raw)
+        .inspect_err(|e| eprintln!("[task-created ready] parse record: {}", sanitize_diagnostic(&e.to_string())))
+        .map_err(|_e| "invalid ready record".into())
 }
 
 #[cfg(any(target_os = "macos", test))]
@@ -416,7 +421,8 @@ impl Channel {
         }
         let validation = (|| {
             let request: Request = serde_json::from_value(read_json(&request_path)?)
-                .map_err(|_| "invalid readiness schema")?;
+                .inspect_err(|e| eprintln!("[task-created ready] parse request: {}", sanitize_diagnostic(&e.to_string())))
+                .map_err(|_e| "invalid readiness schema")?;
             ready::verify(self, workspace, event_id, &receipt, &request)
         })();
         let mut result = match validation {

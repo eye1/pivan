@@ -1,3 +1,4 @@
+use pivan_domain::pi_history::redaction::sanitize_diagnostic;
 use super::{catalog, pi_agent_dir};
 use pivan_application::pi_history::{SessionCatalog, SessionCatalogMeta};
 use serde::Deserialize;
@@ -59,7 +60,7 @@ fn admit(request: &PickerRequest) -> Result<Arc<Scope>, String> {
     let scope = {
         let mut scopes = scopes()
             .lock()
-            .map_err(|_| "Session search admission unavailable")?;
+            .map_err(|_e| "Session search admission unavailable")?;
         if !scopes.contains_key(&request.scope) && scopes.len() >= 16 {
             scopes.retain(|_, value| Arc::strong_count(value) > 1);
             if scopes.len() >= 16 {
@@ -150,7 +151,8 @@ fn page_with_accounting(
                 return Err("Invalid Resume workspace".to_owned());
             }
             path.canonicalize()
-                .map_err(|_| "Resume workspace unavailable".to_owned())
+                .inspect_err(|e| eprintln!("[picker] canonicalize workspace: {}", sanitize_diagnostic(&e.to_string())))
+                .map_err(|_e| "Resume workspace unavailable".to_owned())
         })
         .transpose()?;
     if let EpicFilter::Epic { epic_id } = &view.epic_filter {
@@ -201,7 +203,8 @@ fn page_with_accounting(
             .ok_or("Invalid session page; Retry to refresh")?;
         let offset = offset
             .parse::<usize>()
-            .map_err(|_| "Invalid session page; Retry to refresh")?;
+            .inspect_err(|e| eprintln!("[picker] parse page: {}", sanitize_diagnostic(&e.to_string())))
+            .map_err(|_e| "Invalid session page; Retry to refresh")?;
         if cursor_view != view || offset == 0 || offset % PAGE_SIZE != 0 || offset > entries.len() {
             return Err("Session list changed; Retry to refresh".into());
         }

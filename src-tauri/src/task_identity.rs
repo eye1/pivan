@@ -39,7 +39,7 @@ pub(crate) fn read_historical_paths(workspace: &Path) -> Result<BTreeMap<String,
         let (old, new) = outcome?;
         let task = workspace.join(&new);
         let invalid = || format!("Invalid historical task association: {old} -> {new}");
-        if task.canonicalize().map_err(|_| invalid())? != task || !task.is_dir() {
+        if task.canonicalize().map_err(|_e| invalid())? != task || !task.is_dir() {
             return Err(invalid());
         }
         paths.insert(old, new);

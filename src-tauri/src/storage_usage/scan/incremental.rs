@@ -416,7 +416,7 @@ impl Session {
                         .ok_or("unsafe-or-unreadable")?
                         .as_bytes(),
                 )
-                .map_err(|_| "unsafe-or-unreadable")?;
+                .map_err(|_e| "unsafe-or-unreadable")?;
                 Node::at(parent.fd(), &name)
             } else {
                 pin(&frame.path).and_then(|f| Node::file(&f))
@@ -475,7 +475,7 @@ impl Session {
         frame: Frame,
         name: std::ffi::OsString,
     ) -> Result<(), &'static str> {
-        let name_c = CString::new(name.as_bytes()).map_err(|_| "unsafe-or-unreadable")?;
+        let name_c = CString::new(name.as_bytes()).map_err(|_e| "unsafe-or-unreadable")?;
         let node = match Node::at(frame.fd(), &name_c) {
             Ok(node) => node,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {

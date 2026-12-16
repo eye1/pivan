@@ -400,10 +400,10 @@ impl ScopedWatch {
         let (reply, result) = channel();
         self.controls
             .send((interests, reply))
-            .map_err(|_| "Scoped watcher is stopped")?;
+            .map_err(|_e| "Scoped watcher is stopped")?;
         result
             .recv()
-            .map_err(|_| "Scoped watcher stopped during scope update".to_string())?
+            .map_err(|_e| "Scoped watcher stopped during scope update".to_string())?
     }
 
     pub(super) fn start(

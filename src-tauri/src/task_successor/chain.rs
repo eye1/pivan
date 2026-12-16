@@ -56,7 +56,7 @@ impl ChainRead for NativeChain<'_> {
 
 fn approvable(path: &Path) -> Result<(), String> {
     let checklist =
-        String::from_utf8(bytes(&path.join("checklist.md"))?).map_err(|_| "Invalid checklist")?;
+        String::from_utf8(bytes(&path.join("checklist.md"))?).map_err(|_e| "Invalid checklist")?;
     if has_not_started_heading(&checklist) && !path.join(".lock").exists() {
         return Ok(());
     }
