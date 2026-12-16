@@ -27,8 +27,9 @@ import { useModalEscapeClose } from "../../../hooks/useModalEscapeClose";
 import { ModelPickerModal } from "../../session-interaction/ui/PiModelPickerModal";
 import { ThinkingLevelPickerModal } from "../../session-interaction/ui/ThinkingLevelPickerModal";
 import { useModelChoices } from "../../session-interaction/hooks/useModelChoices";
-import { getModelThinkingLevelPreview } from "../../../lib/piThinkingCapabilities";
 import type { PivanWorktreeRootInfo } from "../../../types";
+import { chooseDefaultThinking } from "../application/chooseDefaultThinking";
+import { createWorkspaceReset } from "../application/resetWorkspaceSelection";
 
 import { PiConfigSettingsSection } from "./PiConfigSettingsSection";
 import { CleanupSettingsSection } from "./CleanupSettingsSection";
@@ -58,6 +59,7 @@ export function AppSettingsModal({
   const [workspaceActionBusy, setWorkspaceActionBusy] = useState(false);
   const [workspaceActionMessage, setWorkspaceActionMessage] = useState<string | null>(null);
   const [resetConfirmationOpen, setResetConfirmationOpen] = useState(false);
+  const [confirmWorkspaceReset] = useState(() => createWorkspaceReset(resetWorkspaceAndRestart));
   const {
     models: modelPickerModels,
     loading: modelPickerLoading,
@@ -110,19 +112,18 @@ export function AppSettingsModal({
     };
   }, []);
 
-  async function handleResetWorkspaceConfirmed() {
-    if (workspaceActionBusy) return;
+  function handleResetWorkspaceConfirmed() {
+    const result = confirmWorkspaceReset();
+    if (!result) return;
     setWorkspaceActionBusy(true);
     setWorkspaceActionMessage(null);
-    try {
-      await resetWorkspaceAndRestart();
-      setWorkspaceActionMessage("Workspace selection cleared. Restarting Pivan…");
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      setWorkspaceActionMessage(`Failed to reset workspace selection: ${message}`);
-      setResetConfirmationOpen(false);
-      setWorkspaceActionBusy(false);
-    }
+    void result.then((outcome) => {
+      setWorkspaceActionMessage(outcome.message);
+      if (outcome.kind === "failed") {
+        setResetConfirmationOpen(false);
+        setWorkspaceActionBusy(false);
+      }
+    });
   }
 
   function openDefaultModelPicker() {
@@ -132,50 +133,28 @@ export function AppSettingsModal({
     setModelPickerOpen(true);
   }
 
-  async function openDefaultThinkingPicker() {
+  function openDefaultThinkingPicker() {
     const intent = ++thinkingIntent.current;
     setThinkingPickerLoading(true);
-    try {
-      const preparedModel = modelPickerModels.find(
-        (model) => model.provider === defaultPiModel?.provider && model.id === defaultPiModel?.id,
-      );
-      const snapshot = getModelThinkingLevelPreview(preparedModel).exact
-        ? { models: modelPickerModels, warning: null }
-        : await whenReady();
-      if (intent !== thinkingIntent.current) return;
-      if (snapshot.warning && !snapshot.models.length) throw new Error(snapshot.warning);
-      const targetModel = defaultPiModel
-        ? (snapshot.models ?? []).find(
-            (model) => model.provider === defaultPiModel.provider && model.id === defaultPiModel.id,
-          )
-        : null;
-      const preview = getModelThinkingLevelPreview(targetModel);
-      setThinkingLevels(preview.exact ? preview.levels : []);
-      if (preview.exact) {
-        dispatch(workspaceErrorSet(null));
-        setThinkingPickerOpen(true);
-      } else {
-        dispatch(
-          workspaceErrorSet(
-            defaultPiModel
-              ? `Thinking choices are unavailable for ${defaultPiModelLabel}; leave the default unset or it will be verified after session start. ${preview.reason ?? ""}`
-              : "Choose a default Pi model before selecting a model-aware default thinking level, or leave thinking at Pi default.",
-          ),
-        );
-      }
-    } catch (error) {
-      if (intent !== thinkingIntent.current) return;
-      if (error instanceof DOMException && error.name === "AbortError") return;
-      setThinkingLevels([]);
-      const message = error instanceof Error ? error.message : String(error);
-      dispatch(
-        workspaceErrorSet(
-          `Pi thinking capabilities unavailable; using Pi default when needed. ${message}`,
-        ),
-      );
-    } finally {
-      if (intent === thinkingIntent.current) setThinkingPickerLoading(false);
-    }
+    void chooseDefaultThinking(
+      { model: defaultPiModel, modelLabel: defaultPiModelLabel },
+      modelPickerModels,
+      {
+        whenReady,
+        isCurrent: () => intent === thinkingIntent.current,
+        settle: (outcome) => {
+          if (outcome.kind === "open") {
+            setThinkingLevels(outcome.levels);
+            dispatch(workspaceErrorSet(null));
+            setThinkingPickerOpen(true);
+          } else if (outcome.kind !== "aborted") {
+            setThinkingLevels([]);
+            dispatch(workspaceErrorSet(outcome.message));
+          }
+          setThinkingPickerLoading(false);
+        },
+      },
+    );
   }
 
   return (
@@ -408,7 +387,7 @@ export function AppSettingsModal({
                 <button
                   type="button"
                   className="secondary-button compact-button"
-                  onClick={() => void openDefaultThinkingPicker()}
+                  onClick={openDefaultThinkingPicker}
                   disabled={thinkingPickerLoading}
                 >
                   {thinkingPickerLoading ? "Loading…" : "Choose"}
@@ -517,7 +496,7 @@ export function AppSettingsModal({
                 <button
                   type="button"
                   className="secondary-button compact-button destructive-button"
-                  onClick={() => void handleResetWorkspaceConfirmed()}
+                  onClick={handleResetWorkspaceConfirmed}
                   disabled={workspaceActionBusy}
                 >
                   {workspaceActionBusy ? "Resetting…" : "Reset and restart"}

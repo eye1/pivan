@@ -2,7 +2,6 @@ import { relative } from "node:path";
 import { BaseSequencer, type TestSpecification } from "vitest/node";
 
 export const bodySeconds: Readonly<Record<string, number>> = {
-  "src/__tests__/AppSettingsModal.test.tsx": 4.19,
   "src/__tests__/KanbanConnectedIdle.test.tsx": 7.6,
   "src/__tests__/KanbanTaskDetailContent.ui.test.tsx": 2.73,
   "src/__tests__/KanbanTaskDetailEvidence.test.tsx": 3.21,

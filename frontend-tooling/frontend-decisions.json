@@ -85,11 +85,6 @@
     },
     {
       "flag": "workflowInside",
-      "path": "src/features/preferences/ui/AppSettingsModal.tsx",
-      "reason": "App settings slice extracts preference persistence and related workflow decisions."
-    },
-    {
-      "flag": "workflowInside",
       "path": "src/features/session-interaction/hooks/usePiAuthDialogController.ts",
       "reason": "Pi auth dialog slice extracts login, logout and prompt response orchestration."
     },
@@ -169,11 +164,6 @@
       "path": "src/features/monitoring/ui/RemoteCiRepairDialog.tsx",
       "bytes": 9161,
       "reason": "Holds the repair target picker, launch options and owner guidance."
-    },
-    {
-      "path": "src/features/preferences/ui/AppSettingsModal.tsx",
-      "bytes": 24051,
-      "reason": "Holds application settings, live preferences and diagnostics controls."
     },
     {
       "path": "src/features/session-interaction/hooks/usePiAuthDialogController.ts",
