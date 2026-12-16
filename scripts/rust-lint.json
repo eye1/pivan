@@ -951,6 +951,12 @@
       "reason": "Existing long routines predate this limit; extract cohesive work as their owners change them."
     },
     {
+      "path": "src-tauri/src/task_created/ready.rs",
+      "lint": "clippy::too_many_lines",
+      "count": 1,
+      "reason": "Existing long routine predate this limit; extract cohesive work as their owners change them."
+    },
+    {
       "path": "src-tauri/src/task_created/ready_tests.rs",
       "lint": "clippy::too_many_lines",
       "count": 1,
