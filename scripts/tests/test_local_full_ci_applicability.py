@@ -318,9 +318,11 @@ class TestLocalCiBytecodeIntegration(unittest.TestCase):
         self.write("scripts/check_python_lint.py", "import cache_probe\n")
         self.write("scripts/check_no_comments.py", "import cache_probe\n")
         self.write("scripts/check_adr_code_locations.py", "import cache_probe\n")
-        for check in ("harness_layers", "production_file_sizes", "doc_budgets"):
+        checks = ("harness_layers", "production_file_sizes", "doc_budgets")
+        for check in checks:
             self.write(f"scripts/check_{check}.py", "import cache_probe\n")
-            self.write(f"scripts/tests/test_check_{check}.py", """\
+        for module in (*[f"test_check_{check}" for check in checks], "test_python_test_separation"):
+            self.write(f"scripts/tests/{module}.py", """\
 import unittest
 import cache_probe
 
@@ -603,7 +605,8 @@ class TestProbe(unittest.TestCase):
         self.assertIn("python3 scripts/local_full_ci_applicability.py", commands)
         self.assertIn("python3 scripts/check_adr_code_locations.py", commands)
         self.assertIn("python3 scripts/check_harness_layers.py", commands)
-        self.assertIn("python3 -m unittest scripts.tests.test_check_harness_layers", commands)
+        self.assertIn("python3 -m unittest scripts.tests.test_check_harness_layers "
+                      "scripts.tests.test_python_test_separation", commands)
         self.assertIn("python3 scripts/check_production_file_sizes.py", commands)
         self.assertIn("python3 -m unittest scripts.tests.test_check_production_file_sizes", commands)
         self.assertIn("python3 scripts/check_doc_budgets.py", commands)
