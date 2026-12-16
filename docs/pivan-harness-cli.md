@@ -529,7 +529,7 @@ Primary dirt is classified without staging, cleanup or content inheritance. Unre
 
 `--allow-dirty-primary` remains an explicit, policy-bound acceptance of explained unrelated tracked changes, not automatic recovery. It cannot bypass unmerged indexes, ongoing merge/rebase/cherry-pick/revert operations, wrong/detached primary branches, missing bases, repository/branch/target collisions, ownership or canonical write-root/marker safety. Overrides resolving inside the primary are refused before marker/worktree allocation, including symlink aliases. Existing dirty feature content remains untouched on reuse; `--check` still requires a clean existing feature checkout and never fetches/allocates. `--dry-run` remains non-mutating. [Installed-helper compatibility](#pivan-harness-cli-and-command-manifest) applies.
 
-See [checkout preparation](development-testing.md#prepare-a-checkout) for the separate
+See [checkout preparation](contributor-setup.md#prepare-a-checkout) for the separate
 repository development step, [legacy task-content retirement](#explicit-local-task-content-commits)
 for narrowly scoped operational content, [starts/chains](task-successors.md) and
 [scheduler resource ownership](task-scratch.md#automatic-terminal-task-retention).

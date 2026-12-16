@@ -2,21 +2,22 @@
 
 The bridge is Pivan's local HTTP control surface for development smoke tests. It lets scripts drive a live Tauri app, inspect state/DOM, set up UI state, and request app-owned screenshots without manual clicking.
 
-For app smoke, read this introduction, the [quick path](#quick-path-for-task-smoke), selected [launch mode](#launch-modes), [commands](#commands-and-results), [capture](#screenshot-capture), [evidence contract](#smoke-evidence-contract), [risk-selected recipe](#risk-selected-smoke-recipe) and [summary](#taskpr-evidence-summary). Use `scripts/dev_bridge.sh help` for syntax and `scripts/dev_bridge.sh help <command>` for one command. Read the [scenario pages](#scenario-pages) for fixtures or diagnostics only when needed.
+For app smoke, read this introduction, the [quick path](#quick-path-for-task-smoke), selected [launch mode](#launch-modes), [commands](#commands-and-results), [capture](dev-bridge/screenshots.md#screenshot-capture), [evidence contract](dev-bridge/screenshots.md#smoke-evidence-contract), [risk-selected recipe](#risk-selected-smoke-recipe) and [summary](#taskpr-evidence-summary). Use `scripts/dev_bridge.sh help` for syntax and `scripts/dev_bridge.sh help <command>` for one command. Read the [scenario pages](#scenario-pages) for fixtures or diagnostics only when needed.
 
 The bridge is local and opt-in:
 
 - Binds only to `127.0.0.1`.
 - Dev builds enable the full bridge by default; disable with `PIVAN_DEV_BRIDGE=0`.
 - Production builds expose only capture and bounded memory export, not UI control. Read [Production bridge](dev-bridge/production.md) before capturing from a production app.
-- The listener uses `PIVAN_DEV_BRIDGE_PORT`, `PIVAN_CAPTURE_BRIDGE_PORT`, then `PIVAN_PROD_BRIDGE_PORT`; default is `17654`. Client port order is in [Screenshot capture](#screenshot-capture).
+- The listener uses `PIVAN_DEV_BRIDGE_PORT`, `PIVAN_CAPTURE_BRIDGE_PORT`, then `PIVAN_PROD_BRIDGE_PORT`; default is `17654`. Client port order is in [Screenshot capture](dev-bridge/screenshots.md#screenshot-capture).
 
 ## Scenario pages
 
-Every page below follows this runbook's launch and evidence rules. You can skip the scenario pages for an ordinary development launch, assertion, capture and evidence record. Put a new task-specific recipe on the matching page, not in this file, so the common runbook stays one complete read. See the [CI documentation budgets](ci-infrastructure.md#documentation-byte-budgets).
+Every page below follows this runbook's launch and evidence rules. For an ordinary development launch and assertion, read only the common sections above and the applicable capture and evidence guidance. Put a new task-specific recipe on the matching page, not in this file, so the common runbook stays one complete read. See the [CI documentation budgets](ci-infrastructure.md#documentation-byte-budgets).
 
 Read a page when the task:
 
+- needs to capture screenshots, assess smoke evidence or publish curated product images: [Screenshots and evidence](dev-bridge/screenshots.md).
 - uses the disposable launcher: [Disposable launcher details](dev-bridge/disposable-launcher.md) covers fixture setup, isolation, build admission, owned shutdown, restart and fixture captures.
 - needs disposable Kanban metadata or deterministic session content without a provider (text-stream measurements, Sidebar AI Session row states, saved operator-message counts, Indicators widget evidence, a quiet Context chart sample, tool-log links and previews, a nonpublishing guided Create capture): [Session and Cockpit fixtures](dev-bridge/session-fixtures.md).
 - changes Remote CI monitoring or repair, the Scheduler report, native Git background sync or Git comparison, or needs fake GitHub (`gh`) responses in the dev app: [Git and CI fixtures](dev-bridge/git-ci-fixtures.md).
@@ -53,7 +54,7 @@ owned development instance, not the operator app. For repeatable isolation use t
    PIVAN_DEV_BRIDGE_PORT=18123 scripts/dev_bridge.sh open-pi-session
    PIVAN_DEV_BRIDGE_PORT=18123 scripts/dev_bridge.sh send-pi-input '/name SmokeBridge'
    ```
-5. **Record evidence** using [Screenshot capture](#screenshot-capture) and the [evidence contract](#smoke-evidence-contract), including its nonvisual route.
+5. **Record evidence** using [Screenshot capture](dev-bridge/screenshots.md#screenshot-capture) and the [evidence contract](dev-bridge/screenshots.md#smoke-evidence-contract), including its nonvisual route.
 
 Do not launch `src-tauri/target/debug/Pivan` directly for dev smoke; Vite will not be running and the webview can be blank. If DOM/capture works but animation or follow does not, use [Hidden WebView diagnosis and recovery](dev-bridge/live-rendering.md#hidden-webview-diagnosis-and-recovery) before requesting manual visibility.
 
@@ -130,55 +131,18 @@ refused capture). HTTP `504` means no result arrived before
 `responseTimeoutMs`/`timeoutMs`; it does not establish the outcome or cancel the work.
 The wrapper exits non-zero on either. Preserve the response before trying again.
 
-## Screenshot capture
+## Screenshot and evidence routes
 
-Normal task screenshots use `capture-self` with its unchanged `self-dom` default.
-It reconstructs the live app DOM, including in production capture-only mode.
-Whole-window DOM capture refuses documents with more than 8,000 elements before
-cloning, including hidden elements. Use a narrower CSS selector or, in macOS
-development builds, `native`. The element limit bounds DOM work, not elapsed time:
-if an admitted whole-window `capture-self` still times out, its `504` points to the
-same alternatives and the original render may still finish.
-Closed native disclosures show only their summary; open disclosures retain their content.
-Self-DOM captures show text-field values and placeholders (passwords stay masked),
-without carets or selections. Font weight and positioning can differ slightly from WebKit.
-`capture-self <out> [css-selector] native` opts into [native WebKit stills](dev-bridge/live-rendering.md#native-webkit-stills)
-in macOS development builds only; pass `""` to omit the selector. Native results say
-`captureMethod: "native-webkit"` and include pixel `width` and `height`. Neither method
-needs Screen Recording, proves live frame progress, or is equivalent to a Vite preview.
+<a id="screenshot-capture"></a>
+<a id="curated-product-images"></a>
+<a id="smoke-evidence-contract"></a>
 
-```bash
-# PIVAN_TASK_PATH and PIVAN_WORKSPACE_ROOT must identify the captured task.
-SCREENSHOT=$(PIVAN_DEV_BRIDGE_PORT=18123 scripts/capture_app_window.sh)
-```
-
-Port order: `PIVAN_CAPTURE_BRIDGE_PORT`, `PIVAN_DEV_BRIDGE_PORT`, `PIVAN_PROD_BRIDGE_PORT`, then `17654`; the helper prints `captureBridgePort=<port>` to stderr. `--help` never captures.
-
-Without an output argument, the helper creates a unique timestamp/UUID PNG under tooling-resolved canonical task scratch `evidence/screenshots/`; full task/workspace context is required. Explicit output paths remain supported for generic captures. Both methods use the backend's PNG validator and atomic writer, so partial files do not appear.
-`capture_app_window.sh` checks bridge health, requests the DOM method and prints the output path
-on stdout and metadata on stderr. Its second argument is ignored for compatibility; pass a
-CSS selector as the third argument for a DOM subtree. If capture fails, preserve the helper output.
-
-### Curated product images
-
-`docs/images/` holds the operator-approved product screenshots shown in the
-root `README.md` and the user-facing guides (`docs/user-guide.md`, `docs/features.md`). It also holds four drawn diagrams (`pitch-cover`, `structure-curve`, `workability-sketch`, `detail-levels`) rendered from `docs/images/visuals.html`, whose header comment carries the render commands. They are product documentation, not smoke evidence, and are the
-only screenshots committed to this repository. Adding or replacing one needs an
-explicit operator decision in its task, an inspection of the final pixels for
-anything the operator does not want published, and an lossless WebP at the captured resolution
-with EXIF/XMP removed (aim for at most 500 KB each). Smoke captures stay local and temporary as described
-below and never become product images automatically.
-
-### Smoke evidence contract
-
-Smoke should prove the changed behavior and adjacent affected surfaces; a clean
-build alone is not smoke. Task-managed work additionally follows its own workspace/
-epic smoke and approval policy; this mechanics guide does not define an epic gate.
-
-- **Visual UI behavior:** launch the app, exercise the changed behavior end to end and adjacent surfaces likely to regress, save a unique completed screenshot under canonical task scratch `evidence/screenshots/` (saved legacy root screenshot records remain valid), inspect it and record exact local reference plus visible state and pass/fail rationale.
-- **Non-visual or docs-only behavior:** screenshots can be omitted only when they would not prove the change better than textual evidence. Record `Screenshot: not applicable — <reason>` and alternate evidence such as link checks, grep output, rendered-doc inspection, bridge assertions, DOM snapshots, memory output, or command logs.
-- **Capture failures:** repeated screenshot failure is not completion evidence by itself. Record a valid PNG path or an explicit operator-accepted blocker/fallback with `capture_app_window.sh` and `prod_app_identity.sh` diagnostics.
-- **Optional managed task evidence:** after inspecting automatic captures, run `pivan-harness smoke-evidence --source-worktree "/absolute/source-worktree" --task <TNNNN> --task-path "$PIVAN_TASK_PATH" --label "<scenario>" --screenshot <absolute-path> --analysis "<actual visual inspection result>"`. See [CLI inputs and records](pivan-harness-cli.md#gui-prompt-helper-commands). Standalone contributors record the same scenario, tested revision, capture and actual inspection outcome in PR text without needing this task helper. Copy printed `Local smoke evidence: {...}` records into durable task state. Images are local-only, temporary, not remotely viewable and expire with unchanged scratch retention; never commit/upload new screenshots. Records preserve scenario, source, task-confined reference, capture/inspection outcomes, analysis and inspection timestamp/hash after expiration. Historical GitHub assets remain unchanged; failure/fallback and unrelated delivery gates still bind.
+Use [screenshot capture](dev-bridge/screenshots.md#screenshot-capture) for capture
+methods and port selection. Follow the [evidence contract](dev-bridge/screenshots.md#smoke-evidence-contract)
+for inspected captures or stronger nonvisual evidence, and use the
+[summary](#taskpr-evidence-summary) to report what was actually tested.
+Only [curated product images](dev-bridge/screenshots.md#curated-product-images)
+may be committed.
 
 ## Risk-selected smoke recipe
 
@@ -242,7 +206,7 @@ This is explanatory text, not a new lifecycle certificate or runtime schema:
 - **Capture:** actual `self-dom` or `native-webkit` method, success, local reference,
   actual inspection/visible state/changed-and-adjacent result; helper records verbatim.
   Temporary images are local-only, not remotely viewable; no new uploads/Git images
-  ([curated product images](#curated-product-images) are the only exception).
+  ([curated product images](dev-bridge/screenshots.md#curated-product-images) are the only exception).
 - **Live behavior:** actual required scenario assertions and, when applicable,
   sample interval/count/visibility/focus/status separately; otherwise not tested +
   risk-based reason. Include failures, recovery and untested limits.

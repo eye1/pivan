@@ -85,7 +85,7 @@ consumers cannot leave a branch-reviewed baseline stale.
 Every source-impacting canonical local **final** profile runs the command once,
 including exact Rust-owned Python paths; fast/focused and docs/release-only retain
 their meanings. Select the development interpreter as described in
-[development/testing](development-testing.md#prepare-a-checkout); the runner never
+[development/testing](contributor-setup.md#prepare-a-checkout); the runner never
 installs Vulture and reinstalling Pivan does not supply it. Hosted push CI runs it
 once in `classify-changes` when `full_ci=true`; a failure blocks the existing
 Required CI verdict without a new provider context. Portable real-scanner fixtures

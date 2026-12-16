@@ -8,7 +8,7 @@ it exits nonzero only when it cannot read its inputs.
 
 --facts and --html write a review page outside the checkout. The page's verdict,
 takeaways and notes come from an --analysis file written from the facts; see
-docs/development-testing.md#guardrail-exception-report.
+docs/guardrail-exceptions.md#guardrail-exception-report.
 """
 from __future__ import annotations
 

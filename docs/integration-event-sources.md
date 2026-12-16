@@ -495,7 +495,7 @@ PIVAN_TASK_CREATED_SMOKE_HOME="$ROOT/receiptsmoke/home" \
   python3 tools/pivan-harness/tests/fixtures/task_created_rpc_driver.py --verify "$ROOT"
 ```
 
-Capture and inspect any visual evidence using the [capture contract](dev-bridge.md#smoke-evidence-contract), then stop with `scripts/launch_dev_smoke.sh stop --run-dir "$ROOT/receiptsmoke"`. This is deterministic integration evidence, not an LLM/provider or historical incident reproduction.
+Capture and inspect any visual evidence using the [capture contract](dev-bridge/screenshots.md#smoke-evidence-contract), then stop with `scripts/launch_dev_smoke.sh stop --run-dir "$ROOT/receiptsmoke"`. This is deterministic integration evidence, not an LLM/provider or historical incident reproduction.
 
 ## Nonpublishing guided prompt dispatch smoke
 

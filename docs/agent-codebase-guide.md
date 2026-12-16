@@ -4,7 +4,7 @@ After [`pivan-overview.md`](pivan-overview.md), read only the sections you need.
 
 ## Runtime and build boundary
 
-Use [contributor setup](development-testing.md#gui-contributor-setup) for the development
+Use [contributor setup](contributor-setup.md#gui-contributor-setup) for the development
 stack and optional system-Pi selection; [runtime dependencies](components-overview.md#runtime-dependencies-and-delivery)
 and the [installer reference](installer.md#managed-git-and-gh) own production tools and version requirements.
 
@@ -155,6 +155,6 @@ Guided task creation is the **New AI Session → Create task** path. Do not conf
 ## Other routes
 
 - Dev bridge and screenshot smoke commands: [`dev-bridge.md`](dev-bridge.md).
-- Validation, checkout preparation and PRs: [validation read map](development-testing.md#validation), [preparation](development-testing.md#prepare-a-checkout) and [PR delivery](development-testing.md#propose-a-change); CI internals: [`ci-infrastructure.md`](ci-infrastructure.md).
+- Validation, checkout preparation and PRs: [validation read map](development-testing.md#validation), [preparation](contributor-setup.md#prepare-a-checkout) and [PR delivery](development-testing.md#propose-a-change); CI internals: [`ci-infrastructure.md`](ci-infrastructure.md).
 - Release-note fragments and release-cut workflow: [`release-notes.md`](release-notes.md).
 - Blank windows, HMR storms, cursor jumps, stale process groups, recurring Pi RPC gotchas: [`gotchas.md`](gotchas.md).

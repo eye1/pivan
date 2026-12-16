@@ -200,7 +200,7 @@ def test_vulture_availability_only_warns(checkout, importable):
     warned = "WARN: Vulture is not importable" in result.stderr
     assert warned is not importable
     if warned:
-        assert "docs/development-testing.md#prepare-a-checkout" in result.stderr
+        assert "docs/contributor-setup.md#prepare-a-checkout" in result.stderr
 
 
 def hook_config(checkout, *args, check=True):
