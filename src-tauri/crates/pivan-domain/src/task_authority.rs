@@ -54,7 +54,11 @@ impl PendingPublicationRequest {
                 .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
             && self.origin.as_deref() == Some(origin)
             && self.workspace_root == workspace
-            && self.result["commit"].as_str() == Some(&self.request_id)
+            && self
+                .result
+                .get("commit")
+                .and_then(serde_json::Value::as_str)
+                == Some(&self.request_id)
     }
 }
 

@@ -418,8 +418,17 @@ impl pivan_application::pi_history::HistoryCursor for NativeHistoryCursor {
         ))
     }
     fn advance(&mut self) -> Option<(usize, Option<String>)> {
-        if self.current["message"]["role"] == "toolResult" {
-            if let Some(call) = self.current["message"]["toolCallId"].as_str() {
+        if self
+            .current
+            .pointer("/message/role")
+            .and_then(JsonValue::as_str)
+            == Some("toolResult")
+        {
+            if let Some(call) = self
+                .current
+                .pointer("/message/toolCallId")
+                .and_then(JsonValue::as_str)
+            {
                 self.origins.remove(call);
             }
         }
@@ -428,15 +437,19 @@ impl pivan_application::pi_history::HistoryCursor for NativeHistoryCursor {
                 continue;
             };
             self.line_number = line_index + 1;
-            if line_index == 0 && val["type"] == "session" {
-                self.read_cwd = val["cwd"]
-                    .as_str()
+            if line_index == 0 && val.get("type").and_then(JsonValue::as_str) == Some("session") {
+                self.read_cwd = val
+                    .get("cwd")
+                    .and_then(JsonValue::as_str)
                     .map(PathBuf::from)
                     .filter(|p| p.is_absolute());
             }
             let id = val.get("id").and_then(|v| v.as_str()).map(str::to_string);
-            if val["message"]["role"] == "assistant" {
-                if let Some(blocks) = val["message"]["content"].as_array() {
+            if val.pointer("/message/role").and_then(JsonValue::as_str) == Some("assistant") {
+                if let Some(blocks) = val
+                    .pointer("/message/content")
+                    .and_then(JsonValue::as_array)
+                {
                     for block in blocks {
                         if is_tool_call_block(block) {
                             let call = tool_call_block_id(block);
@@ -446,19 +459,25 @@ impl pivan_application::pi_history::HistoryCursor for NativeHistoryCursor {
                     }
                 }
             }
-            if val["message"]["role"] == "toolResult" {
-                if let Some(call) = val["message"]["toolCallId"].as_str() {
+            if val.pointer("/message/role").and_then(JsonValue::as_str) == Some("toolResult") {
+                if let Some(call) = val
+                    .pointer("/message/toolCallId")
+                    .and_then(JsonValue::as_str)
+                {
                     self.pending_origins.remove(call);
                 }
             }
-            if val["type"] == "custom"
-                && val["customType"] == "pivan-tool-origin"
-                && val["data"]["schemaVersion"] == 1
+            if val.get("type").and_then(JsonValue::as_str) == Some("custom")
+                && val.get("customType").and_then(JsonValue::as_str) == Some("pivan-tool-origin")
+                && val
+                    .pointer("/data/schemaVersion")
+                    .and_then(JsonValue::as_i64)
+                    == Some(1)
             {
-                if let Some(call) = val["data"]["toolCallId"].as_str() {
-                    if let Some(origin) =
-                        pivan_domain::pi_history::origin::validated_origin(&val["data"], call)
-                    {
+                if let Some(call) = val.pointer("/data/toolCallId").and_then(JsonValue::as_str) {
+                    if let Some(origin) = val.get("data").and_then(|data| {
+                        pivan_domain::pi_history::origin::validated_origin(data, call)
+                    }) {
                         if self.pending_origins.contains(call) {
                             self.origins.insert(call.to_string(), origin);
                         }
@@ -471,19 +490,32 @@ impl pivan_application::pi_history::HistoryCursor for NativeHistoryCursor {
         None
     }
     fn project(&mut self) -> Vec<JsonValue> {
-        if self.current["type"] == "custom" && self.current["customType"] == "pivan-tool-origin" {
-            if self.current["data"]["schemaVersion"] == 1 {
-                if let Some(origin) = self.current["data"]["toolCallId"].as_str().and_then(|id| {
-                    self.pending_origins
-                        .contains(id)
-                        .then(|| {
-                            pivan_domain::pi_history::origin::validated_origin(
-                                &self.current["data"],
-                                id,
-                            )
-                        })
-                        .flatten()
-                }) {
+        if self.current.get("type").and_then(JsonValue::as_str) == Some("custom")
+            && self.current.get("customType").and_then(JsonValue::as_str)
+                == Some("pivan-tool-origin")
+        {
+            if self
+                .current
+                .pointer("/data/schemaVersion")
+                .and_then(JsonValue::as_i64)
+                == Some(1)
+            {
+                if let Some(origin) = self
+                    .current
+                    .pointer("/data/toolCallId")
+                    .and_then(JsonValue::as_str)
+                    .and_then(|id| {
+                        self.pending_origins
+                            .contains(id)
+                            .then(|| {
+                                pivan_domain::pi_history::origin::validated_origin(
+                                    self.current.get("data").unwrap_or(&JsonValue::Null),
+                                    id,
+                                )
+                            })
+                            .flatten()
+                    })
+                {
                     return vec![serde_json::json!({"type":"tool-log-origin", "origin":origin})];
                 }
             }
@@ -498,19 +530,26 @@ impl pivan_application::pi_history::HistoryCursor for NativeHistoryCursor {
             self.line_number,
         );
         for entry in &mut entries {
-            if entry["type"] == "tool-result"
-                && entry["toolName"]
-                    .as_str()
+            if entry.get("type").and_then(JsonValue::as_str) == Some("tool-result")
+                && entry
+                    .get("toolName")
+                    .and_then(JsonValue::as_str)
                     .is_some_and(|name| name.eq_ignore_ascii_case("read"))
             {
-                if let Some((_, input)) = entry["toolUseId"]
-                    .as_str()
+                if let Some((_, input)) = entry
+                    .get("toolUseId")
+                    .and_then(JsonValue::as_str)
                     .and_then(|id| self.tool_calls.get(id))
                 {
                     if let Some(path) =
                         crate::pi_protocol::input_path_at(input, self.read_cwd.as_deref())
                     {
-                        entry["filePath"] = serde_json::json!(path.to_string_lossy());
+                        if let Some(fields) = entry.as_object_mut() {
+                            fields.insert(
+                                "filePath".into(),
+                                serde_json::json!(path.to_string_lossy()),
+                            );
+                        }
                     }
                 }
             }
@@ -534,15 +573,27 @@ impl pivan_application::pi_history::HistoryCursor for NativeHistoryCursor {
         if let Some(origin) = self.origins.get(call) {
             return Some(origin.clone());
         }
-        if self.current["message"]["role"] == "toolResult" {
+        if self
+            .current
+            .pointer("/message/role")
+            .and_then(JsonValue::as_str)
+            == Some("toolResult")
+        {
             return None;
         }
         while self.advance().is_some() {
-            if self.current["message"]["toolCallId"].as_str() == Some(call) {
+            if self
+                .current
+                .pointer("/message/toolCallId")
+                .and_then(JsonValue::as_str)
+                == Some(call)
+            {
                 return None;
             }
-            if self.current["message"]["content"]
-                .as_array()
+            if self
+                .current
+                .pointer("/message/content")
+                .and_then(JsonValue::as_array)
                 .is_some_and(|blocks| {
                     blocks
                         .iter()
@@ -692,7 +743,7 @@ fn append_user_activity(
             "operatorKey": format!("{:x}", Sha256::digest(text.as_bytes())),
             "text": text,
             "ts": ts,
-            "hydrateRef": session_activity_hydrate_ref(session_path, line_number, val["id"].as_str(), None, None),
+            "hydrateRef": session_activity_hydrate_ref(session_path, line_number, val.get("id").and_then(JsonValue::as_str), None, None),
         }));
     }
 }
@@ -810,7 +861,9 @@ fn append_assistant_text_block(
         ),
     });
     if entry_type == "thinking" {
-        entry["complete"] = serde_json::json!(true);
+        if let Some(fields) = entry.as_object_mut() {
+            fields.insert("complete".into(), JsonValue::Bool(true));
+        }
     }
     entries.push(entry);
 }
@@ -854,7 +907,7 @@ fn append_tool_result_activity(
     ts: u64,
 ) {
     let content = message_content_text(message.get("content").unwrap_or(&JsonValue::Null));
-    let content = if message["isError"] == true {
+    let content = if message.get("isError").and_then(JsonValue::as_bool) == Some(true) {
         tool_failure_detail(&content)
     } else {
         content
@@ -892,30 +945,42 @@ fn append_tool_result_activity(
             Some(tool_call_id),
         ),
     });
-    if let Some(duration) = message["durationMs"]
-        .as_f64()
-        .filter(|n| n.is_finite() && *n >= 0.0 && *n <= 9_007_199_254_740_991.0)
-    {
-        entry["durationMs"] = serde_json::json!(duration);
-        entry["durationBasis"] = serde_json::json!("native-execution");
-    }
-    if let Some(path) = file_path {
-        entry["filePath"] = serde_json::json!(path.to_string_lossy());
-        if tool_name.eq_ignore_ascii_case("read")
-            && message["isError"] != true
-            && has_authoritative_read_text(&message["content"])
+    if let Some(fields) = entry.as_object_mut() {
+        if let Some(duration) = message
+            .get("durationMs")
+            .and_then(JsonValue::as_f64)
+            .filter(|n| n.is_finite() && *n >= 0.0 && *n <= 9_007_199_254_740_991.0)
         {
-            entry["exactResultBytes"] = serde_json::json!(content.len());
+            fields.insert("durationMs".into(), serde_json::json!(duration));
+            fields.insert(
+                "durationBasis".into(),
+                serde_json::json!("native-execution"),
+            );
         }
-    }
-    if let Some(payload) = diff_payload {
-        entry["diffPayload"] = serde_json::to_value(payload).unwrap_or(JsonValue::Null);
-    }
-    if message["isError"] != true {
-        if let Some(reads) =
-            pivan_domain::pi_history::inferred_reads::validated_inferred_reads(&message["details"])
-        {
-            entry["inferredReads"] = reads;
+        if let Some(path) = file_path {
+            fields.insert("filePath".into(), serde_json::json!(path.to_string_lossy()));
+            if tool_name.eq_ignore_ascii_case("read")
+                && message.get("isError").and_then(JsonValue::as_bool) != Some(true)
+                && message
+                    .get("content")
+                    .is_some_and(has_authoritative_read_text)
+            {
+                fields.insert("exactResultBytes".into(), serde_json::json!(content.len()));
+            }
+        }
+        if let Some(payload) = diff_payload {
+            fields.insert(
+                "diffPayload".into(),
+                serde_json::to_value(payload).unwrap_or(JsonValue::Null),
+            );
+        }
+        if message.get("isError").and_then(JsonValue::as_bool) != Some(true) {
+            if let Some(reads) = message
+                .get("details")
+                .and_then(pivan_domain::pi_history::inferred_reads::validated_inferred_reads)
+            {
+                fields.insert("inferredReads".into(), reads);
+            }
         }
     }
     entries.push(entry);
@@ -926,7 +991,7 @@ fn has_authoritative_read_text(content: &JsonValue) -> bool {
         || content.as_array().is_some_and(|blocks| {
             !blocks.is_empty()
                 && blocks.iter().all(|block| {
-                    block["type"] == "text"
+                    block.get("type").and_then(JsonValue::as_str) == Some("text")
                         && ["text", "content", "output"]
                             .iter()
                             .find_map(|key| block.get(key))

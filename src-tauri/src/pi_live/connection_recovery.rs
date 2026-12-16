@@ -81,10 +81,14 @@ impl SessionRecovery {
     }
 
     pub(super) fn command(&mut self, value: &Value) {
-        if self.pending.as_deref().is_some_and(|id| value["id"] == id) {
+        if self
+            .pending
+            .as_deref()
+            .is_some_and(|id| value.get("id").and_then(Value::as_str) == Some(id))
+        {
             return;
         }
-        match value["type"].as_str().unwrap_or("") {
+        match value.get("type").and_then(Value::as_str).unwrap_or("") {
             "prompt" | "steer" | "follow_up" | "extension_ui_response" => {
                 self.policy.input();
                 self.input_at = std::time::SystemTime::now()
@@ -104,33 +108,45 @@ impl SessionRecovery {
     }
     pub(super) fn observe(&mut self, value: &Value) {
         let before = self.policy.phase();
-        match value["type"].as_str().unwrap_or("") {
+        match value.get("type").and_then(Value::as_str).unwrap_or("") {
             "response"
-                if value["command"] == "prompt"
-                    && self.pending.as_deref().is_some_and(|id| value["id"] == id) =>
+                if value.get("command").and_then(Value::as_str) == Some("prompt")
+                    && self
+                        .pending
+                        .as_deref()
+                        .is_some_and(|id| value.get("id").and_then(Value::as_str) == Some(id)) =>
             {
-                self.acknowledgment = value["success"]
-                    .as_bool()
-                    .map(|success| success && value["data"]["disposition"] != "handled");
+                self.acknowledgment =
+                    value
+                        .get("success")
+                        .and_then(Value::as_bool)
+                        .map(|success| {
+                            success
+                                && value.pointer("/data/disposition").and_then(Value::as_str)
+                                    != Some("handled")
+                        });
             }
-            "message_end" | "turn_end" if value["message"]["role"] == "assistant" => {
-                self.assistant(&value["message"])
+            "message_end" | "turn_end"
+                if value.pointer("/message/role").and_then(Value::as_str) == Some("assistant") =>
+            {
+                self.assistant(value.get("message").unwrap_or(&Value::Null))
             }
             "agent_end" => {
-                if let Some(messages) = value["messages"].as_array() {
-                    if let Some(message) = messages
-                        .iter()
-                        .rev()
-                        .find(|message| message["role"] == "assistant")
-                    {
+                if let Some(messages) = value.get("messages").and_then(Value::as_array) {
+                    if let Some(message) = messages.iter().rev().find(|message| {
+                        message.get("role").and_then(Value::as_str) == Some("assistant")
+                    }) {
                         self.assistant(message);
                     }
                 }
             }
-            "agent_settled" => self.policy.settle(value["aborted"] == true, now()),
+            "agent_settled" => self.policy.settle(
+                value.get("aborted").and_then(Value::as_bool) == Some(true),
+                now(),
+            ),
             "extension_ui_request"
                 if matches!(
-                    value["method"].as_str(),
+                    value.get("method").and_then(Value::as_str),
                     Some("select" | "confirm" | "input" | "editor")
                 ) =>
             {
@@ -158,7 +174,9 @@ impl SessionRecovery {
             }
             "message_update"
                 if matches!(
-                    value["assistantMessageEvent"]["type"].as_str(),
+                    value
+                        .pointer("/assistantMessageEvent/type")
+                        .and_then(Value::as_str),
                     Some("text_delta" | "thinking_delta" | "toolcall_start" | "toolcall_delta")
                 ) =>
             {
@@ -185,18 +203,23 @@ impl SessionRecovery {
         }
     }
     fn assistant(&mut self, message: &Value) {
-        if message["stopReason"] == "error" {
-            if message["content"].as_array().is_some_and(|blocks| {
-                blocks.iter().any(|block| {
-                    block["text"]
-                        .as_str()
-                        .is_some_and(|text| text.contains("pivan-questionnaire"))
+        if message.get("stopReason").and_then(Value::as_str) == Some("error") {
+            if message
+                .get("content")
+                .and_then(Value::as_array)
+                .is_some_and(|blocks| {
+                    blocks.iter().any(|block| {
+                        block
+                            .get("text")
+                            .and_then(Value::as_str)
+                            .is_some_and(|text| text.contains("pivan-questionnaire"))
+                    })
                 })
-            }) {
+            {
                 self.exclude();
                 return;
             }
-            let Some(at) = message["timestamp"].as_u64() else {
+            let Some(at) = message.get("timestamp").and_then(Value::as_u64) else {
                 self.invalidate();
                 return;
             };

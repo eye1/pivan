@@ -6,12 +6,12 @@ pub(super) fn activity_branch(records: &[Value]) -> (Vec<&Value>, bool) {
     let mut selected = Vec::new();
     let history: Vec<_> = records
         .iter()
-        .filter(|entry| entry["type"] != "session")
+        .filter(|entry| entry.get("type").and_then(Value::as_str) != Some("session"))
         .collect();
     if history.iter().any(|entry| entry.get("parentId").is_some()) {
         let mut index = HashMap::new();
         for (i, entry) in history.iter().enumerate() {
-            if let Some(id) = entry["id"].as_str() {
+            if let Some(id) = entry.get("id").and_then(Value::as_str) {
                 if index.insert(id, i).is_some() {
                     complete = false;
                 }
@@ -54,19 +54,20 @@ pub(super) fn settings_branch(entries: &[Value]) -> Vec<&Value> {
     let index: HashMap<_, _> = entries
         .iter()
         .enumerate()
-        .filter(|(_, entry)| entry["type"] != "session")
-        .filter_map(|(i, entry)| entry["id"].as_str().map(|id| (id, i)))
+        .filter(|(_, entry)| entry.get("type").and_then(Value::as_str) != Some("session"))
+        .filter_map(|(i, entry)| entry.get("id").and_then(Value::as_str).map(|id| (id, i)))
         .collect();
     let mut branch = Vec::new();
-    if let Some(mut current) = entries
-        .iter()
-        .rposition(|entry| entry["type"] != "session" && entry["id"].is_string())
-    {
+    if let Some(mut current) = entries.iter().rposition(|entry| {
+        entry.get("type").and_then(Value::as_str) != Some("session")
+            && entry.get("id").is_some_and(Value::is_string)
+    }) {
         let mut visited = HashSet::new();
         while visited.insert(current) {
             branch.push(&entries[current]);
-            let Some(parent) = entries[current]["parentId"]
-                .as_str()
+            let Some(parent) = entries[current]
+                .get("parentId")
+                .and_then(Value::as_str)
                 .and_then(|id| index.get(id))
             else {
                 break;

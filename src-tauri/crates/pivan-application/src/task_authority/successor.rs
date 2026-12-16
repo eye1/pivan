@@ -85,10 +85,14 @@ pub fn operation(
                 return Err("No native launch commitment; cannot report started".into());
             }
             let metadata = evidence.task_metadata(&run.binding.successor)?;
-            let linked = metadata["scheduler"]["piSession"]
-                .as_str()
+            let linked = metadata
+                .pointer("/scheduler/piSession")
+                .and_then(Value::as_str)
                 .unwrap_or_default();
-            if run.attempt_session.as_deref() != metadata["scheduler"]["piSessionPath"].as_str()
+            if run.attempt_session.as_deref()
+                != metadata
+                    .pointer("/scheduler/piSessionPath")
+                    .and_then(Value::as_str)
                 || !run
                     .attempt_rpc
                     .as_ref()
@@ -172,9 +176,18 @@ pub fn launch<T>(
     }
     evidence.records(run)?;
     let metadata = evidence.task_metadata(successor)?;
-    if metadata["scheduler"]["piSession"] != rpc
-        || metadata["scheduler"]["piSessionPath"] != session
-        || metadata["scheduler"]["runState"] != "preflight"
+    if metadata
+        .pointer("/scheduler/piSession")
+        .and_then(Value::as_str)
+        != Some(rpc)
+        || metadata
+            .pointer("/scheduler/piSessionPath")
+            .and_then(Value::as_str)
+            != Some(session)
+        || metadata
+            .pointer("/scheduler/runState")
+            .and_then(Value::as_str)
+            != Some("preflight")
         || evidence.task_locked(successor)
     {
         return Err("Successor startup identity or ownership changed".into());
