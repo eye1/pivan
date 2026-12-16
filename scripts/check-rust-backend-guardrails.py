@@ -114,7 +114,7 @@ def declaration_list(tokens: list[str], start: int) -> dict[int, str]:
     kind = tokens[start]
     if kind not in ('struct', 'union', 'fn') or not re.fullmatch(r'[^\W\d]\w*', tokens[start + 1]):
         return {}
-    i = start + 2  # Skip the declaration keyword and name.
+    i = start + 2
     if tokens[i:i + 1] == ['<']:
         i = angle_end(tokens, i)
     if tokens[i:i + 1] == ['(']:
@@ -133,7 +133,6 @@ def declaration_list(tokens: list[str], start: int) -> dict[int, str]:
 
 
 def skip_test_item(tokens: list[str], i: int, list_kind: str | None) -> int:
-    # Items and statements keep their body/semicolon boundary, including in an impl or block.
     if list_kind is None or (list_kind != 'type' and tokens[i] in (
         'pub', 'fn', 'mod', 'use', 'struct', 'union', 'enum', 'impl', 'trait', 'type',
         'const', 'static', 'extern', 'unsafe', 'async', 'default', 'let',
@@ -150,9 +149,8 @@ def skip_test_item(tokens: list[str], i: int, list_kind: str | None) -> int:
         token = tokens[i]
         if token in (',', ';'):
             return i + 1
-        # In expressions, a bare '<' between operands is a comparison, not a
-        # reason to skip commas. Only types and explicit generic paths are grouped.
-        if token == '<' and (list_kind == 'type' or i == value_start or tokens[i - 1:i] == ['::']):
+        starts_generic_path = i == value_start or tokens[i - 1:i] == ['::']
+        if token == '<' and (list_kind == 'type' or starts_generic_path):
             i = angle_end(tokens, i)
         elif token in ('{', '(', '['):
             end = group_end(tokens, i) + 1
@@ -161,7 +159,7 @@ def skip_test_item(tokens: list[str], i: int, list_kind: str | None) -> int:
             i = end
         else:
             i += 1
-    return i  # The enclosing group was already checked for a closing delimiter.
+    return i
 
 
 class CapabilityGraph:
