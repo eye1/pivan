@@ -451,13 +451,13 @@
     "src/__tests__/toolExecutionTimer.test.tsx": 8813,
     "src/__tests__/uiPrefsSelectors.test.ts": 4261,
     "src/__tests__/uiPrefsSlice.test.ts": 28327,
-    "src/__tests__/useAppLifecycle.test.tsx": 13900,
+    "src/__tests__/useAppLifecycle.test.tsx": 5490,
     "src/__tests__/useCiFailureMonitor.test.tsx": 9631,
     "src/__tests__/useClosedTaskPullRequests.test.tsx": 3957,
     "src/__tests__/useCommitAndPushAction.test.ts": 4121,
     "src/__tests__/useDevBridgeKeyboard.test.tsx": {
-      "bytes": 24635,
-      "reason": "Cover bounded synthetic completion-chart pointer probing through the existing bridge subscription."
+      "bytes": 26427,
+      "reason": "Verify that synthetic preview Copy refuses a foreign or non-disposable app and restores the clipboard adapter after the single gesture."
     },
     "src/__tests__/useDevBridgeMemoryExport.test.tsx": 6102,
     "src/__tests__/useDevBridgeQuit.test.tsx": 2222,
@@ -506,7 +506,7 @@
     "src/__tests__/mermaidRenderer.loadFailure.test.ts": 503,
     "src/__tests__/mermaidRenderer.test.ts": 3571,
     "src/__tests__/modelChoicesService.test.ts": 958,
-    "src/__tests__/nativeEditMenu.test.ts": 7903,
+    "src/__tests__/nativeEditMenu.test.ts": 6971,
     "src/__tests__/nativeTransport.test.ts": 2811,
     "src/__tests__/performanceTrace.test.ts": 4319,
     "src/__tests__/piRpcEventHelpers.test.ts": 12687,

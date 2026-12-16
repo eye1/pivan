@@ -44,11 +44,6 @@
       "reason": "Chart zoom ranges follow the local ECharts viewport and reset with the displayed period."
     },
     {
-      "flag": "rulesInside",
-      "path": "src/hooks/useAppLifecycle.ts",
-      "reason": "App lifecycle slice extracts copy shortcut and selectable text eligibility decisions."
-    },
-    {
       "flag": "workflowInside",
       "path": "src/features/cockpit/hooks/useCockpitActivityHydration.ts",
       "reason": "Debug owns per-view hydration leases: claim selected originals, release them on scope cleanup, and publish only for the current lease. Eligibility and request validity are domain rules."
@@ -67,11 +62,6 @@
       "flag": "workflowInside",
       "path": "src/features/session-launch/ui/NewPiSessionModeDialog.tsx",
       "reason": "Submit owns the dialog's busy and error state and rechecks the chosen resume file immediately before launch."
-    },
-    {
-      "flag": "workflowInside",
-      "path": "src/hooks/nativeEditMenu.ts",
-      "reason": "App lifecycle slice extracts native edit command routing and fallback decisions."
     }
   ],
   "sizes": [
@@ -104,16 +94,6 @@
       "path": "src/features/session-launch/ui/NewPiSessionModeDialog.tsx",
       "bytes": 23825,
       "reason": "Holds the new session modes, epic picker and resume choices."
-    },
-    {
-      "path": "src/hooks/nativeEditMenu.ts",
-      "bytes": 3452,
-      "reason": "Holds native menu listeners, editable target selection and command execution."
-    },
-    {
-      "path": "src/hooks/useAppLifecycle.ts",
-      "bytes": 7049,
-      "reason": "Holds app-level reload and copy shortcuts plus the lifecycle listeners."
     }
   ]
 }
