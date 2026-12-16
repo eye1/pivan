@@ -1,15 +1,13 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Child, Command, Stdio};
 
-pub(super) fn app_command(
-    path: PathBuf,
+pub(super) fn configure_app_command(
+    command: &mut Command,
     workspace: &Path,
     name: &str,
     id: &str,
     graceful_cancellation: bool,
-) -> Command {
-    let mut command = Command::new(path);
-    command.arg("app");
+) {
     if cfg!(test) && name == "retention.sweep" {
         command.env_remove("TMPDIR");
     }
@@ -30,7 +28,6 @@ pub(super) fn app_command(
         use std::os::unix::process::CommandExt;
         command.process_group(0);
     }
-    command
 }
 
 pub(super) fn stop_child(child: &mut Child) {

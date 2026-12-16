@@ -1,6 +1,4 @@
 use super::*;
-use std::process::Command;
-
 #[test]
 fn retention_smoke_contract_is_narrow_and_portable() {
     let manifest = "/ws/scratch.noindex/E0005/T0001/retention-smoke/allowlist.json";

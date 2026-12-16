@@ -115,7 +115,7 @@
   "sizes": [
     {
       "path": "src/app_operations.rs",
-      "bytes": 30902,
+      "bytes": 31036,
       "reason": "JSON index access converted to checked access"
     },
     {

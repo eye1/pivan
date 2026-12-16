@@ -3,7 +3,8 @@ use serde_json::{json, Value};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 mod process;
-use process::{app_command, stop_child};
+use process::{configure_app_command, stop_child};
+use std::process::Command;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -597,7 +598,10 @@ fn call_process(
     if input.len() > 8192 {
         return Err("App request exceeds native identity budget".to_string());
     }
-    let mut child = app_command(path, workspace, name, id, graceful_cancellation)
+    let mut command = Command::new(path);
+    command.arg("app");
+    configure_app_command(&mut command, workspace, name, id, graceful_cancellation);
+    let mut child = command
         .spawn()
         .map_err(|err| format!("Failed to start app operation {name}: {err}"))?;
     let mut stdin = child
