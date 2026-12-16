@@ -293,6 +293,11 @@
   display: none;
 }
 
+.kanban-chain-indicator {
+  display: inline-flex;
+  color: var(--text-main);
+}
+
 .kanban-card-task-id {
   color: var(--text-heading);
   font-weight: 700;

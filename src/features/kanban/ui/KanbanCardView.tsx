@@ -214,6 +214,9 @@ export function KanbanCardView({
   const canStartTask =
     onStartDispatcher && canShowKanbanCardStart(task, { liveLinkedSession, resumeAvailable });
   const stateClasses = [selected ? "selected" : "", "compact"].filter(Boolean).join(" ");
+  const successor = card.metadata?.successor;
+  const successorId = successor?.match(/^epics\/[^/]+\/(T\d+)-[^/]+$/)?.[1];
+  const successorLabel = successorId ? `Chained: next ${successorId}` : "Chained task";
 
   return (
     <article className={`kanban-card ${stateClasses}`} data-testid="kanban-card">
@@ -235,6 +238,27 @@ export function KanbanCardView({
             {card.epicTag}
           </span>
           <CardProgressBadge progress={task.progressPercent} />
+          {successor !== undefined ? (
+            <span
+              className="kanban-chain-indicator"
+              role="img"
+              title={successorLabel}
+              aria-label={successorLabel}
+            >
+              <svg
+                viewBox="0 0 24 24"
+                width="14"
+                height="14"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                aria-hidden="true"
+              >
+                <path d="M10 13a5 5 0 0 0 7.1 0l3-3A5 5 0 0 0 13 3l-1.7 1.7" />
+                <path d="M14 11a5 5 0 0 0-7.1 0l-3 3A5 5 0 0 0 11 21l1.7-1.7" />
+              </svg>
+            </span>
+          ) : null}
           {card.overlays.locked ? (
             <span
               className="task-lock-indicator"
