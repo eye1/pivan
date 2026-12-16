@@ -9,15 +9,19 @@ import {
 } from "react";
 import type {
   GitChangedFile,
-  GitComparison,
-  GitComparisonEntry,
   GitComparisonContext,
   GitComparisonSelection,
 } from "../../../shared/git";
 import { comparisonSelectionKey } from "../../../shared/git";
 import { splitFilePath } from "../../../parsers/path-helpers";
-import { comparisonCategoryPaths, type TaskGitStateView } from "../../git/domain/taskGitState";
-import { sortChangedEntries } from "../../git/domain/changedFileOrder";
+import {
+  comparisonGroupRows,
+  comparisonReadStatus,
+  comparisonRowStatus,
+  defaultComparisonSelection,
+  missingRootsLabel,
+  type TaskGitStateView,
+} from "../../git/domain/taskGitState";
 import { useTaskComparisons } from "../../git/hooks/useTaskGitInventory";
 import { EmptyState } from "../../../sharedComponents";
 import { fileNavRowProps, navigateFileRowsByArrow } from "./arrowFileNavigation";
@@ -29,82 +33,13 @@ const scopeLabels = {
   unstaged: "Index → Disk",
   untracked: "New on disk",
 };
-function rowStatus(entry: GitComparisonEntry) {
-  const localLabels = { staged: "Staged", unstaged: "Unstaged", untracked: "New" };
-  return entry.scope === "branch"
-    ? `${entry.status} · Committed`
-    : `${entry.status} · ${localLabels[entry.scope]}`;
-}
-function comparisonReadStatus(context: GitComparisonContext | undefined, view: TaskGitStateView) {
-  const loading = !context || context.revision === 0 || Boolean(context.requestId);
-  const message = context?.observations.length
-    ? null
-    : view.status === "loading"
-      ? "Loading task git state"
-      : view.status === "no-task-repos"
-        ? "No task repository metadata"
-        : view.status === "no-match"
-          ? "No matching task git root"
-          : null;
-  const selectedObservation = context?.observations.find((o) => o.root === context.selected?.root);
-  const stale = Boolean(
-    context?.selected &&
-    (context.rootErrors[context.selected.root] ||
-      (context.selected.entry.scope === "branch" && selectedObservation?.branchError)),
-  );
-  const reviewStatus = context?.contentError
-    ? `${context.contentObservation ? "Last successful comparison" : "Comparison unavailable"} · ${context.contentError}`
-    : stale
-      ? `${context?.contentObservation ? "Last successful comparison" : "Comparison unavailable"} · Refresh Git to retry`
-      : "";
-  const statusMessage = context?.error
-    ? `Last-known / incomplete: ${context.error}`
-    : (message ??
-      (context?.observations.some((o) => o.branchError) ? "Comparison incomplete" : ""));
-  return { loading, message, statusMessage, reviewStatus };
-}
-
-function groupRows(observation: GitComparison, group: "local" | "branch", visibleCount: number) {
-  const entries = sortChangedEntries(
-    group === "branch" ? observation.branchEntries : observation.localEntries,
-  );
-  const names = comparisonCategoryPaths(entries);
-  const shown = new Set(names.slice(0, visibleCount));
-  return {
-    names,
-    available: group === "local" || Boolean(observation.target),
-    rows: entries.filter((entry) => shown.has(entry.path)),
-  };
-}
-
-function firstDisplayedSelection(
-  observations: GitComparison[],
-  collapsedRoots: string[],
-  visibleCount: number,
-): GitComparisonSelection | null {
-  for (const observation of observations) {
-    if (collapsedRoots.includes(observation.root)) continue;
-    for (const group of ["local", "branch"] as const) {
-      const { available, rows } = groupRows(observation, group, visibleCount);
-      if (available && rows.length) return { root: observation.root, entry: rows[0] };
-    }
-  }
-  return null;
-}
 
 function useInitialFileDefault(
   active: boolean,
   context: GitComparisonContext | undefined,
   selectDefault: (selected: GitComparisonSelection) => void,
 ) {
-  const first =
-    active && context && !context.selected
-      ? firstDisplayedSelection(
-          context.observations,
-          context.review.collapsedRoots,
-          context.review.visibleCount,
-        )
-      : null;
+  const first = defaultComparisonSelection(active, context);
   const firstKey = first ? comparisonSelectionKey(first) : null;
   const readFirstSelection = useEffectEvent(() => first);
   useEffect(() => {
@@ -112,17 +47,6 @@ function useInitialFileDefault(
     const selection = readFirstSelection();
     if (selection) selectDefault(selection);
   }, [firstKey, selectDefault]);
-}
-
-function missingRootsLabel(view: TaskGitStateView, rootCount: number) {
-  if (!("repoLabels" in view)) return null;
-  const missing = Math.max(0, view.repoLabels.length - rootCount);
-  if (!missing) return null;
-  const [one, many] =
-    new Set(view.repoLabels).size < view.repoLabels.length
-      ? ["allocation", "allocations"]
-      : ["repository", "repositories"];
-  return `${missing} recorded ${missing === 1 ? `${one} has` : `${many} have`} no unique matching checkout. Counts are incomplete.`;
 }
 
 function isMeasurable(element: HTMLElement | null | undefined) {
@@ -400,7 +324,7 @@ function TaskCockpitGitStatePanel({
                   <div className="diff-repo-group-body">
                     {(["local", "branch"] as const).map((group) => {
                       const committed = group === "branch";
-                      const { names, available, rows } = groupRows(
+                      const { names, available, rows } = comparisonGroupRows(
                         observation,
                         group,
                         visibleCount,
@@ -518,7 +442,9 @@ function TaskCockpitGitStatePanel({
                                             <span className="diff-file-dir">{dir}</span>
                                           ) : null}
                                         </span>
-                                        <span className="tree-meta">{rowStatus(entry)}</span>
+                                        <span className="tree-meta">
+                                          {comparisonRowStatus(entry)}
+                                        </span>
                                       </span>
                                     </button>
                                     <button

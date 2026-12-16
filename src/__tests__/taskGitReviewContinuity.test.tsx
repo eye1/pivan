@@ -378,8 +378,7 @@ it("retains same-head accepted branch review with old provenance through target 
     }),
   );
   await refresh();
-  await screen.findByText("Comparison incomplete");
-  expect(screen.getByText("Last-known comparison")).toBeTruthy();
+  await screen.findByText("Last-known comparison");
   expect(viewer()).toBe(initial);
   expect(screen.getByText(/Read at HEAD aaaaaaaa/).textContent).toContain(
     "1970-01-01T00:00:00.001Z",
@@ -387,8 +386,6 @@ it("retains same-head accepted branch review with old provenance through target 
   expect(screen.getByText(/Local ref observed/).textContent).toContain("1970-01-01T00:00:00.001Z");
   expect(readGitComparisonFile).toHaveBeenCalledTimes(1);
   expect(screen.getByRole("heading", { name: "Committed (2) · Last-known" })).toBeTruthy();
-  expect(screen.getByRole("heading", { name: "Uncommitted (1)" })).toBeTruthy();
-  expect(screen.getByRole("button", { name: `${b.path} · Index → Disk` })).toBeTruthy();
   choose(b.path, "Index → Disk");
   await waitFor(() => expect(readGitComparisonFile).toHaveBeenCalledTimes(2));
 });

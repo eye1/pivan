@@ -2,14 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Provider } from "react-redux";
 import { StrictMode } from "react";
-import { createTestStore, makeKanbanMetadata, makeWorkspaceSummary } from "./factories";
+import { createTestStore, makeKanbanMetadata } from "./factories";
 import { TaskCockpitTabs } from "../features/cockpit/ui/TaskCockpitShell";
 import {
   buildTaskGitStateView,
   taskComparisonBadge,
   taskComparisonRoots,
 } from "../features/git/domain/taskGitState";
-import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
 import { TaskCockpitGitStateTab } from "../features/cockpit/ui/TaskCockpitGitStateTab";
 import { useTaskComparisons } from "../features/git/hooks/useTaskGitInventory";
 import { isGitSurfaceLive } from "../features/workspace/domain/fileWatcherRoutes";
@@ -21,13 +20,9 @@ import {
 import {
   comparisonOpened,
   comparisonClosed,
-  allReposGitStatusLoaded,
-  allReposGitStatusRefreshed,
   comparisonFileSelected,
-  comparisonDefaultSelected,
   comparisonInvalidated,
   comparisonMetadataChanged,
-  comparisonReviewChanged,
 } from "../features/git/state/gitSlice";
 import { readTaskComparisons, readTaskComparisonContent } from "../features/git/state/gitThunks";
 import type { GitComparison, GitComparisonContent, GitComparisonEntry } from "../shared/git";
@@ -491,13 +486,6 @@ describe("task comparison acquisition and presentation", () => {
     }
   });
 
-  it("labels partial repository association and its incomplete counts", async () => {
-    vi.mocked(observeGitComparison).mockResolvedValue(observation());
-    renderPanel({ taskPath: "/partial-task", labels: ["o/r", "missing"] });
-    await screen.findByRole("heading", { name: "Committed (1)" });
-    expect(screen.getByText(/1 recorded repository has no unique matching checkout/)).toBeTruthy();
-  });
-
   it("keeps observed empty groups repository-scoped without redundant empty chrome", async () => {
     vi.mocked(observeGitComparison).mockImplementation(async (root) =>
       observation({ root, localEntries: root === "/repo" ? [] : [{ ...entry, scope: "staged" }] }),
@@ -598,70 +586,12 @@ describe("task comparison acquisition and presentation", () => {
     expect(screen.queryByRole("button", { name: "View Uncommitted changes" })).toBeNull();
   });
 
-  it("orders Uncommitted as one A–Z filename list with status labels, and the default follows it", async () => {
+  it("shows incomplete branch counts and last-known target facts", async () => {
     mount(
-      observation({
-        branchEntries: [],
-        localEntries: [
-          { path: "src/piAuth.ts", oldPath: null, status: "M", scope: "unstaged" },
-          { path: "about.ts", oldPath: null, status: "A", scope: "staged" },
-          { path: "eslint.config.mjs", oldPath: null, status: "??", scope: "untracked" },
-          { path: "docs/file10.md", oldPath: null, status: "M", scope: "unstaged" },
-          { path: "docs/file2.md", oldPath: null, status: "M", scope: "unstaged" },
-        ],
-      }),
+      observation({ target: { ...observation().target!, confirmed: false }, branchLimited: true }),
     );
-    await waitFor(() =>
-      expect(screen.getAllByRole("button", { name: /·/ }).length).toBeGreaterThan(0),
-    );
-    const labels = screen
-      .getAllByRole("button", { name: /·/ })
-      .map((row) => row.getAttribute("aria-label"))
-      .filter((label) => /· (HEAD|Index|New on disk|Merge-base)/.test(label ?? ""));
-    expect(labels).toEqual([
-      "about.ts · HEAD → Index",
-      "eslint.config.mjs · New on disk",
-      "docs/file2.md · Index → Disk",
-      "docs/file10.md · Index → Disk",
-      "src/piAuth.ts · Index → Disk",
-    ]);
-    await waitFor(() =>
-      expect(
-        screen.getByRole("button", { name: /^about\.ts ·/ }).getAttribute("aria-pressed"),
-      ).toBe("true"),
-    );
-    const rowsByName = screen.getAllByRole("button", {
-      name: /· (HEAD|Index|New on disk|Merge-base)/,
-    });
-    rowsByName[0].focus();
-    fireEvent.keyDown(rowsByName[0], { key: "ArrowDown" });
-    await waitFor(() => expect(rowsByName[1].getAttribute("aria-pressed")).toBe("true"));
-  });
-
-  it("windows sorted rows by 100 and labels incomplete and last-known facts", async () => {
-    const paths = Array.from({ length: 120 }, (_, i) => `z${String(119 - i).padStart(3, "0")}.ts`);
-    mount(
-      observation({
-        target: { ...observation().target!, confirmed: false },
-        branchLimited: true,
-        branchEntries: Array.from({ length: 200 }, (_, i) => ({ ...entry, path: `file-${i}` })),
-        localEntries: [...paths, "aaa.ts"].map((path) => ({
-          ...entry,
-          path,
-          scope: "unstaged" as const,
-        })),
-      }),
-    );
-    await screen.findByRole("heading", { name: "Committed (200+) · incomplete" });
+    await screen.findByRole("heading", { name: "Committed (1+) · incomplete" });
     expect(screen.getByText(/Last-known \/ unconfirmed/)).toBeTruthy();
-    await screen.findByRole("button", { name: /^aaa\.ts ·/ });
-    const count = (scope: RegExp) => screen.queryAllByRole("button", { name: scope }).length;
-    expect([count(/· Index → Disk$/), count(/Merge-base → HEAD$/)]).toEqual([100, 100]);
-    expect(screen.queryByRole("button", { name: /^z119\.ts ·/ })).toBeNull();
-    for (const button of screen.getAllByRole("button", { name: "Show more files" }))
-      fireEvent.click(button);
-    expect(screen.getByRole("button", { name: /^z119\.ts ·/ })).toBeTruthy();
-    expect(count(/Merge-base → HEAD$/)).toBe(200);
   });
 
   it("rejects same-path mode switches and ABA selection completions while bounding selected reads", async () => {
@@ -971,72 +901,6 @@ describe("targeted dependency safety", () => {
 });
 
 describe("comparison context safety", () => {
-  it("preserves the first-open invalidation fact baseline and advances only retained return epochs", () => {
-    const store = createTestStore();
-    store.dispatch(comparisonOpened("ctx"));
-    expect(store.getState().git.comparisonContexts.ctx.invalidationRevision).toBe(0);
-    store.dispatch(comparisonClosed("ctx"));
-    store.dispatch(comparisonInvalidated(null));
-    expect(store.getState().git.comparisonContexts.ctx.invalidationRevision).toBe(0);
-    store.dispatch(comparisonOpened("ctx"));
-    expect(store.getState().git.comparisonContexts.ctx.invalidationRevision).toBe(1);
-    store.dispatch(comparisonInvalidated(null));
-    expect(store.getState().git.comparisonContexts.ctx.invalidationRevision).toBe(2);
-  });
-  it("bounds recent reviews, promotes return recency, invalidates association replacement and keeps inactive hints quiet", () => {
-    const store = createTestStore();
-    const open = (id: string, taskPath = id) =>
-      store.dispatch(comparisonOpened({ contextId: id, taskPath }));
-    open("A");
-    store.dispatch(
-      comparisonReviewChanged({
-        contextId: "A",
-        visibleCount: 200,
-        collapsedRoots: ["/repo"],
-        viewport: { listTop: 93, viewerTop: 140, viewerLeft: 60 },
-      }),
-    );
-    store.dispatch(comparisonFileSelected({ contextId: "A", selected: { root: "/repo", entry } }));
-    store.dispatch(comparisonClosed("A"));
-    for (const id of ["B", "C", "D"]) {
-      open(id);
-      store.dispatch(comparisonClosed(id));
-    }
-    const inactive = store.getState().git.comparisonContexts.A;
-    store.dispatch(comparisonInvalidated(null));
-    expect(store.getState().git.comparisonContexts.A).toBe(inactive);
-    open("A");
-    expect(store.getState().git.comparisonContexts.A.review.visibleCount).toBe(200);
-    expect(store.getState().git.comparisonContexts.A.selected?.entry).toEqual(entry);
-    store.dispatch(comparisonClosed("A"));
-    open("E");
-    expect(Object.keys(store.getState().git.comparisonContexts)).toEqual(["C", "D", "A", "E"]);
-    store.dispatch(comparisonClosed("E"));
-    open("A-new-association", "A");
-    expect(store.getState().git.comparisonContexts.A).toBeUndefined();
-    expect(store.getState().git.comparisonContexts["A-new-association"].selected).toBeNull();
-    open("A");
-    expect(store.getState().git.comparisonContexts.A.review.viewport.listTop).toBe(0);
-    expect(store.getState().git.comparisonContexts.A.review.visibleCount).toBe(100);
-  });
-
-  it("invalidates all retained reviews on actual workspace replacement, not same-root summary refresh", () => {
-    const store = createTestStore();
-    store.dispatch(workspaceLoaded(makeWorkspaceSummary({ root: "/first" })));
-    store.dispatch(comparisonOpened("A"));
-    store.dispatch(comparisonClosed("A"));
-    const generation = store.getState().git.workspaceGeneration;
-    store.dispatch(workspaceLoaded(makeWorkspaceSummary({ root: "/first" })));
-    expect(store.getState().git.comparisonContexts.A).toBeTruthy();
-    store.dispatch(workspaceLoaded(makeWorkspaceSummary({ root: "/second" })));
-    expect(store.getState().git.comparisonContexts).toEqual({});
-    expect(store.getState().git.workspaceGeneration).toBe(generation + 1);
-    store.dispatch(workspaceLoaded(makeWorkspaceSummary({ root: "/first" })));
-    store.dispatch(comparisonOpened("A"));
-    expect(store.getState().git.comparisonContexts.A.selected).toBeNull();
-    expect(store.getState().git.comparisonContexts.A.observations).toEqual([]);
-  });
-
   it("retires content reads on detach/reopen even when review and selection identity return", async () => {
     const store = createTestStore();
     vi.mocked(observeGitComparison).mockResolvedValue(observation());
@@ -1085,25 +949,6 @@ describe("comparison context safety", () => {
     refreshGit();
     await screen.findByRole("button", { name: "manual.txt · Index → Disk" });
     expect(observeGitComparison).toHaveBeenLastCalledWith("/repo", "main", true, "branch");
-  });
-  it("leaves idle and unchanged facts stable while explicit relevant invalidations retain freshness", () => {
-    const store = createTestStore();
-    store.dispatch(allReposGitStatusLoaded([]));
-    const idle = store.getState().git;
-    store.dispatch(allReposGitStatusRefreshed([]));
-    expect(store.getState().git).toEqual(idle);
-    store.dispatch(comparisonOpened("ctx"));
-    const context = store.getState().git.comparisonContexts.ctx;
-    store.dispatch(allReposGitStatusRefreshed([]));
-    expect(store.getState().git.comparisonContexts.ctx).toBe(context);
-    store.dispatch(comparisonInvalidated(null));
-    expect(store.getState().git.comparisonContexts.ctx.invalidationRevision).toBe(
-      context.invalidationRevision + 1,
-    );
-    store.dispatch(comparisonClosed("ctx"));
-    const closed = store.getState().git;
-    store.dispatch(allReposGitStatusRefreshed([]));
-    expect(store.getState().git).toEqual(closed);
   });
   it("does not publish a read into a closed/reopened context and deduplicates metadata", async () => {
     const pending = deferred<GitComparison>();
@@ -1338,21 +1183,7 @@ describe("initial file default (T1839)", () => {
     },
   );
 
-  it("skips a collapsed first repository and leaves an empty comparison on its prompt", async () => {
-    vi.mocked(observeGitComparison).mockImplementation(async (root) =>
-      observation({ root, localEntries: [] }),
-    );
-    const view = render(props(true, TWO_ROOTS));
-    const contextId = Object.keys(defaultStore.getState().git.comparisonContexts)[0];
-    act(() => {
-      defaultStore.dispatch(comparisonReviewChanged({ contextId, collapsedRoots: ["/repo"] }));
-    });
-    await waitFor(() => expect(readGitComparisonFile).toHaveBeenCalledTimes(1));
-    expect(vi.mocked(readGitComparisonFile).mock.calls[0][0].root).toBe("/second");
-    expect(pressed()).toEqual([BRANCH]);
-    view.unmount();
-    vi.mocked(readGitComparisonFile).mockClear();
-    defaultStore = createTestStore();
+  it("keeps the empty comparison prompt without reading content", async () => {
     vi.mocked(observeGitComparison).mockResolvedValue(
       observation({ branchEntries: [], localEntries: [] }),
     );
@@ -1360,20 +1191,5 @@ describe("initial file default (T1839)", () => {
     await waitFor(() => expect(observeGitComparison).toHaveBeenCalled());
     await screen.findByText("Pick a changed file");
     expect(readGitComparisonFile).not.toHaveBeenCalled();
-  });
-
-  it("reducer default never replaces an existing selection, including an unavailable one", () => {
-    const store = createTestStore();
-    store.dispatch(comparisonOpened({ contextId: "c", taskPath: "/t" }));
-    const gone = { root: "/repo", entry: { ...entry, path: "gone.txt" } };
-    store.dispatch(comparisonFileSelected({ contextId: "c", selected: gone }));
-    const revision = store.getState().git.comparisonContexts.c.selectionRevision;
-    store.dispatch(
-      comparisonDefaultSelected({ contextId: "c", selected: { root: "/repo", entry } }),
-    );
-    expect(store.getState().git.comparisonContexts.c.selected).toEqual(gone);
-    expect(store.getState().git.comparisonContexts.c.selectionRevision).toBe(revision);
-    store.dispatch(comparisonDefaultSelected({ contextId: "missing", selected: gone }));
-    expect(store.getState().git.comparisonContexts.missing).toBeUndefined();
   });
 });

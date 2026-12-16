@@ -35,11 +35,6 @@
   "flagAllowlist": [
     {
       "flag": "rulesInside",
-      "path": "src/features/cockpit/ui/TaskCockpitGitStateTab.tsx",
-      "reason": "Git state tab slice extracts comparison status, grouping and default selection rules."
-    },
-    {
-      "flag": "rulesInside",
       "path": "src/features/cockpit/ui/TaskCockpitShell.tsx",
       "reason": "Tab packing measures the live tab rail and applies offsets locally; keep this layout in the shell."
     },
@@ -87,11 +82,6 @@
       "flag": "workflowInside",
       "path": "src/features/monitoring/ui/RemoteCiRepairDialog.tsx",
       "reason": "Remote CI repair slice extracts repair preflight and acceptance workflow."
-    },
-    {
-      "flag": "workflowInside",
-      "path": "src/features/onboarding/hooks/useWorkspaceSetupFlow.ts",
-      "reason": "Workspace setup flow slice extracts workspace validation, connect, clone and scaffold orchestration."
     },
     {
       "flag": "workflowInside",
@@ -156,11 +146,6 @@
       "reason": "Holds widget analysis preflight, dialog state and the launch action."
     },
     {
-      "path": "src/features/cockpit/ui/TaskCockpitGitStateTab.tsx",
-      "bytes": 26609,
-      "reason": "Holds the comparison panel, repository selection, changed file list and preview."
-    },
-    {
       "path": "src/features/cockpit/ui/TaskCockpitShell.tsx",
       "bytes": 7246,
       "reason": "Holds the cockpit header, measured tab rail and Git count badge projection."
@@ -184,11 +169,6 @@
       "path": "src/features/monitoring/ui/RemoteCiRepairDialog.tsx",
       "bytes": 9161,
       "reason": "Holds the repair target picker, launch options and owner guidance."
-    },
-    {
-      "path": "src/features/onboarding/hooks/useWorkspaceSetupFlow.ts",
-      "bytes": 16009,
-      "reason": "Holds the setup form state and the workspace creation and connection steps."
     },
     {
       "path": "src/features/preferences/ui/AppSettingsModal.tsx",
