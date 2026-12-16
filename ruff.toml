@@ -3,9 +3,17 @@ exclude = []
 respect-gitignore = false
 
 [lint]
-select = ["F", "E9", "B"]
+select = [
+    "F", "E9", "B",
+    "S102", "S103", "S104", "S108", "S113", "S202", "S301", "S306",
+    "S307", "S323", "S501", "S506", "S602", "S604", "S605", "S701",
+    "RUF100", "PGH004", "C901",
+]
 ignore = ["B904", "B905"]
 
 [lint.per-file-ignores]
-"**/tests/**" = ["F401", "F811"]
-"**/test-fixtures/**" = ["F401", "F811"]
+"**/tests/**" = ["F401", "F811", "S108"]
+"**/test-fixtures/**" = ["F401", "F811", "S108"]
+
+[lint.mccabe]
+max-complexity = 128

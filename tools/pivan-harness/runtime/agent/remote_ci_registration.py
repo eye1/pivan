@@ -507,5 +507,5 @@ def record_merged_change_sizes(root: Path, budget_seconds: float = 60.0) -> None
         import pr_change_size_record
         for outcome in pr_change_size_record.sweep_merged(root, budget_seconds=budget_seconds):
             pr_change_size_record.warn(outcome)
-    except Exception as exc:  # noqa: BLE001 - never affects monitoring
+    except Exception as exc:
         print(f"WARNING: change-size sweep failed: {str(exc)[:200]}", file=sys.stderr)

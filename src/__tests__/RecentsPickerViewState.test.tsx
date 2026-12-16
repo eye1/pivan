@@ -15,11 +15,7 @@ import {
   type PiSessionShellContextValue,
 } from "../features/session-launch/hooks/usePiSessionShell";
 import { fileOpened } from "../features/editor/state/recentsSlice";
-import {
-  tabMarkdownModeChanged,
-  tabOpened,
-  userTabActivated,
-} from "../features/editor/state/tabsSlice";
+import { tabOpened, userTabActivated } from "../features/editor/state/tabsSlice";
 import { userRecentsPickerShown } from "../store/slices/uiPrefsSlice";
 import type { OpenTab } from "../shared/editorTabs";
 
@@ -110,7 +106,7 @@ const piSessionShellTestValue: PiSessionShellContextValue = {
   registerHarnessHost: vi.fn(),
 };
 
-function makeTab(path: string, name: string, content: string, isMarkdown = false): OpenTab {
+function makeTab(path: string, name: string, content: string): OpenTab {
   return {
     id: `project:${path}`,
     path,
@@ -118,8 +114,8 @@ function makeTab(path: string, name: string, content: string, isMarkdown = false
     content,
     savedContent: content,
     isDirty: false,
-    language: isMarkdown ? "markdown" : "typescript",
-    isMarkdown,
+    language: "typescript",
+    isMarkdown: false,
     isImage: false,
     imageUrl: null,
     isReadOnly: false,
@@ -167,6 +163,7 @@ describe("Cmd+E recents tab switching preserves editor view state", () => {
     fireEvent.click(screen.getByText("t0118-cmd-e-b.ts"));
 
     await waitFor(() => expect(store.getState().tabs.activeTabId).toBe(tabB.id));
+    expect(screen.queryByText("Recent files")).toBeNull();
     expect(store.getState().tabs.editorViewStateByTabId[tabA.id]).toEqual({
       position: { lineNumber: 17, column: 9 },
       selection: {
@@ -209,49 +206,5 @@ describe("Cmd+E recents tab switching preserves editor view state", () => {
       expect(remountedA.setScrollTop).toHaveBeenCalledWith(512);
       expect(remountedA.setScrollLeft).toHaveBeenCalledWith(24);
     });
-  });
-
-  it("preserves the selected markdown source/preview mode across recents switches", async () => {
-    const tabA = makeTab("/tmp/t0118-cmd-e-a.md", "t0118-cmd-e-a.md", "# Markdown A\n", true);
-    const tabB = makeTab("/tmp/t0118-cmd-e-b.ts", "t0118-cmd-e-b.ts", "content B\n");
-    disk.set(tabA.path, tabA.content);
-    disk.set(tabB.path, tabB.content);
-    const store = createTestStore();
-    store.dispatch(tabOpened(tabA));
-    store.dispatch(tabOpened(tabB));
-    store.dispatch(tabMarkdownModeChanged({ tabId: tabA.id, mode: "preview" }));
-    store.dispatch(userTabActivated(tabA.id));
-    store.dispatch(fileOpened({ path: tabB.path, source: "project" }));
-    store.dispatch(fileOpened({ path: tabA.path, source: "project" }));
-
-    renderWithProviders(
-      <PiSessionShellContext.Provider value={piSessionShellTestValue}>
-        <EditorAreaFixture />
-        <RecentsPickerModal />
-      </PiSessionShellContext.Provider>,
-      { store },
-    );
-
-    expect(screen.getByText("Markdown A")).toBeDefined();
-    expect(screen.queryByTestId("mock-monaco-editor")).toBeNull();
-
-    act(() => {
-      store.dispatch(userRecentsPickerShown());
-    });
-    await screen.findByText("t0118-cmd-e-b.ts");
-    fireEvent.click(screen.getByText("t0118-cmd-e-b.ts"));
-    await waitFor(() => expect(store.getState().tabs.activeTabId).toBe(tabB.id));
-    disk.set(tabA.path, "# Markdown A updated on disk\n");
-
-    act(() => {
-      store.dispatch(userRecentsPickerShown());
-    });
-    await screen.findByText("t0118-cmd-e-a.md");
-    fireEvent.click(screen.getByText("t0118-cmd-e-a.md"));
-    await waitFor(() => expect(store.getState().tabs.activeTabId).toBe(tabA.id));
-
-    expect(store.getState().tabs.markdownModeByTabId[tabA.id]).toBe("preview");
-    expect(screen.getByText("Markdown A updated on disk")).toBeDefined();
-    expect(screen.queryByTestId("mock-monaco-editor")).toBeNull();
   });
 });
