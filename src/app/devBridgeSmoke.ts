@@ -220,26 +220,29 @@ async function smokeEditShortcuts(
         else Reflect.deleteProperty(navigator, "clipboard");
       }
     }
-    if (selection.getRangeAt(0).cloneContents().textContent === preview.textContent)
+    const range = selection.getRangeAt(0).cloneRange();
+    if (range.cloneContents().textContent === preview.textContent)
       return fail("Select only part of the Markdown preview first");
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    selection.removeAllRanges();
+    selection.addRange(range);
   }
 
-  const webview = getCurrentWebview();
-  await webview.emitTo(
-    { kind: "Webview", label: webview.label },
-    "native-edit-menu-action",
-    "selectAll",
-  );
-  for (let attempt = 0; attempt < 40; attempt += 1) {
+  await getCurrentWebview().emit("native-edit-menu-action", "selectAll");
+  const deadline = performance.now() + 1_500;
+  do {
     const selected = selectsField
       ? field?.selectionStart === 0 && field.selectionEnd === field.value.length
       : selection?.rangeCount &&
         selection.getRangeAt(0).cloneContents().textContent === preview?.textContent;
     if (selected) return { ok: true, synthetic: true, target: selectsField ? "field" : "preview" };
     await new Promise((resolve) => setTimeout(resolve, 25));
-  }
-  return fail("Synthetic Select All did not select the expected target");
+  } while (performance.now() < deadline);
+  return fail("Synthetic Select All did not select the expected target", {
+    target: selectsField ? "field" : "preview",
+    rangeCount: selection?.rangeCount,
+    activeTag: document.activeElement?.tagName,
+  });
 }
 
 export async function handleDevBridgeSmoke(
