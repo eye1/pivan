@@ -1,51 +1,18 @@
 import { invoke } from "./nativeTransport";
 import type { PiSessionOverrides } from "../lib/piSessionOverrides";
+import type {
+  ProtectedRepairRun,
+  RemoteCiRepairInspection,
+  RemoteCiRepairResult,
+} from "../shared/monitoring";
+
+export type {
+  ProtectedRepairRun,
+  RemoteCiRepairInspection,
+  RemoteCiRepairResult,
+} from "../shared/monitoring";
 
 export type RemoteCiRepairAction = "create-only" | "create-and-start";
-import type { ProtectedRepairRun } from "../shared/monitoring";
-export type { ProtectedRepairRun } from "../shared/monitoring";
-type RemoteCiRunFailure = {
-  kind: "no-jobs";
-  status: "completed";
-  conclusion: "failure" | "timed_out" | "action_required";
-  runUrl: string;
-  cause: null;
-};
-export type RemoteCiRepairInspection = {
-  runId: number;
-  attempt: number;
-  headSha: string;
-  scope: "protected-run-v2";
-  selection: string;
-  runFailure?: RemoteCiRunFailure;
-  failures: Array<{
-    jobId: number;
-    name: string;
-    jobUrl: string;
-    conclusion: "failure" | "timed_out" | "action_required";
-  }>;
-  epics: Array<{ path: string; label: string }>;
-  availableEpics: Array<{ path: string; label: string }>;
-  destinationDiagnostics: Array<{
-    epicPath: string;
-    label: string;
-    kind: "setup-required" | "unavailable";
-    message: string;
-  }>;
-};
-export type RemoteCiRepairResult = {
-  key: string;
-  taskPath: string | null;
-  taskId: string | null;
-  publication: { state: "published" | "pending" | "uncertain"; failure?: string | null };
-  start: {
-    state: "authorized" | "not-requested" | "refused" | "uncertain" | "confirmed";
-    message?: string;
-  };
-  replayed: boolean;
-  retryable?: boolean;
-  nextAction: string;
-};
 export type RemoteCiRepairHandler = (
   epicPath: string,
   run: ProtectedRepairRun,

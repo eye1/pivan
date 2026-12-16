@@ -50,11 +50,6 @@
     },
     {
       "flag": "workflowInside",
-      "path": "src/app/useRemoteCiRepair.ts",
-      "reason": "Remote CI repair slice extracts repair launch and duplicate job handling."
-    },
-    {
-      "flag": "workflowInside",
       "path": "src/features/cockpit/hooks/useCockpitActivityHydration.ts",
       "reason": "Debug owns per-view hydration leases: claim selected originals, release them on scope cleanup, and publish only for the current lease. Eligibility and request validity are domain rules."
     },
@@ -67,11 +62,6 @@
       "flag": "workflowInside",
       "path": "src/features/editor/ui/TabEditorPane.tsx",
       "reason": "Keeps mounted Monaco autosave, dirty tracking, native Select All, recents subscriptions and snapshot capture/release next to the editor lifecycle."
-    },
-    {
-      "flag": "workflowInside",
-      "path": "src/features/monitoring/ui/RemoteCiRepairDialog.tsx",
-      "reason": "Remote CI repair slice extracts repair preflight and acceptance workflow."
     },
     {
       "flag": "workflowInside",
@@ -90,11 +80,6 @@
     }
   ],
   "sizes": [
-    {
-      "path": "src/app/useRemoteCiRepair.ts",
-      "bytes": 4992,
-      "reason": "Holds remote repair job identity, in-flight tracking and launch dispatch."
-    },
     {
       "path": "src/features/cockpit/hooks/useCockpitActivityHydration.ts",
       "bytes": 6837,
@@ -119,11 +104,6 @@
       "path": "src/features/kanban/ui/KanbanVelocityDialog.tsx",
       "bytes": 16310,
       "reason": "Holds velocity controls, chart integration and per-epic legend presentation."
-    },
-    {
-      "path": "src/features/monitoring/ui/RemoteCiRepairDialog.tsx",
-      "bytes": 9161,
-      "reason": "Holds the repair target picker, launch options and owner guidance."
     },
     {
       "path": "src/features/session-interaction/hooks/usePiHarnessInputController.ts",

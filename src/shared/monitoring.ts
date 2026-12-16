@@ -70,6 +70,51 @@ export type ProtectedRepairRun = {
   workflowName: string;
 };
 
+type RemoteCiRunFailure = {
+  kind: "no-jobs";
+  status: "completed";
+  conclusion: "failure" | "timed_out" | "action_required";
+  runUrl: string;
+  cause: null;
+};
+
+export type RemoteCiRepairInspection = {
+  runId: number;
+  attempt: number;
+  headSha: string;
+  scope: "protected-run-v2";
+  selection: string;
+  runFailure?: RemoteCiRunFailure;
+  failures: Array<{
+    jobId: number;
+    name: string;
+    jobUrl: string;
+    conclusion: "failure" | "timed_out" | "action_required";
+  }>;
+  epics: Array<{ path: string; label: string }>;
+  availableEpics: Array<{ path: string; label: string }>;
+  destinationDiagnostics: Array<{
+    epicPath: string;
+    label: string;
+    kind: "setup-required" | "unavailable";
+    message: string;
+  }>;
+};
+
+export type RemoteCiRepairResult = {
+  key: string;
+  taskPath: string | null;
+  taskId: string | null;
+  publication: { state: "published" | "pending" | "uncertain"; failure?: string | null };
+  start: {
+    state: "authorized" | "not-requested" | "refused" | "uncertain" | "confirmed";
+    message?: string;
+  };
+  replayed: boolean;
+  retryable?: boolean;
+  nextAction: string;
+};
+
 export type ProtectedBranchCi = {
   repository: string;
   branch: string;
