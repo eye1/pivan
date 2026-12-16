@@ -30,10 +30,13 @@ impl Target {
         if task.canonicalize().map_err(|error| error.to_string())? != task {
             return Err("Kanban task directory is not canonical".into());
         }
-        let (epic_id, task_id) = pivan_domain::workspace::files::screenshot_task_parts(root, task)?;
+        let (epic, task_name) = pivan_domain::workspace::files::screenshot_task_parts(root, task)?;
+        let (Some(epic_id), Some(task_id)) = (epic.get(..5), task_name.get(..5)) else {
+            return Err("Expected canonical epics/Edddd-slug/Tdddd-slug task".into());
+        };
         let admission = crate::task_resource_fence::admit(root)?;
         let mut scratch = root.to_path_buf();
-        for part in [WORKSPACE_SCRATCH_DIR, &epic_id[..5], &task_id[..5]] {
+        for part in [WORKSPACE_SCRATCH_DIR, epic_id, task_id] {
             scratch.push(part);
             match fs::create_dir(&scratch) {
                 Ok(()) => {}

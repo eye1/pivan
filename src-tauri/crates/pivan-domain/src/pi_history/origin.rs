@@ -73,7 +73,7 @@ pub fn attach_origins(entries: Vec<Value>) -> Vec<Value> {
             if let Some(id) = entry.pointer("/origin/toolCallId").and_then(Value::as_str) {
                 if let Some(&index) = pending.get(id) {
                     let origin = entry.get("origin").cloned().unwrap_or_default();
-                    if let Some(fields) = projected[index].as_object_mut() {
+                    if let Some(fields) = projected.get_mut(index).and_then(Value::as_object_mut) {
                         fields.insert("origin".into(), origin.clone());
                     }
                     origins.insert(id.to_string(), origin);

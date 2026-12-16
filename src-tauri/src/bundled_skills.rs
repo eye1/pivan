@@ -129,7 +129,10 @@ fn generation() -> String {
         digest.update((bytes.len() as u64).to_be_bytes());
         digest.update(bytes);
     }
-    format!("{:x}", digest.finalize())[..12].to_string()
+    format!("{:x}", digest.finalize())
+        .chars()
+        .take(12)
+        .collect()
 }
 
 fn real_directory(path: &Path) -> Result<(), String> {

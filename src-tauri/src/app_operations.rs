@@ -199,9 +199,9 @@ fn bounded_read(mut stream: impl Read) -> Result<Vec<u8>, String> {
         if count == 0 {
             break;
         }
-        let remaining = OUTPUT_LIMIT.saturating_sub(output.len());
-        output.extend_from_slice(&buffer[..count.min(remaining)]);
-        exceeded |= count > remaining;
+        let room = OUTPUT_LIMIT.saturating_sub(output.len());
+        output.extend(buffer.into_iter().take(count.min(room)));
+        exceeded |= count > room;
     }
     if exceeded {
         Err("App operation output exceeded 4 MiB; reconcile effects before retry".to_string())

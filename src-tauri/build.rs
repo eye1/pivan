@@ -68,14 +68,11 @@ fn emit_git_build_identity() {
 
 fn package_json_version() -> Option<String> {
     let package_json = std::fs::read_to_string("../package.json").ok()?;
-    let marker = "\"version\"";
-    let marker_index = package_json.find(marker)?;
-    let after_marker = &package_json[marker_index + marker.len()..];
-    let colon_index = after_marker.find(':')?;
-    let after_colon = after_marker[colon_index + 1..].trim_start();
-    let after_open_quote = after_colon.strip_prefix('"')?;
-    let end_quote = after_open_quote.find('"')?;
-    Some(after_open_quote[..end_quote].to_string())
+    let (_, after_marker) = package_json.split_once("\"version\"")?;
+    let (_, after_colon) = after_marker.split_once(':')?;
+    let after_open_quote = after_colon.trim_start().strip_prefix('"')?;
+    let (version, _) = after_open_quote.split_once('"')?;
+    Some(version.to_string())
 }
 
 fn collect_scaffold_paths(

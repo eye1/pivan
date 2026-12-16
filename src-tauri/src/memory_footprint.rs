@@ -19,15 +19,14 @@ pub(super) fn parse_domain(raw: &str, app_pid: u32) -> Result<Vec<Process>, Stri
     {
         return Err("launchd PID domain identity unavailable".into());
     }
-    let starts: Vec<_> = lines
+    let mut starts = lines
         .iter()
         .enumerate()
-        .filter(|(_, line)| **line == "\tservices = {")
-        .map(|(i, _)| i)
-        .collect();
-    if starts.len() != 1 {
-        return Err("launchd services block unavailable".into());
-    }
+        .filter(|(_, line)| **line == "\tservices = {");
+    let (start, _) = starts
+        .next()
+        .filter(|_| starts.next().is_none())
+        .ok_or("launchd services block unavailable")?;
     let mut processes = vec![Process {
         pid: app_pid,
         kind: Kind::App,
@@ -36,17 +35,16 @@ pub(super) fn parse_domain(raw: &str, app_pid: u32) -> Result<Vec<Process>, Stri
     let mut pids = HashSet::from([app_pid]);
     let mut services = HashSet::new();
     let mut closed = false;
-    for line in &lines[starts[0] + 1..] {
+    for line in lines.iter().skip(start + 1) {
         if *line == "\t}" {
             closed = true;
             break;
         }
         let fields: Vec<_> = line.split_whitespace().collect();
-        if fields.len() != 3 {
+        let &[pid, _, name] = fields.as_slice() else {
             return Err("malformed launchd service row".into());
-        }
-        let pid: u32 = fields[0].parse().or(Err("invalid launchd service PID"))?;
-        let name = fields[2];
+        };
+        let pid: u32 = pid.parse().or(Err("invalid launchd service PID"))?;
         let kind = if name == "com.apple.WebKit.WebContent"
             || name.starts_with("com.apple.WebKit.WebContent.")
         {
@@ -90,7 +88,7 @@ fn drain(stream: &mut impl Read, output: &mut Vec<u8>) -> Result<bool, String> {
             if output.len() + n > OUTPUT_LIMIT {
                 return Err("discovery output limit exceeded".into());
             }
-            output.extend_from_slice(&buffer[..n]);
+            output.extend(buffer.into_iter().take(n));
             Ok(false)
         }
         Err(err)

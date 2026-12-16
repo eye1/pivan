@@ -62,15 +62,10 @@ pub fn value_u64(raw: &Value, key: &str) -> u64 {
 }
 
 pub fn is_exact_concurrent_kanban_overwrite_error(message: &str) -> bool {
-    let Some(marker_index) = message.find(CONCURRENT_KANBAN_OVERWRITE_MARKER) else {
+    let Some((_, rest)) = message.split_once(CONCURRENT_KANBAN_OVERWRITE_MARKER) else {
         return false;
     };
-    let path = message[marker_index + CONCURRENT_KANBAN_OVERWRITE_MARKER.len()..]
-        .trim()
-        .lines()
-        .next()
-        .unwrap_or("")
-        .trim();
+    let path = rest.trim().lines().next().unwrap_or("").trim();
 
     !path.is_empty() && (path == "kanban.json" || path.ends_with("/kanban.json"))
 }
