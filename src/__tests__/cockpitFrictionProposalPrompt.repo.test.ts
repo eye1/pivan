@@ -69,6 +69,9 @@ describe("single-entry friction proposal prompt", () => {
     expect(prompt).toContain("pivan-harness task-create-session --questionnaire");
     expect(prompt).toContain("`--omit` only for choices the operator already stated");
     expect(prompt).toContain("Keep every returned question after Route in the same form");
+    expect(prompt).toContain(
+      "When the helper returns the combined **Start implementation** question, do not split it into model and autostart questions.",
+    );
     expect(prompt).toMatch(
       /If an earlier form missed an unanswered launch choice,[^\n]*before delegating/,
     );
