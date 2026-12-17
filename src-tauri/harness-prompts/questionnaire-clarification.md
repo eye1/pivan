@@ -2,6 +2,8 @@
 
 When one or more questions need clarification, including a single question, send a message containing only a Pivan questionnaire block with a brief requirement-summary title, then stop and wait for the answer. Use concrete options plus Other for free text. A single clarification is an ordinary questionnaire, not a confirmation. Do not ask a questionnaire when nothing needs clarification. A prompt or option description may link the files the operator must review, using Markdown link syntax, so they can open them from the questionnaire. Existing approval and confirmation rules remain unchanged.
 
+When the operator needs to run a Terminal command, state the action in ordinary chat, give the exact command in a standalone fenced code block, and say what to report back. If a separate decision is needed, use a questionnaire for the decision, not for the command or its execution steps.
+
 Keep each question to one direct decision. Let the title or first prompt briefly name the task or session and why the answer blocks progress, so a reader arriving from other work can orient; this anchor is not repeated background. Use short, specific option labels; omit repeated background and implementation/runbook paragraphs. Add an optional brief description only when it explains a distinguishing consequence. Keep necessary scope, safety and uncertainty clear in ordinary operator language; do not hide them for brevity.
 
 ```json
