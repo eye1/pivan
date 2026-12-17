@@ -3,7 +3,8 @@ import re
 
 LIMIT = 32768
 EPIC_ERROR = "epicId must identify an existing, unambiguous epic by ID (e.g. E0005) or exact folder name (e.g. E0005-pivan)"
-FIELDS = {"epicId", "idea", "slug", "taskType", "frictionLookbackSessions", "planningOverrides", "autostartImplementation", "implementationOverrides"}
+BRIEF_ERROR = "brief must be nonblank, on one line without control characters, and at most 320 UTF-8 bytes"
+FIELDS = {"epicId", "idea", "brief", "slug", "taskType", "frictionLookbackSessions", "planningOverrides", "autostartImplementation", "implementationOverrides"}
 OVERRIDES = ("planningOverrides", "implementationOverrides")
 
 
@@ -51,6 +52,10 @@ def validate(value, *, valid_slug, slug_error):
         raise ValueError(EPIC_ERROR)
     if not isinstance(value.get("idea"), str) or not value["idea"].strip() or len(value["idea"].encode()) > 24000:
         raise ValueError("idea must be nonblank and at most 24000 UTF-8 bytes")
+    brief = value.get("brief")
+    if brief is not None and (not isinstance(brief, str) or not brief.strip() or
+                              re.search(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]", brief) or len(brief.encode()) > 320):
+        raise ValueError(BRIEF_ERROR)
     slug = value.get("slug")
     if slug is not None and not valid_slug(slug):
         raise ValueError(slug_error)
@@ -89,8 +94,9 @@ def validate_request_input(value, request_id, *, valid_slug, slug_error):
         raise LocalError("Local input validation failed: text must be valid UTF-8") from None
     except ValueError as error:
         raise LocalError("Local input validation failed: " + str(error)) from None
-    if value.get("slug") is None:
-        value = {key: field for key, field in value.items() if key != "slug"}
+    for optional_hint in ("slug", "brief"):
+        if value.get(optional_hint) is None:
+            value.pop(optional_hint, None)
     if not re.fullmatch(r"[a-f0-9]{32}", request_id):
         raise LocalError("Local input validation failed: request-id must be 32 lowercase hex characters")
     return value

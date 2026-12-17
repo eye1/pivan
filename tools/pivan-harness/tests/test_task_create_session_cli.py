@@ -64,12 +64,13 @@ def main(tmp_path, monkeypatch, capsys, workspace):
     return invoke
 
 
-def test_help_recommends_an_optional_refinable_slug_without_channel(monkeypatch):
+def test_help_explains_the_brief_and_refinable_slug_without_channel(monkeypatch):
     monkeypatch.delenv("PIVAN_TASK_START_CHANNEL", raising=False)
     result = run([sys.executable, str(MODULE), "--help"], check=True)
     assert "optional slug" in result.stdout
     assert "Pass a proposed slug" in result.stdout
     assert "guided Create can refine it" in result.stdout
+    assert "optional brief" in result.stdout and "not creator context" in result.stdout
     assert "epic ID (E0005) or exact folder name (E0005-pivan)" in result.stdout
 
 
@@ -113,13 +114,15 @@ def test_public_cli_dispatch_preserves_escaped_stdin(channel, workspace):
     env = isolated_env({"PIVAN_TASK_START_CHANNEL": str(channel)}, workspace=workspace)
     args = [sys.executable, str(entry), "--workspace", str(workspace), "task-create-session",
             "--input", "-", "--request-id", REQUEST_ID]
-    raw = json.dumps({**VALUE, "epicId": "E0005-pivan"})
+    (channel / "create-context.json").write_text('{"taskCreateSession":1,"briefHint":1}')
+    value = {**VALUE, "brief": 'See "billing" at a glance.'}
+    raw = json.dumps({**value, "epicId": "E0005-pivan"})
     outcome = {"requestId": REQUEST_ID, "status": "started", "creatorSessionId": "fixture", "message": "Started fixture"}
     (channel / f"create-outcome-{REQUEST_ID}.json").write_text(json.dumps(outcome))
     result = run(args, input=raw, cwd=workspace, env=env, timeout=10)
     assert result.stderr == "" and SECRET not in result.stdout
     assert result.returncode == 0 and json.loads(result.stdout) == outcome
-    assert json.loads((channel / f"create-request-{REQUEST_ID}.json").read_text())["input"] == VALUE
+    assert json.loads((channel / f"create-request-{REQUEST_ID}.json").read_text())["input"] == value
     assert not (channel / "nope").exists() and not (workspace / "nope").exists()
 
 

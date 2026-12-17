@@ -11,6 +11,7 @@ import { deriveTaskBriefSelection } from "../../kanban/model/kanbanBoard";
 import type { KanbanMetadata } from "../../../shared/kanban";
 import type { CreateSessionIntake } from "../../../store/slices/harnessSlice";
 import { TaskCockpitBrief } from "./TaskCockpitBrief";
+import { TaskCockpitCreateRequest } from "./TaskCockpitCreateRequest";
 
 export function TaskCockpitHeader({
   epic,
@@ -39,17 +40,15 @@ export function TaskCockpitHeader({
     <section className="task-cockpit-header">
       <div className="task-cockpit-title-block">
         <div className="task-cockpit-title-row">
-          {brief && brief.source !== "task slug" ? <TaskCockpitBrief text={brief.text} /> : null}
+          {brief && brief.source !== "task slug" ? (
+            <TaskCockpitBrief>{brief.text}</TaskCockpitBrief>
+          ) : null}
           {epic ? <span className="task-cockpit-epic-chip">{epic.id}</span> : null}
           <div className="task-cockpit-title">
             {task ? `${task.id} — ${task.slug}` : "No live task"}
           </div>
           {!task && createRequest ? (
-            <TaskCockpitBrief
-              key={createRequest.sessionId}
-              label="Create request"
-              text={`Type: ${createRequest.intake.taskTypeLabel}\n\n${createRequest.intake.idea || "No rough idea was given."}`}
-            />
+            <TaskCockpitCreateRequest key={createRequest.sessionId} intake={createRequest.intake} />
           ) : null}
           {task ? (
             <TaskStatusCockpitMeta

@@ -4,6 +4,8 @@ pub const RECORD_LIMIT: u64 = 32768;
 pub const CAPACITY: usize = 64;
 const SLUG_ERROR: &str =
     "slug must be 1–64 lowercase letters or digits separated by optional single hyphens";
+const BRIEF_ERROR: &str =
+    "brief must be nonblank, on one line without control characters, and at most 320 UTF-8 bytes";
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -22,6 +24,8 @@ pub struct Overrides {
 pub struct Input {
     pub epic_id: String,
     pub idea: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub brief: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub slug: Option<String>,
     pub task_type: Option<String>,
@@ -69,6 +73,12 @@ impl Request {
         {
             return Err(SLUG_ERROR.into());
         }
+        if value
+            .pointer("/input/brief")
+            .is_some_and(|brief| !brief.is_null() && !brief.is_string())
+        {
+            return Err(BRIEF_ERROR.into());
+        }
         serde_json::from_value(value).map_err(|_e| "Invalid creation request schema".into())
     }
 
@@ -87,6 +97,15 @@ impl Request {
             return Err(
                 "Invalid creator version, ID, epicId or idea (maximum 24000 UTF-8 bytes)".into(),
             );
+        }
+        if input.brief.as_deref().is_some_and(|brief| {
+            brief.trim().is_empty()
+                || brief.len() > 320
+                || brief
+                    .chars()
+                    .any(|c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'))
+        }) {
+            return Err(BRIEF_ERROR.into());
         }
         if input.slug.as_deref().is_some_and(|slug| !valid_slug(slug)) {
             return Err(SLUG_ERROR.into());

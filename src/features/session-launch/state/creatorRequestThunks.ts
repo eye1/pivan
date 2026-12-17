@@ -65,7 +65,12 @@ export const reconcileCreatorRequests = createAsyncThunk<void, { workspaceRoot: 
             intake,
             sessionOverrides: input.planningOverrides,
             implementationOverrides: input.implementationOverrides,
-            delegation: { claim, rpcSessionId: claimed.creatorSessionId, workspaceRoot },
+            delegation: {
+              claim,
+              rpcSessionId: claimed.creatorSessionId,
+              workspaceRoot,
+              brief: input.brief ?? undefined,
+            },
           }),
         ).unwrap();
         await creatorRequestOperation(claim, "started");

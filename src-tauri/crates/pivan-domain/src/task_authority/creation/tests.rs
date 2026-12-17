@@ -11,6 +11,7 @@ fn defaults_and_independent_overrides_are_strict_data() {
     assert!(default.validate().is_ok());
     assert!(!default.input.autostart_implementation);
     assert_eq!(default.input.slug, None);
+    assert_eq!(default.input.brief, None);
     let input = serde_json::json!({"epicId":"E0005","idea":"idea","planningOverrides":{"thinkingLevel":"max"},"autostartImplementation":true,"implementationOverrides":{"model":{"provider":"openai","id":"gpt-6-sol"},"thinkingLevel":"off"}});
     let explicit = request(input).unwrap();
     assert!(explicit.validate().is_ok());
@@ -76,6 +77,37 @@ fn optional_slug_uses_task_folder_syntax_and_bounds() {
         let result = request(serde_json::json!({"epicId":"E0005","idea":"idea","slug":slug}))
             .and_then(|parsed| parsed.validate());
         assert_eq!(result, Err(SLUG_ERROR.into()));
+    }
+}
+#[test]
+fn optional_brief_has_independent_text_and_utf8_bounds() {
+    let idea = "  Keep `billing` literal.\nSecond line.";
+    for brief in [
+        Value::Null,
+        "Keep <billing> readable.".into(),
+        "é".repeat(160).into(),
+    ] {
+        let parsed =
+            request(serde_json::json!({"epicId":"E0005","idea":idea,"brief":brief})).unwrap();
+        assert_eq!(parsed.validate(), Ok(()));
+        assert_eq!(parsed.input.idea, idea);
+        assert_eq!(parsed.input.brief.as_deref(), brief.as_str());
+        assert_eq!(
+            serde_json::to_value(&parsed.input).unwrap().get("brief"),
+            brief.as_str().map(|_| &brief)
+        );
+    }
+    for invalid in [
+        Value::from(""),
+        "\u{2003}".into(),
+        "two\nlines".into(),
+        "two\u{2028}lines".into(),
+        "é".repeat(161).into(),
+        42.into(),
+    ] {
+        let result = request(serde_json::json!({"epicId":"E0005","idea":idea,"brief":invalid}))
+            .and_then(|parsed| parsed.validate());
+        assert_eq!(result, Err(BRIEF_ERROR.into()));
     }
 }
 #[test]
