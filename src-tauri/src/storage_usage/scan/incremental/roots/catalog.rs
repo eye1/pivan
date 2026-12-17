@@ -145,35 +145,12 @@ impl Catalog {
             self.tasks_complete = false;
         }
     }
-    pub(super) fn step(&mut self, now: i64) -> Result<DiscoveryStep, &'static str> {
-        let mut result = DiscoveryStep {
-            roots: vec![],
-            sample: None,
-            task: None,
-            gone: None,
-        };
-        if self.frames.is_empty() {
-            if let Some((path, category)) = self.queue.pop() {
-                self.last_category = category;
-                match self.open(path.clone(), category, 0, now) {
-                    Ok(desc) => {
-                        self.seen.insert(desc.key());
-                        result.roots.push(desc);
-                    }
-                    Err("root-missing") => {
-                        result.gone = Some(path);
-                        self.complete(category);
-                    }
-                    Err(reason) => {
-                        self.failed = true;
-                        return Err(reason);
-                    }
-                }
-                return Ok(result);
-            }
-            self.complete = true;
-            return Ok(result);
-        }
+
+    fn update_and_validate_frames(
+        &mut self,
+        now: i64,
+        result: &mut DiscoveryStep,
+    ) -> Result<bool, &'static str> {
         for frame in &mut self.frames {
             frame.clock_changed |= now < frame.last_wall;
             frame.last_wall = now;
@@ -193,7 +170,7 @@ impl Catalog {
                     if level == 0 {
                         self.complete(category);
                     }
-                    return Ok(result);
+                    return Ok(false);
                 }
                 Err(e) => return Err(io_reason(e)),
             };
@@ -206,79 +183,80 @@ impl Catalog {
             }
             self.churn |= current != frame.desc.identity;
         }
-        let frame = self.frames.last_mut().ok_or("catalog-error")?;
-        let Some(name) = frame.stream.next().map_err(io_reason)? else {
-            let frame = self.frames.pop().ok_or("catalog-error")?;
-            let current = match pin(&frame.desc.path).and_then(|f| Node::file(&f)) {
-                Ok(node) => node,
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                    self.churn = true;
-                    result.gone = Some(frame.desc.path);
-                    if frame.level == 0 {
-                        self.complete(frame.desc.category);
-                    }
-                    return Ok(result);
-                }
-                Err(e) => return Err(io_reason(e)),
-            };
-            if !current.same_directory(frame.desc.identity) {
-                return Err(if current.device != frame.desc.identity.device {
-                    "device-changed"
-                } else {
-                    "filesystem-changed"
-                });
-            }
-            if frame.level == 0 {
-                self.complete(frame.desc.category);
-            }
-            result.sample = Some((
-                frame.desc.clone(),
-                Sample {
-                    shallow: None,
-                    identity: frame.desc.identity,
-                    start: frame.start,
-                    end: frame.end,
-                    sequence: 0,
-                    clock_changed: frame.clock_changed,
-                    non_shared_sample_bytes: frame.bytes,
-                    shared: frame
-                        .shared
-                        .values()
-                        .map(|s| Membership {
-                            node: s.node,
-                            category: s.owner,
-                            uncertain: s.uncertain,
-                        })
-                        .collect(),
-                    directories: vec![frame.desc.identity.identity()],
-                    churn: false,
-                },
-            ));
-            return Ok(result);
-        };
-        let name_c = CString::new(name.as_bytes()).map_err(|_e| "unsafe-or-unreadable")?;
-        let node = match Node::at(frame.file.as_raw_fd(), &name_c) {
-            Ok(n) => n,
+        Ok(true)
+    }
+
+    fn complete_last_frame(
+        &mut self,
+        mut result: DiscoveryStep,
+    ) -> Result<DiscoveryStep, &'static str> {
+        let frame = self.frames.pop().ok_or("catalog-error")?;
+        let current = match pin(&frame.desc.path).and_then(|f| Node::file(&f)) {
+            Ok(node) => node,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
                 self.churn = true;
+                result.gone = Some(frame.desc.path);
+                if frame.level == 0 {
+                    self.complete(frame.desc.category);
+                }
                 return Ok(result);
             }
             Err(e) => return Err(io_reason(e)),
         };
-        if node.device != frame.desc.identity.device {
-            return Err("device-changed");
+        if !current.same_directory(frame.desc.identity) {
+            return Err(if current.device != frame.desc.identity.device {
+                "device-changed"
+            } else {
+                "filesystem-changed"
+            });
         }
-        let path = frame.desc.path.join(&name);
-        if path.as_os_str().len() > MAX_PATH {
-            return Err("resource-bound");
+        if frame.level == 0 {
+            self.complete(frame.desc.category);
         }
-        let category = frame.desc.category;
+        result.sample = Some((
+            frame.desc.clone(),
+            Sample {
+                shallow: None,
+                identity: frame.desc.identity,
+                start: frame.start,
+                end: frame.end,
+                sequence: 0,
+                clock_changed: frame.clock_changed,
+                non_shared_sample_bytes: frame.bytes,
+                shared: frame
+                    .shared
+                    .values()
+                    .map(|s| Membership {
+                        node: s.node,
+                        category: s.owner,
+                        uncertain: s.uncertain,
+                    })
+                    .collect(),
+                directories: vec![frame.desc.identity.identity()],
+                churn: false,
+            },
+        ));
+        Ok(result)
+    }
+
+    #[allow(clippy::too_many_arguments, reason = "filesystem entry attributes")]
+    fn step_on_node(
+        &mut self,
+        name: &std::ffi::OsStr,
+        name_c: &std::ffi::CString,
+        path: std::path::PathBuf,
+        category: ScanCategory,
+        node: Node,
+        result: &mut DiscoveryStep,
+        now: i64,
+    ) -> Result<(), &'static str> {
+        let frame = self.frames.last_mut().ok_or("catalog-error")?;
         if node.directory {
-            let child = match open_at(frame.file.as_raw_fd(), &name_c) {
+            let child = match open_at(frame.file.as_raw_fd(), name_c) {
                 Ok(child) => child,
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
                     self.churn = true;
-                    return Ok(result);
+                    return Ok(());
                 }
                 Err(e) => return Err(io_reason(e)),
             };
@@ -292,7 +270,7 @@ impl Catalog {
             }
             let discover = frame.level == 0
                 && (matches!(category, Worktrees | TaskFiles)
-                    || (category == OtherScratch && selector(&name, b'E', false).is_some()));
+                    || (category == OtherScratch && selector(name, b'E', false).is_some()));
             if discover {
                 let level = frame.level + 1;
                 let desc = self.push(child, path, category, level, now)?;
@@ -316,7 +294,7 @@ impl Catalog {
                             path.parent()
                                 .and_then(Path::file_name)
                                 .and_then(|n| selector(n, b'E', true)),
-                            selector(&name, b'T', true),
+                            selector(name, b'T', true),
                         ) {
                             result.task = Some(((epic, task), path.clone()));
                         }
@@ -360,6 +338,71 @@ impl Catalog {
                     .ok_or("numeric-overflow")?;
             }
         }
+        Ok(())
+    }
+
+    pub(super) fn step(&mut self, now: i64) -> Result<DiscoveryStep, &'static str> {
+        let mut result = DiscoveryStep {
+            roots: vec![],
+            sample: None,
+            task: None,
+            gone: None,
+        };
+        if self.frames.is_empty() {
+            if let Some((path, category)) = self.queue.pop() {
+                self.last_category = category;
+                match self.open(path.clone(), category, 0, now) {
+                    Ok(desc) => {
+                        self.seen.insert(desc.key());
+                        result.roots.push(desc);
+                    }
+                    Err("root-missing") => {
+                        result.gone = Some(path);
+                        self.complete(category);
+                    }
+                    Err(reason) => {
+                        self.failed = true;
+                        return Err(reason);
+                    }
+                }
+                return Ok(result);
+            }
+            self.complete = true;
+            return Ok(result);
+        }
+        if !self.update_and_validate_frames(now, &mut result)? {
+            return Ok(result);
+        }
+        let frame = self.frames.last_mut().ok_or("catalog-error")?;
+        let Some(name) = frame.stream.next().map_err(io_reason)? else {
+            return self.complete_last_frame(result);
+        };
+        let name_c = CString::new(name.as_bytes()).map_err(|_e| "unsafe-or-unreadable")?;
+        let node = match Node::at(frame.file.as_raw_fd(), &name_c) {
+            Ok(n) => n,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                self.churn = true;
+                return Ok(result);
+            }
+            Err(e) => return Err(io_reason(e)),
+        };
+        if node.device != frame.desc.identity.device {
+            return Err("device-changed");
+        }
+        let path = frame.desc.path.join(&name);
+        if path.as_os_str().len() > MAX_PATH {
+            return Err("resource-bound");
+        }
+        let category = frame.desc.category;
+        self.step_on_node(
+            name.as_os_str(),
+            &name_c,
+            path,
+            category,
+            node,
+            &mut result,
+            now,
+        )?;
         if self.seen.len() > MAX_ROOTS {
             return Err("resource-bound");
         }

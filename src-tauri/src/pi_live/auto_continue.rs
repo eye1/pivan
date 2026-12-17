@@ -73,6 +73,66 @@ fn task_authority(handle: &PiRpcSessionHandle, sid: &str, task: &str, history: &
         })
 }
 
+fn check_and_decide_continuation(
+    handle: &mut PiRpcSessionHandle,
+    live: &mut super::recovery::LiveRecovery,
+    mut pending: Pending,
+    value: &Value,
+    sid: &str,
+) -> Option<(
+    pivan_domain::pi_live::auto_continue::Model,
+    bool,
+    Option<String>,
+    u8,
+    recording::Target,
+)> {
+    if !live.auto_continue_healthy()
+        || !live.auto_continue.unobstructed()
+        || settings().ok().as_ref() != Some(&pending.settings)
+    {
+        return None;
+    }
+    let Ok(record) = recording::Target::open(&pending.task) else {
+        return None;
+    };
+    if !task_authority(handle, sid, &pending.task, &pending.history) {
+        return None;
+    }
+    let cap = pending.settings.cap();
+    let (model, escalated, reason) = match &pending.stage {
+        Stage::Probe => {
+            let model = idle_model(value, &pending.history)?;
+            match live.auto_continue.decision(&pending.settings) {
+                Decision::Continue => (model, false, None),
+                Decision::Stop => {
+                    let count = u16::from(live.auto_continue.count()) + 1;
+                    (
+                        model,
+                        false,
+                        Some(format!("Stopped {count} times without a recorded blocker.")),
+                    )
+                }
+                Decision::Escalate(model) => {
+                    pending.id = live.auto_continue.next_id();
+                    let request = json!({"type":"set_model", "id":pending.id, "provider":model.provider(), "modelId":model.id()});
+                    if handle.write_stdin(&request.to_string()).is_ok() {
+                        pending.stage = Stage::Escalation(model);
+                        live.auto_continue.set_pending(pending);
+                        return None;
+                    }
+                    (
+                        model,
+                        true,
+                        Some("Automatic continuation stopped: could not request the escalation model.".into()),
+                    )
+                }
+            }
+        }
+        Stage::Escalation(model) => (model.clone(), true, escalation_failure(value, model)),
+    };
+    Some((model, escalated, reason, cap, record))
+}
+
 impl<R: Runtime, B: Read, C: FnMut() -> u64> NativeLiveStream<'_, R, B, C> {
     pub(super) fn begin_auto_continue(&mut self) {
         if !matches!(self.child.try_wait(), Ok(None)) {
@@ -140,49 +200,13 @@ impl<R: Runtime, B: Read, C: FnMut() -> u64> NativeLiveStream<'_, R, B, C> {
         let Ok(mut live) = identity.lock() else {
             return;
         };
-        let Some(mut pending) = live.auto_continue.take_pending(&value["id"]) else {
+        let Some(pending) = live.auto_continue.take_pending(&value["id"]) else {
             return;
         };
-        if !live.auto_continue_healthy()
-            || !live.auto_continue.unobstructed()
-            || settings().ok().as_ref() != Some(&pending.settings)
-        {
+        let Some((model, escalated, reason, cap, record)) =
+            check_and_decide_continuation(handle, &mut live, pending, value, sid)
+        else {
             return;
-        }
-        let Ok(record) = recording::Target::open(&pending.task) else {
-            return;
-        };
-        if !task_authority(handle, sid, &pending.task, &pending.history) {
-            return;
-        }
-        let (model, escalated, reason) = match &pending.stage {
-            Stage::Probe => {
-                let Some(model) = idle_model(value, &pending.history) else {
-                    return;
-                };
-                match live.auto_continue.decision(&pending.settings) {
-                    Decision::Continue => (model, false, None),
-                    Decision::Stop => {
-                        let count = u16::from(live.auto_continue.count()) + 1;
-                        (
-                            model,
-                            false,
-                            Some(format!("Stopped {count} times without a recorded blocker.")),
-                        )
-                    }
-                    Decision::Escalate(model) => {
-                        pending.id = live.auto_continue.next_id();
-                        let request = json!({"type":"set_model", "id":pending.id, "provider":model.provider(), "modelId":model.id()});
-                        if handle.write_stdin(&request.to_string()).is_ok() {
-                            pending.stage = Stage::Escalation(model);
-                            live.auto_continue.set_pending(pending);
-                            return;
-                        }
-                        (model, true, Some("Automatic continuation stopped: could not request the escalation model.".into()))
-                    }
-                }
-            }
-            Stage::Escalation(model) => (model.clone(), true, escalation_failure(value, model)),
         };
         let id = live.auto_continue.next_id();
         let mut reason = reason;
@@ -201,7 +225,6 @@ impl<R: Runtime, B: Read, C: FnMut() -> u64> NativeLiveStream<'_, R, B, C> {
         }
         live.auto_continue.set_stopped(reason.is_some());
         let count = live.auto_continue.count();
-        let cap = pending.settings.cap();
         let mut notice = reason.clone().unwrap_or_else(|| {
             if escalated {
                 format!("Automatic continue {count} on the escalation model")

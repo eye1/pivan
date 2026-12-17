@@ -317,6 +317,10 @@ impl LiveRecovery {
             }
             return true;
         }
+        self.apply_event_type(&mut value, wire_bytes);
+        false
+    }
+    fn apply_event_type(&mut self, value: &mut Value, wire_bytes: usize) {
         match value.get("type").and_then(Value::as_str).unwrap_or("") {
             "agent_start" | "turn_start" => self.running = true,
             "message_update" => {
@@ -362,23 +366,7 @@ impl LiveRecovery {
                     Some("select" | "confirm" | "input" | "editor")
                 ) =>
             {
-                if wire_bytes <= 32_768 {
-                    if let pivan_domain::pi_live::PiRpcEvent::Question {
-                        id,
-                        method,
-                        title,
-                        options,
-                        message,
-                    } = super::wire::map_extension_ui_request_event(&value)
-                    {
-                        self.question = Some(
-                            json!({"id":id, "method":method, "title":title, "options":options, "message":message}),
-                        );
-                    }
-                } else {
-                    self.invalid =
-                        Some("Outstanding question exceeds the bounded recovery window".into());
-                }
+                self.apply_question_event(value, wire_bytes);
             }
             "session_info_changed" => {
                 self.name = value
@@ -420,18 +408,39 @@ impl LiveRecovery {
                         )
                     ) =>
             {
-                self.partial = None;
-                self.partial_unavailable = false;
-                self.tools.clear();
-                self.question = None;
-                self.name = None;
-                self.invalid = None;
-                self.compacting = false;
-                self.running = false;
+                self.apply_session_navigation_response();
             }
             _ => {}
         }
-        false
+    }
+    fn apply_question_event(&mut self, value: &Value, wire_bytes: usize) {
+        if wire_bytes <= 32_768 {
+            if let pivan_domain::pi_live::PiRpcEvent::Question {
+                id,
+                method,
+                title,
+                options,
+                message,
+            } = super::wire::map_extension_ui_request_event(value)
+            {
+                self.question = Some(
+                    json!({"id":id, "method":method, "title":title, "options":options, "message":message}),
+                );
+            }
+        } else {
+            self.invalid = Some("Outstanding question exceeds the bounded recovery window".into());
+        }
+    }
+
+    fn apply_session_navigation_response(&mut self) {
+        self.partial = None;
+        self.partial_unavailable = false;
+        self.tools.clear();
+        self.question = None;
+        self.name = None;
+        self.invalid = None;
+        self.compacting = false;
+        self.running = false;
     }
 
     fn cut(&mut self, mut reply: Value) -> Result<Cut, String> {

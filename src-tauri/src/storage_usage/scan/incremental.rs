@@ -113,6 +113,14 @@ pub(in super::super) struct Session {
     resource_limit: Option<&'static str>,
 }
 
+struct CycleScanState {
+    cause: &'static str,
+    failure: bool,
+    invalidated: bool,
+    steps: usize,
+    touched: ByCategory<bool>,
+}
+
 impl Session {
     fn issue(&mut self, category: ScanCategory, reason: &'static str) {
         let row = &mut self.rows[category];
@@ -559,15 +567,16 @@ impl Session {
             started.elapsed()
         })
     }
-    fn cycle_with_clock(
+
+    // scan state
+    fn run_scan_phase(
         &mut self,
-        binding: ScanBinding<&Path>,
-        cancelled: &AtomicBool,
+        binding: ScanBinding<PathBuf>,
         max_entries: usize,
-        max_time: Duration,
-        elapsed: impl Fn() -> Duration,
-    ) -> Cycle {
-        let binding = binding.owned();
+        max_time: std::time::Duration,
+        elapsed: &impl Fn() -> std::time::Duration,
+        cancelled: &std::sync::atomic::AtomicBool,
+    ) -> CycleScanState {
         if self.binding.as_ref() != Some(&binding) {
             *self = Self::default();
             self.binding = Some(binding);
@@ -638,15 +647,34 @@ impl Session {
                 self.reject_unit(unit, reason);
             }
         }
-        let covered_steps = self.sweep_steps;
-        let shared_inodes = self.shared.len();
-        let all_done = !self.units.is_empty() && self.units.iter().all(|u| u.done);
-        let mut rows = self.rows.clone();
+        CycleScanState {
+            cause,
+            failure,
+            invalidated,
+            steps,
+            touched,
+        }
+    }
+
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "scan cycle finalization parameters"
+    )]
+    fn finalize_cycle_rows(
+        &mut self,
+        state: &mut CycleScanState,
+        rows: &mut ByCategory<Category>,
+        all_done: bool,
+        max_entries: usize,
+        max_time: std::time::Duration,
+        elapsed: &impl Fn() -> std::time::Duration,
+        cancelled: &std::sync::atomic::AtomicBool,
+    ) {
         if !self.changed {
-            if steps >= max_entries && !all_done {
-                cause = "entry-budget";
+            if state.steps >= max_entries && !all_done {
+                state.cause = "entry-budget";
             } else if elapsed() >= max_time && !all_done {
-                cause = "time-budget";
+                state.cause = "time-budget";
             }
             for (i, row) in rows.entries_mut() {
                 let unit_done = self.units.unit(i.unit_owner()).is_some_and(|u| u.done);
@@ -658,7 +686,7 @@ impl Session {
                 let verified = unit_done
                     && (self.shared_bytes[i] == 0 || predecessors_done)
                     && row.reasons.is_empty();
-                row.attempted = touched[i]
+                row.attempted = state.touched[i]
                     || !row.reasons.is_empty()
                     || (verified && !self.reported_complete[i]);
                 if verified {
@@ -668,7 +696,7 @@ impl Session {
                         .filter(|n| *n <= MAX_BYTES);
                     if row.allocated_bytes.is_none() {
                         row.reasons.push("numeric-overflow");
-                        failure = true;
+                        state.failure = true;
                     }
                 }
                 if verified && row.allocated_bytes.is_some() {
@@ -678,8 +706,8 @@ impl Session {
                     if row.allocated_bytes.is_some() {
                         row.status = "partial";
                     }
-                    if !row.reasons.contains(&cause) {
-                        row.reasons.push(cause);
+                    if !row.reasons.contains(&state.cause) {
+                        row.reasons.push(state.cause);
                     }
                     if self.shared_seen[i] {
                         row.reasons.push("shared-links-unresolved");
@@ -690,21 +718,15 @@ impl Session {
             for row in rows.iter_mut() {
                 row.status = "partial";
                 row.attempted = true;
-                row.reasons.push(cause);
+                row.reasons.push(state.cause);
             }
         }
-        let unresolved_shared = self
-            .shared_counts
-            .entries()
-            .filter(|(category, _)| rows[*category].status != "complete")
-            .map(|(_, n)| n)
-            .sum();
         if cancelled.load(Ordering::Acquire) {
             self.invalidate();
-            cause = "cancelled";
+            state.cause = "cancelled";
             for row in rows.iter_mut() {
                 row.status = "partial";
-                row.reasons.push(cause);
+                row.reasons.push(state.cause);
             }
         } else if all_done && !self.retain_completed {
             self.restart = true;
@@ -712,7 +734,7 @@ impl Session {
             self.shared.clear();
             self.directories.clear();
         }
-        failure |= rows.iter().any(|r| {
+        state.failure |= rows.iter().any(|r| {
             r.reasons.iter().any(|r| {
                 matches!(
                     *r,
@@ -729,8 +751,11 @@ impl Session {
                 )
             })
         });
-        if failure && cause != "cancelled" {
-            cause = rows
+    }
+
+    fn update_cause_on_failure(state: &mut CycleScanState, rows: &ByCategory<Category>) {
+        if state.failure && state.cause != "cancelled" {
+            state.cause = rows
                 .iter()
                 .flat_map(|r| &r.reasons)
                 .copied()
@@ -749,12 +774,46 @@ impl Session {
                             | "resource-bound"
                     )
                 })
-                .unwrap_or(cause);
+                .unwrap_or(state.cause);
         }
+    }
+
+    fn cycle_with_clock(
+        &mut self,
+        binding: ScanBinding<&Path>,
+        cancelled: &AtomicBool,
+        max_entries: usize,
+        max_time: Duration,
+        elapsed: impl Fn() -> Duration,
+    ) -> Cycle {
+        let mut state =
+            self.run_scan_phase(binding.owned(), max_entries, max_time, &elapsed, cancelled);
+
+        let covered_steps = self.sweep_steps;
+        let shared_inodes = self.shared.len();
+        let all_done = !self.units.is_empty() && self.units.iter().all(|u| u.done);
+        let mut rows = self.rows.clone();
+        self.finalize_cycle_rows(
+            &mut state,
+            &mut rows,
+            all_done,
+            max_entries,
+            max_time,
+            &elapsed,
+            cancelled,
+        );
+        Self::update_cause_on_failure(&mut state, &rows);
+        let unresolved_shared: usize = self
+            .shared_counts
+            .entries()
+            .filter(|(category, _)| rows[*category].status != "complete")
+            .map(|(_, n)| n)
+            .sum();
+
         let complete = rows.iter().all(|r| r.status == "complete");
-        let outcome = if cause == "cancelled" {
+        let outcome = if state.cause == "cancelled" {
             "cancelled"
-        } else if failure {
+        } else if state.failure {
             "failure"
         } else if complete {
             "success"
@@ -763,15 +822,15 @@ impl Session {
         };
         Cycle {
             rows,
-            stage: if self.changed || invalidated || cause == "filesystem-changed" {
+            stage: if self.changed || state.invalidated || state.cause == "filesystem-changed" {
                 "invalidated"
             } else if complete {
                 "complete"
             } else {
                 "collecting"
             },
-            cause: if complete { "complete" } else { cause },
-            steps: steps as u64,
+            cause: if complete { "complete" } else { state.cause },
+            steps: state.steps as u64,
             covered_steps,
             shared_inodes,
             unresolved_shared,

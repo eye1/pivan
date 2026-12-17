@@ -248,31 +248,113 @@ impl<R: Runtime> EventLoopEmitter<R> {
         pending_file_edits: &mut PendingFileEditMap,
     ) {
         match event {
+            e @ (PiRpcEvent::ToolUse { .. }
+            | PiRpcEvent::ToolResult { .. }
+            | PiRpcEvent::Question { .. }
+            | PiRpcEvent::ToolExecutionUpdate { .. }
+            | PiRpcEvent::ToolCallStart { .. }
+            | PiRpcEvent::ToolCallDelta { .. }
+            | PiRpcEvent::ToolCallEnd { .. }) => {
+                self.handle_io_events(e, tool_call_acc, pending_file_edits);
+            }
+            e @ (PiRpcEvent::TextDelta(_)
+            | PiRpcEvent::ThinkingDelta(_)
+            | PiRpcEvent::ThinkingEnd
+            | PiRpcEvent::MessageEnd { .. }
+            | PiRpcEvent::AssistantBoundary { .. }
+            | PiRpcEvent::AgentStart
+            | PiRpcEvent::TurnStart
+            | PiRpcEvent::AgentEnd { .. }
+            | PiRpcEvent::AgentSettled { .. }
+            | PiRpcEvent::TurnEnd
+            | PiRpcEvent::QueueUpdate { .. }
+            | PiRpcEvent::Progress { .. }
+            | PiRpcEvent::Response { .. }
+            | PiRpcEvent::CompactionStart { .. }
+            | PiRpcEvent::CompactionEnd { .. }
+            | PiRpcEvent::Error { .. }
+            | PiRpcEvent::Skipped(_)) => self.handle_session_events(e),
+        }
+    }
+
+    pub(super) fn handle_session_events(&self, event: PiRpcEvent) {
+        match event {
             PiRpcEvent::TextDelta(delta) => self.emit_text_delta(delta),
             PiRpcEvent::ThinkingDelta(delta) => self.emit_thinking_delta(delta),
             PiRpcEvent::ThinkingEnd => self.emit("pi-rpc:thinking-end", self.session_payload()),
-            PiRpcEvent::MessageEnd { message } => self.emit(
-                "pi-rpc:message-end",
-                PiRpcEventPayload {
-                    session_id: self.sid.clone(),
-                    data: message,
-                    ..Default::default()
-                },
-            ),
+            PiRpcEvent::MessageEnd { message } => self.emit_message_end_payload(message),
             PiRpcEvent::AssistantBoundary {
                 message,
                 will_retry,
-            } => {
-                self.emit(
-                    "pi-rpc:message-end",
-                    PiRpcEventPayload {
-                        session_id: self.sid.clone(),
-                        data: Some(message),
-                        ..Default::default()
-                    },
-                );
-                self.handle_agent_end(will_retry);
+            } => self.handle_assistant_boundary_event(message, will_retry),
+            PiRpcEvent::AgentStart => self.handle_agent_start("agent_start"),
+            PiRpcEvent::TurnStart => self.handle_agent_start("turn_start"),
+            PiRpcEvent::AgentEnd { will_retry } => self.handle_agent_end(will_retry),
+            PiRpcEvent::AgentSettled { aborted } => self.handle_done(aborted),
+            PiRpcEvent::TurnEnd => self.handle_progress(
+                "turn_end".to_string(),
+                "Turn ended; awaiting Pi settlement".to_string(),
+            ),
+            PiRpcEvent::QueueUpdate {
+                steering_count,
+                follow_up_count,
+            } => self.handle_queue_update(steering_count, follow_up_count),
+            PiRpcEvent::Progress {
+                event_type,
+                message,
+                attempt,
+                max_attempts,
+                delay_ms,
+                will_retry,
+                transient_connection,
+            } => self.emit_progress_event(
+                event_type,
+                message,
+                attempt,
+                max_attempts,
+                delay_ms,
+                will_retry,
+                transient_connection,
+            ),
+            PiRpcEvent::Response {
+                id,
+                command,
+                data,
+                success,
+                error,
+            } => self.emit_response(id, command, data, success, error),
+            PiRpcEvent::CompactionStart { reason } => self.handle_compaction_start(reason),
+            PiRpcEvent::CompactionEnd {
+                reason,
+                result,
+                aborted,
+                will_retry,
+                error_message,
+            } => self.handle_compaction_end(reason, result, aborted, will_retry, error_message),
+            PiRpcEvent::Error {
+                message,
+                is_context_overflow,
+            } => self.emit_error(message, is_context_overflow),
+            PiRpcEvent::Skipped(_) => {}
+            PiRpcEvent::ToolUse { .. }
+            | PiRpcEvent::ToolResult { .. }
+            | PiRpcEvent::Question { .. }
+            | PiRpcEvent::ToolExecutionUpdate { .. }
+            | PiRpcEvent::ToolCallStart { .. }
+            | PiRpcEvent::ToolCallDelta { .. }
+            | PiRpcEvent::ToolCallEnd { .. } => {
+                unreachable!("IO event dispatched to session handler")
             }
+        }
+    }
+
+    pub(super) fn handle_io_events(
+        &self,
+        event: PiRpcEvent,
+        tool_call_acc: &mut ToolCallAccumulator,
+        pending_file_edits: &mut PendingFileEditMap,
+    ) {
+        match event {
             PiRpcEvent::ToolUse { id, name, input } => {
                 self.handle_tool_use(id, name, input, pending_file_edits);
             }
@@ -297,88 +379,22 @@ impl<R: Runtime> EventLoopEmitter<R> {
                 options,
                 message,
             } => self.emit_question(id, method, title, options, message),
-            PiRpcEvent::AgentStart => self.handle_agent_start("agent_start"),
-            PiRpcEvent::TurnStart => self.handle_agent_start("turn_start"),
-            PiRpcEvent::AgentEnd { will_retry } => self.handle_agent_end(will_retry),
-            PiRpcEvent::AgentSettled { aborted } => self.handle_done(aborted),
-            PiRpcEvent::TurnEnd => self.handle_progress(
-                "turn_end".to_string(),
-                "Turn ended; awaiting Pi settlement".to_string(),
-            ),
-            PiRpcEvent::QueueUpdate {
-                steering_count,
-                follow_up_count,
-            } => self.handle_queue_update(steering_count, follow_up_count),
             PiRpcEvent::ToolExecutionUpdate {
                 tool_use_id,
                 name,
                 input,
                 partial_result,
             } => self.handle_tool_execution_update(tool_use_id, name, input, partial_result),
-            PiRpcEvent::Progress {
-                event_type,
-                message,
-                attempt,
-                max_attempts,
-                delay_ms,
-                will_retry,
-                transient_connection,
-            } => self.emit(
-                "pi-rpc:progress",
-                PiRpcEventPayload {
-                    session_id: self.sid.clone(),
-                    event_type: Some(event_type),
-                    message: Some(message),
-                    attempt,
-                    max_attempts,
-                    delay_ms,
-                    will_retry,
-                    transient_connection: transient_connection.then_some(true),
-                    ..Default::default()
-                },
-            ),
-            PiRpcEvent::Response {
-                id,
-                command,
-                data,
-                success,
-                error,
-            } => self.emit_response(id, command, data, success, error),
-            PiRpcEvent::CompactionStart { reason } => self.handle_compaction_start(reason),
-            PiRpcEvent::CompactionEnd {
-                reason,
-                result,
-                aborted,
-                will_retry,
-                error_message,
-            } => self.handle_compaction_end(reason, result, aborted, will_retry, error_message),
             PiRpcEvent::ToolCallStart {
                 content_index,
                 tool_name,
                 tool_call_id,
-            } => {
-                let entry = tool_call_acc.entry(content_index).or_default();
-                if tool_call_id.is_empty() || entry.tool_call_id != tool_call_id {
-                    *entry = ToolCallAccumulatorEntry {
-                        tool_name,
-                        tool_call_id,
-                        ..Default::default()
-                    };
-                }
-                self.emit(
-                    "pi-rpc:toolcall-update",
-                    PiRpcEventPayload {
-                        session_id: self.sid.clone(),
-                        id: Some(streaming_tool_call_update_id(
-                            &entry.tool_call_id,
-                            content_index,
-                        )),
-                        name: Some(entry.tool_name.clone()),
-                        input: Some(serde_json::Value::String(entry.args_json.clone())),
-                        ..Default::default()
-                    },
-                );
-            }
+            } => self.handle_tool_call_start_event(
+                content_index,
+                tool_name,
+                tool_call_id,
+                tool_call_acc,
+            ),
             PiRpcEvent::ToolCallDelta {
                 content_index,
                 delta,
@@ -388,23 +404,138 @@ impl<R: Runtime> EventLoopEmitter<R> {
                 tool_call_id,
                 tool_name,
                 args_json,
-            } => {
-                self.handle_tool_call_end(
-                    content_index,
-                    tool_call_id,
-                    tool_name,
-                    args_json,
-                    tool_call_acc,
-                    pending_file_edits,
-                );
-                self.handle_progress("model_output_end".into(), "Model output ended".into());
+            } => self.handle_tool_call_end_actions(
+                content_index,
+                tool_call_id,
+                tool_name,
+                args_json,
+                tool_call_acc,
+                pending_file_edits,
+            ),
+            PiRpcEvent::TextDelta(_)
+            | PiRpcEvent::ThinkingDelta(_)
+            | PiRpcEvent::ThinkingEnd
+            | PiRpcEvent::MessageEnd { .. }
+            | PiRpcEvent::AssistantBoundary { .. }
+            | PiRpcEvent::AgentStart
+            | PiRpcEvent::TurnStart
+            | PiRpcEvent::AgentEnd { .. }
+            | PiRpcEvent::AgentSettled { .. }
+            | PiRpcEvent::TurnEnd
+            | PiRpcEvent::QueueUpdate { .. }
+            | PiRpcEvent::Progress { .. }
+            | PiRpcEvent::Response { .. }
+            | PiRpcEvent::CompactionStart { .. }
+            | PiRpcEvent::CompactionEnd { .. }
+            | PiRpcEvent::Error { .. }
+            | PiRpcEvent::Skipped(_) => {
+                unreachable!("session event dispatched to IO handler")
             }
-            PiRpcEvent::Error {
-                message,
-                is_context_overflow,
-            } => self.emit_error(message, is_context_overflow),
-            PiRpcEvent::Skipped(_) => {}
         }
+    }
+
+    pub(super) fn emit_message_end_payload(&self, data: Option<serde_json::Value>) {
+        self.emit(
+            "pi-rpc:message-end",
+            PiRpcEventPayload {
+                session_id: self.sid.clone(),
+                data,
+                ..Default::default()
+            },
+        );
+    }
+
+    pub(super) fn handle_assistant_boundary_event(
+        &self,
+        message: serde_json::Value,
+        will_retry: bool,
+    ) {
+        self.emit(
+            "pi-rpc:message-end",
+            PiRpcEventPayload {
+                session_id: self.sid.clone(),
+                data: Some(message),
+                ..Default::default()
+            },
+        );
+        self.handle_agent_end(will_retry);
+    }
+
+    #[allow(clippy::too_many_arguments, reason = "progress event fields")]
+    pub(super) fn emit_progress_event(
+        &self,
+        event_type: String,
+        message: String,
+        attempt: Option<usize>,
+        max_attempts: Option<usize>,
+        delay_ms: Option<u64>,
+        will_retry: Option<bool>,
+        transient_connection: bool,
+    ) {
+        self.emit(
+            "pi-rpc:progress",
+            PiRpcEventPayload {
+                session_id: self.sid.clone(),
+                event_type: Some(event_type),
+                message: Some(message),
+                attempt,
+                max_attempts,
+                delay_ms,
+                will_retry,
+                transient_connection: transient_connection.then_some(true),
+                ..Default::default()
+            },
+        );
+    }
+
+    pub(super) fn handle_tool_call_start_event(
+        &self,
+        content_index: usize,
+        tool_name: String,
+        tool_call_id: String,
+        tool_call_acc: &mut ToolCallAccumulator,
+    ) {
+        let entry = tool_call_acc.entry(content_index).or_default();
+        if tool_call_id.is_empty() || entry.tool_call_id != tool_call_id {
+            *entry = ToolCallAccumulatorEntry {
+                tool_name,
+                tool_call_id,
+                ..Default::default()
+            };
+        }
+        self.emit(
+            "pi-rpc:toolcall-update",
+            PiRpcEventPayload {
+                session_id: self.sid.clone(),
+                id: Some(streaming_tool_call_update_id(
+                    &entry.tool_call_id,
+                    content_index,
+                )),
+                name: Some(entry.tool_name.clone()),
+                input: Some(serde_json::Value::String(entry.args_json.clone())),
+                ..Default::default()
+            },
+        );
+    }
+
+    pub(super) fn handle_tool_call_end_actions(
+        &self,
+        content_index: usize,
+        tool_call_id: String,
+        tool_name: String,
+        args_json: String,
+        tool_call_acc: &mut ToolCallAccumulator,
+        pending_file_edits: &mut PendingFileEditMap,
+    ) {
+        self.handle_tool_call_end(
+            content_index,
+            tool_call_id,
+            tool_name,
+            args_json,
+            tool_call_acc,
+            pending_file_edits,
+        );
+        self.handle_progress("model_output_end".into(), "Model output ended".into());
     }
 
     pub(super) fn emit_text_delta(&self, delta: String) {

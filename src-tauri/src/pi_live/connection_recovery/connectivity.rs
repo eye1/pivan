@@ -138,6 +138,56 @@ fn fixture_result(host: &str) -> Option<bool> {
         .then(|| fixture.join(format!("lookup-restored-{host}")).is_file())
 }
 
+type LiveSessionRef = super::super::recovery::Shared;
+
+fn run_connectivity_probes(
+    probes: &mut Probes,
+    stamp: u64,
+    events: &super::ConnectivityEvents,
+    _online: bool,
+    waiting: &[(&LiveSessionRef, u64, Option<String>)],
+) -> bool {
+    probes.update(
+        stamp,
+        events.current,
+        waiting.iter().filter_map(|(_, _, host)| host.as_deref()),
+    );
+    let mut signalled = false;
+    probes.run_due(
+        stamp,
+        |host| {
+            let (current, online) = connectivity_events();
+            online
+                && current.current == events.current
+                && waiting.iter().any(|(identity, generation, target)| {
+                    target.as_deref() == Some(host)
+                        && identity.lock().is_ok_and(|live| {
+                            live.connection.policy.phase() == Phase::Waiting
+                                && live.connection.policy.generation() == *generation
+                        })
+                })
+                && resolve(host)
+        },
+        |host| {
+            let (current, online) = connectivity_events();
+            if current.current != events.current || !online {
+                return;
+            }
+            for (identity, generation, target_host) in waiting {
+                if target_host.as_deref() == Some(host) {
+                    if let Ok(mut live) = identity.lock() {
+                        let policy = &mut live.connection.policy;
+                        if policy.generation() == *generation {
+                            signalled |= policy.lookup_succeeded(now());
+                        }
+                    }
+                }
+            }
+        },
+    );
+    signalled
+}
+
 pub(super) fn start<R: Runtime>(app: AppHandle<R>) {
     thread::spawn(move || {
         let _worker_already_registered = WORKER.set(thread::current());
@@ -188,45 +238,7 @@ pub(super) fn start<R: Runtime>(app: AppHandle<R>) {
                     }
                 }
             }
-            probes.update(
-                stamp,
-                events.current,
-                waiting.iter().filter_map(|(_, _, host)| host.as_deref()),
-            );
-            let mut signalled = false;
-            probes.run_due(
-                stamp,
-                |host| {
-                    let (current, online) = connectivity_events();
-                    online
-                        && current.current == events.current
-                        && waiting.iter().any(|(identity, generation, target)| {
-                            target.as_deref() == Some(host)
-                                && identity.lock().is_ok_and(|live| {
-                                    live.connection.policy.phase() == Phase::Waiting
-                                        && live.connection.policy.generation() == *generation
-                                })
-                        })
-                        && resolve(host)
-                },
-                |host| {
-                    let (current, online) = connectivity_events();
-                    if current.current != events.current || !online {
-                        return;
-                    }
-                    for (identity, generation, target_host) in &waiting {
-                        if target_host.as_deref() == Some(host) {
-                            if let Ok(mut live) = identity.lock() {
-                                let policy = &mut live.connection.policy;
-                                if policy.generation() == *generation {
-                                    signalled |= policy.lookup_succeeded(now());
-                                }
-                            }
-                        }
-                    }
-                },
-            );
-            if signalled {
+            if run_connectivity_probes(&mut probes, stamp, &events, online, &waiting) {
                 continue;
             }
             let admission = waiting

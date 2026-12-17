@@ -428,8 +428,19 @@ impl Channel {
             }
             self.ensure_current_directory()?;
         }
+        self.validate_and_write_claim(workspace, event_id, &receipt, &request_path, &outcome_path)
+    }
+
+    fn validate_and_write_claim(
+        &mut self,
+        workspace: &Path,
+        event_id: &str,
+        receipt: &pivan_domain::task_authority::Receipt,
+        request_path: &Path,
+        outcome_path: &Path,
+    ) -> Result<Value, String> {
         let validation = (|| {
-            let request: Request = serde_json::from_value(read_json(&request_path)?)
+            let request: Request = serde_json::from_value(read_json(request_path)?)
                 .inspect_err(|e| {
                     eprintln!(
                         "[task-created ready] parse request: {}",
@@ -437,7 +448,7 @@ impl Channel {
                     )
                 })
                 .map_err(|_e| "invalid readiness schema")?;
-            ready::verify(self, workspace, event_id, &receipt, &request)
+            ready::verify(self, workspace, event_id, receipt, &request)
         })();
         let mut result = match validation {
             Ok(()) => json!({"status":"claimed", "taskPath":receipt.task_path}),
@@ -445,7 +456,7 @@ impl Channel {
                 json!({"status":"rejected", "taskPath":receipt.task_path,"message":message})
             }
         };
-        write_json(&outcome_path, &result)?;
+        write_json(outcome_path, &result)?;
         if let Consent::Captured(true, Some(selection)) = &self.ready_consent {
             if result.get("status").and_then(Value::as_str) == Some("claimed") {
                 result

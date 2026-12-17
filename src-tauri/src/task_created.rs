@@ -93,6 +93,104 @@ fn claim(directory: &Path) -> Result<FileLease, String> {
     .held()
 }
 
+fn scan_channels(
+    entries: Vec<std::fs::DirEntry>,
+    workspace: &std::path::Path,
+    session_root: &std::path::Path,
+    resume: Option<&str>,
+) -> Result<(Option<Channel>, usize), String> {
+    let mut retained = entries.len();
+    for entry in entries {
+        let directory = entry.path();
+        if !entry.file_type().map(|t| t.is_dir()).unwrap_or(false) {
+            continue;
+        }
+        let Ok(directory_identity) = notification::identity(&directory) else {
+            continue;
+        };
+        let Ok(raw) = fs::read(directory.join("context.json")) else {
+            continue;
+        };
+        if raw.len() > 16384 {
+            continue;
+        }
+        let Ok(context) = serde_json::from_slice::<Context>(&raw) else {
+            continue;
+        };
+        let modified_at = entry
+            .metadata()
+            .ok()
+            .and_then(|m| m.modified().ok())
+            .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+            .map(|t| t.as_secs())
+            .unwrap_or(context.created_at);
+        if now().saturating_sub(modified_at.max(context.created_at)) > RETENTION_SECONDS {
+            if let Ok(_owner) = claim(&directory) {
+                if notification::identity(&directory).ok().as_ref() == Some(&directory_identity)
+                    && fs::remove_dir_all(&directory).is_ok()
+                {
+                    retained -= 1;
+                    if launch_consent::remove(&directory).is_err() {
+                        eprintln!("task-ready: could not remove expired launch consent");
+                    }
+                }
+            }
+            continue;
+        }
+        if context.schema_version != 1 {
+            return Err("unsupported task-created context version".into());
+        }
+        if resume.is_some_and(|p| Path::new(p) == context.session_path)
+            && context.workspace_root == workspace
+            && entry.file_name() == std::ffi::OsStr::new(&context.origin)
+            && context.session_path
+                == session_root.join(format!("guided-create-{}.jsonl", context.origin))
+        {
+            let owner = claim(&directory)?;
+            if notification::identity(&directory)? != directory_identity
+                || fs::read(directory.join("context.json")).map_err(|e| e.to_string())? != raw
+            {
+                return Err("publication origin unavailable or replaced".into());
+            }
+            let acknowledged_sequence = match fs::read_to_string(directory.join("acknowledged")) {
+                Ok(raw) => raw
+                    .trim()
+                    .parse::<u64>()
+                    .inspect_err(|e| {
+                        eprintln!(
+                            "[task-created] parse ack: {}",
+                            sanitize_diagnostic(&e.to_string())
+                        )
+                    })
+                    .map_err(|_e| "invalid task-created acknowledgment")?,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => 0,
+                Err(e) => return Err(format!("task-created acknowledgment unavailable: {e}")),
+            };
+            let ready_consent = launch_consent::restore(&directory, &context, &directory_identity);
+            bind_planner_history(&directory, &context);
+            return Ok((
+                Some(Channel {
+                    session_path: context.session_path.clone(),
+                    directory_identity,
+                    notification: None,
+                    creator_name_lease: None,
+                    directory,
+                    context,
+                    accepted: Default::default(),
+                    pending_publications: Default::default(),
+                    owner,
+                    attempts: Default::default(),
+                    acknowledged_sequence,
+                    invalidated: false,
+                    ready_consent,
+                }),
+                retained,
+            ));
+        }
+    }
+    Ok((None, retained))
+}
+
 impl Channel {
     pub(crate) fn provision(
         root: &Path,
@@ -115,93 +213,9 @@ impl Channel {
         if entries.len() > 256 {
             return Err("task-created channel retention capacity exceeded".into());
         }
-        let mut retained = entries.len();
-        for entry in entries {
-            let directory = entry.path();
-            if !entry.file_type().map(|t| t.is_dir()).unwrap_or(false) {
-                continue;
-            }
-            let Ok(directory_identity) = notification::identity(&directory) else {
-                continue;
-            };
-            let Ok(raw) = fs::read(directory.join("context.json")) else {
-                continue;
-            };
-            if raw.len() > 16384 {
-                continue;
-            }
-            let Ok(context) = serde_json::from_slice::<Context>(&raw) else {
-                continue;
-            };
-            let modified_at = entry
-                .metadata()
-                .ok()
-                .and_then(|m| m.modified().ok())
-                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-                .map(|t| t.as_secs())
-                .unwrap_or(context.created_at);
-            if now().saturating_sub(modified_at.max(context.created_at)) > RETENTION_SECONDS {
-                if let Ok(_owner) = claim(&directory) {
-                    if notification::identity(&directory).ok().as_ref() == Some(&directory_identity)
-                        && fs::remove_dir_all(&directory).is_ok()
-                    {
-                        retained -= 1;
-                        if launch_consent::remove(&directory).is_err() {
-                            eprintln!("task-ready: could not remove expired launch consent");
-                        }
-                    }
-                }
-                continue;
-            }
-            if context.schema_version != 1 {
-                return Err("unsupported task-created context version".into());
-            }
-            if resume.is_some_and(|p| Path::new(p) == context.session_path)
-                && context.workspace_root == workspace
-                && entry.file_name() == std::ffi::OsStr::new(&context.origin)
-                && context.session_path
-                    == session_root.join(format!("guided-create-{}.jsonl", context.origin))
-            {
-                let owner = claim(&directory)?;
-                if notification::identity(&directory)? != directory_identity
-                    || fs::read(directory.join("context.json")).map_err(|e| e.to_string())? != raw
-                {
-                    return Err("publication origin unavailable or replaced".into());
-                }
-                let acknowledged_sequence = match fs::read_to_string(directory.join("acknowledged"))
-                {
-                    Ok(raw) => raw
-                        .trim()
-                        .parse::<u64>()
-                        .inspect_err(|e| {
-                            eprintln!(
-                                "[task-created] parse ack: {}",
-                                sanitize_diagnostic(&e.to_string())
-                            )
-                        })
-                        .map_err(|_e| "invalid task-created acknowledgment")?,
-                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => 0,
-                    Err(e) => return Err(format!("task-created acknowledgment unavailable: {e}")),
-                };
-                let ready_consent =
-                    launch_consent::restore(&directory, &context, &directory_identity);
-                bind_planner_history(&directory, &context);
-                return Ok(Some(Self {
-                    session_path: context.session_path.clone(),
-                    directory_identity,
-                    notification: None,
-                    creator_name_lease: None,
-                    directory,
-                    context,
-                    accepted: Default::default(),
-                    pending_publications: Default::default(),
-                    owner,
-                    attempts: Default::default(),
-                    acknowledged_sequence,
-                    invalidated: false,
-                    ready_consent,
-                }));
-            }
+        let (found, retained) = scan_channels(entries, &workspace, session_root, resume)?;
+        if let Some(channel) = found {
+            return Ok(Some(channel));
         }
         if resume.is_some() || !rpc_id.starts_with("guided-create-task-") {
             return Ok(None);

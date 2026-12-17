@@ -152,6 +152,53 @@ pub(crate) fn require_runtime() -> Result<(), String> {
     }
 }
 
+fn collect_pending_starts(
+    directory: &Path,
+    workspace: &Path,
+    attempts: &std::collections::BTreeMap<String, Attempt>,
+) -> Result<Value, String> {
+    let mut requests = Vec::new();
+    let entries = fs::read_dir(directory)
+        .inspect_err(|e| {
+            eprintln!(
+                "[task-start] read dir: {}",
+                sanitize_diagnostic(&e.to_string())
+            )
+        })
+        .map_err(|_e| "Task-start channel unavailable")?
+        .filter(|entry| {
+            !entry.as_ref().is_ok_and(|entry| {
+                models::record_limit(&entry.file_name().to_string_lossy()).is_some()
+            })
+        })
+        .take(260)
+        .collect::<Result<Vec<_>, _>>()
+        .inspect_err(|e| {
+            eprintln!(
+                "[task-start] iter dir: {}",
+                sanitize_diagnostic(&e.to_string())
+            )
+        })
+        .map_err(|_e| "Task-start channel unreadable")?;
+    if entries.len() >= 260 {
+        return Err("Task-start request capacity reached".into());
+    }
+    for entry in entries {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if let Some(id) = name
+            .strip_prefix("request-")
+            .and_then(|s| s.strip_suffix(".json"))
+            .filter(|id| valid_id(id))
+        {
+            if !attempts.contains_key(id) && !directory.join(format!("outcome-{id}.json")).exists()
+            {
+                requests.push(json!({"id":id,"workspaceRoot":workspace}));
+            }
+        }
+    }
+    Ok(json!(requests))
+}
+
 impl Channel {
     pub(crate) fn provision(
         root: &Path,
@@ -361,47 +408,7 @@ impl Channel {
             };
         }
         if operation == "pending" {
-            let mut requests = Vec::new();
-            let entries = fs::read_dir(&self.directory)
-                .inspect_err(|e| {
-                    eprintln!(
-                        "[task-start] read dir: {}",
-                        sanitize_diagnostic(&e.to_string())
-                    )
-                })
-                .map_err(|_e| "Task-start channel unavailable")?
-                .filter(|entry| {
-                    !entry.as_ref().is_ok_and(|entry| {
-                        models::record_limit(&entry.file_name().to_string_lossy()).is_some()
-                    })
-                })
-                .take(260)
-                .collect::<Result<Vec<_>, _>>()
-                .inspect_err(|e| {
-                    eprintln!(
-                        "[task-start] iter dir: {}",
-                        sanitize_diagnostic(&e.to_string())
-                    )
-                })
-                .map_err(|_e| "Task-start channel unreadable")?;
-            if entries.len() >= 260 {
-                return Err("Task-start request capacity reached".into());
-            }
-            for entry in entries {
-                let name = entry.file_name().to_string_lossy().into_owned();
-                if let Some(id) = name
-                    .strip_prefix("request-")
-                    .and_then(|s| s.strip_suffix(".json"))
-                    .filter(|id| valid_id(id))
-                {
-                    if !self.attempts.contains_key(id)
-                        && !self.directory.join(format!("outcome-{id}.json")).exists()
-                    {
-                        requests.push(json!({"id":id,"workspaceRoot":workspace}));
-                    }
-                }
-            }
-            return Ok(json!(requests));
+            return collect_pending_starts(&self.directory, workspace, &self.attempts);
         }
         let id = id
             .filter(|id| valid_id(id))

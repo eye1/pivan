@@ -334,6 +334,130 @@ impl<'a> Decoder<'a> {
     }
 }
 
+fn decode_sample(d: &mut Decoder, budget: &mut Budget) -> Result<Option<Sample>> {
+    if !d.boolean()? {
+        return Ok(None);
+    }
+    let identity = d.node()?;
+    let shallow = if d.boolean()? {
+        let mut digest = [0; 32];
+        for byte in &mut digest {
+            *byte = d.byte()?;
+        }
+        Some(digest)
+    } else {
+        None
+    };
+    let start = d.signed()?;
+    let end = d.signed()?;
+    let sequence = d.number()?;
+    let clock_changed = d.boolean()?;
+    let mut non_shared_sample_bytes = ByCategory::default();
+    for n in non_shared_sample_bytes.iter_mut() {
+        *n = d.number()?;
+    }
+    let churn = d.boolean()?;
+    let n = d.count(MAX_IDENTITIES)?;
+    charge(&mut budget.memberships, n, MAX_MEMBERSHIPS).map_err(|_e| "cache-invalid")?;
+    let shared = d.vector(n, 70, |d| {
+        Ok(Membership {
+            node: d.node()?,
+            category: ScanCategory::try_from(d.byte()?)?,
+            uncertain: d.boolean()?,
+        })
+    })?;
+    let mut seen = std::collections::HashSet::new();
+    seen.try_reserve(shared.len())
+        .map_err(|_e| "cache-allocation-bound")?;
+    if shared.iter().any(|m| !seen.insert(m.node.identity())) {
+        return Err("cache-invalid");
+    }
+    let n = d.count(MAX_DIRECTORY_IDS)?;
+    charge(&mut budget.directories, n, MAX_DIRECTORY_IDS).map_err(|_e| "cache-invalid")?;
+    let directories = d.vector(n, 16, |d| Ok((d.number()?, d.number()?)))?;
+    Ok(Some(Sample {
+        shallow,
+        identity,
+        start,
+        end,
+        sequence,
+        clock_changed,
+        non_shared_sample_bytes,
+        churn,
+        shared,
+        directories,
+    }))
+}
+
+fn decode_one_record(d: &mut Decoder, budget: &mut Budget) -> Result<(String, Record)> {
+    let path = d.blob(MAX_PATH)?;
+    charge(&mut budget.paths, path.len(), MAX_ROOT_PATH_BYTES).map_err(|_e| "cache-invalid")?;
+    if std::str::from_utf8(path).is_err() {
+        return Err("cache-invalid");
+    }
+    let path = PathBuf::from(std::ffi::OsString::from_vec(path.to_vec()));
+    let desc = Descriptor {
+        path,
+        category: ScanCategory::try_from(d.byte()?)?,
+        container: d.boolean()?,
+        identity: d.node()?,
+    };
+    let sample = decode_sample(d, budget)?;
+    let life = match d.byte()? {
+        0 => Life::Unknown,
+        1 => Life::Active,
+        2 => Life::Closed(d.episode()?),
+        _ => return Err("cache-invalid"),
+    };
+    let final_episode = if d.boolean()? {
+        Some(d.episode()?)
+    } else {
+        None
+    };
+    let policy = Policy {
+        life,
+        final_episode,
+        final_until: d.optional_time()?,
+        selected: d.number()?,
+        dirty: d.boolean()?,
+    };
+    let error = match d.byte()? {
+        0 => None,
+        1 => Some(RootFailure::UnsafeOrUnreadable),
+        2 => Some(RootFailure::IoError),
+        3 => Some(RootFailure::FilesystemChanged),
+        4 => Some(RootFailure::UnsafeDescendant),
+        5 => Some(RootFailure::OverlappingRoot),
+        6 => Some(RootFailure::DeviceChanged),
+        7 => Some(RootFailure::ResourceBound),
+        8 => Some(RootFailure::DepthBound),
+        9 => Some(RootFailure::NumericOverflow),
+        10 => Some(RootFailure::CatalogError),
+        11 => Some(RootFailure::CacheInvalid),
+        _ => return Err("cache-invalid"),
+    };
+    let last_attempt = d.optional_time()?;
+    let retry_at = d.optional_time()?;
+    let key = desc.key();
+    let record = Record {
+        content_revision: 0,
+        desc,
+        sample,
+        policy,
+        error,
+        last_attempt,
+        retry_at,
+        admitted: false,
+        failure_stage: None,
+        resource_limit: None,
+        sampled_mono: None,
+        age_at_bind: 0,
+        retry_mono: None,
+        final_mono: None,
+    };
+    Ok((key, record))
+}
+
 pub(super) fn decode(
     scope: &Scope,
     bytes: &[u8],
@@ -352,123 +476,7 @@ pub(super) fn decode(
     let mut records = BTreeMap::new();
     let mut budget = Budget::default();
     for _ in 0..count {
-        let path = d.blob(MAX_PATH)?;
-        charge(&mut budget.paths, path.len(), MAX_ROOT_PATH_BYTES).map_err(|_e| "cache-invalid")?;
-        if std::str::from_utf8(path).is_err() {
-            return Err("cache-invalid");
-        }
-        let path = PathBuf::from(std::ffi::OsString::from_vec(path.to_vec()));
-        let desc = Descriptor {
-            path,
-            category: ScanCategory::try_from(d.byte()?)?,
-            container: d.boolean()?,
-            identity: d.node()?,
-        };
-        let sample = if d.boolean()? {
-            let identity = d.node()?;
-            let shallow = if d.boolean()? {
-                let mut digest = [0; 32];
-                for byte in &mut digest {
-                    *byte = d.byte()?;
-                }
-                Some(digest)
-            } else {
-                None
-            };
-            let start = d.signed()?;
-            let end = d.signed()?;
-            let sequence = d.number()?;
-            let clock_changed = d.boolean()?;
-            let mut non_shared_sample_bytes = ByCategory::default();
-            for n in non_shared_sample_bytes.iter_mut() {
-                *n = d.number()?;
-            }
-            let churn = d.boolean()?;
-            let n = d.count(MAX_IDENTITIES)?;
-            charge(&mut budget.memberships, n, MAX_MEMBERSHIPS).map_err(|_e| "cache-invalid")?;
-            let shared = d.vector(n, 70, |d| {
-                Ok(Membership {
-                    node: d.node()?,
-                    category: ScanCategory::try_from(d.byte()?)?,
-                    uncertain: d.boolean()?,
-                })
-            })?;
-            let mut seen = std::collections::HashSet::new();
-            seen.try_reserve(shared.len())
-                .map_err(|_e| "cache-allocation-bound")?;
-            if shared.iter().any(|m| !seen.insert(m.node.identity())) {
-                return Err("cache-invalid");
-            }
-            let n = d.count(MAX_DIRECTORY_IDS)?;
-            charge(&mut budget.directories, n, MAX_DIRECTORY_IDS).map_err(|_e| "cache-invalid")?;
-            let directories = d.vector(n, 16, |d| Ok((d.number()?, d.number()?)))?;
-            Some(Sample {
-                shallow,
-                identity,
-                start,
-                end,
-                sequence,
-                clock_changed,
-                non_shared_sample_bytes,
-                churn,
-                shared,
-                directories,
-            })
-        } else {
-            None
-        };
-        let life = match d.byte()? {
-            0 => Life::Unknown,
-            1 => Life::Active,
-            2 => Life::Closed(d.episode()?),
-            _ => return Err("cache-invalid"),
-        };
-        let final_episode = if d.boolean()? {
-            Some(d.episode()?)
-        } else {
-            None
-        };
-        let policy = Policy {
-            life,
-            final_episode,
-            final_until: d.optional_time()?,
-            selected: d.number()?,
-            dirty: d.boolean()?,
-        };
-        let error = match d.byte()? {
-            0 => None,
-            1 => Some(RootFailure::UnsafeOrUnreadable),
-            2 => Some(RootFailure::IoError),
-            3 => Some(RootFailure::FilesystemChanged),
-            4 => Some(RootFailure::UnsafeDescendant),
-            5 => Some(RootFailure::OverlappingRoot),
-            6 => Some(RootFailure::DeviceChanged),
-            7 => Some(RootFailure::ResourceBound),
-            8 => Some(RootFailure::DepthBound),
-            9 => Some(RootFailure::NumericOverflow),
-            10 => Some(RootFailure::CatalogError),
-            11 => Some(RootFailure::CacheInvalid),
-            _ => return Err("cache-invalid"),
-        };
-        let last_attempt = d.optional_time()?;
-        let retry_at = d.optional_time()?;
-        let key = desc.key();
-        let record = Record {
-            content_revision: 0,
-            desc,
-            sample,
-            policy,
-            error,
-            last_attempt,
-            retry_at,
-            admitted: false,
-            failure_stage: None,
-            resource_limit: None,
-            sampled_mono: None,
-            age_at_bind: 0,
-            retry_mono: None,
-            final_mono: None,
-        };
+        let (key, record) = decode_one_record(&mut d, &mut budget)?;
         if records.insert(key, record).is_some() {
             return Err("cache-invalid");
         }
