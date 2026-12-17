@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import posixpath
 import re
+from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -64,3 +65,16 @@ def normalize_read_path(path_str: str, roots: ReadPathRoots) -> str:
     if home_rest is not None:
         return f"~/{home_rest}"
     return path
+
+
+def rank_read_hotspots(
+    sessions: list[tuple[list[tuple[str, int]], Counter[str]]], roots: ReadPathRoots, limit: int,
+) -> list[tuple[str, int]]:
+    shortlist_tie_order = (
+        normalize_read_path(path, roots) for shortlist, _ in sessions for path, _ in shortlist
+    )
+    totals = Counter(dict.fromkeys(shortlist_tie_order, 0))
+    for _, counts in sessions:
+        for path, count in counts.items():
+            totals[normalize_read_path(path, roots)] += count
+    return totals.most_common(limit)

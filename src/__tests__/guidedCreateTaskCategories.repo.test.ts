@@ -263,6 +263,23 @@ describe("Guided Create friction-scan contract", () => {
     },
   );
 
+  it("routes incident timing, related learning and ambiguous failures to evidence review", () => {
+    const prompt = promptFor("friction-scan");
+    for (const text of [
+      "Distinguish historical drag from current incidents even when no owner is named",
+      "whether the remedy was actually in use when each incident happened",
+      "Unknown exposure proves neither recurrence after the fix nor resolution",
+      "distinct tasks/sessions with independent incidents, not retries of the same incident",
+      "A `Learning:` in a directly related trace may suggest a usable remedy or counterexample",
+      "It is not a binding decision or proof of adoption",
+      "A pending CI wait or a standalone search with no match can be expected",
+      "a compound command may have failed for another reason",
+      "Do not dismiss genuine errors or ambiguous signals by keyword or exit code alone",
+      "Keep the original failure evidence",
+    ])
+      expect(prompt).toContain(text);
+  });
+
   it("qualifies, groups and preserves findings without making new work mandatory", () => {
     const prompt = promptFor("friction-scan");
     for (const text of [
@@ -309,7 +326,7 @@ describe("Guided Create friction-scan contract", () => {
       "--recent-entries 50",
       "Group qualified candidates by **signature**",
       "One signature is one finding however often it struck",
-      "compare the installed version with the owner's release before calling the fix incomplete",
+      "A Done owner's unreleased or uninstalled fix is a release or install follow-up, not a duplicate fix ticket",
       "destination or report-only outcome by change type and `PIVAN_SOURCE_AVAILABLE`",
       "no actionable evidence or no task can safely be created",
       "report the bounded findings/blockers and next actions in the session output",
