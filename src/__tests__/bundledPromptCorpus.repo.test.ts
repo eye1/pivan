@@ -324,7 +324,7 @@ describe("app-owned prompt corpus", () => {
       });
       expect(prompt).toContain(["```text", idea, "```"].join("\n"));
       expect(prompt).toContain("`task/task-create.md` → Prepared change, bookkeeping delivery");
-      expect(prompt).toContain("a handoff reference is not Start consent");
+      expect(prompt).toContain("unless Start consent was captured");
       expect(prompt).toContain("## Ready to create (existing epic)");
       expect(prompt).not.toContain("## Autostart implementation");
     },
