@@ -365,12 +365,14 @@ finish or disable GitHub CLI escape-sequence protection. These optional reads us
 the remaining budget and stop on cancellation without changing the failed outcome
 or exit code. This evidence does not grant rerun or merge authority.
 
-When complete Actions identity is verified but only pending/success result snapshots
-straddle a transition, the foreground wait may reobserve at its existing cadence and
-within the same deadline. The original bounded result differences remain in
-`resultTransitionHistory` (with `transitionHistoryTruncated` when capped). A changed
-run, attempt, source or target, known required failure, unverified identity or other
-unknown is not retried away. If the final observation still shows only an eligible
+When complete Actions identity is verified and only pending/success result snapshots
+straddle a transition, the foreground wait may reobserve within the same deadline.
+Once per invocation, an unambiguous pending-to-success transition can bring forward
+one full verification without the cadence pause, if time remains before the reserved
+final observation. Other eligible transitions use the normal cadence. The original
+bounded result differences remain in `resultTransitionHistory` (with
+`transitionHistoryTruncated` when capped). A changed run, attempt, source or target,
+known required failure, unverified identity or other unknown is not retried away. If the final observation still shows only an eligible
 result transition with verified, unchanged identity, it returns `reobserve-eligible`,
 not success or a pending timeout. Other unknowns remain `unknown-scope`. Only a
 fresh internally consistent observation can become ready; checked merge independently

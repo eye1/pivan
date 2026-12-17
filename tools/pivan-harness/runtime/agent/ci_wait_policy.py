@@ -39,6 +39,15 @@ def reserve_pause(now, final_at):
     return max(0, final_at - now)
 
 
+def forward_success_transition(observed):
+    if not observed.get("reobserveEligible") or observed.get("resultTransitionsTruncated"):
+        return False
+    transitions = observed["resultTransitions"]
+    success = ("completed", "success")
+    return (any(item["second"] == success for item in transitions)
+            and all(item["first"] != success for item in transitions))
+
+
 def elapsed_seconds(start, now):
     return round(now - start, 3)
 

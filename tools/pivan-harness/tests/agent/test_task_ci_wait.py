@@ -176,11 +176,55 @@ if [ "$count" -ge 3 ] && [ "$response" = workflow ]; then
 fi
 suffix=first
 if [ "$count" -ge 3 ]; then suffix=ready; fi
+if [ "$CASE" = success-transition ]; then
+  if [ "$count" -eq 3 ] && [ "$response" != jobs ]; then suffix=first; fi
+fi
 if [ -n "$FAILURE_CASE" ]; then suffix=failed; fi
 if [ "$FAILURE_CASE" = active ]; then suffix=active; fi
 exec /bin/cat "$ACTIONS_FIXTURES/$response-$suffix.json"
 ''', root / 'calls')
     return command, {**env, "ACTIONS_FIXTURES": str(fixtures), "ACTIONS_COUNT": str(root / "count")}, root, pending
+
+
+def test_public_cli_rechecks_success_transition_without_full_pause(actions_cli):
+    command, env, root, pending = actions_cli
+    (root / "sitecustomize.py").write_text('''\
+import json, os, sys
+from pathlib import Path
+if Path(sys.argv[0]).name == "rh-task-ci-wait.py":
+    sys.path.insert(0, str(Path(sys.argv[0]).resolve().parent))
+    from ci_wait_cancellation import Cancellation
+    original_pause = Cancellation.pause
+    def record_pause(self, seconds):
+        listing = int(Path(os.environ["ACTIONS_COUNT"]).read_text())
+        with open(os.environ["PAUSE_LOG"], "a") as log:
+            print(json.dumps([listing, seconds]), file=log)
+        original_pause(self, 0)
+    Cancellation.pause = record_pause
+''')
+    pause_log = root / "pauses"
+    result = run(command, env={**env, "CASE": "success-transition", "PAUSE_LOG": str(pause_log),
+                               "PYTHONPATH": str(root)}, timeout=HANG_GUARD_SECONDS)
+    report = json.loads(result.stdout)
+    assert (result.returncode, report["outcome"], report["observations"], report["finalObservation"]) == (
+        0, "ready", 3, False), report
+    assert report["checks"]["state"] == "success" and report["checks"]["identityBinding"] == pending["identityBinding"]
+    assert (report["head"], report["checks"]["run"], report["checks"]["attempt"]) == (HEAD, 20, 2)
+    assert report["resultTransitionHistory"] == [[
+        {"context": "Required CI", "location": location, "first": ["in_progress", None], "second": ["completed", "success"]}
+        for location in ("job", "rebind")
+    ]]
+    api = "api repos/example/fixture"
+    pull = f"{api}/pulls/42"
+    checks = f"{api}/commits/{HEAD}/check-runs?filter=latest&per_page=100&page=1"
+    statuses = f"{api}/commits/{HEAD}/statuses?per_page=100&page=1"
+    identity = "pr view 42 --repo example/fixture --json number,url,state,headRefOid,headRefName,baseRefName"
+    runs = f"{api}/actions/workflows/30/runs?head_sha={HEAD}&branch=feature&event=push&per_page=100&page=1"
+    full_read = (identity, pull, checks, statuses, f"{api}/check-runs/50", f"{api}/actions/runs/20",
+                 f"{api}/actions/workflows/30", runs, f"{api}/actions/runs/20/attempts/2/jobs?per_page=100&page=1",
+                 f"{api}/actions/runs/20", runs, checks, statuses, pull, identity)
+    assert recorded_calls(root / "calls") == [call.split() for call in full_read] * 3
+    assert [json.loads(line) for line in pause_log.read_text().splitlines()] == [[2, 30], [4, 0]]
 
 
 @pytest.mark.parametrize("workflow", ["completed", "queued"])

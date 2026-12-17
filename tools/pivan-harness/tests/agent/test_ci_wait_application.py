@@ -116,19 +116,86 @@ def test_pending_uses_cadence_then_reserved_read(scenario):
     assert report["elapsedSeconds"] == 285 and report["observations"] == 11
 
 
-@pytest.mark.parametrize("later,outcome,final,count", [
-    ([READY], "ready", False, 2),
-    ([PENDING] * 3, "pending-timeout", True, 4),
-    ([DRIFT] * 3, "reobserve-eligible", True, 4),
-    ([{**READY, "identityBinding": [20, 3]}], "unknown-scope", False, 2),
+def test_verified_transition_rechecks_all_effects_without_sleep(scenario):
+    report, effects = scenario([DRIFT, READY])
+    assert (report["outcome"], report["observations"], report["finalObservation"]) == ("ready", 2, False)
+    assert report["checks"] == READY and report["resultTransitionHistory"] == [DRIFT["resultTransitions"]]
+    assert effects == observation(285, "unknown", 0, "result changed") + [("pause", 0)] + observation(285, "success", 0, "ready")
+
+
+@pytest.mark.parametrize("later,outcome", [(PENDING, "pending-timeout"), (DRIFT, "reobserve-eligible")])
+def test_unsettled_recheck_returns_to_cadence_until_reserved_read(scenario, later, outcome):
+    report, effects = scenario([DRIFT, later, later, later], max_seconds=5, interval=2)
+    assert (report["outcome"], report["observations"], report["finalObservation"]) == (outcome, 4, True)
+    assert report["checks"] == later and report["elapsedSeconds"] == 4
+    assert report["resultTransitionHistory"] == [DRIFT["resultTransitions"]] * (4 if later is DRIFT else 1)
+    state, reason = later["state"], later["reason"]
+    assert effects == (observation(4, "unknown", 0, "result changed") + [("pause", 0)]
+                       + observation(4, state, 0, reason) + [("pause", 2)]
+                       + observation(4, state, 2, reason) + [("pause", 2)]
+                       + observation(5, state, 4, reason))
+
+
+FORWARD = DRIFT["resultTransitions"][0]
+REVERSE = {**FORWARD, "first": FORWARD["second"], "second": FORWARD["first"]}
+
+
+@pytest.mark.parametrize("ineligible", [
+    pytest.param({**DRIFT, "resultTransitions": [{**FORWARD, "first": ("queued", None), "second": ("in_progress", None)}]},
+                 id="pending-only"),
+    pytest.param({**DRIFT, "resultTransitions": [REVERSE]}, id="reverse"),
+    pytest.param({**DRIFT, "resultTransitions": [FORWARD, REVERSE]}, id="mixed-directions"),
+    pytest.param({**DRIFT, "resultTransitionsTruncated": True}, id="truncated"),
 ])
-def test_verified_transition_then_fresh_result(scenario, later, outcome, final, count):
-    report, effects = scenario([DRIFT, *later], max_seconds=3, interval=1)
-    assert report["outcome"] == outcome and report["observations"] == count
-    assert report["finalObservation"] == final and report["checks"] == later[-1]
-    assert report["resultTransitionHistory"] == [DRIFT["resultTransitions"]] * (4 if outcome == "reobserve-eligible" else 1)
-    assert effects[:9] == observation(2.4, "unknown", 0, "result changed") + [("pause", 1)]
-    assert sum(effect[0] == "progress" for effect in effects) == count - (outcome == "unknown-scope")
+def test_other_eligible_drift_uses_cadence_and_leaves_one_shot_available(scenario, ineligible):
+    report, effects = scenario([ineligible, DRIFT, READY])
+    assert report["outcome"] == "ready" and report["observations"] == 3
+    assert effects == (observation(285, "unknown", 0, "result changed") + [("pause", 30)]
+                       + observation(285, "unknown", 30, "result changed") + [("pause", 0)]
+                       + observation(285, "success", 30, "ready"))
+
+
+def test_ordinary_unknown_does_not_reobserve(scenario):
+    report, effects = scenario([{**DRIFT, "reobserveEligible": False}])
+    assert report["outcome"] == "unknown-scope" and report["observations"] == 1
+    assert effects == observation(285, "unknown", 0, "result changed")
+
+
+@pytest.mark.parametrize("later,options,outcome", [
+    pytest.param({**READY, "identityBinding": [20, 3]}, {}, "unknown-scope", id="changed-attempt"),
+    pytest.param(READY, {"identity_reads": [PR, PR, PR, {**PR, "headRefOid": "b" * 40}]},
+                 "changed-target", id="changed-head"),
+    pytest.param(READY, {"setup_errors": [None, None, None, RuntimeError("setup changed")]},
+                 "unknown-scope", id="changed-setup"),
+    pytest.param(READY, {"provider_errors": [None, ProviderError("provider failed")]},
+                 "provider-error", id="provider-error"),
+    pytest.param(FAILED, {}, "failed", id="required-failure"),
+])
+def test_expedited_read_cannot_promote_an_untrusted_result(scenario, later, options, outcome):
+    report, effects = scenario([DRIFT, later], **options)
+    assert report["outcome"] == outcome and not report["finalObservation"]
+    assert effects[:9] == observation(285, "unknown", 0, "result changed") + [("pause", 0)]
+    assert [effect for effect in effects if effect[0] == "pause"] == [("pause", 0)]
+
+
+@pytest.mark.parametrize("final_read,outcome", [
+    (READY, "ready"), (DRIFT, "reobserve-eligible"), (BudgetExpired("final read exhausted"), "provider-error"),
+])
+def test_expedited_incomplete_read_leaves_reserved_observation(scenario, final_read, outcome):
+    identities = [PR, PR, PR, BudgetExpired("expedited PR recheck expired")]
+    observations = [DRIFT, READY]
+    if isinstance(final_read, BudgetExpired):
+        identities.append(final_read)
+    else:
+        observations.append(final_read)
+    report, effects = scenario(observations, max_seconds=5, identity_reads=identities)
+    assert report["outcome"] == outcome and report["finalObservation"] == (outcome != "provider-error")
+    assert report["observations"] == (1 if outcome == "provider-error" else 2)
+    assert effects[:9] == observation(4, "unknown", 0, "result changed") + [("pause", 0)]
+    assert effects[9:17] == observation(4, "success", 0, "ready")[:6] + [("pause", 0), ("provider", 5)]
+    if outcome != "provider-error":
+        assert report["incompleteObservation"] == "expedited PR recheck expired"
+        assert report["checks"] == final_read and effects[16:] == observation(5, final_read["state"], 4, final_read["reason"])
 
 
 def test_first_eligible_transition_is_final(scenario):
@@ -139,11 +206,11 @@ def test_first_eligible_transition_is_final(scenario):
     assert effects == observation(4, "pending", 0, "pending") + [("pause", 4)] + observation(5, "unknown", 4, "result changed")
 
 
-def test_cancel_after_drift_keeps_prepared_evidence(scenario):
+def test_cancel_at_expedited_checkpoint_keeps_prepared_evidence(scenario):
     report, effects = scenario([DRIFT], pause_error=Cancelled())
     assert report["outcome"] == "cancelled" and report["observations"] == 1
     assert report["resultTransitionHistory"] == [DRIFT["resultTransitions"]]
-    assert effects == observation(285, "unknown", 0, "result changed") + [("pause", 30)]
+    assert effects == observation(285, "unknown", 0, "result changed") + [("pause", 0)]
 
 
 def test_initial_timeout_leaves_the_reserved_read(scenario):
