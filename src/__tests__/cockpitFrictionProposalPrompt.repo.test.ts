@@ -68,6 +68,26 @@ describe("single-entry friction proposal prompt", () => {
     expect(prompt).toContain("No-ticket outcomes end in prose without a questionnaire");
   });
 
+  it("keeps unanswered launch choices with Route and asks for missed choices before delegating", () => {
+    const prompt = bundledPrompt("cockpit-friction-proposal").content;
+    expect(prompt).toContain("pivan-harness task-create-session --questionnaire");
+    expect(prompt).toContain("`--omit` only for choices the operator already stated");
+    expect(prompt).toContain("Keep every returned question after Route in the same form");
+    expect(prompt).toMatch(
+      /If an earlier form missed an unanswered launch choice,[^\n]*before delegating/,
+    );
+  });
+
+  it("requires a separate Start opt-in and carries the launch choice to guided Create", () => {
+    const prompt = bundledPrompt("cockpit-friction-proposal").content;
+    expect(prompt).toContain("Route approval is not an answer to **Start implementation**");
+    expect(prompt).toMatch(
+      /pass the operator's separate Start choice and any selected implementation model[^\n]*unchanged/,
+    );
+    expect(prompt).toContain("**Don't start** delegates creation only");
+    expect(prompt).toContain("Do not start a task directly");
+  });
+
   it("carries a new-format selected entry with its Type, Layer, Cost and Recurs lines and no routing", () => {
     const body =
       "- Scope: harness\n- Type: tooling-breakdown\n- Layer: cli\n- Finding: head detection\n- Cost: Two failed CI rounds.\n- Recurs: epics/E0007-x/T0391-y/friction.md";
