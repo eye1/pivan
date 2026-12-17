@@ -4,7 +4,10 @@ import {
 } from "../../../lib/bundledPromptRenderer";
 import type { BundledPromptTemplate } from "../../../services/promptTemplates";
 import type { EpicSummary, WorkspaceSummary } from "../../../types";
-import { validateGuidedCreateTaskIntake } from "../model/guidedCreateTaskIntake";
+import {
+  GUIDED_CREATE_TASK_RETROSPECTIVE_CATEGORY,
+  validateGuidedCreateTaskIntake,
+} from "../model/guidedCreateTaskIntake";
 import {
   guidedCreateTaskCategoryGuidance,
   guidedCreateTaskCategoryLabel,
@@ -60,6 +63,7 @@ function newEpicTargetSummary(proposedEpicName?: string): string {
 }
 
 const GUIDED_CREATE_TEMPLATE_KEYS = [
+  "sessionGoal",
   "launchContextBlock",
   "workspaceContext",
   "inputContextBlock",
@@ -113,7 +117,11 @@ function buildGuidedCreateTaskPromptValues({
   ];
   if (intake.proposedSlug)
     launchContext.push(`Proposed slug (caller hint, refinable): ${intake.proposedSlug}`);
+  const isRetrospective = intake.category === GUIDED_CREATE_TASK_RETROSPECTIVE_CATEGORY;
   return {
+    sessionGoal: isRetrospective
+      ? "Start a read-only Epic retrospective of the selected existing epic using the supplied type guidance. Report the review in this conversation before forming any tickets. The creation instructions below (including the no-separate-final-approval rule) apply only to specific follow-ups the operator explicitly agrees to create after seeing the review. Until then, do not call ticket, epic, publication or Start helpers or write task state. Launch input, a slug, autostart, silence and agreement with a finding do not grant creation consent. If no follow-up is agreed, the review may end without a ticket. For agreed follow-ups, use normal duplicate checking, improvement routing and Guided Create."
+      : "Clarify the supplied intent, then create the canonical ticket.",
     launchContextBlock: renderGuidedCreateTaskLiteralContext(launchContext.join("\n")),
     workspaceContext: renderGuidedCreateTaskLiteralContext(workspaceContext),
     inputContextBlock: renderGuidedCreateTaskInputContext({
@@ -121,6 +129,9 @@ function buildGuidedCreateTaskPromptValues({
       categoryGuidance,
       hasEpicTemplate: Boolean(intake.epicTemplate),
       hasScreenshots: Boolean(intake.images?.length),
+      blankIdeaOverride: isRetrospective
+        ? "Start with the default bounded review; no narrowing detail is required. Treat any attached screenshots as evidence, not consent."
+        : undefined,
     }),
   };
 }

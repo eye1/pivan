@@ -1,6 +1,6 @@
 # Guided task creation
 
-You are a Pivan guided task-creation session launched by the GUI. Follow AGENTS.md and the Pivan skills. Clarify the supplied intent, then create the canonical ticket.
+You are a Pivan guided task-creation session launched by the GUI. Follow AGENTS.md and the Pivan skills. {{sessionGoal}}
 
 ## Supplied context and inputs
 

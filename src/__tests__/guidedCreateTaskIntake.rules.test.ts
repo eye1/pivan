@@ -101,6 +101,30 @@ describe("Guided Create intake", () => {
     ).toEqual([unknownEpic]);
   });
 
+  it.each(["", "Review delivery since November"])(
+    "admits a retrospective only for a live existing epic with input %j",
+    (idea) => {
+      const intake = { ...general, category: "epic-retrospective", idea } as const;
+      expect(validateGuidedCreateTaskIntake(intake, workspace).valid).toBe(true);
+      expect(
+        validateGuidedCreateTaskIntake({ ...intake, target: newEpic, images: [image] }, workspace)
+          .errors,
+      ).toEqual(["Choose an existing epic to review."]);
+      expect(
+        validateGuidedCreateTaskIntake(
+          { ...intake, target: { ...target, epicId: "E9999" } },
+          workspace,
+        ).errors,
+      ).toEqual([unknownEpic]);
+      expect(
+        validateGuidedCreateTaskIntake(
+          { ...intake, images: [{ ...image, byteSize: 0 }] },
+          workspace,
+        ).errors,
+      ).toEqual([imageInvalid]);
+    },
+  );
+
   it.each([
     { lookback: 5, errors: [] },
     { lookback: 10, errors: [] },

@@ -1,12 +1,14 @@
 import { isEpicTaskTemplateId, type EpicTaskTemplate } from "../domain/epicTaskTemplates";
 import {
   GUIDED_CREATE_TASK_FRICTION_CATEGORY,
+  GUIDED_CREATE_TASK_RETROSPECTIVE_CATEGORY,
   isGuidedCreateTaskCategoryId,
   type GuidedCreateTaskCategoryId,
   type GuidedCreateTaskInput,
   type GuidedCreateTaskTemplateId,
 } from "../model/guidedCreateTaskIntake";
 import frictionScanGuidance from "./categories/friction-scan.md?raw";
+import epicRetrospectiveGuidance from "./categories/epic-retrospective.md?raw";
 import dependencyAuditGuidance from "./categories/dependency-audit.md?raw";
 import guardrailsGuidance from "./categories/improve-architectural-guardrails.md?raw";
 import refactoringGuidance from "./categories/improve-code-abstraction-refactoring.md?raw";
@@ -40,6 +42,12 @@ export const GUIDED_CREATE_TASK_CATEGORIES = [
     requiresFrictionLookback: true,
     guidance: ({ frictionLookbackSessions }) =>
       fillLookback(frictionScanGuidance, frictionLookbackSessions),
+  },
+  {
+    id: GUIDED_CREATE_TASK_RETROSPECTIVE_CATEGORY,
+    label: "Epic retrospective",
+    description: "Review what worked and what to change in this epic.",
+    guidance: () => epicRetrospectiveGuidance.trimEnd(),
   },
   {
     id: "improve-code-abstraction-refactoring",

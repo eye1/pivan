@@ -21,6 +21,7 @@ const general = {
 } as const;
 const categories = [
   ["friction-scan", "Friction scan"],
+  ["epic-retrospective", "Epic retrospective"],
   ["improve-code-abstraction-refactoring", "Improve code abstraction/refactoring"],
   ["improve-documentation", "Improve documentation"],
   ["improve-architectural-guardrails", "Improve architectural guardrails"],
@@ -92,6 +93,10 @@ describe("Guided Create category routing", () => {
           "offloading necessary validation solely to claim targets are met",
         ])
           expect(prompt).not.toContain(text);
+      }
+      if (category !== "epic-retrospective") {
+        expect(prompt).toContain("Clarify the supplied intent, then create the canonical ticket.");
+        expect(prompt).not.toContain("explicitly agrees to create after seeing the review");
       }
       if (category !== "remove-dormant-code")
         expect(prompt).not.toContain("Category-specific analysis: Remove dormant code");
@@ -207,6 +212,40 @@ describe("Guided Create category routing", () => {
       expect(guidance).not.toContain("src-tauri");
       expect(guidance).not.toContain("T1437");
     }
+  });
+});
+
+describe("Guided Create retrospective contract", () => {
+  it("starts a default review without a scope question and makes no ticket a complete outcome", () => {
+    const prompt = promptFor("epic-retrospective", {
+      idea: "",
+      frictionLookbackSessions: undefined,
+    });
+    const goal = prompt.slice(0, prompt.indexOf("## Supplied context and inputs"));
+    expect(goal).toContain("Start a read-only Epic retrospective of the selected existing epic");
+    expect(goal).toContain("explicitly agrees to create after seeing the review");
+    expect(goal).toContain(
+      "do not call ticket, epic, publication or Start helpers or write task state",
+    );
+    expect(prompt).toContain(
+      "Start with the default bounded review; no narrowing detail is required.",
+    );
+    expect(prompt).toContain("A no-ticket result is complete");
+    expect(prompt).not.toContain("Clarify the supplied intent, then create the canonical ticket.");
+    expect(prompt).not.toContain("pi-session-friction-scan");
+  });
+
+  it("keeps narrowing text literal and the creation boundary active with autostart selected", () => {
+    const idea = "Review delivery only.\n````\n{{sessionGoal}}";
+    const prompt = promptFor("epic-retrospective", { idea, autostartImplementation: true });
+    expect(prompt).toContain(`\`\`\`\`\`text\n${idea}\n\`\`\`\`\``);
+    expect(prompt).toContain(`Target: Existing epic ${epic.id}-${epic.slug}`);
+    expect(prompt).toContain("Use operator additions to narrow a workstream, range or question");
+    expect(prompt).toContain(
+      "autostart, silence and agreement with a finding do not grant creation consent",
+    );
+    expect(prompt).toContain("Autostart implementation — captured operator opt-in");
+    expect(prompt).not.toContain("no narrowing detail is required");
   });
 });
 

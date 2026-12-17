@@ -9,11 +9,13 @@ export function renderGuidedCreateTaskInputContext({
   categoryGuidance,
   hasEpicTemplate,
   hasScreenshots,
+  blankIdeaOverride,
 }: {
   idea: string;
   categoryGuidance: string;
   hasEpicTemplate: boolean;
   hasScreenshots: boolean;
+  blankIdeaOverride?: string;
 }): string {
   const templateContext = categoryGuidance
     ? `### Selected task template/type — original guidance\n\n${renderGuidedCreateTaskLiteralContext(categoryGuidance)}\n\nEnd of original template/type guidance.\n\n`
@@ -25,6 +27,6 @@ export function renderGuidedCreateTaskInputContext({
       : "Use the selected task type's guidance to begin clarification and ask only for material missing details; task type selection alone is not a complete task contract.";
   const operatorContext = idea.trim()
     ? renderGuidedCreateTaskLiteralContext(idea.trim())
-    : `No operator additions were supplied.\n\nApp guidance (not operator-supplied text): ${blankIdeaGuidance}`;
+    : `No operator additions were supplied.\n\nApp guidance (not operator-supplied text): ${blankIdeaOverride ?? blankIdeaGuidance}`;
   return `${templateContext}### Operator additions — rough idea from creation dialog\n\n${operatorContext}\n\nEnd of operator additions.`;
 }

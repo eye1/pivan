@@ -25,6 +25,7 @@ New sessions can take a model and a thinking-level override. Left unset, they us
   | Type                                 | What it looks for                                         |
   | ------------------------------------ | --------------------------------------------------------- |
   | Friction scan                        | Task ideas from trouble recorded in recent sessions       |
+  | Epic retrospective                   | What worked and what to change in an existing epic        |
   | Improve code abstraction/refactoring | Bounded refactors that do not change behavior             |
   | Improve documentation                | Less documentation within size limits, easier to navigate |
   | Improve architectural guardrails     | Rules that live only in prose, turned into failing checks |
@@ -40,7 +41,7 @@ New sessions can take a model and a thinking-level override. Left unset, they us
 - **Implementation autostart overrides.** Model and thinking level for the session that builds it, used when autostart is on.
 - **Autostart implementation.** Starts the task as soon as it has been written, without a stop in Intake. The choice is remembered.
 
-The session asks its questions before it creates anything.
+The session asks its questions before it creates anything. An [Epic retrospective](epic-task-templates.md#epic-retrospective) starts with a review and can end without a ticket.
 
 ## Kanban board
 

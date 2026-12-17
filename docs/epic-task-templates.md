@@ -8,6 +8,7 @@ execution/release consent. On an existing epic, **Rough idea is optional** for
 any built-in type or valid epic-local preset. With no additions, Proceed starts
 clarification from the selected guidance and asks for material missing details.
 General task and new-epic requests still need text or a supported screenshot.
+[Epic retrospective](#epic-retrospective) is only for an existing epic.
 Pending or invalid attachments block Proceed for every type.
 
 The initial Create prompt groups supplied context separately from common creation
@@ -42,6 +43,15 @@ usage history, reports which paths ran and which were skipped, with a reason for
 presents ranked candidates with their maintenance and CI cost, and asks the operator for
 scope before creating one revertible removal ticket. Finding nothing worth removing is a
 valid no-task outcome; analysis deletes nothing and selecting the type grants no Start.
+
+## Epic retrospective
+
+Choose **Epic retrospective** to review one existing epic rather than scan for
+workspace-wide session friction. Leave **Rough idea** blank for a bounded recent sample, or add a
+workstream, time range or question. The review links evidence for what worked, what
+recurs and whether earlier changes reached comparable work. It may find nothing worth
+changing. It creates no report ticket; only follow-ups you explicitly agree to create
+enter normal Guided Create. Launch and autostart choices do not approve follow-ups.
 
 ## Author a preset
 

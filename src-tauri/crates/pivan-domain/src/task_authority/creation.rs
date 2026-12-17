@@ -116,6 +116,7 @@ impl Request {
             category,
             "general"
                 | "friction-scan"
+                | "epic-retrospective"
                 | "improve-code-abstraction-refactoring"
                 | "improve-documentation"
                 | "improve-architectural-guardrails"

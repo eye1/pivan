@@ -25,6 +25,7 @@ fn built_in_types_survive_serialized_request_round_trip_without_execution_consen
     for category in [
         "general",
         "friction-scan",
+        "epic-retrospective",
         "improve-code-abstraction-refactoring",
         "improve-documentation",
         "improve-architectural-guardrails",
@@ -126,6 +127,8 @@ fn rejects_invalid_schema_type_preset_and_implicit_execution() {
     }
     for extra in [
         serde_json::json!({"idea":" "}),
+        serde_json::json!({"taskType":"epic-retrospective","idea":" "}),
+        serde_json::json!({"taskType":"epic-retrospective","epicId":"new"}),
         serde_json::json!({"epicId":"E99999"}),
         serde_json::json!({"taskType":"unknown"}),
         serde_json::json!({"taskType":"increase-test-coverage"}),
