@@ -3,11 +3,11 @@ from __future__ import annotations
 import json
 import re
 from collections import Counter
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 from typing import Any
 
-from friction_read_paths import ReadPathRoots, normalize_read_path
+from friction_read_paths import ReadPathRoots, normalize_read_path, rank_read_hotspots
 
 DEFAULT_LIMIT = 20
 DEFAULT_MIN_TOOLS = 5
@@ -269,6 +269,7 @@ class SessionSummary:
     failure_samples: list[dict[str, str]]
     correction_count: int
     correction_samples: list[str]
+    _read_counts: Counter[str] = field(repr=False)
     thinking_signals: dict[str, Any] | None = None
     skipped: bool = False
     skip_reason: str = ""
@@ -538,7 +539,8 @@ def parse_session(path: Path, rows: list[dict[str, Any]], top_reads: int = DEFAU
         calls_by_tool=dict(calls),
         read_count=int(sum(read_paths.values())),
         unique_reads=len(read_paths),
-        top_reads=[(p, n) for p, n in top],
+        top_reads=top,
+        _read_counts=read_paths,
         bash_count=bash_count,
         failure_count=int(sum(failures_by_cat.values())),
         failures_by_category=dict(failures_by_cat),
@@ -582,7 +584,7 @@ class AggregateSummary:
 
 
 def session_public_dict(session: SessionSummary) -> dict[str, Any]:
-    data = asdict(session)
+    data = {item.name: getattr(session, item.name) for item in fields(session) if not item.name.startswith("_")}
     if not data.get("thinking_signals"):
         data.pop("thinking_signals", None)
     return data
@@ -594,14 +596,12 @@ def summarize(sessions: list[SessionSummary], session_dir: Path, workspace_root:
               read_roots: ReadPathRoots | None = None) -> AggregateSummary:
     read_roots = read_roots or ReadPathRoots(workspace=workspace_root)
     calls_total: Counter = Counter()
-    reads_total: Counter = Counter()
+    eligible = [s for s in sessions if not s.skipped]
     failures_total: Counter = Counter()
     total_tools = 0
     total_reads = 0
     total_failures = 0
     total_corrections = 0
-    scanned = 0
-    skipped = 0
     thinking_records = 0
     thinking_text_chars = 0
     thinking_signals_total: Counter = Counter({name: 0 for name in THINKING_SIGNAL_CATEGORIES})
@@ -620,11 +620,7 @@ def summarize(sessions: list[SessionSummary], session_dir: Path, workspace_root:
         friction_types_total.update(friction_file.types)
         friction_layers_total.update(friction_file.layers)
 
-    for s in sessions:
-        if s.skipped:
-            skipped += 1
-            continue
-        scanned += 1
+    for s in eligible:
         calls_total.update(s.calls_by_tool)
         total_tools += s.tool_count
         total_reads += s.read_count
@@ -638,15 +634,11 @@ def summarize(sessions: list[SessionSummary], session_dir: Path, workspace_root:
             for snippet in s.thinking_signals.get("snippets") or []:
                 if len(thinking_snippets) < DEFAULT_MAX_SNIPPETS:
                     thinking_snippets.append(snippet)
-        for path_str, count in s.top_reads:
-            reads_total[normalize_read_path(path_str, read_roots)] += count
 
     by_epic: Counter = Counter()
     by_task: Counter = Counter()
     candidates: list[dict[str, Any]] = []
-    for s in sessions:
-        if s.skipped:
-            continue
+    for s in eligible:
         if s.epic:
             by_epic[s.epic] += 1
         if s.task_id:
@@ -699,16 +691,16 @@ def summarize(sessions: list[SessionSummary], session_dir: Path, workspace_root:
     return AggregateSummary(
         session_dir=str(session_dir),
         workspace_root=str(workspace_root),
-        scanned=scanned,
-        skipped=skipped,
+        scanned=len(eligible),
+        skipped=len(sessions) - len(eligible),
         total_tools=total_tools,
         total_reads=total_reads,
         total_failures=total_failures,
         total_corrections=total_corrections,
         calls_by_tool=dict(calls_total),
-        top_reads=reads_total.most_common(top_reads),
+        top_reads=rank_read_hotspots([(s.top_reads, s._read_counts) for s in eligible], read_roots, top_reads),
         failures_by_category=dict(failures_total),
-        sessions=[session_public_dict(s) for s in sessions if not s.skipped],
+        sessions=[session_public_dict(s) for s in eligible],
         routing_hints=routing_hints,
         thinking_signals=thinking_summary,
         friction_files_scanned=len(friction_files),
