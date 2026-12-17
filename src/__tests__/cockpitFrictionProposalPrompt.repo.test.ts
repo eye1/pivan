@@ -41,6 +41,15 @@ describe("single-entry friction proposal prompt", () => {
     expect(prompt).toContain("**Friction scan** task type");
   });
 
+  it("makes the first Route question understandable without the proposal above it", () => {
+    const prompt = bundledPrompt("cockpit-friction-proposal").content;
+    const route = prompt.match(/^ {3}- In Route's `prompt`, .+$/m)?.[0] ?? "";
+    expect(route).toContain("restate the concrete symptom and proposed outcome");
+    expect(route).toContain("one or two short plain-language sentences");
+    expect(route).toContain("ask for the route decision and name the destination epic");
+    expect(route).toContain("Use only facts supported by the evidence");
+  });
+
   it("adds Route to the shared launch questionnaire and delegates only after approval", () => {
     const prompt = bundledPrompt("cockpit-friction-proposal").content;
     expect(prompt).toContain("one `pivan-questionnaire` JSON block");
