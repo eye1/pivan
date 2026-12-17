@@ -44,6 +44,7 @@ def wait(repository, number, head, base, *, clock, pause, provider_factory,
     deadline = start + max_seconds
     final_at = policy.final_read_at(deadline, max_seconds)
     result = policy.WaitResult(repository, number, head, base, max_seconds)
+    expedited = False
     try:
         while True:
             final = clock() >= final_at
@@ -82,7 +83,12 @@ def wait(repository, number, head, base, *, clock, pause, provider_factory,
                 progress(state, clock() - start, observed["reason"], result.workflow_hint)
             if result.decide(observed, state, final):
                 break
-            pause(policy.next_pause(clock(), next_at, interval))
+            now = clock()
+            if not expedited and not final and now < final_at and policy.forward_success_transition(observed):
+                expedited = True
+                pause(0)
+            else:
+                pause(policy.next_pause(now, next_at, interval))
     except (RuntimeError, policy.Cancelled, KeyboardInterrupt) as exc:
         result.refuse(exc)
     report = result.report()

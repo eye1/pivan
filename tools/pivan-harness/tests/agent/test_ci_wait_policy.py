@@ -11,7 +11,10 @@ PR = dict(number=42, url="https://github.com/example/fixture/pull/42", state="OP
           headRefOid=HEAD, headRefName="feature", baseRefName="main")
 PENDING = dict(state="pending", reason="pending", identityBinding=[20, 2], sources=[{"id": 50}])
 DRIFT = dict(state="unknown", reason="result changed", reobserveEligible=True,
-             identityBinding=[20, 2], resultTransitions=[{"source": "check detail"}])
+             identityBinding=[20, 2], resultTransitions=[{
+                 "context": "Required CI", "location": "detail",
+                 "first": ("in_progress", None), "second": ("completed", "success"),
+             }])
 
 
 @pytest.mark.parametrize("pr,refusal,reason", [
