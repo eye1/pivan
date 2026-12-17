@@ -501,7 +501,11 @@ This command performs at most one merge request and no scheduled follow-up.
 ## PR change-size breakdown
 
 Every confirmed merge gets an informational, AI-free breakdown of what it changed;
-it gates nothing. `pr_change_size.py` measures the base and merge commits with
+it gates nothing. The Kanban schema describes the measured output. The CLI and
+native reader keep unavailable or unrecognized size data without rejecting the
+record. Details omits an unusable breakdown, not the surrounding PR and CI evidence.
+
+`pr_change_size.py` measures the base and merge commits with
 plain Git (`-M -w -U0`, an isolated Git directory, no user or repository diff
 config, and an empty attribute source), so the same commit pair always yields the
 same numbers. Whitespace-only edits count nothing, renames are listed once instead

@@ -89,42 +89,77 @@ fn opaque_v1_fixture_roundtrips_and_preserves_known_adverse_controls() {
     assert_eq!(serde_json::to_value(&updated).unwrap(), value);
 }
 
-#[test]
-fn shared_known_invalid_fixture_refuses_even_with_opaque_extensions() {
-    let original: serde_json::Value = serde_json::from_str(include_str!(
+fn fixture_mutation(mutation: &serde_json::Value) -> serde_json::Value {
+    let mut value: serde_json::Value = serde_json::from_str(include_str!(
         "../../../tools/pivan-harness/tests/fixtures/kanban-v1-extensions.json"
     ))
     .unwrap();
-    let mutations: serde_json::Value = serde_json::from_str(include_str!(
+    let pointer = mutation["pointer"].as_str().unwrap();
+    let (parent, key) = pointer.rsplit_once('/').unwrap();
+    let parent = value.pointer_mut(parent).unwrap().as_object_mut().unwrap();
+    if mutation["remove"] == true {
+        assert!(
+            parent.remove(key).is_some(),
+            "missing fixture field {pointer}"
+        );
+    } else {
+        parent.insert(key.to_string(), mutation["value"].clone());
+    }
+    value
+}
+
+#[test]
+fn shared_known_invalid_fixture_refuses_even_with_opaque_extensions() {
+    let mutations: Vec<serde_json::Value> = serde_json::from_str(include_str!(
         "../../../tools/pivan-harness/tests/fixtures/kanban-v1-invalid.json"
     ))
     .unwrap();
-    for mutation in mutations.as_array().unwrap() {
-        let mut value = original.clone();
-        let pointer = mutation["pointer"].as_str().unwrap();
-        if mutation["remove"] == true {
-            let (parent, key) = pointer.rsplit_once('/').unwrap();
+    for mutation in mutations {
+        let value = fixture_mutation(&mutation);
+        let parsed = parse_kanban_metadata(&value.to_string());
+        assert_eq!(parsed.read_warnings.len(), 1, "{mutation}");
+        assert!(parsed.repositories.is_empty(), "{mutation}");
+    }
+}
+
+#[test]
+fn shared_profile_cases_keep_informational_data_out_of_read_admission() {
+    let cases: Vec<serde_json::Value> = serde_json::from_str(include_str!(
+        "../../../tools/pivan-harness/tests/fixtures/kanban-v1-profiles.json"
+    ))
+    .unwrap();
+    for case in cases {
+        let mut value = fixture_mutation(&case);
+        let parsed = parse_kanban_metadata(&value.to_string());
+        let label = &case["name"];
+        if case.get("localCheckWarning").is_some() {
+            assert_eq!(parsed.read_warnings.len(), 1, "{label}");
+            assert!(
+                parsed.read_warnings[0].starts_with("Could not parse"),
+                "{label}"
+            );
+            assert!(parsed.repositories.is_empty(), "{label}");
+            continue;
+        }
+        assert!(
+            parsed.read_warnings.is_empty(),
+            "{label}: {:?}",
+            parsed.read_warnings
+        );
+        value["scheduler"]
+            .as_object_mut()
+            .unwrap()
+            .remove("deadline");
+        if case.get("rustOmits").is_some() {
+            let (parent, key) = case["pointer"].as_str().unwrap().rsplit_once('/').unwrap();
             value
                 .pointer_mut(parent)
                 .unwrap()
                 .as_object_mut()
                 .unwrap()
                 .remove(key);
-        } else if let Some(target) = value.pointer_mut(pointer) {
-            *target = mutation["value"].clone();
-        } else {
-            let key = pointer.strip_prefix('/').expect("fixture JSON pointer");
-            value
-                .as_object_mut()
-                .unwrap()
-                .insert(key.to_string(), mutation["value"].clone());
         }
-        assert!(
-            !parse_kanban_metadata(&value.to_string())
-                .read_warnings
-                .is_empty(),
-            "accepted {pointer}"
-        );
+        assert_eq!(serde_json::to_value(parsed).unwrap(), value, "{label}");
     }
 }
 

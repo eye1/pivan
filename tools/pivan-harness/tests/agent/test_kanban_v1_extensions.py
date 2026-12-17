@@ -40,8 +40,7 @@ def test_shared_extensions_are_valid_read_only_in_every_profile(profile):
     assert value == original
 
 
-@pytest.mark.parametrize("mutation", json.loads((FIXTURES / "kanban-v1-invalid.json").read_text()))
-def test_shared_known_invalid_fields_refuse_even_with_extensions(mutation):
+def mutated(mutation):
     value = fixture()
     parts = mutation["pointer"].strip("/").split("/")
     parent = value
@@ -50,7 +49,14 @@ def test_shared_known_invalid_fields_refuse_even_with_extensions(mutation):
     if mutation.get("remove"):
         del parent[parts[-1]]
     else:
-        parent[parts[-1]] = mutation["value"]
+        parent[parts[-1]] = deepcopy(mutation["value"])
+    return value
+
+
+@pytest.mark.parametrize("mutation", json.loads((FIXTURES / "kanban-v1-invalid.json").read_text()),
+                         ids=lambda mutation: mutation["pointer"])
+def test_shared_known_invalid_fields_refuse_even_with_extensions(mutation):
+    value = mutated(mutation)
     before = deepcopy(value)
     if mutation["pointer"].startswith("/classification"):
         for profile in VALIDATION_PROFILES:
@@ -63,17 +69,41 @@ def test_shared_known_invalid_fields_refuse_even_with_extensions(mutation):
     assert value == before
 
 
+@pytest.mark.parametrize("case", json.loads((FIXTURES / "kanban-v1-profiles.json").read_text()),
+                         ids=lambda case: case["name"])
+def test_shared_profile_behavior_is_read_only(case):
+    value = mutated(case)
+    before = deepcopy(value)
+    warning_path = case.get("localCheckWarning")
+    for profile in VALIDATION_PROFILES:
+        for local_check in (False, True):
+            diagnostics = []
+            args = dict(profile=profile, diagnostics=diagnostics, local_check_noise_policy=local_check)
+            if warning_path and not (profile == "active" and local_check):
+                with pytest.raises(ValidationError) as error:
+                    validate_runtime(value, **args)
+                assert warning_path in str(error.value)
+                assert diagnostics == []
+            else:
+                validate_runtime(value, **args)
+                assert len(diagnostics) == bool(warning_path)
+                if warning_path:
+                    assert f"local-check active {warning_path}" in diagnostics[0]
+                    assert "warning-only" in diagnostics[0]
+            assert value == before
+
+
 def test_normalizers_and_same_identity_upsert_retain_opaque_data():
     value = without_deadline(fixture())
     assert normalize_metadata(value) == value
     repository = normalize_repository(value["repositories"][0])
     assert repository == value["repositories"][0]
-    incoming = {key: repository["pullRequests"][1][key] for key in
-                ("number", "url", "state", "ci", "taskLink")}
-    incoming["ci"] = "passed"
-    upsert_pull_request(repository, incoming)
-    assert repository["pullRequests"][1]["future"] == {"id": "two"}
-    assert repository["pullRequests"][0] == value["repositories"][0]["pullRequests"][0]
+    expected = deepcopy(repository)
+    for pr in expected["pullRequests"]:
+        incoming = {key: pr[key] for key in ("number", "url", "state", "ci", "taskLink")}
+        pr["ci"] = incoming["ci"] = "passed"
+        upsert_pull_request(repository, incoming)
+    assert repository == expected
 
 
 def test_actual_bookkeeping_and_reordered_repository_update(completion_task):
@@ -99,11 +129,26 @@ def test_actual_bookkeeping_and_reordered_repository_update(completion_task):
     assert result.returncode == 0, result.stderr
     after = json.loads(path.read_text())
     assert after["repositories"][0]["future"] == value["repositories"][0]["future"]
-    assert [pr["future"]["id"] for pr in after["repositories"][0]["pullRequests"]] == ["two", "one"]
+    assert after["repositories"][0]["pullRequests"] == value["repositories"][0]["pullRequests"][::-1]
     assert after["repositories"][1] == value["repositories"][1]
     assert after["scheduler"]["future"] == value["scheduler"]["future"]
     assert after["scheduler"]["stopRequested"] is True
     assert "deadline" not in after["scheduler"]
+
+
+def test_clear_disposition_changes_only_the_selected_pr_field(completion_task):
+    workspace, task = completion_task
+    value = fixture()
+    path = task / "kanban.json"
+    path.write_text(json.dumps(value))
+    before = snapshot(task)
+    result = cli(HARNESS_ROOT / "cli.py", "--workspace", workspace, "kanban-pr-disposition", task,
+                 "--repo", "pivan", "--pr-number", "1", "--clear")
+    assert result.returncode == 0, result.stderr
+    del value["repositories"][0]["pullRequests"][0]["deliveryDisposition"]
+    assert json.loads(path.read_text()) == value
+    before["kanban.json"] = path.read_bytes()
+    assert snapshot(task) == before
 
 
 def test_actual_remote_registration_retains_extensions_and_existing_adverse_facts(completion_task):
@@ -121,6 +166,7 @@ def test_actual_remote_registration_retains_extensions_and_existing_adverse_fact
     after = json.loads(path.read_text())
     expected = deepcopy(value)
     expected["remoteCi"]["activeRequests"].append(request)
+    expected["remoteCi"]["activeRequests"].sort(key=lambda entry: entry["requestId"])
     assert after == expected
 
 

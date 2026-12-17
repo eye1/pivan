@@ -1,12 +1,17 @@
 import { describe, expect, it } from "vitest";
+import Ajv2020 from "ajv/dist/2020.js";
 import {
   parseKanbanJsonContent,
   stringifyKanbanMetadata,
 } from "../features/kanban/model/kanbanJson";
 import { makeKanbanMetadata } from "./factories/index";
+import { buildKanbanBranchPrSnapshot } from "../features/kanban/model/kanbanBranchPr";
+import type { KanbanMetadata } from "../shared/kanban";
 import chainWire from "../../tools/pivan-harness/tests/fixtures/task-chain-v1.json";
 import extensionWire from "../../tools/pivan-harness/tests/fixtures/kanban-v1-extensions.json";
 import invalidWire from "../../tools/pivan-harness/tests/fixtures/kanban-v1-invalid.json";
+import profileWire from "../../tools/pivan-harness/tests/fixtures/kanban-v1-profiles.json";
+import schema from "../../src-tauri/harness-skills/.agents/skills/task/kanban.schema.json";
 import {
   updateKanbanPlanningSessionCostContent,
   updateKanbanSchedulerSessionCostContent,
@@ -14,6 +19,40 @@ import {
 
 function validate(value: unknown) {
   return stringifyKanbanMetadata(value as Parameters<typeof stringifyKanbanMetadata>[0]);
+}
+
+type WireMutation = { pointer: string; remove?: boolean; value?: unknown };
+
+function mutateWire(
+  { pointer, remove, value }: WireMutation,
+  target = structuredClone(extensionWire),
+) {
+  const parts = pointer.slice(1).split("/");
+  const key = parts.pop()!;
+  let parent: Record<string, unknown> = target;
+  for (const part of parts) parent = parent[part] as Record<string, unknown>;
+  if (remove) {
+    expect(Object.prototype.hasOwnProperty.call(parent, key), pointer).toBe(true);
+    delete parent[key];
+  } else {
+    parent[key] = value;
+  }
+  return target;
+}
+
+const validatePublishedSchema = new Ajv2020({ allErrors: true, ownProperties: true }).compile(
+  schema,
+);
+
+function expectPublishedSchemaRefusal(value: unknown, pointer: string) {
+  expect(validatePublishedSchema(value)).toBe(false);
+  const paths = validatePublishedSchema.errors?.map(({ keyword, instancePath, params }) =>
+    keyword === "required" ? `${instancePath}/${params.missingProperty}` : instancePath,
+  );
+  expect(
+    paths?.some((path) => path === pointer || path.startsWith(`${pointer}/`)),
+    JSON.stringify(paths),
+  ).toBe(true);
 }
 
 const repositories = [
@@ -47,6 +86,35 @@ const repositories = [
     pullRequests: [],
   },
 ];
+
+describe("published Kanban v1 structural schema (Draft 2020-12)", () => {
+  it("accepts the shared writer shapes and opaque extensions", () => {
+    expect(
+      validatePublishedSchema(extensionWire),
+      JSON.stringify(validatePublishedSchema.errors),
+    ).toBe(true);
+  });
+
+  it.each(invalidWire)("checks structural boundary $pointer", (mutation) => {
+    const value = mutateWire(mutation);
+    if (mutation.schemaAccepts) {
+      expect(validatePublishedSchema(value), mutation.schemaAccepts).toBe(true);
+    } else {
+      expectPublishedSchemaRefusal(value, mutation.pointer);
+    }
+  });
+
+  it.each(profileWire)("checks canonical output: $name", (testCase) => {
+    const value = mutateWire(testCase);
+    if (testCase.schemaRejects) {
+      expectPublishedSchemaRefusal(value, testCase.pointer);
+    } else {
+      expect(validatePublishedSchema(value), JSON.stringify(validatePublishedSchema.errors)).toBe(
+        true,
+      );
+    }
+  });
+});
 
 describe("kanban JSON schema v1", () => {
   it.each([undefined, null, "fixture/model.v2+(preview)/variant:latest"])(
@@ -338,16 +406,37 @@ describe("kanban JSON schema v1", () => {
   });
 
   it.each(invalidWire)("refuses invalid known field $pointer with extras", (mutation) => {
-    const value = structuredClone(extensionWire);
-    const parts = mutation.pointer.slice(1).split("/");
-    let parent: Record<string, unknown> = value;
-    for (const part of parts.slice(0, -1)) parent = parent[part] as Record<string, unknown>;
-    const key = parts[parts.length - 1];
-    if ("remove" in mutation) delete parent[key];
-    else parent[key] = mutation.value;
+    const value = mutateWire(mutation);
     expect(() => validate(value)).toThrow();
     expect(parseKanbanJsonContent(JSON.stringify(value))).toBeNull();
   });
+
+  it.each(profileWire)("applies the app projection: $name", (testCase) => {
+    const value = mutateWire(testCase);
+    if (testCase.localCheckWarning) {
+      expect(() => validate(value)).toThrow(testCase.localCheckWarning);
+      expect(parseKanbanJsonContent(JSON.stringify(value))).toBeNull();
+      return;
+    }
+    const expected = structuredClone(value);
+    delete (expected.scheduler as Partial<typeof expected.scheduler>).deadline;
+    if (testCase.typescriptOmits) {
+      mutateWire({ pointer: testCase.typescriptOmits, remove: true }, expected);
+    }
+    expect(parseKanbanJsonContent(JSON.stringify(value))).toEqual(expected);
+    expect(JSON.parse(validate(value))).toEqual(expected);
+  });
+
+  it.each(profileWire.filter((testCase) => testCase.typescriptOmits))(
+    "keeps native-scanned PR evidence visible: $name",
+    (testCase) => {
+      const metadata = mutateWire(testCase) as KanbanMetadata;
+      const [acknowledged, measured] = buildKanbanBranchPrSnapshot(metadata, null)
+        .repositoryRecords[0].pullRequests;
+      expect(acknowledged).toMatchObject({ numberLabel: "#1", ciLabel: "failed" });
+      expect(measured).toMatchObject({ numberLabel: "#2", stateLabel: "merged", changeSize: null });
+    },
+  );
 
   it("retains extensions and adverse facts through matching cost writes and refusals", () => {
     const content = JSON.stringify(extensionWire);
@@ -389,6 +478,12 @@ describe("kanban JSON schema v1", () => {
     const own = { ...makeKanbanMetadata() };
     const { ownerSession, ...missingOwner } = own;
     expect(() => validate(Object.assign(Object.create({ ownerSession }), missingOwner))).toThrow();
+
+    const value = structuredClone(extensionWire);
+    const request = value.remoteCi.activeRequests[1];
+    const { version, ...missingVersion } = request.enrollmentIdentity!;
+    request.enrollmentIdentity = Object.assign(Object.create({ version }), missingVersion);
+    expect(() => validate(value)).toThrow(/enrollmentIdentity.*version/);
   });
 
   it("rejects prose sentinels and malformed typed values", () => {
