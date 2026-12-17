@@ -54,8 +54,12 @@ describe("buildWorkspaceEpicAssistantPrompt", () => {
     );
     expect(section).toContain("Include a proposed `slug` when possible");
     expect(section).toContain("read its checklist, plan and trace");
-    expect(section).toMatch(/offer to prepare its content[\s\S]*only after the operator confirms/);
-    expect(section).toContain("building, testing and CI belong to that task");
+    const handoff = section.split("\n6. ")[1];
+    expect(handoff).toContain("For settled work, offer the eligible handoff choices");
+    expect(handoff).toContain("prepared implementation, a precise implementation plan, or both");
+    expect(handoff).toContain("`task/task-create.md` → Prepared change, bookkeeping delivery");
+    expect(handoff).toContain("only after the operator confirms the choice for this change");
+    expect(handoff).toContain("Building, testing and CI belong to the task");
     expect(text).toContain("preparation, not Start");
   });
 

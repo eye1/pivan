@@ -30,6 +30,7 @@ Apply `task/SKILL.md` → Reusing loaded guidance to the shared baseline (`task/
 - Words like audit, analyse, research, review or investigate describe the analysis you do now, in this session, not the deliverable. Do the bounded reads and analysis here, then create the actionable follow-up (implementation, docs, tests, refactor, repair, policy routing).
 - Create an audit/report/research task only when that artifact is explicitly the durable deliverable, when no safe actionable scope remains after clarification, or when a policy gate requires a non-execution task.
 - Reuse settled decisions. Ask only about unresolved material choices, with concrete options and a recommendation, and wait before finalizing affected scope. Defaults, silence or your own draft are not operator acceptance.
+- For handoffs referenced in `idea`, follow `task/task-create.md` → Prepared change, bookkeeping delivery.
 - **Phases.** Plan here; the board has no planning stage. Do requested pre-decision work here, show the results and record the choice before creating the ticket. If you can't, say so and ask. The ticket starts at implementation. Tell the operator in one line what happens here and what the worker will do.
   - "Try a few mockups before we settle" → build and show them here; the ticket implements the chosen one.
   - "Compare two libraries" → compare here; the ticket uses the winner.

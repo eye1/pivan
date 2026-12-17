@@ -245,7 +245,7 @@ describe("app-owned prompt corpus", () => {
     expect(fixtures).toContain("Get approval before destructive writes");
     expect(fixtures).toContain("To seed UI alone, use supported nonpublishing fixtures");
   });
-  it("routes the prepared-change route to one owner that keeps confirmation and normal delivery", () => {
+  it("keeps handoff preparation and worker validation in one owner", () => {
     const skills = "src-tauri/harness-skills/.agents/skills";
     const creation = readFileSync(join(skills, "task/task-create.md"), "utf8");
     const owner = creation
@@ -256,19 +256,19 @@ describe("app-owned prompt corpus", () => {
     expect(owner).toMatch(/do not commit, push or open a PR/);
     expect(owner).toMatch(/Do not install dependencies, build, run test suites or CI/);
     expect(owner).toMatch(/remove what you created once the handoff is stored/);
-    expect(owner).toMatch(/app-assembly inputs, not docs-only/);
+    expect(owner).toMatch(/local-only `artifacts\//);
+    expect(owner).toContain("do not commit or upload them");
+    expect(owner).toMatch(/handoff path and a compact summary as `idea` data/);
     expect(owner).toContain("plus a proposed `slug` when possible");
-    expect(owner).toContain("git apply --index --3way");
-    expect(owner).toMatch(/fixes what validation finds/);
+    expect(owner).toContain("preparation and creation are not Start consent");
+    expect(owner).toContain("links the handoff and this procedure from the task plan");
+    expect(owner).toMatch(
+      /worker owns environment setup, validation.*repairs and the release note/,
+    );
+    expect(owner).toMatch(/app-assembly inputs, not docs-only/);
     expect(owner).toContain("#bounded-implementation-deviation");
     expect(owner).toContain("#unified-run-contract");
     expect(owner).toContain("#delivery-before-agent-completion");
-    const route = "`task/task-create.md` → Prepared change, bookkeeping delivery";
-    for (const id of ["epic-assistant", "cockpit-friction-proposal"]) {
-      const text = readFileSync(join(root, `${id}.md`), "utf8");
-      expect(text, id).toContain(route);
-      expect(text, id).toMatch(/only after the operator confirms/);
-    }
     expect(readFileSync(join(skills, "task/SKILL.md"), "utf8")).toContain(
       "task-create.md#prepared-change-bookkeeping-delivery",
     );
@@ -276,6 +276,59 @@ describe("app-owned prompt corpus", () => {
     expect(widget).not.toContain("Prepared change");
     expect(widget).toContain("include a proposed `slug` when possible");
   });
+
+  it("defines which work each handoff leaves to the worker and rejects missing or conflicting inputs", () => {
+    const owner = readFileSync(
+      "src-tauri/harness-skills/.agents/skills/task/task-create.md",
+      "utf8",
+    ).split("### Prepared change, bookkeeping delivery\n")[1];
+    expect(owner).toMatch(
+      /outcome, scope and non-goals, implementation approach and acceptance criteria/,
+    );
+    expect(owner).toMatch(
+      /material decisions or substantial discovery remain, use ordinary intake/,
+    );
+    expect(owner).toMatch(/existing patch handoff without a named choice is implementation only/);
+    expect(owner).toMatch(
+      /\*\*Implementation only:\*\* verify the patch hash.*git apply --index --3way.*validate, repair as needed and deliver/,
+    );
+    expect(owner).toMatch(
+      /\*\*Plan only:\*\* implement and deliver the settled plan directly.*No patch required.*don't re-plan settled work/,
+    );
+    expect(owner).toMatch(
+      /\*\*Both:\*\* start with the verified patch and use the plan for intent, scope and any remaining agreed work/,
+    );
+    expect(owner).toMatch(
+      /Before finalizing, the creator checks the selected inputs, resolves missing or conflicting inputs/,
+    );
+    expect(owner).toMatch(
+      /missing, unreadable, invalid or materially conflicts.*stop the affected work/,
+    );
+    expect(owner).toContain(
+      "Don't silently drop an input, choose between conflicting instructions",
+    );
+  });
+
+  it.each(["Implementation only", "Plan only", "Both"])(
+    "carries the %s choice as literal idea data without authorizing Start",
+    async (choice) => {
+      const idea = `${choice}: read /fixture/artifacts/E0005/settled-change/HANDOFF.md\nKeep literal {{inputContextBlock}}.`;
+      const { prompt } = await prepareGuidedCreateTaskLaunchPrompt({
+        workspace,
+        intake: {
+          idea,
+          category: "general",
+          target: { mode: "existing", epicId: epic.id },
+          autostartImplementation: false,
+        },
+      });
+      expect(prompt).toContain(["```text", idea, "```"].join("\n"));
+      expect(prompt).toContain("`task/task-create.md` → Prepared change, bookkeeping delivery");
+      expect(prompt).toContain("unless Start consent was captured");
+      expect(prompt).toContain("## Ready to create (existing epic)");
+      expect(prompt).not.toContain("## Autostart implementation");
+    },
+  );
 
   it("keeps the costly friction bar and record-only improvement entries in the task-state owner", () => {
     const state = readFileSync(

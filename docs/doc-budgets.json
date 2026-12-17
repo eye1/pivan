@@ -200,7 +200,7 @@
     },
     {
       "path": "src-tauri/harness-skills/.agents/skills/task/task-execution.md",
-      "bytes": 18725,
+      "bytes": 18697,
       "reason": "Keeps saved CI, foreground waiting, checked merge and stop details out of the preloaded task entry. Move diagnosis and repair to a focused helper to fit."
     }
   ]
