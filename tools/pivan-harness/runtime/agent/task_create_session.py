@@ -34,6 +34,13 @@ def matching_epic_folder(selection, epic_id):
     return folder is not None and selection in (epic_id, folder)
 
 
+def require_hint_support(value, context):
+    if "slug" in value and context.get("slugHint") != 1:
+        raise LocalError("Creator slug hints unavailable; upgrade app/runtime together or omit slug. Nothing was submitted.")
+    if "brief" in value and context.get("briefHint") != 1:
+        raise LocalError("Creator briefs unavailable; upgrade app/runtime together or omit brief. Nothing was submitted.")
+
+
 def request(value, request_id, wait=15, observe=False):
     normalized = validate_request_input(value, request_id, valid_slug=valid_slug, slug_error=SLUG_ERROR)
     if not matching_epic_folder(value["epicId"], normalized["epicId"]):
@@ -79,10 +86,7 @@ def request(value, request_id, wait=15, observe=False):
             raise LocalError("Local creator channel context read failed; inspect private records and app/runtime compatibility, not caller JSON") from None
         if not isinstance(fresh, dict) or fresh.get("taskCreateSession") != 1:
             raise LocalError("Unsupported creator capability; upgrade app/runtime together or use manual Create")
-        if "slug" in value and fresh.get("slugHint") != 1:
-            raise LocalError("Creator slug hints unavailable; upgrade app/runtime together or omit slug. Nothing was submitted.")
-        if "brief" in value and fresh.get("briefHint") != 1:
-            raise LocalError("Creator briefs unavailable; upgrade app/runtime together or omit brief. Nothing was submitted.")
+        require_hint_support(value, fresh)
     payload = request_payload(value, request_id)
     path = channel / f"create-request-{request_id}.json"
     if observe:

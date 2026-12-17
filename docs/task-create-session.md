@@ -63,13 +63,6 @@ syntax errors identify a safe reason and line/column before any channel access; 
 read, UTF-8 encoding, size and field-validation failures have separate local messages.
 These failures publish no request in that invocation and never echo input excerpts,
 private paths, capabilities or arbitrary exception text. UTF-8 BOM is accepted.
-The helper keeps its existing JSON result shape (`status`, `requestId`, `message`):
-local diagnostics use `status: rejected` and exit 1, but are **not native launch
-rejections**. Native results pass through unchanged. `unavailable` means delegation
-was revoked by an identity change with no confirmed fresh capability and **nothing
-was published by this invocation**. `not-found` (only with `--observe`) means no
-request has that ID in this conversation's origins. rejected/unavailable/not-found
-exit 1; other returned statuses exit 0.
 
 ```json
 {
@@ -136,18 +129,20 @@ and creation normally. Saved and resumed sessions are not renamed retroactively.
 Wire v1 uses `{version:1,id,input}` with a 32-lowercase-hex request ID. Retained
 requests without `brief` remain valid; a supplied brief is part of the exact input
 for reconciliation. Records are bounded to 32768 encoded bytes; one live origin
-accepts at most 64 requests. The
-helper waits at most 15 seconds and always returns the request ID. A result may
-include `creatorSessionId`, the deterministic native launch identity. `started`
-means native startup and initial prompt transport completed, **not** model success,
+accepts at most 64 requests. The helper waits at most 15 seconds and returns JSON
+with `status`, `requestId` and optional `message`. It passes native results through
+unchanged, including `creatorSessionId` when available. Local input errors use
+`rejected` but are not native launch rejections. `unavailable` means identity changed
+without a confirmed fresh capability; this invocation published nothing. `not-found`
+(only with `--observe`) means no such request in this conversation's origins.
+`rejected`, `unavailable` and `not-found` exit 1; other returned statuses exit 0.
+`started` confirms native startup and initial prompt transport, **not** model success,
 ticket publication, implementation startup or provider authentication.
 
-The native leased live-channel lifetime is reused, not task Start permission.
-Separate creator context/request/outcome records and a packaged capability
-descriptor isolate this API from task-start/publication schemas. Pure input policy
-lives in domain `task_authority/creation.rs`; native observes current workspace and
-epic directories, retains immutable attempts, and revalidates the live caller and
-unchanged input at actual spawn. Frontend uses the existing guided launcher with
+Separate creator records and a capability descriptor isolate this API from Start
+and publication schemas. Domain `task_authority/creation.rs` owns input policy;
+native observes workspace/epic roots, retains immutable attempts, and revalidates
+the live caller and unchanged input at spawn. Frontend uses the existing guided launcher with
 background landing and a workspace-lifetime guard. Attempts stay native imperative
 facts; successful startup emits no readiness notification. Rejected or uncertain
 launches retain actionable warnings. Legacy typed Open targets remain supported in
