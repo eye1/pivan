@@ -194,16 +194,6 @@
       "reason": "Split estimate classification and sampling limits from refresh behavior and the confirmed cleanup entry point."
     },
     {
-      "path": "src-tauri/harness-prompts/guided-create-task.md",
-      "bytes": 9072,
-      "reason": "T2294 routes rare guided intake and publication instructions to the task skill while retaining the template inputs."
-    },
-    {
-      "path": "src-tauri/harness-prompts/kanban-dispatcher.md",
-      "bytes": 9880,
-      "reason": "T2294 removes duplicated run-contract detail while keeping the dispatcher inputs and handoff format."
-    },
-    {
       "path": "src-tauri/harness-skills/.agents/skills/task/kanban-json-schema.md",
       "bytes": 19232,
       "reason": "Move the field-use and cardinality matrix into a focused schema helper, retaining field validation and compatibility routes here."
