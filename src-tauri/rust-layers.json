@@ -220,7 +220,7 @@
     },
     {
       "path": "src/storage_usage/scan/incremental/roots/cycle.rs",
-      "bytes": 51091,
+      "bytes": 51155,
       "reason": "Cycle-phase scan helpers extracted from roots.rs; all per-category and walk-phase methods stay together."
     },
     {

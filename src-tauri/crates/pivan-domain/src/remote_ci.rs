@@ -455,6 +455,18 @@ fn validate_one_repository(repo: &Value, state: &mut BranchHealthState) -> bool 
     let latest_projection = branches
         .values()
         .any(|row| row.get("current").and_then(Value::as_bool) == Some(false));
+    state.active_repositories += u64::from(active && monitored);
+    state.unavailable += u64::from(
+        repo.pointer("/eligibility/state").and_then(Value::as_str) == Some("unknown"),
+    );
+    state.unavailable += u64::from(
+        active
+            && ["error", "eventError"].iter().any(|field| {
+                repo.get(*field)
+                    .and_then(Value::as_str)
+                    .is_some_and(|text| !text.is_empty())
+            }),
+    );
     let ctx = BranchContext {
         contexts,
         latest_projection,

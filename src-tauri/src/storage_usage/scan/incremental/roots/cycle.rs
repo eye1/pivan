@@ -1366,13 +1366,14 @@ impl RootSession {
             max,
             unsafe_scope,
         );
+        let walker_max = max.saturating_sub(vars.steps);
         self.run_walker_phase(
             vars,
             unsafe_scope,
             cancelled,
             started,
             duration,
-            max,
+            walker_max,
             now,
             mono,
             &wall_clock,
