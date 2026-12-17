@@ -1,8 +1,16 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
-export function TaskCockpitBrief({ text, label = "Task brief" }: { text: string; label?: string }) {
+export function TaskCockpitBrief({
+  children,
+  label = "Task brief",
+  scrollable = false,
+}: {
+  children: ReactNode;
+  label?: string;
+  scrollable?: boolean;
+}) {
   const [open, setOpen] = useState(false);
-  const rootRef = useRef<HTMLSpanElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const popoverId = useId();
 
@@ -25,7 +33,7 @@ export function TaskCockpitBrief({ text, label = "Task brief" }: { text: string;
   }, [open]);
 
   return (
-    <span className="task-cockpit-brief" ref={rootRef}>
+    <div className="task-cockpit-brief" ref={rootRef}>
       <button
         ref={triggerRef}
         type="button"
@@ -43,15 +51,16 @@ export function TaskCockpitBrief({ text, label = "Task brief" }: { text: string;
         </svg>
       </button>
       {open ? (
-        <span
+        <div
           id={popoverId}
           role="dialog"
           aria-label={label}
           className="task-cockpit-brief-popover"
+          tabIndex={scrollable ? 0 : undefined}
         >
-          {text}
-        </span>
+          {children}
+        </div>
       ) : null}
-    </span>
+    </div>
   );
 }

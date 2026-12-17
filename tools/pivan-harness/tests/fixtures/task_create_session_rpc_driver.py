@@ -87,6 +87,16 @@ def handle(workspace, root, message, emit, session, model, thinking):
             value = {"epicId": epic, "idea": "Delegated creator smoke " + scenario}
             if scenario == "hint":
                 value["slug"] = "billing-r2"
+            if scenario in {"brief", "no-brief"}:
+                value["slug"] = f"billing-{scenario}"
+                value["idea"] = (
+                    "Improve the **billing overview** without changing exports.\n\n"
+                    + "Keep <billing> and `status` literal. " * 9 + "\n\n"
+                    + "\n\n".join(f"{n}. Keep the existing invoice filters and explain what changed for the operator." for n in range(1, 21))
+                    + "\n\nKeep the final confirmation visible. " + "LongUnbrokenReference" * 8
+                )
+                if scenario == "brief":
+                    value["brief"] = "Make pending invoices easier to scan."
             elif scenario == "invalid-slug":
                 value["slug"] = "INVALID_HINT"
             if scenario == "overrides":

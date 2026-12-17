@@ -5,6 +5,7 @@ import type { PiSessionLaunchIdentity } from "../../shared/piSessionIdentity";
 export interface CreateSessionIntake {
   taskTypeLabel: string;
   idea: string;
+  delegated?: { brief: string | null };
   activityIdentityGeneration: number;
 }
 

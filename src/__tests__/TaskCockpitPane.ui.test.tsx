@@ -49,6 +49,7 @@ it("returns focus on Escape and dismisses Create request on an outside press", (
         intake: {
           taskTypeLabel: "Custom template",
           idea: "Draft",
+          delegated: { brief: "Make drafts easier to read." },
           activityIdentityGeneration: 1,
         },
       }}

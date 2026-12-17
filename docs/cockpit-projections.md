@@ -39,11 +39,13 @@ Tool-boundary guard checkbox consumes the session-interaction owner, not task
 assignment or preferences; it remains available with “No live task.” Status, lane
 and progress stay in the existing left title block. No live target means no control.
 
-A live guided or delegated Create session without an assigned task has a **Create request**
-info button next to “No live task.” It shows the chosen task type and the rough idea
-as plain text, or says no rough idea was given. This disclosure uses only the current
-launch's in-memory intake; it is not restored on Resume or restart. Once a task is
-assigned, the header shows the existing task information instead.
+A live Create session without an assigned task has a **Create request** info button
+next to “No live task.” For a [delegated launch](task-create-session.md#public-helper),
+it shows the chosen task type and the caller's brief if supplied. **Details** starts
+collapsed and reveals the full request as scrollable plain text. Manual Create shows
+the task type and rough idea directly, or says no rough idea was given. The popover
+uses only the current launch's in-memory intake; it is not restored on Resume or
+restart. Once a task is assigned, the existing task information replaces it.
 
 ## Operation semantics
 

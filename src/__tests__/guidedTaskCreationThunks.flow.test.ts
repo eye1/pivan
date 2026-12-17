@@ -165,6 +165,7 @@ describe("startGuidedCreateTaskSession", () => {
       createIntake: {
         taskTypeLabel: "general task",
         idea: delegatedRequest.input.idea,
+        delegated: { brief: null },
         activityIdentityGeneration: 1,
       },
     });
@@ -177,6 +178,28 @@ describe("startGuidedCreateTaskSession", () => {
       "started",
     );
   });
+  it("keeps the delegated brief out of the creator prompt and preserves the detailed idea", async () => {
+    const store = createTestStore();
+    store.dispatch(workspaceLoaded(workspace));
+    const brief = "Make the billing overview easier to scan.";
+    const idea = "  Preserve <billing> and `quotes`.\nKeep exports unchanged.  ";
+    pendingCreatorMock.mockResolvedValue([
+      { ...delegatedRequest, input: { ...delegatedRequest.input, idea, brief } },
+    ]);
+    await store.dispatch(reconcileCreatorRequests({ workspaceRoot: workspace.root })).unwrap();
+    const prompt = piRpcSendInputMock.mock.calls[0][1];
+    expect(prompt).toContain(idea.trim());
+    expect(prompt).not.toContain(brief);
+    expect(
+      store.getState().harness.piRpcSessionLaunchIdentityByCockpitId[42]?.createIntake,
+    ).toEqual({
+      taskTypeLabel: "general task",
+      idea,
+      delegated: { brief },
+      activityIdentityGeneration: 1,
+    });
+  });
+
   it("starts with the slug name and passes the hint as separate launch metadata", async () => {
     const store = createTestStore();
     store.dispatch(workspaceLoaded(workspace));

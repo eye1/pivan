@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Request a background guided Create session from a live Pivan GUI session.
 
-Input is a JSON object via --input FILE (or --input - for stdin): epicId, idea,
+Pass JSON via --input FILE or --input - (stdin): epicId, detailed idea,
 optional slug, taskType (general), frictionLookbackSessions, planningOverrides,
-autostartImplementation (false), implementationOverrides. Pass a proposed slug to
-name the tab from launch (1–64 lowercase letters or digits, optional single
+autostartImplementation (false), implementationOverrides and optional brief
+(one short Cockpit outcome sentence, not creator context; maximum 320 UTF-8 bytes).
+Pass a proposed slug to name the tab from launch (1–64 lowercase letters or digits, optional single
 hyphens between words); guided Create can refine it. Overrides use
 {model: "provider/id", thinkingLevel} or {model: {provider, id}, thinkingLevel};
 string refs must match the live catalog. Implementation overrides require explicit

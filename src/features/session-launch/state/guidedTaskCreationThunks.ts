@@ -57,7 +57,12 @@ export const startGuidedCreateTaskSession = createAsyncThunk<
     intake: GuidedCreateTaskIntake;
     sessionOverrides?: PiSessionOverrides | null;
     implementationOverrides?: PiSessionOverrides | null;
-    delegation?: { claim: CreatorClaim; rpcSessionId: string; workspaceRoot: string };
+    delegation?: {
+      claim: CreatorClaim;
+      rpcSessionId: string;
+      workspaceRoot: string;
+      brief?: string;
+    };
   }
 >(
   "guidedTaskCreation/startSession",
@@ -164,7 +169,8 @@ export const startGuidedCreateTaskSession = createAsyncThunk<
                   epicId,
                   createIntake: {
                     taskTypeLabel,
-                    idea: intake.idea.trim(),
+                    idea: delegation ? intake.idea : intake.idea.trim(),
+                    ...(delegation ? { delegated: { brief: delegation.brief ?? null } } : {}),
                     activityIdentityGeneration:
                       (getState() as RootState).piRpc.sessions[rpcSessionId]
                         ?.activityIdentityGeneration ?? 0,

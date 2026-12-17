@@ -110,6 +110,8 @@ fn materialized_context_carries_guided_routing_once_on_creation_and_reuse() {
         initial.contains("wait for answers, then pass the latest choices as `--help` describes")
     );
     assert!(GUI_CREATION_ROUTING.contains("include a proposed slug when possible"));
+    assert!(GUI_CREATION_ROUTING.contains("detailed request in `idea`"));
+    assert!(GUI_CREATION_ROUTING.contains("in `brief` for the Cockpit"));
     assert!(GUI_CREATION_ROUTING.contains("explicit operator instruction"));
     assert!(GUI_CREATION_ROUTING.contains("friction sweeps"));
     assert!(GUI_CREATION_ROUTING.contains("dedicated guided Create session"));

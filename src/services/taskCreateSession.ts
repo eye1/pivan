@@ -5,6 +5,7 @@ export type CreatorClaim = { sessionId: string; requestId: string };
 type CreatorInput = {
   epicId: string;
   idea: string;
+  brief?: string | null;
   slug?: string | null;
   taskType?: string | null;
   frictionLookbackSessions?: number | null;

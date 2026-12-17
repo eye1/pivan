@@ -282,7 +282,15 @@ fn built_in_type_persisted_requests_reach_native_launch_without_type_loss() {
 fn changed_payload_foreign_workspace_and_invalidated_caller_cannot_launch() {
     let (_root, mut channel, workspace) = fixture();
     let id = "b".repeat(32);
-    submit(&channel, &id);
+    let path = channel.directory.join(format!("create-request-{id}.json"));
+    let original = json!({"version":1,"id":id,"input":{"epicId":"E0005","idea":"Detailed request", "brief":"Make the request easy to scan."}});
+    write(&path, &original).unwrap();
+    assert_eq!(
+        read(&channel.directory.join("create-context.json")).unwrap()["briefHint"],
+        1
+    );
+    let pending = channel.creator_pending(&workspace).unwrap();
+    assert_eq!(pending[0]["input"]["brief"], original["input"]["brief"]);
     channel.creator_operation(&workspace, &id, "claim").unwrap();
     let session = format!("guided-create-task-request-{id}");
     assert!(channel
@@ -290,14 +298,15 @@ fn changed_payload_foreign_workspace_and_invalidated_caller_cannot_launch() {
             "foreign spawn"
         ))
         .is_err());
-    let path = channel.directory.join(format!("create-request-{id}.json"));
-    let mut changed = read(&path).unwrap();
-    changed["input"]["idea"] = json!("changed");
-    write(&path, &changed).unwrap();
-    assert!(channel
-        .launch_creator::<()>(&workspace, &id, &session, || panic!("changed spawn"))
-        .is_err());
-    submit(&channel, &id);
+    for field in ["idea", "brief"] {
+        let mut changed = original.clone();
+        changed["input"][field] = json!("changed");
+        write(&path, &changed).unwrap();
+        assert!(channel
+            .launch_creator::<()>(&workspace, &id, &session, || panic!("changed spawn"))
+            .is_err());
+    }
+    write(&path, &original).unwrap();
     channel.invalidate();
     assert!(channel
         .launch_creator::<()>(&workspace, &id, &session, || panic!("closed spawn"))

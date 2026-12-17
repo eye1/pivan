@@ -1,4 +1,3 @@
-
 # Delegated GUI task creation
 
 Non-Create GUI sessions delegate authorized new tickets to an attendable background
@@ -64,41 +63,39 @@ syntax errors identify a safe reason and line/column before any channel access; 
 read, UTF-8 encoding, size and field-validation failures have separate local messages.
 These failures publish no request in that invocation and never echo input excerpts,
 private paths, capabilities or arbitrary exception text. UTF-8 BOM is accepted.
-The helper keeps its existing JSON result shape (`status`, `requestId`, `message`):
-local diagnostics use `status: rejected` and exit 1, but are **not native launch
-rejections**. Native results pass through unchanged. `unavailable` means delegation
-was revoked by an identity change with no confirmed fresh capability and **nothing
-was published by this invocation**. `not-found` (only with `--observe`) means no
-request has that ID in this conversation's origins. rejected/unavailable/not-found
-exit 1; other returned statuses exit 0. No native request/outcome fields are added.
 
 ```json
 {
   "epicId": "E0005",
-  "idea": "Describe the intended outcome, constraints and relevant evidence",
+  "idea": "Show pending invoices by customer. Keep exports and permissions unchanged; use the billing examples the operator supplied.",
+  "brief": "Let operators see pending invoices by customer.",
   "slug": "improve-billing-workflow",
   "taskType": "general",
   "autostartImplementation": false
 }
 ```
 
-| Field                      | Contract                                                                                                                                                                               |
-| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `epicId`                   | Required existing, unambiguous epic in the caller's selected workspace: use its ID (`E0005`) or exact folder name (`E0005-pivan`). Both are stored as the ID. No new epic creation.    |
-| `idea`                     | Required nonblank text, preserved as data; at most 24000 UTF-8 bytes.                                                                                                                  |
-| `slug`                     | Optional, recommended: 1–64 lowercase ASCII letters or digits, with optional single hyphens between groups. No task ID, edge hyphens or double hyphens. Omit or use `null` if unknown. |
-| `taskType`                 | Omitted → `general`; existing built-in types or a currently discoverable `epic:E0005:preset` ID. Preset guidance is resolved through trusted discovery, never supplied by the caller.  |
-| `frictionLookbackSessions` | Required for `friction-scan`: 5, 10 or 20.                                                                                                                                             |
-| `planningOverrides`        | Optional `{model:"provider/id",thinkingLevel}` or `{model:{provider,id},thinkingLevel}`; either choice may be omitted/null. Existing capability checks/warnings apply.                 |
-| `autostartImplementation`  | Omitted → false, **regardless of remembered manual-dialog preference**. True opts in to guided autostart on creator idle; it grants no bypass of saved gates.                          |
-| `implementationOverrides`  | Same optional selection shape, independent of planning; rejected unless autostart is explicitly true. No global preference writes.                                                     |
+| Field                      | Contract                                                                                                                                                                                  |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `epicId`                   | Required existing, unambiguous epic in the caller's selected workspace: use its ID (`E0005`) or exact folder name (`E0005-pivan`). Both are stored as the ID. No new epic creation.       |
+| `idea`                     | Required detailed input for the guided creator: nonblank text, preserved as data; at most 24000 UTF-8 bytes.                                                                              |
+| `brief`                    | Optional outcome sentence written by the caller, for Cockpit display only. Nonblank, single-line text without control characters; at most 320 UTF-8 bytes. Omit or use `null` if unknown. |
+| `slug`                     | Optional, recommended: 1–64 lowercase ASCII letters or digits, with optional single hyphens between groups. No task ID, edge hyphens or double hyphens. Omit or use `null` if unknown.    |
+| `taskType`                 | Omitted → `general`; existing built-in types or a currently discoverable `epic:E0005:preset` ID. Preset guidance is resolved through trusted discovery, never supplied by the caller.     |
+| `frictionLookbackSessions` | Required for `friction-scan`: 5, 10 or 20.                                                                                                                                                |
+| `planningOverrides`        | Optional `{model:"provider/id",thinkingLevel}` or `{model:{provider,id},thinkingLevel}`; either choice may be omitted/null. Existing capability checks/warnings apply.                    |
+| `autostartImplementation`  | Omitted → false, **regardless of remembered manual-dialog preference**. True opts in to guided autostart on creator idle; it grants no bypass of saved gates.                             |
+| `implementationOverrides`  | Same optional selection shape, independent of planning; rejected unless autostart is explicitly true. No global preference writes.                                                        |
 
 A hint names the Sidebar tab `Create · <slug>` from launch. Guided Create receives
 it as separate launch metadata and can refine it. Without a hint, launch keeps
 `Create task · <type label>` until [the creator sets a temporary slug](#temporary-creator-name). Publication uses the final task ID and slug if the
 app still owns the name. If the live app doesn't support hints, the helper
 refuses a supplied hint before submitting; upgrade the app/runtime together or
-omit `slug`.
+omit `slug`. A supplied `brief` also requires live-app support; if unavailable,
+the helper refuses before submission. Upgrade the app and runtime together or
+omit `brief`. Keep the full `idea` either way: the brief is never sent as creator
+prompt context and never sets the published task's Goal.
 
 Built-in IDs are `friction-scan`, `improve-code-abstraction-refactoring`,
 `improve-documentation`, `improve-architectural-guardrails`, `optimize-ci`,
@@ -129,19 +126,23 @@ and creation normally. Saved and resumed sessions are not renamed retroactively.
 
 ## Correlation, lifetime and recovery
 
-Wire v1 uses `{version:1,id,input}` with a 32-lowercase-hex request ID. Records are
-bounded to 32768 encoded bytes; one live origin accepts at most 64 requests. The
-helper waits at most 15 seconds and always returns the request ID. A result may
-include `creatorSessionId`, the deterministic native launch identity. `started`
-means native startup and initial prompt transport completed, **not** model success,
+Wire v1 uses `{version:1,id,input}` with a 32-lowercase-hex request ID. Retained
+requests without `brief` remain valid; a supplied brief is part of the exact input
+for reconciliation. Records are bounded to 32768 encoded bytes; one live origin
+accepts at most 64 requests. The helper waits at most 15 seconds and returns JSON
+with `status`, `requestId` and optional `message`. It passes native results through
+unchanged, including `creatorSessionId` when available. Local input errors use
+`rejected` but are not native launch rejections. `unavailable` means identity changed
+without a confirmed fresh capability; this invocation published nothing. `not-found`
+(only with `--observe`) means no such request in this conversation's origins.
+`rejected`, `unavailable` and `not-found` exit 1; other returned statuses exit 0.
+`started` confirms native startup and initial prompt transport, **not** model success,
 ticket publication, implementation startup or provider authentication.
 
-The native leased live-channel lifetime is reused, not task Start permission.
-Separate creator context/request/outcome records and a packaged capability
-descriptor isolate this API from task-start/publication schemas. Pure input policy
-lives in domain `task_authority/creation.rs`; native observes current workspace and
-epic directories, retains immutable attempts, and revalidates the live caller and
-unchanged input at actual spawn. Frontend uses the existing guided launcher with
+Separate creator records and a capability descriptor isolate this API from Start
+and publication schemas. Domain `task_authority/creation.rs` owns input policy;
+native observes workspace/epic roots, retains immutable attempts, and revalidates
+the live caller and unchanged input at spawn. Frontend uses the existing guided launcher with
 background landing and a workspace-lifetime guard. Attempts stay native imperative
 facts; successful startup emits no readiness notification. Rejected or uncertain
 launches retain actionable warnings. Legacy typed Open targets remain supported in
@@ -236,7 +237,10 @@ trusted presets and unchanged manual Create. Disposable app smoke uses
 `launch_dev_smoke.sh ... --source-harness --rpc-fixture task-create-session`.
 Only Pi/provider transport is substituted: the actual helper, native channel,
 guided launch, questionnaire UI, canonical publication and verified autostart run
-normally against disposable Git/workspace roots. For launch choices, run the fixture
+normally against disposable Git/workspace roots. From the fixture caller, send
+`delegate brief` and `delegate no-brief` to exercise the same long, literal request
+with and without a short brief. Select each background Create tab to inspect its
+collapsed and expanded request before assignment. For launch choices, run the fixture
 script with `--prepare-catalog <ready-run-dir>` before opening the caller. This seeds
 the Node catalog probe beside the disposable Pi shim, without changing the app or using
 credentials. Once the caller is connected, send `launch questionnaire` and inspect

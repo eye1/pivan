@@ -78,7 +78,7 @@ impl Requests {
         if enabled {
             write(
                 &directory.join("create-context.json"),
-                &json!({"taskCreateSession":1,"slugHint":1,"workspaceRoot":workspace}),
+                &json!({"taskCreateSession":1,"slugHint":1,"briefHint":1,"workspaceRoot":workspace}),
             )?;
         }
         Ok(Self {

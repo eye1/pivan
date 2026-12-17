@@ -395,7 +395,9 @@ button.task-inline-link {
   color: var(--text-heading);
 }
 
-.task-cockpit-brief-trigger:focus-visible {
+.task-cockpit-brief-trigger:focus-visible,
+.task-cockpit-brief-popover:focus-visible,
+.task-cockpit-create-request-details > summary:focus-visible {
   outline: 2px solid #6f9bff;
   outline-offset: 1px;
 }
@@ -421,6 +423,28 @@ button.task-inline-link {
   line-height: 1.45;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.task-cockpit-brief-popover[tabindex="0"] {
+  overscroll-behavior: contain;
+}
+
+.task-cockpit-create-request-brief {
+  margin-top: 4px;
+}
+
+.task-cockpit-create-request-details {
+  margin-top: 6px;
+}
+
+.task-cockpit-create-request-details > summary {
+  width: fit-content;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.task-cockpit-create-request-details > div {
+  margin-top: 4px;
 }
 
 .task-cockpit-planning-chip {

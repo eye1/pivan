@@ -56,6 +56,30 @@ def test_older_app_accepts_no_hint_but_rejects_hint_before_writing(channel):
     assert creator.request({**value, "slug": None}, "a" * 32, wait=0)["status"] == "unknown"
 
 
+def test_older_app_refuses_brief_without_submitting_but_accepts_omission(channel):
+    with pytest.raises(creator.LocalError, match="upgrade app/runtime together or omit brief. Nothing was submitted"):
+        creator.request({**VALUE, "brief": "Keep billing readable."}, REQUEST_ID, wait=0)
+    assert not list(channel.glob("create-request-*"))
+    assert creator.request(VALUE, REQUEST_ID, wait=0)["status"] == "unknown"
+
+
+def test_brief_is_part_of_exact_reconciliation_even_without_the_capability(channel):
+    context = channel / "create-context.json"
+    context.write_text('{"taskCreateSession":1,"briefHint":1}')
+    value = {**VALUE, "brief": "Make billing easier to scan."}
+    result = creator.request(value, REQUEST_ID, wait=0)
+    path = channel / f"create-request-{REQUEST_ID}.json"
+    original = path.read_bytes()
+    context.write_text('{"taskCreateSession":1}')
+    assert creator.request(value, REQUEST_ID, wait=0) == result
+    assert creator.request(value, REQUEST_ID, observe=True) == result
+    with pytest.raises(creator.LocalError, match="conflicts"):
+        creator.request({**value, "brief": "A different brief."}, REQUEST_ID, wait=0)
+    with pytest.raises(creator.LocalError, match="differs"):
+        creator.request(VALUE, REQUEST_ID, observe=True)
+    assert path.read_bytes() == original
+
+
 @pytest.mark.parametrize("task_type", ["optimize-ci", "remove-dormant-code", "improve-architectural-guardrails", "dependency-audit"])
 def test_built_in_type_identity_survives_immutable_request_readback_and_replay(channel, task_type):
     value = {"epicId": "E0005", "idea": "one investment\n`literal`", "taskType": task_type}

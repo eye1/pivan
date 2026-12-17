@@ -102,6 +102,20 @@ def test_invalid_slug_does_not_echo_value(slug):
     assert str(error.value) == "Local input validation failed: " + SLUG_ERROR
 
 
+@pytest.mark.parametrize("brief", [None, "Keep <billing> readable.", "é" * 160])
+def test_optional_brief_preserves_literal_data_or_normalizes_null(brief):
+    value = {**VALUE, "brief": brief}
+    assert validated(value) == (VALUE if brief is None else value)
+    assert value["brief"] == brief
+
+
+@pytest.mark.parametrize("brief", [42, {}, "", "\u2003", f"{SECRET}\nnext", "word\u2028next", "é" * 161])
+def test_invalid_brief_is_rejected_without_echoing_input(brief):
+    with pytest.raises(LocalError, match="brief must be nonblank") as error:
+        validated({**VALUE, "brief": brief})
+    assert SECRET not in str(error.value)
+
+
 def test_independent_planning_and_implementation_choices():
     value = {"epicId": "E0005", "idea": "idea", "planningOverrides": {"thinkingLevel": "max"},
              "autostartImplementation": True, "implementationOverrides": {"model": {"provider": "openai", "id": "gpt-6-sol"}, "thinkingLevel": "off"}}
