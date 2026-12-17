@@ -54,7 +54,7 @@ fn vanished_pinned_descendant_releases_only_its_frames_and_siblings_finish() {
     fs::remove_dir_all(&nested).unwrap();
     session.guards(ScanCategory::TaskFiles).unwrap();
     assert_eq!(session.units[ScanCategory::TaskFiles].frames.len(), 1);
-    assert!(session.churn_observed);
+    assert!(session.flags.churn_observed);
     assert_eq!(unsafe { libc::fcntl(fd, libc::F_GETFD) }, -1);
     let (done, _) = f.finish(&mut session, 7);
     assert_eq!(done.outcome, "success");
@@ -76,7 +76,7 @@ fn vanished_descendant_at_eof_keeps_the_valid_parent_and_replacement_is_not_foll
     fs::remove_dir(&nested).unwrap();
     session.step(ScanCategory::TaskFiles).unwrap();
     assert_eq!(session.units[ScanCategory::TaskFiles].frames.len(), 1);
-    assert!(session.churn_observed);
+    assert!(session.flags.churn_observed);
     fs::create_dir(&nested).unwrap();
     let parent = session.units[ScanCategory::TaskFiles].frames.pop().unwrap();
     session

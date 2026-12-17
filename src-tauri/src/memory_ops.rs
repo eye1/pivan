@@ -307,36 +307,39 @@ fn checked_ps_rows(raw: &str) -> Result<Vec<Row>, String> {
     Ok(rows)
 }
 
-fn build_memory_snapshot(
+fn collect_process_details(
     rows: &[Row],
     app_pid: u32,
-    app_identity: Option<String>,
     cohort: &[Process],
-    primary: Sample,
-    helpers: Sample,
-    duration_ms: u64,
-) -> MemorySnapshot {
+    primary: &Sample,
+    helpers: &Sample,
+) -> (
+    MemoryProcessDetails,
+    MemoryFootprintBucket,
+    MemoryFootprintBucket,
+    MemoryFootprintBucket,
+) {
     let mut processes = MemoryProcessDetails::default();
-    let mut web_content_footprint = MemoryFootprintBucket::for_sample(&primary);
-    let mut web_kit_gpu_footprint = MemoryFootprintBucket::for_sample(&helpers);
-    let mut web_kit_networking_footprint = MemoryFootprintBucket::for_sample(&helpers);
+    let mut web_content_footprint = MemoryFootprintBucket::for_sample(primary);
+    let mut web_kit_gpu_footprint = MemoryFootprintBucket::for_sample(helpers);
+    let mut web_kit_networking_footprint = MemoryFootprintBucket::for_sample(helpers);
     for process in cohort {
         let (sample, command, details, bucket) = match process.kind {
             Kind::App => continue,
             Kind::WebContent => (
-                &primary,
+                primary,
                 "com.apple.WebKit.WebContent",
                 &mut processes.web_content,
                 &mut web_content_footprint,
             ),
             Kind::Gpu => (
-                &helpers,
+                helpers,
                 "com.apple.WebKit.GPU",
                 &mut processes.web_kit_gpu,
                 &mut web_kit_gpu_footprint,
             ),
             Kind::Networking => (
-                &helpers,
+                helpers,
                 "com.apple.WebKit.Networking",
                 &mut processes.web_kit_networking,
                 &mut web_kit_networking_footprint,
@@ -369,6 +372,25 @@ fn build_memory_snapshot(
         };
         details.push(process_summary(row, None));
     }
+    (
+        processes,
+        web_content_footprint,
+        web_kit_gpu_footprint,
+        web_kit_networking_footprint,
+    )
+}
+
+fn build_memory_snapshot(
+    rows: &[Row],
+    app_pid: u32,
+    app_identity: Option<String>,
+    cohort: &[Process],
+    primary: Sample,
+    helpers: Sample,
+    duration_ms: u64,
+) -> MemorySnapshot {
+    let (processes, web_content_footprint, web_kit_gpu_footprint, web_kit_networking_footprint) =
+        collect_process_details(rows, app_pid, cohort, &primary, &helpers);
     let app_footprint_kb = primary.values.get(&app_pid).map(|v| v.footprint_kb);
     let total = app_footprint_kb
         .zip(web_content_footprint.total_kb)

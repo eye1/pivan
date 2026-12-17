@@ -220,21 +220,31 @@ impl Continuation {
 }
 
 #[derive(Default)]
-struct Turn {
+struct TurnActivity {
     active: bool,
+    ready: bool,
+    aborted: bool,
+}
+
+#[derive(Default)]
+struct TurnContext {
     assistant_error: bool,
     questionnaire: bool,
     ui_prompt: bool,
-    aborted: bool,
-    ready: bool,
+}
+
+#[derive(Default)]
+struct Turn {
+    activity: TurnActivity,
+    context: TurnContext,
 }
 
 impl Turn {
     fn command(&mut self, value: &Value) {
         match value["type"].as_str() {
             Some("abort") => {
-                self.aborted = true;
-                self.ready = false;
+                self.activity.aborted = true;
+                self.activity.ready = false;
             }
             Some(
                 "prompt"
@@ -246,7 +256,7 @@ impl Turn {
                 | "cycle_model"
                 | "extension_ui_response",
             ) => {
-                self.ready = false;
+                self.activity.ready = false;
             }
             _ => {}
         }
@@ -254,9 +264,12 @@ impl Turn {
 
     fn observe(&mut self, value: &Value, healthy: bool) {
         match value["type"].as_str() {
-            Some("agent_start") if !self.active => {
+            Some("agent_start") if !self.activity.active => {
                 *self = Self {
-                    active: true,
+                    activity: TurnActivity {
+                        active: true,
+                        ..TurnActivity::default()
+                    },
                     ..Self::default()
                 };
             }
@@ -271,16 +284,17 @@ impl Turn {
                     self.message(message);
                 }
             }
-            Some("ui_prompt_start") => self.ui_prompt = true,
-            Some("ui_prompt_end") => self.ui_prompt = false,
+            Some("ui_prompt_start") => self.context.ui_prompt = true,
+            Some("ui_prompt_end") => self.context.ui_prompt = false,
             Some("error") => {
-                self.aborted = true;
-                self.ready = false;
+                self.activity.aborted = true;
+                self.activity.ready = false;
             }
             Some("agent_settled") => {
-                self.aborted |= !matches!(value.get("aborted"), None | Some(Value::Bool(false)));
-                self.ready = self.active && self.unobstructed() && healthy;
-                self.active = false;
+                self.activity.aborted |=
+                    !matches!(value.get("aborted"), None | Some(Value::Bool(false)));
+                self.activity.ready = self.activity.active && self.unobstructed() && healthy;
+                self.activity.active = false;
             }
             _ => {}
         }
@@ -290,8 +304,9 @@ impl Turn {
         if message["role"] != "assistant" {
             return;
         }
-        self.assistant_error = matches!(message["stopReason"].as_str(), Some("error" | "aborted"));
-        self.questionnaire |= message["content"].as_array().is_some_and(|blocks| {
+        self.context.assistant_error =
+            matches!(message["stopReason"].as_str(), Some("error" | "aborted"));
+        self.context.questionnaire |= message["content"].as_array().is_some_and(|blocks| {
             blocks.iter().any(|block| {
                 block["text"]
                     .as_str()
@@ -301,11 +316,14 @@ impl Turn {
     }
 
     fn unobstructed(&self) -> bool {
-        !self.aborted && !self.assistant_error && !self.questionnaire && !self.ui_prompt
+        !self.activity.aborted
+            && !self.context.assistant_error
+            && !self.context.questionnaire
+            && !self.context.ui_prompt
     }
 
     fn take_ready(&mut self) -> bool {
-        std::mem::take(&mut self.ready)
+        std::mem::take(&mut self.activity.ready)
     }
 }
 

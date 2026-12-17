@@ -592,6 +592,109 @@ fn working(file: &Path, missing: bool) -> Result<Vec<u8>, String> {
         }
     }
 }
+
+fn compute_comparison_result(
+    root: &Path,
+    file: PathBuf,
+    is_image: bool,
+    comparison: &GitComparison,
+    entry: &ComparisonEntry,
+    old: &str,
+) -> Result<ComparisonContent, String> {
+    if is_image {
+        if entry.scope == "branch" {
+            let target = comparison.target.as_ref().ok_or("Target unavailable")?;
+            if sha(root, &target.reference)? != target.sha
+                || text(root, &["merge-base", &comparison.head, &target.sha])? != target.merge_base
+            {
+                return Err("Target identity changed; refresh comparison".into());
+            }
+        }
+        return image::content(root, &file, comparison, entry);
+    }
+    let (original, modified) = match entry.scope.as_str() {
+        "branch" => {
+            let target = comparison.target.as_ref().ok_or("Target unavailable")?;
+            if sha(root, &target.reference)? != target.sha {
+                return Err("Target identity changed; refresh comparison".into());
+            }
+            let key = serde_json::to_string(&(
+                root,
+                &comparison.branch,
+                &comparison.head,
+                &target.repository,
+                &target.reference,
+                &target.sha,
+                &target.merge_base,
+                entry,
+            ))
+            .map_err(|e| e.to_string())?;
+            let cache = CONTENT.get_or_init(|| Mutex::new(VecDeque::new()));
+            {
+                let mut entries = cache.lock().map_err(|e| e.to_string())?;
+                if let Some(index) = entries.iter().position(|(k, _)| k == &key) {
+                    let cached = entries.remove(index).ok_or("Missing retained content")?;
+                    let content = cached.1.clone();
+                    entries.push_back(cached);
+                    return Ok(content);
+                }
+            }
+            if text(root, &["merge-base", &comparison.head, &target.sha])? != target.merge_base {
+                return Err("Target identity changed; refresh comparison".into());
+            }
+            let original = if entry.status.starts_with('A') {
+                vec![]
+            } else {
+                blob(root, &target.merge_base, old)?
+            };
+            let modified = if entry.status.starts_with('D') {
+                vec![]
+            } else {
+                blob(root, &comparison.head, &entry.path)?
+            };
+            let content = render(original, modified)?;
+            let mut entries = cache.lock().map_err(|e| e.to_string())?;
+            let bytes = |key: &str, value: &ComparisonContent| {
+                512 + 4
+                    * (key.len()
+                        + value.original.as_ref().map_or(0, String::len)
+                        + value.modified.as_ref().map_or(0, String::len)
+                        + value.notice.as_ref().map_or(0, String::len))
+            };
+            if bytes(&key, &content) <= 1024 * 1024 {
+                entries.push_back((key, content.clone()));
+                while entries.len() > 8
+                    || entries.iter().map(|(k, v)| bytes(k, v)).sum::<usize>() > 2 * 1024 * 1024
+                {
+                    entries.pop_front();
+                }
+            }
+            return Ok(content);
+        }
+        "staged" => {
+            let original = if entry.status.starts_with('A') || comparison.head.is_empty() {
+                vec![]
+            } else {
+                blob(root, &comparison.head, old)?
+            };
+            let modified = if entry.status.starts_with('D') {
+                vec![]
+            } else {
+                blob(root, "", &entry.path)?
+            };
+            (original, modified)
+        }
+        "unstaged" => {
+            let original = blob(root, "", old)?;
+            let modified = working(&file, entry.status.starts_with('D'))?;
+            (original, modified)
+        }
+        "untracked" => (vec![], working(&file, false)?),
+        _ => return Err("Unsupported comparison scope".into()),
+    };
+    render(original, modified)
+}
+
 pub(super) fn content(
     reader: &NativeDiff<'_>,
     comparison: &GitComparison,
@@ -650,102 +753,7 @@ pub(super) fn content(
     } else {
         None
     };
-    let result = (|| {
-        if is_image {
-            if entry.scope == "branch" {
-                let target = comparison.target.as_ref().ok_or("Target unavailable")?;
-                if sha(&root, &target.reference)? != target.sha
-                    || text(&root, &["merge-base", &comparison.head, &target.sha])?
-                        != target.merge_base
-                {
-                    return Err("Target identity changed; refresh comparison".into());
-                }
-            }
-            return image::content(&root, &file, comparison, entry);
-        }
-        let (original, modified) = match entry.scope.as_str() {
-            "branch" => {
-                let target = comparison.target.as_ref().ok_or("Target unavailable")?;
-                if sha(&root, &target.reference)? != target.sha {
-                    return Err("Target identity changed; refresh comparison".into());
-                }
-                let key = serde_json::to_string(&(
-                    &root,
-                    &comparison.branch,
-                    &comparison.head,
-                    &target.repository,
-                    &target.reference,
-                    &target.sha,
-                    &target.merge_base,
-                    entry,
-                ))
-                .map_err(|e| e.to_string())?;
-                let cache = CONTENT.get_or_init(|| Mutex::new(VecDeque::new()));
-                {
-                    let mut entries = cache.lock().map_err(|e| e.to_string())?;
-                    if let Some(index) = entries.iter().position(|(k, _)| k == &key) {
-                        let cached = entries.remove(index).ok_or("Missing retained content")?;
-                        let content = cached.1.clone();
-                        entries.push_back(cached);
-                        return Ok(content);
-                    }
-                }
-                if text(&root, &["merge-base", &comparison.head, &target.sha])? != target.merge_base
-                {
-                    return Err("Target identity changed; refresh comparison".into());
-                }
-                let original = if entry.status.starts_with('A') {
-                    vec![]
-                } else {
-                    blob(&root, &target.merge_base, old)?
-                };
-                let modified = if entry.status.starts_with('D') {
-                    vec![]
-                } else {
-                    blob(&root, &comparison.head, &entry.path)?
-                };
-                let content = render(original, modified)?;
-                let mut entries = cache.lock().map_err(|e| e.to_string())?;
-                let bytes = |key: &str, value: &ComparisonContent| {
-                    512 + 4
-                        * (key.len()
-                            + value.original.as_ref().map_or(0, String::len)
-                            + value.modified.as_ref().map_or(0, String::len)
-                            + value.notice.as_ref().map_or(0, String::len))
-                };
-                if bytes(&key, &content) <= 1024 * 1024 {
-                    entries.push_back((key, content.clone()));
-                    while entries.len() > 8
-                        || entries.iter().map(|(k, v)| bytes(k, v)).sum::<usize>() > 2 * 1024 * 1024
-                    {
-                        entries.pop_front();
-                    }
-                }
-                return Ok(content);
-            }
-            "staged" => {
-                let original = if entry.status.starts_with('A') || comparison.head.is_empty() {
-                    vec![]
-                } else {
-                    blob(&root, &comparison.head, old)?
-                };
-                let modified = if entry.status.starts_with('D') {
-                    vec![]
-                } else {
-                    blob(&root, "", &entry.path)?
-                };
-                (original, modified)
-            }
-            "unstaged" => {
-                let original = blob(&root, "", old)?;
-                let modified = working(&file, entry.status.starts_with('D'))?;
-                (original, modified)
-            }
-            "untracked" => (vec![], working(&file, false)?),
-            _ => return Err("Unsupported comparison scope".into()),
-        };
-        render(original, modified)
-    })();
+    let result = compute_comparison_result(&root, file, is_image, comparison, entry, old);
     if (entry.scope == "branch"
         && comparison
             .target

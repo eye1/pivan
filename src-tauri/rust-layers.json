@@ -82,11 +82,6 @@
       "reason": "Incremental scan stepping sequences dependent filesystem effects inside the native traversal session."
     },
     {
-      "flag": "useCaseInside",
-      "path": "src/storage_usage/scan/incremental/roots.rs",
-      "reason": "The root scheduler sequences deadlines and filesystem scan steps inside its native traversal owner."
-    },
-    {
       "flag": "domainInside",
       "path": "src/storage_usage/scan/incremental/roots/accounting.rs",
       "reason": "The in-memory accounting ledger implements the storage traversal mechanism, not application policy."
@@ -98,11 +93,6 @@
     },
     {
       "flag": "useCaseInside",
-      "path": "src/storage_usage/scan/incremental/roots/catalog.rs",
-      "reason": "The catalog discovery step sequences dependent native reads and commits traversal observations."
-    },
-    {
-      "flag": "useCaseInside",
       "path": "src/task_created.rs",
       "reason": "Publication provisioning sequences retention, claim and acknowledgment under a native channel lock; publication validation already lives in application."
     },
@@ -110,12 +100,27 @@
       "flag": "transportInside",
       "path": "src/task_start_ops.rs",
       "reason": "Reviewed placement keeps starting and chaining commands with their native task authority adapters."
+    },
+    {
+      "flag": "domainInside",
+      "path": "src/lib.rs",
+      "reason": "Registration handler list assembles native command bindings at the outer process boundary."
+    },
+    {
+      "flag": "domainInside",
+      "path": "src/storage_usage/scan/incremental/roots.rs",
+      "reason": "The root session owns scan lifecycle, record retention, and binding management at the traversal boundary."
+    },
+    {
+      "flag": "domainInside",
+      "path": "src/storage_usage/scan/incremental/roots/cycle.rs",
+      "reason": "The cycle-phase helpers implement the incremental scan mechanism with domain-level traversal state."
     }
   ],
   "sizes": [
     {
       "path": "src/app_operations.rs",
-      "bytes": 31058,
+      "bytes": 32467,
       "reason": "Bounds the harness process adapter; the process-group kill is skipped when the child ID does not fit a signed pid."
     },
     {
@@ -130,7 +135,7 @@
     },
     {
       "path": "src/git_ops/comparison.rs",
-      "bytes": 29828,
+      "bytes": 29674,
       "reason": "Bounds provider and local Git reads in comparison target selection and inspection; checked pid and clock conversions."
     },
     {
@@ -140,7 +145,7 @@
     },
     {
       "path": "src/memory_ops.rs",
-      "bytes": 19537,
+      "bytes": 20089,
       "reason": "Bounds process sampling, ps decoding and delivery of native memory snapshots."
     },
     {
@@ -160,12 +165,12 @@
     },
     {
       "path": "src/pi_live/measurement.rs",
-      "bytes": 23387,
+      "bytes": 21619,
       "reason": "JSON index access converted to checked access"
     },
     {
       "path": "src/pi_live/recovery.rs",
-      "bytes": 26329,
+      "bytes": 26721,
       "reason": "JSON index access converted to checked access"
     },
     {
@@ -185,12 +190,12 @@
     },
     {
       "path": "src/storage_usage/scan/incremental.rs",
-      "bytes": 28739,
+      "bytes": 30526,
       "reason": "Bounds incremental traversal state and execution of scan steps."
     },
     {
       "path": "src/storage_usage/scan/incremental/roots.rs",
-      "bytes": 59601,
+      "bytes": 21579,
       "reason": "Bounds scheduling of root work, clock checks and native scan transitions."
     },
     {
@@ -200,23 +205,28 @@
     },
     {
       "path": "src/storage_usage/scan/incremental/roots/cache/codec.rs",
-      "bytes": 15025,
+      "bytes": 14664,
       "reason": "Bounds decoding and encoding of the persisted root cache."
     },
     {
-      "path": "src/storage_usage/scan/incremental/roots/catalog.rs",
-      "bytes": 13891,
-      "reason": "Bounds catalog discovery and its filesystem-driven progression."
-    },
-    {
       "path": "src/task_created.rs",
-      "bytes": 20629,
+      "bytes": 20771,
       "reason": "Bounds the locked native provisioning sequence for task publication."
     },
     {
       "path": "src/task_start_ops.rs",
       "bytes": 7648,
       "reason": "JSON index access converted to checked access"
+    },
+    {
+      "path": "src/storage_usage/scan/incremental/roots/cycle.rs",
+      "bytes": 51155,
+      "reason": "Cycle-phase scan helpers extracted from roots.rs; all per-category and walk-phase methods stay together."
+    },
+    {
+      "path": "src/lib.rs",
+      "bytes": 14112,
+      "reason": "Main Tauri entry point with registration handler list at the outer process boundary."
     }
   ]
 }

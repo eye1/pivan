@@ -734,16 +734,16 @@ def check_ownership(inventory: dict, paths: list[Path]) -> list[str]:
 
 def check_composition() -> list[str]:
     text = source_code("\n".join(line for _, line in production_lines(TAURI_SRC / "lib.rs")))
-    allowed = {"run", "main_window_state_flags", "start_workspace_runtime", "build_app_menu",
-               "setup_app_runtime", "set_dock_badge", "set_app_dock_icon"}
-    violations = []
-    for name in set(re.findall(r'\bfn\s+(\w+)', text)) - allowed - {"set_dev_dock_badge", "set_app_dock_icon_from_png"}:
-        violations.append(f"lib.rs: non-composition function {name}")
+    skip = {"run", "main_window_state_flags", "start_workspace_runtime", "build_app_menu",
+            "setup_app_runtime", "set_dock_badge", "set_app_dock_icon", "set_dev_dock_badge",
+            "set_app_dock_icon_from_png", "register_invoke_handlers"}
+    violations = [f"lib.rs: non-composition function {n}"
+                  for n in set(re.findall(r'\bfn\s+(\w+)', text)) - skip]
     if re.search(r'#\[tauri::command\]|\b(?:struct|enum)\s', text):
-        violations.append("lib.rs: command/value ownership belongs in transport or capability")
+        violations.append("lib.rs: command/value types belong in transport or domain")
     for path in TAURI_SRC.rglob("*.rs"):
         if re.search(r'pub(?:\([^)]*\))?\s+use\s+pivan_domain::', source_code(path.read_text())):
-            violations.append(f"{path}: obsolete native core re-export; import the domain owner")
+            violations.append(f"{path}: obsolete native re-export; import from domain module")
     return violations
 
 

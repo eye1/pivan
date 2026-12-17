@@ -455,12 +455,12 @@ fn manual_compaction_end_and_settlement_release_only_current_retention() {
         &mut live,
         json!({"type":"compaction_start", "reason":"manual"}),
     );
-    assert!(live.running && live.compacting);
+    assert!(live.running && live.flags.compacting);
     observe(
         &mut live,
         json!({"type":"compaction_end", "reason":"manual", "willRetry":false}),
     );
-    assert!(!live.running && !live.compacting);
+    assert!(!live.running && !live.flags.compacting);
     live.observe(json!({"type":"message_update", "message":{}}), 1_048_577);
     assert!(live
         .cut(snapshot("get_entries", json!({"entries":[]})))
@@ -479,12 +479,12 @@ fn manual_compaction_end_without_retry_flag_releases_retention() {
         &mut live,
         json!({"type":"compaction_start", "reason":"manual"}),
     );
-    assert!(live.running && live.compacting);
+    assert!(live.running && live.flags.compacting);
     observe(
         &mut live,
         json!({"type":"compaction_end", "reason":"manual"}),
     );
-    assert!(!live.running && !live.compacting);
+    assert!(!live.running && !live.flags.compacting);
 }
 
 #[test]

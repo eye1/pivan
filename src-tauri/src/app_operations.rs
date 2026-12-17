@@ -266,32 +266,185 @@ fn decode(raw: &[u8], id: &str, operation: &str) -> Result<Value, String> {
     Ok(response.result)
 }
 
+fn validate_source_worktree_result(operation: &str, value: &Value) -> bool {
+    let state = value.get("state").and_then(Value::as_str);
+    matches!(state, Some("eligible" | "refused" | "removed" | "failed"))
+        && (!operation.starts_with("source-worktree.inspect") || state != Some("removed"))
+        && (!operation.starts_with("source-worktree.remove") || state != Some("eligible"))
+        && [
+            "workspace",
+            "checkout",
+            "repository",
+            "branch",
+            "reason",
+            "token",
+        ]
+        .iter()
+        .all(|key| value.get(key).and_then(Value::as_str).is_some())
+        && (state != Some("eligible")
+            || value
+                .get("token")
+                .and_then(Value::as_str)
+                .is_some_and(|s| s.len() == 64))
+}
+
+fn validate_epics_list(items: &[Value]) -> bool {
+    items.len() <= 100
+        && items
+            .iter()
+            .map(|item| item.get("path").and_then(Value::as_str))
+            .collect::<std::collections::HashSet<_>>()
+            .len()
+            == items.len()
+        && items.iter().all(|item| {
+            ["path", "label"].into_iter().all(|key| {
+                item.get(key)
+                    .and_then(Value::as_str)
+                    .is_some_and(|text| !text.is_empty())
+            })
+        })
+}
+
+fn validate_remote_ci_repair_inspect(value: &Value) -> bool {
+    let run_id = value.get("runId").unwrap_or(&Value::Null);
+    let epics = value.get("epics").and_then(Value::as_array);
+    let selection = value.get("selection").and_then(Value::as_str);
+    run_id.as_u64().is_some_and(|id| id > 0)
+        && value
+            .get("attempt")
+            .and_then(Value::as_u64)
+            .is_some_and(|attempt| attempt > 0)
+        && value
+            .get("headSha")
+            .and_then(Value::as_str)
+            .is_some_and(|sha| sha.len() == 40)
+        && value.get("scope").and_then(Value::as_str) == Some("protected-run-v2")
+        && epics == value.get("availableEpics").and_then(Value::as_array)
+        && epics.is_some_and(|items| validate_epics_list(items))
+        && value
+            .get("destinationDiagnostics")
+            .and_then(Value::as_array)
+            .is_some_and(|items| {
+                items.len() <= 100
+                    && items.iter().all(|item| {
+                        item.as_object().is_some_and(|fields| fields.len() == 4)
+                            && ["epicPath", "label", "message"].iter().all(|key| {
+                                item.get(*key).and_then(Value::as_str).is_some_and(|text| {
+                                    !text.is_empty() && text.chars().count() <= 512
+                                })
+                            })
+                            && matches!(
+                                item.get("kind").and_then(Value::as_str),
+                                Some("setup-required" | "unavailable")
+                            )
+                            && !epics.is_some_and(|epics| {
+                                epics
+                                    .iter()
+                                    .any(|epic| epic.get("path") == item.get("epicPath"))
+                            })
+                    })
+            })
+        && selection
+            .is_some_and(|snapshot| !snapshot.is_empty() && snapshot.chars().count() <= 16000)
+        && value
+            .get("failures")
+            .and_then(Value::as_array)
+            .is_some_and(|items| {
+                if items.is_empty() {
+                    let failure = value.get("runFailure").unwrap_or(&Value::Null);
+                    failure.as_object().is_some_and(|fields| fields.len() == 5)
+                        && failure.get("kind").and_then(Value::as_str) == Some("no-jobs")
+                        && failure.get("status").and_then(Value::as_str) == Some("completed")
+                        && matches!(
+                            failure.get("conclusion").and_then(Value::as_str),
+                            Some("failure" | "timed_out" | "action_required")
+                        )
+                        && failure.get("cause") == Some(&Value::Null)
+                        && selection
+                            .and_then(|raw| serde_json::from_str::<Value>(raw).ok())
+                            .is_some_and(|selection| {
+                                selection.get("runFailure") == Some(failure)
+                                    && selection.get("failures").and_then(Value::as_array)
+                                        == Some(items)
+                                    && ["scope", "runId", "attempt", "headSha"]
+                                        .into_iter()
+                                        .all(|key| selection.get(key) == value.get(key))
+                                    && selection
+                                        .get("repository")
+                                        .and_then(Value::as_str)
+                                        .is_some_and(|repo| {
+                                            let url = format!(
+                                                "https://github.com/{repo}/actions/runs/{run_id}"
+                                            );
+                                            failure.get("runUrl").and_then(Value::as_str)
+                                                == Some(url.as_str())
+                                        })
+                            })
+                } else {
+                    value.get("runFailure").is_none()
+                        && items.len() <= 64
+                        && items.iter().all(|item| {
+                            item.get("jobId")
+                                .and_then(Value::as_u64)
+                                .is_some_and(|id| id > 0)
+                                && item
+                                    .get("name")
+                                    .and_then(Value::as_str)
+                                    .is_some_and(|name| !name.is_empty() && name.len() <= 2048)
+                                && item
+                                    .get("jobUrl")
+                                    .and_then(Value::as_str)
+                                    .is_some_and(|url| !url.is_empty())
+                                && matches!(
+                                    item.get("conclusion").and_then(Value::as_str),
+                                    Some("failure" | "timed_out" | "action_required")
+                                )
+                        })
+                }
+            })
+}
+
+fn validate_retention_result(operation: &str, value: &Value) -> bool {
+    value.get("schemaVersion").and_then(Value::as_u64) == Some(1)
+        && value.get("workspace").and_then(Value::as_str).is_some()
+        && value.get("applied").and_then(Value::as_bool).is_some()
+        && value
+            .get("items")
+            .and_then(Value::as_array)
+            .is_some_and(|items| items.len() <= 200)
+        && value.get("counts").is_some_and(|counts| {
+            [
+                "deleted",
+                "skipped",
+                "failed",
+                "cancelled",
+                "eligible",
+                "retained",
+                "nonterminal",
+            ]
+            .iter()
+            .all(|key| counts.get(key).and_then(Value::as_u64).is_some())
+        })
+        && value.get("systemTemp").is_none_or(|temp| {
+            operation == "retention.sweep"
+                && ["removed", "keptYoung", "skipped", "errors"]
+                    .iter()
+                    .all(|key| temp.get(key).and_then(Value::as_u64).is_some())
+                && ["capped", "cancelled"]
+                    .iter()
+                    .all(|key| temp.get(key).and_then(Value::as_bool).is_some())
+                && temp.get("reason").is_some_and(|reason| {
+                    reason.is_null() || reason.as_str().is_some_and(|text| text.len() <= 256)
+                })
+        })
+}
+
 fn validate_result(operation: &str, value: &Value) -> Result<(), String> {
     let valid = match operation {
         "source-worktree.inspect"
         | "source-worktree.remove"
         | "source-worktree.inspect-destructive"
-        | "source-worktree.remove-destructive" => {
-            let state = value.get("state").and_then(Value::as_str);
-            matches!(state, Some("eligible" | "refused" | "removed" | "failed"))
-                && (!operation.starts_with("source-worktree.inspect") || state != Some("removed"))
-                && (!operation.starts_with("source-worktree.remove") || state != Some("eligible"))
-                && [
-                    "workspace",
-                    "checkout",
-                    "repository",
-                    "branch",
-                    "reason",
-                    "token",
-                ]
-                .iter()
-                .all(|key| value.get(key).and_then(Value::as_str).is_some())
-                && (state != Some("eligible")
-                    || value
-                        .get("token")
-                        .and_then(Value::as_str)
-                        .is_some_and(|s| s.len() == 64))
-        }
+        | "source-worktree.remove-destructive" => validate_source_worktree_result(operation, value),
         "task.publication-reconcile" => {
             let commit = value.get("commit").and_then(Value::as_str);
             commit.is_some()
@@ -304,93 +457,7 @@ fn validate_result(operation: &str, value: &Value) -> Result<(), String> {
                     .and_then(Value::as_str)
                     == commit
         }
-        "remote-ci.repair-inspect" => {
-            let run_id = value.get("runId").unwrap_or(&Value::Null);
-            let epics = value.get("epics").and_then(Value::as_array);
-            let selection = value.get("selection").and_then(Value::as_str);
-            run_id.as_u64().is_some_and(|id| id > 0)
-                && value.get("attempt").and_then(Value::as_u64).is_some_and(|attempt| attempt > 0)
-                && value.get("headSha").and_then(Value::as_str).is_some_and(|sha| sha.len() == 40)
-                && value.get("scope").and_then(Value::as_str) == Some("protected-run-v2")
-                && epics == value.get("availableEpics").and_then(Value::as_array)
-                && epics.is_some_and(|items| {
-                    items.len() <= 100
-                        && items
-                            .iter()
-                            .map(|item| item.get("path").and_then(Value::as_str))
-                            .collect::<std::collections::HashSet<_>>()
-                            .len()
-                            == items.len()
-                        && items.iter().all(|item| {
-                            ["path", "label"].into_iter().all(|key| {
-                                item.get(key).and_then(Value::as_str).is_some_and(|text| !text.is_empty())
-                            })
-                        })
-                })
-                && value.get("destinationDiagnostics")
-                    .and_then(Value::as_array)
-                    .is_some_and(|items| {
-                        items.len() <= 100
-                            && items.iter().all(|item| {
-                                item.as_object().is_some_and(|fields| fields.len() == 4)
-                                    && ["epicPath", "label", "message"].iter().all(|key| {
-                                        item.get(*key).and_then(Value::as_str).is_some_and(|text| {
-                                            !text.is_empty() && text.chars().count() <= 512
-                                        })
-                                    })
-                                    && matches!(
-                                        item.get("kind").and_then(Value::as_str),
-                                        Some("setup-required" | "unavailable")
-                                    )
-                                    && !epics.is_some_and(|epics| {
-                                        epics.iter().any(|epic| epic.get("path") == item.get("epicPath"))
-                                    })
-                            })
-                    })
-                && selection.is_some_and(|snapshot| {
-                    !snapshot.is_empty() && snapshot.chars().count() <= 16000
-                })
-                && value.get("failures").and_then(Value::as_array).is_some_and(|items| {
-                    if items.is_empty() {
-                        let failure = value.get("runFailure").unwrap_or(&Value::Null);
-                        failure.as_object().is_some_and(|fields| fields.len() == 5)
-                            && failure.get("kind").and_then(Value::as_str) == Some("no-jobs")
-                            && failure.get("status").and_then(Value::as_str) == Some("completed")
-                            && matches!(
-                                failure.get("conclusion").and_then(Value::as_str),
-                                Some("failure" | "timed_out" | "action_required")
-                            )
-                            && failure.get("cause") == Some(&Value::Null)
-                            && selection
-                                .and_then(|raw| serde_json::from_str::<Value>(raw).ok())
-                                .is_some_and(|selection| {
-                                    selection.get("runFailure") == Some(failure)
-                                        && selection.get("failures").and_then(Value::as_array) == Some(items)
-                                        && ["scope", "runId", "attempt", "headSha"]
-                                            .into_iter()
-                                            .all(|key| selection.get(key) == value.get(key))
-                                        && selection.get("repository").and_then(Value::as_str).is_some_and(|repo| {
-                                            let url = format!("https://github.com/{repo}/actions/runs/{run_id}");
-                                            failure.get("runUrl").and_then(Value::as_str) == Some(url.as_str())
-                                        })
-                                })
-                    } else {
-                        value.get("runFailure").is_none()
-                            && items.len() <= 64
-                            && items.iter().all(|item| {
-                                item.get("jobId").and_then(Value::as_u64).is_some_and(|id| id > 0)
-                                    && item.get("name")
-                                        .and_then(Value::as_str)
-                                        .is_some_and(|name| !name.is_empty() && name.len() <= 2048)
-                                    && item.get("jobUrl").and_then(Value::as_str).is_some_and(|url| !url.is_empty())
-                                    && matches!(
-                                        item.get("conclusion").and_then(Value::as_str),
-                                        Some("failure" | "timed_out" | "action_required")
-                                    )
-                            })
-                    }
-                })
-        }
+        "remote-ci.repair-inspect" => validate_remote_ci_repair_inspect(value),
         "remote-ci.repair-start" => {
             value.get("status").and_then(Value::as_str) == Some("committed")
                 && ["taskPath", "rpcSessionId", "sessionPath"]
@@ -433,41 +500,7 @@ fn validate_result(operation: &str, value: &Value) -> Result<(), String> {
                 && value.get("stderr").and_then(Value::as_str).is_some()
         }
         "remote-ci.observe" => pivan_domain::remote_ci::valid_branch_health(value),
-        "retention.inspect" | "retention.sweep" => {
-            value.get("schemaVersion").and_then(Value::as_u64) == Some(1)
-                && value.get("workspace").and_then(Value::as_str).is_some()
-                && value.get("applied").and_then(Value::as_bool).is_some()
-                && value
-                    .get("items")
-                    .and_then(Value::as_array)
-                    .is_some_and(|items| items.len() <= 200)
-                && value.get("counts").is_some_and(|counts| {
-                    [
-                        "deleted",
-                        "skipped",
-                        "failed",
-                        "cancelled",
-                        "eligible",
-                        "retained",
-                        "nonterminal",
-                    ]
-                    .iter()
-                    .all(|key| counts.get(key).and_then(Value::as_u64).is_some())
-                })
-                && value.get("systemTemp").is_none_or(|temp| {
-                    operation == "retention.sweep"
-                        && ["removed", "keptYoung", "skipped", "errors"]
-                            .iter()
-                            .all(|key| temp.get(key).and_then(Value::as_u64).is_some())
-                        && ["capped", "cancelled"]
-                            .iter()
-                            .all(|key| temp.get(key).and_then(Value::as_bool).is_some())
-                        && temp.get("reason").is_some_and(|reason| {
-                            reason.is_null()
-                                || reason.as_str().is_some_and(|text| text.len() <= 256)
-                        })
-                })
-        }
+        "retention.inspect" | "retention.sweep" => validate_retention_result(operation, value),
         "processes.cleanup-safe" => {
             value.get("errors").and_then(Value::as_array).is_some()
                 && value.get("groups").and_then(Value::as_array).is_some()
@@ -572,39 +605,28 @@ fn call_with_deadline(
     result
 }
 
-fn call_process(
+fn spawn_child_process(
     workspace: &Path,
-    operation: Operation<'_>,
-    cancelled: Option<&AtomicBool>,
-    budget: Option<Duration>,
+    path: std::path::PathBuf,
+    name: &str,
     id: &str,
-) -> Result<Value, String> {
-    let path = executable(workspace).ok_or_else(|| {
-        "Required installed command is missing: pivan-harness; reinstall compatible Pivan.pkg"
-            .to_string()
-    })?;
-    let (name, payload, timeout) = operation.contract();
-    let timeout = budget.unwrap_or(timeout);
-    let graceful_cancellation = name == "retention.sweep" || name.starts_with("source-worktree.");
-    let request = json!({"version": 1, "id": id, "operation": name,
-        "workspace": workspace, "payload": payload});
-    if cancelled.is_some_and(|flag| flag.load(Ordering::Acquire)) {
-        return Err("App operation cancelled before execution".to_string());
-    }
-    let mut input = serde_json::to_vec(&request).map_err(|err| err.to_string())?;
-    if graceful_cancellation {
-        input.push(b'\n');
-    }
-    if input.len() > 8192 {
-        return Err("App request exceeds native identity budget".to_string());
-    }
+    graceful_cancellation: bool,
+) -> Result<
+    (
+        std::process::Child,
+        std::process::ChildStdin,
+        std::process::ChildStdout,
+        std::process::ChildStderr,
+    ),
+    String,
+> {
     let mut command = Command::new(path);
     command.arg("app");
     configure_app_command(&mut command, workspace, name, id, graceful_cancellation);
     let mut child = command
         .spawn()
         .map_err(|err| format!("Failed to start app operation {name}: {err}"))?;
-    let mut stdin = child
+    let stdin = child
         .stdin
         .take()
         .ok_or("App operation stdin unavailable")?;
@@ -616,65 +638,26 @@ fn call_process(
         .stderr
         .take()
         .ok_or("App operation stderr unavailable")?;
-    let (output_tx, output_rx) = std::sync::mpsc::channel();
-    let error_tx = output_tx.clone();
-    let input_tx = output_tx.clone();
-    let (parent_tx, parent_rx) = std::sync::mpsc::channel();
-    let mut parent_stream = Some(parent_rx);
-    thread::spawn(move || {
-        let written = stdin
-            .write_all(&input)
-            .map(|()| Vec::new())
-            .map_err(|err| format!("App input write failed: {err}"));
-        if graceful_cancellation {
-            drop(parent_tx.send(stdin));
-        } else {
-            drop(stdin);
-        }
-        drop(input_tx.send((0, written)));
-    });
-    thread::spawn(move || drop(output_tx.send((1, bounded_read(stdout)))));
-    thread::spawn(move || drop(error_tx.send((2, bounded_read(stderr)))));
-    let started = Instant::now();
-    #[cfg(test)]
-    let checkpoint = (name == "retention.sweep").then(|| tests::timeout_marker(workspace));
-    let deadline_reached = || {
-        #[cfg(test)]
-        if checkpoint.as_ref().is_some_and(|path| path.is_file()) {
-            return true;
-        }
-        started.elapsed() >= timeout
-    };
-    let mut interrupted = None;
-    let mut cancellation_sent = false;
-    let status = loop {
-        let cancel_requested = cancelled.is_some_and(|flag| flag.load(Ordering::Acquire));
-        if graceful_cancellation && cancel_requested && !cancellation_sent {
-            parent_stream.take();
-            cancellation_sent = true;
-        }
-        if deadline_reached() || (cancel_requested && !graceful_cancellation) {
-            interrupted = Some(if deadline_reached() {
-                "timed out"
-            } else {
-                "cancelled"
-            });
-            #[cfg(unix)]
-            if let Ok(group) = i32::try_from(child.id()) {
-                unsafe { libc::kill(-group, libc::SIGKILL) };
-            }
-            stop_child(&mut child);
-            break child.wait();
-        }
-        match child.try_wait() {
-            Ok(Some(status)) => break Ok(status),
-            Ok(None) => thread::sleep(Duration::from_millis(20)),
-            Err(err) => {
-                stop_child(&mut child);
-                break Err(err);
-            }
-        }
-    };
+    Ok((child, stdin, stdout, stderr))
+}
+
+#[allow(
+    clippy::too_many_arguments,
+    reason = "process output finalization needs all context"
+)]
+fn collect_and_finalize_output<F: Fn() -> bool>(
+    output_rx: std::sync::mpsc::Receiver<(u8, Result<Vec<u8>, String>)>,
+    mut interrupted: Option<&'static str>,
+    started: Instant,
+    timeout: Duration,
+    deadline_reached: F,
+    cancelled: Option<&std::sync::atomic::AtomicBool>,
+    graceful_cancellation: bool,
+    child: &mut std::process::Child,
+    id: &str,
+    name: &str,
+    status: std::io::Result<std::process::ExitStatus>,
+) -> Result<Value, String> {
     let mut stdout = Vec::new();
     let mut stderr = Vec::new();
     let mut received = 0;
@@ -734,6 +717,108 @@ fn call_process(
         ));
     }
     Ok(result)
+}
+
+fn call_process(
+    workspace: &Path,
+    operation: Operation<'_>,
+    cancelled: Option<&AtomicBool>,
+    budget: Option<Duration>,
+    id: &str,
+) -> Result<Value, String> {
+    let path = executable(workspace).ok_or_else(|| {
+        "Required installed command is missing: pivan-harness; reinstall compatible Pivan.pkg"
+            .to_string()
+    })?;
+    let (name, payload, timeout) = operation.contract();
+    let timeout = budget.unwrap_or(timeout);
+    let graceful_cancellation = name == "retention.sweep" || name.starts_with("source-worktree.");
+    let request = json!({"version": 1, "id": id, "operation": name,
+        "workspace": workspace, "payload": payload});
+    if cancelled.is_some_and(|flag| flag.load(Ordering::Acquire)) {
+        return Err("App operation cancelled before execution".to_string());
+    }
+    let mut input = serde_json::to_vec(&request).map_err(|err| err.to_string())?;
+    if graceful_cancellation {
+        input.push(b'\n');
+    }
+    if input.len() > 8192 {
+        return Err("App request exceeds native identity budget".to_string());
+    }
+    let (mut child, mut stdin, stdout, stderr) =
+        spawn_child_process(workspace, path, name, id, graceful_cancellation)?;
+    let (output_tx, output_rx) = std::sync::mpsc::channel();
+    let error_tx = output_tx.clone();
+    let input_tx = output_tx.clone();
+    let (parent_tx, parent_rx) = std::sync::mpsc::channel();
+    let mut parent_stream = Some(parent_rx);
+    thread::spawn(move || {
+        let written = stdin
+            .write_all(&input)
+            .map(|()| Vec::new())
+            .map_err(|err| format!("App input write failed: {err}"));
+        if graceful_cancellation {
+            drop(parent_tx.send(stdin));
+        } else {
+            drop(stdin);
+        }
+        drop(input_tx.send((0, written)));
+    });
+    thread::spawn(move || drop(output_tx.send((1, bounded_read(stdout)))));
+    thread::spawn(move || drop(error_tx.send((2, bounded_read(stderr)))));
+    let started = Instant::now();
+    #[cfg(test)]
+    let checkpoint = (name == "retention.sweep").then(|| tests::timeout_marker(workspace));
+    let deadline_reached = || {
+        #[cfg(test)]
+        if checkpoint.as_ref().is_some_and(|path| path.is_file()) {
+            return true;
+        }
+        started.elapsed() >= timeout
+    };
+    let mut interrupted = None;
+    let mut cancellation_sent = false;
+    let status = loop {
+        let cancel_requested = cancelled.is_some_and(|flag| flag.load(Ordering::Acquire));
+        if graceful_cancellation && cancel_requested && !cancellation_sent {
+            parent_stream.take();
+            cancellation_sent = true;
+        }
+        if deadline_reached() || (cancel_requested && !graceful_cancellation) {
+            interrupted = Some(if deadline_reached() {
+                "timed out"
+            } else {
+                "cancelled"
+            });
+            #[cfg(unix)]
+            if let Ok(group) = i32::try_from(child.id()) {
+                unsafe { libc::kill(-group, libc::SIGKILL) };
+            }
+            stop_child(&mut child);
+            break child.wait();
+        }
+        match child.try_wait() {
+            Ok(Some(status)) => break Ok(status),
+            Ok(None) => thread::sleep(Duration::from_millis(20)),
+            Err(err) => {
+                stop_child(&mut child);
+                break Err(err);
+            }
+        }
+    };
+    collect_and_finalize_output(
+        output_rx,
+        interrupted,
+        started,
+        timeout,
+        deadline_reached,
+        cancelled,
+        graceful_cancellation,
+        &mut child,
+        id,
+        name,
+        status,
+    )
 }
 
 pub(crate) fn require_validation_success(result: &Value) -> Result<(), String> {

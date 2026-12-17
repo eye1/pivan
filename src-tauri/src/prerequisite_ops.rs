@@ -793,6 +793,32 @@ fn shell_quote(value: &str) -> String {
     }
 }
 
+fn read_rpc_response_line(
+    child: &mut std::process::Child,
+    stdout: std::process::ChildStdout,
+) -> Result<String, String> {
+    let (tx, rx) = mpsc::channel();
+    thread::spawn(move || {
+        let mut line = String::new();
+        let r = BufReader::new(stdout)
+            .read_line(&mut line)
+            .map(|_| line)
+            .map_err(|e| e.to_string());
+        let _tx_send = tx.send(r);
+    });
+    match rx.recv_timeout(Duration::from_secs(7)) {
+        Ok(Ok(line)) => Ok(line),
+        Ok(Err(e)) => {
+            let _reaped = stop_probe_child(child);
+            Err(format!("failed to read Pi RPC response: {e}"))
+        }
+        Err(_) => {
+            let _reaped = stop_probe_child(child);
+            Err("Pi RPC readiness request timed out".into())
+        }
+    }
+}
+
 fn run_rpc_models_check(
     pi_command: &pi_runtime::PiCommandSpec,
     selected_model: Option<&str>,
@@ -856,38 +882,16 @@ fn run_rpc_models_check(
         };
     };
 
-    let (tx, rx) = mpsc::channel();
-    thread::spawn(move || {
-        let mut reader = BufReader::new(stdout);
-        let mut line = String::new();
-        let result = reader
-            .read_line(&mut line)
-            .map(|_| line)
-            .map_err(|err| err.to_string());
-        let _probe_stopped_receiving = tx.send(result);
-    });
-
-    let line = match rx.recv_timeout(Duration::from_secs(7)) {
-        Ok(Ok(line)) => line,
-        Ok(Err(err)) => {
-            let _reaped = stop_probe_child(&mut child);
+    let line = match read_rpc_response_line(&mut child, stdout) {
+        Ok(line) => line,
+        Err(msg) => {
             return RpcModelsRun {
                 command,
                 success: false,
-                output_summary: format!("failed to read Pi RPC response: {err}"),
+                output_summary: msg,
                 model_count: 0,
                 selected_model_found: false,
-            };
-        }
-        Err(_) => {
-            let _reaped = stop_probe_child(&mut child);
-            return RpcModelsRun {
-                command,
-                success: false,
-                output_summary: "Pi RPC readiness request timed out".to_string(),
-                model_count: 0,
-                selected_model_found: false,
-            };
+            }
         }
     };
 

@@ -99,7 +99,7 @@ def test_native_catalog_rules_this_mapping_mirrors_are_unchanged():
     domain = squash(DOMAIN.read_text())
     assert f'pub const WORKSPACE_SCRATCH_DIR: &str = "{WORKSPACE_SCRATCH_DIR}";' in domain
     assert ("let discover = frame.level == 0 && (matches!(category, Worktrees | TaskFiles) || "
-            "(category == OtherScratch && selector(&name, b'E', false).is_some()));") in catalog
+            "(category == OtherScratch && selector(name, b'E', false).is_some()));") in catalog
     category = squash((SOURCE / "scan/incremental/category.rs").read_text())
     assert "Self::MainRepos => 1, Self::Worktrees => 2," in category
     assert 'category.checkout_levels()' in catalog

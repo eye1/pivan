@@ -89,6 +89,13 @@ impl<'a> ScanBinding<&'a Path> {
 }
 
 #[derive(Default)]
+struct SessionFlags {
+    restart: bool,
+    changed: bool,
+    churn_observed: bool,
+}
+
+#[derive(Default)]
 pub(in super::super) struct Session {
     binding: Option<ScanBinding<PathBuf>>,
     units: Units<Frame>,
@@ -101,9 +108,7 @@ pub(in super::super) struct Session {
     reported_complete: ByCategory<bool>,
     sweep_steps: u64,
     next_unit: ScanCategory,
-    restart: bool,
-    changed: bool,
-    churn_observed: bool,
+    flags: SessionFlags,
     retain_completed: bool,
     shallow: [u8; 32],
     scratch_root: Option<PathBuf>,
@@ -111,6 +116,14 @@ pub(in super::super) struct Session {
     directory_limit: Option<usize>,
     shared_limit: Option<usize>,
     resource_limit: Option<&'static str>,
+}
+
+struct CycleScanState {
+    cause: &'static str,
+    failure: bool,
+    invalidated: bool,
+    steps: usize,
+    touched: ByCategory<bool>,
 }
 
 impl Session {
@@ -155,9 +168,9 @@ impl Session {
         self.shared_counts = ByCategory::default();
         self.sweep_steps = 0;
         self.next_unit = ScanCategory::MainRepos;
-        self.restart = false;
-        self.changed = false;
-        self.churn_observed = false;
+        self.flags.restart = false;
+        self.flags.changed = false;
+        self.flags.churn_observed = false;
         self.resource_limit = None;
     }
     fn invalidate(&mut self) {
@@ -167,8 +180,8 @@ impl Session {
         self.directories.clear();
         self.shared_bytes = ByCategory::default();
         self.shared_counts = ByCategory::default();
-        self.changed = true;
-        self.restart = true;
+        self.flags.changed = true;
+        self.flags.restart = true;
     }
     fn reject_unit(&mut self, unit: ScanCategory, reason: &'static str) {
         for category in [Some(unit), unit.disposable_child()].into_iter().flatten() {
@@ -265,7 +278,7 @@ impl Session {
         if !node.directory && (node.links > 1 || self.shared.known(node.identity())) {
             self.shared_seen[category] = true;
             if let Some(entry) = self.shared.get_mut(&node.identity()) {
-                self.churn_observed |= entry.node != node;
+                self.flags.churn_observed |= entry.node != node;
                 entry.uncertain |=
                     entry.node.regular != node.regular || entry.node.birth != node.birth;
                 let bytes = entry.node.blocks.ok_or("numeric-overflow")?;
@@ -325,7 +338,7 @@ impl Session {
             let current = pin(&first.path)
                 .and_then(|f| Node::file(&f))
                 .map_err(io_reason)?;
-            self.churn_observed |= current != first.node;
+            self.flags.churn_observed |= current != first.node;
             if !current.same_directory(first.node) {
                 return Err(if current.device != first.node.device {
                     "device-changed"
@@ -349,7 +362,7 @@ impl Session {
                 match node {
                     Err(e) if i > 0 && e.kind() == std::io::ErrorKind::NotFound => {
                         self.units[unit].frames.truncate(i);
-                        self.churn_observed = true;
+                        self.flags.churn_observed = true;
                         return Ok(());
                     }
                     Ok(current) if !current.same_directory(frame.node) && i > 0 => {
@@ -361,11 +374,11 @@ impl Session {
                         };
                         self.units[unit].frames.truncate(i);
                         self.issue(category, reason);
-                        self.churn_observed = true;
+                        self.flags.churn_observed = true;
                         return Ok(());
                     }
                     Ok(current) => {
-                        self.churn_observed |= current != frame.node;
+                        self.flags.churn_observed |= current != frame.node;
                         if !current.same_directory(frame.node) {
                             return Err(if current.device != frame.node.device {
                                 "device-changed"
@@ -426,7 +439,7 @@ impl Session {
                     if !self.units[unit].frames.is_empty()
                         && e.kind() == std::io::ErrorKind::NotFound =>
                 {
-                    self.churn_observed = true;
+                    self.flags.churn_observed = true;
                     return Ok(());
                 }
                 Ok(node)
@@ -440,7 +453,7 @@ impl Session {
                             "unsafe-descendant"
                         },
                     );
-                    self.churn_observed = true;
+                    self.flags.churn_observed = true;
                     return Ok(());
                 }
                 Ok(node) if node.same_directory(frame.node) => (),
@@ -479,7 +492,7 @@ impl Session {
         let node = match Node::at(frame.fd(), &name_c) {
             Ok(node) => node,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                self.churn_observed = true;
+                self.flags.churn_observed = true;
                 self.units[unit].frames.push(frame);
                 return Ok(());
             }
@@ -505,7 +518,7 @@ impl Session {
             let file = match open_at(frame.fd(), &name_c) {
                 Ok(file) => file,
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                    self.churn_observed = true;
+                    self.flags.churn_observed = true;
                     self.units[unit].frames.push(frame);
                     return Ok(());
                 }
@@ -559,20 +572,20 @@ impl Session {
             started.elapsed()
         })
     }
-    fn cycle_with_clock(
+
+    fn run_scan_phase(
         &mut self,
-        binding: ScanBinding<&Path>,
-        cancelled: &AtomicBool,
+        binding: ScanBinding<PathBuf>,
         max_entries: usize,
-        max_time: Duration,
-        elapsed: impl Fn() -> Duration,
-    ) -> Cycle {
-        let binding = binding.owned();
+        max_time: std::time::Duration,
+        elapsed: &impl Fn() -> std::time::Duration,
+        cancelled: &std::sync::atomic::AtomicBool,
+    ) -> CycleScanState {
         if self.binding.as_ref() != Some(&binding) {
             *self = Self::default();
             self.binding = Some(binding);
             self.reset_sweep();
-        } else if self.restart {
+        } else if self.flags.restart {
             self.reset_sweep();
         }
         let roots: Vec<_> = self.units.iter().filter_map(|u| u.root.as_ref()).collect();
@@ -606,7 +619,7 @@ impl Session {
                 }
             }
         }
-        while !self.changed
+        while !self.flags.changed
             && steps < max_entries
             && elapsed() < max_time
             && !cancelled.load(Ordering::Acquire)
@@ -638,15 +651,34 @@ impl Session {
                 self.reject_unit(unit, reason);
             }
         }
-        let covered_steps = self.sweep_steps;
-        let shared_inodes = self.shared.len();
-        let all_done = !self.units.is_empty() && self.units.iter().all(|u| u.done);
-        let mut rows = self.rows.clone();
-        if !self.changed {
-            if steps >= max_entries && !all_done {
-                cause = "entry-budget";
+        CycleScanState {
+            cause,
+            failure,
+            invalidated,
+            steps,
+            touched,
+        }
+    }
+
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "scan cycle finalization parameters"
+    )]
+    fn finalize_cycle_rows(
+        &mut self,
+        state: &mut CycleScanState,
+        rows: &mut ByCategory<Category>,
+        all_done: bool,
+        max_entries: usize,
+        max_time: std::time::Duration,
+        elapsed: &impl Fn() -> std::time::Duration,
+        cancelled: &std::sync::atomic::AtomicBool,
+    ) {
+        if !self.flags.changed {
+            if state.steps >= max_entries && !all_done {
+                state.cause = "entry-budget";
             } else if elapsed() >= max_time && !all_done {
-                cause = "time-budget";
+                state.cause = "time-budget";
             }
             for (i, row) in rows.entries_mut() {
                 let unit_done = self.units.unit(i.unit_owner()).is_some_and(|u| u.done);
@@ -658,7 +690,7 @@ impl Session {
                 let verified = unit_done
                     && (self.shared_bytes[i] == 0 || predecessors_done)
                     && row.reasons.is_empty();
-                row.attempted = touched[i]
+                row.attempted = state.touched[i]
                     || !row.reasons.is_empty()
                     || (verified && !self.reported_complete[i]);
                 if verified {
@@ -668,7 +700,7 @@ impl Session {
                         .filter(|n| *n <= MAX_BYTES);
                     if row.allocated_bytes.is_none() {
                         row.reasons.push("numeric-overflow");
-                        failure = true;
+                        state.failure = true;
                     }
                 }
                 if verified && row.allocated_bytes.is_some() {
@@ -678,8 +710,8 @@ impl Session {
                     if row.allocated_bytes.is_some() {
                         row.status = "partial";
                     }
-                    if !row.reasons.contains(&cause) {
-                        row.reasons.push(cause);
+                    if !row.reasons.contains(&state.cause) {
+                        row.reasons.push(state.cause);
                     }
                     if self.shared_seen[i] {
                         row.reasons.push("shared-links-unresolved");
@@ -690,29 +722,23 @@ impl Session {
             for row in rows.iter_mut() {
                 row.status = "partial";
                 row.attempted = true;
-                row.reasons.push(cause);
+                row.reasons.push(state.cause);
             }
         }
-        let unresolved_shared = self
-            .shared_counts
-            .entries()
-            .filter(|(category, _)| rows[*category].status != "complete")
-            .map(|(_, n)| n)
-            .sum();
         if cancelled.load(Ordering::Acquire) {
             self.invalidate();
-            cause = "cancelled";
+            state.cause = "cancelled";
             for row in rows.iter_mut() {
                 row.status = "partial";
-                row.reasons.push(cause);
+                row.reasons.push(state.cause);
             }
         } else if all_done && !self.retain_completed {
-            self.restart = true;
+            self.flags.restart = true;
             self.units.clear();
             self.shared.clear();
             self.directories.clear();
         }
-        failure |= rows.iter().any(|r| {
+        state.failure |= rows.iter().any(|r| {
             r.reasons.iter().any(|r| {
                 matches!(
                     *r,
@@ -729,8 +755,11 @@ impl Session {
                 )
             })
         });
-        if failure && cause != "cancelled" {
-            cause = rows
+    }
+
+    fn update_cause_on_failure(state: &mut CycleScanState, rows: &ByCategory<Category>) {
+        if state.failure && state.cause != "cancelled" {
+            state.cause = rows
                 .iter()
                 .flat_map(|r| &r.reasons)
                 .copied()
@@ -749,12 +778,46 @@ impl Session {
                             | "resource-bound"
                     )
                 })
-                .unwrap_or(cause);
+                .unwrap_or(state.cause);
         }
+    }
+
+    fn cycle_with_clock(
+        &mut self,
+        binding: ScanBinding<&Path>,
+        cancelled: &AtomicBool,
+        max_entries: usize,
+        max_time: Duration,
+        elapsed: impl Fn() -> Duration,
+    ) -> Cycle {
+        let mut state =
+            self.run_scan_phase(binding.owned(), max_entries, max_time, &elapsed, cancelled);
+
+        let covered_steps = self.sweep_steps;
+        let shared_inodes = self.shared.len();
+        let all_done = !self.units.is_empty() && self.units.iter().all(|u| u.done);
+        let mut rows = self.rows.clone();
+        self.finalize_cycle_rows(
+            &mut state,
+            &mut rows,
+            all_done,
+            max_entries,
+            max_time,
+            &elapsed,
+            cancelled,
+        );
+        Self::update_cause_on_failure(&mut state, &rows);
+        let unresolved_shared: usize = self
+            .shared_counts
+            .entries()
+            .filter(|(category, _)| rows[*category].status != "complete")
+            .map(|(_, n)| n)
+            .sum();
+
         let complete = rows.iter().all(|r| r.status == "complete");
-        let outcome = if cause == "cancelled" {
+        let outcome = if state.cause == "cancelled" {
             "cancelled"
-        } else if failure {
+        } else if state.failure {
             "failure"
         } else if complete {
             "success"
@@ -763,20 +826,21 @@ impl Session {
         };
         Cycle {
             rows,
-            stage: if self.changed || invalidated || cause == "filesystem-changed" {
+            stage: if self.flags.changed || state.invalidated || state.cause == "filesystem-changed"
+            {
                 "invalidated"
             } else if complete {
                 "complete"
             } else {
                 "collecting"
             },
-            cause: if complete { "complete" } else { cause },
-            steps: steps as u64,
+            cause: if complete { "complete" } else { state.cause },
+            steps: state.steps as u64,
             covered_steps,
             shared_inodes,
             unresolved_shared,
             outcome,
-            churn_observed: self.churn_observed,
+            churn_observed: self.flags.churn_observed,
             refresh: None,
         }
     }

@@ -35,6 +35,47 @@ fn authorized_by_edges(
     })
 }
 
+fn collect_pending_successors(
+    evidence: &impl SuccessorEvidence,
+    ledger: &mut Ledger,
+) -> serde_json::Value {
+    let mut pending = Vec::new();
+    for run in &mut ledger.runs {
+        if !matches!(
+            run.status.as_str(),
+            "awaiting-registration" | "registered" | "eligible"
+        ) {
+            continue;
+        }
+        if !authorized_by_edges(evidence, &ledger.edges, &run.binding) {
+            run.status = "rejected".into();
+            run.message =
+                "Operator authorization revoked or replaced; no automatic continuation.".into();
+            continue;
+        }
+        if !evidence.request_exists(run) {
+            continue;
+        }
+        if !evidence.request_matches(run) {
+            run.status = "rejected".into();
+            run.message = "Invalid or foreign successor registration.".into();
+            continue;
+        }
+        if !run.released {
+            run.status = "registered".into();
+            continue;
+        }
+        let validation = evidence.records(run);
+        let valid = validation.is_ok();
+        run.message = validation.err().unwrap_or_default();
+        run.status = if valid { "eligible" } else { "rejected" }.into();
+        if valid {
+            pending.push(serde_json::json!({"id":run.binding.request_id,"taskPath":run.binding.successor,"workspaceRoot":run.binding.workspace_root}));
+        }
+    }
+    serde_json::json!(pending)
+}
+
 pub fn operation(
     evidence: &impl SuccessorEvidence,
     ledger: &mut Ledger,
@@ -43,41 +84,7 @@ pub fn operation(
     outcome: Option<&str>,
 ) -> Result<Value, String> {
     if operation == "pending" {
-        let mut pending = Vec::new();
-        for run in &mut ledger.runs {
-            if !matches!(
-                run.status.as_str(),
-                "awaiting-registration" | "registered" | "eligible"
-            ) {
-                continue;
-            }
-            if !authorized_by_edges(evidence, &ledger.edges, &run.binding) {
-                run.status = "rejected".into();
-                run.message =
-                    "Operator authorization revoked or replaced; no automatic continuation.".into();
-                continue;
-            }
-            if !evidence.request_exists(run) {
-                continue;
-            }
-            if !evidence.request_matches(run) {
-                run.status = "rejected".into();
-                run.message = "Invalid or foreign successor registration.".into();
-                continue;
-            }
-            if !run.released {
-                run.status = "registered".into();
-                continue;
-            }
-            let validation = evidence.records(run);
-            let valid = validation.is_ok();
-            run.message = validation.err().unwrap_or_default();
-            run.status = if valid { "eligible" } else { "rejected" }.into();
-            if valid {
-                pending.push(serde_json::json!({"id":run.binding.request_id,"taskPath":run.binding.successor,"workspaceRoot":run.binding.workspace_root}));
-            }
-        }
-        return Ok(serde_json::json!(pending));
+        return Ok(collect_pending_successors(evidence, ledger));
     }
     let run = ledger
         .runs

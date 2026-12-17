@@ -18,6 +18,13 @@ const REQUEST_PREFIX: &str = "pivan-recovery-";
 const READ_TIMEOUT: Duration = Duration::from_secs(5);
 
 #[derive(Default)]
+struct RecoveryFlags {
+    timing_closed: bool,
+    partial_unavailable: bool,
+    compacting: bool,
+}
+
+#[derive(Default)]
 pub(crate) struct LiveRecovery {
     pub(super) connection: super::connection_recovery::SessionRecovery,
     pub(super) auto_continue: Continuation,
@@ -29,16 +36,14 @@ pub(crate) struct LiveRecovery {
     session_path: Option<String>,
     connection_model: Option<(String, String, Option<String>)>,
     connection_path: Option<String>,
-    timing_closed: bool,
+    flags: RecoveryFlags,
+    running: bool,
     grouping: GroupingCapture,
     grouping_reads: std::collections::VecDeque<(Option<String>, u64)>,
     pub(crate) timing: Arc<Mutex<super::timing_storage::TimingStore>>,
     partial: Option<Value>,
-    partial_unavailable: bool,
     tools: HashMap<String, Value>,
     question: Option<Value>,
-    compacting: bool,
-    running: bool,
     name: Option<String>,
     invalid: Option<String>,
     waiter: Option<(String, mpsc::SyncSender<Result<Cut, String>>)>,
@@ -137,7 +142,7 @@ impl LiveRecovery {
                 .is_some_and(|c| c.epic_id.is_some() || c.task_path.is_some()),
         );
         self.context = context;
-        if !self.timing_closed {
+        if !self.flags.timing_closed {
             if let Some(workspace) = &self.workspace {
                 self.grouping.publish(workspace);
             }
@@ -145,7 +150,7 @@ impl LiveRecovery {
     }
 
     pub(crate) fn close_timing(&mut self) {
-        self.timing_closed = true;
+        self.flags.timing_closed = true;
         self.invalidate_timing();
         self.grouping.invalidate();
     }
@@ -155,7 +160,7 @@ impl LiveRecovery {
     }
 
     pub(crate) fn timing_binding(&self, path: &str) -> Result<(String, u64), String> {
-        if self.timing_closed
+        if self.flags.timing_closed
             || path.len() > 4096
             || !path.starts_with('/')
             || self.session_path.as_deref() != Some(path)
@@ -171,8 +176,8 @@ impl LiveRecovery {
     }
 
     pub(super) fn auto_continue_healthy(&self) -> bool {
-        !self.timing_closed
-            && !self.compacting
+        !self.flags.timing_closed
+            && !self.flags.compacting
             && self.invalid.is_none()
             && self.question.is_none()
             && self.tools.is_empty()
@@ -180,14 +185,14 @@ impl LiveRecovery {
     }
 
     pub(super) fn connection_history(&self) -> Option<String> {
-        if self.timing_closed
+        if self.flags.timing_closed
             || self.running
             || self.connection_model.is_none()
             || self.connection_path != self.session_path
             || self.invalid.is_some()
             || self.question.is_some()
             || !self.tools.is_empty()
-            || self.compacting
+            || self.flags.compacting
         {
             return None;
         }
@@ -195,7 +200,7 @@ impl LiveRecovery {
     }
 
     pub(super) fn connection_lookup_host(&self) -> Option<String> {
-        if self.connection_path != self.session_path || self.timing_closed {
+        if self.connection_path != self.session_path || self.flags.timing_closed {
             return None;
         }
         self.connection_model.as_ref()?.2.clone()
@@ -286,7 +291,7 @@ impl LiveRecovery {
                 }
             }
             self.session_path = path;
-            if epoch == Some(self.identity_epoch) && !self.timing_closed {
+            if epoch == Some(self.identity_epoch) && !self.flags.timing_closed {
                 if let Some(workspace) = &self.workspace {
                     self.grouping.observe(workspace, self.session_path.clone());
                 }
@@ -317,6 +322,10 @@ impl LiveRecovery {
             }
             return true;
         }
+        self.apply_event_type(&mut value, wire_bytes);
+        false
+    }
+    fn apply_event_type(&mut self, value: &mut Value, wire_bytes: usize) {
         match value.get("type").and_then(Value::as_str).unwrap_or("") {
             "agent_start" | "turn_start" => self.running = true,
             "message_update" => {
@@ -327,18 +336,18 @@ impl LiveRecovery {
                 };
                 if let Some(message) = message {
                     if wire_bytes <= 1_048_576 {
-                        self.partial_unavailable = false;
+                        self.flags.partial_unavailable = false;
                         self.partial = Some(message.take());
                     } else {
                         self.partial = None;
-                        self.partial_unavailable = true;
+                        self.flags.partial_unavailable = true;
                     }
                 }
             }
             "message_end"
                 if value.pointer("/message/role").and_then(Value::as_str) == Some("assistant") =>
             {
-                self.partial_unavailable = false;
+                self.flags.partial_unavailable = false;
                 self.partial = None;
             }
             "tool_execution_start" | "tool_execution_update" => {
@@ -362,23 +371,7 @@ impl LiveRecovery {
                     Some("select" | "confirm" | "input" | "editor")
                 ) =>
             {
-                if wire_bytes <= 32_768 {
-                    if let pivan_domain::pi_live::PiRpcEvent::Question {
-                        id,
-                        method,
-                        title,
-                        options,
-                        message,
-                    } = super::wire::map_extension_ui_request_event(&value)
-                    {
-                        self.question = Some(
-                            json!({"id":id, "method":method, "title":title, "options":options, "message":message}),
-                        );
-                    }
-                } else {
-                    self.invalid =
-                        Some("Outstanding question exceeds the bounded recovery window".into());
-                }
+                self.apply_question_event(value, wire_bytes);
             }
             "session_info_changed" => {
                 self.name = value
@@ -387,9 +380,9 @@ impl LiveRecovery {
                     .map(|name| name.chars().take(1024).collect())
             }
             "ui_prompt_end" => self.question = None,
-            "compaction_start" => self.compacting = true,
+            "compaction_start" => self.flags.compacting = true,
             "compaction_end" => {
-                self.compacting = false;
+                self.flags.compacting = false;
                 if value.get("reason").and_then(Value::as_str) == Some("manual")
                     && value.get("willRetry").and_then(Value::as_bool) != Some(true)
                 {
@@ -400,7 +393,7 @@ impl LiveRecovery {
                 self.running = false;
                 self.tools.clear();
                 self.partial = None;
-                self.partial_unavailable = false;
+                self.flags.partial_unavailable = false;
                 self.question = None;
                 self.invalid = None;
             }
@@ -420,25 +413,46 @@ impl LiveRecovery {
                         )
                     ) =>
             {
-                self.partial = None;
-                self.partial_unavailable = false;
-                self.tools.clear();
-                self.question = None;
-                self.name = None;
-                self.invalid = None;
-                self.compacting = false;
-                self.running = false;
+                self.apply_session_navigation_response();
             }
             _ => {}
         }
-        false
+    }
+    fn apply_question_event(&mut self, value: &Value, wire_bytes: usize) {
+        if wire_bytes <= 32_768 {
+            if let pivan_domain::pi_live::PiRpcEvent::Question {
+                id,
+                method,
+                title,
+                options,
+                message,
+            } = super::wire::map_extension_ui_request_event(value)
+            {
+                self.question = Some(
+                    json!({"id":id, "method":method, "title":title, "options":options, "message":message}),
+                );
+            }
+        } else {
+            self.invalid = Some("Outstanding question exceeds the bounded recovery window".into());
+        }
+    }
+
+    fn apply_session_navigation_response(&mut self) {
+        self.partial = None;
+        self.flags.partial_unavailable = false;
+        self.tools.clear();
+        self.question = None;
+        self.name = None;
+        self.invalid = None;
+        self.flags.compacting = false;
+        self.running = false;
     }
 
     fn cut(&mut self, mut reply: Value) -> Result<Cut, String> {
         if let Some(error) = &self.invalid {
             return Err(error.clone());
         }
-        if self.partial_unavailable {
+        if self.flags.partial_unavailable {
             return Err("Current assistant output exceeds the bounded recovery window".into());
         }
         if reply.get("success").and_then(Value::as_bool) != Some(true) {
@@ -461,7 +475,8 @@ impl LiveRecovery {
                         .and_then(Value::as_u64)
                         .unwrap_or(0)
                         > 0;
-                self.compacting = data.get("isCompacting").and_then(Value::as_bool) == Some(true);
+                self.flags.compacting =
+                    data.get("isCompacting").and_then(Value::as_bool) == Some(true);
             }
             Some("get_session_stats") if data.is_object() => {}
             Some("get_entries")
@@ -490,7 +505,7 @@ impl LiveRecovery {
             partial: self.partial.clone(),
             tools: self.tools.values().cloned().collect(),
             question: self.question.clone(),
-            compacting: self.compacting,
+            compacting: self.flags.compacting,
             running: self.running,
             name: self.name.clone(),
         })

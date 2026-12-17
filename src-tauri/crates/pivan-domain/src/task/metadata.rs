@@ -786,6 +786,48 @@ impl KanbanMergeDelegation {
     }
 }
 
+fn check_run_history(run_history: &[KanbanRemoteCiRunHistory]) -> Result<(), String> {
+    for (index, history) in run_history.iter().enumerate() {
+        let path = format!("remoteCi.runHistory[{index}]");
+        if let Some(identity) = &history.enrollment_identity {
+            if identity.version != 1 {
+                return Err(format!("{path}.enrollmentIdentity.version must be 1"));
+            }
+            validate_remote_ci_repository(
+                &identity.repository,
+                &format!("{path}.enrollmentIdentity.repository"),
+            )?;
+            validate_remote_ci_workflow(
+                &identity.workflow,
+                &format!("{path}.enrollmentIdentity.workflow"),
+            )?;
+        }
+        if let Some(control) = &history.merge_delegation {
+            control.validate()?;
+        }
+        if let Some(coverage) = &history.coverage {
+            validate_remote_ci_coverage(coverage, &format!("{path}.coverage"))?;
+        }
+        validate_remote_ci_repository(&history.repository, &format!("{path}.repository"))?;
+        validate_remote_ci_workflow(&history.workflow, &format!("{path}.workflow"))?;
+        if !is_kanban_timestamp(&history.observed_at) {
+            return Err(format!(
+                "{path}.observedAt is not a canonical ISO-8601 timestamp"
+            ));
+        }
+        require_non_empty(&history.epic_id, &format!("{path}.epicId"))?;
+        require_non_empty(&history.task_id, &format!("{path}.taskId"))?;
+        if !crate::task::identity::valid_task_id(&history.task_id) {
+            return Err(format!(
+                "{path}.taskId: {}",
+                crate::task::identity::MIGRATION_GUIDANCE
+            ));
+        }
+        validate_remote_ci_checks(&history.checks, &format!("{path}.checks"))?;
+    }
+    Ok(())
+}
+
 impl KanbanRemoteCi {
     pub fn validate_schema_v1(&self) -> Result<(), String> {
         for (index, request) in self.active_requests.iter().enumerate() {
@@ -876,44 +918,7 @@ impl KanbanRemoteCi {
             }
         }
 
-        for (index, history) in self.run_history.iter().enumerate() {
-            let path = format!("remoteCi.runHistory[{index}]");
-            if let Some(identity) = &history.enrollment_identity {
-                if identity.version != 1 {
-                    return Err(format!("{path}.enrollmentIdentity.version must be 1"));
-                }
-                validate_remote_ci_repository(
-                    &identity.repository,
-                    &format!("{path}.enrollmentIdentity.repository"),
-                )?;
-                validate_remote_ci_workflow(
-                    &identity.workflow,
-                    &format!("{path}.enrollmentIdentity.workflow"),
-                )?;
-            }
-            if let Some(control) = &history.merge_delegation {
-                control.validate()?;
-            }
-            if let Some(coverage) = &history.coverage {
-                validate_remote_ci_coverage(coverage, &format!("{path}.coverage"))?;
-            }
-            validate_remote_ci_repository(&history.repository, &format!("{path}.repository"))?;
-            validate_remote_ci_workflow(&history.workflow, &format!("{path}.workflow"))?;
-            if !is_kanban_timestamp(&history.observed_at) {
-                return Err(format!(
-                    "{path}.observedAt is not a canonical ISO-8601 timestamp"
-                ));
-            }
-            require_non_empty(&history.epic_id, &format!("{path}.epicId"))?;
-            require_non_empty(&history.task_id, &format!("{path}.taskId"))?;
-            if !crate::task::identity::valid_task_id(&history.task_id) {
-                return Err(format!(
-                    "{path}.taskId: {}",
-                    crate::task::identity::MIGRATION_GUIDANCE
-                ));
-            }
-            validate_remote_ci_checks(&history.checks, &format!("{path}.checks"))?;
-        }
+        check_run_history(&self.run_history)?;
         Ok(())
     }
 }

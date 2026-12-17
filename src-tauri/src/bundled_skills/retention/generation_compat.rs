@@ -61,57 +61,60 @@ pub(in crate::bundled_skills) fn historical_preview_asset(asset: &str) -> bool {
         && !RETIRED_SKILL_ASSETS.contains(&asset)
 }
 
+fn canonical_owned_paths(
+    path: &Path,
+    inventory: &std::collections::BTreeSet<String>,
+) -> Result<Vec<&'static str>, String> {
+    if inventory.contains(LATER_CANONICAL_HELPER) && !inventory.contains(LATER_CANONICAL_SKILL) {
+        return Err("unknown additive canonical helper inventory".into());
+    }
+    if inventory.contains(LATEST_CANONICAL_SKILL) && !inventory.contains(LATER_CANONICAL_HELPER) {
+        return Err("unknown additive canonical skill inventory".into());
+    }
+    if inventory.contains(NEWEST_CANONICAL_HELPER) && !inventory.contains(LATEST_CANONICAL_SKILL) {
+        return Err("unknown additive canonical creation helper inventory".into());
+    }
+    let expected: BTreeSet<_> = ASSETS
+        .iter()
+        .map(|(p, _)| p.to_string())
+        .filter(|p| p != LATER_CANONICAL_SKILL || inventory.contains(LATER_CANONICAL_SKILL))
+        .filter(|p| p != LATER_CANONICAL_HELPER || inventory.contains(LATER_CANONICAL_HELPER))
+        .filter(|p| p != LATEST_CANONICAL_SKILL || inventory.contains(LATEST_CANONICAL_SKILL))
+        .filter(|p| p != NEWEST_CANONICAL_HELPER || inventory.contains(NEWEST_CANONICAL_HELPER))
+        .chain(std::iter::once("pivan-skill-context.txt".to_string()))
+        .collect();
+    if inventory != &expected {
+        return Err("incomplete or mixed canonical skill inventory".into());
+    }
+    for (relative, _) in ASSETS
+        .iter()
+        .filter(|(p, _)| p.ends_with("/SKILL.md") && inventory.contains(*p))
+    {
+        let name = Path::new(relative)
+            .parent()
+            .and_then(Path::file_name)
+            .and_then(|p| p.to_str())
+            .ok_or("invalid canonical skill path")?;
+        let text = fs::read_to_string(path.join(relative)).map_err(|e| e.to_string())?;
+        let mut lines = text.lines();
+        if lines.next() != Some("---")
+            || !lines
+                .take_while(|line| *line != "---")
+                .any(|line| line == format!("name: {name}"))
+        {
+            return Err("canonical skill identity does not match its path".into());
+        }
+    }
+    Ok(ASSETS.iter().map(|(p, _)| *p).collect())
+}
+
 pub(super) fn owned(path: &Path, name: &str) -> Result<(), String> {
     let mut inventory = BTreeSet::new();
     let allowed = allowed_paths();
     asset_paths_for(path, path, &mut inventory, &allowed)?;
     let canonical = inventory.contains(".agents/skills/task/SKILL.md");
-    let paths = if canonical {
-        if inventory.contains(LATER_CANONICAL_HELPER) && !inventory.contains(LATER_CANONICAL_SKILL)
-        {
-            return Err("unknown additive canonical helper inventory".into());
-        }
-        if inventory.contains(LATEST_CANONICAL_SKILL) && !inventory.contains(LATER_CANONICAL_HELPER)
-        {
-            return Err("unknown additive canonical skill inventory".into());
-        }
-        if inventory.contains(NEWEST_CANONICAL_HELPER)
-            && !inventory.contains(LATEST_CANONICAL_SKILL)
-        {
-            return Err("unknown additive canonical creation helper inventory".into());
-        }
-        let expected: BTreeSet<_> = ASSETS
-            .iter()
-            .map(|(p, _)| p.to_string())
-            .filter(|p| p != LATER_CANONICAL_SKILL || inventory.contains(LATER_CANONICAL_SKILL))
-            .filter(|p| p != LATER_CANONICAL_HELPER || inventory.contains(LATER_CANONICAL_HELPER))
-            .filter(|p| p != LATEST_CANONICAL_SKILL || inventory.contains(LATEST_CANONICAL_SKILL))
-            .filter(|p| p != NEWEST_CANONICAL_HELPER || inventory.contains(NEWEST_CANONICAL_HELPER))
-            .chain(std::iter::once("pivan-skill-context.txt".to_string()))
-            .collect();
-        if inventory != expected {
-            return Err("incomplete or mixed canonical skill inventory".into());
-        }
-        for (relative, _) in ASSETS
-            .iter()
-            .filter(|(p, _)| p.ends_with("/SKILL.md") && inventory.contains(*p))
-        {
-            let name = Path::new(relative)
-                .parent()
-                .and_then(Path::file_name)
-                .and_then(|p| p.to_str())
-                .ok_or("invalid canonical skill path")?;
-            let text = fs::read_to_string(path.join(relative)).map_err(|e| e.to_string())?;
-            let mut lines = text.lines();
-            if lines.next() != Some("---")
-                || !lines
-                    .take_while(|line| *line != "---")
-                    .any(|line| line == format!("name: {name}"))
-            {
-                return Err("canonical skill identity does not match its path".into());
-            }
-        }
-        ASSETS.iter().map(|(p, _)| *p).collect()
+    let paths: Vec<&'static str> = if canonical {
+        canonical_owned_paths(path, &inventory)?
     } else {
         historical_paths()
     };

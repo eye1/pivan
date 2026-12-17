@@ -37,18 +37,23 @@ struct Context {
     run_id: Option<String>,
     session_path: Option<String>,
 }
+#[derive(Default)]
+struct ChannelFlags {
+    invalidated: bool,
+    completion_enabled: bool,
+    worker_started: bool,
+}
+
 pub(crate) struct Channel {
     pub(crate) directory: PathBuf,
     context: Context,
     messages: Vec<String>,
     attempts: BTreeMap<String, Attempt>,
-    invalidated: bool,
-    completion_enabled: bool,
-    worker_started: bool,
-    lease: retention::Lease,
-    creation: creation::Requests,
+    flags: ChannelFlags,
     models_enabled: bool,
     delegation_only: bool,
+    lease: retention::Lease,
+    creation: creation::Requests,
 }
 impl Drop for Channel {
     fn drop(&mut self) {
@@ -152,6 +157,53 @@ pub(crate) fn require_runtime() -> Result<(), String> {
     }
 }
 
+fn collect_pending_starts(
+    directory: &Path,
+    workspace: &Path,
+    attempts: &std::collections::BTreeMap<String, Attempt>,
+) -> Result<Value, String> {
+    let mut requests = Vec::new();
+    let entries = fs::read_dir(directory)
+        .inspect_err(|e| {
+            eprintln!(
+                "[task-start] read dir: {}",
+                sanitize_diagnostic(&e.to_string())
+            )
+        })
+        .map_err(|_e| "Task-start channel unavailable")?
+        .filter(|entry| {
+            !entry.as_ref().is_ok_and(|entry| {
+                models::record_limit(&entry.file_name().to_string_lossy()).is_some()
+            })
+        })
+        .take(260)
+        .collect::<Result<Vec<_>, _>>()
+        .inspect_err(|e| {
+            eprintln!(
+                "[task-start] iter dir: {}",
+                sanitize_diagnostic(&e.to_string())
+            )
+        })
+        .map_err(|_e| "Task-start channel unreadable")?;
+    if entries.len() >= 260 {
+        return Err("Task-start request capacity reached".into());
+    }
+    for entry in entries {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if let Some(id) = name
+            .strip_prefix("request-")
+            .and_then(|s| s.strip_suffix(".json"))
+            .filter(|id| valid_id(id))
+        {
+            if !attempts.contains_key(id) && !directory.join(format!("outcome-{id}.json")).exists()
+            {
+                requests.push(json!({"id":id,"workspaceRoot":workspace}));
+            }
+        }
+    }
+    Ok(json!(requests))
+}
+
 impl Channel {
     pub(crate) fn provision(
         root: &Path,
@@ -209,7 +261,7 @@ impl Channel {
             session_path: session.map(str::to_owned),
         };
         let mut channel = Self::open(root, context, runtime, None)?;
-        channel.completion_enabled = fresh;
+        channel.flags.completion_enabled = fresh;
         Ok(Some(channel))
     }
 
@@ -243,13 +295,11 @@ impl Channel {
             context,
             messages: Vec::new(),
             attempts: BTreeMap::new(),
-            invalidated: false,
-            completion_enabled: false,
-            worker_started: false,
-            lease,
-            creation,
+            flags: ChannelFlags::default(),
             models_enabled,
             delegation_only: false,
+            lease,
+            creation,
         })
     }
 
@@ -258,7 +308,9 @@ impl Channel {
         workspace: &Path,
         runtime: &Path,
     ) -> Result<Self, String> {
-        if !self.invalidated || !self.creation.enabled() || workspace != self.context.workspace_root
+        if !self.flags.invalidated
+            || !self.creation.enabled()
+            || workspace != self.context.workspace_root
         {
             return Err(
                 "Delegation renewal requires a revoked same-workspace creator origin".into(),
@@ -288,7 +340,7 @@ impl Channel {
     }
 
     pub(crate) fn operator_input(&mut self, message: &str) -> Result<(), String> {
-        if self.invalidated || self.delegation_only {
+        if self.flags.invalidated || self.delegation_only {
             return Ok(());
         }
         if message.trim().is_empty() {
@@ -346,6 +398,32 @@ impl Channel {
         Ok(request)
     }
 
+    fn validate_claim_request(&mut self, id: &str, workspace: &Path) -> Result<Request, String> {
+        if self.attempts.len() >= 64 {
+            return Err("Task-start attempt capacity reached".to_string());
+        }
+        let request = self.request(id)?;
+        if self.attempts.values().any(|a| {
+            a.request.operator_message_id == request.operator_message_id
+                && a.request.target == request.target
+                && a.request.action == request.action
+                && a.request.snapshot == request.snapshot
+        }) {
+            return Err(
+                "This message/target/action was already consumed; inspect remaining attempts"
+                    .into(),
+            );
+        }
+        start::apply_request(
+            &NativeStart {
+                workspace,
+                directory: &self.directory,
+            },
+            &request,
+        )?;
+        Ok(request)
+    }
+
     pub(crate) fn operation(
         &mut self,
         workspace: &Path,
@@ -353,7 +431,10 @@ impl Channel {
         id: Option<&str>,
         outcome: Option<&str>,
     ) -> Result<Value, String> {
-        if self.invalidated || self.delegation_only || workspace != self.context.workspace_root {
+        if self.flags.invalidated
+            || self.delegation_only
+            || workspace != self.context.workspace_root
+        {
             return if operation == "pending" {
                 Ok(json!([]))
             } else {
@@ -361,47 +442,7 @@ impl Channel {
             };
         }
         if operation == "pending" {
-            let mut requests = Vec::new();
-            let entries = fs::read_dir(&self.directory)
-                .inspect_err(|e| {
-                    eprintln!(
-                        "[task-start] read dir: {}",
-                        sanitize_diagnostic(&e.to_string())
-                    )
-                })
-                .map_err(|_e| "Task-start channel unavailable")?
-                .filter(|entry| {
-                    !entry.as_ref().is_ok_and(|entry| {
-                        models::record_limit(&entry.file_name().to_string_lossy()).is_some()
-                    })
-                })
-                .take(260)
-                .collect::<Result<Vec<_>, _>>()
-                .inspect_err(|e| {
-                    eprintln!(
-                        "[task-start] iter dir: {}",
-                        sanitize_diagnostic(&e.to_string())
-                    )
-                })
-                .map_err(|_e| "Task-start channel unreadable")?;
-            if entries.len() >= 260 {
-                return Err("Task-start request capacity reached".into());
-            }
-            for entry in entries {
-                let name = entry.file_name().to_string_lossy().into_owned();
-                if let Some(id) = name
-                    .strip_prefix("request-")
-                    .and_then(|s| s.strip_suffix(".json"))
-                    .filter(|id| valid_id(id))
-                {
-                    if !self.attempts.contains_key(id)
-                        && !self.directory.join(format!("outcome-{id}.json")).exists()
-                    {
-                        requests.push(json!({"id":id,"workspaceRoot":workspace}));
-                    }
-                }
-            }
-            return Ok(json!(requests));
+            return collect_pending_starts(&self.directory, workspace, &self.attempts);
         }
         let id = id
             .filter(|id| valid_id(id))
@@ -412,28 +453,7 @@ impl Channel {
             {
                 return Ok(json!({"status":"already-consumed"}));
             }
-            let validation = (|| {
-                if self.attempts.len() >= 64 {
-                    return Err("Task-start attempt capacity reached".to_string());
-                }
-                let request = self.request(id)?;
-                if self.attempts.values().any(|a| {
-                    a.request.operator_message_id == request.operator_message_id
-                        && a.request.target == request.target
-                        && a.request.action == request.action
-                        && a.request.snapshot == request.snapshot
-                }) {
-                    return Err("This message/target/action was already consumed; inspect retained evidence".into());
-                }
-                start::apply_request(
-                    &NativeStart {
-                        workspace,
-                        directory: &self.directory,
-                    },
-                    &request,
-                )?;
-                Ok(request)
-            })();
+            let validation = self.validate_claim_request(id, workspace);
             match validation {
                 Ok(request) => {
                     let status = if request.action == "start" {
@@ -501,7 +521,7 @@ impl Channel {
         session: &str,
         spawn: impl FnOnce(&retention::Lease) -> Result<T, String>,
     ) -> Result<T, String> {
-        if self.invalidated || self.delegation_only {
+        if self.flags.invalidated || self.delegation_only {
             return Err("Task-start consent invalidated".into());
         }
         let request = self.request(id)?;
@@ -524,7 +544,7 @@ impl Channel {
         self.lease.inherit(command);
     }
     pub(crate) fn worker_started(&mut self) {
-        self.worker_started = true;
+        self.flags.worker_started = true;
     }
     fn revoke_helper_marker_best_effort(&self) {
         if creation::revoke(&self.directory, None).is_err() {
@@ -533,14 +553,14 @@ impl Channel {
     }
 
     pub(crate) fn invalidate(&mut self) {
-        if !self.invalidated && (self.creation.enabled() || self.models_enabled) {
+        if !self.flags.invalidated && (self.creation.enabled() || self.models_enabled) {
             self.revoke_helper_marker_best_effort();
         }
-        self.invalidated = true;
-        self.completion_enabled = false;
+        self.flags.invalidated = true;
+        self.flags.completion_enabled = false;
     }
     pub(crate) fn is_invalidated(&self) -> bool {
-        self.invalidated
+        self.flags.invalidated
     }
 
     pub(crate) fn check_connection_recovery(&self, task: &str, rpc: &str) -> Result<(), String> {
@@ -573,9 +593,9 @@ impl Channel {
         rpc: &str,
         eligible: impl FnOnce(&Value) -> bool,
     ) -> Result<(), String> {
-        if self.invalidated
+        if self.flags.invalidated
             || self.delegation_only
-            || !self.worker_started
+            || !self.flags.worker_started
             || self.context.task_path.as_deref() != Some(task)
             || self.context.rpc_session_id != rpc
         {
@@ -613,12 +633,12 @@ impl Channel {
     }
     pub(crate) fn settle(&mut self, cancelled: bool) -> Result<(), String> {
         if cancelled {
-            self.completion_enabled = false;
+            self.flags.completion_enabled = false;
             self.messages.clear();
             return Ok(());
         }
-        if self.invalidated
-            || !self.completion_enabled
+        if self.flags.invalidated
+            || !self.flags.completion_enabled
             || !self.directory.join("start-completion.json").exists()
         {
             return Ok(());
@@ -641,7 +661,7 @@ impl Channel {
                 session,
             )?;
         }
-        self.completion_enabled = false;
+        self.flags.completion_enabled = false;
         Ok(())
     }
 }

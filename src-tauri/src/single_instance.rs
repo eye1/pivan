@@ -70,6 +70,15 @@ fn acquire(directory: &Path) -> Result<Guard, String> {
     {
         return Err("unsafe production admission inode permissions/identity".into());
     }
+    finish_acquire(file, identity, directory, info)
+}
+
+fn finish_acquire(
+    file: File,
+    identity: std::fs::Metadata,
+    directory: &Path,
+    info: std::fs::Metadata,
+) -> Result<Guard, String> {
     let predecessor = unsafe { libc::getppid() };
     let deadline = Instant::now() + RESTART_WAIT;
     #[cfg(test)]

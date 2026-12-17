@@ -49,6 +49,64 @@ fn read(path: &Path) -> Result<Request, String> {
         .map_err(|_e| "invalid pending publication record".into())
 }
 
+fn validate_pending_entry(
+    path: &std::path::Path,
+    id: &str,
+    origin: &str,
+    workspace: &std::path::Path,
+) -> Result<PendingPublication, String> {
+    let request = read(path)?;
+    if request.request_id != id || !request.matches_origin(origin, &workspace.to_string_lossy()) {
+        return Err("pending publication origin/workspace/identity mismatch".into());
+    }
+    let task = request
+        .result
+        .get("task_dir")
+        .and_then(Value::as_str)
+        .ok_or("pending publication task missing")?;
+    let task = workspace.join(task);
+    let canonical = task
+        .canonicalize()
+        .inspect_err(|e| {
+            eprintln!(
+                "[task-created pending] canonicalize: {}",
+                sanitize_diagnostic(&e.to_string())
+            )
+        })
+        .map_err(|_e| "pending publication task unavailable")?;
+    let relative = canonical
+        .strip_prefix(workspace)
+        .map_err(|_e| "pending publication task escaped workspace")?;
+    let relative = relative
+        .to_str()
+        .ok_or("pending publication task path invalid")?;
+    let parts: Vec<_> = relative.split('/').collect();
+    let path_valid = matches!(parts.as_slice(),
+        [root, epic, task] if *root == "epics" && epic.starts_with('E') && task.starts_with('T')
+    );
+    if canonical != task || !path_valid {
+        return Err("pending publication task path rejected".into());
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let info = canonical.metadata().map_err(|e| e.to_string())?;
+        if info.ino() != request.task_identity[1] {
+            return Err("pending publication directory replaced".into());
+        }
+    }
+    let fact = PendingPublication {
+        request_id: id.into(),
+        task_path: relative.into(),
+        state: "pending".into(),
+        owner: "creator".into(),
+        handoff: "refused".into(),
+        message: request.failure,
+        attempted: false,
+    };
+    Ok(fact)
+}
+
 impl Channel {
     pub(crate) fn reconcile_pending(
         &mut self,
@@ -117,111 +175,75 @@ impl Channel {
             {
                 continue;
             }
-            let request = read(&path)?;
-            if request.request_id != id
-                || !request.matches_origin(&self.context.origin, &workspace.to_string_lossy())
-            {
-                return Err("pending publication origin/workspace/identity mismatch".into());
-            }
-            let task = request
-                .result
-                .get("task_dir")
-                .and_then(Value::as_str)
-                .ok_or("pending publication task missing")?;
-            let task = workspace.join(task);
-            let canonical = task
-                .canonicalize()
-                .inspect_err(|e| {
-                    eprintln!(
-                        "[task-created pending] canonicalize: {}",
-                        sanitize_diagnostic(&e.to_string())
-                    )
-                })
-                .map_err(|_e| "pending publication task unavailable")?;
-            let relative = canonical
-                .strip_prefix(workspace)
-                .map_err(|_e| "pending publication task escaped workspace")?;
-            let relative = relative
-                .to_str()
-                .ok_or("pending publication task path invalid")?;
-            let parts: Vec<_> = relative.split('/').collect();
-            let path_valid = matches!(parts.as_slice(),
-                [root, epic, task] if *root == "epics" && epic.starts_with('E') && task.starts_with('T')
-            );
-            if canonical != task || !path_valid {
-                return Err("pending publication task path rejected".into());
-            }
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::MetadataExt;
-                let info = canonical.metadata().map_err(|e| e.to_string())?;
-                if info.ino() != request.task_identity[1] {
-                    return Err("pending publication directory replaced".into());
-                }
-            }
-            let mut fact = PendingPublication {
-                request_id: id.into(),
-                task_path: relative.into(),
-                state: "pending".into(),
-                owner: "creator".into(),
-                handoff: "refused".into(),
-                message: request.failure,
-                attempted: false,
-            };
-            match execute(&path, &self.context.origin) {
-                Ok(result) => {
-                    let publication = result.get("publication").unwrap_or(&Value::Null);
-                    fact.state = publication
-                        .get("state")
-                        .and_then(Value::as_str)
-                        .unwrap_or("uncertain")
-                        .into();
-                    fact.owner = publication
-                        .get("owner")
-                        .and_then(Value::as_str)
-                        .unwrap_or("creator")
-                        .into();
-                    fact.handoff = publication
-                        .get("handoff")
-                        .and_then(Value::as_str)
-                        .unwrap_or("acknowledged")
-                        .into();
-                    fact.message = publication
-                        .get("failure")
-                        .and_then(Value::as_str)
-                        .unwrap_or("")
-                        .chars()
-                        .take(2000)
-                        .collect();
-                    let unclaimed_busy = fact.handoff == "not-admitted"
-                        && !self
-                            .directory
-                            .join(format!("pending-claim-{id}.json"))
-                            .try_exists()
-                            .unwrap_or(true);
-                    fact.attempted = !unclaimed_busy;
-                    if fact.handoff == "not-admitted" && !unclaimed_busy {
-                        fact.state = "uncertain".into();
-                        fact.handoff = "unknown".into();
-                    }
-                    self.pending_publications.insert(path, fact);
-                    break;
-                }
-                Err(error) if error.starts_with("publication owner") => {
-                    fact.message = error;
-                    self.pending_publications.insert(path, fact);
-                }
-                Err(error) => {
-                    fact.attempted = true;
-                    fact.state = "uncertain".into();
-                    fact.owner = "creator".into();
-                    fact.handoff = "unknown".into();
-                    fact.message = error.chars().take(2000).collect();
-                    self.pending_publications.insert(path, fact);
-                    break;
-                }
+            let fact = validate_pending_entry(&path, id, &self.context.origin, workspace)?;
+            let origin = self.context.origin.clone();
+            if self.apply_pending_execute(path, id, fact, &origin, execute) {
+                break;
             }
         }
         Ok(())
+    }
+    fn apply_pending_execute(
+        &mut self,
+        path: std::path::PathBuf,
+        id: &str,
+        mut fact: PendingPublication,
+        origin: &str,
+        execute: &impl Fn(&std::path::Path, &str) -> Result<Value, String>,
+    ) -> bool {
+        match execute(&path, origin) {
+            Ok(result) => {
+                let publication = result.get("publication").unwrap_or(&Value::Null);
+                fact.state = publication
+                    .get("state")
+                    .and_then(Value::as_str)
+                    .unwrap_or("uncertain")
+                    .into();
+                fact.owner = publication
+                    .get("owner")
+                    .and_then(Value::as_str)
+                    .unwrap_or("creator")
+                    .into();
+                fact.handoff = publication
+                    .get("handoff")
+                    .and_then(Value::as_str)
+                    .unwrap_or("acknowledged")
+                    .into();
+                fact.message = publication
+                    .get("failure")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .chars()
+                    .take(2000)
+                    .collect();
+                let unclaimed_busy = fact.handoff == "not-admitted"
+                    && !self
+                        .directory
+                        .join(format!("pending-claim-{id}.json"))
+                        .try_exists()
+                        .unwrap_or(true);
+                fact.attempted = !unclaimed_busy;
+                if fact.handoff == "not-admitted" && !unclaimed_busy {
+                    fact.state = "uncertain".into();
+                    fact.handoff = "unknown".into();
+                }
+                self.pending_publications.insert(path, fact);
+                return true;
+            }
+            Err(error) if error.starts_with("publication owner") => {
+                fact.message = error;
+                self.pending_publications.insert(path, fact);
+            }
+            Err(error) => {
+                fact.attempted = true;
+                fact.state = "uncertain".into();
+                fact.owner = "creator".into();
+                fact.handoff = "unknown".into();
+                fact.message = error.chars().take(2000).collect();
+                self.pending_publications.insert(path, fact);
+                return true;
+            }
+        }
+        false
     }
 }

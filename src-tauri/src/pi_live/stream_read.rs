@@ -57,71 +57,80 @@ impl<R: Runtime, B: Read, C: FnMut() -> u64> NativeLiveStream<'_, R, B, C> {
                         }
                     }
                     self.auto_continue_response(&value);
-                    let mut state_response = (value.get("command").and_then(JsonValue::as_str)
-                        == Some("get_state"))
-                    .then(|| map_response_event(&value))
-                    .flatten();
-                    let mut renewal = None;
-                    if let Ok(mut sessions) = self.state.lock() {
-                        if let Some(handle) = sessions.get_mut(&self.emitter.sid) {
-                            if let (Some(generation), Some(channel)) =
-                                (handle.delegation.confirmed(&value), &handle.start_channel)
-                            {
-                                renewal = Some((generation, channel.clone()));
-                            }
-                            if value.get("type").and_then(JsonValue::as_str) == Some("response")
-                                && value.get("command").and_then(JsonValue::as_str)
-                                    == Some("get_state")
-                                && value.get("success").and_then(JsonValue::as_bool) == Some(true)
-                            {
-                                if let (Some(owner), Some(path)) = (
-                                    &handle.ownership,
-                                    value
-                                        .pointer("/data/sessionFile")
-                                        .and_then(JsonValue::as_str),
-                                ) {
-                                    owner.transcript(Path::new(path))?;
-                                }
-                            }
-                            handle.notification.observe(&value);
-                            if let Ok(mut recovery) = handle.recovery.lock() {
-                                let skip =
-                                    recovery.observe_with_measurement(value, self.line.len(), None);
-                                connection_recovery::publish_state(
-                                    &self.emitter.app,
-                                    &self.emitter.sid,
-                                    &mut recovery.connection,
-                                );
-                                if skip {
-                                    return Ok(StreamItem::Skip);
-                                }
-                                if let Some(event) = &mut state_response {
-                                    recovery.project_grouping(event);
-                                }
-                            }
-                        }
-                    }
-                    if let Some(event) = state_response {
-                        return Ok(StreamItem::Event(event));
-                    }
-                    if let Some((generation, channel)) = renewal {
-                        if let Err(error) = current_workspace_root().and_then(|workspace| {
-                            delegation::renew(
-                                &self.state,
-                                &self.emitter.sid,
-                                generation,
-                                channel,
-                                &workspace,
-                            )
-                        }) {
-                            eprintln!("[creator delegation] renewal unavailable: {error}");
-                        }
+                    if let Some(item) = self.process_state_and_delegation(&value)? {
+                        return Ok(item);
                     }
                 }
                 Ok(decoded_stream_item(&self.line))
             }
             Err(error) => Err(error.to_string()),
         }
+    }
+
+    fn process_state_and_delegation(
+        &mut self,
+        value: &JsonValue,
+    ) -> Result<Option<StreamItem>, String> {
+        let mut state_response = (value.get("command").and_then(JsonValue::as_str)
+            == Some("get_state"))
+        .then(|| map_response_event(value))
+        .flatten();
+        let mut renewal = None;
+        if let Ok(mut sessions) = self.state.lock() {
+            if let Some(handle) = sessions.get_mut(&self.emitter.sid) {
+                if let (Some(generation), Some(channel)) =
+                    (handle.delegation.confirmed(value), &handle.start_channel)
+                {
+                    renewal = Some((generation, channel.clone()));
+                }
+                if value.get("type").and_then(JsonValue::as_str) == Some("response")
+                    && value.get("command").and_then(JsonValue::as_str) == Some("get_state")
+                    && value.get("success").and_then(JsonValue::as_bool) == Some(true)
+                {
+                    if let (Some(owner), Some(path)) = (
+                        &handle.ownership,
+                        value
+                            .pointer("/data/sessionFile")
+                            .and_then(JsonValue::as_str),
+                    ) {
+                        owner.transcript(Path::new(path))?;
+                    }
+                }
+                handle.notification.observe(value);
+                if let Ok(mut recovery) = handle.recovery.lock() {
+                    let skip =
+                        recovery.observe_with_measurement(value.clone(), self.line.len(), None);
+                    connection_recovery::publish_state(
+                        &self.emitter.app,
+                        &self.emitter.sid,
+                        &mut recovery.connection,
+                    );
+                    if skip {
+                        return Ok(Some(StreamItem::Skip));
+                    }
+                    if let Some(event) = &mut state_response {
+                        recovery.project_grouping(event);
+                    }
+                }
+            }
+        }
+        if let Some(event) = state_response {
+            return Ok(Some(StreamItem::Event(event)));
+        }
+        if let Some((generation, channel)) = renewal {
+            if let Err(error) = current_workspace_root().and_then(|workspace| {
+                delegation::renew(
+                    &self.state,
+                    &self.emitter.sid,
+                    generation,
+                    channel,
+                    &workspace,
+                )
+            }) {
+                eprintln!("[creator delegation] renewal unavailable: {error}");
+            }
+        }
+        Ok(None)
     }
 }
 

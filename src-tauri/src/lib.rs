@@ -105,180 +105,130 @@ fn start_workspace_runtime(
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
+#[rustfmt::skip]
+fn register_invoke_handlers(
+    builder: tauri::Builder<tauri::Wry>,
+) -> tauri::Builder<tauri::Wry> {
+    builder.invoke_handler(tauri::generate_handler![
+        transport::complete_dev_bridge_command, transport::resolve_quit_confirmation,
+        transport::dev_request_quit, transport::close_window_without_confirmation,
+        transport::get_memory_snapshot, transport::write_self_screenshot,
+        transport::capture_native_snapshot, transport::get_about_info,
+        transport::web_inspector::get_web_inspector_status,
+        transport::web_inspector::set_web_inspector_enabled, transport::get_runtime_cli_tools,
+        transport::scan_current_workspace, transport::refresh_workspace_summary_paths,
+        transport::get_workspace_setup_state, transport::get_pivan_worktree_root_info,
+        transport::validate_workspace_root, transport::select_workspace_root,
+        transport::set_file_watcher_interests, transport::reset_workspace_and_restart,
+        transport::prepare_workspace_clone, transport::prepare_workspace_scaffold,
+        transport::create_workspace_scaffold, transport::clone_workspace,
+        transport::run_prerequisite_checks, transport::check_workspace_template_drift,
+        transport::run_github_auth_setup_git, transport::run_pi_readiness_check,
+        pi_auth_ops::pi_auth_list_providers, pi_auth_ops::pi_auth_login,
+        pi_auth_ops::pi_auth_start_login, pi_auth_ops::pi_auth_respond_prompt,
+        pi_auth_ops::pi_auth_cancel_operation, pi_auth_ops::pi_auth_logout,
+        transport::list_task_screenshots, transport::read_task_screenshot,
+        transport::read_workspace_directory, transport::workspace_directory_missing,
+        transport::source_browser, transport::source_worktree,
+        transport::read_workspace_file, transport::read_log_tail,
+        transport::open_outside_preview_in_default_app, transport::read_bundled_prompt_template,
+        transport::list_built_in_assets, transport::read_built_in_asset,
+        transport::list_epic_task_templates, transport::read_workspace_asset_data_url,
+        transport::open_workspace_path_in_default_app, transport::write_workspace_file,
+        transport::search_workspace_files, transport::workspace_entries::create_workspace_directory,
+        transport::workspace_entries::create_workspace_file,
+        transport::workspace_entries::delete_workspace_entry,
+        transport::workspace_entries::import_dropped_entries, transport::list_all_git_changes,
+        transport::observe_git_comparison, transport::read_git_comparison_file,
+        transport::read_git_head_file, transport::read_git_working_tree_file,
+        transport::read_git_image, transport::resolve_git_hub_url,
+        transport::commit_and_push_all, transport::commit_and_push_selected,
+        transport::get_workspace_git_background, transport::get_workspace_auto_sync,
+        transport::set_workspace_auto_sync, transport::get_workspace_source_available,
+        transport::set_workspace_source_available, transport::sync_workspace_on_pi_start,
+        transport::sync_workspace_on_pi_turn_done, transport::sync_workspace_harness_changes,
+        transport::cleanup_stale_dev_processes, transport::get_scheduler_observations,
+        transport::get_storage_usage, transport::record_local_ci_history_error,
+        transport::query_pull_request_state, transport::start_ci_monitor_scheduler,
+        transport::request_ci_monitor_run, transport::stop_ci_monitor_scheduler,
+        transport::start_remote_ci_monitor_scheduler, transport::stop_remote_ci_monitor_scheduler,
+        transport::get_claude_code_subscription, transport::save_claude_code_subscription,
+        transport::recheck_claude_code_subscription, transport::get_kanban_auto_continue,
+        transport::save_kanban_auto_continue, transport::get_task_cleanup_preferences,
+        transport::save_task_cleanup_preferences, transport::start_task_retention_scheduler,
+        transport::stop_task_retention_scheduler, transport::pi_rpc::pi_rpc_start_session,
+        transport::set_tool_boundary_guard_enabled, transport::get_tool_boundary_guard_enabled,
+        transport::read_session_timing, transport::write_session_timing,
+        transport::pi_rpc::pi_rpc_update_session_shell_context,
+        transport::pi_rpc::pi_rpc_task_created_snapshot,
+        transport::pi_rpc::pi_rpc_task_created_acknowledge, transport::pi_rpc::pi_rpc_task_ready,
+        transport::kanban_start_claim, transport::task_successor_operation,
+        transport::remote_ci_repair_task, task_start_ops::task_start_pending,
+        task_start_ops::task_create_session_pending, task_start_ops::task_create_session_operation,
+        task_start_ops::task_start_operation, task_start_ops::task_chain_snapshot,
+        task_start_ops::task_chain_approve, task_start_ops::task_chain_revoke,
+        transport::pi_rpc::pi_rpc_build_kanban_session_path,
+        transport::pi_rpc::pi_rpc_get_available_models_snapshot,
+        transport::pi_rpc::pi_rpc_get_settings_snapshot,
+        transport::pi_rpc::pi_rpc_set_config_control,
+        transport::pi_rpc::pi_rpc_list_sessions_snapshot,
+        transport::pi_rpc::pi_rpc_create_temp_image_attachment,
+        transport::pi_rpc::pi_rpc_delete_temp_image_attachment,
+        transport::pi_rpc::pi_rpc_prepare_guided_images, transport::pi_rpc::pi_rpc_send_input,
+        transport::pi_rpc::pi_rpc_send_answer, transport::pi_rpc::pi_rpc_send_abort,
+        transport::pi_rpc::pi_rpc_resolve_session_path, transport::pi_rpc::pi_rpc_send_raw,
+        transport::frontend_recovery_begin, transport::frontend_recovery_save,
+        transport::frontend_recovery_inventory, transport::frontend_recovery_attach,
+        transport::pi_rpc::pi_rpc_load_session_activity,
+        transport::pi_rpc::pi_rpc_hydrate_activity_entry, transport::pi_rpc::pi_rpc_close_session,
+        append_state_log_line,
+    ])
+}
+
 pub fn run() {
     let builder = lifecycle_diagnostics::configure(
         tauri::Builder::default(),
         app_paths::pivan_app_support_dir(),
     );
-    let app = builder
-        .register_uri_scheme_protocol(
-            webview_origin::PIVAN_SCHEME,
-            webview_origin::handle_pivan_asset,
-        )
-        .menu(build_app_menu)
-        .on_menu_event(|app, event| {
-            #[cfg(target_os = "macos")]
-            native_edit_menu::handle_action(app, event.id().as_ref());
-            if event.id() == "confirm-quit" {
-                quit_confirmation::request(app, quit_confirmation::Source::Menu);
-            }
-            if event.id() == "show-about" && app.emit("show-about", ()).is_err() {
-                eprintln!("[app] Could not emit Show About event");
-            }
-        })
-        .manage(quit_confirmation::QuitConfirmation::default())
-        .manage(SessionIdState::default())
-        .manage(git_background::GitBackgroundState::default())
-        .manage(CiMonitorSchedulerState::default())
-        .manage(RemoteCiMonitorSchedulerState::default())
-        .manage(task_retention_ops::SchedulerState::default())
-        .manage(storage_usage::StorageUsageState::default())
-        .manage(Arc::new(LocalCiHistory::default()))
-        .manage(RpcGlobalState::new())
-        .manage(pi_auth_ops::PiAuthOperationRegistry::default())
-        .setup(|app| setup_app_runtime(app))
-        .plugin(quit_confirmation::plugin())
-        .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_fs::init())
-        .plugin(
-            WindowStateBuilder::default()
-                .with_state_flags(main_window_state_flags())
-                .build(),
-        )
-        .invoke_handler(tauri::generate_handler![
-            transport::complete_dev_bridge_command,
-            transport::resolve_quit_confirmation,
-            transport::dev_request_quit,
-            transport::close_window_without_confirmation,
-            transport::get_memory_snapshot,
-            transport::write_self_screenshot,
-            transport::capture_native_snapshot,
-            transport::get_about_info,
-            transport::web_inspector::get_web_inspector_status,
-            transport::web_inspector::set_web_inspector_enabled,
-            transport::get_runtime_cli_tools,
-            transport::scan_current_workspace,
-            transport::refresh_workspace_summary_paths,
-            transport::get_workspace_setup_state,
-            transport::get_pivan_worktree_root_info,
-            transport::validate_workspace_root,
-            transport::select_workspace_root,
-            transport::set_file_watcher_interests,
-            transport::reset_workspace_and_restart,
-            transport::prepare_workspace_clone,
-            transport::prepare_workspace_scaffold,
-            transport::create_workspace_scaffold,
-            transport::clone_workspace,
-            transport::run_prerequisite_checks,
-            transport::check_workspace_template_drift,
-            transport::run_github_auth_setup_git,
-            transport::run_pi_readiness_check,
-            pi_auth_ops::pi_auth_list_providers,
-            pi_auth_ops::pi_auth_login,
-            pi_auth_ops::pi_auth_start_login,
-            pi_auth_ops::pi_auth_respond_prompt,
-            pi_auth_ops::pi_auth_cancel_operation,
-            pi_auth_ops::pi_auth_logout,
-            transport::list_task_screenshots,
-            transport::read_task_screenshot,
-            transport::read_workspace_directory,
-            transport::workspace_directory_missing,
-            transport::source_browser,
-            transport::source_worktree,
-            transport::read_workspace_file,
-            transport::read_log_tail,
-            transport::open_outside_preview_in_default_app,
-            transport::read_bundled_prompt_template,
-            transport::list_built_in_assets,
-            transport::read_built_in_asset,
-            transport::list_epic_task_templates,
-            transport::read_workspace_asset_data_url,
-            transport::open_workspace_path_in_default_app,
-            transport::write_workspace_file,
-            transport::search_workspace_files,
-            transport::workspace_entries::create_workspace_directory,
-            transport::workspace_entries::create_workspace_file,
-            transport::workspace_entries::delete_workspace_entry,
-            transport::workspace_entries::import_dropped_entries,
-            transport::list_all_git_changes,
-            transport::observe_git_comparison,
-            transport::read_git_comparison_file,
-            transport::read_git_head_file,
-            transport::read_git_working_tree_file,
-            transport::read_git_image,
-            transport::resolve_git_hub_url,
-            transport::commit_and_push_all,
-            transport::commit_and_push_selected,
-            transport::get_workspace_git_background,
-            transport::get_workspace_auto_sync,
-            transport::set_workspace_auto_sync,
-            transport::get_workspace_source_available,
-            transport::set_workspace_source_available,
-            transport::sync_workspace_on_pi_start,
-            transport::sync_workspace_on_pi_turn_done,
-            transport::sync_workspace_harness_changes,
-            transport::cleanup_stale_dev_processes,
-            transport::get_scheduler_observations,
-            transport::get_storage_usage,
-            transport::record_local_ci_history_error,
-            transport::query_pull_request_state,
-            transport::start_ci_monitor_scheduler,
-            transport::request_ci_monitor_run,
-            transport::stop_ci_monitor_scheduler,
-            transport::start_remote_ci_monitor_scheduler,
-            transport::stop_remote_ci_monitor_scheduler,
-            transport::get_claude_code_subscription,
-            transport::save_claude_code_subscription,
-            transport::recheck_claude_code_subscription,
-            transport::get_kanban_auto_continue,
-            transport::save_kanban_auto_continue,
-            transport::get_task_cleanup_preferences,
-            transport::save_task_cleanup_preferences,
-            transport::start_task_retention_scheduler,
-            transport::stop_task_retention_scheduler,
-            transport::pi_rpc::pi_rpc_start_session,
-            transport::set_tool_boundary_guard_enabled,
-            transport::get_tool_boundary_guard_enabled,
-            transport::read_session_timing,
-            transport::write_session_timing,
-            transport::pi_rpc::pi_rpc_update_session_shell_context,
-            transport::pi_rpc::pi_rpc_task_created_snapshot,
-            transport::pi_rpc::pi_rpc_task_created_acknowledge,
-            transport::pi_rpc::pi_rpc_task_ready,
-            transport::kanban_start_claim,
-            transport::task_successor_operation,
-            transport::remote_ci_repair_task,
-            task_start_ops::task_start_pending,
-            task_start_ops::task_create_session_pending,
-            task_start_ops::task_create_session_operation,
-            task_start_ops::task_start_operation,
-            task_start_ops::task_chain_snapshot,
-            task_start_ops::task_chain_approve,
-            task_start_ops::task_chain_revoke,
-            transport::pi_rpc::pi_rpc_build_kanban_session_path,
-            transport::pi_rpc::pi_rpc_get_available_models_snapshot,
-            transport::pi_rpc::pi_rpc_get_settings_snapshot,
-            transport::pi_rpc::pi_rpc_set_config_control,
-            transport::pi_rpc::pi_rpc_list_sessions_snapshot,
-            transport::pi_rpc::pi_rpc_create_temp_image_attachment,
-            transport::pi_rpc::pi_rpc_delete_temp_image_attachment,
-            transport::pi_rpc::pi_rpc_prepare_guided_images,
-            transport::pi_rpc::pi_rpc_send_input,
-            transport::pi_rpc::pi_rpc_send_answer,
-            transport::pi_rpc::pi_rpc_send_abort,
-            transport::pi_rpc::pi_rpc_resolve_session_path,
-            transport::pi_rpc::pi_rpc_send_raw,
-            transport::frontend_recovery_begin,
-            transport::frontend_recovery_save,
-            transport::frontend_recovery_inventory,
-            transport::frontend_recovery_attach,
-            transport::pi_rpc::pi_rpc_load_session_activity,
-            transport::pi_rpc::pi_rpc_hydrate_activity_entry,
-            transport::pi_rpc::pi_rpc_close_session,
-            append_state_log_line
-        ])
-        .build(tauri::generate_context!());
+    let app = register_invoke_handlers(
+        builder
+            .register_uri_scheme_protocol(
+                webview_origin::PIVAN_SCHEME,
+                webview_origin::handle_pivan_asset,
+            )
+            .menu(build_app_menu)
+            .on_menu_event(|app, event| {
+                #[cfg(target_os = "macos")]
+                native_edit_menu::handle_action(app, event.id().as_ref());
+                if event.id() == "confirm-quit" {
+                    quit_confirmation::request(app, quit_confirmation::Source::Menu);
+                }
+                if event.id() == "show-about" && app.emit("show-about", ()).is_err() {
+                    eprintln!("[app] Could not emit Show About event");
+                }
+            })
+            .manage(quit_confirmation::QuitConfirmation::default())
+            .manage(SessionIdState::default())
+            .manage(git_background::GitBackgroundState::default())
+            .manage(CiMonitorSchedulerState::default())
+            .manage(RemoteCiMonitorSchedulerState::default())
+            .manage(task_retention_ops::SchedulerState::default())
+            .manage(storage_usage::StorageUsageState::default())
+            .manage(Arc::new(LocalCiHistory::default()))
+            .manage(RpcGlobalState::new())
+            .manage(pi_auth_ops::PiAuthOperationRegistry::default())
+            .setup(|app| setup_app_runtime(app))
+            .plugin(quit_confirmation::plugin())
+            .plugin(tauri_plugin_opener::init())
+            .plugin(tauri_plugin_dialog::init())
+            .plugin(tauri_plugin_fs::init())
+            .plugin(
+                WindowStateBuilder::default()
+                    .with_state_flags(main_window_state_flags())
+                    .build(),
+            ),
+    )
+    .build(tauri::generate_context!());
     match app {
         Ok(app) => app.run(|app, event| {
             if matches!(

@@ -326,62 +326,95 @@ fn run_with<R: Into<scan::Cycle>>(
                 state.attempts,
             )
         };
-        let observer = crate::scheduler_observations::observe(
-            "storage-usage",
-            root.to_str(),
-            true,
-            "Initial; 5 min after completion (read-only)",
-        );
-        let attempt = observer.start();
-        let started = Instant::now();
-        let (cycle, system_temp) = measure(&root, &cancelled, work_order(&previous), generation);
-        let cycle: scan::Cycle = cycle.into();
-        let complete =
-            cycle.rows.iter().all(|c| c.status == "complete") && system_temp.status == "complete";
-        let Ok(mut state) = owner.state.lock() else {
+        if !record_cycle_measurement(
+            &owner,
+            &root,
+            generation,
+            &cancelled,
+            previous,
+            ordinal,
+            &now,
+            &mut measure,
+        ) {
             return;
-        };
-        if !current(&state, &root, generation) || cancelled.load(Ordering::Acquire) {
-            observer.finish(attempt, "cancelled");
-            continue;
         }
-        let observed_at = chrono::Utc::now().timestamp_millis();
-        let mut categories = previous;
-        for (row, next) in categories[..6].iter_mut().zip(cycle.rows) {
-            *row = merge_category(row, next, observed_at, ordinal);
-        }
-        if system_temp.status == "unavailable" {
-            categories[6] = Category::unknown();
-        }
-        categories[6] = merge_category(&categories[6], system_temp, observed_at, ordinal);
-        state.next_at = Some(now() + INTERVAL);
-        state.snapshot = Some(Snapshot {
-            workspace_root: root.to_string_lossy().into_owned(), generation,
-            observed_at: Some(observed_at), refreshing: false, stale: false,
-            duration_ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
-            scratch_definition: "physical-v1",
-            error: (!complete).then(|| "Some allocated usage is incomplete or unavailable; estimates are not complete totals.".into()),
-            categories,
-            refresh: cycle.refresh.clone(),
-        });
-        observer.finish_storage(
-            attempt,
-            cycle.outcome,
-            crate::scheduler_observations::StorageAttempt {
-                sampling: Some("best-effort-v1"),
-                churn_observed: Some(cycle.churn_observed),
-                stage: cycle.stage,
-                cause: cycle.cause,
-                steps: cycle.steps,
-                covered_steps: cycle.covered_steps,
-                shared_inodes: cycle.shared_inodes,
-                unresolved_shared: cycle.unresolved_shared,
-                refresh: cycle.refresh,
-            },
-        );
-        owner.wake.notify_all();
     }
 }
 
 #[cfg(test)]
 mod tests;
+
+#[allow(
+    clippy::too_many_arguments,
+    reason = "helper consolidates measurement loop parameters"
+)]
+fn record_cycle_measurement<R: Into<scan::Cycle>>(
+    owner: &Arc<Owner>,
+    root: &std::path::Path,
+    generation: u64,
+    cancelled: &AtomicBool,
+    previous: [Category; 7],
+    ordinal: u64,
+    now: &impl Fn() -> Instant,
+    measure: &mut impl FnMut(&std::path::Path, &AtomicBool, [usize; 5], u64) -> (R, Category),
+) -> bool {
+    let observer = crate::scheduler_observations::observe(
+        "storage-usage",
+        root.to_str(),
+        true,
+        "Initial; 5 min after completion (read-only)",
+    );
+    let attempt = observer.start();
+    let started = Instant::now();
+    let (cycle, system_temp) = measure(root, cancelled, work_order(&previous), generation);
+    let cycle: scan::Cycle = cycle.into();
+    let complete =
+        cycle.rows.iter().all(|c| c.status == "complete") && system_temp.status == "complete";
+    let Ok(mut state) = owner.state.lock() else {
+        return false;
+    };
+    if !current(&state, &root.to_path_buf(), generation) || cancelled.load(Ordering::Acquire) {
+        observer.finish(attempt, "cancelled");
+        return true;
+    }
+    let observed_at = chrono::Utc::now().timestamp_millis();
+    let mut categories = previous;
+    for (row, next) in categories[..6].iter_mut().zip(cycle.rows) {
+        *row = merge_category(row, next, observed_at, ordinal);
+    }
+    if system_temp.status == "unavailable" {
+        categories[6] = Category::unknown();
+    }
+    categories[6] = merge_category(&categories[6], system_temp, observed_at, ordinal);
+    state.next_at = Some(now() + INTERVAL);
+    state.snapshot = Some(Snapshot {
+        workspace_root: root.to_string_lossy().into_owned(),
+        generation,
+        observed_at: Some(observed_at),
+        refreshing: false,
+        stale: false,
+        duration_ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
+        scratch_definition: "physical-v1",
+        error: (!complete)
+            .then(|| "Some allocated usage is incomplete or unavailable; estimates are not complete totals.".into()),
+        categories,
+        refresh: cycle.refresh.clone(),
+    });
+    observer.finish_storage(
+        attempt,
+        cycle.outcome,
+        crate::scheduler_observations::StorageAttempt {
+            sampling: Some("best-effort-v1"),
+            churn_observed: Some(cycle.churn_observed),
+            stage: cycle.stage,
+            cause: cycle.cause,
+            steps: cycle.steps,
+            covered_steps: cycle.covered_steps,
+            shared_inodes: cycle.shared_inodes,
+            unresolved_shared: cycle.unresolved_shared,
+            refresh: cycle.refresh,
+        },
+    );
+    owner.wake.notify_all();
+    true
+}
