@@ -91,13 +91,14 @@ never resurrected from a prior receipt. Inert legacy `scheduler.deadline` retain
 its existing read/omit contract, not extension status. Other JSON protocols are
 unchanged.
 
-Cross-language fixtures live in
-`tools/pivan-harness/tests/fixtures/kanban-v1-{extensions,invalid}.json`; codec,
-writer, native metadata and refusal tests enroll them. Shipping requires matching
-app/helper consumers. Older strict readers may reject extended records and older
-serializers may discard them: installation is separately authorized, and rollback
-needs inspected persisted state plus a reviewed compatible strategy. Never delete
-unknown data automatically or patch installed runtimes to force compatibility.
+Python, Rust and TypeScript use the shared `kanban-v1-{extensions,invalid,profiles}.json`
+fixtures under `tools/pivan-harness/tests/fixtures/`. The cases name structural
+refusals separately from runtime-only checks and deliberate profile or projection
+exceptions. The frontend test suite also checks the published Draft 2020-12
+schema against that corpus; shape validation is not writer or action admission.
+Ship matching app/helper consumers. Older readers may reject extensions and older
+writers may drop them. Inspect persisted state before rollback and use a reviewed
+compatible strategy; never delete unknown data or patch installed runtimes.
 
 ## Task-run duration and legacy deadline
 
@@ -262,9 +263,9 @@ successful sync failure; checklist verify remains unchanged.
 
 Optional `repositories[].pullRequests[].deliveryDisposition` is null/absent or
 `{ "kind": "accepted-unmerged", "reason": "Nonempty human-readable reason" }`.
-Known fields are validated across Python/TypeScript/native readers; opaque additions
-remain retained. This acknowledges intentionally unfinished delivery, not evidence,
-content approval or unattended merge consent. Same-identity ordinary refreshes retain
+Python, TypeScript and native readers validate known fields and retain additions;
+native serialization may omit an explicit null. The disposition acknowledges
+unfinished delivery, not evidence, content approval or unattended merge consent. Same-identity ordinary refreshes retain
 it unless explicitly replaced/cleared. Use the supported [descriptive CLI writer](cli/kanban.md#pr-delivery-disposition)
 for one existing repository/PR, including after Done. Use
 [matching participants](components-overview.md#runtime-dependencies-and-delivery).
@@ -678,7 +679,7 @@ Receipt-less manual targets require an independently unique concrete task associ
 
 Unrelated writes preserve opaque JSON values at their original object paths. Same-identity repository/PR updates retain additions even when reordered; removing a PR explicitly removes that targeted object only. Cost, lane/scheduler, remote-CI and attributed-finalization paths preserve unaffected data and adverse facts. Receipt updates never backfill omitted known coverage from older observations. Read/scan is non-mutating. Retired `scheduler.deadline` is known inert input with its existing omission contract, not an unknown extension.
 
-App/native/frontend and packaged helper consumers must ship together. Older strict readers may reject extensions; older serializers may drop them. Inspect extended persisted state before a rollback and use a reviewed compatible strategy, never automatic extension deletion or installed-byte patching. Shared extension/known-invalid fixtures are under `tests/fixtures/kanban-v1-{extensions,invalid}.json`.
+See [additive compatibility](#schema-v1-additive-compatibility) for the shared fixtures and matching-consumer requirement.
 
 ### Supported adoption
 

@@ -1,0 +1,66 @@
+[
+  {
+    "name": "required-nullable owner cleared",
+    "pointer": "/ownerSession",
+    "value": "fixture-owner"
+  },
+  {
+    "name": "explicit null scheduler flag",
+    "pointer": "/scheduler/stopRequested",
+    "value": null
+  },
+  {
+    "name": "optional disposition omitted",
+    "pointer": "/repositories/0/pullRequests/0/deliveryDisposition",
+    "remove": true
+  },
+  {
+    "name": "explicit null disposition",
+    "pointer": "/repositories/0/pullRequests/0/deliveryDisposition",
+    "value": null,
+    "rustOmits": "Native serde represents null and absent optional disposition as None."
+  },
+  {
+    "name": "optional active enrollment omitted",
+    "pointer": "/remoteCi/activeRequests/1/enrollmentIdentity",
+    "remove": true
+  },
+  {
+    "name": "optional history enrollment omitted",
+    "pointer": "/remoteCi/runHistory/1/enrollmentIdentity",
+    "remove": true
+  },
+  {
+    "name": "optional size omitted",
+    "pointer": "/repositories/0/pullRequests/1/changeSize",
+    "remove": true
+  },
+  {
+    "name": "size saved as a string",
+    "pointer": "/repositories/0/pullRequests/1/changeSize",
+    "value": "unavailable",
+    "schemaRejects": "A producer must emit a measured object or omit the field.",
+    "typescriptOmits": "/repositories/0/pullRequests/1/changeSize"
+  },
+  {
+    "name": "broken size totals",
+    "pointer": "/repositories/0/pullRequests/1/changeSize/totals/headline",
+    "value": null,
+    "schemaRejects": "A measured breakdown requires structured totals.",
+    "typescriptOmits": "/repositories/0/pullRequests/1/changeSize"
+  },
+  {
+    "name": "unsupported size version does not hide the card",
+    "pointer": "/repositories/0/pullRequests/1/changeSize/schemaVersion",
+    "value": 9,
+    "schemaRejects": "The published producer format is v1.",
+    "typescriptOmits": "/repositories/0/pullRequests/1/changeSize"
+  },
+  {
+    "name": "structured PR CI is warning-only in active Local Check",
+    "pointer": "/repositories/0/pullRequests/0/ci",
+    "value": { "state": "failed" },
+    "schemaRejects": "Canonical writers summarize PR CI as a string or null.",
+    "localCheckWarning": "repositories[0].pullRequests[0].ci"
+  }
+]

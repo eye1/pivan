@@ -100,7 +100,7 @@
     {
       "path": "docs/kanban-workflows.md",
       "section": "(file)",
-      "bytes": 58229,
+      "bytes": 58101,
       "reason": "Separate task record and compatibility operations from live workflow, renderer and dispatcher contracts."
     },
     {
@@ -195,7 +195,7 @@
     },
     {
       "path": "src-tauri/harness-skills/.agents/skills/task/kanban-json-schema.md",
-      "bytes": 19232,
+      "bytes": 18933,
       "reason": "Move the field-use and cardinality matrix into a focused schema helper, retaining field validation and compatibility routes here."
     },
     {

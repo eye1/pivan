@@ -47,6 +47,7 @@ function count(value: unknown): number {
 function counts(raw: unknown): ChangeSizeCounts {
   const entry = object(raw);
   return {
+    ...entry,
     files: count(entry.files),
     linesAdded: count(entry.linesAdded),
     linesRemoved: count(entry.linesRemoved),
@@ -64,17 +65,19 @@ export function parseChangeSize(value: unknown): ChangeSize | null {
     const mergeCommit = item.mergeCommit ?? null;
     if (mergeCommit !== null && typeof mergeCommit !== "string") return null;
     return {
+      ...item,
       schemaVersion: 1,
       baseCommit: text(item.baseCommit),
       mergeCommit,
       rulesSource: text(item.rulesSource),
       rulesVersion: text(item.rulesVersion),
       fallback: {
+        ...fallback,
         used: fallback.used === true,
         reason: typeof fallback.reason === "string" ? fallback.reason : null,
       },
       truncated: item.truncated === true,
-      totals: { headline: counts(totals.headline), all: counts(totals.all) },
+      totals: { ...totals, headline: counts(totals.headline), all: counts(totals.all) },
       categories: item.categories.map((raw) => {
         const entry = object(raw);
         if (!Array.isArray(entry.languages)) throw new Error("languages");
@@ -95,6 +98,14 @@ export function parseChangeSize(value: unknown): ChangeSize | null {
   } catch {
     return null;
   }
+}
+
+export function parseRecordedChangeSize(
+  value: unknown,
+): (ChangeSize & { measuredAt: string }) | undefined {
+  const parsed = parseChangeSize(value);
+  const measuredAt = (value as { measuredAt?: unknown } | null)?.measuredAt;
+  return parsed && typeof measuredAt === "string" ? { ...parsed, measuredAt } : undefined;
 }
 
 const NUMBER = new Intl.NumberFormat("en-US");

@@ -79,7 +79,7 @@ The optional `successor` string is preserved by all schema-v1 writers. Absolute 
 
 ## Lifecycle-aware validation
 
-The validator derives a profile from the sibling `checklist.md` and fails safe to strict validation when status cannot be resolved:
+The CLI derives the profile from the sibling `checklist.md`, defaulting to strict when status cannot be resolved:
 
 - `🟡 In progress` uses the active profile.
 - `🟡 Not started` and `🔵 Proposed` use the not-started profile.
@@ -90,11 +90,7 @@ Every profile accepts unknown fields as opaque JSON of any valid shape, includin
 
 ### Local Check active-state warning policy
 
-Unknown repository and PR fields are opaque in all profiles. Only active-task local Check accepts a recognized structured `ci` value; ordinary writers and strict or terminal validation require a string or null. Known-value, lock, lifecycle and resource checks still apply.
-
-Pivan-owned producers still write recognized branch/deploy/PR fields under `repositories[]` and summarize CI in `ci`; worktree paths, SHAs and helper logs belong in trace/checklist/PR evidence. Extension acceptance is not a new interpreted protocol or permission to emit arbitrary operational controls.
-
-
+Only active Local Check reads `ci` objects or arrays with a warning at that PR's CI path. Writers, app readers and other profiles require string or null. All other checks still apply. Producers summarize CI under `repositories[]`; keep worktree paths, SHAs and logs in trace/checklist/PR evidence.
 
 ## Repository and PR identity rules
 

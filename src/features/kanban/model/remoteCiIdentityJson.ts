@@ -6,11 +6,28 @@ import type {
 } from "../../../shared/kanban";
 import { parseImplementationTimestamp } from "./kanbanImplementationTimestamp";
 
-type IdentityReaders = {
+type IdentityReaders = Pick<CoverageReaders, "record" | "requiredKeys" | "strings"> & {
   repository: (value: unknown, path: string) => KanbanRemoteCiRepository;
   workflow: (value: unknown, path: string) => KanbanRemoteCiWorkflow;
-  strings: (value: unknown, path: string) => string[];
 };
+
+function sameWireValue(left: unknown, right: unknown): boolean {
+  if (left === right) return true;
+  if (left === null || right === null || typeof left !== "object" || typeof right !== "object") {
+    return false;
+  }
+  if (Array.isArray(left) !== Array.isArray(right)) return false;
+  if (Array.isArray(left) && Array.isArray(right) && left.length !== right.length) return false;
+  const entries = Object.entries(left);
+  return (
+    entries.length === Object.keys(right).length &&
+    entries.every(
+      ([key, value]) =>
+        Object.prototype.hasOwnProperty.call(right, key) &&
+        sameWireValue(value, (right as Record<string, unknown>)[key]),
+    )
+  );
+}
 
 export function parseRemoteCiEnrollmentIdentity(
   value: unknown,
@@ -18,11 +35,8 @@ export function parseRemoteCiEnrollmentIdentity(
   readers: IdentityReaders,
   effective?: Record<string, unknown>,
 ): KanbanRemoteCiEnrollmentIdentity {
-  if (!value || typeof value !== "object" || Array.isArray(value))
-    throw new Error(`${path} must be an object`);
-  const identity = value as Record<string, unknown>;
-  if (["version", "repository", "workflow", "requiredChecks"].some((key) => !(key in identity)))
-    throw new Error(`${path} is missing original hash inputs`);
+  const identity = readers.record(value, path);
+  readers.requiredKeys(identity, ["version", "repository", "workflow", "requiredChecks"], path);
   if (identity.version !== 1) throw new Error(`${path}.version must be 1`);
   const repository = readers.repository(identity.repository, `${path}.repository`);
   const workflow = readers.workflow(identity.workflow, `${path}.workflow`);
@@ -44,7 +58,8 @@ export function parseRemoteCiEnrollmentIdentity(
       Object.entries(workflow).some(
         ([key, entry]) =>
           (["name", "path", "id"].includes(key) ? Boolean(entry) : true) &&
-          (!(key in currentWorkflow) || currentWorkflow[key] !== entry),
+          (!Object.prototype.hasOwnProperty.call(currentWorkflow, key) ||
+            !sameWireValue(entry, currentWorkflow[key])),
       )
     )
       throw new Error(`${path} conflicts with effective enrollment`);

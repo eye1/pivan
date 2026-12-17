@@ -41,14 +41,71 @@
           "state": "open",
           "ci": "failed",
           "taskLink": null,
+          "deliveryDisposition": {
+            "kind": "accepted-unmerged",
+            "reason": "Keep open for separate review",
+            "future": { "approval": false }
+          },
           "future": { "id": "one" }
         },
         {
           "number": 2,
           "url": "https://github.com/example/pivan/pull/2",
-          "state": "open",
+          "state": "merged",
           "ci": "pending",
           "taskLink": null,
+          "changeSize": {
+            "schemaVersion": 1,
+            "baseCommit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "mergeCommit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "rulesSource": "default",
+            "rulesVersion": "default-1",
+            "fallback": { "used": false, "reason": null },
+            "truncated": false,
+            "totals": {
+              "headline": {
+                "files": 1,
+                "linesAdded": 3,
+                "linesRemoved": 1,
+                "charsAdded": 20,
+                "charsRemoved": 5,
+                "future": { "units": "exact" }
+              },
+              "all": {
+                "files": 1,
+                "linesAdded": 3,
+                "linesRemoved": 1,
+                "charsAdded": 20,
+                "charsRemoved": 5
+              }
+            },
+            "categories": [
+              {
+                "id": "production",
+                "label": "Production code",
+                "headline": true,
+                "files": 1,
+                "linesAdded": 3,
+                "linesRemoved": 1,
+                "charsAdded": 20,
+                "charsRemoved": 5,
+                "languages": [
+                  {
+                    "language": "Rust",
+                    "files": 1,
+                    "linesAdded": 3,
+                    "linesRemoved": 1,
+                    "charsAdded": 20,
+                    "charsRemoved": 5
+                  }
+                ]
+              }
+            ],
+            "renames": [],
+            "renameCount": 0,
+            "binaryFiles": 0,
+            "measuredAt": "2026-10-09T00:00:00Z"
+          },
           "future": { "id": "two" }
         }
       ]
@@ -192,6 +249,44 @@
           "future": { "state": "granted" }
         },
         "future": "request"
+      },
+      {
+        "requestId": "base-extension-request",
+        "epicId": "E0005",
+        "epicPath": "epics/E0005-pivan",
+        "taskId": "T1281",
+        "taskPath": "epics/E0005-pivan/T1281-fixture",
+        "repository": { "label": "pivan", "owner": "example", "name": "pivan" },
+        "kind": "base",
+        "workflow": {
+          "name": "CI",
+          "path": ".github/workflows/ci.yaml",
+          "id": "321",
+          "future": { "options": [null, "read-only"], "enabled": false }
+        },
+        "requiredChecks": ["CI", "Required CI"],
+        "targetBranch": "main",
+        "targetRef": "refs/heads/main",
+        "requiredSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "pullRequest": {
+          "number": 2,
+          "url": "https://github.com/example/pivan/pull/2"
+        },
+        "registeredAt": "2026-10-09T00:00:00Z",
+        "state": "pending",
+        "lastObservation": null,
+        "enrollmentIdentity": {
+          "version": 1,
+          "repository": { "label": null, "owner": "example", "name": "pivan", "future": [] },
+          "workflow": {
+            "name": "CI",
+            "path": ".github/workflows/ci.yaml",
+            "id": null,
+            "future": { "enabled": false, "options": [null, "read-only"] }
+          },
+          "requiredChecks": ["CI"],
+          "future": { "coverage": false }
+        }
       }
     ],
     "runHistory": [
@@ -244,6 +339,29 @@
           "future": ["coverage"]
         },
         "future": "history"
+      },
+      {
+        "runId": 11,
+        "attempt": 1,
+        "runUrl": null,
+        "repository": { "label": "pivan", "owner": "example", "name": "pivan" },
+        "workflow": { "name": "CI", "path": ".github/workflows/ci.yaml", "id": "321" },
+        "branch": "main",
+        "headSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "status": "completed",
+        "conclusion": "success",
+        "observedAt": "2026-10-09T00:00:00Z",
+        "requestIds": ["base-extension-request"],
+        "epicId": "E0005",
+        "taskId": "T1281",
+        "checks": [],
+        "enrollmentIdentity": {
+          "version": 1,
+          "repository": { "label": null, "owner": "example", "name": "pivan" },
+          "workflow": { "name": "CI", "path": null, "id": null },
+          "requiredChecks": ["CI"],
+          "future": { "coverage": { "status": "passed" } }
+        }
       }
     ]
   },

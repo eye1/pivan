@@ -2,9 +2,8 @@ import { isCanonicalTaskId } from "../../../lib/taskIdentity";
 import { parseRemoteCiCoverage, parseRemoteCiEnrollmentIdentity } from "./remoteCiIdentityJson";
 import { parseKanbanProvenance } from "./kanbanProvenance";
 import { parseMergeHandoffSession } from "./mergeHandoffSession";
-import { parseChangeSize } from "../../../shared/changeSize";
+import { parseRecordedChangeSize } from "../../../shared/changeSize";
 import type {
-  KanbanChangeSize,
   KanbanClassification,
   KanbanGuardrail,
   KanbanGuardrailStatus,
@@ -232,12 +231,6 @@ function strings(value: unknown, path: string): string[] {
   return [...value];
 }
 
-function recordedChangeSize(value: unknown): KanbanChangeSize | undefined {
-  const parsed = parseChangeSize(value);
-  const measuredAt = (value as { measuredAt?: unknown } | null)?.measuredAt;
-  return parsed && typeof measuredAt === "string" ? { ...parsed, measuredAt } : undefined;
-}
-
 function pullRequest(value: unknown, path: string): KanbanPullRequest {
   const item = record(value, path);
   requiredKeys(item, PR_KEYS, path);
@@ -262,7 +255,7 @@ function pullRequest(value: unknown, path: string): KanbanPullRequest {
     };
   }
   const { changeSize: rawChangeSize, ...rest } = item;
-  const changeSize = recordedChangeSize(rawChangeSize);
+  const changeSize = parseRecordedChangeSize(rawChangeSize);
   return {
     ...rest,
     ...(changeSize ? { changeSize } : {}),
@@ -305,12 +298,15 @@ function remoteCiRepository(value: unknown, path: string): KanbanRemoteCiReposit
 function remoteCiWorkflow(value: unknown, path: string): KanbanRemoteCiWorkflow {
   const item = record(value, path);
   requiredKeys(item, REMOTE_CI_WORKFLOW_KEYS, path);
-  return {
+  const workflow = {
     ...item,
     name: nullableString(item.name, `${path}.name`),
     path: nullableString(item.path, `${path}.path`),
     id: nullableString(item.id, `${path}.id`),
   };
+  if (![workflow.name, workflow.path, workflow.id].some((field) => field?.trim()))
+    throw new Error(`${path} must identify at least one workflow name, path, or id.`);
+  return workflow;
 }
 
 function remoteCiCheck(value: unknown, path: string): KanbanRemoteCiCheck {
@@ -451,6 +447,8 @@ function remoteCiEnrollmentIdentity(
     value,
     path,
     {
+      record,
+      requiredKeys,
       repository: remoteCiRepository,
       workflow: remoteCiWorkflow,
       strings,

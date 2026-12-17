@@ -1,6 +1,11 @@
-import type { ChangeSize } from "../../../shared/changeSize";
+import { parseRecordedChangeSize } from "../../../shared/changeSize";
 import type { GitRepoStatus, MultiRepoGitStatus } from "../../../shared/git";
-import type { KanbanMetadata, KanbanPullRequest, KanbanRepository } from "../../../shared/kanban";
+import type {
+  KanbanChangeSize,
+  KanbanMetadata,
+  KanbanPullRequest,
+  KanbanRepository,
+} from "../../../shared/kanban";
 
 import type { GitStatusInventory } from "../../git/domain/gitInventory";
 import { recordedOpenPullRequest } from "./prDeliveryFeedback";
@@ -30,7 +35,7 @@ type KanbanBranchPrRecord = {
     ciLabel: string;
     taskLinkLabel: string;
     openRequestKey: string | null;
-    changeSize: ChangeSize | null;
+    changeSize: KanbanChangeSize | null;
   }>;
 };
 
@@ -126,7 +131,7 @@ function repositoryRecord(
       ciLabel: pr.ci ?? "Not recorded",
       taskLinkLabel: pr.taskLink ?? "—",
       openRequestKey: recordedOpenPullRequest(repo.name, pr, index)?.key ?? null,
-      changeSize: pr.changeSize ?? null,
+      changeSize: parseRecordedChangeSize(pr.changeSize) ?? null,
     })),
   };
 }

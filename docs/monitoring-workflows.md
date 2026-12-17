@@ -354,10 +354,12 @@ Explicit saved hosted-CI gates retain their separate enrollment contract. Missin
 provider-bound workflow identity refuses with monitoring enrolled but hosted gate
 unresolved, not an enrollment-as-coverage shortcut. Legacy sparse/rich workflow
 binding, immutable `enrollmentIdentity`, additive required checks and typed coverage
-receipts remain where those separate consumers require them. `remote_ci_receipt_compat.py`
-owns enrollment and classifies provider and retained facts for the
-`remote_ci_observation.py` coverage reader. Unknown/ambiguous
-identity refuses, and raw historical receipts are never retrofitted.
+receipts remain where those separate consumers require them. An optional enrollment
+identity is a v1 object, not null. On an active base request, readers check the
+original repository, workflow and check names against the effective request. In run
+history it is a receipt, not coverage proof. `remote_ci_receipt_compat.py` owns
+enrollment and classifies provider and retained facts for the `remote_ci_observation.py`
+coverage reader. Unknown/ambiguous identity refuses; raw historical receipts are not retrofitted.
 
 ## Concurrent close and observation persistence
 

@@ -40,8 +40,8 @@
       "additionalProperties": true,
       "required": ["workType", "area"],
       "properties": {
-        "workType": { "$ref": "#/$defs/nonBlankClassificationValue" },
-        "area": { "$ref": "#/$defs/nonBlankClassificationValue" }
+        "workType": { "$ref": "#/$defs/nonBlankText" },
+        "area": { "$ref": "#/$defs/nonBlankText" }
       }
     },
     "successor": {
@@ -90,7 +90,7 @@
     "remoteCi": { "$ref": "#/$defs/remoteCi" }
   },
   "$defs": {
-    "nonBlankClassificationValue": {
+    "nonBlankText": {
       "type": "string",
       "pattern": "[^\\u0009-\\u000d\\u0020\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"
     },
@@ -122,23 +122,122 @@
         "state": { "type": ["string", "null"] },
         "ci": { "type": ["string", "null"] },
         "taskLink": { "type": ["string", "null"] },
+        "deliveryDisposition": {
+          "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/deliveryDisposition" }]
+        },
         "changeSize": { "$ref": "#/$defs/changeSize" }
+      }
+    },
+    "deliveryDisposition": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["kind", "reason"],
+      "properties": {
+        "kind": { "const": "accepted-unmerged" },
+        "reason": { "$ref": "#/$defs/nonBlankText" }
       }
     },
     "changeSize": {
       "type": "object",
       "additionalProperties": true,
-      "required": ["schemaVersion", "baseCommit", "mergeCommit", "rulesSource", "rulesVersion", "fallback", "totals", "categories", "measuredAt"],
+      "description": "Canonical measured output; consumers may ignore an unavailable breakdown.",
+      "required": [
+        "schemaVersion",
+        "baseCommit",
+        "mergeCommit",
+        "rulesSource",
+        "rulesVersion",
+        "fallback",
+        "truncated",
+        "totals",
+        "categories",
+        "renames",
+        "renameCount",
+        "binaryFiles",
+        "measuredAt"
+      ],
       "properties": {
         "schemaVersion": { "const": 1 },
         "baseCommit": { "type": "string", "minLength": 1 },
         "mergeCommit": { "type": ["string", "null"] },
         "rulesSource": { "type": "string", "minLength": 1 },
         "rulesVersion": { "type": "string", "minLength": 1 },
-        "fallback": { "type": "object" },
-        "totals": { "type": "object" },
-        "categories": { "type": "array", "items": { "type": "object" } },
-        "measuredAt": { "type": "string" }
+        "fallback": {
+          "type": "object",
+          "required": ["used", "reason"],
+          "properties": {
+            "used": { "type": "boolean" },
+            "reason": { "type": ["string", "null"] }
+          }
+        },
+        "truncated": { "type": "boolean" },
+        "totals": {
+          "type": "object",
+          "required": ["headline", "all"],
+          "properties": {
+            "headline": { "$ref": "#/$defs/changeSizeCounts" },
+            "all": { "$ref": "#/$defs/changeSizeCounts" }
+          }
+        },
+        "categories": { "type": "array", "items": { "$ref": "#/$defs/changeSizeCategory" } },
+        "renames": { "type": "array", "items": { "$ref": "#/$defs/changeSizeRename" } },
+        "renameCount": { "$ref": "#/$defs/changeSizeCount" },
+        "binaryFiles": { "$ref": "#/$defs/changeSizeCount" },
+        "measuredAt": { "type": "string", "$ref": "#/$defs/nullableTimestamp" }
+      }
+    },
+    "changeSizeCount": { "type": "integer", "minimum": 0 },
+    "changeSizeCounts": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["files", "linesAdded", "linesRemoved", "charsAdded", "charsRemoved"],
+      "properties": {
+        "files": { "$ref": "#/$defs/changeSizeCount" },
+        "linesAdded": { "$ref": "#/$defs/changeSizeCount" },
+        "linesRemoved": { "$ref": "#/$defs/changeSizeCount" },
+        "charsAdded": { "$ref": "#/$defs/changeSizeCount" },
+        "charsRemoved": { "$ref": "#/$defs/changeSizeCount" }
+      }
+    },
+    "changeSizeCategory": {
+      "type": "object",
+      "additionalProperties": true,
+      "$ref": "#/$defs/changeSizeCounts",
+      "required": ["id", "label", "headline", "languages"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "label": { "type": "string", "minLength": 1 },
+        "headline": { "type": "boolean" },
+        "languages": { "type": "array", "items": { "$ref": "#/$defs/changeSizeLanguage" } }
+      }
+    },
+    "changeSizeLanguage": {
+      "type": "object",
+      "additionalProperties": true,
+      "$ref": "#/$defs/changeSizeCounts",
+      "required": ["language"],
+      "properties": { "language": { "type": "string", "minLength": 1 } }
+    },
+    "changeSizeRename": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": [
+        "from",
+        "to",
+        "category",
+        "linesAdded",
+        "linesRemoved",
+        "charsAdded",
+        "charsRemoved"
+      ],
+      "properties": {
+        "from": { "type": "string", "minLength": 1 },
+        "to": { "type": "string", "minLength": 1 },
+        "category": { "type": "string", "minLength": 1 },
+        "linesAdded": { "$ref": "#/$defs/changeSizeCount" },
+        "linesRemoved": { "$ref": "#/$defs/changeSizeCount" },
+        "charsAdded": { "$ref": "#/$defs/changeSizeCount" },
+        "charsRemoved": { "$ref": "#/$defs/changeSizeCount" }
       }
     },
     "repository": {
@@ -346,6 +445,17 @@
         }
       }
     },
+    "remoteCiEnrollmentIdentity": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["version", "repository", "workflow", "requiredChecks"],
+      "properties": {
+        "version": { "const": 1 },
+        "repository": { "$ref": "#/$defs/remoteCiRepository" },
+        "workflow": { "$ref": "#/$defs/remoteCiWorkflow" },
+        "requiredChecks": { "$ref": "#/$defs/stringArray" }
+      }
+    },
     "remoteCiRequest": {
       "type": "object",
       "additionalProperties": true,
@@ -369,6 +479,7 @@
       ],
       "properties": {
         "mergeDelegation": { "$ref": "#/$defs/mergeDelegation" },
+        "enrollmentIdentity": { "$ref": "#/$defs/remoteCiEnrollmentIdentity" },
         "requestId": { "type": "string", "minLength": 1 },
         "epicId": { "type": "string", "minLength": 1 },
         "epicPath": { "type": "string", "minLength": 1 },
@@ -420,6 +531,7 @@
         "conclusion": { "type": ["string", "null"] },
         "observedAt": { "$ref": "#/$defs/nullableTimestamp" },
         "coverage": { "$ref": "#/$defs/remoteCiCoverage" },
+        "enrollmentIdentity": { "$ref": "#/$defs/remoteCiEnrollmentIdentity" },
         "mergeDelegation": { "$ref": "#/$defs/mergeDelegation" },
         "mergeError": { "type": "string", "minLength": 1 },
         "requestIds": { "$ref": "#/$defs/stringArray" },
