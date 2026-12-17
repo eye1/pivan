@@ -404,7 +404,10 @@ impl RootSession {
             return Err("catalog-error");
         };
         if self.category_errors[ScanCategory::TaskFiles].is_some()
-            || self.catalog.as_ref().is_some_and(|c| !c.tasks_complete)
+            || self
+                .catalog
+                .as_ref()
+                .is_some_and(|c| !c.state.tasks_complete)
         {
             return Err("catalog-error");
         }
@@ -551,7 +554,6 @@ impl RootSession {
         let (frames, directories, shared) = self.bounds(key);
         let mut walker = Session {
             binding: Some(binding.clone()),
-            retain_completed: true,
             scratch_root: Some(binding.workspace.join(WORKSPACE_SCRATCH_DIR)),
             rows: ByCategory::from_fn(|_| Category::empty()),
             frame_limit: Some(frames),
@@ -561,6 +563,7 @@ impl RootSession {
             shared: SharedMap::bound(self.shared_recognition.clone()),
             ..Session::default()
         };
+        walker.retain_completed = true;
         walker.units = Units::finished();
         let unit = record.desc.category.unit_owner();
         walker.units[unit].root = Some(record.desc.path.clone());

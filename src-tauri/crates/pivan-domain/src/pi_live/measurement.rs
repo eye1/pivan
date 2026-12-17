@@ -167,6 +167,13 @@ pub struct Snapshot {
 }
 
 #[derive(Default)]
+pub struct MeasurementFlags {
+    pub decode_allowed: bool,
+    pub rate_limited: bool,
+    pub restored: bool,
+}
+
+#[derive(Default)]
 pub struct Measurements {
     phase: Phase,
     model_output: ModelOutput,
@@ -175,7 +182,9 @@ pub struct Measurements {
     model_active: Option<(OutputSubtype, u64)>,
     model_closed: Option<u64>,
     decode_span: Option<DecodeSpan>,
-    decode_allowed: bool,
+    pub flags: MeasurementFlags,
+    saw_text: bool,
+    estimate_available: bool,
     decode_tokens: usize,
     decode_ms: u64,
     start: Option<u64>,
@@ -190,17 +199,13 @@ pub struct Measurements {
     output_since: Option<u64>,
     active_text: Option<u64>,
     closed_text: Option<u64>,
-    saw_text: bool,
-    estimate_available: bool,
     completed: Option<Completed>,
     retry_attempt: Option<u64>,
     retry_delay_ms: Option<u64>,
-    rate_limited: bool,
     latest_time: u64,
     pub statistics: Statistics,
     pub generation: u64,
     pub persistence: Persistence,
-    pub restored: bool,
     pub saved_session_path: Option<String>,
 }
 
@@ -220,7 +225,7 @@ impl Measurements {
 
     pub fn invalidate_model_output(&mut self) {
         self.model_output.complete = false;
-        self.decode_allowed = false;
+        self.flags.decode_allowed = false;
         self.decode_span = None;
         self.decode_tokens = 0;
         self.decode_ms = 0;
@@ -239,7 +244,7 @@ impl Measurements {
             self.invalidate_model_output();
             return;
         }
-        self.decode_allowed = true;
+        self.flags.decode_allowed = true;
         self.model_active = Some((kind, index));
         self.latest_time = now;
     }
@@ -271,7 +276,7 @@ impl Measurements {
         );
         self.model_output.subtype = Some(kind);
         let tokens = self.model_output.active_tokens;
-        if !self.decode_allowed {
+        if !self.flags.decode_allowed {
             self.latest_time = now;
             return;
         }
@@ -398,7 +403,7 @@ impl Measurements {
         self.latest_time = now;
         self.retry_attempt = None;
         self.retry_delay_ms = None;
-        self.rate_limited = false;
+        self.flags.rate_limited = false;
         self.estimate_available = true;
     }
 
@@ -407,7 +412,7 @@ impl Measurements {
             self.invalidate_model_output();
         }
         self.decode_span = None;
-        self.decode_allowed = false;
+        self.flags.decode_allowed = false;
         self.model_block.clear();
         self.model_sealed = 0;
         self.model_active = None;
@@ -441,7 +446,7 @@ impl Measurements {
         if phase != Phase::Retrying {
             self.retry_attempt = None;
             self.retry_delay_ms = None;
-            self.rate_limited = false;
+            self.flags.rate_limited = false;
         }
     }
 
@@ -454,7 +459,7 @@ impl Measurements {
         self.pause(Phase::Retrying);
         self.retry_attempt = attempt;
         self.retry_delay_ms = delay;
-        self.rate_limited = rate_limited;
+        self.flags.rate_limited = rate_limited;
     }
 
     pub fn first_output(&mut self, now: u64) {
@@ -714,11 +719,11 @@ impl Measurements {
             completed: self.completed.clone(),
             retry_attempt: self.retry_attempt,
             retry_delay_ms: self.retry_delay_ms,
-            rate_limited: self.rate_limited,
+            rate_limited: self.flags.rate_limited,
             call_statistics: CallStatistics {
                 summary: self.statistics.summary.clone(),
                 persistence: self.persistence,
-                restored: self.restored,
+                restored: self.flags.restored,
                 session_path: self.saved_session_path.clone(),
             },
         }

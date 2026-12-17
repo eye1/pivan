@@ -395,7 +395,7 @@ fn apply_restore(
                 saved.is_none_or(|saved| state.receipt.measurements.statistics.restore(saved));
             if valid {
                 state.identity = Some(identity);
-                state.receipt.measurements.restored = restored;
+                state.receipt.measurements.flags.restored = restored;
                 state.dirty = true;
             } else {
                 state.receipt.measurements.persistence = Persistence::Unavailable;

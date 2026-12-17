@@ -89,6 +89,13 @@ impl<'a> ScanBinding<&'a Path> {
 }
 
 #[derive(Default)]
+struct SessionFlags {
+    restart: bool,
+    changed: bool,
+    churn_observed: bool,
+}
+
+#[derive(Default)]
 pub(in super::super) struct Session {
     binding: Option<ScanBinding<PathBuf>>,
     units: Units<Frame>,
@@ -101,9 +108,7 @@ pub(in super::super) struct Session {
     reported_complete: ByCategory<bool>,
     sweep_steps: u64,
     next_unit: ScanCategory,
-    restart: bool,
-    changed: bool,
-    churn_observed: bool,
+    flags: SessionFlags,
     retain_completed: bool,
     shallow: [u8; 32],
     scratch_root: Option<PathBuf>,
@@ -163,9 +168,9 @@ impl Session {
         self.shared_counts = ByCategory::default();
         self.sweep_steps = 0;
         self.next_unit = ScanCategory::MainRepos;
-        self.restart = false;
-        self.changed = false;
-        self.churn_observed = false;
+        self.flags.restart = false;
+        self.flags.changed = false;
+        self.flags.churn_observed = false;
         self.resource_limit = None;
     }
     fn invalidate(&mut self) {
@@ -175,8 +180,8 @@ impl Session {
         self.directories.clear();
         self.shared_bytes = ByCategory::default();
         self.shared_counts = ByCategory::default();
-        self.changed = true;
-        self.restart = true;
+        self.flags.changed = true;
+        self.flags.restart = true;
     }
     fn reject_unit(&mut self, unit: ScanCategory, reason: &'static str) {
         for category in [Some(unit), unit.disposable_child()].into_iter().flatten() {
@@ -273,7 +278,7 @@ impl Session {
         if !node.directory && (node.links > 1 || self.shared.known(node.identity())) {
             self.shared_seen[category] = true;
             if let Some(entry) = self.shared.get_mut(&node.identity()) {
-                self.churn_observed |= entry.node != node;
+                self.flags.churn_observed |= entry.node != node;
                 entry.uncertain |=
                     entry.node.regular != node.regular || entry.node.birth != node.birth;
                 let bytes = entry.node.blocks.ok_or("numeric-overflow")?;
@@ -333,7 +338,7 @@ impl Session {
             let current = pin(&first.path)
                 .and_then(|f| Node::file(&f))
                 .map_err(io_reason)?;
-            self.churn_observed |= current != first.node;
+            self.flags.churn_observed |= current != first.node;
             if !current.same_directory(first.node) {
                 return Err(if current.device != first.node.device {
                     "device-changed"
@@ -357,7 +362,7 @@ impl Session {
                 match node {
                     Err(e) if i > 0 && e.kind() == std::io::ErrorKind::NotFound => {
                         self.units[unit].frames.truncate(i);
-                        self.churn_observed = true;
+                        self.flags.churn_observed = true;
                         return Ok(());
                     }
                     Ok(current) if !current.same_directory(frame.node) && i > 0 => {
@@ -369,11 +374,11 @@ impl Session {
                         };
                         self.units[unit].frames.truncate(i);
                         self.issue(category, reason);
-                        self.churn_observed = true;
+                        self.flags.churn_observed = true;
                         return Ok(());
                     }
                     Ok(current) => {
-                        self.churn_observed |= current != frame.node;
+                        self.flags.churn_observed |= current != frame.node;
                         if !current.same_directory(frame.node) {
                             return Err(if current.device != frame.node.device {
                                 "device-changed"
@@ -434,7 +439,7 @@ impl Session {
                     if !self.units[unit].frames.is_empty()
                         && e.kind() == std::io::ErrorKind::NotFound =>
                 {
-                    self.churn_observed = true;
+                    self.flags.churn_observed = true;
                     return Ok(());
                 }
                 Ok(node)
@@ -448,7 +453,7 @@ impl Session {
                             "unsafe-descendant"
                         },
                     );
-                    self.churn_observed = true;
+                    self.flags.churn_observed = true;
                     return Ok(());
                 }
                 Ok(node) if node.same_directory(frame.node) => (),
@@ -487,7 +492,7 @@ impl Session {
         let node = match Node::at(frame.fd(), &name_c) {
             Ok(node) => node,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                self.churn_observed = true;
+                self.flags.churn_observed = true;
                 self.units[unit].frames.push(frame);
                 return Ok(());
             }
@@ -513,7 +518,7 @@ impl Session {
             let file = match open_at(frame.fd(), &name_c) {
                 Ok(file) => file,
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                    self.churn_observed = true;
+                    self.flags.churn_observed = true;
                     self.units[unit].frames.push(frame);
                     return Ok(());
                 }
@@ -580,7 +585,7 @@ impl Session {
             *self = Self::default();
             self.binding = Some(binding);
             self.reset_sweep();
-        } else if self.restart {
+        } else if self.flags.restart {
             self.reset_sweep();
         }
         let roots: Vec<_> = self.units.iter().filter_map(|u| u.root.as_ref()).collect();
@@ -614,7 +619,7 @@ impl Session {
                 }
             }
         }
-        while !self.changed
+        while !self.flags.changed
             && steps < max_entries
             && elapsed() < max_time
             && !cancelled.load(Ordering::Acquire)
@@ -669,7 +674,7 @@ impl Session {
         elapsed: &impl Fn() -> std::time::Duration,
         cancelled: &std::sync::atomic::AtomicBool,
     ) {
-        if !self.changed {
+        if !self.flags.changed {
             if state.steps >= max_entries && !all_done {
                 state.cause = "entry-budget";
             } else if elapsed() >= max_time && !all_done {
@@ -728,7 +733,7 @@ impl Session {
                 row.reasons.push(state.cause);
             }
         } else if all_done && !self.retain_completed {
-            self.restart = true;
+            self.flags.restart = true;
             self.units.clear();
             self.shared.clear();
             self.directories.clear();
@@ -821,7 +826,8 @@ impl Session {
         };
         Cycle {
             rows,
-            stage: if self.changed || state.invalidated || state.cause == "filesystem-changed" {
+            stage: if self.flags.changed || state.invalidated || state.cause == "filesystem-changed"
+            {
                 "invalidated"
             } else if complete {
                 "complete"
@@ -834,7 +840,7 @@ impl Session {
             shared_inodes,
             unresolved_shared,
             outcome,
-            churn_observed: self.churn_observed,
+            churn_observed: self.flags.churn_observed,
             refresh: None,
         }
     }

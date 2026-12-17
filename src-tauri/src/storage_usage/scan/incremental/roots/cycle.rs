@@ -114,7 +114,7 @@ impl RootSession {
 
     #[allow(
         clippy::too_many_arguments,
-        reason = "RootSession reset requires binding identity and cache initialization context"
+        reason = "session reset requires binding identity and cache state"
     )]
     fn reset_session_if_changed(
         &mut self,
@@ -230,12 +230,12 @@ impl RootSession {
             .retain(|w| self.records.get(&w.key).is_some_and(|r| r.admitted));
         self.worktree_hints
             .retain(|key, _| self.records.contains_key(key));
-        if !c.failed {
+        if !c.state.failed {
             self.life_hints
                 .retain(|p, _| self.task_paths.values().any(|known| known == p));
         }
         *removed = before - self.records.len();
-        self.initialized |= !c.failed;
+        self.initialized |= !c.state.failed;
         for i in ScanCategory::SWEEP {
             if c.completed_categories[i] {
                 self.category_errors[i] = None;
@@ -253,7 +253,7 @@ impl RootSession {
 
     #[allow(
         clippy::too_many_arguments,
-        reason = "catalog scan phase requires budget, clock, and binding context parameters"
+        reason = "catalog phase requires budget, clock, and binding"
     )]
     fn run_catalog_phase(
         &mut self,
@@ -343,7 +343,7 @@ impl RootSession {
                     }
                 }
             }
-            if self.catalog.as_ref().is_some_and(|c| c.complete) {
+            if self.catalog.as_ref().is_some_and(|c| c.state.complete) {
                 if let Err(e) =
                     self.process_catalog_completion(&mut vars.removed, event_at, now, &monotonic)
                 {
@@ -404,7 +404,7 @@ impl RootSession {
 
     #[allow(
         clippy::too_many_arguments,
-        reason = "hint scan phase requires budget, clock, and binding context parameters"
+        reason = "hint phase requires budget, clock, and binding"
     )]
     fn run_hint_phase(
         &mut self,
@@ -444,7 +444,10 @@ impl RootSession {
                     r.desc.category,
                     ScanCategory::Worktrees | ScanCategory::OtherScratch
                 ) && (self.category_errors[ScanCategory::TaskFiles].is_some()
-                    || self.catalog.as_ref().is_some_and(|c| !c.tasks_complete)))
+                    || self
+                        .catalog
+                        .as_ref()
+                        .is_some_and(|c| !c.state.tasks_complete)))
             {
                 continue;
             }
@@ -558,7 +561,7 @@ impl RootSession {
 
     #[allow(
         clippy::too_many_arguments,
-        reason = "walk outcome handling requires commit context, clock, and mutable walker state"
+        reason = "walk outcome needs commit context, clock, and walker state"
     )]
     fn handle_walk_outcome(
         &mut self,
@@ -658,7 +661,7 @@ impl RootSession {
 
     #[allow(
         clippy::too_many_arguments,
-        reason = "walker phase requires budget, clock, and binding context parameters"
+        reason = "walker phase requires budget, clock, and binding"
     )]
     fn run_walker_phase(
         &mut self,
@@ -852,7 +855,7 @@ impl RootSession {
 
     #[allow(
         clippy::too_many_arguments,
-        reason = "cycle result assembly requires all scan phase outputs and budget parameters"
+        reason = "cycle result needs all scan phase outputs and budget"
     )]
     fn build_cycle_result(
         &self,
@@ -989,7 +992,7 @@ impl RootSession {
                             })
                             .collect(),
                         directories: vec![],
-                        churn: w.walker.churn_observed,
+                        churn: w.walker.flags.churn_observed,
                     },
                 )
             })
@@ -1036,7 +1039,7 @@ impl RootSession {
 
     #[allow(
         clippy::too_many_arguments,
-        reason = "post-scan state handling requires scan outputs, timing, and async cancel status"
+        reason = "post-scan state needs outputs, timing, and cancel status"
     )]
     fn handle_post_scan_state(
         &mut self,
@@ -1109,7 +1112,7 @@ impl RootSession {
 
     #[allow(
         clippy::too_many_arguments,
-        reason = "cycle row population distributes all per-category outputs across scan categories"
+        reason = "cycle row population distributes per-category outputs"
     )]
     fn populate_cycle_rows(
         &self,
@@ -1139,7 +1142,7 @@ impl RootSession {
 
     #[allow(
         clippy::too_many_arguments,
-        reason = "per-category row population requires all scan state: row, stats, budget, timing, and flags"
+        reason = "per-category row population needs: row, stats, budget, timing, flags"
     )]
     fn populate_category_row(
         &self,
@@ -1318,7 +1321,7 @@ impl RootSession {
 
     #[allow(
         clippy::too_many_arguments,
-        reason = "scan phases require all cycle context: scope, budget, timing, binding, and async cancel"
+        reason = "scan phases need: scope, budget, timing, binding, cancel"
     )]
     fn run_scan_phases<W, M>(
         &mut self,

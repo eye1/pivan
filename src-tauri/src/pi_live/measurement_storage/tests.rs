@@ -249,7 +249,7 @@ fn stale_restore_result_cannot_mutate_new_session_and_fresh_calls_merge_once() {
             .finalized_tokens,
         0
     );
-    assert!(state.receipt.measurements.restored);
+    assert!(state.receipt.measurements.flags.restored);
 }
 
 #[test]

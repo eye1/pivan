@@ -63,7 +63,7 @@ mod contract {
         )
         .unwrap()
         .unwrap();
-        assert!(channel.completion_enabled);
+        assert!(channel.flags.completion_enabled);
         assert_eq!(channel.context.task_path.as_deref(), f.a.to_str());
         assert_eq!(channel.context.run_id.as_deref(), Some("run-1"));
         check_worker_controls(f.a.to_str().unwrap()).unwrap();
@@ -93,7 +93,7 @@ mod contract {
             json!([])
         );
         channel.settle(false).unwrap();
-        assert!(!channel.completion_enabled);
+        assert!(!channel.flags.completion_enabled);
         assert_eq!(
             crate::task_successor::operation(&f.workspace(), "pending", None, None).unwrap()[0]
                 ["taskPath"],
@@ -120,7 +120,7 @@ mod contract {
             .operator_input("Continue after switching session")
             .unwrap();
         assert_eq!(fixture.channel.messages, previous);
-        assert!(fixture.channel.invalidated);
+        assert!(fixture.channel.flags.invalidated);
     }
 
     #[test]

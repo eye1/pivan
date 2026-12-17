@@ -572,7 +572,7 @@ fn known_shared_mutation_and_link_demotion_use_first_sample_without_underflow() 
         .record(&source, changed, ScanCategory::TaskFiles, true)
         .unwrap();
     assert_eq!(session.shared.len(), 1);
-    assert!(session.churn_observed);
+    assert!(session.flags.churn_observed);
     assert_eq!(session.shared_bytes, [0, 0, bytes, 0, 0, 0]);
     assert_eq!(session.shared_counts, [0, 0, 1, 0, 0, 0]);
     assert_eq!(session.rows[2].allocated_bytes, Some(0));
@@ -593,7 +593,7 @@ fn vanished_enumerated_entry_keeps_parent_cursor_and_remaining_entries() {
         .visit(ScanCategory::TaskFiles, frame, "vanished".into())
         .unwrap();
     assert_eq!(session.units[ScanCategory::TaskFiles].frames.len(), 1);
-    assert!(session.churn_observed);
+    assert!(session.flags.churn_observed);
     let (done, _) = f.finish(&mut session, 3);
     assert_eq!(allocations(&done.rows), allocations(&f.reference()));
 }
@@ -617,7 +617,7 @@ fn replaced_live_directory_is_failed_without_discarding_unrelated_progress() {
     assert!(cycle.covered_steps >= 8);
     assert!(session.units[ScanCategory::TaskFiles].frames.is_empty());
     for _ in 0..100 {
-        if session.restart {
+        if session.flags.restart {
             break;
         }
         f.cycle(&mut session, 7);

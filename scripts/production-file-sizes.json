@@ -63,7 +63,7 @@
     },
     {
       "path": "src-tauri/src/storage_usage/scan/incremental/roots/cycle.rs",
-      "bytes": 51220,
+      "bytes": 51091,
       "reason": "Cycle-phase helpers extracted from roots.rs to satisfy the file-size limit; coordinator and all scan-phase methods stay together."
     },
     {

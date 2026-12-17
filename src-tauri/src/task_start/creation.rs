@@ -99,7 +99,7 @@ impl Channel {
     }
     fn creator_live(&self, workspace: &Path) -> Result<(), String> {
         self.creator_observable(workspace)?;
-        if self.invalidated {
+        if self.flags.invalidated {
             return Err("Creator origin revoked by a conversation identity change; no creator launched. Inspect the retained request; fresh delegation uses the resulting conversation's new capability.".into());
         }
         if let Some(task) = self.context.task_path.as_deref() {
@@ -125,7 +125,7 @@ impl Channel {
     fn creator_save(&mut self, request: Request, status: &str) -> Result<Value, String> {
         let message = match status {
             "started" => "Creator prompt dispatched; no ticket publication is implied. Open the background session to attend.",
-            "rejected" if self.invalidated => REVOKED_MESSAGE,
+            "rejected" if self.flags.invalidated => REVOKED_MESSAGE,
             "rejected" => "Creation rejected before launch; check input, current epic/preset and caller/workspace.",
             _ => "Inspect this exact creator session/request; never blindly launch another creator.",
         };
@@ -150,7 +150,7 @@ impl Channel {
         if self.creator_observable(workspace).is_err() {
             return Ok(json!([]));
         }
-        if self.invalidated {
+        if self.flags.invalidated {
             self.settle_revoked(workspace)?;
             return Ok(json!([]));
         }
@@ -323,7 +323,7 @@ impl Channel {
         spawn: impl FnOnce() -> Result<T, String>,
     ) -> Result<T, String> {
         if let Err(error) = self.creator_live(workspace) {
-            if self.invalidated && self.creator_observable(workspace).is_ok() {
+            if self.flags.invalidated && self.creator_observable(workspace).is_ok() {
                 let claimed = self.creation.attempts.get(id).filter(|(_, result)| {
                     result.get("status").and_then(Value::as_str) == Some("claimed")
                 });

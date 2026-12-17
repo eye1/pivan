@@ -62,7 +62,7 @@ pub(super) fn record_limit(name: &str) -> Option<u64> {
 
 impl Channel {
     fn models_live(&self, workspace: &Path) -> bool {
-        self.models_enabled && !self.invalidated && self.context.workspace_root == workspace
+        self.models_enabled && !self.flags.invalidated && self.context.workspace_root == workspace
     }
 
     pub(crate) fn models_pending(&self, workspace: &Path) -> Option<(String, bool)> {

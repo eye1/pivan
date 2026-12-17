@@ -47,17 +47,22 @@ struct Discovery {
     shared: SharedMap,
 }
 #[derive(Default)]
+pub(super) struct CatalogFlags {
+    pub complete: bool,
+    pub failed: bool,
+    pub tasks_complete: bool,
+}
+
+#[derive(Default)]
 pub(super) struct Catalog {
     queue: Vec<(PathBuf, ScanCategory)>,
     frames: Vec<Discovery>,
     pub seen: HashSet<String>,
     recognition: Rc<RefCell<SharedRecognition>>,
-    pub complete: bool,
-    pub failed: bool,
-    pub tasks_complete: bool,
+    pub state: CatalogFlags,
+    pub churn: bool,
     pub last_category: ScanCategory,
     pub completed_categories: ByCategory<bool>,
-    pub churn: bool,
 }
 pub(super) struct DiscoveryStep {
     pub roots: Vec<Descriptor>,
@@ -134,15 +139,15 @@ impl Catalog {
     fn complete(&mut self, category: ScanCategory) {
         self.completed_categories[category] = true;
         if category == TaskFiles {
-            self.tasks_complete = true;
+            self.state.tasks_complete = true;
         }
     }
     pub(super) fn abandon_current(&mut self) {
         self.frames.clear();
-        self.failed = true;
+        self.state.failed = true;
         self.completed_categories[self.last_category] = false;
         if self.last_category == TaskFiles {
-            self.tasks_complete = false;
+            self.state.tasks_complete = false;
         }
     }
 
@@ -361,13 +366,13 @@ impl Catalog {
                         self.complete(category);
                     }
                     Err(reason) => {
-                        self.failed = true;
+                        self.state.failed = true;
                         return Err(reason);
                     }
                 }
                 return Ok(result);
             }
-            self.complete = true;
+            self.state.complete = true;
             return Ok(result);
         }
         if !self.update_and_validate_frames(now, &mut result)? {

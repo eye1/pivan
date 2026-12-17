@@ -379,7 +379,7 @@ fn fresh_delegation_is_creator_only_and_never_inherits_origin_records() {
         &channel.context,
     )
     .unwrap();
-    channel.completion_enabled = true;
+    channel.flags.completion_enabled = true;
     channel.operator_input("start T0001").unwrap();
     assert!(
         channel.renew_delegation(&workspace, &runtime).is_err(),
@@ -400,7 +400,7 @@ fn fresh_delegation_is_creator_only_and_never_inherits_origin_records() {
     assert_ne!(fresh.directory, channel.directory);
     assert_eq!(fresh.directory.parent(), channel.directory.parent());
     assert!(fresh.messages.is_empty() && fresh.attempts.is_empty());
-    assert!(!fresh.completion_enabled && fresh.context.run_id.is_none());
+    assert!(!fresh.flags.completion_enabled && fresh.context.run_id.is_none());
     assert_eq!(fresh.context.task_path, channel.context.task_path);
     assert!(!fresh.directory.join("operator-message.json").exists());
     assert!(!fresh

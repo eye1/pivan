@@ -3,18 +3,6 @@
   "clippy": "0.1.100",
   "entries": [
     {
-      "path": "src-tauri/crates/pivan-domain/src/pi_live/auto_continue.rs",
-      "lint": "clippy::struct_excessive_bools",
-      "count": 1,
-      "reason": "Existing state records model choices as independent flags rather than named states or grouped fields."
-    },
-    {
-      "path": "src-tauri/crates/pivan-domain/src/pi_live/measurement.rs",
-      "lint": "clippy::struct_excessive_bools",
-      "count": 1,
-      "reason": "Existing state records model choices as independent flags rather than named states or grouped fields."
-    },
-    {
       "path": "src-tauri/src/lifecycle_diagnostics.rs",
       "lint": "clippy::infinite_loop",
       "count": 1,
@@ -31,36 +19,6 @@
       "lint": "clippy::infinite_loop",
       "count": 1,
       "reason": "Existing service loops do not express their exit or process lifetime in the loop condition."
-    },
-    {
-      "path": "src-tauri/src/pi_live/measurement.rs",
-      "lint": "clippy::struct_excessive_bools",
-      "count": 1,
-      "reason": "Existing state records model choices as independent flags rather than named states or grouped fields."
-    },
-    {
-      "path": "src-tauri/src/pi_live/recovery.rs",
-      "lint": "clippy::struct_excessive_bools",
-      "count": 1,
-      "reason": "Existing state records model choices as independent flags rather than named states or grouped fields."
-    },
-    {
-      "path": "src-tauri/src/storage_usage/scan/incremental.rs",
-      "lint": "clippy::struct_excessive_bools",
-      "count": 1,
-      "reason": "Existing state records model choices as independent flags rather than named states or grouped fields."
-    },
-    {
-      "path": "src-tauri/src/storage_usage/scan/incremental/roots/catalog.rs",
-      "lint": "clippy::struct_excessive_bools",
-      "count": 1,
-      "reason": "Existing state records model choices as independent flags rather than named states or grouped fields."
-    },
-    {
-      "path": "src-tauri/src/task_start.rs",
-      "lint": "clippy::struct_excessive_bools",
-      "count": 1,
-      "reason": "Existing state records model choices as independent flags rather than named states or grouped fields."
     },
     {
       "path": "src-tauri/src/task_start_ops.rs",

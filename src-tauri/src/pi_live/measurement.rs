@@ -51,6 +51,13 @@ impl<R: Read, C: FnMut() -> u64> ReceiptReader<R, C> {
 }
 
 #[derive(Default)]
+struct ReceiptFlags {
+    identified_start: bool,
+    claude_code: bool,
+    compacting: bool,
+}
+
+#[derive(Default)]
 pub(super) struct ReceiptMeasurements {
     pub(super) measurements: Measurements,
     finals: HashMap<String, Key>,
@@ -58,11 +65,9 @@ pub(super) struct ReceiptMeasurements {
     retries: HashMap<String, u64>,
     retries_without_ordinal: HashSet<String>,
     identity: Option<String>,
-    identified_start: bool,
-    claude_code: bool,
-    tools: HashSet<String>,
-    compacting: bool,
+    flags: ReceiptFlags,
     tools_overflowed: bool,
+    tools: HashSet<String>,
 }
 
 fn identity(message: &Value) -> Option<String> {
@@ -109,11 +114,11 @@ impl ReceiptMeasurements {
         self.retries.clear();
         self.retries_without_ordinal.clear();
         self.identity = None;
-        self.identified_start = false;
-        self.claude_code = false;
+        self.flags.identified_start = false;
+        self.flags.claude_code = false;
         self.tools.clear();
         self.tools_overflowed = false;
-        self.compacting = false;
+        self.flags.compacting = false;
     }
 
     pub(super) fn disconnect(&mut self, now: u64) -> Snapshot {
@@ -128,21 +133,21 @@ impl ReceiptMeasurements {
             return None;
         }
         if self.identity.is_some() && id != self.identity {
-            self.identified_start = false;
+            self.flags.identified_start = false;
             self.measurements
                 .set_output_rate_basis(OutputRateBasis::Unknown);
             self.measurements.invalidate_model_output();
             return Some(self.measurements.snapshot(now));
         } else {
-            self.identified_start = id.is_some();
+            self.flags.identified_start = id.is_some();
             if self.identity.is_none() {
                 self.identity = id;
             }
         }
-        self.claude_code = self.identified_start
+        self.flags.claude_code = self.flags.identified_start
             && value.pointer("/message/provider").and_then(Value::as_str) == Some("claude-code");
         let basis = match value.pointer("/message/provider").and_then(Value::as_str) {
-            Some("claude-code") if self.identified_start => {
+            Some("claude-code") if self.flags.identified_start => {
                 if self.measurements.output_rate_basis() == OutputRateBasis::UpstreamStream {
                     OutputRateBasis::UpstreamStream
                 } else {
@@ -150,7 +155,7 @@ impl ReceiptMeasurements {
                 }
             }
             Some(provider)
-                if self.identified_start && !provider.is_empty() && provider.len() <= 256 =>
+                if self.flags.identified_start && !provider.is_empty() && provider.len() <= 256 =>
             {
                 OutputRateBasis::NativeDelivery
             }
@@ -166,28 +171,30 @@ impl ReceiptMeasurements {
             return None;
         }
         if self.identity.is_some() && id.is_some() && id != self.identity {
-            self.identified_start = false;
+            self.flags.identified_start = false;
             self.measurements
                 .set_output_rate_basis(OutputRateBasis::Unknown);
             self.measurements.invalidate_model_output();
             return Some(self.measurements.snapshot(now));
         }
-        if !self.identified_start {
+        if !self.flags.identified_start {
             self.measurements
                 .set_output_rate_basis(OutputRateBasis::Unknown);
         }
         let correlated = id.is_some()
-            || (value.get("message").is_none() && self.identified_start && self.identity.is_some());
+            || (value.get("message").is_none()
+                && self.flags.identified_start
+                && self.identity.is_some());
         if !correlated {
-            self.identified_start = false;
+            self.flags.identified_start = false;
             self.measurements.invalidate_model_output();
         }
         if self.identity.is_none() {
             self.identity = id;
         }
         let update = value.get("assistantMessageEvent").unwrap_or(&Value::Null);
-        let source_ms = if self.claude_code
-            && self.identified_start
+        let source_ms = if self.flags.claude_code
+            && self.flags.identified_start
             && correlated
             && matches!(
                 update.get("type").and_then(Value::as_str),
@@ -391,7 +398,7 @@ impl ReceiptMeasurements {
         }
         if id.is_none() || id != self.identity {
             if matches!(self.measurements.phase(), Phase::Waiting | Phase::Streaming) {
-                self.identified_start = false;
+                self.flags.identified_start = false;
                 self.measurements.invalidate_model_output();
                 return Some(self.measurements.snapshot(now));
             }
@@ -427,7 +434,7 @@ impl ReceiptMeasurements {
             self.finals.insert(id, key);
         }
         self.identity = None;
-        self.identified_start = false;
+        self.flags.identified_start = false;
         if successful {
             self.retries.clear();
             self.retries_without_ordinal.clear();
@@ -475,7 +482,7 @@ impl ReceiptMeasurements {
             mentions_rate_limit(diagnostic),
         );
         self.identity = None;
-        self.identified_start = false;
+        self.flags.identified_start = false;
 
         Some(self.measurements.snapshot(now))
     }
@@ -483,10 +490,12 @@ impl ReceiptMeasurements {
     pub(super) fn observe(&mut self, value: &Value, now: u64) -> Option<Snapshot> {
         let event = value.get("type").and_then(Value::as_str)?;
         match event {
-            "turn_start" if self.tools.is_empty() && !self.compacting && !self.tools_overflowed => {
+            "turn_start"
+                if self.tools.is_empty() && !self.flags.compacting && !self.tools_overflowed =>
+            {
                 if !matches!(self.measurements.phase(), Phase::Waiting | Phase::Streaming) {
                     self.identity = None;
-                    self.identified_start = false;
+                    self.flags.identified_start = false;
                     if self.measurements.phase() == Phase::Idle {
                         self.retries.clear();
                         self.retries_without_ordinal.clear();
@@ -528,12 +537,12 @@ impl ReceiptMeasurements {
                 return self.observe_auto_retry(value, now, event);
             }
             "compaction_start" => {
-                self.compacting = true;
+                self.flags.compacting = true;
                 self.measurements
                     .pause_at(now, Phase::Compacting, Outcome::Interrupted);
             }
             "compaction_end" => {
-                self.compacting = false;
+                self.flags.compacting = false;
                 self.measurements.pause(Phase::Unavailable);
             }
             "extension_ui_request"
@@ -559,9 +568,9 @@ impl ReceiptMeasurements {
                 );
                 self.tools.clear();
                 self.tools_overflowed = false;
-                self.compacting = false;
+                self.flags.compacting = false;
                 self.identity = None;
-                self.identified_start = false;
+                self.flags.identified_start = false;
             }
             "response"
                 if value.get("success").and_then(Value::as_bool) == Some(true)
