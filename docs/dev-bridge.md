@@ -63,7 +63,16 @@ Do not launch `src-tauri/target/debug/Pivan` directly for dev smoke; Vite will n
 Choose [Dev build](#dev-build) for an ordinary authorized development instance or
 [Disposable development smoke](#disposable-development-smoke-recommended-for-task-fixtures)
 for isolated fixtures. Managed fixture work reads both: the dev preparation/readiness
-rules still apply. Production and manual diagnostics use their separate
+rules still apply.
+
+Before promising a real model run, confirm how the worker will access the configured
+login. The [disposable launcher](dev-bridge/disposable-launcher.md#isolation) isolates
+`HOME` and excludes credentials. It does not support using the operator’s login;
+fixtures cannot prove a real model ran. Do not copy credentials. An ordinary dev build
+can share the operator’s app settings and saved workspace selection even with a
+synthetic workspace. Get separate approval for that shared state and the real run.
+
+Production and manual diagnostics use their separate
 [production](dev-bridge/production.md) and [diagnostic](dev-bridge/diagnostics.md#operator-driven-manual-diagnostic-instance)
 routes; selecting a mode supplies no launch or presentation authority.
 
