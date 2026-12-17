@@ -1,6 +1,6 @@
 use super::*;
 use crate::storage_usage::{run_with, tests::advance_clock_and_wake, StorageUsageState};
-use std::sync::atomic::AtomicU64;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc;
 
 #[test]

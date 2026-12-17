@@ -568,7 +568,6 @@ impl Session {
         })
     }
 
-    // scan state
     fn run_scan_phase(
         &mut self,
         binding: ScanBinding<PathBuf>,

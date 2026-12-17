@@ -786,7 +786,7 @@ impl KanbanMergeDelegation {
     }
 }
 
-fn validate_remote_ci_run_history(run_history: &[KanbanRemoteCiRunHistory]) -> Result<(), String> {
+fn check_run_history(run_history: &[KanbanRemoteCiRunHistory]) -> Result<(), String> {
     for (index, history) in run_history.iter().enumerate() {
         let path = format!("remoteCi.runHistory[{index}]");
         if let Some(identity) = &history.enrollment_identity {
@@ -918,7 +918,7 @@ impl KanbanRemoteCi {
             }
         }
 
-        validate_remote_ci_run_history(&self.run_history)?;
+        check_run_history(&self.run_history)?;
         Ok(())
     }
 }

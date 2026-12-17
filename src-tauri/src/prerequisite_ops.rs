@@ -799,23 +799,22 @@ fn read_rpc_response_line(
 ) -> Result<String, String> {
     let (tx, rx) = mpsc::channel();
     thread::spawn(move || {
-        let mut reader = BufReader::new(stdout);
         let mut line = String::new();
-        let result = reader
+        let r = BufReader::new(stdout)
             .read_line(&mut line)
             .map(|_| line)
-            .map_err(|err| err.to_string());
-        let _probe_stopped_receiving = tx.send(result);
+            .map_err(|e| e.to_string());
+        let _tx_send = tx.send(r);
     });
     match rx.recv_timeout(Duration::from_secs(7)) {
         Ok(Ok(line)) => Ok(line),
-        Ok(Err(err)) => {
+        Ok(Err(e)) => {
             let _reaped = stop_probe_child(child);
-            Err(format!("failed to read Pi RPC response: {err}"))
+            Err(format!("failed to read Pi RPC response: {e}"))
         }
         Err(_) => {
             let _reaped = stop_probe_child(child);
-            Err("Pi RPC readiness request timed out".to_string())
+            Err("Pi RPC readiness request timed out".into())
         }
     }
 }
