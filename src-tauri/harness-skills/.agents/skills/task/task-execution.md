@@ -66,7 +66,7 @@ A task is for development and risky delivery, not for operating the workspace. W
 
 - **Workspace administration**, including installing an existing custom skill or package as supplied, with its scripts and dependency metadata. A Git-tracked workspace or a script inside the package is not a task trigger.
 - **App operations** from existing sources and runbooks: open, rebuild or restart, without editing maintained source. Ignored build output is not a tracked change.
-- **Inspection, debugging and bounded RCA** that leave maintained source unchanged. A fix you find is development: stop there and use its owning task, or ask about one. Alternatively, once the operator confirms, prepare it in scratch for a delivery-only task ([prepared change](task-create.md#prepared-change-bookkeeping-delivery)).
+- **Inspection, debugging and bounded RCA** that leave maintained source unchanged. A fix you find is development: stop there and use its owning task, or ask about one. Alternatively, eligible sessions can prepare a patch, a settled plan, or both for a task after the operator confirms the [prepared handoff](task-create.md#prepared-change-bookkeeping-delivery).
 - Read-only inspection, rerunning validation and unchanged authorized mirroring.
 
 Use a task before developing or changing maintained implementation (including authoring or modifying those scripts), a release or tag, a manual deploy or production change, a substantive policy/safety/visibility/approval decision or bypass request, or a separately scoped durable deliverable. Bookkeeping inside an existing task needs no second task. Harness improvements are never implemented inline; follow [Where improvements belong](task-create.md#where-improvements-belong) for their intake.

@@ -32,8 +32,12 @@ describe("single-entry friction proposal prompt", () => {
     expect(prompt).toContain("Include a proposed `slug` when possible");
     expect(prompt).toContain("wait for explicit operator approval");
     expect(prompt).toContain("Do not implement the remedy");
-    expect(prompt).toContain("the proposal approval alone does not");
-    expect(prompt).toContain("building, testing and CI belong to that task");
+    expect(prompt).toContain("the proposal approval alone does not authorize preparation");
+    expect(prompt).toContain("Building, testing and CI belong to the task");
+    expect(prompt).toContain(
+      "prepare implementation, prepare the implementation plan, or prepare both",
+    );
+    expect(prompt).toContain("the worker implements a plan-only handoff, not just reviews it");
     expect(prompt).not.toMatch(/Proposed|cost ceremony/);
     expect(prompt).toContain("check whether the installed version includes that fix");
     expect(prompt).toContain("one bounded exact-term search of other friction files");
@@ -56,9 +60,11 @@ describe("single-entry friction proposal prompt", () => {
     expect(prompt).toContain(
       "shared GUI launch questionnaire (use Route alone if no launch questions remain)",
     );
-    expect(prompt).toContain(
-      "Route: approve and delegate creation; approve as a prepared change only when eligible",
-    );
+    expect(prompt).toContain("Route: approve and delegate ordinary creation, or don't create");
+    expect(prompt).toContain("For settled work also offer only the eligible handoff choices");
+    expect(prompt).toContain("`task/task-create.md` → Prepared change, bookkeeping delivery");
+    expect(prompt).toContain("A handoff choice also confirms preparation of those inputs");
+    expect(prompt).toContain("include the retained handoff path in the idea data");
     expect(prompt).toContain("Don't create or Other is not approval");
     expect(prompt).toContain("Only after approval, delegate");
     expect(prompt).toContain("No-ticket outcomes end in prose without a questionnaire");

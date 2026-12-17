@@ -221,12 +221,11 @@ precedes delegation, not merely publication. No request grants release, install,
 merge, successor or implementation authority outside existing explicit consent.
 [Runtime adoption](components-overview.md#runtime-dependencies-and-delivery) applies.
 
-A delivery-only task for a change the calling session has already prepared uses the
-same request: pass the retained handoff path and a compact summary inside `idea`.
-There are no handoff fields, and nothing in the handoff is interpolated into shell.
-The created task validates the change itself; the handoff carries no test results.
-Preparation needs the operator's separate confirmation; the procedure is owned
-by [task creation → Prepared change, bookkeeping delivery](../src-tauri/harness-skills/.agents/skills/task/task-create.md#prepared-change-bookkeeping-delivery).
+A prepared patch, a settled implementation plan, or both use the same request:
+pass the retained handoff path and a compact summary inside `idea`. There are no
+handoff fields, and nothing in the handoff is interpolated into shell. For
+confirmation, artifact retention and worker responsibilities see
+[task creation → Prepared change, bookkeeping delivery](../src-tauri/harness-skills/.agents/skills/task/task-create.md#prepared-change-bookkeeping-delivery).
 
 ## Evidence
 

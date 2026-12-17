@@ -329,9 +329,9 @@ by change type and source availability. Warranted tickets use ordinary finalized
 report-only findings do not publish anything. Evidence qualification, bounded duplicates/grouping
 and normal clarification remain intact.
 The selected-entry wrench still requires conversational approval before delegation
-and never adopts the source task. It implements a remedy only through the
-[prepared-change route](../src-tauri/harness-skills/.agents/skills/task/task-create.md#prepared-change-bookkeeping-delivery)
-after the operator confirms it, never in a repository or task worktree. Both Cockpit wrenches start
+and never adopts the source task. It can prepare implementation, a precise plan,
+or both through the [prepared-change route](../src-tauri/harness-skills/.agents/skills/task/task-create.md#prepared-change-bookkeeping-delivery)
+after the operator confirms that choice. Both Cockpit wrenches start
 in the background: the current view, selected session, Cockpit panel and focus stay put.
 The toolbar shows a labelled background start until the session connects or startup ends without
 connecting. The new session is available in Sidebar AI Sessions; no launch notice is shown.
