@@ -54,8 +54,12 @@ describe("single-entry friction proposal prompt", () => {
     const prompt = bundledPrompt("cockpit-friction-proposal").content;
     expect(prompt).toContain("one `pivan-questionnaire` JSON block");
     expect(prompt).toContain(
-      "shared GUI launch questionnaire (use Route alone if no launch questions remain)",
+      "Get the unstated launch choices from `pivan-harness task-create-session --questionnaire`",
     );
+    expect(prompt).toContain("Prepend the single-choice Route question");
+    expect(prompt).toContain("keep the returned launch questions intact");
+    expect(prompt).toContain("do not split Start implementation into model and autostart questions");
+    expect(prompt).toContain("Use Route alone if no launch questions remain");
     expect(prompt).toContain(
       "Route: approve and delegate creation; approve as a prepared change only when eligible",
     );
