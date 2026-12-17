@@ -28,7 +28,7 @@ const workspace = makeWorkspaceSummary({
 const template = makeReleaseTemplate();
 const empty = { templates: [], diagnostics: [] };
 const loaded = { templates: [template], diagnostics: [] };
-const builtInCount = 8;
+const builtInCount = 9;
 function epic(name = "E0005 — pivan") {
   fireEvent.click(screen.getByLabelText("Epic"));
   fireEvent.click(screen.getByRole("option", { name }));
