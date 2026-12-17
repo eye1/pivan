@@ -189,6 +189,35 @@ describe("New AI Session epic memory", () => {
     );
   });
 
+  it("selects Epic retrospective by keyboard and launches a blank review only for an existing epic", () => {
+    const { onStart } = setup();
+    chooseEpic("New epic — clarify with AI");
+    const category = screen.getByRole("combobox", { name: "Task type" });
+    fireEvent.click(category);
+    fireEvent.change(category, { target: { value: "epic-retro" } });
+    expect(screen.getByRole("option", { name: "Epic retrospective" })).toBeVisible();
+    fireEvent.keyDown(category, { key: "ArrowDown" });
+    fireEvent.keyDown(category, { key: "Enter" });
+    expect(category).toHaveValue("Epic retrospective");
+    const proceed = screen.getByRole("button", { name: "Proceed" });
+    expect(proceed).toBeDisabled();
+    expect(screen.getByText("Choose an existing epic to review.")).toBeVisible();
+    chooseEpic("E0002 — second");
+    expect(screen.queryByLabelText("Recent AI session lookback")).toBeNull();
+    expect(screen.getByRole("textbox", { name: "Rough idea (optional)" })).toHaveValue("");
+    expect(screen.getByText("Follow-up tickets require your agreement.")).toBeVisible();
+    fireEvent.click(proceed);
+    expect(onStart).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        guidedCreateTaskIntake: expect.objectContaining({
+          category: "epic-retrospective",
+          idea: "",
+          target: { mode: "existing", epicId: "E0002" },
+        }),
+      }),
+    );
+  });
+
   it("defaults Resume to the remembered epic and keeps choosing All local to Resume", async () => {
     const { store, onStart, onCancel } = setup();
     chooseEpic("E0002 — second");

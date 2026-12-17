@@ -271,6 +271,7 @@ describe("startGuidedCreateTaskSession", () => {
   it.each([
     ["optimize-ci", "Optimize CI"],
     ["remove-dormant-code", "Remove dormant code"],
+    ["epic-retrospective", "Epic retrospective"],
   ])(
     "dispatches a re-read %s request through the ordinary background guided launcher",
     async (taskType, label) => {
@@ -330,6 +331,24 @@ describe("startGuidedCreateTaskSession", () => {
     expect(store.getState().selection).toEqual(before.selection);
     expect(store.getState().harness.liveCockpitSessionId).toBe(before.harness.liveCockpitSessionId);
   });
+  it("rejects a delegated retrospective if its epic has disappeared before dispatch", async () => {
+    const store = createTestStore();
+    store.dispatch(workspaceLoaded(workspace));
+    pendingCreatorMock.mockResolvedValue([
+      {
+        ...delegatedRequest,
+        input: { ...delegatedRequest.input, epicId: "E9999", taskType: "epic-retrospective" },
+      },
+    ]);
+    await store.dispatch(reconcileCreatorRequests({ workspaceRoot: workspace.root })).unwrap();
+    expect(piRpcStartSessionMock).not.toHaveBeenCalled();
+    expect(piRpcSendInputMock).not.toHaveBeenCalled();
+    expect(creatorOperationMock).toHaveBeenLastCalledWith(
+      { sessionId: "caller", requestId: delegatedRequest.id },
+      "rejected",
+    );
+  });
+
   it("captures independent delegated planning/implementation choices without writing global defaults", async () => {
     const store = createTestStore();
     store.dispatch(workspaceLoaded(workspace));

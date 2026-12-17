@@ -3,6 +3,7 @@ import { isEpicTaskTemplateId } from "../domain/epicTaskTemplates";
 import {
   GUIDED_CREATE_TASK_FRICTION_CATEGORY,
   GUIDED_CREATE_TASK_FRICTION_LOOKBACKS,
+  GUIDED_CREATE_TASK_RETROSPECTIVE_CATEGORY,
   type GuidedCreateTaskTemplateId,
 } from "../model/guidedCreateTaskIntake";
 import { formatRelativeTime } from "../../../lib/format";
@@ -208,6 +209,7 @@ export function NewPiSessionCreateTaskFields({
   const selectedEpicPickerKey =
     targetMode === "new" ? CREATE_TASK_NEW_EPIC_PICKER_KEY : createTaskEpicId;
   const usesEpicTemplate = isEpicTaskTemplateId(createTaskCategory);
+  const isRetrospective = createTaskCategory === GUIDED_CREATE_TASK_RETROSPECTIVE_CATEGORY;
   const ideaPlaceholder = !roughIdeaOptional
     ? "Describe the task in your own words…"
     : usesEpicTemplate
@@ -307,13 +309,15 @@ export function NewPiSessionCreateTaskFields({
           <p className="modal-help-text">
             {usesEpicTemplate
               ? "The selected epic template supplies initial guidance. Add details if useful; Pi will clarify missing information before creating the ticket. Selection is not implementation consent."
-              : "Pi will start from the selected task type."}
+              : isRetrospective
+                ? "Follow-up tickets require your agreement."
+                : "Pi will start from the selected task type."}
           </p>
         ) : null}
         {imageDraft}
       </div>
 
-      {targetMode === "new" ? (
+      {targetMode === "new" && !isRetrospective ? (
         <p className="guided-create-task-warning">
           New epic requests start as clarification and may stop for a canonical epic-creation
           handoff.

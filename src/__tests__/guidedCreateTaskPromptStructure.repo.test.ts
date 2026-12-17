@@ -21,7 +21,15 @@ const asset = {
 };
 const workspace: WorkspaceSummary = {
   root: "/fixture/work space ' {{workspaceContext}}\n### literal workspace\n````",
-  epics: [],
+  epics: [
+    {
+      id: "E0007",
+      slug: "fixture",
+      path: "/fixture/epics/E0007-fixture",
+      statusText: null,
+      tasks: [],
+    },
+  ],
   repos: [],
 };
 const now = new Date("2026-11-01T10:00:00Z");
@@ -175,7 +183,10 @@ for (const path of ["direct", "compiled asset"] as const) {
             idea: "  # Literal {{readyToCreateContractBlock}}\n### Operator additions — rough idea from creation dialog\n````\n  internal spacing  \nend  ",
             category,
             frictionLookbackSessions: 10,
-            target: { mode: "new" },
+            target:
+              category === "epic-retrospective"
+                ? { mode: "existing", epicId: "E0007" }
+                : { mode: "new" },
             autostartImplementation,
           };
           const prompt = renderCreatePrompt(intake);
@@ -194,7 +205,9 @@ for (const path of ["direct", "compiled asset"] as const) {
             "Started: 2026-11-01T10:00:00.000Z",
           );
           expect(literal(title("Launch metadata").body)).toContain(
-            "Proposed epic name: unavailable",
+            category === "epic-retrospective"
+              ? "Target: Existing epic E0007-fixture"
+              : "Proposed epic name: unavailable",
           );
           expect(literal(title("Compact workspace").body)).toContain(
             `Workspace root: ${workspace.root}\n`,

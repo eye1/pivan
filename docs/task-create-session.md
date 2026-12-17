@@ -97,10 +97,12 @@ the helper refuses before submission. Upgrade the app and runtime together or
 omit `brief`. Keep the full `idea` either way: the brief is never sent as creator
 prompt context and never sets the published task's Goal.
 
-Built-in IDs are `friction-scan`, `improve-code-abstraction-refactoring`,
+Built-in IDs are `friction-scan`, `epic-retrospective`, `improve-code-abstraction-refactoring`,
 `improve-documentation`, `improve-architectural-guardrails`, `optimize-ci`,
-`remove-dormant-code` and `dependency-audit`; each follows the same persisted request and guided-planning
-path, and only `friction-scan` needs `frictionLookbackSessions`. See [task types](epic-task-templates.md).
+`remove-dormant-code` and `dependency-audit`; only `friction-scan` needs
+`frictionLookbackSessions`. For a default [Epic retrospective](epic-task-templates.md#epic-retrospective),
+set `taskType` to `epic-retrospective` and use a nonblank `idea` such as
+`Review this epic`; add a question or focus only if wanted.
 
 Unknown fields, malformed types, unsupported types/presets, unavailable/foreign
 epics and invalid identifier/size bounds reject before launch. Thinking-only or

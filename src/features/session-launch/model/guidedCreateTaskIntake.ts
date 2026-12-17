@@ -6,12 +6,14 @@ type GuidedCreateTaskTarget =
   { mode: "existing"; epicId: string } | { mode: "new"; proposedEpicName?: string };
 
 export const GUIDED_CREATE_TASK_FRICTION_CATEGORY = "friction-scan";
+export const GUIDED_CREATE_TASK_RETROSPECTIVE_CATEGORY = "epic-retrospective";
 export const GUIDED_CREATE_TASK_FRICTION_LOOKBACKS = [5, 10, 20] as const;
 export const GUIDED_TASK_IMAGE_LIMIT = 8;
 export const GUIDED_TASK_IMAGE_BYTE_LIMIT = 50 * 1024 * 1024;
 
 const GUIDED_CREATE_TASK_CATEGORY_IDS = [
   GUIDED_CREATE_TASK_FRICTION_CATEGORY,
+  GUIDED_CREATE_TASK_RETROSPECTIVE_CATEGORY,
   "improve-code-abstraction-refactoring",
   "improve-documentation",
   "improve-architectural-guardrails",
@@ -85,8 +87,14 @@ export function validateGuidedCreateTaskIntake(
       "slug must be 1–64 lowercase letters or digits separated by optional single hyphens",
     );
   const ideaOptional = roughIdeaOptional(intake, workspace);
-  if (!intake.idea.trim() && !intake.images?.length && !ideaOptional)
+  if (
+    intake.category === GUIDED_CREATE_TASK_RETROSPECTIVE_CATEGORY &&
+    intake.target.mode === "new"
+  ) {
+    errors.push("Choose an existing epic to review.");
+  } else if (!intake.idea.trim() && !intake.images?.length && !ideaOptional) {
     errors.push("Describe the task idea before starting clarification.");
+  }
   if (
     intake.images &&
     (intake.images.length > GUIDED_TASK_IMAGE_LIMIT ||
