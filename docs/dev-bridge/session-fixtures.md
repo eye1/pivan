@@ -233,11 +233,11 @@ done
 
 <a id="tool-log-links-and-previews"></a>
 
-**`pi-fidelity` tool links.** With `--source-harness --rpc-fixture pi-fidelity`, send `tool-links` in a new session. It runs six real Bash calls under `/bin/bash` in the fixture workspace (scratch logs, a heredoc and `$(…)`, a group redirect, a `.json` and `.png`, a missing log and a `mktemp` result) and reports the recorded origin as the Pi extension does: origin-only while running, then on the final result. The last call waits for `release-tool-links` in the fixture root, so the running state can be inspected. Use it to check link rendering and clicks in Session and Debug, and the read-only log preview; it contacts no provider.
+**`pi-fidelity` tool links.** With `--source-harness --rpc-fixture pi-fidelity`, send `tool-links` in a new session. It runs six real Bash calls under `/bin/bash` in the fixture workspace (scratch logs, a heredoc and `$(…)`, grouped redirects including quoted `.progress` and `.stderr` destinations, ordinary `.json` and `.png` files, a missing log and a `mktemp` result) and reports the recorded origin as the Pi extension does: origin-only while running, then on the final result. The last call waits for `release-tool-links` in the fixture root, so the running state can be inspected. Use it to check link rendering and clicks in Session and Debug, and the read-only log preview; it contacts no provider.
 
 - Session shows the links in the feed without opening a disclosure. Select the fixture's AI session row in Sidebar AI Sessions if its feed is not showing.
 - Debug hides Bash calls until its **Other tools** filter is checked; all tool filters start unchecked.
-- The logs are real files under `scratch.noindex/E0001/T0001/` in the fixture workspace; append to `x.log` there to check Refresh and Auto-refresh.
+- The logs are real files under `scratch.noindex/E0001/T0001/` in the fixture workspace. For redirects, open `ci-wait.progress` and `checked-merge.stderr`, append a distinct line while each is active, and wait for it with Auto-refresh On. `ci-wait.progress.json` is the adjacent ordinary editor open. For `.log`, append to `x.log` there to check Refresh and Auto-refresh.
 - Refresh and Auto-refresh do not pick up appended lines while the development WebView is hidden, so a quiet run cannot pass refresh assertions. Use an [explicitly authorized visible window](live-rendering.md#explicitly-authorized-visible-window); link and open assertions pass quietly.
 
 ## Workspace source availability

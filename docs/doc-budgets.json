@@ -46,7 +46,7 @@
     {
       "path": "docs/editor-documents.md",
       "section": "## Read-only tool log previews",
-      "bytes": 8493,
+      "bytes": 8427,
       "reason": "Split preview admission and opening from byte rendering, lifetime and evidence."
     },
     {

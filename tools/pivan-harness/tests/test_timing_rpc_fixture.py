@@ -161,6 +161,12 @@ def test_fidelity_tool_links_runs_real_bash_with_recorded_origin(tmp_path):
         origin = end["result"]["details"]["pivanOrigin"]
         assert origin["toolCallId"] == end["toolCallId"]
         assert origin["values"]["PIVAN_TASK_SCRATCH"] == str(scratch)
-    assert {path.name for path in scratch.iterdir()} == {"x.log", "report.json", "build.log", "shot.png"}
+    assert {path.name for path in scratch.iterdir()} == {
+        "x.log", "report.json", "build.log", "shot.png",
+        "ci-wait.progress", "checked-merge.stderr", "ci-wait.progress.json",
+    }
+    assert (scratch / "ci-wait.progress").read_text() == "CI wait started\n"
+    assert (scratch / "checked-merge.stderr").read_text() == "Merge preflight started\n"
+    assert json.loads((scratch / "ci-wait.progress.json").read_text()) == {"checked": True}
     assert not (workspace / "release-tool-links").exists()
     assert events[-1] == {"type": "agent_settled", "aborted": False}

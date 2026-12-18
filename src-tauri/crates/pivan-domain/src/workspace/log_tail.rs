@@ -1,6 +1,18 @@
 use serde::{Deserialize, Serialize};
+use std::path::Path;
 
 pub const MAX_LOG_TAIL_BYTES: u64 = 64 * 1024;
+
+pub fn is_log_path(path: &str) -> bool {
+    Path::new(path)
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| {
+            ["log", "progress", "stderr"]
+                .iter()
+                .any(|suffix| extension.eq_ignore_ascii_case(suffix))
+        })
+}
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -36,3 +48,6 @@ impl LogTailSnapshot {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

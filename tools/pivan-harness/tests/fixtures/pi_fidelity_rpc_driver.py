@@ -13,7 +13,10 @@ import uuid
 TINY_PNG = ("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")
 TOOL_LINK_COMMANDS = (
     'mkdir -p "$PIVAN_TASK_SCRATCH" && printf \'first line\\nlast line\\n\' > "$PIVAN_TASK_SCRATCH/x.log"\n'
-    'tail -n 1 "$PIVAN_TASK_SCRATCH/x.log"',
+    'tail -n 1 "$PIVAN_TASK_SCRATCH/x.log"\n'
+    '{ echo \'{"checked":true}\'; echo "CI wait started" >&2; }'
+    ' > "$PIVAN_TASK_SCRATCH/ci-wait.progress.json" 2> "$PIVAN_TASK_SCRATCH/ci-wait.progress"\n'
+    '{ echo "Merge preflight started" >&2; } 2> "$PIVAN_TASK_SCRATCH/checked-merge.stderr"',
     'n=$(wc -l < "$PIVAN_TASK_SCRATCH/x.log" | tr -d " ")\n'
     'cat > "$PIVAN_TASK_SCRATCH/report.json" <<EOF\n{"lines": $n, "log": "$PIVAN_TASK_SCRATCH/x.log"}\nEOF\n'
     'printf \'log=%s\\n\' "$PIVAN_TASK_SCRATCH/x.log"',
