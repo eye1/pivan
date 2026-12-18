@@ -87,6 +87,8 @@ Select those supporting sections when the affected design or uncertainty calls f
 
 Here, **LLM session** means the model working through Pi's local model/tool loop: the provider returns model responses, while Pi executes local tools. **Harness** is shorthand for cooperating owners, not one all-powerful process: the CLI implements supported helper procedures; the app owns orchestration and UI projection. The session interprets current operator intent and task/workspace/run guidance. Saved controls govern their named effects until explicitly changed through supported paths; generated prompts and observations are not consent.
 
+When proposing automation, distinguish observed effects from the session’s diagnosis and proposed remedy. A repeatable procedure can justify a helper without making it mandatory. Use [pragmatic-engineering](../src-tauri/harness-skills/.agents/skills/pragmatic-engineering/SKILL.md#when-to-automate-and-when-to-keep-ai-judgment) to weigh alternatives and identify which guarantees require enforcement.
+
 This is the current **source contract**. [Completion compatibility](terminal-evidence.md#attributed-completion) and [operation controls](app-operations.md#wire-contract-v1) own their detailed boundaries; [runtime delivery](#runtime-dependencies-and-delivery) distinguishes source changes from installed capability.
 
 ## Responsibility matrix

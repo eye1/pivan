@@ -9,7 +9,7 @@ import git_mutation_lock as locks
 import task_base_sync as base_sync
 from git_mutation_lock import git_mutation
 from harness_kit import (
-    HARNESS_ROOT, FakeClock, build_task, build_workspace, cli, git, head, held_writer, isolated_env, repo_catalog_data,
+    HARNESS_ROOT, FakeClock, build_task, build_workspace, cli, git, head, held_writer, init_repository, isolated_env, repo_catalog_data,
     repository_record, seeded_remote_checkout, task_metadata, write_kanban, write_raw,
 )
 from task_index_rules import format_task_index_row, make_progress_bar
@@ -112,6 +112,20 @@ def assert_status(result, status, code=0):
     assert result.returncode == code, (result.stderr, result.stdout)
     assert result.json["status"] == status, result.json
     return result.json
+
+
+def test_committed_index_comparison_distinguishes_generated_rows_from_prose(tmp_path):
+    repo = init_repository(tmp_path / "repo", name="Fixture", email="fixture@example.invalid")
+    path = "epics/E0001-demo/INDEX.md"
+    active = format_task_index_row("T0001-one", "T0001", make_progress_bar(20), "🟡 In progress") + "\n"
+    done = format_task_index_row("T0001-one", "T0001", make_progress_bar(100), "✅ Done") + "\n"
+    before = commit(repo, path, "# Tasks\n" + active)
+    after = commit(repo, path, "# Tasks\n" + done)
+    prose = commit(repo, path, "# Tasks\n" + done + "| T0002 | note |\n")
+    assert base_sync.generated_lines(repo, before, path) == [active.encode()]
+    assert base_sync.generated_lines(repo, prose, path) == [done.encode()]
+    assert base_sync.operational_paths(repo, before, after, [path]) == [path]
+    assert base_sync.operational_paths(repo, after, prose, [path]) == []
 
 
 def test_up_to_date_pins_json(world):

@@ -8,6 +8,7 @@ import pytest
 
 from agent.harness_kit import build_task, build_workspace, cli, git as repo_git, isolated_env, run as run_child, write_raw
 from fixture_git import copy_repository_layout
+from task_index_rules import TASK_TABLE_HEADER, TASK_TABLE_SEPARATOR, format_task_index_row, make_progress_bar
 
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -268,11 +269,24 @@ def test_delete_leftovers_option_is_removed(leftovers):
     assert all(path.exists() for path in (registered, stale, preserved))
 
 
-def operational_workspace(repo, git):
+INDEX = "epics/E0010-fixture/INDEX.md"
+EMPTY_INDEX = f"# Epic\n{TASK_TABLE_HEADER}\n{TASK_TABLE_SEPARATOR}\n"
+
+
+def task_index(pct, status):
+    row = format_task_index_row("T0019-fixture", "T0019", make_progress_bar(pct), status)
+    return EMPTY_INDEX + row + "\n"
+
+
+ORIGINAL = task_index(25, "🟡 In progress")
+DONE = task_index(100, "✅ Done")
+
+
+def operational_workspace(repo, git, index=ORIGINAL):
     files = {
         "AGENTS.md": "# rules\n",
         "README.md": "# Workspace\n| [E0010](epics/E0010-fixture/INDEX.md) | active |\n",
-        "epics/E0010-fixture/INDEX.md": "# Epic\n| [T0019](T0019-fixture/checklist.md) | active |\n",
+        INDEX: index,
         "epics/E0010-fixture/epic.md": "# Epic\n**Status:** active\nHuman rationale\n",
         "epics/E0010-fixture/T0019-fixture/checklist.md": "# Task T0019\n## Status: 🟡 In progress\n",
         "epics/E0010-fixture/T0019-fixture/trace.md": "# Trace\n",
@@ -285,38 +299,80 @@ def operational_workspace(repo, git):
 
 
 def test_mixed_operational_fixture_smoke(fixture):
-    repo, root, git, _, env = fixture
+    repo, root, git, run, _ = fixture
     files = operational_workspace(repo, git)
-    for name in files:
-        if name == "AGENTS.md":
-            continue
-        path = repo / name
-        path.write_text(path.read_text().replace("active", "pending") + ("- saved state\n" if name.endswith("trace.md") else ""))
+    for name in ("README.md", "epics/E0010-fixture/epic.md"):
+        write_raw(repo / name, files[name].replace("active", "pending"))
+    trace = "epics/E0010-fixture/T0019-fixture/trace.md"
+    write_raw(repo / trace, files[trace] + "- saved state\n")
+    write_raw(repo / INDEX, task_index(50, "🟡 In progress"))
     checklist = repo / "epics/E0010-fixture/T0019-fixture/checklist.md"
     checklist.write_text(checklist.read_text() + "\n## Notes\nSaved operational note\n")
-    git("add", "README.md", str(checklist))
+    git("add", "README.md", INDEX, str(checklist))
+    write_raw(repo / INDEX, DONE)
     (repo / "README.md").write_text((repo / "README.md").read_text().replace("pending", "done"))
     untracked = repo / "epics/E0010-fixture/content/synthetic.bin"
     untracked.parent.mkdir()
     untracked.write_bytes(b"never copy\x00\xff")
     before = primary_snapshot(repo, git)
-    args = ["/bin/bash", str(HELPER), "--repo", "pivan", "--harness-root", str(repo.parent.parent),
-            "--repo-path", str(repo), "--root", str(root), "--base", "main", "--no-fetch",
-            "--branch", "t1354-smoke"]
     for extra in ([], [], ["--check"]):
-        result = subprocess.run(args + extra, env=env, text=True, capture_output=True)
+        result = run("--branch", "t1354-smoke", *extra)
         assert result.returncode == 0, result.stderr
         assert "task-state=2" in result.stderr
         assert "generated-summary=3" in result.stderr
         assert "untracked=1" in result.stderr
         assert primary_snapshot(repo, git) == before
     worktree = root / "pivan/t1354-smoke"
+    assert (worktree / INDEX).read_text() == files[INDEX]
     assert (worktree / "README.md").read_text() == files["README.md"]
     assert (worktree / checklist.relative_to(repo)).read_text() == files[str(checklist.relative_to(repo))]
     assert not (worktree / untracked.relative_to(repo)).exists()
 
 
-@pytest.mark.parametrize("name", ["README.md", "epics/E0010-fixture/INDEX.md", "epics/E0010-fixture/epic.md"])
+@pytest.mark.parametrize("updated, staged", [
+    pytest.param(task_index(75, "🟡 In progress"), True, id="staged-progress"),
+    pytest.param(task_index(25, "🔴 Blocked — ⛔ E0001/T0001"), False, id="unstaged-status"),
+    pytest.param(ORIGINAL + format_task_index_row("T0020-new", "T0020", make_progress_bar(0), "🟡 Not started") + "\n",
+                 False, id="unstaged-add"),
+    pytest.param(EMPTY_INDEX, True, id="staged-remove"),
+])
+def test_generated_index_setup(fixture, updated, staged):
+    repo, root, git, run, env = fixture
+    operational_workspace(repo, git)
+    write_raw(repo / INDEX, updated)
+    if staged:
+        git("add", INDEX)
+    before = primary_snapshot(repo, git)
+    result = run("--branch", "generated-index")
+    assert result.returncode == 0, result.stderr
+    assert "generated-summary=1" in result.stderr
+    assert primary_snapshot(repo, git) == before
+    feature = root / "pivan/generated-index"
+    assert repo_git(feature, "rev-parse", "HEAD", env=env).stdout == before[0]
+    assert (feature / INDEX).read_text() == ORIGINAL
+
+
+@pytest.mark.parametrize("committed, staged, working", [
+    pytest.param(ORIGINAL, DONE.replace("T0019-fixture", "T0020-fixture"), DONE, id="staged-malformed"),
+    pytest.param(ORIGINAL, DONE, DONE.replace("[fixture]", "[wrong]"), id="unstaged-malformed"),
+    pytest.param(ORIGINAL, DONE + "Human note\n", ORIGINAL, id="mixed-staged-inverse"),
+    pytest.param(ORIGINAL, DONE, DONE + "Human note\n", id="mixed-working"),
+    pytest.param(EMPTY_INDEX, EMPTY_INDEX, DONE, id="no-generated-baseline"),
+])
+def test_index_requires_generated_changes_on_both_sides_of_staging(fixture, committed, staged, working):
+    repo, root, git, run, _ = fixture
+    operational_workspace(repo, git, committed)
+    write_raw(repo / INDEX, staged)
+    git("add", INDEX)
+    write_raw(repo / INDEX, working)
+    before = primary_snapshot(repo, git)
+    result = run("--branch", "unsafe-index")
+    assert result.returncode != 0 and "tracked-unclassified=1" in result.stderr
+    assert primary_snapshot(repo, git) == before
+    assert not root.exists()
+
+
+@pytest.mark.parametrize("name", ["README.md", INDEX, "epics/E0010-fixture/epic.md"])
 @pytest.mark.parametrize("change", ["human", "staged-human-inverse", "delete", "rename"])
 def test_summary_ambiguity_is_not_automatically_operational(fixture, name, change):
     repo, root, git, run, _ = fixture
