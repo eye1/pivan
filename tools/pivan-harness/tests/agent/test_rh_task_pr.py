@@ -44,7 +44,7 @@ created = root / 'pr-created'
 repo = 'https://github.com/eye1/pivan'
 def pr(number, state='OPEN'):
     item = dict(number=number, url=f'{repo}/pull/{number}', state=state,
-                headRefName='task/quoted-path', baseRefName='main', headRefOid='a' * 40,
+                headRefName='task/quoted-path', baseRefName='main', headRefOid=os.environ.get('PR_SHA', 'a' * 40),
                 isDraft=False, mergeStateStatus='CLEAN', statusCheckRollup=[])
     if args[-1].endswith(',mergeCommit,mergedAt'):
         item.update(mergeCommit={'oid': 'b' * 40} if state == 'MERGED' else None,
@@ -152,7 +152,9 @@ class TaskPrTest(unittest.TestCase):
         self.script = package / "runtime" / "agent" / SCRIPT.name
         self.script.with_name("rh-kanban-remote-ci.py").write_text(
             "import sys\n"
+            "from pathlib import Path\n"
             "if __name__ == '__main__':\n"
+            f"    Path({str(self.root / 'registrar-called')!r}).touch()\n"
             f"    print({output!r})\n"
             f"    sys.exit({status})\n"
             "else:\n"
@@ -227,11 +229,33 @@ class TaskPrTest(unittest.TestCase):
         self.assertEqual((self.root / "created-body").read_bytes(), body.read_bytes())
 
     def test_open_pr_idempotence_without_title(self):
+        task = self.task()
+        kanban = task / "kanban.json"
+        store = self.workspace / ".git/pivan-branch-health/state.json"
+        head = self.git("rev-parse", "HEAD").stdout.strip()
+        env = {**self.env, "GH_EXISTING": "1", "PR_SHA": head}
+        repo_args = ("--repo", str(self.repo), "--task", str(task))
+        before = kanban.read_bytes()
+        viewed = self.run_helper(*repo_args, "--view-only", "--pr", "42", env=env)
+        self.assertEqual(viewed.returncode, 0, viewed.stderr)
+        expected = next(json.loads(line) for line in viewed.stdout.splitlines() if line.startswith("{"))
+        self.assertEqual((expected["url"], expected["state"], expected["headRefOid"], expected["baseRefName"]),
+                         (f"{REPO_URL}/pull/42", "OPEN", head, "main"))
+        self.assertEqual(kanban.read_bytes(), before)
+        self.assertFalse(store.exists())
         for _ in range(2):
-            result = self.run_helper("--repo", str(self.repo), env={**self.env, "GH_EXISTING": "1"})
+            result = self.run_helper(*repo_args, "--head", expected["headRefName"], "--base", "main", env=env)
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn("Existing PR found", result.stdout)
-        self.assertEqual(self.create_count(), 0)
+            receipts = [json.loads(line) for line in result.stdout.splitlines() if line.startswith("{")]
+            self.assertEqual(receipts[0], {key: value for key, value in expected.items()
+                                           if key not in ("mergeCommit", "mergedAt")})
+            saved = json.loads(kanban.read_text())["repositories"][0]["pullRequests"]
+            self.assertEqual([(pr["url"], pr["ci"]) for pr in saved], [(expected["url"], "pending")])
+            associations = json.loads(store.read_text())["tasks"]
+            association = associations[receipts[1]["associationId"]]
+            self.assertEqual(len(associations), 1)
+            self.assertEqual((association["taskPath"], association["prUrl"]), (str(task.resolve()), expected["url"]))
+        self.assertEqual([call["args"][1] for call in self.pr_calls()], ["view", "list", "list"])
 
     def test_merged_predecessor_creates_followup_then_reuses_it(self):
         task = self.task()
@@ -377,16 +401,25 @@ class TaskPrTest(unittest.TestCase):
         self.assertEqual(self.create_count(), 0)
 
     def test_creation_uncertainty_never_retries(self):
+        task = self.task()
+        kanban = task / "kanban.json"
+        original = kanban.read_bytes()
+        self.fake_registrar("should not be called", 7)
         for controls in [{"GH_CREATE_ERROR": "1"}, {"GH_VIEW_ERROR": "1"}, {"GH_VIEW_RAW": "{}"},
                          {"GH_CREATE_OUTPUT": "unrecognized response"},
                          {"GH_VIEW_RAW": json.dumps({**self.pr(), "state": "MERGED"})}]:
             with self.subTest(controls=controls):
                 (self.root / "pr-created").unlink(missing_ok=True)
                 before = self.create_count()
-                result = self.run_helper("--repo", str(self.repo), "--title", "helper", env={**self.env, **controls})
-                self.assertNotEqual(result.returncode, 0)
+                result = self.run_helper("--repo", str(self.repo), "--task", str(task), "--title", "helper",
+                                         env={**self.env, **controls})
+                self.assertEqual(result.returncode, 1)
                 self.assertEqual(self.create_count(), before + 1)
-                self.assertRegex(result.stderr, "inspect|Inspect")
+                self.assertEqual(kanban.read_bytes(), original)
+                self.assertFalse((self.root / "registrar-called").exists())
+                self.assertIn("recording and monitoring registration were not reached", result.stderr)
+                if "GH_VIEW_ERROR" in controls or "GH_VIEW_RAW" in controls:
+                    self.assertIn(f"{REPO_URL}/pull/42", result.stderr)
 
     def test_create_and_reuse_record_only_the_branch_matched_row(self):
         first = allocation("pivan", "other-branch")
@@ -433,6 +466,7 @@ class TaskPrTest(unittest.TestCase):
         conflicting = allocation()
         conflicting["pullRequests"] = [dict(number=42, url="https://github.com/other/pivan/pull/42",
                                             state="OPEN", ci=None, taskLink=None)]
+        self.fake_registrar("should not be called", 7)
         for rows, reason in [([], "no recorded repository allocation"),
                              ([allocation(), allocation()], "ambiguous repository allocation"),
                              ([allocation("other"), allocation("another")], "ambiguous repository allocation"),
@@ -447,8 +481,11 @@ class TaskPrTest(unittest.TestCase):
                 self.assertIn(reason, result.stderr)
                 self.assertIn(f"--pr-url {REPO_URL}/pull/42 --pr-state OPEN", result.stderr)
                 self.assertIn("pivan-harness kanban-pr-record", result.stderr)
+                self.assertIn("kanban-pr-record corrects metadata only", result.stderr)
+                self.assertIn("did not reach monitoring registration", result.stderr)
                 self.assertNotIn("kanban-transition", result.stderr)
                 self.assertEqual(path.read_bytes(), before)
+                self.assertFalse((self.root / "registrar-called").exists())
         self.assertEqual(self.create_count(), 1)
 
     def test_non_kanban_warns_but_ordinary_activity_enrolls_after_pr_metadata(self):
@@ -513,9 +550,26 @@ class TaskPrTest(unittest.TestCase):
                 result = self.run_helper("--repo", str(self.repo), "--task", str(task), "--title", "helper")
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("PR exists", result.stderr)
-                self.assertIn("registration failed", result.stderr)
+                expected = "registration failed with exit 7" if status else "could not verify the feature remote-CI registration receipt"
+                self.assertIn(expected, result.stderr)
                 self.assertIn(f"{REPO_URL}/pull/42", result.stdout)
+                saved = json.loads((task / "kanban.json").read_text())["repositories"][0]["pullRequests"]
+                self.assertEqual(saved[0]["ci"], "pending")
         self.assertEqual(self.create_count(), 1)
+
+    def test_explicit_gate_failure_keeps_durable_monitoring_and_pr_record(self):
+        task = self.task({"stopConditions": ["hosted-ci"]})
+        result = self.run_helper("--repo", str(self.repo), "--task", str(task), "--title", "helper")
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("Repository monitoring enrolled; explicit hosted-CI gate still requires", result.stderr)
+        board = json.loads((task / "kanban.json").read_text())
+        pr = board["repositories"][0]["pullRequests"][0]
+        state = json.loads((self.workspace / ".git/pivan-branch-health/state.json").read_text())
+        association, = state["tasks"].values()
+        self.assertEqual((pr["url"], pr["ci"]), (f"{REPO_URL}/pull/42", "pending"))
+        self.assertEqual((association["taskPath"], association["prUrl"]), (str(task.resolve()), pr["url"]))
+        self.assertIsNone(board.get("remoteCi"))
+        self.assertEqual([call["args"][1] for call in self.pr_calls()], ["list", "create", "view"])
 
     def test_singleton_skip_list_and_explicit_hosted_gate(self):
         task = self.task()
@@ -621,7 +675,7 @@ class TaskPrTest(unittest.TestCase):
         self.assertEqual(self.calls(), [])
         result = self.run_helper("--repo", str(self.repo))
         self.assertIn("--title is required", result.stderr)
-        self.assertEqual(self.create_count(), 0)
+        self.assertEqual([call["args"][1] for call in self.pr_calls()], ["list"])
 
     def task_with_checklist(self, text):
         task = self.task()

@@ -23,32 +23,45 @@ def positive(value):
     return type(value) is int and value > 0
 
 
-def pages(query, endpoint, key=None, *, identities=True):
+def display_id(value):
+    return str(value) if positive(value) and value.bit_length() <= 63 else "unavailable"
+
+
+def lookup(query, endpoint, stage):
+    try:
+        return query(["api", endpoint])
+    except (RuntimeError, OSError, ValueError, TypeError) as exc:
+        raise Gate("unknown", f"{stage}: provider read unavailable (request, access, timeout or unreadable response)") from exc
+
+
+def pages(query, endpoint, key=None, *, stage="Provider listing", identities=True):
     result, total, seen = [], None, set()
     for page in range(1, 11):
-        raw = query(["api", endpoint + ("&" if "?" in endpoint else "?") + f"per_page=100&page={page}"])
-        require(not key or isinstance(raw, dict), "malformed provider evidence envelope")
+        scope = f"{stage}, page {page}"
+        raw = lookup(query, endpoint + ("&" if "?" in endpoint else "?") + f"per_page=100&page={page}", scope)
+        require(not key or isinstance(raw, dict), f"{scope}: malformed list envelope")
         batch = raw.get(key) if key else raw
-        require(isinstance(batch, list) and len(batch) <= 100, "malformed/paginated provider evidence")
+        require(isinstance(batch, list) and len(batch) <= 100, f"{scope}: malformed list or page exceeds 100 rows")
         if key:
             count = raw.get("total_count")
-            require(type(count) is int and 0 <= count <= 1000 and (total is None or count == total),
-                    "incomplete provider evidence count")
+            require(type(count) is int and 0 <= count <= 1000, f"{scope}: invalid or unsupported declared count")
+            require(total is None or count == total, f"{scope}: declared count changed ({total} to {count})")
             total = count
         for item in batch:
-            require(isinstance(item, dict), "malformed provider evidence item")
+            require(isinstance(item, dict), f"{scope}: malformed list row")
             if identities:
                 identity = item.get("id")
-                require(positive(identity) and identity not in seen, "duplicate/missing provider evidence identity")
+                require(positive(identity), f"{scope}: missing or invalid row ID")
+                require(identity not in seen, f"{scope}: duplicate row ID {display_id(identity)}")
                 seen.add(identity)
         result.extend(batch)
-        require(total is None or len(result) <= total, "provider evidence exceeds declared count")
+        require(total is None or len(result) <= total, f"{scope}: {len(result)} rows exceed declared count {total}")
         if total is not None and len(result) == total:
             return result
         if len(batch) < 100:
-            require(total is None, "truncated provider evidence")
+            require(total is None, f"{scope}: truncated listing ({len(result)} of {total} declared rows)")
             return result
-    refuse("provider pagination exceeds supported bound")
+    refuse(f"{stage}: pagination exceeds supported bound")
 
 
 def provider_requirements(query, prefix, base):
@@ -85,7 +98,7 @@ def provider_requirements(query, prefix, base):
                     "malformed/duplicate legacy required contexts")
             named = {name for name, _ in required}
             add([{"context": name} for name in contexts if name not in named], "app_id")
-    for rule in pages(query, f"{prefix}/rules/branches/{quote(base, safe='')}", identities=False):
+    for rule in pages(query, f"{prefix}/rules/branches/{quote(base, safe='')}", stage="Branch rules listing", identities=False):
         require(isinstance(rule.get("type"), str), "malformed branch rules")
         if rule["type"] == "required_status_checks":
             parameters = rule.get("parameters")
@@ -97,7 +110,7 @@ def provider_requirements(query, prefix, base):
 
 
 def pull_identity(query, prefix, repository, pr):
-    pull = query(["api", f"{prefix}/pulls/{pr['number']}"])
+    pull = lookup(query, f"{prefix}/pulls/{pr['number']}", "REST PR identity lookup")
     require(isinstance(pull, dict), "current PR identity unavailable")
     head, base = pull.get("head"), pull.get("base")
     require(isinstance(head, dict) and isinstance(base, dict), "malformed PR source/base")
@@ -167,9 +180,12 @@ def matching(checks, statuses, name, app):
     legacy = [item for item in statuses if item.get("context") == name] if app is None else []
     if legacy:
         found.append(max(legacy, key=lambda item: item["id"]))
-    require(len(found) <= 1, "ambiguous required status/check source: " + name)
+    if len(found) > 1:
+        sources = ", ".join(f"{'status' if 'context' in item else 'check'} {display_id(item['id'])}"
+                            for item in found[:4])
+        refuse(f"Required source selection: ambiguous ({len(found)} matches; {sources}). Compare check/status identities before event lookup.")
     if not found and any(item.get("name") == name for item in checks):
-        refuse("required check producing app does not match protection: " + name)
+        refuse(f"Required source selection: producing app does not match saved app {display_id(app)}.")
     return found
 
 
@@ -180,8 +196,8 @@ def status_identity(item):
 
 
 def results(query, prefix, head):
-    checks = pages(query, f"{prefix}/commits/{head}/check-runs?filter=latest", "check_runs")
-    statuses = pages(query, f"{prefix}/commits/{head}/statuses")
+    checks = pages(query, f"{prefix}/commits/{head}/check-runs?filter=latest", "check_runs", stage="Exact-head check listing")
+    statuses = pages(query, f"{prefix}/commits/{head}/statuses", stage="Exact-head status listing")
     for item in checks:
         require(item.get("head_sha") == head and isinstance(item.get("app"), dict)
                 and positive(item["app"].get("id")) and "context" not in item
@@ -208,17 +224,20 @@ def observe_actions(query, prefix, repository, repo_id, pr, check, evidence, pen
             "Actions check/run URL or app mismatch")
     run_id = int(match[1])
     endpoint = f"{prefix}/actions/runs/{run_id}"
-    run = query(["api", endpoint])
+    run = lookup(query, endpoint, f"Actions run {display_id(run_id)} lookup")
     require(isinstance(run, dict) and positive(run.get("id")) and run["id"] == run_id and positive(run.get("workflow_id"))
             and positive(run.get("run_attempt")) and positive(run.get("check_suite_id"))
             and run["check_suite_id"] == check["check_suite"]["id"]
-            and run.get("head_sha") == pr["headRefOid"] and run.get("head_branch") == pr["headRefName"]
-            and run.get("event") in {"push", "pull_request"}, "workflow/run/head/branch/attempt identity mismatch")
+            and run.get("head_sha") == pr["headRefOid"] and run.get("head_branch") == pr["headRefName"],
+            "Actions run lookup: run/suite/head/branch/attempt identity mismatch")
+    require(run.get("event") in {"push", "pull_request"},
+            f"Actions run {display_id(run_id)} lookup: event is not a supported push or pull_request")
     for key in ("repository", "head_repository"):
         repo = run.get(key)
         require(isinstance(repo, dict) and positive(repo.get("id")) and repo["id"] == repo_id
                 and str(repo.get("full_name", "")).lower() == repository, "workflow repository/source mismatch")
-    workflow = query(["api", f"{prefix}/actions/workflows/{run['workflow_id']}"])
+    workflow = lookup(query, f"{prefix}/actions/workflows/{run['workflow_id']}",
+                      f"Actions workflow {display_id(run['workflow_id'])} lookup")
     require(isinstance(workflow, dict) and positive(workflow.get("id")) and workflow["id"] == run["workflow_id"]
             and workflow.get("state") == "active" and workflow.get("path") == run.get("path")
             and isinstance(run.get("path"), str) and re.fullmatch(r"\.github/workflows/[^/]+\.ya?ml", run["path"]),
@@ -258,17 +277,38 @@ def observe_actions(query, prefix, repository, repo_id, pr, check, evidence, pen
 
     bound_run = run_identity(run)
 
-    def latest():
-        runs = pages(query, search, "workflow_runs")
-        require(runs and all(item.get("head_sha") == pr["headRefOid"] and item.get("head_branch") == pr["headRefName"]
-                            and item.get("workflow_id") == run["workflow_id"] and item.get("event") == run["event"] for item in runs),
-                "latest workflow source discovery unavailable/mismatched")
-        chosen = max(runs, key=lambda item: item["id"])
-        require(run_identity(chosen) == bound_run, "newer workflow/run/attempt supersedes required check")
+    def compare_run(value, stage):
+        try:
+            current = run_identity(value)
+        except (Gate, AttributeError) as exc:
+            raise Gate("unknown", f"{stage}: malformed run, source or PR identity") from exc
+        if current == bound_run:
+            return
+        actual, expected = current[0], bound_run[0]
+        comparable = actual[1] == expected[1] and actual[3:7] == expected[3:7] and current[1:] == bound_run[1:]
+        newer = comparable and (value["id"] > run_id or (
+            value["id"] == run_id and value["check_suite_id"] == run["check_suite_id"]
+            and value["run_attempt"] > run["run_attempt"]))
+        difference = "newer run/attempt supersedes the check" if newer else "run identity differs"
+        refuse(f"{stage}: {difference} (observed run {display_id(value['id'])} attempt {display_id(value['run_attempt'])}; "
+               f"bound run {display_id(run_id)} attempt {display_id(run['run_attempt'])}). Compare run, suite and attempt.")
 
-    latest()
+    def latest(when):
+        stage = f"Latest Actions run listing {when} jobs (workflow {display_id(run['workflow_id'])}, event {run['event']})"
+        runs = pages(query, search, "workflow_runs", stage=stage)
+        require(runs, f"{stage}: complete list returned 0 rows; latest run is unverified. "
+                f"Compare the filtered list with run {display_id(run_id)} attempt {display_id(run['run_attempt'])}.")
+        scope = {"head_sha": pr["headRefOid"], "head_branch": pr["headRefName"],
+                 "workflow_id": run["workflow_id"], "event": run["event"]}
+        mismatched = [key for key, expected in scope.items() if any(item.get(key) != expected for item in runs)]
+        require(not mismatched, f"{stage}: out-of-scope listing (row count {len(runs)}; mismatched {', '.join(mismatched)}). "
+                "Compare the list with the bound workflow, event, branch and head.")
+        compare_run(max(runs, key=lambda item: item["id"]), stage)
+
+    latest("before")
     evidence.update(run=run_id, attempt=run["run_attempt"])
-    jobs = pages(query, endpoint + f"/attempts/{run['run_attempt']}/jobs", "jobs")
+    run_label = f"run {display_id(run_id)} attempt {display_id(run['run_attempt'])}"
+    jobs = pages(query, endpoint + f"/attempts/{run['run_attempt']}/jobs", "jobs", stage=f"Actions job listing ({run_label})")
     for job in jobs:
         require(positive(job.get("run_id")) and job["run_id"] == run_id and job.get("head_sha") == pr["headRefOid"]
                 and positive(job.get("run_attempt")) and job["run_attempt"] == run["run_attempt"]
@@ -286,9 +326,9 @@ def observe_actions(query, prefix, repository, repo_id, pr, check, evidence, pen
                 "required check/job/source result mismatch")
         compare_result(check, job, check["name"], drift, failed, "job")
         check_result([check], check["name"], pending, failed)
-    settled = query(["api", endpoint])
-    require(run_identity(settled) == bound_run, "current workflow attempt changed during discovery")
-    latest()
+    stage = f"Actions run recheck after jobs ({run_label})"
+    compare_run(lookup(query, endpoint, stage), stage)
+    latest("after")
     return (bound_run, check["id"] if candidates and candidates[0].get("id") == check["id"] else None)
 
 
@@ -346,7 +386,7 @@ def evaluate(query, repository, pr, setup=None):
                 check_result([check], name, pending, failed)
                 continue
             fingerprint = check_identity(check)
-            detail = query(["api", f"{prefix}/check-runs/{check['id']}"])
+            detail = lookup(query, f"{prefix}/check-runs/{check['id']}", f"Required check {display_id(check['id'])} detail lookup")
             require(isinstance(detail, dict) and immutable_check(detail) == immutable_check(check), "required check changed during detail discovery")
             if check["app"]["id"] == 15368:
                 compare_result(check, detail, name, drift, failed, "detail")
@@ -354,7 +394,8 @@ def evaluate(query, repository, pr, setup=None):
                 binding.append((name, immutable_check(check), action_binding))
             else:
                 require(check_identity(detail) == fingerprint, "required check changed during detail discovery")
-                suite = query(["api", f"{prefix}/check-suites/{check['check_suite']['id']}"])
+                suite_id = check["check_suite"]["id"]
+                suite = lookup(query, f"{prefix}/check-suites/{suite_id}", f"Required check suite {display_id(suite_id)} lookup")
                 require(isinstance(suite, dict) and positive(suite.get("id")) and suite["id"] == check["check_suite"]["id"]
                         and suite.get("head_sha") == pr["headRefOid"]
                         and positive((suite.get("app") or {}).get("id"))
@@ -392,7 +433,8 @@ def evaluate(query, repository, pr, setup=None):
             return {**evidence, "state": "pending", "reason": "required status checks pending: " + ", ".join(pending)}
         return {**evidence, "state": "success", "reason": "all saved expected exact-current-head required checks succeeded"}
     except (RuntimeError, KeyError, TypeError, ValueError, AttributeError) as exc:
+        error = str(exc) if isinstance(exc, Gate) else "malformed required check or identity evidence"
         return {**evidence, "state": "failed" if failed else "unknown", "pending": pending, "failures": failed,
-                "observationError": str(exc), "reason":
+                "observationError": error, "reason":
                 ("required hosted checks failed: " + ", ".join(failed) + "; incomplete observation: " if failed else
-                 "required hosted scope/evidence unavailable: ") + str(exc)}
+                 "required hosted scope/evidence unavailable: ") + error}

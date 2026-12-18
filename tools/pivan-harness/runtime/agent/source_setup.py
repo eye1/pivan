@@ -23,6 +23,7 @@ class SetupResult:
     worktree_path: Path
     alias: Path
     named_alias: Path
+    secondary: bool
 
 
 class SetupFailure(ValueError):
@@ -82,8 +83,9 @@ def ensure_alias(alias: Path, target: Path, *, root: bool = False) -> str:
 
 
 def ensure_aliases(task: Path, repo: str, worktree: Path, *, branch: str,
-                   secondary: bool) -> tuple[str, str, Path]:
+                   secondary: bool) -> tuple[Path, str, str, Path]:
     scratch, target = effects.prepare_target(task, worktree)
+    root_alias = scratch / "source-worktree"
     named_dir = scratch / "source-worktrees"
     effects.create_alias_directory(named_dir, scratch)
     named_alias = named_dir / rules.source_alias_segment(repo)
@@ -91,10 +93,10 @@ def ensure_aliases(task: Path, repo: str, worktree: Path, *, branch: str,
         allocation_dir = scratch / "source-allocations" / rules.source_alias_segment(repo)
         effects.create_alias_directory(allocation_dir, scratch, parents=True)
         selected_alias = allocation_dir / normalize_segment(branch)
-        return "left established default unchanged", ensure_alias(selected_alias, target), selected_alias
+        return root_alias, "left established default unchanged", ensure_alias(selected_alias, target), selected_alias
     named_outcome = ensure_alias(named_alias, target)
-    default_outcome = ensure_alias(scratch / "source-worktree", target, root=True)
-    return default_outcome, named_outcome, named_alias
+    default_outcome = ensure_alias(root_alias, target, root=True)
+    return root_alias, default_outcome, named_outcome, named_alias
 
 
 def upsert_kanban(task: Path, *, repo: str, base: str, branch: str) -> bool:
@@ -151,13 +153,14 @@ def setup(task: Path, workspace: Path, *, explicit_repo: str | None, repo_path: 
         worktree_path = Path(fields["worktree"])
         verify_allocation(task, workspace, repo, repo_path, branch, worktree_path, fields.get("created"))
         secondary = is_secondary(task, repo, branch, worktree_path)
-        default_outcome, named_outcome, alias = ensure_aliases(task, repo, worktree_path, branch=branch,
-                                                              secondary=secondary)
+        root_alias, default_outcome, named_outcome, alias = ensure_aliases(task, repo, worktree_path, branch=branch,
+                                                                          secondary=secondary)
         kanban_updated = upsert_kanban(task, repo=repo, base=base, branch=branch)
         effects.append_trace(task, repo=repo, base=base, branch=branch, worktree_path=worktree_path,
-                             default_alias_outcome=default_outcome, named_alias_outcome=named_outcome,
-                             named_alias=alias, kanban_updated=kanban_updated, repo_path=repo_path)
+                             root_alias=root_alias, default_alias_outcome=default_outcome,
+                             named_alias_outcome=named_outcome, named_alias=alias, secondary=secondary,
+                             kanban_updated=kanban_updated, repo_path=repo_path)
     except (ValueError, OSError) as exc:
         raise SetupFailure(exc, repo, fields) from exc
     warn_if_ci_setup_missing(task, workspace, repo, worktree_path, base, warn)
-    return SetupResult(repo, branch, base, worktree_path, task_scratch_path(task) / "source-worktree", alias)
+    return SetupResult(repo, branch, base, worktree_path, task_scratch_path(task) / "source-worktree", alias, secondary)

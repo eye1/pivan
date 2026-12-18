@@ -129,7 +129,7 @@ FINISH = ['append_trace', 'source_repository', 'Snapshot', 'task_scratch_path']
 
 def test_first_setup_effect_order_and_facts(scenario):
     run, _, calls, observed = scenario
-    assert run() == app.SetupResult('demo', 'feature', 'origin/main', WORKTREE, ROOT_ALIAS, NAMED)
+    assert run() == app.SetupResult('demo', 'feature', 'origin/main', WORKTREE, ROOT_ALIAS, NAMED, False)
     assert calls == BEFORE_CHILD + AFTER_CHILD + DEFAULT_ALIASES + KANBAN_WRITE + FINISH
     assert observed.ci_target == (WORKSPACE, TASK, 'example/demo', 'main')
     assert observed.allocation == dict(task_path=TASK, workspace=WORKSPACE, repo='demo', branch=None,
@@ -139,7 +139,8 @@ def test_first_setup_effect_order_and_facts(scenario):
     }
     assert observed.trace == dict(repo='demo', base='origin/main', branch='feature', worktree_path=WORKTREE,
                                   default_alias_outcome='created alias', named_alias_outcome='created alias',
-                                  named_alias=NAMED, kanban_updated=True, repo_path=None)
+                                  root_alias=ROOT_ALIAS, named_alias=NAMED, secondary=False,
+                                  kanban_updated=True, repo_path=None)
 
 
 def test_explicit_base_skips_saved_base_read_and_dirty_flag_only_forwards(scenario):
@@ -173,7 +174,8 @@ def test_secondary_writes_only_allocation_alias(scenario):
     config.allocation_metadata = {'repositories': [repo_row('other')]}
     config.named = Path('/worktrees/demo/other')
     alias = SCRATCH / 'source-allocations/demo/feature'
-    assert run(branch='feature').named_alias == alias
+    result = run(branch='feature')
+    assert result.secondary and result.named_alias == alias
     assert ('create_alias', alias) in calls and ('probe_alias', ROOT_ALIAS) not in calls
     assert observed.trace['default_alias_outcome'] == 'left established default unchanged'
 

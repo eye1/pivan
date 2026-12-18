@@ -144,13 +144,16 @@ def parse_worktree_output(stdout: str) -> dict[str, str]:
 
 
 def trace_bullets(*, repo: str, base: str, branch: str, worktree_path: Path,
-                  default_alias_outcome: str, named_alias_outcome: str, named_alias: Path,
-                  kanban_updated: bool, repo_path: str | None) -> list[str]:
+                  root_alias: Path, default_alias_outcome: str, named_alias_outcome: str, named_alias: Path,
+                  secondary: bool, kanban_updated: bool, repo_path: str | None) -> list[str]:
+    aliases = (f"selected allocation alias {named_alias} {named_alias_outcome}. The default is unchanged."
+               if secondary else
+               f"root scratch default alias {root_alias} {default_alias_outcome}; named alias {named_alias} {named_alias_outcome}.")
     bullets = [
         f"Source setup resolved repo {repo}, branch {branch}, base {base}.",
-        f"Source worktree is {worktree_path}; root scratch default alias {named_alias.parent.parent / 'source-worktree'} {default_alias_outcome}; named alias {named_alias} {named_alias_outcome}.",
+        f"Source worktree is {worktree_path}; {aliases}",
         "Kanban repository metadata refreshed." if kanban_updated else "Kanban repository metadata skipped because kanban.json is absent.",
-        f"Next: use git -C {shlex.quote(str(named_alias))} status --short --branch for this repo; one-repo tasks may also use $PIVAN_SOURCE_WORKTREE with the updated runtime.",
+        f"Next: use git -C {shlex.quote(str(named_alias))} status --short --branch for the selected checkout.",
     ]
     if repo_path is not None:
         bullets.insert(1, f"Explicit primary checkout: {repo_path}.")

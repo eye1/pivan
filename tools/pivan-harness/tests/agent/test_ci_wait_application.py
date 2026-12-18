@@ -194,7 +194,7 @@ def test_expedited_incomplete_read_leaves_reserved_observation(scenario, final_r
     assert effects[:9] == observation(4, "unknown", 0, "result changed") + [("pause", 0)]
     assert effects[9:17] == observation(4, "success", 0, "ready")[:6] + [("pause", 0), ("provider", 5)]
     if outcome != "provider-error":
-        assert report["incompleteObservation"] == "expedited PR recheck expired"
+        assert "PR identity lookup" in report["incompleteObservation"]
         assert report["checks"] == final_read and effects[16:] == observation(5, final_read["state"], 4, final_read["reason"])
 
 
@@ -216,7 +216,7 @@ def test_cancel_at_expedited_checkpoint_keeps_prepared_evidence(scenario):
 def test_initial_timeout_leaves_the_reserved_read(scenario):
     report, effects = scenario([READY], identity_reads=[BudgetExpired("first observation exhausted")])
     assert report["outcome"] == "ready" and report["finalObservation"]
-    assert report["elapsedSeconds"] == 285 and report["incompleteObservation"] == "first observation exhausted"
+    assert report["elapsedSeconds"] == 285 and "PR identity lookup" in report["incompleteObservation"]
     assert effects == [("provider", 285), tuple(IDENTITY), ("pause", 0)] + observation(300, "success", 285, "ready")
 
 
@@ -233,7 +233,10 @@ def test_final_read_does_not_promote_incomplete_success_or_hide_failure(scenario
     assert report["outcome"] == outcome and report["observations"] == 1 and not report["finalObservation"]
     assert report["elapsedSeconds"] == report["maxSeconds"] == 5
     assert report["checks"] == (PENDING if outcome == "pending-timeout" else last)
-    assert report["incompleteObservation"] == (str(error or "final PR identity timed out") if outcome == "pending-timeout" else True)
+    if outcome == "pending-timeout":
+        assert report["incompleteObservation"] == last.get("observationError", "PR identity lookup exhausted the observation budget")
+    else:
+        assert report["incompleteObservation"] is True
     assert effects == observation(4, "pending", 0, "pending") + [("pause", 4), ("provider", 5), *observation(5, "", 4, "")[1:6]]
 
 

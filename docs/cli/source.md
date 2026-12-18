@@ -56,6 +56,7 @@ physical path, exclusive receipt and ordinary `repositories[]` row keyed by
 opaque data survive setup; a secondary allocation never renames a repository or
 replaces another branch's PRs. The returned concrete **Worktree** and branch-qualified
 `source-allocations/<repo>/<collision-safe-branch>` alias select the secondary.
+Use the quoted `git -C` path from setup output or trace for that allocation.
 The original `source-worktrees/<repo>` and root alias remain unchanged. Default and
 indexed `PIVAN_SOURCE_*` exports describe each logical repository's corroborated
 **default**, not the most recently selected allocation. Multiple allocations do not
@@ -262,8 +263,10 @@ task, the canonical PR upsert matches the existing repository allocation by exac
 head branch, then GitHub repository name (including a qualified name), then a sole
 row. Missing or ambiguous allocations refuse without inventing a row. The record
 links to the absolute task path and defaults CI to `pending` only if no CI value is
-saved. Exit **3** means the PR exists but recording failed; inspect the printed PR
-and run the printed `kanban-pr-record` recovery command after fixing the cause, rather than repeating creation.
+saved. Exit **3** means the PR exists, Kanban recording was not confirmed, and this
+invocation stopped before registration. Check the saved row before using the printed
+`kanban-pr-record` correction. It changes metadata only: it neither registers
+monitoring nor proves registration absent. A failed verification is not a rollback.
 Remote-CI registration follows recording. Non-Kanban tasks retain warning-success.
 For Kanban tasks, only the structured skip
 `workflow identity unavailable and repository is not enrolled` for the intended
@@ -274,11 +277,22 @@ Other skips, malformed/mixed results, missing persisted request evidence, or a
 nonzero registrar exit remain hard failures. Registrar `register`/`register-pr-json`
 exit 2 with `{ "outcome": "busy", "reason": "remote-ci-lock-held", "kanban":
 "<canonical path>", "lock": "<operation/control lock name>" }` reports only actual
-flock contention, without a traceback or success receipt. Inspect saved state (earlier
-items in a multi-PR invocation may have completed); do not remove the lock or loop. If registration fails after a PR
-exists, use the printed URL to inspect/update that PR; do not repeat creation
-blindly. The helper neither enrolls repositories automatically nor waives close,
-merge, or hosted-CI policy gates. [Contributor validation](../development-testing.md#validation)
+flock contention, without a traceback or success receipt. Do not remove the lock
+or loop. A registrar failure and an unverified receipt are distinct. A durable
+[monitoring association](../monitoring-workflows.md#enrollment-and-canonical-identity)
+can survive a failed hosted-CI request. Verify both applicable records against the
+task and PR, including the request's head SHA. Null `remoteCi` or an exit code
+alone proves neither effect. Registration is not a CI pass and waives no gate.
+
+After partial or uncertain publication, don't repeat creation. Once the PR is
+identified, inspect with `task-pr --repo <worktree> --view-only --pr <n>`. Verify
+repository, URL/number, open state, expected head branch and SHA, and base. Check
+saved effects and resolve the cause first. For a unique, current open match, run
+`task-pr --repo <worktree> --task <task> --head <branch> --base <base>` **without
+`--title`**. This cannot create or edit a PR. It selects by repository/head/base,
+not number, and can write both records. Verify the returned PR and saved effects.
+Stop on changed or ambiguous identity or unresolved write uncertainty.
+[Contributor validation](../development-testing.md#validation)
 owns local publication evidence; managed work additionally follows [task's run
 contract](../../src-tauri/harness-skills/.agents/skills/task/SKILL.md#unified-run-contract).
 
@@ -386,6 +400,9 @@ A bound provider-required failure remains primary if later discovery fails.
 Other workflow-job failures stay raw diagnostics; a pending repository verdict
 cannot be replaced by the installed app's guess about upstream applicability.
 Changed head/base never silently rebinds; revalidate the new delivery target.
+A missing required check is pending; a check that exists but cannot be bound to
+its latest run is unverified. For lookup refusals use the stage and comparison
+facts in `checks.observationError` and [merge check identity](#merge-check-identity).
 
 When a saved required GitHub Actions check is missing, a bounded, best-effort
 lookup can flag a completed failed run on the same PR head that created no jobs
@@ -476,6 +493,14 @@ status/creator, with an explicit saved creator pin when operator-declared; a sta
 Other required-check producers bind exact check/suite/app identity. Requirements
 without app pinning intentionally retain the provider's any-source contract;
 ambiguous or changing sources still refuse.
+
+Use the reported lookup stage to reconcile evidence. A failed provider read is
+not a complete empty list; zero rows do not prove a run is absent or delayed.
+Compare the observed workflow and event, exact head and branch, list counts,
+check/suite IDs and run/attempt where known. Competing check sources can refuse
+before the event is known. An identity difference is not necessarily a newer
+run. Incomplete pages, conflicting scope and unverified freshness still refuse;
+never choose a passing result from competing or prior attempts.
 
 CI-definition review remains essential: provider status requirements identify
 contexts/apps, not semantic workflow contents. Pivan checks consistent actual
