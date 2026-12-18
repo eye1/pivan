@@ -6,7 +6,7 @@ import type { QuestionnaireDraftsByInstance } from "../features/session-interact
 import { ActivityFeed } from "../features/session-interaction/ui/ActivityFeed";
 import type { PiRpcActivityEntry } from "../shared/piActivity";
 import type { PiRpcDiffPayload } from "../types/piRpcDiff";
-import { readAppCssWithImports, renderWithProviders } from "./test-utils";
+import { installClipboardMock, readAppCssWithImports, renderWithProviders } from "./test-utils";
 
 type FeedProps = Partial<ComponentProps<typeof ActivityFeed>>;
 const feed = (activityLog: PiRpcActivityEntry[], props?: FeedProps) => (
@@ -14,7 +14,7 @@ const feed = (activityLog: PiRpcActivityEntry[], props?: FeedProps) => (
 );
 const show = (log: PiRpcActivityEntry[], props?: FeedProps) =>
   renderWithProviders(feed(log, props));
-const backlog = (): PiRpcActivityEntry[] =>
+const backlog = (): Extract<PiRpcActivityEntry, { type: "compact" }>[] =>
   Array.from({ length: 40 }, (_, i) => ({
     type: "compact",
     id: `backlog-${i}`,
@@ -54,6 +54,41 @@ function toggle(details: HTMLDetailsElement, expanded: boolean) {
 }
 
 afterEach(() => vi.useRealTimers());
+
+it("copies the completed assistant reply in the Cockpit feed without changing disclosure", async () => {
+  const { writeText } = installClipboardMock();
+  const reply = "**Try this**\n\n```sh\n  printf 'hello'\n```\n";
+  const log = [start(reply), user(reply), tool("t", "bash"), result("t", reply), text(reply)];
+  const view = show(log, { copyAssistantReply: true, isRunning: true });
+  expect(screen.queryByRole("button", { name: /^Copy (message|code)$/ })).toBeNull();
+  view.rerender(feed(log, { copyAssistantReply: true }));
+  const message = screen.getByRole("button", { name: "Copy message" });
+  const code = screen.getByRole("button", { name: "Copy code" });
+  const disclosure = message.closest("details");
+  expect(message.closest("summary")).toBeNull();
+  expect(disclosure?.open).toBe(true);
+  fireEvent.click(message);
+  fireEvent.click(code);
+  expect(writeText.mock.calls).toEqual([[reply], ["  printf 'hello'"]]);
+  expect(await screen.findAllByText("Copied")).toHaveLength(2);
+  expect(disclosure?.open).toBe(true);
+  view.rerender(feed(log));
+  expect(screen.queryByRole("button", { name: /^Copy (message|code)$/ })).toBeNull();
+});
+
+it("only copies the saved original once Session disclosure has the original", async () => {
+  const { writeText } = installClipboardMock();
+  const preview = { ...backlog()[0], detail: "retained preview" };
+  const original = "**Saved original**\n\n```\n  echo saved\n```";
+  const props = { copyAssistantReply: true };
+  const view = show([preview], props);
+  expect(screen.getByText("retained preview")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Copy message" })).toBeNull();
+  view.rerender(feed([{ ...preview, hydratedEntry: text(original) }], props));
+  fireEvent.click(screen.getByRole("button", { name: "Copy message" }));
+  expect(writeText).toHaveBeenCalledExactlyOnceWith(original);
+  expect(await screen.findByText("Copied")).toBeVisible();
+});
 
 it.each([1, 2])("shows %i attached images once beside unchanged message text", (count) => {
   const { container } = show([user("Original prompt", count)]);

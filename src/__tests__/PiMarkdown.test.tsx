@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import piMarkdownTables from "./fixtures/piMarkdownTables.md?raw";
 import piMarkdownQuotes from "./fixtures/piMarkdownQuotes.txt?raw";
 import { PiTextBody } from "../features/session-interaction/ui/PiMarkdown";
+import { installClipboardMock } from "./test-utils";
 import {
   createPiMarkdownFileReferenceResolver,
   hasUnsafePiMarkdownProtocol,
@@ -10,6 +11,45 @@ import {
 } from "../features/session-interaction/domain/piMarkdown";
 
 describe("PiMarkdown", () => {
+  it("copies only each rendered block's literal body, never inline code or empty fences", async () => {
+    const { writeText } = installClipboardMock();
+    const labeled = "  printf '%s\\n' \"$value\"  \n\tsecond line\n";
+    const unlabeled = "> literal line";
+    const reply = `See \`inline\`.\n\n\`\`\`sh\n${labeled}\n\`\`\`\n~~~\n${unlabeled}\n~~~\n\`\`\`\n\`\`\``;
+    const view = render(<PiTextBody text={reply} renderMarkdown />);
+    expect(screen.queryByRole("button", { name: /^Copy / })).toBeNull();
+    view.rerender(<PiTextBody text={reply} renderMarkdown copyAssistantReply />);
+    const buttons = screen.getAllByRole("button", { name: "Copy code" });
+    expect(buttons).toHaveLength(2);
+    expect(writeText).not.toHaveBeenCalled();
+    for (const [index, code] of [labeled, unlabeled].entries()) {
+      const button = buttons[index];
+      button.focus();
+      expect(button).toHaveFocus();
+      fireEvent.click(button);
+      expect(writeText).toHaveBeenNthCalledWith(index + 1, code);
+    }
+    expect(await screen.findAllByText("Copied")).toHaveLength(2);
+    expect(buttons[1]).toHaveFocus();
+  });
+
+  it("waits for the clipboard and exposes rejection without claiming success", async () => {
+    const { writeText } = installClipboardMock();
+    let reject!: (error: Error) => void;
+    const pending = new Promise<void>((_, rejectWrite) => {
+      reject = rejectWrite;
+    });
+    writeText.mockReturnValueOnce(pending);
+    render(<PiTextBody text="**Markdown**" renderMarkdown copyAssistantReply />);
+    const button = screen.getByRole("button", { name: "Copy message" });
+    fireEvent.click(button);
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    expect(screen.queryByText("Copied")).toBeNull();
+    reject(new Error("denied"));
+    expect(await screen.findByText("Copy failed")).toBeVisible();
+    fireEvent.click(button);
+    expect(await screen.findByText("Copied")).toBeVisible();
+  });
   it("groups explicit quotes and composes nested blocks and safe links", () => {
     const onOpen = vi.fn();
     const { container } = render(

@@ -474,6 +474,7 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
         ? createPortal(
             <PiSessionHarnessStack
               isRecoveredSession={isRecoveredSession}
+              copyAssistantReply={harnessHost !== null}
               tabs={tabs}
               effectiveActivePiSessionId={effectiveActivePiSessionId}
               focusCounter={piFocusCounter}

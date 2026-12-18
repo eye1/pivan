@@ -260,7 +260,10 @@
     "src/__tests__/CockpitActivityHydration.test.tsx": 13027,
     "src/__tests__/CockpitActivityTiming.test.tsx": 3250,
     "src/__tests__/CockpitAiTraceArrowNavigation.test.tsx": 5712,
-    "src/__tests__/CockpitAiTracePane.test.tsx": 35580,
+    "src/__tests__/CockpitAiTracePane.test.tsx": {
+      "bytes": 38536,
+      "reason": "Proves copy is bound to the selected original, excluding live, compact preview and non-reply activity."
+    },
     "src/__tests__/CockpitCallbackCapture.test.tsx": 3824,
     "src/__tests__/CockpitContextComposition.test.tsx": {
       "bytes": 19246,
@@ -312,7 +315,10 @@
     "src/__tests__/PiHarnessInputBar.test.tsx": 11182,
     "src/__tests__/PiHarnessPanelForkConfirm.test.tsx": 6266,
     "src/__tests__/PiHarnessPanelStreamingRegression.test.tsx": 19472,
-    "src/__tests__/PiMarkdown.test.tsx": 9677,
+    "src/__tests__/PiMarkdown.test.tsx": {
+      "bytes": 11676,
+      "reason": "Asserts exact fenced-block payloads, keyboard focus and asynchronous clipboard feedback."
+    },
     "src/__tests__/PiModelAndSessionModals.test.tsx": 7923,
     "src/__tests__/PiReadFileReference.test.tsx": 1669,
     "src/__tests__/PiReadinessPanel.test.tsx": {

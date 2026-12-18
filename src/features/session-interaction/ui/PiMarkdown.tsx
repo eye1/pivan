@@ -9,6 +9,7 @@ import {
   splitRawPiMarkdownUrlMatch,
   type PiMarkdownFileReferenceResolver,
 } from "../domain/piMarkdown";
+import { ReplyCopyButton } from "./ReplyCopyButton";
 
 export type PiMarkdownLinkHandler = (href: string | undefined) => void;
 
@@ -151,11 +152,13 @@ function SimplePiMarkdown({
   onOpenMarkdownLink,
   resolveFileReference,
   taskHandoff = false,
+  copyCode = false,
 }: {
   text: string;
   onOpenMarkdownLink?: PiMarkdownLinkHandler;
   resolveFileReference?: PiMarkdownFileReferenceResolver;
   taskHandoff?: boolean;
+  copyCode?: boolean;
 }) {
   const lines = text.split("\n");
   const blocks: React.ReactNode[] = [];
@@ -179,10 +182,21 @@ function SimplePiMarkdown({
   function flushCodeBlock() {
     if (!codeBlock) return;
     const key = `code:${blocks.length}`;
-    blocks.push(
+    const body = codeBlock.join("\n");
+    const pre = (
       <pre key={key} className="pi-entry-pre pi-entry-markdown-code">
-        {codeBlock.join("\n")}
-      </pre>,
+        {body}
+      </pre>
+    );
+    blocks.push(
+      copyCode && body.trim() ? (
+        <div key={key}>
+          <ReplyCopyButton label="Copy code" text={body} />
+          {pre}
+        </div>
+      ) : (
+        pre
+      ),
     );
     codeBlock = null;
   }
@@ -223,6 +237,7 @@ function SimplePiMarkdown({
         <blockquote key={`quote:${index}`}>
           <SimplePiMarkdown
             text={quotedLines.join("\n")}
+            copyCode={copyCode}
             onOpenMarkdownLink={onOpenMarkdownLink}
             resolveFileReference={resolveFileReference}
           />
@@ -246,6 +261,7 @@ function SimplePiMarkdown({
           <TaskHandoff key={`handoff:${index}`} defaultOpen={handoff.defaultOpen}>
             <SimplePiMarkdown
               text={handoff.text}
+              copyCode={copyCode}
               onOpenMarkdownLink={onOpenMarkdownLink}
               resolveFileReference={resolveFileReference}
             />
@@ -328,29 +344,30 @@ export function PiTextBody({
   onOpenMarkdownLink,
   resolveFileReference,
   taskHandoff = false,
+  copyAssistantReply = false,
 }: {
   text: string;
   renderMarkdown: boolean;
   onOpenMarkdownLink?: PiMarkdownLinkHandler;
   resolveFileReference?: PiMarkdownFileReferenceResolver;
   taskHandoff?: boolean;
+  copyAssistantReply?: boolean;
 }) {
-  if (renderMarkdown) {
-    return (
-      <div className="pi-entry-body pi-entry-markdown">
+  const showCopy = copyAssistantReply && Boolean(text.trim());
+  return (
+    <div className={renderMarkdown ? "pi-entry-body pi-entry-markdown" : "pi-entry-body"}>
+      {showCopy ? <ReplyCopyButton label="Copy message" text={text} /> : null}
+      {renderMarkdown ? (
         <SimplePiMarkdown
           text={text}
           onOpenMarkdownLink={onOpenMarkdownLink}
           resolveFileReference={resolveFileReference}
           taskHandoff={taskHandoff}
+          copyCode={showCopy}
         />
-      </div>
-    );
-  }
-
-  return (
-    <div className="pi-entry-body">
-      <pre className="pi-entry-pre">{text}</pre>
+      ) : (
+        <pre className="pi-entry-pre">{text}</pre>
+      )}
     </div>
   );
 }

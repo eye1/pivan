@@ -84,6 +84,7 @@ interface PiHarnessPanelProps {
   onResponseListenerReady?: () => void;
   isActive?: boolean;
   retainTranscript?: boolean;
+  copyAssistantReply?: boolean;
 }
 
 export function PiHarnessPanel({
@@ -102,6 +103,7 @@ export function PiHarnessPanel({
   onResponseListenerReady,
   isActive = true,
   retainTranscript = false,
+  copyAssistantReply,
   initializeName = true,
 }: PiHarnessPanelProps) {
   const dispatch = useAppDispatch();
@@ -613,6 +615,7 @@ export function PiHarnessPanel({
         hasModels={availableModels.length > 0}
         scroll={activityScroll}
         feed={{
+          copyAssistantReply,
           onInspectMessage: handleInspectMessage,
           onInspectTool: handleInspectTool,
           activityLog,

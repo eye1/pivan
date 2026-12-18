@@ -403,6 +403,7 @@ export function CockpitAiTracePane({
                           : "")
                       }
                       renderMarkdown={true}
+                      copyAssistantReply={selectedAiMessage.hasCompleteAssistantBody}
                       onOpenMarkdownLink={onOpenMarkdownLink}
                       resolveFileReference={resolveFileReference}
                     />

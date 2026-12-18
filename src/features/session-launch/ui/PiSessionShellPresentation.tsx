@@ -52,6 +52,7 @@ const PiSessionHarness = memo(function PiSessionHarness({
   tab,
   isActive,
   retainTranscript,
+  copyAssistantReply,
   focusCounter,
   draft,
   questionnaireDrafts,
@@ -60,6 +61,7 @@ const PiSessionHarness = memo(function PiSessionHarness({
   tab: PiSessionTabView;
   isActive: boolean;
   retainTranscript: boolean;
+  copyAssistantReply?: boolean;
   focusCounter?: number;
   draft: string;
   questionnaireDrafts: QuestionnaireDraftsByInstance;
@@ -93,6 +95,7 @@ const PiSessionHarness = memo(function PiSessionHarness({
         questionnaireDrafts={questionnaireDrafts}
         isActive={isActive}
         retainTranscript={retainTranscript}
+        copyAssistantReply={copyAssistantReply}
       />
     </div>
   );
@@ -101,6 +104,7 @@ const PiSessionHarness = memo(function PiSessionHarness({
 export const PiSessionHarnessStack = memo(function PiSessionHarnessStack({
   tabs,
   effectiveActivePiSessionId,
+  copyAssistantReply,
   focusCounter,
   inputDraftsBySessionId,
   questionnaireDraftsBySessionId,
@@ -115,6 +119,7 @@ export const PiSessionHarnessStack = memo(function PiSessionHarnessStack({
 }: HarnessActions & {
   tabs: PiSessionTabView[];
   effectiveActivePiSessionId: string | null;
+  copyAssistantReply?: boolean;
   focusCounter: number;
   inputDraftsBySessionId: Record<string, string>;
   questionnaireDraftsBySessionId: Record<string, QuestionnaireDraftsByInstance>;
@@ -168,6 +173,7 @@ export const PiSessionHarnessStack = memo(function PiSessionHarnessStack({
             tab={tab}
             isActive={isActive}
             retainTranscript={tab.sessionId === previous}
+            copyAssistantReply={copyAssistantReply}
             focusCounter={isActive ? focusCounter : undefined}
             draft={inputDraftsBySessionId[tab.sessionId] ?? ""}
             questionnaireDrafts={questionnaireDraftsBySessionId[tab.sessionId] ?? EMPTY_DRAFTS}
