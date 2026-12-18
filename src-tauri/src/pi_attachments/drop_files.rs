@@ -8,7 +8,7 @@ use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 use std::io::{BufReader, Cursor, Read};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 pub(crate) const MAX_DROP_ITEMS: usize = 8;
 
@@ -30,25 +30,31 @@ pub(crate) struct StageResult {
     refused: Vec<String>,
 }
 
-struct DraftCopy {
+#[derive(Clone)]
+struct DraftFile {
     name: String,
-    copy: Snapshot,
+    snapshot: Arc<Snapshot>,
 }
 
 #[derive(Default)]
 pub(crate) struct DropFiles {
     staging: Mutex<()>,
-    drafts: Mutex<HashMap<String, DraftCopy>>,
-    sent: Mutex<HashMap<String, SentBatch>>,
+    files: Mutex<OwnedFiles>,
+}
+
+#[derive(Default)]
+struct OwnedFiles {
+    drafts: HashMap<String, DraftFile>,
+    sent: HashMap<String, SentBatch>,
 }
 
 struct SentBatch {
     prompt: [u8; 32],
-    _copies: Vec<Snapshot>,
+    snapshots: Vec<Arc<Snapshot>>,
 }
 
 pub(crate) struct PreparedDrop {
-    copies: Vec<Snapshot>,
+    snapshots: Vec<Arc<Snapshot>>,
     pub(crate) files: Vec<DroppedFileSource>,
     pub(crate) image_sources: Vec<PiRpcTempImageAttachment>,
     pub(crate) inline_images: Vec<Value>,
@@ -105,6 +111,12 @@ fn image_preview(copy: &Snapshot) -> Result<Option<String>, String> {
 }
 
 impl DropFiles {
+    fn files(&self) -> Result<MutexGuard<'_, OwnedFiles>, String> {
+        self.files
+            .lock()
+            .map_err(|error| format!("Attachments unavailable: {error}"))
+    }
+
     pub(crate) fn stage(
         &self,
         paths: Vec<PathBuf>,
@@ -117,12 +129,7 @@ impl DropFiles {
                 format!("Drop preparation unavailable: {error}")
             }
         })?;
-        let mut available = MAX_DROP_ITEMS.saturating_sub(
-            self.drafts
-                .lock()
-                .map_err(|error| format!("Attachments unavailable: {error}"))?
-                .len(),
-        );
+        let mut available = MAX_DROP_ITEMS.saturating_sub(self.files()?.drafts.len());
         let mut result = StageResult::default();
         if paths.is_empty() {
             result
@@ -153,10 +160,13 @@ impl DropFiles {
                         mime_type: copy.mime,
                         preview_url,
                     });
-                    self.drafts
-                        .lock()
-                        .map_err(|error| format!("Attachments unavailable: {error}"))?
-                        .insert(copy.id.clone(), DraftCopy { name, copy });
+                    self.files()?.drafts.insert(
+                        copy.id.clone(),
+                        DraftFile {
+                            name,
+                            snapshot: Arc::new(copy),
+                        },
+                    );
                     available -= 1;
                 }
                 Err(reason) => result.refused.push(format!("{name}: {reason}.")),
@@ -171,12 +181,9 @@ impl DropFiles {
     }
 
     pub(crate) fn release(&self, ids: &[String]) -> Result<(), String> {
-        let mut drafts = self
-            .drafts
-            .lock()
-            .map_err(|error| format!("Attachments unavailable: {error}"))?;
+        let mut owned = self.files()?;
         for id in ids {
-            drafts.remove(id);
+            owned.drafts.remove(id);
         }
         Ok(())
     }
@@ -186,20 +193,29 @@ impl DropFiles {
             return Err("Invalid dropped attachments".into());
         }
         let mut prepared = PreparedDrop {
-            copies: vec![],
+            snapshots: vec![],
             files: vec![],
             image_sources: vec![],
             inline_images: vec![],
         };
-        let drafts = self
-            .drafts
-            .lock()
-            .map_err(|error| format!("Attachments unavailable: {error}"))?;
-        for id in ids {
-            let draft = drafts
-                .get(id)
-                .ok_or("A dropped attachment is no longer available in this session")?;
-            let copy = draft.copy.for_prompt()?;
+        let drafts = {
+            let owned = self.files()?;
+            ids.iter()
+                .map(|id| {
+                    owned
+                        .drafts
+                        .get(id)
+                        .cloned()
+                        .ok_or("A dropped attachment is no longer available in this session")
+                })
+                .collect::<Result<Vec<_>, _>>()?
+        };
+        for DraftFile {
+            name,
+            snapshot: copy,
+        } in drafts
+        {
+            let file = copy.open()?;
             let source_path = copy
                 .path
                 .to_str()
@@ -207,8 +223,7 @@ impl DropFiles {
                 .to_owned();
             if let Some(mime_type) = copy.mime {
                 let mut bytes = Vec::new();
-                copy.open()?
-                    .take(copy.size + 1)
+                file.take(copy.size + 1)
                     .read_to_end(&mut bytes)
                     .map_err(|error| {
                         format!("Could not read the dropped image ({:?})", error.kind())
@@ -228,12 +243,12 @@ impl DropFiles {
                 });
             } else {
                 prepared.files.push(DroppedFileSource {
-                    name: draft.name.clone(),
+                    name,
                     source_path,
                     byte_size: copy.size,
                 });
             }
-            prepared.copies.push(copy);
+            prepared.snapshots.push(copy);
         }
         Ok(prepared)
     }
@@ -244,22 +259,29 @@ impl DropFiles {
         message: &str,
         prepared: PreparedDrop,
     ) -> Result<(), String> {
-        let mut sent = self
-            .sent
-            .lock()
-            .map_err(|error| format!("Attachments unavailable: {error}"))?;
-        match sent.entry(id.into()) {
-            std::collections::hash_map::Entry::Vacant(slot) => {
-                slot.insert(SentBatch {
-                    prompt: Sha256::digest(message).into(),
-                    _copies: prepared.copies,
-                });
-                Ok(())
-            }
-            std::collections::hash_map::Entry::Occupied(_) => {
-                Err("Duplicate attachment submission".into())
-            }
+        let mut owned = self.files()?;
+        let same_snapshot = |existing| {
+            prepared
+                .snapshots
+                .iter()
+                .any(|snapshot| Arc::ptr_eq(existing, snapshot))
+        };
+        if owned.sent.contains_key(id)
+            || owned
+                .sent
+                .values()
+                .any(|batch| batch.snapshots.iter().any(same_snapshot))
+        {
+            return Err("A dropped attachment is already part of a submitted message".into());
         }
+        owned.sent.insert(
+            id.into(),
+            SentBatch {
+                prompt: Sha256::digest(message).into(),
+                snapshots: prepared.snapshots,
+            },
+        );
+        Ok(())
     }
 
     pub(crate) fn observe_reply(
@@ -270,8 +292,8 @@ impl DropFiles {
         data: &Value,
     ) {
         if command == "prompt" && (!success || data["disposition"] == "handled") {
-            if let (Ok(mut sent), Some(id)) = (self.sent.lock(), id) {
-                sent.remove(id);
+            if let (Ok(mut owned), Some(id)) = (self.files(), id) {
+                owned.sent.remove(id);
             }
         } else if command == "clear_queue" && success {
             let removed: HashSet<[u8; 32]> = ["steering", "followUp"]
@@ -282,8 +304,10 @@ impl DropFiles {
                 .map(|message| Sha256::digest(message).into())
                 .collect();
             if !removed.is_empty() {
-                if let Ok(mut sent) = self.sent.lock() {
-                    sent.retain(|_, batch| !removed.contains(&batch.prompt));
+                if let Ok(mut owned) = self.files() {
+                    owned
+                        .sent
+                        .retain(|_, batch| !removed.contains(&batch.prompt));
                 }
             }
         }
