@@ -12,7 +12,7 @@ from repo_ci_expectations import Snapshot
 from task_resource_fence import invalidate
 from task_scratch import task_scratch_path
 from task_source_identity import established_branch
-from worktree_paths import normalize_segment
+from worktree_paths import normalize_segment, worktree_path as canonical_worktree
 
 
 @dataclass(frozen=True)
@@ -132,16 +132,17 @@ def warn_if_ci_setup_missing(task: Path, workspace: Path, repo: str, worktree: P
 
 def setup(task: Path, workspace: Path, *, explicit_repo: str | None, repo_path: str | None,
           branch: str | None, base: str | None, allow_dirty_primary: bool,
-          warn: Callable[[str], None]) -> SetupResult:
+          warn: Callable[[str], None], pin: tuple[str, str] | None = None) -> SetupResult:
     repo = fields = None
     try:
         invalidate(workspace, task)
         names = [] if explicit_repo else effects.repos_from_catalog(task.parent)
         repo = rules.choose_repository(explicit_repo, names, task.parent / "repos.json")
         base = resolve_base(task, repo, branch, base)
+        pinned_request = (branch, base) if pin is not None else None
         worktree = effects.run_task_worktree(task_path=task, workspace=workspace, repo=repo,
                                              branch=branch, base=base, repo_path=repo_path,
-                                             allow_dirty_primary=allow_dirty_primary)
+                                             allow_dirty_primary=allow_dirty_primary, pin=pin)
         if worktree.returncode != 0:
             raise rules.worktree_failure(worktree.returncode, worktree.stderr, worktree.stdout)
         if worktree.stderr.strip():
@@ -149,8 +150,13 @@ def setup(task: Path, workspace: Path, *, explicit_repo: str | None, repo_path: 
         fields = rules.parse_worktree_output(worktree.stdout)
         branch, base = fields["branch"], fields["base"]
         worktree_path = Path(fields["worktree"])
+        if pin is not None and (pinned_request != (branch, base) or fields.get("created") != "yes"
+                                or fields["head"] != pin[0] or worktree_path != canonical_worktree(repo, branch)):
+            raise rules.SetupError("allocator did not confirm the requested fresh pinned allocation; inspect retained effects")
         verify_allocation(task, workspace, repo, repo_path, branch, worktree_path, fields.get("created"))
         secondary = is_secondary(task, repo, branch, worktree_path)
+        if pin is not None and not secondary:
+            raise rules.SetupError("pinned allocation cannot become the default; inspect retained effects")
         default_outcome, named_outcome, alias = ensure_aliases(task, repo, worktree_path, branch=branch,
                                                               secondary=secondary)
         kanban_updated = upsert_kanban(task, repo=repo, base=base, branch=branch)

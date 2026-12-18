@@ -18,6 +18,8 @@ APP_ROOT_EXPLICIT=0
 DRY_RUN=0
 CHECK_ONLY=0
 NO_FETCH=0
+PINNED_BASE=""
+EXPECTED_ORIGIN=""
 ALLOW_DIRTY_PRIMARY=0
 LEFTOVER_MODE=""
 RUNTIME_ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
@@ -279,6 +281,13 @@ while [ $# -gt 0 ]; do
     --no-fetch)
       NO_FETCH=1
       ;;
+    --pinned-base)
+      [ $# -ge 3 ] || fail "--pinned-base requires an exact commit and verified origin"
+      PINNED_BASE="$2"
+      EXPECTED_ORIGIN="$3"
+      NO_FETCH=1
+      shift 2
+      ;;
     --allow-dirty-primary)
       ALLOW_DIRTY_PRIMARY=1
       ;;
@@ -386,7 +395,12 @@ FETCH_BRANCH=""
 case "$BASE_REF" in
   origin/*) FETCH_BRANCH=${BASE_REF#origin/} ;;
 esac
-if [ -z "$EXPECTED_PRIMARY_BRANCH" ]; then
+if [ -n "$PINNED_BASE" ]; then
+  [ "$REPO_NAME" = pivan-workspace ] && [ "$PRIMARY_REPO" = "$HARNESS_ROOT" ] &&
+    [ -n "$FETCH_BRANCH" ] && [ -n "$owner_task" ] && [ "$ALLOW_DIRTY_PRIMARY" -eq 0 ] &&
+    [ "$CHECK_ONLY" -eq 0 ] && [ "$DRY_RUN" -eq 0 ] || fail "invalid pinned workspace allocation request"
+  EXPECTED_PRIMARY_BRANCH=main
+elif [ -z "$EXPECTED_PRIMARY_BRANCH" ]; then
   EXPECTED_PRIMARY_BRANCH=${FETCH_BRANCH:-main}
 fi
 
@@ -437,10 +451,14 @@ if [ "$CHECK_ONLY" -eq 0 ] && [ "$NO_FETCH" -eq 0 ]; then
   fi
 fi
 
-if ! git -C "$PRIMARY_REPO" rev-parse --verify "$BASE_REF^{commit}" >/dev/null 2>&1; then
-  fail "base ref is missing or not a commit: $BASE_REF"
+if [ -n "$PINNED_BASE" ]; then
+  base_sha=$(python3 "$SCRIPT_DIR/task_source_restore.py" --fresh "$PRIMARY_REPO" "$BRANCH" "refs/remotes/$BASE_REF" "$PINNED_BASE" "$EXPECTED_ORIGIN") || exit 1
+else
+  if ! git -C "$PRIMARY_REPO" rev-parse --verify "$BASE_REF^{commit}" >/dev/null 2>&1; then
+    fail "base ref is missing or not a commit: $BASE_REF"
+  fi
+  base_sha=$(git -C "$PRIMARY_REPO" rev-parse --short "$BASE_REF^{commit}")
 fi
-base_sha=$(git -C "$PRIMARY_REPO" rev-parse --short "$BASE_REF^{commit}")
 
 existing_branch_path=$(git -C "$PRIMARY_REPO" worktree list --porcelain | awk -v branch="refs/heads/$BRANCH" '
   /^worktree / { path = substr($0, 10) }
@@ -457,7 +475,13 @@ if [ -n "$existing_branch_path" ]; then
 fi
 
 worktree_created=no
-if [ -e "$WORKTREE_PATH" ]; then
+if [ -n "$PINNED_BASE" ]; then
+  [ -z "$existing_branch_path" ] && [ ! -e "$WORKTREE_PATH" ] && [ ! -L "$WORKTREE_PATH" ] ||
+    fail "pinned recovery requires a fresh worktree and branch registration"
+  mkdir -p "$WORKTREE_ROOT"
+  git -C "$PRIMARY_REPO" worktree add -b "$BRANCH" "$WORKTREE_PATH" "$base_sha"
+  worktree_created=yes
+elif [ -e "$WORKTREE_PATH" ]; then
   [ -d "$WORKTREE_PATH" ] || fail "worktree path exists but is not a directory: $WORKTREE_PATH"
   if ! git -C "$WORKTREE_PATH" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     fail "worktree path exists but is not a git work tree: $WORKTREE_PATH"
@@ -486,7 +510,11 @@ if [ "$CHECK_ONLY" -eq 0 ]; then
   python3 "$SCRIPT_DIR/task_worktree_owner.py" "$WORKTREE_PATH" "$HARNESS_ROOT" "$owner_task" "$worktree_created"
 fi
 
-head_sha=$(git -C "$WORKTREE_PATH" rev-parse --short HEAD)
+if [ -n "$PINNED_BASE" ]; then
+  head_sha=$(git -C "$WORKTREE_PATH" rev-parse --verify HEAD)
+else
+  head_sha=$(git -C "$WORKTREE_PATH" rev-parse --short HEAD)
+fi
 status_line=$(git -C "$WORKTREE_PATH" status --short --branch | head -1)
 
 cat <<READY

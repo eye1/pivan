@@ -31,6 +31,7 @@ Pivan owns and distributes the operational harness implementation. Workspaces ow
 <a id="recovering-and-selecting-allocations"></a>
 <a id="worktree-allocation-and-primary-safety"></a>
 <a id="pre-pr-task-base-sync"></a>
+<a id="recover-a-workspace-task-state-refusal"></a>
 <a id="task-pr-selection-and-remote-ci-outcomes"></a>
 <a id="saved-repository-ci-setup"></a>
 <a id="bounded-foreground-ci-observation"></a>
@@ -122,6 +123,7 @@ Groups match `pivan-harness --help`. Use `pivan-harness <command> --help` for op
 | ----------------------- | --------------------------------------------------------------------------- |
 | `task-source-setup`     | Create the task's source worktree and record it in Kanban (one-step setup). |
 | `task-base-sync`        | Sync a clean task worktree with its saved origin base.                      |
+| `task-base-recover`     | Recover a workspace base-sync refusal into a named replacement.             |
 | `task-pr`               | Open or inspect a PR and register task-linked CI.                           |
 | `task-pr-merge`         | Merge a specific checked PR and safely reconcile the primary checkout.      |
 | `task-ci-wait`          | Observe required CI on the exact current PR head within a bounded wait.     |

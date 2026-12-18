@@ -83,9 +83,39 @@ def start_point(primary, workspace, task, repo, branch, base, no_fetch):
     return local_head or remote_head
 
 
+def fresh_start(primary, branch, tracking, pinned, expected_origin):
+    if not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", pinned):
+        raise ValueError("fresh allocation requires a full pinned base commit ID")
+    if origin(primary) != expected_origin:
+        raise ValueError("origin disagrees with the recovery source")
+    refs = (f"refs/heads/{branch}", f"refs/remotes/origin/{branch}")
+    for ref in refs:
+        symbolic = run(primary, "symbolic-ref", "-q", ref)
+        if symbolic.returncode != 1:
+            raise ValueError("replacement branch ref is symbolic or could not be inspected")
+    local = run(primary, "for-each-ref", "--format=%(refname)", *refs)
+    if local.returncode or local.stdout:
+        raise ValueError("replacement branch or child ref already exists locally")
+    remote_ref = refs[0]
+    ancestors = [remote_ref[:index] for index, char in enumerate(remote_ref) if char == "/" and index > len("refs/heads")]
+    remote = run(primary, "ls-remote", "--exit-code", "--heads", "origin", remote_ref, remote_ref + "/*", *ancestors)
+    if remote.returncode != 2 or remote.stdout:
+        raise ValueError("replacement branch collides on origin or its absence could not be verified")
+    for ref in (pinned, tracking):
+        result = run(primary, "rev-parse", "--verify", ref + "^{commit}")
+        if result.returncode or result.stdout.strip() != pinned:
+            raise ValueError("pinned base object or tracking ref changed before allocation")
+    if origin(primary) != expected_origin:
+        raise ValueError("origin changed while checking the replacement branch")
+    return pinned
+
+
 if __name__ == "__main__":
     try:
-        print(start_point(*sys.argv[1:-1], no_fetch=sys.argv[-1] == "1"))
+        if sys.argv[1] == "--fresh":
+            print(fresh_start(*sys.argv[2:]))
+        else:
+            print(start_point(*sys.argv[1:-1], no_fetch=sys.argv[-1] == "1"))
     except (OSError, ValueError) as exc:
         print("source restoration: " + str(exc), file=sys.stderr)
         raise SystemExit(1)
