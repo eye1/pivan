@@ -35,6 +35,20 @@ fn assert_component_safe(path: &Path) {
 }
 
 #[test]
+fn pasted_and_dropped_images_share_payload_but_drop_requires_exact_size() {
+    let bytes = b"png".as_slice();
+    let expected = serde_json::json!({"type":"image", "data":"cG5n", "mimeType":"image/png"});
+    assert_eq!(inline_image(bytes, "image/png", None).unwrap(), expected);
+    assert_eq!(inline_image(bytes, "image/png", Some(3)).unwrap(), expected);
+    for wrong_size in [2, 4] {
+        assert_eq!(
+            inline_image(bytes, "image/png", Some(wrong_size)).unwrap_err(),
+            "Dropped image copy changed"
+        );
+    }
+}
+
+#[test]
 fn generated_original_and_session_manifest_paths_are_component_safe() {
     let image = original();
     let owned = GuidedImages::prepare(&[reference(&image)]).unwrap();

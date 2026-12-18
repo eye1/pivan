@@ -6,7 +6,7 @@ use serde::Serialize;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
-use std::io::{BufReader, Cursor, Read};
+use std::io::{BufReader, Cursor};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -222,18 +222,8 @@ impl DropFiles {
                 .ok_or("Invalid attachment storage path")?
                 .to_owned();
             if let Some(mime_type) = copy.mime {
-                let mut bytes = Vec::new();
-                file.take(copy.size + 1)
-                    .read_to_end(&mut bytes)
-                    .map_err(|error| {
-                        format!("Could not read the dropped image ({:?})", error.kind())
-                    })?;
-                if bytes.len() as u64 != copy.size {
-                    return Err("Dropped image copy changed".into());
-                }
-                prepared.inline_images.push(serde_json::json!({
-                    "type": "image", "data": base64::engine::general_purpose::STANDARD.encode(bytes), "mimeType": mime_type
-                }));
+                let inline = super::inline_image(file, mime_type, Some(copy.size))?;
+                prepared.inline_images.push(inline);
                 prepared.image_sources.push(PiRpcTempImageAttachment {
                     id: copy.id.clone(),
                     name: None,

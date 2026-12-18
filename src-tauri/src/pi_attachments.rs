@@ -4,6 +4,7 @@ use pivan_domain::pi_history::attachments::{
 };
 use pivan_domain::pi_history::attachments::{PiRpcPromptImageInput, PiRpcTempImageAttachment};
 use pivan_domain::pi_history::redaction::sanitize_diagnostic;
+use serde_json::Value;
 use std::fs;
 use std::io::Read;
 use std::path::Path;
@@ -207,15 +208,13 @@ impl PromptImages {
         dropped: Option<&mut drop_files::PreparedDrop>,
     ) -> Result<serde_json::Map<String, serde_json::Value>, String> {
         let owned = GuidedImages::copy_sources(images)?;
-        let references: Vec<_> = owned
-            .manifest()
-            .iter()
-            .map(|image| PiRpcPromptImageInput {
-                temp_path: image.temp_path.clone(),
-                mime_type: image.mime_type.clone(),
-            })
-            .collect();
-        let mut payload_images = prompt_images_from_temp_files(&references)?;
+        let mut payload_images = Vec::new();
+        if let Some(root) = &owned.1 {
+            for image in owned.manifest() {
+                let file = root.open_source(Path::new(&image.temp_path))?;
+                payload_images.push(inline_image(file, &image.mime_type, None)?);
+            }
+        }
         let mut sources = owned.manifest().to_vec();
         if let Some(dropped) = dropped {
             payload_images.append(&mut dropped.inline_images);
@@ -264,22 +263,28 @@ pub(crate) fn prompt_images_from_temp_files(
                 ));
             }
             let file = TempImageRoot::selected()?.open_source(Path::new(&image.temp_path))?;
-            let mut bytes = Vec::new();
-            file.take(MAX_PI_RPC_IMAGE_ATTACHMENT_BYTES as u64 + 1)
-                .read_to_end(&mut bytes)
-                .map_err(|error| {
-                    format!("Failed to read Pi image attachment temp file: {error}")
-                })?;
-            if bytes.len() > MAX_PI_RPC_IMAGE_ATTACHMENT_BYTES {
-                return Err("Pi image attachment exceeds the 50 MiB send limit".to_string());
-            }
-            Ok(serde_json::json!({
-                "type": "image",
-                "data": base64::engine::general_purpose::STANDARD.encode(bytes),
-                "mimeType": image.mime_type,
-            }))
+            inline_image(file, &image.mime_type, None)
         })
         .collect()
+}
+
+fn inline_image(source: impl Read, mime: &str, exact_size: Option<u64>) -> Result<Value, String> {
+    let limit = exact_size.unwrap_or(MAX_PI_RPC_IMAGE_ATTACHMENT_BYTES as u64);
+    let mut bytes = Vec::new();
+    source
+        .take(limit + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|error| format!("Could not read Pi image attachment ({:?})", error.kind()))?;
+    let size = bytes.len() as u64;
+    if exact_size.is_some_and(|expected| expected != size) {
+        return Err("Dropped image copy changed".into());
+    }
+    if size > limit {
+        return Err("Pi image attachment exceeds the 50 MiB send limit".into());
+    }
+    Ok(
+        serde_json::json!({"type":"image", "data":base64::engine::general_purpose::STANDARD.encode(bytes), "mimeType":mime}),
+    )
 }
 
 #[cfg(test)]
