@@ -1,5 +1,4 @@
-use super::drop_storage::{next_id, Snapshot};
-use super::temp_storage::TempImageRoot;
+use super::drop_storage::{chat_drop_root, Snapshot};
 use base64::Engine;
 use pivan_domain::pi_history::attachments::{DroppedFileSource, PiRpcTempImageAttachment};
 use serde::Serialize;
@@ -75,9 +74,7 @@ fn display_name(path: &Path) -> String {
 fn preview_error(error: image::ImageError) -> String {
     match error {
         image::ImageError::Limits(_) => "image is too large to preview".into(),
-        image::ImageError::IoError(error) => {
-            format!("could not preview image ({:?})", error.kind())
-        }
+        image::ImageError::IoError(_) => "could not preview image".into(),
         image::ImageError::Decoding(_)
         | image::ImageError::Encoding(_)
         | image::ImageError::Parameter(_)
@@ -137,7 +134,7 @@ impl DropFiles {
                 .push("This drop did not contain local files.".into());
             return Ok(result);
         }
-        let root = Arc::new(TempImageRoot::chat_drop_root(&next_id())?);
+        let root = chat_drop_root()?;
         for path in paths.into_iter().take(MAX_DROP_ITEMS) {
             let name = display_name(&path);
             let outcome = if available == 0 {

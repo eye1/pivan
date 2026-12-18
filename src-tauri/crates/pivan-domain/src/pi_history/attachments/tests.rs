@@ -35,3 +35,75 @@ fn model_context_roundtrips_human_history_without_treating_prose_as_metadata() {
         Some("2 images attached")
     );
 }
+
+#[test]
+fn drop_source_path_normalization_and_refusal_copy_stay_concise_and_path_safe() {
+    use std::path::{Path, PathBuf};
+
+    assert_eq!(
+        normalize_drop_source_path(Path::new(
+            "/Users/eye1/Downloads/Self-Evolving_Software.pdf"
+        )),
+        Ok(PathBuf::from(
+            "/Users/eye1/Downloads/Self-Evolving_Software.pdf"
+        ))
+    );
+    assert_eq!(
+        normalize_drop_source_path(Path::new("/tmp/folder-alias/")),
+        Ok(PathBuf::from("/tmp/folder-alias"))
+    );
+    for invalid in ["", "relative.pdf", "/tmp/../secret.pdf", "/tmp/./note.txt"] {
+        assert_eq!(
+            normalize_drop_source_path(Path::new(invalid)),
+            Err(DropSourceErrorKind::InvalidPath)
+        );
+    }
+    assert_eq!(
+        normalize_drop_source_path(Path::new("/")),
+        Err(DropSourceErrorKind::NonRegular)
+    );
+
+    assert_eq!(
+        dropped_file_extension(Path::new("/tmp/report.pdf"), None),
+        "pdf"
+    );
+    assert_eq!(
+        dropped_file_extension(Path::new("/tmp/ disguised.pdf"), Some("image/webp")),
+        "webp"
+    );
+    assert_eq!(
+        dropped_file_extension(Path::new("/tmp/no-ext"), None),
+        "file"
+    );
+    assert_eq!(
+        dropped_file_extension(Path::new("/tmp/bad.ext_with_underscore"), None),
+        "file"
+    );
+
+    for kind in [
+        DropSourceErrorKind::MacosAccessDenied,
+        DropSourceErrorKind::PermissionDenied,
+        DropSourceErrorKind::NonRegular,
+        DropSourceErrorKind::AncestorSymlinkLoop,
+        DropSourceErrorKind::NotFound,
+        DropSourceErrorKind::PathTooLong,
+        DropSourceErrorKind::InvalidPath,
+        DropSourceErrorKind::ReadFailed,
+        DropSourceErrorKind::Oversized,
+        DropSourceErrorKind::ChangedDuringPreparation,
+        DropSourceErrorKind::TempStorageFull,
+        DropSourceErrorKind::TempStorageUnavailable,
+    ] {
+        let reason = kind.refusal_reason();
+        assert!(!reason.is_empty());
+        assert!(!reason.ends_with('.'));
+        assert!(!reason.contains("Pi image attachment"));
+        assert!(!reason.contains("os error"));
+    }
+    assert!(DropSourceErrorKind::MacosAccessDenied
+        .refusal_reason()
+        .contains("Privacy & Security > Files and Folders"));
+    assert!(DropSourceErrorKind::PermissionDenied
+        .refusal_reason()
+        .contains("Privacy & Security > Files and Folders"));
+}

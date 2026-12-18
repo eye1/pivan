@@ -30,15 +30,11 @@ fn io_error(error: std::io::Error) -> String {
     format!("Pi image attachment storage unavailable: {error}")
 }
 
-pub(super) fn name(value: &std::ffi::OsStr) -> Result<CString, String> {
+fn name(value: &std::ffi::OsStr) -> Result<CString, String> {
     CString::new(value.as_bytes()).map_err(|_e| "Invalid image path component".into())
 }
 
-pub(super) fn open_at(
-    directory: &File,
-    part: &std::ffi::OsStr,
-    flags: i32,
-) -> Result<File, String> {
+fn open_at(directory: &File, part: &std::ffi::OsStr, flags: i32) -> Result<File, String> {
     let part = name(part)?;
     let fd = unsafe {
         libc::openat(
@@ -54,7 +50,7 @@ pub(super) fn open_at(
     Ok(unsafe { File::from_raw_fd(fd) })
 }
 
-pub(super) fn open_directory(path: &Path) -> Result<File, String> {
+fn open_directory(path: &Path) -> Result<File, String> {
     if !path.is_absolute() {
         return Err("Image directory must be absolute".into());
     }
@@ -86,12 +82,8 @@ impl TempImageRoot {
         Self::open_root(selected_base, DIRECTORY, false)
     }
 
-    pub(super) fn chat_drop_root(id: &str) -> Result<Self, String> {
-        Self::open_root(
-            &std::env::temp_dir(),
-            &format!("pivan-chat-drop-{id}"),
-            true,
-        )
+    pub(super) fn chat_drop_root(selected_base: &Path, id: &str) -> Result<Self, String> {
+        Self::open_root(selected_base, &format!("pivan-chat-drop-{id}"), true)
     }
 
     fn open_root(selected_base: &Path, leaf: &str, disposable: bool) -> Result<Self, String> {
