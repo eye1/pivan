@@ -1,7 +1,7 @@
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::path::PathBuf;
-use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, Runtime};
+use tauri::{AppHandle, DragDropEvent, Emitter, Manager, PhysicalPosition, Runtime, WindowEvent};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -60,7 +60,13 @@ pub(crate) fn exercise<R: Runtime>(app: &AppHandle<R>, payload: &Value) -> Resul
         "leave" => webview.emit_to(target, "tauri://drag-leave", ()),
         "enter" | "over" | "drop" => {
             if input.action == "drop" {
-                super::chat_drop::publish_drop(webview, &paths, input.position);
+                super::chat_drop::on_window_event(
+                    &webview.window(),
+                    &WindowEvent::DragDrop(DragDropEvent::Drop {
+                        paths: paths.clone(),
+                        position: input.position,
+                    }),
+                );
             }
             webview.emit_to(
                 target,

@@ -254,7 +254,7 @@ tool-boundary mode prevents Pi from reading the temporary copies, non-image file
 are refused without changing that guard. Workspace tree drops still follow the
 [Workspace transfer rules](workspace-browsing.md#drop-in-files-and-folders).
 
-The native WebView drop issues a short-lived, single-use ticket for the current
+A native main-window drop issues a short-lived, single-use ticket for the current
 live composer; the frontend checks the hit target and claims the ticket, never
 supplying paths to read. The session owns private draft copies and separate prompt
 copies. Draft copies are released on removal or discard; prompt copies remain while

@@ -124,8 +124,8 @@ from `assert-selector` on macOS), and `sources` (the fixture names, or
 `missing.txt` for a refusal). An empty list simulates no local paths.
 
 Assert the composer highlight, draft, previews, removal and file-only send. The
-fixture drives the native drop-ticket admission and ordinary composer/RPC path;
-it does not drive Finder, send trusted input, or call a provider. Target a
+fixture injects a typed drop into the production window-event handler and uses the
+ordinary composer/RPC path. It does not drive Finder, send trusted input, or call a provider. Target a
 Workspace row with both surfaces mounted to assert that only the tree transfers
 that drop. Inspect captures and record the input-layer limits separately.
 

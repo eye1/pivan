@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
-use tauri::{DragDropEvent, Emitter, Manager, PhysicalPosition, Runtime, Webview, WebviewEvent};
+use tauri::{DragDropEvent, Emitter, Manager, PhysicalPosition, Runtime, Window, WindowEvent};
 
 static NEXT_TICKET: AtomicU64 = AtomicU64::new(1);
 const EXPIRED: &str = "This file drop is no longer available. Drop the files again.";
@@ -210,24 +210,17 @@ impl DropClaim {
     }
 }
 
-pub(crate) fn on_webview_event<R: Runtime>(webview: &Webview<R>, event: &WebviewEvent) {
-    if webview.label() != "main" {
+pub(crate) fn on_window_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
+    if window.label() != "main" {
         return;
     }
-    if let WebviewEvent::DragDrop(DragDropEvent::Drop { paths, position }) = event {
-        publish_drop(webview, paths, *position);
-    }
-}
-
-pub(crate) fn publish_drop<R: Runtime>(
-    webview: &Webview<R>,
-    paths: &[PathBuf],
-    position: PhysicalPosition<f64>,
-) {
-    if let Some(notice) = webview.state::<DropIngress>().record(paths, position) {
-        if webview
+    let WindowEvent::DragDrop(DragDropEvent::Drop { paths, position }) = event else {
+        return;
+    };
+    if let Some(notice) = window.state::<DropIngress>().record(paths, *position) {
+        if window
             .emit_to(
-                tauri::EventTarget::webview(webview.label()),
+                tauri::EventTarget::webview(window.label()),
                 "pi-chat-drop",
                 notice,
             )

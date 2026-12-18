@@ -220,7 +220,7 @@ pub fn run() {
             .manage(Arc::new(LocalCiHistory::default()))
             .manage(RpcGlobalState::new())
             .manage(pi_rpc_ops::chat_drop::DropIngress::default())
-            .on_webview_event(pi_rpc_ops::chat_drop::on_webview_event)
+            .on_window_event(pi_rpc_ops::chat_drop::on_window_event)
             .manage(pi_auth_ops::PiAuthOperationRegistry::default())
             .setup(|app| setup_app_runtime(app))
             .plugin(quit_confirmation::plugin())
