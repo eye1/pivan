@@ -140,9 +140,10 @@ def setup(task: Path, workspace: Path, *, explicit_repo: str | None, repo_path: 
         repo = rules.choose_repository(explicit_repo, names, task.parent / "repos.json")
         base = resolve_base(task, repo, branch, base)
         pinned_request = (branch, base) if pin is not None else None
+        pinned_options = {"pin": pin} if pin is not None else {}
         worktree = effects.run_task_worktree(task_path=task, workspace=workspace, repo=repo,
                                              branch=branch, base=base, repo_path=repo_path,
-                                             allow_dirty_primary=allow_dirty_primary, pin=pin)
+                                             allow_dirty_primary=allow_dirty_primary, **pinned_options)
         if worktree.returncode != 0:
             raise rules.worktree_failure(worktree.returncode, worktree.stderr, worktree.stdout)
         if worktree.stderr.strip():
