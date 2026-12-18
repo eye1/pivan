@@ -83,11 +83,21 @@ describe("app-owned prompt corpus", () => {
     expect(reportPhase).toContain("`pivan-harness storage-report --json`");
     expect(reportPhase).not.toContain("`pivan-harness --help`");
   });
-  it("serves concise clarification guidance with a renderer-compatible ordinary example", async () => {
+  it("serves concise clarification guidance with decoupled prose and a renderer-compatible ordinary example", async () => {
     const shared = await readBundledPromptTemplate("questionnaire-clarification");
-    expect(shared.content).toContain("one direct decision");
+    expect(shared.content).toContain("decouple explanatory prose from the questionnaire form");
+    expect(shared.content).toContain("normal readable Markdown first");
+    expect(shared.content).toContain("Omit the Markdown preamble");
+    expect(shared.content).toContain("one short, direct decision prompt");
     expect(shared.content).toContain("omit repeated background");
+    expect(shared.content).toContain(
+      "do not repeat the prose inside a prompt or option description",
+    );
+    expect(shared.content).toContain(
+      "do not repeat the questionnaire's questions or options verbatim in the Markdown above",
+    );
     expect(shared.content).toContain("do not hide them for brevity");
+    expect(shared.content).not.toContain("only a Pivan questionnaire block");
     const example = JSON.parse(shared.content.match(/```json\n([\s\S]*?)\n```/)![1]);
     const parsed = parseQuestionnairePayload(example);
     expect(parsed?.questions).toHaveLength(1);
@@ -134,11 +144,15 @@ describe("app-owned prompt corpus", () => {
     expect(text).toContain("without headings or labeled fields");
     expect(text).toContain("never invent a cause");
     expect(text).toContain("do not hide them for brevity");
+    expect(text).toContain(
+      "put this short orientation above the brief form rather than inside a prompt",
+    );
     expect(text).toContain("does not apply to final completion reports");
     expect(text.length).toBeLessThan(2000);
   });
-  it("asks questionnaires for a brief orientation anchor that is not repeated background", async () => {
+  it("asks questionnaires for a brief orientation anchor when no Markdown preamble precedes them", async () => {
     const shared = await readBundledPromptTemplate("questionnaire-clarification");
+    expect(shared.content).toContain("When there is no Markdown preamble above");
     expect(shared.content).toContain("briefly name the task or session");
     expect(shared.content).toContain("this anchor is not repeated background");
   });
@@ -512,7 +526,10 @@ describe("app-owned prompt corpus", () => {
     expect(dispatcher).toContain(
       "without a separate Task handoff heading, presentation token or disclosure",
     );
-    expect(dispatcher).toContain("Preserve questionnaire-only transport");
+    expect(dispatcher).toContain(
+      "Clarification uses the shared questionnaire format and no Task handoff.",
+    );
+    expect(dispatcher).not.toContain("questionnaire-only");
     expect(dispatcher).not.toContain("pivan-task-handoff: unfinished");
     expect(dispatcher).toContain("## Task handoff <!-- pivan-task-handoff: done -->");
     expect(dispatcher).toContain("`cancelled` instead of `done`");

@@ -572,8 +572,8 @@ Kanban specifics: an unfinished final reply is one concise visible reply, withou
 a separate **Task handoff** heading, presentation token or disclosure. It carries
 no routine technical/N/A inventory, retains a relevant PR link or failed-check
 fact when it helps the decision and keeps remaining delivery obligations visible;
-technical evidence remains in task/PR state. Clarification keeps the existing
-questionnaire-only transport, without an appended handoff.
+technical evidence remains in task/PR state. Clarification follows the shared
+questionnaire format, without an appended Task handoff.
 
 Only an actual Done or Cancelled judgment includes a handoff. The
 [dispatcher](../src-tauri/harness-prompts/kanban-dispatcher.md#5-stopping-and-reporting)
