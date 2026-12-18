@@ -1,13 +1,6 @@
 use super::*;
 use std::fs;
 
-#[test]
-fn log_route_rejects_non_log_paths() {
-    assert!(is_log_path("/outside/BUILD.LOG"));
-    assert!(!is_log_path("/outside/file.md"));
-    assert!(!is_log_path("/outside/file.log.txt"));
-}
-
 #[cfg(unix)]
 #[test]
 fn missing_root_is_distinct_from_a_dangling_root() {

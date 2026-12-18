@@ -1,3 +1,4 @@
+import { hasLogSuffix } from "../../../shared/logTail";
 import type { ToolLogOrigin } from "../../../shared/toolLogOrigin";
 import { WORKSPACE_SCRATCH_DIR } from "../../../shared/workspaceScratch";
 
@@ -53,7 +54,6 @@ const BREAKS = new Set([
   "[",
   "]",
 ]);
-const LOG_FILE = /\.log$/i;
 const SOURCE_CHECKOUT = /(?:^|\/)source-(?:worktrees?|allocations)(?:\/|$)/;
 const ASSIGNMENT = /(?<![^\s;&|(){}`])([A-Za-z_][A-Za-z0-9_]*)=/g;
 const DIRECTORY_CHANGE = /(?<![^\s;&|(){}])cd(?=[ \t]|$|[;&|)\n])/g;
@@ -474,7 +474,7 @@ function keepsAnyExtension(token: Token, context: Context): boolean {
 }
 
 function inScope(token: Token, path: string, aliased: boolean, context: Context): boolean {
-  if (LOG_FILE.test(path) || keepsAnyExtension(token, context)) return true;
+  if (hasLogSuffix(path) || keepsAnyExtension(token, context)) return true;
   const root = context.origin && `${context.origin.workspaceRoot}/${WORKSPACE_SCRATCH_DIR}/`;
   return (
     !!root && path.startsWith(root) && !aliased && !SOURCE_CHECKOUT.test(path.slice(root.length))
@@ -484,13 +484,14 @@ function inScope(token: Token, path: string, aliased: boolean, context: Context)
 function reference(token: Token, context: Context): ToolLogReference | undefined {
   const unresolved = { start: token.start, end: token.end, reason: UNRESOLVED_REASON };
   const expanded = expandParts(token.parts, context.values);
-  if (expanded === undefined) return LOG_FILE.test(token.display) ? unresolved : undefined;
+  if (expanded === undefined) return hasLogSuffix(token.display) ? unresolved : undefined;
   if (isDiagnosticReference(expanded) || !hasExtension(expanded)) return undefined;
+  const log = hasLogSuffix(expanded);
   const bare = relativeLiteral(token) !== undefined && !token.display.includes("/");
-  if (bare && !/\.(?=[\w-]*[A-Za-z])[\w-]{1,6}$/.test(expanded)) return undefined;
+  if (bare && !log && !/\.(?=[\w-]*[A-Za-z])[\w-]{1,6}$/.test(expanded)) return undefined;
   if (!keepsAnyExtension(token, context) && /[*?…]/.test(expanded)) return undefined;
   const absolute = absolutePath(expanded, context);
-  if (absolute === undefined) return LOG_FILE.test(expanded) ? unresolved : undefined;
+  if (absolute === undefined) return log ? unresolved : undefined;
   const lexical = normalize(absolute);
   if (!lexical) return undefined;
   const { target, aliased } = translateAlias(lexical, context.origin?.pathAliases);

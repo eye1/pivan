@@ -1,3 +1,7 @@
+export function hasLogSuffix(path: string): boolean {
+  return /\.(?:log|progress|stderr)$/i.test(path);
+}
+
 export type LogTailSnapshot = {
   state: "ready" | "missing" | "unavailable" | "nontext" | "rejected";
   path: string;

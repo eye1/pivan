@@ -45,10 +45,11 @@ function Preview() {
 it("runs Session tool links through the normal editor and read-only log routes only on click", async () => {
   const store = previewStore(),
     events = router(store);
-  const input = '"$PIVAN_TASK_SCRATCH/log.txt"';
-  const inputPath = `${origin.values.PIVAN_TASK_SCRATCH}/log.txt`;
-  const logPath = "/tmp/independent.log";
-  const command = `test > ${input} 2>&1`;
+  const input = '"$PIVAN_TASK_SCRATCH/wait.progress.json"';
+  const inputPath = `${origin.values.PIVAN_TASK_SCRATCH}/wait.progress.json`;
+  const logInput = '"$PIVAN_TASK_SCRATCH/ci-wait.progress"';
+  const logPath = `${origin.values.PIVAN_TASK_SCRATCH}/ci-wait.progress`;
+  const command = `pivan-harness task-ci-wait > ${input} 2> ${logInput}`;
   const view = (isRunning: boolean) => (
     <>
       <ActivityFeed
@@ -74,6 +75,10 @@ it("runs Session tool links through the normal editor and read-only log routes o
     "title",
     `Open file: ${inputPath}`,
   );
+  expect(screen.getByRole("button", { name: logInput })).toHaveAttribute(
+    "title",
+    `Open file: ${logPath}`,
+  );
   expect(container.querySelector(".pi-bash-command")?.textContent).toBe(`$ ${command}`);
   events.handleToolOutputUpdate({
     sessionId: "rpc",
@@ -84,6 +89,7 @@ it("runs Session tool links through the normal editor and read-only log routes o
     },
   });
   rerender(view(true));
+  expect(screen.getByRole("button", { name: logPath })).toBeEnabled();
   expect(store.getState().tabs.order).toEqual([]);
   expect(io.readWorkspaceFile).not.toHaveBeenCalled();
   expect(io.readLogTail).not.toHaveBeenCalled();
@@ -99,7 +105,7 @@ it("runs Session tool links through the normal editor and read-only log routes o
   const documentId = store.getState().tabs.activeTabId;
   expect(io.readWorkspaceFile).toHaveBeenCalledExactlyOnceWith(inputPath);
   expect(io.readLogTail).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: logPath }));
+  fireEvent.click(screen.getByRole("button", { name: logInput }));
   expect(await screen.findByRole("region", { name: "Log text" })).toHaveTextContent(
     "read-only tail",
   );
@@ -137,8 +143,8 @@ it("runs Session tool links through the normal editor and read-only log routes o
 it("renders final-only origin in a standalone result, with collapsed Session disclosure and a Debug link", async () => {
   const store = previewStore(),
     events = router(store);
-  const output = '"$PIVAN_TASK_SCRATCH/final.log"';
-  const path = `${origin.values.PIVAN_TASK_SCRATCH}/final.log`;
+  const output = '"$PIVAN_TASK_SCRATCH/checked-merge.stderr"';
+  const path = `${origin.values.PIVAN_TASK_SCRATCH}/checked-merge.stderr`;
   events.handleToolResult({
     sessionId: "rpc",
     toolUseId: "call",

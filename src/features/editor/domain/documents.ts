@@ -1,4 +1,5 @@
 import type { OpenTab } from "../../../shared/editorTabs";
+import { hasLogSuffix } from "../../../shared/logTail";
 import {
   buildTabId,
   inferLanguage,
@@ -26,7 +27,7 @@ export function projectLogRoute(
   request: OpenDocumentRequest,
   catalog: readonly { path: string }[],
 ) {
-  if (request.source !== "project" || !request.path.toLowerCase().endsWith(".log")) return null;
+  if (request.source !== "project" || !hasLogSuffix(request.path)) return null;
   return { path: request.path, allowFallback: !documentCheckout(request, catalog) };
 }
 

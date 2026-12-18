@@ -145,14 +145,13 @@ external writes.
 
 ## Read-only tool log previews
 
-Tool-input/output path buttons in Cockpit Session and Debug
-use public `openFile` project opening, shared with the workspace and Sources trees.
-Project paths whose final extension is `.log` (case-insensitive) delegate
-to the existing `userOpenLogPreview`; other recognized files retain normal text,
-Markdown, image, catalog-checkout and system-app routing, including ordinary-reader
-rejections. Recognition preserves the original text and performs no IO, and tool
-activation requires the originating workspace to remain selected. Explicit
-system-open and non-project artifact/cockpit commands keep their existing behavior.
+Tool-input/output links in Cockpit Session and Debug use public `openFile`, as do
+workspace and Sources trees. Project paths ending in `.log`, `.progress`, or
+`.stderr` (case-insensitive) delegate to `userOpenLogPreview`. Other recognized files
+keep normal text, Markdown, image, catalog-checkout and system-app routing, including
+ordinary-reader rejections. Recognition preserves text and performs no IO. Tool
+activation requires the originating workspace to remain selected. Explicit system-open
+and non-project artifact/cockpit commands are unchanged.
 
 Only explicit activation opens/reuses a transient log tab keyed by owner workspace
 and admitted canonical path. The tab has no Monaco buffer, autosave, ordinary-file
@@ -193,14 +192,14 @@ rejected state, and the tooltip shows the resolved path before the click.
   `` `x.log` `` yield `x.log`, while `a.log.exit` keeps the extension `exit`. Printed
   output follows the same rule, including paths after `=`; a relative output path
   starting with the scratch folder resolves against the workspace root.
-- **Scope.** A derived path is linked when it ends in `.log` (anywhere) or lies in the
+- **Scope.** A derived path is linked when it has a log extension (anywhere) or lies in the
   originating workspace's scratch folder with any extension. Source checkout paths
   under scratch (`source-worktree`, `source-worktrees/`, `source-allocations/` or a
   recorded alias out of scratch) are source files and get no new command link.
   Redirect and `tee` destinations and printed output link files of any extension.
 - **Not linked:** `file:line` diagnostics (the whole reference stays plain),
   directories and extensionless names, globs, URLs and `//` paths, paths with `..`,
-  and an incomplete last token while streaming. A `.log` token whose value cannot be
+  and an incomplete last token while streaming. A log token whose value cannot be
   derived keeps a dotted underline whose tooltip says so; other underivable tokens
   stay plain. Without a recorded origin only absolute paths resolve.
 

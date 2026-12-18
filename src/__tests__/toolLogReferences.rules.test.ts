@@ -157,6 +157,26 @@ describe("tool log references", () => {
     }
     expect(rebuilt + text.slice(offset)).toBe(text);
   });
+  it.each([
+    ["task-ci-wait", "ci-wait-1.progress"],
+    ["task-ci-wait", "ci-wait-2.progress"],
+    ["task-pr-merge", "checked-merge.stderr"],
+  ])("resolves %s and its separate JSON redirect: %s", (command, name) => {
+    const labels = [
+      '"$PIVAN_TASK_SCRATCH/evidence/result.json"',
+      `"$PIVAN_TASK_SCRATCH/evidence/${name}"`,
+    ];
+    const text = `pivan-harness ${command} > ${labels[0]} 2> ${labels[1]}`;
+    expect(
+      toolLogReferences(text, "input", origin).map(({ start, end, target }) => [
+        text.slice(start, end),
+        target,
+      ]),
+    ).toEqual([
+      [labels[0], `${origin.values.PIVAN_TASK_SCRATCH}/evidence/result.json`],
+      [labels[1], `${origin.values.PIVAN_TASK_SCRATCH}/evidence/${name}`],
+    ]);
+  });
   it.each(["command 2>&1", "command < /tmp/input.txt", "command > /dev/null 2>&1"])(
     "leaves descriptors, extensionless and non-scratch inputs plain: %s",
     (text) => {
@@ -190,7 +210,11 @@ describe("tool log references", () => {
     ],
     ["command | tee /tmp/run.log /tmp/output.txt", ["/tmp/run.log", "/tmp/output.txt"]],
     ["echo /tmp/run.log", ["/tmp/run.log"]],
-  ])("resolves complete .log operands without changing text: %s", (text, targets) => {
+    [
+      "tail run.PROGRESS /tmp/errors.StDeRr",
+      ["/workspace/repo/run.PROGRESS", "/tmp/errors.StDeRr"],
+    ],
+  ])("resolves complete log operands without changing text: %s", (text, targets) => {
     const refs = toolLogReferences(text, "input", origin);
     expect(refs.map((ref) => ref.target)).toEqual(targets);
     let end = 0;
@@ -203,6 +227,8 @@ describe("tool log references", () => {
   });
   it.each([
     "tail /tmp/run.txt /tmp/run.py /tmp/run.jsonl /tmp/run.log.gz",
+    "tail /tmp/run.progress.json /tmp/run.stderr.txt /tmp/errors.stderr:42",
+    "command 2> run.unknownsuffix",
     "tail /tmp/folder.log/ /tmp/.log /tmp/run.log:265:8",
     'tail /tmp/run.log:26:message.log "/tmp/run.log:26:matched text.log"',
     "tail https://example.com/run.log //host/run.log",
@@ -349,6 +375,8 @@ describe("tool log references", () => {
   it("keeps paths without a recorded origin unresolved unless they are absolute", () => {
     for (const text of [
       "tail relative.log",
+      "tail relative.progress",
+      'tail "$PIVAN_TASK_SCRATCH/run.stderr"',
       'tail "$PIVAN_TASK_SCRATCH/run.log"',
       'LOG=/tmp/run.log; tail "$LOG/run.log"',
     ]) {
@@ -426,6 +454,8 @@ describe("tool log references", () => {
   it("does not activate incomplete streaming targets", () => {
     for (const text of [
       "command > /tmp/part.log",
+      'command 2> "/tmp/part.progress',
+      'command 2> "/tmp/part.stderr"',
       'command > "$PIVAN_TASK_SCR',
       'command > "/tmp/a.log',
     ])
