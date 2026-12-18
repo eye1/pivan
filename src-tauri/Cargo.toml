@@ -51,7 +51,7 @@ workspace = true
 
 [package]
 name = "pivan"
-version = "0.6.1"
+version = "0.6.2"
 description = "Pivan desktop engineering workspace"
 authors = ["Ivan Mlinaric"]
 edition = "2021"
