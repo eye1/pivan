@@ -10,6 +10,7 @@ import re
 import sys
 
 from git_probe import run_git_probe
+from task_index_rules import generated_task_row_pattern
 
 
 TASK_STATE = re.compile(
@@ -83,7 +84,7 @@ def summary_pattern(name: str) -> bytes:
         return rb"\*\*Status:\*\*[^\r\n]*(?:\r?\n|$)"
     if name == "README.md":
         return rb"\| *\[E[0-9]{4}[^\r\n]*\| *(?:\r?\n|$)"
-    return rb"\| *\[T[0-9]{4}[^\r\n]*\| *(?:\r?\n|$)"
+    return generated_task_row_pattern()
 
 
 def generated_only(repo: Path, name: str, git_probe) -> bool:

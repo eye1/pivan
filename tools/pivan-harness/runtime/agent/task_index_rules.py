@@ -5,14 +5,18 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import PurePath
 
+from checklist_dependencies import status_with_blockers
+from checklist_rules import VALID_STATUSES
+
 TASK_TABLE_HEADER = "| # | Slug | Progress | Status |"
 TASK_TABLE_SEPARATOR = "|---|---|---|---|"
 TASK_TABLE_TAIL = r"\s*\|\s*(?:(?:Checklist|Versions)\s*\|\s*)?Progress\s*\|\s*Status\s*\|\s*$"
 SYNC_TABLE_HEADER_RE = re.compile(r"^\|\s*#\s*\|\s*Slug" + TASK_TABLE_TAIL)
 TASK_TABLE_HEADER_RE = re.compile(r"^\|\s*#\s*\|\s*(?:Slug|Task)" + TASK_TABLE_TAIL)
 TASK_TABLE_SEPARATOR_RE = re.compile(r"^\|\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*){3,4}\|\s*$")
-TASK_DIR_RE = re.compile(r"^(T(?!0000)[0-9]{4})-")
-TASK_ROW_RE = re.compile(r"^\|\s*(T(?!0000)[0-9]{4})\s*\|")
+TASK_ID = r"T(?!0000)[0-9]{4}"
+TASK_DIR_RE = re.compile(rf"^({TASK_ID})-")
+TASK_ROW_RE = re.compile(rf"^\|\s*({TASK_ID})\s*\|")
 
 
 class TaskTableError(ValueError):
@@ -91,6 +95,21 @@ def task_row(task_id: str, slug_link: str, progress_bar: str, status: str) -> st
 
 def format_task_index_row(directory: str, task_id: str, progress_bar: str, status: str) -> str:
     return task_row(task_id, checklist_link(directory), progress_bar, status)
+
+
+def generated_task_row_pattern() -> bytes:
+    slug = r"[a-z0-9]+(?:-[a-z0-9]+)*"
+    progress = "|".join(re.escape(make_progress_bar(pct)) for pct in range(101))
+    statuses = "|".join(map(re.escape, sorted(VALID_STATUSES)))
+    ref = rf"E[0-9]{{4}}/{TASK_ID}"
+    blockers = re.escape(status_with_blockers("", ["%s"])) % rf"{ref}(?:, {ref})*"
+    status = rf"(?:{statuses})(?:{blockers})?"
+    template = re.escape(format_task_index_row("%s-%s", "%s", "%s", "%s"))
+    canonical = template % (rf"(?P<task>{TASK_ID})", rf"(?P<slug>{slug})", r"(?P=task)", r"(?P=slug)",
+                            rf"(?:{progress})", status)
+    legacy = (rf"\| \[(?P<id>{TASK_ID})\]\((?P=id)-{slug}/checklist\.md\) "
+              rf"\| (?:active|pending|done|{status}) \|")
+    return rf"(?:{canonical}|{legacy})(?:\r?\n)?".encode()
 
 
 def status_emoji(status_line: str) -> str:
