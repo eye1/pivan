@@ -80,8 +80,7 @@ def worktree_helper() -> Path:
 
 
 def run_task_worktree(*, task_path: Path, workspace: Path, repo: str, branch: str | None,
-                      base: str, repo_path: str | None, allow_dirty_primary: bool,
-                      pin: tuple[str, str] | None = None) -> subprocess.CompletedProcess:
+                      base: str, repo_path: str | None, allow_dirty_primary: bool) -> subprocess.CompletedProcess:
     helper = worktree_helper()
     if not helper.is_file():
         raise SetupError(f"task-worktree helper is unavailable: {helper}")
@@ -93,14 +92,10 @@ def run_task_worktree(*, task_path: Path, workspace: Path, repo: str, branch: st
         command.extend(["--branch", branch])
     if allow_dirty_primary:
         command.append("--allow-dirty-primary")
-    env = {**os.environ, "PIVAN_TASK_PATH": str(task_path), "PIVAN_WORKSPACE_ROOT": str(workspace)}
-    if pin is not None:
-        command.extend(["--pinned-base", *pin])
-        env.update(GIT_NO_REPLACE_OBJECTS="1", GIT_TERMINAL_PROMPT="0")
     return subprocess.run(
         command,
         cwd=str(workspace),
-        env=env,
+        env={**os.environ, "PIVAN_TASK_PATH": str(task_path), "PIVAN_WORKSPACE_ROOT": str(workspace)},
         text=True,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
