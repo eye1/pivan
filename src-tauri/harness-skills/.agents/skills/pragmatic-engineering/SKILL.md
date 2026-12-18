@@ -52,6 +52,33 @@ automation is legitimate scope; do not reject it merely because another task did
 [task formation](../task/task-create.md#intent-first-engineering-formation)
 owns the procedure, not a new semantic validator.
 
+## When to automate and when to keep AI judgment
+
+Building a helper, requiring it and extending it are separate decisions. Compare
+cost and reliability over its lifetime with an AI agent using existing tools.
+How often does the work recur, how much does it vary, and what would a mistake
+cost? Weigh time and model usage saved against design, testing, review, rollout,
+maintenance, recovery and operator interruptions. Treat unproven savings as a
+[hypothesis](../delivery-engineering/SKILL.md#improve-flow-and-finish-work).
+Favor small operations with explicit inputs, observable effects and errors that
+distinguish no change from partial or unknown results.
+
+- **Keep diagnosis with the agent.** A checker reports “no progress” when a
+  broader test run fails after a focused pass. Compare the tests and logs before
+  accepting that explanation: the earlier run may never have exercised the failing
+  case. If fixes keep piling up, revisit the requirement. Could we keep the
+  tests but simplify or retire the progress rule, or limit it to comparable runs?
+- **Prefer a helper for routine work.** A report publisher saves repeated steps
+  but lacks support for one format. Unsupported need not mean unsafe, but refusal
+  grants no permission. If an upload timed out or partly succeeded, reconcile
+  what reached the destination first; never replay blindly. A direct upload is
+  an option only if explicitly supported and authorized, with equivalent target
+  and access checks. Verify the published result.
+- **Require the tool for an independent safeguard.** A checkout lease excludes a
+  second writer. An agent seeing an idle checkout cannot prevent another writer
+  from starting. If the lease is denied, stop the write; another command would
+  bypass the protection.
+
 ## Recognize the detour and choose a better alternative
 
 - **The request has quietly become another product.** A small fix now needs new
