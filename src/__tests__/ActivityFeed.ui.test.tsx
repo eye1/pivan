@@ -410,6 +410,81 @@ it.each([false, true])(
   },
 );
 
+it("renders decoupled Markdown prose above a brief ordinary questionnaire, submits answers and clears when stale", () => {
+  const onSubmitQuestionnaireAnswers = vi.fn();
+  const clear = vi.fn();
+  const block = protocol({
+    questions: [
+      {
+        id: "candidates",
+        label: "Candidates",
+        prompt: "Which candidates should be removed?",
+        multiSelect: true,
+        options: [
+          {
+            value: "legacy-helper",
+            label: "Legacy helper",
+            description: "Unused since the parser migration.",
+          },
+          { value: "unused-barrel", label: "Unused barrel" },
+        ],
+        allowOther: true,
+      },
+    ],
+  });
+  const prose = [
+    "## Dormant-code findings",
+    "",
+    "- **Legacy helper:** zero callers across `src/` and `src-tauri/`.",
+    "- **Recommendation:** remove **Legacy helper** now; keep **Unused barrel** if external scripts import it.",
+  ].join("\n");
+  const entry = text(`${prose}\n\n${block}`);
+
+  function Controlled({ entries }: { entries: PiRpcActivityEntry[] }) {
+    const [drafts, setDrafts] = useState<QuestionnaireDraftsByInstance>({});
+    return feed(entries, {
+      onSubmitQuestionnaireAnswers,
+      questionnaireDrafts: drafts,
+      onQuestionnaireDraftChange: (key, draft) => setDrafts((prev) => ({ ...prev, [key]: draft })),
+      onClearQuestionnaireDraft: (key) => {
+        clear(key);
+        setDrafts(({ [key]: _, ...rest }) => rest);
+      },
+    });
+  }
+
+  const { container, rerender } = renderWithProviders(<Controlled entries={[entry]} />);
+  const heading = screen.getByRole("heading", { name: "Dormant-code findings" });
+  const widget = container.querySelector<HTMLDetailsElement>("details.pi-tool-questionnaire")!;
+  expect(heading).toBeVisible();
+  expect(widget.open).toBe(true);
+  expect(widget.querySelector("summary")).toHaveTextContent(/Questionnaire.*1 question/);
+  expect(heading.compareDocumentPosition(widget) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(container).toHaveTextContent("Unused since the parser migration.");
+  expect(container).not.toHaveTextContent(/pivan-questionnaire|Hidden protocol title/);
+
+  fireEvent.click(screen.getByRole("checkbox", { name: /Legacy helper/ }));
+  fireEvent.change(screen.getByLabelText("Additional comments (optional)"), {
+    target: { value: "Keep barrel for one more cycle." },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Send answers to Pi" }));
+  expect(onSubmitQuestionnaireAnswers).toHaveBeenCalledExactlyOnceWith(
+    "Questionnaire answers:\n- Candidates (candidates):\n  - user selected: Legacy helper [legacy-helper]\n\nAdditional comments:\nKeep barrel for one more cycle.",
+  );
+
+  rerender(<Controlled entries={[entry, ...backlog()]} />);
+  const outer = container.querySelector<HTMLDetailsElement>("details.pi-entry-assistant")!;
+  expect(outer.open).toBe(false);
+  expect(clear).toHaveBeenCalledWith("protocol:0:1:part:1");
+  open(outer);
+  for (const details of container.querySelectorAll<HTMLDetailsElement>(
+    "details.pi-tool-questionnaire",
+  )) {
+    if (!details.open) open(details);
+  }
+  expect(screen.getByLabelText("Additional comments (optional)")).toHaveValue("");
+});
+
 it.each([
   ["src/App.tsx", "", "1 line · 17 chars"],
   ["/ws/epics/E0007/plan.md", "# plan\nlarge content", "2 lines · 20 chars"],

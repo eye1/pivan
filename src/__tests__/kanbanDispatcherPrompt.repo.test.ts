@@ -112,7 +112,10 @@ describe("dispatcher prompt structure and routing", () => {
       "without a separate Task handoff heading, presentation token or disclosure",
     );
     expect(unfinished).toContain("shared stop-message rule");
-    expect(unfinished).toContain("Preserve questionnaire-only transport");
+    expect(unfinished).toContain(
+      "Clarification uses the shared questionnaire format and no Task handoff.",
+    );
+    expect(unfinished).not.toContain("questionnaire-only");
     expect(unfinished).toContain("Keep remaining obligations visible");
     expect(unfinished).toContain("Keep technical evidence and inventories in task/PR state");
     const stopRule = prompt.split(sections[4])[1].split("**Unfinished:**")[0];

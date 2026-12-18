@@ -19,4 +19,4 @@ When you stop mid-work and the operator must read, decide or act, assume they ha
 
 Use plain language and define necessary jargon. Keep only decision-relevant facts: no narration of the steps you took, no routine inventories and no repeated summaries. Label unknowns as unknown and never invent a cause. If an app, runner or external party owns the wait, name that owner and say that no operator action is needed. Keep consequential failures, risks and uncertainty visible; do not hide them for brevity.
 
-This applies to stops that wait for the operator and to clarification questionnaires. It does not change when you may stop, and it does not apply to final completion reports, which follow their own format.
+This applies to stops that wait for the operator; for a clarification questionnaire, put this short orientation above the brief form rather than inside a prompt. It does not change when you may stop, and it does not apply to final completion reports, which follow their own format.
