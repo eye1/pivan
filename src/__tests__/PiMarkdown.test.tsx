@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import piMarkdownTables from "./fixtures/piMarkdownTables.md?raw";
 import piMarkdownQuotes from "./fixtures/piMarkdownQuotes.txt?raw";
@@ -18,7 +18,7 @@ describe("PiMarkdown", () => {
     const reply = `See \`inline\`.\n\n\`\`\`sh\n${labeled}\n\`\`\`\n~~~\n${unlabeled}\n~~~\n\`\`\`\n\`\`\``;
     const view = render(<PiTextBody text={reply} renderMarkdown />);
     expect(screen.queryByRole("button", { name: /^Copy / })).toBeNull();
-    view.rerender(<PiTextBody text={reply} renderMarkdown copyAssistantReply />);
+    view.rerender(<PiTextBody text={reply} renderMarkdown copyCode />);
     const buttons = screen.getAllByRole("button", { name: "Copy code" });
     expect(buttons).toHaveLength(2);
     expect(writeText).not.toHaveBeenCalled();
@@ -40,15 +40,33 @@ describe("PiMarkdown", () => {
       reject = rejectWrite;
     });
     writeText.mockReturnValueOnce(pending);
-    render(<PiTextBody text="**Markdown**" renderMarkdown copyAssistantReply />);
-    const button = screen.getByRole("button", { name: "Copy message" });
+    render(<PiTextBody text={"```\necho fixture\n```"} renderMarkdown copyCode />);
+    const button = screen.getByRole("button", { name: "Copy code" });
     fireEvent.click(button);
     expect(button).toHaveAttribute("aria-disabled", "true");
     expect(screen.queryByText("Copied")).toBeNull();
     reject(new Error("denied"));
-    expect(await screen.findByText("Copy failed")).toBeVisible();
+    expect(await screen.findByText("Copy failed")).toHaveClass("is-error");
     fireEvent.click(button);
-    expect(await screen.findByText("Copied")).toBeVisible();
+    expect(await screen.findByText("Copied")).not.toHaveClass("is-error");
+  });
+
+  it("confirms in place, then clears the checkmark without replacing the button", async () => {
+    vi.useFakeTimers();
+    try {
+      installClipboardMock();
+      render(<PiTextBody text={"```\necho fixture\n```"} renderMarkdown copyCode />);
+      const button = screen.getByRole("button", { name: "Copy code" });
+      await act(async () => fireEvent.click(button));
+      expect(button).toHaveClass("is-copied");
+      expect(screen.getByRole("status")).toHaveTextContent("Copied");
+      act(() => vi.advanceTimersByTime(1500));
+      expect(button).not.toHaveClass("is-copied");
+      expect(screen.getByRole("button", { name: "Copy code" })).toBe(button);
+      expect(screen.getByRole("status")).toBeEmptyDOMElement();
+    } finally {
+      vi.useRealTimers();
+    }
   });
   it("groups explicit quotes and composes nested blocks and safe links", () => {
     const onOpen = vi.fn();

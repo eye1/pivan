@@ -3,6 +3,7 @@ import { MessageTraceControl } from "./MessageTraceControl";
 import { piImageAttachmentActivityLabel } from "../domain/piImageActivity";
 import { LazyActivityDetails } from "./LazyActivityDetails";
 import { PiTextBody } from "./PiMarkdown";
+import { ReplyCopyButton } from "./ReplyCopyButton";
 import type { EntryProps } from "./PiActivityEntry";
 
 export function AssistantMessageEntry({
@@ -28,10 +29,23 @@ export function AssistantMessageEntry({
   | "sessionOutputPreview"
   | "copyAssistantReply"
 >) {
+  const canCopy =
+    !isStreaming &&
+    copyAssistantReply &&
+    entry.assistantMessage?.finalized !== false &&
+    Boolean(entry.delta.trim());
+  const trace = <MessageTraceControl entry={entry} onInspect={onInspectMessage} />;
   const assistantSummary = (
     <>
       💬 Assistant
-      <MessageTraceControl entry={entry} onInspect={onInspectMessage} />
+      {canCopy ? (
+        <span className="pi-assistant-summary-actions">
+          <ReplyCopyButton label="Copy message" text={entry.delta} />
+          {trace}
+        </span>
+      ) : (
+        trace
+      )}
     </>
   );
   if (isStreaming) {
@@ -51,7 +65,7 @@ export function AssistantMessageEntry({
       onOpenMarkdownLink={onOpenMarkdownLink}
       resolveFileReference={resolveFileReference}
       taskHandoff={sessionOutputPreview}
-      copyAssistantReply={copyAssistantReply && entry.assistantMessage?.finalized !== false}
+      copyCode={canCopy}
     />
   );
   if (collapsed) {

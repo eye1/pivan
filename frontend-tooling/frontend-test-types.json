@@ -261,8 +261,8 @@
     "src/__tests__/CockpitActivityTiming.test.tsx": 3250,
     "src/__tests__/CockpitAiTraceArrowNavigation.test.tsx": 5712,
     "src/__tests__/CockpitAiTracePane.test.tsx": {
-      "bytes": 38536,
-      "reason": "Proves copy is bound to the selected original, excluding live, compact preview and non-reply activity."
+      "bytes": 38709,
+      "reason": "Keeps selected-original and ineligible-content coverage and verifies the message action stays in the Debug header."
     },
     "src/__tests__/CockpitCallbackCapture.test.tsx": 3824,
     "src/__tests__/CockpitContextComposition.test.tsx": {
@@ -316,8 +316,8 @@
     "src/__tests__/PiHarnessPanelForkConfirm.test.tsx": 6266,
     "src/__tests__/PiHarnessPanelStreamingRegression.test.tsx": 19472,
     "src/__tests__/PiMarkdown.test.tsx": {
-      "bytes": 11676,
-      "reason": "Asserts exact fenced-block payloads, keyboard focus and asynchronous clipboard feedback."
+      "bytes": 12478,
+      "reason": "Keeps literal payload and clipboard failure coverage and verifies the transient checkmark leaves the same focusable button in place."
     },
     "src/__tests__/PiModelAndSessionModals.test.tsx": 7923,
     "src/__tests__/PiReadFileReference.test.tsx": 1669,

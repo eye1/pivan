@@ -65,13 +65,17 @@ it("copies the completed assistant reply in the Cockpit feed without changing di
   const message = screen.getByRole("button", { name: "Copy message" });
   const code = screen.getByRole("button", { name: "Copy code" });
   const disclosure = message.closest("details");
-  expect(message.closest("summary")).toBeNull();
+  expect(message.closest("summary")).toBe(disclosure?.querySelector("summary"));
   expect(disclosure?.open).toBe(true);
   fireEvent.click(message);
   fireEvent.click(code);
   expect(writeText.mock.calls).toEqual([[reply], ["  printf 'hello'"]]);
   expect(await screen.findAllByText("Copied")).toHaveLength(2);
   expect(disclosure?.open).toBe(true);
+  toggle(disclosure!, false);
+  await act(async () => fireEvent.click(message));
+  expect(disclosure?.open).toBe(false);
+  expect(writeText).toHaveBeenNthCalledWith(3, reply);
   view.rerender(feed(log));
   expect(screen.queryByRole("button", { name: /^Copy (message|code)$/ })).toBeNull();
 });

@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import {
   ActivityEntry,
   PiTextBody,
+  ReplyCopyButton,
   type PiMarkdownLinkHandler,
 } from "../../session-interaction/ui/PiActivityEntry";
 import type { PiMarkdownFileReferenceResolver } from "../../session-interaction/domain/piMarkdown";
@@ -187,7 +188,10 @@ export function CockpitAiTracePane({
   function renderAiBrowseControls() {
     const isLatestActive = isAiPinnedToLatest && (!selectedAiMessage || isShowingLatestAiMessage);
     return (
-      <div className="task-cockpit-ai-browse-controls" aria-label="AI message browsing">
+      <div className="task-cockpit-ai-browse-controls" aria-label="AI message actions and browsing">
+        {copyMessage ? (
+          <ReplyCopyButton key={selectedAiMessage?.id} label="Copy message" text={copyMessage} />
+        ) : null}
         <button
           type="button"
           className="secondary-button compact-button"
@@ -362,6 +366,14 @@ export function CockpitAiTracePane({
 
   const selectedIsMessage = selectedAiMessage?.kind === "message";
   const selectedIsTool = selectedAiMessage?.kind === "tool";
+  const copyMessage =
+    selectedIsMessage &&
+    selectedAiMessage.hasCompleteAssistantBody &&
+    !selectedAiMessage.diagnostic &&
+    !selectedAiMessageIsStreaming &&
+    selectedAiMessage.body.trim()
+      ? selectedAiMessage.body
+      : null;
 
   return (
     <section ref={paneRef} className="cockpit-session-widget task-cockpit-ai-message-tab-widget">
@@ -403,7 +415,7 @@ export function CockpitAiTracePane({
                           : "")
                       }
                       renderMarkdown={true}
-                      copyAssistantReply={selectedAiMessage.hasCompleteAssistantBody}
+                      copyCode={copyMessage !== null}
                       onOpenMarkdownLink={onOpenMarkdownLink}
                       resolveFileReference={resolveFileReference}
                     />

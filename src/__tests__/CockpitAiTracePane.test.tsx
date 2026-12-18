@@ -148,7 +148,11 @@ describe("CockpitAiTracePane", () => {
     const view = renderAiTracePane({
       activityLog: [compact, { type: "text", delta: "**Current reply**", ts: 2 }],
     });
-    fireEvent.click(screen.getByRole("button", { name: "Copy message" }));
+    const message = screen.getByRole("button", { name: "Copy message" });
+    expect(message.closest(".cockpit-session-widget-header")).toContainElement(
+      screen.getByRole("heading", { name: "AI Trace" }),
+    );
+    fireEvent.click(message);
     expect(await screen.findByText("Copied")).toBeVisible();
     view.rerender(
       <CockpitAiTracePane

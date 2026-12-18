@@ -21,6 +21,7 @@ import {
   ToolUseEntry,
 } from "./PiToolActivityEntries";
 export { PiTextBody } from "./PiMarkdown";
+export { ReplyCopyButton } from "./ReplyCopyButton";
 export type { PiMarkdownLinkHandler } from "./PiMarkdown";
 
 export interface EntryProps {

@@ -404,6 +404,19 @@
   list-style: none;
 }
 
+.pi-entry-assistant > .pi-entry-summary:has(> .pi-assistant-summary-actions) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pi-assistant-summary-actions {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .pi-entry-collapsible > .pi-entry-summary::-webkit-details-marker {
   display: none;
 }
@@ -1203,26 +1216,64 @@
   line-height: 1.45;
 }
 
+.pi-entry-copyable-code {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  margin: 2px 0;
+  background: #16171a;
+  border-radius: 4px;
+}
+
+.pi-entry-copyable-code > pre {
+  margin: 0;
+  background: none;
+}
+
+.pi-entry-copyable-code > .pi-reply-copy {
+  margin: 3px 4px 0 0;
+}
+
 .pi-reply-copy {
-  display: flex;
-  flex-wrap: wrap;
+  display: inline-flex;
   align-items: center;
-  justify-content: flex-end;
-  gap: 4px 8px;
-  margin: 4px 0;
-  font:
-    11px/1.2 system-ui,
-    sans-serif;
-  color: #ced0d6;
+  gap: 4px;
 }
 
-.pi-reply-copy .secondary-button {
-  border-color: #9298a4;
+.pi-reply-copy-button {
+  border: 0;
+  border-radius: 4px;
+  color: var(--text-soft);
+  background: transparent;
+  cursor: pointer;
 }
 
-.pi-reply-copy .secondary-button:focus {
+.pi-reply-copy-button:hover {
+  background: var(--bg-surface);
+  color: var(--text-heading);
+}
+
+.pi-reply-copy-button.is-copied {
+  color: var(--success-fg);
+}
+
+.pi-reply-copy-button:focus-visible {
   outline: 2px solid var(--accent-strong);
   outline-offset: 1px;
+}
+
+.pi-reply-copy-status:not(.is-error) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.pi-reply-copy-status.is-error {
+  color: var(--danger-fg);
+  font-size: 11px;
 }
 
 .pi-entry-markdown pre code {
