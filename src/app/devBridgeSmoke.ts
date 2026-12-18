@@ -16,6 +16,35 @@ interface SmokeContext {
   dispatch: AppDispatch;
 }
 
+let clipboardCaptureActive = false;
+
+async function withInterceptedClipboard(
+  capture: (writes: string[]) => DevBridgeResult | Promise<DevBridgeResult>,
+): Promise<DevBridgeResult> {
+  if (clipboardCaptureActive) return fail("Another smoke clipboard capture is active");
+  const original = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+  const writes: string[] = [];
+  clipboardCaptureActive = true;
+  try {
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        writeText: async (text: string) => {
+          writes.push(text);
+        },
+      },
+    });
+    try {
+      return await capture(writes);
+    } finally {
+      if (original) Object.defineProperty(navigator, "clipboard", original);
+      else Reflect.deleteProperty(navigator, "clipboard");
+    }
+  } finally {
+    clipboardCaptureActive = false;
+  }
+}
+
 async function captureProtectedReport(expectedInstance: string): Promise<DevBridgeResult> {
   if (!import.meta.env.DEV) return fail("Protected report smoke is development-only");
   const about = await getAboutInfo();
@@ -30,19 +59,10 @@ async function captureProtectedReport(expectedInstance: string): Promise<DevBrid
     ?.closest('[role="dialog"]')
     ?.querySelector<HTMLButtonElement>(".status-details-footer .status-details-copy-btn");
   if (!report || !button) return fail("Open the current Remote CI report before copying");
-  const original = Object.getOwnPropertyDescriptor(navigator, "clipboard");
-  let clipboard: string | null = null;
-  try {
-    Object.defineProperty(navigator, "clipboard", {
-      configurable: true,
-      value: {
-        writeText: async (text: string) => {
-          clipboard = text;
-        },
-      },
-    });
+  return withInterceptedClipboard(async (writes) => {
     button.click();
     await Promise.resolve();
+    const clipboard = writes[writes.length - 1] ?? null;
     return {
       ok: clipboard !== null,
       interaction: "synthetic Copy owner with intercepted writeText; not native clipboard",
@@ -62,10 +82,63 @@ async function captureProtectedReport(expectedInstance: string): Promise<DevBrid
         scrollWidth: row.scrollWidth,
       })),
     };
-  } finally {
-    if (original) Object.defineProperty(navigator, "clipboard", original);
-    else Reflect.deleteProperty(navigator, "clipboard");
-  }
+  });
+}
+
+async function captureReplyCopy(
+  command: Extract<DevBridgeCommand, { type: "reply-copy-smoke" }>,
+  store: SmokeContext["store"],
+): Promise<DevBridgeResult> {
+  if (
+    !import.meta.env.DEV ||
+    !import.meta.env.VITE_PIVAN_DISPOSABLE_DEV_START ||
+    import.meta.env.VITE_PIVAN_DEMO === "1"
+  )
+    return fail("Reply copy smoke requires a fresh disposable dev launcher run");
+
+  const { surface, target, index = 0, expectedText } = command;
+  if (
+    (surface !== "session" && surface !== "debug") ||
+    (target !== "message" && target !== "code") ||
+    !Number.isInteger(index) ||
+    index < 0 ||
+    index > 31 ||
+    typeof expectedText !== "string" ||
+    expectedText.length > 65_536
+  )
+    return fail("Reply copy smoke requires a known surface, target, index and fixture text");
+
+  const about = await getAboutInfo();
+  const root = store.getState().workspace.summary?.root;
+  if (
+    !root?.endsWith("/reply-copy-fixture") ||
+    root !== command.expectedWorkspace ||
+    root !== about.workspaceRoot ||
+    !command.expectedInstance ||
+    command.expectedInstance !== about.devInstanceId ||
+    about.buildMode !== "development"
+  )
+    return fail("Reply copy smoke instance or fixture mismatch");
+
+  const panel = surface === "session" ? ".tab-session" : ".tab-ai";
+  const label = target === "message" ? "Copy message" : "Copy code";
+  const buttons = document.querySelectorAll<HTMLButtonElement>(
+    `.task-cockpit-pane ${panel} button.pi-reply-copy-button[aria-label="${label}"]`,
+  );
+  const button = Array.from(buttons).filter((candidate) => candidate.getClientRects().length > 0)[
+    index
+  ];
+  if (!button || button.disabled || button.getAttribute("aria-disabled") === "true")
+    return fail("Reply copy smoke requires a visible, enabled fixture Copy button");
+
+  return withInterceptedClipboard((writes) => {
+    button.click();
+    return writes.length === 1 && writes[0] === expectedText
+      ? { ok: true, synthetic: true, writeCount: 1 }
+      : fail("Synthetic reply Copy did not write the exact fixture text once", {
+          writeCount: writes.length,
+        });
+  });
 }
 
 async function handleGitBackgroundSmoke(
@@ -194,17 +267,7 @@ async function smokeEditShortcuts(
       return fail("Select fixture text inside the Markdown preview first");
     if (command.action === "copy-preview") {
       const expected = selection.toString();
-      const original = Object.getOwnPropertyDescriptor(navigator, "clipboard");
-      let clipboard: string | null = null;
-      try {
-        Object.defineProperty(navigator, "clipboard", {
-          configurable: true,
-          value: {
-            writeText: async (text: string) => {
-              clipboard = text;
-            },
-          },
-        });
+      return withInterceptedClipboard((writes) => {
         const event = new KeyboardEvent("keydown", {
           key: "c",
           metaKey: true,
@@ -212,13 +275,11 @@ async function smokeEditShortcuts(
           cancelable: true,
         });
         preview.dispatchEvent(event);
+        const clipboard = writes[writes.length - 1] ?? null;
         return event.defaultPrevented && clipboard === expected
           ? { ok: true, clipboard, synthetic: true }
           : fail("Synthetic Cmd+C did not copy the expected preview selection");
-      } finally {
-        if (original) Object.defineProperty(navigator, "clipboard", original);
-        else Reflect.deleteProperty(navigator, "clipboard");
-      }
+      });
     }
     const range = selection.getRangeAt(0).cloneRange();
     if (range.cloneContents().textContent === preview.textContent)
@@ -255,6 +316,7 @@ export async function handleDevBridgeSmoke(
         | "git-background-smoke"
         | "protected-report-smoke"
         | "edit-shortcuts-smoke"
+        | "reply-copy-smoke"
         | "kanban-velocity-smoke";
     }
   >,
@@ -277,6 +339,8 @@ export async function handleDevBridgeSmoke(
       return captureProtectedReport(command.expectedInstance);
     case "edit-shortcuts-smoke":
       return smokeEditShortcuts(command, store);
+    case "reply-copy-smoke":
+      return captureReplyCopy(command, store);
     case "kanban-velocity-smoke":
       return probeVelocityChart(command);
   }

@@ -168,6 +168,18 @@ retained escalation model, an idle stop notice and no input after a recorded
 operator wait. Inspect the Settings and Session captures. This fixture does not
 exercise a real provider or catalog, and the launcher stops its owned app afterward.
 
+## Cockpit reply Copy smoke
+
+Use a [disposable launcher](disposable-launcher.md) workspace named `reply-copy-fixture` with the launcher receipt and About information matched. Seed a synthetic task session using the [Sidebar AI Session recipe](#sidebar-ai-session-row-states); do not start a Pi worker. Load a completed text reply with `piRpc/activityLoaded`, using the same `sessionId` as the registered row. For example, the `entries` array can contain:
+
+````json
+[{ "type": "text", "delta": "**Fixture**\n\n```sh\n  echo 'a'\n```\n", "ts": 1 }]
+````
+
+Open the fixture's Session or Debug tab and wait for the intended Copy button. Send `reply-copy-smoke` via `scripts/dev_bridge.sh raw`, using the verified `expectedInstance` and absolute `expectedWorkspace` from the receipt, `surface: "session"` or `"debug"`, `target: "message"` or `"code"`, and `expectedText`. For this fixture the exact message is the `delta` above, including the final newline; the exact code body is `  echo 'a'`. The optional `index` defaults to zero and counts visible buttons for that target in the chosen pane.
+
+Success reports `synthetic: true` and `writeCount: 1`; failures don't return the captured text. Check the message and code in both tabs and verify a deliberately wrong expectation is rejected. This exercises the rendered Copy handler with intercepted `writeText`; it does not touch the system clipboard or prove native paste or trusted input.
+
 ## Saved operator-message indicator smoke
 
 Use `--source-harness --rpc-fixture operator-messages` with a disposable fixture

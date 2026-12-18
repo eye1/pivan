@@ -92,6 +92,15 @@ export type DevBridgeCommand = RequestFields &
         action: "copy-preview" | "select-preview" | "select-field";
       }
     | {
+        type: "reply-copy-smoke";
+        expectedInstance: string;
+        expectedWorkspace: string;
+        surface: "session" | "debug";
+        target: "message" | "code";
+        index?: number;
+        expectedText: string;
+      }
+    | {
         type: "kanban-velocity-smoke";
         expectedInstance: string;
         zoom?: { startValue: number; endValue: number };
