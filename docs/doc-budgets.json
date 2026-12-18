@@ -100,7 +100,7 @@
     {
       "path": "docs/kanban-workflows.md",
       "section": "(file)",
-      "bytes": 58101,
+      "bytes": 58098,
       "reason": "Separate task record and compatibility operations from live workflow, renderer and dispatcher contracts."
     },
     {

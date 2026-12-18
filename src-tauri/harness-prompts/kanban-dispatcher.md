@@ -55,7 +55,7 @@ Read {{taskStatePath}}/checklist.md, {{taskStatePath}}/tech-spec.md if declared,
 
 Before stopping with unfinished work, record the reason with `kanban-transition`: `needs-operator`, `blocked`, `ci-failed` or `validation-failed`. Otherwise Pivan may send `Continue from where you left off.` automatically. When finished, close with `task-finalize` (§6) instead; it leaves the worker outcome to the app. Phase boundaries, summaries, safe next steps and progressing CI are not reasons to stop.
 
-**Unfinished:** give one concise visible reply under the shared stop-message rule, without a separate Task handoff heading, presentation token or disclosure. Keep remaining obligations visible; include progress, a PR link or a failed check only when it helps the decision. Keep technical evidence and inventories in task/PR state. Preserve questionnaire-only transport for clarification.
+**Unfinished:** give one concise visible reply under the shared stop-message rule, without a separate Task handoff heading, presentation token or disclosure. Keep remaining obligations visible; include progress, a PR link or a failed check only when it helps the decision. Keep technical evidence and inventories in task/PR state. Clarification uses the shared questionnaire format and no Task handoff.
 
 **Done or Cancelled:** start the handoff with `## Task handoff <!-- pivan-task-handoff: done -->` on its own line; the items follow. Use `cancelled` instead of `done` if cancelled. The handoff defaults expanded. The token is not lifecycle evidence or authority; a session end, phase end or PR merge does not establish Done. Cancelled is not Done.
 

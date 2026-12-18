@@ -348,17 +348,21 @@ describe("Guided Create repository contracts", () => {
     const shared = bundledPrompt("questionnaire-clarification").content;
     for (const rule of [
       "including a single question",
-      "only a Pivan questionnaire block",
+      "decouple explanatory prose from the questionnaire form",
+      "normal readable Markdown first",
+      "Omit the Markdown preamble",
       "brief requirement-summary title",
       "`Questionnaire answers:`",
       "concrete options plus Other",
-      "do not repeat the questions inline",
+      "do not repeat the prose inside a prompt or option description",
+      "do not repeat the questionnaire's questions or options verbatim in the Markdown above",
       "short, specific option labels",
-      "optional brief description",
+      "optional brief one-line description",
       "distinguishing consequence",
       "scope, safety and uncertainty",
     ])
       expect(shared).toContain(rule);
+    expect(shared).not.toContain("only a Pivan questionnaire block");
     expect(shared).not.toContain('"style":"confirmation"');
   });
 
