@@ -257,7 +257,7 @@ fn append_user_activity(
     operator_key: fn(&str) -> String,
 ) {
     let text = message_content_text(message.get("content").unwrap_or(&JsonValue::Null));
-    let text = super::attachments::image_prompt_display_text(&text).unwrap_or(text);
+    let text = super::attachments::attachment_prompt_display_text(&text).unwrap_or(text);
     if !text.is_empty() {
         entries.push(serde_json::json!({
             "type": "user-input",

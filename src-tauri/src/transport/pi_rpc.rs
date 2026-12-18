@@ -323,6 +323,56 @@ pub(crate) async fn pi_rpc_prepare_guided_images(
 }
 
 #[tauri::command]
+pub(crate) fn pi_rpc_chat_drop_target(
+    target: String,
+    session_id: Option<String>,
+    webview: tauri::Webview,
+    ingress: State<pi_rpc_ops::chat_drop::DropIngress>,
+    rpc: State<RpcGlobalState>,
+) -> Result<(), String> {
+    if webview.label() != "main" {
+        return Err("Chat drops require the main composer".into());
+    }
+    ingress.target(&rpc, target, session_id)
+}
+
+#[tauri::command]
+pub(crate) async fn pi_rpc_claim_chat_drop(
+    ticket: String,
+    target: String,
+    webview: tauri::Webview,
+) -> Result<pi_attachments::drop_files::StageResult, String> {
+    if webview.label() != "main" {
+        return Err("Chat drops require the main composer".into());
+    }
+    let claim = webview
+        .state::<pi_rpc_ops::chat_drop::DropIngress>()
+        .claim(&webview.state::<RpcGlobalState>(), &ticket, &target)?;
+    tauri::async_runtime::spawn_blocking(move || claim.stage())
+        .await
+        .map_err(|error| format!("Drop preparation was interrupted: {error}"))?
+}
+
+#[tauri::command]
+pub(crate) fn pi_rpc_release_chat_drop(
+    session_id: String,
+    attachment_ids: Vec<String>,
+    state: State<RpcGlobalState>,
+) -> Result<(), String> {
+    if attachment_ids.len() > pi_attachments::drop_files::MAX_DROP_ITEMS {
+        return Err("Invalid dropped attachments".into());
+    }
+    let sessions = state
+        .0
+        .lock()
+        .map_err(|error| format!("Session registry unavailable: {error}"))?;
+    if let Some(handle) = sessions.get(&session_id) {
+        handle.chat_files.release(&attachment_ids)?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
 pub(crate) fn pi_rpc_send_input(
     session_id: String,
     message: String,
@@ -332,6 +382,55 @@ pub(crate) fn pi_rpc_send_input(
     streaming_behavior: Option<String>,
     state: State<RpcGlobalState>,
 ) -> Result<(), String> {
+    send_input(
+        DropPromptInput {
+            session_id,
+            message,
+            images,
+            request_id,
+            streaming_behavior,
+            attachment_ids: vec![],
+        },
+        operator_input == Some(true),
+        &state,
+    )
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct DropPromptInput {
+    session_id: String,
+    message: String,
+    images: Option<Vec<pivan_domain::pi_history::attachments::PiRpcPromptImageInput>>,
+    request_id: Option<String>,
+    streaming_behavior: Option<String>,
+    attachment_ids: Vec<String>,
+}
+
+#[tauri::command]
+pub(crate) fn pi_rpc_send_attached_input(
+    input: DropPromptInput,
+    state: State<RpcGlobalState>,
+) -> Result<(), String> {
+    if input.attachment_ids.is_empty() {
+        return Err("No dropped attachments to send".into());
+    }
+    send_input(input, true, &state)
+}
+
+fn send_input(
+    input: DropPromptInput,
+    operator_input: bool,
+    state: &RpcGlobalState,
+) -> Result<(), String> {
+    let DropPromptInput {
+        session_id,
+        message,
+        images,
+        request_id,
+        streaming_behavior,
+        attachment_ids,
+    } = input;
     if let Some(behavior) = streaming_behavior.as_deref() {
         if !matches!(behavior, "steer" | "followUp") {
             return Err(format!("Unsupported streamingBehavior: {behavior}"));
@@ -342,7 +441,7 @@ pub(crate) fn pi_rpc_send_input(
         .get_mut(&session_id)
         .ok_or_else(|| format!("Session {session_id} not found"))?;
     let images = images.unwrap_or_default();
-    if operator_input == Some(true) {
+    if operator_input {
         if let Some(channel) = &handle.start_channel {
             channel
                 .lock()
@@ -351,9 +450,10 @@ pub(crate) fn pi_rpc_send_input(
         }
         handle.reset_auto_continue()?;
     }
-    handle.send_prompt_with_id(
+    handle.send_prompt_with_attachments(
         &message,
         &images,
+        &attachment_ids,
         request_id.as_deref(),
         streaming_behavior.as_deref(),
     )

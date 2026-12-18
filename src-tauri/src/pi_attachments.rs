@@ -13,6 +13,10 @@ static TEMP_IMAGE_ATTACHMENT_COUNTER: AtomicU64 = AtomicU64::new(1);
 #[path = "pi_attachments/temp_storage.rs"]
 mod temp_storage;
 use temp_storage::TempImageRoot;
+#[path = "pi_attachments/drop_files.rs"]
+pub(crate) mod drop_files;
+#[path = "pi_attachments/drop_storage.rs"]
+mod drop_storage;
 
 #[cfg(test)]
 #[path = "pi_attachments/guided_tests.rs"]
@@ -200,7 +204,8 @@ impl PromptImages {
         &mut self,
         message: &str,
         images: &[PiRpcPromptImageInput],
-    ) -> Result<serde_json::Value, String> {
+        dropped: Option<&mut drop_files::PreparedDrop>,
+    ) -> Result<serde_json::Map<String, serde_json::Value>, String> {
         let owned = GuidedImages::copy_sources(images)?;
         let references: Vec<_> = owned
             .manifest()
@@ -210,14 +215,24 @@ impl PromptImages {
                 mime_type: image.mime_type.clone(),
             })
             .collect();
-        let payload_images = prompt_images_from_temp_files(&references)?;
-        let model_message = pivan_domain::pi_history::attachments::prompt_with_image_sources(
-            message,
-            owned.manifest(),
-        )?;
-        let payload =
-            serde_json::json!({"type":"prompt", "message":model_message, "images":payload_images});
-        self.0.push(owned);
+        let mut payload_images = prompt_images_from_temp_files(&references)?;
+        let mut sources = owned.manifest().to_vec();
+        if let Some(dropped) = dropped {
+            payload_images.append(&mut dropped.inline_images);
+            sources.append(&mut dropped.image_sources);
+        }
+        let model_message =
+            pivan_domain::pi_history::attachments::prompt_with_image_sources(message, &sources)?;
+        let mut payload = serde_json::Map::from_iter([
+            ("type".into(), serde_json::Value::String("prompt".into())),
+            ("message".into(), serde_json::Value::String(model_message)),
+        ]);
+        if !payload_images.is_empty() {
+            payload.insert("images".into(), serde_json::Value::Array(payload_images));
+        }
+        if !owned.manifest().is_empty() {
+            self.0.push(owned);
+        }
         Ok(payload)
     }
 }

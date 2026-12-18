@@ -110,7 +110,7 @@ fn apply_session_message_meta(meta: &mut SessionMeta, entry: &JsonValue) {
         return;
     };
     let text = message_content_label_text(content);
-    let text = super::attachments::image_prompt_display_text(&text).unwrap_or(text);
+    let text = super::attachments::attachment_prompt_display_text(&text).unwrap_or(text);
     if !text.is_empty() {
         meta.label = truncate_session_label(&text);
     }

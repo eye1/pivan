@@ -175,6 +175,9 @@ fn register_invoke_handlers(
         transport::pi_rpc::pi_rpc_create_temp_image_attachment,
         transport::pi_rpc::pi_rpc_delete_temp_image_attachment,
         transport::pi_rpc::pi_rpc_prepare_guided_images, transport::pi_rpc::pi_rpc_send_input,
+        transport::pi_rpc::pi_rpc_send_attached_input,
+        transport::pi_rpc::pi_rpc_chat_drop_target, transport::pi_rpc::pi_rpc_claim_chat_drop,
+        transport::pi_rpc::pi_rpc_release_chat_drop,
         transport::pi_rpc::pi_rpc_send_answer, transport::pi_rpc::pi_rpc_send_abort,
         transport::pi_rpc::pi_rpc_resolve_session_path, transport::pi_rpc::pi_rpc_send_raw,
         transport::frontend_recovery_begin, transport::frontend_recovery_save,
@@ -216,6 +219,8 @@ pub fn run() {
             .manage(storage_usage::StorageUsageState::default())
             .manage(Arc::new(LocalCiHistory::default()))
             .manage(RpcGlobalState::new())
+            .manage(pi_rpc_ops::chat_drop::DropIngress::default())
+            .on_window_event(pi_rpc_ops::chat_drop::on_window_event)
             .manage(pi_auth_ops::PiAuthOperationRegistry::default())
             .setup(|app| setup_app_runtime(app))
             .plugin(quit_confirmation::plugin())
@@ -309,7 +314,13 @@ fn setup_app_runtime(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Err
 
     #[cfg(target_os = "macos")]
     native_edit_menu::listen_for_availability(app.handle());
-    dev_bridge::start(app.handle().clone());
+    dev_bridge::start(
+        app.handle().clone(),
+        #[cfg(debug_assertions)]
+        Some(pi_rpc_ops::chat_drop_fixture::exercise),
+        #[cfg(not(debug_assertions))]
+        None,
+    );
     Ok(())
 }
 

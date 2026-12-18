@@ -160,6 +160,10 @@
     "streaming_behavior",
     "state"
   ],
+  "pi_rpc_send_attached_input": ["input", "state"],
+  "pi_rpc_chat_drop_target": ["target", "session_id", "webview", "ingress", "rpc"],
+  "pi_rpc_claim_chat_drop": ["ticket", "target", "webview"],
+  "pi_rpc_release_chat_drop": ["session_id", "attachment_ids", "state"],
   "pi_rpc_send_answer": ["session_id", "question_id", "value", "state"],
   "pi_rpc_send_abort": ["session_id", "state"],
   "pi_rpc_resolve_session_path": ["session_path"],

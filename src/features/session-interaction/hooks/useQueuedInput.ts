@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
 import { piRpcSendInput, piRpcSendRaw } from "../../../services/piRpc";
-import type { PendingPiImageAttachment } from "../../../services/piImageAttachments";
+import type { ComposerAttachment } from "./useComposerAttachments";
 import { formatError } from "../../../lib/format";
 import type { AppDispatch } from "../../../store/store";
 import {
@@ -27,6 +27,7 @@ export type QueuedInputControls = ReturnType<typeof useQueuedInput>;
 
 export function useQueuedInput({
   sessionId,
+  identity,
   session,
   dispatch,
   inputText,
@@ -35,17 +36,18 @@ export function useQueuedInput({
   attachmentOwner,
 }: {
   sessionId: string;
+  identity: string;
   session?: { queuedInput?: QueuedInput; queuedInputReturn?: QueuedInputReturn } | null;
   dispatch: AppDispatch;
   inputText: string;
   setInputText: (text: string) => void;
   inputRef: MutableRefObject<HTMLTextAreaElement | null>;
-  attachmentOwner: QueuedAttachmentOwner<PendingPiImageAttachment>;
+  attachmentOwner: QueuedAttachmentOwner<ComposerAttachment>;
 }) {
   const { queuedInput, queuedInputReturn } = session ?? {};
   const [notice, setNotice] = useState<string | null>(null);
   const appliedReturnRef = useRef(0);
-  const [held] = useState(createQueuedAttachmentHold<PendingPiImageAttachment>);
+  const [held] = useState(createQueuedAttachmentHold<ComposerAttachment>);
   const ownerRef = useRef(attachmentOwner);
 
   useEffect(() => {
@@ -58,7 +60,7 @@ export function useQueuedInput({
 
   useEffect(() => {
     return () => held.releaseAll(ownerRef.current.release);
-  }, [held, sessionId]);
+  }, [held, identity, sessionId]);
 
   useEffect(() => {
     if (!queuedInputReturn || queuedInputReturn.id <= appliedReturnRef.current) return;
@@ -75,7 +77,7 @@ export function useQueuedInput({
   );
 
   const queueMessage = useCallback(
-    (text: string, mode: QueuedInputMode, attachments: readonly PendingPiImageAttachment[] = []) =>
+    (text: string, mode: QueuedInputMode, attachments: readonly ComposerAttachment[] = []) =>
       requestQueuedInput(
         { occupied: Boolean(queuedInput), text, mode, attachments },
         {
@@ -84,7 +86,10 @@ export function useQueuedInput({
           hold: held.hold,
           record: (input) => dispatch(queuedInputRequested({ sessionId, ...input })),
           clearDraft: () => setInputText(""),
-          send: (text, images, id, mode) => piRpcSendInput(sessionId, text, images, true, id, mode),
+          send: (text, images, id, mode, attachmentIds) =>
+            attachmentIds
+              ? piRpcSendInput(sessionId, text, images, true, id, mode, attachmentIds)
+              : piRpcSendInput(sessionId, text, images, true, id, mode),
           rejected: (requestId, error) => {
             dispatch(queuedInputRejected({ sessionId, requestId }));
             diagnose(error, "queue Pi input");

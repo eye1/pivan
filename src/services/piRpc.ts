@@ -190,11 +190,24 @@ export function piRpcSendInput(
   operatorInput = false,
   requestId?: string,
   streamingBehavior?: PiRpcStreamingBehavior,
+  attachmentIds?: readonly string[],
 ): Promise<void> {
+  const input = {
+    sessionId,
+    message,
+    images: images?.length ? images : null,
+    requestId,
+    streamingBehavior,
+  };
+  if (attachmentIds?.length) {
+    if (!operatorInput)
+      return Promise.reject(new Error("Dropped attachments require explicit operator submission"));
+    return invoke<void>("pi_rpc_send_attached_input", { input: { ...input, attachmentIds } });
+  }
   return invoke<void>("pi_rpc_send_input", {
     sessionId,
     message,
-    images: images && images.length > 0 ? images : null,
+    images: input.images,
     ...(operatorInput ? { operatorInput: true } : {}),
     ...(requestId ? { requestId } : {}),
     ...(streamingBehavior ? { streamingBehavior } : {}),

@@ -1,7 +1,8 @@
 import React from "react";
 import type { PendingPiImageAttachment } from "../../../services/piImageAttachments";
-import { piImageAttachmentActivityLabel } from "../domain/piImageActivity";
+import { attachmentOnlyLabel } from "../application/inputCommands";
 import type { QueuedInputControls } from "../hooks/useQueuedInput";
+import type { ComposerAttachment } from "../hooks/useComposerAttachments";
 
 interface AutocompleteItem {
   name: string;
@@ -34,6 +35,51 @@ function formatAttachmentSize(byteSize: number): string {
   return `${mib.toFixed(mib < 10 ? 1 : 0)} MiB`;
 }
 
+function PendingAttachments({
+  items,
+  onRemove,
+}: {
+  items: readonly ComposerAttachment[];
+  onRemove?: (id: string) => void;
+}) {
+  if (!items.length) return null;
+  const kind = items.every((attachment) => attachment.mimeType) ? "image attachment" : "attachment";
+  return (
+    <div
+      className="pi-pending-attachments"
+      aria-label={`${items.length} pending ${kind}${items.length === 1 ? "" : "s"}`}
+    >
+      {items.map((attachment, index) => {
+        const label = attachment.name?.trim() || `Pasted image ${index + 1}`;
+        return (
+          <div className="pi-pending-attachment" key={attachment.id}>
+            {attachment.previewUrl && (
+              <img className="pi-pending-attachment-preview" src={attachment.previewUrl} alt="" />
+            )}
+            <div className="pi-pending-attachment-details">
+              <span className="pi-pending-attachment-name" title={label}>
+                {label}
+              </span>
+              <span className="pi-pending-attachment-meta">
+                {attachment.mimeType ? `${attachment.mimeType} · ` : ""}
+                {formatAttachmentSize(attachment.byteSize)}
+              </span>
+            </div>
+            <button
+              type="button"
+              className="secondary-button compact-button pi-pending-attachment-remove"
+              aria-label={`Remove ${label}`}
+              onClick={() => onRemove?.(attachment.id)}
+            >
+              Remove
+            </button>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 export function PiHarnessInputBar({
   inputRef,
   acRef,
@@ -45,6 +91,9 @@ export function PiHarnessInputBar({
   autocompleteItems,
   autocompleteIdx,
   pendingImageAttachments = [],
+  attachments = pendingImageAttachments,
+  dropStatus,
+  dropPreparing = false,
   queue,
   onInputChange,
   onSelect,
@@ -64,6 +113,9 @@ export function PiHarnessInputBar({
   autocompleteItems: AutocompleteItem[];
   autocompleteIdx: number;
   pendingImageAttachments?: readonly PendingPiImageAttachment[];
+  attachments?: readonly ComposerAttachment[];
+  dropStatus?: string;
+  dropPreparing?: boolean;
   queue?: Pick<QueuedInputControls, "entry" | "notice" | "cancelQueued">;
   onInputChange: (value: string) => void;
   onSelect?: React.ReactEventHandler<HTMLTextAreaElement>;
@@ -75,12 +127,12 @@ export function PiHarnessInputBar({
 }) {
   const queuedInput = queue?.entry;
   const queueNotice = queue?.notice;
-  const hasPendingAttachments = pendingImageAttachments.length > 0;
+  const hasPendingAttachments = attachments.length > 0;
   const showQueueActions = isRunning && !isCompacting;
-  const canSubmit = Boolean(inputText.trim()) || hasPendingAttachments;
+  const canSubmit = !dropPreparing && (Boolean(inputText.trim()) || hasPendingAttachments);
   const canQueue = isConnected && canSubmit && !queuedInput;
   const queuedLabel = queuedInput
-    ? queuedInput.text || piImageAttachmentActivityLabel(queuedInput.imageCount ?? 0)
+    ? queuedInput.text || attachmentOnlyLabel(queuedInput.imageCount ?? 0, queuedInput.fileCount)
     : "";
   const placeholder = !isConnected
     ? "Connecting..."
@@ -118,6 +170,11 @@ export function PiHarnessInputBar({
             <span className="pi-queued-input-text" title={queuedLabel}>
               {queuedLabel}
             </span>
+            {queuedInput.text && queuedInput.fileCount ? (
+              <span className="pi-queued-input-images">
+                · {queuedInput.fileCount === 1 ? "1 file" : `${queuedInput.fileCount} files`}
+              </span>
+            ) : null}
             {queuedInput.text && queuedInput.imageCount ? (
               <span className="pi-queued-input-images">
                 · {queuedInput.imageCount === 1 ? "1 image" : `${queuedInput.imageCount} images`}
@@ -140,40 +197,12 @@ export function PiHarnessInputBar({
             {queueNotice}
           </div>
         )}
-        {hasPendingAttachments && (
-          <div
-            className="pi-pending-attachments"
-            aria-label={`${pendingImageAttachments.length} pending image attachment${pendingImageAttachments.length === 1 ? "" : "s"}`}
-          >
-            {pendingImageAttachments.map((attachment, index) => {
-              const label = attachment.name?.trim() || `Pasted image ${index + 1}`;
-              return (
-                <div className="pi-pending-attachment" key={attachment.id}>
-                  <img
-                    className="pi-pending-attachment-preview"
-                    src={attachment.previewUrl}
-                    alt=""
-                    aria-hidden="true"
-                  />
-                  <div className="pi-pending-attachment-details">
-                    <span className="pi-pending-attachment-name">{label}</span>
-                    <span className="pi-pending-attachment-meta">
-                      {attachment.mimeType} · {formatAttachmentSize(attachment.byteSize)}
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    className="secondary-button compact-button pi-pending-attachment-remove"
-                    aria-label={`Remove ${label}`}
-                    onClick={() => onRemoveImageAttachment?.(attachment.id)}
-                  >
-                    Remove
-                  </button>
-                </div>
-              );
-            })}
+        {dropStatus && (
+          <div className="pi-drop-status" role="status">
+            {dropStatus}
           </div>
         )}
+        <PendingAttachments items={attachments} onRemove={onRemoveImageAttachment} />
         <textarea
           ref={inputRef}
           className="pi-input-textarea"

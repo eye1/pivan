@@ -58,6 +58,10 @@ impl SessionToolBoundaryGuard {
         self.enabled
     }
 
+    pub(crate) fn is_strict(&self) -> bool {
+        self.enabled && self.mode == "strict"
+    }
+
     pub(crate) fn config_path(&self) -> PathBuf {
         self.directory.path().join("config.json")
     }

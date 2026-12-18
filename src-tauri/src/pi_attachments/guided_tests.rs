@@ -298,11 +298,11 @@ fn ordinary_chat_preserves_its_existing_image_count_semantics_without_relaxing_g
     let inputs = vec![reference(&image); 9];
     assert!(GuidedImages::prepare(&inputs).is_err());
     let mut ordinary = PromptImages::default();
-    let payload = ordinary.prepare_prompt("", &inputs).unwrap();
+    let payload = ordinary.prepare_prompt("", &inputs, None).unwrap();
     assert_eq!(payload["images"].as_array().unwrap().len(), 9);
     assert_eq!(ordinary.source_paths().len(), 9);
     assert_eq!(
-        pivan_domain::pi_history::attachments::image_prompt_display_text(
+        pivan_domain::pi_history::attachments::attachment_prompt_display_text(
             payload["message"].as_str().unwrap()
         )
         .as_deref(),
@@ -318,10 +318,10 @@ fn ordinary_batches_are_isolated_and_failed_preparation_preserves_older_sources(
     let mut first = PromptImages::default();
     let mut second = PromptImages::default();
     let first_payload = first
-        .prepare_prompt("first", &[reference(&original)])
+        .prepare_prompt("first", &[reference(&original)], None)
         .unwrap();
     let second_payload = second
-        .prepare_prompt("second", &[reference(&original)])
+        .prepare_prompt("second", &[reference(&original)], None)
         .unwrap();
     let first_sources = first.source_paths();
     let second_sources = second.source_paths();
@@ -339,7 +339,7 @@ fn ordinary_batches_are_isolated_and_failed_preparation_preserves_older_sources(
         mime_type: "image/png".into(),
     };
     assert!(first
-        .prepare_prompt("partial", &[reference(&original), missing])
+        .prepare_prompt("partial", &[reference(&original), missing], None)
         .is_err());
     assert_eq!(first.source_paths(), first_sources);
     let traversal = PiRpcPromptImageInput {
@@ -361,7 +361,9 @@ fn ordinary_batches_are_isolated_and_failed_preparation_preserves_older_sources(
         ),
         mime_type: "image/png".into(),
     };
-    assert!(first.prepare_prompt("traversal", &[traversal]).is_err());
+    assert!(first
+        .prepare_prompt("traversal", &[traversal], None)
+        .is_err());
     drop(first);
     assert!(!Path::new(&first_sources[0]).exists());
     assert!(Path::new(&second_sources[0]).exists());

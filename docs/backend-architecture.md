@@ -564,13 +564,12 @@ argument precedence. Application contracts use no Tauri or native effect types.
   validation, turn and idle eligibility, caps and escalation. Native owns settings
   file I/O, task authority checks, Pi requests and continuation input, Kanban and
   trace recording, and progress emission.
-- **Resources:** idle retains admission. Close removes the handle, invalidates
-  channels, signals the child and removes numeric cockpit registration. Drop
-  removes shell context, the managed-Python shim and session-owned image copies,
-  not retained task destinations. Ordinary prompt batches survive composer cleanup,
-  later turns and uncertain writes. Identity change drops ordinary and guided
-  sources before transport; exact guided initial references reuse their staged
-  manifest. Process-group receipts outlive handles for retention safety. Native
+- **Resources:** idle retains admission. Close removes the handle, invalidates channels,
+  signals the child and removes numeric cockpit registration. Drop cleans shell context,
+  the managed-Python shim and session copies, not retained task destinations. Ordinary
+  image batches survive composer cleanup, later turns and uncertain writes. Identity
+  commands drop image sources before transport. [Chat drop copies](session-interaction.md#drop-files-into-chat)
+  follow confirmed changes. Process-group receipts outlive handles.
   `session_id_ops.rs` owns atomic allocation and map locking.
 - **Tool guard:** `tool_boundary_guard.rs` enables the session's atomic config
   before spawn and binds it to the exact handle before workers or initial prompt.

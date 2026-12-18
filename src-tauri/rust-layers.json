@@ -130,8 +130,8 @@
     },
     {
       "path": "src/dev_bridge.rs",
-      "bytes": 13650,
-      "reason": "Bounds the native development bridge entrypoint and request routing."
+      "bytes": 14287,
+      "reason": "Dispatch the optional disposable chat-drop smoke command through a composition-supplied native fixture handler."
     },
     {
       "path": "src/git_ops/comparison.rs",
@@ -225,8 +225,8 @@
     },
     {
       "path": "src/lib.rs",
-      "bytes": 14112,
-      "reason": "Main Tauri entry point with registration handler list at the outer process boundary."
+      "bytes": 14606,
+      "reason": "Wire native chat-drop commands, event admission and the debug-only disposable fixture at the Tauri composition root."
     }
   ]
 }

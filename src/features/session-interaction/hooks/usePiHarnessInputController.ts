@@ -4,7 +4,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type ClipboardEvent,
   type KeyboardEvent,
   type MutableRefObject,
 } from "react";
@@ -21,29 +20,17 @@ import {
   submitComposerPrompt,
   type QueuedInputMode,
 } from "../application/inputCommands";
-import {
-  prepareComposerAttachments,
-  type QueuedAttachmentOwner,
-} from "../application/composerAttachments";
+import type { QueuedAttachmentOwner } from "../application/composerAttachments";
+import { useComposerAttachments, type ComposerAttachment } from "./useComposerAttachments";
 import {
   navigatePromptHistory,
   promptHistoryPriority,
   retainPromptHistoryPosition,
   type PromptHistoryPosition,
 } from "../domain/piPromptHistory";
-import {
-  piRpcDeleteTempImageAttachment,
-  piRpcSendAbort,
-  piRpcSendInput,
-  piRpcSendRaw,
-} from "../../../services/piRpc";
+import { piRpcSendAbort, piRpcSendInput, piRpcSendRaw } from "../../../services/piRpc";
 import { formatError } from "../../../lib/format";
 import { useQueuedInput } from "./useQueuedInput";
-import {
-  createPendingPiImageAttachment,
-  imageFilesFromClipboardPaste,
-  type PendingPiImageAttachment,
-} from "../../../services/piImageAttachments";
 import type { AppDispatch } from "../../../store/store";
 import {
   sessionError,
@@ -64,6 +51,8 @@ interface AutocompleteController {
 
 interface UsePiHarnessInputControllerArgs {
   sessionId: string;
+  attachmentIdentity?: string;
+  dropEnabled?: boolean;
   inputText: string;
   setInputText: (text: string) => void;
   inputRef: MutableRefObject<HTMLTextAreaElement | null>;
@@ -86,6 +75,8 @@ interface UsePiHarnessInputControllerArgs {
 
 export function usePiHarnessInputController({
   sessionId,
+  attachmentIdentity = sessionId,
+  dropEnabled = false,
   inputText,
   setInputText,
   inputRef,
@@ -108,22 +99,6 @@ export function usePiHarnessInputController({
   const [fallbackCompactionRequests] = useState(createCompactionRequestTracker);
   const compactRequests = compactionRequests ?? fallbackCompactionRequests;
   const historyPosition = useRef<PromptHistoryPosition>(null);
-  const [pendingImageAttachments, setPendingImageAttachments] = useState<
-    PendingPiImageAttachment[]
-  >([]);
-  const pendingImageAttachmentsRef = useRef<PendingPiImageAttachment[]>([]);
-  const updatePendingImageAttachments = useCallback(
-    (update: (current: PendingPiImageAttachment[]) => PendingPiImageAttachment[]) => {
-      const next = update(pendingImageAttachmentsRef.current);
-      pendingImageAttachmentsRef.current = next;
-      setPendingImageAttachments(next);
-    },
-    [],
-  );
-  const pasteGenerationRef = useRef(0);
-  const cleanupImageAttachmentRef = useRef<(attachment: PendingPiImageAttachment) => void>(
-    () => {},
-  );
 
   const moveInputCaretToEnd = useCallback(() => {
     const input = inputRef.current;
@@ -165,72 +140,22 @@ export function usePiHarnessInputController({
     [dispatch, sessionId],
   );
 
-  const cleanupImageAttachment = useCallback(
-    (attachment: PendingPiImageAttachment) => {
-      URL.revokeObjectURL(attachment.previewUrl);
-      void Promise.resolve(piRpcDeleteTempImageAttachment(attachment.tempPath)).catch(
-        (error: unknown) => {
-          surfaceAttachmentError(error, "clean up pasted image attachment");
-        },
-      );
-    },
-    [surfaceAttachmentError],
-  );
-
-  const cleanupImageAttachments = useCallback(
-    (attachments: readonly PendingPiImageAttachment[]) => {
-      attachments.forEach(cleanupImageAttachment);
-    },
-    [cleanupImageAttachment],
-  );
-
-  const handleRemoveImageAttachment = useCallback(
-    (id: string) => {
-      updatePendingImageAttachments((current) => {
-        const removed = current.find((attachment) => attachment.id === id);
-        if (removed) cleanupImageAttachment(removed);
-        return current.filter((attachment) => attachment.id !== id);
-      });
-    },
-    [cleanupImageAttachment, updatePendingImageAttachments],
-  );
-
-  const handlePaste = useCallback(
-    (event: ClipboardEvent<HTMLTextAreaElement>) => {
-      const files = imageFilesFromClipboardPaste(event.nativeEvent);
-      if (files.length === 0) return;
-      event.preventDefault();
-      const generation = pasteGenerationRef.current;
-      void prepareComposerAttachments(files, {
-        prepare: createPendingPiImageAttachment,
-        isCurrent: () => generation === pasteGenerationRef.current,
-        release: cleanupImageAttachments,
-        failed: (error) => surfaceAttachmentError(error, "attach pasted image"),
-        add: (attachments) =>
-          updatePendingImageAttachments((current) => [...current, ...attachments]),
-      });
-    },
-    [cleanupImageAttachments, surfaceAttachmentError, updatePendingImageAttachments],
-  );
-
-  useEffect(() => {
-    cleanupImageAttachmentRef.current = cleanupImageAttachment;
-  }, [cleanupImageAttachment]);
-
-  useEffect(() => {
-    let cancelled = false;
-    globalThis.queueMicrotask(() => {
-      if (!cancelled) updatePendingImageAttachments(() => []);
-    });
-    return () => {
-      cancelled = true;
-      pasteGenerationRef.current += 1;
-      pendingImageAttachmentsRef.current.forEach((attachment) => {
-        cleanupImageAttachmentRef.current(attachment);
-      });
-      pendingImageAttachmentsRef.current = [];
-    };
-  }, [sessionId, updatePendingImageAttachments]);
+  const {
+    attachments,
+    current: pendingAttachments,
+    restore,
+    release,
+    remove: handleRemoveImageAttachment,
+    take,
+    paste: handlePaste,
+    drop: { status: dropStatus, preparing: dropPreparing, isPreparing, discardPreparation },
+  } = useComposerAttachments({
+    sessionId,
+    identity: attachmentIdentity,
+    dropEnabled: canSend && dropEnabled,
+    inputRef,
+    onError: surfaceAttachmentError,
+  });
 
   const handlePromptHistoryNavigation = useCallback(
     (event: KeyboardEvent): boolean => {
@@ -294,16 +219,14 @@ export function usePiHarnessInputController({
     ],
   );
 
-  const clearAttachments = useCallback(() => {
-    updatePendingImageAttachments(() => []);
-  }, [updatePendingImageAttachments]);
+  const clearAttachments = useCallback(() => take(), [take]);
 
   const submitPrompt = useCallback(
-    (text: string, attachments: PendingPiImageAttachment[]) => {
+    (text: string, attachments: ComposerAttachment[]) => {
       void submitComposerPrompt(
         { sessionId, text, attachments },
         {
-          clearAttachments,
+          clearAttachments: () => take(attachments),
           beforeSubmit: onPromptSubmit,
           newRequestId: () => crypto.randomUUID(),
           record: (text, requestId, imageCount) => {
@@ -312,35 +235,29 @@ export function usePiHarnessInputController({
           },
           send: piRpcSendInput,
           fail: surfaceRpcSendFailure,
-          release: cleanupImageAttachments,
+          release,
         },
       );
     },
-    [
-      cleanupImageAttachments,
-      clearAttachments,
-      dispatch,
-      onPromptSubmit,
-      sessionId,
-      surfaceRpcSendFailure,
-    ],
+    [release, take, dispatch, onPromptSubmit, sessionId, surfaceRpcSendFailure],
   );
 
   const handleQuestionnaireAnswers = useCallback(
-    (message: string) =>
+    (message: string) => {
+      if (isPreparing()) return;
       sendComposerQuestionnaire(message, { canSend, isRunning, isCompacting }, (text) =>
-        submitPrompt(text, pendingImageAttachmentsRef.current),
-      ),
-    [canSend, isRunning, isCompacting, submitPrompt],
+        submitPrompt(
+          text,
+          pendingAttachments.current.filter((item) => item.mimeType),
+        ),
+      );
+    },
+    [canSend, isRunning, isCompacting, isPreparing, pendingAttachments, submitPrompt],
   );
 
-  const queuedAttachmentOwner = useMemo<QueuedAttachmentOwner<PendingPiImageAttachment>>(
-    () => ({
-      restore: (attachments) =>
-        updatePendingImageAttachments((current) => [...current, ...attachments]),
-      release: cleanupImageAttachments,
-    }),
-    [cleanupImageAttachments, updatePendingImageAttachments],
+  const queuedAttachmentOwner = useMemo<QueuedAttachmentOwner<ComposerAttachment>>(
+    () => ({ restore, release }),
+    [restore, release],
   );
 
   const queue = useQueuedInput({
@@ -350,18 +267,20 @@ export function usePiHarnessInputController({
     inputText,
     setInputText,
     inputRef,
+    identity: attachmentIdentity,
     attachmentOwner: queuedAttachmentOwner,
   });
 
   const { queueMessage, cancelQueued } = queue;
 
   const handleSend = useCallback(
-    (forceText?: string, queueMode: QueuedInputMode = "followUp") =>
-      sendComposerInput(
+    (forceText?: string, queueMode: QueuedInputMode = "followUp") => {
+      if (isPreparing()) return false;
+      return sendComposerInput(
         {
           raw: forceText ?? inputText,
           queueMode,
-          attachments: pendingImageAttachmentsRef.current,
+          attachments: pendingAttachments.current,
           canSend,
           isRunning,
           isCompacting,
@@ -375,10 +294,13 @@ export function usePiHarnessInputController({
           prompt: submitPrompt,
           reject: (message) => dispatch(sessionError({ sessionId, message, quiet: true })),
         },
-      ),
+      );
+    },
     [
       canSend,
       clearAttachments,
+      isPreparing,
+      pendingAttachments,
       dispatch,
       executeAction,
       inputText,
@@ -427,10 +349,9 @@ export function usePiHarnessInputController({
           return;
         }
         if (inputText.length > 0) setInputText("");
-        if (pendingImageAttachments.length > 0) {
-          cleanupImageAttachments(pendingImageAttachments);
-          updatePendingImageAttachments(() => []);
-        }
+        discardPreparation();
+        release(pendingAttachments.current);
+        clearAttachments();
         return;
       }
       if (event.key === "Escape") {
@@ -455,16 +376,17 @@ export function usePiHarnessInputController({
       cancelQueued,
       dispatch,
       handlePromptHistoryNavigation,
-      cleanupImageAttachments,
+      clearAttachments,
+      discardPreparation,
       handleSend,
       inputText,
       isCompacting,
       isRecoveringConnection,
       isRunning,
-      pendingImageAttachments,
+      pendingAttachments,
+      release,
       sessionId,
       setInputText,
-      updatePendingImageAttachments,
     ],
   );
 
@@ -474,7 +396,7 @@ export function usePiHarnessInputController({
     handleKeyDown,
     handlePaste,
     handleRemoveImageAttachment,
-    pendingImageAttachments,
-    inputBarState: { pendingImageAttachments, queue },
+    pendingImageAttachments: attachments.filter((item) => item.mimeType),
+    inputBarState: { attachments, queue, dropStatus, dropPreparing },
   };
 }

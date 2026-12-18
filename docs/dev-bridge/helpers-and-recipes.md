@@ -113,6 +113,22 @@ The command sends a synthetic Tauri event to the normal drop listener. Assert
 highlight and clash controls, final bytes and which originals remain. Inspect
 and record the captures; this does not prove a trusted Finder drag.
 
+## Synthetic chat file drop
+
+Use a fresh disposable `pi-fidelity` RPC fixture, open a live chat, and put test
+files named `notes.txt`, `remove.txt`, `pixel.png` or `tree.txt` in the fixture’s
+`artifacts/.drop-smoke/`. The dev-only raw `chat-drop-smoke` command takes the
+matching `expectedInstance` / `expectedWorkspace`, an `action` (`enter`, `over`,
+`drop`, `leave`), a `position` (`x` and `y`, use the composer or tree row center
+from `assert-selector` on macOS), and `sources` (the fixture names, or
+`missing.txt` for a refusal). An empty list simulates no local paths.
+
+Assert the composer highlight, draft, previews, removal and file-only send. The
+fixture injects a typed drop into the production window-event handler and uses the
+ordinary composer/RPC path. It does not drive Finder, send trusted input, or call a provider. Target a
+Workspace row with both surfaces mounted to assert that only the tree transfers
+that drop. Inspect captures and record the input-layer limits separately.
+
 ## Kanban analytics chart probe
 
 With analytics open in the expected isolated development instance, send

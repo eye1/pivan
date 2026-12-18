@@ -6,12 +6,31 @@ import {
 import { piImageAttachmentActivityLabel } from "../domain/piImageActivity";
 
 export type ImageRef = { tempPath: string; mimeType: string };
+export type ComposerAttachmentRef = ImageRef | { id: string; mimeType?: string };
 export type QueuedInputMode = "followUp" | "steer";
 
-export function composerImageRefs(attachments: readonly ImageRef[]): ImageRef[] | undefined {
-  return attachments.length
-    ? attachments.map(({ tempPath, mimeType }) => ({ tempPath, mimeType }))
-    : undefined;
+export function composerAttachmentRefs(attachments: readonly ComposerAttachmentRef[]) {
+  const pasted: ImageRef[] = [];
+  const dropped: string[] = [];
+  let imageCount = 0;
+  for (const attachment of attachments) {
+    if (attachment.mimeType) imageCount += 1;
+    if ("tempPath" in attachment)
+      pasted.push({ tempPath: attachment.tempPath, mimeType: attachment.mimeType });
+    else dropped.push(attachment.id);
+  }
+  return {
+    images: pasted.length ? pasted : undefined,
+    attachmentIds: dropped.length ? dropped : undefined,
+    imageCount,
+    fileCount: attachments.length - imageCount,
+  };
+}
+
+export function attachmentOnlyLabel(imageCount: number, fileCount = 0) {
+  if (!fileCount) return piImageAttachmentActivityLabel(imageCount);
+  const files = `${fileCount} ${fileCount === 1 ? "file" : "files"} attached`;
+  return imageCount ? `${files} · ${piImageAttachmentActivityLabel(imageCount)}` : files;
 }
 
 type ComposerAvailability = { canSend: boolean; isRunning: boolean; isCompacting: boolean };
@@ -20,7 +39,7 @@ function canSubmit({ canSend, isCompacting }: ComposerAvailability) {
   return canSend && !isCompacting;
 }
 
-export function sendComposerInput<Attachment>(
+export function sendComposerInput<Attachment extends ComposerAttachmentRef>(
   input: ComposerAvailability & {
     raw: string;
     attachments: Attachment[];
@@ -41,9 +60,19 @@ export function sendComposerInput<Attachment>(
   if ((!text && !attachments.length) || !canSubmit(input)) return false;
 
   const action = text ? routePiCommand(text) : null;
+  const slashCommand =
+    action && (action.type !== "send-prompt" || /^\/[a-z0-9][a-z0-9._:-]*(?:\s|$)/i.test(text));
+  if (slashCommand && attachments.some((item) => !item.mimeType)) {
+    ports.reject("Remove dropped files before running a slash command.");
+    return false;
+  }
   if (action && action.type !== "send-prompt") {
     if (attachments.length) {
-      ports.reject("Remove pasted image attachments before running a slash command.");
+      ports.reject(
+        attachments.some((item) => !("tempPath" in item))
+          ? "Remove dropped attachments before running a slash command."
+          : "Remove pasted image attachments before running a slash command.",
+      );
       return false;
     }
     if (input.isRunning) return false;
@@ -73,7 +102,7 @@ export function sendComposerQuestionnaire(
   if (text && canSubmit(availability) && !availability.isRunning) submit(text);
 }
 
-export function submitComposerPrompt<Attachment extends ImageRef>(
+export function submitComposerPrompt<Attachment extends ComposerAttachmentRef>(
   input: { sessionId: string; text: string; attachments: Attachment[] },
   ports: {
     clearAttachments: () => void;
@@ -86,6 +115,7 @@ export function submitComposerPrompt<Attachment extends ImageRef>(
   },
 ) {
   const { sessionId, text, attachments } = input;
+  const { images, attachmentIds, imageCount, fileCount } = composerAttachmentRefs(attachments);
   ports.clearAttachments();
   ports.beforeSubmit?.();
   const requestId = ports.newRequestId();
@@ -94,16 +124,13 @@ export function submitComposerPrompt<Attachment extends ImageRef>(
       sessionId,
       requestId,
       text,
-      displayText: text || piImageAttachmentActivityLabel(attachments.length),
-      images: composerImageRefs(attachments),
+      displayText: text || attachmentOnlyLabel(imageCount, fileCount),
+      images,
+      attachmentIds,
     },
     {
       recordInput: (displayText) =>
-        ports.record(
-          displayText,
-          requestId,
-          text && attachments.length ? attachments.length : undefined,
-        ),
+        ports.record(displayText, requestId, text && imageCount ? imageCount : undefined),
       send: ports.send,
     },
   );
@@ -141,6 +168,7 @@ export function submitSessionPrompt(
     text: string;
     displayText: string;
     images?: ImageRef[];
+    attachmentIds?: string[];
     requestId?: string;
   },
   ports: {
@@ -151,10 +179,23 @@ export function submitSessionPrompt(
       images: ImageRef[] | undefined,
       recorded: boolean,
       requestId?: string,
+      streamingBehavior?: QueuedInputMode,
+      attachmentIds?: string[],
     ) => Promise<void>;
   },
 ) {
   ports.recordInput(input.displayText);
+  if (input.attachmentIds) {
+    return ports.send(
+      input.sessionId,
+      input.text,
+      input.images,
+      true,
+      input.requestId,
+      undefined,
+      input.attachmentIds,
+    );
+  }
   return input.requestId
     ? ports.send(input.sessionId, input.text, input.images, true, input.requestId)
     : ports.send(input.sessionId, input.text, input.images, true);
