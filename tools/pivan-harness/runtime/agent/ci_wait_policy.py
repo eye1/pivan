@@ -77,7 +77,7 @@ class WaitResult:
         self.result.update(
             outcome="pending-timeout",
             reason="The final observation ran out of time after pending CI. Run the same wait again if jobs are progressing; diagnose stalls.",
-            incompleteObservation=str(evaluation_error or exc),
+            incompleteObservation=(observed or {}).get("observationError", str(exc)),
         )
         return "finish"
 
@@ -90,7 +90,8 @@ class WaitResult:
 
     def accept_complete(self, observed, state, provider_error):
         if provider_error and state != "failed":
-            self.result.update(outcome="provider-error", reason=str(provider_error))
+            reason = observed.get("reason") if "observationError" in observed else None
+            self.result.update(outcome="provider-error", reason=reason or "Required CI observation: provider read unavailable")
             return False
         rebindable = state in {"pending", "success"} or observed.get("reobserveEligible")
         if self.binding is not None and rebindable and observed.get("identityBinding") != self.binding:
@@ -127,9 +128,13 @@ class WaitResult:
             self.result.update(outcome="cancelled", reason="Observation cancelled; no merge, handoff or lifecycle effect")
         else:
             outcome = "provider-error" if isinstance(exc, ProviderError) else "unknown-scope"
+            reason = str(exc)
             if self.evidence and self.evidence["state"] == "failed":
                 outcome = "failed"
-            self.result.update(outcome=outcome, reason=str(exc), incompleteObservation=True)
+                reason = f"{self.evidence['reason']}; final verification incomplete: {reason}"
+            elif self.evidence and self.evidence.get("observationError") and isinstance(exc, BudgetExpired):
+                reason = self.evidence.get("reason", reason)
+            self.result.update(outcome=outcome, reason=reason, incompleteObservation=True)
 
     def report(self):
         if self.transitions:

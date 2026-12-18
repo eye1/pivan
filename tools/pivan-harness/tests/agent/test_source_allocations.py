@@ -1,6 +1,7 @@
 from datetime import timedelta
 import json
 import os
+import shlex
 
 import pytest
 
@@ -78,6 +79,15 @@ def test_explicit_two_allocations_preserve_default_prs_and_retention_claims(reso
     for _ in range(2):
         result = setup(resources, "--branch", "second-allocation")
         assert result.returncode == 0, result.stderr
+        command = next(line.strip() for line in result.stdout.splitlines() if line.startswith("  git -C "))
+        _, _, checkout, *_ = shlex.split(command)
+        assert git(checkout, "branch", "--show-current") == "second-allocation"
+        trace = (task / "trace.md").read_text().rsplit("\n### ", 1)[-1]
+        assert command in trace
+        assert "source-allocations/source-worktree" not in trace
+        assert "$PIVAN_SOURCE_WORKTREE" not in trace
+        assert str(scratch / "source-worktree") + "\n" not in result.stdout
+        assert "The default is unchanged." in result.stdout and "The default is unchanged." in trace
     second = target.parent / "second-allocation"
     assert git(second, "branch", "--show-current") == "second-allocation"
     assert ownership.owner(second)["task"] == ownership.owner(target)["task"]
@@ -89,7 +99,11 @@ def test_explicit_two_allocations_preserve_default_prs_and_retention_claims(reso
     assert records[0]["pullRequests"] == pull_requests
     assert records[1]["pullRequests"] == []
     default = setup(resources)
-    assert default.returncode == 0 and "Branch:     t0001-feature" in default.stdout, default.stderr
+    assert default.returncode == 0, default.stderr
+    command = next(line.strip() for line in default.stdout.splitlines() if line.startswith("  git -C "))
+    _, _, checkout, *_ = shlex.split(command)
+    assert git(checkout, "branch", "--show-current") == "t0001-feature"
+    assert command in (task / "trace.md").read_text().rsplit("\n### ", 1)[-1]
     inspected = retention.sweep(root, now=NOW)
     assert target.exists() and second.exists(), inspected
     closed = json.loads((task / "kanban.json").read_text())

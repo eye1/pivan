@@ -156,7 +156,10 @@ case "$2" in
   */check-runs/50) response=detail ;;
   */actions/runs/20) response=run ;;
   */actions/workflows/30) response=workflow ;;
-  */actions/workflows/30/runs\\?*) response=runs ;;
+  */actions/workflows/30/runs\\?*)
+    if [ "$CASE" = empty-list ]; then printf '{"total_count":0,"workflow_runs":[]}\\n'; exit 0; fi
+    if [ "$CASE" = lookup-error ]; then printf 'credential=fixture-secret\\033[31m\\n' >&2; exit 1; fi
+    response=runs ;;
   */actions/runs/20/attempts/2/jobs\\?*) response=jobs ;;
   */actions/runs/20/attempts/2) exec /bin/cat "$ACTIONS_FIXTURES/attempt-$RUN_STATUS.json" ;;
   */check-runs/50/annotations\\?*)
@@ -268,16 +271,37 @@ def test_public_cli_final_read_distinguishes_timeout_from_process_refusal(action
         assert report["observations"] == 1 and not report["finalObservation"], report
         assert report["checks"] == pending and pending["state"] == "pending", report
         assert pending["identityBinding"] and pending["sources"], report
-        assert "actions/workflows/30" in report["incompleteObservation"], report
+        assert "Actions workflow 30 lookup" in report["incompleteObservation"], report
         assert budget <= report["elapsedSeconds"] <= budget + 0.2, report
         ready = run(invocation, env={**actions_env, "CASE": "recover"}, timeout=HANG_GUARD_SECONDS)
         assert ready.returncode == 0 and json.loads(ready.stdout)["outcome"] == "ready", ready
     else:
         assert (result.returncode, report["outcome"]) == (5, "provider-error"), report
         assert report["observations"] == 2 and report["finalObservation"], report
-        assert "fixture workflow metadata unavailable" in report["reason"], report
+        assert "Actions workflow 30 lookup" in report["reason"], report
     assert "failure" not in report
     assert all(" ".join(call).startswith(("pr view ", "api repos/")) for call in recorded_calls(root / "calls"))
+
+
+@pytest.mark.parametrize("case,code,outcome", [("empty-list", 4, "unknown-scope"), ("lookup-error", 5, "provider-error")])
+def test_public_cli_latest_lookup_refusals(actions_cli, case, code, outcome):
+    command, env, root, _ = actions_cli
+    result = run(command, env={**env, "CASE": case}, timeout=HANG_GUARD_SECONDS)
+    report = json.loads(result.stdout)
+    assert (result.returncode, report["outcome"], report["observations"]) == (code, outcome, 1)
+    assert report["checks"]["state"] == "unknown" and report["checks"]["pending"] == []
+    assert report["reason"] == report["checks"]["reason"]
+    assert "Latest Actions run listing before jobs (workflow 30, event push)" in report["reason"]
+    assert ("returned 0 rows" if case == "empty-list" else "provider read unavailable") in report["reason"]
+    assert "fixture-secret" not in result.stdout + result.stderr and "\\u001b" not in result.stdout
+    api = "api repos/example/fixture"
+    identity = "pr view 42 --repo example/fixture --json number,url,state,headRefOid,headRefName,baseRefName"
+    assert recorded_calls(root / "calls") == [call.split() for call in (
+        identity, f"{api}/pulls/42", f"{api}/commits/{HEAD}/check-runs?filter=latest&per_page=100&page=1",
+        f"{api}/commits/{HEAD}/statuses?per_page=100&page=1", f"{api}/check-runs/50", f"{api}/actions/runs/20",
+        f"{api}/actions/workflows/30", f"{api}/actions/workflows/30/runs?head_sha={HEAD}&branch=feature&event=push&per_page=100&page=1",
+        identity,
+    )]
 
 
 @pytest.mark.parametrize("case,status", [("saved", "completed"), ("active", "in_progress"),

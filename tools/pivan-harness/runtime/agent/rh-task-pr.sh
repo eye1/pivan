@@ -49,11 +49,13 @@ The helper never passes --json to gh pr create. MERGED history permits a follow-
 CLOSED-unmerged, ambiguous metadata and query errors stop before creation.
 View-only can report historical PRs but never records PRs in Kanban or enrolls CI.
 Evidence snapshots never overwrite existing files.
-For a created or reused PR, exit 3 means the PR exists but recording failed.
-Inspect the printed PR and manual recovery command; do not repeat creation blindly.
+For a created or reused PR, exit 3 means Kanban recording did not complete successfully;
+this invocation did not reach registration. Inspect the saved effects. The printed
+kanban-pr-record command corrects metadata only. For a verified, unique open match,
+omit --title to reuse without creating; selection is by repository/head/base, not PR number.
 Recognized non-enrolled CI skips warn successfully unless an enrollment/hosted-CI
 contract requires registration. Other registration failures preserve the PR identity
-and fail: inspect/update that PR rather than blindly creating another.
+and fail; verify any saved monitoring association and applicable hosted-CI request.
 Before creating or reusing a PR, the local head branch must equal the branch on origin
 (push first); otherwise it stops with no PR mutation.
 Update an existing PR with gh pr edit when its title or body must change.
@@ -299,10 +301,14 @@ record_task_pr_and_register_ci() {
   [ -n "$TASK_PATH" ] || return 0
   json_payload="$1"
   [ -n "$json_payload" ] || return 0
-  printf '%s\n' "$json_payload" | python3 "$OUTCOMES" record "$TASK_PATH"
+  printf '%s\n' "$json_payload" | python3 "$OUTCOMES" record "$TASK_PATH" || {
+    record_status=$?
+    printf '%s\n' 'PR metadata is printed above. Kanban recording was not confirmed; inspect the saved row. This invocation did not reach monitoring registration. kanban-pr-record corrects metadata only.' >&2
+    return "$record_status"
+  }
   [ -f "$TASK_PATH/kanban.json" ] || return 0
-  task_scratch=$(python3 "$RUNTIME_DIR/rh-task-scratch.py" path "$TASK_PATH" --create) || fail "could not resolve root task scratch"
-  tmp_json=$(mktemp "$task_scratch/pivan-task-pr.XXXXXX") || fail "could not create temporary PR metadata file"
+  task_scratch=$(python3 "$RUNTIME_DIR/rh-task-scratch.py" path "$TASK_PATH" --create) || fail "PR exists and Kanban recording succeeded; monitoring registration not reached: could not resolve root task scratch."
+  tmp_json=$(mktemp "$task_scratch/pivan-task-pr.XXXXXX") || fail "PR exists and Kanban recording succeeded; monitoring registration not reached: could not create temporary PR metadata file."
   printf '%s\n' "$json_payload" >"$tmp_json"
   info "Registering feature remote CI request for task metadata"
   if registration_output=$(python3 "$RUNTIME_DIR/rh-kanban-remote-ci.py" register-pr-json \
@@ -316,11 +322,11 @@ record_task_pr_and_register_ci() {
     registration_status=$?
     rm -f "$tmp_json"
     printf '%s\n' "$registration_output" >&2
-    fail "PR exists; feature remote-CI registration failed with exit $registration_status. PR metadata above remains authoritative; inspect/update that PR, do not blindly repeat creation."
+    fail "PR exists and Kanban recording succeeded; feature remote-CI registration failed with exit $registration_status. Verify the saved monitoring association and any required hosted-CI request for this task and PR before retrying."
   fi
   printf '%s\n' "$registration_output"
   if ! printf '%s\n' "$registration_output" | python3 "$OUTCOMES" registration "$json_payload" "$TASK_PATH" "$REPO"; then
-    fail "PR exists; feature remote-CI registration failed validation. PR metadata above remains authoritative; inspect/update that PR, do not blindly repeat creation."
+    fail "PR exists and Kanban recording succeeded; could not verify the feature remote-CI registration receipt. Verify the saved monitoring association and any required hosted-CI request for this task and PR before retrying."
   fi
 }
 
@@ -384,12 +390,12 @@ if create_output=$(gh "${create_args[@]}"); then
   printf '%s\n' "$create_output"
 else
   printf '%s\n' "$create_output"
-  fail "PR creation failed or outcome is uncertain; inspect matching PRs before retrying. No second create attempted."
+  fail "PR creation outcome is uncertain; inspect matching PRs before any further write. Kanban recording and monitoring registration were not reached."
 fi
-created_url=$(printf '%s\n' "$create_output" | python3 "$OUTCOMES" created-url "$REPOSITORY_URL") || fail "PR creation returned an uncertain identity; inspect output above before retrying"
+created_url=$(printf '%s\n' "$create_output" | python3 "$OUTCOMES" created-url "$REPOSITORY_URL") || fail "PR creation returned an uncertain identity; inspect the output above before any further write. Kanban recording and monitoring registration were not reached."
 info "Querying PR metadata by created URL: $created_url"
-created_payload=$(gh pr view "$created_url" --repo "$REPOSITORY_URL" --json "$PR_JSON_FIELDS") || fail "PR exists at $created_url; metadata query failed. Inspect that PR; do not repeat creation."
-created_json=$(printf '%s\n' "$created_payload" | python3 "$OUTCOMES" created "$REPOSITORY_URL" "$HEAD" "$BASE" "$created_url") || fail "PR exists at $created_url; invalid metadata. Inspect that PR; do not repeat creation."
+created_payload=$(gh pr view "$created_url" --repo "$REPOSITORY_URL" --json "$PR_JSON_FIELDS") || fail "Creation returned $created_url, but the metadata query failed. Inspect that PR; do not repeat creation. Kanban recording and monitoring registration were not reached."
+created_json=$(printf '%s\n' "$created_payload" | python3 "$OUTCOMES" created "$REPOSITORY_URL" "$HEAD" "$BASE" "$created_url") || fail "Creation returned $created_url, but its metadata did not verify. Inspect that PR; do not repeat creation. Kanban recording and monitoring registration were not reached."
 printf '%s\n' "$created_json"
 record_task_pr_and_register_ci "$created_json"
 checklist_reminder

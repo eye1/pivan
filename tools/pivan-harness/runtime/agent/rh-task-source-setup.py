@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""Create or reuse the task's source worktree (via task-worktree), record its repository and
-branch in Kanban, and add {scratch}/<epic>/<task>/source-worktree aliases. Prints the next git -C command."""
+"""Set up a task worktree, record it in Kanban, and print its selected alias under {scratch}."""
 from __future__ import annotations
 
 import argparse
@@ -53,14 +52,17 @@ def run(argv: Sequence[str] | None) -> int:
     print(f"  Worktree:   {result.worktree_path}")
     print(f"  Branch:     {result.branch}")
     print(f"  Base:       {result.base}")
-    print(f"  Alias:      {result.alias}")
-    print(f"  Named alias:{' ' * 2}{result.named_alias}")
+    if not result.secondary:
+        print(f"  Alias:      {result.alias}")
+    print(f"  Named alias:  {result.named_alias}")
     print("")
     print("Next command:")
     status = f"  git -C {shlex.quote(str(result.named_alias))} status --short --branch"
     print(status)
     print(f'  # Select again: {CLI} {shlex.quote(str(task_path))} --repo {shlex.quote(result.repo)} --branch {shlex.quote(result.branch)}')
-    print('  # PIVAN_SOURCE_* exports retain the established repository default, not this selection.')
+    if result.secondary:
+        print('  # The default is unchanged.')
+    print('  # PIVAN_SOURCE_* exports, when set, point to repository defaults.')
     if not os.environ.get("PIVAN_TASK_PATH"):
         print(status)
     return 0

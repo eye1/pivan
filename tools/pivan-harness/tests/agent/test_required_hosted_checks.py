@@ -180,6 +180,7 @@ def exercise_merge_entrypoints(tmp_path, monkeypatch, capsys, provider, state):
     before = path.read_bytes()
     assert not hasattr(registration, "process_merge_pending_request")
     assert path.read_bytes() == before
+    return report
 
 
 @pytest.mark.parametrize("shape", ["detail", "job", "rebind"])
@@ -276,6 +277,19 @@ FAULTS = ["wrong-pr", "wrong-base", "fork", "wrong-source-repo-id", "wrong-head"
           "old-attempt-job", "duplicate-job", "truncated-jobs", "duplicate-runs", "newer-run", "attempt-race",
           "pr-race", "source-race", "setup-race", "wrong-event", "wrong-details-url", "wrong-check-url", "missing-check-url", "missing-workflow"]
 
+LOOKUP_REFUSALS = {
+    "competing-checks": (3, "ambiguous (2 matches; check 50, check 51)"),
+    "empty-list": (7, "returned 0 rows; latest run is unverified"),
+    "empty-after-jobs": (10, "after jobs (workflow 30, event push): complete list returned 0 rows"),
+    "wrong-list-event": (7, "out-of-scope listing (row count 1; mismatched event)"),
+    "malformed-list": (7, "malformed list envelope"),
+    "truncated-list": (7, "truncated listing (0 of 1 declared rows)"),
+    "lookup-error": (7, "provider read unavailable"),
+    "newer-run": (7, "newer run/attempt supersedes the check (observed run 21 attempt 2; bound run 20 attempt 2)"),
+    "attempt-race": (9, "newer run/attempt supersedes the check (observed run 20 attempt 3; bound run 20 attempt 2)"),
+    "older-run": (7, "run identity differs (observed run 19 attempt 2; bound run 20 attempt 2)"),
+}
+
 
 def actions_case(fault):
     p = Provider(workflow=True)
@@ -297,6 +311,10 @@ def actions_case(fault):
     if fault == "duplicate-job": p.jobs.append(copy.deepcopy(p.jobs[0]))
     if fault == "duplicate-runs": p.runs.append(copy.deepcopy(p.run))
     if fault == "newer-run": p.runs.append({**p.run, "id": 21})
+    if fault == "older-run": p.runs = [{**p.run, "id": 19}]
+    if fault == "wrong-list-event": p.runs = [{**p.run, "event": "fixture-secret\x1b[31m"}]
+    if fault in {"empty-list", "truncated-list"}: p.runs = []
+    if fault == "competing-checks": p.checks.append({**p.check, "id": 51, "check_suite": {"id": 41}})
     if fault == "wrong-event": p.run["event"] = "schedule"
     if fault == "wrong-details-url": p.check["details_url"] = p.check["details_url"].replace("example/fixture", "wrong/repository")
     if fault == "wrong-check-url": p.check["url"] = "https://api.github.com/repos/other/repo/check-runs/50"
@@ -306,6 +324,12 @@ def actions_case(fault):
     def transform(endpoint, raw):
         reads[endpoint] = reads.get(endpoint, 0) + 1
         if fault == "truncated-jobs" and "/jobs?" in endpoint: raw["total_count"] += 1
+        if "/workflows/30/runs?" in endpoint:
+            if fault == "lookup-error": raise RuntimeError("credential=fixture-secret\x1b[31m")
+            if fault == "malformed-list": return []
+            if fault == "truncated-list": raw["total_count"] = 1
+            if fault == "empty-after-jobs" and reads[endpoint] == 2:
+                return {"total_count": 0, "workflow_runs": []}
         if fault == "attempt-race" and endpoint.endswith("/actions/runs/20") and reads[endpoint] > 1:
             raw["run_attempt"] = 3
         if fault == "pr-race" and endpoint.endswith("/pulls/42") and reads[endpoint] > 1:
@@ -317,10 +341,19 @@ def actions_case(fault):
     return p
 
 
-@pytest.mark.parametrize("fault", FAULTS)
+@pytest.mark.parametrize("fault", sorted(set(FAULTS).union(LOOKUP_REFUSALS)))
 def test_actions_negative_entrypoints_never_issue_merge(tmp_path, monkeypatch, capsys, fault):
-    exercise_merge_entrypoints(tmp_path, monkeypatch, capsys, actions_case(fault),
-                               "failed" if fault == "wrong-job-result" else "unknown")
+    provider = actions_case(fault)
+    report = exercise_merge_entrypoints(tmp_path, monkeypatch, capsys, provider,
+                                        "failed" if fault == "wrong-job-result" else "unknown")
+    if fault in LOOKUP_REFUSALS:
+        requests, fragment = LOOKUP_REFUSALS[fault]
+        merge = report["merge"]
+        assert merge["hostedChecks"]["reason"] == merge["reason"]
+        assert fragment in merge["hostedChecks"]["observationError"]
+        encoded = json.dumps(report)
+        assert "fixture-secret" not in encoded and "\\u001b" not in encoded
+        assert len(provider.calls) == requests
 
 
 @pytest.mark.parametrize("status,conclusion,state", [("in_progress", None, "pending"), ("completed", "success", "success"),
@@ -355,7 +388,8 @@ def test_known_required_failure_remains_primary_after_later_observation_error(ru
     provider.transform = transform
     result = provider.observe()
     assert result["state"] == "failed" and result["failures"] and result["jobs"]
-    assert "failure" in result["reason"] and result["observationError"] == "detail deadline exhausted"
+    assert result["reason"].startswith("required hosted checks failed:")
+    assert "Actions run recheck after jobs" in result["observationError"]
 
 
 @pytest.mark.parametrize("status,conclusion,required,expected", [

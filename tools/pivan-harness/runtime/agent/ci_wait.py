@@ -9,8 +9,13 @@ HINT_SECONDS = 2
 
 
 def read_identity(query, repository, number, head, base):
-    pr = query(["pr", "view", str(number), "--repo", repository, "--json",
-                "number,url,state,headRefOid,headRefName,baseRefName"])
+    try:
+        pr = query(["pr", "view", str(number), "--repo", repository, "--json",
+                    "number,url,state,headRefOid,headRefName,baseRefName"])
+    except policy.BudgetExpired as exc:
+        raise policy.BudgetExpired("PR identity lookup exhausted the observation budget") from exc
+    except policy.ProviderError as exc:
+        raise policy.ProviderError("PR identity lookup: provider read unavailable") from exc
     policy.require_identity(pr, repository, number, head, base)
     return pr
 

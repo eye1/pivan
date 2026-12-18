@@ -33,7 +33,8 @@ After committing and pushing the feature branch:
 pivan-harness task-pr --repo <source-worktree> --task <absolute-task-path> --title "<plain outcome (TNNNN)>" --body-file <pr-body.md>
 ```
 
-- It reuses an existing open PR for the branch, creates one otherwise and enrolls task-linked CI. Add `--draft` for a draft PR; use `--view-only` to only query an existing PR.
+- It reuses a matching open PR or creates one when safe, then records it and registers applicable task-linked monitoring. Add `--draft` for a draft PR; use `--view-only --pr <n>` to inspect by number without recording or registering.
+- If publication is partial or uncertain, follow the [PR recovery contract](https://github.com/eye1/pivan/blob/main/docs/cli/source.md#task-pr-selection-and-remote-ci-outcomes). Check the PR, Kanban record and monitoring separately. `kanban-pr-record` only corrects metadata. After verifying a unique current open match and resolving the cause, titleless `task-pr` can reconcile records without creating; it selects by repository/head branch/base, not PR number.
 - On new PRs, `task-pr --task` adds the checklist Goal above the body and the task reference below. If it fails **before** creating anything and manual fallback is safe, include both when using `gh pr create --body-file ...`, then `gh pr view --json ...` (`create` has no `--json`). To update scope, use `gh pr edit <n> --title ... --body-file ...` and keep the opening brief and final `Task: TNNNN — <slug>` line.
 - **Write for the operator.** Title: plain outcome plus task ID, e.g. `Let tools list available AI models (T1905)`. Body: **What changed** (1–4 plain bullets about what works differently and why; no internals, counts or jargon). Add **Watch out** only for a real risk, limitation, follow-up, manual step or missing/failed check. Validation, CI and smoke detail stay in task state.
 

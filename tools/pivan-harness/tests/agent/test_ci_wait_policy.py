@@ -93,7 +93,7 @@ def test_provider_error_and_rebinding(observed, error, binding, outcome):
     assert wait.accept_complete(observed, wait.record_complete(observed, False), error) == (outcome is None)
     assert wait.report().get("outcome") == outcome
     if outcome == "provider-error":
-        assert wait.report()["reason"] == "later refusal"
+        assert wait.report()["reason"] == "Required CI observation: provider read unavailable"
     if outcome == "unknown-scope":
         assert "identity changed or could not be rebound" in wait.report()["reason"]
 
@@ -134,7 +134,7 @@ def test_incomplete_budget_preserves_last_evidence(final, last, observed, error,
     if action == "finish":
         assert report["outcome"] == "pending-timeout"
         assert report["checks"] == last
-        assert report["incompleteObservation"] == str(error or exc)
+        assert report["incompleteObservation"] == (observed or {}).get("observationError", str(exc))
     elif action == "reserve":
         assert "outcome" not in report and report["incompleteObservation"] == str(exc)
     else:
@@ -145,9 +145,9 @@ def test_incomplete_budget_preserves_last_evidence(final, last, observed, error,
 @pytest.mark.parametrize("error,evidence,outcome,incomplete", [
     (ChangedTarget("changed"), {"state": "failed"}, "changed-target", None),
     (ProviderError("refused"), None, "provider-error", True),
-    (BudgetExpired("deadline"), {"state": "failed"}, "failed", True),
+    (BudgetExpired("deadline"), {"state": "failed", "reason": "bound failure"}, "failed", True),
     (RuntimeError("setup changed"), DRIFT, "unknown-scope", True),
-    (RuntimeError("setup changed"), {"state": "failed"}, "failed", True),
+    (RuntimeError("setup changed"), {"state": "failed", "reason": "bound failure"}, "failed", True),
     (Cancelled(), DRIFT, "cancelled", None),
     (KeyboardInterrupt(), None, "cancelled", None),
 ])
@@ -161,6 +161,8 @@ def test_refusal_precedence(error, evidence, outcome, incomplete):
     assert report["outcome"] == outcome and report.get("checks") == evidence
     assert report.get("incompleteObservation") is incomplete
     expected = "Observation cancelled; no merge, handoff or lifecycle effect" if outcome == "cancelled" else str(error)
+    if outcome == "failed":
+        expected = f"bound failure; final verification incomplete: {expected}"
     assert report["reason"] == expected
     if evidence is DRIFT:
         assert report["resultTransitionHistory"] == [DRIFT["resultTransitions"]]

@@ -138,11 +138,12 @@ def test_trace_bullets(repo_path, updated, middle):
     alias = ALIAS.with_name('demo repo')
     bullets = rules.trace_bullets(repo='demo', base='origin/main', branch='one', worktree_path=WORKTREE,
                                  default_alias_outcome='created alias', named_alias_outcome='reused existing alias',
-                                 named_alias=alias, kanban_updated=updated, repo_path=repo_path)
+                                 root_alias=Path('/scratch/source-worktree'), named_alias=alias, secondary=False,
+                                 kanban_updated=updated, repo_path=repo_path)
     assert bullets == ['Source setup resolved repo demo, branch one, base origin/main.'] + middle[:-1] + [
         f'Source worktree is {WORKTREE}; root scratch default alias /scratch/source-worktree created alias; named alias {alias} reused existing alias.',
         middle[-1],
-        "Next: use git -C '/scratch/source-worktrees/demo repo' status --short --branch for this repo; one-repo tasks may also use $PIVAN_SOURCE_WORKTREE with the updated runtime.",
+        "Next: use git -C '/scratch/source-worktrees/demo repo' status --short --branch for the selected checkout.",
     ]
 
 
