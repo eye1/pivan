@@ -6,6 +6,7 @@ import subprocess
 
 from git_probe import run_git_probe
 from workspace_publish_rules import require_safe_environment
+from task_base_recovery_rules import patch_edits
 
 
 class GitFailure(ValueError):
@@ -80,3 +81,19 @@ def fetch(root, base_ref, tracking):
 def merge(root, head):
     return run(root, "merge", "--ff", "--no-edit", "--no-autostash", "--no-overwrite-ignore",
                head, allowed=(0, 1), write=True)
+
+
+def patch(root, before, after):
+    return patch_edits(run(root, "diff", "--binary", "--full-index", "--no-color", "--no-ext-diff",
+                           "--no-textconv", "--no-renames", "--no-relative", "--ignore-submodules=none",
+                           "--src-prefix=a/", "--dst-prefix=b/", "--no-indent-heuristic", "--unified=0",
+                           "--inter-hunk-context=0", before, after, "--").stdout)
+
+
+def stage_pick(root, commit):
+    return run(root, "cherry-pick", "--no-commit", "--no-rerere-autoupdate", commit, allowed=(0, 1), write=True)
+
+
+def commit_pick(root, commit):
+    run(root, "commit", "--reuse-message", commit, write=True)
+    return text(root, "rev-parse", "--verify", "HEAD^{commit}")

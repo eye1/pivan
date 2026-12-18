@@ -139,8 +139,9 @@ it fetches only the exact base branch into `refs/remotes/origin/<base>` and merg
 that commit without editing the message. There is no push, rebase or automatic
 conflict resolution. In `pivan-workspace`, incoming task-state paths or changes
 to generated summary rows/status refuse before merging. The paths are listed;
-allocate a fresh task branch at the current base and transfer only reviewed
-deliverable commits. The tracking ref may already have been updated on refusal.
+use [explicit workspace base recovery](#recover-a-workspace-task-state-refusal)
+if you need a fresh replacement. The tracking ref may already have been updated
+on refusal.
 
 | Status           | Exit | Meaning                                                                                                                                                                      |
 | ---------------- | ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -161,6 +162,64 @@ that the ref moved. `incomingPaths` lists base changes since the common ancestor
 reports `git diff --check` findings in the feature diff (committed changes only,
 using the original feature head if conflicted). Findings are informational; review
 the incoming paths and decide which validation to repeat before publishing.
+
+## Recover a workspace task-state refusal
+
+Use `task-base-recover` only when `task-base-sync` refused with
+`workspace-task-state`. Name the saved `pivan-workspace` allocation and a new
+branch. Pass each reviewed feature-only commit by its full object ID in the
+order you want it applied. Omit `--commit` to start with an empty diff.
+
+```bash
+pivan-harness task-base-recover "$PIVAN_TASK_PATH" \
+  --branch workspace-feature --replacement workspace-feature-fresh \
+  --commit "$reviewed_commit" --json
+```
+
+Recovery fetches the saved origin base and checks that it still triggers the
+refusal. It allocates a fresh worktree at the **exact fetched commit**, not a
+later tip, and keeps the saved logical base for future branch-specific sync.
+The original checkout, branch and default selection stay unchanged. Local or
+remote branch collisions, occupied paths or aliases, stale registrations and
+unverifiable ownership or defaults are not reused. The origin tracking ref and
+task's named allocation record may change; nothing is pushed or published.
+
+Recovery refuses abbreviated or repeated IDs, upstream or unrelated commits,
+merge or empty commits, and changes to operational task state (including generated
+summary rows). Human README edits are eligible. If Git cannot apply a selected
+patch exactly, recovery stops without resolving the mismatch or adding other
+commits. On success, use the returned `replacementWorktree`, review the diff
+against `baseHead` and refresh affected validation before delivery. The default
+`PIVAN_SOURCE_WORKTREE` still points to the original allocation.
+
+Before creating the allocation, recovery records the exact attempt under the
+task's [evidence scratch](storage.md#categorized-task-scratch). To inspect a
+conflict or interruption, use the same replacement name:
+
+```bash
+pivan-harness task-base-recover "$PIVAN_TASK_PATH" \
+  --inspect --replacement workspace-feature-fresh --json
+```
+
+Inspection does not fetch, resolve or replay. It distinguishes the last recorded
+stage and verified commits from the currently observed replacement HEAD, staged
+and conflicted paths. Unknown facts are not inferred. Leave the replacement and
+its record in place for reconciliation; retrying the same name does not resume or
+create another worktree. A conflict can leave unresolved changes in the index
+without a cherry-pick operation that Git can continue.
+
+| Status      | Exit | Meaning |
+| ----------- | ---- | ------- |
+| `recovered` | 0    | Verified replacement at the pinned base with only the selected patches. |
+| `inspected` | 0    | Read a retained attempt and reported current observations. |
+| `refused`   | 1    | No new replacement attempted; the fetched tracking ref or an earlier attempt may remain. |
+| `conflicted` | 3   | Left unresolved changes in the replacement; inspect before proceeding. |
+| `partial`   | 4    | Allocation or transfer did not complete; effects may remain. |
+
+`--json` emits one result with source branch/head, saved and pinned base,
+replacement branch/path, requested and verified applied commits, and any pending
+commit. `receipt` identifies the attempt record location; a refusal before
+allocation may not have created it. Invalid argument syntax exits 2.
 
 ## Task PR selection and remote-CI outcomes
 

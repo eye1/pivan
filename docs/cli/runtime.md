@@ -195,6 +195,7 @@ are never touched.
 | Pivan-native command                           | `runtime/agent/rh-task-scratch.py`                 | `task-scratch`                 |
 | New task source setup helper                   | `runtime/agent/rh-task-source-setup.py`            | `task-source-setup`            |
 | Pivan-native command                           | `runtime/agent/rh-task-base-sync.py`               | `task-base-sync`               |
+| Pivan-native command                           | `runtime/agent/rh-task-base-recover.py`            | `task-base-recover`            |
 | Pivan-native command                           | `runtime/agent/rh-task-start.py`                   | `task-start`                   |
 | Manual trace entry composition                 | `runtime/agent/rh-trace.py`                        | `trace`                        |
 | `scripts/ci/validate-harness.sh`               | `runtime/ci/validate-harness.sh`                   | `validate-harness`             |

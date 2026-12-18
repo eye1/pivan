@@ -147,6 +147,12 @@ def generated_lines(root, commit, path):
             if re.fullmatch(pattern, line)]
 
 
+def operational_paths(root, before, after, changed):
+    return [path for path in changed if TASK_STATE.fullmatch(path) or (
+        (path == "README.md" or EPIC_SUMMARY.fullmatch(path))
+        and generated_lines(root, before, path) != generated_lines(root, after, path))]
+
+
 def incoming(selection, head, base):
     root = selection.root
     paths, operational = set(), set()
@@ -154,9 +160,7 @@ def incoming(selection, head, base):
         changed = git.diff_paths(root, fork, base)
         paths.update(changed)
         if selection.repo == "pivan-workspace":
-            operational.update(path for path in changed if TASK_STATE.fullmatch(path) or (
-                (path == "README.md" or EPIC_SUMMARY.fullmatch(path))
-                and generated_lines(root, fork, path) != generated_lines(root, base, path)))
+            operational.update(operational_paths(root, fork, base, changed))
     return sorted(paths), sorted(operational)
 
 
@@ -166,7 +170,7 @@ def describe(selection, result, head, base):
     result["diffCheck"] = git.diff_check(selection.root, base, head)
     if result["operationalPaths"]:
         raise Refusal("workspace-task-state", "Incoming base carries operational task state. Keep this branch unchanged; "
-                      "use task-source-setup to allocate a fresh branch at origin's base and cherry-pick only reviewed deliverable commits.")
+                      "use task-base-recover to name a fresh branch and select any reviewed deliverable commits to transfer.")
 
 
 def preview(selection, admin, result):
