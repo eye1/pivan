@@ -47,6 +47,5 @@
     "frontend-tooling/frontend-test-types.mjs",
     "frontend-tooling/vitest-sequencer.ts"
   ],
-  "ignoreDependencies": ["@tauri-apps/plugin-fs"],
   "ignoreBinaries": ["pivan-harness"]
 }

@@ -26,25 +26,6 @@ production callers. Native Git/file operations remain native.
 
 `task_retention_ops` additionally owns `retention.sweep` (`task-local-resource-deletion`, `origin-branch-deletion` and `system-temp-deletion` effects), with `retention.inspect` as a read-only domain operation. Task resources come from the selected workspace's ownership records; the [system temp folder pass](task-scratch.md#system-temp-folder) uses the application environment. Neither operation accepts frontend-supplied deletion paths. See [terminal-task retention](task-scratch.md#automatic-terminal-task-retention) for eligibility, admission, ownership and evidence-expiry rules. Scheduling does not depend on Pi or Remote CI readiness. Open/resume sweeps are immediate; subsequent sweeps run one hour after completion. Lifecycle/CI hints and eligibility deadlines never accelerate cleanup or grant deletion authority.
 
-## Storage proof observation
-
-`storage.disposable-inventory` remains a legacy read-only compatibility operation
-with an empty payload and no permitted effects. The native storage display no
-longer calls it: physical folder membership is observed in its existing
-safe traversal, not inferred from deletion permission. The operation reuses the reviewed category
-proof semantics, including exact genuine historical markers without a retention override. It only enumerates the exact selected-workspace private category
-registration directory (at most 16,384 entries/five seconds), reusing current
-`task_scratch_categories.verify`. It returns `{targets: [{path, device, inode}],
-complete}`; missing state is a complete empty inventory, while unavailable/bounded
-inventory is explicitly incomplete. Stale, foreign, replaced, missing or
-malformed registrations/markers yield no disposable target. An exact historical
-preserve-recovery-v1 marker under complete genuine disposable proof remains included;
-inspection never clears or rewrites it. No task contents/global
-ID validation, allocation, adoption, category/receipt/clock write, retention or
-cleanup occurs. Its transport deadline remains ten seconds. Older native clients
-may still use these identities for proof-based carving; this operation does not
-certify the new physical display partition or change cleanup eligibility.
-
 ## Wire contract v1
 
 One request on stdin and one response on stdout. Request fields are `version: 1`,

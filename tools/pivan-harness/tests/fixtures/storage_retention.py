@@ -21,7 +21,6 @@ def run(root, action, advance_hours=0):
     if not (root.parent / ".t1645-storage-fixture").is_file() or root.name != "workspace":
         raise ValueError("exclusive synthetic storage fixture required")
     task = root / "epics/E0005-test/T0001-task"
-    scratch = root / "scratch.noindex/E0005/T0001"
     if action == "prepare":
         sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "agent"))
         from harness_kit import build_task, build_workspace

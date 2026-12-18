@@ -950,7 +950,7 @@ def test_active_lock_does_not_bypass_other_guards(tmp_path, noise_policy, case, 
     if case == "missing-checklist":
         (task / "checklist.md").unlink()
     before = {p.name: p.read_bytes() for p in task.iterdir()}
-    with pytest.raises(schema.ValidationError) as error:
+    with pytest.raises(schema.ValidationError):
         if case == "strict-schema" and status == "🟡 In progress":
             validate_runtime(value, profile="strict", local_check_noise_policy=noise_policy)
         else:

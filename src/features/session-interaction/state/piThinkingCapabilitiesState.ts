@@ -7,7 +7,6 @@ export interface PiThinkingCapabilitiesState {
   levels: string[];
   status: "loading" | "ready" | "unavailable";
   warning: string | null;
-  fetchedAt: number | null;
 }
 
 type Request = { sessionId: string; model: string | null; requestId?: number };
@@ -21,7 +20,6 @@ export function requestThinkingCapabilities(state: PiRpcState, action: PayloadAc
     levels: [],
     status: "loading",
     warning: null,
-    fetchedAt: null,
   };
 }
 function acceptsReply(state: PiRpcState, { sessionId, model, requestId }: Request) {
@@ -46,7 +44,6 @@ export function receiveThinkingCapabilities(
     levels,
     status: "ready",
     warning: null,
-    fetchedAt: Date.now(),
   };
 }
 export function thinkingCapabilitiesFailed(
@@ -61,6 +58,5 @@ export function thinkingCapabilitiesFailed(
     levels: [],
     status: "unavailable",
     warning,
-    fetchedAt: Date.now(),
   };
 }

@@ -28,62 +28,16 @@ def request(root, operation, payload=None):
     return dict(version=1, id="test-1", operation=operation, workspace=str(root), payload=payload or {})
 
 
-def test_legacy_client_storage_inventory_v1_stays_read_only(tmp_path):
-    root = workspace(tmp_path)
-    (root / "epics/E0001-demo/T00000-legacy").mkdir(parents=True)
-    before = sorted(str(path.relative_to(root)) for path in root.rglob("*"))
-    operation = "storage.disposable-inventory"
-    capabilities = app.respond(request(root, "capabilities"), "test")
-    assert operation in capabilities["result"]["operations"]
-    assert app.respond(request(root, operation), "test") == {
-        "version": 1,
-        "id": "test-1",
-        "operation": operation,
-        "ok": True,
-        "result": {"targets": [], "complete": True},
-        "effects": [],
-        "error": None,
-    }
-    assert sorted(str(path.relative_to(root)) for path in root.rglob("*")) == before
-    with patch.object(app, "execute", side_effect=AssertionError("must not execute")):
-        rejected = app.respond(request(root, operation, {"path": "/elsewhere"}), "test")
-    assert not rejected["ok"] and rejected["effects"] == []
-
-
-@pytest.mark.parametrize("damage", [None, "content", "foreign", "unregistered"])
-def test_storage_api_historical_marker_requires_full_proof_and_never_writes(tmp_path, damage):
-    from task_scratch_categories import resolve, verify, receipt_name
-    root = workspace(tmp_path)
-    task = root / "epics/E9999-fixture/T0999-fixture"
-    task.mkdir(parents=True)
-    (task / "checklist.md").write_text("## Status: 🟡 In progress\n")
-    target = resolve(task, "disposable", create=True)
-    proof = verify(task, "disposable")
-    marker = target / (".pivan-category-" + proof["marker"]["name"])
-    marker.write_bytes(b"preserve-recovery-v1\n")
-    receipt = root / "scratch.noindex/.pivan-maintenance" / receipt_name(task, "disposable")
-    if damage == "content":
-        marker.write_bytes(b"preserve-recovery-v1")
-    elif damage == "foreign":
-        proof["paths"]["task"] += "-foreign"
-        receipt.write_text(json.dumps(proof))
-    elif damage == "unregistered":
-        receipt.unlink()
-    before = {str(p): p.read_bytes() for p in root.rglob("*") if p.is_file()}
-    result = app.respond(request(root, "storage.disposable-inventory"), "test")
-    assert result["ok"] and result["effects"] == []
-    expected = [] if damage else [dict(path=str(target), device=target.stat().st_dev, inode=target.stat().st_ino)]
-    assert result["result"] == dict(targets=expected, complete=True)
-    assert {str(p): p.read_bytes() for p in root.rglob("*") if p.is_file()} == before
-
-
 def test_capabilities_and_validation_fail_before_effects(tmp_path):
     root = workspace(tmp_path)
     assert app.respond(request(root, "capabilities"), "test")["result"]["operations"] == list(app.OPERATIONS)
     assert "remote-ci.execute-delegation" not in app.OPERATIONS
     assert "remote-ci.merge-handoff" not in app.OPERATIONS
     assert "remote-ci.merge-control" not in app.OPERATIONS
-    invalid = [request(root, "remote-ci.merge-handoff", {}), request(root, "run"), request(root, "remote-ci.observe", {"authorized": True}),
+    retired_storage_operation = "storage.disposable-inventory"
+    assert retired_storage_operation not in app.OPERATIONS
+    invalid = [request(root, retired_storage_operation), request(root, "remote-ci.merge-handoff", {}),
+               request(root, "run"), request(root, "remote-ci.observe", {"authorized": True}),
                {**request(root, "processes.cleanup-safe"), "version": 2},
                request(root, "summaries.regenerate", {"epic": "../../elsewhere", "task": "T0001"}),
                request(root, "remote-ci.execute-delegation", {"taskPath": "/elsewhere/T0001-x", "requestId": "x", "expectedHead": "a"})]

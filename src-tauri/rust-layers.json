@@ -225,7 +225,7 @@
     },
     {
       "path": "src/lib.rs",
-      "bytes": 14606,
+      "bytes": 14561,
       "reason": "Wire native chat-drop commands, event admission and the debug-only disposable fixture at the Tauri composition root."
     }
   ]

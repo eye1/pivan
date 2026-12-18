@@ -30,7 +30,6 @@ OPERATIONS = {
     "remote-ci.observe": ["local-ci-evidence", "pr-change-size-record"],
     "summaries.regenerate": ["generated-summaries"],
     "processes.cleanup-safe": ["safe-stale-process-termination"],
-    "storage.disposable-inventory": [],
     "retention.inspect": [],
     "retention.sweep": ["task-local-resource-deletion", "origin-branch-deletion", "system-temp-deletion"],
     "source-worktree.inspect": [],
@@ -156,8 +155,6 @@ def validation_pipeline(workspace: Path, repair: bool) -> dict:
 
 
 def execute(operation: str, workspace: Path, payload: dict, parent_stream=None) -> dict:
-    if operation == "storage.disposable-inventory":
-        return load_domain("agent/storage_disposable.py").inventory(workspace)
     if operation.startswith("source-worktree."):
         destructive = operation.endswith("-destructive")
         domain = load_domain("agent/source_worktree_destructive.py" if destructive else "agent/source_worktree_lifecycle.py")
@@ -246,7 +243,7 @@ def respond(request: object, version: str, parent_stream=None) -> dict:
                     os.environ.clear()
                     os.environ.update(env)
                     os.chdir(workspace)
-                    if operation not in ("storage.disposable-inventory", "processes.cleanup-safe", "task.ready-verify", "task.ready-inspect",
+                    if operation not in ("processes.cleanup-safe", "task.ready-verify", "task.ready-inspect",
                                          "task.ready-produce", "source-worktree.inspect-destructive", "source-worktree.remove-destructive"):
                         sys.path.insert(0, str(RUNTIME_ROOT / "agent"))
                         from task_ids import validate_workspace_ids
