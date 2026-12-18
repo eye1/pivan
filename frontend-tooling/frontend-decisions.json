@@ -61,8 +61,8 @@
     },
     {
       "path": "src/features/session-interaction/hooks/usePiHarnessInputController.ts",
-      "bytes": 15004,
-      "reason": "Holds composer drafts, attachments, prompt history and send handling."
+      "bytes": 12255,
+      "reason": "Wires prompt history, keyboard gestures and submission; attachment storage and preparation have their own hook."
     },
     {
       "path": "src/features/session-launch/ui/NewPiSessionModeDialog.tsx",

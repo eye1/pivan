@@ -53,8 +53,8 @@
     },
     {
       "path": "src-tauri/src/pi_rpc_ops.rs",
-      "bytes": 54446,
-      "reason": "Startup authority resolution has its own module; the remaining adapter owns live Pi process effects"
+      "bytes": 53630,
+      "reason": "Attachment prompt assembly is separate from the live Pi process adapter."
     },
     {
       "path": "src-tauri/src/prerequisite_ops.rs",

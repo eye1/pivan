@@ -544,7 +544,10 @@
     "src/__tests__/factories/branchHealth.ts": 3516,
     "src/__tests__/factories/ci.ts": 1413,
     "src/__tests__/factories/cockpitTabLabels.ts": 174,
-    "src/__tests__/factories/composerDom.tsx": 3812,
+    "src/__tests__/factories/composerDom.tsx": {
+      "bytes": 3877,
+      "reason": "Enable native-drop wiring in the shared connected composer fixture."
+    },
     "src/__tests__/factories/coverageMetadata.ts": 1004,
     "src/__tests__/factories/epic.ts": 304,
     "src/__tests__/factories/epicTaskTemplate.ts": 697,

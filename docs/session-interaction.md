@@ -104,7 +104,7 @@ release drops its full body from Redux/DOM.
 ## Queued operator input
 
 While a turn runs, the operator can queue **one** message for that session, with text,
-pasted images or both. Enter queues a **follow-up** (delivered when the model stops);
+[attachments](#drop-files-into-chat), or both. Enter queues a **follow-up** (delivered when the model stops);
 Option+Enter queues **steering** (delivered after the current tool calls, before the next
 model call). The same two actions are visible as **Queue** and **Steer** buttons, and the
 placeholder names both shortcuts. They replace Send only while a turn runs and the session
@@ -115,29 +115,27 @@ images shows the existing "Remove pasted image attachments…" error.
 
 - **Transport.** `piRpcSendInput` passes an optional `streamingBehavior` (`"steer"` or
   `"followUp"`) to `pi_rpc_send_input`, which writes it on the `prompt` command only when
-  present, so idle prompts keep their exact wire shape. Queued images travel in the same
-  call and the native side prepares them as for an idle prompt. Cancel sends `clear_queue`
-  with a request id.
+  present, so idle prompts keep their exact wire shape. Queued attachments use the same
+  local-source preparation as an idle prompt. Cancel sends `clear_queue` with a request id.
 - **State.** `piRpc.sessions[id].queuedInput` (`pending` → `queued` → `cancelling`) holds the
-  single entry and its `imageCount`; `queuedInputReturn` is a one-shot hand-back of text,
+  single entry and its display counts; `queuedInputReturn` is a one-shot hand-back of text,
   with the entry's `requestId` when it is ours, to the composer. Pi's queue is the source
   of truth: the prompt disposition (`queued`, `started`, `handled`), `queue_update` counts
   and the `clear_queue` reply are the only inputs. Nothing is persisted; disconnect,
   reconnect, resume and session replacement drop the local entry, and only fresh queue facts
   may show a row again.
-- **Attachments.** Queueing moves the composer's pasted images to the queued entry (held by
-  `useQueuedInput` per `requestId`; previews and file paths stay out of Redux). Their
-  temporary files are kept until the entry settles, then handled exactly once: restored to
-  the composer when the text comes back, otherwise deleted (delivered, session reset,
-  disconnect or unmount).
+- **Attachments.** Queueing moves draft attachments to the queued entry (held by
+  `useQueuedInput` per `requestId`; previews and file references stay out of Redux).
+  Draft copies are restored with the text or released after settlement, disconnect or
+  unmount. Native prompt copies have [separate ownership](#drop-files-into-chat).
 - **Transcript.** A queued message is not recorded when queued. It joins the transcript
   once, with its image count, when its mode's queue count falls after having been seen
   waiting (Pi removes it from its queue before it starts the user message), or when the
-  prompt turns out to have started normally. An image-only message is recorded as its image
-  label. A cancelled message never appears.
+  prompt turns out to have started normally. An attachment-only message is recorded with
+  its attachment counts. A cancelled message never appears.
 - **Cancel and Edit.** The first Esc (or the row's Edit button) sends `clear_queue` and does
   not abort. The returned text goes back to the composer first, above any existing draft,
-  with the image-source context Pivan appended for Pi removed, and the entry's images return
+  with the generated source context removed, and the entry's attachments return
   to the composer beside any already there. Rejection and `handled` restore the same way.
   An empty reply means Pi delivered the message first: the entry is recorded as sent and a
   quiet "Queued message was already sent" status is shown, with nothing restored. Esc and
@@ -145,7 +143,7 @@ images shows the existing "Remove pasted image attachments…" error.
   in the reply (a queue item from another client) is restored too, as text only. With
   nothing queued, Esc aborts as before.
 - **Second message.** Queue, Steer, Enter or Option+Enter with a message already queued
-  sends nothing, keeps the draft and its images and shows a short hint; the buttons are
+  sends nothing, keeps the draft and its attachments and shows a short hint; the buttons are
   disabled.
 - **Ctrl+C** still aborts. Pi delivers messages left in its queue after an abort, so the row
   stays until the queue facts say it was delivered.
@@ -237,6 +235,32 @@ missing sources require reattachment, never private-folder scanning/history reco
 Verified task copies survive session disposal but expire with existing scratch cleanup.
 Never commit/upload images; keep essential interpretation in durable task text and keep
 submitted images separate from smoke `screenshots/`.
+
+## Drop files into chat
+
+On macOS, drag local files over the enabled composer in Sidebar AI Sessions or
+Cockpit. The composer highlights under the pointer. Dropping stages a copy without
+moving the original, changing the draft, or sending. Review the names and use
+**Remove** on anything you don't want. Supported PNG, JPEG, GIF and WebP files use the
+same preview and inline image submission as paste. Other files are available to Pi
+as local snapshots, not provider-native document uploads. You can send attachments
+with or without text. Ordinary slash commands don't take attachments; answering an
+inline questionnaire can include staged images but leaves non-image files in the draft.
+
+Each file can be up to 32 MiB, with up to eight dropped attachments pending per
+session and a shared temporary-storage limit. Folders, symlinks, pathless or
+unavailable items and unreadable image previews are refused individually. If strict
+tool-boundary mode prevents Pi from reading the temporary copies, non-image files
+are refused without changing that guard. Workspace tree drops still follow the
+[Workspace transfer rules](workspace-browsing.md#drop-in-files-and-folders).
+
+The native WebView drop issues a short-lived, single-use ticket for the current
+live composer; the frontend checks the hit target and claims the ticket, never
+supplying paths to read. The session owns private draft copies and separate prompt
+copies. Draft copies are released on removal or discard; prompt copies remain while
+an admitted prompt can need them, until confirmed rejection/cancel, session close,
+disconnect, or identity change. Nothing is retained as a task input or recovered on
+restart. Generated references don't appear in the human draft or saved-history view.
 
 ## Per-session tool-boundary guard
 

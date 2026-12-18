@@ -62,11 +62,13 @@ export function pasteImage(target: HTMLTextAreaElement, id: string, clipboardTex
 export function Composer({
   sessionId = "s1",
   initialDraft = "",
+  dropEnabled = false,
   history,
   autocomplete = () => false,
 }: {
   sessionId?: string;
   initialDraft?: string;
+  dropEnabled?: boolean;
   history?: readonly string[];
   autocomplete?: Parameters<
     typeof usePiHarnessInputController
@@ -81,6 +83,7 @@ export function Composer({
   const isRunning = session?.isRunning ?? false;
   const controller = usePiHarnessInputController({
     sessionId,
+    dropEnabled,
     session,
     inputText,
     setInputText,

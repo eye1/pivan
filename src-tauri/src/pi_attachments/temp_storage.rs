@@ -10,17 +10,35 @@ const DIRECTORY: &str = "pivan-pi-rpc-image-attachments";
 pub(super) struct TempImageRoot {
     pub(super) path: PathBuf,
     directory: File,
+    disposable: bool,
+}
+
+impl Drop for TempImageRoot {
+    fn drop(&mut self) {
+        if self.disposable && self.verify_current().is_ok() {
+            if let Err(error) = std::fs::remove_dir(&self.path) {
+                eprintln!(
+                    "[chat-drop] Could not remove empty drop directory: {:?}",
+                    error.kind()
+                );
+            }
+        }
+    }
 }
 
 fn io_error(error: std::io::Error) -> String {
     format!("Pi image attachment storage unavailable: {error}")
 }
 
-fn name(value: &std::ffi::OsStr) -> Result<CString, String> {
+pub(super) fn name(value: &std::ffi::OsStr) -> Result<CString, String> {
     CString::new(value.as_bytes()).map_err(|_e| "Invalid image path component".into())
 }
 
-fn open_at(directory: &File, part: &std::ffi::OsStr, flags: i32) -> Result<File, String> {
+pub(super) fn open_at(
+    directory: &File,
+    part: &std::ffi::OsStr,
+    flags: i32,
+) -> Result<File, String> {
     let part = name(part)?;
     let fd = unsafe {
         libc::openat(
@@ -36,7 +54,7 @@ fn open_at(directory: &File, part: &std::ffi::OsStr, flags: i32) -> Result<File,
     Ok(unsafe { File::from_raw_fd(fd) })
 }
 
-fn open_directory(path: &Path) -> Result<File, String> {
+pub(super) fn open_directory(path: &Path) -> Result<File, String> {
     if !path.is_absolute() {
         return Err("Image directory must be absolute".into());
     }
@@ -65,33 +83,39 @@ impl TempImageRoot {
     }
 
     pub(super) fn from_base(selected_base: &Path) -> Result<Self, String> {
+        Self::open_root(selected_base, DIRECTORY, false)
+    }
+
+    pub(super) fn chat_drop_root(id: &str) -> Result<Self, String> {
+        Self::open_root(
+            &std::env::temp_dir(),
+            &format!("pivan-chat-drop-{id}"),
+            true,
+        )
+    }
+
+    fn open_root(selected_base: &Path, leaf: &str, disposable: bool) -> Result<Self, String> {
         let base = selected_base.canonicalize().map_err(io_error)?;
         let base_directory = open_directory(&base)?;
-        let made = unsafe {
-            libc::mkdirat(
-                base_directory.as_raw_fd(),
-                c"pivan-pi-rpc-image-attachments".as_ptr(),
-                0o700,
-            )
-        };
+        let leaf_os = std::ffi::OsStr::new(leaf);
+        let leaf_c = name(leaf_os)?;
+        let made = unsafe { libc::mkdirat(base_directory.as_raw_fd(), leaf_c.as_ptr(), 0o700) };
         if made < 0 {
             let error = std::io::Error::last_os_error();
-            if error.kind() != std::io::ErrorKind::AlreadyExists {
+            if disposable || error.kind() != std::io::ErrorKind::AlreadyExists {
                 return Err(io_error(error));
             }
         }
-        let directory = open_at(
-            &base_directory,
-            std::ffi::OsStr::new(DIRECTORY),
-            libc::O_RDONLY | libc::O_DIRECTORY,
-        )?;
+        let directory = open_at(&base_directory, leaf_os, libc::O_RDONLY | libc::O_DIRECTORY)?;
         let metadata = directory.metadata().map_err(io_error)?;
-        if metadata.uid() != unsafe { libc::geteuid() } || metadata.mode() & 0o022 != 0 {
+        let refused_mode = if disposable { 0o077 } else { 0o022 };
+        if metadata.uid() != unsafe { libc::geteuid() } || metadata.mode() & refused_mode != 0 {
             return Err("Refusing foreign or writable Pi image directory".into());
         }
         let root = Self {
-            path: base.join(DIRECTORY),
+            path: base.join(leaf),
             directory,
+            disposable,
         };
         root.verify_current()?;
         Ok(root)

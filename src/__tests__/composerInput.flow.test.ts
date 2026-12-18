@@ -89,6 +89,23 @@ it.each([false, true])(
   },
 );
 
+it.each(["/settings", "/custom-confirm", "/skill:probe input"])(
+  "keeps dropped files out of slash input %s, including commands owned by Pi",
+  (raw) => {
+    const { ports } = send({});
+    const file = { id: "file-id" };
+    expect(
+      sendComposerInput({ ...ready, raw, attachments: [file], queueMode: "followUp" }, ports),
+    ).toBe(false);
+    expect(ports.reject).toHaveBeenCalledExactlyOnceWith(
+      "Remove dropped files before running a slash command.",
+    );
+    for (const [effect, callback] of Object.entries(ports)) {
+      if (effect !== "reject") expect(callback).not.toHaveBeenCalled();
+    }
+  },
+);
+
 it.each(["/settings", "/compact", "/name renamed"])(
   "routes %s as a local command, not a prompt",
   (raw) => {

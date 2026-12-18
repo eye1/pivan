@@ -141,6 +141,7 @@
         "src/services/git.ts",
         "src/services/piImageAttachments.ts",
         "src/services/piReadiness.ts",
+        "src/services/piChatDrop.ts",
         "src/services/piRpc.ts",
         "src/services/piRpcEvents.ts",
         "src/services/piRpcMutations.ts",

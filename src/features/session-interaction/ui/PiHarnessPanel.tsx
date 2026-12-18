@@ -488,6 +488,12 @@ export function PiHarnessPanel({
     inputBarState,
   } = usePiHarnessInputController({
     sessionId,
+    attachmentIdentity: JSON.stringify([
+      sessionState?.connectionGeneration,
+      activeSessionPath,
+      isConnected,
+    ]),
+    dropEnabled: isActive && !isCompacting,
     inputText,
     setInputText,
     inputRef,
@@ -614,7 +620,9 @@ export function PiHarnessPanel({
           hideThinking: settingsData?.hideThinking as boolean | undefined,
           onOpenMarkdownLink: handleActivityMarkdownLinkClick,
           resolveFileReference,
-          onSubmitQuestionnaireAnswers: submitFromTranscript,
+          onSubmitQuestionnaireAnswers: inputBarState.dropPreparing
+            ? undefined
+            : submitFromTranscript,
           onHydrateCompactEntry: handleHydrateCompactEntry,
           onReleaseCompactEntry: handleReleaseCompactEntry,
           canHydrateCompactEntry,

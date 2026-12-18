@@ -8,6 +8,8 @@ use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, Runtime};
 
+type ChatDropSmoke<R> = fn(&AppHandle<R>, &JsonValue) -> Result<JsonValue, String>;
+
 const DEFAULT_PORT: u16 = 17654;
 const MAX_BODY_BYTES: usize = 64 * 1024;
 const DEFAULT_RESPONSE_TIMEOUT_MS: u64 = 10_000;
@@ -32,7 +34,7 @@ fn lock_pending_commands() -> MutexGuard<'static, HashMap<String, Arc<PendingCom
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-pub(crate) fn start<R: Runtime>(app: AppHandle<R>) {
+pub(crate) fn start<R: Runtime>(app: AppHandle<R>, chat_drop_smoke: Option<ChatDropSmoke<R>>) {
     let mode = bridge_mode_for_current_env();
     if mode == BridgeMode::Disabled {
         return;
@@ -58,7 +60,7 @@ pub(crate) fn start<R: Runtime>(app: AppHandle<R>) {
         );
         for incoming in listener.incoming() {
             match incoming {
-                Ok(stream) => handle_stream(&app, stream, mode),
+                Ok(stream) => handle_stream(&app, stream, mode, chat_drop_smoke),
                 Err(err) => eprintln!("[dev-bridge] accept error: {err}"),
             }
         }
@@ -108,8 +110,15 @@ fn is_falsey(value: Option<&str>) -> bool {
     )
 }
 
-fn handle_stream<R: Runtime>(app: &AppHandle<R>, mut stream: TcpStream, mode: BridgeMode) {
-    let response = match read_request(&mut stream).and_then(|r| handle_request(app, r, mode)) {
+fn handle_stream<R: Runtime>(
+    app: &AppHandle<R>,
+    mut stream: TcpStream,
+    mode: BridgeMode,
+    chat_drop_smoke: Option<ChatDropSmoke<R>>,
+) {
+    let response = match read_request(&mut stream)
+        .and_then(|r| handle_request(app, r, mode, chat_drop_smoke))
+    {
         Ok(response) => response,
         Err((status, message)) => {
             json_response(status, &serde_json::json!({"ok": false, "error": message}))
@@ -192,6 +201,7 @@ fn handle_request<R: Runtime>(
     app: &AppHandle<R>,
     request: Request,
     mode: BridgeMode,
+    chat_drop_smoke: Option<ChatDropSmoke<R>>,
 ) -> Result<String, (u16, String)> {
     if request.method == "OPTIONS" {
         return Ok(empty_response(204));
@@ -233,6 +243,14 @@ fn handle_request<R: Runtime>(
             403,
             "production capture bridge accepts only capture-self and memory-diagnostic-export"
                 .to_string(),
+        ));
+    }
+
+    if let Some(exercise) = chat_drop_smoke.filter(|_| command_type == "chat-drop-smoke") {
+        let result = exercise(app, &payload).map_err(|error| (409, error))?;
+        return Ok(json_response(
+            200,
+            &serde_json::json!({"ok": true, "accepted": command_type, "requestId": request_id, "result": result}),
         ));
     }
 

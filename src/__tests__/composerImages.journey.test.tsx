@@ -1,5 +1,8 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { PhysicalPosition } from "@tauri-apps/api/dpi";
+import { afterEach, expect, it, vi } from "vitest";
+import * as chatDrop from "../services/piChatDrop";
+import * as workspace from "../services/workspace";
 import { sessionConnecting, turnIdle } from "../features/session-interaction/state/piRpcSlice";
 import { derivePromptHistoryEntriesFromActivityLog } from "../features/session-interaction/domain/piPromptHistory";
 import { ActivityFeed } from "../features/session-interaction/ui/ActivityFeed";
@@ -7,6 +10,17 @@ import { useAppSelector } from "../store/hooks";
 import { Composer, composer, deleteImage, pasteImage, sendInput } from "./factories/composerDom";
 import { createTestStore } from "./factories/index";
 import { installResizeObserverMock, renderWithProviders } from "./test-utils";
+
+vi.mock("../services/piChatDrop", () => ({
+  setChatDropTarget: vi.fn(async () => {}),
+  listenChatDrop: vi.fn(),
+  claimChatDrop: vi.fn(),
+  releaseChatDrop: vi.fn(async () => {}),
+}));
+vi.mock("../services/workspace", async (original) => ({
+  ...(await original<typeof workspace>()),
+  listenWorkspaceFileDrops: vi.fn(),
+}));
 
 function ConnectedFeed() {
   const log = useAppSelector((state) => state.piRpc.sessions.s1.activityLog);
@@ -76,4 +90,112 @@ it("sends the remaining images from the actual composer and displays their count
   const ids = sendInput.mock.calls.map((call) => call[4]);
   expect(ids.every(Boolean)).toBe(true);
   expect(new Set(ids).size).toBe(3);
+});
+
+const originalHitTest = Object.getOwnPropertyDescriptor(document, "elementFromPoint");
+afterEach(() => {
+  if (originalHitTest) Object.defineProperty(document, "elementFromPoint", originalHitTest);
+  else Reflect.deleteProperty(document, "elementFromPoint");
+});
+
+function nativeDropHarness() {
+  vi.stubGlobal("__TAURI_INTERNALS__", {});
+  Object.defineProperty(document, "elementFromPoint", {
+    configurable: true,
+    value: () => composer(),
+  });
+  const listen = vi.mocked(chatDrop.listenChatDrop).mockResolvedValue(() => {});
+  const hoverListen = vi.mocked(workspace.listenWorkspaceFileDrops).mockResolvedValue(() => {});
+  const arm = vi.mocked(chatDrop.setChatDropTarget).mockResolvedValue(undefined);
+  const claim = vi.mocked(chatDrop.claimChatDrop);
+  const position = new PhysicalPosition(10, 10);
+  return {
+    claim,
+    arm,
+    hover: (type: "enter" | "leave") =>
+      hoverListen.mock.lastCall?.[0](
+        type === "enter" ? { type, position, paths: ["/from/finder"] } : { type },
+      ),
+    drop: (sessionId: string) => {
+      const target = [...arm.mock.calls].reverse().find((call) => call[1] === sessionId)?.[0];
+      if (!target) throw new Error("Drop target not armed");
+      listen.mock.lastCall?.[0]({ target, ticket: "bounded-native-ticket", position });
+    },
+  };
+}
+
+it("stages a mixed drop without replacing the draft and sends a file alone after removal", async () => {
+  const native = nativeDropHarness();
+  const store = createTestStore();
+  store.dispatch(sessionConnecting("s1"));
+  let finish: (result: Awaited<ReturnType<typeof chatDrop.claimChatDrop>>) => void = () => {};
+  native.claim.mockReturnValueOnce(
+    new Promise((resolve) => {
+      finish = resolve;
+    }),
+  );
+  renderWithProviders(<Composer dropEnabled initialDraft="Keep this draft" />, { store });
+  await waitFor(() => expect(native.arm).toHaveBeenCalledWith(expect.any(String), "s1"));
+  composer().focus();
+  native.hover("enter");
+  expect(composer().closest(".pi-input-bar")).toHaveAttribute("data-chat-drop-active");
+  native.hover("leave");
+  expect(composer().closest(".pi-input-bar")).not.toHaveAttribute("data-chat-drop-active");
+  act(() => native.drop("s1"));
+  expect(composer()).toHaveFocus();
+  expect(composer()).toHaveValue("Keep this draft");
+  expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+  fireEvent.keyDown(composer(), { key: "Enter" });
+  expect(sendInput).not.toHaveBeenCalled();
+  finish({
+    attachments: [
+      { id: "file-id", name: "notes.txt", byteSize: 12 },
+      {
+        id: "img-id",
+        name: "pixel.png",
+        byteSize: 68,
+        mimeType: "image/png",
+        previewUrl: "data:image/png;base64,AA==",
+      },
+    ],
+    refused: ["missing.txt: file unavailable."],
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "Remove pixel.png" }));
+  expect(screen.getByRole("status")).toHaveTextContent("missing.txt");
+  expect(composer()).toHaveValue("Keep this draft");
+  expect(sendInput).not.toHaveBeenCalled();
+  fireEvent.change(composer(), { target: { value: "" } });
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  expect(sendInput).toHaveBeenCalledExactlyOnceWith(
+    "s1",
+    "",
+    undefined,
+    true,
+    expect.any(String),
+    undefined,
+    ["file-id"],
+  );
+  await waitFor(() => expect(chatDrop.releaseChatDrop).toHaveBeenCalledTimes(2));
+});
+
+it("releases a late drop to the session that owned it instead of the new draft", async () => {
+  const native = nativeDropHarness();
+  let finish: (result: Awaited<ReturnType<typeof chatDrop.claimChatDrop>>) => void = () => {};
+  native.claim.mockReturnValueOnce(
+    new Promise((resolve) => {
+      finish = resolve;
+    }),
+  );
+  const store = createTestStore();
+  store.dispatch(sessionConnecting("s1"));
+  store.dispatch(sessionConnecting("s2"));
+  const view = renderWithProviders(<Composer dropEnabled />, { store });
+  await waitFor(() => expect(native.arm).toHaveBeenCalledWith(expect.any(String), "s1"));
+  act(() => native.drop("s1"));
+  view.rerender(<Composer dropEnabled sessionId="s2" />);
+  const file = { id: "file-id", name: "old.txt", byteSize: 1 };
+  finish({ attachments: [file], refused: [] });
+  await waitFor(() => expect(chatDrop.releaseChatDrop).toHaveBeenCalledWith("s1", [file]));
+  expect(screen.queryByRole("button", { name: "Remove old.txt" })).not.toBeInTheDocument();
+  expect(sendInput).not.toHaveBeenCalled();
 });

@@ -352,6 +352,7 @@ fn insert_capture_session(app: &tauri::App<MockRuntime>, session_id: &str) -> Ca
             notification: Default::default(),
             guided_images: None,
             prompt_images: Default::default(),
+            chat_files: Default::default(),
         },
     );
 

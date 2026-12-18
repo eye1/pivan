@@ -1,8 +1,13 @@
-import { composerImageRefs, type ImageRef, type QueuedInputMode } from "./inputCommands";
+import {
+  composerAttachmentRefs,
+  type ComposerAttachmentRef,
+  type ImageRef,
+  type QueuedInputMode,
+} from "./inputCommands";
 
 const ALREADY_QUEUED_HINT = "One message is already queued — edit or press Esc to cancel it.";
 
-export function requestQueuedInput<Attachment extends ImageRef>(
+export function requestQueuedInput<Attachment extends ComposerAttachmentRef>(
   input: {
     occupied: boolean;
     text: string;
@@ -18,6 +23,7 @@ export function requestQueuedInput<Attachment extends ImageRef>(
       mode: QueuedInputMode;
       text: string;
       imageCount?: number;
+      fileCount?: number;
     }) => void;
     clearDraft: () => void;
     send: (
@@ -25,6 +31,7 @@ export function requestQueuedInput<Attachment extends ImageRef>(
       images: ImageRef[] | undefined,
       requestId: string,
       mode: QueuedInputMode,
+      attachmentIds?: string[],
     ) => Promise<void>;
     rejected: (requestId: string, error: unknown) => void;
   },
@@ -34,6 +41,7 @@ export function requestQueuedInput<Attachment extends ImageRef>(
     return false;
   }
   const { text, mode, attachments } = input;
+  const { images, attachmentIds, imageCount, fileCount } = composerAttachmentRefs(attachments);
   const requestId = ports.newRequestId();
   ports.notice(null);
   ports.hold(requestId, attachments);
@@ -41,12 +49,14 @@ export function requestQueuedInput<Attachment extends ImageRef>(
     requestId,
     mode,
     text,
-    ...(attachments.length ? { imageCount: attachments.length } : {}),
+    ...(imageCount ? { imageCount } : {}),
+    ...(fileCount ? { fileCount } : {}),
   });
   ports.clearDraft();
-  void Promise.resolve(ports.send(text, composerImageRefs(attachments), requestId, mode)).catch(
-    (error: unknown) => ports.rejected(requestId, error),
-  );
+  const sent = attachmentIds
+    ? ports.send(text, images, requestId, mode, attachmentIds)
+    : ports.send(text, images, requestId, mode);
+  void Promise.resolve(sent).catch((error: unknown) => ports.rejected(requestId, error));
   return true;
 }
 

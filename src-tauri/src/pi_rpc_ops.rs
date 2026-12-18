@@ -1,8 +1,6 @@
 use crate::app_paths::{pivan_app_support_dir, pivan_repositories_root, pivan_worktrees_root};
-use crate::pi_attachments::prompt_images_from_temp_files;
 use crate::pi_history::pi_agent_dir;
 use crate::pi_runtime;
-use pivan_domain::pi_history::attachments::PiRpcPromptImageInput;
 use serde::{Deserialize, Serialize};
 use serde_json::Value as JsonValue;
 use std::collections::HashMap;
@@ -97,6 +95,7 @@ pub(crate) struct PiRpcSessionHandle {
     pub(crate) notification: notification::NotificationRpc,
     pub(crate) guided_images: Option<crate::pi_attachments::GuidedImages>,
     pub(crate) prompt_images: crate::pi_attachments::PromptImages,
+    pub(crate) chat_files: chat_drop::SessionDropFiles,
 }
 
 impl Drop for PiRpcSessionHandle {
@@ -151,57 +150,6 @@ impl PiRpcSessionHandle {
             })?;
         }
         Ok(())
-    }
-
-    pub(crate) fn send_prompt(
-        &mut self,
-        message: &str,
-        images: &[PiRpcPromptImageInput],
-    ) -> Result<(), String> {
-        self.send_prompt_with_id(message, images, None, None)
-    }
-
-    pub(crate) fn send_prompt_with_id(
-        &mut self,
-        message: &str,
-        images: &[PiRpcPromptImageInput],
-        request_id: Option<&str>,
-        streaming_behavior: Option<&str>,
-    ) -> Result<(), String> {
-        let mut payload = serde_json::json!({
-            "type": "prompt",
-            "message": message
-        });
-        if !images.is_empty() {
-            let guided_refs_match = self.guided_images.as_ref().is_some_and(|owned| {
-                owned.manifest().len() == images.len()
-                    && owned.manifest().iter().zip(images).all(|(staged, input)| {
-                        staged.temp_path == input.temp_path && staged.mime_type == input.mime_type
-                    })
-            });
-            if guided_refs_match {
-                payload
-                    .as_object_mut()
-                    .ok_or("Invalid Pi prompt payload")?
-                    .insert(
-                        "images".into(),
-                        JsonValue::Array(prompt_images_from_temp_files(images)?),
-                    );
-            } else {
-                payload = self.prompt_images.prepare_prompt(message, images)?;
-            }
-        }
-        let fields = payload.as_object_mut().ok_or("Invalid Pi prompt payload")?;
-        if let Some(id) = request_id {
-            fields.insert("id".into(), JsonValue::String(id.to_string()));
-        }
-        if let Some(behavior) = streaming_behavior {
-            fields.insert(
-                "streamingBehavior".into(),
-                JsonValue::String(behavior.to_string()),
-            );
-        }
-        self.send_raw(&serde_json::to_string(&payload).map_err(|e| e.to_string())?)
     }
 
     pub(crate) fn send_raw(&mut self, json: &str) -> Result<(), String> {
@@ -317,6 +265,16 @@ impl pi_live::CommandChannel for NativeCommand<'_> {
         if let Ok(mut recovery) = self.handle.recovery.lock() {
             recovery.command(&self.value);
         }
+        if let Some(kind) = self
+            .value
+            .get("type")
+            .and_then(JsonValue::as_str)
+            .and_then(commands::identity_wire_kind)
+        {
+            self.handle
+                .chat_files
+                .begin_reset(kind, self.value.get("id").cloned());
+        }
         self.handle.write_stdin(&encoded)
     }
 }
@@ -405,8 +363,15 @@ impl RpcGlobalState {
     }
 }
 
+#[path = "pi_rpc_ops/attachment_input.rs"]
+mod attachment_input;
 #[path = "pi_live/auto_continue.rs"]
 pub(crate) mod auto_continue;
+#[path = "pi_rpc_ops/chat_drop.rs"]
+pub(crate) mod chat_drop;
+#[cfg(debug_assertions)]
+#[path = "pi_rpc_ops/chat_drop_fixture.rs"]
+pub(crate) mod chat_drop_fixture;
 #[path = "pi_live/commands.rs"]
 mod commands;
 #[path = "pi_live/connection_recovery.rs"]
@@ -1390,6 +1355,7 @@ fn register_session_handle(
             notification: Default::default(),
             guided_images: None,
             prompt_images: Default::default(),
+            chat_files: Default::default(),
         },
     );
     Ok(())
@@ -1465,6 +1431,25 @@ struct NativeLiveStream<'a, R: Runtime, B: Read, C: FnMut() -> u64> {
 
 impl<R: Runtime, B: Read, C: FnMut() -> u64> EventSink for NativeLiveStream<'_, R, B, C> {
     fn publish(&mut self, event: PiRpcEvent) {
+        if let PiRpcEvent::Response {
+            id,
+            command,
+            success,
+            data,
+            ..
+        } = &event
+        {
+            if let Ok(mut sessions) = self.state.lock() {
+                if let Some(handle) = sessions
+                    .get_mut(&self.emitter.sid)
+                    .filter(|handle| handle.child_pid == self.child.id())
+                {
+                    handle
+                        .chat_files
+                        .observe(command, id.as_ref(), *success, data);
+                }
+            }
+        }
         self.emitter
             .handle_event(event, &mut self.tool_call_acc, &mut self.pending_file_edits);
     }

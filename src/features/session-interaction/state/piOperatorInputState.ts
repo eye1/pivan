@@ -1,8 +1,7 @@
 import type { PayloadAction } from "@reduxjs/toolkit";
 import type { PiRpcActivityEntry } from "../../../shared/piActivity";
-import type { QueuedInputMode } from "../application/inputCommands";
-import { piImageAttachmentActivityLabel } from "../domain/piImageActivity";
-import { stripImageSourceContext } from "../domain/piImageSourceContext";
+import { attachmentOnlyLabel, type QueuedInputMode } from "../application/inputCommands";
+import { stripAttachmentSourceContext } from "../domain/piImageSourceContext";
 import type { PiRpcSessionState, PiRpcState } from "./piRpcSlice";
 
 export interface QueuedInput {
@@ -10,6 +9,7 @@ export interface QueuedInput {
   mode: QueuedInputMode;
   text: string;
   imageCount?: number;
+  fileCount?: number;
   status: "pending" | "queued" | "cancelling";
   cancelRequestId?: string;
   seen?: boolean;
@@ -89,7 +89,7 @@ function settleQueueClear(
   const ours = entry?.cancelRequestId === requestId;
   if (ours) session.queuedInput = undefined;
   if (texts.length > 0) {
-    const restored = texts.map(stripImageSourceContext);
+    const restored = texts.map(stripAttachmentSourceContext);
     const ownReturned = ours && entry !== undefined && restored.includes(entry.text);
     giveBack(
       session,
@@ -124,7 +124,7 @@ export function createOperatorInputReducers(addActivity: AddActivity) {
     const imageCount = entry.imageCount ?? 0;
     addActivity(session, {
       type: "user-input",
-      text: entry.text || piImageAttachmentActivityLabel(imageCount),
+      text: entry.text || attachmentOnlyLabel(imageCount, entry.fileCount),
       ...(entry.text && imageCount > 0 ? { imageCount } : {}),
       ts: Date.now(),
     });
@@ -171,6 +171,7 @@ export function createOperatorInputReducers(addActivity: AddActivity) {
         mode: QueuedInputMode;
         text: string;
         imageCount?: number;
+        fileCount?: number;
       }>,
     ) {
       const { sessionId, imageCount, ...entry } = action.payload;

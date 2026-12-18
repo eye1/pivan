@@ -1374,6 +1374,18 @@
   position: relative;
 }
 
+.pi-input-bar[data-chat-drop-active] {
+  outline: 2px solid #89b4fa;
+  outline-offset: -2px;
+  background: #222c3c;
+}
+
+.pi-drop-status {
+  color: var(--text-main);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
 .pi-input-stack {
   display: flex;
   flex: 1;
