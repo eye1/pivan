@@ -190,9 +190,9 @@ function SimplePiMarkdown({
     );
     blocks.push(
       copyCode && body.trim() ? (
-        <div key={key}>
-          <ReplyCopyButton label="Copy code" text={body} />
+        <div key={key} className="pi-entry-copyable-code">
           {pre}
+          <ReplyCopyButton label="Copy code" text={body} />
         </div>
       ) : (
         pre
@@ -344,30 +344,31 @@ export function PiTextBody({
   onOpenMarkdownLink,
   resolveFileReference,
   taskHandoff = false,
-  copyAssistantReply = false,
+  copyCode = false,
 }: {
   text: string;
   renderMarkdown: boolean;
   onOpenMarkdownLink?: PiMarkdownLinkHandler;
   resolveFileReference?: PiMarkdownFileReferenceResolver;
   taskHandoff?: boolean;
-  copyAssistantReply?: boolean;
+  copyCode?: boolean;
 }) {
-  const showCopy = copyAssistantReply && Boolean(text.trim());
-  return (
-    <div className={renderMarkdown ? "pi-entry-body pi-entry-markdown" : "pi-entry-body"}>
-      {showCopy ? <ReplyCopyButton label="Copy message" text={text} /> : null}
-      {renderMarkdown ? (
+  if (renderMarkdown) {
+    return (
+      <div className="pi-entry-body pi-entry-markdown">
         <SimplePiMarkdown
           text={text}
           onOpenMarkdownLink={onOpenMarkdownLink}
           resolveFileReference={resolveFileReference}
           taskHandoff={taskHandoff}
-          copyCode={showCopy}
+          copyCode={copyCode}
         />
-      ) : (
-        <pre className="pi-entry-pre">{text}</pre>
-      )}
+      </div>
+    );
+  }
+  return (
+    <div className="pi-entry-body">
+      <pre className="pi-entry-pre">{text}</pre>
     </div>
   );
 }
