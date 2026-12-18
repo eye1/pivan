@@ -316,7 +316,7 @@
     "src/__tests__/PiHarnessPanelForkConfirm.test.tsx": 6266,
     "src/__tests__/PiHarnessPanelStreamingRegression.test.tsx": 19472,
     "src/__tests__/PiMarkdown.test.tsx": {
-      "bytes": 11606,
+      "bytes": 11676,
       "reason": "Asserts exact fenced-block payloads, keyboard focus and asynchronous clipboard feedback."
     },
     "src/__tests__/PiModelAndSessionModals.test.tsx": 7923,

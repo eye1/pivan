@@ -14,7 +14,7 @@ const feed = (activityLog: PiRpcActivityEntry[], props?: FeedProps) => (
 );
 const show = (log: PiRpcActivityEntry[], props?: FeedProps) =>
   renderWithProviders(feed(log, props));
-const backlog = (): PiRpcActivityEntry[] =>
+const backlog = (): Extract<PiRpcActivityEntry, { type: "compact" }>[] =>
   Array.from({ length: 40 }, (_, i) => ({
     type: "compact",
     id: `backlog-${i}`,

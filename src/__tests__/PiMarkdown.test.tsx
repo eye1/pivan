@@ -35,14 +35,17 @@ describe("PiMarkdown", () => {
 
   it("waits for the clipboard and exposes rejection without claiming success", async () => {
     const { writeText } = installClipboardMock();
-    const pending = Promise.withResolvers<void>();
-    writeText.mockReturnValueOnce(pending.promise);
+    let reject!: (error: Error) => void;
+    const pending = new Promise<void>((_, rejectWrite) => {
+      reject = rejectWrite;
+    });
+    writeText.mockReturnValueOnce(pending);
     render(<PiTextBody text="**Markdown**" renderMarkdown copyAssistantReply />);
     const button = screen.getByRole("button", { name: "Copy message" });
     fireEvent.click(button);
     expect(button).toHaveAttribute("aria-disabled", "true");
     expect(screen.queryByText("Copied")).toBeNull();
-    pending.reject(new Error("denied"));
+    reject(new Error("denied"));
     expect(await screen.findByText("Copy failed")).toBeVisible();
     fireEvent.click(button);
     expect(await screen.findByText("Copied")).toBeVisible();

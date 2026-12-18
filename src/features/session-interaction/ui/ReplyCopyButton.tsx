@@ -30,7 +30,7 @@ export function ReplyCopyButton({
         type="button"
         className="secondary-button compact-button"
         aria-disabled={pending || undefined}
-        onClick={copyText}
+        onClick={() => void copyText()}
       >
         {label}
       </button>
