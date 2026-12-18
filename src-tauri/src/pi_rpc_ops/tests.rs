@@ -99,30 +99,32 @@ fn dropped_attachment_prompt_keeps_wire_and_live_identity_boundaries() {
     let mut retained_path = PathBuf::new();
     let output = capture_handle_output(|handle| {
         let owner = handle.chat_files.current()?.clone();
-        let staged =
-            serde_json::to_value(owner.stage(vec![notes.clone(), image.clone()], false, false)?)
-                .unwrap();
-        let ids: Vec<_> = staged["attachments"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|item| item["id"].as_str().unwrap().to_owned())
-            .collect();
-        assert_eq!(ids.len(), 2);
-        assert!(staged["attachments"][0].get("previewUrl").is_none());
-        assert!(staged["attachments"][1]["previewUrl"]
-            .as_str()
-            .unwrap()
-            .starts_with("data:image/png;base64,"));
+        let ids = stage_text_and_png(&owner, &notes, &image)?;
         fs::write(&notes, b"replacement original").unwrap();
-        let copies = owner.prepare(&ids)?;
-        let preview_path = Path::new(&copies.files[0].source_path);
-        assert_eq!(fs::read(preview_path).unwrap(), b"synthetic snapshot");
-        assert_eq!(copies.inline_images.len(), 1);
-        assert_ne!(preview_path, notes);
-        retained_path = preview_path.to_path_buf();
-        drop(copies);
-        assert!(!retained_path.exists());
+        let prepared = owner.prepare(&ids)?;
+        retained_path = PathBuf::from(&prepared.files[0].source_path);
+        let image_path = PathBuf::from(&prepared.image_sources[0].temp_path);
+        assert_eq!(fs::read(&retained_path).unwrap(), b"synthetic snapshot");
+        assert_ne!(retained_path, notes);
+        assert!(fs::metadata(&retained_path)
+            .unwrap()
+            .permissions()
+            .readonly());
+        assert_eq!(
+            fs::read_dir(retained_path.parent().unwrap())
+                .unwrap()
+                .count(),
+            2
+        );
+        let mixed_message = pivan_domain::pi_history::attachments::prompt_with_file_sources(
+            &pivan_domain::pi_history::attachments::prompt_with_image_sources(
+                "mixed",
+                &prepared.image_sources,
+            )?,
+            &prepared.files,
+        )?;
+        drop(prepared);
+        assert!(retained_path.is_file());
         assert!(handle
             .send_prompt_with_attachments(
                 "",
@@ -132,56 +134,118 @@ fn dropped_attachment_prompt_keeps_wire_and_live_identity_boundaries() {
                 None
             )
             .is_err());
-        handle.send_prompt_with_attachments("", &[], &ids[..1], Some("file-only"), None)?;
         handle.send_prompt_with_attachments("mixed", &[], &ids, Some("queue"), Some("steer"))?;
+        assert!(handle
+            .send_prompt_with_attachments("mixed", &[], &ids, Some("duplicate"), Some("steer"))
+            .is_err());
+        assert_eq!(
+            fs::read_dir(retained_path.parent().unwrap())
+                .unwrap()
+                .count(),
+            2
+        );
+        owner.observe_reply(
+            "clear_queue",
+            Some("edit"),
+            true,
+            &serde_json::json!({"steering":[mixed_message],"followUp":[]}),
+        );
+        assert!(retained_path.is_file());
+        handle.send_prompt_with_attachments("", &[], &ids[..1], Some("rejected"), None)?;
+        owner.observe_reply("prompt", Some("rejected"), false, &JsonValue::Null);
+        assert!(retained_path.is_file());
+        handle.send_prompt_with_attachments("", &[], &ids[..1], Some("file-only"), None)?;
         handle.chat_files.release(&ids)?;
         assert!(owner.prepare(&ids).is_err());
-        handle.send_raw(r#"{"type":"new_session","id":"reset"}"#)?;
-        assert!(handle.chat_files.current().is_err());
-        handle.chat_files.observe(
-            "new_session",
-            Some(&serde_json::json!("reset")),
-            true,
-            &serde_json::json!({"cancelled":false}),
-        );
-        assert!(!Arc::ptr_eq(&owner, handle.chat_files.current()?));
-        assert!(handle.chat_files.current()?.prepare(&ids).is_err());
-        Ok(())
+        assert!(retained_path.is_file());
+        assert!(!image_path.exists());
+        assert_drop_expires_on_confirmed_reset(handle, owner, &ids, &retained_path)
     })
     .unwrap();
     let lines: Vec<JsonValue> = output
         .lines()
         .map(|line| serde_json::from_str(line).unwrap())
         .collect();
-    assert_eq!(lines.len(), 3);
-    assert_eq!(lines[0]["id"], "file-only");
-    assert!(lines[0].get("streamingBehavior").is_none());
-    assert_eq!(lines[1]["streamingBehavior"], "steer");
-    assert!(lines[0].get("images").is_none());
-    assert_eq!(lines[1]["images"].as_array().unwrap().len(), 1);
-    for (line, human) in lines.iter().zip(["1 file attached", "mixed"]) {
-        let message = line["message"].as_str().unwrap();
-        assert_eq!(
-            pivan_domain::pi_history::attachments::attachment_prompt_display_text(message)
-                .as_deref(),
-            Some(human)
-        );
-        assert!(!message.contains(notes.to_str().unwrap()));
-        assert!(!message.contains("synthetic snapshot"));
-        let manifest: JsonValue = serde_json::from_str(
-            message
-                .split("Pivan local file attachments")
-                .nth(1)
-                .unwrap()
-                .lines()
-                .nth(1)
-                .unwrap(),
-        )
-        .unwrap();
-        assert!(!Path::new(manifest[0]["sourcePath"].as_str().unwrap()).exists());
+    assert_eq!(lines.len(), 4);
+    assert_eq!(lines[0]["streamingBehavior"], "steer");
+    assert_eq!(lines[0]["images"].as_array().unwrap().len(), 1);
+    assert_eq!(lines[2]["id"], "file-only");
+    assert!(lines[2].get("streamingBehavior").is_none());
+    assert!(lines[2].get("images").is_none());
+    for (line, human) in lines
+        .iter()
+        .zip(["mixed", "1 file attached", "1 file attached"])
+    {
+        assert_drop_prompt(line, human, &notes, &retained_path);
     }
     assert_eq!(fs::read(&notes).unwrap(), b"replacement original");
     assert!(image.is_file());
+}
+
+fn stage_text_and_png(
+    owner: &crate::pi_attachments::drop_files::DropFiles,
+    notes: &Path,
+    image: &Path,
+) -> Result<Vec<String>, String> {
+    let staged =
+        serde_json::to_value(owner.stage(vec![notes.into(), image.into()], false, false)?).unwrap();
+    let attachments = staged["attachments"].as_array().unwrap();
+    assert_eq!(attachments.len(), 2);
+    assert!(attachments[0].get("previewUrl").is_none());
+    assert!(attachments[1]["previewUrl"]
+        .as_str()
+        .unwrap()
+        .starts_with("data:image/png;base64,"));
+    Ok(attachments
+        .iter()
+        .map(|item| item["id"].as_str().unwrap().to_owned())
+        .collect())
+}
+
+fn assert_drop_expires_on_confirmed_reset(
+    handle: &mut PiRpcSessionHandle,
+    owner: Arc<crate::pi_attachments::drop_files::DropFiles>,
+    ids: &[String],
+    retained_path: &Path,
+) -> Result<(), String> {
+    handle.send_raw(r#"{"type":"new_session","id":"reset"}"#)?;
+    assert!(handle.chat_files.current().is_err());
+    assert!(retained_path.is_file());
+    handle.chat_files.observe(
+        "new_session",
+        Some(&serde_json::json!("reset")),
+        true,
+        &serde_json::json!({"cancelled":false}),
+    );
+    assert!(!Arc::ptr_eq(&owner, handle.chat_files.current()?));
+    assert!(handle.chat_files.current()?.prepare(ids).is_err());
+    drop(owner);
+    assert!(!retained_path.exists());
+    Ok(())
+}
+
+fn assert_drop_prompt(line: &JsonValue, human: &str, original: &Path, snapshot: &Path) {
+    let message = line["message"].as_str().unwrap();
+    assert_eq!(
+        pivan_domain::pi_history::attachments::attachment_prompt_display_text(message).as_deref(),
+        Some(human)
+    );
+    assert!(!message.contains(original.to_str().unwrap()));
+    assert!(!message.contains("synthetic snapshot"));
+    let manifest: JsonValue = serde_json::from_str(
+        message
+            .split("Pivan local file attachments")
+            .nth(1)
+            .unwrap()
+            .lines()
+            .nth(1)
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        Path::new(manifest[0]["sourcePath"].as_str().unwrap()),
+        snapshot
+    );
 }
 
 #[test]

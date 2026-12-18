@@ -1,8 +1,8 @@
 use super::temp_storage::{name, open_at, open_directory, TempImageRoot};
-use std::fs::{File, Metadata};
+use std::fs::{File, Metadata, Permissions};
 use std::io::{self, Read, Seek, Write};
 use std::os::fd::AsRawFd;
-use std::os::unix::fs::MetadataExt;
+use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -110,7 +110,7 @@ pub(super) struct Snapshot {
 
 impl Snapshot {
     pub(super) fn stage(root: Arc<TempImageRoot>, source: &Path) -> Result<Self, String> {
-        let file = open_regular(source)?;
+        let mut file = open_regular(source)?;
         let extension = source
             .extension()
             .and_then(|part| part.to_str())
@@ -119,14 +119,6 @@ impl Snapshot {
                     && part.len() <= 12
                     && part.bytes().all(|c| c.is_ascii_alphanumeric())
             });
-        Self::copy(root, file, extension)
-    }
-
-    fn copy(
-        root: Arc<TempImageRoot>,
-        mut file: File,
-        extension: Option<&str>,
-    ) -> Result<Self, String> {
         let metadata = file.metadata().map_err(source_io_error)?;
         let size = metadata.len();
         let oversized = "files must be 32 MiB or smaller";
@@ -176,20 +168,19 @@ impl Snapshot {
         {
             return Err("file changed during preparation".into());
         }
+        output
+            .set_permissions(Permissions::from_mode(0o400))
+            .map_err(|error| format!("could not protect temporary file ({:?})", error.kind()))?;
         copy.root.verify_current()?;
         Ok(copy)
     }
 
     pub(super) fn open(&self) -> Result<File, String> {
-        self.root.open_source(&self.path)
-    }
-
-    pub(super) fn for_prompt(&self) -> Result<Self, String> {
-        Self::copy(
-            self.root.clone(),
-            self.open()?,
-            self.path.extension().and_then(|v| v.to_str()),
-        )
+        let file = self.root.open_source(&self.path)?;
+        if file.metadata().map_err(source_io_error)?.len() != self.size {
+            return Err("Temporary attachment changed".into());
+        }
+        Ok(file)
     }
 }
 

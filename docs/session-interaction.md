@@ -126,8 +126,8 @@ images shows the existing "Remove pasted image attachments…" error.
   may show a row again.
 - **Attachments.** Queueing moves draft attachments to the queued entry (held by
   `useQueuedInput` per `requestId`; previews and file references stay out of Redux).
-  Draft copies are restored with the text or released after settlement, disconnect or
-  unmount. Native prompt copies have [separate ownership](#drop-files-into-chat).
+  Draft attachments are restored with the text or released after settlement, disconnect
+  or unmount. Native prompts retain their own [reference to the snapshot](#drop-files-into-chat).
 - **Transcript.** A queued message is not recorded when queued. It joins the transcript
   once, with its image count, when its mode's queue count falls after having been seen
   waiting (Pi removes it from its queue before it starts the user message), or when the
@@ -256,11 +256,13 @@ are refused without changing that guard. Workspace tree drops still follow the
 
 A native main-window drop issues a short-lived, single-use ticket for the current
 live composer; the frontend checks the hit target and claims the ticket, never
-supplying paths to read. The session owns private draft copies and separate prompt
-copies. Draft copies are released on removal or discard; prompt copies remain while
-an admitted prompt can need them, until confirmed rejection/cancel, session close,
-disconnect, or identity change. Nothing is retained as a task input or recovered on
-restart. Generated references don't appear in the human draft or saved-history view.
+supplying paths to read. Each dropped file has one private, read-only snapshot. An
+admitted prompt keeps the same snapshot when the draft is cleared; it doesn't copy
+the bytes again. Removing a draft attachment releases its reference only. Confirmed
+rejection or cancellation releases the prompt's reference, while a delivered prompt
+keeps the snapshot readable until close, disconnect, or identity change. Nothing is
+retained as a task input or recovered on restart. Generated references don't appear
+in the human draft or saved-history view.
 
 ## Per-session tool-boundary guard
 
