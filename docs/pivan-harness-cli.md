@@ -123,7 +123,7 @@ Groups match `pivan-harness --help`. Use `pivan-harness <command> --help` for op
 | ----------------------- | --------------------------------------------------------------------------- |
 | `task-source-setup`     | Create the task's source worktree and record it in Kanban (one-step setup). |
 | `task-base-sync`        | Sync a clean task worktree with its saved origin base.                      |
-| `task-base-recover`     | Recover a workspace base-sync refusal into a named replacement.             |
+| `task-base-recover`     | Inspect a retained workspace recovery attempt (read-only).                  |
 | `task-pr`               | Open or inspect a PR and register task-linked CI.                           |
 | `task-pr-merge`         | Merge a specific checked PR and safely reconcile the primary checkout.      |
 | `task-ci-wait`          | Observe required CI on the exact current PR head within a bounded wait.     |

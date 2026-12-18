@@ -164,15 +164,15 @@ Keep the primary workspace checkout on `main` for task-state sync and the narrow
 
 ## Pre-PR feature-branch sync
 
-Run `pivan-harness task-base-sync <task>` (add `--branch <name>` for another allocation).
-
+Run `pivan-harness task-base-sync <task>` (`--branch <name>` for another allocation).
 [Resolve conflicts](../resolve-conflicts/SKILL.md) before publishing.
 
-For `pivan-workspace`, run `pivan-harness validate-harness` (`--scope <epic-or-task-dir>` narrows audits).
+In `pivan-workspace`, sync base updates in place. Run `pivan-harness validate-harness`
+(`--scope <epic-or-task-dir>` narrows audits).
 
 ## Manual commit boundary
 
-For source delivery, stage only reviewed deliverables; the managed [explicit maintenance command](#explicit-workspace-maintenance) owns its separate exact-path interval. Never commit operational task state (`trace.md`, `checklist.md`, `.lock`, `kanban.json`, generated `INDEX.md`/`README.md`/`epic.md` progress) to a feature branch; the operational sync on `main` owns those.
+Stage only reviewed deliverables. [Explicit maintenance](#explicit-workspace-maintenance) owns its exact paths. Operational sync on `main` owns task state and generated progress. Never commit these on a feature branch or push feature commits that introduce them, even if later reverted.
 
 ## Lock management
 

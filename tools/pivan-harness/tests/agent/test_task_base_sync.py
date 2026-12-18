@@ -23,6 +23,9 @@ FIXTURE_ENTRY = (HARNESS_ROOT / "tests/fixtures/fixture_git_cli.py", HARNESS_ROO
 BRANCH = "task-feature"
 SECOND = "followup/second"
 TRACKING = "refs/remotes/origin/main"
+TRACE = "epics/E9999-fixture/T0002-test/trace.md"
+INDEX = "epics/E9999-fixture/INDEX.md"
+ROW = format_task_index_row("T0002-test", "T0002", make_progress_bar(50), "🟡 In progress") + "\n"
 
 
 def commit(repo, path, text):
@@ -34,6 +37,7 @@ def commit(repo, path, text):
 
 def seed(repo):
     write_raw(repo / "shared.txt", "seed\n")
+    write_raw(repo / TRACE, "original\n")
     write_raw(repo / "README.md", "# Starter\n\n| [E0001-example](example) | 0% |\n")
 
 
@@ -129,7 +133,7 @@ def test_up_to_date_pins_json(world):
     result = assert_status(world.sync(), "up-to-date")
     assert result == dict(status="up-to-date", reason=None, message=None, repo=world.repo,
                           worktree=str(world.feature), branch=BRANCH, base="main", beforeHead=tip, head=tip,
-                          baseHead=tip, fetched=True, dryRun=False, incomingPaths=[], conflictPaths=[],
+                          baseHead=tip, fetched=True, mergeAttempted=False, dryRun=False, incomingPaths=[], conflictPaths=[],
                           operationalPaths=[], diffCheck=[])
 
 
@@ -181,6 +185,12 @@ def test_explicit_selection_refuses_before_fetch(world, state):
     assert result["reason"] == "selection" and result["fetched"] is False
     assert head(world.feature) == head(world.primary, TRACKING) == before
     assert git(world.feature, "cat-file", "-e", tip, check=False).returncode != 0
+
+
+def test_source_repository_can_change_workspace_named_files(world):
+    feature = commit(world.feature, TRACE, "ordinary source\n")
+    result = assert_status(world.sync(), "up-to-date")
+    assert result["head"] == feature and not result["operationalPaths"]
 
 
 def test_fast_forward_updates_stale_origin_exactly(world):
@@ -329,15 +339,33 @@ def test_revalidate_after_releasing_preflight_before_fetch(world, monkeypatch, r
 
 
 @pytest.mark.parametrize("world", ["pivan-workspace"], indirect=True)
-def test_selected_workspace_allocation_refuses_incoming_task_state(world):
-    second, _ = world.add_second()
-    before = head(second)
-    path = "epics/E9999-fixture/T0002-test/kanban.json"
-    tip = world.publish(path, "{}\n")
-    result = assert_status(world.sync("--branch", SECOND, explicit=True), "refused", 1)
-    assert result["reason"] == "workspace-task-state" and result["operationalPaths"] == [path]
-    assert result["fetched"] is True and head(world.primary, TRACKING) == tip
-    assert head(second) == head(world.feature) == before
+def test_selected_workspace_allocation_integrates_base_state_in_place(world):
+    second, alias = world.add_second()
+    default = head(world.feature)
+    tip = world.publish(TRACE, "new base state\n")
+    result = assert_status(world.sync("--branch", SECOND, explicit=True), "fast-forwarded")
+    assert result["incomingPaths"] == [TRACE] and not result["operationalPaths"]
+    assert result["fetched"] and head(world.primary, TRACKING) == head(second) == tip
+    assert head(world.feature) == default and alias.readlink() == second and world.alias.readlink() == world.feature
+
+
+@pytest.mark.parametrize("world", ["pivan-workspace"], indirect=True)
+def test_checkout_changed_during_history_scan_is_not_merged(world, monkeypatch):
+    monkeypatch.setenv("PIVAN_WORKSPACE_ROOT", str(world.workspace))
+    monkeypatch.setenv("PIVAN_WORKTREE_ROOT", str(world.worktrees))
+    start = head(world.feature)
+    tip = world.publish(TRACE, "incoming\n")
+    scan = base_sync.feature_state
+
+    def change_branch(root, head, base):
+        paths = scan(root, head, base)
+        git(root, "switch", "-c", "foreign")
+        return paths
+
+    monkeypatch.setattr(base_sync, "feature_state", change_branch)
+    result = base_sync.sync(world.task, world.repo)
+    assert result["status"] == "refused" and result["fetched"] and not result["mergeAttempted"]
+    assert head(world.feature, TRACKING) == tip and head(world.feature) == head(world.feature, BRANCH) == start
 
 
 def test_busy_mutation_lock_refuses_fetch(world):
@@ -349,19 +377,100 @@ def test_busy_mutation_lock_refuses_fetch(world):
 
 
 @pytest.mark.parametrize("world", ["pivan-workspace"], indirect=True)
-@pytest.mark.parametrize(("path", "text", "blocked"), [
-    ("epics/E9999-fixture/T0002-test/kanban.json", "{}\n", True),
-    ("epics/E9999-fixture/T0002-test/.lock", "fixture\n", True),
-    ("epics/E9999-fixture/epic.md", "# Fixture\n\n**Status:** Active\n", True),
-    ("README.md", "# Starter\n\n| [E0001-example](example) | 10% |\n", True),
-    ("README.md", "# Updated prose\n\n| [E0001-example](example) | 0% |\n", False),
+@pytest.mark.parametrize(("path", "text"), [
+    ("epics/E9999-fixture/T0002-test/kanban.json", "{}\n"),
+    ("epics/E9999-fixture/T0002-test/.lock", "fixture\n"),
+    ("epics/E9999-fixture/epic.md", "# Fixture\n\n**Status:** Active\n"),
+    ("README.md", "# Changed prose\n\n| [E0001-example](example) | 10% |\n"),
+    (INDEX, "# Changed prose\n\n" + ROW),
 ])
-def test_workspace_operational_intake(world, path, text, blocked):
+def test_workspace_feature_state(world, path, text):
+    tip = commit(world.feature, path, text)
+    result = assert_status(world.sync(explicit=True), "refused", 1)
+    assert result["reason"] == "workspace-task-state" and result["operationalPaths"] == [path]
+    assert result["incomingPaths"] == [] and not result["mergeAttempted"]
+    assert result["head"] == head(world.feature) == tip
+
+
+@pytest.mark.parametrize("world", ["pivan-workspace"], indirect=True)
+@pytest.mark.parametrize("change", ["mixed", "reverted", "rename", "delete", "side-parent", "merge-only"])
+def test_feature_history_cannot_hide_task_state(world, change):
+    root = world.feature
+    start = head(root)
+    if change == "rename":
+        git(root, "mv", TRACE, "renamed.txt")
+    elif change == "delete":
+        git(root, "rm", TRACE)
+    elif change == "side-parent":
+        git(root, "switch", "-c", "side")
+        commit(root, TRACE, "side state\n")
+        git(root, "switch", BRANCH)
+        git(root, "merge", "--no-edit", "-s", "ours", "side")
+    elif change == "merge-only":
+        git(root, "switch", "-c", "side")
+        commit(root, "side.txt", "side\n")
+        git(root, "switch", BRANCH)
+        git(root, "merge", "--no-ff", "--no-commit", "side")
+    if change in ("mixed", "reverted", "merge-only"):
+        write_raw(root / TRACE, "feature task state\n")
+        git(root, "add", TRACE)
+    tip = commit(root, "epics/E9999-fixture/repos.json", "{}\n")
+    if change == "reverted":
+        tip = commit(root, TRACE, "original\n")
+    if change in ("side-parent", "reverted"):
+        assert not git(root, "diff", start, tip, "--", TRACE).stdout
+    base = start if change == "mixed" else world.publish()
+    for args in [("--dry-run",), ()]:
+        facts = assert_status(world.sync(*args, explicit=True, relative=change == "mixed"), "refused", 1)
+        assert facts["reason"] == "workspace-task-state" and facts["operationalPaths"] == [TRACE]
+        assert facts["baseHead"] == head(root, TRACKING) == (start if args else base)
+        assert facts["fetched"] == (not args) and not facts["mergeAttempted"]
+        assert head(root) == facts["head"] == tip
+    print(json.dumps({"case": change, "result": facts, "history": git(root, "rev-list", "--parents", f"{base}..HEAD").stdout}))
+
+
+@pytest.mark.parametrize("world", ["pivan-workspace"], indirect=True)
+@pytest.mark.parametrize("conflict", [False, True])
+def test_summary_prose_and_generated_updates(world, conflict):
+    root = world.feature
+    feature = commit(root, "README.md", "# Review\n\n| [E0001-example](example) | 0% |\n")
+    title = "# Competing" if conflict else "# Starter"
+    base = world.publish("README.md", title + "\n\n| [E0001-example](example) | 25% |\n")
+    facts = world.sync(explicit=True, relative=True)
+    if conflict:
+        result = assert_status(facts, "conflicted", 3)
+        assert result["conflictPaths"] == ["README.md"] and head(root, "MERGE_HEAD") == base
+        assert head(root) == feature and git(root, "ls-files", "-u").stdout
+    else:
+        result = assert_status(facts, "merged")
+        assert (root / "README.md").read_text() == "# Review\n\n| [E0001-example](example) | 25% |\n"
+        world.publish(INDEX, ROW)
+        assert assert_status(world.sync(explicit=True), "merged")["incomingPaths"] == [INDEX]
+        assert (root / INDEX).read_text() == ROW
+        assert_status(world.sync(explicit=True), "up-to-date")
+    print(json.dumps(result))
+
+
+@pytest.mark.parametrize("world", ["pivan-workspace"], indirect=True)
+def test_uncertain_workspace_ancestry_and_missing_preview(world):
+    git(world.primary, "update-ref", "-d", TRACKING)
+    assert assert_status(world.sync("--dry-run", explicit=True), "refused", 1)["reason"] == "missing-base"
     before = head(world.feature)
-    tip = world.publish(path, text)
-    result = assert_status(world.sync(explicit=True), "refused" if blocked else "fast-forwarded", 1 if blocked else 0)
-    assert result["incomingPaths"] == [path]
-    assert head(world.feature, TRACKING) == tip and result["fetched"] is True
-    assert head(world.feature) == (before if blocked else tip)
-    assert result["operationalPaths"] == ([path] if blocked else [])
-    assert result["reason"] == ("workspace-task-state" if blocked else None)
+    write_raw(registration_paths(world.feature)[1] / "shallow", before + "\n")
+    facts = assert_status(world.sync(explicit=True), "refused", 1)
+    assert facts["reason"] == "unsupported-history" and not facts["mergeAttempted"]
+
+
+@pytest.mark.parametrize("world", ["pivan-workspace"], indirect=True)
+@pytest.mark.parametrize("path,reason", [("README.md", "workspace-task-state"), ("shared.txt", "feature-changed")])
+def test_merge_driver_cannot_silently_discard_updates(world, path, reason):
+    root = world.feature
+    git(root, "config", "merge.keep.driver", "true")
+    commit(root, ".gitattributes", f"{path} merge=keep\n")
+    feature = commit(root, path, "# Review\n\n| [E0001-example](example) | 0% |\n")
+    base = world.publish(path, "# Incoming\n\n| [E0001-example](example) | 25% |\n")
+    result = assert_status(world.sync(explicit=True), "refused", 1)
+    assert result["reason"] == reason and result["mergeAttempted"] and result["fetched"]
+    assert result["operationalPaths"] == ([path] if path == "README.md" else [])
+    assert git(root, "rev-list", "--parents", "-1", "HEAD").stdout.split() == [result["head"], feature, base]
+    print(json.dumps(result))

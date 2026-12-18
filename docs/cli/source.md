@@ -137,11 +137,25 @@ Commit reviewed changes before running it.
 Under the [managed Git mutation lock](../git-workflows.md#managed-git-mutation-locking),
 it fetches only the exact base branch into `refs/remotes/origin/<base>` and merges
 that commit without editing the message. There is no push, rebase or automatic
-conflict resolution. In `pivan-workspace`, incoming task-state paths or changes
-to generated summary rows/status refuse before merging. The paths are listed;
-use [explicit workspace base recovery](#recover-a-workspace-task-state-refusal)
-if you need a fresh replacement. The tracking ref may already have been updated
-on refusal.
+conflict resolution. A refusal after fetch can leave the tracking ref updated.
+
+For `pivan-workspace`, ordinary base updates (including task state) integrate in
+place. Sync checks **every commit reachable only from the feature**, even when
+already up to date. A task file or generated summary change there refuses with
+`workspace-task-state`, even if later undone. Human prose can change in the same
+summary. Each merge is compared with its own latest common ancestor with the
+saved base, not its first parent; all feature-side parents are checked too.
+Shallow, grafted, unrelated or ambiguous workspace ancestry refuses. A preview
+uses only local tracking data, which may be stale; without a local workspace base
+it refuses rather than clearing history.
+
+After a workspace merge, sync checks the parents, operational content and feature
+patch against the fetched base. A changed patch (even overlapping work already
+on the base) needs review. A failed verification leaves the result in place:
+inspect the reported heads, history and base-relative diff before proceeding.
+Do not push feature-authored task state. This check is not a push hook or a
+substitute for reviewing later changes. For an older helper's attempt, see
+[recovery inspection](#recover-a-workspace-task-state-refusal).
 
 | Status           | Exit | Meaning                                                                                                                                                                      |
 | ---------------- | ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -157,7 +171,8 @@ on stderr). `status`, `reason`, and `message` give the outcome, refusal code, an
 diagnostic. `repo`, `worktree`, `branch`, `base`, `beforeHead`, `head`, and
 `baseHead` identify observed inputs and commits, or are `null` when not established.
 `dryRun` is the requested mode; `fetched` confirms an observed tracking update, not
-that the ref moved. `incomingPaths` lists base changes since the common ancestor;
+that the ref moved (`null` means the fetch outcome is unknown). `mergeAttempted`
+reports whether sync tried to merge, not whether it succeeded. `incomingPaths` lists base changes since the common ancestor;
 `conflictPaths` and `operationalPaths` list paths requiring attention. `diffCheck`
 reports `git diff --check` findings in the feature diff (committed changes only,
 using the original feature head if conflicted). Findings are informational; review
@@ -165,61 +180,33 @@ the incoming paths and decide which validation to repeat before publishing.
 
 ## Recover a workspace task-state refusal
 
-Use `task-base-recover` only when `task-base-sync` refused with
-`workspace-task-state`. Name the saved `pivan-workspace` allocation and a new
-branch. Pass each reviewed feature-only commit by its full object ID in the
-order you want it applied. Omit `--commit` to start with an empty diff.
+`task-base-recover` is read-only. For a refusal about **incoming** task state
+from an older helper, use [base sync](#pre-pr-task-base-sync) on the original
+allocation with a compatible runtime. For a refusal about **feature** state,
+review the listed paths and reconcile the offending commits before delivery;
+recovery does not transfer them.
 
-```bash
-pivan-harness task-base-recover "$PIVAN_TASK_PATH" \
-  --branch workspace-feature --replacement workspace-feature-fresh \
-  --commit "$reviewed_commit" --json
-```
-
-Recovery fetches the saved origin base and checks that it still triggers the
-refusal. It allocates a fresh worktree at the **exact fetched commit**, not a
-later tip, and keeps the saved logical base for future branch-specific sync.
-The original checkout, branch and default selection stay unchanged. Local or
-remote branch collisions, occupied paths or aliases, stale registrations and
-unverifiable ownership or defaults are not reused. The origin tracking ref and
-task's named allocation record may change; nothing is pushed or published.
-
-Recovery refuses abbreviated or repeated IDs, upstream or unrelated commits,
-merge or empty commits, and changes to operational task state (including generated
-summary rows). Human README edits are eligible. If Git cannot apply a selected
-patch exactly, recovery stops without resolving the mismatch or adding other
-commits. On success, use the returned `replacementWorktree`, review the diff
-against `baseHead` and refresh affected validation before delivery. The default
-`PIVAN_SOURCE_WORKTREE` still points to the original allocation.
-
-Before creating the allocation, recovery records the exact attempt under the
-task's [evidence scratch](storage.md#categorized-task-scratch). To inspect a
-conflict or interruption, use the same replacement name:
+Inspect an existing schema-v1 attempt using its exact task and replacement:
 
 ```bash
 pivan-harness task-base-recover "$PIVAN_TASK_PATH" \
   --inspect --replacement workspace-feature-fresh --json
 ```
 
-Inspection does not fetch, resolve or replay. It distinguishes the last recorded
-stage and verified commits from the currently observed replacement HEAD, staged
-and conflicted paths. Unknown facts are not inferred. Leave the replacement and
-its record in place for reconciliation; retrying the same name does not resume or
-create another worktree. A conflict can leave unresolved changes in the index
-without a cherry-pick operation that Git can continue.
+`inspected` (exit 0) means the record was read, not that recovery succeeded.
+`recordedStatus` (`allocating`, `transferring`, `conflicted` or `recovered`),
+source and pinned heads, `replacementHead`, `requestedCommits`, `applied`,
+`pendingCommit` and path lists describe the saved attempt. `observed` reports
+current replacement HEAD, operations and staged or conflicted paths when the
+checkout can be verified. Missing or changed targets can leave facts unknown.
+An unresolved index need not have an active cherry-pick. Leave the allocation
+and its [receipt](storage.md#categorized-task-scratch) in place for reconciliation.
 
-| Status      | Exit | Meaning |
-| ----------- | ---- | ------- |
-| `recovered` | 0    | Verified replacement at the pinned base with only the selected patches. |
-| `inspected` | 0    | Read a retained attempt and reported current observations. |
-| `refused`   | 1    | No new replacement attempted; the fetched tracking ref or an earlier attempt may remain. |
-| `conflicted` | 3   | Left unresolved changes in the replacement; inspect before proceeding. |
-| `partial`   | 4    | Allocation or transfer did not complete; effects may remain. |
-
-`--json` emits one result with source branch/head, saved and pinned base,
-replacement branch/path, requested and verified applied commits, and any pending
-commit. `receipt` identifies the attempt record location; a refusal before
-allocation may not have created it. Invalid argument syntax exits 2.
+Legacy `--branch` requests (including repeated `--commit` options) return
+`refused` (exit 1): `attempt-exists` with the retained facts, or `recovery-retired`
+for a new request. An absent inspection record returns `no-attempt`; invalid
+or mismatched records refuse. No invocation fetches, allocates, changes the
+selection, resolves or replays. `--json` emits one result; syntax errors exit 2.
 
 ## Task PR selection and remote-CI outcomes
 

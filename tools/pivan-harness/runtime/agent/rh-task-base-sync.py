@@ -13,12 +13,14 @@ def print_result(result):
     if result["branch"]:
         print(f"  {result['branch']} ← origin/{result['base']}")
         print(f"  Worktree: {result['worktree']}")
-    if result["head"]:
-        print(f"  HEAD: {result['head']}")
+    if result["beforeHead"]:
+        print(f"  Before: {result['beforeHead']}")
+        print(f"  HEAD: {result['head'] or 'unknown'}")
+        print(f"  Fetched: {json.dumps(result['fetched'])}; merge attempted: {json.dumps(result['mergeAttempted'])}")
     if result["baseHead"]:
         print(f"  Base: {result['baseHead']}")
     if result["dryRun"]:
-        print("  No fetch or merge; incoming paths use only the local tracking ref, if present.")
+        print("  No fetch or merge; local tracking data may be stale or missing.")
     for key, label in (("incomingPaths", "Incoming base paths"), ("conflictPaths", "Conflicted paths"),
                        ("operationalPaths", "Operational task-state paths"), ("diffCheck", "Branch diff --check")):
         if result[key]:
@@ -31,7 +33,8 @@ def print_result(result):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="pivan-harness task-base-sync",
-                                     description="Sync a clean task worktree with its saved origin base; leave conflicts in place.")
+                                     description="Sync a clean task worktree with its saved origin base. Workspace base updates are allowed; "
+                                                 "feature commits must not introduce task state. Leave conflicts in place.")
     parser.add_argument("task", type=resolve_arg, help="canonical task directory containing checklist.md")
     parser.add_argument("--repo", help="logical source repository name when catalog inference is ambiguous")
     parser.add_argument("--branch", help="literal saved feature branch (default: recorded default allocation)")

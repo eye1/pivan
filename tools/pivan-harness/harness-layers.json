@@ -164,8 +164,8 @@
     {
       "name": "source-setup-rules",
       "layer": "domain",
-      "role": "Repository and base selection, task source identity and exact recovery patch rules.",
-      "modules": ["source_setup_rules", "task_base_recovery_rules"]
+      "role": "Repository and base selection, task source identity and workspace sync patch comparison.",
+      "modules": ["source_setup_rules", "task_base_sync_rules"]
     },
     {
       "name": "process-and-tools",
@@ -395,7 +395,7 @@
     {
       "name": "task-source-use-cases",
       "layer": "application",
-      "role": "Sequence source allocation, safe integration of the saved base and explicit workspace base recovery.",
+      "role": "Sequence source allocation, safe integration of the saved base and inspection of historical recovery attempts.",
       "modules": ["source_setup", "task_base_sync", "task_base_recovery"]
     },
     {
@@ -434,7 +434,7 @@
     {"module": "app_interface", "bytes": 17239, "reason": "Route read-only idle handoff inspection to the same target verifier as ready production."},
     {"module": "branch_health", "bytes": 7783, "reason": "Enrollment and report rules moved to domain; locked sequencing stays in application."},
     {"module": "branch_health_store", "bytes": 6378, "reason": "Store validation moved to domain; file and lock mechanics, including the typed busy refusal, stay in the adapter."},
-    {"module": "cli", "bytes": 34042, "reason": "Register and describe the explicit workspace base-recovery command in grouped help."},
+    {"module": "cli", "bytes": 34037, "reason": "Describe the retained read-only recovery command in grouped help."},
     {"module": "kanban_pr_disposition", "bytes": 3731, "reason": "Acquire Kanban before the task snapshot with explicit command waits."},
     {"module": "kanban_pr_record", "bytes": 2764, "reason": "Apply the shared caller-relative path contract at the existing CLI boundary (T2200)."},
     {"module": "kanban_transition", "bytes": 5775, "reason": "Apply the shared caller-relative path contract at the existing CLI boundary (T2200)."},
@@ -462,8 +462,8 @@
     {"module": "rh-storage-remove", "bytes": 2345, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-storage-report", "bytes": 2161, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-sync-progress", "bytes": 1536, "reason": "Route task-directory and legacy selector arguments; exact targeting and verification live outside the shell."},
-    {"module": "rh-task-base-recover", "bytes": 2825, "reason": "Parse the exact recovery or inspection selector and display the outcome and retained effects."},
-    {"module": "rh-task-base-sync", "bytes": 2245, "reason": "Parse the saved allocation selector and show the selected worktree in text results."},
+    {"module": "rh-task-base-recover", "bytes": 2650, "reason": "Accept legacy selectors and report retained recovery effects without replay."},
+    {"module": "rh-task-base-sync", "bytes": 2553, "reason": "Explain workspace history checks and display before/after heads and attempted effects even on refusal."},
     {"module": "rh-task-ci-wait", "bytes": 6026, "reason": "Document the optional workflow hint in help and append it to bounded stderr progress (T2211)."},
     {"module": "rh-task-create-name", "bytes": 3867, "reason": "Lease probes and writer exclusion use the shared adapter."},
     {"module": "rh-task-create-session", "bytes": 5554, "reason": "Document the optional Cockpit brief separately from the required detailed creator idea in CLI help."},

@@ -1,21 +1,14 @@
 from dataclasses import dataclass
 import json
 from pathlib import Path
-import os
-import shlex
-import signal
-import subprocess
-import sys
-import time
 
 import pytest
 
 from harness_kit import (
     EPIC, HARNESS_ROOT, build_task, cli, git, head, init_repo_with_remote, isolated_env, repo_catalog_data, write_raw,
 )
-from git_mutation_lock import git_mutation
-from task_scratch import task_scratch_path
-from task_worktree_owner import registration_paths
+from task_scratch import path_identity, task_scratch_path
+from task_worktree_owner import NAME, bind, registration_paths
 
 
 REPO = "pivan-workspace"
@@ -60,18 +53,19 @@ class Incident:
     def replacement(self):
         return self.worktrees / REPO / REPLACEMENT
 
-    def env(self, **overrides):
-        return isolated_env({"PIVAN_WORKTREE_ROOT": str(self.worktrees), **overrides}, workspace=self.workspace,
-                            drop_prefixes=("GIT_",))
+    @property
+    def receipt(self):
+        return task_scratch_path(self.task, self.workspace, category="evidence") / "base-recovery" / (REPLACEMENT + ".json")
 
-    def invoke(self, command, *args, real_cli=False, **overrides):
+    def invoke(self, command, *args, real_cli=False):
         entry = (SOURCE_CLI,) if real_cli else FIXTURE_CLI
-        return cli(*entry, command, self.task, *args, env=self.env(**overrides), timeout=90)
+        env = isolated_env({"PIVAN_WORKTREE_ROOT": str(self.worktrees)}, workspace=self.workspace, drop_prefixes=("GIT_",))
+        return cli(*entry, command, self.task, *args, env=env, timeout=90)
 
-    def recover(self, *commits, **options):
+    def recover(self, *commits, real_cli=False):
         selects = [arg for commit_id in commits for arg in ("--commit", commit_id)]
         return self.invoke("task-base-recover", "--branch", BRANCH, "--replacement", REPLACEMENT, "--json",
-                           *selects, **options)
+                           *selects, real_cli=real_cli)
 
     def inspect(self, *, real_cli=False):
         return self.invoke("task-base-recover", "--inspect", "--replacement", REPLACEMENT, "--json", real_cli=real_cli)
@@ -81,12 +75,13 @@ class Incident:
         git(self.publisher, "push", "origin", "main")
         return tip
 
-    def preserved(self):
+    def allocations(self):
         scratch = task_scratch_path(self.task, self.workspace)
-        rows = json.loads((self.task / "kanban.json").read_text())["repositories"]
-        return (head(self.workspace), head(self.source),
-                git(self.source, "status", "--porcelain").stdout, rows[0],
-                (scratch / "source-worktree").readlink(), (scratch / "source-worktrees" / REPO).readlink())
+        registrations = git(self.workspace, "worktree", "list", "--porcelain").stdout.splitlines()
+        return (head(self.workspace), (self.task / "kanban.json").read_bytes(),
+                (scratch / "source-worktree").readlink(), (scratch / "source-worktrees" / REPO).readlink(),
+                [line for line in registrations if line.startswith(("worktree ", "branch "))],
+                sorted(self.source.parent.iterdir()))
 
 
 @pytest.fixture
@@ -104,199 +99,122 @@ def incident(tmp_path):
 
 
 def outcome(result, status, code=0):
-    assert result.returncode == code, (result.json.get("message"), result.stdout, result.stderr)
+    assert result.returncode == code, (result.stdout, result.stderr)
     assert result.json["status"] == status, result.json
     return result.json
 
 
 @pytest.mark.parametrize("reviewed", [False, True], ids=["before-edits", "after-reviewed-catalog"])
-def test_source_cli_recovers_incident_shaped_refusal(incident, reviewed):
+def test_source_cli_integrates_without_replacement(incident, reviewed):
+    root = incident.source
+    start = head(root)
     commits = []
     if reviewed:
-        catalog = repo_catalog_data("catalog-review")
-        commits.append(commit(incident.source, CATALOG, json.dumps(catalog, indent=2) + "\n"))
-        commit(incident.source, "unselected.txt", "not selected\n")
-    preserved = incident.preserved()
+        commits.append(commit(root, CATALOG, json.dumps(repo_catalog_data("catalog-review"), indent=2) + "\n"))
+    before = incident.allocations()
+    feature = head(root)
+    patch = git(root, "diff", "--binary", start, feature).stdout
     base = incident.advance()
-    refused = incident.invoke("task-base-sync", "--repo", REPO, "--branch", BRANCH, "--json", real_cli=True)
-    assert outcome(refused, "refused", 1)["reason"] == "workspace-task-state"
-    facts = outcome(incident.recover(*commits, real_cli=True), "recovered")
-    assert facts["baseHead"] == base and facts["sourceHead"] == preserved[1]
-    assert facts["requestedCommits"] == commits
-    assert [entry["source"] for entry in facts["applied"]] == commits
-    assert facts["replacementHead"] == head(incident.replacement)
-    assert git(incident.replacement, "diff", "--name-only", base, "HEAD").stdout.splitlines() == ([str(CATALOG)] if reviewed else [])
-    assert git(incident.replacement, "rev-list", "--count", f"{base}..HEAD").stdout.strip() == str(len(commits))
-    if reviewed:
-        patch = git(incident.replacement, "diff", base, "HEAD").stdout
-        selected = git(incident.source, "diff", commits[0] + "^", commits[0]).stdout
-        assert patch == selected
-    else:
-        assert head(incident.replacement) == base
-    assert incident.preserved() == preserved
-    inspected = outcome(incident.inspect(real_cli=True), "inspected")
-    assert inspected["recordedStatus"] == "recovered" and inspected["observed"]["head"] == facts["replacementHead"]
-    print(json.dumps({"refusal": refused.json, "recovery": facts, "inspection": inspected,
-                      "originalAndDefaultsPreserved": True}, sort_keys=True))
+    refused = outcome(incident.recover(*commits, real_cli=True), "refused", 1)
+    assert refused["reason"] == "recovery-retired" and not refused["fetched"]
+    assert head(root, "origin/main") == start and head(root) == feature
+    assert not incident.receipt.exists() and not incident.replacement.exists()
+    args = ("task-base-sync", "--repo", REPO, "--branch", BRANCH, "--json")
+    facts = outcome(incident.invoke(*args, real_cli=True), "merged" if reviewed else "fast-forwarded")
+    assert facts["beforeHead"] == feature and facts["baseHead"] == head(root, "origin/main") == base
+    assert facts["incomingPaths"] == [str(STATE)] and not facts["operationalPaths"]
+    assert git(root, "diff", "--binary", base, "HEAD").stdout == patch
+    history = git(root, "rev-list", "--parents", f"{base}..HEAD").stdout.splitlines()
+    assert history == ([f"{head(root)} {feature} {base}", f"{feature} {start}"] if reviewed else [])
+    assert outcome(incident.invoke(*args), "up-to-date")["head"] == facts["head"] == head(root)
+    assert incident.allocations() == before and not incident.replacement.exists()
+    print(json.dumps(dict(retired=refused, sync=facts, history=history, patch=patch, defaultsPreserved=True)))
 
 
-@pytest.mark.parametrize("kind", ["abbreviated", "duplicate", "upstream", "unrelated", "merge", "operational", "generated"])
-def test_rejects_nonexact_or_operational_selections_before_allocation(incident, kind):
-    start = head(incident.source)
-    selected = commit(incident.source, "reviewed.txt", "deliverable\n")
-    if kind == "abbreviated":
-        commits = [selected[:12]]
-    elif kind == "duplicate":
-        commits = [selected, selected]
-    elif kind == "upstream":
-        commits = [start]
-    elif kind == "unrelated":
-        commits = [git(incident.source, "commit-tree", "HEAD^{tree}", "-p", start, "-m", "unrelated").stdout.strip()]
-    elif kind == "merge":
-        merged = git(incident.source, "commit-tree", "HEAD^{tree}", "-p", selected, "-p", start, "-m", "merge").stdout.strip()
-        git(incident.source, "merge", "--ff-only", merged)
-        commits = [merged]
-    elif kind == "operational":
-        commits = [commit(incident.source, STATE, "feature task-state change\n")]
-    else:
-        commits = [commit(incident.source, "README.md", "# Workspace\n\n| [E0001-example](example) | 50% |\n")]
-    before = incident.preserved()
-    base = incident.advance()
-    data = outcome(incident.recover(*commits), "refused", 1)
-    assert data["reason"] == "invalid-commit" and data["baseHead"] == base
-    assert not Path(data["receipt"]).exists() and not incident.replacement.exists()
-    assert incident.preserved() == before
-
-
-def test_human_readme_edit_preserves_incoming_generated_row(incident):
-    reviewed = commit(incident.source, "README.md", "# Reviewed title\n\n| [E0001-example](example) | 0% |\n")
-    base = incident.advance("README.md", "# Workspace\n\n| [E0001-example](example) | 25% |\n")
-    data = outcome(incident.recover(reviewed), "recovered")
-    assert data["baseHead"] == base and data["diffPaths"] == ["README.md"]
-    assert (incident.replacement / "README.md").read_text() == "# Reviewed title\n\n| [E0001-example](example) | 25% |\n"
-
-
-def test_does_not_recover_a_stale_operational_refusal(incident):
+def test_retired_request_does_not_adopt_colliding_replacement(incident):
+    git(incident.workspace, "worktree", "add", "-b", REPLACEMENT, str(incident.replacement), "main")
+    foreign = commit(incident.replacement, "other.txt", "foreign\n")
     incident.advance()
-    refusal = incident.invoke("task-base-sync", "--repo", REPO, "--branch", BRANCH, "--json")
-    assert outcome(refusal, "refused", 1)["reason"] == "workspace-task-state"
-    incident.advance(STATE, (incident.source / STATE).read_text())
-    data = outcome(incident.recover(), "refused", 1)
-    assert data["reason"] == "not-workspace-task-state" and not incident.replacement.exists()
+    before = incident.allocations()
+    assert outcome(incident.recover(), "refused", 1)["reason"] == "recovery-retired"
+    assert outcome(incident.inspect(), "refused", 1)["reason"] == "no-attempt"
+    assert head(incident.replacement) == foreign and not incident.receipt.exists()
+    assert incident.allocations() == before and head(incident.source, "origin/main") == head(incident.source)
 
 
-@pytest.mark.parametrize("collision", ["local", "remote", "alias", "absent-registration"])
-def test_refuses_replacement_collisions_without_adopting_them(incident, collision):
-    if collision == "local":
-        git(incident.workspace, "branch", REPLACEMENT)
-    elif collision == "remote":
-        git(incident.workspace, "push", "origin", f"main:refs/heads/{REPLACEMENT}")
-    elif collision == "alias":
-        alias = task_scratch_path(incident.task, incident.workspace) / "source-allocations" / REPO / REPLACEMENT
-        alias.parent.mkdir(parents=True)
-        alias.symlink_to(incident.source)
-    else:
-        git(incident.workspace, "worktree", "add", "-b", "foreign", str(incident.replacement), "main")
-        incident.replacement.rename(incident.replacement.with_name("moved-foreign"))
-    before = incident.preserved()
-    incident.advance()
-    data = outcome(incident.recover(), "refused", 1)
-    assert data["reason"] in {"target-occupied", "target-unavailable"}
-    assert not Path(data["receipt"]).exists() and not incident.replacement.exists()
-    assert incident.preserved() == before
-
-
-def test_refuses_competing_managed_git_writer_before_fetch(incident):
-    incident.advance()
-    _, common = registration_paths(incident.source)
-    before = head(incident.source)
-    with git_mutation(common, anchor=incident.source):
-        data = outcome(incident.recover(), "refused", 1)
-    assert data["reason"] == "busy" and data["fetched"] is False
-    assert git(incident.source, "rev-parse", "origin/main").stdout.strip() == before
-    assert not incident.replacement.exists()
-
-
-def test_conflict_retains_verified_prefix_and_refuses_exact_retry(incident):
+def retained(incident, stage):
+    root = incident.replacement
     first = commit(incident.source, "reviewed.txt", "deliverable\n")
-    second = commit(incident.source, CATALOG, "feature catalog edits\n")
-    before = incident.preserved()
+    pending = commit(incident.source, CATALOG, "feature edits\n")
+    base = incident.advance(CATALOG, "base edits\n")
+    git(incident.workspace, "fetch", "origin")
+    git(incident.workspace, "worktree", "add", "-b", REPLACEMENT, str(root), base)
+    bind(root, incident.workspace, incident.task, created=True)
+    record = dict(schemaVersion=1, task=str(incident.task), taskIdentity=path_identity(incident.task),
+                  workspaceIdentity=path_identity(incident.workspace), status=stage, repo=REPO, fetched=True,
+                  sourceBranch=BRANCH, sourceWorktree=str(incident.source), sourceHead=pending,
+                  replacementBranch=REPLACEMENT, replacementWorktree=str(root), replacementHead=None,
+                  base="main", baseHead=base, applied=[], pendingCommit=None, requestedCommits=[first, pending])
+    if stage != "allocating":
+        git(root, "cherry-pick", first)
+        record.update(replacementHead=head(root), applied=[dict(source=first, replacement=head(root))])
+        if stage == "recovered":
+            record.update(requestedCommits=[first], diffPaths=["reviewed.txt"])
+        else:
+            record.update(pendingCommit=pending)
+            if stage == "conflicted":
+                assert git(root, "cherry-pick", "--no-commit", pending, check=False).returncode == 1
+                record.update(conflictPaths=[str(CATALOG)])
+            else:
+                write_raw(root / CATALOG, "unconfirmed index changes\n")
+                git(root, "add", str(CATALOG))
+    task_scratch_path(incident.task, incident.workspace, category="evidence", create=True)
+    write_raw(incident.receipt, json.dumps(record))
+    return record
+
+
+@pytest.mark.parametrize("stage", ["allocating", "transferring", "conflicted", "recovered"])
+def test_inspect_and_retry_only_observe_retained_progress(incident, stage):
+    record = retained(incident, stage)
+    root = incident.replacement
     incident.advance()
-    base = incident.advance(CATALOG, "different main catalog edits\n")
-    facts = outcome(incident.recover(first, second, real_cli=True), "conflicted", 3)
-    assert facts["baseHead"] == base and facts["pendingCommit"] == second
-    assert facts["conflictPaths"] == [str(CATALOG)]
-    assert [entry["source"] for entry in facts["applied"]] == [first]
-    assert facts["replacementHead"] == head(incident.replacement)
-    assert (incident.replacement / "reviewed.txt").read_text() == "deliverable\n"
-    assert incident.preserved() == before
-    retry = outcome(incident.recover(first, second, real_cli=True), "refused", 1)
-    assert retry["reason"] == "attempt-exists" and retry["recordedStatus"] == "conflicted"
-    inspected = outcome(incident.inspect(real_cli=True), "inspected")
-    assert inspected["observed"]["conflictPaths"] == [str(CATALOG)]
-    assert inspected["observed"]["head"] == facts["replacementHead"] == head(incident.replacement)
-    assert incident.preserved() == before
-    print(json.dumps({"conflict": facts, "retry": retry, "inspection": inspected,
-                      "originalAndDefaultsPreserved": True}, sort_keys=True))
+    index = registration_paths(root)[0] / "index"
+    before = incident.allocations(), incident.receipt.read_bytes(), index.read_bytes(), head(root), head(incident.source)
+    facts = outcome(incident.inspect(real_cli=True), "inspected")
+    retry = outcome(incident.recover(*record["requestedCommits"], real_cli=True), "refused", 1)
+    assert retry["reason"] == "attempt-exists"
+    for result in (facts, retry):
+        assert result["recordedStatus"] == stage and result["fetched"] is False
+        for key in ("replacementHead", "requestedCommits", "pendingCommit", "applied", "baseHead"):
+            assert result[key] == record[key]
+        observed = result["observed"]
+        assert observed["head"] == head(root) and observed["pathPresent"]
+        assert observed["conflictPaths"] == ([str(CATALOG)] if stage == "conflicted" else [])
+        if stage == "transferring":
+            assert observed["stagedPaths"] == [str(CATALOG)]
+    assert head(root, "origin/main") == record["baseHead"]
+    assert before == (incident.allocations(), incident.receipt.read_bytes(), index.read_bytes(), head(root), head(incident.source))
+    print(json.dumps(dict(inspection=facts, retry=retry, preserved=True)))
 
 
-def allocator_wrapper(path, body):
-    helper = HARNESS_ROOT / "runtime/agent/rh-task-worktree.sh"
-    write_raw(path, '#!/bin/bash\nset -eu\n' + body.replace("@HELPER@", shlex.quote(str(helper))))
-    return str(path)
-
-
-def test_main_moving_during_allocation_does_not_replace_pinned_base(incident, tmp_path):
-    base = incident.advance()
-    new_base = commit(incident.publisher, "later.txt", "landed after fetch\n")
-    publish = shlex.join(["git", "-C", str(incident.publisher), "push", "origin", "main"])
-    wrapper = allocator_wrapper(tmp_path / "advance-main.sh", publish + '\nexec /bin/bash @HELPER@ "$@"\n')
-    facts = outcome(incident.recover(PIVAN_TASK_WORKTREE_HELPER=wrapper), "recovered")
-    assert git(incident.remote, "rev-parse", "refs/heads/main").stdout.strip() == new_base
-    assert facts["baseHead"] == head(incident.replacement) == base
-    assert not (incident.replacement / "later.txt").exists()
-
-
-def test_changed_source_after_allocator_returns_blocks_transfer(incident, tmp_path):
-    start = head(incident.source)
-    selected = commit(incident.source, "reviewed.txt", "deliverable\n")
-    base = incident.advance()
-    move_source = shlex.join(["git", "-C", str(incident.source), "update-ref", f"refs/heads/{BRANCH}", start, selected])
-    wrapper = allocator_wrapper(tmp_path / "move-source.sh", '/bin/bash @HELPER@ "$@"\n' + move_source + "\n")
-    facts = outcome(incident.recover(selected, PIVAN_TASK_WORKTREE_HELPER=wrapper), "partial", 4)
-    assert facts["sourceHead"] == selected and head(incident.source) == start
-    assert facts["applied"] == [] and facts["observed"]["head"] == head(incident.replacement) == base
-    assert not (incident.replacement / "reviewed.txt").exists()
-    assert outcome(incident.inspect(), "inspected")["recordedStatus"] == "allocating"
-
-
-def test_interruption_after_real_allocation_can_be_inspected_but_not_replayed(incident, tmp_path):
-    reviewed = commit(incident.source, "reviewed.txt", "deliverable\n")
-    before = incident.preserved()
-    base = incident.advance()
-    marker, barrier = tmp_path / "allocated", tmp_path / "barrier"
-    os.mkfifo(barrier)
-    wrapper = allocator_wrapper(tmp_path / "wait-after-allocation.sh", '/bin/bash @HELPER@ "$@"\n'
-                                + f"touch {shlex.quote(str(marker))}\nread -r _ < {shlex.quote(str(barrier))}\n")
-    argv = [sys.executable, *map(str, FIXTURE_CLI), "task-base-recover", str(incident.task), "--branch", BRANCH,
-            "--replacement", REPLACEMENT, "--commit", reviewed, "--json"]
-    with subprocess.Popen(argv, env=incident.env(PIVAN_TASK_WORKTREE_HELPER=wrapper), start_new_session=True,
-                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as proc:
-        try:
-            deadline = time.monotonic() + 60
-            while not marker.exists() and proc.poll() is None and time.monotonic() < deadline:
-                time.sleep(0.02)
-            if not marker.exists():
-                pytest.fail("allocator did not reach the interruption boundary")
-            assert head(incident.replacement) == base
-        finally:
-            if proc.poll() is None:
-                os.killpg(proc.pid, signal.SIGKILL)
-            proc.communicate(timeout=10)
-    data = outcome(incident.inspect(), "inspected")
-    assert data["recordedStatus"] == "allocating" and data["requestedCommits"] == [reviewed]
-    assert data["replacementHead"] is None and data["observed"]["head"] == base
-    retry = outcome(incident.recover(reviewed), "refused", 1)
-    assert retry["reason"] == "attempt-exists" and retry["observed"]["head"] == base
-    assert incident.preserved() == before
-    assert not (incident.replacement / "reviewed.txt").exists()
+@pytest.mark.parametrize("change", ["missing", "branch", "owner", "task", "replacement"])
+def test_retained_attempt_never_adopts_another_target(incident, change):
+    record = retained(incident, "allocating")
+    root = incident.replacement
+    if change == "missing":
+        root.rename(root.with_name("moved"))
+    elif change == "branch":
+        git(root, "switch", "-c", "foreign")
+    elif change == "owner":
+        write_raw(registration_paths(root)[0] / NAME, "{}")
+    else:
+        record["task" if change == "task" else "replacementBranch"] = "foreign"
+        write_raw(incident.receipt, json.dumps(record))
+        assert outcome(incident.inspect(), "refused", 1)["observed"] is None
+        assert outcome(incident.recover(), "refused", 1)["observed"] is None
+        return
+    facts = outcome(incident.inspect(), "inspected")
+    assert facts["observed"]["head"] is None and facts["observed"]["conflictPaths"] is None
+    assert facts["observed"]["pathPresent"] == (change != "missing")
+    assert outcome(incident.recover(), "refused", 1)["reason"] == "attempt-exists"
+    assert root.exists() == (change != "missing")

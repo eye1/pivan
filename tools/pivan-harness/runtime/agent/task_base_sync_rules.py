@@ -3,13 +3,6 @@ from __future__ import annotations
 import re
 
 
-def require_commit_ids(commits, oid_length):
-    if any(not re.fullmatch(rf"[0-9a-f]{{{oid_length}}}", commit) for commit in commits):
-        raise ValueError("Name each reviewed commit by its full lowercase object ID, not a ref or revision expression.")
-    if len(set(commits)) != len(commits):
-        raise ValueError("Do not repeat a reviewed commit ID.")
-
-
 def patch_edits(raw):
     sections = []
     for section in raw.split(b"\ndiff --git "):

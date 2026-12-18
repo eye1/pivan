@@ -153,33 +153,69 @@ def operational_paths(root, before, after, changed):
         and generated_lines(root, before, path) != generated_lines(root, after, path))]
 
 
-def incoming(selection, head, base):
+def workspace_fork(root, head, base):
+    forks = git.text(root, "merge-base", "--all", head, base, allowed=(0, 1)).splitlines()
+    if len(forks) != 1:
+        raise Refusal("unsupported-history", "Cannot identify one workspace base ancestor. Inspect history before publishing.")
+    return forks[0]
+
+
+def feature_state(root, head, base):
+    paths = set()
+    history = git.text(root, "rev-list", "--parents", f"{base}..{head}", "--")
+    for row in history.splitlines():
+        commit, *parents = row.split()
+        if not parents:
+            raise Refusal("unsupported-history", "Unexpected workspace history root. Inspect ancestry before publishing.")
+        before = parents[0] if len(parents) == 1 else workspace_fork(root, commit, base)
+        paths.update(operational_paths(root, before, commit, git.diff_paths(root, before, commit)))
+    return sorted(paths)
+
+
+def check_state(result, paths):
+    result["operationalPaths"] = paths
+    if paths:
+        raise Refusal("workspace-task-state", "Feature history introduces operational task state. Do not push; "
+                      "review the listed paths and reconcile the feature commits before syncing again.")
+
+
+def describe(selection, result, head, base, common):
     root = selection.root
-    paths, operational = set(), set()
-    for fork in git.text(root, "merge-base", "--all", head, base).splitlines():
-        changed = git.diff_paths(root, fork, base)
-        paths.update(changed)
-        if selection.repo == "pivan-workspace":
-            operational.update(operational_paths(root, fork, base, changed))
-    return sorted(paths), sorted(operational)
-
-
-def describe(selection, result, head, base):
     result["baseHead"] = base
-    result["incomingPaths"], result["operationalPaths"] = incoming(selection, head, base)
-    result["diffCheck"] = git.diff_check(selection.root, base, head)
-    if result["operationalPaths"]:
-        raise Refusal("workspace-task-state", "Incoming base carries operational task state. Keep this branch unchanged; "
-                      "use task-base-recover to name a fresh branch and select any reviewed deliverable commits to transfer.")
+    workspace = selection.repo == "pivan-workspace"
+    if workspace:
+        if (git.text(root, "rev-parse", "--is-shallow-repository") != "false"
+                or os.path.lexists(common / "info" / "grafts")):
+            raise Refusal("unsupported-history", "Workspace sync requires complete, ungrafted ancestry. Inspect history before publishing.")
+        forks = [workspace_fork(root, head, base)]
+    else:
+        forks = git.text(root, "merge-base", "--all", head, base).splitlines()
+    result["incomingPaths"] = sorted({path for fork in forks for path in git.diff_paths(root, fork, base)})
+    result["diffCheck"] = git.diff_check(root, base, head)
+    if workspace:
+        check_state(result, feature_state(root, head, base))
+        return forks[0]
 
 
-def preview(selection, admin, result):
+def preview(selection, admin, common, result):
     head, _ = preflight(selection, admin)
     result.update(beforeHead=head, head=head)
     base = git.text(selection.root, "rev-parse", "--verify", "--quiet", f"{selection.tracking}^{{commit}}", allowed=(0, 1))
+    result["message"] = "Local preview only; the tracking ref may be stale. Run sync before publishing."
     if base:
-        describe(selection, result, head, base)
+        describe(selection, result, head, base, common)
+    elif selection.repo == "pivan-workspace":
+        raise Refusal("missing-base", "No local tracking commit to check workspace history against. Run sync to fetch it.")
     result["status"] = "dry-run"
+
+
+def verify_workspace_merge(root, result, expected):
+    head, base, after = result["beforeHead"], result["baseHead"], result["head"]
+    if git.text(root, "rev-list", "--parents", "-1", after).split() != [after, head, base]:
+        raise Refusal("checkout-changed", "Unexpected workspace merge parents. Inspect the result before publishing.")
+    check_state(result, operational_paths(root, base, after, git.diff_paths(root, base, after)))
+    if git.patch(root, base, after) != expected:
+        raise Refusal("feature-changed", "Merge changed the feature patch. Inspect the resulting diff before publishing.")
 
 
 def integrate(selection, task, workspace, admin, common, result, *, repo, branch, task_id):
@@ -189,17 +225,28 @@ def integrate(selection, task, workspace, admin, common, result, *, repo, branch
                 or identity(selection, task, workspace) != (admin, common)):
             raise Refusal("selection", "Source allocation changed; inspect it before syncing.")
         head, origin = preflight(selection, admin)
-        result.update(beforeHead=head, head=head)
+        result.update(beforeHead=head, head=head, fetched=None)
         base = git.fetch(root, f"refs/heads/{selection.base}", selection.tracking)
         result.update(fetched=True, baseHead=base)
         if (identity(selection, task, workspace) != (admin, common)
                 or preflight(selection, admin) != (head, origin)):
             raise Refusal("checkout-changed", "Feature head or origin changed during fetch; inspect before merging.")
-        describe(selection, result, head, base)
-        if git.is_ancestor(root, base, head):
+        fork = describe(selection, result, head, base, common)
+        current = git.is_ancestor(root, base, head)
+        fast_forward = not current and git.is_ancestor(root, head, base)
+        expected = None
+        if fork:
+            if not current and not fast_forward:
+                expected = git.patch(root, fork, head)
+            if (select(task, workspace, repo, branch) != selection
+                    or identity(selection, task, workspace) != (admin, common)
+                    or preflight(selection, admin) != (head, origin)
+                    or git.text(root, "rev-parse", "--verify", selection.tracking) != base):
+                raise Refusal("checkout-changed", "Workspace changed during history checks. Inspect before syncing again.")
+        if current:
             result["status"] = "up-to-date"
             return
-        fast_forward = git.is_ancestor(root, head, base)
+        result.update(mergeAttempted=True, head=None)
         merged = git.merge(root, base)
         result["head"] = git.text(root, "rev-parse", "--verify", "HEAD^{commit}")
         if merged.returncode:
@@ -212,13 +259,19 @@ def integrate(selection, task, workspace, admin, common, result, *, repo, branch
             raise Refusal("git-error", f"Git merge did not complete; inspect the worktree before retrying. {detail}")
         if (fast_forward and result["head"] != base) or not git.is_ancestor(root, base, result["head"]):
             raise Refusal("checkout-changed", "Merge result does not contain the expected base; inspect before retrying.")
+        after = result["head"]
+        result["diffCheck"] = git.diff_check(root, base, after)
+        if fork:
+            if expected is not None:
+                verify_workspace_merge(root, result, expected)
+            if identity(selection, task, workspace) != (admin, common) or preflight(selection, admin) != (after, origin):
+                raise Refusal("checkout-changed", "Workspace checkout changed during merge. Inspect before publishing.")
         result["status"] = "fast-forwarded" if fast_forward else "merged"
-        result["diffCheck"] = git.diff_check(root, base, result["head"])
 
 
 def sync(task_path, repo=None, *, branch=None, dry_run=False):
     result = dict(status="refused", reason=None, message=None, repo=None, worktree=None, branch=None,
-                  base=None, beforeHead=None, head=None, baseHead=None, fetched=False, dryRun=dry_run,
+                  base=None, beforeHead=None, head=None, baseHead=None, fetched=False, mergeAttempted=False, dryRun=dry_run,
                   incomingPaths=[], conflictPaths=[], operationalPaths=[], diffCheck=[])
     try:
         git.require_environment()
@@ -229,7 +282,7 @@ def sync(task_path, repo=None, *, branch=None, dry_run=False):
             result.update(repo=selection.repo, worktree=str(selection.root), branch=selection.branch, base=selection.base)
             admin, common = identity(selection, task, workspace)
             if dry_run:
-                preview(selection, admin, result)
+                preview(selection, admin, common, result)
         if not dry_run:
             integrate(selection, task, workspace, admin, common, result, repo=repo, branch=branch, task_id=task_id)
     except (ValueError, OSError, RuntimeError) as exc:

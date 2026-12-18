@@ -6,7 +6,7 @@ import subprocess
 
 from git_probe import run_git_probe
 from workspace_publish_rules import require_safe_environment
-from task_base_recovery_rules import patch_edits
+from task_base_sync_rules import patch_edits
 
 
 class GitFailure(ValueError):
@@ -19,6 +19,8 @@ def require_environment():
 
 def run(root, *args, allowed=(0,), write=False):
     env = dict(os.environ, GIT_OPTIONAL_LOCKS="0", GIT_TERMINAL_PROMPT="0", GIT_NO_REPLACE_OBJECTS="1")
+    if not write:
+        env["GIT_NO_LAZY_FETCH"] = "1"
     options = ("-c", "core.fsmonitor=false", "-c", "submodule.recurse=false", "-c", "rerere.enabled=false", *args)
     try:
         if write:
@@ -60,7 +62,8 @@ def names(root, *args):
 
 
 def diff_paths(root, before, after):
-    return names(root, "diff", "--name-only", "--no-renames", "--ignore-submodules=none", "-z", before, after, "--")
+    return names(root, "diff", "--name-only", "--no-relative", "--no-ext-diff", "--no-renames",
+                 "--ignore-submodules=none", "-z", before, after, "--")
 
 
 def diff_check(root, base, head):
@@ -88,12 +91,3 @@ def patch(root, before, after):
                            "--no-textconv", "--no-renames", "--no-relative", "--ignore-submodules=none",
                            "--src-prefix=a/", "--dst-prefix=b/", "--no-indent-heuristic", "--unified=0",
                            "--inter-hunk-context=0", before, after, "--").stdout)
-
-
-def stage_pick(root, commit):
-    return run(root, "cherry-pick", "--no-commit", "--no-rerere-autoupdate", commit, allowed=(0, 1), write=True)
-
-
-def commit_pick(root, commit):
-    run(root, "commit", "--reuse-message", commit, write=True)
-    return text(root, "rev-parse", "--verify", "HEAD^{commit}")
