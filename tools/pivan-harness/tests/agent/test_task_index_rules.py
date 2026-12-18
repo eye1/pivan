@@ -1,4 +1,5 @@
 from pathlib import PurePath
+import re
 
 import pytest
 from task_index_checklist import MissingChecklistStatus, checklist_state
@@ -6,7 +7,7 @@ from task_index_rules import (
     TASK_TABLE_HEADER, TASK_TABLE_SEPARATOR, ExpectedTask, Issue, TaskTableError,
     canonicalize_task_table_shape, clean_status, compare_index_rows, find_duplicate_index_rows,
     find_duplicate_task_dirs, find_task_table_bounds, format_task_index_row, insert_task_row,
-    make_progress_bar, orphan_issues, parse_index_rows, rebuilt_index,
+    generated_task_row_pattern, make_progress_bar, orphan_issues, parse_index_rows, rebuilt_index,
     remove_status_lines, repair_index_table, replace_task_row, update_epic_status, update_readme,
     update_row,
 )
@@ -100,6 +101,32 @@ def test_table_bounds(header, audit, expected):
         with pytest.raises(TaskTableError) as caught:
             find_task_table_bounds(lines, audit=audit)
         assert caught.value.malformed == (expected == "malformed")
+
+
+@pytest.mark.parametrize("status", [NEW, ACTIVE, BLOCKED, DONE, "❌ Cancelled", "🔵 Proposed"])
+def test_generated_row_matches_renderer(status):
+    _, display, _ = checklist_state(f"## Status: {status}\nBlocked by: E0001/T0001 — a\nBlocked by: E0002/T0002 — b")
+    pattern = generated_task_row_pattern()
+    for pct in range(101):
+        row = format_task_index_row("T0123-test-42", "T0123", make_progress_bar(pct), display)
+        assert re.fullmatch(pattern, row.encode() + b"\r\n")
+
+
+@pytest.mark.parametrize("row", [ROW, OTHER + "\n", MISSING + "\r\n", "| [T0019](T0019-fixture/checklist.md) | active |\n"])
+def test_generated_row_compatibility(row):
+    assert re.fullmatch(generated_task_row_pattern(), row.encode())
+
+
+@pytest.mark.parametrize("row", [
+    ROW.replace("T0001", "T0000"), ROW.replace("T0001-", "T0002-"), ROW.replace("[one]", "[two]"),
+    ROW.replace("one", "one--two"), ROW.replace("one", "../one"), ROW.replace("checklist.md", "plan.md"),
+    ROW.replace(FULL, "100%"), ROW.replace("100%", "101%"), ROW.replace("100%", " 50%"),
+    ROW.replace(DONE, DONE + " — notes"), ROW.replace(DONE, BLOCKED + " — ⛔ E0001/T0000"),
+    ROW + " notes |", ROW.replace(" | ", " | extra | ", 1), ROW + "\n" + OTHER,
+    "| T0001 | human prose |", "| [T0001](T0002-one/checklist.md) | active |", "| [T0001] notes |",
+])
+def test_task_like_prose_and_malformed_rows_are_not_generated(row):
+    assert not re.fullmatch(generated_task_row_pattern(), row.encode())
 
 
 def test_task_row_uses_root_checklist():
