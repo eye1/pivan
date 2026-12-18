@@ -19,10 +19,16 @@ from urllib import request
 responses = json.loads(os.environ["FIXTURE_PROVIDER"])
 log = open(os.environ["FIXTURE_LOG"], "a")
 def response(req, timeout):
-    assert req.get_method() == "GET" and req.data is None and 0 < timeout <= 10
-    assert req.get_header("Authorization") == "Bearer fixture-only"
-    assert req.full_url.startswith(os.environ["FIXTURE_PREFIX"]), req.full_url
-    path = req.full_url[len(os.environ["FIXTURE_PREFIX"]):]
+    assert 0 < timeout <= 10 and req.get_header("Authorization") == "Bearer fixture-only"
+    if req.full_url == "https://api.github.com/graphql":
+        assert req.get_method() == "POST"
+        payload = json.loads(req.data)
+        assert "wasSignedByGitHub" in payload["query"] and payload["variables"]["sha"] == os.environ["AFTER"]
+        path = "graphql"
+    else:
+        assert req.get_method() == "GET" and req.data is None
+        assert req.full_url.startswith(os.environ["FIXTURE_PREFIX"]), req.full_url
+        path = req.full_url[len(os.environ["FIXTURE_PREFIX"]):]
     log.write(path + "\\n")
     log.flush()
     body = responses[path]

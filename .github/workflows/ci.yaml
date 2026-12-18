@@ -31,6 +31,8 @@ jobs:
     permissions:
       contents: read
       actions: read
+      checks: read
+      pull-requests: read
     outputs:
       full_ci: ${{ steps.classify.outputs.full_ci }}
       docs_only: ${{ steps.classify.outputs.docs_only }}
@@ -41,12 +43,13 @@ jobs:
       scaffold_changed: ${{ steps.classify.outputs.scaffold_changed }}
       release_metadata_only: ${{ steps.classify.outputs.release_metadata_only }}
       branch_merge_base: ${{ steps.classify.outputs.branch_merge_base }}
+      feature_reuse: ${{ steps.classify.outputs.feature_reuse }}
     steps:
       - uses: actions/checkout@v6
         with:
           fetch-depth: 0
       - name: Lightweight routing and ownership contracts
-        run: python3 -m unittest scripts.tests.test_ci_path_classifier scripts.tests.test_release_metadata scripts.tests.test_local_full_ci_applicability.TestLocalFullCiApplicability scripts.tests.test_scaffold_ownership scripts.tests.test_required_ci scripts.tests.test_check_no_comments scripts.tests.test_check_adr_code_locations scripts.tests.test_check_harness_layers scripts.tests.test_python_test_separation scripts.tests.test_install_script scripts.tests.test_check_production_file_sizes scripts.tests.test_check_python_lint scripts.tests.test_check_rust_lint scripts.tests.test_check_doc_budgets
+        run: python3 -m unittest scripts.tests.test_ci_path_classifier scripts.tests.test_ci_feature_reuse scripts.tests.test_release_metadata scripts.tests.test_local_full_ci_applicability.TestLocalFullCiApplicability scripts.tests.test_scaffold_ownership scripts.tests.test_required_ci scripts.tests.test_check_no_comments scripts.tests.test_check_adr_code_locations scripts.tests.test_check_harness_layers scripts.tests.test_python_test_separation scripts.tests.test_install_script scripts.tests.test_check_production_file_sizes scripts.tests.test_check_python_lint scripts.tests.test_check_rust_lint scripts.tests.test_check_doc_budgets
       - name: No code comments
         run: python3 scripts/check_no_comments.py
       - name: ADR code locations
@@ -87,6 +90,9 @@ jobs:
       - name: Python correctness lint
         if: ${{ steps.classify.outputs.full_ci == 'true' }}
         run: python3 scripts/check_python_lint.py
+      - name: Feature CI proof v1 ${{ steps.classify.outputs.branch_merge_base }} ${{ steps.classify.outputs.checkout_tree }}
+        if: ${{ github.ref != 'refs/heads/main' && steps.classify.outputs.checkout_tree != '' }}
+        run: ':'
 
   node-checks:
     name: ${{ matrix.name }}

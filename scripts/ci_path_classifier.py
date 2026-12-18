@@ -10,6 +10,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 import time
 from pathlib import Path, PurePosixPath
 from typing import Callable, Iterable, Mapping
@@ -27,6 +28,7 @@ class CiClassification:
     harness_ci: bool
     reason: str
     release_metadata_only: bool = False
+    feature_reuse: str = "none"
 
     def as_github_outputs(self) -> dict[str, str]:
         def truth(value: bool) -> str:
@@ -41,6 +43,7 @@ class CiClassification:
             "harness_ci": truth(self.harness_ci),
             "scaffold_changed": truth(has_scaffold_changes(self.files)),
             "release_metadata_only": truth(self.release_metadata_only),
+            "feature_reuse": self.feature_reuse,
         }
 
 
@@ -377,13 +380,15 @@ class BaseUnavailable(Exception):
 
 
 def github_query(repository: str, token: str, deadline: float) -> ProviderQuery:
-    def query(path: str) -> object:
+    def query(path: str, graphql: dict | None = None) -> object:
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             raise BaseUnavailable("provider lookup deadline exceeded")
-        request = Request(f"https://api.github.com/repos/{repository}/{path}",
+        url = "https://api.github.com/graphql" if graphql is not None else f"https://api.github.com/repos/{repository}/{path}"
+        request = Request(url, data=json.dumps(graphql).encode() if graphql is not None else None,
                           headers={"Authorization": "Bearer " + token,
                                    "Accept": "application/vnd.github+json",
+                                   "Content-Type": "application/json",
                                    "X-GitHub-Api-Version": "2022-11-28"})
         try:
             with urlopen(request, timeout=min(REQUEST_SECONDS, remaining)) as response:
@@ -470,6 +475,28 @@ def main_base(after: str, environ: Mapping[str, str]) -> tuple[str, str]:
     return base, f"last-green run {run_id}"
 
 
+def reuse_feature_ci(normal: CiClassification, after: str, base: str, environ: Mapping[str, str]) -> CiClassification:
+    from scripts.ci_feature_reuse import REPOSITORY, ReuseUnavailable, contract_changed, proved_reuse
+
+    if not normal.full_ci:
+        miss = "normal routing selects no heavyweight work"
+    elif contract_changed(normal.files):
+        miss = "validation inputs changed"
+    else:
+        try:
+            query = github_query(REPOSITORY, environ["GH_TOKEN"], time.monotonic() + LOOKUP_SECONDS)
+            outputs = {key: value == "true" for key, value in normal.as_github_outputs().items()}
+            receipt = proved_reuse(after, base, outputs, environ, query, git_output)
+        except (BaseUnavailable, ReuseUnavailable) as exc:
+            miss = str(exc)
+        else:
+            _, pr, head, run, attempt, tree = receipt.split(":")
+            reason = f"Reused feature CI: PR #{pr}, head {head}, run {run} attempt {attempt}, tree {tree}."
+            return replace(normal, full_ci=False, node_ci=False, rust_ci=False, harness_ci=False,
+                           feature_reuse=receipt, reason=reason)
+    return replace(normal, reason=f"Feature CI not reused ({miss}). {normal.reason}")
+
+
 def classify_push(after: str, ref: str, environ: Mapping[str, str]) -> tuple[CiClassification, str, str]:
     if not SHA.fullmatch(after):
         raise ValueError("unusable head SHA")
@@ -485,20 +512,35 @@ def classify_push(after: str, ref: str, environ: Mapping[str, str]) -> tuple[CiC
             base, source = main_base(after, environ)
         except BaseUnavailable as exc:
             reason = str(exc)
-            everything = fail_closed(git_tree(after), f"Main last-green base unavailable ({reason}); validate all domains.")
+            everything = fail_closed(git_tree(after),
+                                     f"Feature CI not reused: main last-green base unavailable ({reason}); validate all domains.")
             return everything, EMPTY_TREE, "fallback: " + reason
     if not SHA.fullmatch(base or "") or set(base) == {"0"}:
         raise ValueError("unusable base SHA")
-    return classify_trees(git_tree(base), git_tree(after), git_blob), base, source
+    normal = classify_trees(git_tree(base), git_tree(after), git_blob)
+    if ref == MAIN_REF:
+        normal = reuse_feature_ci(normal, after, base, environ)
+    return normal, base, source
+
+
+def checkout_tree_for_receipt(after: str) -> str:
+    try:
+        head, tree = git_output("show", "-s", "--format=%H %T", "HEAD").split()
+        return tree if head == after and SHA.fullmatch(tree) else ""
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return ""
 
 
 def write_github_outputs(classification: CiClassification, output_path: Path, summary_path: Path,
-                         comparison: tuple[str, str] | None = None, *, branch_merge_base: str = "") -> None:
+                         comparison: tuple[str, str] | None = None, *, branch_merge_base: str = "",
+                         checkout_tree: str = "") -> None:
     with output_path.open("a", encoding="utf-8") as output:
         for key, value in classification.as_github_outputs().items():
             output.write(f"{key}={value}\n")
         if branch_merge_base:
             output.write(f"branch_merge_base={branch_merge_base}\n")
+        if checkout_tree:
+            output.write(f"checkout_tree={checkout_tree}\n")
 
     with summary_path.open("a", encoding="utf-8") as summary:
         summary.write("### CI path classification\n\n")
@@ -532,6 +574,7 @@ def main() -> int:
     status = 0
     comparison = None
     branch_merge_base = ""
+    checkout_tree = ""
     classification = classify_paths(args.files)
     if args.push:
         try:
@@ -539,6 +582,7 @@ def main() -> int:
             classification, base, source = classify_push(after, ref, os.environ)
             if ref != MAIN_REF:
                 branch_merge_base = base
+                checkout_tree = checkout_tree_for_receipt(after)
             comparison = (f"{base}..{after}", source)
             print(f"CI comparison: {comparison[0]}")
             print(f"CI base source: {source}")
@@ -548,7 +592,8 @@ def main() -> int:
             print(classification.reason)
             status = 1
     if args.github_output and args.summary:
-        write_github_outputs(classification, args.github_output, args.summary, comparison, branch_merge_base=branch_merge_base)
+        write_github_outputs(classification, args.github_output, args.summary, comparison,
+                             branch_merge_base=branch_merge_base, checkout_tree=checkout_tree)
     else:
         for key, value in classification.as_github_outputs().items():
             print(f"{key}={value}")
@@ -557,4 +602,5 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     raise SystemExit(main())

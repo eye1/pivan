@@ -168,13 +168,33 @@ def test_main_classification_reads_last_green_runs_with_read_only_token():
     text = WORKFLOW.read_text()
     classify = text.split("  classify-changes:", 1)[1].split("  node-checks:", 1)[0]
     permissions = classify.split("    permissions:\n", 1)[1].split("    outputs:", 1)[0]
-    assert permissions == "      contents: read\n      actions: read\n"
+    assert permissions == "      contents: read\n      actions: read\n      checks: read\n      pull-requests: read\n"
     step = classify.split("      - id: classify\n", 1)[1].split("      - name:", 1)[0]
     assert "GH_TOKEN: ${{ github.token }}" in step
     assert "AFTER: ${{ github.sha }}" in step
     assert "REF: ${{ github.ref }}" in step
     assert "github.event.before" not in text
     assert "continue-on-error" not in step
+
+
+def test_push_ci_records_feature_proof_without_replacing_feature_jobs():
+    from scripts.ci_feature_reuse import RECEIPT_PREFIX
+
+    text = WORKFLOW.read_text()
+    classify = text.split("  classify-changes:\n", 1)[1].split("  node-checks:\n", 1)[0]
+    assert "scripts.tests.test_ci_feature_reuse" in classify
+    assert "      feature_reuse: ${{ steps.classify.outputs.feature_reuse }}\n" in classify
+    feature_proof = classify.split(f"      - name: {RECEIPT_PREFIX}", 1)[1]
+    assert feature_proof.rstrip().splitlines() == [
+        "${{ steps.classify.outputs.branch_merge_base }} ${{ steps.classify.outputs.checkout_tree }}",
+        "        if: ${{ github.ref != 'refs/heads/main' && steps.classify.outputs.checkout_tree != '' }}",
+        "        run: ':'",
+    ]
+    for job, domain in (("node-checks", "node"), ("rust-checks", "rust"),
+                        ("harness-batch-1", "harness"), ("harness-batch-2", "harness")):
+        body = text.split(f"  {job}:\n", 1)[1].split("    steps:\n", 1)[0]
+        assert f"    if: ${{{{ needs.classify-changes.outputs.{domain}_ci == 'true' }}}}" in body
+    assert "BRANCH_MERGE_BASE: ${{ needs.classify-changes.outputs.branch_merge_base }}" in text
 
 
 @pytest.mark.parametrize("ref,expected", [

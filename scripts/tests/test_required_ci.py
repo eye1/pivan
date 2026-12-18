@@ -127,6 +127,37 @@ class RequiredCiTests(unittest.TestCase):
             with self.subTest(fault=fault), self.assertRaises(ci.InvalidVerdict):
                 evaluate(needs, jobs)
 
+    def test_only_a_positive_main_receipt_can_explain_reused_jobs(self):
+        needs, jobs = fixture(["README.md"])
+        outputs = needs["classify-changes"]["outputs"]
+        head, tree = "b" * 40, "c" * 40
+        receipt = f"{HEAD}:22:{head}:204:2:{tree}"
+        outputs.update(docs_only="false", feature_reuse=receipt)
+        for job in jobs:
+            job["run_attempt"] = 1
+        result = ci.verdict(needs, jobs, run_id=42, attempt=1, head=HEAD, reuse_allowed=True)
+        self.assertEqual(result["state"], "reused")
+        self.assertEqual(result["reusedFeature"], {"pr": 22, "head": head, "run": 204, "attempt": 2, "tree": tree})
+        self.assertNotIn("notApplicable", result)
+        for fault in ("absent", "ordinary-with-no-domain", "malformed", "different-head", "docs", "metadata", "feature",
+                      "branch-output", "rerun", "heavy-success", "scope-failure", "unexpected-skip"):
+            with self.subTest(fault=fault):
+                case, attempt_jobs = copy.deepcopy(needs), copy.deepcopy(jobs)
+                data = case["classify-changes"]["outputs"]
+                if fault == "absent": data.pop("feature_reuse")
+                elif fault == "ordinary-with-no-domain": data["feature_reuse"] = "none"
+                elif fault == "malformed": data["feature_reuse"] = "true"
+                elif fault == "different-head": data["feature_reuse"] = f"{tree}:22:{head}:204:2:{tree}"
+                elif fault == "docs": data["docs_only"] = "true"
+                elif fault == "metadata": data["release_metadata_only"] = "true"
+                elif fault == "branch-output": data["branch_merge_base"] = "d" * 40
+                elif fault == "heavy-success": attempt_jobs[1]["conclusion"] = "success"
+                elif fault == "scope-failure": case["classify-changes"]["result"] = "failure"
+                elif fault == "unexpected-skip": attempt_jobs.append(dict(attempt_jobs[1], name="unknown", id=100))
+                with self.assertRaises(ci.InvalidVerdict):
+                    ci.verdict(case, attempt_jobs, run_id=42, attempt=2 if fault == "rerun" else 1, head=HEAD,
+                               reuse_allowed=fault != "feature")
+
     def test_job_source_and_current_attempt_are_bound(self):
         for field, value in (("run_id", 43), ("run_attempt", 1), ("head_sha", "b" * 40),
                              ("id", None), ("name", None)):

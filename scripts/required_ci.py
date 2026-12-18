@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+from pathlib import Path
 import re
 import sys
 import time
@@ -10,7 +11,7 @@ from urllib.request import Request, urlopen
 
 
 OUTPUTS = frozenset(("full_ci", "docs_only", "release_metadata_only", "node_ci",
-                     "rust_ci", "harness_ci", "scaffold_changed", "release_notes_changed"))
+                     "rust_ci", "harness_ci", "scaffold_changed", "release_notes_changed", "feature_reuse"))
 DEPENDENCIES = {
     "node-checks": ("node_ci", ("Node checks / Build / Knip", "Frontend Tests (Vitest 1/2)",
                                 "Frontend Tests (Vitest 2/2)")),
@@ -20,6 +21,12 @@ DEPENDENCIES = {
     "rust-checks": ("rust_ci", ("Rust checks", "Rust Tests (1/2)", "Rust Tests (2/2)")),
 }
 
+
+REPOSITORY = "eye1/pivan"
+MAIN_REF = "refs/heads/main"
+WORKFLOW = ".github/workflows/ci.yaml"
+REUSE_IDENTITY = re.compile(r"([0-9a-f]{40}):([1-9][0-9]{0,19}):([0-9a-f]{40}):"
+                            r"([1-9][0-9]{0,19}):([1-9][0-9]{0,19}):([0-9a-f]{40})")
 
 LISTING_RETRY_DELAYS = (2, 4, 8, 15, 15, 15)
 LISTING_DEADLINE_SECONDS = 100
@@ -41,7 +48,22 @@ def require(condition, reason):
         raise InvalidVerdict(reason)
 
 
-def classify(needs):
+def allows_reuse(environ):
+    return (environ.get("GITHUB_REPOSITORY") == REPOSITORY and environ.get("GITHUB_EVENT_NAME") == "push"
+            and environ.get("GITHUB_REF") == MAIN_REF and environ.get("GITHUB_RUN_ATTEMPT") == "1"
+            and environ.get("GITHUB_WORKFLOW_REF") == f"{REPOSITORY}/{WORKFLOW}@{MAIN_REF}")
+
+
+def reuse_identity(raw, *, head, reuse_allowed):
+    match = REUSE_IDENTITY.fullmatch(raw) if isinstance(raw, str) else None
+    require(reuse_allowed and match is not None, "no valid feature reuse receipt for this main push")
+    merged, pr, feature, run, attempt, tree = match.groups()
+    require(merged == head and feature != head and all(value != "0" * 40 for value in (merged, feature, tree)),
+            "feature reuse receipt does not identify this main head")
+    return {"pr": int(pr), "head": feature, "run": int(run), "attempt": int(attempt), "tree": tree}
+
+
+def classify(needs, *, head="", reuse_allowed=False):
     require(isinstance(needs, dict) and set(needs) == {"classify-changes", *DEPENDENCIES},
             "missing or changed workflow dependency contract")
     require(all(isinstance(value, dict) for value in needs.values()), "malformed dependency")
@@ -51,21 +73,36 @@ def classify(needs):
     require(isinstance(raw_outputs, dict), "malformed classification outputs")
     outputs = {key: value for key, value in raw_outputs.items() if key != "branch_merge_base"}
     require(set(outputs) == OUTPUTS, "missing or changed classification outputs")
+    receipt = outputs.pop("feature_reuse")
+    reused = None if receipt == "none" else reuse_identity(receipt, head=head, reuse_allowed=reuse_allowed)
     require(all(type(value) is str and value in {"true", "false"} for value in outputs.values()),
             "classification outputs must be explicit true/false strings")
     selected = {key: value == "true" for key, value in outputs.items()}
     heavy = any(selected[key] for key in ("node_ci", "rust_ci", "harness_ci"))
     require(selected["full_ci"] == heavy, "inconsistent full/domain classification")
-    require(sum((heavy, selected["docs_only"], selected["release_metadata_only"])) == 1,
-            "inconsistent docs/release/source classification")
+    require(sum((heavy, selected["docs_only"], selected["release_metadata_only"], reused is not None)) == 1,
+            "inconsistent docs/release/source/reuse classification")
+    require(not reused or not raw_outputs.get("branch_merge_base"), "feature reuse cannot use a branch routing output")
     for dependency, (flag, _names) in DEPENDENCIES.items():
         require(needs[dependency].get("result") == ("success" if selected[flag] else "skipped"),
                 "unexpected dependency result: " + dependency)
-    return selected
+    return {**selected, "reusedFeature": reused}
 
 
-def verdict(needs, jobs, *, run_id, attempt, head):
-    return judge_jobs(classify(needs), jobs, run_id=run_id, attempt=attempt, head=head)
+def verdict(needs, jobs, *, run_id, attempt, head, reuse_allowed=False):
+    return judge_jobs(classify(needs, head=head, reuse_allowed=reuse_allowed and attempt == 1), jobs,
+                      run_id=run_id, attempt=attempt, head=head)
+
+
+def require_expected_jobs(selected, jobs):
+    known = {"Change scope / Repository checks", "Required CI"}
+    known.update(name for _, names in DEPENDENCIES.values() for name in names)
+    names = [job["name"] for job in jobs if job["name"] in known]
+    require(len(names) == len(set(names)), "ambiguous job name")
+    other = [job for job in jobs if job["name"] not in known]
+    require(all(job["name"] == "matrix.name" and job.get("status") == "completed" and job.get("conclusion") == "skipped"
+                for job in other) and len(other) <= sum(not selected[key] for key in ("node_ci", "rust_ci")),
+            "unexpected jobs or skipped placeholders")
 
 
 def judge_jobs(selected, jobs, *, run_id, attempt, head):
@@ -101,6 +138,11 @@ def judge_jobs(selected, jobs, *, run_id, attempt, head):
                 for job in by_name.get(name, []):
                     require(job.get("status") == "completed" and job.get("conclusion") == "skipped",
                             "inactive job contradicts classification: " + name)
+    reused = selected.get("reusedFeature")
+    if reused:
+        require_expected_jobs(selected, jobs)
+        return {"state": "reused", "notRun": inactive, "reusedFeature": reused,
+                "reason": "verified feature CI covered the exact main tree; heavyweight jobs were not rerun"}
     return {"state": "success", "notApplicable": inactive,
             "reason": "classification and every applicable CI job succeeded"}
 
@@ -139,9 +181,9 @@ def describe_read(observed, reads):
     return summary[:SUMMARY_LIMIT]
 
 
-def settled_verdict(needs, query, *, run_id, attempt, head, sleep=time.sleep, clock=time.monotonic,
-                    delays=LISTING_RETRY_DELAYS, deadline=LISTING_DEADLINE_SECONDS):
-    selected = classify(needs)
+def settled_verdict(needs, query, *, run_id, attempt, head, reuse_allowed=False,
+                    sleep=time.sleep, clock=time.monotonic, delays=LISTING_RETRY_DELAYS, deadline=LISTING_DEADLINE_SECONDS):
+    selected = classify(needs, head=head, reuse_allowed=reuse_allowed and attempt == 1)
     observed, started, reads = {}, clock(), 0
     for delay in (*delays, None):
         reads += 1
@@ -178,7 +220,16 @@ def main():
             require(len(raw) <= 2 * 1024 * 1024, "job response exceeds supported bound")
             return json.loads(raw)
 
-        result = settled_verdict(needs, query, run_id=run_id, attempt=attempt, head=head)
+        result = settled_verdict(needs, query, run_id=run_id, attempt=attempt, head=head,
+                                 reuse_allowed=allows_reuse(os.environ))
+        if result["state"] == "reused":
+            proof = result["reusedFeature"]
+            with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as summary:
+                summary.write(f"### Required CI — reused feature validation\n\n"
+                              f"PR #{proof['pr']}, feature head `{proof['head']}`, "
+                              f"[run {proof['run']}](https://github.com/{REPOSITORY}/actions/runs/{proof['run']}), "
+                              f"attempt {proof['attempt']}, tree `{proof['tree']}`. "
+                              "Heavyweight jobs were not rerun on main.\n")
         print(json.dumps(result, sort_keys=True))
         return 0
     except (RuntimeError, ValueError, TypeError, KeyError, OSError) as exc:
