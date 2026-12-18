@@ -297,6 +297,160 @@ fn chat_drop_refuses_unsafe_or_oversized_sources_without_losing_valid_files() {
     assert!(link.is_symlink());
 }
 
+#[cfg(unix)]
+struct RestorePermissions(PathBuf, u32);
+#[cfg(unix)]
+impl Drop for RestorePermissions {
+    fn drop(&mut self) {
+        use std::os::unix::fs::PermissionsExt;
+        drop(fs::set_permissions(
+            &self.0,
+            fs::Permissions::from_mode(self.1),
+        ));
+    }
+}
+
+#[test]
+#[cfg(unix)]
+fn chat_drop_stages_regular_files_beneath_symlinked_and_traverse_only_ancestors() {
+    use std::os::unix::fs::{symlink, PermissionsExt};
+
+    let fixture = tempdir().unwrap();
+    let root = fixture.path().canonicalize().unwrap();
+
+    let real_parent = root.join("real-parent");
+    fs::create_dir(&real_parent).unwrap();
+    let through_link_target = real_parent.join("through-link.pdf");
+    fs::write(&through_link_target, b"%PDF-1.7 via symlinked parent").unwrap();
+    let symlink_parent = root.join("symlink-parent");
+    symlink(&real_parent, &symlink_parent).unwrap();
+    let through_link = symlink_parent.join("through-link.pdf");
+
+    let traverse_dir = root.join("traverse-only");
+    fs::create_dir(&traverse_dir).unwrap();
+    let through_traverse = traverse_dir.join("traverse.pdf");
+    fs::write(&through_traverse, b"%PDF-1.7 via traverse-only parent").unwrap();
+    let _restore_traverse = RestorePermissions(traverse_dir.clone(), 0o700);
+    fs::set_permissions(&traverse_dir, fs::Permissions::from_mode(0o111)).unwrap();
+    if unsafe { libc::geteuid() } != 0 {
+        assert!(fs::read_dir(&traverse_dir).is_err());
+    }
+
+    let owner = chat_drop::SessionDropFiles::default();
+    let files = owner.current().unwrap();
+    let staged = files
+        .stage(vec![through_link, through_traverse], false, false)
+        .unwrap();
+    let result = serde_json::to_value(&staged).unwrap();
+    assert!(result["refused"].as_array().unwrap().is_empty());
+    let attachments = result["attachments"].as_array().unwrap();
+    assert_eq!(attachments.len(), 2);
+    assert_eq!(attachments[0]["name"], "through-link.pdf");
+    assert_eq!(attachments[1]["name"], "traverse.pdf");
+
+    let ids: Vec<String> = attachments
+        .iter()
+        .map(|item| item["id"].as_str().unwrap().to_owned())
+        .collect();
+    let prepared = files.prepare(&ids).unwrap();
+    assert_eq!(
+        fs::read(&prepared.files[0].source_path).unwrap(),
+        b"%PDF-1.7 via symlinked parent"
+    );
+    assert_eq!(
+        fs::read(&prepared.files[1].source_path).unwrap(),
+        b"%PDF-1.7 via traverse-only parent"
+    );
+}
+
+#[test]
+#[cfg(unix)]
+fn chat_drop_refuses_permission_denied_and_special_targets_with_path_safe_copy() {
+    use std::ffi::CString;
+    use std::os::unix::ffi::OsStrExt;
+    use std::os::unix::fs::{symlink, PermissionsExt};
+
+    let fixture = tempdir().unwrap();
+    let root = fixture.path().canonicalize().unwrap();
+    let folder = root.join("real-parent");
+    fs::create_dir(&folder).unwrap();
+    let good = folder.join("sibling.txt");
+    fs::write(&good, b"sibling survives denied drop").unwrap();
+
+    let final_file_link = root.join("alias.pdf");
+    symlink(&good, &final_file_link).unwrap();
+    let final_dir_link = root.join("folder-alias");
+    symlink(&folder, &final_dir_link).unwrap();
+    let trailing_slash_dir_link = PathBuf::from(format!("{}/", final_dir_link.display()));
+
+    let fifo_path = root.join("stream.fifo");
+    let fifo_c = CString::new(fifo_path.as_os_str().as_bytes()).unwrap();
+    assert_eq!(unsafe { libc::mkfifo(fifo_c.as_ptr(), 0o600) }, 0);
+
+    let owner = chat_drop::SessionDropFiles::default();
+    let files = owner.current().unwrap();
+    let result = serde_json::to_value(
+        files
+            .stage(
+                vec![
+                    final_file_link.clone(),
+                    trailing_slash_dir_link,
+                    fifo_path,
+                    PathBuf::from("relative.pdf"),
+                    root.join("real-parent/../real-parent/sibling.txt"),
+                    PathBuf::from("/"),
+                ],
+                false,
+                false,
+            )
+            .unwrap(),
+    )
+    .unwrap();
+    let refusals: Vec<&str> = result["refused"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| entry.as_str().unwrap())
+        .collect();
+    assert_eq!(
+        refusals,
+        [
+            "alias.pdf: only regular files are supported (no folders or links).",
+            "folder-alias: only regular files are supported (no folders or links).",
+            "stream.fifo: only regular files are supported (no folders or links).",
+            "relative.pdf: file path is invalid.",
+            "sibling.txt: file path is invalid.",
+            "Unnamed file: only regular files are supported (no folders or links).",
+        ]
+    );
+
+    if unsafe { libc::geteuid() } != 0 {
+        let denied_file = root.join("Self-Evolving_Software.pdf");
+        fs::write(&denied_file, b"%PDF-1.7 protected original").unwrap();
+        let _restore_denied = RestorePermissions(denied_file.clone(), 0o600);
+        fs::set_permissions(&denied_file, fs::Permissions::from_mode(0o000)).unwrap();
+        let denied_stage = serde_json::to_value(
+            files
+                .stage(vec![denied_file.clone(), good], false, false)
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(denied_stage["attachments"][0]["name"], "sibling.txt");
+        let denied_refusal = denied_stage["refused"][0].as_str().unwrap();
+        assert!(denied_refusal.starts_with("Self-Evolving_Software.pdf: "));
+        assert!(denied_refusal.contains("Privacy & Security > Files and Folders"));
+        assert!(!denied_refusal.contains("Pi image attachment"));
+        assert!(!denied_refusal.contains(root.to_str().unwrap()));
+        fs::set_permissions(&denied_file, fs::Permissions::from_mode(0o600)).unwrap();
+        assert_eq!(
+            fs::read(&denied_file).unwrap(),
+            b"%PDF-1.7 protected original"
+        );
+    }
+    assert!(final_file_link.is_symlink());
+    assert!(final_dir_link.is_symlink());
+}
+
 #[test]
 fn broken_successor_evidence_does_not_prevent_abort() {
     let dir = tempdir().unwrap();

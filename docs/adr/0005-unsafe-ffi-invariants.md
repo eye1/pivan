@@ -83,7 +83,6 @@ Every production `unsafe` block relies on the invariant stated here for its call
 - `src-tauri/src/lifecycle_diagnostics.rs` — `pivan_lifecycle_observe`, `pivan_lifecycle_os_version`
 - `src-tauri/src/managed_git_tools.rs` — `getuid`
 - `src-tauri/src/memory_footprint.rs` — `fcntl`, `proc_pid_rusage`, `extern "C"`
-- `src-tauri/src/pi_attachments/drop_storage.rs` — `assume_init`, `fstatat`
 - `src-tauri/src/pi_attachments/temp_storage.rs` — `from_raw_fd`, `geteuid`, `mkdirat`, `openat`, `unlinkat`
 - `src-tauri/src/pi_live/connection_recovery.rs` — `pivan_connection_fixture_wake`, `pivan_connection_observe`
 - `src-tauri/src/pi_live/connection_recovery/connectivity.rs` — `pivan_connection_resolve`

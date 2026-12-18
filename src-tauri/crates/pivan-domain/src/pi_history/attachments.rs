@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use std::path::{Component, Path, PathBuf};
 pub const MAX_PI_RPC_IMAGE_ATTACHMENT_BYTES: usize = 50 * 1024 * 1024;
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -141,6 +142,97 @@ pub fn prompt_image_extension(mime_type: &str) -> &'static str {
         "image/webp" => "webp",
         _ => "png",
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DropSourceErrorKind {
+    MacosAccessDenied,
+    PermissionDenied,
+    NonRegular,
+    AncestorSymlinkLoop,
+    NotFound,
+    PathTooLong,
+    InvalidPath,
+    ReadFailed,
+    Oversized,
+    ChangedDuringPreparation,
+    TempStorageFull,
+    TempStorageUnavailable,
+}
+
+impl DropSourceErrorKind {
+    pub const fn refusal_reason(self) -> &'static str {
+        match self {
+            Self::MacosAccessDenied => {
+                "access denied by macOS — allow Pivan in System Settings > Privacy & Security > Files and Folders"
+            }
+            Self::PermissionDenied => {
+                "permission denied — check file permissions or allow Pivan in System Settings > Privacy & Security > Files and Folders"
+            }
+            Self::NonRegular => "only regular files are supported (no folders or links)",
+            Self::AncestorSymlinkLoop => "could not resolve file path (symbolic link loop)",
+            Self::NotFound => "file could not be found",
+            Self::PathTooLong => "file path is too long",
+            Self::InvalidPath => "file path is invalid",
+            Self::ReadFailed => "could not read file",
+            Self::Oversized => "files must be 32 MiB or smaller",
+            Self::ChangedDuringPreparation => "file changed during preparation",
+            Self::TempStorageFull => "temporary attachment storage is full",
+            Self::TempStorageUnavailable => "temporary attachment storage is unavailable",
+        }
+    }
+}
+
+pub fn normalize_drop_source_path(path: &Path) -> Result<PathBuf, DropSourceErrorKind> {
+    if path
+        .as_os_str()
+        .as_encoded_bytes()
+        .split(|&b| b == b'/')
+        .any(|part| part == b"." || part == b"..")
+    {
+        return Err(DropSourceErrorKind::InvalidPath);
+    }
+    let mut clean = PathBuf::new();
+    let mut has_root = false;
+    let mut has_leaf = false;
+    for part in path.components() {
+        match part {
+            Component::RootDir => {
+                clean.push(part.as_os_str());
+                has_root = true;
+            }
+            Component::Normal(segment) => {
+                if !has_root || segment.as_encoded_bytes().contains(&0) {
+                    return Err(DropSourceErrorKind::InvalidPath);
+                }
+                clean.push(segment);
+                has_leaf = true;
+            }
+            Component::CurDir | Component::ParentDir | Component::Prefix(_) => {
+                return Err(DropSourceErrorKind::InvalidPath);
+            }
+        }
+    }
+    if !has_root {
+        return Err(DropSourceErrorKind::InvalidPath);
+    }
+    if !has_leaf {
+        return Err(DropSourceErrorKind::NonRegular);
+    }
+    Ok(clean)
+}
+
+pub fn dropped_file_extension<'a>(source: &'a Path, mime: Option<&str>) -> &'a str {
+    if let Some(mime_type) = mime {
+        return prompt_image_extension(mime_type);
+    }
+    source
+        .extension()
+        .and_then(|part| part.to_str())
+        .filter(|part| {
+            !part.is_empty() && part.len() <= 12 && part.bytes().all(|c| c.is_ascii_alphanumeric())
+        })
+        .unwrap_or("file")
 }
 
 #[cfg(test)]

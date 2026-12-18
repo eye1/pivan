@@ -404,3 +404,92 @@ fn session_cleanup_unlinks_replaced_source_symlink_without_following_it() {
     );
     delete_temp_image_attachment(&image.temp_path).unwrap();
 }
+
+#[test]
+fn drop_source_error_classification_separates_macos_permission_missing_and_link_failures() {
+    use std::io::{Error, ErrorKind};
+
+    for opening_leaf in [false, true] {
+        let macos_denied = drop_storage::classify_source_error(
+            &Error::from_raw_os_error(libc::EPERM),
+            opening_leaf,
+        );
+        assert_eq!(
+            macos_denied,
+            "access denied by macOS — allow Pivan in System Settings > Privacy & Security > Files and Folders"
+        );
+        assert!(!macos_denied.contains("Pi image attachment"));
+        assert!(!macos_denied.contains("os error"));
+
+        let posix_denied = drop_storage::classify_source_error(
+            &Error::from_raw_os_error(libc::EACCES),
+            opening_leaf,
+        );
+        assert_eq!(
+            posix_denied,
+            "permission denied — check file permissions or allow Pivan in System Settings > Privacy & Security > Files and Folders"
+        );
+        assert!(!posix_denied.contains("Pi image attachment"));
+
+        let kind_denied = drop_storage::classify_source_error(
+            &Error::new(
+                ErrorKind::PermissionDenied,
+                "/Users/secret/Downloads/report.pdf",
+            ),
+            opening_leaf,
+        );
+        assert!(kind_denied.contains("Privacy & Security > Files and Folders"));
+        assert!(!kind_denied.contains("/Users/secret"));
+        assert!(!kind_denied.contains("Pi image attachment"));
+
+        for missing in [
+            Error::from_raw_os_error(libc::ENOENT),
+            Error::from_raw_os_error(libc::ENOTDIR),
+            Error::new(ErrorKind::NotFound, "/Users/secret/missing.pdf"),
+        ] {
+            let reason = drop_storage::classify_source_error(&missing, opening_leaf);
+            assert_eq!(reason, "file could not be found");
+            assert!(!reason.contains("/Users/secret"));
+        }
+
+        assert_eq!(
+            drop_storage::classify_source_error(
+                &Error::from_raw_os_error(libc::EISDIR),
+                opening_leaf
+            ),
+            "only regular files are supported (no folders or links)"
+        );
+        assert_eq!(
+            drop_storage::classify_source_error(&Error::from_raw_os_error(libc::EIO), opening_leaf),
+            "could not read file"
+        );
+    }
+
+    assert_eq!(
+        drop_storage::classify_source_error(&Error::from_raw_os_error(libc::ELOOP), true),
+        "only regular files are supported (no folders or links)"
+    );
+    assert_eq!(
+        drop_storage::classify_source_error(&Error::from_raw_os_error(libc::ELOOP), false),
+        "could not resolve file path (symbolic link loop)"
+    );
+}
+
+#[test]
+fn chat_drop_temp_root_errors_use_generic_wording_while_image_root_keeps_contract() {
+    let fixture = tempfile::tempdir().unwrap();
+    let missing_base = fixture.path().join("missing-temp-base");
+    let drop_err = match drop_storage::chat_drop_root_in(&missing_base) {
+        Ok(_) => panic!("expected missing base failure"),
+        Err(error) => error,
+    };
+    assert_eq!(drop_err, "Temporary attachment storage is unavailable.");
+    assert!(!drop_err.contains("Pi image attachment"));
+    assert!(!drop_err.contains(fixture.path().to_str().unwrap()));
+
+    let image_err = match TempImageRoot::from_base(&missing_base) {
+        Ok(_) => panic!("expected missing image base failure"),
+        Err(error) => error,
+    };
+    assert!(image_err.starts_with("Pi image attachment storage unavailable:"));
+}

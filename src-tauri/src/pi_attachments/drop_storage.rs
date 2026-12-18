@@ -1,8 +1,10 @@
-use super::temp_storage::{name, open_at, open_directory, TempImageRoot};
-use std::fs::{File, Metadata, Permissions};
+use super::temp_storage::TempImageRoot;
+use pivan_domain::pi_history::attachments::{
+    dropped_file_extension, normalize_drop_source_path, DropSourceErrorKind,
+};
+use std::fs::{self, File, Metadata, OpenOptions, Permissions};
 use std::io::{self, Read, Seek, Write};
-use std::os::fd::AsRawFd;
-use std::os::unix::fs::{MetadataExt, PermissionsExt};
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -10,6 +12,7 @@ use std::sync::Arc;
 const MAX_FILE_BYTES: u64 = 32 * 1024 * 1024;
 const MAX_STORED_BYTES: usize = 256 * 1024 * 1024;
 const MAX_STORED_FILES: usize = 128;
+
 static BYTES: AtomicUsize = AtomicUsize::new(0);
 static FILES: AtomicUsize = AtomicUsize::new(0);
 static SEQUENCE: AtomicU64 = AtomicU64::new(1);
@@ -23,17 +26,27 @@ pub(super) fn next_id() -> String {
     format!("{:x}-{ns:x}-{n:x}", std::process::id())
 }
 
+pub(super) fn chat_drop_root() -> Result<Arc<TempImageRoot>, String> {
+    chat_drop_root_in(&std::env::temp_dir())
+}
+
+pub(super) fn chat_drop_root_in(base: &Path) -> Result<Arc<TempImageRoot>, String> {
+    TempImageRoot::chat_drop_root(base, &next_id())
+        .map(Arc::new)
+        .map_err(|_error| "Temporary attachment storage is unavailable.".into())
+}
+
 struct Reservation(usize);
 impl Reservation {
     fn new(bytes: usize) -> Result<Self, &'static str> {
-        let error = "temporary attachment storage is full";
+        let full = DropSourceErrorKind::TempStorageFull.refusal_reason();
         if FILES
             .try_update(Ordering::AcqRel, Ordering::Acquire, |n| {
                 (n < MAX_STORED_FILES).then_some(n + 1)
             })
             .is_err()
         {
-            return Err(error);
+            return Err(full);
         }
         if BYTES
             .try_update(Ordering::AcqRel, Ordering::Acquire, |n| {
@@ -42,7 +55,7 @@ impl Reservation {
             .is_err()
         {
             FILES.fetch_sub(1, Ordering::AcqRel);
-            return Err(error);
+            return Err(full);
         }
         Ok(Self(bytes))
     }
@@ -54,41 +67,87 @@ impl Drop for Reservation {
     }
 }
 
-fn source_io_error(error: io::Error) -> String {
-    format!("could not read file ({:?})", error.kind())
+pub(super) fn classify_source_error(error: &io::Error, opening_leaf: bool) -> &'static str {
+    let kind = match error.raw_os_error() {
+        Some(libc::EPERM) => DropSourceErrorKind::MacosAccessDenied,
+        Some(libc::EACCES) => DropSourceErrorKind::PermissionDenied,
+        Some(libc::EISDIR) => DropSourceErrorKind::NonRegular,
+        Some(libc::ELOOP) if opening_leaf => DropSourceErrorKind::NonRegular,
+        #[cfg(target_os = "macos")]
+        Some(libc::EFTYPE) if opening_leaf => DropSourceErrorKind::NonRegular,
+        Some(libc::ELOOP) => DropSourceErrorKind::AncestorSymlinkLoop,
+        Some(libc::ENOENT | libc::ENOTDIR) => DropSourceErrorKind::NotFound,
+        Some(libc::ENAMETOOLONG) => DropSourceErrorKind::PathTooLong,
+        _ if error.kind() == io::ErrorKind::PermissionDenied => {
+            DropSourceErrorKind::PermissionDenied
+        }
+        _ if error.kind() == io::ErrorKind::NotFound => DropSourceErrorKind::NotFound,
+        _ if error.kind() == io::ErrorKind::IsADirectory => DropSourceErrorKind::NonRegular,
+        _ => DropSourceErrorKind::ReadFailed,
+    };
+    kind.refusal_reason()
 }
 
 fn open_regular(path: &Path) -> Result<File, String> {
-    let unavailable = "file unavailable or access denied";
-    let parent = open_directory(path.parent().ok_or(unavailable)?)?;
-    let leaf = path.file_name().ok_or(unavailable)?;
-    let c_name = name(leaf)?;
-    let mut observation = std::mem::MaybeUninit::<libc::stat>::uninit();
-    if unsafe {
-        libc::fstatat(
-            parent.as_raw_fd(),
-            c_name.as_ptr(),
-            observation.as_mut_ptr(),
-            libc::AT_SYMLINK_NOFOLLOW,
-        )
-    } != 0
-    {
-        return Err(unavailable.into());
+    let clean =
+        normalize_drop_source_path(path).map_err(|kind| kind.refusal_reason().to_owned())?;
+    let observation = fs::symlink_metadata(&clean)
+        .map_err(|error| classify_source_error(&error, false).to_owned())?;
+    if !observation.file_type().is_file() {
+        return Err(DropSourceErrorKind::NonRegular.refusal_reason().into());
     }
-    let observation = unsafe { observation.assume_init() };
-    if observation.st_mode & libc::S_IFMT != libc::S_IFREG {
-        return Err("only regular files are supported (no folders or links)".into());
-    }
-    let file = open_at(&parent, leaf, libc::O_RDONLY | libc::O_NONBLOCK)?;
-    let found = file.metadata().map_err(source_io_error)?;
-    let observed_device = i128::from(observation.st_dev).rem_euclid(i128::from(u64::MAX) + 1);
-    if !found.is_file()
-        || i128::from(found.dev()) != observed_device
-        || u128::from(found.ino()) != u128::from(observation.st_ino)
-    {
-        return Err("file changed during preparation".into());
+    let file = OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_CLOEXEC)
+        .open(&clean)
+        .map_err(|error| classify_source_error(&error, true).to_owned())?;
+    let found = file
+        .metadata()
+        .map_err(|error| classify_source_error(&error, true).to_owned())?;
+    if !found.is_file() || (found.dev(), found.ino()) != (observation.dev(), observation.ino()) {
+        return Err(DropSourceErrorKind::ChangedDuringPreparation
+            .refusal_reason()
+            .into());
     }
     Ok(file)
+}
+
+fn copy_bounded(source: &mut File, output: &mut File, limit: u64) -> Result<u64, String> {
+    let unavailable = DropSourceErrorKind::TempStorageUnavailable.refusal_reason();
+    let write_error = |error: io::Error| {
+        if error.kind() == io::ErrorKind::StorageFull || error.raw_os_error() == Some(libc::ENOSPC)
+        {
+            DropSourceErrorKind::TempStorageFull
+                .refusal_reason()
+                .to_owned()
+        } else {
+            unavailable.to_owned()
+        }
+    };
+    let mut remaining = limit;
+    let mut written = 0u64;
+    let mut buffer = [0u8; 64 * 1024];
+    while remaining > 0 {
+        let max_chunk = usize::try_from(remaining.min(buffer.len() as u64)).unwrap_or(buffer.len());
+        let Some(window) = buffer.get_mut(..max_chunk) else {
+            return Err(unavailable.into());
+        };
+        let read = match source.read(window) {
+            Ok(0) => break,
+            Ok(n) => n,
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            Err(error) => return Err(classify_source_error(&error, true).into()),
+        };
+        let Some(chunk) = window.get(..read) else {
+            return Err(unavailable.into());
+        };
+        output.write_all(chunk).map_err(write_error)?;
+        let count = read as u64;
+        written += count;
+        remaining -= count;
+    }
+    output.flush().map_err(write_error)?;
+    Ok(written)
 }
 
 fn unchanged(a: &Metadata, b: &Metadata) -> bool {
@@ -111,43 +170,43 @@ pub(super) struct Snapshot {
 impl Snapshot {
     pub(super) fn stage(root: Arc<TempImageRoot>, source: &Path) -> Result<Self, String> {
         let mut file = open_regular(source)?;
-        let extension = source
-            .extension()
-            .and_then(|part| part.to_str())
-            .filter(|part| {
-                !part.is_empty()
-                    && part.len() <= 12
-                    && part.bytes().all(|c| c.is_ascii_alphanumeric())
-            });
-        let metadata = file.metadata().map_err(source_io_error)?;
+        let metadata = file
+            .metadata()
+            .map_err(|error| classify_source_error(&error, true).to_owned())?;
         let size = metadata.len();
-        let oversized = "files must be 32 MiB or smaller";
+        let oversized = DropSourceErrorKind::Oversized.refusal_reason();
         if size > MAX_FILE_BYTES {
             return Err(oversized.into());
         }
-        let quota = Reservation::new(
-            usize::try_from(size).map_err(|error| format!("{oversized} ({error})"))?,
-        )?;
+        let quota =
+            Reservation::new(usize::try_from(size).map_err(|_error| oversized.to_owned())?)?;
         let mut header = Vec::with_capacity(16);
         (&mut file)
             .take(16)
             .read_to_end(&mut header)
-            .map_err(source_io_error)?;
-        file.rewind().map_err(source_io_error)?;
-        let mime = match image::guess_format(&header) {
-            Ok(image::ImageFormat::Png) => Some("image/png"),
-            Ok(image::ImageFormat::Jpeg) => Some("image/jpeg"),
-            Ok(image::ImageFormat::Gif) => Some("image/gif"),
-            Ok(image::ImageFormat::WebP) => Some("image/webp"),
-            _ => None,
-        };
-        let extension = mime
-            .map(pivan_domain::pi_history::attachments::prompt_image_extension)
-            .or(extension)
-            .unwrap_or("file");
+            .map_err(|error| classify_source_error(&error, true).to_owned())?;
+        file.rewind()
+            .map_err(|error| classify_source_error(&error, true).to_owned())?;
+        let mime = image::guess_format(&header).ok().and_then(|format| {
+            if format == image::ImageFormat::Png {
+                Some("image/png")
+            } else if format == image::ImageFormat::Jpeg {
+                Some("image/jpeg")
+            } else if format == image::ImageFormat::Gif {
+                Some("image/gif")
+            } else if format == image::ImageFormat::WebP {
+                Some("image/webp")
+            } else {
+                None
+            }
+        });
+        let extension = dropped_file_extension(source, mime);
         let id = next_id();
         let filename = format!("drop-{id}.{extension}");
-        let mut output = root.create(&filename)?;
+        let unavailable = DropSourceErrorKind::TempStorageUnavailable.refusal_reason();
+        let mut output = root
+            .create(&filename)
+            .map_err(|_error| unavailable.to_owned())?;
         let copy = Self {
             path: root.path.join(filename),
             root,
@@ -156,29 +215,39 @@ impl Snapshot {
             size,
             _quota: quota,
         };
-        let written = io::copy(&mut (&mut file).take(size), &mut output)
-            .and_then(|written| {
-                output.flush()?;
-                Ok(written)
-            })
-            .map_err(|error| format!("could not copy file ({:?})", error.kind()))?;
-        if written != size
-            || file.read(&mut [0]).map_err(source_io_error)? != 0
-            || !unchanged(&metadata, &file.metadata().map_err(source_io_error)?)
-        {
-            return Err("file changed during preparation".into());
+        let written = copy_bounded(&mut file, &mut output, size)?;
+        let extra = file
+            .read(&mut [0])
+            .map_err(|error| classify_source_error(&error, true).to_owned())?;
+        let after = file
+            .metadata()
+            .map_err(|error| classify_source_error(&error, true).to_owned())?;
+        if written != size || extra != 0 || !unchanged(&metadata, &after) {
+            return Err(DropSourceErrorKind::ChangedDuringPreparation
+                .refusal_reason()
+                .into());
         }
         output
             .set_permissions(Permissions::from_mode(0o400))
-            .map_err(|error| format!("could not protect temporary file ({:?})", error.kind()))?;
-        copy.root.verify_current()?;
+            .map_err(|_error| unavailable.to_owned())?;
+        copy.root
+            .verify_current()
+            .map_err(|_error| unavailable.to_owned())?;
         Ok(copy)
     }
 
     pub(super) fn open(&self) -> Result<File, String> {
-        let file = self.root.open_source(&self.path)?;
-        if file.metadata().map_err(source_io_error)?.len() != self.size {
-            return Err("Temporary attachment changed".into());
+        let unavailable = DropSourceErrorKind::TempStorageUnavailable.refusal_reason();
+        let file = self
+            .root
+            .open_source(&self.path)
+            .map_err(|_error| unavailable.to_owned())?;
+        let current_size = file
+            .metadata()
+            .map_err(|_error| unavailable.to_owned())?
+            .len();
+        if current_size != self.size {
+            return Err("temporary attachment changed".into());
         }
         Ok(file)
     }

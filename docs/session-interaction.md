@@ -1,4 +1,3 @@
-
 # Session interaction
 
 ## Characterization and protected boundaries
@@ -248,10 +247,14 @@ with or without text. Ordinary slash commands don't take attachments; answering 
 inline questionnaire can include staged images but leaves non-image files in the draft.
 
 Each file can be up to 32 MiB, with up to eight dropped attachments pending per
-session and a shared temporary-storage limit. Folders, symlinks, pathless or
-unavailable items and unreadable image previews are refused individually. If strict
-tool-boundary mode prevents Pi from reading the temporary copies, non-image files
-are refused without changing that guard. Workspace tree drops still follow the
+session and a shared temporary-storage limit. Regular files inside symlinked or
+traverse-only parent folders stage normally, while folders, final-target symlinks,
+pathless, missing or permission-denied items and unreadable image previews are
+refused individually without exposing source paths. Permission-denied opens point
+macOS folder denials to System Settings > Privacy & Security > Files and Folders
+without adding bundle folder-access prompts. If strict tool-boundary mode prevents
+Pi from reading the temporary copies, non-image files are refused without changing
+that guard. Workspace tree drops still follow the
 [Workspace transfer rules](workspace-browsing.md#drop-in-files-and-folders).
 
 A native main-window drop issues a short-lived, single-use ticket for the current
