@@ -21,24 +21,6 @@
       "reason": "The fake callback closes over the current batch and event sink in the fixture loop."
     },
     {
-      "path": "tools/pivan-harness/runtime/agent/rh-task-retention.py",
-      "rule": "F841",
-      "count": 1,
-      "reason": "The CLI validates arguments but does not read the assigned namespace."
-    },
-    {
-      "path": "tools/pivan-harness/runtime/agent/task_retention.py",
-      "rule": "F401",
-      "count": 2,
-      "reason": "The retention adapter no longer reads its timedelta and signal imports."
-    },
-    {
-      "path": "tools/pivan-harness/runtime/agent/task_retention_branches.py",
-      "rule": "F401",
-      "count": 1,
-      "reason": "The branch-retention code imports read_regular but does not call it."
-    },
-    {
       "path": "tools/pivan-harness/runtime/agent/task_scratch_hygiene.py",
       "rule": "B008",
       "count": 2,
@@ -63,12 +45,6 @@
       "reason": "In-process provider and polling fakes close over the current observation case fields."
     },
     {
-      "path": "tools/pivan-harness/tests/agent/test_remote_ci_repair_packet.py",
-      "rule": "F841",
-      "count": 1,
-      "reason": "The scheduled-verification test loads checklist text but asserts only on the plan and spec."
-    },
-    {
       "path": "tools/pivan-harness/tests/agent/test_repo_ci_expectations.py",
       "rule": "B023",
       "count": 1,
@@ -81,22 +57,10 @@
       "reason": "The provider stub captures the raw required-check response from the current iteration."
     },
     {
-      "path": "tools/pivan-harness/tests/agent/test_rh_kanban_json_validate.py",
-      "rule": "F841",
-      "count": 1,
-      "reason": "The Kanban validation test binds an expected exception without inspecting it."
-    },
-    {
       "path": "tools/pivan-harness/tests/fixtures/pi_fidelity_rpc_driver.py",
       "rule": "B023",
       "count": 1,
       "reason": "The fixture's message-matching callback references the current message loop value."
-    },
-    {
-      "path": "tools/pivan-harness/tests/fixtures/storage_retention.py",
-      "rule": "F841",
-      "count": 1,
-      "reason": "The storage-retention fixture computes a scratch path but uses the resolved disposable directory instead."
     }
   ]
 }

@@ -335,9 +335,7 @@ Scratch display recognizes only opened physical `scratch.noindex/Edddd/Tdddd/dis
 directories within the admitted scratch traversal, independently of registrations,
 recovery holds or deletion eligibility. Other scratches is the complement;
 shared blocks prefer Disposable over Other after earlier non-scratch categories.
-The Python [proof operation](app-operations.md#storage-proof-observation)
-is deletion-proof evidence, not display membership. See [sample and UI
-contracts](workspace-browsing.md#files-storage-estimates).
+See [sample and UI contracts](workspace-browsing.md#files-storage-estimates).
 
 ## Read-only Git inspection
 

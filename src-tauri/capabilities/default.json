@@ -11,11 +11,6 @@
     "core:window:allow-start-dragging",
     "opener:default",
     "opener:allow-open-path",
-    "dialog:default",
-    "fs:default",
-    {
-      "identifier": "fs:scope",
-      "allow": [{ "path": "$HOME/**" }]
-    }
+    "dialog:default"
   ]
 }

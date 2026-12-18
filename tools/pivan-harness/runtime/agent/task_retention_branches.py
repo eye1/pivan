@@ -12,7 +12,6 @@ import time
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from repository_paths import canonical_root, repository_path
 from worktree_paths import normalize_segment
-from task_completion import read_regular
 from task_resource_fence import verify_admission, verify_maintenance
 from task_retention_branch_rules import (
     AGE_SECONDS, EFFECT_LIMIT, REPOSITORY_DIAGNOSTICS, SHA, candidate_repository,

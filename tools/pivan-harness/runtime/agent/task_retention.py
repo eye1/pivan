@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timezone
 from copy import deepcopy
 from contextlib import ExitStack
 from types import SimpleNamespace
@@ -9,7 +9,6 @@ import os
 from pathlib import Path
 import re
 import select
-import signal
 import stat
 import subprocess
 import time

@@ -226,7 +226,6 @@ pub fn run() {
             .plugin(quit_confirmation::plugin())
             .plugin(tauri_plugin_opener::init())
             .plugin(tauri_plugin_dialog::init())
-            .plugin(tauri_plugin_fs::init())
             .plugin(
                 WindowStateBuilder::default()
                     .with_state_flags(main_window_state_flags())

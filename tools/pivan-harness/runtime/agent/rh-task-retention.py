@@ -18,7 +18,7 @@ def main():
                     "Prints JSON; writes nothing. Cleanup itself runs only in the app's scheduler\n"
                     "(App Settings > Scheduled cleanup expiration); never from a task session.")
     parser.add_argument("command", choices=("inspect",), help="inspect: read-only eligibility report")
-    args = parser.parse_args()
+    parser.parse_args()
     try:
         root = Path(os.environ["PIVAN_WORKSPACE_ROOT"])
         signal.signal(signal.SIGTERM, task_retention.cancel)

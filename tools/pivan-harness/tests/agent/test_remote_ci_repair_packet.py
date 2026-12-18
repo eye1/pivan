@@ -192,7 +192,6 @@ def test_scheduled_verification_rejects_fake_success_and_keeps_blockers(packet):
 
 
 def test_scheduled_verification_is_not_a_universal_main_wait(packet):
-    checklist = text(packet, "checklist.md")
     spec = text(packet)
     assert "post-merge main CI stays asynchronous except the conditional scheduled-workflow verification" in spec
     assert "workflow rerun is authorized only by the conditional scheduled-workflow" in text(packet, "plan.md")

@@ -374,8 +374,7 @@
       "modules": [
         "storage_classify",
         "storage_report",
-        "storage_remove",
-        "storage_disposable"
+        "storage_remove"
       ]
     },
     {
@@ -431,7 +430,7 @@
     {"flag": "cliInside", "module": "worktree_paths", "reason": "The shell worktree allocator calls this path resolver directly; release verification checks it."}
   ],
   "sizes": [
-    {"module": "app_interface", "bytes": 17239, "reason": "Route read-only idle handoff inspection to the same target verifier as ready production."},
+    {"module": "app_interface", "bytes": 17036, "reason": "Route read-only idle handoff inspection to the same target verifier as ready production."},
     {"module": "branch_health", "bytes": 7783, "reason": "Enrollment and report rules moved to domain; locked sequencing stays in application."},
     {"module": "branch_health_store", "bytes": 6378, "reason": "Store validation moved to domain; file and lock mechanics, including the typed busy refusal, stay in the adapter."},
     {"module": "cli", "bytes": 34037, "reason": "Describe the retained read-only recovery command in grouped help."},
@@ -474,7 +473,7 @@
     {"module": "rh-task-pr-outcomes", "bytes": 7183, "reason": "PR identity validation lives in domain and snapshot persistence in application; the view shell renders the result."},
     {"module": "rh-task-ready", "bytes": 1376, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-task-reopen", "bytes": 2051, "reason": "Apply the shared caller-relative path contract at the existing CLI boundary (T2200)."},
-    {"module": "rh-task-retention", "bytes": 1413, "reason": "Size when the ratchet was introduced."},
+    {"module": "rh-task-retention", "bytes": 1406, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-task-scratch", "bytes": 3904, "reason": "Apply the shared caller-relative path contract at the existing CLI boundary (T2200)."},
     {"module": "rh-task-source-setup", "bytes": 4516, "reason": "Resolve caller paths and acquire Kanban before the task folder."},
     {"module": "rh-task-start", "bytes": 4161, "reason": "Apply the shared caller-relative path contract at the existing CLI boundary (T2200)."},
@@ -485,7 +484,7 @@
     {"module": "rh-worktree-audit", "bytes": 1562, "reason": "Worktree audit shell parses arguments and emits the chosen report."},
     {"module": "storage_classify", "bytes": 15984, "reason": "Size after storage rule extraction."},
     {"module": "storage_report", "bytes": 8961, "reason": "Size after storage rule extraction."},
-    {"module": "task_retention_branches", "bytes": 17354, "reason": "Shrunk by the origin branch rule extraction (T2103)."},
+    {"module": "task_retention_branches", "bytes": 17313, "reason": "Shrunk by the origin branch rule extraction (T2103)."},
     {"module": "task_scratch_closure", "bytes": 7598, "reason": "Size when the ratchet was introduced."}
   ]
 }

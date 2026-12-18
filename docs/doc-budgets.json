@@ -40,7 +40,7 @@
     {
       "path": "docs/backend-architecture.md",
       "section": "(file)",
-      "bytes": 78452,
+      "bytes": 78326,
       "reason": "Split the capability contracts by subsystem, keeping the dependency rules and capability read map in an architecture entry guide."
     },
     {

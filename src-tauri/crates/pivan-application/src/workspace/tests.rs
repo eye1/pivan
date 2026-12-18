@@ -1,6 +1,5 @@
 use super::metadata::{
-    derive_task_completed_at, read_task_created_by, read_task_created_date,
-    read_task_kanban_metadata, read_task_status,
+    read_task_created_by, read_task_created_date, read_task_kanban_metadata, read_task_status,
 };
 use super::*;
 use pivan_domain::task::metadata::{KanbanMetadata, KanbanTransition};
@@ -903,12 +902,13 @@ fn creation_and_completion_short_circuit_unnecessary_reads() {
         "finalized"
     );
     assert_eq!(
-        derive_task_completed_at(
-            &ChecklistOnly,
+        derive_task_dates(
+            &Catalog::default(),
             Path::new("/task"),
             Some("❌ Cancelled"),
             None
-        ),
+        )
+        .0,
         None
     );
     let kanban = KanbanMetadata {
@@ -920,12 +920,13 @@ fn creation_and_completion_short_circuit_unnecessary_reads() {
         ..Default::default()
     };
     assert_eq!(
-        derive_task_completed_at(
+        derive_task_dates(
             &ChecklistOnly,
             Path::new("/task"),
             Some("✅ Done"),
             Some(&kanban)
-        ),
+        )
+        .0,
         Some("2026-09-22T10:00:00+00:00".into())
     );
     let absent = Catalog::default();
@@ -1040,11 +1041,13 @@ fn completion_requires_done_and_affirmative_evidence() {
     };
     for status in ["❌ Cancelled", "🟡 In progress", "✅ Done"] {
         assert_eq!(
-            derive_task_completed_at(&catalog, task, Some(status), None),
+            derive_task_dates(&catalog, task, Some(status), None).0,
             None
         );
         assert_eq!(
-            derive_task_completed_at(&catalog, task, Some(status), Some(&kanban)).as_deref(),
+            derive_task_dates(&catalog, task, Some(status), Some(&kanban))
+                .0
+                .as_deref(),
             (status == "✅ Done").then_some("2026-07-20T13:30:00+02:00"),
         );
     }
@@ -1054,7 +1057,9 @@ fn completion_requires_done_and_affirmative_evidence() {
         (Some(&kanban), "2026-07-20T13:30:00+02:00"),
     ] {
         assert_eq!(
-            derive_task_completed_at(&catalog, task, Some("✅ Done"), metadata).as_deref(),
+            derive_task_dates(&catalog, task, Some("✅ Done"), metadata)
+                .0
+                .as_deref(),
             Some(expected)
         );
     }

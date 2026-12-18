@@ -73,23 +73,6 @@ pub fn read_task_kanban_metadata(
     Some(metadata)
 }
 
-pub fn derive_task_completed_at(
-    reader: &impl TaskRead,
-    task_path: &Path,
-    status_text: Option<&str>,
-    kanban: Option<&KanbanMetadata>,
-) -> Option<String> {
-    if !is_successful_done_status(status_text) {
-        return None;
-    }
-    latest_kanban_done_transition_at(kanban).or_else(|| {
-        reader
-            .read_text(&task_path.join("trace.md"))
-            .as_deref()
-            .and_then(trace_lifecycle_completed_at)
-    })
-}
-
 pub fn derive_task_dates(
     reader: &impl TaskRead,
     task_path: &Path,
