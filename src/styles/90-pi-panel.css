@@ -1203,6 +1203,28 @@
   line-height: 1.45;
 }
 
+.pi-reply-copy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px 8px;
+  margin: 4px 0;
+  font:
+    11px/1.2 system-ui,
+    sans-serif;
+  color: #ced0d6;
+}
+
+.pi-reply-copy .secondary-button {
+  border-color: #9298a4;
+}
+
+.pi-reply-copy .secondary-button:focus {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 1px;
+}
+
 .pi-entry-markdown pre code {
   background: none;
   border: none;

@@ -19,6 +19,7 @@ interface AiActivityMessageItem {
   preview: string;
   ts: number;
   isCompacted: boolean;
+  hasCompleteAssistantBody?: boolean;
   diagnostic?: boolean;
   compactId?: string;
   hydrateRef?: PiRpcActivityHydrateRef;
@@ -212,6 +213,7 @@ function messageFromEntry(entry: PiRpcActivityEntry, index: number): AiActivityM
       preview: previewText(entry.delta),
       ts: entry.ts,
       isCompacted: false,
+      hasCompleteAssistantBody: entry.assistantMessage?.finalized !== false,
       hydrateRef: entry.hydrateRef,
     };
   }
@@ -249,6 +251,10 @@ function messageFromEntry(entry: PiRpcActivityEntry, index: number): AiActivityM
       preview: previewText(body),
       ts: entry.ts,
       isCompacted: true,
+      hasCompleteAssistantBody:
+        hydratedBody !== null &&
+        hydrated?.type === "text" &&
+        hydrated.assistantMessage?.finalized !== false,
       compactId: entry.id,
       hydrateRef: entry.hydrateRef,
       originalType: entry.originalType,

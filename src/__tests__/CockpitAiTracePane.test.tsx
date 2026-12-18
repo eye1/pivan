@@ -9,7 +9,7 @@ import { createPiMarkdownFileReferenceResolver } from "../features/session-inter
 import { deriveAiActivityBrowser } from "../features/cockpit/domain/aiActivityBrowser";
 import type { AiActivityCategory } from "../features/cockpit/domain/aiActivityBrowser";
 import type { PiRpcActivityEntry } from "../shared/piActivity";
-import { renderWithProviders } from "./test-utils";
+import { installClipboardMock, renderWithProviders } from "./test-utils";
 import { openFile } from "../features/editor/commands";
 import { classifyCockpitAiToolName, type CockpitAiToolGroups } from "../shared/cockpitAiToolGroups";
 import { formatAiActivityRecordedTime } from "../features/cockpit/ui/aiActivityTime";
@@ -133,6 +133,77 @@ describe("CockpitAiTracePane tool types and recorded time", () => {
 });
 
 describe("CockpitAiTracePane", () => {
+  it("copies only the selected loaded original after browsing away from another reply", async () => {
+    const { writeText } = installClipboardMock();
+    const reply = "**Saved reply**\n\n```\n  echo exact\n```\n";
+    const compact: PiRpcActivityEntry = {
+      type: "compact",
+      id: "compact-copy",
+      title: "Assistant",
+      originalType: "text",
+      detail: "```\npreview only\n```",
+      hydratedEntry: { type: "text", delta: reply, ts: 1 },
+      ts: 1,
+    };
+    const view = renderAiTracePane({
+      activityLog: [compact, { type: "text", delta: "**Current reply**", ts: 2 }],
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Copy message" }));
+    expect(await screen.findByText("Copied")).toBeVisible();
+    view.rerender(
+      <CockpitAiTracePane
+        {...view.props}
+        selectedAiMessage={view.browsable[1]}
+        selectedAiMessagePosition={2}
+        isAiPinnedToLatest={false}
+        isShowingLatestAiMessage={false}
+      />,
+    );
+    expect(screen.queryByText("Copied")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Copy message" }));
+    fireEvent.click(screen.getByRole("button", { name: "Copy code" }));
+    expect(writeText.mock.calls).toEqual([["**Current reply**"], [reply], ["  echo exact"]]);
+    expect(await screen.findAllByText("Copied")).toHaveLength(2);
+    expect(view.props.browseAiMessage).not.toHaveBeenCalled();
+  });
+
+  it.each<{ name: string; entry: PiRpcActivityEntry; streaming?: boolean }>([
+    { name: "live preview", entry: { type: "text", delta: "```\nx\n```", ts: 1 }, streaming: true },
+    {
+      name: "unfinished reply",
+      entry: { type: "text", delta: "```\nx\n```", ts: 1, assistantMessage: { finalized: false } },
+    },
+    { name: "empty reply", entry: { type: "text", delta: " ", ts: 1 } },
+    {
+      name: "diagnostic",
+      entry: { type: "status", status: "connection retry", debugOnly: true, ts: 1 },
+    },
+    { name: "thinking", entry: { type: "thinking", delta: "```\nx\n```", complete: true, ts: 1 } },
+    { name: "operator", entry: { type: "user-input", text: "```\nx\n```", ts: 1 } },
+    {
+      name: "tool",
+      entry: { type: "tool-use", id: "bash", name: "bash", input: { command: "echo ok" }, ts: 1 },
+    },
+    {
+      name: "compact preview",
+      entry: {
+        type: "compact",
+        id: "missing",
+        title: "Assistant",
+        originalType: "text",
+        detail: "```\nx\n```",
+        ts: 1,
+      },
+    },
+  ])("offers no copy actions for $name", ({ entry, streaming }) => {
+    const { props } = renderAiTracePane({
+      activityLog: [entry],
+      enabledCategories: { assistant: true, thinking: true, operator: true, tool: true },
+      overrides: { selectedAiMessageIsStreaming: streaming ?? false },
+    });
+    expect(props.selectedAiMessage).not.toBeNull();
+    expect(screen.queryByRole("button", { name: /^Copy (message|code)$/ })).toBeNull();
+  });
   it.each([
     { toolName: "bash", durationMs: 1250, label: "1.3 s", isError: false },
     { toolName: "read", durationMs: 0, label: "0 ms", isError: false },

@@ -16,6 +16,7 @@ import { ActivityEntry, type PiMarkdownLinkHandler } from "./PiActivityEntry";
 
 interface ActivityFeedProps extends ActivityQuestionnaireProps {
   activityLog: PiRpcActivityEntry[];
+  copyAssistantReply?: boolean;
   onInspectTool?: (toolId: string) => void;
   onInspectMessage?: (target: AiActivityMessageTarget) => void;
   hideThinking?: boolean;
@@ -28,6 +29,7 @@ interface ActivityFeedProps extends ActivityQuestionnaireProps {
 
 function ActivityFeedView({
   activityLog,
+  copyAssistantReply,
   onInspectTool,
   onInspectMessage,
   isRunning,
@@ -132,6 +134,7 @@ function ActivityFeedView({
                 key={row.index}
                 entry={row.entry}
                 sessionOutputPreview
+                copyAssistantReply={copyAssistantReply}
                 onInspectTool={onInspectTool}
                 onInspectMessage={onInspectMessage}
                 isStreaming={row.isStreaming}

@@ -29,6 +29,7 @@ export interface EntryProps {
   collapsed?: boolean;
   defaultExpandedToolContent?: boolean;
   sessionOutputPreview?: boolean;
+  copyAssistantReply?: boolean;
   onInspectTool?: (toolId: string) => void;
   onInspectMessage?: (target: AiActivityMessageTarget) => void;
   autoFollowToolContent?: boolean;
@@ -48,6 +49,7 @@ const ActivityEntryView = function ActivityEntry({
   collapsed,
   defaultExpandedToolContent = false,
   sessionOutputPreview = false,
+  copyAssistantReply,
   onInspectTool,
   onInspectMessage,
   autoFollowToolContent = true,
@@ -71,6 +73,7 @@ const ActivityEntryView = function ActivityEntry({
           onOpenMarkdownLink={onOpenMarkdownLink}
           resolveFileReference={resolveFileReference}
           sessionOutputPreview={sessionOutputPreview}
+          copyAssistantReply={copyAssistantReply}
           renderMarkdown={renderMarkdown}
         />
       );
@@ -147,6 +150,7 @@ const ActivityEntryView = function ActivityEntry({
           collapsed={collapsed}
           defaultExpandedToolContent={defaultExpandedToolContent}
           sessionOutputPreview={sessionOutputPreview}
+          copyAssistantReply={copyAssistantReply}
           onInspectTool={onInspectTool}
           onInspectMessage={onInspectMessage}
           autoFollowToolContent={autoFollowToolContent}
@@ -179,6 +183,7 @@ function CompactActivityEntry({
   canHydrateCompactEntry,
   defaultExpandedToolContent,
   sessionOutputPreview,
+  copyAssistantReply,
   autoFollowToolContent,
   renderMarkdown,
 }: {
@@ -190,6 +195,7 @@ function CompactActivityEntry({
 } & Pick<
   EntryProps,
   | "collapsed"
+  | "copyAssistantReply"
   | "onInspectTool"
   | "onInspectMessage"
   | "isRunning"
@@ -256,6 +262,7 @@ function CompactActivityEntry({
               collapsed={false}
               defaultExpandedToolContent={defaultExpandedToolContent}
               sessionOutputPreview={sessionOutputPreview}
+              copyAssistantReply={copyAssistantReply && entry.originalType === "text"}
               onInspectTool={onInspectTool}
               autoFollowToolContent={autoFollowToolContent}
               isPendingTool={false}

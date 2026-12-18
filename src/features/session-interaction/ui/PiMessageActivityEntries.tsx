@@ -13,6 +13,7 @@ export function AssistantMessageEntry({
   onOpenMarkdownLink,
   resolveFileReference,
   sessionOutputPreview,
+  copyAssistantReply,
   renderMarkdown,
 }: {
   entry: Extract<PiRpcActivityEntry, { type: "text" }>;
@@ -25,6 +26,7 @@ export function AssistantMessageEntry({
   | "onOpenMarkdownLink"
   | "resolveFileReference"
   | "sessionOutputPreview"
+  | "copyAssistantReply"
 >) {
   const assistantSummary = (
     <>
@@ -42,6 +44,16 @@ export function AssistantMessageEntry({
       </details>
     );
   }
+  const body = (
+    <PiTextBody
+      text={entry.delta}
+      renderMarkdown={renderMarkdown}
+      onOpenMarkdownLink={onOpenMarkdownLink}
+      resolveFileReference={resolveFileReference}
+      taskHandoff={sessionOutputPreview}
+      copyAssistantReply={copyAssistantReply && entry.assistantMessage?.finalized !== false}
+    />
+  );
   if (collapsed) {
     return (
       <LazyActivityDetails
@@ -49,26 +61,14 @@ export function AssistantMessageEntry({
         summaryClassName="pi-entry-summary"
         summary={assistantSummary}
       >
-        <PiTextBody
-          text={entry.delta}
-          renderMarkdown={renderMarkdown}
-          onOpenMarkdownLink={onOpenMarkdownLink}
-          resolveFileReference={resolveFileReference}
-          taskHandoff={sessionOutputPreview}
-        />
+        {body}
       </LazyActivityDetails>
     );
   }
   return (
     <details open className="pi-entry-collapsible pi-entry-assistant">
       <summary className="pi-entry-summary">{assistantSummary}</summary>
-      <PiTextBody
-        text={entry.delta}
-        renderMarkdown={renderMarkdown}
-        onOpenMarkdownLink={onOpenMarkdownLink}
-        resolveFileReference={resolveFileReference}
-        taskHandoff={sessionOutputPreview}
-      />
+      {body}
     </details>
   );
 }
