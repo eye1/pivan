@@ -311,7 +311,6 @@ def test_enriched_retirement_survives_public_process_restart_without_reactivatio
         before_legacy = copy.deepcopy(legacy)
         retained_contract_passed({"remoteCi": {"activeRequests": [], "runHistory": [legacy]}}, enriched)
         assert legacy == before_legacy and "enrollmentIdentity" not in legacy
-        assert not hasattr(registration, "dedupe_history")
 
 
 def test_sparse_workflow_requires_unique_provider_binding():

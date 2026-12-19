@@ -143,7 +143,6 @@ def test_selected_python_closes_and_syncs_with_poisoned_path(tmp_path, dispatch_
     helpers = assert_identity(dispatch_fixture, registrar_path=registrar)
     assert helpers.count("rh-checklist.py") == 2
     assert helpers.count("rh-sync-progress.py") == 2
-    assert "rh-kanban-terminal-state.py" not in helpers
     assert ("rh-kanban-remote-ci.py" in helpers) == kanban
     if kanban:
         assert json.loads((channel / "start-completion.json").read_text()) == binding

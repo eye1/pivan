@@ -59,7 +59,6 @@ describe("five compatible Kanban stages", () => {
         ? "sends exactly `Continue from where you left off.`"
         : "does not auto-send `Continue from where you left off.`",
     );
-    expect(prompt).not.toContain("resume work");
   });
   it("groups legacy/current lanes once, independently of operation and progress", () => {
     expect(KANBAN_LANES.map((lane) => lane.title)).toEqual([

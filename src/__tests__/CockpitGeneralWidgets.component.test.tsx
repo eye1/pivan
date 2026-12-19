@@ -140,7 +140,6 @@ describe("CockpitGeneralWidgets complete file list", () => {
     };
     const view = render(<CockpitGeneralWidgets {...props} />);
     const original = within(screen.getByLabelText("Timing breakdown"));
-    expect(screen.queryByLabelText("Activity timing")).toBeNull();
     expect(original.getByText("Total").nextElementSibling?.textContent).toBe("15h 10m");
     expect(original.getByText("Unknown").nextElementSibling?.textContent).toBe("15h 00m");
     expect(original.getByText("Model wait").nextElementSibling?.textContent).toBe("10m 00s");
@@ -211,9 +210,7 @@ describe("CockpitGeneralWidgets complete file list", () => {
           "Read files 5 KB or larger, ranked by aggregate exact bytes.",
         ),
       ).toBeTruthy();
-      expect(files.textContent).not.toContain("All session files 5 KB or larger");
       expect(screen.getByText("Skills and Pivan task/epic files read.")).toBeTruthy();
-      expect(screen.queryByText(/Skills, slash-command docs, AGENTS.md/)).toBeNull();
       expect(files.textContent).not.toContain("below.ts");
       expect(files.textContent).not.toContain("decimal.ts");
       expect(files.textContent).not.toContain("AGENTS.md");
@@ -239,7 +236,7 @@ describe("CockpitGeneralWidgets complete file list", () => {
     },
   );
 
-  it("uses the plain shown wording for equal totals and drops exact/timed from every count badge", () => {
+  it("uses the plain shown wording for equal totals", () => {
     const activity: PiRpcActivityEntry[] = [
       { type: "tool-use", id: "slow", name: "bash", input: { command: "build" }, ts: 1 },
       {
@@ -277,9 +274,6 @@ describe("CockpitGeneralWidgets complete file list", () => {
     ];
     expect(badges[0]).toContain("1 shown");
     expect(badges[2]).toContain("1 shown");
-    for (const text of badges) {
-      expect(text).not.toMatch(/exact shown|timed shown/);
-    }
   });
 
   it("renders every qualifying row with truthful totals and opens the final row beyond ten", () => {

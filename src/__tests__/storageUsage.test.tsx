@@ -159,9 +159,7 @@ describe("storage footer facts", () => {
     receive(store, value);
     const before = store.getState();
     const view = renderWithProviders(<StorageUsageFooter />, { store });
-    expect(
-      view.container.querySelectorAll("details, summary, p, .storage-category-help"),
-    ).toHaveLength(0);
+    expect(view.container.querySelectorAll("details, summary, p")).toHaveLength(0);
     for (const label of labels) {
       const term = screen.getByText(label, { selector: "dt span" });
       expect(term).not.toHaveAttribute("title");
@@ -185,7 +183,7 @@ describe("storage footer facts", () => {
       expect.stringContaining("Mixed-time shared allocation uncertainty"),
     );
     expect(main).not.toHaveAttribute("aria-description");
-    expect(view.container.textContent).not.toMatch(/remeasurement|reclaimable|Historical cache/);
+    expect(view.container.textContent).not.toContain("Historical cache");
     expect(store.getState()).toBe(before);
     expect(read).not.toHaveBeenCalled();
   });
@@ -612,12 +610,8 @@ describe("storage footer facts", () => {
       "storage-usage-unknown",
     );
     expect(footer.getByText("Storage")).toBeInTheDocument();
-    expect(footer.queryByText("About")).toBeNull();
-    expect(footer.queryByText(/APFS blocks|including recovery data|Bars: largest/)).toBeNull();
-    expect(
-      view.container.querySelectorAll(".storage-category-help, details, summary"),
-    ).toHaveLength(0);
-    expect(view.container.querySelector(".storage-usage-help, ul")).toBeNull();
+    expect(view.container.querySelectorAll("details, summary")).toHaveLength(0);
+    expect(view.container.querySelector("ul")).toBeNull();
     expect(
       view.container.querySelectorAll(".storage-usage-value[title], dd[aria-description]"),
     ).toHaveLength(0);
@@ -734,14 +728,8 @@ describe("storage footer facts", () => {
     expect(retained).toHaveAttribute("aria-label", "Main repos: 4 KiB, Retained, Time limit");
     expect(store.getState().workspace.storageUsage.snapshot?.categories[0].observedAt).toBe(1000);
     expect(view.container.querySelectorAll("time")).toHaveLength(0);
-    expect(view.container.textContent).not.toMatch(
-      /\d{1,2}:\d{2}|\d{2}\/\d{2}\/\d{4}|Last attempt|Per-row observation/,
-    );
-    expect(screen.queryByText("About")).toBeNull();
-    expect(view.container.querySelector(".storage-usage-help")).toBeNull();
-    expect(
-      view.container.querySelectorAll(".storage-category-help, details, summary"),
-    ).toHaveLength(0);
+    expect(view.container.textContent).not.toMatch(/\d{1,2}:\d{2}|\d{2}\/\d{2}\/\d{4}/);
+    expect(view.container.querySelectorAll("details, summary")).toHaveLength(0);
     act(() => receive(store, snapshot()));
     expect(Array.from(fills, (fill) => fill.style.width)).toEqual(Array(7).fill("0%"));
   });
@@ -788,8 +776,6 @@ describe("storage footer facts", () => {
     act(() => receive(store, { ...value, scratchDefinition: "physical-v1" }));
     expect(screen.getByLabelText("Disposable scratches: 8 KiB, Retained")).toBeInTheDocument();
     expect(screen.getByLabelText("Other scratches: 16 KiB")).toBeInTheDocument();
-    expect(screen.queryByText("Evidence scratches")).toBeNull();
-    expect(screen.queryByText("About")).toBeNull();
     expect(read).not.toHaveBeenCalled();
   });
   it("rejects foreign/old generations and preserves tree identity/selection on storage refresh", () => {

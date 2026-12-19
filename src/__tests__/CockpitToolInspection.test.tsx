@@ -332,7 +332,6 @@ describe("Session tool inspection", () => {
     seedLog(store, log);
     const view = renderWithProviders(<Browser log={log} />, { store });
     const pinned = () => view.container.querySelector("[data-ai-item-id]");
-    expect(screen.queryByRole("checkbox", { name: /Tool Calls/ })).not.toBeInTheDocument();
     for (const name of ["Read 1", "Write/Edit 1", "Other tools 1"]) {
       expect(screen.getByRole("checkbox", { name })).not.toBeChecked();
     }

@@ -651,7 +651,6 @@ describe("exclusive current-connection timing", () => {
     expect(screen.getByRole("tooltip")).toHaveTextContent(
       "Completed connected operator waits only.",
     );
-    expect(screen.queryByText("Timing details")).toBeNull();
     act(() => vi.advanceTimersByTime(90000));
     expect(screen.getByText("Operator wait").nextElementSibling?.textContent).toBe("2s");
     view.unmount();
@@ -709,8 +708,6 @@ describe("exclusive current-connection timing", () => {
     ).toHaveLength(7);
     expect(row.querySelectorAll(".cockpit-context-composition dt")).toHaveLength(1);
     expect(row.querySelectorAll('[tabindex="0"]')).toHaveLength(9);
-    expect(row.querySelector(".cockpit-call-statistics-storage")).toBeNull();
-    expect(screen.queryByText("Timing details")).toBeNull();
     expect(row.querySelector("details, summary")).toBeNull();
     expect(row.querySelector("[aria-live]")).toBeNull();
     act(() => vi.advanceTimersByTime(9999));

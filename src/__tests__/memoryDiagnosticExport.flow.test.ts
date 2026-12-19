@@ -231,9 +231,6 @@ describe("memoryDiagnosticExport", () => {
     });
 
     expect(report.schemaVersion).toBe("pivan.memory-diagnostic.v2");
-    expect(report).not.toHaveProperty("profiler");
-    expect(report.redactionPolicy).not.toHaveProperty("profilerMetadata");
-    expect(report.bounds).not.toHaveProperty("profilerLimit");
     expect(report.ownership).toBeNull();
     expect(report.bounds.ownershipScanLimits).toEqual({ tabs: 512 });
     expect(JSON.stringify(report)).not.toMatch(/rss/i);

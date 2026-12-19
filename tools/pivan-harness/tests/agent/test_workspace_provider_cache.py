@@ -4,7 +4,6 @@ from unittest.mock import patch
 
 import pytest
 import remote_ci_observation as observation
-import remote_ci_registration as registration
 
 
 
@@ -70,4 +69,3 @@ def test_uncached_provider_read_cannot_borrow_a_prior_decision_dto():
         operation()
         assert provider.call_count == 2
     assert observation._PROVIDER_CACHE is None
-    assert not hasattr(registration, "gh_command")

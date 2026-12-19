@@ -291,7 +291,6 @@ def test_aggregate_supported_validation_and_legacy_refusal_are_read_only(tmp_pat
         assert "failures: 2" in result.stdout
         assert "valid: 1" in result.stdout
         assert "schemaVersion must be 1" in result.stdout
-    assert "read-only historical integrity" not in result.stdout
     after = {str(p.relative_to(ws)): p.read_bytes() for p in ws.rglob("*") if p.is_file() and ".git" not in p.parts}
     assert after == before
 

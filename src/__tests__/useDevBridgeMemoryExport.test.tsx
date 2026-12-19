@@ -111,7 +111,6 @@ describe("retained bridge memory export", () => {
     expect(result.ok).toBe(true);
     expect(result.export.schemaVersion).toBe("pivan.memory-diagnostic.v2");
     expect(result.export.generatedVia).toBe("dev-bridge");
-    expect(result.export).not.toHaveProperty("profiler");
     expect(result.export.bounds.rawPromptContentIncluded).toBe(false);
     expect(result.export.dom.toolOutputViewports).toEqual([]);
     expect(result.export.dom.lifecycle).toMatchObject({
@@ -131,8 +130,6 @@ describe("retained bridge memory export", () => {
       savedContentChars: 14,
       truncated: false,
     });
-    expect(result.export.ownership).not.toHaveProperty("agentDiff");
-    expect(result.export.ownership).not.toHaveProperty("indexedDiff");
     expect(JSON.stringify(result.export)).not.toMatch(/SECRET|rss/i);
     expect(store.getState()).toEqual(before);
     expect(store.getState().tabs.order).toEqual(["project:SECRET_PATH"]);

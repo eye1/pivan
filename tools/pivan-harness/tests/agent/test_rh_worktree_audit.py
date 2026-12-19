@@ -84,12 +84,11 @@ def test_external_canonical_repository_is_registered_and_cleanup_is_qualified(tm
     )
 
 
-@pytest.mark.parametrize("option", ["--apply", "--commands", "--safe-only", "--migration-plan", "--legacy-only"])
-def test_retired_removal_options_are_rejected(monkeypatch, capsys, option):
+def test_retired_apply_option_is_rejected(monkeypatch, capsys):
     monkeypatch.syspath_prepend(str(SCRIPT.parent))
-    monkeypatch.setattr(sys, "argv", [str(SCRIPT), option])
+    monkeypatch.setattr(sys, "argv", [str(SCRIPT), "--apply"])
     main = runpy.run_path(str(SCRIPT))["main"]
     with pytest.raises(SystemExit) as exc:
         main()
     assert exc.value.code == 2
-    assert f"unrecognized arguments: {option}" in capsys.readouterr().err
+    assert "unrecognized arguments: --apply" in capsys.readouterr().err

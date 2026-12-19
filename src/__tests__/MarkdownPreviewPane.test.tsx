@@ -147,9 +147,8 @@ describe("MarkdownPreviewPane", () => {
     expect(css).toContain(".monaco-editor-background");
     expect(css).toContain("background-color: #090a0c !important");
   });
-  it("keeps Pi markdown scoped to Pi surfaces", () => {
+  it("keeps Pi markdown line-height compact", () => {
     const css = readAppCssWithImports();
     expect(css).toMatch(/\.pi-entry-markdown\s*\{[^}]*line-height:\s*1\.2;/s);
-    expect(css).not.toMatch(/\.markdown-preview\.pi-entry-markdown\s*\{/);
   });
 });

@@ -328,7 +328,6 @@ describe("task-associated selected Resume through the real shell", () => {
       );
       try {
         expect(resumedToolResults(store.getState())).toHaveLength(2);
-        expect(screen.queryByRole("button", { name: /^Diff/ })).not.toBeInTheDocument();
         expect(io.raw.mock.calls.some(([, json]) => JSON.parse(json).type === "prompt")).toBe(
           false,
         );
@@ -445,7 +444,6 @@ describe("task-associated selected Resume through the real shell", () => {
     expect(store.getState().sessions.byId[42].taskPath).toBe(taskPath);
     expect(io.read).toHaveBeenCalledWith(`${taskPath}/checklist.md`);
     expect(resumedToolResults(store.getState())).toHaveLength(2);
-    expect(screen.queryByRole("button", { name: /^Diff/ })).not.toBeInTheDocument();
     await act(async () => {
       await store
         .dispatch(

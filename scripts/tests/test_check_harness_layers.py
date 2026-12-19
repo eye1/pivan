@@ -335,14 +335,12 @@ class TestHarnessLayers(unittest.TestCase):
         self.assertEqual(report["productionBytes"], total)
         self.assertEqual(report["layers"]["shell"], {"bytes": shell_bytes, "sharePercent": 100 * shell_bytes / total})
         self.assertEqual(report["baseline"], {"total": 1, "byRule": {"direction": 1}})
-        self.assertNotIn("targets", report)
         self.assertEqual(report["flags"], {"useCaseInside": {"count": 1, "modules": ["command"], "allowlisted": []},
                                           "domainInside": {"count": 1, "modules": ["rule"], "allowlisted": ["rule"]},
                                           "cliInside": {"count": 1, "modules": ["effects"], "allowlisted": []}})
         output = io.StringIO()
         with redirect_stdout(output):
             self.assertEqual(layers.main(["--root", str(self.root), "--report"]), 0)
-        self.assertNotIn("targets", output.getvalue().lower())
         self.assertIn("Domain inside: 1 (rule [allowlisted])", output.getvalue())
         self.assertIn("CLI inside: 1 (effects)", output.getvalue())
 

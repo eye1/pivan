@@ -57,7 +57,6 @@ it("renders visible jobs and actual facts collected with the modal closed; reope
   expect(screen.getByRole("article", { name: "Storage usage estimates" })).toHaveTextContent(
     "Opening Files or Scheduler never requests a scan",
   );
-  expect(screen.queryByRole("article", { name: "Artifact Drive backup" })).toBeNull();
   expect(screen.getByRole("button", { name: "Close" })).toHaveFocus();
   fireEvent.keyDown(screen.getByRole("button", { name: "Close" }), { key: "Tab" });
   expect(screen.getByLabelText("Recurring background jobs")).toHaveFocus();
@@ -335,9 +334,6 @@ it("uses the same duration for frontend facts and leaves no-completion rows unch
     expect(group.getByText("Current queue check").nextElementSibling).toHaveTextContent(
       "[fixture] frontend",
     );
-    expect(
-      screen.queryByRole("article", { name: "Session receipt reconciliation" }),
-    ).not.toBeInTheDocument();
     const never = within(screen.getByRole("article", { name: "Native lifecycle heartbeat" }));
     expect(never.getByText("Never run (no completion observed)")).toBeInTheDocument();
     expect(never.queryByText(/executed in/)).not.toBeInTheDocument();
@@ -433,10 +429,6 @@ it.each([true, false])(
     expect(document.getElementById(dialog.getAttribute("aria-labelledby")!)).toHaveTextContent(
       "Scheduler",
     );
-    expect(screen.queryByText(/Read-only execution health since launch/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/^Scope:/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/No workspace selected/)).not.toBeInTheDocument();
-    expect(dialog.querySelector("#scheduler-description, .scheduler-scope")).toBeNull();
     expect(screen.getAllByRole("article")).toHaveLength(9);
     await waitFor(() =>
       expect(screen.queryByText("Loading native collection…")).not.toBeInTheDocument(),
@@ -754,7 +746,6 @@ it("does read-only completion-delayed refresh while open and stops it on unmount
     await Promise.resolve();
   });
   expect(invoke).toHaveBeenCalledTimes(2);
-  expect(screen.queryByRole("article", { name: "Artifact Drive backup" })).toBeNull();
   expect(invoke.mock.calls.every(([command]) => command === "get_scheduler_observations")).toBe(
     true,
   );

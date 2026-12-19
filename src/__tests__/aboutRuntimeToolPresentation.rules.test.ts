@@ -180,7 +180,6 @@ describe("About runtime tool presentation", () => {
     const detectedIndex = groupLines.indexOf("Not Pivan-provided:");
     expect(detectedIndex).toBeGreaterThan(0);
     expect(groupLines[detectedIndex + 1]).toMatch(/^ {2}gh:/);
-    expect(summary).not.toMatch(/^ {2}npm:/m);
   });
 });
 

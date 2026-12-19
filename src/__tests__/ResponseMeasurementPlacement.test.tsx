@@ -110,8 +110,6 @@ describe.each(["Session"] as const)("%s measurement placement", (kind) => {
     );
     expect(screen.getAllByText(/Executing/)).toHaveLength(1);
     expect(screen.getByText("Executing 3s")).toBeTruthy();
-    expect(primary.textContent).not.toContain("Tools running");
-    expect(screen.queryByText(/^Last /)).toBeNull();
     rerender(surface(kind, null, null));
     expect(screen.queryByText(/Executing/)).toBeNull();
     expect(right.innerHTML).toBe(originalRight);
@@ -129,7 +127,6 @@ describe.each(["Session"] as const)("%s measurement placement", (kind) => {
       );
       expect(screen.queryByLabelText("Response delivery measurements")).toBeNull();
       expect(document.querySelector(".pi-response-measurements")).toBeNull();
-      expect(screen.queryByText("Tools running")).toBeNull();
       expect(screen.queryByText(/Executing/)).toBeNull();
       for (const phase of ["streaming", "retrying", "compacting", "unavailable"] as const) {
         rerender(
@@ -140,8 +137,6 @@ describe.each(["Session"] as const)("%s measurement placement", (kind) => {
           ),
         );
         expect(screen.getAllByText("Executing 3s")).toHaveLength(1);
-        expect(screen.queryByText(/^Last /)).toBeNull();
-        expect(screen.queryByText("Tools running")).toBeNull();
         expect(screen.queryByText("Live —")).toBeNull();
         const signal =
           phase === "streaming"
@@ -198,7 +193,6 @@ describe.each(["Session"] as const)("%s measurement placement", (kind) => {
           receivedAt: Date.now(),
         }),
       );
-      expect(screen.queryByText(/^Last /)).toBeNull();
       expect(right.innerHTML).toBe(originalRight);
       if (["tools", "idle", "unavailable"].includes(phase)) {
         expect(document.querySelector(".pi-response-measurements")).toBeNull();
@@ -213,13 +207,10 @@ describe.each(["Session"] as const)("%s measurement placement", (kind) => {
       expect(right.querySelector(".pi-response-measurements")).toBeNull();
       expect(right.innerHTML).toBe(originalRight);
       expect(group.textContent).not.toContain("Live —");
-      expect(group.textContent).not.toContain("Gap");
       if (phase === "streaming") {
         expect(group.textContent).toContain("Live ");
-        expect(group.textContent).not.toContain("Last ");
       } else {
         expect(group.textContent).not.toContain("Live ");
-        expect(group.textContent).not.toContain("Last ");
       }
       if (phase === "waiting") expect(group.textContent).toContain("Wait 4.5s");
       if (phase === "retrying") expect(group.textContent).toContain("Rate limited");

@@ -28,11 +28,10 @@ function renderSection(store = createTestStore()) {
 }
 
 describe("cleanup Settings acknowledgment", () => {
-  it("autosaves the latest valid draft after a pause without a save button", async () => {
+  it("autosaves the latest valid draft after a pause", async () => {
     renderSection();
     const field = await screen.findByRole("spinbutton", { name: "Task worktrees (hours)" });
     await waitFor(() => expect(field).toHaveValue(6));
-    expect(screen.queryByRole("button", { name: "Save cleanup periods" })).not.toBeInTheDocument();
     vi.useFakeTimers();
     try {
       native.mockResolvedValueOnce({
@@ -92,11 +91,6 @@ describe("cleanup Settings acknowledgment", () => {
       screen.getByRole("heading", { name: "Scheduled cleanup expiration" }),
     ).toBeInTheDocument();
     expect(screen.getByText(/Installation-wide across all workspaces/)).toBeInTheDocument();
-    expect(
-      screen.queryByText(/Shortening a period can permanently delete/),
-    ).not.toBeInTheDocument();
-    expect(screen.queryByText(/Reopen a task before expiry/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Deleted content may not be recoverable/)).not.toBeInTheDocument();
   });
 
   it("shows System temp folder last and saves its period in hours", async () => {

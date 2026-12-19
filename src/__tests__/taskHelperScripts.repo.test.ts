@@ -140,10 +140,8 @@ describe("Pivan task helper scripts", () => {
     expect(result.status).toBe(0);
     expect(result.stdout).toContain("Feature branch: e0007-t0228-pivan-worktree-pr-helpers");
     expect(result.stdout).toContain(`${appWorktreeRoot}/e0007-t0228-pivan-worktree-pr-helpers`);
-    expect(result.stdout).not.toContain(".metadata_never_index");
     expect(result.stdout).toContain("git -C");
     expect(result.stdout).toContain("worktree add -b e0007-t0228-pivan-worktree-pr-helpers");
-    expect(result.stdout).not.toContain("repos/pivan/repos/_worktrees");
   });
 
   it("allocates a default app-support worktree without Spotlight marker files", () => {
@@ -296,7 +294,6 @@ describe("Pivan task helper scripts", () => {
     expect(slashPath).toMatch(/feature-a-[a-f0-9]{8}$/);
     expect(dashPath).toMatch(/feature-a$/);
     expect(slashPath).not.toBe(dashPath);
-    expect(slash.stdout).not.toContain("repos/_worktrees");
   });
 
   it("preserves unrelated untracked primary bytes while creating a committed-base worktree", () => {

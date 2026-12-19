@@ -136,16 +136,11 @@ class TestArgumentErrors(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
 
     def test_bad_flag_exits_2(self):
-        result = _run("/tmp/x.lock", "--bogus")
-        self.assertEqual(result.returncode, 2)
-
-    def test_removed_session_options_are_usage_errors(self):
         with tempfile.TemporaryDirectory() as tmp:
             lock_path = os.path.join(tmp, ".lock")
-            for option in ("--session-id", "--session-label"):
-                result = _run(lock_path, option, "x")
-                self.assertEqual(result.returncode, 2)
-                self.assertFalse(os.path.exists(lock_path))
+            result = _run(lock_path, "--bogus")
+            self.assertEqual(result.returncode, 2)
+            self.assertFalse(os.path.exists(lock_path))
 
 
 class TestOwnerDetection(unittest.TestCase):

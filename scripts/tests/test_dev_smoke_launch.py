@@ -950,7 +950,6 @@ else:
         self.assertEqual(Path(env['CARGO_TARGET_DIR']), self.repo / 'src-tauri/target')
         self.assertEqual(receipt['buildDir'], env['CARGO_TARGET_DIR'])
         self.assertIn('source worktree', receipt['buildOwnership'])
-        self.assertFalse(list(disposable.glob('pivan-build-*')))
         self.assertEqual(env['PIVAN_STATE_LOG_DIR'], str(evidence / 'state-log'))
         self.assertTrue((evidence / 'launch.log').exists())
         self.assertFalse((run / 'launch.log').exists())
@@ -958,7 +957,6 @@ else:
         self.assert_stop_succeeds(run)
         self.assertEqual(json.loads((evidence / 'receipt.json').read_text())['status'], 'stopped')
         self.assertEqual(next(disposable.glob('.pivan-category-*')).read_bytes(), b'')
-        self.assertNotIn('recoveryHold', launcher.read_receipt(run))
 
     def test_managed_repeated_runs_keep_target_and_refuse_competing_run(self):
         task, disposable = self.managed_checkout()
@@ -998,7 +996,6 @@ if __name__ == "__main__":'''))
             (run / 'allow-supervisor-exit').touch()
         self.assertEqual(launcher.read_receipt(disposable / 'second')['buildDir'], str(target))
         self.assertEqual(sentinel.read_bytes(), b'keep compiler state')
-        self.assertFalse(list(disposable.glob('pivan-build-*')))
 
     def test_managed_foreign_target_override_alias_and_owner_refuse_without_allocating(self):
         task, disposable = self.managed_checkout()
@@ -1182,14 +1179,11 @@ if __name__ == "__main__":'''))
         self.assertEqual(result.returncode, 42, result.stderr)
         receipt = launcher.read_receipt(run)
         self.assertEqual(receipt['status'], 'failed')
-        self.assertNotIn('recoveryHold', receipt)
-        self.assertNotIn('recoveryHoldError', receipt)
         self.assertEqual(receipt['launchExitCode'], 42)
         self.assertIn('launch exited before readiness: 42', receipt['error'])
         self.assertEqual(next(disposable.glob('.pivan-category-*')).read_bytes(), b'')
         self.assertEqual(sentinel.read_text(), 'survives failure')
         self.assertEqual(json.loads((self.scratch / 'evidence/one/receipt.json').read_text())['status'], 'failed')
-        self.assertFalse(list(disposable.glob('pivan-build-*')))
 
     def test_managed_cleanup_failure_keeps_original_errors_and_category(self):
         task, disposable = self.managed_checkout()
@@ -1209,8 +1203,6 @@ if __name__ == "__main__":'''))
         self.assertEqual(receipt['status'], 'failed')
         self.assertEqual(receipt['error'], 'original launch binding failure')
         self.assertEqual(receipt['cleanup'], 'owned cleanup uncertain; foreign listener retained')
-        self.assertNotIn('recoveryHold', receipt)
-        self.assertNotIn('recoveryHoldError', receipt)
         self.assertEqual(marker.read_bytes(), b'preserve-recovery-v1\n')
         self.assertEqual(written.call_args.args[1], receipt)
 

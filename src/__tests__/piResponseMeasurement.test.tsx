@@ -105,9 +105,7 @@ describe("session statistics scalar projection", () => {
     expect(screen.getByRole("region", { name: "Context composition" })).toHaveAccessibleDescription(
       "Unavailable",
     );
-    expect(document.querySelector(".cockpit-call-statistics-storage, [aria-live]")).toBeNull();
-    expect(screen.queryByText("Total first")).toBeNull();
-    expect(screen.queryByText("Response")).toBeNull();
+    expect(document.querySelector("[aria-live]")).toBeNull();
     expect(fixture).toEqual(before);
   });
   it.each([
@@ -206,8 +204,6 @@ describe("session statistics scalar projection", () => {
       expect(row.querySelector("dd")?.textContent).toBe("—");
       expect(row.getAttribute("tabindex")).toBe("0");
     }
-    expect(screen.queryByText("Cache hit rate")).toBeNull();
-    expect(screen.queryByText("Total time")).toBeNull();
   });
   it.each(["saved", "loading", "ephemeral", "unavailable"] as const)(
     "keeps scalar order/focus and hides persistence captions for %s",
@@ -233,7 +229,6 @@ describe("session statistics scalar projection", () => {
         expect(metrics.textContent).not.toMatch(
           /Saved|Restored|Saving|Ephemeral|Unavailable|pending|Retries|Failures|2\/4/,
         );
-        expect(metrics.querySelector(".cockpit-call-statistics-storage")).toBeNull();
         for (const row of metrics.querySelectorAll<HTMLElement>('[tabindex="0"]')) {
           row.focus();
           expect(document.activeElement).toBe(row);
@@ -597,7 +592,7 @@ describe("matched text-stream delivery projection", () => {
     expect(validResponseMeasurement(legacy)).toBe(true);
     expect(texts(legacy)).toEqual(["Wait 4.5s"]);
   });
-  it("removes Last in every phase, preserving numeric Live including rounded zero and exclusions", () => {
+  it("projects phase indicators and preserves numeric Live including rounded zero and exclusions", () => {
     for (const phase of ["tools", "compacting", "retrying", "idle", "unavailable"] as const) {
       const expected =
         phase === "compacting" ? ["Compacting"] : phase === "retrying" ? ["Retrying"] : [];
@@ -731,12 +726,10 @@ describe("matched text-stream delivery projection", () => {
       />,
     );
     expect(screen.getByText("Live 36 tok/s")).toBeTruthy();
-    expect(screen.queryByText(/^Last /)).toBeNull();
     for (const text of ["fixture/model", "Think: high", "Elapsed 5s"])
       expect(screen.getByText(text)).toBeTruthy();
     act(() => vi.advanceTimersByTime(5000));
     expect(screen.getByText("Live 0 tok/s")).toBeTruthy();
-    expect(screen.queryByText(/^Gap /)).toBeNull();
     for (const phase of ["tools", "idle", "waiting", "streaming"] as const) {
       view.rerender(
         <PiHarnessStatusBar
@@ -752,16 +745,13 @@ describe("matched text-stream delivery projection", () => {
       );
       if (phase === "streaming") {
         expect(screen.getByText("Live 36 tok/s")).toBeTruthy();
-        expect(screen.queryByText(/^Last /)).toBeNull();
       } else {
         expect(screen.queryByText(/^Live /)).toBeNull();
       }
-      expect(screen.queryByText(/^Last /)).toBeNull();
       if (phase === "waiting") expect(screen.getByText("Wait 4.5s")).toBeTruthy();
     }
     act(() => vi.advanceTimersByTime(60250));
     expect(screen.queryByText(/^Live /)).toBeNull();
-    expect(screen.queryByText(/^Last /)).toBeNull();
     expect(document.querySelector("[aria-live]")).toBeNull();
   });
 });

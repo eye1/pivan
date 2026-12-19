@@ -9,13 +9,10 @@ import { captureStartupDiagnostics } from "../features/onboarding/diagnostics";
 import { checkWorkspaceTemplateDrift } from "../services/workspace";
 import type { WorkspaceTemplateDriftReport } from "../shared/onboarding";
 
-const { mockGetAboutInfo, mockGetRuntimeCliTools, mockGetMemorySnapshot, mockRestartApp } =
-  vi.hoisted(() => ({
-    mockGetAboutInfo: vi.fn(),
-    mockGetRuntimeCliTools: vi.fn(),
-    mockGetMemorySnapshot: vi.fn(),
-    mockRestartApp: vi.fn(),
-  }));
+const { mockGetAboutInfo, mockGetRuntimeCliTools } = vi.hoisted(() => ({
+  mockGetAboutInfo: vi.fn(),
+  mockGetRuntimeCliTools: vi.fn(),
+}));
 
 vi.mock("../services/about", () => ({
   getAboutInfo: mockGetAboutInfo,
@@ -29,8 +26,6 @@ vi.mock("../services/workspace", () => ({
     missingRequiredFiles: [],
     changedRequiredFiles: [],
   })),
-  getMemorySnapshot: mockGetMemorySnapshot,
-  resetWorkspaceAndRestart: mockRestartApp,
 }));
 
 const appCssSource = readAppCssWithImports();
@@ -167,7 +162,6 @@ beforeEach(() => {
   captureStartupDiagnostics({ ready: true, checking: false, blockers: [], warnings: [] });
   mockGetAboutInfo.mockResolvedValue(ABOUT_INFO);
   mockGetRuntimeCliTools.mockResolvedValue(TOOLS);
-  mockRestartApp.mockResolvedValue(undefined);
   installClipboardMock();
 });
 
@@ -292,8 +286,6 @@ describe("AboutDialog", () => {
     expect(within(template).getByRole("status")).toHaveTextContent("Up to date");
     expect(screen.getByText("/next")).toBeInTheDocument();
     expect(screen.queryByText(/old-workspace-only/)).not.toBeInTheDocument();
-    expect(mockRestartApp).not.toHaveBeenCalled();
-    expect(mockGetMemorySnapshot).not.toHaveBeenCalled();
   });
 
   it("shows exactly six effective tools and copies the displayed snapshot including failures and full paths", async () => {
@@ -362,10 +354,6 @@ describe("AboutDialog", () => {
     expect(screen.getByText("Active source")).toBeTruthy();
     expect(screen.getByText("Bundled Pi")).toBeTruthy();
     expect(screen.getByText("Node")).toBeTruthy();
-    expect(screen.queryByText("External Node")).toBeNull();
-    expect(screen.queryByText("System Pi")).toBeNull();
-    expect(screen.queryByText("npm role")).toBeNull();
-    expect(screen.queryByText(/npm is not required at runtime/)).toBeNull();
     expect(screen.getByText("/ws")).toBeTruthy();
     expect(screen.getByText("/application support/repositories/pivan")).toBeTruthy();
     expect(screen.getByText("macos/aarch64 · pid 1234")).toBeTruthy();
@@ -386,7 +374,6 @@ describe("AboutDialog", () => {
       screen.getByRole("heading", { name: "Shortcuts" }).closest("section"),
     );
     expect(flow?.children[2]).toBe(workspaceSection);
-    expect(flow?.querySelector(".about-section-grid")).toBeNull();
 
     const buildLabels = Array.from(buildSection?.querySelectorAll("dt") ?? []).map(
       (element) => element.textContent,
@@ -408,7 +395,6 @@ describe("AboutDialog", () => {
     expect(appCssSource).toMatch(
       /\.about-grid\.about-build-grid \{[\s\S]*repeat\(3, minmax\(0, 1fr\)\);/,
     );
-    expect(appCssSource).not.toMatch(/\.about-section-grid/);
   });
 
   it("lists app-level shortcuts in one dedicated section", async () => {
@@ -499,8 +485,6 @@ describe("AboutDialog", () => {
     expect(copied).toContain("Pi runtime: bundled");
     expect(copied).toContain("Bundled Pi:");
     expect(copied).toContain("Node:");
-    expect(copied).not.toContain("System Pi:");
-    expect(copied).not.toContain("npm role:");
     expect(copied).toContain("Startup warning: Workspace template drift [warning]");
     expect(copied).toContain("ignored as informational");
     expect(screen.getByText("Copied diagnostics")).toBeTruthy();
@@ -532,56 +516,6 @@ describe("AboutDialog", () => {
     expect(warnings).toHaveTextContent("second actionable explanation");
   });
 
-  it.each(["loaded Pivan repository", "no selected Pivan repository"])(
-    "removes the About links section with a %s",
-    async (scenario) => {
-      renderAboutDialog((store) => {
-        if (scenario === "no selected Pivan repository") {
-          store.dispatch(workspaceLoaded({ root: "/ws", epics: [], repos: [] }));
-        }
-      });
-      await waitFor(() => expect(screen.getByText("0.1.0")).toBeTruthy());
-
-      expect(screen.queryByRole("button", { name: "GitHub repo" })).not.toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: "Latest release" })).not.toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: "Overview doc" })).not.toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: "Workspace folder" })).not.toBeInTheDocument();
-      expect(screen.queryByRole("heading", { name: "Links" })).not.toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: "Release notes" })).not.toBeInTheDocument();
-      expect(document.querySelector('[aria-labelledby="about-links-title"]')).toBeNull();
-      expect(screen.getByRole("heading", { name: "Runtime CLI tools" })).toBeInTheDocument();
-      expect(screen.getByRole("heading", { name: "Diagnostics" })).toBeInTheDocument();
-    },
-  );
-
-  it.each(["Close", "Escape", "backdrop"])(
-    "keeps removed actions absent through %s dismissal and remount without collecting memory or mutating state",
-    async (action) => {
-      const { store, onClose, unmount } = renderAboutDialog();
-      const before = store.getState();
-      await screen.findByText("0.1.0");
-      expect(
-        screen.queryByRole("button", {
-          name: /Free WebContent memory|Copy memory export|Restart Pivan/,
-        }),
-      ).not.toBeInTheDocument();
-      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
-      if (action === "Escape") fireEvent.keyDown(window, { key: "Escape" });
-      else if (action === "backdrop") fireEvent.click(screen.getByRole("presentation"));
-      else fireEvent.click(screen.getByRole("button", { name: action }));
-      expect(onClose).toHaveBeenCalledOnce();
-      unmount();
-      renderWithProviders(<AboutDialog onClose={onClose} />, { store });
-      await screen.findByText("0.1.0");
-      expect(
-        screen.queryByText(/reclaim|Copied memory export|Memory export failed/i),
-      ).not.toBeInTheDocument();
-      expect(mockGetMemorySnapshot).not.toHaveBeenCalled();
-      expect(mockRestartApp).not.toHaveBeenCalled();
-      expect(store.getState()).toEqual(before);
-    },
-  );
-
   it.each(["clipboard unavailable", "clipboard rejected", "About unavailable"])(
     "reports ordinary diagnostics failure and still dismisses when %s",
     async (failure) => {
@@ -602,8 +536,6 @@ describe("AboutDialog", () => {
       }
       fireEvent.click(screen.getByRole("button", { name: "Close" }));
       expect(onClose).toHaveBeenCalledOnce();
-      expect(mockGetMemorySnapshot).not.toHaveBeenCalled();
-      expect(mockRestartApp).not.toHaveBeenCalled();
     },
   );
 

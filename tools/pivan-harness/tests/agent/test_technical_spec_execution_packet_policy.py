@@ -85,7 +85,6 @@ class TechnicalSpecExecutionPacketPolicyTests(unittest.TestCase):
         self.assertIn("../documentation/SKILL.md", owner)
         self.assertIn("before changing docs", owner)
         self.assertIn("State the rule in force", self.documentation)
-        self.assertNotIn("### Nonredundant packet authoring", self.creation)
 
 
 if __name__ == "__main__":

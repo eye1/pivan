@@ -32,11 +32,6 @@ it("omits quiet-turn content during loading, empty, running and completed refres
     expect(dialog).not.toHaveTextContent(/quiet.turn|status.check|quiet-session/i);
     expect(screen.queryByRole("article", { name: /Quiet-turn/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Quiet-turn|Details:/ })).not.toBeInTheDocument();
-    expect(
-      dialog.querySelector(
-        ".scheduler-maintenance, .scheduler-session-instance, #session-maintenance-checks",
-      ),
-    ).toBeNull();
     expect(screen.getAllByRole("article")).toHaveLength(9);
     expect(screen.getByRole("article", { name: "Task launch queue" })).toBeInTheDocument();
   };

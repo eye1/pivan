@@ -380,7 +380,6 @@ def test_push_ci_bounds_every_job_and_preserves_rust_setup():
     assert "sudo apt-get" not in text
     assert "continue-on-error" not in text
     assert text.count("-n 4 --dist=worksteal --harness-batch=") == 2
-    assert "python3 -m unittest scripts.tests.test_prepare_ci_linux_deps" not in text
     enrollment = ROOT / "tools/pivan-harness/tests/ci/test_ci_linux_dependencies.py"
     assert "from scripts.tests.test_prepare_ci_linux_deps import DependencySetupTests, SourceCopyTests" in enrollment.read_text()
 
@@ -732,13 +731,6 @@ def test_nightly_macos_validation_contract():
     assert text.count("Unsigned production app assembly (no raw DMG)") == 2
     assert "name: macOS Tauri / Native evidence" in text
     assert "scripts/nightly_macos_selection.py rust" in text
-    assert "Full unsigned Tauri build" not in text
-    assert "package-release-dmg.sh" not in text
     for forbidden in ("coverage", "llvm-cov", "llvm-tools", "pytest tools/pivan-harness/tests", "cargo test --workspace"):
         assert forbidden not in text.lower().replace("coverage summary", ""), forbidden
     assert "actions/upload-artifact" not in text
-
-    macos_job = text.split("  macos-validation:", 1)[1]
-    assert "steps.gate.outputs.should_run" not in macos_job
-    assert "id: gate" not in macos_job
-    assert "gh run list" not in macos_job

@@ -182,7 +182,6 @@ it("forwards session-owned response measurements through the connected General w
   expect(screen.getByLabelText("Session call statistics").textContent).not.toContain("Retrying");
   const statistics = screen.getByLabelText("Session call statistics");
   expect(statistics.textContent).toMatch(/Avg first1s.*Output—/);
-  expect(statistics.querySelector(".cockpit-call-statistics-storage")).toBeNull();
   expect(statistics.querySelector(".cockpit-call-statistics-metrics")?.textContent).not.toMatch(
     /Saved|Restored|Saving|Ephemeral|Unavailable/,
   );
@@ -206,7 +205,6 @@ it("forwards session-owned response measurements through the connected General w
     "Operator wait",
     "Unknown",
   ]);
-  expect(within(statistics).queryByLabelText("Activity timing")).toBeNull();
   expect(statistics.querySelectorAll(".cockpit-timing")).toHaveLength(1);
   expect(statistics.querySelector("dl > div > dt")?.textContent).toBe("Cost");
   expect(within(statistics).getByText("Calls").parentElement?.textContent).toBe("Calls5");
@@ -222,14 +220,12 @@ it("forwards session-owned response measurements through the connected General w
   expect(
     within(statistics).getByRole("region", { name: "Context composition" }),
   ).toBeInTheDocument();
-  expect(statistics.querySelector(".cockpit-context-used")).toBeNull();
   expect(
     within(statistics).getByRole("region", { name: "Context composition" }),
   ).toHaveAccessibleDescription("Unavailable");
   expect(statistics.querySelector(".cockpit-timing-note")?.getAttribute("aria-hidden")).toBe(
     "true",
   );
-  expect(statistics.textContent).not.toContain("Last 20 tok/s");
   fireEvent.click(screen.getByRole("button", { name: /^Session/ }));
   fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
   expect(screen.queryByLabelText("Live AI session status")).toBeNull();

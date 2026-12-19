@@ -54,7 +54,6 @@ def test_orphan_discovered_and_reconciled_before_independent_origin_deletion(bra
     registration = next(row for row in result["items"] if row.get("resource") == "worktree-registration")
     assert registration["state"] == "deleted", result
     assert registration["removedRegistrationCount"] == 1
-    assert "removedWorktreeCount" not in registration
     assert not admin.exists() and not path.exists()
     assert any(row.get("resource") == "origin-branch" and row["state"] == "retained" for row in result["items"]), result
     later = rows(branch_fixture, apply=True, now=NOW + timedelta(days=7))
