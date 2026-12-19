@@ -1,4 +1,5 @@
 import { createReadToolDefinition } from "@earendil-works/pi-coding-agent";
+import process from "node:process";
 import guard from "./pivanToolBoundaryGuard.ts";
 import origin from "./pivanLogOrigin.mjs";
 
