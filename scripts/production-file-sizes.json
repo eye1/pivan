@@ -48,7 +48,7 @@
     },
     {
       "path": "src-tauri/src/git_ops.rs",
-      "bytes": 43455,
+      "bytes": 42447,
       "reason": "Existing Git adapter spans read-only inspection and guarded command execution."
     },
     {
