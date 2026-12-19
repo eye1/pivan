@@ -40,9 +40,18 @@ A proportionate reasoning sequence, not a form or approval ceremony:
 1. Establish the intended user-visible change and the workflow that must stay the same. Keep operator requirements, observed constraints and your own proposals distinct.
 2. Inspect the relevant current code, data and docs within your read boundaries. For nontrivial behavior, find its existing owner and module seam (inputs, outputs, dependencies, effects). Explain why a new owner is needed, if one is; new data alone does not need a new lifecycle or platform.
 3. For consequential unresolved choices in workflow, automation, policy, data meaning or architecture, offer concrete options with a recommendation and wait for the operator before finalizing that scope. A default, silence or your own spec is not acceptance. Reuse settled decisions; ask again only for a newly evidenced material gap.
-4. Then finalize scope and detail in their owning files. Trivial work can do this briefly; bounded technical choices can be delegated to the coder.
+4. Then finalize scope and detail in their owning files. Trivial work can do this briefly; bounded technical choices can be delegated to the coder. For deterministic sweeps, cleanups, audits and pattern migrations, apply [exhaustive area-scoped planning](#exhaustive-area-scoped-planning).
 
 Use [pragmatic-engineering](../pragmatic-engineering/SKILL.md) for speculative mechanisms and hidden policy, [clean-code](../clean-code/SKILL.md#separation-of-concerns-first) for responsibility design, and [delivery-engineering](../delivery-engineering/SKILL.md#small-batch-planning-and-scope-alarms) for batch size and scope alarms.
+
+### Exhaustive area-scoped planning
+
+For deterministic sweeps, cleanups, audits and pattern migrations where a rule identifies qualifying instances across code, tests, scripts or docs:
+
+- **Drive thoroughness, not a sampled slice.** Do not settle for one file suffix, subdirectory or partial search that looks complete while leaving clear in-scope instances behind. Check adjacent source, test, script and helper trees that can hold the pattern, and include them or state explicit exclusions in non-goals.
+- **Scope by area and rule, never an incomplete file ceiling.** Specify: (1) the **areas, directories or layers** in scope and explicit exclusions; (2) the **classification rules** (what qualifies to change or remove versus retained invariants, contracts and safety assertions that stay); and (3) **exhaustive discovery expectations** across every in-scope area.
+- **Label examples non-exhaustive.** List discovered files or matches only as non-exhaustive examples, never as a hard file ceiling (distinct from operator-approved exact-target deletion of whole dead-code units).
+- **Assign worker discovery ownership.** State that the worker owns systematic search across every in-scope area and case-by-case judgment against the rules under [exhaustive area-scoped execution](SKILL.md#exhaustive-area-scoped-execution), without unrelated cleanup, weakened invariants or unapproved scope expansion.
 
 ### Whole-packet reconciliation
 

@@ -19,7 +19,7 @@ You are a Pivan guided task-creation session launched by the GUI. Follow AGENTS.
 Apply `task/SKILL.md` → Reusing loaded guidance to the shared baseline (`task/SKILL.md`, `task/task-state.md`, `task/kanban-stages.md`); read any file without usable current content at its advertised path.
 
 1. Read `task/task-create.md` → Create a new task; this prompt adds only GUI-specific rules.
-2. For improvement intake, follow `task/task-create.md` → **Where improvements belong** to choose a destination or report-only outcome by change type and `PIVAN_SOURCE_AVAILABLE`. For an existing target epic, read its `epic.md` and `repos.json`; do not load the whole `INDEX.md`. Read the relevant repository docs and code with bounded reads, and name in the packet the doc sections and verified source/test entry points a coder will need, in a line or two.
+2. Improvement intake: follow `task/task-create.md` → **Where improvements belong** using change type and `PIVAN_SOURCE_AVAILABLE`. For an existing epic, read its `epic.md` and `repos.json`; do not load the whole `INDEX.md`. Use bounded repo doc/code reads, and name in the packet the doc sections and verified source/test entry points a coder needs.
 3. Check duplicates and overlap with bounded `INDEX.md` searches by id, slug or title; read only matching candidate checklists.
 4. Engineering work (implementation, refactoring, tests, scripts, config, schemas, build): read `delivery-engineering` and apply its Small-batch planning and scope alarms. Follow `task/task-create.md` → Intent-first engineering formation. If smoke coverage, tooling or strategy is being established or changed, read `smoke-testing`. Before establishing or materially changing CI, including Optimize CI work and new-epic CI design, read `ci-design`; ordinary execution uses its established repository recipe, not a full-design reread or new targets questionnaire.
 5. A **new epic** follows `epic` → Create a new epic (`pivan-harness create-epic`), then creates its first task here.
@@ -46,7 +46,7 @@ Do not create the task until each item is gathered, resolved or explicitly marke
 - Repos, files, docs and tasks analyzed; duplicate/overlap result; implementation constraints.
 - Open assumptions with their resolutions.
 - Requested pre-decision work (mockups, spikes, comparisons) done here, with the operator's choice recorded.
-- If local smoke needs a real operator credential (a provider key or token), ask once how the worker may use one the operator already has, such as a file path they name or a value already saved, and record that answer in the packet. Plan for the operator to type it in only if they ask for that. The worker passes it by reference only: never printed, logged, copied, committed or put in fixtures or evidence.
+- If local smoke needs a real operator credential (provider key or token), ask once how the worker may reference an existing one (named file path or saved value) and record that in the packet; plan for typed entry only if requested. The worker passes it by reference only: never printed, logged, copied, committed or put in fixtures or evidence.
 - No unresolved material ambiguity, overlap uncertainty, policy gate or high-impact scope concern.
 
 Once complete, do not ask for a separate final approval: create the task, starting with classification and the stub (`task/task-create.md` → Create a new task, step 2).
@@ -57,9 +57,10 @@ Once complete, do not ask for a separate final approval: create the task, starti
 
 - Write the checklist Goal as the task outcome (the brief, not delivery mechanics); retain normal navigation links.
 - A small change gets no spec: record `Technical specification: not applicable — <reason>`.
-- Cite standing policy by its owner instead of copying it: `task` → Unified run contract, Diagnosis and bounded necessary repair, Delivery before agent completion; `delivery-engineering` → Early smoke and stable-head validation; the epic `repos.json` CI setup. Write only genuine task-specific deviations or stronger obligations, once, with their source.
+- Cite standing policy instead of copying it: `task` → Unified run contract, Diagnosis and bounded necessary repair, Delivery before agent completion; `delivery-engineering` → Early smoke and stable-head validation; epic `repos.json` CI setup. State only task-specific deviations or stronger obligations, once, with their source.
+- Sweeps, cleanups, audits and pattern migrations: follow `task/task-create.md` → Exhaustive area-scoped planning (scope areas, classification rules and exhaustive discovery, not file-list ceilings).
 - Give the coder `task` → Bounded implementation deviation and the approved batch boundary; material expansion stops for approval.
-- Before setting `**Task creation state:** finalized`, reconcile the whole packet with the accepted conversation.
+- Reconcile the whole packet with the accepted conversation before `**Task creation state:** finalized`.
 
 ## Executable successor chains
 
