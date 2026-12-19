@@ -82,11 +82,13 @@ RUST_EXACT_PATHS = LOCKING_SHARED_PATHS | frozenset((
 
 HARNESS_EXACT_PATHS = LOCKING_SHARED_PATHS | frozenset((
     "scripts/check_doc_budgets.py",
+    "scripts/check_markdown_links.py",
     "scripts/check_harness_layers.py",
     "scripts/python_ast_paths.py",
     "scripts/python_locking.py",
     "scripts/python_test_separation.py",
     "scripts/tests/test_check_doc_budgets.py",
+    "scripts/tests/test_check_markdown_links.py",
     "scripts/tests/test_check_harness_layers.py",
     "scripts/tests/test_python_test_separation.py",
     "scripts/python-dead-code.json",

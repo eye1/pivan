@@ -203,7 +203,7 @@ class PrePushHook(unittest.TestCase):
         self.git("config", "user.email", "fixture@example.invalid")
         self.git("config", "core.hooksPath", ".githooks")
         scripts = ("check_no_comments", "check_adr_code_locations", "check_harness_layers",
-                   "check_production_file_sizes", "check_doc_budgets", "check_python_lint",
+                   "check_production_file_sizes", "check_doc_budgets", "check_markdown_links", "check_python_lint",
                    "python_locking", "python_test_separation", "locking_contract", "python_ast_paths")
         for path in (".githooks/pre-push", lint.CONFIG, lint.PIN_FILE,
                      *(f"scripts/{name}.py" for name in scripts)):
@@ -238,6 +238,8 @@ class PrePushHook(unittest.TestCase):
             "large.mjs": ('export default "' + "x" * 32_768 + '";\n', "'large.mjs': 32787 bytes exceeds"),
             self.domain: ("import os\nVALUE = os.path.sep\n", f"({self.domain}:1)"),
             self.adr: ("## Code location\n- `missing.py`\n", f"{self.adr}: Code location `missing.py` does not resolve"),
+            "README.md": ("[Anchor](docs/adr/README.md#removed)\n",
+                          "README.md:1: docs/adr/README.md#removed: missing anchor"),
         }
 
     def write(self, path, text):
@@ -340,6 +342,7 @@ class PrePushHook(unittest.TestCase):
         result = self.push("HEAD:refs/heads/topic")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("No comments in", result.stdout + result.stderr)
+        self.assertIn("Markdown links: ", result.stdout + result.stderr)
         self.assertEqual(self.git("rev-parse", "refs/heads/topic", cwd=self.remote).stdout,
                          self.git("rev-parse", "HEAD").stdout)
 

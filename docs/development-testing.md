@@ -36,7 +36,7 @@ sequencing, adaptive and [PR](#propose-a-change) obligations without unrelated c
 
 The default delivery split is **targeted local evidence for publication, required hosted success before merge**:
 
-- **Before pushing, opening or updating a PR**, run new and changed tests, affected and adjacent regressions, impact-selected type/lint/build guards and current smoke. The enabled pre-push hook uses `python3` from `PATH` to check code comments, ADR code locations, harness layers, production file sizes, doc budgets and Python lint (skipped if Ruff is not importable; see [checkout setup](contributor-setup.md#prepare-a-checkout)). Run the same guards; they scan the whole worktree, including non-ignored untracked files. The hook reports all failures with paths and refuses the push, except for ref deletions alone. Review the whole branch, incoming base, dirty/untracked/renamed/deleted inputs and toolchain/environment; record why the checks suffice. Hosted checks may still be pending at publication.
+- **Before pushing, opening or updating a PR**, run new and changed tests, affected and adjacent regressions, impact-selected type/lint/build guards and current smoke. The enabled pre-push hook uses `python3` from `PATH` to check code comments, ADR code locations, harness layers, production file sizes, doc budgets, Markdown links and Python lint (skipped if Ruff is not importable; see [checkout setup](contributor-setup.md#prepare-a-checkout)). Run the same guards; only the Markdown link check limits its scan to tracked files. The hook reports all failures with paths and refuses the push, except for ref deletions alone. Review the whole branch, incoming base, dirty/untracked/renamed/deleted inputs and toolchain/environment; record why the checks suffice. Hosted checks may still be pending at publication.
 - **Unresolved substantive targeted failures and required smoke failures block publication** and route to diagnosis and repair.
 - **Full local CI is exceptional.** Record a concrete necessity, or an independently applicable explicit saved requirement, before invoking it. Classifier escalation, task type, base sync or a failed broad run alone does not mandate a full local suite or retry. Selecting a targeted set never claims a complete-profile pass.
 
@@ -59,7 +59,7 @@ Two additions apply on top of the selected profile:
 
 Review guidance meaning separately from machine-observable path/schema/navigation, rendering and selected safety tests. Neither prose snapshots nor passing tests certify policy quality.
 
-**Docs-only changes** use formatting or targeted Prettier, `git diff --check`, Markdown link/anchor/stale-reference checks, and release-note validation when a fragment is added. Record skipped source, local-full-profile and nightly-only jobs as not applicable, not as passed.
+**Docs-only changes** use formatting or targeted Prettier, `git diff --check`, `python3 scripts/check_markdown_links.py` ([scope](ci-infrastructure.md#markdown-links)), and release-note validation when a fragment is added. Record skipped source, local-full-profile and nightly-only jobs as not applicable, not as passed.
 
 [Frontend testing](frontend-testing.md) owns placement, fixtures, assertions and manifest checks. Run full Vitest locally; see [shard enrollment](ci-infrastructure.md#test-suites) for hosted CI.
 

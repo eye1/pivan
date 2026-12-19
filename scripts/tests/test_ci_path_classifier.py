@@ -191,7 +191,8 @@ class TestCiPathClassifier(unittest.TestCase):
                      "scripts/tests/test_check_production_file_sizes.py",
                      "ruff.toml", "scripts/check_python_lint.py", "scripts/python-lint-requirements.txt",
                      "scripts/python-lint.json", "scripts/tests/test_check_python_lint.py",
-                     "scripts/check_doc_budgets.py", "scripts/tests/test_check_doc_budgets.py"):
+                     "scripts/check_doc_budgets.py", "scripts/tests/test_check_doc_budgets.py",
+                     "scripts/check_markdown_links.py", "scripts/tests/test_check_markdown_links.py"):
             with self.subTest(path=path):
                 self.assert_jobs([path, "docs/guide.md"], full=True, docs=False, harness=True)
         for unknown in ("scripts/check_harness_layers_extra.py", "scripts/tests/test_check_harness_layers_extra.py",
