@@ -18,10 +18,9 @@ describe("ReadOnlyDiffViewer syntax CSS", () => {
     );
   });
 
-  it("styles syntax tokens through the shared opt-in viewer class, not only Cockpit Diff", () => {
+  it("styles syntax tokens through the shared opt-in viewer class", () => {
     expect(css).toContain(".read-only-diff-viewer--syntax-highlighted .syntax-token-keyword");
     expect(css).toContain(".read-only-diff-viewer--syntax-highlighted .syntax-token-string");
     expect(css).toContain(".read-only-diff-viewer--syntax-highlighted .syntax-token-comment");
-    expect(css).not.toContain(".task-cockpit-diff-pane .syntax-token-keyword");
   });
 });

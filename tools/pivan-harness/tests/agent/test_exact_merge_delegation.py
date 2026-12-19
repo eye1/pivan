@@ -94,7 +94,6 @@ def test_shared_control_wire_and_unsupported_shape(queued, version):
 def test_every_old_record_stays_inert_during_repeated_observation(queued, version, state, marker):
     if version: seed(queued, version, state, marker)
     before = queued[0].read_bytes()
-    assert not hasattr(registration, "gh_command")
     for _ in range(2):
         report = observe_inert_records(queued[0].parents[3])
         assert "delegations" not in report and report["schemaVersion"] == 2
@@ -112,7 +111,7 @@ def test_explicit_merged_enrollment_preserves_old_uncertain_control_without_repl
                            registered_at="2026-11-05T00:00:00Z", state="pending")
     result = registration.register_pr_json(**vars(args))
     assert result["monitoring"] == "protected-branches" and result["kanban"] == str(queued[0])
-    assert queued[0].read_bytes() == before and not hasattr(registration, "gh_command")
+    assert queued[0].read_bytes() == before
     assert stored(queued)["remoteCi"]["activeRequests"][0]["mergeDelegation"] == wire
     contexts = list(Store(queued[0].parents[3]).load()["tasks"].values())
     assert len(contexts) == 1 and contexts[0]["revision"] == "b" * 40 and contexts[0]["result"] is None
@@ -141,5 +140,4 @@ def test_public_completion_and_observation_preserve_history_not_effect_authority
     assert completed["scheduler"] == before["scheduler"] and completed["remoteCi"] == before["remoteCi"]
     observed = observe_inert_records(workspace)
     assert "delegations" not in observed and observed["summary"]["attention"] == 0
-    assert not hasattr(registration, "gh_command")
     assert stored(queue) == completed

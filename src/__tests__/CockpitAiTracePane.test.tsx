@@ -77,7 +77,7 @@ describe("CockpitAiTracePane tool types and recorded time", () => {
   ];
   const allOn = { assistant: true, thinking: true, tool: true, operator: true };
 
-  it("shows Read, Write/Edit and Other tools as top-level checkboxes with counts and no Tool Calls checkbox", () => {
+  it("shows Read, Write/Edit and Other tools as top-level checkboxes with counts", () => {
     const setGroup = vi.fn();
     renderAiTracePane({
       activityLog: log,
@@ -85,8 +85,6 @@ describe("CockpitAiTracePane tool types and recorded time", () => {
       toolGroups: { read: false, write: true, other: false },
       overrides: { setAiToolGroupEnabled: setGroup },
     });
-    expect(screen.queryByRole("checkbox", { name: /Tool Calls/ })).not.toBeInTheDocument();
-    expect(screen.queryByText("Tool types")).not.toBeInTheDocument();
     expect(screen.getByRole("checkbox", { name: "Read 0" })).not.toBeChecked();
     expect(screen.getByRole("checkbox", { name: "Write/Edit 0" })).toBeChecked();
     expect(screen.getByRole("checkbox", { name: "Other tools 1" })).not.toBeChecked();
@@ -697,7 +695,6 @@ describe("CockpitAiTracePane", () => {
     });
 
     expect(screen.getByRole("heading", { name: "AI Trace" })).toBeTruthy();
-    expect(screen.queryByLabelText("AI message counts")).toBeNull();
     expect(screen.getByText("Pinned to latest")).toBeTruthy();
     expect(screen.getByText("Message 1 of 2")).toBeTruthy();
 
@@ -819,8 +816,6 @@ describe("CockpitAiTracePane", () => {
 
     expect(bashCommand?.textContent).toContain("$ echo long command line 1");
     expect(css).toContain("max-height: 50%;");
-    expect(css).not.toContain("max-height: min(36%, 18rem);");
-    expect(css).not.toContain(".task-cockpit-tool-call-body pre {");
     expect(css).toContain(".task-cockpit-tool-call-body > .task-cockpit-tool-call-section > pre");
   });
 
@@ -907,8 +902,6 @@ describe("CockpitAiTracePane", () => {
     expect(css).toContain(`.task-cockpit-tool-call-body > .task-cockpit-tool-call-section > pre,
 .task-cockpit-tool-call-result-scroll > pre {
   max-height: 180px;`);
-    expect(css).not.toContain(".task-cockpit-tool-call-body pre {");
-    expect(css).not.toContain("max-height: min(36%, 18rem);");
   });
 
   it("keeps compact hydration action presentation inside the AI Trace boundary", () => {

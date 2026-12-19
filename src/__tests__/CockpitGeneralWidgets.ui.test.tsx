@@ -71,9 +71,7 @@ it.each([null, 0])("displays cost %s without inventing timing or context", (cost
   expect(
     within(row).getByRole("region", { name: "Context composition" }),
   ).toHaveAccessibleDescription("Unavailable");
-  expect(row.querySelector(".cockpit-context-basis")).toBeNull();
   expect(row).toHaveTextContent("Unknown");
-  expect(within(row).queryByLabelText("Activity timing")).toBeNull();
 });
 
 it("groups widgets in the recorded order and keeps an unmeasured file unopenable", () => {

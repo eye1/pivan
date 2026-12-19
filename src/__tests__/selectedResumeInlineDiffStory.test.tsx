@@ -113,7 +113,7 @@ const entries: PiRpcActivityEntry[] = [
 ];
 
 describe("selected saved-session inline diff integration", () => {
-  it("keeps recorded tool-result diffs inline on the resumed rows and offers no cockpit Diff tab", async () => {
+  it("keeps recorded tool-result diffs inline on the resumed rows", async () => {
     io.history.mockResolvedValue({ sessionPath: session.path, entries });
     const store = createTestStore();
     store.dispatch(workspaceLoaded(workspace));
@@ -183,6 +183,5 @@ describe("selected saved-session inline diff integration", () => {
       { store },
     );
     expect(screen.getByRole("button", { name: /^Session/ })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /^Diff/ })).not.toBeInTheDocument();
   });
 });

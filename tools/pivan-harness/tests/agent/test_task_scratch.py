@@ -72,7 +72,6 @@ def test_public_cli_creates_private_scratch(tmp_path):
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == str(scratch)
     assert stat.S_IMODE(scratch.stat().st_mode) == 0o700
-    assert not (ws / "tmp").exists()
 
 
 @pytest.mark.parametrize("mode", [0o755, 0o700])

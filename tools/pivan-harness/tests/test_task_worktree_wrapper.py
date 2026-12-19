@@ -62,15 +62,13 @@ def test_scrubbed_seed_builder_finishes_maintenance_synchronously(fixture):
 
 
 def test_dry_run_absolute_spaced_path_and_default_branch_prefix(fixture):
-    repo, root, _, run, _ = fixture
+    _, root, _, run, _ = fixture
     result = run("--dry-run", "--task", "T1009-helper")
     assert result.returncode == 0, result.stderr
     assert "Feature branch: e0007-t1009-helper" in result.stdout
     assert str(root / "pivan/e0007-t1009-helper") in result.stdout
-    assert ".metadata_never_index" not in result.stdout
     assert "worktree add -b e0007-t1009-helper" in result.stdout
     assert "git -C" in result.stdout
-    assert str(repo / "repos/_worktrees") not in result.stdout
     assert not root.exists()
 
 

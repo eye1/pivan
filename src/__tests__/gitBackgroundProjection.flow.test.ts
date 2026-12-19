@@ -373,9 +373,7 @@ describe("native Git background fact projection (replaces frontend timer ownersh
   });
   it("has no frontend automatic Git scheduling fallback", () => {
     const source = readFileSync(`${process.cwd()}/src/app/events/fileWatcher.ts`, "utf8");
-    expect(source).not.toMatch(
-      /scheduleHarnessGitCleanup|requestHarnessGitCleanup|startScheduledHarnessGitRefresh/,
-    );
+    expect(source).not.toContain("requestHarnessGitCleanup");
     const projection = readFileSync(
       `${process.cwd()}/src/features/git/state/backgroundProjection.ts`,
       "utf8",

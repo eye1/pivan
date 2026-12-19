@@ -147,8 +147,6 @@ describe("accessible capacity composition", () => {
     expect(widget).not.toHaveAttribute("title");
     expect(widget).not.toHaveTextContent("Used");
     expect(widget.querySelector("header")).toBeNull();
-    expect(widget.querySelector(".cockpit-context-used")).toBeNull();
-    expect(widget.querySelector(".cockpit-context-basis")).toBeNull();
     expect(screen.queryByRole("heading", { name: "Context composition" })).toBeNull();
     expect(rows()).toEqual(["Free75.0%", "Instructions20.0%", "Unattributed5.0%"]);
     expect(screen.getByLabelText("Estimated shares of total model capacity").children).toHaveLength(

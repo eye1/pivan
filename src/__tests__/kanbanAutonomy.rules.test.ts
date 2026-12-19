@@ -95,9 +95,7 @@ describe("kanbanAutonomy", () => {
     });
 
     expect(policy.canDispatchWhenSchedulerExists).toBe(true);
-    expect(policy.gates).not.toContain(
-      "Integrate lane requires A3 end-to-end autonomy or guided operator control.",
-    );
+    expect(policy.gates).toEqual([]);
   });
 
   it("keeps branch and PR observations independent of permission to analyze", () => {

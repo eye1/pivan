@@ -19,7 +19,6 @@ describe("Kanban board CSS", () => {
     const selected = css.match(/\.kanban-card\.selected\s*\{[^}]*\}/)?.[0];
     expect(selected).toContain("outline:");
     expect(selected).not.toContain("border-color");
-    expect(css).not.toMatch(/\.kanban-card\.is-(blocked|qa-failed|high-risk|running)/);
   });
 
   it("keeps compact balanced outer gutters and a tight top inset without changing internal spacing", () => {

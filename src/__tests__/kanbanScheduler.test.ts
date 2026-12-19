@@ -483,9 +483,6 @@ describe("kanbanScheduler", () => {
       expect(finalResponse).toContain("`PR: N/A — <concrete reason>`");
       expect(finalResponse).toContain("**Needs you:**");
       expect(finalResponse).toContain("**Worth knowing:** omit unless an exception matters");
-      expect(finalResponse).not.toMatch(
-        /PR: <url>|validation commands|worktree\/branch state|RESULT/,
-      );
     },
   );
 

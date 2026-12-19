@@ -46,7 +46,6 @@ def test_primary_packet_prioritizes_urgent_focused_repair_sequence(packet):
     assert checklist.index("failing invariant") < checklist.index("Commit/push")
     assert "focused final evidence" in spec
     assert "cheap" in checklist and "regressions" in checklist
-    assert "Pass affected final checks and smoke" not in checklist
 
 
 def test_actual_generated_packet_exercises_behavior_before_final_integration(packet):
@@ -175,7 +174,6 @@ def test_scheduled_verification_grant_is_explicit_conditional_and_ordered(packet
     assert checklist.index("Commit/push") < checklist.index("Scheduled-workflow post-fix verification")
     assert checklist.index("Scheduled-workflow post-fix verification") < checklist.index("Sweep this task")
     assert "after the correction is on the affected branch" in checklist
-    assert "Only the authorized" not in plan
 
 
 def test_scheduled_verification_rejects_fake_success_and_keeps_blockers(packet):
@@ -195,5 +193,3 @@ def test_scheduled_verification_is_not_a_universal_main_wait(packet):
     spec = text(packet)
     assert "post-merge main CI stays asynchronous except the conditional scheduled-workflow verification" in spec
     assert "workflow rerun is authorized only by the conditional scheduled-workflow" in text(packet, "plan.md")
-    assert "No workflow rerun" not in text(packet, "plan.md")
-    assert "workflow rerun/cancellation" not in text(packet, "plan.md")

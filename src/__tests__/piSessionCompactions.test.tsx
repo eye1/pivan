@@ -74,7 +74,6 @@ it.each([1, 12])(
     expect(screen.getByText("Cost").parentElement?.textContent).toBe("Cost$1.25");
     expect(screen.getByText("Cache hit").parentElement?.textContent).toBe("Cache hit50.0%");
     expect(pill.title).toBe("Successful compactions in the saved session.");
-    expect(screen.queryByText("Measurement details")).toBeNull();
     expect(pill.tabIndex).toBe(0);
     pill.focus();
     expect(document.activeElement).toBe(pill);

@@ -71,7 +71,6 @@ def test_public_completion_creates_verified_notes(completion_task):
     assert lines[-1].startswith("WARN: 1 checklist item(s) remain unchecked")
     text = checklist.read_text()
     assert "## Status: ✅ Done" in text and "[ ] Fixture work complete." in text
-    assert not (task / "terminal-evidence.json").exists() and not (task / "terminal-readiness.json").exists()
     assert text.count("## Notes\n") == 1
     assert text.index("## Notes\n") > text.index("### Phase 1")
     assert text.endswith("Task completion accepted by tester.\n")

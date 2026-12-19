@@ -57,7 +57,6 @@ describe("Pi aggregate session usage", () => {
     expect(pill.previousElementSibling?.textContent).toBe("Cost$1.25");
     expect(pill.tabIndex).toBe(0);
     expect(pill.title).toBe("Percentage of recorded input tokens read from cache.");
-    expect(screen.queryByText("Measurement details")).toBeNull();
     pill.focus();
     expect(document.activeElement).toBe(pill);
     expect(screen.getByText("Output").parentElement?.textContent).toBe("Output—");

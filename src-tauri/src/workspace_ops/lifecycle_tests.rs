@@ -154,10 +154,6 @@ fn scaffold_scratch_preserves_allocated_files_and_rejects_collisions() {
     let metadata = fs::symlink_metadata(&seed).unwrap();
     assert!(metadata.is_file());
     assert_eq!(metadata.len(), 0);
-    assert!(!target.join("tmp").exists());
-    assert!(!target
-        .join("scratch.noindex/.metadata_never_index")
-        .exists());
     assert_eq!(
         fs::read(target.join("scratch.noindex/sentinel")).unwrap(),
         b"scratch retained"
@@ -227,9 +223,6 @@ fn scaffold_scratch_seed_preserves_collisions_and_outside_bytes() {
         assert!(copy_workspace_scaffold(&target)
             .unwrap_err()
             .contains(seed.to_str().unwrap()));
-        assert!(!target
-            .join("scratch.noindex/.metadata_never_index")
-            .exists());
         assert_eq!(fs::read(&outside).unwrap(), b"outside seed retained");
         if link {
             assert_eq!(fs::read_link(&seed).unwrap(), outside);

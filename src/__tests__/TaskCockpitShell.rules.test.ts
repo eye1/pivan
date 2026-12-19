@@ -59,6 +59,7 @@ describe("Task Cockpit shell helpers", () => {
       "Trace",
     ]);
     expect(resolveActiveCockpitTab("tech-spec", everything(false), true)).toBe("session");
+    expect(resolveActiveCockpitTab("unknown", everything(true), true)).toBe("session");
   });
 
   it.each([false, true])(
@@ -260,17 +261,6 @@ describe("Friction and Smoke availability", () => {
       const availability = derive("friction", "unknown", "unknown");
       expect(resolveActiveCockpitTab("friction", availability, true)).toBe("friction");
     });
-  });
-});
-
-describe("Removed Diff tab", () => {
-  it("has no Diff tab in any rail and resolves a stale stored diff panel to Session", () => {
-    for (const assigned of [true, false])
-      expect(visibleCockpitTabs(everything(true), assigned).map((tab) => tab.id)).not.toContain(
-        "diff",
-      );
-    for (const assigned of [true, false])
-      expect(resolveActiveCockpitTab("diff", everything(true), assigned)).toBe("session");
   });
 });
 

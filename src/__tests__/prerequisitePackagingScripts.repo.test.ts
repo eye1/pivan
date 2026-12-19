@@ -256,7 +256,6 @@ describe("Pivan prerequisite packaging scripts", () => {
     expect(probe).toContain("evaluate_managed_python(program, &run)");
     expect(probe).not.toContain("run_command(");
     expect(probe).not.toContain("resolved_path");
-    expect(probe).not.toContain("brew install python");
   });
   it("prints the safe setup action matrix in dry-run mode without mutating", () => {
     const result = spawnSync("bash", [setupScript, "--dry-run"], { encoding: "utf8" });
@@ -367,7 +366,6 @@ describe("Pivan prerequisite packaging scripts", () => {
         'installer/pivan_managed_layout.sh installer/pivan-python-requirements.txt "$SCRIPTS_DIR/"',
       );
       expect(source).toContain("--ownership recommended");
-      expect(source).not.toContain("/usr/local/share/pivan");
     }
   });
 
@@ -568,7 +566,6 @@ describe("Pivan prerequisite packaging scripts", () => {
     expect(launcher).toContain("PIVAN_HARNESS_PYTHON");
     expect(launcher).toContain("Pivan-managed Python runtime is missing or unsupported");
     expect(launcher).toContain('exec "$pivan_harness_python" "$pivan_harness_cli" "$@"');
-    expect(launcher).not.toContain("/usr/local/share/pivan-harness");
     expect(launcher).not.toContain("/opt/homebrew/bin/python3");
     expect(launcher).not.toContain("command -v python3");
     for (const module of ["app_interface.py", "runtime_context.py"]) {

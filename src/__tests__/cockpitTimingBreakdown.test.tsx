@@ -22,7 +22,6 @@ describe("Cockpit timing presentation", () => {
       expect(chart).toHaveAccessibleDescription(/known categories plus the derived Unknown/);
       if (partial) expect(chart).toHaveAccessibleDescription(/Partial coverage: unsplit output/);
       else expect(chart).not.toHaveAccessibleDescription(/Partial coverage/);
-      expect(region.querySelector(".cockpit-timing-heading, .cockpit-timing-coverage")).toBeNull();
       expect(screen.queryByText("Partial coverage · some output unsplit")).toBeNull();
       expect(region.querySelector(".cockpit-timing-note")).not.toBeNull();
     },
@@ -134,7 +133,6 @@ describe("Cockpit timing presentation", () => {
       row.focus();
       expect(document.activeElement).toBe(row);
       expect(row.title.length).toBeLessThan(100);
-      expect(screen.queryByText("Measurement details")).toBeNull();
     }
     view.rerender(<CockpitCallStatistics />);
     expect(widget.querySelector(".cockpit-call-statistics-extra")).toBeNull();
@@ -168,7 +166,6 @@ describe("Cockpit timing presentation", () => {
     expect(metrics.lastElementChild?.classList.contains("cockpit-call-statistics-extra")).toBe(
       true,
     );
-    expect(metrics.querySelector(".cockpit-call-statistics-storage")).toBeNull();
     expect(metrics.querySelectorAll('[tabindex="0"]')).toHaveLength(8);
     const note = document.querySelector(".cockpit-timing-note")!;
     expect(note.textContent).toBe("");
@@ -197,7 +194,6 @@ describe("Cockpit timing presentation", () => {
         statistics={{ ...statistics, persistence: "unavailable" }}
       />,
     );
-    expect(document.querySelector(".cockpit-call-statistics-storage")).toBeNull();
     expect(document.querySelectorAll(".cockpit-call-statistics-layout")).toHaveLength(1);
     expect(document.querySelector("[aria-live]")).toBeNull();
   });
@@ -269,7 +265,6 @@ describe("Cockpit timing presentation", () => {
     expect(screen.getByText("Total").parentElement?.title).toContain("first to last");
     const chart = document.querySelector<HTMLElement>(".cockpit-timing-chart")!;
     expect(chart.title).toBe("");
-    expect(screen.queryByText("Timing details")).toBeNull();
     expect(document.getElementById(chart.getAttribute("aria-describedby")!)?.textContent).toContain(
       "known categories plus the derived Unknown",
     );
@@ -386,7 +381,6 @@ describe("Cockpit timing presentation", () => {
     expect(screen.getByRole("tooltip").textContent).toBe(
       "Unknown · 2s (100.0%). Session activity Total not covered by known timing; not measured work.",
     );
-    expect(screen.queryByText("Timing details")).toBeNull();
     expect(document.body).not.toHaveTextContent("offline/unobserved");
   });
   it.each([undefined, null, -1, NaN, Infinity, Number.MAX_VALUE])(

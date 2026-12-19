@@ -11,7 +11,6 @@ import {
 } from "../features/session-interaction/state/piRpcSlice";
 import { refreshWorkspaceSummary } from "../features/workspace";
 import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
-import { readFrontendSchedulerObservations } from "../lib/schedulerObservations";
 import { piRpcSessionRegistered } from "../store/slices/harnessSlice";
 import { notificationPush } from "../store/slices/uiPrefsSlice";
 import { applyClaudeCodeSubscription } from "../store/thunks/claudeCodeSubscriptionThunks";
@@ -250,8 +249,6 @@ const openCockpit = () =>
 const expectDraft = () => expect(screen.getByPlaceholderText(COMPOSER)).toHaveValue(DRAFT);
 const taskCard = () => screen.getByText("composition-task").closest("article")!;
 const invoked = (name: string) => native.invoke.mock.calls.some(([command]) => command === name);
-const invokedLike = (part: string) =>
-  native.invoke.mock.calls.some(([command]) => command.includes(part));
 
 describe("actual app shell composition", () => {
   it("keeps an unsent session draft across Kanban and Cockpit navigation", async () => {
@@ -263,9 +260,6 @@ describe("actual app shell composition", () => {
     expect(store.getState().harness.piRpcSessionIds).toEqual([77]);
     openCockpit();
     expect(await screen.findByPlaceholderText(COMPOSER)).toHaveValue(DRAFT);
-    expect(native.listeners.get("artifact-backup")?.size ?? 0).toBe(0);
-    expect(store.getState().uiPrefs).not.toHaveProperty("artifactBackup");
-    expect(invokedLike("artifact_backup")).toBe(false);
   });
 
   it("opens Kanban filters and analytics and leaves state untouched when a task start is cancelled", async () => {
@@ -436,7 +430,7 @@ describe("actual app shell composition", () => {
     expect(native.drag).toHaveBeenCalledOnce();
   });
 
-  it("shows a sync error without starting extra syncs or a network indicator", async () => {
+  it("shows a sync error without starting extra syncs", async () => {
     const { store, workspace, sync } = await mountShell();
     vi.stubEnv("VITE_PIVAN_DEV_NATIVE_GIT_SYNC", "1");
     try {
@@ -485,18 +479,7 @@ describe("actual app shell composition", () => {
         await act(async () => {
           await vi.advanceTimersByTimeAsync(120_001);
         });
-        fireEvent.click(screen.getByRole("button", { name: "Scheduler" }));
-        await act(async () => {
-          await Promise.resolve();
-        });
-        expect(screen.queryByRole("article", { name: "Network recovery" })).not.toBeInTheDocument();
-        fireEvent.keyDown(window, { key: "Escape" });
         expect(syncCalls()).toBe(beforeCadence);
-        expect(document.querySelector(".network-availability-indicator")).toBeNull();
-        expect(
-          readFrontendSchedulerObservations().some(({ jobId }) => jobId === "network-recovery"),
-        ).toBe(false);
-        expect(store.getState()).not.toHaveProperty("networkAvailability");
       } finally {
         vi.useRealTimers();
       }

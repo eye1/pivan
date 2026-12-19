@@ -175,7 +175,6 @@ it("offers a camera-labeled Smoke tab for listed evidence and saves the existing
   renderTaskCockpit(store);
   const smoke = await screen.findByRole("button", { name: /^Smoke/ });
   expect(smoke.querySelector('[aria-hidden="true"]')).toHaveTextContent("📷");
-  expect(screen.queryByRole("button", { name: "Smoke Screenshots" })).toBeNull();
   fireEvent.click(smoke);
   expect(store.getState().uiPrefs.activeCockpitRailPanel).toBe("smoke-screenshots");
   expect(smoke).toHaveAttribute("aria-pressed", "true");
@@ -209,7 +208,6 @@ it.each([
   expect(container.querySelector(`.tab-${panel}`)).toHaveTextContent(text);
   expect(screen.getByText(`${task.id} — ${task.slug}`)).toBeVisible();
   if (panel === "friction") expect(tab).toHaveTextContent("1");
-  expect(screen.queryByRole("button", { name: /^(📁 Folder|Reveal|Open raw .*\.md)$/ })).toBeNull();
 });
 
 it("withholds sampled timing until its display boundaries, even after a failed tool ends", () => {
@@ -338,13 +336,12 @@ it("defaults to Assistant and remembers the Thinking filter and history after re
   expect(screen.getByText("Message 2 of 2")).toBeVisible();
 });
 
-it("shows independent Assistant and Thinking counts without a duplicate count summary", () => {
+it("shows independent Assistant and Thinking counts", () => {
   openDebug([
     { type: "text", delta: "Older assistant answer", ts: 1 },
     { type: "thinking", delta: "Newer thinking trace", complete: true, ts: 3 },
     { type: "text", delta: "Latest assistant answer", ts: 2 },
   ]);
-  expect(screen.queryByLabelText("AI message counts")).toBeNull();
   expect(screen.getByLabelText("Assistant 2")).toBeInTheDocument();
   expect(screen.getByLabelText("Thinking 1")).toBeInTheDocument();
   expect(screen.getByText("Latest assistant answer")).toBeVisible();

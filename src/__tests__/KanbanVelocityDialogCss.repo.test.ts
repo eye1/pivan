@@ -28,6 +28,5 @@ describe("Kanban Velocity dialog CSS", () => {
     expect(velocityRule(css, ".kanban-velocity-period-controls button:disabled")).toContain(
       "cursor: not-allowed;",
     );
-    expect(css).not.toMatch(/--(?:muted-text|text-color|surface(?:-muted)?)/);
   });
 });

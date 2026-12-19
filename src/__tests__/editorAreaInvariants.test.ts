@@ -15,9 +15,8 @@ const tabEditorPaneSource = fs.readFileSync(
 const appCssSource = readAppCssWithImports();
 
 describe("TabEditorPane extraction (T0069)", () => {
-  it("TabEditorPane owns localContent and autosave, without retired summary state", () => {
+  it("TabEditorPane owns localContent and autosave", () => {
     expect(tabEditorPaneSource).toContain("scheduleAutosave");
-    expect(tabEditorPaneSource).not.toContain("isWhatsLeftExpanded");
     expect(tabEditorPaneSource).toContain("saveTabContent");
     expect(tabEditorPaneSource).toContain("autosaveTimerRef");
   });

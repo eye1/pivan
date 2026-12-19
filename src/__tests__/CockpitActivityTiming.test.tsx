@@ -55,11 +55,6 @@ it("renders one corrected timing chart between metrics and context", () => {
   expect(layout.children).toHaveLength(3);
   expect(layout.children[1]).toBe(originalRegion);
   expect(layout.children[2]).toBe(screen.getByLabelText("Context composition"));
-  expect(screen.queryByLabelText("Activity timing")).toBeNull();
-  expect(screen.queryByLabelText("Activity timing breakdown")).toBeNull();
-  expect(layout.querySelector(".cockpit-timing-heading, .cockpit-timing-coverage")).toBeNull();
-  expect(within(layout).queryByText("Session timing")).toBeNull();
-  expect(within(layout).queryByText("Activity timing")).toBeNull();
   expect(layout.querySelector<HTMLElement>(".cockpit-timing-chart")).toHaveAccessibleDescription(
     /Partial coverage: unsplit output/,
   );

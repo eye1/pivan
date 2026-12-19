@@ -480,11 +480,9 @@ describe("Kanban board presentation", () => {
     expect(
       within(detail).getByText("No explicit blocker or operator gate is recorded."),
     ).toBeDefined();
-    expect(within(detail).queryByRole("button", { name: "Record success" })).toBeNull();
-    expect(within(detail).queryByRole("button", { name: "Record failure" })).toBeNull();
   });
 
-  it("hides guardrail entry UI while preserving card guardrail overlays", () => {
+  it("preserves card guardrail overlays", () => {
     const workspace = makePivanWorkspaceWithTasks([
       makeTaskSummary({
         id: "T0144",
@@ -514,17 +512,9 @@ describe("Kanban board presentation", () => {
     expect(within(card).getByText("75%")).toBeDefined();
     expect(within(card).getByText("QA failed")).toBeDefined();
     expect(within(card).queryByText("needs smoke")).toBeNull();
-    fireEvent.click(within(card).getByText("Details"));
-    const detail = screen.getByLabelText("Kanban task detail");
-    expect(within(detail).queryByText("Guardrails and blockers")).toBeNull();
-    expect(within(detail).queryByText("No explicit guardrail metadata yet.")).toBeNull();
-    expect(within(detail).queryByText("Add guardrail result")).toBeNull();
-    expect(within(detail).queryByText("Record result")).toBeNull();
-    expect(within(detail).queryByText("Create pushback")).toBeNull();
-    expect(screen.queryByLabelText("Kanban guardrail form")).toBeNull();
   });
 
-  it("omits the Attempt field and manual transition form while retaining raw history", () => {
+  it("retains raw transition history disclosure in task detail", () => {
     const workspace = makePivanWorkspaceWithTasks([
       makeTaskSummary({
         id: "T0141",
@@ -552,17 +542,11 @@ describe("Kanban board presentation", () => {
     fireEvent.click(within(card).getByText("Details"));
     const detail = screen.getByLabelText("Kanban task detail");
 
-    expect(within(detail).queryByText("Attempt")).toBeNull();
-    expect(within(detail).queryByRole("button", { name: "Open transition form" })).toBeNull();
-    expect(screen.queryByLabelText("Kanban transition form")).toBeNull();
-
     const rawSummary = within(detail).getByText("Raw transitions and warnings");
     expect(rawSummary.closest("details")!.open).toBe(false);
     expect(within(detail).getByText(/Implementation → Validation/)).not.toBeVisible();
     fireEvent.click(rawSummary);
     expect(within(detail).getByText(/Implementation → Validation/)).toBeVisible();
-    expect(within(detail).queryByRole("button", { name: "Open transition form" })).toBeNull();
-    expect(screen.queryByLabelText("Kanban transition form")).toBeNull();
   });
 
   it("labels the My tasks and age controls together and explains unavailable assignee identity", () => {

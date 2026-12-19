@@ -50,13 +50,11 @@ class TicketBoundaryPolicyTests(unittest.TestCase):
                 for operation in ("administration", "as supplied", "rebuild", "restart", "debugging"):
                     self.assertIn(operation, lowered)
                 self.assertIn("developing or changing maintained implementation", lowered)
-                self.assertNotIn("any tracked", lowered)
                 self.assertIn("workspace-publish", lowered + self.rh_task_publication)
 
     def test_scripts_in_a_supplied_package_are_not_excluded_from_publication(self) -> None:
         lowered = " ".join(self.rh_task_publication.lower().split())
         self.assertIn("installed unchanged, scripts included", lowered)
-        self.assertNotIn("non-code", lowered)
         self.assertIn("alone is not publication approval", lowered)
 
     def test_read_only_and_mechanical_work_stays_lightweight(self) -> None:

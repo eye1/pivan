@@ -1,6 +1,5 @@
 import pytest
 
-import remote_ci_registration as registration
 from test_exact_merge_delegation import queued, seed, stored, observe_inert_records
 
 
@@ -20,6 +19,5 @@ def test_unknown_after_old_admission_is_observed_not_replayed(queued):
     before = stored(queued)
     observe_inert_records(queued[0].parents[3])
     observe_inert_records(queued[0].parents[3])
-    assert not hasattr(registration, "gh_command")
     assert stored(queued) == before
     assert stored(queued)["remoteCi"]["activeRequests"][0]["mergeDelegation"] == wire

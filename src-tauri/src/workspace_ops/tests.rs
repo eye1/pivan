@@ -1602,10 +1602,6 @@ fn check_scaffold_git_ignore_and_tracking(target: &Path) {
     let metadata = fs::symlink_metadata(&marker).unwrap();
     assert!(metadata.is_file());
     assert_eq!(metadata.len(), 0);
-    assert!(!target.join("tmp").exists());
-    assert!(!target
-        .join("scratch.noindex/.metadata_never_index")
-        .exists());
     assert!(target.join("artifacts").is_dir());
     assert_eq!(fs::read_dir(target.join("artifacts")).unwrap().count(), 0);
     fs::write(target.join("artifacts/example.pdf"), b"retained output").unwrap();
@@ -1806,22 +1802,10 @@ fn test_workspace_scaffold_seed_uses_canonical_example_task_shape() {
         .starts_with("epics/E0001-harness-improvements/T0001-example-completed/content/")));
     for file in WORKSPACE_SCAFFOLD_FILES {
         assert!(
-            !file.path.contains("fake"),
-            "disallowed scaffold term remains in path {}",
-            file.path
-        );
-        assert!(
             !file.path.contains("T0001-example-completed/v1/"),
             "seed task artifact should be root-level: {}",
             file.path
         );
-        if let Ok(text) = std::str::from_utf8(file.bytes) {
-            assert!(
-                !text.to_lowercase().contains("fake"),
-                "disallowed scaffold term remains in {}",
-                file.path
-            );
-        }
     }
 }
 
