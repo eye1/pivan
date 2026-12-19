@@ -152,7 +152,7 @@ def test_hosted_harness_uses_managed_python_and_test_dependency_pins(workflow):
             assert "-p scripts.harness_test_batches tools/pivan-harness/tests -q -n 4" in job
         else:
             assert "scripts/nightly_macos_selection.py python" in job
-    assert "pytest-xdist==3.8.0" in (ROOT / "installer/pivan-python-requirements.txt").read_text()
+    assert "pytest-xdist==3.9.0" in (ROOT / "installer/pivan-python-requirements.txt").read_text()
     assert "execnet==2.1.2" in (ROOT / "installer/pivan-python-requirements.txt").read_text()
     assert "pip install pytest" not in content
 
