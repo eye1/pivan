@@ -34,12 +34,14 @@ elif args[0] == "-":
                         "mode": decision.stat().st_mode & 0o777})
     os.execv(sys.executable, [sys.executable, *args])
 elif args[0] in {"scripts/check_adr_code_locations.py", "scripts/check_harness_layers.py",
-                 "scripts/check_production_file_sizes.py", "scripts/check_doc_budgets.py"}:
+                 "scripts/check_production_file_sizes.py", "scripts/check_doc_budgets.py",
+                 "scripts/check_markdown_links.py"}:
     sys.exit(0)
 elif args[:2] == ["-m", "unittest"] and args[2:] in (
         ["scripts.tests.test_check_harness_layers", "scripts.tests.test_python_test_separation"],
         ["scripts.tests.test_check_production_file_sizes"],
-        ["scripts.tests.test_check_doc_budgets"]):
+        ["scripts.tests.test_check_doc_budgets"],
+        ["scripts.tests.test_check_markdown_links"]):
     sys.exit(0)
 elif args[0] == "scripts/collect_release_note_fragments.py":
     if os.environ.get("NESTED") == "1":

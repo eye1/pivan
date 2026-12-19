@@ -23,6 +23,7 @@ case "$scenario:$name:$*" in
   *harness-layers*:python3:scripts/check_harness_layers.py) echo 'intentional harness-layer violation' >&2; exit 1 ;;
   *production-file-sizes*:python3:scripts/check_production_file_sizes.py) echo 'intentional production-file-sizes failure' >&2; exit 48 ;;
   *doc-budgets*:python3:scripts/check_doc_budgets.py) echo 'intentional documentation budget violation' >&2; exit 1 ;;
+  *markdown-links*:python3:scripts/check_markdown_links.py) echo 'intentional Markdown link violation' >&2; exit 1 ;;
 esac
 case "$name" in
   python3)

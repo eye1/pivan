@@ -163,14 +163,15 @@ class TestStageTimings(unittest.TestCase):
     def test_success_and_exempt_timings_preserve_stage_enrollment(self):
         expected = [
             "Initialization", "Classification", "ADR code locations", "Harness layers", "Production file sizes",
-            "Doc budgets", "Python dead code", "Python correctness lint", "No code comments", "Rust final prerequisites",
+            "Doc budgets", "Markdown links", "Python dead code", "Python correctness lint", "No code comments",
+            "Rust final prerequisites",
             "Tool availability", "Rust format", "Rust backend guardrails",
             "Rust clippy", "Rust build", "Rust tests", "cargo-udeps",
             "Release-note fragments",
         ]
         for profile, stages in (("rust", expected),
                                 ("exempt", ["Initialization", "Classification", "ADR code locations", "Harness layers",
-                                            "Production file sizes", "Doc budgets", "Release-note fragments"]),
+                                            "Production file sizes", "Doc budgets", "Markdown links", "Release-note fragments"]),
                                 ("none", ["Initialization", "Classification"])):
             with self.subTest(profile=profile):
                 output = self.run_ci(profile=profile)
