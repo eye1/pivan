@@ -1425,6 +1425,30 @@ fn test_background_development_denial_and_post_mutex_generation_recheck() {
 }
 
 #[test]
+fn test_background_resource_lease_refuses_before_final_generation_check() {
+    use std::os::fd::AsRawFd;
+    let _env = crate::test_support::env_guard();
+    let _gate = crate::test_support::EnvVarGuard::set("VITE_PIVAN_DEV_NATIVE_GIT_SYNC", "1");
+    let home = tempfile::tempdir().unwrap();
+    let workspace = init_workspace(false);
+    let _selection =
+        crate::test_support::IsolatedWorkspaceRootGuard::set(workspace.path(), home.path());
+    let request = enabled_auto_sync_request();
+    let root = fs::File::open(workspace.path()).unwrap();
+    assert_eq!(
+        unsafe { libc::flock(root.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) },
+        0
+    );
+    let error = sync_workspace_background_observed(
+        request,
+        || panic!("generation must not be checked before the resource lease"),
+        || panic!("a refused lease must not admit an effect"),
+    )
+    .unwrap_err();
+    assert!(error.contains("Workspace maintenance is reclaiming task resources"));
+}
+
+#[test]
 fn test_native_mutation_failure_releases_mutex_and_admission_without_rollback() {
     use std::os::fd::AsRawFd;
     let _env = crate::test_support::env_guard();
