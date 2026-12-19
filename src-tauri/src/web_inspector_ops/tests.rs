@@ -24,7 +24,7 @@ fn borrowed_handle_ownership_is_audited_for_the_locked_runtime() {
         .find(|package| package.contains("name = \"tauri-runtime-wry\""))
         .expect("locked runtime package");
     assert!(
-        runtime.contains("version = \"2.13.0\""),
+        runtime.contains("version = \"2.14.0\""),
         "Re-audit WithWebview borrowed-handle ownership before changing the runtime version"
     );
     let native = include_str!("../web_inspector.m");

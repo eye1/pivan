@@ -198,6 +198,45 @@ fn channel_is_guided_scoped_and_resumes_only_exact_registered_path() {
     .is_none());
 }
 #[test]
+fn context_file_keeps_json_bytes_and_mode_and_cleans_failed_rename() {
+    use std::os::unix::fs::PermissionsExt;
+    let fixture = tempfile::tempdir().unwrap();
+    let directory = fixture.path();
+    let path = directory.join("context.json");
+    let context = Context {
+        schema_version: 1,
+        origin: "origin-fixture".into(),
+        workspace_root: "/workspace".into(),
+        session_path: "/sessions/guided-create-origin-fixture.jsonl".into(),
+        created_at: 21,
+    };
+    let reader = directory.join("reader");
+    fs::write(&reader, b"old context").unwrap();
+    write_context_file(directory, &context).unwrap();
+    assert_eq!(
+        fs::metadata(&path).unwrap().permissions(),
+        fs::metadata(&reader).unwrap().permissions()
+    );
+    fs::remove_file(&path).unwrap();
+    fs::set_permissions(&reader, fs::Permissions::from_mode(0o640)).unwrap();
+    fs::hard_link(&reader, &path).unwrap();
+    write_context_file(directory, &context).unwrap();
+    assert_eq!(fs::read(&path).unwrap(), br#"{"schemaVersion":1,"origin":"origin-fixture","workspaceRoot":"/workspace","sessionPath":"/sessions/guided-create-origin-fixture.jsonl","createdAt":21}"#);
+    assert_eq!(
+        fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+        0o640
+    );
+    assert_eq!(fs::read(&reader).unwrap(), b"old context");
+
+    fs::remove_file(&path).unwrap();
+    fs::create_dir(&path).unwrap();
+    fs::write(path.join("keep"), b"prior").unwrap();
+    assert!(write_context_file(directory, &context).is_err());
+    assert_eq!(fs::read(path.join("keep")).unwrap(), b"prior");
+    assert_eq!(fs::read_dir(directory).unwrap().count(), 2);
+}
+
+#[test]
 fn retention_preserves_history_and_counts_unreadable_origins_toward_capacity() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().join("channels");

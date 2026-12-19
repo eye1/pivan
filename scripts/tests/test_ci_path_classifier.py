@@ -74,6 +74,7 @@ class TestCiPathClassifier(unittest.TestCase):
             with self.subTest(path=path):
                 self.assert_jobs([path, 'docs/git-workflows.md'], full=True, docs=False, rust=True, harness=True)
         for path, rust in (
+            ('scripts/rust_atomic_writes.py', True),
             ('scripts/rust_locking.py', True), ('scripts/rust_source_syntax.py', True),
             ('scripts/tests/test_rust_backend_guardrails.py', True), ('scripts/python_locking.py', False),
             ('scripts/tests/test_check_harness_layers.py', False),

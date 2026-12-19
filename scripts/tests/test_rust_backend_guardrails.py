@@ -994,6 +994,66 @@ Command::new("not code")
         self.assertIn('lib.rs:1: Command::new("open")', violations[0])
         self.assertIn('lib.rs:6: Command::new("ps")', violations[1])
 
+    def atomic_writes(self, paths, allowlist=None):
+        placement = guard.TestPlacement(paths, paths[:1])
+        production = [p for p in paths if p not in placement.tests - placement.production]
+        return guard.rust_atomic_writes.check(production, placement.production_tokens, self.root,
+                                              {} if allowlist is None else allowlist)
+
+    def test_atomic_writes_reports_each_spelled_form_and_the_fix(self):
+        path = self.source('src-tauri/build.rs', '''fn main() {
+    fs::write(path, bytes);
+    std::fs /* trivia */ ::write(path, bytes);
+    File::create(path);
+    std::fs::File::create(path);
+    options.truncate(
+        true,
+    );
+}
+''')
+        self.assertEqual(self.atomic_writes([path]), [
+            f'src-tauri/build.rs:{line}: in-place write `{form}` (lexical check) — '
+            'replace durable files atomically with `atomic_file::replace` or '
+            '`atomic_file::replace_with_mode` (ADR 0014)'
+            for line, form in enumerate(('fs::write', 'fs::write', 'File::create', 'File::create',
+                                         '.truncate(true)'), 2)
+        ])
+
+    def test_atomic_writes_ignores_safe_opens_comments_literals_and_test_code(self):
+        entry = self.source('src/lib.rs', '''#[cfg(test)] mod fixtures;
+#[cfg(test)] fn fixture() { File::create(path); }
+fn production() {
+    options.create_new(true).open(path);
+    options.append(true).open(path);
+    options.truncate(false).open(lock);
+    atomic_file::replace(path, bytes);
+    let _ = r#"fs::write(path, bytes)"#;
+    // File::create(path)
+    /* options.truncate(true) */
+    #[cfg(test)] let _ = options.truncate(true);
+}
+''')
+        fixture = self.source('src/fixtures.rs', '#[test] fn writes() { fs::write(path, bytes); }')
+        self.assertEqual(self.atomic_writes([entry, fixture]), [])
+
+    def test_atomic_write_exceptions_allow_only_one_exact_use_and_require_live_reasons(self):
+        path = self.source('src/lib.rs', '''fn example() {
+    fs::write(path, bytes,);
+    fs::write(path, bytes);
+    fs::write(other, bytes);
+}
+''')
+        violations = self.atomic_writes([path], {
+            ('src/lib.rs', 'fs::write(path, bytes)'): 'one operator save',
+            ('src/lib.rs', 'fs::write(other, bytes)'): ' ',
+            ('src/lib.rs', 'File::create(gone)'): 'old staging file',
+        })
+        self.assertEqual(len(violations), 4)
+        self.assertIn('reasonless atomic-write allowlist entry', violations[0])
+        self.assertIn('src/lib.rs:3: in-place write', violations[1])
+        self.assertIn('src/lib.rs:4: in-place write', violations[2])
+        self.assertIn('stale atomic-write allowlist entry `File::create(gone)`', violations[3])
+
     def test_secret_derives_on_either_request_type_are_rejected(self):
         path = self.source('src-tauri/crates/pivan-application/src/pi_auth/mod.rs', '''
 #[derive(Clone, Debug)]

@@ -1,6 +1,5 @@
 use super::{installed_harness_python, sanitize_session_file_segment, PiRpcShellContextInput};
 use crate::app_paths::pivan_app_support_dir;
-use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -79,20 +78,20 @@ pub(super) fn write_pi_rpc_shell_context_file(
     let mut content = render_pi_rpc_shell_context(path, &routing, git_bin);
     crate::managed_python::materialize(path, installed_harness_python())?;
     content.push_str(&crate::managed_python::shell_context(path));
-    fs::write(path, &content).map_err(|error| {
+    crate::atomic_file::replace_preserving_mode(path, content.as_bytes()).map_err(|error| {
         format!(
             "Failed to write Pi RPC shell context {}: {error}",
             path.display()
         )
     })?;
-    let mut literals = BTreeMap::new();
-    for line in &routing {
-        if let Some((name, value)) = line.strip_prefix("export ").and_then(|v| v.split_once('=')) {
-            if let Some(value) = value.strip_prefix('\'').and_then(|v| v.strip_suffix('\'')) {
-                literals.insert(name.to_string(), value.replace("'\\''", "'"));
-            }
-        }
-    }
+    let literals = routing
+        .iter()
+        .filter_map(|line| {
+            let (name, value) = line.strip_prefix("export ")?.split_once('=')?;
+            let value = value.strip_prefix('\'')?.strip_suffix('\'')?;
+            Some((name.to_owned(), value.replace("'\\''", "'")))
+        })
+        .collect();
     crate::tool_boundary_context::publish(
         path,
         &content,
