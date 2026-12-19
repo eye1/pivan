@@ -67,6 +67,7 @@ Separate by cohesive responsibility and reason to change, not by file, function,
 
 - Test important success and failure behavior at the cheapest suitable level: unit, contract, integration, end-to-end or operational smoke.
 - Assert observable outcomes, not private implementation details, unless the implementation is itself the contract. A test that only pins wording or structure without protecting behavior has little value.
+- Do not add one-time removal or migration "tombstone" tests that assert a deleted feature, symbol, prose sentence, UI element or legacy alias stays absent. Delete obsolete tests for removed behavior and verify the removal in review and diff; carrying retired names in tests guards no realistic regression. Reserve permanent negative assertions for genuine ongoing invariants and recurring hazards—such as security or trust boundaries, secret, demo or unintended bundle leaks, forbidden executable extensions in non-code packages, or generic unknown-target rejection.
 - Keep tests deterministic, readable and useful when they fail. Fix flakiness at its cause; never skip, quarantine or weaken a test to get green without explicit approval.
 - TDD is useful when it clarifies design or risk, not a universal prerequisite.
 - Use the repository's formatting, lint, type, test, build and security automation. Do not invent thresholds or bypass failed guardrails.

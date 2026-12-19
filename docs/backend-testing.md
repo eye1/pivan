@@ -27,6 +27,8 @@ Domain and application tests must stay effect-free. The [core-source check (`che
 
 ## Retirement rule
 
+When a module or behavior is removed, delete its obsolete tests in the same PR rather than adding one-time tombstone assertions; reserve permanent negative assertions for genuine ongoing invariants ([clean-code](../src-tauri/harness-skills/.agents/skills/clean-code/SKILL.md#tests-and-feedback)).
+
 When code moves inward, replace any outer real-filesystem test that only re-proves the moved rule with a test at the new level in the same PR. Keep the tests for behavior the adapter still owns. For example, after a transcript projection moves inward, the adapter still owns reading the real file, line numbers and handling malformed lines, not each projection branch.
 
 In the PR, name the test that now owns each removed protection. A regression for a domain incident belongs in a row of the owner's test table. Moving a test file without changing what it proves is not retirement.

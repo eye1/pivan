@@ -136,9 +136,12 @@ distinguish no change from partial or unknown results.
   outcomes alongside mechanical correctness; test observable accepted behavior
   and meaningful failure boundaries. If a test fossilizes rejected behavior,
   establish the legitimate requirement change before revising it. The reverse also
-  holds: a test that only pins wording or structure, without protecting behavior,
-  is a fossil too; remove it with the owner's agreement. Never weaken
-  assertions, quarantine tests or change expectations merely to manufacture green.
+  holds: a test that only pins wording or structure without protecting behavior—or
+  a one-time removal tombstone asserting a deleted name stays absent—is a fossil
+  too ([clean-code](../clean-code/SKILL.md#tests-and-feedback)); remove obsolete
+  fossils with the owner's agreement instead of carrying retired names forward.
+  Never weaken assertions, quarantine tests or change expectations merely to
+  manufacture green.
 - **Optimization precedes a measured problem.** Caches, parallelism and clever
   shortcuts can add invalidation, ordering and recovery work. Start with the
   straightforward path and measure against a real target. Representative evidence
