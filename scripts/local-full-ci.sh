@@ -474,6 +474,9 @@ if [ "$profile" != "none" ]; then
   step "Doc budgets"
   python3 scripts/check_doc_budgets.py
   python3 -m unittest scripts.tests.test_check_doc_budgets
+  step "Markdown links"
+  python3 scripts/check_markdown_links.py
+  python3 -m unittest scripts.tests.test_check_markdown_links
 fi
 
 if [ "$applicable" != "true" ]; then

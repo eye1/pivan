@@ -595,16 +595,22 @@ def test_push_routing_runs_only_fast_local_ci_applicability_cases():
     assert command.split().count("scripts.tests.test_check_python_lint") == 1
 
 
-def test_production_file_size_guard_and_fixtures_run_in_repository_checks():
+@pytest.mark.parametrize(("stage", "name"), [
+    ("Production file sizes", "production_file_sizes"),
+    ("Markdown links", "markdown_links"),
+])
+def test_guard_and_fixtures_run_in_repository_checks(stage, name):
     classify = WORKFLOW.read_text().split("  classify-changes:", 1)[1].split("      - id: classify", 1)[0]
     routing = classify.split("      - name: Lightweight routing and ownership contracts\n", 1)[1].splitlines()[0]
-    assert "scripts.tests.test_check_production_file_sizes" in routing.split()
-    assert "      - name: Production file sizes\n        run: python3 scripts/check_production_file_sizes.py\n" in classify
+    script = f"python3 scripts/check_{name}.py"
+    module = f"scripts.tests.test_check_{name}"
+    assert routing.split().count(module) == 1
+    assert f"      - name: {stage}\n        run: {script}\n" in classify
 
     local = (ROOT / "scripts/local-full-ci.sh").read_text()
     repository_checks = local.split('if [ "$profile" != "none" ]; then\n', 1)[1].split("\nfi", 1)[0]
-    assert "  python3 scripts/check_production_file_sizes.py\n" in repository_checks
-    assert "  python3 -m unittest scripts.tests.test_check_production_file_sizes" in repository_checks.splitlines()
+    assert f"  {script}\n" in repository_checks
+    assert f"  python3 -m unittest {module}" in repository_checks.splitlines()
 
 
 def test_local_ci_enrollment_matches_every_standalone_unittest_case():

@@ -10,7 +10,7 @@ registry explicitly recognizes the reviewed new workflow/selector.
 ## Measured starting point
 
 At `acc9ecd9f4232d520c65751454f8bcba9200a786`, Python 3.12.14 / pytest 9.0.2 /
-xdist 3.8.0 / execnet 2.1.2 on macOS: 3,413 tests and 587 subtests passed, one
+the then-pinned xdist / execnet 2.1.2 on macOS: 3,413 tests and 587 subtests passed, one
 existing opt-in real-PyPI smoke skipped. Pytest took 187.49s; the isolated focused
 wrapper plus process teardown took 203.97s. Summed per-test time was 1,464.83s.
 These local measurements do **not** prove the hosted Linux three-minute goal.
