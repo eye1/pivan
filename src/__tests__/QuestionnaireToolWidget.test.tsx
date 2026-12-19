@@ -625,4 +625,43 @@ describe("QuestionnaireToolWidget", () => {
       expect(screen.queryByRole("button", { name: /Examples/ })).not.toBeInTheDocument();
     });
   });
+
+  it("disables auto-capitalization, autocorrect, and spellcheck on Other inputs and comment textareas", () => {
+    const mixedInput = {
+      questions: [
+        input.questions[0],
+        {
+          id: "improvements",
+          label: "Improvements",
+          prompt: "Which improvements?",
+          multiSelect: true,
+          options: [{ value: "axes", label: "Readable axes" }],
+          allowOther: true,
+        },
+      ],
+    };
+
+    const { rerender } = render(
+      <QuestionnaireToolWidget input={mixedInput} onSubmitAnswers={vi.fn()} />,
+    );
+
+    const ordinaryFields = [
+      screen.getByLabelText("Other answer for Shortcuts"),
+      screen.getByLabelText("Other answer for Improvements"),
+      screen.getByRole("textbox", { name: "Additional comments (optional)" }),
+    ];
+
+    for (const field of ordinaryFields) {
+      expect(field).toHaveAttribute("autocapitalize", "off");
+      expect(field).toHaveAttribute("autocorrect", "off");
+      expect(field).toHaveAttribute("spellcheck", "false");
+    }
+
+    rerender(<QuestionnaireToolWidget input={confirmationInput} onSubmitAnswers={vi.fn()} />);
+
+    const confirmationComment = screen.getByRole("textbox", { name: "Comment / request changes" });
+    expect(confirmationComment).toHaveAttribute("autocapitalize", "off");
+    expect(confirmationComment).toHaveAttribute("autocorrect", "off");
+    expect(confirmationComment).toHaveAttribute("spellcheck", "false");
+  });
 });

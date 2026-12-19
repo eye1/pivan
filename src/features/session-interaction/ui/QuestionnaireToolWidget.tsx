@@ -216,6 +216,9 @@ export function QuestionnaireToolWidget({
               value={activeDraft.generalComment ?? ""}
               disabled={submitted || disabled}
               rows={3}
+              autoCorrect="off"
+              autoCapitalize="off"
+              spellCheck={false}
               onChange={(event) =>
                 updateDraft((current) => ({ ...current, generalComment: event.target.value }))
               }
@@ -293,6 +296,9 @@ function QuestionnaireConfirmationView({
           value={comment}
           disabled={disabled}
           rows={3}
+          autoCorrect="off"
+          autoCapitalize="off"
+          spellCheck={false}
           onChange={(event) => onCommentChange(event.target.value)}
           placeholder={payload.confirmation.commentPlaceholder}
         />
@@ -449,6 +455,9 @@ function QuestionnaireQuestionView({
                 aria-label={`Other answer for ${question.label}`}
                 value={isOtherSelected ? (answer?.label ?? "") : otherText}
                 disabled={disabled || !isOtherSelected}
+                autoCorrect="off"
+                autoCapitalize="off"
+                spellCheck={false}
                 onChange={(event) =>
                   onAnswer(
                     {
@@ -577,6 +586,9 @@ function QuestionnaireMultiQuestionView({
                 aria-label={`Other answer for ${question.label}`}
                 value={isOtherSelected ? (otherSelection?.label ?? "") : otherText}
                 disabled={disabled || !isOtherSelected}
+                autoCorrect="off"
+                autoCapitalize="off"
+                spellCheck={false}
                 onChange={(event) => editOther(event.target.value)}
                 placeholder="Type something…"
               />
