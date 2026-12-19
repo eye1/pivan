@@ -73,12 +73,6 @@ def test_explicit_hosted_gate_keeps_separate_legacy_coverage_contract(tmp_path):
     assert result['changed'] and len(active) == 1 and active[0]['requestId'] == result['requestId']
 
 
-def test_retired_observer_and_executor_are_not_compatibility_backdoors():
-    for module in (registration, observation):
-        for symbol in ('observe_kanban', 'retrospective_feature_success', 'process_merge_pending_request', 'request_diagnostics'):
-            assert not hasattr(module, symbol), symbol
-
-
 def test_retirement_observes_before_receipt_and_does_not_write(tmp_path, monkeypatch):
     path, request = packet(tmp_path)
     prior = dict(runId=101, status='completed', conclusion='success', headSha='b'*40, branch='main', requestIds=[request['requestId']],

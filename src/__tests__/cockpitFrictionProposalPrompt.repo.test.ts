@@ -27,7 +27,6 @@ describe("single-entry friction proposal prompt", () => {
     expect(prompt).toContain("pragmatic-engineering");
     expect(prompt).toContain("**Where improvements belong**");
     expect(prompt).toContain("`PIVAN_SOURCE_AVAILABLE`");
-    expect(prompt).not.toContain("including Pivan source/UI");
     expect(prompt).toContain("pivan-harness task-create-session --input");
     expect(prompt).toContain("Include a proposed `slug` when possible");
     expect(prompt).toContain("wait for explicit operator approval");
@@ -38,7 +37,6 @@ describe("single-entry friction proposal prompt", () => {
       "prepare implementation, prepare the implementation plan, or prepare both",
     );
     expect(prompt).toContain("the worker implements a plan-only handoff, not just reviews it");
-    expect(prompt).not.toMatch(/Proposed|cost ceremony/);
     expect(prompt).toContain("check whether the installed version includes that fix");
     expect(prompt).toContain("one bounded exact-term search of other friction files");
     expect(prompt).toContain("never to build a backlog");

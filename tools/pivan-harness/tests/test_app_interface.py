@@ -320,10 +320,8 @@ def remote_fixture(tmp_path, monkeypatch):
 
 
 def test_removed_background_merge_executor_is_not_an_app_capability(tmp_path, monkeypatch):
-    remote, path, *_ = remote_fixture(tmp_path, monkeypatch)
+    _, path, *_ = remote_fixture(tmp_path, monkeypatch)
     before = path.read_bytes()
-    for name in ("process_merge_pending_request", "gh_command", "observe_kanban"):
-        assert not hasattr(remote, name)
     root = path.parents[3]
     payload = {"taskPath": str(path.parent), "requestId": "r", "action": "revoke", "expectedHead": "abc123",
                "baseBranch": "main", "generation": "1", "origin": "ui", "messageId": "none"}

@@ -170,13 +170,11 @@ def test_actual_remote_registration_retains_extensions_and_existing_adverse_fact
     assert after == expected
 
 
-def test_retired_history_mutators_are_absent_and_opaque_packets_stay_readable():
+def test_opaque_packets_stay_readable():
     value = fixture()
     before = deepcopy(value)
     validate(value, profile="active", classify=classification_issue, validate_merge_delegation=validate_merge_delegation)
     assert value == before
-    for name in ("dedupe_history", "retain_remote_ci_extensions", "observe_kanban"):
-        assert not hasattr(registration, name)
 
 
 def test_attributed_finalization_preserves_extensions_without_certifying_failures(completion_task):

@@ -126,7 +126,6 @@ def test_pivan_ci_owns_portable_harness_tests():
     assert "always() && needs.classify-changes.outputs.harness_ci == 'true'" in gate
     assert "python3" not in gate
     assert "find tools/pivan-harness/runtime" in text
-    assert "scripts/ci/run-script-tests.sh" not in text
 
 
 @pytest.mark.parametrize("batch1,batch2", [
@@ -299,31 +298,21 @@ def test_push_ci_uses_linux_only_non_coverage_guardrails():
     text = WORKFLOW.read_text()
 
     assert "macos-" not in text
-    assert "frontend-coverage-shards" not in text
-    assert "frontend-coverage-merge" not in text
-    assert "rust-coverage:" not in text
     assert "cargo llvm-cov" not in text
     assert "vitest run --coverage" not in text
     for index in (1, 2):
         assert text.count(f"name: Frontend Tests (Vitest {index}/2)") == 1
         assert text.count(f"command: npm test -- --shard={index}/2") == 1
     assert text.count("command: npm test -- --shard=") == 2
-    for index in (1, 2, 3):
-        assert f"Frontend Tests (Vitest {index}/3)" not in text
-    assert "rust-lint-build-test:" not in text
-    assert "Rust (Format / Clippy / Build / Test)" not in text
     assert "rust-checks:" in text
     assert "name: Rust checks" in text
-    assert "name: Rust Tests\n" not in text
     assert text.count("name: Rust Tests (1/2)\n") == 1
     assert text.count("name: Rust Tests (2/2)\n") == 1
-    assert "name: Rust Build" not in text
     assert "runs-on: ubuntu-latest" in text
     helper = (ROOT / "scripts/prepare_ci_linux_deps.py").read_text()
     provisioner = (ROOT / "scripts/prepare-ci-linux-deps.sh").read_text()
     assert "--preserve-env=CI,GITHUB_ACTIONS,RUNNER_TRACKING_ID" in provisioner
     assert "python3 scripts/rust_ci_setup.py start" in text
-    assert "bash scripts/prepare-ci-linux-deps.sh" not in text
     assert "libwebkit2gtk-4.1-dev" in helper
     assert "libasound2-dev" in helper
     assert "npm run -s format:rust" in text

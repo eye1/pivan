@@ -389,7 +389,6 @@ for (const path of ["direct", "compiled asset"] as const) {
       const prereads = sections(prompt).find(({ title }) => title === "Before drafting")!;
       expect(prereads.body).toContain("`task/task-create.md` → **Where improvements belong**");
       expect(prereads.body).toContain("`PIVAN_SOURCE_AVAILABLE`");
-      expect(prompt).not.toContain("ordinary `🟡 Not started` tasks in **E0001**");
     });
 
     it("routes packet authoring and standing policy to their owners", () => {

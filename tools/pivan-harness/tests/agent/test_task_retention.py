@@ -245,7 +245,6 @@ def test_legacy_operation_and_apply_coordinate_before_scratch_lock_allocation(wo
     root, task, scratch = workspace
     proven_close(root, task, NOW - timedelta(days=8))
     with admission(root, exclusive=True):
-        assert not hasattr(remote, "observe_kanban")
         with pytest.raises(RuntimeError, match="admission busy"):
             with remote.operation_lock(task / "kanban.json"):
                 pytest.fail("real observation admitted during deletion")

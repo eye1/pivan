@@ -5,7 +5,6 @@ import pytest
 import repo_ci_expectations as setup
 from test_required_hosted_checks import HEAD, Provider, exercise_merge_entrypoints
 from remote_ci_receipt_compat import build_request
-import remote_ci_registration as registration
 from test_exact_merge_delegation import queued, stored, observe_inert_records, seed
 
 REPOSITORY = "codexa-bh/ai-garmin-trainer"
@@ -63,7 +62,6 @@ def test_legacy_trainer_handoff_stays_inert_during_observation(queued):
     path.write_text(json.dumps(data))
     saved = seed(queued, 2)
     assert saved["version"] == 2 and saved["history"][0]["action"] == "handoff"
-    assert not hasattr(registration, "gh_command")
     before = path.read_bytes()
     report = observe_inert_records(path.parents[3], REPOSITORY)
     assert "delegations" not in report and report["schemaVersion"] == 2

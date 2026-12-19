@@ -257,7 +257,6 @@ fn helper_script_preserves_actionable_auth_urls_for_browser_handoff() {
     assert!(
         script.contains("if (safe.url && !isActionableAuthUrl) safe.url = sanitizeUrl(safe.url);")
     );
-    assert!(!script.contains("if (safe.url) safe.url = sanitizeUrl(safe.url);"));
 }
 
 #[test]

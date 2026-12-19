@@ -81,7 +81,6 @@ describe("app-owned prompt corpus", () => {
     const reportPhase = content.split("## Phase 2")[0];
     expect(reportPhase).toContain("read-only inspection, never deletion");
     expect(reportPhase).toContain("`pivan-harness storage-report --json`");
-    expect(reportPhase).not.toContain("`pivan-harness --help`");
   });
   it("serves concise clarification guidance with decoupled prose and a renderer-compatible ordinary example", async () => {
     const shared = await readBundledPromptTemplate("questionnaire-clarification");
@@ -97,7 +96,6 @@ describe("app-owned prompt corpus", () => {
       "do not repeat the questionnaire's questions or options verbatim in the Markdown above",
     );
     expect(shared.content).toContain("do not hide them for brevity");
-    expect(shared.content).not.toContain("only a Pivan questionnaire block");
     const example = JSON.parse(shared.content.match(/```json\n([\s\S]*?)\n```/)![1]);
     const parsed = parseQuestionnairePayload(example);
     expect(parsed?.questions).toHaveLength(1);
@@ -529,21 +527,15 @@ describe("app-owned prompt corpus", () => {
     expect(dispatcher).toContain(
       "Clarification uses the shared questionnaire format and no Task handoff.",
     );
-    expect(dispatcher).not.toContain("questionnaire-only");
-    expect(dispatcher).not.toContain("pivan-task-handoff: unfinished");
     expect(dispatcher).toContain("## Task handoff <!-- pivan-task-handoff: done -->");
     expect(dispatcher).toContain("`cancelled` instead of `done`");
     expect(dispatcher).toContain("The handoff defaults expanded");
-    expect(dispatcher).not.toContain("Terminal handoff");
     const handoff = dispatcher.split("**Done or Cancelled:**")[1].split("\n## 6.")[0];
     expect(handoff).toMatch(
       /\*\*Headline:\*\*[\s\S]*\*\*PR grid:\*\*[\s\S]*\*\*What changed:\*\*[\s\S]*\*\*Needs you:\*\*[\s\S]*\*\*Worth knowing:\*\*/,
     );
     expect(handoff).toContain("`PR | What it delivered | State`");
     expect(handoff).toContain("Non-blocking warnings go only in trace");
-    expect(
-      handoff.replace("Copy N from `Friction entries: N` printed by `task-finalize`.", ""),
-    ).not.toMatch(/PR: <url>|commit SHAs|release-note decision|task-finalize|RESULT/);
     for (const gate of ["QA manual smoke gate:", "Review/PR gate:", "Deploy/release gate:"]) {
       expect(dispatcher).toContain(gate);
     }

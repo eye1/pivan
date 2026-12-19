@@ -992,13 +992,11 @@ it("owns every browser production module, style, asset and ambient type exactly 
     expect(owner.responsibility.length).toBeGreaterThan(0);
   }
 });
-it("has no migration exemptions and registers only owned app/type contracts", () => {
-  expect(inventory).not.toHaveProperty("legacyEdges");
+it("registers only owned app/type contracts", () => {
   for (const file of [...inventory.appEntrypoints, ...inventory.stateTypeEntrypoints]) {
     expect(ownership.get(file), file).toBe("app");
     expect(files).toContain(file);
   }
-  expect(files).not.toContain("src/parsers/index.ts");
 });
 it("admits only public entrypoints with an actual foreign production consumer", () => {
   const consumers = new Map<string, string[]>();

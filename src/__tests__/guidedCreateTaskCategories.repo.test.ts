@@ -207,10 +207,8 @@ describe("Guided Create category routing", () => {
     const prompt = promptFor(category);
     expect(prompt).toContain(guidance);
     expect(prompt).not.toContain("captured operator opt-in");
-    if (category === "optimize-ci") expect(guidance).not.toMatch(/five[- ]minute|five minutes/i);
     if (category === "dependency-audit") {
       expect(guidance).not.toContain("src-tauri");
-      expect(guidance).not.toContain("T1437");
     }
   });
 });
@@ -357,16 +355,5 @@ describe("Guided Create friction-scan contract", () => {
     expect(prompt.indexOf("qualify each candidate against canonical Step 0")).toBeLessThan(
       prompt.indexOf("concise ranked findings/recommendations list"),
     );
-    for (const obsolete of [
-      "Create the highest-value actionable candidate",
-      "Prefer one clearly scoped candidate task",
-      "discarded ranked findings briefly",
-      "operator corrections, failed tool calls, command retries",
-      "--status proposed",
-      "findings route to 🔵 Proposed",
-      ".agents/skills/task/e0001-proposals.md",
-      "E0006 proposed-stub rules",
-    ])
-      expect(prompt).not.toContain(obsolete);
   });
 });

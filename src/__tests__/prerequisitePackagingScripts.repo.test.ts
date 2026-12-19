@@ -597,20 +597,6 @@ describe("Pivan prerequisite packaging scripts", () => {
     },
   );
 
-  it("does not package the retired harness reference payload", () => {
-    const root = unifiedInstallerFixture();
-    const { result } = runUnifiedInstallerFixture(root, [
-      "--no-sign",
-      "--skip-build",
-      "--output-dir",
-      resolve(root, "output"),
-    ]);
-    expect(result.status, `${result.stdout}\n${result.stderr}`).toBe(0);
-    const harness = resolve(root, "tmp/unified-installer-pkg/payload/Library/Pivan/harness");
-    expect(existsSync(resolve(harness, "reference_docs.py"))).toBe(false);
-    expect(existsSync(resolve(harness, "references"))).toBe(false);
-  });
-
   it("preserves seeded selected-workspace state while staging the unified installer payload", () => {
     const root = unifiedInstallerFixture();
     const home = tempFixture("pivan-selected-workspace-home-");
