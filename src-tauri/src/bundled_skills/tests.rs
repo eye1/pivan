@@ -103,6 +103,9 @@ fn materialized_context_carries_guided_routing_once_on_creation_and_reuse() {
     assert_eq!(initial.matches(GUI_CREATION_ROUTING).count(), 1);
     assert!(!initial.contains("CLI-orientation"));
     assert!(!initial.contains("pivan-harness --help"));
+    for legacy in ["rh-epic", "rh-gh-git", "rh-resolve-conflicts", "rh-task"] {
+        assert!(!initial.contains(legacy));
+    }
     assert!(initial.contains(&root.join(".agents/skills").display().to_string()));
     assert!(GUI_CREATION_ROUTING.contains("task-create-session --input"));
     assert!(initial.contains("Before delegating, run `pivan-harness task-create-session --questionnaire` with `--omit` for each already stated launch choice"));

@@ -172,13 +172,11 @@ optional tree is valid.
   selected-workspace and registry provenance. Read changed or uncertain registry or
   plugin guidance before acting; baseline retention cannot make unknown workspace or
   plugin state current.
-- The targets `rh-epic`, `rh-gh-git`, `rh-resolve-conflicts` and `rh-task` are
-  equivalent to `epic`, `gh-git`, `resolve-conflicts` and `task`. Read each matching
-  plugin once in registry order even if both targets are listed. Existing registry and
-  plugin bytes are not migrated. Unknown targets fail validation.
-- Validation accepts extensions of every bundled base while rejecting name
-  collisions, malformed entries and paths escaping the selected workspace.
-  AGENTS owns plugin precedence and operator overrides.
+- Validation accepts extensions of every bundled base while rejecting unknown
+  targets (including retired `rh-*` skill names), name collisions, malformed
+  entries and paths escaping the selected workspace. Existing registry and
+  plugin bytes are not migrated. AGENTS owns plugin precedence and operator
+  overrides.
 
 **Installing a custom skill.** Use the workspace `.agents/skills/<custom-name>/SKILL.md`
 or `.pi/skills/` locations, Pi settings resource paths, or `pi install <package> --local`.

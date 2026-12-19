@@ -235,10 +235,14 @@ class TestPluginRegistry(unittest.TestCase):
             self.assertEqual(validation.validate_plugin_registry(root), [])
             self.assertEqual(registry.read_bytes(), before)
 
-    def test_old_and_new_targets_remain_valid_without_registry_or_custom_mutation(self):
-        expected = {"rh-epic": "epic", "rh-gh-git": "gh-git",
-                    "rh-resolve-conflicts": "resolve-conflicts", "rh-task": "task"}
-        self.assertEqual(rules.LEGACY_SKILL_TARGETS, expected)
+    def test_retired_rh_targets_are_rejected_without_registry_or_custom_mutation(self):
+        self.assertFalse(hasattr(rules, "LEGACY_SKILL_TARGETS"))
+        retired = {
+            "rh-epic": "epic",
+            "rh-gh-git": "gh-git",
+            "rh-resolve-conflicts": "resolve-conflicts",
+            "rh-task": "task",
+        }
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             write_minimal_core(root)
@@ -250,13 +254,19 @@ class TestPluginRegistry(unittest.TestCase):
             legacy.parent.mkdir()
             legacy.write_text("---\nname: rh-task\ndescription: Independent legacy\n---\n")
             registry = skills / "plugins.json"
-            for old, new in expected.items():
-                for targets in ([old], [new], [old, new]):
-                    entry = {"name": "local-plugin", "path": "local-plugin/SKILL.md",
-                             "extends": targets, "enabled": True}
+            for old, new in retired.items():
+                entry = {"name": "local-plugin", "path": "local-plugin/SKILL.md",
+                         "extends": [new], "enabled": True}
+                registry.write_text(json.dumps({"schemaVersion": 1, "plugins": [entry]}))
+                before = {p: p.read_bytes() for p in (plugin, legacy, registry)}
+                self.assertEqual(validation.validate_plugin_registry(root), [])
+                self.assertEqual({p: p.read_bytes() for p in before}, before)
+                for targets in ([old], [old, new]):
+                    entry["extends"] = targets
                     registry.write_text(json.dumps({"schemaVersion": 1, "plugins": [entry]}))
                     before = {p: p.read_bytes() for p in (plugin, legacy, registry)}
-                    self.assertEqual(validation.validate_plugin_registry(root), [])
+                    violations = validation.validate_plugin_registry(root)
+                    self.assertTrue(any(f"unknown scaffold skill {old}" in v for v in violations), violations)
                     self.assertEqual({p: p.read_bytes() for p in before}, before)
             entry["extends"] = ["rh-unknown"]
             registry.write_text(json.dumps({"schemaVersion": 1, "plugins": [entry]}))
