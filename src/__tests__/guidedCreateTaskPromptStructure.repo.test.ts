@@ -403,6 +403,7 @@ for (const path of ["direct", "compiled asset"] as const) {
       }
       expect(packet.body).toContain("checklist Goal as the task outcome");
       expect(packet.body).toContain("retain normal navigation links");
+      expect(packet.body).toContain("`task/task-create.md` → Exhaustive area-scoped planning");
       expectRoutesResolve(prompt);
     });
 
