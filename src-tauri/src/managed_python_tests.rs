@@ -198,6 +198,39 @@ python3 deactivated
     }
 
     #[test]
+    fn materialize_replaces_complete_executable_and_cleans_failed_rename() {
+        let root = tempfile::tempdir().unwrap();
+        let context = root.path().join("session.sh");
+        let dir = adapter_dir(&context);
+        fs::create_dir(&dir).unwrap();
+        let path = dir.join("python3");
+        fs::write(&path, b"old").unwrap();
+        let reader = root.path().join("old-python");
+        fs::hard_link(&path, &reader).unwrap();
+
+        let interpreter = "/fixture/a python";
+        materialize(&context, interpreter).unwrap();
+        assert_eq!(fs::read(&reader).unwrap(), b"old");
+        assert_eq!(
+            fs::read(&path).unwrap(),
+            format!("#!/bin/sh\n{}", owned_script(interpreter, true)).as_bytes()
+        );
+        assert_eq!(
+            fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+            0o700
+        );
+
+        fs::remove_file(&path).unwrap();
+        fs::create_dir(&path).unwrap();
+        fs::write(path.join("keep"), b"prior").unwrap();
+        assert!(materialize(&context, interpreter)
+            .unwrap_err()
+            .starts_with("Write Python adapter:"));
+        assert_eq!(fs::read(path.join("keep")).unwrap(), b"prior");
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
+    }
+
+    #[test]
     fn cleanup_removes_only_owned_adapter() {
         let f = Fixture::new();
         assert!(adapter_dir(&f.context).join("python3").is_file());

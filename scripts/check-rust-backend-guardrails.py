@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from scripts import rust_layers, rust_locking
+from scripts import rust_atomic_writes, rust_layers, rust_locking
 from scripts.check_production_file_sizes import CheckError
 from scripts.rust_source_syntax import cfg_test_only, declaration_list, group_end, rust_tokens, skip_test_item, use_leaves
 
@@ -1198,7 +1198,8 @@ def check_native_diagnostics_boundaries(paths: list[Path]) -> list[str]:
 
 def main(argv=None) -> int:
     args = rust_layers.parse_args(argv)
-    rust_paths = sorted(TAURI_SRC.rglob("*.rs")) + sorted(CORE.rglob("*.rs")) + [BUILD_RS]
+    outer_paths = sorted(TAURI_SRC.rglob('*.rs'))
+    rust_paths = outer_paths + sorted(CORE.rglob('*.rs')) + [BUILD_RS]
     violations = []
     placement = test_placement(rust_paths)
     if args.report:
@@ -1223,6 +1224,7 @@ def main(argv=None) -> int:
     except (OSError, ValueError) as error:
         violations.append(f"cannot verify locking contract: {error}")
     violations.extend(check_spawn_literals(production_paths, placement))
+    violations.extend(rust_atomic_writes.check(production_paths, placement.production_tokens, ROOT))
     violations.extend(check_secret_requests(production_paths, placement))
     try:
         inventory = load_inventory(OWNERSHIP.read_text())
@@ -1232,22 +1234,21 @@ def main(argv=None) -> int:
         violations.extend(CapabilityGraph(ROOT / 'src-tauri', inventory).check())
     except (OSError, ValueError, TypeError, KeyError) as error:
         violations.append(f"cannot verify backend ownership: {error}")
-    violations.extend(check_app_support_literal(sorted(TAURI_SRC.rglob("*.rs"))))
+    violations.extend(check_app_support_literal(outer_paths))
     violations.extend(check_task_file_literals(rust_paths, test_modules))
     violations.extend(check_composition())
     violations.extend(check_core_sources())
-    violations.extend(check_workspace_policy_copies(sorted(TAURI_SRC.rglob("*.rs"))))
-    violations.extend(check_source_watch_boundaries(sorted(TAURI_SRC.rglob("*.rs"))))
-    violations.extend(check_git_inspection_boundaries(sorted(TAURI_SRC.rglob("*.rs"))))
-    violations.extend(check_git_sync_boundaries(
-        sorted(p for p in TAURI_SRC.rglob('*.rs') if p not in test_modules)))
-    violations.extend(check_readiness_boundaries(sorted(TAURI_SRC.rglob("*.rs"))))
-    violations.extend(check_pi_history_boundaries(sorted(TAURI_SRC.rglob("*.rs"))))
-    violations.extend(check_pi_live_boundaries(sorted(TAURI_SRC.rglob("*.rs"))))
-    violations.extend(check_pi_auth_boundaries(sorted(TAURI_SRC.rglob("*.rs"))))
-    violations.extend(check_task_authority_boundaries(sorted(TAURI_SRC.rglob("*.rs"))))
-    violations.extend(check_ci_maintenance_boundaries(sorted(TAURI_SRC.rglob("*.rs"))))
-    violations.extend(check_native_diagnostics_boundaries(sorted(TAURI_SRC.rglob("*.rs"))))
+    violations.extend(check_workspace_policy_copies(outer_paths))
+    violations.extend(check_source_watch_boundaries(outer_paths))
+    violations.extend(check_git_inspection_boundaries(outer_paths))
+    violations.extend(check_git_sync_boundaries([p for p in outer_paths if p not in test_modules]))
+    violations.extend(check_readiness_boundaries(outer_paths))
+    violations.extend(check_pi_history_boundaries(outer_paths))
+    violations.extend(check_pi_live_boundaries(outer_paths))
+    violations.extend(check_pi_auth_boundaries(outer_paths))
+    violations.extend(check_task_authority_boundaries(outer_paths))
+    violations.extend(check_ci_maintenance_boundaries(outer_paths))
+    violations.extend(check_native_diagnostics_boundaries(outer_paths))
     try:
         result = subprocess.run(
             ["cargo", "metadata", "--manifest-path", str(ROOT / "src-tauri/Cargo.toml"),

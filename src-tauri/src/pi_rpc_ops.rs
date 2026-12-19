@@ -14,57 +14,10 @@ use tauri::{AppHandle, Manager, Runtime};
 use crate::workspace_ops::current_workspace_root;
 
 use crate::harness_runtime::{INSTALLED_HARNESS_PYTHON, INSTALLED_HARNESS_RUNTIME};
-const PIVAN_TOOL_BOUNDARY_GUARD_SOURCE: &str =
-    include_str!("../../src/piExtensions/pivanToolBoundaryGuard.ts");
-const PIVAN_LOG_ORIGIN_SOURCE: &str = include_str!("../../src/piExtensions/pivanLogOrigin.mjs");
-
-const BOUNDARY_ASSETS: &[(&str, &str)] = &[
-    (
-        "toolBoundaryRoots.ts",
-        include_str!("../../src/piExtensions/toolBoundaryRoots.ts"),
-    ),
-    (
-        "toolBoundaryProtected.ts",
-        include_str!("../../src/piExtensions/toolBoundaryProtected.ts"),
-    ),
-    (
-        "toolBoundaryBaseline.ts",
-        include_str!("../../src/piExtensions/toolBoundaryBaseline.ts"),
-    ),
-    (
-        "pivanBoundaryRuntime.mjs",
-        include_str!("../../src/piExtensions/pivanBoundaryRuntime.mjs"),
-    ),
-    (
-        "toolBoundaryContext.ts",
-        include_str!("../../src/piExtensions/toolBoundaryContext.ts"),
-    ),
-    (
-        "toolBoundaryParser.ts",
-        include_str!("../../src/piExtensions/toolBoundaryParser.ts"),
-    ),
-    (
-        "toolBoundaryPaths.ts",
-        include_str!("../../src/piExtensions/toolBoundaryPaths.ts"),
-    ),
-    (
-        "toolBoundaryPolicy.ts",
-        include_str!("../../src/piExtensions/toolBoundaryPolicy.ts"),
-    ),
-    (
-        "bashReadInference.ts",
-        include_str!("../../src/piExtensions/bashReadInference.ts"),
-    ),
-    (
-        "bashReadEstimate.ts",
-        include_str!("../../src/piExtensions/bashReadEstimate.ts"),
-    ),
-    ("pivanLogOrigin.mjs", PIVAN_LOG_ORIGIN_SOURCE),
-    (
-        "pivanToolBoundaryGuard.ts",
-        PIVAN_TOOL_BOUNDARY_GUARD_SOURCE,
-    ),
-];
+mod boundary_assets;
+use boundary_assets::materialize_pivan_tool_boundary_guard;
+#[cfg(test)]
+use boundary_assets::BOUNDARY_ASSETS;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -1015,25 +968,6 @@ fn pi_rpc_child_path() -> Result<String, String> {
 
 fn format_pi_spawn_error(error: std::io::Error) -> String {
     format!("Failed to spawn pi --mode rpc --no-extensions --extension <pivan-tool-boundary-guard>: {error}")
-}
-
-fn materialize_pivan_tool_boundary_guard() -> Result<PathBuf, String> {
-    let guard_dir = require_app_support_dir()?.join("pi-extensions");
-    fs::create_dir_all(&guard_dir).map_err(|error| {
-        format!(
-            "Failed to create Pivan Pi extension directory {}: {error}",
-            guard_dir.display()
-        )
-    })?;
-    for (name, source) in BOUNDARY_ASSETS {
-        let path = guard_dir.join(name);
-        if fs::read_to_string(&path).ok().as_deref() != Some(source) {
-            fs::write(&path, source).map_err(|error| {
-                format!("Failed to materialize Pivan boundary asset {name}: {error}")
-            })?;
-        }
-    }
-    Ok(guard_dir.join("pivanBoundaryRuntime.mjs"))
 }
 
 pub(crate) fn update_pi_rpc_shell_context(

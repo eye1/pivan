@@ -45,6 +45,7 @@ class TestLocalFullCiApplicability(unittest.TestCase):
                 for tier in ('fast', 'final'):
                     self.assertIn('Rust backend guardrails', result.stages_for(tier))
         self.assert_decision(['scripts/rust_locking.py'], profile='rust', domains=('rust',))
+        self.assert_decision(['scripts/rust_atomic_writes.py'], profile='rust', domains=('rust',))
         self.assert_decision(['scripts/python_locking.py'], profile='harness', domains=('harness',))
 
     def test_exempt_only_is_not_applicable(self):
