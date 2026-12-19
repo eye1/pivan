@@ -1,17 +1,11 @@
 use pivan_domain::pi_history::protocol::text_mentions_provider_rate_limit_error as mentions_rate_limit;
-use pivan_domain::pi_live::call_statistics::{Key, Outcome, RECORD_LIMIT};
-use pivan_domain::pi_live::measurement::{
-    Measurements, OutputRateBasis, OutputSubtype, Phase, Snapshot,
-};
+use pivan_domain::pi_live::call_statistics::{Outcome, RECORD_LIMIT};
+use pivan_domain::pi_live::measurement::{Measurements, OutputSubtype, Phase, Snapshot};
 use serde_json::Value;
 use std::{
     collections::{HashMap, HashSet, VecDeque},
     io::{self, BufRead, BufReader, Read},
-    sync::LazyLock,
 };
-
-static TOKENIZER: LazyLock<Option<tiktoken_rs::CoreBPE>> =
-    LazyLock::new(|| tiktoken_rs::cl100k_base().ok());
 
 pub(super) struct ReceiptReader<R, C> {
     reader: BufReader<ReceiptSource<R, C>>,
@@ -53,14 +47,13 @@ impl<R: Read, C: FnMut() -> u64> ReceiptReader<R, C> {
 #[derive(Default)]
 struct ReceiptFlags {
     identified_start: bool,
-    claude_code: bool,
     compacting: bool,
 }
 
 #[derive(Default)]
 pub(super) struct ReceiptMeasurements {
     pub(super) measurements: Measurements,
-    finals: HashMap<String, Key>,
+    finals: HashSet<String>,
     final_order: VecDeque<String>,
     retries: HashMap<String, u64>,
     retries_without_ordinal: HashSet<String>,
@@ -87,19 +80,6 @@ fn identity(message: &Value) -> Option<String> {
         })
 }
 
-fn upstream_receipt(update: &Value) -> Option<u64> {
-    let source = update.get("streamTiming").unwrap_or(&Value::Null);
-    if source.as_object()?.len() != 2
-        || source.get("basis").and_then(Value::as_str) != Some("anthropicSse")
-    {
-        return None;
-    }
-    source
-        .get("receivedMs")
-        .and_then(Value::as_u64)
-        .filter(|ms| *ms <= 9_007_199_254_740_991)
-}
-
 impl ReceiptMeasurements {
     pub(super) fn new(generation: u64) -> Self {
         let mut result = Self::default();
@@ -115,7 +95,6 @@ impl ReceiptMeasurements {
         self.retries_without_ordinal.clear();
         self.identity = None;
         self.flags.identified_start = false;
-        self.flags.claude_code = false;
         self.tools.clear();
         self.tools_overflowed = false;
         self.flags.compacting = false;
@@ -129,57 +108,28 @@ impl ReceiptMeasurements {
 
     fn observe_message_start(&mut self, value: &Value, now: u64) -> Option<Snapshot> {
         let id = identity(value.get("message").unwrap_or(&Value::Null));
-        if id.as_ref().is_some_and(|id| self.finals.contains_key(id)) {
+        if id.as_ref().is_some_and(|id| self.finals.contains(id)) {
             return None;
         }
         if self.identity.is_some() && id != self.identity {
             self.flags.identified_start = false;
-            self.measurements
-                .set_output_rate_basis(OutputRateBasis::Unknown);
-            self.measurements.invalidate_model_output();
-            return Some(self.measurements.snapshot(now));
         } else {
             self.flags.identified_start = id.is_some();
             if self.identity.is_none() {
                 self.identity = id;
             }
         }
-        self.flags.claude_code = self.flags.identified_start
-            && value.pointer("/message/provider").and_then(Value::as_str) == Some("claude-code");
-        let basis = match value.pointer("/message/provider").and_then(Value::as_str) {
-            Some("claude-code") if self.flags.identified_start => {
-                if self.measurements.output_rate_basis() == OutputRateBasis::UpstreamStream {
-                    OutputRateBasis::UpstreamStream
-                } else {
-                    OutputRateBasis::GenerationUnavailable
-                }
-            }
-            Some(provider)
-                if self.flags.identified_start && !provider.is_empty() && provider.len() <= 256 =>
-            {
-                OutputRateBasis::NativeDelivery
-            }
-            _ => OutputRateBasis::Unknown,
-        };
-        self.measurements.set_output_rate_basis(basis);
         Some(self.measurements.snapshot(now))
     }
 
     fn observe_message_update(&mut self, value: &Value, now: u64) -> Option<Snapshot> {
         let id = identity(value.get("message").unwrap_or(&Value::Null));
-        if id.as_ref().is_some_and(|id| self.finals.contains_key(id)) {
+        if id.as_ref().is_some_and(|id| self.finals.contains(id)) {
             return None;
         }
         if self.identity.is_some() && id.is_some() && id != self.identity {
             self.flags.identified_start = false;
-            self.measurements
-                .set_output_rate_basis(OutputRateBasis::Unknown);
-            self.measurements.invalidate_model_output();
             return Some(self.measurements.snapshot(now));
-        }
-        if !self.flags.identified_start {
-            self.measurements
-                .set_output_rate_basis(OutputRateBasis::Unknown);
         }
         let correlated = id.is_some()
             || (value.get("message").is_none()
@@ -187,53 +137,26 @@ impl ReceiptMeasurements {
                 && self.identity.is_some());
         if !correlated {
             self.flags.identified_start = false;
-            self.measurements.invalidate_model_output();
         }
         if self.identity.is_none() {
             self.identity = id;
         }
         let update = value.get("assistantMessageEvent").unwrap_or(&Value::Null);
-        let source_ms = if self.flags.claude_code
-            && self.flags.identified_start
-            && correlated
-            && matches!(
-                update.get("type").and_then(Value::as_str),
-                Some(
-                    "text_start"
-                        | "text_delta"
-                        | "text_end"
-                        | "toolcall_start"
-                        | "toolcall_delta"
-                        | "toolcall_end"
-                )
-            ) {
-            let source = upstream_receipt(update);
-            self.measurements
-                .set_output_rate_basis(if source.is_some() {
-                    OutputRateBasis::UpstreamStream
-                } else {
-                    OutputRateBasis::GenerationUnavailable
-                });
-            source
-        } else {
-            None
-        };
-        self.observe_message_update_event(update, source_ms, now, correlated)
+        self.observe_message_update_event(update, now, correlated)
     }
 
     fn observe_message_update_event(
         &mut self,
         update: &Value,
-        source_ms: Option<u64>,
         now: u64,
         correlated: bool,
     ) -> Option<Snapshot> {
         match update.get("type").and_then(Value::as_str)? {
             kind @ ("text_start" | "text_delta" | "text_end") => {
-                return Some(self.observe_text_event(kind, update, source_ms, now, correlated));
+                return Some(self.observe_text_event(kind, update, now, correlated));
             }
             kind @ ("toolcall_start" | "toolcall_delta" | "toolcall_end") => {
-                return Some(self.observe_toolcall_event(kind, update, source_ms, now, correlated));
+                return Some(self.observe_toolcall_event(kind, update, now, correlated));
             }
             "thinking_delta" => {
                 self.measurements.model_thinking(
@@ -258,7 +181,6 @@ impl ReceiptMeasurements {
         &mut self,
         kind: &str,
         update: &Value,
-        source_ms: Option<u64>,
         now: u64,
         correlated: bool,
     ) -> Snapshot {
@@ -276,7 +198,6 @@ impl ReceiptMeasurements {
             .filter(|i| *i <= 9_007_199_254_740_991)
         else {
             self.measurements.invalidate_text();
-            self.measurements.invalidate_model_output();
             return self.measurements.snapshot(now);
         };
         match kind {
@@ -296,26 +217,14 @@ impl ReceiptMeasurements {
             _ => {
                 let Some(delta) = update.get("delta").and_then(Value::as_str) else {
                     self.measurements.invalidate_text();
-                    self.measurements.invalidate_model_output();
                     return self.measurements.snapshot(now);
                 };
-                if let Some(tokenizer) = TOKENIZER.as_ref() {
+                if !delta.is_empty() {
                     if correlated {
-                        self.measurements.model_delta_at(
-                            now,
-                            source_ms.unwrap_or(now),
-                            OutputSubtype::Text,
-                            index,
-                            delta,
-                            |text| tokenizer.encode_ordinary(text).len(),
-                        );
+                        self.measurements
+                            .model_delta(now, OutputSubtype::Text, index);
                     }
-                    self.measurements.text_delta(now, index, delta, |text| {
-                        tokenizer.encode_ordinary(text).len()
-                    });
-                } else if !delta.is_empty() {
-                    self.measurements.invalidate_model_output();
-                    self.measurements.output_without_estimate(now);
+                    self.measurements.text_delta(now, index);
                 }
             }
         }
@@ -327,7 +236,6 @@ impl ReceiptMeasurements {
         &mut self,
         kind: &str,
         update: &Value,
-        source_ms: Option<u64>,
         now: u64,
         correlated: bool,
     ) -> Snapshot {
@@ -345,7 +253,6 @@ impl ReceiptMeasurements {
             .and_then(Value::as_u64)
             .filter(|i| *i <= 9_007_199_254_740_991)
         else {
-            self.measurements.invalidate_model_output();
             return self.measurements.snapshot(now);
         };
         match kind {
@@ -361,24 +268,16 @@ impl ReceiptMeasurements {
                         .model_end(now, OutputSubtype::Arguments, index);
                 }
             }
-            _ => match (
-                update.get("delta").and_then(Value::as_str),
-                TOKENIZER.as_ref(),
-            ) {
-                (Some(delta), Some(tokenizer)) => {
-                    if correlated {
-                        self.measurements.model_delta_at(
-                            now,
-                            source_ms.unwrap_or(now),
-                            OutputSubtype::Arguments,
-                            index,
-                            delta,
-                            |text| tokenizer.encode_ordinary(text).len(),
-                        );
-                    }
-                }
-                _ => self.measurements.invalidate_model_output(),
-            },
+            _ if correlated
+                && update
+                    .get("delta")
+                    .and_then(Value::as_str)
+                    .is_some_and(|s| !s.is_empty()) =>
+            {
+                self.measurements
+                    .model_delta(now, OutputSubtype::Arguments, index);
+            }
+            _ => {}
         }
 
         self.measurements.snapshot(now)
@@ -387,19 +286,12 @@ impl ReceiptMeasurements {
     fn observe_message_end(&mut self, value: &Value, now: u64) -> Option<Snapshot> {
         let message = value.get("message").unwrap_or(&Value::Null);
         let id = identity(message);
-        if let Some(key) = id.as_ref().and_then(|id| self.finals.get(id)) {
-            return self
-                .measurements
-                .correct_usage(
-                    *key,
-                    message.pointer("/usage/output").and_then(Value::as_f64),
-                )
-                .then(|| self.measurements.snapshot(now));
+        if id.as_ref().is_some_and(|id| self.finals.contains(id)) {
+            return None;
         }
         if id.is_none() || id != self.identity {
             if matches!(self.measurements.phase(), Phase::Waiting | Phase::Streaming) {
                 self.flags.identified_start = false;
-                self.measurements.invalidate_model_output();
                 return Some(self.measurements.snapshot(now));
             }
             return None;
@@ -408,7 +300,6 @@ impl ReceiptMeasurements {
             message.get("stopReason").and_then(Value::as_str),
             Some("stop" | "length" | "toolUse" | "tool_use")
         );
-        let key = self.measurements.attempt_key();
         let active = matches!(self.measurements.phase(), Phase::Waiting | Phase::Streaming);
         let outcome = if successful {
             Outcome::Completed
@@ -419,19 +310,15 @@ impl ReceiptMeasurements {
                 _ => Outcome::Unavailable,
             }
         };
-        self.measurements.finish_outcome(
-            now,
-            message.pointer("/usage/output").and_then(Value::as_f64),
-            outcome,
-        );
-        if let Some(id) = id.clone().filter(|_| active) {
+        self.measurements.finish_outcome(now, outcome);
+        if let Some(id) = id.filter(|_| active) {
             if self.final_order.len() == RECORD_LIMIT {
                 if let Some(old) = self.final_order.pop_front() {
                     self.finals.remove(&old);
                 }
             }
             self.final_order.push_back(id.clone());
-            self.finals.insert(id, key);
+            self.finals.insert(id);
         }
         self.identity = None;
         self.flags.identified_start = false;

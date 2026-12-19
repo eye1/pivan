@@ -123,7 +123,9 @@ function npmComponents(directory, bundled) {
 function bundledNodeComponent() {
   const stamp = join(nodeRuntime, ".pivan-node-version");
   if (!existsSync(stamp))
-    throw new Error("Prepare bundled Node (npm run bundled-node:prepare) before generating notices");
+    throw new Error(
+      "Prepare bundled Node (npm run bundled-node:prepare) before generating notices",
+    );
   const [version] = readFileSync(stamp, "utf8").trim().split(" ");
   return {
     name: "Node.js",
@@ -151,7 +153,6 @@ function rustNotices(pkg) {
     }
     if (pkg.name === "selectors" && pkg.license === "MPL-2.0") files.add(fallback("MPL-2.0"));
     if (pkg.name === "alloc-stdlib" && pkg.version === "0.3.0") files.add(fallback("alloc-stdlib"));
-    if (pkg.name === "tiktoken-rs" && pkg.version === "0.7.0") files.add(fallback("tiktoken-rs"));
   }
   return [...files].map((file) => [basename(file), text(file)]);
 }

@@ -122,16 +122,12 @@ fn existing_state_refresh_republishes_restored_answer_facts_without_recount_or_i
         early.call_statistics.summary
     );
     assert_eq!(current.call_statistics.summary.answer.first_ms_sum, 6000.0);
+    assert_eq!(current.call_statistics.summary.calls, 1);
     assert_eq!(
-        current.call_statistics.summary.answer.output_tokens_sum,
-        60.0
+        current.call_statistics.summary.answer.first_measured_count,
+        1
     );
-    assert_eq!(current.call_statistics.summary.answer.output_ms_sum, 3000.0);
-    assert_eq!(current.call_statistics.summary.text.output_tokens_sum, 20.0);
-    assert_eq!(current.call_statistics.summary.text.output_ms_sum, 4000.0);
-    assert_eq!(current.model_output.finalized_tokens, 0);
-    assert_eq!(current.model_output.active_tokens, 0);
-    assert_eq!(current.model_output.finalized_attempts, 0);
+    assert_eq!(current.model_output.subtype, None);
     assert_eq!(
         fs::read(root.join(identity.text_filename())).unwrap(),
         bytes
@@ -181,7 +177,7 @@ fn asynchronous_restore_reconciles_new_calls_and_switches_without_inheritance() 
     });
     assert_eq!(snapshot.call_statistics.summary.pending, 0);
     assert_eq!(snapshot.call_statistics.summary.incomplete, 2);
-    assert!(snapshot.call_statistics.summary.valid());
+    assert_eq!(snapshot.call_statistics.summary.completed, 0);
     drop(runtime);
     wait_for(&receiver, |s| {
         s.call_statistics.persistence == Persistence::Saved
@@ -216,13 +212,12 @@ fn stale_restore_result_cannot_mutate_new_session_and_fresh_calls_merge_once() {
     assert!(state.identity.is_none());
     state.receipt.observe(&serde_json::json!({"type":"message_update","message":{"id":"fresh"},"assistantMessageEvent":{"type":"toolcall_start","contentIndex":0}}), 1);
     state.receipt.observe(&serde_json::json!({"type":"message_update","message":{"id":"fresh"},"assistantMessageEvent":{"type":"toolcall_delta","contentIndex":0,"delta":"{\"command\":\"fixture\"}"}}), 2);
-    let tokens = state
-        .receipt
-        .measurements
-        .current_snapshot(2)
-        .model_output
-        .active_tokens;
-    assert!(tokens > 0);
+    let observed = state.receipt.measurements.current_snapshot(2);
+    assert_eq!(observed.first_ms, Some(2));
+    assert_eq!(
+        observed.model_output.subtype,
+        Some(pivan_domain::pi_live::measurement::OutputSubtype::Arguments)
+    );
     assert!(apply_restore(
         &mut state,
         2,
@@ -231,24 +226,9 @@ fn stale_restore_result_cannot_mutate_new_session_and_fresh_calls_merge_once() {
     assert_eq!(state.receipt.measurements.statistics.summary.calls, 2);
     assert_eq!(state.receipt.measurements.statistics.summary.pending, 1);
     assert_eq!(state.receipt.measurements.statistics.summary.incomplete, 1);
-    assert_eq!(
-        state
-            .receipt
-            .measurements
-            .current_snapshot(3)
-            .model_output
-            .active_tokens,
-        tokens
-    );
-    assert_eq!(
-        state
-            .receipt
-            .measurements
-            .current_snapshot(3)
-            .model_output
-            .finalized_tokens,
-        0
-    );
+    let restored = state.receipt.measurements.current_snapshot(3);
+    assert_eq!(restored.first_ms, observed.first_ms);
+    assert_eq!(restored.model_output.subtype, observed.model_output.subtype);
     assert!(state.receipt.measurements.flags.restored);
 }
 

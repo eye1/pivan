@@ -17,30 +17,16 @@ export function receiveResponseMeasurement(
     measurement?.sequence <= session.responseMeasurement.measurement.sequence
   )
     return;
-  if (!validResponseMeasurement(measurement)) {
-    if (
-      Number.isSafeInteger(measurement?.sequence) &&
-      session.responseMeasurement?.measurement.modelOutput
-    ) {
-      session.responseMeasurement.measurement.modelOutput.complete = false;
-      session.responseMeasurement.measurement.modelOutput.decode = null;
-    }
-    return;
-  }
+  if (!validResponseMeasurement(measurement)) return;
   session.responseMeasurement = { measurement, receivedAt };
 }
 
 export function endResponseMeasurement(session: PiRpcSessionState): void {
   if (!session.responseMeasurement) return;
   const measurement = session.responseMeasurement.measurement;
-  if (measurement.modelOutput && ["waiting", "streaming"].includes(measurement.phase)) {
-    measurement.modelOutput.complete = false;
-    measurement.modelOutput.decode = null;
-  }
-  session.responseMeasurement.measurement.phase = "idle";
-  session.responseMeasurement.measurement.samples = [];
-  session.responseMeasurement.measurement.outputActive = false;
-  session.responseMeasurement.measurement.outputElapsedMs = 0;
-  session.responseMeasurement.measurement.firstMs = null;
-  session.responseMeasurement.measurement.lastMs = null;
+  measurement.phase = "idle";
+  if (measurement.modelOutput) measurement.modelOutput.subtype = null;
+  if (measurement.outputActive !== undefined) measurement.outputActive = false;
+  if (measurement.outputElapsedMs !== undefined) measurement.outputElapsedMs = 0;
+  measurement.firstMs = null;
 }

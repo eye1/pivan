@@ -224,7 +224,7 @@ it("withholds sampled timing until its display boundaries, even after a failed t
     const statistics = screen.getByLabelText("Session call statistics");
     expect(
       statistics.querySelectorAll(".cockpit-call-statistics-metrics dt, .cockpit-timing dt"),
-    ).toHaveLength(7);
+    ).toHaveLength(6);
     expect(statistics).not.toHaveTextContent("Tool execute");
     expect(store.getState().piRpc.sessions[cockpitRpcId].sessionTiming?.phase).toBe("tool");
     act(() => vi.advanceTimersByTime(1250));

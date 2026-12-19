@@ -1,8 +1,5 @@
 import type { PiSessionActivityRange } from "../../../shared/piActivity";
-import {
-  validResponseMeasurement,
-  type PiResponseMeasurement,
-} from "../../../shared/piResponseMeasurement";
+import type { PiResponseMeasurement } from "../../../shared/piResponseMeasurement";
 import { projectSessionTiming, type PiSessionTiming } from "../../../shared/piSessionTiming";
 import { validActivityRange, type PiSessionElapsed } from "../../../shared/piSessionStatus";
 import { timingBreakdown } from "./timingBreakdown";
@@ -27,16 +24,11 @@ export function timingPresentationKey(input: TimingPresentationInput): string {
     input.timing?.boundaryAt,
     input.timing?.observed,
     input.timing?.durableRestored,
-    input.timing?.outputGeneration,
-    m?.modelOutput?.complete,
-    m?.modelOutput?.rateBasis,
-    m?.modelOutput?.decode?.coverage,
-    m?.modelOutput?.finalizedAttempts,
     m?.callStatistics?.restored,
     m?.generation,
+    m?.attempt,
     m?.phase,
     m?.retryAttempt,
-    m?.completed?.attempt,
     s?.completed,
     s?.failures,
     s?.cancelled,
@@ -48,15 +40,6 @@ export function timingPresentationKey(input: TimingPresentationInput): string {
 export function sampleTimingPresentation(input: TimingPresentationInput, now: number) {
   const timing = input.timing?.observed === false ? null : input.timing;
   const totals = projectSessionTiming(timing, now);
-  const output = input.measurement?.modelOutput;
-  const decode = output?.decode;
-  const valid = Boolean(input.measurement && validResponseMeasurement(input.measurement));
-  const outputRate =
-    valid &&
-    (output?.rateBasis === "nativeDelivery" || output?.rateBasis === "upstreamStream") &&
-    decode
-      ? decode.tokens / (decode.elapsedMs / 1000)
-      : null;
   const range = input.activityRange;
   const comparable = range
     ? validActivityRange(range) &&
@@ -74,9 +57,6 @@ export function sampleTimingPresentation(input: TimingPresentationInput, now: nu
     sampledAt: now,
     key: timingPresentationKey(input),
     totals,
-    outputRate: outputRate !== null && Number.isFinite(outputRate) ? outputRate : null,
-    generationUnavailable: valid && output?.rateBasis === "generationUnavailable",
-    upstreamStream: valid && output?.rateBasis === "upstreamStream",
     elapsed: input.elapsed,
     comparison: {
       available: comparable,

@@ -326,7 +326,11 @@ fn original_entry_cut_carries_the_sampled_native_summary_without_replaying_it() 
     live.sequence = 20;
     let mut measurements = pivan_domain::pi_live::measurement::Measurements::default();
     measurements.start(10);
-    measurements.finish(20, Some(12.0), true);
+    measurements.first_output(15);
+    measurements.finish_outcome(
+        20,
+        pivan_domain::pi_live::call_statistics::Outcome::Completed,
+    );
     let numeric = measurements.snapshot(20);
     let (sender, receiver) = mpsc::sync_channel(1);
     live.waiter = Some(("pivan-recovery-numeric".into(), sender));
@@ -337,7 +341,7 @@ fn original_entry_cut_carries_the_sampled_native_summary_without_replaying_it() 
     let sampled = cut.measurement.unwrap();
     assert_eq!(sampled.sequence, numeric.sequence);
     assert_eq!(sampled.call_statistics.summary.calls, 1);
-    assert_eq!(sampled.call_statistics.summary.output_tokens_sum, 12.0);
+    assert_eq!(sampled.call_statistics.summary.answer.first_ms_sum, 5.0);
     assert_eq!(live.sequence, 20);
 }
 

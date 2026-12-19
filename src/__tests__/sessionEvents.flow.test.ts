@@ -902,7 +902,7 @@ describe("event ingress and publication", () => {
     f.handlers.handleProgress!(payload);
     f.handlers.handleProgress!({
       ...payload,
-      measurement: measurementFixture({ sequence: 2, lastMs: 4499 }),
+      measurement: measurementFixture({ sequence: 2 }),
     });
     const receivedAt = f.context.clock.now();
     expect(f.published).toHaveLength(0);
@@ -910,7 +910,7 @@ describe("event ingress and publication", () => {
     expect(f.published.map((e) => e.kind)).toEqual(["responseMeasurementReceived"]);
     expect(f.published[0].payload).toMatchObject({
       receivedAt,
-      measurement: { sequence: 2, lastMs: 4499 },
+      measurement: { sequence: 2 },
     });
     f.handlers.handleProgress!({ ...payload, sessionId: "foreign" });
     f.workflow.dispose();

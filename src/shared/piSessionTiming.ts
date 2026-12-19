@@ -6,7 +6,6 @@ export type PiTimingTotals = Record<PiTimingPhase, number> & {
 export type PiIdleBoundary =
   { type: "start" | "complete"; questionId: string | null } | { type: "discard" };
 export interface PiSessionTiming {
-  outputGeneration?: number | null;
   totals: PiTimingTotals;
   streamSubtype?: PiStreamSubtype | null;
   observed?: boolean;
@@ -127,7 +126,6 @@ export function transitionSessionTiming(
   if (at < previous.boundaryAt)
     return {
       ...previous,
-      outputGeneration: null,
       phase: null,
       streamSubtype: null,
       boundaryAt: at,

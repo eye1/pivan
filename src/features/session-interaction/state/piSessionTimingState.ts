@@ -9,10 +9,7 @@ import {
   type PiTimingTotals,
   type PiStreamSubtype,
 } from "../../../shared/piSessionTiming";
-import {
-  validResponseMeasurement,
-  type PiResponseObservation,
-} from "../../../shared/piResponseMeasurement";
+import type { PiResponseObservation } from "../../../shared/piResponseMeasurement";
 import type { PiRpcSessionState, PiRpcState } from "./piRpcSlice";
 import { receiveResponseMeasurement } from "./piResponseMeasurementState";
 
@@ -74,7 +71,6 @@ function recoverTimingBaseline(state: PiRpcState, action: PayloadAction<PiTiming
       ? !session.isRunning && !session.error
       : session.isRunning && session.activeQuestion?.id === pending.questionId);
   session.sessionTiming = {
-    outputGeneration: null,
     totals: { ...baseline.totals },
     observed: baseline.observed !== false,
     durableRestored: baseline.durableRestored,
@@ -127,7 +123,6 @@ function receiveDurableTiming(
   session.sessionTiming = {
     ...current,
     totals: merged,
-    ...(totals && totals.stream > 0 ? { outputGeneration: null } : {}),
     observed: totals !== null || current.observed !== false,
     durableRestored: true,
   };
@@ -189,38 +184,11 @@ function receiveTimingMeasurement(
   const session = state.sessions[action.payload.sessionId];
   const previous = session?.responseMeasurement;
   receiveResponseMeasurement(state, action);
-  if (!session) return;
-  if (session.responseMeasurement === previous) {
-    const incoming = action.payload.measurement;
-    if (
-      session.isConnected &&
-      session.sessionTiming &&
-      Number.isSafeInteger(incoming?.sequence) &&
-      incoming.sequence > (previous?.measurement.sequence ?? 0) &&
-      !validResponseMeasurement(incoming)
-    )
-      session.sessionTiming.outputGeneration = null;
-    return;
-  }
+  if (!session || session.responseMeasurement === previous) return;
   const measurement = session.responseMeasurement?.measurement;
   if (measurement?.modelOutput) {
     if (!session.sessionTiming) observeTiming(session);
-    const timing = session.sessionTiming;
-    if (!timing) return;
-    if (timing.outputGeneration === undefined) {
-      const output = measurement.modelOutput;
-      timing.outputGeneration =
-        output.complete &&
-        output.finalizedAttempts === 0 &&
-        output.finalizedTokens === 0 &&
-        output.activeTokens === 0 &&
-        measurement.attempt <= 1 &&
-        timing.totals.stream === 0 &&
-        timing.phase !== "stream" &&
-        !measurement.callStatistics?.restored
-          ? measurement.generation
-          : null;
-    } else if (timing.outputGeneration !== measurement.generation) timing.outputGeneration = null;
+    if (!session.sessionTiming) return;
     const subtype = measurement.modelOutput.subtype;
     if (measurement.phase === "streaming" && subtype)
       observeTiming(session, "stream", Date.now(), undefined, subtype);
@@ -228,7 +196,6 @@ function receiveTimingMeasurement(
       observeTiming(session, "wait");
     return;
   }
-  if (session.sessionTiming) session.sessionTiming.outputGeneration = null;
   if (
     measurement?.phase === "streaming" &&
     measurement.firstMs !== null &&

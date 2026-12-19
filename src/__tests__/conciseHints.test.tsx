@@ -31,14 +31,10 @@ it("keeps measurement values and short hints without replacement explanatory hel
     expect(row.title.length).toBeLessThan(100);
     expect(row.title).not.toContain("\n");
   }
-  const output = screen.getByText("Output").parentElement!;
-  expect(output.title).toContain("Estimated speed of measurable streamed text and tool arguments");
-  expect(output.title).toContain("— when unavailable");
-  expect(output.title).toContain("some excluded");
-  expect(output.title).not.toContain("Model stream");
-  expect(output).toHaveAccessibleDescription(/Observed delivery, not provider compute/);
-  act(() => output.focus());
-  expect(output).toHaveFocus();
+  const avgFirst = screen.getByText("Avg first").parentElement!;
+  expect(avgFirst.title).toContain("first text or tool arguments");
+  act(() => avgFirst.focus());
+  expect(avgFirst).toHaveFocus();
   expect(screen.getByText("Cache hit").nextElementSibling).toHaveTextContent("60.0%");
   expect(screen.getByText("Compactions").nextElementSibling).toHaveTextContent("2");
   expect(screen.getByText("Operator replies").nextElementSibling).toHaveTextContent("3");
