@@ -21,6 +21,9 @@ describe("app-owned harness skill packaging", () => {
     expect(agents).toMatch(
       /read the workspace `\.agents\/skills\/plugins\.json`.*in registry order/,
     );
+    for (const legacy of ["rh-epic", "rh-gh-git", "rh-resolve-conflicts", "rh-task"]) {
+      expect(agents).not.toContain(legacy);
+    }
     const reuse = readFileSync(resolve(bundleRoot, ".agents/skills/task/SKILL.md"), "utf8")
       .split("## Reusing loaded guidance")[1]
       .split("\n## ")[0];

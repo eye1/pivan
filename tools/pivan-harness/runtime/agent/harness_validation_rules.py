@@ -7,12 +7,6 @@ BUNDLED_SKILL_NAMES = frozenset({
     "pragmatic-engineering", "epic", "gh-git", "resolve-conflicts", "task", "smoke-testing",
     "ui-design",
 })
-LEGACY_SKILL_TARGETS = {
-    "rh-epic": "epic",
-    "rh-gh-git": "gh-git",
-    "rh-resolve-conflicts": "resolve-conflicts",
-    "rh-task": "task",
-}
 PLUGIN_REGISTRY = Path("plugins.json")
 SKILL_NAME_PATTERN = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$")
 FRONTMATTER_NAME_PATTERN = re.compile(r"^name:\s*([a-z0-9][a-z0-9-]{0,62})\s*$", re.MULTILINE)
@@ -166,7 +160,7 @@ def plugin_entry(plugin, index, seen_names, seen_paths, violations):
         violations.append(f"{prefix}.extends: must list one or more scaffold skill names")
     else:
         for target in extends:
-            if LEGACY_SKILL_TARGETS.get(target, target) not in BUNDLED_SKILL_NAMES:
+            if target not in BUNDLED_SKILL_NAMES:
                 violations.append(f"{prefix}.extends: unknown scaffold skill {target}")
     if not isinstance(path, str):
         violations.append(f"{prefix}.path: must be a string")

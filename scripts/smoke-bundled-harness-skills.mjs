@@ -82,7 +82,7 @@ writeFileSync(
   JSON.stringify({
     schemaVersion: 1,
     plugins: [
-      { name: "local-plugin", path: "local-plugin/SKILL.md", extends: ["rh-task", "task"], enabled: true },
+      { name: "local-plugin", path: "local-plugin/SKILL.md", extends: ["task"], enabled: true },
     ],
   }),
 );
@@ -250,7 +250,7 @@ console.log(
       collisions: result.diagnostics.filter((d) => d.type === "collision").length,
       customAndLegacyBytes: "unchanged",
       independentOldNames: legacyNames,
-      pluginTargets: ["rh-task", "task"],
+      pluginTargets: ["task"],
       appOwnedPrompts: 0,
       freshAndRepeatedHygienePrompt: "absent",
       independentHygienePrompt: {
