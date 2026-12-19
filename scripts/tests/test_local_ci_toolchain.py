@@ -24,6 +24,8 @@ REPOSITORY_CHECKS = [
     ("python3", ("-m", "unittest", "scripts.tests.test_check_production_file_sizes")),
     ("python3", ("scripts/check_doc_budgets.py",)),
     ("python3", ("-m", "unittest", "scripts.tests.test_check_doc_budgets")),
+    ("python3", ("scripts/check_markdown_links.py",)),
+    ("python3", ("-m", "unittest", "scripts.tests.test_check_markdown_links")),
 ]
 
 
@@ -346,6 +348,7 @@ class TestLocalCiToolchain(unittest.TestCase):
                                ["scripts/check_harness_layers.py"],
                                ["scripts/check_production_file_sizes.py"],
                                ["scripts/check_doc_budgets.py"],
+                               ["scripts/check_markdown_links.py"],
                                ["scripts/collect_release_note_fragments.py"],
                                ["tools/pivan-harness/cli.py"])
             ):
@@ -447,12 +450,19 @@ class TestLocalCiToolchain(unittest.TestCase):
                          self.selected_checks())
         self.assertNotIn("profile not applicable", output)
 
-    def test_doc_budget_failure_blocks_docs_only_profile(self):
-        output = self.run_ci(profile="exempt", scenario="doc-budgets", success=False)
-        self.assertEqual(self.last_result.returncode, 1)
-        self.assertIn("stage=Doc budgets", output)
-        self.assertEqual(self.selected_checks(), REPOSITORY_CHECKS[:-1])
-        self.assertNotIn("profile not applicable", output)
+    def test_repository_doc_guard_failure_blocks_docs_only_profile(self):
+        for scenario, stage, failed_command in (
+            ("doc-budgets", "Doc budgets", "scripts/check_doc_budgets.py"),
+            ("markdown-links", "Markdown links", "scripts/check_markdown_links.py"),
+        ):
+            with self.subTest(stage=stage):
+                (self.root / "commands.jsonl").unlink(missing_ok=True)
+                output = self.run_ci(profile="exempt", scenario=scenario, success=False)
+                self.assertEqual(self.last_result.returncode, 1)
+                self.assertIn(f"stage={stage}", output)
+                stop = REPOSITORY_CHECKS.index(("python3", (failed_command,))) + 1
+                self.assertEqual(self.selected_checks(), REPOSITORY_CHECKS[:stop])
+                self.assertNotIn("profile not applicable", output)
 
     def test_declared_stages_match_dispatch_and_keep_profiles_isolated(self):
         for tier, profiles in (("fast", FAST_STAGES), ("final", FINAL_STAGES)):
@@ -465,7 +475,9 @@ class TestLocalCiToolchain(unittest.TestCase):
                     if tier == "final" and profile not in ("none", "exempt"):
                         expected = ("Python dead code", "Python correctness lint") + expected
                     if profile != "none":
-                        expected = ("ADR code locations", "Harness layers", "Production file sizes", "Doc budgets") + expected
+                        expected = (
+                            "ADR code locations", "Harness layers", "Production file sizes", "Doc budgets", "Markdown links",
+                        ) + expected
                     self.assertEqual(stages, ["Classification", *expected])
                     for args in (("scripts/check_adr_code_locations.py",), *(args for _, args in REPOSITORY_CHECKS)):
                         matches = [c for c in self.commands() if tuple(c["args"]) == args]
