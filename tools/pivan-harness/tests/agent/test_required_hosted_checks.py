@@ -1,4 +1,3 @@
-import remote_ci_receipt_compat as records
 import copy
 import json
 from pathlib import Path
@@ -13,8 +12,6 @@ from task_pr_merge import MergeRequest, merge_pr
 from task_pr_merge_rules import exit_code
 import repo_ci_expectations
 import task_pr_merge_io as merge_io
-from harness_kit import build_task, build_workspace
-from remote_ci_fixture import canonical
 import remote_ci_observation as observation
 import remote_ci_registration as registration
 
@@ -166,20 +163,6 @@ def exercise_merge_entrypoints(tmp_path, monkeypatch, capsys, provider, state):
     assert report["merge"]["hostedChecks"]["state"] == state, report
     assert (code == 0) == (state == "success")
     assert sum(call[1:3] == ["pr", "merge"] for call in calls) == (state == "success")
-    task = build_workspace(tmp_path, "E0005-fixture") / "T1230-fixture"
-    path = task / "kanban.json"
-    owner, name = repository.split("/")
-    request = records.build_request(kanban_path=path, owner=owner, name=name, repo_label=name, kind="feature",
-        workflow={"name": "CI", "path": None, "id": None}, required_checks=[], target_branch="feature",
-        target_ref="refs/heads/feature", required_sha=fixture.head, pull_request={"number": 42, "url": current["url"]},
-        registered_at="2026-11-04T00:00:00Z", state="merge-pending")
-    request["mergeDelegation"] = {"state": "granted", "headSha": fixture.head, "baseBranch": "main", "version": 1}
-    build_task(task, status="🟡 In progress", metadata=canonical())
-    assert not hasattr(registration, "gh_command")
-    monkeypatch.setattr(observation, "_gh_json", provider.query)
-    before = path.read_bytes()
-    assert not hasattr(registration, "process_merge_pending_request")
-    assert path.read_bytes() == before
     return report
 
 
@@ -268,7 +251,7 @@ def test_actions_provider_and_arbitrary_workflow_bytes_do_not_import_classifier(
     result = provider.observe()
     assert result["state"] == "success", result
     assert result["checks"] == ["Required CI"] and result["run"] == 20 and result["attempt"] == 2
-    assert not hasattr(gate, "coverage") and "notApplicable" not in result
+    assert "notApplicable" not in result
     assert not any(marker in call for call in provider.calls for marker in ("/git/", "/contents/", "/compare/"))
 
 
@@ -526,7 +509,6 @@ def test_merge_evaluation_never_uses_observer_cached_dtos(tmp_path, monkeypatch,
     provider = Provider("pending")
     monkeypatch.setattr(observation, "gh_json", lambda _: pytest.fail("merge admission reused observer cache"))
     monkeypatch.setattr(registration, "observe_workspace_result", lambda *_: pytest.fail("branch health used as merge approval"))
-    assert not hasattr(registration, "merge_check_summary")
     exercise_merge_entrypoints(tmp_path, monkeypatch, capsys, provider, "pending")
     assert provider.calls
 

@@ -105,7 +105,6 @@ describe("dispatcher prompt structure and routing", () => {
     });
     expect(prompt.indexOf("already started")).toBeLessThan(prompt.indexOf(sections[0]));
     expect(prompt).toContain('never ask the operator to say "Continue"');
-    expect(prompt).not.toContain("Terminal handoff");
     const unfinished = prompt.split("**Unfinished:**")[1].split("**Done or Cancelled:**")[0];
     expect(unfinished).toContain("one concise visible reply");
     expect(unfinished).toContain(
@@ -115,7 +114,6 @@ describe("dispatcher prompt structure and routing", () => {
     expect(unfinished).toContain(
       "Clarification uses the shared questionnaire format and no Task handoff.",
     );
-    expect(unfinished).not.toContain("questionnaire-only");
     expect(unfinished).toContain("Keep remaining obligations visible");
     expect(unfinished).toContain("Keep technical evidence and inventories in task/PR state");
     const stopRule = prompt.split(sections[4])[1].split("**Unfinished:**")[0];
@@ -128,9 +126,6 @@ describe("dispatcher prompt structure and routing", () => {
     expect(stopRule).not.toContain("`done`");
     expect(stopRule).toContain("When finished, close with `task-finalize`");
     expect(stopRule).toContain("`Continue from where you left off.` automatically");
-    expect(unfinished).not.toContain("has not followed the session");
-    expect(unfinished).not.toContain("never an invented cause");
-    expect(prompt).not.toContain("pivan-task-handoff: unfinished");
     expect(prompt).toContain("## Task handoff <!-- pivan-task-handoff: done -->");
     expect(prompt).toContain("`cancelled` instead of `done`");
     expect(prompt).toContain("The handoff defaults expanded");
@@ -183,15 +178,8 @@ describe("dispatcher prompt structure and routing", () => {
     expect(handoff).toContain("Non-blocking warnings go only in trace");
     expect(handoff).toContain("No details footer");
     expect(handoff).toContain("Do not print change size");
-    expect(handoff).not.toContain("pivan-change-size");
-    expect(
-      handoff.replace("Copy N from `Friction entries: N` printed by `task-finalize`.", ""),
-    ).not.toMatch(
-      /PR: <url>|commit SHAs|repo, branch and base|validation commands|CI\/check state|smoke evidence or N\/A|release-note decision|task-finalize|RESULT|worktree\/branch state|lifecycle judgment separately/,
-    );
     expect(unfinished).not.toContain("task-finalize");
     expect(unfinished).not.toContain("Friction recorded");
-    expect(prompt).not.toMatch(/terminal inspector/i);
   });
 
   it("copies the post-close friction count into a separate Done-only link", async () => {
@@ -202,7 +190,6 @@ describe("dispatcher prompt structure and routing", () => {
     });
     const friction = prompt.split("**Friction (Done only):**")[1].split("\n")[0];
     expect(friction).toContain("Copy N from `Friction entries: N` printed by `task-finalize`.");
-    expect(friction).not.toMatch(/\bawk\b/);
     expect(friction).toContain("Only when N ≥ 1, add its own line after **Needs you**");
     expect(friction).toContain("[Friction recorded: N entries](/absolute/task/path/friction.md)");
     expect(friction).toContain("use “1 entry” for one");

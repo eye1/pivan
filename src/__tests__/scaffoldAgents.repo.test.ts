@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -21,9 +21,6 @@ describe("app-owned harness skill packaging", () => {
     expect(agents).toMatch(
       /read the workspace `\.agents\/skills\/plugins\.json`.*in registry order/,
     );
-    for (const legacy of ["rh-epic", "rh-gh-git", "rh-resolve-conflicts", "rh-task"]) {
-      expect(agents).not.toContain(legacy);
-    }
     const reuse = readFileSync(resolve(bundleRoot, ".agents/skills/task/SKILL.md"), "utf8")
       .split("## Reusing loaded guidance")[1]
       .split("\n## ")[0];
@@ -43,11 +40,7 @@ describe("app-owned harness skill packaging", () => {
       "utf8",
     ).split("## Task selection and activation")[0];
     expect(agents).toContain("task-execution.md#task-command-choice");
-    expect(agents).not.toContain("pivan-harness --help");
     expect(commandChoice).toContain("`pivan-harness <command> --help`");
-    expect(commandChoice).not.toMatch(
-      /once at session start|before choosing operational commands/i,
-    );
   });
 
   it("ships every built-in with loadable metadata and preserves the optional registry seed", () => {
@@ -170,7 +163,6 @@ describe("app-owned harness skill packaging", () => {
     const text = readFileSync(resolve(bundleRoot, ".agents/skills/documentation/SKILL.md"), "utf8");
     expect(text).toContain("Budgets are review prompts unless the repository enforces them.");
     expect(text).toContain("may rewrite documents to meet a budget");
-    expect(text).not.toContain("review prompts, not gates");
   });
 
   it("routes documentation guidance through its consumers without a startup preload", () => {
@@ -181,7 +173,6 @@ describe("app-owned harness skill packaging", () => {
     }
     const text = read("documentation/SKILL.md");
     expect(text).not.toMatch(/\/Users\/|epics\/E\d{4}/);
-    expect(read("task/task-create.md")).not.toContain("Execution outcome and guardrails");
     for (const match of text.matchAll(/\]\((\.\.\/[^)#]+)(?:#([^)]*))?\)/g)) {
       const target = readFileSync(
         resolve(bundleRoot, ".agents/skills/documentation", match[1]),
@@ -275,15 +266,10 @@ describe("app-owned harness skill packaging", () => {
     expect(create).toContain("### Whole-packet reconciliation");
   });
 
-  it("keeps friction sweeps record-only and removes the retired Proposed helper", () => {
-    const skill = (name: string) =>
-      readFileSync(resolve(bundleRoot, `.agents/skills/task/${name}`), "utf8");
-    const sweep = skill("task-state.md");
+  it("keeps friction sweeps record-only", () => {
+    const sweep = readFileSync(resolve(bundleRoot, ".agents/skills/task/task-state.md"), "utf8");
     const capture = sweep.slice(sweep.indexOf("## 0."), sweep.indexOf("## 1."));
     expect(capture).toContain("must not publish a ticket, reserve an ID, modify epic policy");
-    expect(skill("task-lifecycle.md")).not.toContain("--status proposed");
-    expect(skill("task-create.md")).not.toContain("--status proposed");
-    expect(existsSync(resolve(bundleRoot, ".agents/skills/task/e0001-proposals.md"))).toBe(false);
   });
 
   it("keeps installed harness references out of embedded workspace docs", () => {

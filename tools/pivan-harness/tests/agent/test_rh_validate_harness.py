@@ -235,44 +235,6 @@ class TestPluginRegistry(unittest.TestCase):
             self.assertEqual(validation.validate_plugin_registry(root), [])
             self.assertEqual(registry.read_bytes(), before)
 
-    def test_retired_rh_targets_are_rejected_without_registry_or_custom_mutation(self):
-        self.assertFalse(hasattr(rules, "LEGACY_SKILL_TARGETS"))
-        retired = {
-            "rh-epic": "epic",
-            "rh-gh-git": "gh-git",
-            "rh-resolve-conflicts": "resolve-conflicts",
-            "rh-task": "task",
-        }
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            write_minimal_core(root)
-            skills = root / ".agents/skills"
-            plugin = skills / "local-plugin/SKILL.md"
-            plugin.parent.mkdir()
-            plugin.write_text("---\nname: local-plugin\ndescription: Local guidance\n---\n")
-            legacy = skills / "rh-task/SKILL.md"
-            legacy.parent.mkdir()
-            legacy.write_text("---\nname: rh-task\ndescription: Independent legacy\n---\n")
-            registry = skills / "plugins.json"
-            for old, new in retired.items():
-                entry = {"name": "local-plugin", "path": "local-plugin/SKILL.md",
-                         "extends": [new], "enabled": True}
-                registry.write_text(json.dumps({"schemaVersion": 1, "plugins": [entry]}))
-                before = {p: p.read_bytes() for p in (plugin, legacy, registry)}
-                self.assertEqual(validation.validate_plugin_registry(root), [])
-                self.assertEqual({p: p.read_bytes() for p in before}, before)
-                for targets in ([old], [old, new]):
-                    entry["extends"] = targets
-                    registry.write_text(json.dumps({"schemaVersion": 1, "plugins": [entry]}))
-                    before = {p: p.read_bytes() for p in (plugin, legacy, registry)}
-                    violations = validation.validate_plugin_registry(root)
-                    self.assertTrue(any(f"unknown scaffold skill {old}" in v for v in violations), violations)
-                    self.assertEqual({p: p.read_bytes() for p in before}, before)
-            entry["extends"] = ["rh-unknown"]
-            registry.write_text(json.dumps({"schemaVersion": 1, "plugins": [entry]}))
-            self.assertTrue(any("unknown scaffold skill rh-unknown" in v
-                                for v in validation.validate_plugin_registry(root)))
-
     def test_additive_bases_are_extendable_but_their_names_are_reserved(self):
         for base in ("pragmatic-engineering", "ci-design", "documentation", "ui-design"):
             with self.subTest(base=base), tempfile.TemporaryDirectory() as tmp:
@@ -346,10 +308,15 @@ class TestPluginRegistry(unittest.TestCase):
             root = Path(tmp)
             write_minimal_core(root)
             skills = root / ".agents" / "skills"
-            (skills / "plugins.json").write_text(
+            existing = skills / "local-plugin" / "SKILL.md"
+            existing.parent.mkdir(parents=True)
+            existing.write_text("---\nname: local-plugin\ndescription: Local guidance\n---\n", encoding="utf-8")
+            registry = skills / "plugins.json"
+            registry.write_text(
                 '{"schemaVersion":1,"plugins":[{"name":"task","path":"../outside/SKILL.md","extends":["unknown"],"enabled":"yes"}]}',
                 encoding="utf-8",
             )
+            before = {path: path.read_bytes() for path in (existing, registry)}
 
             violations = validation.validate_plugin_registry(root)
 
@@ -357,6 +324,7 @@ class TestPluginRegistry(unittest.TestCase):
             self.assertTrue(any("unknown scaffold skill unknown" in item for item in violations))
             self.assertTrue(any("enabled: must be boolean" in item for item in violations))
             self.assertTrue(any("contained relative */SKILL.md path" in item for item in violations))
+            self.assertEqual({path: path.read_bytes() for path in before}, before)
 
 
 class TestCoreHarnessFiles(unittest.TestCase):

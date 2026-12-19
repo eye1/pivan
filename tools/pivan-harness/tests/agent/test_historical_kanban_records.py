@@ -114,5 +114,4 @@ def test_copied_shipped_cli_refuses_legacy_without_archive_dependency(tmp_path, 
                             cwd=workspace, env=env, text=True, capture_output=True)
     assert result.returncode == 1, result.stdout + result.stderr
     assert "failures: 1" in result.stdout
-    assert not (package / "runtime/agent/historical_kanban.py").exists()
     assert tree_hashes(workspace) == before

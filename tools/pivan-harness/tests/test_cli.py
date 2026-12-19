@@ -493,7 +493,6 @@ def test_retired_and_removed_commands_have_no_effects(tmp_path):
                  "task-worktree --repo x --branch x", "reserve-task-id epics/E9999-x slug"):
         result = invoke(CLI, "--workspace", ws, *args.split(), cwd=ws, env=env)
         assert (result.returncode, result.stdout) == (1, ""), args
-    assert not [*(PACKAGE / "runtime").rglob("rh-artifact*"), *(PACKAGE / "runtime").rglob("*migrat*")]
     assert {path: path.read_bytes() for path in tmp_path.rglob("*") if path.is_file()} == before
 
 

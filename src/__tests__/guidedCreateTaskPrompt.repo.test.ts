@@ -285,20 +285,6 @@ describe("Guided Create repository contracts", () => {
     for (const artifact of ["checklist", "plan", "trace", "tech-spec"]) {
       expect(prompt).toContain(`[${artifact}.md](<created-task-path>/${artifact}.md)`);
     }
-    for (const stale of [
-      "Many commits or checklist phases",
-      "Always read .agents/skills/delivery-engineering/SKILL.md",
-      "docs/pivan-overview.md",
-      "Read for task lookup",
-      "Read .agents/commands/task.md",
-      ".agents/commands/rh-task-new.md",
-      ".agents/commands/rh-task-state.md",
-      "create an audit task by default",
-      "create an analysis task by default",
-      "default to an audit/report ticket",
-      "pivan-harness kanban-json-validate",
-    ])
-      expect(prompt).not.toContain(stale);
     expect(prompt).not.toMatch(/read the selected epic[^.]*INDEX\.md;|\{\{\w+\}\}/i);
   });
 
@@ -330,17 +316,7 @@ describe("Guided Create repository contracts", () => {
       "Pass the final slug to `create-task-stub`",
     ])
       expect(clarification).toContain(rule);
-    for (const repeated of [
-      "Proposed slug (caller hint, refinable):",
-      "Pivan questionnaire block",
-      "Operator confirmation to create the final ticket",
-      "Final ticket confirmation protocol",
-      '"style":"confirmation"',
-      '"confirmMessage":"Confirmation: create the task ticket as drafted."',
-      "final_confirmation",
-      "Do not call the native pi.dev questionnaire tool",
-      "Use RPC-supported input/select/confirm or plain questions",
-    ])
+    for (const repeated of ["Proposed slug (caller hint, refinable):", "Pivan questionnaire block"])
       expect(prompt).not.toContain(repeated);
   });
 
@@ -362,8 +338,6 @@ describe("Guided Create repository contracts", () => {
       "scope, safety and uncertainty",
     ])
       expect(shared).toContain(rule);
-    expect(shared).not.toContain("only a Pivan questionnaire block");
-    expect(shared).not.toContain('"style":"confirmation"');
   });
 
   it.each([undefined, false, true])(

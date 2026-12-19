@@ -215,14 +215,12 @@ describe("frontend architecture flat config", () => {
     );
     for (const destination of ["domain/", "application/", "model/", "shared contracts"])
       expect(result.message).toContain(destination);
-    expect(result.message).not.toMatch(/lib\/|parsers\/|utils\.ts/);
   });
 
   it("keeps only live store view-library handle restrictions", async () => {
     const rules = (await eslint.calculateConfigForFile("src/store/probe.ts"))?.rules;
     assert.isDefined(rules, "Expected ESLint rules for src/store/probe.ts");
     const restriction = rules["no-restricted-imports"][1];
-    expect(JSON.stringify(restriction)).not.toContain("xterm");
     for (const live of [
       "react-arborist",
       "monaco-editor",

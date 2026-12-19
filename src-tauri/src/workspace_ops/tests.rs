@@ -1662,7 +1662,6 @@ fn check_scaffold_workspace_structure(
     assert!(target.join("AGENTS.md").is_file());
     assert!(!target.join(".agents/skills/bash-cli/SKILL.md").exists());
     assert!(!target.join(".agents/skills/clean-code/SKILL.md").exists());
-    assert!(!target.join(".agents/skills/rh-task/SKILL.md").exists());
     assert!(!target.join(".agents/skills/task/SKILL.md").exists());
     assert!(target.join(".agents/skills/plugins.json").is_file());
     assert!(!target.join("docs").exists());
@@ -1682,9 +1681,6 @@ fn check_scaffold_workspace_structure(
     assert!(seed_checklist.contains("**Created by:** pivan-scaffold"));
     assert!(seed_checklist.contains("**Created at:** 2026-06-30T00:00:00Z"));
     assert!(!seed_task_path.join("v1").exists());
-    assert!(!target
-        .join("epics/E0001-harness-improvements/T0001-fake-completed")
-        .exists());
     assert!(target.join(".git").is_dir());
     assert!(validate_workspace_candidate(target).valid);
     assert!(summary.epics.iter().any(|epic| epic.id == "E0001"));

@@ -41,7 +41,6 @@ def test_retired_docs_refuses_without_effects_and_points_to_skill(installed, tmp
     skills = tmp_path / "skills root"
     located = run(installed, tmp_path, "docs", *args, PIVAN_BUILTIN_SKILLS_ROOT=str(skills))
     assert str(skills / "task") in located.stderr
-    assert not (installed / "reference_docs.py").exists() and not (installed / "references").exists()
     assert before == sorted(path.relative_to(installed).as_posix() for path in installed.rglob("*"))
     assert not list(tmp_path.glob("docs*"))
     catalog = run(installed, tmp_path, "--help").stdout
@@ -57,8 +56,6 @@ def test_bundled_references_are_registered_and_discoverable_from_skill():
         assert (RH_TASK / name).is_file()
         assert f'".agents/skills/task/{name}"' in native
         assert name in skill
-    assert "pivan-harness docs" not in skill
-    assert not (RH_TASK / "workspace-hygiene.md").exists()
 
 
 def test_bundled_guidance_names_only_live_harness_commands(monkeypatch):

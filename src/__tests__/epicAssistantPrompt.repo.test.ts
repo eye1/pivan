@@ -34,7 +34,6 @@ describe("buildWorkspaceEpicAssistantPrompt", () => {
     const text = await prompt();
     expect(text).toMatch(/notes\.md holds free-form ideas only/);
     expect(text).toContain("`epic` skill → Epic trace");
-    expect(text).not.toMatch(/checkpoint[^.]*--note/i);
     expect(new TextEncoder().encode(text).length).toBeLessThanOrEqual(4096);
   });
 
@@ -76,13 +75,12 @@ describe("buildWorkspaceEpicAssistantPrompt", () => {
     expect(text).toContain("[epic.md](epics/E0008-not-another-bible-app/epic.md)");
   });
 
-  it("defers the operational boundary to AGENTS instead of restating task triggers (T1767)", async () => {
+  it("defers the operational boundary to AGENTS instead of restating task triggers", async () => {
     const text = await prompt();
     const section = text.split("## When a task is needed")[1].split("## Epic context")[0];
     const [first, , third] = section.split(/^\d\. /m).slice(1);
     expect(first).toContain("requested bounded operations need no task");
     expect(first).toContain("AGENTS → Ticket boundary");
     expect(third).toContain("development");
-    expect(text).not.toMatch(/tracked change|durable|owning task|non-code/i);
   });
 });

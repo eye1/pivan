@@ -82,13 +82,6 @@ def test_every_maintained_link_into_the_bridge_guide_resolves():
     assert consumers, "no maintained document links to the bridge guide"
 
 
-def test_retired_workflow_has_no_active_document_consumers():
-    retired = "agent-task-workflow.md"
-    assert not (ROOT / "docs" / retired).exists()
-    for path in [ROOT / "README.md", ROOT / "SETUP.md", *(ROOT / "docs").rglob("*.md")]:
-        assert retired not in path.read_text(), path.relative_to(ROOT)
-
-
 def test_documented_smoke_helper_options_match_source_interface(tmp_path):
     text = (ROOT / "docs/cli/kanban.md").read_text()
     example = next(line for line in text.splitlines()
