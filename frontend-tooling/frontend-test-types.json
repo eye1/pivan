@@ -344,7 +344,10 @@
     "src/__tests__/PiToolPreviewWrapping.test.tsx": 6123,
     "src/__tests__/ProjectTreePanel.test.tsx": 3436,
     "src/__tests__/ProjectTreePanelDirect.test.tsx": 27254,
-    "src/__tests__/QuestionnaireToolWidget.test.tsx": 25987,
+    "src/__tests__/QuestionnaireToolWidget.test.tsx": {
+      "bytes": 27442,
+      "reason": "Covers autocapitalize, autocorrect, and spellcheck attributes on single-select Other, multi-select Other, ordinary comment, and confirmation comment fields."
+    },
     "src/__tests__/QuitConfirmation.test.tsx": 5623,
     "src/__tests__/ReadOnlyDiffViewer.test.tsx": 9327,
     "src/__tests__/ReadOnlyDiffViewerReuse.test.tsx": 4034,
