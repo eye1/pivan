@@ -37,7 +37,6 @@ import { selectPiSessionTimingForSession } from "../features/session-interaction
 import { createTestStore } from "./factories/store";
 import { measurementFixture } from "./factories/piResponseMeasurement";
 import { CockpitCallStatistics } from "../features/cockpit/ui/CockpitCallStatistics";
-import { sampleTimingPresentation } from "../features/cockpit/domain/timingPresentation";
 
 afterEach(() => {
   cleanup();
@@ -62,14 +61,10 @@ function session() {
 }
 
 describe("exclusive current-connection timing", () => {
-  it("binds only empty native coverage, classifies raw arguments/thinking and rejects attachment or restore cuts", () => {
+  it("classifies native stream subtypes and retains their totals across matching attachment", () => {
     const { store, at, timing, totals } = session();
     store.dispatch(turnRunning("a"));
-    const publish = (
-      sequence: number,
-      subtype: "text" | "arguments" | "thinking" | null,
-      activeTokens: number,
-    ) => {
+    const publish = (sequence: number, subtype: "text" | "arguments" | "thinking" | null) => {
       store.dispatch(
         responseMeasurementReceived({
           sessionId: "a",
@@ -79,28 +74,20 @@ describe("exclusive current-connection timing", () => {
             sequence,
             attempt: 1,
             phase: subtype ? "streaming" : "waiting",
-            completed: null,
-            firstMs: null,
-            lastMs: null,
-            modelOutput: {
-              finalizedTokens: 0,
-              finalizedAttempts: 0,
-              activeTokens,
-              complete: true,
-              subtype,
-            },
+            firstMs: subtype === "text" || subtype === "arguments" ? 100 : null,
+            modelOutput: { subtype },
           }),
         }),
       );
     };
-    publish(1, null, 0);
-    expect(timing()?.outputGeneration).toBe(9);
+    publish(1, null);
+    expect(timing()?.phase).toBe("wait");
     at(2000);
-    publish(2, "text", 2);
+    publish(2, "text");
     at(4000);
-    publish(3, "thinking", 2);
+    publish(3, "thinking");
     at(14000);
-    publish(4, "arguments", 8);
+    publish(4, "arguments");
     at(22000);
     expect(totals()?.split).toEqual({ thinking: 10000, text: 2000, arguments: 8000 });
     store.dispatch(responsePhaseChanged({ sessionId: "a", phase: "output" }));
@@ -108,127 +95,38 @@ describe("exclusive current-connection timing", () => {
     const baseline = captureSessionTiming(timing()!, "a", "/saved/a", 22000, 9)!;
     store.dispatch(sessionPathUpdated({ sessionId: "a", sessionPath: "/saved/a" }));
     store.dispatch(piRpcSlice.actions.recoveryTimingApplied(baseline));
-    expect(timing()?.outputGeneration).toBeNull();
-    publish(5, "arguments", 8);
-    expect(timing()?.outputGeneration).toBeNull();
-    const fresh = session();
-    fresh.store.dispatch(turnRunning("a"));
-    fresh.store.dispatch(
-      responseMeasurementReceived({
-        sessionId: "a",
-        receivedAt: Date.now(),
-        measurement: measurementFixture({
-          generation: 9,
-          attempt: 1,
-          modelOutput: {
-            finalizedTokens: 0,
-            activeTokens: 8,
-            finalizedAttempts: 0,
-            complete: true,
-            subtype: "arguments",
-          },
-        }),
-      }),
-    );
-    expect(fresh.timing()?.outputGeneration).toBeNull();
+    expect(totals()?.split).toEqual({ thinking: 10000, text: 2000, arguments: 8000 });
+    publish(5, "arguments");
+    expect(totals()?.split).toEqual({ thinking: 10000, text: 2000, arguments: 8000 });
   });
-  it("invalidates only a newer malformed cut, not duplicate or stale native facts", () => {
-    const { store, timing } = session();
+
+  it("keeps the previous timing and sequence on stale or malformed observations", () => {
+    const { store, at, timing } = session();
     store.dispatch(turnRunning("a"));
     const measurement = measurementFixture({
       generation: 3,
       sequence: 1,
-      attempt: 1,
       phase: "waiting",
       firstMs: null,
-      lastMs: null,
-      modelOutput: {
-        finalizedTokens: 0,
-        activeTokens: 0,
-        finalizedAttempts: 0,
-        complete: true,
-        subtype: null,
-      },
+      modelOutput: { subtype: null },
     });
     const publish = (m: typeof measurement) =>
       store.dispatch(
-        responseMeasurementReceived({ sessionId: "a", measurement: m, receivedAt: Date.now() }),
-      );
-    publish(measurement);
-    expect(timing()?.outputGeneration).toBe(3);
-    publish({ ...measurement, modelOutput: { ...measurement.modelOutput!, activeTokens: NaN } });
-    expect(timing()?.outputGeneration).toBe(3);
-    publish({
-      ...measurement,
-      sequence: 2,
-      modelOutput: { ...measurement.modelOutput!, activeTokens: NaN },
-    });
-    expect(timing()?.outputGeneration).toBeNull();
-    expect(store.getState().piRpc.sessions.a.responseMeasurement?.measurement.sequence).toBe(1);
-  });
-
-  it("accepts complete native attachment pairs independently of timing and rejects newer malformed pairs", () => {
-    const { store, timing } = session();
-    const measurement = measurementFixture({
-      generation: 7,
-      modelOutput: {
-        rateBasis: "nativeDelivery",
-        finalizedTokens: 30,
-        activeTokens: 10,
-        finalizedAttempts: 1,
-        complete: true,
-        subtype: "text",
-        decode: { basis: "nativeChunks", tokens: 20, elapsedMs: 1000 },
-      },
-    });
-    const publish = (sequence: number, elapsedMs = 1000) =>
-      store.dispatch(
         responseMeasurementReceived({
           sessionId: "a",
+          measurement: m,
           receivedAt: Date.now(),
-          measurement: {
-            ...measurement,
-            sequence,
-            modelOutput: {
-              ...measurement.modelOutput!,
-              decode: { basis: "nativeChunks", tokens: 20, elapsedMs },
-            },
-          },
         }),
       );
-    const rate = () =>
-      sampleTimingPresentation(
-        {
-          timing: timing(),
-          measurement: store.getState().piRpc.sessions.a.responseMeasurement?.measurement,
-        },
-        Date.now(),
-      ).outputRate;
-    publish(1);
-    expect(timing()?.outputGeneration).toBeNull();
-    expect(rate()).toBe(20);
-    publish(1, 0);
-    expect(rate()).toBe(20);
-    publish(2, 0);
-    expect(rate()).toBeNull();
-    publish(3);
-    expect(rate()).toBe(20);
-    store.dispatch(
-      responseMeasurementReceived({
-        sessionId: "a",
-        receivedAt: Date.now(),
-        measurement: {
-          ...measurement,
-          sequence: 4,
-          modelOutput: { ...measurement.modelOutput!, rateBasis: "generationUnavailable" },
-        },
-      }),
-    );
-    expect(rate()).toBeNull();
-    publish(3);
-    expect(rate()).toBeNull();
-    store.dispatch(sessionDisconnected("a"));
-    expect(rate()).toBeNull();
+    publish(measurement);
+    const previous = timing();
+    at(2000);
+    publish({ ...measurement, phase: "streaming", modelOutput: { subtype: "text" } });
+    publish({ ...measurement, sequence: 2, modelOutput: { subtype: "text" } });
+    expect(timing()).toBe(previous);
+    expect(store.getState().piRpc.sessions.a.responseMeasurement?.measurement.sequence).toBe(1);
+    publish({ ...measurement, sequence: 2, phase: "streaming", modelOutput: { subtype: "text" } });
+    expect(timing()?.streamSubtype).toBe("text");
   });
 
   it("retains only captured observations across a reset gap and resumes confirmed phases", () => {
@@ -705,9 +603,9 @@ describe("exclusive current-connection timing", () => {
     expect(row.textContent).toContain("$0.00");
     expect(
       row.querySelectorAll(".cockpit-call-statistics-metrics dt, .cockpit-timing dt"),
-    ).toHaveLength(7);
+    ).toHaveLength(6);
     expect(row.querySelectorAll(".cockpit-context-composition dt")).toHaveLength(1);
-    expect(row.querySelectorAll('[tabindex="0"]')).toHaveLength(9);
+    expect(row.querySelectorAll('[tabindex="0"]')).toHaveLength(8);
     expect(row.querySelector("details, summary")).toBeNull();
     expect(row.querySelector("[aria-live]")).toBeNull();
     act(() => vi.advanceTimersByTime(9999));

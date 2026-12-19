@@ -63,7 +63,7 @@ it("samples timing without throttling accepted facts and wires call/tool complet
           },
           liveResponse: { phase: "streaming", tools: {}, compacting: false },
           responseMeasurement: {
-            measurement: measurementFixture({ completed: null }),
+            measurement: measurementFixture(),
             receivedAt: 100000,
           },
           sessionTiming: {
@@ -94,7 +94,7 @@ it("samples timing without throttling accepted facts and wires call/tool complet
       store.dispatch(
         responseMeasurementReceived({
           sessionId: "rpc-1",
-          measurement: measurementFixture({ sequence: i + 1, completed: null }),
+          measurement: measurementFixture({ sequence: i + 1 }),
           receivedAt: Date.now(),
         }),
       );
@@ -110,7 +110,10 @@ it("samples timing without throttling accepted facts and wires call/tool complet
     store.dispatch(
       responseMeasurementReceived({
         sessionId: "rpc-1",
-        measurement: measurementFixture({ sequence: 5 }),
+        measurement: measurementFixture({
+          sequence: 5,
+          callStatistics: partialCoverageCallStatisticsFixture(),
+        }),
         receivedAt: Date.now(),
       }),
     ),
@@ -181,7 +184,7 @@ it("forwards session-owned response measurements through the connected General w
   );
   expect(screen.getByLabelText("Session call statistics").textContent).not.toContain("Retrying");
   const statistics = screen.getByLabelText("Session call statistics");
-  expect(statistics.textContent).toMatch(/Avg first1s.*Output—/);
+  expect(within(statistics).getByText("Avg first").nextElementSibling?.textContent).toBe("1s");
   expect(statistics.querySelector(".cockpit-call-statistics-metrics")?.textContent).not.toMatch(
     /Saved|Restored|Saving|Ephemeral|Unavailable/,
   );
@@ -196,7 +199,6 @@ it("forwards session-owned response measurements through the connected General w
     "Cache hit",
     "Calls",
     "Avg first",
-    "Output",
     "Nohup calls",
     "Total",
     "Model wait",

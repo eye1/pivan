@@ -357,25 +357,6 @@ impl Statistics {
         self.order.push_back(record.key);
         self.records.insert(record.key, record);
     }
-    pub fn late_usage(&mut self, key: Key, output: Option<f64>) -> bool {
-        let Some(output) = output.filter(|&n| valid_number(n)) else {
-            return false;
-        };
-        let Some(record) = self.records.get_mut(&key) else {
-            return false;
-        };
-        if record.outcome != Outcome::Completed || record.output_tokens.is_some() {
-            return false;
-        }
-        record.output_tokens = Some(output);
-        if let Some(duration) = record.duration_ms.filter(|&d| d > 0) {
-            self.summary.output_tokens_sum += output;
-            self.summary.rate_duration_ms_sum += to_number(duration);
-            self.summary.rate_measured_count += 1;
-        }
-        self.revision += 1;
-        true
-    }
     pub fn saved(&self) -> SavedStatistics {
         SavedStatistics {
             summary: self.summary.clone(),

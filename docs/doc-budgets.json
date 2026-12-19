@@ -76,7 +76,7 @@
     {
       "path": "docs/integration-event-sources.md",
       "section": "(file)",
-      "bytes": 85017,
+      "bytes": 84053,
       "reason": "Move watcher and native Git event contracts into their own guides, retaining a shared event routing map."
     },
     {
@@ -136,7 +136,7 @@
     {
       "path": "docs/response-measurements.md",
       "section": "## Current-connection exclusive timing totals",
-      "bytes": 14413,
+      "bytes": 14408,
       "reason": "On the next timing-contract change, split exclusive timing attribution from diagnostic examples and evidence interpretation."
     },
     {

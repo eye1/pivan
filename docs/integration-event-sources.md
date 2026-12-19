@@ -86,26 +86,14 @@ not global storage. The dedicated picker uses the originating model's capabiliti
 
 ## Response delivery measurements
 
-The native raw-receipt adapter emits bounded additive `response_measurement`
-progress facts before preview/frame coalescing. Receipt times belong to underlying
-stdout reads, not later per-line JSON/tokenizer processing; buffered records from
-one read share a clock cut. Standard JSONL framing and event order are unchanged. Session Redux and the sibling
-measurement selector supply the same shared General/Session indicators without
-changing run liveness, wait projection or settlement. Native runtime-only
-`modelOutput.rateBasis` comes from identified authoritative provider facts: Claude Code
-admits `upstreamStream` only when existing events carry strictly validated
-`streamTiming: { basis: anthropicSse, receivedMs }` from the pinned upstream-chunk
-observer; CLI/final replay never carries it. Matched `upstreamChunks` token/time sums
-remain valid across native batching and successive Claude calls. Missing/legacy
-source facts stay `generationUnavailable`; other identified providers retain
-`nativeDelivery`/`nativeChunks`, and missing/foreign identity is `unknown`.
-The frontend validates the basis pair rather than promoting native receipt timing
-into upstream evidence. Meaning switches discard mixed decode epochs, not
-independent counters or Session liveness. Source timing is approximate observed
-streaming, not exact remote compute; phase clocks remain independent.
-Final output usage is
-correlated independently of transcript projection; incremental usage is not a
-live token count. See [measurement definitions and limits](response-measurements.md).
+The native raw-receipt adapter publishes additive `response_measurement` facts
+for response phase, first-output wait and call statistics before preview/frame
+coalescing. Buffered records from one underlying stdout read share a receipt.
+Standard JSONL framing and event order are unchanged. Session Redux owns the
+accepted observation, and Session and Cockpit consume it without changing
+run liveness or settlement. Typed, correlated output boundaries keep the separate
+frontend phase clock informed of text, arguments and thinking. See
+[measurement definitions and limits](response-measurements.md).
 
 ## Live model-wait projection
 

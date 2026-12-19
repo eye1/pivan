@@ -59,7 +59,6 @@ describe("Pi aggregate session usage", () => {
     expect(pill.title).toBe("Percentage of recorded input tokens read from cache.");
     pill.focus();
     expect(document.activeElement).toBe(pill);
-    expect(screen.getByText("Output").parentElement?.textContent).toBe("Output—");
   });
 
   it("replaces snapshots idempotently, isolates identities and keeps stable projections", () => {

@@ -118,7 +118,6 @@ it("routes live RPC status and only this session’s measurements into the Sessi
   expect(bar.querySelector(".pi-status-primary .pi-response-measurements")).toHaveTextContent(
     "First 2.0s",
   );
-  expect(bar).toHaveTextContent("Live 36 tok/s");
   expect(bar).not.toHaveTextContent(/Last |Retrying/);
   expect(bar.querySelectorAll(".pi-response-measurements")).toHaveLength(1);
 });

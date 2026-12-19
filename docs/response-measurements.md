@@ -1,4 +1,3 @@
-
 # Shared response delivery indicators
 
 Session's CLI status bar retains `ResponseMeasurementIndicators` beside its left
@@ -13,70 +12,33 @@ Incidental hover hints are short authored explanations, not clipped definitions.
 Indicators retains concise metric/timing hints, but no Measurement details or Timing
 details disclosure or replacement help control. Measurement definitions and
 coverage remain documented below.
-Response delivery chips similarly open their full definition deliberately, retaining
-live BPE versus final provider-usage distinctions and the full execution identity.
-No calculation, eligibility, refresh, saved/current-connection lifetime or unavailable
-versus zero semantics change. Numeric updates do not announce help on every tick.
+Response timing chips expose their timing basis or full execution identity on
+request. Numeric updates do not announce help on every tick.
 
 ## Observations, not provider benchmarks
 
 - Native stdout reads timestamp arriving bytes with `Instant`, before JSONL
-  parsing, tokenization, tool-preview accumulation or frontend batching. All records
-  already available in one underlying read share that receipt; a fragmented record
-  uses its final bytes' receipt. Local work between buffered lines is not delivery time.
-  The selected Pi runtime (verified on 1.5.0)
-  emits `turn_start` before request preparation; this is the observation start.
-  Assistant `message_start` may occur only when provider streaming starts and is
-  used for correlation, **not** to discard first-output wait.
-- `Live N tok/s` counts only matching `text_delta` text using offline
-  cl100k BPE (`tiktoken-rs` 0.7, MIT). Its bundled vocabulary requires no runtime
-  downloads. Different model tokenizers, hidden reasoning and fixed-block boundaries
-  mean this is an approximation, never an exact provider token counter. Only one
-  UTF-8-safe 4096-byte block is retokenized; sealed blocks retain counts, not content.
-  The recent window is five seconds of eligible output time with 100ms cumulative-count
-  buckets (at most 53 samples including the baseline). Matching `text_start` opens timing;
-  `text_end` closes it on the same native receipt clock. Time before the first chunk and
-  within-block silence count; gaps between blocks, thinking and tool arguments/execution do not.
-  Block indices prevent overlap/repeated boundaries from adding time. Missing, unmatched or
-  backwards boundaries invalidate the text estimate rather than infer an interval.
-  While eligible output is active, silence ages/decays the numerator; neither
-  final provider usage nor repeated accumulated tool previews enter it. The Session
-  CLI shows Live only when this numeric estimate is available, including valid or
-  rounded zero during silence; it never shows an empty `Live —` chip.
-- No Last chip, disclosure or empty slot is projected, even when numeric
-  Live is unavailable. Completed text token counts and matching positive text
-  start/end intervals remain collected independently for compatible saved-summary
-  recovery, not the corrected Indicators Output denominator. Initial wait before
-  text_start, thinking and tools are excluded from Live; text-start-to-first-chunk
-  wait is included. Provider-combined output is never substituted. Thinking-only attempts provide neither a text rate nor a
-  First sample; tool arguments can establish First without text throughput.
-  Wait and First remain independent. The last-output receipt remains an internal
-  fact; no Gap badge or tooltip is projected either. A group with no current labels
-  or valid execution timer renders nothing; execution-only groups retain Executing.
-- `Wait` grows through thinking until the first supported nonempty text/tool-argument
-  delta; `First` then freezes. Thinking and empty starts do not count. The retained last-output time remains available to the
-  completed measurement model but is not presented as a live gap. Receipt-calibrated
-  frontend display ages add to native relative offsets, never subtract epochs from
-  native clocks. Backwards or greater-than-60-second extrapolation is unavailable
-  until new facts. This conservative suspension bound is not a provider timeout.
-- Tools, retry backoff, questions and compaction invalidate the active observation.
-  Only a credible subsequent `turn_start` restarts it. Tools/Retrying/Compacting
-  replace current rates, not a fabricated zero. Generic retry is not rate limiting;
-  the existing native diagnostic classifier supplies the explicit rate-limit flag.
-
-Same-millisecond or upstream-buffered receipt can provide no positive interval, so its
-rate is unavailable, not padded, capped or claimed as provider generation speed. A
-measured positive empty text block is known zero; missing evidence is not zero. Each
-block's token count is sealed separately, using the existing bounded estimator.
+  parsing, tool-preview accumulation or frontend batching. All records already
+  available in one underlying read share that receipt; a fragmented record uses
+  its final bytes' receipt. Local work between buffered lines is not delivery time.
+  Pi emits `turn_start` before request preparation. Assistant `message_start`
+  correlates later facts without resetting the observation start.
+- `Wait` grows through thinking until the first nonempty text or tool-argument
+  delta; `First` then freezes. Thinking and empty starts do not count.
+  Frontend extrapolation adds time since receipt to the native relative wait.
+  A backwards clock or a wait sample older than 60 seconds is unavailable until
+  new facts arrive. This is a presentation bound, not a provider timeout.
+- Tools, retry backoff, questions and compaction end the current observation.
+  Only a credible subsequent `turn_start` restarts it. Generic retry is not
+  rate limiting; the native diagnostic classifier supplies that explicit flag.
+  A group with no current label or valid execution timer renders nothing.
 
 ## Identity, ownership and ordering
 
-The pure domain accumulator accepts supplied times and tokenization. The native
-adapter recognizes the existing wire shape, correlates assistant identity (timestamp,
-then message/response ID) and projects only typed numeric/state facts. It does not
-forward output text or arbitrary provider metadata. Duplicate finals cannot change
-elapsed duration; a correlated late final usage may fill a missing count once.
-Error/aborted/incomplete attempts never replace the last completed result.
+The pure domain accumulator accepts supplied times. The native adapter correlates
+assistant identity (timestamp, then message/response ID) and projects typed
+numeric/state facts without forwarding output text or arbitrary provider metadata.
+Duplicate finals do not recount a call or change its observed duration.
 
 Measurement facts travel as additive `response_measurement` progress payloads.
 Streaming snapshots are latest-only in the existing frontend frame/16ms buffer,
@@ -92,9 +54,9 @@ checks reject stale facts. The sibling selector avoids status-snapshot cache chu
 Live observations remain transient. The separately bounded numeric session summary below
 adds local metadata persistence, not a provider request, telemetry upload, retry or navigation.
 
-The shared indicator child owns only a 250ms presentation clock. Intersection and
+The shared indicator child owns a 250ms presentation clock for Wait and Executing. Intersection and
 page visibility stop it for hidden docks/windows; clocks never dispatch provider
-facts. Both status regions wrap; labels retain units/approximation and tooltips
+facts. Both status regions wrap; labels retain units and tooltips
 explain bases. There are no per-tick live-region announcements.
 
 ## Live tool execution timer
@@ -116,7 +78,6 @@ Elapsed seconds are nonnegative frontend-observed wall time, not CPU/provider co
 whole-turn elapsed or detailed historical tool duration. Tooltips identify the chosen
 tool and this basis. Feed tool rows have no live timers and no time-based STALE state;
 actual running/streaming/result/error routes and AI Trace inspection remain intact.
-Existing model-rate formulas and completed timing statistics are unchanged.
 
 ## Completed tool duration
 
@@ -141,21 +102,18 @@ smoke proves mapping/presentation, not real execution latency or installed adopt
 
 ## Numbers-only session statistics
 
-**Layout.** Indicators (not the compact Session status bar) shows metrics in compact three-column tracks: Cost/Cache hit/Calls, then Avg first/Output/Nohup calls, then optional Compactions and Operator replies (sharing a row when they fit). A coordinated timing region centers reported Total in a five-category donut with the legend Model wait → Model stream → Tool execute → Operator wait → Unknown. Regions sit side by side when wide and reflow as whole regions when narrow; values stay on one line. Operator wait appears only in timing. Total first, Response, measurement-coverage counts, pending annotations and Retries/Failures are collected but not rendered. Short hints are available on pointer/focus, without per-tick announcements or a storage-status caption.
+**Layout.** Indicators (not the compact Session status bar) shows metrics in compact three-column tracks: Cost/Cache hit/Calls, then Avg first/Nohup calls, then optional Compactions and Operator replies (sharing a row when they fit). A coordinated timing region centers reported Total in a five-category donut with the legend Model wait → Model stream → Tool execute → Operator wait → Unknown. Regions sit side by side when wide and reflow as whole regions when narrow; values stay on one line. Operator wait appears only in timing. Total first, Response, measurement-coverage counts, pending annotations and Retries/Failures are collected but not rendered. Short hints are available on pointer/focus, without per-tick announcements or a storage-status caption.
 
 **Definitions.**
 
 - **Calls**: distinct observed response attempts, including pending work.
 - **Avg first**: known request-preparation-to-first-text/tool-argument waits (including preceding thinking) divided by their count. Old any-output samples never enter it. Below an hour it shows tenths (`37.6s`, `1m 08.4s`), from an hour whole minutes (`1h 00m`); measured zero is `0s`, none measured is `—`. Total first-output wait is a subset of model-response time, which stops before tools, backoff, questions or compaction and is not session elapsed time.
-- **Output**: the aggregate tok/s of all measured non-thinking output (text plus raw tool-call arguments), as a ratio of sums, never a mean of call rates: 60 tokens over 3 s plus 40 over 1 s is `(60 + 40) / (3 + 1) = 25 tok/s`. Thinking, model wait and tool execution are excluded; it covers accumulated live measurements, not the whole saved transcript. Unmeasurable output is never counted as zero.
 
-**Output basis.** For **Claude Code**, the pinned producer stamps each upstream SSE chunk on receipt (`streamTiming: { basis: anthropicSse, receivedMs }`), so identified text/tool streams can give an **approximate upstream-stream rate** (`upstreamChunks`); without these facts Output is `—`. **Other identified providers** use native chunk receipts (`nativeChunks`). Missing or uncorrelated provider identity is `unknown` and unavailable. The basis is `modelOutput.rateBasis` (`upstreamStream`, `nativeDelivery`, `generationUnavailable`, `unknown`), decided from the identified assistant start and validated source facts, never from labels or plausibility; a basis change starts a fresh, explicitly partial epoch without resetting Calls, First or Live.
+Counters update at semantic boundaries without history scans; the latest 200
+numeric records are kept in a FIFO, and eviction never subtracts lifetime totals.
+Retry ordinals deduplicate within a cycle.
 
-**Measured population.** Per content block, tokens present at the first nonempty receipt are excluded, and the remaining bounded cl100k estimate is divided by the first-to-last receipt interval (estimates 5 at 1000 ms, 9 at 1500 ms, 15 at 2000 ms give 10 tokens / 1 s). Single-chunk or same-timestamp blocks contribute nothing, so no eligible interval shows `—`; several deltas from one upstream chunk cannot manufacture an interval, while source-tagged chunks keep their real interval even when batched later. There is no cap, padding, smoothing or minimum duration, so closely spaced receipts can give high rates. Reliably observed failed/cancelled/interrupted output counts; repeated finals or late usage never recount. Broken boundaries, identity, backwards time or incomplete population invalidate the affected epoch; for qualified upstream streams a temporarily negative estimate is excluded (tokens and time together) rather than clamped. An unchanged trustworthy estimate over a positive interval is known `0 tok/s`.
-
-**Sampling and storage.** The existing 10-second visibility-aware sampler samples the token/time pair and its basis together; render batching and phase clocks do not change it. DEV builds expose `data-output-tokens`, `data-output-receipt-ms` and `data-output-sampled-at`. Output decode pairs are runtime-only: legacy/restored histories give `—`, never an old-arithmetic fallback, and same-native attachment can reuse a validated snapshot. Counters update at semantic boundaries without history scans; the latest 200 numeric records are kept in a FIFO, and eviction never subtracts lifetime totals. Retry ordinals deduplicate within a cycle.
-
-**Persistence.** Native `response-measurements/v1/` holds versioned atomic numeric snapshots keyed by a SHA-256 of transcript path, workspace and session-header ID. Text-only rates use envelope v3 in `<identity-hash>.text.json`; the legacy `<identity-hash>.json` is left unchanged and read only when the v3 file is absent. Corrupt or unsupported data stays unavailable and is never overwritten. Only explicit saved-session associations restore snapshots, after validating paths, schema, bounds and consistency; unsaved sessions get no invented history. One native worker serializes restore and coalesced writes; epoch checks reject stale restores, and a pending attempt saved at shutdown becomes incomplete on reopen. New/switch/fork identities stay isolated; clearing activity keeps statistics; deleting a provider session leaves no reconstructed summary. All counts are observations since collection began.
+**Persistence.** Native `response-measurements/v1/` holds versioned atomic numeric snapshots keyed by a SHA-256 of transcript path, workspace and session-header ID. The writer uses envelope v3 in `<identity-hash>.text.json`; the legacy `<identity-hash>.json` is left unchanged and read only when the v3 file is absent. Existing optional numeric fields remain readable in their original schema. Corrupt or unsupported data stays unavailable and is never overwritten. Only explicit saved-session associations restore snapshots, after validating paths, schema, bounds and consistency; unsaved sessions get no invented history. One native worker serializes restore and coalesced writes; epoch checks reject stale restores, and a pending attempt saved at shutdown becomes incomplete on reopen. New/switch/fork identities stay isolated; clearing activity keeps statistics; deleting a provider session leaves no reconstructed summary. All counts are observations since collection began.
 
 ## Recorded Nohup calls
 
@@ -208,7 +166,7 @@ until matching stats arrive. The Redux path guard also rejects a late old-path c
 path update. Workflow disposal prevents late publication. Older/missing usage stays
 unavailable rather than fabricating zero or deriving cache counts from cost.
 
-Unlike Calls/Output and saved native timing summaries, this percentage covers Pi's
+Unlike Calls and saved native timing summaries, this percentage covers Pi's
 available recorded session usage, not "since measurement collection began". It
 neither proves complete provider accounting nor measures cache effectiveness as a
 provider benchmark. No extra polling, provider requests or persistence are added.
@@ -278,7 +236,7 @@ Date.now basis as stream updates and confirmed tool receipts), not native relati
 offsets or provider/CPU compute. Accepted response measurements can establish
 wait/first output at application time, but do not change native statistics, run
 liveness or Session status. Buffered measurements keep their original receivedAt
-for rate/Wait/First calibration only; replaying that earlier receipt into phase
+for Wait/First calibration only; replaying that earlier receipt into phase
 accounting would falsely signal a backwards clock after stream publication.
 Batching latency is not provider timing precision, and consecutive batches never
 backdate phase transitions across already-applied facts. No transcript scans or
@@ -544,12 +502,11 @@ timing/counter/Session usage-bar semantics.
 
 ## Evidence and limitations
 
-Deterministic domain/native tests protect formulas, exclusions, bounded memory,
-Unicode/chunk behavior and correlation. Frontend tests cover decay, missing/zero,
-malformed facts, session lifetime, workflow settlement and connected General/Session
-prop delivery. `pi_error_rpc_driver.py` accepts `measurement` and
-`measurement-missing`; `pi_measurement_rpc_fixture.py` documents controlled gates
-for native-to-app smoke without credentials or provider calls. The driver also
-supports ordinary new/switch session commands for saved-summary restore and
-identity-isolation smoke through the real native command path. Fixture smoke is not
+Deterministic domain/native tests protect receipt framing, first-output waits,
+call outcomes and compatible save/restore. Frontend tests cover status clocks,
+malformed facts, session lifetime and connected Session/Indicators presentation.
+The [measurement fixture](dev-bridge/session-fixtures.md#text-stream-measurement-smoke)
+exercises raw events through the app without credentials or provider calls. The
+driver also supports saved-summary restore and identity isolation through the
+native new/switch commands. Fixture smoke is not
 live-provider benchmarking or proof of installed-app availability.

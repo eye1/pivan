@@ -94,15 +94,6 @@ export function CockpitCallStatistics({
         : "—",
     },
     {
-      label: "Output",
-      hint: sample.generationUnavailable
-        ? "Claude Code streaming speed unavailable; upstream timing missing or unmeasurable."
-        : sample.upstreamStream
-          ? "Approximate average upstream text and tool-argument streaming speed; excludes thinking and replay."
-          : "Estimated speed of measurable streamed text and tool arguments; some excluded; — when unavailable.",
-      value: sample.outputRate !== null ? `${Math.round(sample.outputRate)} tok/s` : "—",
-    },
-    {
       label: "Nohup calls",
       hint: nohupHint,
       value: nohupValue,
@@ -130,13 +121,6 @@ export function CockpitCallStatistics({
       ref={element}
       className="cockpit-session-widget cockpit-call-statistics"
       aria-label="Session call statistics"
-      data-output-tokens={
-        import.meta.env.DEV ? sample.input.measurement?.modelOutput?.decode?.tokens : undefined
-      }
-      data-output-receipt-ms={
-        import.meta.env.DEV ? sample.input.measurement?.modelOutput?.decode?.elapsedMs : undefined
-      }
-      data-output-sampled-at={import.meta.env.DEV ? sample.sampledAt : undefined}
     >
       <div className="cockpit-call-statistics-layout">
         <div className="cockpit-call-statistics-metrics">
@@ -145,11 +129,6 @@ export function CockpitCallStatistics({
               <div
                 key={label}
                 title={hint}
-                aria-description={
-                  label === "Output" && !sample.generationUnavailable
-                    ? `${hint} Observed delivery, not provider compute.`
-                    : undefined
-                }
                 tabIndex={label === "Nohup calls" && nohupTarget && onInspectTool ? undefined : 0}
               >
                 <dt>{label}</dt>

@@ -52,7 +52,7 @@ function surface(
 }
 
 describe.each(["Session"] as const)("%s measurement placement", (kind) => {
-  it("keeps execution first through empty/Live transitions, tool switches and individual/absent inputs", () => {
+  it("keeps execution first through empty/First transitions, tool switches and individual/absent inputs", () => {
     const execution = { toolId: "one", name: "bash", startedAt: 85_000 };
     const observation = {
       measurement: measurementFixture({ phase: "tools" }),
@@ -74,9 +74,9 @@ describe.each(["Session"] as const)("%s measurement placement", (kind) => {
         execution,
       ),
     );
-    expect(labels()).toEqual(["Executing 15s", "Live 36 tok/s", "First 2.0s"]);
+    expect(labels()).toEqual(["Executing 15s", "First 2.0s"]);
     act(() => vi.advanceTimersByTime(1000));
-    expect(labels()).toEqual(["Executing 16s", "Live 26 tok/s", "First 2.0s"]);
+    expect(labels()).toEqual(["Executing 16s", "First 2.0s"]);
     rerender(surface(kind, observation, { toolId: "two", name: "read", startedAt: 98_000 }));
     expect(labels()).toEqual(["Executing 3s"]);
     rerender(surface(kind, observation, null));
@@ -137,10 +137,9 @@ describe.each(["Session"] as const)("%s measurement placement", (kind) => {
           ),
         );
         expect(screen.getAllByText("Executing 3s")).toHaveLength(1);
-        expect(screen.queryByText("Live —")).toBeNull();
         const signal =
           phase === "streaming"
-            ? /Live /
+            ? "First 2.0s"
             : phase === "retrying"
               ? "Retrying"
               : phase === "compacting"
@@ -186,7 +185,7 @@ describe.each(["Session"] as const)("%s measurement placement", (kind) => {
         surface(kind, {
           measurement: measurementFixture({
             phase,
-            ...(phase === "waiting" ? { samples: [], firstMs: null, lastMs: null } : {}),
+            ...(phase === "waiting" ? { firstMs: null } : {}),
             retryAttempt: phase === "retrying" ? 3 : null,
             rateLimited: phase === "retrying",
           }),
@@ -206,12 +205,7 @@ describe.each(["Session"] as const)("%s measurement placement", (kind) => {
       expect(primary.nextElementSibling).toBe(right);
       expect(right.querySelector(".pi-response-measurements")).toBeNull();
       expect(right.innerHTML).toBe(originalRight);
-      expect(group.textContent).not.toContain("Live —");
-      if (phase === "streaming") {
-        expect(group.textContent).toContain("Live ");
-      } else {
-        expect(group.textContent).not.toContain("Live ");
-      }
+      if (phase === "streaming") expect(group.textContent).toContain("First 2.0s");
       if (phase === "waiting") expect(group.textContent).toContain("Wait 4.5s");
       if (phase === "retrying") expect(group.textContent).toContain("Rate limited");
     }
@@ -224,12 +218,12 @@ describe.each(["Session"] as const)("%s measurement placement", (kind) => {
 it("does not transfer an open disclosure to another signal and preserves focus/Escape", () => {
   const observation = { measurement: measurementFixture(), receivedAt: Date.now() };
   const { rerender } = render(surface("Session", observation));
-  const live = screen.getByText("Live 36 tok/s");
-  live.closest("details")!.open = true;
+  const first = screen.getByText("First 2.0s");
+  first.closest("details")!.open = true;
   rerender(
     surface("Session", {
       ...observation,
-      measurement: measurementFixture({ samples: [], firstMs: null }),
+      measurement: measurementFixture({ firstMs: null }),
     }),
   );
   const wait = screen.getByText("Wait 4.5s");
@@ -242,7 +236,7 @@ it("does not transfer an open disclosure to another signal and preserves focus/E
   rerender(
     surface("Session", {
       ...observation,
-      measurement: measurementFixture({ samples: [] }),
+      measurement: measurementFixture(),
     }),
   );
   expect(screen.getByText("First 2.0s").closest("details")).not.toHaveAttribute("open");
@@ -258,7 +252,7 @@ it("removes Indicators live signals while retaining cost and Total", () => {
   );
   expect(
     container.querySelectorAll(".cockpit-call-statistics-metrics dt, .cockpit-timing dt"),
-  ).toHaveLength(12);
+  ).toHaveLength(11);
   expect(container.querySelectorAll(".cockpit-context-composition dt")).toHaveLength(1);
   expect(container.querySelector(".cockpit-context-composition dl")?.textContent).toBe(
     "Unavailable—",

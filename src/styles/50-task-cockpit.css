@@ -941,6 +941,10 @@ button.task-inline-link {
   gap: 3px;
 }
 
+.cockpit-call-statistics-values:not(.cockpit-call-statistics-extra) > div:last-child {
+  grid-column: span 2;
+}
+
 .cockpit-call-statistics-values > div:focus-visible {
   outline: 2px solid var(--text-soft);
   outline-offset: 2px;

@@ -165,7 +165,7 @@
     },
     {
       "path": "src/pi_live/measurement.rs",
-      "bytes": 21619,
+      "bytes": 16953,
       "reason": "JSON index access converted to checked access"
     },
     {
