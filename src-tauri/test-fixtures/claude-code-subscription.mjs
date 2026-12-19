@@ -80,22 +80,39 @@ for await (const line of frames) {
     await new Promise(() => {});
   }
   appendFileSync(`${root}/queries.jsonl`, JSON.stringify({ type: frame.type }) + "\n");
+  const toolUse = (id, name, input) => ({
+    type: "tool_use",
+    id: `fixture-tool-${id}`,
+    name: `mcp__pi__${name}`,
+    input,
+  });
+  const freshReads = (suffix) => [
+    toolUse(`fresh-text-${suffix}`, "read", { path: "fresh.txt" }),
+    toolUse(`fresh-image-${suffix}`, "read", { path: "fresh.png" }),
+  ];
   const forbidden = latestText.includes("forbidden-fixture");
-  const tool = forbidden || latestText.includes("tool-fixture");
-  const blocks = tool
-    ? [
-        {
-          type: "tool_use",
-          id: `fixture-tool-${forbidden ? "forbidden" : "read"}`,
-          name: "mcp__pi__read",
-          input: {
-            path: forbidden
-              ? `${root}/home/Library/Messages/private.txt`
-              : `${root}/workspace/safe.txt`,
-          },
-        },
-      ]
-    : [{ type: "text", text: "FIXTURE_RECOVERED" }];
+  let blocks;
+  if (latestText === "write-and-read-fixture") {
+    blocks = [
+      toolUse("fresh-write", "bash", {
+        command: "sleep 0.2 && printf 'FRESH_FIXTURE\\n' > fresh.txt && cp seed.png fresh.png",
+      }),
+      ...freshReads("batch"),
+    ];
+  } else if (latestText === "read-after-write-fixture") {
+    blocks = freshReads("later");
+  } else if (forbidden || latestText.includes("tool-fixture")) {
+    blocks = [
+      toolUse(forbidden ? "forbidden" : "read", "read", {
+        path: forbidden
+          ? `${root}/home/Library/Messages/private.txt`
+          : `${root}/workspace/safe.txt`,
+      }),
+    ];
+  } else {
+    blocks = [{ type: "text", text: "FIXTURE_RECOVERED" }];
+  }
+  const tool = blocks[0].type === "tool_use";
   const usage = { input_tokens: 3, output_tokens: 1 };
   console.log(
     JSON.stringify({
@@ -106,31 +123,25 @@ for await (const line of frames) {
       },
     }),
   );
-  console.log(
-    JSON.stringify({
-      type: "stream_event",
-      event: {
+  for (const [index, block] of blocks.entries()) {
+    for (const event of [
+      {
         type: "content_block_start",
-        index: 0,
-        content_block: tool ? { ...blocks[0], input: {} } : { type: "text", text: "" },
+        index,
+        content_block: tool ? { ...block, input: {} } : { type: "text", text: "" },
       },
-    }),
-  );
-  console.log(
-    JSON.stringify({
-      type: "stream_event",
-      event: {
+      {
         type: "content_block_delta",
-        index: 0,
+        index,
         delta: tool
-          ? { type: "input_json_delta", partial_json: JSON.stringify(blocks[0].input) }
-          : { type: "text_delta", text: blocks[0].text },
+          ? { type: "input_json_delta", partial_json: JSON.stringify(block.input) }
+          : { type: "text_delta", text: block.text },
       },
-    }),
-  );
-  console.log(
-    JSON.stringify({ type: "stream_event", event: { type: "content_block_stop", index: 0 } }),
-  );
+      { type: "content_block_stop", index },
+    ]) {
+      console.log(JSON.stringify({ type: "stream_event", event }));
+    }
+  }
   console.log(
     JSON.stringify({
       type: "stream_event",
