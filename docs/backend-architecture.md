@@ -972,13 +972,11 @@ Local/hosted fmt, [Clippy](rust-lint.md), build, test, udeps and nightly coverag
 explicitly select all workspace members. Tauri packages the outer app.
 
 `scripts/check-rust-backend-guardrails.py` recursively checks Rust source.
-Production outer Rust may contain `com.pivan.app` only in `src/app_paths.rs`;
-explicit test modules are exempt. Every name called inside a production `unsafe`
-block must be listed for its file in [ADR 0005](adr/0005-unsafe-ffi-invariants.md),
-which states the invariant, and stale entries fail. It also enforces the exact native ops edges
-in `src-tauri/backend-ownership.json`, including grouped, aliased and qualified
-references. There is no blanket `workspace_ops` exception. Explicit `cfg(test)`
-module declarations, including top-level support, not filenames, provide test context.
+In production outer Rust, only `src/app_paths.rs` may contain `com.pivan.app`.
+Every production `unsafe` call needs a live file entry in [ADR 0005](adr/0005-unsafe-ffi-invariants.md).
+The check enforces exact `src-tauri/backend-ownership.json` native ops edges,
+including grouped, aliased and qualified references, with no blanket `workspace_ops` exception.
+Explicit `cfg(test)` module declarations, not filenames, provide test context.
 The inventory rejects Rust files under no declared unit, units matching no file,
 duplicate or non-top-level units, wrong crate layers and the capability pairs
 described in [Capability reference enforcement](#capability-reference-enforcement);
@@ -986,13 +984,14 @@ composition rejects new root policy functions/value definitions and native domai
 re-export facades. Cargo workspace members/defaults must match the three reviewed
 packages, preventing uninspected extra members or silently omitted default tests.
 
-Two production-source checks enforce decisions about native effects and provider secrets:
+Other production-source checks:
 
 - [ADR 0002](adr/0002-executable-resolution-and-path.md): `Command::new` with a
   single string or raw string as the first argument must start with `/`. This
   includes qualified `Command` paths and `build.rs`. Resolve other programs
   before spawning; build-time Git uses the build host's `PATH`. This is a
   literal check, not variable tracing, argument analysis, or macro expansion.
+- [ADR 0014](adr/0014-atomic-writes-and-managed-tools-store.md): atomic durable writes.
 - [ADR 0019](adr/0019-provider-secrets-are-borrowed.md): `Login` and `Request` in
   `pivan-application/src/pi_auth/mod.rs` must not directly derive `Debug` or
   `Serialize`; explicit impls of either trait for those names are checked across

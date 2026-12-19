@@ -158,6 +158,47 @@ test -n "$PIVAN_WORKSPACE_ROOT"
 }
 
 #[test]
+fn shell_context_replaces_bytes_without_changing_mode_and_cleans_failed_rename() {
+    use std::os::unix::fs::PermissionsExt;
+    let fixture = tempdir().unwrap();
+    let root = fixture.path();
+    let path = root.join("context.sh");
+    let write = || write_pi_rpc_shell_context_file(&path, root, root, root, &None);
+    let reader = root.join("reader");
+    fs::write(&reader, b"old context").unwrap();
+    write().unwrap();
+    assert_eq!(
+        fs::metadata(&path).unwrap().permissions(),
+        fs::metadata(&reader).unwrap().permissions()
+    );
+
+    fs::remove_file(&path).unwrap();
+    fs::set_permissions(&reader, fs::Permissions::from_mode(0o640)).unwrap();
+    fs::hard_link(&reader, &path).unwrap();
+    write().unwrap();
+    let git = crate::managed_git_tools::child_path("").unwrap();
+    let routing = routing_lines(root, root, root, None, installed_harness_python());
+    let expected = render_pi_rpc_shell_context(&path, &routing, git.trim_end_matches(':'))
+        + &crate::managed_python::shell_context(&path);
+    assert_eq!(fs::read(&path).unwrap(), expected.as_bytes());
+    assert_eq!(
+        fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+        0o640
+    );
+    assert_eq!(fs::read(&reader).unwrap(), b"old context");
+
+    fs::remove_file(&path).unwrap();
+    fs::create_dir(&path).unwrap();
+    fs::write(path.join("keep"), b"prior").unwrap();
+    let entries_before = fs::read_dir(root).unwrap().count();
+    assert!(write()
+        .unwrap_err()
+        .starts_with("Failed to write Pi RPC shell context"));
+    assert_eq!(fs::read(path.join("keep")).unwrap(), b"prior");
+    assert_eq!(fs::read_dir(root).unwrap().count(), entries_before);
+}
+
+#[test]
 fn pi_rpc_shell_context_exports_roots_and_known_task_facts_only() {
     let content = render_fixture_context(
         Path::new("/fixture/context.sh"),

@@ -11,6 +11,8 @@ use std::{
 #[cfg(test)]
 use std::process::Command;
 
+mod context_files;
+use context_files::{bind_planner_history, write_context_file};
 mod creator_name;
 mod launch_consent;
 mod notification;
@@ -68,20 +70,6 @@ fn now() -> u64 {
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_secs()
-}
-
-fn bind_planner_history(directory: &Path, context: &Context) {
-    let result = (|| -> Result<(), String> {
-        let mut file = tempfile::NamedTempFile::new_in(directory).map_err(|e| e.to_string())?;
-        file.write_all(&serde_json::to_vec(context).map_err(|e| e.to_string())?)
-            .map_err(|e| e.to_string())?;
-        file.persist(directory.join("planner-history.json"))
-            .map_err(|e| e.to_string())?;
-        Ok(())
-    })();
-    if result.is_err() {
-        eprintln!("planner-model: live history binding unavailable; provenance remains Unknown");
-    }
 }
 
 fn claim(directory: &Path) -> Result<FileLease, String> {
@@ -248,11 +236,7 @@ impl Channel {
             session_path: session_path.clone(),
             created_at: now(),
         };
-        fs::write(
-            directory.join("context.json"),
-            serde_json::to_vec(&context).map_err(|e| e.to_string())?,
-        )
-        .map_err(|e| e.to_string())?;
+        write_context_file(&directory, &context)?;
         let owner = claim(&directory)?;
         bind_planner_history(&directory, &context);
         Ok(Some(Self {

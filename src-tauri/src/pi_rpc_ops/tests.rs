@@ -931,6 +931,51 @@ fn session_support_uses_account_home_when_non_root_home_drifts() {
 }
 
 #[test]
+fn materialize_boundary_assets_preserves_modes_and_cleans_failed_rename() {
+    use std::os::unix::fs::PermissionsExt;
+    let _env_guard = env_guard();
+    let home = tempdir().unwrap();
+    let _home = HomeGuard::set(home.path());
+    let guard = materialize_pivan_tool_boundary_guard().unwrap();
+    let directory = guard.parent().unwrap();
+    let reader = home.path().join("reader");
+    fs::write(&reader, b"old asset").unwrap();
+    let new_mode = fs::metadata(&reader).unwrap().permissions();
+    for (name, _) in BOUNDARY_ASSETS {
+        assert_eq!(
+            fs::metadata(directory.join(name)).unwrap().permissions(),
+            new_mode
+        );
+    }
+
+    let (name, source) = BOUNDARY_ASSETS[0];
+    let path = directory.join(name);
+    fs::remove_file(&path).unwrap();
+    fs::set_permissions(&reader, fs::Permissions::from_mode(0o640)).unwrap();
+    fs::hard_link(&reader, &path).unwrap();
+    materialize_pivan_tool_boundary_guard().unwrap();
+    assert_eq!(fs::read(&path).unwrap(), source.as_bytes());
+    assert_eq!(
+        fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+        0o640
+    );
+    assert_eq!(fs::read(&reader).unwrap(), b"old asset");
+
+    fs::remove_file(&path).unwrap();
+    fs::create_dir(&path).unwrap();
+    fs::write(path.join("keep"), b"prior").unwrap();
+    let error = materialize_pivan_tool_boundary_guard().unwrap_err();
+    assert!(error.starts_with(&format!(
+        "Failed to materialize Pivan boundary asset {name}:"
+    )));
+    assert_eq!(fs::read(path.join("keep")).unwrap(), b"prior");
+    assert_eq!(
+        fs::read_dir(directory).unwrap().count(),
+        BOUNDARY_ASSETS.len()
+    );
+}
+
+#[test]
 fn materialize_pivan_tool_boundary_guard_writes_packaged_source() {
     let _env_guard = env_guard();
     let home = tempdir().unwrap();

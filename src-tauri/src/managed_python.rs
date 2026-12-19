@@ -38,14 +38,16 @@ pub(crate) fn materialize(context: &Path, interpreter: &str) -> Result<(), Strin
     fs::create_dir_all(&dir).map_err(|e| format!("Create Python adapter: {e}"))?;
     let content = format!("#!/bin/sh\n{}", owned_script(interpreter, true));
     let path = dir.join("python3");
-    fs::write(&path, content).map_err(|e| format!("Write Python adapter: {e}"))?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(path, fs::Permissions::from_mode(0o700))
-            .map_err(|e| format!("Set Python adapter permissions: {e}"))?;
-    }
-    Ok(())
+    crate::atomic_file::replace_with_mode(&path, content.as_bytes(), 0o700).map_err(|error| {
+        if error
+            .get_ref()
+            .is_some_and(|cause| cause.is::<crate::atomic_file::SetPermissionsError>())
+        {
+            format!("Set Python adapter permissions: {error}")
+        } else {
+            format!("Write Python adapter: {error}")
+        }
+    })
 }
 
 pub(crate) fn child_path(context: &Path, path: &str) -> String {
