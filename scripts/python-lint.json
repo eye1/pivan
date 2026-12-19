@@ -15,12 +15,6 @@
       "reason": "The stub API response closes over the loop's raw payload and is consumed within that iteration."
     },
     {
-      "path": "scripts/tests/test_text_measurement_fixture.py",
-      "rule": "B023",
-      "count": 2,
-      "reason": "The fake callback closes over the current batch and event sink in the fixture loop."
-    },
-    {
       "path": "tools/pivan-harness/runtime/agent/task_scratch_hygiene.py",
       "rule": "B008",
       "count": 2,
