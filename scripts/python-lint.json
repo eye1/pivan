@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "ruff": "0.17.7",
+  "ruff": "0.17.8",
   "entries": [
     {
       "path": "scripts/smoke_simple_kanban.py",
