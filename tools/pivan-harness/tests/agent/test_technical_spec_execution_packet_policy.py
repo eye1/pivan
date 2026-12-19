@@ -75,10 +75,36 @@ class TechnicalSpecExecutionPacketPolicyTests(unittest.TestCase):
                 self.assertIn(f"task-execution.md#{anchor}", section(self.rh_task, heading))
         activation = section(self.execution, "## Task selection and activation")
         self.assertIn("tech-spec.md", activation)
-        self.assertIn(
-            "#material-scope-changes-require-operator-approval",
-            section(self.execution, "## Bounded implementation deviation"),
-        )
+        deviation = section(self.execution, "## Bounded implementation deviation")
+        self.assertIn("#material-scope-changes-require-operator-approval", deviation)
+        self.assertIn("SKILL.md#exhaustive-area-scoped-execution", deviation)
+
+    def test_area_scoped_sweeps_route_planning_and_worker_discovery_without_file_ceilings(self) -> None:
+        formation = section(self.creation, "### Intent-first engineering formation")
+        self.assertIn("(#exhaustive-area-scoped-planning)", formation)
+        planning = section(self.creation, "### Exhaustive area-scoped planning")
+        for concept in (
+            "areas, directories or layers",
+            "classification rules",
+            "retained invariants",
+            "exhaustive discovery expectations",
+            "non-exhaustive examples, never as a hard file ceiling",
+            "(SKILL.md#exhaustive-area-scoped-execution)",
+        ):
+            with self.subTest(planning=concept):
+                self.assertIn(concept, planning)
+        worker = section(self.rh_task, "### Exhaustive area-scoped execution")
+        for concept in (
+            "systematically search every in-scope area, directory and layer",
+            "case by case against the packet's classification rules and retained invariants",
+            "non-exhaustive examples",
+            "never stop at pre-listed files while qualifying instances remain in scope",
+            "Keep unrelated cleanup out",
+            "preserve retained safety and absence invariants",
+            "(task-execution.md#material-scope-changes-require-operator-approval)",
+        ):
+            with self.subTest(worker=concept):
+                self.assertIn(concept, worker)
 
     def test_skill_entry_routes_documented_rule_changes(self) -> None:
         owner = section(self.rh_task, "## Changing a documented rule")

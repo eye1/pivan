@@ -120,6 +120,10 @@ and load `gh-git` before the first Git/PR step.
 
 Before departing from the packet's technical approach, read [deviation limits](task-execution.md#bounded-implementation-deviation).
 
+### Exhaustive area-scoped execution
+
+For deterministic sweep, cleanup, audit and pattern-migration tasks, systematically search every in-scope area, directory and layer and judge each candidate case by case against the packet's classification rules and retained invariants. Treat file or symbol lists in the packet as non-exhaustive examples unless an explicit operator-approved exact target boundary is recorded: never stop at pre-listed files while qualifying instances remain in scope. Keep unrelated cleanup out, preserve retained safety and absence invariants, and stop for [material-scope approval](task-execution.md#material-scope-changes-require-operator-approval) before expanding beyond the agreed areas or rules.
+
 ### Shared smoke/resource placement
 
 Before allocating or reusing smoke/build resources, read [resource placement](task-execution.md#shared-smoke-and-resource-placement).

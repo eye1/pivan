@@ -265,6 +265,8 @@ describe("Guided Create repository contracts", () => {
       "A small change gets no spec",
       "Technical specification: not applicable — <reason>",
       "`task` → Bounded implementation deviation",
+      "`task/task-create.md` → Exhaustive area-scoped planning",
+      "not file-list ceilings",
       "Early smoke and stable-head validation",
       "`documentation/SKILL.md` → Task packet",
       "## Operator override",
@@ -397,5 +399,36 @@ describe("Guided Create repository contracts", () => {
     for (const rule of [topic, "pre-existing bugs and test flakiness", "retrofit existing tickets"])
       expect(recipe).toContain(rule);
     expect(iteration).not.toContain("task-needed");
+  });
+
+  it("routes area-scoped sweep planning to task-create while keeping dormant-code candidate approval intact", () => {
+    const prompt = promptFor();
+    const packet = section(prompt, "## Writing the packet", "## Executable successor chains");
+    expect(packet).toContain("`task/task-create.md` → Exhaustive area-scoped planning");
+    expect(packet).toContain(
+      "scope areas, classification rules and exhaustive discovery, not file-list ceilings",
+    );
+    const creation = readFileSync(creationPath, "utf8");
+    const sweepPlanning = section(
+      creation,
+      "### Exhaustive area-scoped planning",
+      "### Whole-packet reconciliation",
+    );
+    for (const rule of [
+      "areas, directories or layers",
+      "classification rules",
+      "exhaustive discovery expectations",
+      "non-exhaustive examples, never as a hard file ceiling",
+      "operator-approved exact-target deletion of whole dead-code units",
+      "SKILL.md#exhaustive-area-scoped-execution",
+    ]) {
+      expect(sweepPlanning).toContain(rule);
+    }
+    const dormant = guidedCreateTaskCategoryGuidance({
+      ...general,
+      category: "remove-dormant-code",
+    });
+    expect(dormant).toContain("Ask, then create: present a short ranked list of candidates");
+    expect(dormant).toContain("lists the exact targets to delete");
   });
 });

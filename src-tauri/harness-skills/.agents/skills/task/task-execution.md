@@ -149,7 +149,7 @@ Load `gh-git` before the first git or PR step.
 
 ## Bounded implementation deviation
 
-You may deviate from the files, functions or local design a packet proposes when the repository shows a safer, simpler or more correct way that stays within goal, scope, acceptance and gates. Record minor adaptations in the next update; for a material technical-contract change, update `tech-spec.md` (the plan when the task has no spec) before finishing the phase. Documenting a delta is not operator approval for it: changes to scope, acceptance, unapproved public behavior, policy/safety boundaries or deploy authority follow [material-scope approval](#material-scope-changes-require-operator-approval).
+You may deviate from proposed files, functions or local design when the repo shows a safer, simpler or more correct way within goal, scope, acceptance and gates; sweeps and migrations follow [exhaustive area-scoped execution](SKILL.md#exhaustive-area-scoped-execution). Record minor adaptations in trace; update `tech-spec.md` (`plan.md` if exempt) before phase end for material contract changes. Documenting a delta is not approval: scope, acceptance, unapproved public behavior, policy/safety or deploy changes follow [material-scope approval](#material-scope-changes-require-operator-approval).
 
 ## Shared smoke and resource placement
 
