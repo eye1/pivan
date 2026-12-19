@@ -35,7 +35,6 @@
     "src/__tests__/setup-dom.ts",
     "src/__tests__/test-utils.tsx",
     "src/__tests__/virtualEslint.ts",
-    "src/piExtensions/pivanLogOrigin.mjs",
     "src-tauri/target/**",
     "scripts/check-version-consistency.mjs",
     "scripts/check_frontend_test_types.mjs",
@@ -47,5 +46,6 @@
     "frontend-tooling/frontend-test-types.mjs",
     "frontend-tooling/vitest-sequencer.ts"
   ],
-  "ignoreBinaries": ["pivan-harness"]
+  "ignoreBinaries": ["pivan-harness"],
+  "ignoreDependencies": ["@earendil-works/pi-coding-agent"]
 }

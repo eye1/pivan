@@ -15,6 +15,11 @@ const home = join(root, "home");
 mkdirSync(cwd, { recursive: true });
 mkdirSync(join(home, ".pi/agent"), { recursive: true });
 writeFileSync(join(cwd, "safe.txt"), "SAFE_FIXTURE\n");
+writeFileSync(
+  join(cwd, "seed.png"),
+  "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAI0lEQVR4nGM0qtjHQApgIkk1w6gG4gATkergYFQDMYDkUAIAf3ABiA8pQs4AAAAASUVORK5CYII=",
+  "base64",
+);
 mkdirSync(join(home, "Library/Messages"), { recursive: true });
 writeFileSync(join(home, "Library/Messages/private.txt"), "SYNTHETIC_PROTECTED_DATA\n");
 writeFileSync(join(root, "guard.json"), '{"schemaVersion":1,"enabled":true}');
@@ -178,6 +183,7 @@ const env = {
   PIVAN_WORKSPACE_ROOT: cwd,
   PIVAN_TASK_SCRATCH: root,
   PIVAN_TOOL_BOUNDARY_GUARD_CONFIG: join(root, "guard.json"),
+  PIVAN_TOOL_BOUNDARY_PARSER_ROOT: join(bundle, "node_modules"),
   PI_CLAUDE_CODE_COMMAND: join(repo, "src-tauri/test-fixtures/claude-code-subscription.mjs"),
   CLAUDE_FIXTURE_ROOT: root,
 };
@@ -209,7 +215,7 @@ function launch(enabled, session) {
     "--no-prompt-templates",
     "--no-themes",
     "--extension",
-    join(repo, "src/piExtensions/pivanToolBoundaryGuard.ts"),
+    join(repo, "src/piExtensions/pivanBoundaryRuntime.mjs"),
     ...(enabled
       ? ["--extension", extension, "--provider", "claude-code", "--model", "claude-sonnet-5"]
       : []),
@@ -472,12 +478,42 @@ try {
   start = active.records.length;
   await active.request("prompt", { message: "forbidden-fixture" });
   await active.wait((record) => record.type === "agent_settled", start);
-  assert(
-    active.records
-      .slice(start)
-      .some((record) => record.type === "tool_execution_end" && record.isError === true),
-    "Pivan guard must still block a forbidden read",
+  const denied = active.records
+    .slice(start)
+    .find((record) => record.type === "tool_execution_end" && record.toolName === "read");
+  assert.equal(denied?.isError, true, "Pivan guard must still block a forbidden read");
+  assert.match(
+    denied.result.content[0].text,
+    /^Blocked by Pivan tool boundary: protected-location/,
   );
+  async function toolRun(message) {
+    const offset = active.records.length;
+    assert.equal((await active.request("prompt", { message })).success, true);
+    await active.wait((record) => record.type === "agent_settled", offset);
+    return active.records.slice(offset);
+  }
+  function assertFreshReads(records) {
+    const reads = records.filter((r) => r.type === "tool_execution_end" && r.toolName === "read");
+    assert.equal(reads.length, 2);
+    for (const read of reads) {
+      assert.equal(read.isError, false, JSON.stringify(read.result.content));
+    }
+    const content = reads.flatMap((read) => read.result.content);
+    assert(content.some((block) => block.text === "FRESH_FIXTURE\n"));
+    assert(content.some((block) => block.type === "image" && block.mimeType === "image/png"));
+  }
+  const batch = await toolRun("write-and-read-fixture");
+  assertFreshReads(await toolRun("read-after-write-fixture"));
+  const writerEnd = batch.findIndex(
+    (r) => r.type === "tool_execution_end" && r.toolName === "bash",
+  );
+  assert(writerEnd >= 0 && !batch[writerEnd].isError, "Bash must write both inputs");
+  assertFreshReads(batch);
+  assert(
+    batch.findIndex((r) => r.type === "tool_execution_start" && r.toolName === "read") > writerEnd,
+    "The relay's first read must start after Bash finishes",
+  );
+  console.log("PASS: same-message and later text/PNG reads, and protected read refusal");
   await active.request("set_auto_retry", { enabled: true });
   start = active.records.length;
   await active.request("prompt", { message: "abort-fixture" });
