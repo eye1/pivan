@@ -82,7 +82,7 @@
     {
       "path": "docs/kanban-workflows.md",
       "section": "(file)",
-      "bytes": 58217,
+      "bytes": 58255,
       "reason": "One sentence on the Done handoff LLM turn line (T2355) in the handoff paragraph; separating task record and compatibility operations from live workflow, renderer and dispatcher contracts remains open."
     },
     {

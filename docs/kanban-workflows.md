@@ -583,7 +583,7 @@ heading come the outcome, a linked grid of all PRs and their states (or a reason
 there is no PR), what changed, and **Needs you**. When [`task-finalize`](cli/task.md#attributed-task-completion)
 prints a positive friction count, a Done handoff then shows one
 **Friction recorded: N entries** line linked to `friction.md`. Cancelled handoffs
-omit the line. It also copies the `LLM turns:` line with a short expected-or-avoidable verdict, omitted when absent or `unavailable`. **Worth knowing** follows only for consequential exceptions.
+omit the line. It also copies the `LLM turns:` count, split into phases by the closing session with an expected-or-avoidable verdict, omitted when absent or `unavailable`. **Worth knowing** follows only for consequential exceptions.
 A Done handoff ends with a plain **Change size** label and one visible
 [breakdown](cli/source.md#pr-change-size-breakdown) per merged PR with a
 recorded measurement, titled by number. The handoff has no toggle for the entire
