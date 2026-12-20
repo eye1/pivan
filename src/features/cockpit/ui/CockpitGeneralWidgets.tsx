@@ -54,7 +54,7 @@ function inferredTotalLabel(sizeLabel: string | null, unavailable: number): stri
 function longestToolCallsEmptyMessage(eligibleDurationCount: number, rowCount: number) {
   if (eligibleDurationCount === 0)
     return "No completed tool calls with reliable durations captured for this AI session.";
-  return rowCount === 0 ? "Tool calls completed, but none lasted 5s or longer." : null;
+  return rowCount === 0 ? "Tool calls completed, but none lasted 20s or longer." : null;
 }
 
 export function CockpitGeneralWidgets({
@@ -92,12 +92,12 @@ export function CockpitGeneralWidgets({
     () => (activityAvailable ? deriveNohupCalls(piRpcActivityLog) : null),
     [activityAvailable, piRpcActivityLog],
   );
-  const longestToolCalls = deriveLongestLastingToolCalls(piRpcActivityLog, 10);
+  const longestToolCalls = deriveLongestLastingToolCalls(piRpcActivityLog, null);
   const largestFileReads = deriveLargestExactFileReads(piRpcActivityLog, null);
   const readPaths = new Set(largestFileReads.rows.map((row) => row.filePath));
   const readPathLabel = (path: string) =>
     unambiguousWorkspaceRelativePath(path, workspaceRoot, readPaths);
-  const largestToolResults = deriveLargestExactToolResults(piRpcActivityLog, 10);
+  const largestToolResults = deriveLargestExactToolResults(piRpcActivityLog, null);
   const failedToolCalls = aiSessionContext.failedToolCalls;
   const sessionElapsed = deriveSessionRangeElapsed(activityRange);
   const contextLoads = sortContextLoadsByReadSize(aiSessionContext.contextLoads);
@@ -174,7 +174,7 @@ export function CockpitGeneralWidgets({
                 <p>
                   {longestToolCalls.eligibleDurationCount === 0
                     ? "Completed Pi RPC tool calls appear here once reliable duration data is available."
-                    : "Top 10 completed Pi RPC tool calls lasting 5s or longer."}
+                    : "Completed Pi RPC tool calls lasting 20s or longer."}
                 </p>
               </div>
               <div className="cockpit-session-widget-count-group">
@@ -247,7 +247,7 @@ export function CockpitGeneralWidgets({
                 <p>
                   {largestToolResults.completedResultCount === 0
                     ? "Completed non-read Pi RPC tool results appear here once exact result sizes are available."
-                    : "Top 10 completed non-read Pi RPC tool results 2 KB or larger."}
+                    : "Completed non-read Pi RPC tool results 5 KB or larger."}
                 </p>
               </div>
               <div className="cockpit-session-widget-count-group">
@@ -286,7 +286,7 @@ export function CockpitGeneralWidgets({
               </div>
             ) : largestToolResults.rows.length === 0 ? (
               <div className="cockpit-read-files-empty">
-                Tool results exist, but none are 2 KB or larger with exact result-size data.
+                Tool results exist, but none are 5 KB or larger with exact result-size data.
               </div>
             ) : (
               <div

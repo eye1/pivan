@@ -292,7 +292,10 @@
     "src/__tests__/FileSearchResults.test.tsx": 3877,
     "src/__tests__/FilterableSingleSelectField.test.tsx": 6330,
     "src/__tests__/FrictionPresentation.test.tsx": 9815,
-    "src/__tests__/GeneralToolInspection.test.tsx": 14414,
+    "src/__tests__/GeneralToolInspection.test.tsx": {
+      "bytes": 14415,
+      "reason": "Keep the exact Indicators inspection fixtures above the 20 s and 5 KB cutoffs (T2348) while preserving the pin, focus and Latest-resume assertions."
+    },
     "src/__tests__/GitImagePreview.test.tsx": 2338,
     "src/__tests__/GlobalErrorBanners.test.tsx": 8223,
     "src/__tests__/GuidedImplementationOverrides.test.tsx": 9422,
@@ -397,8 +400,8 @@
     "src/__tests__/authAwareModelPickers.test.tsx": 12765,
     "src/__tests__/builtInsBrowser.test.tsx": 10300,
     "src/__tests__/cockpitOptimizationSourceSession.test.tsx": {
-      "bytes": 5104,
-      "reason": "Assert that the optimization session starts as a fresh conversation, separate from the source history."
+      "bytes": 5105,
+      "reason": "Assert that the optimization session starts as a fresh conversation, separate from the source history, using the 20 s and 5 KB Indicators cutoffs (T2348)."
     },
     "src/__tests__/cockpitPrelaunchSelection.test.tsx": {
       "bytes": 6962,
@@ -499,7 +502,10 @@
       "bytes": 20388,
       "reason": "Exercise clone-only values and placeholders, password masking, live focus and direct scrolled control crops at the capture boundary."
     },
-    "src/__tests__/cockpitGeneralCorrelation.test.ts": 5081,
+    "src/__tests__/cockpitGeneralCorrelation.test.ts": {
+      "bytes": 5098,
+      "reason": "Keep correlation fixtures above the 20 s and 5 KB Indicators cutoffs (T2348) so duration and result snapshots still exercise the lists."
+    },
     "src/__tests__/cockpitWorkflows.test.ts": 15216,
     "src/__tests__/defaultPiModel.test.ts": 3742,
     "src/__tests__/defaultPiThinking.test.ts": 4355,
@@ -551,7 +557,7 @@
       "reason": "Share actual ESLint configuration across architecture probes that require nonexistent file paths."
     },
     "src/__tests__/__mocks__/tauri.ts": 2548,
-    "src/__tests__/__snapshots__/cockpitGeneralCorrelation.test.ts.snap": 33988,
+    "src/__tests__/__snapshots__/cockpitGeneralCorrelation.test.ts.snap": 28025,
     "src/__tests__/callbackCapture.ts": 1694,
     "src/__tests__/factories/branchHealth.ts": 3516,
     "src/__tests__/factories/ci.ts": 1413,

@@ -174,7 +174,7 @@ describe("CockpitGeneralWidgets complete file list", () => {
           toolUseId: "bash",
           toolName: "bash",
           content: "",
-          exactResultBytes: 3000,
+          exactResultBytes: 5120,
           isError: false,
           ts: 1000,
         },
@@ -229,8 +229,8 @@ describe("CockpitGeneralWidgets complete file list", () => {
         );
       }
       const tools = document.querySelector(".task-cockpit-largest-results-widget")!;
-      expect(tools.textContent).toContain("tool results 2 KB or larger");
-      expect(tools.textContent).toContain("2.9 KB");
+      expect(tools.textContent).toContain("tool results 5 KB or larger");
+      expect(tools.textContent).toContain("5.0 KB");
       expect(screen.getByLabelText("Largest tool result totals").textContent).toContain("1 shown");
       expect(screen.getByLabelText("Context files read totals").textContent).toContain("1 item");
     },

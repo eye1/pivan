@@ -73,9 +73,9 @@ describe("General exact tool inspection", () => {
       type: "tool-result",
       toolUseId: "older:call/1",
       toolName: "bash",
-      content: "older output ".repeat(300),
+      content: "older output ".repeat(400),
       isError: true,
-      durationMs: 7000,
+      durationMs: 21000,
       ts: 7001,
     },
     {
@@ -350,7 +350,7 @@ describe("General compact inspection", () => {
         ts: 1000,
         toolUseId: "old-bash",
         toolName: "bash",
-        exactResultBytes: 4096,
+        exactResultBytes: 5120,
         isError: false,
       },
     ]);

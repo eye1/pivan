@@ -23,7 +23,7 @@ const result = (overrides: Partial<Result> = {}): Result => ({
   type: "tool-result",
   toolUseId: "call",
   content: "ok",
-  exactResultBytes: 3_000,
+  exactResultBytes: 5_120,
   isError: false,
   ts: 10_000,
   ...overrides,
@@ -34,8 +34,8 @@ const compact = (overrides: Partial<Compact> = {}): Compact => ({
   originalType: "tool-result",
   title: "Result: compact-name",
   meta: "retained",
-  exactResultBytes: 4_000,
-  durationMs: 6_000,
+  exactResultBytes: 6_000,
+  durationMs: 21_000,
   ts: 11_000,
   ...overrides,
 });
@@ -117,7 +117,7 @@ describe("General correlation compatibility", () => {
         result({ toolName: "read" }),
         use({ name: "read", input: { path: "/ws/src/correlation.ts" } }),
         result(),
-        compact({ hydratedEntry: result(), exactResultBytes: 2_500 }),
+        compact({ hydratedEntry: result(), exactResultBytes: 5_000 }),
         result({ isError: true, ts: 13_000 }),
       ],
     },
@@ -134,7 +134,7 @@ describe("General correlation compatibility", () => {
       log: [
         use({ startedAt: Number.NaN }),
         result(),
-        compact({ toolUseId: "call", hydratedEntry: result({ durationMs: 8_000 }) }),
+        compact({ toolUseId: "call", hydratedEntry: result({ durationMs: 25_000 }) }),
       ],
     },
   ];
@@ -144,9 +144,9 @@ describe("General correlation compatibility", () => {
   });
 
   it("does not retain correlation across invocations or retroactively mutate prior rows", () => {
-    const log = [use(), result()];
+    const log = [use(), result({ ts: 25_000 })];
     const first = models(log);
-    expect(first.durations.rows[0].durationMs).toBe(9_000);
+    expect(first.durations.rows[0].durationMs).toBe(24_000);
     expect(first.results.rows[0].input).toEqual({ command: "full command" });
     models([use({ input: { command: "replacement" } })]);
     expect(models(log)).toEqual(first);
