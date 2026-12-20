@@ -30,7 +30,7 @@ This is the canonical agent-facing guide for Pivan Redux/state work. Read Quick 
 | IO and multi-step transactions               | `src/store/thunks/*Thunks.ts`                                                                              |
 | File watcher routing/backpressure            | `src/app/events/fileWatcher.ts`, `src/features/workspace/domain/fileWatcherRoutes.ts`                      |
 | Pi RPC event routing                         | `src/hooks/usePiRpcEvents.ts`, `src/features/session-events/application/`, `src/services/piRpcEvents.ts`   |
-| Event-source catalog                         | [`integration-event-sources.md`](integration-event-sources.md)                                             |
+| Event-source catalog                         | [`integration-event-sources.md`](integration-event-sources.md) (entry, Pi RPC), [guided publication](guided-publication-events.md), [watcher/native sync](watcher-native-sync.md) |
 | Performance diagnostics and watcher policies | [Backpressure](#side-effects-and-event-backpressure), [perf trace](#action-log-and-perf-trace)             |
 | Codebase/surface ownership                   | [`agent-codebase-guide.md`](agent-codebase-guide.md)                                                       |
 
@@ -425,10 +425,10 @@ Coalesced summary observations patch the affected task, epic or root fields in
 `workspace.summary`, leaving untouched entries stable. Unroutable paths or a
 patch that cannot be applied to the current catalog use a full refresh. Patches
 and full reads are ordered within the selected workspace lifetime; a previous
-selection's results cannot publish. [Watcher refresh](integration-event-sources.md#file-watcher-artifact-and-git-metadata-refresh)
+selection's results cannot publish. [Watcher refresh](watcher-native-sync.md#file-watcher-artifact-and-git-metadata-refresh)
 owns event sources and the hourly fallback for unwatched files.
 
-A14 applies: watcher routes update workspace/tabs/git/session facts, not UI intent. Canonical repository/worktree source-file churn is intentionally not a watcher route. Diff visibility, git-diff tabs and mounted Cockpit comparisons derive transient native Git interest; manual-only Details observations and Sources do not. macOS uses explicit vnode paths and directory-only topology interest, not FSEvents ancestors. Scope changes preserve Workspace descriptors, reject stale ownership and never change tabs/selection/session intent. Exact open Workspace scratch files, open task-folder tabs and loaded Cockpit artifacts retain freshness without recursive scratch/alias observation; closed task folders otherwise register only their status files. Current observer failures publish error facts. Metadata/topology refresh remains automatic while Git is live; arbitrary external unstaged edits remain mount/focus/manual-refresh-driven. See the [native/control contract](integration-event-sources.md#file-watcher-artifact-and-git-metadata-refresh).
+A14 applies: watcher routes update workspace/tabs/git/session facts, not UI intent. Canonical repository/worktree source-file churn is intentionally not a watcher route. Diff visibility, git-diff tabs and mounted Cockpit comparisons derive transient native Git interest; manual-only Details observations and Sources do not. macOS uses explicit vnode paths and directory-only topology interest, not FSEvents ancestors. Scope changes preserve Workspace descriptors, reject stale ownership and never change tabs/selection/session intent. Exact open Workspace scratch files, open task-folder tabs and loaded Cockpit artifacts retain freshness without recursive scratch/alias observation; closed task folders otherwise register only their status files. Current observer failures publish error facts. Metadata/topology refresh remains automatic while Git is live; arbitrary external unstaged edits remain mount/focus/manual-refresh-driven. See the [native/control contract](watcher-native-sync.md#file-watcher-artifact-and-git-metadata-refresh).
 
 ## Pi RPC event facts
 

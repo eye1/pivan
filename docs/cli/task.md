@@ -103,7 +103,7 @@ Opted-in guided Create hands finalized tickets to the app when the creator goes 
 [Creator coordination](../git-workflows.md#creator-coordination) defines admission and recovery.
 `handoff-busy` means this call did not submit a request, not that another producer stopped.
 Creator `task-start <task>` is optional early handoff; both paths use the same
-[verified producer](../integration-event-sources.md#opt-in-verified-implementation-handoff).
+[verified producer](../guided-publication-events.md#opt-in-verified-implementation-handoff).
 Its sync subprocess has a 30-second timeout and verifies the bound target before writes;
 the producer compares target and chain again before publishing the immutable request.
 Once a request exists, `task-start` only observes its outcome: no more sync, publication
@@ -302,7 +302,7 @@ Select by retained evidence: [known-commit pending request](#opt-in-recoverable-
 [legacy failed push](#legacy-failed-push-recovery). Attempt recovery can produce a
 pending request or verified receipt, so it also reads the pending contract. Shared
 creation/publication changes read every affected path. Handoff consumers additionally
-use [receipt/Start contracts](../integration-event-sources.md#explicit-guided-task-publication-receipts);
+use [receipt/Start contracts](../guided-publication-events.md#explicit-guided-task-publication-receipts);
 none of these recovery paths supplies new execution consent.
 
 ## Opt-in recoverable pending publication
@@ -404,7 +404,7 @@ commit/files. Unrelated edits are preserved; overlapping changes refuse recovery
 This is failed-push recovery within one invocation, not cross-invocation request
 deduplication. Normal installed delivery requires a later compatible installer.
 
-A verified recovered receipt can feed [opted-in guided handoff](../integration-event-sources.md#opt-in-verified-implementation-handoff)
+A verified recovered receipt can feed [opted-in guided handoff](../guided-publication-events.md#opt-in-verified-implementation-handoff)
 with its original publication ID; recovery itself grants no launch consent.
 A manually/externally persisted ticket without that same-origin receipt is refused
 as `publication-missing`, not adopted or republished. Inspect recorded Kanban/session

@@ -19,7 +19,7 @@ and catalog state are local to this single panel; existing tab intent remains ui
 
 New epics include an empty shared `notes.md` beside `epic.md` and `INDEX.md`. The expanded epic's **notes.md** action uses the normal Markdown editor/save/reopen/external-refresh lifecycle; no schema or headings are required. Missing legacy notes produce a normal file error, never automatic creation or migration. Backfill must be explicitly scoped and missing-only; opening or upgrading the app does not do it.
 
-Assistants read notes only when relevant or requested and tolerate missing or empty files. Requested note edits are ordinary workspace administration; ideas do not authorize task creation or execution. Historical personal `ideas/` is unchanged. [Native sync](integration-event-sources.md#native-git-sync) treats epic-root notes as authored operational state.
+Assistants read notes only when relevant or requested and tolerate missing or empty files. Requested note edits are ordinary workspace administration; ideas do not authorize task creation or execution. Historical personal `ideas/` is unchanged. [Native sync](watcher-native-sync.md#native-git-sync) treats epic-root notes as authored operational state.
 
 ## Public contracts and composition
 
@@ -60,7 +60,7 @@ Assistants read notes only when relevant or requested and tolerate missing or em
   rejected candidates and genuine current observation failures become bounded
   workspace notifications. An unchanged failed desired scope stays remembered
   across unrelated updates and dismissal; changed scope/lifecycle can retry.
-  Request tokens reject obsolete same-root failures as well as stale owners. See the [event/control contract](integration-event-sources.md#file-watcher-artifact-and-git-metadata-refresh).
+  Request tokens reject obsolete same-root failures as well as stale owners. See the [event/control contract](watcher-native-sync.md#file-watcher-artifact-and-git-metadata-refresh).
 - `app/hooks/useTaskRetention.ts` retains selected-workspace lifetime and exact
   native `runId` start/stop matching. It is not a frontend scheduler or Kanban
   authority. Workspace auto-refresh and search remain feature-local React adapters.
@@ -126,7 +126,7 @@ The native plan adds only exact directory/lexical ancestor inodes, never enumera
 children. Scratch-only topology hints do not rescan recursive Workspace/Git roots or
 wake summary/Git/harness work. Directory entry freshness is not descendant content
 coverage; source aliases and external Sources remain unwatched. Typed interests and
-partial refusal outcomes are documented in the [event contract](integration-event-sources.md#file-watcher-artifact-and-git-metadata-refresh).
+partial refusal outcomes are documented in the [event contract](watcher-native-sync.md#file-watcher-artifact-and-git-metadata-refresh).
 
 Regression evidence: `workspaceFreshness.test.ts`, `workspaceRefreshControl.test.tsx`,
 `fileWatcherScope.flow.test.ts` and native shallow plan/admission/topology fixtures cover

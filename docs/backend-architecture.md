@@ -276,7 +276,7 @@ system-wide limits are changed. Where those ceilings permit it, close-on-exec vn
 descriptors stay above Darwin's `OPEN_MAX` spawn-file-action boundary so ordinary
 child stdio retains low descriptor numbers. Smaller ceilings retain low-range
 allocation only when the full budget fits; impossible capacity fails explicitly
-before partial registration. There is no broad-observer fallback. See the [event/control contract](integration-event-sources.md#file-watcher-artifact-and-git-metadata-refresh).
+before partial registration. There is no broad-observer fallback. See the [event/control contract](watcher-native-sync.md#file-watcher-artifact-and-git-metadata-refresh).
 
 ## Read-only storage observation
 
@@ -638,7 +638,7 @@ own their private binding and outcome records.
   are mechanical inputs. Launch consumers share this verifier; editorial lint is
   separate.
   `PlannerEvidence` exposes that fixed sequence, not generic file writes. Native
-  [launch consent](integration-event-sources.md#opt-in-verified-implementation-handoff)
+  [launch consent](guided-publication-events.md#opt-in-verified-implementation-handoff)
   lives in an app-owned store outside the creator's channel. The channel mutex spans
   verification and outcome persistence. Finishing planner v1 is not confirmation
   that a session started.

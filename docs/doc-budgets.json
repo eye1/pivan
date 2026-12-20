@@ -40,7 +40,7 @@
     {
       "path": "docs/backend-architecture.md",
       "section": "(file)",
-      "bytes": 78207,
+      "bytes": 78201,
       "reason": "Split the capability contracts by subsystem, keeping the dependency rules and capability read map in an architecture entry guide."
     },
     {
@@ -75,26 +75,8 @@
     },
     {
       "path": "docs/integration-event-sources.md",
-      "section": "(file)",
-      "bytes": 84053,
-      "reason": "Move watcher and native Git event contracts into their own guides, retaining a shared event routing map."
-    },
-    {
-      "path": "docs/integration-event-sources.md",
-      "section": "## File watcher artifact and git metadata refresh",
-      "bytes": 6344,
-      "reason": "Promote the watcher identity, routing and refresh contracts to separate sections."
-    },
-    {
-      "path": "docs/integration-event-sources.md",
-      "section": "## Native git sync",
-      "bytes": 6809,
-      "reason": "Separate native Git admission and scheduling from its event publication and diagnostics."
-    },
-    {
-      "path": "docs/integration-event-sources.md",
       "section": "## Pi RPC conformance matrix (current bundle)",
-      "bytes": 7915,
+      "bytes": 7910,
       "reason": "The conformance table aligns Pi event names, owner and effects in a single matrix for cross-event comparison."
     },
     {
