@@ -663,4 +663,52 @@ describe("Daily rolling chart presentation", () => {
     ]);
     expect(missing).toContain("Completed: unavailable");
   });
+
+  it("shows the day's own median beside the rolling median, with a one-ticket minimum and unavailable when none", () => {
+    const model = deriveKanbanVelocity(chartWorkspace(), "daily", now);
+    const bucket = model.buckets[model.buckets.length - 1];
+    bucket.total = 1;
+    bucket.segments = model.legend.slice(0, 1).map((entry) => ({ ...entry, count: 1 }));
+    bucket.executionTime = { medianMs: 60 * 60000, includedCount: 1, excludedCount: 0 };
+    bucket.rollingExecutionTime = { medianMs: 25 * 60000, includedCount: 4, excludedCount: 0 };
+    const format = (
+      option: EChartsOption,
+      params: (series: Array<{ name: string; data: unknown[] }>) => unknown[],
+    ) =>
+      (option.tooltip as { formatter: (params: unknown) => string }).formatter(
+        params(option.series as Array<{ name: string; data: unknown[] }>),
+      );
+    const payloads = (series: Array<{ name: string; data: unknown[] }>) =>
+      series.map((entry) => ({ seriesName: entry.name, data: entry.data.at(-1) }));
+    const option = buildKanbanVelocityChartOption(model);
+    const text = format(option, payloads);
+    expect(text).toContain("Daily median execution time: 60 min");
+    expect(text).toContain("7-day rolling median execution time: 25 min");
+    expect(text).not.toContain("fewer than");
+    expect(text.indexOf("Daily median")).toBeLessThan(text.indexOf("7-day rolling"));
+
+    bucket.executionTime = { medianMs: 0, includedCount: 1, excludedCount: 0 };
+    expect(format(buildKanbanVelocityChartOption(model), payloads)).toContain(
+      "Daily median execution time: 0 min",
+    );
+
+    bucket.executionTime = { medianMs: null, includedCount: 0, excludedCount: 2 };
+    const unavailable = format(buildKanbanVelocityChartOption(model), payloads);
+    expect(unavailable).toContain("Daily median execution time: unavailable");
+    expect(unavailable).toContain("7-day rolling median execution time: 25 min");
+  });
+
+  it("keeps the Weekly and Monthly tooltips free of the daily median row", () => {
+    for (const mode of ["weekly", "monthly"] as const) {
+      const model = deriveKanbanVelocity(chartWorkspace(), mode, now);
+      const option = buildKanbanVelocityChartOption(model);
+      const formatter = (option.tooltip as { formatter: (params: unknown) => string }).formatter;
+      const series = option.series as Array<{ name: string; data: unknown[] }>;
+      const text = formatter(
+        series.map((entry) => ({ seriesName: entry.name, data: entry.data.at(-1) })),
+      );
+      expect(text).toContain("Median execution time");
+      expect(text).not.toContain("Daily median execution time");
+    }
+  });
 });
