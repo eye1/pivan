@@ -132,6 +132,7 @@ def test_finalize_requests_effects_in_order(monkeypatch, context, stop, options,
     assert result.lifecycle_persisted == result.lifecycle_written == (not options.get("dry_run", False))
     assert result.accepted_by == "tester"
     assert result.friction_entries == 0
+    assert result.llm_turns is None
     if stop:
         assert "Prior acceptance is retained" in result.next_action
 
