@@ -6,6 +6,7 @@ import argparse
 import json
 
 import checklist_reminder
+import llm_turn_rules
 import task_scratch_hygiene
 from caller_paths import resolve_arg
 from task_completion_policy import CAPABILITY
@@ -36,6 +37,7 @@ def print_summary(result: FinalizeResult) -> None:
     if result.outcome in {"finalized", "finalized-partial"}:
         count = result.friction_entries
         print(f"Friction entries: {count if count is not None else 'unavailable'}")
+        print(llm_turn_rules.render(result.llm_turns))
 
 
 def exit_code(outcome: str) -> int:

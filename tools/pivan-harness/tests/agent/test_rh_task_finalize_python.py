@@ -198,6 +198,73 @@ def test_selected_python_preserves_close_refusals(tmp_path, dispatch_fixture, fa
     assert_identity(dispatch_fixture)
 
 
+def record_session(task, path):
+    board = task / "kanban.json"
+    metadata = json.loads(board.read_text())
+    metadata["scheduler"]["piSessionPath"] = path
+    board.write_text(json.dumps(metadata, indent=2) + "\n")
+
+
+def session_file(tmp_path):
+    rows = [
+        {"type": "session"},
+        {"type": "message", "message": {"role": "assistant", "content": [{"type": "toolCall", "name": "read", "arguments": {"path": "/a"}}]}},
+        {"type": "message", "message": {"role": "assistant", "content": [{"type": "toolCall", "name": "bash", "arguments": {"command": "pytest -q"}}]}},
+        {"type": "message", "message": {"role": "assistant", "content": [{"type": "toolCall", "name": "bash", "arguments": {"command": "bash scripts/launch_dev_smoke.sh"}}]}},
+        {"type": "message", "message": {"role": "assistant", "content": [{"type": "text", "text": "ok"}]}},
+        {"type": "message", "message": {"role": "assistant", "content": [{"type": "toolCall", "name": "bash", "arguments": {"command": "git push"}}]}},
+    ]
+    path = tmp_path / "session.jsonl"
+    path.write_text("".join(json.dumps(row) + "\n" for row in rows) + '{"type":"message","message":{"role":"assistant","con')
+    return path
+
+
+LLM_TURNS = "LLM turns: 5 — Implementation 1 · Checks 1 · Smoke 2 · CI and delivery 1"
+
+
+@pytest.mark.parametrize("dispatch_fixture", ["direct-git"], indirect=True)
+@pytest.mark.parametrize("failure,line", [
+    ("none", LLM_TURNS), ("registration", LLM_TURNS), ("unrecorded", "LLM turns: unavailable"),
+    ("missing", "LLM turns: unavailable"),
+])
+def test_close_reports_llm_turns_from_the_recorded_session(tmp_path, dispatch_fixture, failure, line):
+    root, _, _ = dispatch_fixture
+    task = make_workspace(root)
+    session = session_file(tmp_path)
+    if failure != "unrecorded":
+        record_session(task, str(tmp_path / "gone.jsonl" if failure == "missing" else session))
+    args = ["--close-authorized"]
+    if failure == "registration":
+        pr = tmp_path / "invalid merged pr.json"
+        pr.write_text('{"state": "MERGED", "url": "invalid"}\n')
+        args += ["--pr-json", str(pr)]
+    before = session.read_bytes()
+
+    result = run_finalizer(dispatch_fixture, HARNESS_ROOT, task, "cli", *args)
+
+    assert result.returncode == (2 if failure == "registration" else 0), result.stdout + result.stderr
+    assert line in result.stdout.splitlines()
+    assert session.read_bytes() == before
+
+    if failure == "none":
+        again = run_finalizer(dispatch_fixture, HARNESS_ROOT, task, "cli", *args)
+        assert "Lifecycle preexisting: yes" in again.stdout.splitlines()
+        assert line in again.stdout.splitlines()
+
+
+@pytest.mark.parametrize("dispatch_fixture", ["direct-git"], indirect=True)
+@pytest.mark.parametrize("failure", ["authorization", "foreign-lock"])
+def test_refused_close_prints_no_llm_turn_line(tmp_path, dispatch_fixture, failure):
+    root, _, _ = dispatch_fixture
+    task = make_workspace(root)
+    record_session(task, str(session_file(tmp_path)))
+    if failure == "foreign-lock":
+        (task / ".lock").write_text('{"owner": "another-worker"}\n')
+    args = [] if failure == "authorization" else ["--close-authorized"]
+    result = run_finalizer(dispatch_fixture, HARNESS_ROOT, task, "cli", *args)
+    assert "LLM turns" not in result.stdout
+
+
 @pytest.mark.parametrize("dispatch_fixture", ["direct-git"], indirect=True)
 @pytest.mark.parametrize("friction_bytes,expected", [
     pytest.param(FRICTION_MARKDOWN, "1", id="valid-friction"),

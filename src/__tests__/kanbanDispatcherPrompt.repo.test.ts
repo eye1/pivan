@@ -159,6 +159,7 @@ describe("dispatcher prompt structure and routing", () => {
       "What changed",
       "Needs you",
       "Friction (Done only)",
+      "LLM turns (Done only)",
       "Worth knowing",
     ]);
     expect(handoff).toContain("**TNNNN · <plain task name>: ✅ Done.**");
@@ -192,6 +193,20 @@ describe("dispatcher prompt structure and routing", () => {
     expect(friction).toContain("[Friction recorded: N entries](/absolute/task/path/friction.md)");
     expect(friction).toContain("use “1 entry” for one");
     expect(friction).toContain("Omit the line on Cancelled or when the count is zero.");
+  });
+
+  it("copies the finalizer's LLM turn line with an expected-or-avoidable verdict, Done only", async () => {
+    const prompt = await renderWorkspaceSingleCardDispatcherPrompt({
+      task,
+      metadata: null,
+      runId: "llm-turns",
+    });
+    const turns = prompt.split("**LLM turns (Done only):**")[1].split("\n")[0];
+    expect(turns).toContain("Copy the `LLM turns:` line from `task-finalize`");
+    expect(turns).toContain("skip if absent or `unavailable`");
+    expect(turns).toContain("*expected* (why) or *avoidable* (what would save turns)");
+    const unfinished = prompt.split("**Unfinished:**")[1].split("**Done or Cancelled:**")[0];
+    expect(unfinished).not.toContain("LLM turns");
   });
 
   it("renders saved task prohibitions and stop conditions in the policy summary", async () => {
