@@ -565,7 +565,7 @@
     "src/__tests__/factories/branchHealth.ts": 3516,
     "src/__tests__/factories/ci.ts": 1413,
     "src/__tests__/factories/cockpitIndicatorCutoffs.ts": {
-      "bytes": 1137,
+      "bytes": 1146,
       "reason": "Share cutoff-relative eligibility fixtures and expected display labels across Indicators and analysis tests."
     },
     "src/__tests__/factories/cockpitTabLabels.ts": 174,

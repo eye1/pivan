@@ -1,7 +1,7 @@
 import {
   MIN_LARGEST_RESULT_BYTES,
   MIN_LONGEST_TOOL_CALL_DURATION_MS,
-} from "../../features/cockpit/domain/cockpitGeneral";
+} from "../../features/cockpit/domain/cockpitIndicatorCutoffs";
 
 export const qualifyingDuration = (offset = 0) => MIN_LONGEST_TOOL_CALL_DURATION_MS + offset;
 export const belowDuration = () => MIN_LONGEST_TOOL_CALL_DURATION_MS - 1;
