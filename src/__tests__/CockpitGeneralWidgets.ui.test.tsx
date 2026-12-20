@@ -100,44 +100,46 @@ it.each([false, true])(
   "keeps independent tool denominators and byte totals (qualifying: %s)",
   (qualifying) => {
     showWidgets([
-      result("short", { durationMs: 4999, content: "ok" }),
-      ...(qualifying ? [result("eligible", { durationMs: 5000, content: "x".repeat(4096) })] : []),
+      result("short", { durationMs: 19999, content: "ok" }),
+      ...(qualifying ? [result("eligible", { durationMs: 20000, content: "x".repeat(5120) })] : []),
     ]);
     for (const name of ["Longest lasting tool call", "Largest tool result"])
       expect(totals(name)).toHaveTextContent(qualifying ? "1 of 2 shown" : "0 of 1 shown");
     expect(totals("Largest tool result")).toHaveTextContent(
-      qualifying ? "Total 4.0 KB" : "Total 2 B",
+      qualifying ? "Total 5.0 KB" : "Total 2 B",
     );
     if (!qualifying) {
-      expect(screen.getByText("Tool calls completed, but none lasted 5s or longer.")).toBeVisible();
+      expect(
+        screen.getByText("Tool calls completed, but none lasted 20s or longer."),
+      ).toBeVisible();
       expect(
         screen.getByText(
-          "Tool results exist, but none are 2 KB or larger with exact result-size data.",
+          "Tool results exist, but none are 5 KB or larger with exact result-size data.",
         ),
       ).toBeVisible();
     }
   },
 );
 
-it("shows the ten largest results with full totals and labels unknown historical sizes honestly", () => {
+it("shows every qualifying result with full totals and labels unknown historical sizes honestly", () => {
   const feed = Array.from({ length: 12 }, (_, i) =>
-    result(`bash-${i}`, { content: "x".repeat(2048 + i) }),
+    result(`bash-${i}`, { content: "x".repeat(5120 + i) }),
   );
   const { update } = showWidgets(feed);
-  expect(totals("Largest tool result")).toHaveTextContent(/10 of 12 shown.*Total 24 KB/);
+  expect(totals("Largest tool result")).toHaveTextContent(/12 shown.*Total 60 KB/);
   expect(
     within(screen.getByLabelText("Largest exact Pi RPC tool results")).getAllByRole("button"),
-  ).toHaveLength(10);
+  ).toHaveLength(12);
   update([
-    compact("known", "older compacted output preview", { exactResultBytes: 4096 }),
+    compact("known", "older compacted output preview", { exactResultBytes: 5120 }),
     compact("unknown", "unknown size", { meta: "999 KB" }),
   ]);
   expect(totals("Largest tool result")).toHaveTextContent(
-    /1 shown.*Total 4.0 KB.*1 session result size unavailable/,
+    /1 shown.*Total 5.0 KB.*1 session result size unavailable/,
   );
   const list = screen.getByLabelText("Largest exact Pi RPC tool results");
   expect(list).toHaveTextContent("older compacted output preview");
-  expect(list).toHaveTextContent("4.0 KB");
+  expect(list).toHaveTextContent("5.0 KB");
 });
 
 it("lists every failure including compact history without expanding raw bodies", () => {

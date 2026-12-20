@@ -195,7 +195,7 @@ bounded preview/detail policies remain independent and unchanged.
 
 Five accessible list-header actions analyze largest files, context loads, longest
 calls, largest non-read results and failures. The common pure widget prompt owner
-includes all threshold-qualified target rows (numeric display caps are unchanged),
+includes all threshold-qualified target rows (the Longest lasting tool calls and Largest tool results lists show every qualifying row; their cutoffs are 20 s and 5 KB inclusive),
 every known aggregate read contribution and brief other-widget counts only. Raw tool
 IDs are separate from UI inspection keys. Optional input/result hydrate references
 retain distinct physical lines/message/block identity; snapshots without physical

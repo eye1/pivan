@@ -105,9 +105,9 @@ it("inspects the exact Indicators result in Debug, retaining streamed input and 
       type: "tool-result",
       toolUseId: "large",
       toolName: "bash",
-      content: "x".repeat(4096),
+      content: "x".repeat(5120),
       isError: false,
-      durationMs: 7500,
+      durationMs: 21000,
       ts: 8000,
     },
   ]);
