@@ -17,12 +17,14 @@ import {
   deriveLongestLastingToolCalls,
 } from "../features/cockpit/domain/cockpitGeneral";
 import type { PiRpcActivityEntry } from "../shared/piActivity";
+import { MIN_LARGEST_FILE_READ_BYTES } from "../features/cockpit/domain/fileReadCutoff";
 import {
   restoreHydrateRefsFromDurableActivity,
   trimAndCompactActivity,
 } from "../shared/piRpcActivityLog";
 
 const raw = "/exact/Pi sessions/source [1];'literal'.jsonl";
+const fileBytes = MIN_LARGEST_FILE_READ_BYTES + 880;
 function activity(): PiRpcActivityEntry[] {
   return Array.from({ length: 14 }, (_, i): PiRpcActivityEntry[] => [
     {
@@ -45,7 +47,7 @@ function activity(): PiRpcActivityEntry[] {
       toolName: "read",
       filePath: `/ws/files/${i}.txt`,
       content: "",
-      readSize: { bytes: 6000, chars: 6000, lines: 10, label: "10 lines" },
+      readSize: { bytes: fileBytes, chars: fileBytes, lines: 10, label: "10 lines" },
       isError: false,
       ts: i * 10000 + 1,
       hydrateRef: { sessionPath: raw, lineNumber: i * 4 + 2, toolUseId: `read-${i}` },
@@ -255,8 +257,8 @@ describe("complete targeted widget analysis", () => {
           toolName: "read",
           filePath: path,
           content: "",
-          exactResultBytes: 6000,
-          readSize: { bytes: 6000, chars: 6000, lines: 50, label: "50 lines" },
+          exactResultBytes: fileBytes,
+          readSize: { bytes: fileBytes, chars: fileBytes, lines: 50, label: "50 lines" },
           isError: false,
           ts: 2,
         },
@@ -463,7 +465,7 @@ describe("inferred Bash reads in widget analysis evidence", () => {
       sourceBashToolId: "bash-7",
     });
     const exact = packet(model("largestFileReads").prompt).targetRows[0];
-    expect(exact).toMatchObject({ basis: "exact", returnedBytes: 6000 });
+    expect(exact).toMatchObject({ basis: "exact", returnedBytes: fileBytes });
     expect(exact.contributions[0]).toMatchObject({ basis: "exact" });
     expect(exact.contributions[0]).not.toHaveProperty("sourceBashToolId");
   });

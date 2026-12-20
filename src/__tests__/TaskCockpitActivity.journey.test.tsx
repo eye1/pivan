@@ -4,6 +4,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { readWorkspaceFile } from "../services/workspace";
 import { sessionConnecting, toolUseEnded } from "../features/session-interaction/state/piRpcSlice";
 import type { PiRpcActivityEntry } from "../shared/piActivity";
+import { MIN_LARGEST_FILE_READ_BYTES } from "../features/cockpit/domain/fileReadCutoff";
 import { createTestStore, makeWorkspaceSummary } from "./factories";
 import { cockpitRpcId, makeCockpitStore, renderTaskCockpit } from "./factories/taskCockpit";
 import { qualifyingDuration, qualifyingResultBytes } from "./factories/cockpitIndicatorCutoffs";
@@ -132,7 +133,7 @@ it("inspects the exact Indicators result in Debug, retaining streamed input and 
 });
 
 it.each([
-  ["source", "/ws/src/App.tsx", "App.tsx", 5120],
+  ["source", "/ws/src/App.tsx", "App.tsx", MIN_LARGEST_FILE_READ_BYTES],
   ["command", "/ws/.agents/commands/rh-task-state.md", "rh-task-state", 20],
   ["pivan file", "/ws/epics/E0013-work/T0090-task/kanban.json", "kanban.json", 2],
 ] as const)("opens a %s Indicators read as a project file", async (kind, file, label, bytes) => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { timingDisplay } from "../features/cockpit/domain/timingDisplay";
+import { timingDisplay, TIMING_DISPLAY_MIN_MS } from "../features/cockpit/domain/timingDisplay";
 import { groupContextDisplay } from "../features/cockpit/domain/contextDisplay";
 import { layoutContextTreemap } from "../features/cockpit/domain/contextTreemap";
 import type { ContextSegmentId } from "../shared/contextComposition";
@@ -53,8 +53,8 @@ describe("timing display cutoff (not accounting)", () => {
       timingDisplay({ wait: Number.MAX_SAFE_INTEGER, stream: 0, tool: 0, idle: 1 }, 1).shares,
     ).toBeNull();
     expect(timingDisplay({ wait: 3000, stream: NaN, tool: 0, idle: 0 }, 4000).shares).toBeNull();
-    expect(timingDisplay(null, 2000).shares).toEqual([0, 0, 0, 0, 1]);
-    expect(timingDisplay(null, 1999).shares).toBeNull();
+    expect(timingDisplay(null, TIMING_DISPLAY_MIN_MS).shares).toEqual([0, 0, 0, 0, 1]);
+    expect(timingDisplay(null, TIMING_DISPLAY_MIN_MS - 1).shares).toBeNull();
     expect(
       timingDisplay({ wait: 159000, stream: 1000, tool: 0, idle: 0 }, 100000).mismatch,
     ).toContain("1m 00s (60.0%)");

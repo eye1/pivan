@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { CockpitGeneralWidgets } from "../features/cockpit/ui/CockpitGeneralWidgets";
 import { deriveAiSessionContext } from "../shared/aiSessionContext";
 import type { PiRpcActivityEntry } from "../shared/piActivity";
+import { MIN_LARGEST_FILE_READ_BYTES } from "../features/cockpit/domain/fileReadCutoff";
 import { expectedSizeLabel, qualifyingResultBytes } from "./factories/cockpitIndicatorCutoffs";
 
 function read(id: string, path: string, bytes: number): PiRpcActivityEntry {
@@ -25,7 +26,7 @@ afterEach(() => {
 
 describe("CockpitGeneralWidgets complete file list", () => {
   it("renders exactly five header wrenches with own-list guards, hiding them without source", () => {
-    const activity = [read("large", "/ws/file.txt", 6000)];
+    const activity = [read("large", "/ws/file.txt", MIN_LARGEST_FILE_READ_BYTES + 880)];
     const onAnalyze = vi.fn();
     const props = {
       piRpcActivityLog: activity,
@@ -73,8 +74,8 @@ describe("CockpitGeneralWidgets complete file list", () => {
   });
   it("keeps unbound relative reads visibly distinct from absolute paths with the same label", () => {
     const activity = [
-      read("absolute", "/ws/docs/file.md", 6000),
-      read("unknown", "docs/file.md", 6000),
+      read("absolute", "/ws/docs/file.md", MIN_LARGEST_FILE_READ_BYTES + 880),
+      read("unknown", "docs/file.md", MIN_LARGEST_FILE_READ_BYTES + 880),
     ];
     const open = vi.fn();
     render(
@@ -249,7 +250,7 @@ describe("CockpitGeneralWidgets complete file list", () => {
         durationMs: 6000,
         ts: 100,
       },
-      read("large", "/ws/src/large.ts", 6000),
+      read("large", "/ws/src/large.ts", MIN_LARGEST_FILE_READ_BYTES + 880),
     ];
     render(
       <CockpitGeneralWidgets
@@ -279,7 +280,7 @@ describe("CockpitGeneralWidgets complete file list", () => {
 
   it("renders every qualifying row with truthful totals and opens the final row beyond ten", () => {
     const activity = Array.from({ length: 12 }, (_, index) =>
-      read(`read-${index}`, `/ws/src/file-${index}.ts`, 5120 + index),
+      read(`read-${index}`, `/ws/src/file-${index}.ts`, MIN_LARGEST_FILE_READ_BYTES + index),
     );
     activity.push(read("tiny", "/ws/src/tiny.ts", 1));
     activity.push(read("context", "/ws/AGENTS.md", 8192));
@@ -328,7 +329,7 @@ describe("CockpitGeneralWidgets complete file list", () => {
       lines: bytes === null ? null : 10,
     });
     const activity: PiRpcActivityEntry[] = [
-      read("exact", "/ws/src/both.ts", 6000),
+      read("exact", "/ws/src/both.ts", MIN_LARGEST_FILE_READ_BYTES + 880),
       { type: "tool-use", id: "bash-1", name: "bash", input: { command: "cat ..." }, ts: 1 },
       {
         type: "tool-result",
@@ -376,10 +377,10 @@ describe("CockpitGeneralWidgets complete file list", () => {
     const rowMeta = [...list.querySelectorAll(".task-cockpit-result-size-badge")].map(
       (badge) => badge.textContent,
     );
-    expect(rowMeta).toEqual(["≈ 8.8 KB", "5.9 KB"]);
+    expect(rowMeta).toEqual(["≈ 8.8 KB", expectedSizeLabel(MIN_LARGEST_FILE_READ_BYTES + 880)]);
     const totals = screen.getByLabelText("Largest files read totals").textContent;
     expect(totals).toContain("2 shown");
-    expect(totals).toContain("Total 5.9 KB");
+    expect(totals).toContain(`Total ${expectedSizeLabel(MIN_LARGEST_FILE_READ_BYTES + 880)}`);
     expect(totals).toContain("≈ 8.8 KB inferred · 1 size unavailable");
     expect(screen.getByText("Read files 5 KB or larger, ranked by aggregate size.")).toBeTruthy();
 
@@ -394,7 +395,7 @@ describe("CockpitGeneralWidgets complete file list", () => {
   });
 
   it("keeps exact-only widgets unchanged when no inferred reads exist", () => {
-    const activity = [read("large", "/ws/src/large.ts", 6000)];
+    const activity = [read("large", "/ws/src/large.ts", MIN_LARGEST_FILE_READ_BYTES + 880)];
     render(
       <CockpitGeneralWidgets
         piRpcActivityLog={activity}

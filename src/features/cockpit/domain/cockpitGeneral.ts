@@ -31,7 +31,7 @@ export function sortContextLoadsByReadSize(
   });
 }
 
-const MIN_LARGEST_FILE_READ_BYTES = 5 * 1024;
+import { MIN_LARGEST_FILE_READ_BYTES } from "./fileReadCutoff";
 
 interface ToolResultPresentation {
   toolId: string;

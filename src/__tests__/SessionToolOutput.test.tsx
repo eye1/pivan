@@ -3,12 +3,13 @@ import { describe, expect, it } from "vitest";
 import { ActivityFeed } from "../features/session-interaction/ui/ActivityFeed";
 import { ActivityEntry } from "../features/session-interaction/ui/PiActivityEntry";
 import type { PiRpcActivityEntry } from "../shared/piActivity";
+import { SESSION_OUTPUT_LINE_LIMIT } from "../features/session-interaction/domain/sessionOutputLimit";
 
 const output = (count: number) =>
   Array.from({ length: count }, (_, i) => `output ${i + 1}`).join("\n");
 const result = (
   toolName?: string,
-  count = 1005,
+  count = SESSION_OUTPUT_LINE_LIMIT + 5,
   isError = false,
 ): Extract<PiRpcActivityEntry, { type: "tool-result" }> => ({
   type: "tool-result",
@@ -35,11 +36,11 @@ const streaming = (
   content: output(count),
   ts: 2,
 });
-function expectTail(container: HTMLElement, count = 1005) {
+function expectTail(container: HTMLElement, count = SESSION_OUTPUT_LINE_LIMIT + 5) {
   expect(container.querySelector(".pi-entry-pre")?.textContent).toBe(
-    output(count).split("\n").slice(-1000).join("\n"),
+    output(count).split("\n").slice(-SESSION_OUTPUT_LINE_LIMIT).join("\n"),
   );
-  const omitted = count - 1000;
+  const omitted = count - SESSION_OUTPUT_LINE_LIMIT;
   expect(container.querySelector(".pi-tool-output-omitted")?.textContent).toBe(
     `${omitted} older ${omitted === 1 ? "line" : "lines"} trimmed · Available output in AI Trace`,
   );
@@ -71,8 +72,8 @@ describe("Session tool output", () => {
 
   it("uses retained meaningful streaming text only in Session", () => {
     const entry: PiRpcActivityEntry = {
-      ...streaming(1005),
-      sessionContent: output(1005),
+      ...streaming(SESSION_OUTPUT_LINE_LIMIT + 5),
+      sessionContent: output(SESSION_OUTPUT_LINE_LIMIT + 5),
       content: '{"content":[]}',
     };
     const { container, rerender } = render(<ActivityFeed activityLog={[entry]} isRunning />);
@@ -89,11 +90,14 @@ describe("Session tool output", () => {
         <ActivityFeed activityLog={[use(name), entry]} isRunning={false} />,
       );
       expectTail(container);
-      expect(entry.content).toBe(output(1005));
+      expect(entry.content).toBe(output(SESSION_OUTPUT_LINE_LIMIT + 5));
       if (name === "bash")
         expect(container.querySelector(".pi-bash-command")?.textContent).toBe("$ print all output");
       rerender(
-        <ActivityFeed activityLog={[use(name), result(name, 1005, true)]} isRunning={false} />,
+        <ActivityFeed
+          activityLog={[use(name), result(name, SESSION_OUTPUT_LINE_LIMIT + 5, true)]}
+          isRunning={false}
+        />,
       );
       expectTail(container);
       expect(container.querySelector(".pi-tool-error")).not.toBeNull();
@@ -106,16 +110,16 @@ describe("Session tool output", () => {
 
   it("updates streaming boundaries and retains the tail on completion", () => {
     const { container, rerender } = render(
-      <ActivityFeed activityLog={[use("bash"), streaming(1000)]} isRunning />,
+      <ActivityFeed activityLog={[use("bash"), streaming(SESSION_OUTPUT_LINE_LIMIT)]} isRunning />,
     );
     expect(container.querySelector(".pi-tool-output-omitted")).toBeNull();
-    for (const count of [1001, 1005]) {
+    for (const count of [SESSION_OUTPUT_LINE_LIMIT + 1, SESSION_OUTPUT_LINE_LIMIT + 5]) {
       rerender(<ActivityFeed activityLog={[use("bash"), streaming(count)]} isRunning />);
       expectTail(container, count);
     }
     rerender(
       <ActivityFeed
-        activityLog={[use("bash"), streaming(1005), result("bash")]}
+        activityLog={[use("bash"), streaming(SESSION_OUTPUT_LINE_LIMIT + 5), result("bash")]}
         isRunning={false}
       />,
     );
@@ -126,7 +130,10 @@ describe("Session tool output", () => {
   it.each([undefined, "bash", "custom_tool"])("tails unpaired %s results and errors", (name) => {
     for (const isError of [false, true]) {
       const { container, unmount } = render(
-        <ActivityFeed activityLog={[result(name, 1005, isError)]} isRunning={false} />,
+        <ActivityFeed
+          activityLog={[result(name, SESSION_OUTPUT_LINE_LIMIT + 5, isError)]}
+          isRunning={false}
+        />,
       );
       const details = container.querySelector("details")!;
       expect(details.open).toBe(false);
@@ -173,7 +180,9 @@ describe("Session tool output", () => {
     rerender(<ActivityFeed activityLog={[hydrated]} isRunning={false} />);
     expectTail(container);
     rerender(<ActivityEntry entry={hydrated} isStreaming={false} />);
-    expect(container.querySelector(".pi-entry-pre")?.textContent).toBe(output(1005));
+    expect(container.querySelector(".pi-entry-pre")?.textContent).toBe(
+      output(SESSION_OUTPUT_LINE_LIMIT + 5),
+    );
     expect(container.querySelector(".pi-tool-output-omitted")).toBeNull();
   });
 
@@ -182,9 +191,15 @@ describe("Session tool output", () => {
       <ActivityFeed activityLog={[result(name)]} isRunning={false} />,
     );
     toggle(container.querySelector("details")!, true);
-    expect(container.querySelector(".pi-entry-pre")?.textContent).toBe(output(1005));
-    rerender(<ActivityFeed activityLog={[streaming(1005, name)]} isRunning />);
-    expect(container.querySelector(".pi-entry-pre")?.textContent).toBe(output(1005));
+    expect(container.querySelector(".pi-entry-pre")?.textContent).toBe(
+      output(SESSION_OUTPUT_LINE_LIMIT + 5),
+    );
+    rerender(
+      <ActivityFeed activityLog={[streaming(SESSION_OUTPUT_LINE_LIMIT + 5, name)]} isRunning />,
+    );
+    expect(container.querySelector(".pi-entry-pre")?.textContent).toBe(
+      output(SESSION_OUTPUT_LINE_LIMIT + 5),
+    );
     expect(container.querySelector(".pi-session-tool-output")).toBeNull();
   });
 });

@@ -9,6 +9,7 @@ import { sessionsSlice } from "../store/slices/sessionsSlice";
 import { createTestStore, makeWorkspaceSummary } from "./factories/index";
 import { renderWithProviders } from "./test-utils";
 import type { PiRpcActivityEntry } from "../shared/piActivity";
+import { MIN_LARGEST_FILE_READ_BYTES } from "../features/cockpit/domain/fileReadCutoff";
 import type { SourceCheckout } from "../services/sourceBrowser";
 
 const transport = vi.hoisted(() => vi.fn());
@@ -36,7 +37,12 @@ function read(path: string, ts: number): PiRpcActivityEntry {
     filePath: path,
     content: "",
     isError: false,
-    readSize: { lines: 10, chars: 5120, bytes: 5120, label: "5 KB" },
+    readSize: {
+      lines: 10,
+      chars: MIN_LARGEST_FILE_READ_BYTES,
+      bytes: MIN_LARGEST_FILE_READ_BYTES,
+      label: "read",
+    },
     ts,
   };
 }
