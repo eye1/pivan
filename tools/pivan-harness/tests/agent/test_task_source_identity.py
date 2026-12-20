@@ -42,6 +42,6 @@ def test_identity_cli_refuses_malformed_metadata_without_side_effects(source):
 
 def test_identity_cli_unbound_default_emits_two_lines(source):
     workspace, _, _ = source
-    env = isolated_env({"PIVAN_TASK_WORKTREE_DEFAULT_PREFIX": "e0007-"}, workspace=workspace)
+    env = isolated_env(workspace=workspace)
     result = cli(identity.__file__, "--workspace", workspace, "--selector", "T9999-unbound", env=env)
-    assert (result.returncode, result.stdout, result.stderr) == (0, "\ne0007-t9999-unbound\n", "")
+    assert (result.returncode, result.stdout, result.stderr) == (0, "\nt9999-unbound\n", "")

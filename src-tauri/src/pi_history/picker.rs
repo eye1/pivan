@@ -124,15 +124,7 @@ fn page(
     cancelled: &dyn Fn() -> bool,
 ) -> Result<JsonValue, String> {
     let mut accounting = catalog::ReadAccounting::default();
-    let result = page_with_accounting(root, query, cursor, view, cancelled, &mut accounting);
-    #[cfg(debug_assertions)]
-    eprintln!(
-        "PIVAN_RESUME_READ_AUDIT catalog_opens={} catalog_bytes={} ok={}",
-        accounting.opens,
-        accounting.bytes,
-        result.is_ok()
-    );
-    result
+    page_with_accounting(root, query, cursor, view, cancelled, &mut accounting)
 }
 fn page_with_accounting(
     root: &Path,

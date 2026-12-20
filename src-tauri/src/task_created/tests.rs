@@ -355,7 +355,6 @@ fn check_actual_helper_resumed_channel(
             "--title",
             "Second publication",
         ])
-        .env_remove("PIVAN_TERMINAL_READINESS_CAPABILITY")
         .env("PIVAN_WORKSPACE_ROOT", workspace)
         .env("PIVAN_TASK_CREATED_CHANNEL", &channel.directory)
         .env_remove("PIVAN_HARNESS_RUNTIME_ROOT")
@@ -501,10 +500,6 @@ fn actual_helper_publication_reconciles_and_replays() {
             "Actual helper publication",
         ])
         .env("PIVAN_HARNESS_VERSION", "2.7.0-native-fixture")
-        .env(
-            "PIVAN_TERMINAL_READINESS_CAPABILITY",
-            "{obsolete malformed report capability",
-        )
         .env("PIVAN_WORKSPACE_ROOT", &workspace)
         .env("PIVAN_TASK_CREATED_CHANNEL", &channel.directory)
         .env_remove("PIVAN_HARNESS_RUNTIME_ROOT")

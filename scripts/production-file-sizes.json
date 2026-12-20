@@ -23,7 +23,7 @@
     },
     {
       "path": "scripts/smoke_simple_kanban.py",
-      "bytes": 38057,
+      "bytes": 37700,
       "reason": "Existing Kanban smoke driver covers fixture setup and scenario assertions."
     },
     {
@@ -53,7 +53,7 @@
     },
     {
       "path": "src-tauri/src/pi_rpc_ops.rs",
-      "bytes": 51467,
+      "bytes": 51408,
       "reason": "Attachment prompt assembly is separate from the live Pi process adapter."
     },
     {

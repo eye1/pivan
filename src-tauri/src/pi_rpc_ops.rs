@@ -522,7 +522,6 @@ fn assemble_session_command(
             "PIVAN_SOURCE_AVAILABLE",
             crate::workspace_source_available::session_value(environment.workspace_root),
         )
-        .env_remove("PIVAN_TERMINAL_READINESS_CAPABILITY")
         .env("PIVAN_REPOSITORIES_ROOT", environment.repositories_root)
         .env("PIVAN_WORKTREE_ROOT", environment.worktree_root)
         .env("PIVAN_HARNESS_PYTHON", installed_harness_python())

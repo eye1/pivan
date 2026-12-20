@@ -16,8 +16,7 @@ FILES = ("terminal-evidence.json", "terminal-readiness.json")
 def public(workspace, *arguments):
     env = {key: value for key, value in os.environ.items()
            if not key.startswith("PIVAN_TASK_") and key not in {
-               "PIVAN_HARNESS_RUNTIME_ROOT", "PIVAN_TERMINAL_READINESS_CAPABILITY"}}
-    env["PIVAN_TERMINAL_READINESS_CAPABILITY"] = "{obsolete broken capability"
+               "PIVAN_HARNESS_RUNTIME_ROOT"}}
     return subprocess.run([sys.executable, str(HARNESS_ROOT / "cli.py"),
                            "--workspace", str(workspace), *arguments],
                           cwd=workspace, env=env, capture_output=True, text=True, timeout=30)
