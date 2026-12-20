@@ -205,21 +205,19 @@ def record_session(task, path):
     board.write_text(json.dumps(metadata, indent=2) + "\n")
 
 
+def assistant(*calls):
+    return {"type": "message", "message": {"role": "assistant", "content": [{"type": "toolCall", "name": name, "arguments": {}} for name in calls]}}
+
+
 def session_file(tmp_path):
-    rows = [
-        {"type": "session"},
-        {"type": "message", "message": {"role": "assistant", "content": [{"type": "toolCall", "name": "read", "arguments": {"path": "/a"}}]}},
-        {"type": "message", "message": {"role": "assistant", "content": [{"type": "toolCall", "name": "bash", "arguments": {"command": "pytest -q"}}]}},
-        {"type": "message", "message": {"role": "assistant", "content": [{"type": "toolCall", "name": "bash", "arguments": {"command": "bash scripts/launch_dev_smoke.sh"}}]}},
-        {"type": "message", "message": {"role": "assistant", "content": [{"type": "text", "text": "ok"}]}},
-        {"type": "message", "message": {"role": "assistant", "content": [{"type": "toolCall", "name": "bash", "arguments": {"command": "git push"}}]}},
-    ]
+    rows = [{"type": "session"}, assistant("read"), {"type": "message", "message": {"role": "toolResult", "content": []}},
+            assistant("bash"), assistant(), {"type": "message", "message": {"role": "user", "content": "x"}}]
     path = tmp_path / "session.jsonl"
     path.write_text("".join(json.dumps(row) + "\n" for row in rows) + '{"type":"message","message":{"role":"assistant","con')
     return path
 
 
-LLM_TURNS = "LLM turns: 5 — Implementation 1 · Checks 1 · Smoke 2 · CI and delivery 1"
+LLM_TURNS = "LLM turns: 3"
 
 
 @pytest.mark.parametrize("dispatch_fixture", ["direct-git"], indirect=True)
