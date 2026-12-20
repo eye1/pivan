@@ -11,6 +11,11 @@ import { schedulerExecutionDuration } from "../domain/schedulerExecutionDuration
 import "./SchedulerDialog.css";
 
 type SchedulerRow = ReturnType<typeof projectSchedulerRows>[number];
+const HIDDEN_JOB_IDS = new Set<SchedulerRow["id"]>([
+  "session-liveness",
+  "memory",
+  "task-reconcile",
+]);
 const STORAGE_CAUSES = {
   complete: "Verified coverage complete",
   "verification-pending": "Metadata verification pending",
@@ -41,12 +46,12 @@ function Completion({
   instance,
   storage = false,
 }: {
-  attempt: JobObservation["latest"];
+  attempt: NonNullable<JobObservation["latest"]>;
   instance: string;
   storage?: boolean;
 }) {
-  const storageLabel = attempt && storage ? storageExecutionLabel(attempt) : null;
-  return attempt ? (
+  const storageLabel = storage ? storageExecutionLabel(attempt) : null;
+  return (
     <>
       <span
         className={`scheduler-result scheduler-result--${attempt.outcome ?? "unavailable"}${storageLabel ? " scheduler-result--storage-label" : ""}`}
@@ -57,8 +62,6 @@ function Completion({
       {schedulerExecutionDuration(attempt.startedAt, attempt.finishedAt)}
       {instance !== "workspace" && ` · ${instance}`}
     </>
-  ) : (
-    <>Never run (no completion observed)</>
   );
 }
 function StorageSummary({ attempt }: { attempt: JobObservation["latest"] }) {
@@ -116,15 +119,6 @@ function StorageSummary({ attempt }: { attempt: JobObservation["latest"] }) {
 }
 function JobRow({ row }: { row: SchedulerRow }) {
   const [storageExpanded, setStorageExpanded] = useState(false);
-  const isQueue = row.id === "task-reconcile";
-  const retainedQueueResults = isQueue
-    ? row.instances.filter(
-        (cell) =>
-          cell.latest &&
-          cell.latest.outcome !== "success" &&
-          !(cell.instance === row.latest?.instance && cell.latest.id === row.latest.attempt.id),
-      )
-    : [];
   return (
     <article className="scheduler-job" aria-label={row.label}>
       <div className="scheduler-job-heading">
@@ -140,36 +134,32 @@ function JobRow({ row }: { row: SchedulerRow }) {
           <dd>{row.schedule}</dd>
         </div>
         <div>
-          <dt>{isQueue ? "Active reconciliation owners" : "Active instances"}</dt>
+          <dt>Active instances</dt>
           <dd>
             {row.activeCount}
             {row.activeCount === 0 ? " — no eligible owner active for this scope" : ""}
           </dd>
         </div>
-        {(isQueue || row.running.length > 0) && (
+        {row.running.length > 0 && (
           <div>
-            <dt>{isQueue ? "Current queue check" : "Current run"}</dt>
+            <dt>Current run</dt>
             <dd>
-              {row.running.length
-                ? row.running
-                    .slice(0, 4)
-                    .map((cell) => `${cell.instance}: ${timestamp(cell.current?.startedAt)}`)
-                    .join("; ")
-                : "No queue check running"}
+              {row.running
+                .slice(0, 4)
+                .map((cell) => `${cell.instance}: ${timestamp(cell.current?.startedAt)}`)
+                .join("; ")}
             </dd>
           </div>
         )}
         <div>
-          <dt>{isQueue ? "Latest queue check" : "Latest execution"}</dt>
+          <dt>Latest execution</dt>
           <dd>
             {row.latest ? (
               <Completion
                 attempt={row.latest.attempt}
-                instance={isQueue ? `owner ${row.latest.instance}` : row.latest.instance}
+                instance={row.latest.instance}
                 storage={row.id === "storage-usage"}
               />
-            ) : isQueue ? (
-              "No completed queue check observed; history unavailable."
             ) : row.state === "Unavailable" ? (
               "Unavailable"
             ) : (
@@ -177,29 +167,10 @@ function JobRow({ row }: { row: SchedulerRow }) {
             )}
           </dd>
         </div>
-        {retainedQueueResults.map((cell) => (
-          <div key={cell.instance}>
-            <dt>Retained queue check</dt>
-            <dd>
-              <Completion attempt={cell.latest} instance={`owner ${cell.instance}`} />
-              {cell.active ? " · Owner active" : " · Owner inactive"}
-            </dd>
-          </div>
-        ))}
       </dl>
-      {isQueue && (
-        <p className="scheduler-attempt-detail">
-          Owners reconcile requests; they are not active tasks. Queue depth and individual launch
-          status are unavailable in these observations. Failure can include an uncertain launch;
-          request-specific details are unavailable here. Review retained request/session evidence,
-          not a blind retry.
-          {row.latest?.attempt.outcome !== "success" &&
-            " Earlier successful check times are not retained here."}
-        </p>
-      )}
       {row.id === "storage-usage" && <StorageSummary attempt={row.latest?.attempt ?? null} />}
       {row.id === "storage-usage" && (
-        <div className="scheduler-attempt-detail">
+        <div>
           <button
             className="scheduler-disclosure"
             aria-expanded={storageExpanded}
@@ -312,7 +283,7 @@ export function SchedulerDialog({ onClose }: { onClose: () => void }) {
         {error && <p role="status">{error}</p>}
         <div className="scheduler-list" tabIndex={0} aria-label="Recurring background jobs">
           {rows
-            .filter((row) => row.id !== "session-liveness")
+            .filter((row) => !HIDDEN_JOB_IDS.has(row.id))
             .map((row) => (
               <JobRow row={row} key={row.id} />
             ))}
