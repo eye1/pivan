@@ -6,13 +6,14 @@ import {
   deriveLongestLastingToolCalls,
 } from "../features/cockpit/domain/cockpitGeneral";
 import type { PiRpcActivityEntry } from "../shared/piActivity";
+import { qualifyingDuration, qualifyingResultBytes } from "./factories/cockpitIndicatorCutoffs";
 
 const result = (id: string): Extract<PiRpcActivityEntry, { type: "tool-result" }> => ({
   type: "tool-result",
   toolUseId: id,
   toolName: "bash",
-  content: "x".repeat(5120),
-  durationMs: 20000,
+  content: "x".repeat(qualifyingResultBytes()),
+  durationMs: qualifyingDuration(),
   isError: true,
   ts: 7000,
 });
@@ -22,8 +23,8 @@ const compact = (id: string, extra = {}): Extract<PiRpcActivityEntry, { type: "c
   originalType: "tool-result",
   title: "Result: bash",
   toolName: "bash",
-  exactResultBytes: 5120,
-  durationMs: 20000,
+  exactResultBytes: qualifyingResultBytes(),
+  durationMs: qualifyingDuration(),
   isError: true,
   ts: 7000,
   ...extra,

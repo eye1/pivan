@@ -6,6 +6,7 @@ import { piRpcSendInput, piRpcStartSession } from "../services/piRpc";
 import { inferTaskForResumedPiSession } from "../features/session-launch/model/piSessionTaskInference";
 import { summaryRefreshed } from "../features/workspace/state/workspaceSlice";
 import { makePivanTask, makePivanWorkspaceWithTasks } from "./factories/index";
+import { qualifyingDuration, qualifyingResultBytes } from "./factories/cockpitIndicatorCutoffs";
 import { piRpcSessionRegistered, userLiveSessionChanged } from "../store/slices/harnessSlice";
 import {
   activityLoaded,
@@ -64,8 +65,8 @@ it("uses the real ordinary opener for a fresh destination without claiming a run
           toolUseId: "bash-1",
           toolName: "bash",
           content: "x".repeat(600),
-          exactResultBytes: 5120,
-          durationMs: 21000,
+          exactResultBytes: qualifyingResultBytes(),
+          durationMs: qualifyingDuration(1000),
           isError: false,
           ts: 7001,
         },

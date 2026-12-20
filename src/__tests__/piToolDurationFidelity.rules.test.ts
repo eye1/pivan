@@ -13,6 +13,7 @@ import {
 import { deriveLongestLastingToolCalls } from "../features/cockpit/domain/cockpitGeneral";
 import { normalizeToolDurationMs, trimAndCompactActivity } from "../shared/piRpcActivityLog";
 import type { PiRpcActivityEntry } from "../shared/piActivity";
+import { qualifyingDuration } from "./factories/cockpitIndicatorCutoffs";
 
 const result = (durationMs?: number) => ({
   sessionId: "s",
@@ -21,7 +22,9 @@ const result = (durationMs?: number) => ({
   isError: false,
   durationMs,
 });
-const retained = (durationMs = 24000): Extract<PiRpcActivityEntry, { type: "tool-result" }> => ({
+const retained = (
+  durationMs = qualifyingDuration(4000),
+): Extract<PiRpcActivityEntry, { type: "tool-result" }> => ({
   type: "tool-result",
   toolUseId: "a",
   content: "ok",
@@ -66,10 +69,13 @@ describe("completed native tool timing", () => {
     vi.mocked(Date.now).mockReturnValue(10000);
     f.store.dispatch(toolUseEnded(result(-1)));
     expect(f.log()[1]).toMatchObject({ durationMs: 9000, durationBasis: "observed" });
-    f.store.dispatch(toolUseEnded(result(24000)));
-    f.store.dispatch(toolUseEnded(result(28000)));
+    f.store.dispatch(toolUseEnded(result(qualifyingDuration(4000))));
+    f.store.dispatch(toolUseEnded(result(qualifyingDuration(8000))));
     expect(f.log()).toHaveLength(2);
-    expect(f.log()[1]).toMatchObject({ durationMs: 24000, durationBasis: "native-execution" });
+    expect(f.log()[1]).toMatchObject({
+      durationMs: qualifyingDuration(4000),
+      durationBasis: "native-execution",
+    });
     const compacted = trimAndCompactActivity([
       ...f.log(),
       ...Array.from({ length: 210 }, (_, i): PiRpcActivityEntry => ({
@@ -83,7 +89,7 @@ describe("completed native tool timing", () => {
     f.store.dispatch(toolUseEnded(result()));
     expect(f.log()).toHaveLength(before);
     expect(deriveLongestLastingToolCalls(f.log()).rows[0]).toMatchObject({
-      durationMs: 24000,
+      durationMs: qualifyingDuration(4000),
       durationBasis: "native-execution",
     });
   });
@@ -109,7 +115,7 @@ describe("completed native tool timing", () => {
             toolUseId: "a",
             title: "Result",
             ts: 10000,
-            durationMs: 21000,
+            durationMs: qualifyingDuration(1000),
             durationBasis: "observed",
           },
         ],
@@ -126,13 +132,13 @@ describe("completed native tool timing", () => {
           content: "ok",
           isError: false,
           ts: 10000,
-          durationMs: 24000,
+          durationMs: qualifyingDuration(4000),
           durationBasis: "native-execution",
         },
       }),
     );
     expect(deriveLongestLastingToolCalls(f.log()).rows[0]).toMatchObject({
-      durationMs: 24000,
+      durationMs: qualifyingDuration(4000),
       durationBasis: "native-execution",
     });
     f.store.dispatch(
@@ -144,7 +150,10 @@ describe("completed native tool timing", () => {
         ],
       }),
     );
-    expect(f.log()[0]).toMatchObject({ durationMs: 24000, durationBasis: "native-execution" });
+    expect(f.log()[0]).toMatchObject({
+      durationMs: qualifyingDuration(4000),
+      durationBasis: "native-execution",
+    });
     f.store.dispatch(
       activityLoaded({
         sessionId: "s",
@@ -169,24 +178,34 @@ describe("completed native tool timing", () => {
       hydratedEntry: { ...retained(), durationBasis: "observed" },
     };
     expect(deriveLongestLastingToolCalls([compact]).rows[0]).toMatchObject({
-      durationMs: 24000,
+      durationMs: qualifyingDuration(4000),
       durationBasis: "observed",
     });
     const f = fixture();
     f.store.dispatch(activityLoaded({ sessionId: "s", entries: [compact] }));
     f.store.dispatch(compactHydrationStarted({ sessionId: "s", compactId: "c" }));
     f.store.dispatch(
-      compactHydrationSucceeded({ sessionId: "s", compactId: "c", entry: retained(28000) }),
+      compactHydrationSucceeded({
+        sessionId: "s",
+        compactId: "c",
+        entry: retained(qualifyingDuration(8000)),
+      }),
     );
-    expect(f.log()[0]).toMatchObject({ durationMs: 28000, durationBasis: "native-execution" });
+    expect(f.log()[0]).toMatchObject({
+      durationMs: qualifyingDuration(8000),
+      durationBasis: "native-execution",
+    });
   });
   it("repairs invalid native duplicates but never merges unidentified results", () => {
     const f = fixture();
     f.store.dispatch(activityLoaded({ sessionId: "s", entries: [retained(-1)] }));
-    f.store.dispatch(toolUseEnded(result(28000)));
-    expect(f.log()[0]).toMatchObject({ durationMs: 28000, durationBasis: "native-execution" });
-    f.store.dispatch(toolUseEnded({ ...result(24000), toolUseId: "" }));
-    f.store.dispatch(toolUseEnded({ ...result(26000), toolUseId: "" }));
+    f.store.dispatch(toolUseEnded(result(qualifyingDuration(8000))));
+    expect(f.log()[0]).toMatchObject({
+      durationMs: qualifyingDuration(8000),
+      durationBasis: "native-execution",
+    });
+    f.store.dispatch(toolUseEnded({ ...result(qualifyingDuration(4000)), toolUseId: "" }));
+    f.store.dispatch(toolUseEnded({ ...result(qualifyingDuration(6000)), toolUseId: "" }));
     expect(f.log()).toHaveLength(3);
     expect(deriveLongestLastingToolCalls(f.log()).eligibleDurationCount).toBe(3);
   });
@@ -198,13 +217,13 @@ describe("completed native tool timing", () => {
         content: "ok",
         isError: false,
         ts: 9000,
-        durationMs: 26000,
+        durationMs: qualifyingDuration(6000),
       },
       retained(),
     ];
     expect(deriveLongestLastingToolCalls(entries)).toMatchObject({
       eligibleDurationCount: 1,
-      rows: [{ durationMs: 24000, durationBasis: "native-execution" }],
+      rows: [{ durationMs: qualifyingDuration(4000), durationBasis: "native-execution" }],
     });
   });
 });

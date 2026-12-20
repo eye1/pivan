@@ -1,4 +1,10 @@
 import { bundledPrompt } from "./fixtures/bundledPrompts";
+import {
+  belowDuration,
+  belowResultBytes,
+  qualifyingDuration,
+  qualifyingResultBytes,
+} from "./factories/cockpitIndicatorCutoffs";
 import { describe, expect, it } from "vitest";
 import {
   buildCockpitWidgetAnalysisPrompt,
@@ -71,8 +77,8 @@ function activity(): PiRpcActivityEntry[] {
       toolUseId: `bash-${i}`,
       toolName: "bash",
       content: `${"x".repeat(600)} OMITTED_BODY`,
-      exactResultBytes: 5120,
-      durationMs: 20000,
+      exactResultBytes: qualifyingResultBytes(),
+      durationMs: qualifyingDuration(),
       durationBasis: "native-execution",
       isError: true,
       ts: i * 10000 + 5,
@@ -176,8 +182,8 @@ describe("complete targeted widget analysis", () => {
         toolUseId: "under",
         toolName: "bash",
         content: "",
-        exactResultBytes: 5119,
-        durationMs: 19999,
+        exactResultBytes: belowResultBytes(),
+        durationMs: belowDuration(),
         isError: false,
         ts: 5,
       },
@@ -186,8 +192,8 @@ describe("complete targeted widget analysis", () => {
         toolUseId: "at",
         toolName: "bash",
         content: "",
-        exactResultBytes: 5120,
-        durationMs: 20000,
+        exactResultBytes: qualifyingResultBytes(),
+        durationMs: qualifyingDuration(),
         isError: false,
         ts: 6,
       },
@@ -282,8 +288,8 @@ describe("complete targeted widget analysis", () => {
         id: "tool-result:ui-fallback:42",
         originalType: "tool-result",
         title: "Result: bash",
-        durationMs: 21000,
-        exactResultBytes: 6000,
+        durationMs: qualifyingDuration(1000),
+        exactResultBytes: qualifyingResultBytes(880),
         ts: 42,
       },
     ];
@@ -294,8 +300,8 @@ describe("complete targeted widget analysis", () => {
     expect(model("largestToolResults", entries).prompt).not.toContain("ui-fallback");
   });
   it.each([
-    ["call_7f|fc_0f", 5560, 8, 0, 10],
-    ["toolu_01Les", 6954, 8, 6, 14],
+    ["call_7f|fc_0f", qualifyingResultBytes(440), 8, 0, 10],
+    ["toolu_01Les", qualifyingResultBytes(1834), 8, 6, 14],
   ] as const)(
     "keeps restored refs and exact-ID fallback for %s",
     (toolUseId, bytes, inputLine, blockIndex, resultLine) => {
@@ -313,7 +319,7 @@ describe("complete targeted widget analysis", () => {
         content: `λ${"x".repeat(bytes - 2)}`,
         isError: false,
         ts: 200,
-        durationMs: 20000,
+        durationMs: qualifyingDuration(),
         durationBasis: "native-execution",
       };
       const liveLog = trimAndCompactActivity([
@@ -342,7 +348,7 @@ describe("complete targeted widget analysis", () => {
       const savedResult = { ...result, hydrateRef: resultRef };
       const measurement = {
         toolUseId,
-        durationMs: 20000,
+        durationMs: qualifyingDuration(),
         durationBasis: "native-execution",
       };
       for (const [entries, input, output] of [

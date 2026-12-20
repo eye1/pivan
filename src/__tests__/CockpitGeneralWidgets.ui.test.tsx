@@ -4,6 +4,12 @@ import { CockpitGeneralWidgets } from "../features/cockpit/ui/CockpitGeneralWidg
 import { deriveAiSessionContext } from "../shared/aiSessionContext";
 import { EMPTY_PI_SESSION_STATUS_SNAPSHOT } from "../shared/piSessionStatus";
 import type { PiRpcActivityEntry } from "../shared/piActivity";
+import {
+  belowDuration,
+  expectedSizeLabel,
+  qualifyingDuration,
+  qualifyingResultBytes,
+} from "./factories/cockpitIndicatorCutoffs";
 
 type Result = Extract<PiRpcActivityEntry, { type: "tool-result" }>;
 function result(id: string, overrides: Partial<Result> = {}): Result {
@@ -100,13 +106,20 @@ it.each([false, true])(
   "keeps independent tool denominators and byte totals (qualifying: %s)",
   (qualifying) => {
     showWidgets([
-      result("short", { durationMs: 19999, content: "ok" }),
-      ...(qualifying ? [result("eligible", { durationMs: 20000, content: "x".repeat(5120) })] : []),
+      result("short", { durationMs: belowDuration(), content: "ok" }),
+      ...(qualifying
+        ? [
+            result("eligible", {
+              durationMs: qualifyingDuration(),
+              content: "x".repeat(qualifyingResultBytes()),
+            }),
+          ]
+        : []),
     ]);
     for (const name of ["Longest lasting tool call", "Largest tool result"])
       expect(totals(name)).toHaveTextContent(qualifying ? "1 of 2 shown" : "0 of 1 shown");
     expect(totals("Largest tool result")).toHaveTextContent(
-      qualifying ? "Total 5.0 KB" : "Total 2 B",
+      qualifying ? `Total ${expectedSizeLabel(qualifyingResultBytes() + 2)}` : "Total 2 B",
     );
     if (!qualifying) {
       expect(
@@ -123,23 +136,27 @@ it.each([false, true])(
 
 it("shows every qualifying result with full totals and labels unknown historical sizes honestly", () => {
   const feed = Array.from({ length: 12 }, (_, i) =>
-    result(`bash-${i}`, { content: "x".repeat(5120 + i) }),
+    result(`bash-${i}`, { content: "x".repeat(qualifyingResultBytes(i)) }),
   );
   const { update } = showWidgets(feed);
-  expect(totals("Largest tool result")).toHaveTextContent(/12 shown.*Total 60 KB/);
+  expect(totals("Largest tool result")).toHaveTextContent(
+    `12 shownTotal ${expectedSizeLabel(12 * qualifyingResultBytes() + 66)}`,
+  );
   expect(
     within(screen.getByLabelText("Largest exact Pi RPC tool results")).getAllByRole("button"),
   ).toHaveLength(12);
   update([
-    compact("known", "older compacted output preview", { exactResultBytes: 5120 }),
+    compact("known", "older compacted output preview", {
+      exactResultBytes: qualifyingResultBytes(),
+    }),
     compact("unknown", "unknown size", { meta: "999 KB" }),
   ]);
   expect(totals("Largest tool result")).toHaveTextContent(
-    /1 shown.*Total 5.0 KB.*1 session result size unavailable/,
+    `1 shownTotal ${expectedSizeLabel(qualifyingResultBytes())}1 session result size unavailable`,
   );
   const list = screen.getByLabelText("Largest exact Pi RPC tool results");
   expect(list).toHaveTextContent("older compacted output preview");
-  expect(list).toHaveTextContent("5.0 KB");
+  expect(list).toHaveTextContent(expectedSizeLabel(qualifyingResultBytes()));
 });
 
 it("lists every failure including compact history without expanding raw bodies", () => {

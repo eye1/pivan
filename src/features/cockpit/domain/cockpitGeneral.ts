@@ -27,8 +27,8 @@ export function sortContextLoadsByReadSize(
   });
 }
 
-const MIN_LONGEST_TOOL_CALL_DURATION_MS = 20_000;
-const MIN_LARGEST_RESULT_BYTES = 5 * 1024;
+export const MIN_LONGEST_TOOL_CALL_DURATION_MS = 20_000;
+export const MIN_LARGEST_RESULT_BYTES = 5 * 1024;
 const MIN_LARGEST_FILE_READ_BYTES = 5 * 1024;
 
 interface ToolResultPresentation {
