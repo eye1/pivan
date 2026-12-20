@@ -152,33 +152,19 @@ it("navigates from the startup board through Cockpit and the recalled Editor wit
   expect(count("get_memory_snapshot")).toBe(1);
 });
 
-it("connects saved hidden startup and Settings toggles to the continuously mounted memory collector", async () => {
+it("shows memory and retains history on startup with a legacy hidden preference", async () => {
   vi.useFakeTimers();
   localStorage.setItem("pivan.memory-indicator-visible", "false");
   const { container } = setup().show();
   await act(async () => {});
-  expect(container.querySelector(".memory-indicator")).toBeNull();
-  await act(async () => vi.advanceTimersByTimeAsync(60_000));
-  fireEvent.click(button("App Settings"));
-  await act(async () => {});
-  const toggle = screen.getByRole("checkbox", { name: "Show memory indicator" });
-  expect(toggle).not.toBeChecked();
-  fireEvent.click(toggle);
   const trigger = container.querySelector(".memory-indicator")!;
+  expect(trigger).toBeVisible();
   expect(trigger).toHaveTextContent("96M");
+  await act(async () => vi.advanceTimersByTimeAsync(60_000));
   openIndicatorDetails(trigger);
   expect(chartPoints()).toHaveLength(2);
-  fireEvent.click(toggle);
-  expect(container.querySelector(".memory-indicator")).toBeNull();
-  expect(screen.queryByRole("dialog", { name: "Memory details" })).toBeNull();
-  fireEvent.click(toggle);
-  expect(screen.queryByRole("dialog", { name: "Memory details" })).toBeNull();
-  expect(button("Scheduler")).toBeEnabled();
-  expect(button("About Pivan")).toBeEnabled();
   expect(count("get_memory_snapshot")).toBe(2);
-  const settings = screen.getByRole("dialog", { name: "App Settings" });
-  fireEvent.click(within(settings).getByRole("button", { name: "Close" }));
-  expect(settings).not.toBeInTheDocument();
+  expect(localStorage.getItem("pivan.memory-indicator-visible")).toBe("false");
 });
 
 it("releases real log refresh behind every other surface and restores the same preview lifetime", async () => {

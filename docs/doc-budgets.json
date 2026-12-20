@@ -98,12 +98,6 @@
       "reason": "The selection categories and their evidence requirements form one policy table used to classify recorded runs."
     },
     {
-      "path": "docs/preferences-diagnostics.md",
-      "section": "## Memory indicator visibility and current-run history",
-      "bytes": 6344,
-      "reason": "Split memory indicator visibility and stale-state interpretation from sample lifetime and the history caps."
-    },
-    {
       "path": "docs/product-overview.md",
       "section": "## What it solves",
       "bytes": 6227,

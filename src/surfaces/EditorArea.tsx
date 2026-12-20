@@ -36,7 +36,6 @@ import { AboutDialog } from "../features/preferences/ui/AboutDialog";
 import { SchedulerDialog } from "../features/preferences/ui/SchedulerDialog";
 import { AppSettingsModal } from "../features/preferences/ui/AppSettingsModal";
 import { appSettingsOpened, appSettingsClosed } from "../store/slices/uiPrefsSlice";
-import { selectMemoryIndicatorVisible } from "../store/selectors/uiPrefsSelectors";
 import { HarnessDivergenceIndicator } from "../features/preferences/ui/HarnessDivergenceIndicator";
 import { ManualPiSessionDialog } from "../components/ManualPiSessionDialog";
 import { NewPiSessionModeDialog } from "../features/session-launch/ui/NewPiSessionModeDialog";
@@ -61,7 +60,6 @@ export function EditorArea({ kanban }: { kanban: ReturnType<typeof useEditorKanb
   const [showScheduler, setShowScheduler] = useState(false);
   const appSettingsSection = useAppSelector((s) => s.uiPrefs.appSettingsSection);
   const showAppSettings = appSettingsSection != null;
-  const memoryIndicatorVisible = useAppSelector(selectMemoryIndicatorVisible);
   const { openPiSession, canOpenPiSession, tabs: piSessionTabs } = usePiSessionShell();
   const workspaceSummary = useAppSelector((s: RootState) => s.workspace.summary);
   const allReposGitStatus = useAppSelector(selectAllReposGitStatus);
@@ -355,7 +353,7 @@ export function EditorArea({ kanban }: { kanban: ReturnType<typeof useEditorKanb
               isRepairRunning={repairRemoteCi.isRepairRunning}
             />
             <BackgroundTaskStartsIndicator />
-            <MemoryIndicator visible={memoryIndicatorVisible} />
+            <MemoryIndicator />
           </div>
         </div>
       </div>

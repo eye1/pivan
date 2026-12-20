@@ -193,11 +193,8 @@ A read-only list of the app's recurring background jobs and when each last ran. 
 
 ## App Settings
 
-![App Settings: display, workspace and workspace Git sections](images/app-settings.webp)
-
 | Section                      | Settings                                                                                                                                                                                                                                                                         |
 | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Display                      | Show the memory indicator                                                                                                                                                                                                                                                        |
 | Workspace                    | Shows the selected workspace and task worktree location. **Reset workspace** forgets the selection and restarts Pivan without deleting files. **Pivan source available for changes** tells new AI sessions whether this workspace can change Pivan’s own source. Off by default. |
 | Workspace Git                | **Automatic workspace Git sync**: commit, pull and push workspace state automatically. Off on a fresh install                                                                                                                                                                    |
 | Scheduled cleanup expiration | How long to keep closed-task resources and supported items in the system temp folder. The [hourly cleanup periods](task-scratch.md#current-closure-policy) apply across workspaces                                                                                               |

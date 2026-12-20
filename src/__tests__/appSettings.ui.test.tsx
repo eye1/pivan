@@ -46,7 +46,6 @@ it("keeps compact settings in order and the dismissal footer outside the scroll 
       .getAllByRole("heading", { level: 3 })
       .map((node) => node.textContent),
   ).toEqual([
-    "Display",
     "Workspace",
     "Workspace Git",
     "Scheduled cleanup expiration",
@@ -71,27 +70,20 @@ it("keeps compact settings in order and the dismissal footer outside the scroll 
   expect(onClose).toHaveBeenCalledTimes(3);
 });
 
-it("labels and wires the memory, session restore and Start options checkboxes", async () => {
-  localStorage.setItem("pivan.memory-indicator-visible", "false");
+it("labels and wires the session restore and Start options checkboxes", async () => {
   const store = createTestStore();
   await renderSettings(store);
-  const memory = screen.getByRole("checkbox", { name: "Show memory indicator" });
   const restore = aiSessions().getByRole("checkbox", { name: "Reopen AI sessions on launch" });
   const approvals = within(screen.getByRole("region", { name: "Kanban" })).getByRole(
     "checkbox",
     startOptions,
   );
-  expect(memory).not.toBeChecked();
-  expect(memory).toHaveAccessibleDescription(
-    /Collection continues while hidden.*6 hours.*current app run only.*Only this visibility choice is saved/,
-  );
   expect(restore).toBeChecked();
   expect(restore).toHaveAccessibleDescription(/sessions that were open.*running get one/i);
   expect(approvals).not.toBeChecked();
   expect(approvals).toHaveAccessibleDescription(/Saved task approvals still apply/);
-  for (const control of [memory, restore, approvals]) fireEvent.click(control);
+  for (const control of [restore, approvals]) fireEvent.click(control);
   expect(store.getState().uiPrefs).toMatchObject({
-    memoryIndicatorVisible: true,
     restoreOpenSessions: false,
     showKanbanStartApprovalOptions: true,
   });
