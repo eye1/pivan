@@ -28,6 +28,7 @@ type KanbanVelocityTooltipParam = {
         executionTime?: KanbanExecutionTimeStats;
         rolling?: boolean;
         dailyTotal?: number;
+        dailyExecutionTime?: KanbanExecutionTimeStats;
       };
 };
 
@@ -192,7 +193,9 @@ export function buildKanbanVelocityChartOption(model: KanbanVelocityModel): ECha
             ...(model.mode === "monthly" ? { bucketDetailLabel: bucket.detailLabel } : {}),
             executionTime: lineStats.stats,
             rolling: lineStats.rolling,
-            ...(model.mode === "daily" ? { dailyTotal: bucket.total } : {}),
+            ...(model.mode === "daily"
+              ? { dailyTotal: bucket.total, dailyExecutionTime: bucket.executionTime }
+              : {}),
           };
         }),
       })),
@@ -216,7 +219,9 @@ export function buildKanbanVelocityChartOption(model: KanbanVelocityModel): ECha
             ...(model.mode === "monthly" ? { bucketDetailLabel: bucket.detailLabel } : {}),
             executionTime: lineStats.stats,
             rolling: lineStats.rolling,
-            ...(model.mode === "daily" ? { dailyTotal: bucket.total } : {}),
+            ...(model.mode === "daily"
+              ? { dailyTotal: bucket.total, dailyExecutionTime: bucket.executionTime }
+              : {}),
           };
         }),
       },
@@ -253,6 +258,9 @@ function formatKanbanVelocityTooltip(params: unknown): string {
     ? formatTooltipRollingExecutionTime(executionTime)
     : formatTooltipExecutionTime(executionTime);
   if (rolling) {
+    const dailyExecutionTimeRow = formatTooltipDailyExecutionTime(
+      findTooltipDailyExecutionTime(items),
+    );
     const total = items
       .map((item) =>
         typeof item.data === "object" && item.data !== null ? item.data.dailyTotal : undefined,
@@ -262,7 +270,13 @@ function formatKanbanVelocityTooltip(params: unknown): string {
       total === undefined
         ? "Completed: unavailable"
         : `Completed: ${total} ${total === 1 ? "ticket" : "tickets"}`;
-    return [escapeHtml(String(title)), ...rows, totalRow, executionTimeRow].join("<br/>");
+    return [
+      escapeHtml(String(title)),
+      ...rows,
+      totalRow,
+      dailyExecutionTimeRow,
+      executionTimeRow,
+    ].join("<br/>");
   }
   if (!rows.length) {
     return `${escapeHtml(String(title))}<br/>No completed tasks<br/>${executionTimeRow}`;
@@ -280,6 +294,22 @@ function findTooltipExecutionTime(items: KanbanVelocityTooltipParam[]): {
     if (data?.executionTime) return { stats: data.executionTime, rolling: data.rolling === true };
   }
   return { stats: null, rolling: false };
+}
+
+function findTooltipDailyExecutionTime(
+  items: KanbanVelocityTooltipParam[],
+): KanbanExecutionTimeStats | null {
+  for (const item of items) {
+    const data = typeof item.data === "object" && item.data !== null ? item.data : null;
+    if (data?.dailyExecutionTime) return data.dailyExecutionTime;
+  }
+  return null;
+}
+
+function formatTooltipDailyExecutionTime(stats: KanbanExecutionTimeStats | null): string {
+  const label = "Daily median execution time";
+  const median = stats ? formatExecutionTimeDuration(stats.medianMs) : null;
+  return `${label}: ${median ? escapeHtml(median) : "unavailable"}`;
 }
 
 function formatTooltipRollingExecutionTime(stats: KanbanExecutionTimeStats | null): string {
