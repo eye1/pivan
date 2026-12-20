@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { CockpitGeneralWidgets } from "../features/cockpit/ui/CockpitGeneralWidgets";
 import { deriveAiSessionContext } from "../shared/aiSessionContext";
 import type { PiRpcActivityEntry } from "../shared/piActivity";
+import { expectedSizeLabel, qualifyingResultBytes } from "./factories/cockpitIndicatorCutoffs";
 
 function read(id: string, path: string, bytes: number): PiRpcActivityEntry {
   return {
@@ -174,7 +175,7 @@ describe("CockpitGeneralWidgets complete file list", () => {
           toolUseId: "bash",
           toolName: "bash",
           content: "",
-          exactResultBytes: 5120,
+          exactResultBytes: qualifyingResultBytes(),
           isError: false,
           ts: 1000,
         },
@@ -230,7 +231,7 @@ describe("CockpitGeneralWidgets complete file list", () => {
       }
       const tools = document.querySelector(".task-cockpit-largest-results-widget")!;
       expect(tools.textContent).toContain("tool results 5 KB or larger");
-      expect(tools.textContent).toContain("5.0 KB");
+      expect(tools.textContent).toContain(expectedSizeLabel(qualifyingResultBytes()));
       expect(screen.getByLabelText("Largest tool result totals").textContent).toContain("1 shown");
       expect(screen.getByLabelText("Context files read totals").textContent).toContain("1 item");
     },

@@ -4,6 +4,12 @@ import {
   deriveLongestLastingToolCalls,
 } from "../features/cockpit/domain/cockpitGeneral";
 import type { PiRpcActivityEntry } from "../shared/piActivity";
+import {
+  expectedDurationLabel,
+  expectedSizeLabel,
+  qualifyingDuration,
+  qualifyingResultBytes,
+} from "./factories/cockpitIndicatorCutoffs";
 
 type Result = Extract<PiRpcActivityEntry, { type: "tool-result" }>;
 type Compact = Extract<PiRpcActivityEntry, { type: "compact" }>;
@@ -11,8 +17,8 @@ const result = (extra: Partial<Result> = {}): Result => ({
   type: "tool-result",
   toolUseId: "call:/1",
   content: "output",
-  exactResultBytes: 5120,
-  durationMs: 20000,
+  exactResultBytes: qualifyingResultBytes(),
+  durationMs: qualifyingDuration(),
   isError: false,
   ts: 9000,
   ...extra,
@@ -22,8 +28,8 @@ const compact = (extra: Partial<Compact> = {}): Compact => ({
   id: "tool-result:call:/1",
   originalType: "tool-result",
   title: "Result: retained",
-  exactResultBytes: 5120,
-  durationMs: 20000,
+  exactResultBytes: qualifyingResultBytes(),
+  durationMs: qualifyingDuration(),
   ts: 9000,
   ...extra,
 });
@@ -46,8 +52,8 @@ function expectRows(log: PiRpcActivityEntry[], size: object, duration = size) {
     entry.hydratedEntry.toolUseId !== entry.toolUseId
       ? { conflictingHydration: { toolUseId: entry.hydratedEntry.toolUseId, reference: null } }
       : {}),
-    exactResultBytes: 5120,
-    durationMs: 20000,
+    exactResultBytes: qualifyingResultBytes(),
+    durationMs: qualifyingDuration(),
     durationBasis: "observed",
     inputRef: null,
     resultRef: null,
@@ -63,15 +69,15 @@ function expectRows(log: PiRpcActivityEntry[], size: object, duration = size) {
         ...size,
         evidence,
         id: `${prefix}tool-result:${key}:9000`,
-        bytes: 5120,
-        sizeLabel: "5.0 KB",
+        bytes: qualifyingResultBytes(),
+        sizeLabel: expectedSizeLabel(qualifyingResultBytes()),
       },
     ],
     completedResultCount: 1,
     exactResultCount: 1,
     unavailableResultCount: 0,
-    totalExactBytes: 5120,
-    totalExactSizeLabel: "5.0 KB",
+    totalExactBytes: qualifyingResultBytes(),
+    totalExactSizeLabel: expectedSizeLabel(qualifyingResultBytes()),
     belowThresholdExactResultCount: 0,
   });
   expect(deriveLongestLastingToolCalls(log)).toEqual({
@@ -80,8 +86,8 @@ function expectRows(log: PiRpcActivityEntry[], size: object, duration = size) {
         ...duration,
         evidence,
         id: `${prefix}tool-duration:${key}:9000`,
-        durationMs: 20000,
-        durationLabel: "20 s",
+        durationMs: qualifyingDuration(),
+        durationLabel: expectedDurationLabel(qualifyingDuration()),
         durationBasis: "observed",
       },
     ],

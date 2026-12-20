@@ -5,6 +5,7 @@ import {
   deriveLongestLastingToolCalls,
 } from "../features/cockpit/domain/cockpitGeneral";
 import type { PiRpcActivityEntry } from "../shared/piActivity";
+import { qualifyingDuration, qualifyingResultBytes } from "./factories/cockpitIndicatorCutoffs";
 
 type ToolUse = Extract<PiRpcActivityEntry, { type: "tool-use" }>;
 type Result = Extract<PiRpcActivityEntry, { type: "tool-result" }>;
@@ -23,9 +24,9 @@ const result = (overrides: Partial<Result> = {}): Result => ({
   type: "tool-result",
   toolUseId: "call",
   content: "ok",
-  exactResultBytes: 5_120,
+  exactResultBytes: qualifyingResultBytes(),
   isError: false,
-  ts: 10_000,
+  ts: qualifyingDuration(1_000),
   ...overrides,
 });
 const compact = (overrides: Partial<Compact> = {}): Compact => ({
@@ -34,8 +35,8 @@ const compact = (overrides: Partial<Compact> = {}): Compact => ({
   originalType: "tool-result",
   title: "Result: compact-name",
   meta: "retained",
-  exactResultBytes: 6_000,
-  durationMs: 21_000,
+  exactResultBytes: qualifyingResultBytes(880),
+  durationMs: qualifyingDuration(1_000),
   ts: 11_000,
   ...overrides,
 });
@@ -56,6 +57,28 @@ function models(log: PiRpcActivityEntry[]) {
     durations: deriveLongestLastingToolCalls(log),
     results: deriveLargestExactToolResults(log),
     reads: deriveLargestExactFileReads(log),
+  };
+}
+
+function correlation(log: PiRpcActivityEntry[]) {
+  const { durations, results, reads } = models(log);
+  const toolRows = (rows: Array<(typeof durations.rows)[number] | (typeof results.rows)[number]>) =>
+    rows.map(({ id, ts, toolId, name, inputSummary, inputDetail, filePath }) => ({
+      id: id.replace(`:${ts}`, ":<timestamp>"),
+      toolId,
+      name,
+      inputSummary,
+      inputDetail,
+      filePath,
+    }));
+  return {
+    durations: toolRows(durations.rows),
+    results: toolRows(results.rows),
+    reads: reads.rows.map(({ filePath, readCount, contributions }) => ({
+      filePath,
+      readCount,
+      contributions: contributions.map(({ toolUseId }) => toolUseId),
+    })),
   };
 }
 
@@ -85,7 +108,7 @@ describe("General correlation compatibility", () => {
         compact({
           originalType: "tool-use",
           toolUseId: "call",
-          detail: `  ${"command ".repeat(300)}  `,
+          detail: `  ${"command ".repeat(3)}  `,
           ts: 2_000,
         }),
         result(),
@@ -140,13 +163,13 @@ describe("General correlation compatibility", () => {
   ];
 
   it.each(cases)("$name", ({ log }) => {
-    expect(models(log)).toMatchSnapshot();
+    expect(correlation(log)).toMatchSnapshot();
   });
 
   it("does not retain correlation across invocations or retroactively mutate prior rows", () => {
-    const log = [use(), result({ ts: 25_000 })];
+    const log = [use(), result({ ts: qualifyingDuration(1_000) })];
     const first = models(log);
-    expect(first.durations.rows[0].durationMs).toBe(24_000);
+    expect(first.durations.rows[0].durationMs).toBe(qualifyingDuration());
     expect(first.results.rows[0].input).toEqual({ command: "full command" });
     models([use({ input: { command: "replacement" } })]);
     expect(models(log)).toEqual(first);

@@ -8,6 +8,11 @@ import {
 import { trimAndCompactActivity } from "../shared/piRpcActivityLog";
 import { deriveAiSessionContext } from "../shared/aiSessionContext";
 import type { PiRpcActivityEntry } from "../shared/piActivity";
+import {
+  expectedDurationLabel,
+  qualifyingDuration,
+  qualifyingResultBytes,
+} from "./factories/cockpitIndicatorCutoffs";
 
 describe("sortContextLoadsByReadSize", () => {
   const read = (path: string, bytes: number | null, ts: number): PiRpcActivityEntry => ({
@@ -98,7 +103,7 @@ describe("deriveLongestLastingToolCalls", () => {
         content: "",
         isError: false,
         readSize: { lines: 1, chars: 1, bytes: 1, label: "1 line" },
-        ts: 24_500,
+        ts: qualifyingDuration(4_000) + 500,
       },
       {
         type: "tool-use",
@@ -113,7 +118,7 @@ describe("deriveLongestLastingToolCalls", () => {
         toolName: "bash",
         content: "failed",
         isError: true,
-        ts: 25_000,
+        ts: qualifyingDuration(1_000) + 4_000,
       },
       {
         type: "tool-result",
@@ -121,7 +126,7 @@ describe("deriveLongestLastingToolCalls", () => {
         toolName: "write",
         content: "ok",
         isError: false,
-        durationMs: 20_500,
+        durationMs: qualifyingDuration(500),
         ts: 7_000,
       },
     ];
@@ -131,14 +136,14 @@ describe("deriveLongestLastingToolCalls", () => {
     expect(result.eligibleDurationCount).toBe(3);
     expect(result.belowThresholdDurationCount).toBe(0);
     expect(result.rows.map((row) => [row.name, row.durationMs, row.status])).toEqual([
-      ["read", 24_000, "done"],
-      ["bash", 21_000, "error"],
-      ["write", 20_500, "done"],
+      ["read", qualifyingDuration(4_000), "done"],
+      ["bash", qualifyingDuration(1_000), "error"],
+      ["write", qualifyingDuration(500), "done"],
     ]);
     expect(result.rows[0]).toEqual(
       expect.objectContaining({
         filePath: "/ws/src/App.tsx",
-        durationLabel: "24 s",
+        durationLabel: expectedDurationLabel(qualifyingDuration(4_000)),
       }),
     );
   });
@@ -150,7 +155,7 @@ describe("deriveLongestLastingToolCalls", () => {
       toolName: "bash",
       content: "ok",
       isError: false,
-      durationMs: 20_000 + index,
+      durationMs: qualifyingDuration(index),
       ts: index,
     }));
     log.push(
@@ -178,12 +183,12 @@ describe("deriveLongestLastingToolCalls", () => {
     expect(result.eligibleDurationCount).toBe(12);
     expect(result.belowThresholdDurationCount).toBe(0);
     expect(result.rows).toHaveLength(12);
-    expect(result.rows[0]).toEqual(expect.objectContaining({ durationMs: 20_011 }));
+    expect(result.rows[0]).toEqual(expect.objectContaining({ durationMs: qualifyingDuration(11) }));
     expect(result.rows.some((row) => row.id.includes("missing"))).toBe(false);
     expect(result.rows.some((row) => row.id.includes("negative"))).toBe(false);
   });
 
-  it("keeps duration denominators pre-threshold while excluding rows below 20s", () => {
+  it("cutoff contract: keeps duration denominators pre-threshold while excluding rows below 20s", () => {
     const log: PiRpcActivityEntry[] = [
       { type: "tool-use", id: "slow", name: "bash", input: { command: "slow" }, ts: 1 },
       {
@@ -254,7 +259,7 @@ describe("deriveLongestLastingToolCalls", () => {
       toolName: "bash",
       content: "slow output",
       isError: false,
-      durationMs: 45_678,
+      durationMs: qualifyingDuration(25_678),
       ts: 2,
     };
     const filler: PiRpcActivityEntry[] = Array.from({ length: 220 }, (_, index) => ({
@@ -272,7 +277,7 @@ describe("deriveLongestLastingToolCalls", () => {
         name: "bash",
         inputSummary: command,
         inputDetail: command,
-        durationMs: 45_678,
+        durationMs: qualifyingDuration(25_678),
       }),
     );
     expect(result.rows[0].inputSummary).not.toBe("shell command");
@@ -285,7 +290,7 @@ describe("deriveLongestLastingToolCalls", () => {
       toolName: "bash",
       content: "slow output",
       isError: false,
-      durationMs: 45_678,
+      durationMs: qualifyingDuration(25_678),
       ts: 1,
     };
     const filler: PiRpcActivityEntry[] = Array.from({ length: 220 }, (_, index) => ({
@@ -295,13 +300,17 @@ describe("deriveLongestLastingToolCalls", () => {
     }));
     const compacted = trimAndCompactActivity([olderLongest, ...filler]);
 
-    expect(compacted[0]).toMatchObject({ type: "compact", durationMs: 45_678 });
+    expect(compacted[0]).toMatchObject({ type: "compact", durationMs: qualifyingDuration(25_678) });
     const result = deriveLongestLastingToolCalls(compacted);
 
     expect(result.eligibleDurationCount).toBe(1);
     expect(result.belowThresholdDurationCount).toBe(0);
     expect(result.rows).toEqual([
-      expect.objectContaining({ name: "bash", durationMs: 45_678, durationLabel: "46 s" }),
+      expect.objectContaining({
+        name: "bash",
+        durationMs: qualifyingDuration(25_678),
+        durationLabel: expectedDurationLabel(qualifyingDuration(25_678)),
+      }),
     ]);
   });
 });
@@ -391,7 +400,7 @@ describe("deriveLargestExactToolResults", () => {
       type: "tool-result" as const,
       toolUseId: `tool-${index}`,
       toolName: "bash",
-      content: "x".repeat(5120 + index),
+      content: "x".repeat(qualifyingResultBytes(index)),
       isError: false,
       ts: index,
     }));
@@ -420,7 +429,7 @@ describe("deriveLargestExactToolResults", () => {
       toolUseId: "compact-exact",
       toolName: "bash",
       isError: false,
-      exactResultBytes: 5120,
+      exactResultBytes: qualifyingResultBytes(),
     });
     log.push({
       type: "compact",
@@ -443,7 +452,7 @@ describe("deriveLargestExactToolResults", () => {
     expect(result.exactResultCount).toBe(13);
     expect(result.belowThresholdExactResultCount).toBe(0);
     expect(result.totalExactBytes).toBeGreaterThan(0);
-    expect(result.rows[0]).toEqual(expect.objectContaining({ bytes: 5131 }));
+    expect(result.rows[0]).toEqual(expect.objectContaining({ bytes: qualifyingResultBytes(11) }));
     expect(result.rows.some((row) => row.id.includes("compact-sized"))).toBe(false);
     expect(uncapped.rows.some((row) => row.id.includes("compact-exact"))).toBe(true);
     expect(result.rows.some((row) => row.id.includes("compact-unsized"))).toBe(false);
@@ -463,7 +472,7 @@ describe("deriveLargestExactToolResults", () => {
       type: "tool-result",
       toolUseId: "old-largest",
       toolName: "bash",
-      content: "x".repeat(5120),
+      content: "x".repeat(qualifyingResultBytes()),
       isError: false,
       ts: 2,
     };
@@ -482,7 +491,7 @@ describe("deriveLargestExactToolResults", () => {
         name: "bash",
         inputSummary: command,
         inputDetail: command,
-        bytes: 5120,
+        bytes: qualifyingResultBytes(),
       }),
     );
     expect(result.rows[0].inputDetail).not.toBe("shell command");
@@ -522,7 +531,7 @@ describe("deriveLargestExactToolResults", () => {
         type: "tool-result",
         toolUseId: "same-tool",
         toolName: "bash",
-        content: "x".repeat(5120),
+        content: "x".repeat(qualifyingResultBytes()),
         isError: false,
         ts: 4,
       },
@@ -560,7 +569,7 @@ describe("deriveLargestExactToolResults", () => {
         type: "tool-result",
         toolUseId: "same-tool",
         toolName: "bash",
-        content: "x".repeat(5120),
+        content: "x".repeat(qualifyingResultBytes()),
         isError: false,
         ts: 3,
       },
@@ -577,7 +586,7 @@ describe("deriveLargestExactToolResults", () => {
       type: "tool-result" as const,
       toolUseId: "old-largest",
       toolName: "bash",
-      content: "x".repeat(5120),
+      content: "x".repeat(qualifyingResultBytes()),
       isError: false,
       ts: 1,
     };
@@ -585,7 +594,7 @@ describe("deriveLargestExactToolResults", () => {
       type: "tool-result" as const,
       toolUseId: `recent-${index}`,
       toolName: "bash",
-      content: "x".repeat(5120 + index),
+      content: "x".repeat(qualifyingResultBytes(index)),
       isError: false,
       ts: 200 + index,
     }));
@@ -598,9 +607,16 @@ describe("deriveLargestExactToolResults", () => {
     const compacted = trimAndCompactActivity([olderLargest, ...filler, ...recentResults]);
     const result = deriveLargestExactToolResults(compacted);
 
-    expect(compacted[0]).toMatchObject({ type: "compact", exactResultBytes: 5120 });
+    expect(compacted[0]).toMatchObject({
+      type: "compact",
+      exactResultBytes: qualifyingResultBytes(),
+    });
     expect(result.rows[0]).toEqual(
-      expect.objectContaining({ name: "bash", bytes: 5131, preview: expect.any(String) }),
+      expect.objectContaining({
+        name: "bash",
+        bytes: qualifyingResultBytes(11),
+        preview: expect.any(String),
+      }),
     );
     expect(result.rows).toHaveLength(10);
     expect(result.exactResultCount).toBe(13);
@@ -608,7 +624,7 @@ describe("deriveLargestExactToolResults", () => {
   });
 
   it("keeps General largest result details bounded instead of duplicating full bodies", () => {
-    const largeBody = `${"x".repeat(6_000)}UNRETAINED_TAIL`;
+    const largeBody = `${"x".repeat(qualifyingResultBytes(880))}UNRETAINED_TAIL`;
     const largeInput = { payload: "y".repeat(6_000) };
     const log: PiRpcActivityEntry[] = [
       { type: "tool-use", id: "large", name: "custom_tool", input: largeInput, ts: 1 },
@@ -664,7 +680,7 @@ describe("deriveLargestExactToolResults", () => {
         type: "tool-result",
         toolUseId: "bash-1",
         toolName: "bash",
-        content: "x".repeat(5120),
+        content: "x".repeat(qualifyingResultBytes()),
         isError: false,
         ts: 4,
       },
@@ -678,7 +694,7 @@ describe("deriveLargestExactToolResults", () => {
     expect(result.belowThresholdExactResultCount).toBe(0);
   });
 
-  it("keeps exact-result totals pre-threshold while excluding rows below 5 KB", () => {
+  it("cutoff contract: keeps exact-result totals pre-threshold while excluding rows below 5 KB", () => {
     const log: PiRpcActivityEntry[] = [
       {
         type: "tool-result",
@@ -740,7 +756,7 @@ describe("deriveLargestExactToolResults", () => {
         type: "tool-result",
         toolUseId: "custom-shell",
         toolName: "custom_shell",
-        content: "x".repeat(5120),
+        content: "x".repeat(qualifyingResultBytes()),
         isError: false,
         ts: 2,
       },
@@ -755,7 +771,7 @@ describe("deriveLargestExactToolResults", () => {
         type: "tool-result",
         toolUseId: "custom-grep",
         toolName: "custom_grep",
-        content: "x".repeat(5120),
+        content: "x".repeat(qualifyingResultBytes()),
         isError: false,
         ts: 4,
       },

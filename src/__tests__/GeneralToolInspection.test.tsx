@@ -13,6 +13,7 @@ import { createTestStore } from "./factories/index";
 import { renderWithProviders } from "./test-utils";
 import { PiSessionShellContext } from "../features/session-launch/hooks/usePiSessionShell";
 import { createPiSessionShellMock } from "./factories/piSessionShellMocks";
+import { qualifyingDuration, qualifyingResultBytes } from "./factories/cockpitIndicatorCutoffs";
 
 vi.mock("../surfaces/PiSessionPanel", () => ({ PiSessionHarnessDock: () => null }));
 
@@ -73,9 +74,9 @@ describe("General exact tool inspection", () => {
       type: "tool-result",
       toolUseId: "older:call/1",
       toolName: "bash",
-      content: "older output ".repeat(400),
+      content: "older output ".repeat(Math.ceil(qualifyingResultBytes() / 13)),
       isError: true,
-      durationMs: 21000,
+      durationMs: qualifyingDuration(1000),
       ts: 7001,
     },
     {
@@ -350,7 +351,7 @@ describe("General compact inspection", () => {
         ts: 1000,
         toolUseId: "old-bash",
         toolName: "bash",
-        exactResultBytes: 5120,
+        exactResultBytes: qualifyingResultBytes(),
         isError: false,
       },
     ]);

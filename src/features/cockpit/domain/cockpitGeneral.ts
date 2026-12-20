@@ -15,6 +15,10 @@ import {
   type ReadContribution,
 } from "../../../shared/piToolEvidence";
 import { toolKeyFromCompact } from "../../../shared/piToolIdentity";
+import {
+  MIN_LARGEST_RESULT_BYTES,
+  MIN_LONGEST_TOOL_CALL_DURATION_MS,
+} from "./cockpitIndicatorCutoffs";
 
 export function sortContextLoadsByReadSize(
   loads: Readonly<AiSessionContext["contextLoads"]>,
@@ -27,8 +31,6 @@ export function sortContextLoadsByReadSize(
   });
 }
 
-const MIN_LONGEST_TOOL_CALL_DURATION_MS = 20_000;
-const MIN_LARGEST_RESULT_BYTES = 5 * 1024;
 const MIN_LARGEST_FILE_READ_BYTES = 5 * 1024;
 
 interface ToolResultPresentation {

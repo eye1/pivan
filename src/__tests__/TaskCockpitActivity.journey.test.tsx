@@ -6,6 +6,7 @@ import { sessionConnecting, toolUseEnded } from "../features/session-interaction
 import type { PiRpcActivityEntry } from "../shared/piActivity";
 import { createTestStore, makeWorkspaceSummary } from "./factories";
 import { cockpitRpcId, makeCockpitStore, renderTaskCockpit } from "./factories/taskCockpit";
+import { qualifyingDuration, qualifyingResultBytes } from "./factories/cockpitIndicatorCutoffs";
 
 const shell = await vi.hoisted(async () =>
   (await import("./factories/piSessionShellMocks")).createPiSessionShellMock(),
@@ -105,9 +106,9 @@ it("inspects the exact Indicators result in Debug, retaining streamed input and 
       type: "tool-result",
       toolUseId: "large",
       toolName: "bash",
-      content: "x".repeat(5120),
+      content: "x".repeat(qualifyingResultBytes()),
       isError: false,
-      durationMs: 21000,
+      durationMs: qualifyingDuration(1000),
       ts: 8000,
     },
   ]);
