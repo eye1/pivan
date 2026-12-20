@@ -99,8 +99,7 @@ button opens centered **Memory details**, never hover or focus alone. It uses th
 app backdrop, themed header/close and bounded scrolling, remaining open through
 pointer departure and live data updates. Header close, Escape or backdrop click
 dismiss it; Copy values stays inside. Focus enters the modal, Tab/Shift+Tab stay
-inside, and dismissal restores the connected opener without reopening. Hiding the
-indicator disposes the modal. No modal action adds a sample request or collector.
+inside, and dismissal restores the connected opener without reopening. No modal action adds a sample request or collector.
 Harness divergence retains full help/error content and its exact Copy payload.
 Count-only workspace Git divergence waits five continuous seconds before mounting,
 so brief operational push/pull convergence stays quiet. The local admission lifetime
@@ -115,32 +114,26 @@ Close/Escape restore opener focus without reopening; outside pointer preserves
 its target action. Repair and other primary actions keep their existing
 confirmation and identity checks; merely reading or copying details initiates none.
 
-## Memory indicator visibility and current-run history
+<a id="memory-indicator-visibility-and-current-run-history"></a>
 
-App Settings → Display → **Show memory indicator** controls only toolbar/modal
-presentation. It defaults shown; the single `uiPrefs.memoryIndicatorVisible` boolean
-is lazily restored for each store using `pivan.memory-indicator-visible`. Only a
-saved boolean `false` hides it; absent, malformed or unreadable storage defaults
-shown. Storage write failure leaves the session-local choice effective.
+## Memory indicator and current-run history
 
-EditorArea keeps MemoryIndicator mounted even when hidden and across body navigation.
-Its immediate/completion-delayed minute sampling continues regardless of window or
-indicator visibility. The one-second age/pruning clock runs while the app window is
-visible and focused and catches up on return. Toggling indicator visibility never
-restarts requests, clears history or adds polls. Hiding disposes the modal and its
-focus target; re-showing starts closed. Completed samples are diagnostic facts only,
-independent of visibility. Neither sampling nor presentation/history authorizes a
-reset or substitutes stale last-good values.
+The toolbar memory indicator is always shown. EditorArea keeps it mounted across body
+navigation. Its immediate/completion-delayed minute sampling continues regardless of
+window visibility. The one-second age/pruning clock runs while the app window is
+visible and focused and catches up on return. Completed samples are diagnostic facts
+only. Neither sampling nor presentation/history authorizes a reset or substitutes
+stale last-good values.
 
 History is memory-only for the current app run: up to a rolling six hours, inclusive
 at the cutoff, capped at 361 minute-cadence points. Slow collection, failures and
 sleep can produce fewer points; no catch-up values are fabricated. Expiry continues
-while hidden, failed or pending. Cache/collection-time provenance, birth-identity
+while the window is hidden, or collection is failed or pending. Cache/collection-time provenance, birth-identity
 reset, last-good values, stale graph suppression and recovery remain unchanged.
 The numeric history belongs to native process memory, not the React document:
 main-document resets recover it through the existing serialized memory snapshot,
 then ordinary polling continues. A full native restart starts empty. No samples or
-markers are written to disk/localStorage; only visibility persists. An additive
+markers are written to disk/localStorage. An additive
 bounded cut carries birth identity and revision, with malformed/foreign/older cuts
 rejected. Each new point carries the measured Backend and Frontend components from
 the same primary sample; a supplied pair must be safe nonnegative integers summing
@@ -171,8 +164,8 @@ The chart redraws for changed sample data (including the component split), reloa
 minute, never for the one-second clock alone, and is disposed with the modal.
 
 Deterministic native/trend/chart/hydration tests prove six-hour boundaries, +1ms expiry and cap. Connected
-indicator/Settings/EditorArea tests prove hidden startup, pending success/failure,
-repeated toggles, no sample storage, modal disposal, copy/Escape and navigation.
+indicator/EditorArea tests prove startup with an old hidden preference, pending
+success/failure, no sample storage, modal disposal, copy/Escape and navigation.
 Short isolated live smoke verifies presentation, not a real-time six-hour soak.
 
 ### Separate Pi/tools footprint
@@ -203,7 +196,7 @@ Only shared edges are remeasured, for at most 257 additional native rusage calls
 No new poller, privilege, disk state, process-management or export-schema
 change is introduced.
 Native/domain fixtures cover scope, churn and cost; connected MemoryIndicator tests
-protect copy/ARIA, independent freshness, hidden/unmount behavior and primary exclusion.
+protect copy/ARIA, independent freshness, unmount behavior and primary exclusion.
 
 ## Scheduler execution visibility
 
@@ -294,8 +287,7 @@ route. The [heap snapshot runbook](web-inspector-heap-snapshot.md) owns the proc
 ## Retained outer owners (intentional, not pure by directory)
 
 - `store/slices/uiPrefsSlice.ts` remains the sole shared-consumer Redux owner;
-  selectors and lazy storage initialization live alongside it, including memory
-  visibility above. Existing preference keys/defaults remain unchanged. The shared codec
+  selectors and lazy storage initialization live alongside it. The shared codec
   preserves permissive JSON parsing; `lib/pivanStorage.ts` owns browser namespaces,
   migration and failure handling.
 - `lib/memoryDiagnosticExport.ts` retains clock-defaulted browser export and

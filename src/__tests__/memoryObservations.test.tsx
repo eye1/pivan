@@ -13,7 +13,6 @@ import "../features/session-interaction/state/piTimingPersistence";
 
 const ports = vi.hoisted(() => ({
   invoke: vi.fn(),
-  visible: true,
   roots: [] as Root[],
   disposers: [] as Array<() => void>,
 }));
@@ -55,13 +54,13 @@ vi.mock("../App", async () => {
   return {
     default: () => (
       <PiSessionShellProvider>
-        <MemoryIndicator visible={ports.visible} />
+        <MemoryIndicator />
       </PiSessionShellProvider>
     ),
   };
 });
 
-it("bootstrap treats repeated threshold, invalid and hidden collector responses only as diagnostics", async () => {
+it("bootstrap treats repeated threshold and invalid collector responses only as diagnostics", async () => {
   vi.useFakeTimers();
   vi.setSystemTime(100_000);
   let bytes = 0;
@@ -104,8 +103,7 @@ it("bootstrap treats repeated threshold, invalid and hidden collector responses 
     });
     const host = document.getElementById("root");
     const scenarios = ["none", "idle", "running", "tool", "compacting", "question", "unknown"];
-    for (const visible of [true, false]) {
-      ports.visible = visible;
+    {
       await act(async () => {
         ports.roots[0].render(
           <StrictMode>
@@ -157,7 +155,7 @@ it("bootstrap treats repeated threshold, invalid and hidden collector responses 
         await vi.advanceTimersByTimeAsync(60_000);
       });
     }
-    expect(sample).toBeGreaterThan(100);
+    expect(sample).toBeGreaterThan(50);
     expect(
       ports.invoke.mock.calls.filter(
         ([command]) =>

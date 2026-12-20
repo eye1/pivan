@@ -213,32 +213,21 @@ it.each(["success", "missing", "rejected"] as const)(
   },
 );
 
-it.each(["hide", "unmount"] as const)(
-  "retires pending Copy on %s without focusing a removed opener",
-  async (mode) => {
-    const reply = deferred<void>();
-    writeText.mockReturnValueOnce(reply.promise);
-    const view = render(<MemoryIndicator />);
-    await settle();
-    open();
-    const focus = vi.spyOn(button(), "focus");
-    fireEvent.click(copy());
-    if (mode === "hide") view.rerender(<MemoryIndicator visible={false} />);
-    else view.unmount();
-    await act(async () => reply.resolve());
-    expect(screen.queryByRole("dialog")).toBeNull();
-    expect(focus).not.toHaveBeenCalled();
-    if (mode === "hide") {
-      view.rerender(<MemoryIndicator />);
-      expect(button()).toHaveAttribute("aria-expanded", "false");
-      open();
-      expect(copy()).toBeVisible();
-      view.unmount();
-    }
-    await advance(0);
-    expect(vi.getTimerCount()).toBe(0);
-  },
-);
+it("retires pending Copy on unmount without focusing a removed opener", async () => {
+  const reply = deferred<void>();
+  writeText.mockReturnValueOnce(reply.promise);
+  const view = render(<MemoryIndicator />);
+  await settle();
+  open();
+  const focus = vi.spyOn(button(), "focus");
+  fireEvent.click(copy());
+  view.unmount();
+  await act(async () => reply.resolve());
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(focus).not.toHaveBeenCalled();
+  await advance(0);
+  expect(vi.getTimerCount()).toBe(0);
+});
 
 it("freezes age on blur, catches up on focus and samples while blurred", async () => {
   render(<MemoryIndicator />);
@@ -259,48 +248,31 @@ it("freezes age on blur, catches up on focus and samples while blurred", async (
   expect(vi.getTimerCount()).toBe(1);
 });
 
-it("collects and retains history from hidden startup without writing or restarting", async () => {
+it("collects and retains history without writing to storage", async () => {
   const write = vi.spyOn(Storage.prototype, "setItem");
-  const view = render(<MemoryIndicator visible={false} />);
+  render(<MemoryIndicator />);
   await settle();
-  expect(view.container).toBeEmptyDOMElement();
   await advance();
-  view.rerender(<MemoryIndicator />);
   expect(button()).toHaveTextContent(/^96M$/);
   open();
   expect(chartPoints()).toHaveLength(2);
-  view.rerender(<MemoryIndicator visible={false} />);
-  expect(view.container).toBeEmptyDOMElement();
-  expect(screen.queryByRole("dialog")).toBeNull();
-  view.rerender(<MemoryIndicator />);
-  expect(button()).toHaveAttribute("aria-expanded", "false");
   expect(collect).toHaveBeenCalledTimes(2);
   expect(write).not.toHaveBeenCalled();
 });
 
 it.each(["success", "failure"] as const)(
-  "repeated hides do not duplicate or cancel pending %s and cadence restarts at settlement",
+  "keeps a pending %s request single and resumes cadence after settlement",
   async (result) => {
-    const view = render(<MemoryIndicator />);
+    render(<MemoryIndicator />);
     await settle();
-    open();
     const reply = pending();
     await advance();
-    for (let toggle = 0; toggle < 3; toggle++) {
-      view.rerender(<MemoryIndicator visible={false} />);
-      expect(view.container).toBeEmptyDOMElement();
-      view.rerender(<MemoryIndicator />);
-      expect(screen.queryByRole("dialog")).toBeNull();
-      expect(button()).toHaveTextContent("96Mstale");
-    }
-    view.rerender(<MemoryIndicator visible={false} />);
     await advance(2 * minute);
     expect(collect).toHaveBeenCalledTimes(2);
     await act(async () => {
       if (result === "success") reply.resolve(snapshot({ appFootprintKb: 64 * 1024 }));
       else reply.reject(new Error("offline"));
     });
-    view.rerender(<MemoryIndicator />);
     expect(button()).toHaveTextContent(result === "success" ? /^128M$/ : /96Mstale/);
     open();
     expect(chartPoints()).toHaveLength(result === "success" ? 2 : 0);
@@ -351,7 +323,7 @@ it.each(["success", "failure"] as const)(
   },
 );
 
-it("hydrates reload markers and prunes them while still hidden and pending", async () => {
+it("hydrates reload markers and prunes them while pending", async () => {
   const atMs = Date.now() - minute;
   collect.mockResolvedValueOnce(
     snapshot({
@@ -363,7 +335,7 @@ it("hydrates reload markers and prunes them while still hidden and pending", asy
       },
     }),
   );
-  const view = render(<MemoryIndicator />);
+  render(<MemoryIndicator />);
   await settle();
   open();
   expect(screen.getByRole("img", { name: /Physical footprint history/ })).toHaveAccessibleName(
@@ -371,13 +343,10 @@ it("hydrates reload markers and prunes them while still hidden and pending", asy
   );
   expect(chartReloadLines()).toEqual([{ xAxis: atMs }]);
   expect(chartPoints()).toHaveLength(2);
-  view.rerender(<MemoryIndicator visible={false} />);
   const reply = pending();
   await advance();
   vi.setSystemTime(atMs + MEMORY_TREND_CONSTANTS.historyWindowMs + minute);
   await advance(1000);
-  view.rerender(<MemoryIndicator />);
-  open();
   expect(screen.getByRole("img")).not.toHaveAccessibleName(/UI reload 7 — /);
   expect(chartReloadLines()).toEqual([]);
   expect(chartPoints()).toEqual([]);
@@ -385,7 +354,7 @@ it("hydrates reload markers and prunes them while still hidden and pending", asy
   expect(chartPoints()).toHaveLength(1);
 });
 
-it("creates one chart per open, redraws on a poll but not on seconds, and disposes on close, hide and unmount", async () => {
+it("creates one chart per open, redraws on a poll but not on seconds, and disposes on close and unmount", async () => {
   const view = render(<MemoryIndicator />);
   await settle();
   expect(chartInstances()).toHaveLength(0);
@@ -406,11 +375,6 @@ it("creates one chart per open, redraws on a poll but not on seconds, and dispos
   expect(liveChartCount()).toBe(0);
   open();
   expect(chartInstances()).toHaveLength(2);
-  view.rerender(<MemoryIndicator visible={false} />);
-  expect(liveChartCount()).toBe(0);
-  view.rerender(<MemoryIndicator />);
-  open();
-  expect(liveChartCount()).toBe(1);
   view.unmount();
   expect(liveChartCount()).toBe(0);
   await advance();
