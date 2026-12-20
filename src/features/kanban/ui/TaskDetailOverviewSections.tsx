@@ -108,7 +108,9 @@ export function TaskGeneralInfoSection({
   return (
     <section className="kanban-detail-section kanban-detail-general-info">
       <h3>General info</h3>
-      <p className="kanban-detail-field kanban-detail-value">{general.nextAction}</p>
+      <DetailField label="Next action" className="kanban-detail-next-action kanban-detail-value">
+        {general.nextAction}
+      </DetailField>
       <dl className="kanban-detail-grid kanban-detail-metadata-grid">
         <DetailField label="Last outcome" className="kanban-detail-field-wide">
           {general.lastOutcome}

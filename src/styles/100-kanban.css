@@ -430,7 +430,8 @@
   grid-column: 1 / -1;
 }
 
-.kanban-detail-grid dt {
+.kanban-detail-grid dt,
+.kanban-detail-next-action dt {
   color: var(--text-dim, var(--text-soft));
   font-size: 9.5px;
   font-weight: 700;
@@ -440,6 +441,7 @@
 }
 
 .kanban-detail-grid dd,
+.kanban-detail-next-action dd,
 .kanban-detail-section .kanban-detail-value {
   margin: 0;
   color: var(--text-main);
