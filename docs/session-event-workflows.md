@@ -122,7 +122,7 @@ A recovery episode permits at most 30 drains, with one-second retries only while
 fail or known work remains (validation, task visibility or pending publication). Exhaustion
 is an originating-session warning. New relevant native hints, idle settlement or explicit
 reattachment can re-arm; ordinary Pi activity and statistics cannot. Only a settled idle
-requests [ready production](integration-event-sources.md#opt-in-verified-implementation-handoff);
+requests [ready production](guided-publication-events.md#opt-in-verified-implementation-handoff);
 an idle during a drain latches production for one follow-up. There is no periodic work
 while a session stays idle. Notification failure requests a bounded authoritative rescan; failed
 setup is unavailable, never unsupported success or a permanent fallback poll. macOS watches

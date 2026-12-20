@@ -6,7 +6,7 @@ Git status, diff, synchronization policy and presentation live in `src/features/
 Native commands remain in `services/git.ts` (platform). Automatic sync uses local preferences and fresh native root/revision admission;
 Git algorithms, path eligibility,
 inspection and explicit manual commands remain unchanged. See the [automatic sync
-contract](integration-event-sources.md#native-git-sync).
+contract](watcher-native-sync.md#native-git-sync).
 
 ## Public routes and single owners
 
