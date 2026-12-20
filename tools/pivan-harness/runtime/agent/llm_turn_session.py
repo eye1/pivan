@@ -3,7 +3,6 @@ from __future__ import annotations
 from collections.abc import Iterator
 import json
 import os
-from pathlib import Path
 import re
 import stat
 
