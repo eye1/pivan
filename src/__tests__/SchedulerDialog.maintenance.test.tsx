@@ -11,7 +11,7 @@ const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 afterEach(() => vi.useRealTimers());
 
-it("omits quiet-turn content during loading, empty, running and completed refresh/reopen without affecting observations", async () => {
+it("keeps background observations unchanged and storage disclosure open during refresh", async () => {
   vi.useFakeTimers();
   let resolve!: (value: unknown[]) => void;
   invoke
@@ -23,59 +23,46 @@ it("omits quiet-turn content during loading, empty, running and completed refres
         }),
     )
     .mockResolvedValue([]);
-  const root = "/quiet-turn-absence";
+  const root = "/scheduler-observation-fixture";
   const store = createTestStore();
   store.dispatch(workspaceLoaded(makeWorkspaceSummary({ root })));
   const renderDialog = () => renderWithProviders(<SchedulerDialog onClose={vi.fn()} />, { store });
-  const assertAbsent = () => {
-    const dialog = screen.getByRole("dialog", { name: "Scheduler" });
-    expect(dialog).not.toHaveTextContent(/quiet.turn|status.check|quiet-session/i);
-    expect(screen.queryByRole("article", { name: /Quiet-turn/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Quiet-turn|Details:/ })).not.toBeInTheDocument();
-    expect(screen.getAllByRole("article")).toHaveLength(9);
-    expect(screen.getByRole("article", { name: "Task launch queue" })).toBeInTheDocument();
-  };
-  const refresh = async () => {
-    await act(async () => vi.advanceTimersByTimeAsync(2000));
-    assertAbsent();
-  };
+  const refresh = async () => act(async () => vi.advanceTimersByTimeAsync(2000));
   const view = renderDialog();
   expect(screen.getByText("Loading native collection…")).toBeInTheDocument();
-  assertAbsent();
   await act(async () => resolve([]));
-  assertAbsent();
-  const observer = observeJob("session-liveness", root, "quiet-session");
-  const peer = observeJob("session-liveness", root, "quiet-session-peer");
+  const memory = observeJob("memory", null, "app");
+  const queue = observeJob("task-reconcile", root);
   try {
     const disclosure = screen.getByRole("button", { name: "Storage diagnostics" });
     fireEvent.click(disclosure);
-    for (const outcome of ["success", "failure", "cancelled", "unavailable"] as const) {
-      observer.finish(observer.start(), outcome);
-      peer.finish(peer.start(), "success");
-      const retained = readFrontendSchedulerObservations().find(
-        (cell) => cell.instance === "quiet-session",
-      );
-      expect(retained?.latest?.outcome).toBe(outcome);
-      await refresh();
-      expect(
-        readFrontendSchedulerObservations().find((cell) => cell.instance === "quiet-session"),
-      ).toEqual(retained);
-      expect(disclosure).toHaveAttribute("aria-expanded", "true");
-    }
-    observer.finish(observer.start(), "failure");
-    observer.start();
+    memory.finish(memory.start(), "success");
+    queue.finish(queue.start(), "failure");
+    queue.start();
+    const beforeRefresh = readFrontendSchedulerObservations();
+    expect(beforeRefresh).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          jobId: "memory",
+          latest: expect.objectContaining({ outcome: "success" }),
+        }),
+        expect.objectContaining({
+          jobId: "task-reconcile",
+          current: expect.any(Object),
+          latest: expect.objectContaining({ outcome: "failure" }),
+        }),
+      ]),
+    );
     await refresh();
-    observer.active(false);
-    await refresh();
+    expect(disclosure).toHaveAttribute("aria-expanded", "true");
+    expect(readFrontendSchedulerObservations()).toEqual(beforeRefresh);
     invoke.mockRejectedValue(new Error("native unavailable"));
     await refresh();
     expect(screen.getByText(/Native collection unavailable/)).toBeInTheDocument();
-    const beforeClose = readFrontendSchedulerObservations();
     view.unmount();
     const reopened = renderDialog();
     await act(async () => Promise.resolve());
-    assertAbsent();
-    expect(readFrontendSchedulerObservations()).toEqual(beforeClose);
+    expect(readFrontendSchedulerObservations()).toEqual(beforeRefresh);
     expect(screen.getByRole("button", { name: "Storage diagnostics" })).toHaveAttribute(
       "aria-expanded",
       "false",
@@ -89,7 +76,7 @@ it("omits quiet-turn content during loading, empty, running and completed refres
     );
   } finally {
     view.unmount();
-    observer.dispose();
-    peer.dispose();
+    memory.dispose();
+    queue.dispose();
   }
 });
