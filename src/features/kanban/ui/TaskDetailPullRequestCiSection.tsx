@@ -192,6 +192,26 @@ export function TaskDetailPullRequestCiSection({
               ))}
             </ul>
           ) : null}
+          {ciMonitorRecord.pendingChecks.length ? (
+            <ul className="kanban-detail-list" aria-label="Pending CI checks">
+              {ciMonitorRecord.pendingChecks.map((check) => (
+                <li key={`${check.name}:${check.detailsUrl ?? "no-url"}`}>
+                  {check.detailsUrl && /^https?:\/\/[^/\s]/i.test(check.detailsUrl) ? (
+                    <a
+                      className="kanban-pr-link"
+                      href={check.detailsUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      {check.name}
+                    </a>
+                  ) : (
+                    check.name
+                  )}
+                </li>
+              ))}
+            </ul>
+          ) : null}
         </div>
       ) : null}
       <div aria-label="Delivered revision CI results">

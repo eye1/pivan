@@ -512,7 +512,7 @@ def install_comparison_provider(run: Path, fixture: Path, env: dict[str, str]) -
         "import json,pathlib,sys,subprocess\n"
         "if sys.argv[1:] == ['--version']:\n print('gh version 2.98.0 (synthetic comparison fixture)'); sys.exit(0)\n"
         f"data=json.loads(pathlib.Path({str(provider)!r}).read_text())\n"
-        "if len(sys.argv)==6 and sys.argv[1:3]==['pr','view'] and sys.argv[4:]==['--json','number,url,state']:\n"
+        "if len(sys.argv)==6 and sys.argv[1:3]==['pr','view'] and sys.argv[4]=='--json' and sys.argv[5] in ('number,url,state','number,url,state,headRefName,statusCheckRollup'):\n"
         " ref=sys.argv[3]\n"
         " with pathlib.Path(__file__).with_name('gh-pr-view.jsonl').open('a') as log:\n  log.write(json.dumps(ref)+'\\n')\n"
         " pr=data.get('prViews',{}).get(ref)\n"
