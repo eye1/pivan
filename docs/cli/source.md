@@ -560,7 +560,7 @@ reported the state. `merge.reason` still carries the refusal message.
 `awaiting-operational-sync` means a check before the local update found only
 classified task-state changes. `sync.paths` lists the repository-relative dirty
 paths. This result is immediate and does not change `HEAD`, the index or the
-working files. If [Automatic workspace Git sync](../integration-event-sources.md#native-git-sync)
+working files. If [Automatic workspace Git sync](../watcher-native-sync.md#native-git-sync)
 is enabled for that workspace and can persist the changes, let it do so; otherwise
 persist or resolve them through the normal workflow. Untracked files (including
 locks), mixed or other changes still refuse, and dirt detected after an update

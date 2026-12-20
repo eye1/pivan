@@ -101,7 +101,7 @@ for historical records, foreground delivery and how to reconcile unknown effects
 The native caller checks live consent and the selected workspace before invoking it
 for a validated receipt. The shared creator producer returns `retained`, `skipped`,
 `sync-failed` or `unavailable`; only native claim can consume a written request.
-See [guided autostart](integration-event-sources.md#opt-in-verified-implementation-handoff).
+See [guided autostart](guided-publication-events.md#opt-in-verified-implementation-handoff).
 
 ## Deterministic owning Remote CI Repair
 

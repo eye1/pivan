@@ -221,7 +221,7 @@ publish session, prompt and warning facts without taking focus.
 Create task keeps planning and implementation override controls independent. Planning
 uses the original preferences; optional implementation selections are captured once
 with autostart consent in the live native origin before the planning prompt, then used
-only by its [verified background handoff on creator idle](integration-event-sources.md#opt-in-verified-implementation-handoff).
+only by its [verified background handoff on creator idle](guided-publication-events.md#opt-in-verified-implementation-handoff).
 Fresh dialogs reset both selections; only the existing autostart Boolean is remembered. Opt-out omits implementation choices.
 Failed model discovery/configuration does not block default-only planning; existing
 warnings and fallback remain authoritative.

@@ -7,7 +7,7 @@ This launches a creator, not a finalized ticket or worker.
 Dedicated Create keeps the normal questionnaires, packet/specification, publication
 receipts, naming/association and verification. With autostart opted in, Pivan checks
 for that creator’s published, finalized tickets when the turn ends; the creator
-need not run a Start command. See [verified handoff](integration-event-sources.md#opt-in-verified-implementation-handoff).
+need not run a Start command. See [verified handoff](guided-publication-events.md#opt-in-verified-implementation-handoff).
 
 ## Launch questionnaire
 
@@ -174,7 +174,7 @@ operator-message, completion, publication or implementation consent and no old
 request. Failed, cancelled-before-success, superseded, duplicate or unconfirmed
 identity changes never renew. The caller's current Stop/Pause still binds launches.
 Reopening the same saved Create session is distinct from changing its conversation;
-[verified implementation handoff](integration-event-sources.md#opt-in-verified-implementation-handoff)
+[verified implementation handoff](guided-publication-events.md#opt-in-verified-implementation-handoff)
 owns that session's autostart consent.
 
 Requests published before or racing the change stay in their **original** origin:

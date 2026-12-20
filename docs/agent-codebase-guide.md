@@ -81,7 +81,7 @@ remain binding under the [source-guide selection rules](pivan-overview.md#how-to
 - `monitoring`: [Monitoring workflows](monitoring-workflows.md); state: [monitoring](state-architecture.md#monitoring-boundary).
 - `preferences`: [Preferences and diagnostics](preferences-diagnostics.md); state: [preference and diagnostic](state-architecture.md#preference-and-diagnostic-boundary).
 - App composition: [App composition](frontend-app-composition.md); state: [app composition](state-architecture.md#app-composition-boundary).
-- Event ingress: [Integration event sources](integration-event-sources.md); state: [file watcher facts](state-architecture.md#file-watcher-facts).
+- Event ingress: [Integration event sources](integration-event-sources.md) (routes to the Pi, publication and watcher/native-sync guides); state: [file watcher facts](state-architecture.md#file-watcher-facts).
 
 ## Ownership rules
 
@@ -102,7 +102,7 @@ field names rather than treating this router as a second behavior specification.
 | Editor tabs and diff rendering              | [Editor documents](editor-documents.md), [Git workflows](git-workflows.md)                                                                                         |
 | Cockpit visibility, tabs and projections    | [Cockpit projections](cockpit-projections.md), [state rules](state-architecture.md#architecture-rules-a10-a15)                                                     |
 | Pi launch, transport and session identities | [Session launch read map](session-launch-workflows.md#public-contracts-and-single-owners), [Pi event read map](integration-event-sources.md#pi-rpc-cockpit-events) |
-| Task assignment and activation              | [Assignment matrix](integration-event-sources.md#task-assignment-and-activation)                                                                                   |
+| Task assignment and activation              | [Assignment matrix](guided-publication-events.md#task-assignment-and-activation)                                                                                   |
 | Workspace discovery and refresh             | [Workspace scanning](backend-architecture.md#task-metadata-and-workspace-scanning)                                                                           |
 | Native restart and frontend-only recovery   | [Persistence](state-architecture.md#localstorage-persistence), [frontend recovery](frontend-reset-recovery.md)                                                     |
 
@@ -149,7 +149,7 @@ Guided task creation is the **New AI Session → Create task** path. Do not conf
 - **Epic-local guidance presets:** [authoring and diagnostics](epic-task-templates.md); `hooks/useEpicTaskTemplates.ts` and `adapters/epicTaskTemplates.ts` in session-launch, `src-tauri/src/epic_task_template_ops.rs` for bounded discovery, `pivan-domain/src/workspace/task_templates.rs` for parsing.
 - **Stop-message and clarification guidance:** the compiled `src-tauri/harness-prompts/operator-stop-messages.md` (mid-work stops that wait for the operator) and `questionnaire-clarification.md`, each appended once by native Pi process startup independently of role prompts.
 - **Questionnaire protocol:** parsing, confirmation detection and answer formatting in `src/features/session-interaction/domain/questionnaire.ts`; answer controls and submission in `ui/QuestionnaireToolWidget.tsx`; transcript rows in `ui/ActivityFeedQuestionnaireEntries.tsx` and their collapse policy in `ui/ActivityFeed.tsx`.
-- **Stub-created task association and Resume inference:** `src/features/session-launch/model/`, with the named `adapters/taskAssociation.ts` contract for app, Cockpit and Kanban readers. Assignment semantics belong to the [assignment matrix](integration-event-sources.md#task-assignment-and-activation).
+- **Stub-created task association and Resume inference:** `src/features/session-launch/model/`, with the named `adapters/taskAssociation.ts` contract for app, Cockpit and Kanban readers. Assignment semantics belong to the [assignment matrix](guided-publication-events.md#task-assignment-and-activation).
 - **Regression tests** usually start in the `guidedTaskCreation*`, `questionnaire`, `QuestionnaireToolWidget`, `ActivityFeed`, `PiHarnessPanelStreamingRegression` and `harnessThunks` suites under `src/__tests__/`.
 
 ## Other routes
