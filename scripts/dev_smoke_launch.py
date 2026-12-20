@@ -512,16 +512,20 @@ def install_comparison_provider(run: Path, fixture: Path, env: dict[str, str]) -
         "import json,pathlib,sys,subprocess\n"
         "if sys.argv[1:] == ['--version']:\n print('gh version 2.98.0 (synthetic comparison fixture)'); sys.exit(0)\n"
         f"data=json.loads(pathlib.Path({str(provider)!r}).read_text())\n"
-        "if len(sys.argv)==6 and sys.argv[1:3]==['pr','view'] and sys.argv[4]=='--json' and sys.argv[5] in ('number,url,state','number,url,state,headRefName,statusCheckRollup'):\n"
-        " ref=sys.argv[3]\n"
-        " with pathlib.Path(__file__).with_name('gh-pr-view.jsonl').open('a') as log:\n  log.write(json.dumps(ref)+'\\n')\n"
-        " pr=data.get('prViews',{}).get(ref)\n"
-        " if pr is None: sys.exit('No fixture PR view for '+ref)\n"
-        " if 'error' in pr: sys.exit(pr['error'])\n"
-        " print(json.dumps(pr)); sys.exit(0)\n"
-        "if sys.argv[1:3] != ['api','graphql']:\n sys.exit('Unsupported fixture provider command')\n"
-        "fields=dict(arg.split('=',1) for arg in sys.argv if '=' in arg)\n"
-        "key=fields.get('owner','')+'/'+fields.get('name','')\n"
+        """fields = ('number,url,state', 'number,url,state,headRefName,statusCheckRollup')
+if sys.argv[1:3] == ['pr', 'view'] and sys.argv[4:] in (['--json', field] for field in fields):
+ ref = sys.argv[3]
+ with pathlib.Path(__file__).with_name('gh-pr-view.jsonl').open('a') as log:
+  log.write(json.dumps(ref) + '\\n')
+ pr = data.get('prViews', {}).get(ref)
+ if pr is None: sys.exit('No fixture PR view for ' + ref)
+ if 'error' in pr: sys.exit(pr['error'])
+ print(json.dumps(pr)); sys.exit(0)
+if sys.argv[1:3] != ['api','graphql']:
+ sys.exit('Unsupported fixture provider command')
+fields=dict(arg.split('=',1) for arg in sys.argv if '=' in arg)
+key=fields.get('owner','')+'/'+fields.get('name','')
+"""
         "data=data.get('repositories',{}).get(key,data)\n"
         "if 'error' in data:\n sys.exit(data['error'])\n"
         f"head=data.get('oid') or subprocess.check_output(['git','-C',{str(fixture)!r},'rev-parse','HEAD'],text=True).strip()\n"
