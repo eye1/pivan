@@ -109,18 +109,20 @@ vi.mock("../store/thunks/harnessThunks", () => ({
   processTaskActivatedForLivePiRpcSession: (payload: unknown) => mockProcessTaskActivated(payload),
 }));
 
-import { autoSyncFixture } from "./factories/workspaceAutoSync";
+import { gitBackgroundFixture } from "./factories/gitBackground";
 
 function state(overrides: Record<string, unknown> = {}) {
   const root =
     (overrides.workspace as { summary?: { root: string } } | undefined)?.summary?.root ?? "/ws";
   return {
-    uiPrefs: { workspaceAutoSync: autoSyncFixture(root) },
     tabs: { byId: {} },
     workspace: { summary: { root: "/ws", epics: [], repos: [] }, expandedPaths: [] },
     harness: { liveCockpitSessionId: null, piRpcSessionIds: [] },
     sessions: { byId: {} },
-    git: { selectedDiffPath: null },
+    git: {
+      selectedDiffPath: null,
+      nativeBackground: gitBackgroundFixture({ workspaceRoot: root }),
+    },
     ...overrides,
   } as never;
 }
@@ -176,33 +178,17 @@ describe("fileWatcherListener pending git sync tracking", () => {
     stop();
   });
 
-  it("cancels live Off queues, restarts On once and preserves read-only watcher refresh", async () => {
-    let enabled = false;
-    const getState = () =>
-      state({ uiPrefs: { workspaceAutoSync: autoSyncFixture("/ws", enabled) } });
+  it("keeps watcher refresh active but never queues Pi sync without the dev opt-in", async () => {
+    vi.stubEnv("VITE_PIVAN_DEV_NATIVE_GIT_SYNC", "");
     const dispatch = vi.fn();
-    const stop = await startFileWatcherListener(dispatch as never, getState);
-    expect(mockStartScheduledHarnessGitRefresh).not.toHaveBeenCalled();
+    const stop = await startFileWatcherListener(dispatch as never, state);
     handlers["file-changed"]?.({ payload: { path: "/ws/README.md", kind: "modified" } });
     await vi.advanceTimersByTimeAsync(60);
     expect(mockRefreshWorkspaceSummary).toHaveBeenCalled();
     expect(mockRunHarnessGitCleanup).not.toHaveBeenCalled();
-    enabled = true;
-    requestStartupStaleDevProcessCleanup(dispatch as never, "/ws");
-    requestStartupStaleDevProcessCleanup(dispatch as never, "/ws");
-    expect(mockStartScheduledHarnessGitRefresh).not.toHaveBeenCalled();
-    handlers["file-changed"]?.({ payload: { path: "/ws/README.md", kind: "modified" } });
-    enabled = false;
-    requestStartupStaleDevProcessCleanup(dispatch as never, "/ws");
-    await vi.advanceTimersByTimeAsync(5000);
-    expect(mockRunHarnessGitCleanup).not.toHaveBeenCalled();
     expect(dispatch.mock.calls.some(([action]) => action.type === gitSyncPathsMarked.type)).toBe(
       false,
     );
-    enabled = true;
-    requestStartupStaleDevProcessCleanup(dispatch as never, "/ws");
-    await vi.advanceTimersByTimeAsync(5000);
-    expect(mockRunHarnessGitCleanup).not.toHaveBeenCalled();
     stop();
   });
 

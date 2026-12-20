@@ -12,7 +12,6 @@ function makeUiPrefsState(overrides: Partial<UiPrefsState> = {}): UiPrefsState {
     kanbanAutoContinue: uiPrefsSlice.getInitialState().kanbanAutoContinue,
     cleanup: uiPrefsSlice.getInitialState().cleanup,
     claudeCode: uiPrefsSlice.getInitialState().claudeCode,
-    workspaceAutoSync: { root: null, value: null, requestId: null, applying: false, error: null },
     memoryIndicatorVisible: true,
     sidebarView: "tasks",
     filesSubtab: "workspace",

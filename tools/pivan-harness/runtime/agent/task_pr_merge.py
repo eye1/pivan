@@ -94,8 +94,8 @@ def sync(repo, repository, base, merge_commit, result):
             result.update(status="updated", reason="fast-forwarded to pinned fetched base")
     except OperationalSyncWait as exc:
         result.update(status="awaiting-operational-sync", reason=str(exc), paths=exc.paths,
-                      recovery="Remote merge remains confirmed. If Automatic workspace Git sync is enabled and can persist "
-                               "these changes, let it do so; otherwise persist or resolve them through the normal workflow. "
+                      recovery="Remote merge remains confirmed. Let automatic workspace Git sync persist these changes if it can; "
+                               "otherwise persist or resolve them through the normal workflow. "
                                "Once clean, reinvoke for the same already-merged PR.")
     except (Refusal, OSError, ValueError) as exc:
         result["reason"] = str(exc)

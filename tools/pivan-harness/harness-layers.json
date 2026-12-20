@@ -471,7 +471,7 @@
     {"module": "rh-task-creation-check", "bytes": 1480, "reason": "Apply the shared caller-relative path contract at the existing CLI boundary (T2200)."},
     {"module": "rh-task-finalize", "bytes": 5285, "reason": "Render the post-close friction count and LLM turn line at the existing caller-relative CLI boundary without replacing result fields."},
     {"module": "rh-task-pr-brief", "bytes": 2296, "reason": "Read and stage the creation body or render a read-only preview; reference matching and composition live in the domain."},
-    {"module": "rh-task-pr-merge", "bytes": 3023, "reason": "Apply the shared caller-relative path contract at the existing CLI boundary (T2200)."},
+    {"module": "rh-task-pr-merge", "bytes": 3013, "reason": "Apply the shared caller-relative path contract at the existing CLI boundary (T2200)."},
     {"module": "rh-task-pr-outcomes", "bytes": 7183, "reason": "PR identity validation lives in domain and snapshot persistence in application; the view shell renders the result."},
     {"module": "rh-task-ready", "bytes": 1376, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-task-reopen", "bytes": 2051, "reason": "Apply the shared caller-relative path contract at the existing CLI boundary (T2200)."},

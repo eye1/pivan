@@ -642,53 +642,6 @@ pub(crate) async fn get_workspace_git_background(
 }
 
 #[tauri::command]
-pub(crate) async fn get_workspace_auto_sync(
-    app: AppHandle,
-    workspace_root: String,
-) -> Result<crate::workspace_auto_sync::Preference, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        app.state::<file_watcher::FileWatcherState>()
-            .with_lifecycle(|| {
-                let result = crate::workspace_auto_sync::get(workspace_root.clone());
-                if crate::workspace_ops::current_workspace_root()?.to_string_lossy()
-                    == workspace_root
-                {
-                    app.state::<crate::git_background::GitBackgroundState>()
-                        .0
-                        .reconcile(Some(workspace_root), result.clone());
-                }
-                result
-            })
-    })
-    .await
-    .map_err(|error| error.to_string())?
-}
-
-#[tauri::command]
-pub(crate) async fn set_workspace_auto_sync(
-    app: AppHandle,
-    workspace_root: String,
-    enabled: bool,
-) -> Result<crate::workspace_auto_sync::Preference, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        app.state::<file_watcher::FileWatcherState>()
-            .with_lifecycle(|| {
-                let result = crate::workspace_auto_sync::set(workspace_root.clone(), enabled);
-                if crate::workspace_ops::current_workspace_root()?.to_string_lossy()
-                    == workspace_root
-                {
-                    app.state::<crate::git_background::GitBackgroundState>()
-                        .0
-                        .reconcile(Some(workspace_root), result.clone());
-                }
-                result
-            })
-    })
-    .await
-    .map_err(|error| error.to_string())?
-}
-
-#[tauri::command]
 pub(crate) async fn get_workspace_source_available(
     app: AppHandle,
     workspace_root: String,
@@ -717,10 +670,15 @@ pub(crate) async fn set_workspace_source_available(
 
 #[tauri::command]
 pub(crate) async fn sync_workspace_on_pi_start(
-    request: crate::workspace_auto_sync::Preference,
+    app: AppHandle,
+    request: crate::git_background::SyncTarget,
 ) -> Result<String, String> {
+    let git = app
+        .state::<crate::git_background::GitBackgroundState>()
+        .0
+        .clone();
     run_git_job("sync_workspace_on_pi_start", move || {
-        git_ops::sync_workspace_on_pi_start(request)
+        git_ops::sync_workspace_on_pi_start(request.root(), || git.current(&request))
     })
     .await
 }
@@ -728,15 +686,18 @@ pub(crate) async fn sync_workspace_on_pi_start(
 #[tauri::command]
 pub(crate) async fn sync_workspace_on_pi_turn_done(
     app: AppHandle,
-    request: crate::workspace_auto_sync::Preference,
+    request: crate::git_background::SyncTarget,
     pending_paths: Vec<String>,
 ) -> Result<String, String> {
-    let _attempt = app
+    let git = app
         .state::<crate::git_background::GitBackgroundState>()
         .0
-        .external_started(&request);
+        .clone();
+    let _attempt = git.external_started(&request);
     run_git_job("sync_workspace_on_pi_turn_done", move || {
-        git_ops::sync_workspace_on_pi_turn_done(request, pending_paths)
+        git_ops::sync_workspace_on_pi_turn_done(request.root(), pending_paths, || {
+            git.current(&request)
+        })
     })
     .await
 }
@@ -744,14 +705,15 @@ pub(crate) async fn sync_workspace_on_pi_turn_done(
 #[tauri::command]
 pub(crate) async fn sync_workspace_harness_changes(
     app: AppHandle,
-    request: crate::workspace_auto_sync::Preference,
+    request: crate::git_background::SyncTarget,
 ) -> Result<String, String> {
-    let _attempt = app
+    let git = app
         .state::<crate::git_background::GitBackgroundState>()
         .0
-        .external_started(&request);
+        .clone();
+    let _attempt = git.external_started(&request);
     run_git_job("sync_workspace_harness_changes", move || {
-        git_ops::sync_workspace_harness_changes(request)
+        git_ops::sync_workspace_harness_changes(request.root(), || git.current(&request))
     })
     .await
 }

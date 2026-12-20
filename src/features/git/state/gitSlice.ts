@@ -14,7 +14,6 @@ import { projectGitChanges, type GitStatusInventory } from "../domain/gitInvento
 import { workspaceLoaded, summaryRefreshed } from "../../workspace/state/workspaceSlice";
 
 import type { GitSyncDiagnostic } from "../../../shared/git";
-import { workspaceAutoSyncRequested } from "../../../store/slices/uiPrefsSlice";
 
 interface DetailsGitObservation {
   inventory: GitStatusInventory;
@@ -776,11 +775,6 @@ export const gitSlice = createSlice({
       state.allReposGitStatus = null;
       state.isLoadingAllReposGitStatus = false;
     };
-    builder.addCase(workspaceAutoSyncRequested, (state) => {
-      state.nativeBackground = null;
-      state.pendingGitSyncPaths = [];
-      state.lastGitSyncAttemptAt = null;
-    });
     builder.addCase(workspaceLoaded, resetWorkspace);
     builder.addCase(summaryRefreshed, resetWorkspace);
   },

@@ -2,7 +2,6 @@ import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import { piRpcSessionRegistered, piRpcSessionUnregistered } from "./harnessSlice";
 import { sessionRemoved, taskRemembered } from "./sessionsSlice";
 import type { SidebarView, WorkspaceSummary } from "../../types";
-import type { WorkspaceAutoSyncPreference } from "../../shared/workspaceAutoSync";
 import type { CleanupPreference } from "../../shared/taskCleanup";
 import type { KanbanAutoContinueSettings } from "../../services/kanbanAutoContinue";
 import { applyKanbanAutoContinue } from "../thunks/kanbanAutoContinueThunks";
@@ -119,13 +118,6 @@ interface UiPrefsState {
     operation: "read" | "save" | null;
     error: string | null;
   };
-  workspaceAutoSync: {
-    root: string | null;
-    value: WorkspaceAutoSyncPreference | null;
-    requestId: string | null;
-    applying: boolean;
-    error: string | null;
-  };
   memoryIndicatorVisible: boolean;
   sidebarView: SidebarView;
   filesSubtab: "workspace" | "sources" | "built-ins";
@@ -198,7 +190,6 @@ const initialState: UiPrefsState = {
   kanbanAutoContinue: { value: null, pending: false, error: null },
   claudeCode: { value: null, requestId: null, applying: false, operation: null, error: null },
   cleanup: { value: null, requestId: null, applying: false, operation: null, error: null },
-  workspaceAutoSync: { root: null, value: null, requestId: null, applying: false, error: null },
   memoryIndicatorVisible: true,
   kanbanDetailTarget: null,
   kanbanStayInKanbanByWorkspace: {},
@@ -292,33 +283,6 @@ export const uiPrefsSlice = createSlice({
       if (state.cleanup.requestId !== action.payload.requestId) return;
       state.cleanup.applying = false;
       state.cleanup.error = action.payload.error;
-    },
-    workspaceAutoSyncRequested(
-      state,
-      action: PayloadAction<{ root: string | null; requestId: string }>,
-    ) {
-      const { root, requestId } = action.payload;
-      state.workspaceAutoSync = {
-        root,
-        requestId,
-        applying: true,
-        error: null,
-        value: state.workspaceAutoSync.root === root ? state.workspaceAutoSync.value : null,
-      };
-    },
-    workspaceAutoSyncReceived(
-      state,
-      action: PayloadAction<{ requestId: string; value: WorkspaceAutoSyncPreference | null }>,
-    ) {
-      if (state.workspaceAutoSync.requestId !== action.payload.requestId) return;
-      state.workspaceAutoSync.value = action.payload.value;
-      state.workspaceAutoSync.applying = false;
-      state.workspaceAutoSync.error = null;
-    },
-    workspaceAutoSyncFailed(state, action: PayloadAction<{ requestId: string; error: string }>) {
-      if (state.workspaceAutoSync.requestId !== action.payload.requestId) return;
-      state.workspaceAutoSync.applying = false;
-      state.workspaceAutoSync.error = action.payload.error;
     },
     restoreOpenSessionsSet(state, action: PayloadAction<boolean>) {
       state.restoreOpenSessions = action.payload;
@@ -587,9 +551,6 @@ export const {
   cleanupRequested,
   cleanupReceived,
   cleanupFailed,
-  workspaceAutoSyncRequested,
-  workspaceAutoSyncReceived,
-  workspaceAutoSyncFailed,
   newSessionEpicChosen,
   guidedCreateAutostartChosen,
   sidebarViewChanged,

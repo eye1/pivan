@@ -472,7 +472,6 @@
       "units": [
         "src/epic_task_template_ops",
         "src/prompt_template_ops",
-        "src/workspace_auto_sync",
         "src/workspace_ops",
         "src/workspace_scan",
         "src/workspace_selection_diagnostics",
@@ -525,10 +524,7 @@
       "workspace_ops": "Read selected workspace for canonical diagnostic store routing only; no Git mutation or task ownership admission."
     },
     "src/git_background.rs": {
-      "git_ops": "Run fixed cleanup/pull effects behind the existing Git mutex, selected-root preference and resource admission."
-    },
-    "src/workspace_auto_sync.rs": {
-      "workspace_ops": "Fresh selected-root and read-only pre-onboarding legacy selection observations for local preference admission."
+      "git_ops": "Run fixed cleanup/pull effects behind the existing Git mutex, selected-root generation and resource admission."
     },
     "src/workspace_source_available.rs": {
       "workspace_ops": "Resolve the selected workspace for local source preference get/set only."

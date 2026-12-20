@@ -1,5 +1,8 @@
-import { autoSyncEnvironmentAllowed } from "../../shared/workspaceAutoSync";
-
 export function isNativePiGitSyncEnabled(): boolean {
-  return autoSyncEnvironmentAllowed(import.meta.env);
+  return (
+    !import.meta.env.DEV ||
+    ["1", "true", "yes", "on"].includes(
+      (import.meta.env.VITE_PIVAN_DEV_NATIVE_GIT_SYNC ?? "").trim().toLowerCase(),
+    )
+  );
 }

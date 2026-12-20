@@ -265,17 +265,16 @@ cache/resource fixtures, not claimed as native incident reproduction or installe
 
 The disposable launcher forwards only the explicit `VITE_PIVAN_DEV_NATIVE_GIT_SYNC`
 opt-in in addition to its existing build/tool environment. Default development
-remains denied even with saved On. Use disposable local bare remotes only.
+remains denied. Use disposable local bare remotes only.
 
 Development/full bridge command `git-background-smoke` accepts `snapshot`,
-`disconnect`, `reconnect`, `preference` (workspaceRoot/enabled), or `select`
-(workspaceRoot). It is rejected in production. Snapshot reads native facts and the
-current Redux projection; disconnect/reconnect change only subscriptions, never
-native scheduling/admission. Preference/selection use the existing typed commands
-and refresh their facts, not arbitrary invoke or Git arguments. On a task-owned
-fixture, disconnect, change operational files, and verify native outcome plus
-local Git refs/content before reconnecting. A held fixture Git hook can prove Off
-or root replacement permits admitted cleanup but denies obsolete follow-up pull.
+`disconnect`, `reconnect`, or `select` with `workspaceRoot`. Production rejects it.
+Snapshot reads native facts and the current Redux projection; disconnect/reconnect
+change only subscriptions, not native scheduling. On an opted-in fixture,
+disconnect, change operational files, and verify native outcome and local Git
+refs/content before reconnecting. Use a second disposable workspace to test a
+selection change. A held fixture Git hook can prove that admitted cleanup can
+finish, but its separate pull no longer runs after root replacement.
 
 ## Git comparison provider fixture
 

@@ -326,9 +326,9 @@ identity and original result. Live native channels advertise a separate
 `pending-capability.json`; standalone CLI retains requests in Git-local private
 storage. Submission/unknown is creator-owned, not acknowledged delivery. Native
 receipt reconciliation can submit one exact effect to the existing selected-root,
-preference/generation/dev-gated Git owner and shared mutex. It never enables sync,
+generation- and dev-gated Git owner and shared mutex. It never enables sync,
 uses a second scheduler, rebases mutable main or pushes unrelated local descendants.
-Off/unavailable/refused remains creator-owned and visible. A fsynced exact claim
+Unavailable or refused native admission remains creator-owned and visible. A fsynced exact claim
 precedes the push; unknown effects only observe the same request, never replay it.
 Known refusal retains its result even if the provider later recovers.
 
@@ -370,7 +370,7 @@ changed paths. A generic commit containing unrelated operational work is not new
 authority; it can only be observed after independent publication. Native owner admission
 is unchanged. A busy child exclusion returns exact known identity with `not-admitted`;
 a later normal native snapshot may retry only without a retained claim. Native child
-acquisition never waits across a stale root/preference/generation admission. An independently
+acquisition never waits across a stale selected-root generation. An independently
 published matching object emits the unchanged same-origin publication receipt while
 preserving preparation, original failure and separate local alignment. Attempt records
 are not native pending requests, consent or receipts; native readers see only the

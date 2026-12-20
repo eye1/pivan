@@ -71,9 +71,8 @@ export type DevBridgeCommand = RequestFields &
       }
     | {
         type: "git-background-smoke";
-        action: "snapshot" | "disconnect" | "reconnect" | "preference" | "select";
+        action: "snapshot" | "disconnect" | "reconnect" | "select";
         workspaceRoot?: string;
-        enabled?: boolean;
       }
     | {
         type: "workspace-drop-smoke";

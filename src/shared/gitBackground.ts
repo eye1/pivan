@@ -10,10 +10,16 @@ interface WorkspaceGitBackgroundOutcome {
   completedAt: number;
 }
 
+export const AUTO_SYNC_SKIPPED = "Automatic workspace Git sync skipped.";
+
+export interface WorkspaceGitSyncTarget {
+  workspaceRoot: string;
+  generation: number;
+}
+
 export interface WorkspaceGitBackgroundSnapshot {
   workspaceRoot: string | null;
   generation: number;
-  revision: number | null;
   sequence: number;
   enabled: boolean;
   running: boolean;

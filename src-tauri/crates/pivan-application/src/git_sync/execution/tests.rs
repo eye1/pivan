@@ -172,9 +172,9 @@ impl GitMutation for Script {
         );
         Ok(())
     }
-    fn has_staged_changes(&self, _root: &Path) -> Result<bool, String> {
-        let Reply::Bool(value) = self.next("has_staged_changes")? else {
-            panic!("wrong reply for has_staged_changes");
+    fn selected_staged(&self, _root: &Path, _paths: &[String]) -> Result<bool, String> {
+        let Reply::Bool(value) = self.next("selected_staged")? else {
+            panic!("wrong reply for selected_staged");
         };
         Ok(value)
     }
@@ -247,10 +247,15 @@ impl GitMutation for Script {
         );
         Ok(())
     }
-    fn commit_index(&self, _root: &Path, _message: &str) -> Result<(), String> {
+    fn commit_selected(
+        &self,
+        _root: &Path,
+        _paths: &[String],
+        _message: &str,
+    ) -> Result<(), String> {
         assert!(
-            matches!(self.next("commit_index")?, Reply::Unit),
-            "wrong reply for commit_index"
+            matches!(self.next("commit_selected")?, Reply::Unit),
+            "wrong reply for commit_selected"
         );
         Ok(())
     }
@@ -473,9 +478,9 @@ fn git_only_consumers_do_not_require_summary_or_path_roles() {
         ok("epic_status_commit_diff_is_status_only", Reply::Bool(true)),
         ok("unpushed_commit_count", Reply::Count(0)),
         ok("git_add_paths", Reply::Unit),
-        ok("has_staged_changes", Reply::Bool(true)),
+        ok("selected_staged", Reply::Bool(true)),
         ok("sync_commit_message", text("sync")),
-        ok("commit_index", Reply::Unit),
+        ok("commit_selected", Reply::Unit),
     ]);
     exercise(&script);
     script.finish();

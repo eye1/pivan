@@ -1191,75 +1191,139 @@ fn test_sync_pull_noop_precedes_branch_and_local_ahead_checks() {
     }
 }
 
-fn enabled_auto_sync_request() -> crate::workspace_auto_sync::Preference {
-    crate::workspace_auto_sync::initialize().unwrap();
-    let root = current_workspace_root().unwrap().canonicalize().unwrap();
-    crate::workspace_auto_sync::set(root.to_string_lossy().into_owned(), true).unwrap()
-}
-
 #[test]
-fn test_optional_auto_sync_denies_fresh_off_stale_and_queued_requests_without_git_effects() {
+fn automatic_sync_publishes_operational_state_independent_of_legacy_storage() {
     let _env = crate::test_support::env_guard();
+    let _gate = crate::test_support::EnvVarGuard::set("VITE_PIVAN_DEV_NATIVE_GIT_SYNC", "1");
     let home = tempfile::tempdir().unwrap();
     let workspace = init_workspace(false);
     let _selection =
         crate::test_support::IsolatedWorkspaceRootGuard::set(workspace.path(), home.path());
-    let _remote = attach_bare_origin(workspace.path());
-    crate::workspace_auto_sync::initialize().unwrap();
-    let root = workspace
-        .path()
-        .canonicalize()
+    let remote = attach_bare_origin(workspace.path());
+    let legacy = crate::app_paths::pivan_app_support_dir()
         .unwrap()
-        .to_string_lossy()
-        .into_owned();
-    let off = crate::workspace_auto_sync::get(root.clone()).unwrap();
-    assert!(!off.enabled);
+        .join("workspace-auto-sync.json");
+    fs::create_dir_all(legacy.parent().unwrap()).unwrap();
+    let selected = workspace.path().canonicalize().unwrap();
+    let off = serde_json::json!({"schemaVersion": 1, "revision": 9, "workspaces": { selected.to_str().unwrap(): false }}).to_string();
+    for (contents, edit) in [
+        (None, "fresh"),
+        (Some(off.as_str()), "legacy Off"),
+        (Some("not JSON"), "corrupt"),
+    ] {
+        if let Some(contents) = contents {
+            fs::write(&legacy, contents).unwrap();
+        }
+        fs::write(
+            workspace.path().join("README.md"),
+            format!("{edit} operational edit\n"),
+        )
+        .unwrap();
+        let messages = sync_workspace_background(workspace.path(), || true).unwrap();
+        assert!(messages[0].contains("Pushed"), "{edit}: {messages:?}");
+        assert_eq!(
+            run_git(remote.path(), ["show", "main:README.md"]).unwrap(),
+            format!("{edit} operational edit\n")
+        );
+        if let Some(contents) = contents {
+            assert_eq!(fs::read_to_string(&legacy).unwrap(), contents);
+        }
+    }
+}
+
+#[test]
+fn obsolete_interactive_request_denies_git_effects_after_waiting() {
+    let _env = crate::test_support::env_guard();
+    let _gate = crate::test_support::EnvVarGuard::set("VITE_PIVAN_DEV_NATIVE_GIT_SYNC", "1");
+    let home = tempfile::tempdir().unwrap();
+    let workspace = init_workspace(false);
+    let _selection =
+        crate::test_support::IsolatedWorkspaceRootGuard::set(workspace.path(), home.path());
+    let remote = attach_bare_origin(workspace.path());
     fs::write(
         workspace.path().join("README.md"),
         "pending operational edit\n",
     )
     .unwrap();
     let head = run_git(workspace.path(), ["rev-parse", "HEAD"]).unwrap();
-    let index = run_git(workspace.path(), ["ls-files", "--stage"]).unwrap();
-    assert_eq!(
-        sync_workspace_on_pi_start(off.clone()).unwrap(),
-        crate::workspace_auto_sync::SKIPPED
-    );
-    assert_eq!(
-        sync_workspace_on_pi_turn_done(off.clone(), vec!["README.md".into()]).unwrap(),
-        crate::workspace_auto_sync::SKIPPED
-    );
-    assert_eq!(
-        sync_workspace_harness_changes(off).unwrap(),
-        crate::workspace_auto_sync::SKIPPED
-    );
-    let enabled = crate::workspace_auto_sync::set(root.clone(), true).unwrap();
+    let index = fs::read(workspace.path().join(".git/index")).unwrap();
+    let current = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
     let guard = GIT_SYNC_LOCK.lock().unwrap();
-    let queued = std::thread::spawn(move || sync_workspace_on_pi_start(enabled));
-    crate::workspace_auto_sync::set(root.clone(), false).unwrap();
-    let current = crate::workspace_auto_sync::set(root, true).unwrap();
+    let captured = current.clone();
+    let root = workspace.path().to_path_buf();
+    let queued = std::thread::spawn(move || {
+        sync_workspace_on_pi_start(&root, || captured.load(std::sync::atomic::Ordering::SeqCst))
+    });
+    current.store(false, std::sync::atomic::Ordering::SeqCst);
     drop(guard);
-    assert_eq!(
-        queued.join().unwrap().unwrap(),
-        crate::workspace_auto_sync::SKIPPED
-    );
+    assert_eq!(queued.join().unwrap().unwrap(), AUTO_SYNC_SKIPPED);
     assert_eq!(
         run_git(workspace.path(), ["rev-parse", "HEAD"]).unwrap(),
         head
     );
+    assert_eq!(run_git(remote.path(), ["rev-parse", "main"]).unwrap(), head);
     assert_eq!(
-        run_git(workspace.path(), ["ls-files", "--stage"]).unwrap(),
+        fs::read(workspace.path().join(".git/index")).unwrap(),
         index
     );
-    assert_eq!(
-        fs::read_to_string(workspace.path().join("README.md")).unwrap(),
-        "pending operational edit\n"
-    );
     assert!(!workspace.path().join(".git/FETCH_HEAD").exists());
+}
+
+#[test]
+fn automatic_sync_never_uses_an_enclosing_git_repository() {
+    let _env = crate::test_support::env_guard();
+    let _gate = crate::test_support::EnvVarGuard::set("VITE_PIVAN_DEV_NATIVE_GIT_SYNC", "1");
+    let home = tempfile::tempdir().unwrap();
+    let enclosing = init_workspace(false);
+    let remote = attach_bare_origin(enclosing.path());
+    let selected = enclosing.path().join("nested");
+    fs::create_dir_all(selected.join("epics")).unwrap();
+    fs::write(selected.join("AGENTS.md"), "# Nested workspace\n").unwrap();
+    fs::write(selected.join("README.md"), "# Nested workspace\n").unwrap();
+    let _selection = crate::test_support::IsolatedWorkspaceRootGuard::set(&selected, home.path());
+    fs::write(enclosing.path().join("README.md"), "not selected\n").unwrap();
+    let head = run_git(enclosing.path(), ["rev-parse", "HEAD"]).unwrap();
     assert_eq!(
-        sync_workspace_on_pi_turn_done(current, vec!["README.md".into()]).unwrap(),
-        "Pushed 1 workspace commit(s)."
+        sync_workspace_background(&selected, || true).unwrap(),
+        [AUTO_SYNC_SKIPPED]
     );
+    assert_eq!(
+        run_git(enclosing.path(), ["rev-parse", "HEAD"]).unwrap(),
+        head
+    );
+    assert_eq!(run_git(remote.path(), ["rev-parse", "main"]).unwrap(), head);
+    assert!(!enclosing.path().join(".git/FETCH_HEAD").exists());
+    assert!(!selected.join(".git").exists());
+}
+
+#[test]
+fn pi_flush_refuses_preexisting_authored_history_before_staging_or_pushing() {
+    let _env = crate::test_support::env_guard();
+    let _gate = crate::test_support::EnvVarGuard::set("VITE_PIVAN_DEV_NATIVE_GIT_SYNC", "1");
+    let home = tempfile::tempdir().unwrap();
+    let workspace = init_workspace(false);
+    let root = workspace.path();
+    let _selection = crate::test_support::IsolatedWorkspaceRootGuard::set(root, home.path());
+    let remote = attach_bare_origin(root);
+    let published = run_git(remote.path(), ["rev-parse", "main"]).unwrap();
+    fs::write(root.join("authored.md"), "local reviewed work\n").unwrap();
+    git_commit_all(root, "local authored work");
+    let local = run_git(root, ["rev-parse", "HEAD"]).unwrap();
+    fs::write(root.join("README.md"), "pending operational edit\n").unwrap();
+    let error =
+        sync_workspace_on_pi_turn_done(root, vec!["README.md".into()], || true).unwrap_err();
+    assert!(
+        error.contains("non-operational or ambiguous path(s): \"authored.md\""),
+        "{error}"
+    );
+    assert_eq!(run_git(root, ["rev-parse", "HEAD"]).unwrap(), local);
+    assert_eq!(
+        run_git(remote.path(), ["rev-parse", "main"]).unwrap(),
+        published
+    );
+    assert!(run_git(root, ["diff", "--cached", "--name-only"])
+        .unwrap()
+        .is_empty());
 }
 
 #[test]
@@ -1271,7 +1335,6 @@ fn test_creation_interval_excludes_native_background_then_releases_without_forei
     let _selection =
         crate::test_support::IsolatedWorkspaceRootGuard::set(workspace.path(), home.path());
     let remote = attach_bare_origin(workspace.path());
-    let request = enabled_auto_sync_request();
     fs::write(workspace.path().join("README.md"), "operational edit\n").unwrap();
     fs::write(
         workspace.path().join("foreign.txt"),
@@ -1288,8 +1351,8 @@ fn test_creation_interval_excludes_native_background_then_releases_without_forei
         Admission::Busy(mutation_lock::Resource::GitMutation)
     ));
     assert_eq!(
-        sync_workspace_background(request.clone(), || true).unwrap(),
-        vec![crate::workspace_auto_sync::SKIPPED.to_string()]
+        sync_workspace_background(workspace.path(), || true).unwrap(),
+        vec![AUTO_SYNC_SKIPPED.to_string()]
     );
     assert_eq!(
         run_git(workspace.path(), ["rev-parse", "HEAD"]).unwrap(),
@@ -1300,7 +1363,7 @@ fn test_creation_interval_excludes_native_background_then_releases_without_forei
         index
     );
     drop(guard);
-    let messages = sync_workspace_background(request, || true).unwrap();
+    let messages = sync_workspace_background(workspace.path(), || true).unwrap();
     assert!(messages[0].contains("Pushed"));
     assert_eq!(
         run_git(workspace.path(), ["rev-parse", "HEAD"]).unwrap(),
@@ -1326,21 +1389,21 @@ fn test_background_sequence_uses_real_git_and_denies_obsolete_followup_pull() {
     let _selection =
         crate::test_support::IsolatedWorkspaceRootGuard::set(workspace.path(), home.path());
     let remote = attach_bare_origin(workspace.path());
-    let request = enabled_auto_sync_request();
     fs::write(workspace.path().join("README.md"), "operational edit\n").unwrap();
     fs::write(workspace.path().join("authored.md"), "not newly staged\n").unwrap();
+    fs::write(
+        workspace.path().join("staged.md"),
+        "preserve staged authored bytes\n",
+    )
+    .unwrap();
+    git_ok(workspace.path(), &["add", "staged.md"]);
     let checks = std::cell::Cell::new(0);
     let admissions = std::cell::Cell::new(0);
     let messages = sync_workspace_background_observed(
-        request.clone(),
+        workspace.path(),
         || {
             checks.set(checks.get() + 1);
-            if checks.get() == 2 {
-                crate::workspace_auto_sync::set(request.workspace_root.clone(), false).unwrap();
-                false
-            } else {
-                true
-            }
+            checks.get() == 1
         },
         || admissions.set(admissions.get() + 1),
     )
@@ -1352,7 +1415,7 @@ fn test_background_sequence_uses_real_git_and_denies_obsolete_followup_pull() {
         "Denied follow-up pull never admits another effect"
     );
     assert!(messages[0].contains("Pushed"));
-    assert_eq!(messages[1], crate::workspace_auto_sync::SKIPPED);
+    assert_eq!(messages[1], AUTO_SYNC_SKIPPED);
     assert_eq!(
         run_git(workspace.path(), ["rev-parse", "HEAD"]).unwrap(),
         run_git(remote.path(), ["rev-parse", "main"]).unwrap()
@@ -1370,13 +1433,16 @@ fn test_background_sequence_uses_real_git_and_denies_obsolete_followup_pull() {
         fs::read_to_string(workspace.path().join("authored.md")).unwrap(),
         "not newly staged\n"
     );
+    assert_eq!(
+        run_git(workspace.path(), ["diff", "--cached", "--name-only"])
+            .unwrap()
+            .trim(),
+        "staged.md"
+    );
     assert!(GIT_SYNC_LOCK.try_lock().is_ok());
-    let request = enabled_auto_sync_request();
-    let messages = sync_workspace_background(request, || true).unwrap();
+    let messages = sync_workspace_background(workspace.path(), || true).unwrap();
     assert_eq!(messages.len(), 2);
-    assert!(!messages
-        .iter()
-        .any(|message| message == crate::workspace_auto_sync::SKIPPED));
+    assert!(!messages.iter().any(|message| message == AUTO_SYNC_SKIPPED));
 }
 
 #[test]
@@ -1387,31 +1453,26 @@ fn test_background_development_denial_and_post_mutex_generation_recheck() {
     let _selection =
         crate::test_support::IsolatedWorkspaceRootGuard::set(workspace.path(), home.path());
     let _remote = attach_bare_origin(workspace.path());
-    let request = enabled_auto_sync_request();
     fs::write(workspace.path().join("README.md"), "still pending\n").unwrap();
     let head = run_git(workspace.path(), ["rev-parse", "HEAD"]).unwrap();
     {
         let _gate = crate::test_support::EnvVarGuard::set("VITE_PIVAN_DEV_NATIVE_GIT_SYNC", "0");
         assert_eq!(
-            sync_workspace_background(request.clone(), || true).unwrap(),
-            [crate::workspace_auto_sync::SKIPPED]
+            sync_workspace_background(workspace.path(), || true).unwrap(),
+            [AUTO_SYNC_SKIPPED]
         );
     }
     let _gate = crate::test_support::EnvVarGuard::set("VITE_PIVAN_DEV_NATIVE_GIT_SYNC", "1");
     let current = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
     let guard = GIT_SYNC_LOCK.lock().unwrap();
     let captured = current.clone();
+    let root = workspace.path().to_path_buf();
     let queued = std::thread::spawn(move || {
-        sync_workspace_background(request, || {
-            captured.load(std::sync::atomic::Ordering::SeqCst)
-        })
+        sync_workspace_background(&root, || captured.load(std::sync::atomic::Ordering::SeqCst))
     });
     current.store(false, std::sync::atomic::Ordering::SeqCst);
     drop(guard);
-    assert_eq!(
-        queued.join().unwrap().unwrap(),
-        [crate::workspace_auto_sync::SKIPPED]
-    );
+    assert_eq!(queued.join().unwrap().unwrap(), [AUTO_SYNC_SKIPPED]);
     assert_eq!(
         run_git(workspace.path(), ["rev-parse", "HEAD"]).unwrap(),
         head
@@ -1433,14 +1494,13 @@ fn test_background_resource_lease_refuses_before_final_generation_check() {
     let workspace = init_workspace(false);
     let _selection =
         crate::test_support::IsolatedWorkspaceRootGuard::set(workspace.path(), home.path());
-    let request = enabled_auto_sync_request();
     let root = fs::File::open(workspace.path()).unwrap();
     assert_eq!(
         unsafe { libc::flock(root.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) },
         0
     );
     let error = sync_workspace_background_observed(
-        request,
+        workspace.path(),
         || panic!("generation must not be checked before the resource lease"),
         || panic!("a refused lease must not admit an effect"),
     )
@@ -1452,6 +1512,7 @@ fn test_background_resource_lease_refuses_before_final_generation_check() {
 fn test_native_mutation_failure_releases_mutex_and_admission_without_rollback() {
     use std::os::fd::AsRawFd;
     let _env = crate::test_support::env_guard();
+    let _gate = crate::test_support::EnvVarGuard::set("VITE_PIVAN_DEV_NATIVE_GIT_SYNC", "1");
     let home = tempfile::tempdir().unwrap();
     let workspace = init_workspace(false);
     let _selection =
@@ -1481,7 +1542,7 @@ fn test_native_mutation_failure_releases_mutex_and_admission_without_rollback() 
     )
     .unwrap();
     assert!(
-        sync_workspace_on_pi_turn_done(enabled_auto_sync_request(), vec!["README.md".into()])
+        sync_workspace_on_pi_turn_done(workspace.path(), vec!["README.md".into()], || true)
             .is_err()
     );
     assert_eq!(
@@ -1506,7 +1567,7 @@ fn test_native_mutation_failure_releases_mutex_and_admission_without_rollback() 
     assert_eq!(unsafe { libc::flock(root.as_raw_fd(), libc::LOCK_UN) }, 0);
     fs::remove_file(workspace.path().join(".git/hooks/pre-commit")).unwrap();
     assert_eq!(
-        sync_workspace_on_pi_turn_done(enabled_auto_sync_request(), vec!["README.md".into()])
+        sync_workspace_on_pi_turn_done(workspace.path(), vec!["README.md".into()], || true)
             .unwrap(),
         "Pushed 1 workspace commit(s)."
     );
@@ -1563,6 +1624,7 @@ fn test_manual_all_connected_response_and_clean_noop() {
 fn test_native_sync_story_preserves_staged_state_and_refuses_unsafe_ahead() {
     use std::os::fd::AsRawFd;
     let _env = crate::test_support::env_guard();
+    let _gate = crate::test_support::EnvVarGuard::set("VITE_PIVAN_DEV_NATIVE_GIT_SYNC", "1");
     let home = tempfile::tempdir().unwrap();
     let workspace = init_workspace(false);
     let _selection =
@@ -1573,13 +1635,13 @@ fn test_native_sync_story_preserves_staged_state_and_refuses_unsafe_ahead() {
         unsafe { libc::flock(root.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) },
         0
     );
-    assert!(sync_workspace_on_pi_start(enabled_auto_sync_request())
+    assert!(sync_workspace_on_pi_start(workspace.path(), || true)
         .unwrap_err()
         .contains("reclaiming task resources"));
     assert!(!workspace.path().join(".git/FETCH_HEAD").exists());
     assert_eq!(unsafe { libc::flock(root.as_raw_fd(), libc::LOCK_UN) }, 0);
     assert_eq!(
-        sync_workspace_on_pi_start(enabled_auto_sync_request()).unwrap(),
+        sync_workspace_on_pi_start(workspace.path(), || true).unwrap(),
         "Workspace already up to date."
     );
 
@@ -1594,7 +1656,7 @@ fn test_native_sync_story_preserves_staged_state_and_refuses_unsafe_ahead() {
     fs::write(workspace.path().join("dirty.rs"), "unstaged source\n").unwrap();
     let staged = run_git(workspace.path(), ["diff", "--cached"]).unwrap();
     assert_eq!(
-        sync_workspace_on_pi_start(enabled_auto_sync_request()).unwrap(),
+        sync_workspace_on_pi_start(workspace.path(), || true).unwrap(),
         "Pulled 1 remote commit(s) and preserved local dirty file(s)."
     );
     assert_eq!(
@@ -1621,7 +1683,7 @@ fn test_native_sync_story_preserves_staged_state_and_refuses_unsafe_ahead() {
     let head = run_git(workspace.path(), ["rev-parse", "HEAD"]).unwrap();
     let index = run_git(workspace.path(), ["ls-files", "--stage"]).unwrap();
     let remote_before = run_git(workspace.path(), ["rev-parse", "origin/main"]).unwrap();
-    let message = sync_workspace_on_pi_start(enabled_auto_sync_request()).unwrap();
+    let message = sync_workspace_on_pi_start(workspace.path(), || true).unwrap();
     assert!(
         message.contains("non-operational or ambiguous path(s): \"remote-only.md\", \"staged.rs\""),
         "{message}"

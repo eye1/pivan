@@ -6,15 +6,10 @@ import {
   requestStartupStaleDevProcessCleanup,
 } from "../app/events/fileWatcher";
 import { useAppSelector } from "../store/hooks";
-import { applyWorkspaceAutoSync } from "../store/thunks/workspaceAutoSyncThunks";
 import { startGitBackgroundProjection } from "../features/git/commands";
 
 export function useAppListeners() {
   const workspaceRoot = useAppSelector((state: RootState) => state.workspace.summary?.root ?? null);
-
-  useEffect(() => {
-    void store.dispatch(applyWorkspaceAutoSync());
-  }, [workspaceRoot]);
 
   useEffect(() => startFileWatcherScope(store.getState, store.subscribe, store.dispatch), []);
 

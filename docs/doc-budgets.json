@@ -40,7 +40,7 @@
     {
       "path": "docs/backend-architecture.md",
       "section": "(file)",
-      "bytes": 78201,
+      "bytes": 78132,
       "reason": "Split the capability contracts by subsystem, keeping the dependency rules and capability read map in an architecture entry guide."
     },
     {
@@ -70,7 +70,7 @@
     {
       "path": "docs/git-workflows.md",
       "section": "## Runtime contracts",
-      "bytes": 6848,
+      "bytes": 6820,
       "reason": "Split runtime Git ownership and admission from operation serialization and failure handling."
     },
     {

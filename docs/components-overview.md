@@ -32,7 +32,7 @@ flowchart TB
     cli <-->|"push, pull requests, CI"| host
 ```
 
-The picture is simplified. Two things it leaves out: the agent edits and tests the code in the source worktrees directly, and the app itself commits and pushes the workspace when automatic sync is switched on.
+The picture is simplified. Two things it leaves out: the agent edits and tests the code in the source worktrees directly, and the app automatically syncs eligible workspace changes.
 
 | Part              | What it is                                                                                                           |
 | ----------------- | -------------------------------------------------------------------------------------------------------------------- |
@@ -48,7 +48,7 @@ The picture is simplified. Two things it leaves out: the agent edits and tests t
 ## What leaves your Mac
 
 - **To the model provider:** the context each session sends, which includes the code and task files the agent reads.
-- **To GitHub:** what you push, and the pull requests and CI that follow. The workspace repository is pushed only if you turn automatic sync on, or push it yourself.
+- **To GitHub:** what you push, and the pull requests and CI that follow. Pivan also [syncs eligible changes](watcher-native-sync.md#native-git-sync) in the selected workspace repository.
 - **Nothing else.** Pivan has no account, no server and no telemetry.
 
 Local does not mean offline: a session needs its model provider. Delivering through GitHub pull requests is the default and preferred flow, but it is not enforced: a project can stay in local Git.

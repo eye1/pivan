@@ -1,10 +1,10 @@
 use super::*;
 
 pub(crate) fn sync_workspace_background(
-    request: crate::workspace_auto_sync::Preference,
+    root: &Path,
     current: impl Fn() -> bool,
 ) -> Result<Vec<String>, String> {
-    sync_workspace_background_observed(request, current, || {})
+    sync_workspace_background_observed(root, current, || {})
 }
 
 pub(super) fn list_all_git_changes_from_root(

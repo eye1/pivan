@@ -1,68 +1,27 @@
 use super::*;
 #[test]
-fn cadence_cooldown_latest_reason_and_suspend_are_distinct() {
-    let mut schedule = Schedule::start(0);
-    assert_eq!(schedule.due(999, false), None);
-    assert_eq!(schedule.due(1000, false).as_deref(), Some("startup"));
-    schedule.hint(2000, "a".into());
-    schedule.hint(3000, "b".into());
-    assert_eq!(schedule.pending.as_ref().unwrap().0, 301000);
-    assert_eq!(schedule.due(60000, false), None);
-    assert_eq!(
-        schedule.due(120000, false).as_deref(),
-        Some("scheduled-refresh")
-    );
-    assert_eq!(schedule.due(301000, false).as_deref(), Some("b"));
-    assert_eq!(
-        schedule.due(9 * MINUTE, false).as_deref(),
-        Some("scheduled-refresh")
-    );
-    assert_eq!(schedule.due(9 * MINUTE, false), None);
-}
-#[test]
-fn running_and_recent_failed_attempts_skip_periodic_without_stacking() {
-    let mut schedule = Schedule::start(0);
-    schedule.due(1000, false);
-    schedule.last_attempt = Some(55000);
-    assert_eq!(schedule.due(60000, false), None);
-    assert_eq!(schedule.due(120000, true), None);
-    assert_eq!(schedule.due(120001, false), None);
-    assert_eq!(
-        schedule.due(180000, false).as_deref(),
-        Some("scheduled-refresh")
-    );
-}
-fn request(root: &str, revision: u64, enabled: bool) -> Preference {
-    Preference {
-        workspace_root: root.into(),
-        revision,
-        enabled,
-    }
-}
-#[test]
-fn lifecycle_runs_without_frontend_and_rejects_old_generations_and_revisions() {
+fn lifecycle_runs_without_frontend_and_rejects_obsolete_targets() {
     let _env = crate::test_support::env_guard();
     let _gate = crate::test_support::EnvVarGuard::set("VITE_PIVAN_DEV_NATIVE_GIT_SYNC", "1");
     let runtime = Arc::new(Runtime::default());
-    let a = request("/a", 1, true);
-    runtime.reconcile(Some("/a".into()), Ok(a.clone()));
+    runtime.reconcile(Some("/a".into()));
     let generation = runtime.snapshot().generation;
-    runtime.reconcile(Some("/a".into()), Ok(a.clone()));
+    runtime.reconcile(Some("/a".into()));
     assert_eq!(runtime.snapshot().generation, generation);
     let mut invocations = 0;
-    runtime.run_due(999, |_, _| panic!("before startup delay"));
-    runtime.run_due(1001, |observed, received| {
+    runtime.run_due(999, |_| panic!("before startup delay"));
+    runtime.run_due(1001, |received| {
         invocations += 1;
         assert_eq!(received.workspace_root, "/a");
-        assert!(runtime.current(observed, &received));
-        runtime.reconcile(Some("/b".into()), Ok(request("/b", 1, true)));
-        runtime.reconcile(Some("/a".into()), Ok(a.clone()));
-        assert!(!runtime.current(observed, &received));
+        assert!(runtime.current(received));
+        runtime.reconcile(Some("/b".into()));
+        runtime.reconcile(Some("/a".into()));
+        assert!(!runtime.current(received));
         Ok(vec!["late success".into()])
     });
     assert_eq!(invocations, 1);
     assert!(runtime.snapshot().outcome.is_none());
-    runtime.run_due(1001, |_, _| {
+    runtime.run_due(1001, |_| {
         invocations += 1;
         Ok(vec!["current success".into()])
     });
@@ -71,21 +30,22 @@ fn lifecycle_runs_without_frontend_and_rejects_old_generations_and_revisions() {
         runtime.snapshot().outcome.unwrap().messages,
         ["current success"]
     );
-    runtime.reconcile(Some("/a".into()), Ok(request("/a", 2, false)));
-    runtime.run_due(999999, |_, _| panic!("Off cannot invoke runner"));
-    assert!(!runtime.snapshot().running);
-    runtime.reconcile(Some("/a".into()), Err("malformed storage".into()));
-    runtime.run_due(999999, |_, _| {
-        panic!("storage failure cannot invoke runner")
-    });
+    let target = runtime.snapshot().target().unwrap();
     runtime.clear();
     assert!(runtime.snapshot().workspace_root.is_none());
+    assert!(!runtime.current(&target));
+    runtime.run_due(999999, |_| panic!("cleared workspace cannot invoke runner"));
 }
+
 #[test]
-fn lock_observation_order_root_revision_off_and_failure_are_read_only() {
+fn lock_observation_order_root_switch_and_dev_denial_are_read_only() {
     let _env = crate::test_support::env_guard();
+    let _gate = crate::test_support::EnvVarGuard::set("VITE_PIVAN_DEV_NATIVE_GIT_SYNC", "0");
     let runtime = Runtime::default();
-    runtime.reconcile(Some("/a".into()), Ok(request("/a", 1, false)));
+    runtime.reconcile(Some("/a".into()));
+    runtime.run_due(999999, |_| {
+        panic!("dev-denied workspace cannot invoke runner")
+    });
     let snapshot = runtime.observed_snapshot_with(|root| {
         assert_eq!(root, Path::new("/a"));
         Some(serde_json::json!({"presence": "absent"}))
@@ -111,13 +71,14 @@ fn lock_observation_order_root_revision_off_and_failure_are_read_only() {
     assert!(snapshot.sequence < runtime.snapshot().sequence);
     assert!(runtime.snapshot().lock_observation.is_none());
     let snapshot = runtime.observed_snapshot_with(|_| {
-        runtime.reconcile(Some("/b".into()), Ok(request("/b", 1, false)));
+        runtime.reconcile(Some("/b".into()));
         Some(serde_json::json!({"presence": "absent"}))
     });
     assert!(runtime.snapshot().lock_observation.is_none());
     assert_eq!(snapshot.workspace_root.as_deref(), Some("/a"));
+    let _gate = crate::test_support::EnvVarGuard::set("VITE_PIVAN_DEV_NATIVE_GIT_SYNC", "1");
     let snapshot = runtime.observed_snapshot_with(|_| {
-        runtime.reconcile(Some("/b".into()), Ok(request("/b", 2, true)));
+        runtime.reconcile(Some("/b".into()));
         Some(serde_json::json!({"presence": "absent"}))
     });
     assert!(runtime.snapshot().lock_observation.is_none());
@@ -135,28 +96,28 @@ fn external_attempts_failure_episodes_and_snapshot_reads_are_bounded_facts() {
     let _env = crate::test_support::env_guard();
     let _gate = crate::test_support::EnvVarGuard::set("VITE_PIVAN_DEV_NATIVE_GIT_SYNC", "1");
     let runtime = Arc::new(Runtime::default());
-    let a = request("/a", 1, true);
-    runtime.reconcile(Some("/a".into()), Ok(a.clone()));
+    runtime.reconcile(Some("/a".into()));
+    let a = runtime.snapshot().target().unwrap();
     let attempt = runtime.external_started(&a);
-    runtime.run_due(60000, |_, _| panic!("external in-flight blocks runner"));
+    runtime.run_due(60000, |_| panic!("external in-flight blocks runner"));
     assert!(runtime.snapshot().running);
     drop(attempt);
     assert!(!runtime.snapshot().running);
     let before = runtime.snapshot().sequence;
     assert_eq!(runtime.snapshot().sequence, before);
-    runtime.run_due(60001, |_, _| {
+    runtime.run_due(60001, |_| {
         Err("Unable to create .git/index.lock: File exists".into())
     });
     assert_eq!(runtime.snapshot().outcome.unwrap().failure_count, 1);
-    runtime.run_due(120001, |_, _| {
+    runtime.run_due(120001, |_| {
         Err("Unable to create .git/index.lock: File exists".into())
     });
     assert_eq!(runtime.snapshot().outcome.unwrap().failure_count, 2);
-    runtime.run_due(180001, |_, _| Ok(vec!["success".into()]));
+    runtime.run_due(180001, |_| Ok(vec!["success".into()]));
     assert_eq!(runtime.snapshot().outcome.unwrap().failure_count, 0);
     assert_eq!(runtime.snapshot().refresh_opportunity, 2);
     let obsolete = runtime.external_started(&a);
-    runtime.reconcile(Some("/a".into()), Ok(request("/a", 2, false)));
+    runtime.clear();
     drop(obsolete);
     assert!(!runtime.snapshot().running);
 }
@@ -165,7 +126,7 @@ fn watcher_hints_exclude_external_legacy_noise_and_never_authorize_staging() {
     let _env = crate::test_support::env_guard();
     let _gate = crate::test_support::EnvVarGuard::set("VITE_PIVAN_DEV_NATIVE_GIT_SYNC", "1");
     let runtime = Runtime::default();
-    runtime.reconcile(Some("/a".into()), Ok(request("/a", 1, true)));
+    runtime.reconcile(Some("/a".into()));
     for path in [
         "/b/file.md",
         "/a/repos/source/file.md",
@@ -175,20 +136,11 @@ fn watcher_hints_exclude_external_legacy_noise_and_never_authorize_staging() {
     ] {
         runtime.hint(Path::new("/a"), Path::new(path));
     }
-    assert_eq!(
-        runtime
-            .state
-            .lock()
-            .unwrap()
-            .schedule
-            .pending
-            .as_ref()
-            .unwrap()
-            .1,
-        "startup"
-    );
+    runtime.run_due(999, |_| {
+        panic!("filtered hint cannot advance startup deadline")
+    });
     runtime.hint(Path::new("/a"), Path::new("/a/authored.md"));
-    runtime.run_due(1, |_, _| Ok(vec!["runner still owns eligibility".into()]));
+    runtime.run_due(1, |_| Ok(vec!["runner still owns eligibility".into()]));
     assert_eq!(runtime.snapshot().outcome.unwrap().reason, "/a/authored.md");
 }
 #[test]
@@ -205,7 +157,7 @@ fn poisoned_state_denies_future_work_and_cannot_reenable() {
     let _env = crate::test_support::env_guard();
     let _gate = crate::test_support::EnvVarGuard::set("VITE_PIVAN_DEV_NATIVE_GIT_SYNC", "1");
     let runtime = Arc::new(Runtime::default());
-    runtime.reconcile(Some("/a".into()), Ok(request("/a", 1, true)));
+    runtime.reconcile(Some("/a".into()));
     let held = runtime.clone();
     assert!(std::thread::spawn(move || {
         let _state = held.state.lock().unwrap();
@@ -214,17 +166,7 @@ fn poisoned_state_denies_future_work_and_cannot_reenable() {
     .join()
     .is_err());
     assert!(!runtime.snapshot().enabled);
-    runtime.reconcile(Some("/a".into()), Ok(request("/a", 2, true)));
-    runtime.run_due(999999, |_, _| panic!("poisoned state cannot authorize Git"));
+    runtime.reconcile(Some("/b".into()));
+    runtime.run_due(999999, |_| panic!("poisoned state cannot authorize Git"));
     assert!(!runtime.snapshot().running);
-}
-#[test]
-fn storm_is_one_latest_pending_hint() {
-    let mut schedule = Schedule::start(0);
-    schedule.due(1000, false);
-    for index in 0..10000 {
-        schedule.hint(2000 + index, index.to_string());
-    }
-    assert_eq!(schedule.due(301000, false).as_deref(), Some("9999"));
-    assert!(schedule.pending.is_none());
 }

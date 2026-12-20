@@ -3,10 +3,9 @@
 
 
 Git status, diff, synchronization policy and presentation live in `src/features/git/`.
-Native commands remain in `services/git.ts` (platform). Automatic sync uses local preferences and fresh native root/revision admission;
-Git algorithms, path eligibility,
-inspection and explicit manual commands remain unchanged. See the [automatic sync
-contract](watcher-native-sync.md#native-git-sync).
+Native commands remain in `services/git.ts` (platform). The native owner admits
+[automatic sync](watcher-native-sync.md#native-git-sync) for the selected workspace;
+inspection and explicit manual commands stay separate.
 
 ## Public routes and single owners
 
@@ -72,8 +71,8 @@ store, React state or service import. Production creates one app-session instanc
 independent transient failure histories. Native `git_background.rs` owns automatic
 cleanup/pull work and retains bounded failure classification/count for reconnect.
 Redux projects native facts and owns pending paths and diagnostic presentation;
-native root/revision/resource checks, not Redux, authorize Git effects.
-Build and selected-workspace preference gates precede initial-reset/in-flight/eligible-path gates.
+native root/generation/resource checks, not Redux, authorize Git effects.
+Build and selected-target gates precede in-flight and eligible-path checks.
 Cleanup remains cleanup → pull → success facts → Workspace refresh → status, with
 captured-admission rechecks between awaits; disabled/stale/skipped work publishes no
 success or recovery facts. Workspace generation rejects old completion facts;
@@ -82,7 +81,7 @@ eligible paths. Failure retains paths and always refreshes status. Transient pol
 retains exact threshold/copy/one-time notices. All fallback errors, including DNS,
 timeout and SSH transport failures, retain original source/message/operation
 references in Git diagnostics; no global network state or recovery sync is written.
-Admission reload/Off is not success and does not clear diagnostics. Older Pi requests
+A skipped attempt is not success and does not clear diagnostics. Older Pi requests
 and sync successes cannot erase newer Git failures. No frontend retry loop or destructive native cancellation is introduced.
 
 Native `src-tauri/src/git_background.rs` owns one selected-workspace worker with
@@ -91,18 +90,18 @@ from dispatch, and 1min refresh/recent-attempt skips. Periodic work bypasses the
 watcher cooldown without resetting it. Watcher callbacks only enqueue hints before
 independent WebView emission; no frontend automatic Git timer or fallback remains.
 `git_ops::sync_workspace_background` performs cleanup then separately admitted pull,
-rechecking captured generation/preference after each Git owner acquisition. Off or
-root replacement invalidates pending work and stale publication, not admitted cleanup.
+rechecking the captured selection after each Git owner acquisition. Clearing or
+replacing the root invalidates pending work and stale facts, not admitted cleanup.
 Explicit cleanup/turn-done transport attempts contribute shared native running/recent
 facts; UI commands in `state/explicitCleanup.ts` have no new cooldown.
 
 `state/backgroundProjection.ts` subscribes before reading the native snapshot,
-rejects stale root/revision/generation/sequence, and recovers facts on remount without
+rejects stale root/generation/sequence, and recovers facts on remount without
 mutating Git. Native retained outcomes preserve warning precedence, failure thresholds,
 network visibility, and quiet skipped results; explicit Pi path clearing is unchanged.
 Optional read-only `lockObservation` facts flow through those same lifetimes
-and status completion, including Off. Native pre-IO sequence reservation and frontend
-root/revision/generation/sequence admission reject stale observations. Redux retains
+and status completion, even when the dev gate denies sync. Native pre-IO sequence
+reservation and frontend root/generation/sequence admission reject stale observations. Redux retains
 historical errors and operation-ID references; selectors reconcile only matching
 checkout/index observations newer than the diagnostic. Fresh absence changes obsolete
 contention to history, never sync success or pending-path clearing; independent ahead
@@ -235,8 +234,8 @@ submission rely on this, and holding both would deadlock against the child.
   owned by the effective user, not group- or other-writable, with the held inode
   still at the named path; the workspace and common directory must keep their
   identities. A replaced, symlinked, hard-linked or foreign-owned lock refuses
-  and is never repaired. Callers repeat their own root, preference and generation
-  checks after waiting.
+  and is never repaired. Callers recheck the selected root and generation after
+  waiting.
 - **Lifetime:** scoped guards. The kernel releases the flock on exit or crash, so
   recovery never unlinks it. The index lock is removed only while its inode is
   still the one created, inside the existing helper index interval record.
@@ -443,8 +442,7 @@ For managed-workspace maintenance eligibility and consent, use [task's explicit
 maintenance policy](../src-tauri/harness-skills/.agents/skills/task/task-execution.md#explicit-workspace-maintenance).
 The [`workspace-publish` contract](cli/managed-git.md#explicit-workspace-maintenance-publication)
 owns exact-file publication, admission, remote confirmation and original-commit
-observation/resume. Automatic/native GUI semantics and automatic sync Off stay
-unchanged; this is a separate explicit operation.
+observation/resume. This operation neither relies on nor extends automatic sync.
 
 This command does **not** drain existing local-ahead retained-content history. That
 history still uses the separately authorized reconciliation recipe below. Retired

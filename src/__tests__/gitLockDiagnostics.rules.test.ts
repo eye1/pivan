@@ -49,7 +49,6 @@ function receive(store: ReturnType<typeof setup>, value: GitIndexLockObservation
     gitSlice.actions.nativeBackgroundReceived({
       workspaceRoot: root,
       generation: 1,
-      revision: 1,
       sequence,
       enabled: false,
       running: false,

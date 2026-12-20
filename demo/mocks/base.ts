@@ -1013,7 +1013,6 @@ function comparison(now: number): GitComparison {
 const gitBackground = (now: number): WorkspaceGitBackgroundSnapshot => ({
   workspaceRoot: ROOT,
   generation: 1,
-  revision: 1,
   sequence: 1,
   enabled: false,
   running: false,
@@ -1166,7 +1165,6 @@ export default function baseMock(now: number): DemoMock {
       append_state_log_line: value(null),
       get_memory_snapshot: { error: "Memory sampling is not shown in demo mode" },
       get_storage_usage: value(storage(now)),
-      get_workspace_auto_sync: value({ workspaceRoot: ROOT, enabled: false, revision: 1 }),
       get_workspace_git_background: value(gitBackground(now)),
       list_all_git_changes: value(gitStatus()),
       observe_git_comparison: value(comparison(now)),

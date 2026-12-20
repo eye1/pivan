@@ -6,7 +6,7 @@ import {
 } from "../features/session-events/application";
 import { createStartGitSync } from "../features/session-events/application/startGitSync";
 import { createSessionFacts } from "../features/session-events/events/factsAdapter";
-import { selectWorkspaceAutoSyncRequest } from "../store/selectors/uiPrefsSelectors";
+import { selectWorkspaceGitSyncTarget } from "../features/git/state/gitSelectors";
 import {
   activityLoaded,
   piRpcSlice,
@@ -16,7 +16,7 @@ import {
 } from "../features/session-interaction/state/piRpcSlice";
 import { gitSyncDiagnosticSet } from "../features/git/state/gitSlice";
 import { createTestStore } from "./factories/store";
-import { resolveAutoSyncFixture } from "./factories/workspaceAutoSync";
+import { receiveGitBackgroundFixture } from "./factories/gitBackground";
 import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
 import { makeWorkspaceSummary } from "./factories/workspace";
 
@@ -43,10 +43,10 @@ async function open(cockpitSessionId: number | null = 7) {
   const store = createTestStore();
   store.dispatch(sessionConnecting(sessionId));
   store.dispatch(workspaceLoaded(makeWorkspaceSummary({ root: "/ws" })));
-  resolveAutoSyncFixture(store.dispatch);
+  receiveGitBackgroundFixture(store.dispatch);
   const { handlers, retained, source } = sessionEventSourceFixture();
   const ports: Parameters<typeof createStartGitSync>[0] = {
-    readRequest: () => selectWorkspaceAutoSyncRequest(store.getState()),
+    readRequest: () => selectWorkspaceGitSyncTarget(store.getState()),
     readDiagnostic: () => store.getState().git.currentGitSyncDiagnostic,
     start: vi.fn(async () => "up to date"),
     publishIssue: vi.fn(),
@@ -466,7 +466,11 @@ it.each([
   if (boundary === "dispose") dispose();
   else {
     store.dispatch(workspaceLoaded(makeWorkspaceSummary({ root: "/another" })));
-    resolveAutoSyncFixture(store.dispatch, "/another");
+    receiveGitBackgroundFixture(store.dispatch, {
+      workspaceRoot: "/another",
+      generation: 2,
+      sequence: 2,
+    });
   }
   store.dispatch(
     gitSyncDiagnosticSet({

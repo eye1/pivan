@@ -21,17 +21,16 @@ Normal development defaults and all production builds remain unchanged.
 Manual sessions, tool execution, workspace watching and ordinary UI actions remain
 available with their existing safety/ownership gates. This is not a sandbox,
 read-only workspace, cancellation mechanism or authorization bypass. It does not
-cancel work already admitted by another instance. Keep native Git auto-sync off
-separately (`VITE_PIVAN_DEV_NATIVE_GIT_SYNC=0` and the new profile's workspace
-preference off). Do not change shared task Stop/Pause, queued grants or production
+cancel work already admitted by another instance. Leave native Git sync disabled
+in this dev build (`VITE_PIVAN_DEV_NATIVE_GIT_SYNC=0`). Do not change shared task Stop/Pause, queued grants or production
 settings to configure the diagnostic instance.
 
 For operator use on an explicitly authorized real workspace, use the ordinary
 `launch-dev.sh` path with a distinct instance and Vite/HMR/bridge ports, fresh
 HOME/XDG directories and separate session history. Set `PIVAN_WORKSPACE_ROOT`
 explicitly; it does not replace an existing profile's persisted selection. In the
-new profile, select/confirm the same workspace used by production and turn off its
-automatic Git sync before collecting a workload. Verify the selected root and app
+new profile, select/confirm the same workspace used by production without opting
+this dev instance into native Git sync. Verify the selected root and app
 identity in diagnostics; port/app labels alone do not prove profile isolation.
 Do not bypass the disposable launcher's scratch-only boundary. Sharing an existing
 Pi login needs operator authority; do not duplicate or log credential values.
@@ -59,7 +58,7 @@ PIVAN_DISABLE_STALE_DEV_PROCESS_CLEANUP=1 VITE_PIVAN_DEV_NATIVE_GIT_SYNC=0 \
 
 In another shell, use the same bridge port with
 `PIVAN_DEV_BRIDGE_PORT="$BRIDGE_PORT" scripts/dev_bridge.sh wait-health 60000`.
-Confirm the selected workspace/profile and auto-sync preference before collecting. Shared
+Confirm the selected workspace/profile and development sync gate before collecting. Shared
 workspace files and task state remain shared, including edits from either app;
 never work on the same task concurrently. Leave a handed-off instance under the
 operator's control rather than stopping it on a test timer. Development footprint

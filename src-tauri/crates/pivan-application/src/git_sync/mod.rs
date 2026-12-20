@@ -2,6 +2,7 @@ use pivan_domain::git_sync::{DivergenceDecision, PullStage, RepositoryFacts};
 
 pub mod execution;
 pub mod manual;
+pub mod schedule;
 
 pub fn evaluate_pull(facts: &RepositoryFacts) -> PullStage {
     if facts.behind == 0 {

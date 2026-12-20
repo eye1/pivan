@@ -14,7 +14,6 @@ import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
 import { piRpcSessionRegistered } from "../store/slices/harnessSlice";
 import { notificationPush } from "../store/slices/uiPrefsSlice";
 import { applyClaudeCodeSubscription } from "../store/thunks/claudeCodeSubscriptionThunks";
-import { applyWorkspaceAutoSync } from "../store/thunks/workspaceAutoSyncThunks";
 import { createTestStore } from "./factories/store";
 import { makeWorkspaceSummary } from "./factories/workspace";
 import { memorySnapshot } from "./factories/memorySnapshot";
@@ -92,9 +91,8 @@ function configureNative(
         return {
           workspaceRoot: workspace.root,
           generation: 1,
-          revision: 0,
           sequence: 1,
-          enabled: false,
+          enabled: sync.enabled,
           running: false,
           lastAttemptAt: null,
           refreshOpportunity: 0,
@@ -121,8 +119,6 @@ function configureNative(
       case "get_web_inspector_status":
         expect(args).toBeUndefined();
         return { available: true, enabled: false, reason: null };
-      case "get_workspace_auto_sync":
-        return { workspaceRoot: workspace.root, enabled: sync.enabled, revision: 0 };
       case "get_workspace_source_available":
         expect(args).toEqual({ workspaceRoot: workspace.root });
         return false;
@@ -435,16 +431,12 @@ describe("actual app shell composition", () => {
     vi.stubEnv("VITE_PIVAN_DEV_NATIVE_GIT_SYNC", "1");
     try {
       sync.enabled = true;
-      await act(async () => {
-        await store.dispatch(applyWorkspaceAutoSync());
-      });
       act(() => {
         for (const listener of native.listeners.get("workspace-git-background") ?? [])
           listener({
             payload: {
               workspaceRoot: workspace.root,
               generation: 1,
-              revision: 0,
               sequence: 2,
               enabled: true,
               running: false,

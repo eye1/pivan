@@ -168,7 +168,7 @@ describe("explicit task-created delivery", () => {
           state: "pending",
           owner: "creator",
           handoff: "refused",
-          message: "workspace sync Off",
+          message: "workspace sync unavailable",
         },
       ],
     });
@@ -176,7 +176,7 @@ describe("explicit task-created delivery", () => {
     expect(store.getState().sessions.byId[2]?.taskPath).toBe(before.sessions.byId[2]?.taskPath);
     const delivery = store.getState().sessions.taskCreationByRpcId?.[payload.rpcSessionId];
     expect(delivery?.status).toBe("awaiting-publication");
-    expect(delivery?.channelDiagnostic).toContain("workspace sync Off");
+    expect(delivery?.channelDiagnostic).toContain("workspace sync unavailable");
     expect(store.getState().uiPrefs).toEqual({
       ...before.uiPrefs,
       notifications: [
@@ -206,7 +206,7 @@ describe("explicit task-created delivery", () => {
           state: "pending",
           owner: "creator",
           handoff: "refused",
-          message: "native sync Off",
+          message: "native sync unavailable",
         },
       ],
     });
