@@ -179,7 +179,7 @@ prompt generations specifically.
 - [Source guide](pivan-overview.md): execution entry/routing.
 - [Codebase](agent-codebase-guide.md): directories, surfaces, ownership.
 - [State](state-architecture.md): Redux and intent/fact separation.
-- [Events](integration-event-sources.md): RPC/watch/native sync; removed PTY/HTTP paths.
+- [Events](integration-event-sources.md): entry and Pi RPC, with [guided publication](guided-publication-events.md) and [watcher/native sync](watcher-native-sync.md); removed PTY/HTTP paths.
 - [Harness CLI](pivan-harness-cli.md): installed implementation/commands.
 - [Development/testing](development-testing.md): preparation, validation and contributor PRs; [CI infrastructure](ci-infrastructure.md) for CI internals.
 - [Dev bridge](dev-bridge.md): launch, fixture isolation, captures and smoke.

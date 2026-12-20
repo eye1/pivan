@@ -247,7 +247,7 @@ calling a model or changing the operator’s settings.
 
 Use the explicit source-only `--rpc-fixture guided-prompt-capture` for real
 compiled prompt/attachment dispatch without publication/provider execution.
-[Setup, bounded private capture schema and repeatable scenario](../integration-event-sources.md#nonpublishing-guided-prompt-dispatch-smoke)
+[Setup, bounded private capture schema and repeatable scenario](../guided-publication-events.md#nonpublishing-guided-prompt-dispatch-smoke)
 use the same [disposable launcher and owned shutdown](../dev-bridge.md#disposable-development-smoke-recommended-for-task-fixtures). Never repurpose the
 publishing `task-created` fixture or temporarily instrument it for capture-only
 checks. Use synthetic inputs only; captures remain local scratch, never uploads.
