@@ -35,6 +35,8 @@ import {
 } from "../features/session-interaction/state/piRpcSlice";
 import { selectPiSessionTimingForSession } from "../features/session-interaction/state/piRpcSelectors";
 import { createTestStore } from "./factories/store";
+import { TIMING_DISPLAY_MIN_MS } from "../features/cockpit/domain/timingDisplay";
+import { formatSessionElapsedMs } from "../shared/piSessionStatus";
 import { measurementFixture } from "./factories/piResponseMeasurement";
 import { CockpitCallStatistics } from "../features/cockpit/ui/CockpitCallStatistics";
 
@@ -534,27 +536,34 @@ describe("exclusive current-connection timing", () => {
       type: "start",
       questionId: null,
     })!;
-    const completed = transitionSessionTiming(pending, "wait", 3000, {
+    const idleMs = TIMING_DISPLAY_MIN_MS + 1000;
+    const completed = transitionSessionTiming(pending, "wait", 1000 + idleMs, {
       type: "complete",
       questionId: null,
     })!;
-    const finalWait = transitionSessionTiming(completed, "idle", 4000, {
+    const finalWait = transitionSessionTiming(completed, "idle", 2000 + idleMs, {
       type: "start",
       questionId: null,
     })!;
     const view = render(<CockpitCallStatistics timing={finalWait} />);
-    expect(finalWait.totals).toMatchObject({ idle: 2000, wait: 1000 });
-    expect(screen.getByText("Operator wait").nextElementSibling?.textContent).toBe("2s");
+    expect(finalWait.totals).toMatchObject({ idle: idleMs, wait: 1000 });
+    expect(screen.getByText("Operator wait").nextElementSibling?.textContent).toBe(
+      formatSessionElapsedMs(idleMs),
+    );
     fireEvent.focus(screen.getByText("Operator wait").parentElement!);
     expect(screen.getByRole("tooltip")).toHaveTextContent(
       "Completed connected operator waits only.",
     );
     act(() => vi.advanceTimersByTime(90000));
-    expect(screen.getByText("Operator wait").nextElementSibling?.textContent).toBe("2s");
+    expect(screen.getByText("Operator wait").nextElementSibling?.textContent).toBe(
+      formatSessionElapsedMs(idleMs),
+    );
     view.unmount();
     act(() => vi.advanceTimersByTime(90000));
     render(<CockpitCallStatistics timing={finalWait} />);
-    expect(screen.getByText("Operator wait").nextElementSibling?.textContent).toBe("2s");
+    expect(screen.getByText("Operator wait").nextElementSibling?.textContent).toBe(
+      formatSessionElapsedMs(idleMs),
+    );
   });
 
   it("accepts validated native first-output facts, rejects stale observations and isolates sessions", () => {

@@ -5,11 +5,13 @@ import {
   deriveLongestLastingToolCalls,
   sortContextLoadsByReadSize,
 } from "../features/cockpit/domain/cockpitGeneral";
+import { MIN_LARGEST_FILE_READ_BYTES } from "../features/cockpit/domain/fileReadCutoff";
 import { trimAndCompactActivity } from "../shared/piRpcActivityLog";
 import { deriveAiSessionContext } from "../shared/aiSessionContext";
 import type { PiRpcActivityEntry } from "../shared/piActivity";
 import {
   expectedDurationLabel,
+  expectedSizeLabel,
   qualifyingDuration,
   qualifyingResultBytes,
 } from "./factories/cockpitIndicatorCutoffs";
@@ -815,7 +817,7 @@ describe("deriveLargestExactFileReads", () => {
         filePath: `/ws/src/file-${index}.ts`,
         content: "",
         isError: false,
-        exactResultBytes: 5120,
+        exactResultBytes: MIN_LARGEST_FILE_READ_BYTES,
         ts: index,
       }));
       const original = structuredClone(log);
@@ -956,6 +958,7 @@ describe("deriveLargestExactFileReads", () => {
   });
 
   it("excludes skill helper docs and root task kanban context reads from largest files", () => {
+    const base = MIN_LARGEST_FILE_READ_BYTES;
     const log: PiRpcActivityEntry[] = [
       {
         type: "tool-result",
@@ -997,7 +1000,7 @@ describe("deriveLargestExactFileReads", () => {
         filePath: "/ws/epics/E0007-repohub-gui/T0771-context/content/kanban.json",
         content: "",
         isError: false,
-        readSize: { lines: 10, chars: 70, bytes: 7_000, label: "10 lines" },
+        readSize: { lines: 10, chars: 70, bytes: base + 2000, label: "10 lines" },
         ts: 4,
       },
       {
@@ -1007,7 +1010,7 @@ describe("deriveLargestExactFileReads", () => {
         filePath: "/ws/src/skills/example/task-state.md",
         content: "",
         isError: false,
-        readSize: { lines: 10, chars: 60, bytes: 6_000, label: "10 lines" },
+        readSize: { lines: 10, chars: 60, bytes: base + 1000, label: "10 lines" },
         ts: 5,
       },
     ];
@@ -1016,7 +1019,7 @@ describe("deriveLargestExactFileReads", () => {
 
     expect(result.completedReadCount).toBe(2);
     expect(result.exactReadCount).toBe(2);
-    expect(result.totalExactBytes).toBe(13_000);
+    expect(result.totalExactBytes).toBe(base * 2 + 3000);
     expect(result.rows.map((row) => row.filePath)).toEqual([
       "/ws/epics/E0007-repohub-gui/T0771-context/content/kanban.json",
       "/ws/src/skills/example/task-state.md",
@@ -1024,6 +1027,7 @@ describe("deriveLargestExactFileReads", () => {
   });
 
   it("aggregates repeated file reads by returned exact bytes and ranks by consumed total", () => {
+    const first = MIN_LARGEST_FILE_READ_BYTES;
     const log: PiRpcActivityEntry[] = [
       {
         type: "tool-result",
@@ -1032,7 +1036,7 @@ describe("deriveLargestExactFileReads", () => {
         filePath: "/ws/src/App.tsx",
         content: "",
         isError: false,
-        readSize: { lines: 20, chars: 3000, bytes: 3000, label: "20 lines · 3000 chars" },
+        readSize: { lines: 20, chars: 3000, bytes: first, label: "20 lines · 3000 chars" },
         ts: 1,
       },
       {
@@ -1072,13 +1076,13 @@ describe("deriveLargestExactFileReads", () => {
     expect(result.completedReadCount).toBe(4);
     expect(result.exactReadCount).toBe(2);
     expect(result.belowThresholdExactReadCount).toBe(1);
-    expect(result.totalExactBytes).toBe(6500);
-    expect(result.totalExactSizeLabel).toBe("6.3 KB");
+    expect(result.totalExactBytes).toBe(first + 3500);
+    expect(result.totalExactSizeLabel).toBe(expectedSizeLabel(first + 3500));
     expect(result.rows).toHaveLength(1);
     expect(result.rows[0]).toEqual(
-      expect.objectContaining({ filePath: "/ws/src/App.tsx", bytes: 5300, readCount: 3 }),
+      expect.objectContaining({ filePath: "/ws/src/App.tsx", bytes: first + 2300, readCount: 3 }),
     );
-    expect(result.rows[0].sizeLabel).toBe("5.2 KB");
+    expect(result.rows[0].sizeLabel).toBe(expectedSizeLabel(first + 2300));
   });
 
   it("returns complete qualifying rows on request while preserving default and explicit bounds", () => {
@@ -1089,7 +1093,12 @@ describe("deriveLargestExactFileReads", () => {
       filePath: `/ws/file-${index}.txt`,
       content: "",
       isError: false,
-      readSize: { lines: 1, chars: 5120 + index, bytes: 5120 + index, label: "1 line" },
+      readSize: {
+        lines: 1,
+        chars: MIN_LARGEST_FILE_READ_BYTES + index,
+        bytes: MIN_LARGEST_FILE_READ_BYTES + index,
+        label: "1 line",
+      },
       ts: index,
     }));
 
@@ -1099,14 +1108,16 @@ describe("deriveLargestExactFileReads", () => {
     expect(result.exactReadCount).toBe(12);
     expect(result.belowThresholdExactReadCount).toBe(0);
     expect(result.rows[0]).toEqual(
-      expect.objectContaining({ fileName: "file-11.txt", bytes: 5131 }),
+      expect.objectContaining({ fileName: "file-11.txt", bytes: MIN_LARGEST_FILE_READ_BYTES + 11 }),
     );
-    expect(result.rows[result.rows.length - 1]).toEqual(expect.objectContaining({ bytes: 5122 }));
+    expect(result.rows[result.rows.length - 1]).toEqual(
+      expect.objectContaining({ bytes: MIN_LARGEST_FILE_READ_BYTES + 2 }),
+    );
 
     const complete = deriveLargestExactFileReads(log, null);
     expect(complete.rows).toHaveLength(12);
     expect(complete.rows[complete.rows.length - 1]).toEqual(
-      expect.objectContaining({ fileName: "file-0.txt", bytes: 5120 }),
+      expect.objectContaining({ fileName: "file-0.txt", bytes: MIN_LARGEST_FILE_READ_BYTES }),
     );
     expect(complete.totalExactBytes).toBe(result.totalExactBytes);
     expect(deriveLargestExactFileReads(log, 5)).toEqual({
@@ -1373,8 +1384,9 @@ describe("inferred Bash file reads", () => {
       ts: ts + 1,
     },
   ];
+  const exactBytes = MIN_LARGEST_FILE_READ_BYTES + 100;
   const log: PiRpcActivityEntry[] = [
-    ...exactRead(1, 6_000),
+    ...exactRead(1, exactBytes),
     ...bash("bash-1", 10, [
       { path: src, bytes: 7_000 },
       { path: "/ws/src/small.ts", bytes: 100 },
@@ -1386,11 +1398,11 @@ describe("inferred Bash file reads", () => {
   ];
 
   it("adds tagged inferred rows beside unchanged exact rows and totals", () => {
-    const exactOnly = deriveLargestExactFileReads(exactRead(1, 6_000), null);
+    const exactOnly = deriveLargestExactFileReads(exactRead(1, exactBytes), null);
     const model = deriveLargestExactFileReads(log, null);
     expect(model.rows.map((row) => [row.basis, row.filePath, row.bytes, row.readCount])).toEqual([
       ["inferred", src, 14_000, 2],
-      ["exact", src, 6_000, 1],
+      ["exact", src, exactBytes, 1],
     ]);
     expect(model.rows[0]).toMatchObject({ sizeLabel: "≈ 14 KB", fileName: "big.ts" });
     expect(model.rows[0].contributions.map((call) => call.toolUseId)).toEqual(["bash-1", "bash-2"]);

@@ -1,4 +1,4 @@
-const SESSION_OUTPUT_LINE_LIMIT = 1000;
+import { SESSION_OUTPUT_LINE_LIMIT } from "./sessionOutputLimit";
 
 export function sessionToolOutputPreview(content: string): {
   preview: string;

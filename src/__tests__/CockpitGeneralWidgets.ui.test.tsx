@@ -4,6 +4,7 @@ import { CockpitGeneralWidgets } from "../features/cockpit/ui/CockpitGeneralWidg
 import { deriveAiSessionContext } from "../shared/aiSessionContext";
 import { EMPTY_PI_SESSION_STATUS_SNAPSHOT } from "../shared/piSessionStatus";
 import type { PiRpcActivityEntry } from "../shared/piActivity";
+import { MIN_LARGEST_FILE_READ_BYTES } from "../features/cockpit/domain/fileReadCutoff";
 import {
   belowDuration,
   expectedSizeLabel,
@@ -184,19 +185,25 @@ it("lists every failure including compact history without expanding raw bodies",
 it("renders count before exact size on aggregate file rows", () => {
   const app = "/ws/src/App.tsx";
   showWidgets([
-    read("first", app, 3000),
-    read("second", app, 3000),
-    read("third", app, 3000),
-    read("other", "/ws/src/Other.tsx", 5120),
+    read("first", app, MIN_LARGEST_FILE_READ_BYTES),
+    read("second", app, 1000),
+    read("third", app, 1000),
+    read("other", "/ws/src/Other.tsx", MIN_LARGEST_FILE_READ_BYTES),
   ]);
-  expect(totals("Largest files read")).toHaveTextContent(/2 shown.*Total 14 KB/);
+  expect(totals("Largest files read")).toHaveTextContent(
+    `2 shownTotal ${expectedSizeLabel(MIN_LARGEST_FILE_READ_BYTES * 2 + 2000)}`,
+  );
   const buttons = within(screen.getByLabelText("Largest files read")).getAllByRole("button");
   expect(buttons.map((row) => row.getAttribute("aria-label"))).toEqual([
     "Open App.tsx",
     "Open Other.tsx",
   ]);
-  expect(buttons[0].closest(".cockpit-read-file-row")).toHaveTextContent("3 reads · 8.8 KB");
-  expect(buttons[1].closest(".cockpit-read-file-row")).toHaveTextContent("1 read · 5.0 KB");
+  expect(buttons[0].closest(".cockpit-read-file-row")).toHaveTextContent(
+    `3 reads · ${expectedSizeLabel(MIN_LARGEST_FILE_READ_BYTES + 2000)}`,
+  );
+  expect(buttons[1].closest(".cockpit-read-file-row")).toHaveTextContent(
+    `1 read · ${expectedSizeLabel(MIN_LARGEST_FILE_READ_BYTES)}`,
+  );
 });
 
 it("reorders aggregate Context rows without changing the adjacent file list", () => {

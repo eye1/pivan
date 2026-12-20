@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { sessionToolOutputPreview } from "../features/session-interaction/domain/sessionToolOutputPreview";
+import { SESSION_OUTPUT_LINE_LIMIT } from "../features/session-interaction/domain/sessionOutputLimit";
 
 const lines = (count: number) => Array.from({ length: count }, (_, i) => `line ${i + 1}`);
 
@@ -17,17 +18,20 @@ describe("sessionToolOutputPreview", () => {
   );
 
   it.each(["\n", "\r\n"])("ignores only the terminal %j segment", (newline) => {
-    const content = lines(1000).join(newline) + newline;
+    const content = lines(SESSION_OUTPUT_LINE_LIMIT).join(newline) + newline;
     expect(sessionToolOutputPreview(content)).toEqual({ preview: content, omittedLineCount: 0 });
     expect(sessionToolOutputPreview(content + newline)).toEqual({
-      preview: [...lines(1000).slice(1), ""].join("\n") + "\n",
+      preview: [...lines(SESSION_OUTPUT_LINE_LIMIT).slice(1), ""].join("\n") + "\n",
       omittedLineCount: 1,
     });
-    expect(sessionToolOutputPreview(lines(1005).join(newline) + newline).omittedLineCount).toBe(5);
+    expect(
+      sessionToolOutputPreview(lines(SESSION_OUTPUT_LINE_LIMIT + 5).join(newline) + newline)
+        .omittedLineCount,
+    ).toBe(5);
   });
 
   it("retains meaningful blank lines and partial final lines", () => {
-    const prefix = ["first", "", ...lines(998)];
+    const prefix = ["first", "", ...lines(SESSION_OUTPUT_LINE_LIMIT - 2)];
     expect(sessionToolOutputPreview(prefix.join("\n") + "\npartial")).toEqual({
       preview: [...prefix.slice(1), "partial"].join("\n"),
       omittedLineCount: 1,

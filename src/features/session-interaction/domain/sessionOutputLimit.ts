@@ -1,0 +1,1 @@
+export const SESSION_OUTPUT_LINE_LIMIT = 1000;

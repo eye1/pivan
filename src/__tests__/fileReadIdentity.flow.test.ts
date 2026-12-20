@@ -1,9 +1,13 @@
 import { expect, it } from "vitest";
 import { rememberToolInfo, takeToolInfo } from "../features/session-events/domain/toolMetadata";
 import { deriveLargestExactFileReads } from "../features/cockpit/domain/cockpitGeneral";
+import { MIN_LARGEST_FILE_READ_BYTES } from "../features/cockpit/domain/fileReadCutoff";
 import { createTestStore } from "./factories/store";
 import { piRpcSlice } from "../features/session-interaction/state/piRpcSlice";
 import type { PiRpcActivityEntry } from "../shared/piActivity";
+
+const partBytes = Math.ceil(MIN_LARGEST_FILE_READ_BYTES / 2);
+const otherBytes = partBytes * 2 + 880;
 
 it("aggregates origin-bound live/compact saved reads without losing real read multiplicity", () => {
   const store = createTestStore();
@@ -27,7 +31,7 @@ it("aggregates origin-bound live/compact saved reads without losing real read mu
       toolUseId: "live",
       toolName: tool.name,
       filePath: tool.filePath,
-      content: "x".repeat(2560),
+      content: "x".repeat(partBytes),
       isError: false,
     }),
   );
@@ -37,7 +41,7 @@ it("aggregates origin-bound live/compact saved reads without losing real read mu
       toolUseId: "live",
       toolName: tool.name,
       filePath: tool.filePath,
-      content: "x".repeat(2560),
+      content: "x".repeat(partBytes),
       isError: false,
     }),
   );
@@ -51,7 +55,7 @@ it("aggregates origin-bound live/compact saved reads without losing real read mu
       title: "Result: read",
       toolName: "read",
       filePath: "/origin/./docs//file with spaces.md",
-      exactResultBytes: 2560,
+      exactResultBytes: partBytes,
       ts: 2,
     },
     {
@@ -59,7 +63,7 @@ it("aggregates origin-bound live/compact saved reads without losing real read mu
       toolUseId: "other-root",
       toolName: "read",
       filePath: "/other/docs/file with spaces.md",
-      exactResultBytes: 6000,
+      exactResultBytes: otherBytes,
       content: "",
       isError: false,
       ts: 3,
@@ -69,7 +73,7 @@ it("aggregates origin-bound live/compact saved reads without losing real read mu
       toolUseId: "unknown-base",
       toolName: "read",
       filePath: "docs/file with spaces.md",
-      exactResultBytes: 6000,
+      exactResultBytes: otherBytes,
       content: "",
       isError: false,
       ts: 4,
@@ -79,11 +83,15 @@ it("aggregates origin-bound live/compact saved reads without losing real read mu
   expect(model.rows).toHaveLength(3);
   expect(
     model.rows.find((row) => row.filePath === "/origin/docs/file with spaces.md"),
-  ).toMatchObject({ bytes: 5120, readCount: 2, id: "file-read:/origin/docs/file with spaces.md" });
+  ).toMatchObject({
+    bytes: partBytes * 2,
+    readCount: 2,
+    id: "file-read:/origin/docs/file with spaces.md",
+  });
   expect(model).toMatchObject({
     completedReadCount: 4,
     exactReadCount: 3,
-    totalExactBytes: 17120,
+    totalExactBytes: partBytes * 2 + otherBytes * 2,
     unavailableReadCount: 0,
     belowThresholdExactReadCount: 0,
   });
@@ -98,7 +106,7 @@ it("normalizes the aggregate identity without rewriting the actual opener path",
       toolName: "read",
       filePath,
       content: "",
-      exactResultBytes: 2560,
+      exactResultBytes: partBytes,
       isError: false,
       ts: index,
     })),
@@ -108,7 +116,7 @@ it("normalizes the aggregate identity without rewriting the actual opener path",
   expect(model.rows[0]).toMatchObject({
     filePath: "/ws/./src/file.md",
     id: "file-read:/ws/src/file.md",
-    bytes: 5120,
+    bytes: partBytes * 2,
     readCount: 2,
   });
 });
@@ -129,12 +137,12 @@ it("never infers a base or folds case, parent traversal or different roots", () 
       toolName: "read",
       filePath,
       content: "",
-      exactResultBytes: 5121,
+      exactResultBytes: MIN_LARGEST_FILE_READ_BYTES + 1,
       isError: false,
       ts: index,
     })),
     null,
   );
   expect(model.rows).toHaveLength(paths.length);
-  expect(model.totalExactBytes).toBe(5121 * paths.length);
+  expect(model.totalExactBytes).toBe((MIN_LARGEST_FILE_READ_BYTES + 1) * paths.length);
 });

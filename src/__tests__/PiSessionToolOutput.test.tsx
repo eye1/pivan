@@ -1,6 +1,7 @@
 import { act, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { PiToolOutput } from "../features/session-interaction/ui/PiToolOutput";
+import { SESSION_OUTPUT_LINE_LIMIT } from "../features/session-interaction/domain/sessionOutputLimit";
 import { useActivityAutoScroll } from "../features/session-interaction/hooks/useActivityAutoScroll";
 
 let frames: Map<number, FrameRequestCallback>;
@@ -17,7 +18,7 @@ function frame() {
     pending.forEach((callback) => callback(0));
   });
 }
-function geometry(container: HTMLElement, height = 20000) {
+function geometry(container: HTMLElement, height = SESSION_OUTPUT_LINE_LIMIT * 20) {
   const viewport = container.querySelector<HTMLElement>(".pi-session-tool-output")!;
   Object.defineProperty(viewport, "scrollHeight", { configurable: true, value: height });
   Object.defineProperty(viewport, "clientHeight", { configurable: true, value: 360 });
@@ -65,40 +66,40 @@ it("renders only the retained tail; shared and specialized callers remain full",
 });
 
 it("follows growth, pauses through eviction, resumes only on user bottom return, and isolates identity", () => {
-  const { container, rerender } = render(output(1000));
+  const { container, rerender } = render(output(SESSION_OUTPUT_LINE_LIMIT));
   const viewport = geometry(container);
   viewport.scrollLeft = 12;
   container.scrollTop = 43;
   frame();
-  expect(viewport.scrollTop).toBe(19640);
+  expect(viewport.scrollTop).toBe(SESSION_OUTPUT_LINE_LIMIT * 20 - 360);
   viewport.scrollTop = 405;
   fireEvent.scroll(viewport);
-  rerender(output(1005));
+  rerender(output(SESSION_OUTPUT_LINE_LIMIT + 5));
   geometry(container);
   frame();
   expect(viewport.scrollTop).toBe(305);
-  rerender(output(1030));
+  rerender(output(SESSION_OUTPUT_LINE_LIMIT + 30));
   geometry(container);
   frame();
   expect(viewport.scrollTop).toBe(0);
-  rerender(output(1035));
+  rerender(output(SESSION_OUTPUT_LINE_LIMIT + 35));
   geometry(container);
   frame();
   expect(viewport.scrollTop).toBe(0);
-  viewport.scrollTop = 19640;
+  viewport.scrollTop = SESSION_OUTPUT_LINE_LIMIT * 20 - 360;
   fireEvent.scroll(viewport);
-  rerender(output(1040));
+  rerender(output(SESSION_OUTPUT_LINE_LIMIT + 40));
   geometry(container);
   frame();
-  expect(viewport.scrollTop).toBe(19640);
+  expect(viewport.scrollTop).toBe(SESSION_OUTPUT_LINE_LIMIT * 20 - 360);
   expect(viewport.scrollLeft).toBe(12);
   expect(container.scrollTop).toBe(43);
   viewport.scrollTop = 100;
   fireEvent.scroll(viewport);
-  rerender(output(1000, "two"));
+  rerender(output(SESSION_OUTPUT_LINE_LIMIT, "two"));
   const second = geometry(container);
   frame();
-  expect(second.scrollTop).toBe(19640);
+  expect(second.scrollTop).toBe(SESSION_OUTPUT_LINE_LIMIT * 20 - 360);
 });
 
 it("honors gestures during queued frames, coalesces resize, and disposes observers", () => {
@@ -146,7 +147,7 @@ it("follows first overflow, same-size replacements and delayed visible geometry"
 });
 
 it("preserves a wrapped retained anchor rather than assuming fixed-height lines", () => {
-  const { container, rerender } = render(output(1000));
+  const { container, rerender } = render(output(SESSION_OUTPUT_LINE_LIMIT));
   const viewport = geometry(container);
   frame();
   container.querySelectorAll<HTMLElement>("[data-output-line]").forEach((line, i) => {
@@ -157,7 +158,7 @@ it("preserves a wrapped retained anchor rather than assuming fixed-height lines"
   });
   viewport.scrollTop = 805;
   fireEvent.scroll(viewport);
-  rerender(output(1005));
+  rerender(output(SESSION_OUTPUT_LINE_LIMIT + 5));
   geometry(container);
   container.querySelectorAll<HTMLElement>("[data-output-line]").forEach((line, i) => {
     Object.defineProperty(line, "offsetTop", {
@@ -185,7 +186,9 @@ function Transcript({ count }: { count: number }) {
 }
 
 it("preserves outer user scroll-away through inner follow and tail eviction", () => {
-  const { container, getByTestId, rerender } = render(<Transcript count={1000} />);
+  const { container, getByTestId, rerender } = render(
+    <Transcript count={SESSION_OUTPUT_LINE_LIMIT} />,
+  );
   const outer = getByTestId("transcript");
   Object.defineProperty(outer, "scrollHeight", { configurable: true, value: 3000 });
   Object.defineProperty(outer, "clientHeight", { configurable: true, value: 600 });
@@ -197,25 +200,25 @@ it("preserves outer user scroll-away through inner follow and tail eviction", ()
   fireEvent.wheel(outer, { deltaY: -120 });
   outer.scrollTop = 100;
   fireEvent.scroll(outer);
-  rerender(<Transcript count={1005} />);
+  rerender(<Transcript count={SESSION_OUTPUT_LINE_LIMIT + 5} />);
   geometry(container);
   frame();
   frame();
-  expect(inner.scrollTop).toBe(19640);
+  expect(inner.scrollTop).toBe(SESSION_OUTPUT_LINE_LIMIT * 20 - 360);
   expect(outer.scrollTop).toBe(100);
 });
 
-it("retains meaningful final blank lines within the 1000-span boundary", () => {
-  const content = text(1000) + "\n\n";
+it("retains meaningful final blank lines within the preview boundary", () => {
+  const content = text(SESSION_OUTPUT_LINE_LIMIT) + "\n\n";
   const { container } = render(<PiToolOutput content={content} sessionPreview />);
-  expect(container.querySelectorAll("[data-output-line]")).toHaveLength(1000);
+  expect(container.querySelectorAll("[data-output-line]")).toHaveLength(SESSION_OUTPUT_LINE_LIMIT);
   expect(container.querySelector("pre")?.textContent).toBe(
-    text(1000).split("\n").slice(1).join("\n") + "\n\n",
+    text(SESSION_OUTPUT_LINE_LIMIT).split("\n").slice(1).join("\n") + "\n\n",
   );
 });
 
 it("does not resume when a shrinking layout clamps paused scrollback to bottom", () => {
-  const { container, rerender } = render(output(1000));
+  const { container, rerender } = render(output(SESSION_OUTPUT_LINE_LIMIT));
   const viewport = geometry(container);
   frame();
   viewport.scrollTop = 800;
@@ -225,14 +228,16 @@ it("does not resume when a shrinking layout clamps paused scrollback to bottom",
   viewport.scrollTop = 0;
   fireEvent.scroll(viewport);
   frame();
-  rerender(output(1000));
+  rerender(output(SESSION_OUTPUT_LINE_LIMIT));
   geometry(container);
   frame();
   expect(viewport.scrollTop).toBe(0);
 });
 
 it("initializes completed hidden bodies on opening and resets only on reopen", () => {
-  const { container, rerender } = render(<details>{output(1005)}</details>);
+  const { container, rerender } = render(
+    <details>{output(SESSION_OUTPUT_LINE_LIMIT + 5)}</details>,
+  );
   const viewport = geometry(container);
   const details = container.querySelector("details")!;
   frame();
@@ -240,18 +245,18 @@ it("initializes completed hidden bodies on opening and resets only on reopen", (
   details.open = true;
   fireEvent(details, new Event("toggle"));
   frame();
-  expect(viewport.scrollTop).toBe(19640);
+  expect(viewport.scrollTop).toBe(SESSION_OUTPUT_LINE_LIMIT * 20 - 360);
   viewport.scrollTop = 405;
   fireEvent.scroll(viewport);
-  rerender(<details open>{output(1005)}</details>);
+  rerender(<details open>{output(SESSION_OUTPUT_LINE_LIMIT + 5)}</details>);
   frame();
   expect(viewport.scrollTop).toBe(405);
   details.open = false;
   fireEvent(details, new Event("toggle"));
-  rerender(<details>{output(1010)}</details>);
+  rerender(<details>{output(SESSION_OUTPUT_LINE_LIMIT + 10)}</details>);
   geometry(container);
   details.open = true;
   fireEvent(details, new Event("toggle"));
   frame();
-  expect(viewport.scrollTop).toBe(19640);
+  expect(viewport.scrollTop).toBe(SESSION_OUTPUT_LINE_LIMIT * 20 - 360);
 });

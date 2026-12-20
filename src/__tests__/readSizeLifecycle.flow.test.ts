@@ -15,11 +15,14 @@ import {
   deriveLargestExactToolResults,
 } from "../features/cockpit/domain/cockpitGeneral";
 import type { PiRpcActivityEntry } from "../shared/piActivity";
+import { MIN_LARGEST_FILE_READ_BYTES } from "../features/cockpit/domain/fileReadCutoff";
 
 describe("persisted read-size lifecycle", () => {
   it("matches live returned bytes after loading, compacting, hydrating, releasing and reloading", () => {
     const sessionId = "reads";
-    const text = `${"é🦀".repeat(500)}\n[Showing lines 20-40 of 900]`;
+    const repetitions = Math.ceil(MIN_LARGEST_FILE_READ_BYTES / 6);
+    const text = `${"é🦀".repeat(repetitions)}\n[Showing lines 20-40 of 900]`;
+    const measuredBytes = repetitions * 6 + 29;
     const results: PiRpcActivityEntry[] = [text, "", "tiny", text].flatMap((content, index) => [
       {
         type: "tool-use",
@@ -60,12 +63,12 @@ describe("persisted read-size lifecycle", () => {
     }
     const expected = deriveLargestExactFileReads(live.sessions[sessionId].activityLog);
     expect(expected).toMatchObject({
-      totalExactBytes: 6062,
+      totalExactBytes: measuredBytes * 2 + 4,
       unavailableReadCount: 0,
       completedReadCount: 4,
     });
     expect(expected.rows).toHaveLength(1);
-    expect(expected.rows[0]).toMatchObject({ bytes: 6058, readCount: 3 });
+    expect(expected.rows[0]).toMatchObject({ bytes: measuredBytes * 2, readCount: 3 });
     let loaded = piRpcSlice.reducer(initial, activityLoaded({ sessionId, entries: results }));
     const metrics = (model: ReturnType<typeof deriveLargestExactFileReads>) => ({
       ...model,
@@ -111,7 +114,7 @@ describe("persisted read-size lifecycle", () => {
     if (!compact || compact.type !== "compact") throw new Error("read result was not compacted");
     expect(compact).not.toHaveProperty("content");
     expect(compact).not.toHaveProperty("hydratedEntry");
-    expect(compact.exactResultBytes).toBe(3029);
+    expect(compact.exactResultBytes).toBe(measuredBytes);
     const original = results[1];
     if (original.type !== "tool-result") throw new Error("missing original");
     loaded = piRpcSlice.reducer(
@@ -132,7 +135,7 @@ describe("persisted read-size lifecycle", () => {
       loaded.sessions[sessionId].activityLog.find(
         (entry) => entry.type === "compact" && entry.id === compact.id,
       ),
-    ).toMatchObject({ exactResultBytes: 3029, hydratedEntry: undefined });
+    ).toMatchObject({ exactResultBytes: measuredBytes, hydratedEntry: undefined });
     loaded = piRpcSlice.reducer(loaded, activityLoaded({ sessionId, entries: results }));
     assertMetrics();
   });

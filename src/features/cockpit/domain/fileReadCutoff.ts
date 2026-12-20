@@ -1,0 +1,1 @@
+export const MIN_LARGEST_FILE_READ_BYTES = 5 * 1024;

@@ -272,8 +272,8 @@
     "src/__tests__/CockpitDebugAutoOpen.test.tsx": 5249,
     "src/__tests__/CockpitEpicTrace.test.tsx": 6118,
     "src/__tests__/CockpitGeneralWidgets.component.test.tsx": {
-      "bytes": 16255,
-      "reason": "Keep the unrelated file-read cutoff test while making its tool-result fixture follow the Indicators cutoff."
+      "bytes": 16634,
+      "reason": "Keep file list, identity and inferred-row fixtures qualifying independently of the read cutoff."
     },
     "src/__tests__/CockpitIndicatorSummary.connected.test.tsx": {
       "bytes": 8235,
@@ -347,7 +347,10 @@
     "src/__tests__/PiSessionShellPresentation.test.tsx": 10477,
     "src/__tests__/PiSessionSwitchRenders.test.tsx": 6556,
     "src/__tests__/PiSessionTaskProgress.test.tsx": 4575,
-    "src/__tests__/PiSessionToolOutput.test.tsx": 8825,
+    "src/__tests__/PiSessionToolOutput.test.tsx": {
+      "bytes": 9604,
+      "reason": "Keep scroll and eviction fixtures relative to the session preview limit while retaining explicit boundary coverage."
+    },
     "src/__tests__/PiSettingsModal.test.tsx": 3886,
     "src/__tests__/PiToolPreviewFollow.test.tsx": 8610,
     "src/__tests__/PiToolPreviewWrapping.test.tsx": 6123,
@@ -369,8 +372,8 @@
     "src/__tests__/SchedulerDialog.test.tsx": 31577,
     "src/__tests__/SessionIndicatorSet.test.tsx": 9129,
     "src/__tests__/SessionToolOutput.test.tsx": {
-      "bytes": 7458,
-      "reason": "Open standalone results before checking the preserved previews and error tails."
+      "bytes": 8082,
+      "reason": "Exercise streaming, hydration and lazy output tails relative to the preview limit."
     },
     "src/__tests__/SessionTraceControls.test.tsx": 5046,
     "src/__tests__/Sidebar.test.tsx": 23371,
@@ -411,8 +414,14 @@
       "reason": "Verify both wrench confirmations request a labelled background start and restore the opener focus without overriding another focus target."
     },
     "src/__tests__/cockpitReadModelLifetime.test.ts": 7661,
-    "src/__tests__/cockpitRepositoryInspection.test.tsx": 6366,
-    "src/__tests__/cockpitTimingBreakdown.test.tsx": 24808,
+    "src/__tests__/cockpitRepositoryInspection.test.tsx": {
+      "bytes": 6530,
+      "reason": "Keep repository-routing fixtures eligible independently of the file-read cutoff."
+    },
+    "src/__tests__/cockpitTimingBreakdown.test.tsx": {
+      "bytes": 25331,
+      "reason": "Keep geometry and missing-value fixtures independent of the timing display minimum."
+    },
     "src/__tests__/components.test.tsx": 7349,
     "src/__tests__/conciseHints.test.tsx": 5149,
     "src/__tests__/contextComposition.connected.test.tsx": {
@@ -436,7 +445,10 @@
     "src/__tests__/piResponseMeasurement.test.tsx": 16278,
     "src/__tests__/piSessionCompactions.test.tsx": 4680,
     "src/__tests__/piSessionOperatorMessages.test.tsx": 4574,
-    "src/__tests__/piSessionTiming.test.tsx": 25623,
+    "src/__tests__/piSessionTiming.test.tsx": {
+      "bytes": 25959,
+      "reason": "Keep the frozen idle display scenario visible as the display minimum changes."
+    },
     "src/__tests__/piSessionUsage.test.tsx": 4308,
     "src/__tests__/presentationActivity.test.ts": 4329,
     "src/__tests__/projectFileOpening.test.tsx": 12371,
