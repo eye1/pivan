@@ -364,7 +364,7 @@ def change_size_warning():
     ('credential-origin', lambda: POLICY.github_identity('https://u:p@github.com/a/b'), 'credential-bearing origin URL'),
     ('fetch-receipt', lambda: POLICY.fetch_receipt([]), 'fetch receipt is ambiguous; inspect before updating primary'),
     ('operational-wait', lambda: sync_recovery(POLICY.OperationalSyncWait(['x'])),
-     'If Automatic workspace Git sync is enabled and can persist these changes'),
+     'Let automatic workspace Git sync persist these changes if it can'),
     ('sync-failed', lambda: sync_recovery(POLICY.Refusal('x')),
      'reinvoke for the same already-merged PR; no blind merge retry'),
     ('change-size', change_size_warning, 'WARNING: change-size measurement failed'),

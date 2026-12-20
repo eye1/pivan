@@ -2,6 +2,8 @@ import { createSelector } from "@reduxjs/toolkit";
 import { classifyGitSyncPath } from "../domain/gitSync";
 import type { RootState } from "../../../store/store";
 import { comparisonSelectionKey } from "../../../shared/git";
+import type { WorkspaceGitSyncTarget } from "../../../shared/gitBackground";
+import { isNativePiGitSyncEnabled } from "../nativeSync";
 
 export const createComparisonContextSelector = () =>
   createSelector(
@@ -35,6 +37,20 @@ export const selectIsLoadingDiff = (s: RootState) => s.git.isLoadingDiff;
 export const selectDiffNotice = (s: RootState) => s.git.diffNotice;
 const selectPendingGitSyncPaths = (s: RootState) => s.git.pendingGitSyncPaths;
 const selectWorkspaceRoot = (s: RootState) => s.workspace.summary?.root ?? null;
+const selectNativeSyncGeneration = (s: RootState) => {
+  const snapshot = s.git.nativeBackground;
+  return snapshot?.enabled && snapshot.workspaceRoot === selectWorkspaceRoot(s)
+    ? snapshot.generation
+    : null;
+};
+const selectNativeSyncTarget = createSelector(
+  [selectWorkspaceRoot, selectNativeSyncGeneration],
+  (workspaceRoot, generation): WorkspaceGitSyncTarget | null =>
+    workspaceRoot && generation !== null ? { workspaceRoot, generation } : null,
+);
+export const selectWorkspaceGitSyncTarget = (s: RootState) =>
+  isNativePiGitSyncEnabled() ? selectNativeSyncTarget(s) : null;
+
 const selectCurrentGitSyncDiagnostic = (s: RootState) => s.git.currentGitSyncDiagnostic;
 
 export const selectEligiblePendingGitSyncPaths = createSelector(

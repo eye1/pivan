@@ -5,10 +5,9 @@ import { seedSchedulerSmoke } from "../lib/schedulerObservations";
 import { probeVelocityChart } from "./devBridgeVelocity";
 import { getAboutInfo } from "../services/about";
 import { selectWorkspaceRoot } from "../services/workspace";
-import { getWorkspaceGitBackground, setWorkspaceAutoSync } from "../services/git";
+import { getWorkspaceGitBackground } from "../services/git";
 import { setGitBackgroundProjectionConnected } from "../features/git/commands";
 import { refreshWorkspaceSummary } from "../features/workspace";
-import { applyWorkspaceAutoSync } from "../store/thunks/workspaceAutoSyncThunks";
 import type { AppDispatch, RootState } from "../store/store";
 
 interface SmokeContext {
@@ -149,11 +148,6 @@ async function handleGitBackgroundSmoke(
   if (!import.meta.env.DEV) return fail("Git background smoke is development-only");
   if (command.action === "disconnect" || command.action === "reconnect") {
     await setGitBackgroundProjectionConnected(command.action === "reconnect");
-  } else if (command.action === "preference") {
-    if (!command.workspaceRoot || typeof command.enabled !== "boolean")
-      return fail("Preference smoke requires root and enabled");
-    await setWorkspaceAutoSync(command.workspaceRoot, command.enabled);
-    await dispatch(applyWorkspaceAutoSync()).unwrap();
   } else if (command.action === "select") {
     if (!command.workspaceRoot) return fail("Selection smoke requires root");
     await selectWorkspaceRoot(command.workspaceRoot);

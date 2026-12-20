@@ -2217,42 +2217,6 @@ fn test_pivan_worktree_root_info_honors_explicit_override() {
 }
 
 #[test]
-fn test_auto_sync_upgrade_detection_precedes_fresh_onboarding_and_preserves_legacy() {
-    let _guard = crate::test_support::env_guard();
-    for legacy in [false, true] {
-        let home = tempfile::tempdir().unwrap();
-        let _home = crate::test_support::HomeGuard::set(home.path());
-        let workspace = home.path().join("workspace");
-        create_current_harness_root(&workspace);
-        if legacy {
-            let path = persisted_workspace_state_path().unwrap();
-            fs::create_dir_all(path.parent().unwrap()).unwrap();
-            fs::write(
-                path,
-                format!(
-                    "{{\"workspaceRoot\":{}}}",
-                    json_string(&workspace.display().to_string())
-                ),
-            )
-            .unwrap();
-        }
-        assert_eq!(legacy_auto_sync_workspace().is_some(), legacy);
-        persist_workspace_selection(&workspace).unwrap();
-        crate::workspace_auto_sync::initialize().unwrap();
-        let path = pivan_app_support_dir()
-            .unwrap()
-            .join("workspace-auto-sync.json");
-        let value: serde_json::Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
-        let key = workspace
-            .canonicalize()
-            .unwrap()
-            .to_string_lossy()
-            .into_owned();
-        assert_eq!(value["workspaces"][&key].as_bool().unwrap_or(false), legacy);
-    }
-}
-
-#[test]
 fn test_persist_and_load_workspace_selection_roundtrip() {
     let _guard = crate::test_support::env_guard();
     let home = tempfile::tempdir().unwrap();
@@ -2333,22 +2297,6 @@ fn test_load_persisted_workspace_root_migrates_valid_legacy_repohub_selection() 
     let original_legacy = fs::read(&legacy_state).unwrap();
     let loaded = load_persisted_workspace_root().expect("legacy selection should load");
     assert_eq!(fs::read(&legacy_state).unwrap(), original_legacy);
-    let preference: serde_json::Value = serde_json::from_slice(
-        &fs::read(
-            pivan_app_support_dir()
-                .unwrap()
-                .join("workspace-auto-sync.json"),
-        )
-        .unwrap(),
-    )
-    .unwrap();
-    let key = workspace
-        .canonicalize()
-        .unwrap()
-        .to_string_lossy()
-        .into_owned();
-    assert_eq!(preference["workspaces"][&key], true);
-
     assert_eq!(loaded, workspace);
     assert_eq!(
         read_workspace_root_from_state_file(&current_state),
@@ -2380,7 +2328,6 @@ fn test_load_persisted_workspace_root_does_not_migrate_over_malformed_current_st
     )
     .unwrap();
 
-    assert!(legacy_auto_sync_workspace().is_none());
     assert!(load_persisted_workspace_root().is_none());
     assert_eq!(fs::read_to_string(current_state).unwrap(), "not json {{{");
 }

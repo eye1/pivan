@@ -1,6 +1,6 @@
 use super::{
     expand_home_path, is_workspace_root, persist_workspace_selection,
-    persisted_workspace_state_path, persisted_workspace_state_path_for,
+    persisted_workspace_state_path_for,
 };
 use crate::workspace_selection_diagnostics::SelectionReadAttempt;
 use std::{
@@ -28,18 +28,6 @@ pub(super) fn restore_missing_selection(attempt: &mut SelectionReadAttempt) -> O
             None
         }
     }
-}
-
-pub(crate) fn legacy_auto_sync_workspace() -> Option<PathBuf> {
-    let current = persisted_workspace_state_path()?;
-    let root = match fs::metadata(&current) {
-        Ok(_) => read_workspace_root_from_state_file(&current),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            read_legacy_repohub_workspace_root()
-        }
-        Err(_) => None,
-    }?;
-    is_workspace_root(&root).then_some(root)
 }
 
 fn read_legacy_repohub_workspace_root() -> Option<PathBuf> {

@@ -480,13 +480,13 @@
     "src/__tests__/toolBoundaryGuardSetting.test.tsx": 11695,
     "src/__tests__/toolExecutionTimer.test.tsx": 8813,
     "src/__tests__/uiPrefsSelectors.test.ts": 3776,
-    "src/__tests__/uiPrefsSlice.test.ts": 26610,
+    "src/__tests__/uiPrefsSlice.test.ts": 26511,
     "src/__tests__/useAppLifecycle.test.tsx": 5490,
     "src/__tests__/useCiFailureMonitor.test.tsx": 9631,
     "src/__tests__/useClosedTaskPullRequests.test.tsx": 3957,
     "src/__tests__/useCommitAndPushAction.test.ts": 4121,
     "src/__tests__/useDevBridgeKeyboard.test.tsx": {
-      "bytes": 26427,
+      "bytes": 26413,
       "reason": "Verify that synthetic preview Copy refuses a foreign or non-disposable app and restores the clipboard adapter after the single gesture."
     },
     "src/__tests__/useDevBridgeMemoryExport.test.tsx": 5904,
@@ -555,7 +555,7 @@
     "src/__tests__/repairDiagnosticPresentation.test.tsx": 9289,
     "src/__tests__/resumePreferences.test.ts": 9501,
     "src/__tests__/schedulerObservations.test.ts": 13145,
-    "src/__tests__/serviceInvokeWrappers.test.ts": 23310,
+    "src/__tests__/serviceInvokeWrappers.test.ts": 23297,
     "src/__tests__/sessionRestore.test.ts": 14804,
     "src/__tests__/sessionShellLifetime.test.ts": 4747,
     "src/__tests__/sessionTimingService.test.ts": 1046,
@@ -595,6 +595,10 @@
       "bytes": 1870,
       "reason": "Represent the renderer so the Change size resize test can verify immediate repainting."
     },
+    "src/__tests__/factories/gitBackground.ts": {
+      "bytes": 759,
+      "reason": "Share typed selected-root and generation facts across native Git projection, watcher and Pi lifecycle tests."
+    },
     "src/__tests__/factories/memorySnapshot.ts": 1822,
     "src/__tests__/factories/mocks.ts": 2018,
     "src/__tests__/factories/modelChoices.ts": 1504,
@@ -622,7 +626,6 @@
     "src/__tests__/factories/toolLogPreview.ts": 692,
     "src/__tests__/factories/trace.ts": 517,
     "src/__tests__/factories/workspace.ts": 290,
-    "src/__tests__/factories/workspaceAutoSync.ts": 910,
     "src/__tests__/factories/workspaceMocks.ts": 1735,
     "src/__tests__/factories/workspaceSetup.ts": {
       "bytes": 2426,

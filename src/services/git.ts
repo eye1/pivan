@@ -32,7 +32,7 @@ export function readGitComparisonFile(comparison: GitComparison, entry: GitCompa
   return invoke<GitComparisonContent>("read_git_comparison_file", { comparison, entry });
 }
 import type { GitPreview } from "../types/gitPreview";
-import type { WorkspaceAutoSyncPreference } from "../shared/workspaceAutoSync";
+import type { WorkspaceGitSyncTarget } from "../shared/gitBackground";
 
 export function readGitImage(path: string) {
   return invoke<GitPreview>("read_git_image", { path });
@@ -62,22 +62,11 @@ export function commitAndPushSelected(path: string, selectedPaths: string[], mes
   return invoke<string>("commit_and_push_selected", { path, selectedPaths, message });
 }
 
-export function getWorkspaceAutoSync(workspaceRoot: string) {
-  return invoke<WorkspaceAutoSyncPreference>("get_workspace_auto_sync", { workspaceRoot });
-}
-
-export function setWorkspaceAutoSync(workspaceRoot: string, enabled: boolean) {
-  return invoke<WorkspaceAutoSyncPreference>("set_workspace_auto_sync", { workspaceRoot, enabled });
-}
-
-export function syncWorkspaceOnPiStart(request: WorkspaceAutoSyncPreference) {
+export function syncWorkspaceOnPiStart(request: WorkspaceGitSyncTarget) {
   return invoke<string>("sync_workspace_on_pi_start", { request });
 }
 
-export function syncWorkspaceOnPiTurnDone(
-  pendingPaths: string[],
-  request: WorkspaceAutoSyncPreference,
-) {
+export function syncWorkspaceOnPiTurnDone(pendingPaths: string[], request: WorkspaceGitSyncTarget) {
   return invoke<string>("sync_workspace_on_pi_turn_done", { pendingPaths, request });
 }
 
@@ -102,6 +91,6 @@ export async function subscribeWorkspaceGitBackground(
   };
 }
 
-export function syncWorkspaceHarnessChanges(request: WorkspaceAutoSyncPreference) {
+export function syncWorkspaceHarnessChanges(request: WorkspaceGitSyncTarget) {
   return invoke<string>("sync_workspace_harness_changes", { request });
 }

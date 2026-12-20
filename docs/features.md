@@ -187,7 +187,7 @@ Pivan has no embedded terminal and no debugger.
 A read-only list of the app's recurring background jobs and when each last ran. The ones that matter to you:
 
 - validating workspace state;
-- automatic workspace Git sync, when it is on;
+- [automatic workspace Git sync](watcher-native-sync.md#native-git-sync);
 - watching remote CI;
 - cleaning up closed-task worktrees, scratch and eligible remote feature branches, plus old Pivan temporary items and Node compile-cache files.
 
@@ -196,7 +196,6 @@ A read-only list of the app's recurring background jobs and when each last ran. 
 | Section                      | Settings                                                                                                                                                                                                                                                                         |
 | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Workspace                    | Shows the selected workspace and task worktree location. **Reset workspace** forgets the selection and restarts Pivan without deleting files. **Pivan source available for changes** tells new AI sessions whether this workspace can change Pivan’s own source. Off by default. |
-| Workspace Git                | **Automatic workspace Git sync**: commit, pull and push workspace state automatically. Off on a fresh install                                                                                                                                                                    |
 | Scheduled cleanup expiration | How long to keep closed-task resources and supported items in the system temp folder. The [hourly cleanup periods](task-scratch.md#current-closure-policy) apply across workspaces                                                                                               |
 | Claude Code                  | Run sessions on a Claude subscription. Off by default. See [Claude Code subscription](claude-code-subscription.md)                                                                                                                                                               |
 | AI sessions                  | Default model and default thinking level                                                                                                                                                                                                                                         |

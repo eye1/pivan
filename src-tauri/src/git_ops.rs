@@ -316,95 +316,81 @@ pub(crate) fn commit_and_push_selected(
     manual::commit_selected(&adapter, &repo_root, &requested_paths, trimmed_message)
 }
 
-enum AutoSyncAdmission<'a> {
-    Interactive,
-    Background { current: &'a dyn Fn() -> bool },
+pub(crate) const AUTO_SYNC_SKIPPED: &str = "Automatic workspace Git sync skipped.";
+
+fn selected_sync_root(root: &Path) -> bool {
+    current_workspace_root()
+        .and_then(|selected| selected.canonicalize().map_err(|error| error.to_string()))
+        .ok()
+        .zip(root.canonicalize().ok())
+        .is_some_and(|(selected, requested)| selected == requested)
 }
 
 fn with_auto_sync_admission(
-    request: &crate::workspace_auto_sync::Preference,
-    mode: AutoSyncAdmission<'_>,
-    skipped: &str,
+    root: &Path,
+    interactive: bool,
+    current: impl Fn() -> bool,
     effect: impl FnOnce(&Path) -> Result<String, String>,
 ) -> Result<String, String> {
-    let skip = || Ok(skipped.into());
-    let interactive = matches!(mode, AutoSyncAdmission::Interactive);
+    let skip = || Ok(AUTO_SYNC_SKIPPED.into());
     let Admission::Held(_guard) = sync_guard(interactive)? else {
         return skip();
     };
-    if (!interactive && !crate::git_background::environment_allowed())
-        || !crate::workspace_auto_sync::admitted(request)
+    if !crate::git_background::environment_allowed() || !selected_sync_root(root) {
+        return skip();
+    }
+    if !resolve_git_root(root)?
+        .is_some_and(|repo| root.canonicalize().is_ok_and(|selected| repo == selected))
     {
         return skip();
     }
-    let root = Path::new(&request.workspace_root);
     let Admission::Held(_creation) = creation_mutation_guard(root, interactive)? else {
         return skip();
     };
-    if interactive && !crate::workspace_auto_sync::admitted(request) {
-        return skip();
-    }
     let _lease = crate::task_resource_fence::admit(root)?;
-    if matches!(mode, AutoSyncAdmission::Background { current }
-        if !current() || !crate::workspace_auto_sync::admitted(request))
-    {
+    if !selected_sync_root(root) || !current() {
         return skip();
     }
     effect(root)
 }
 
 pub(crate) fn sync_workspace_on_pi_start(
-    request: crate::workspace_auto_sync::Preference,
+    root: &Path,
+    current: impl Fn() -> bool,
 ) -> Result<String, String> {
-    with_auto_sync_admission(
-        &request,
-        AutoSyncAdmission::Interactive,
-        crate::workspace_auto_sync::SKIPPED,
-        sync_pull_rebase,
-    )
+    with_auto_sync_admission(root, true, current, sync_pull_rebase)
 }
 
 pub(crate) fn sync_workspace_on_pi_turn_done(
-    request: crate::workspace_auto_sync::Preference,
+    root: &Path,
     pending_paths: Vec<String>,
+    current: impl Fn() -> bool,
 ) -> Result<String, String> {
-    with_auto_sync_admission(
-        &request,
-        AutoSyncAdmission::Interactive,
-        crate::workspace_auto_sync::SKIPPED,
-        |root| commit_and_push_workspace(root, &pending_paths),
-    )
+    with_auto_sync_admission(root, true, current, |root| {
+        commit_and_push_workspace(root, &pending_paths)
+    })
 }
 
 pub(crate) fn sync_workspace_harness_changes(
-    request: crate::workspace_auto_sync::Preference,
+    root: &Path,
+    current: impl Fn() -> bool,
 ) -> Result<String, String> {
-    with_auto_sync_admission(
-        &request,
-        AutoSyncAdmission::Interactive,
-        crate::workspace_auto_sync::SKIPPED,
-        commit_and_push_harness_changes,
-    )
+    with_auto_sync_admission(root, true, current, commit_and_push_harness_changes)
 }
 
 pub(crate) fn sync_workspace_background_observed(
-    request: crate::workspace_auto_sync::Preference,
+    root: &Path,
     current: impl Fn() -> bool,
     mut admitted: impl FnMut(),
 ) -> Result<Vec<String>, String> {
     let mut effect = |run: fn(&Path) -> Result<String, String>| {
-        with_auto_sync_admission(
-            &request,
-            AutoSyncAdmission::Background { current: &current },
-            crate::workspace_auto_sync::SKIPPED,
-            |root| {
-                admitted();
-                run(root)
-            },
-        )
+        with_auto_sync_admission(root, false, &current, |root| {
+            admitted();
+            run(root)
+        })
     };
     let cleanup = effect(commit_and_push_harness_changes)?;
-    if cleanup == crate::workspace_auto_sync::SKIPPED {
+    if cleanup == AUTO_SYNC_SKIPPED {
         return Ok(vec![cleanup]);
     }
     let pull = effect(sync_pull_rebase)?;
@@ -428,7 +414,7 @@ pub(crate) fn create_remote_ci_repair(
 }
 
 pub(crate) fn reconcile_pending_publication(
-    request: crate::workspace_auto_sync::Preference,
+    root: &Path,
     publication: &Path,
     origin: &str,
     current: impl Fn() -> bool,
@@ -436,15 +422,11 @@ pub(crate) fn reconcile_pending_publication(
     let Admission::Held(_guard) = sync_guard(false)? else {
         return Err("publication owner busy; no effect admitted".into());
     };
-    if !crate::git_background::environment_allowed()
-        || !current()
-        || !crate::workspace_auto_sync::admitted(&request)
-    {
+    if !crate::git_background::environment_allowed() || !current() || !selected_sync_root(root) {
         return Err("publication owner unavailable; no effect admitted".into());
     }
-    let root = Path::new(&request.workspace_root);
     let _lease = crate::task_resource_fence::admit(root)?;
-    if !current() || !crate::workspace_auto_sync::admitted(&request) {
+    if !current() || !selected_sync_root(root) {
         return Err("publication owner changed; no effect admitted".into());
     }
     crate::app_operations::call(
@@ -728,16 +710,6 @@ fn has_staged_changes_for_paths(repo_root: &Path, paths: &[String]) -> Result<bo
             String::from_utf8_lossy(&output.stderr).trim()
         )),
     }
-}
-
-fn has_staged_changes(repo_root: &Path) -> Result<bool, String> {
-    let output = crate::managed_git_tools::command("git")
-        .arg("-C")
-        .arg(repo_root)
-        .args(["diff", "--cached", "--quiet"])
-        .output()
-        .map_err(|err| format!("Failed to run git in {}: {}", repo_root.display(), err))?;
-    Ok(!output.status.success())
 }
 
 fn unpushed_commit_count(repo_root: &Path) -> Result<u32, String> {

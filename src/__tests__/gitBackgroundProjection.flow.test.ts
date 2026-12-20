@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { createTestStore } from "./factories";
-import { resolveAutoSyncFixture } from "./factories/workspaceAutoSync";
+import { gitBackgroundFixture as snapshot } from "./factories/gitBackground";
 import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
 import {
   startGitBackgroundProjection,
@@ -36,24 +36,7 @@ vi.mock("../store/staleDevProcessCleanupScheduler", () => ({
 function setup() {
   const store = createTestStore();
   store.dispatch(workspaceLoaded({ root: "/ws", epics: [], repos: [] }));
-  resolveAutoSyncFixture(store.dispatch);
   return store;
-}
-function snapshot(
-  overrides: Partial<WorkspaceGitBackgroundSnapshot> = {},
-): WorkspaceGitBackgroundSnapshot {
-  return {
-    workspaceRoot: "/ws",
-    generation: 1,
-    revision: 1,
-    sequence: 1,
-    enabled: true,
-    running: false,
-    lastAttemptAt: null,
-    refreshOpportunity: 0,
-    outcome: null,
-    ...overrides,
-  };
 }
 async function connect(store: ReturnType<typeof setup>) {
   let receive!: (value: WorkspaceGitBackgroundSnapshot) => void;
@@ -118,14 +101,14 @@ describe("native Git background fact projection (replaces frontend timer ownersh
     for (const effect of [mocks.cleanup, mocks.pull, mocks.flush])
       expect(effect).not.toHaveBeenCalled();
   });
-  it("rejects old root/revision/generation and keeps skipped pending paths and failures truthful", async () => {
+  it("rejects old root/generation/sequence and keeps skipped pending paths and failures truthful", async () => {
     const store = setup();
     const s = await connect(store);
     store.dispatch(gitSlice.actions.gitSyncPathMarked("/ws/README.md"));
     s.receive(snapshot({ generation: 3, sequence: 10 }));
     for (const stale of [
       snapshot({ workspaceRoot: "/other", sequence: 11 }),
-      snapshot({ revision: 99, sequence: 11 }),
+      snapshot({ generation: 3, sequence: 9 }),
       snapshot({ generation: 2, sequence: 11 }),
     ])
       s.receive(stale);
@@ -147,6 +130,28 @@ describe("native Git background fact projection (replaces frontend timer ownersh
     );
     expect(store.getState().git.pendingGitSyncPaths).toEqual(["/ws/README.md"]);
     expect(mocks.workspace).not.toHaveBeenCalled();
+    s.stop();
+  });
+  it("waits for the new native selection after A→B→A rather than projecting a late matching-root event", async () => {
+    const store = setup();
+    const s = await connect(store);
+    let deliverOld!: (value: WorkspaceGitBackgroundSnapshot) => void;
+    mocks.snapshot.mockReturnValueOnce(
+      new Promise((resolve) => {
+        deliverOld = resolve;
+      }),
+    );
+    s.receive(snapshot({ sequence: 2 }));
+    store.dispatch(workspaceLoaded({ root: "/other", epics: [], repos: [] }));
+    store.dispatch(workspaceLoaded({ root: "/ws", epics: [], repos: [] }));
+    s.receive(snapshot({ sequence: 3, running: true }));
+    expect(store.getState().git.nativeBackground).toBeNull();
+    mocks.snapshot.mockResolvedValue(snapshot({ generation: 3, sequence: 5 }));
+    deliverOld(snapshot({ sequence: 4, running: true }));
+    await vi.waitFor(() => {
+      expect(store.getState().git.nativeBackground).toMatchObject({ generation: 3, sequence: 5 });
+    });
+    expect(selectIsGitSyncRunning(store.getState())).toBe(false);
     s.stop();
   });
   it("hydrates retained failure threshold, independent process opportunity and warning precedence once", async () => {
@@ -321,9 +326,8 @@ describe("native Git background fact projection (replaces frontend timer ownersh
     expect(mocks.cleanup).not.toHaveBeenCalled();
     s.stop();
   });
-  it("re-observes on unchanged status completion while Off and rejects pre-disconnect observations", async () => {
+  it("re-observes on unchanged status completion with sync dev-disabled and rejects pre-disconnect observations", async () => {
     const store = setup();
-    resolveAutoSyncFixture(store.dispatch, "/ws", false);
     let sequence = 0;
     mocks.subscribe.mockResolvedValue(vi.fn());
     mocks.snapshot.mockImplementation(async () =>

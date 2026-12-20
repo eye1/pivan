@@ -2,25 +2,9 @@ import { formatPiModelLabel } from "../../shared/piModel";
 import { formatPiThinkingLevelLabel } from "../../shared/piThinkingLevel";
 import type { RootState } from "../store";
 import type { WorkspaceSummary } from "../../types";
-import { autoSyncEnvironmentAllowed } from "../../shared/workspaceAutoSync";
 
 export const selectClaudeCodeSubscription = (s: RootState) => s.uiPrefs.claudeCode;
 export const selectCleanupPreferences = (s: RootState) => s.uiPrefs.cleanup;
-export const selectWorkspaceAutoSync = (s: RootState) => s.uiPrefs.workspaceAutoSync;
-export function selectWorkspaceAutoSyncRequest(s: RootState) {
-  const preference = s.uiPrefs.workspaceAutoSync;
-  const root = s.workspace.summary?.root;
-  return root &&
-    preference?.root === root &&
-    preference.value?.workspaceRoot === root &&
-    preference.value.enabled &&
-    !preference.applying &&
-    !preference.error &&
-    autoSyncEnvironmentAllowed(import.meta.env)
-    ? preference.value
-    : null;
-}
-
 export function selectNewSessionEpicId(s: RootState, workspace: WorkspaceSummary | null): string {
   if (!workspace) return "";
   const preference = s.uiPrefs.newSessionEpic;

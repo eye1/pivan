@@ -6,6 +6,10 @@ use pivan_domain::git_sync::{
 use std::collections::{BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
 
+mod ahead_diagnostics;
+use ahead_diagnostics::ahead_blocker_context;
+pub use ahead_diagnostics::{AheadCommit, AheadPath};
+
 #[cfg(test)]
 mod tests;
 
@@ -47,7 +51,7 @@ pub trait GitMutation {
     fn checkout_head(&self, root: &Path, paths: &[String]) -> Result<(), String>;
     fn checkout_ours(&self, root: &Path, paths: &[String]) -> Result<(), String>;
     fn git_add_paths(&self, root: &Path, paths: &[String]) -> Result<(), String>;
-    fn has_staged_changes(&self, root: &Path) -> Result<bool, String>;
+    fn selected_staged(&self, root: &Path, paths: &[String]) -> Result<bool, String>;
     fn unpushed_commit_count(&self, root: &Path) -> Result<u32, String>;
     fn sync_commit_message(&self, root: &Path, reason: &str) -> String;
     fn is_rebase_in_progress(&self, root: &Path) -> Result<bool, String>;
@@ -58,7 +62,7 @@ pub trait GitMutation {
     fn pull_rebase_main(&self, root: &Path) -> Result<(), String>;
     fn abort_rebase(&self, root: &Path) -> Result<(), String>;
     fn skip_rebase(&self, root: &Path) -> Result<(), String>;
-    fn commit_index(&self, root: &Path, message: &str) -> Result<(), String>;
+    fn commit_selected(&self, root: &Path, paths: &[String], message: &str) -> Result<(), String>;
     fn head_revision(&self, root: &Path) -> Result<String, String>;
     fn main_revision(&self, root: &Path) -> Result<String, String>;
     fn local_ahead_paths(&self, root: &Path) -> Result<String, String>;
@@ -125,57 +129,6 @@ impl GeneratedConflictResolution {
             "Auto-resolved generated summary conflicts ({paths}). {actions}. {commands}. {validation}."
         )
     }
-}
-
-#[derive(Debug, Default, PartialEq, Eq)]
-pub struct AheadPath {
-    pub path: String,
-    pub owner: Option<String>,
-}
-
-#[derive(Debug, Default, PartialEq, Eq)]
-pub struct AheadCommit {
-    pub revision: String,
-    pub subject: String,
-    pub paths: Vec<AheadPath>,
-}
-
-pub fn ahead_blocker_context(effects: &impl GitMutation, root: &Path) -> String {
-    let Ok(commits) = effects.local_ahead_details(root) else {
-        return "Local-ahead commit details unavailable; inspect Git history before publication."
-            .into();
-    };
-    if commits.is_empty() {
-        return "Local-ahead commit details unavailable; inspect the unsafe two-tip paths and Git history before publication.".into();
-    }
-    let mut entries = Vec::new();
-    for commit in commits.iter().take(6) {
-        let paths = commit
-            .paths
-            .iter()
-            .take(6)
-            .map(|path| {
-                let owner = path.owner.as_deref().unwrap_or("unknown/non-task");
-                format!(
-                    "{} (owner {})",
-                    escaped_context(&path.path, 180),
-                    escaped_context(owner, 80)
-                )
-            })
-            .collect::<Vec<_>>()
-            .join(", ");
-        entries.push(format!(
-            "{} {}: {paths}{}",
-            escaped_context(&commit.revision, 12),
-            escaped_context(&commit.subject, 160),
-            if commit.paths.len() > 6 {
-                "; additional paths/owners omitted"
-            } else {
-                ""
-            }
-        ));
-    }
-    format!("Local-ahead history (up to 6 commits; may include operational entries): {}. Review explicit feature-worktree/PR publication and ancestry-preserving primary reconciliation: docs/git-workflows.md#retained-content-publication-and-primary-reconciliation. Do not directly push deliverables to main or reset/stash unrelated work.", entries.join("; "))
 }
 
 fn escaped_context(text: &str, limit: usize) -> String {
@@ -497,6 +450,7 @@ pub fn commit_and_push_workspace(
         );
     }
 
+    check_operational_local_ahead(effects, &repo_root)?;
     let committed_files = commit_selected_workspace_paths(effects, &repo_root, &selected_paths)?;
     push_workspace_commits(effects, &repo_root, committed_files)
 }
@@ -552,9 +506,9 @@ pub fn commit_selected_workspace_paths(
     }
 
     effects.git_add_paths(repo_root, selected_paths)?;
-    if effects.has_staged_changes(repo_root)? {
+    if effects.selected_staged(repo_root, selected_paths)? {
         let message = effects.sync_commit_message(repo_root, "pi session changes");
-        effects.commit_index(repo_root, &message)?;
+        effects.commit_selected(repo_root, selected_paths, &message)?;
     }
     Ok(selected_paths.len())
 }
@@ -642,12 +596,12 @@ pub fn sync_operational_state_paths_from_primary_main(
     }
 
     effects.git_add_paths(repo_root, &selected_paths)?;
-    if !effects.has_staged_changes(repo_root)? {
+    if !effects.selected_staged(repo_root, &selected_paths)? {
         return Ok(operational_already_matches_message(alignment_message));
     }
 
     let commit_message = effects.sync_commit_message(repo_root, reason);
-    effects.commit_index(repo_root, &commit_message)?;
+    effects.commit_selected(repo_root, &selected_paths, &commit_message)?;
 
     let unpushed = effects.unpushed_commit_count(repo_root)?;
     let resolution = push_with_rebase_retry(effects, repo_root)
@@ -744,16 +698,8 @@ pub fn align_primary_main_to_origin_preserving_worktree(
     }
 
     effects.fetch_main(repo_root)?;
-    let local_ahead = classify_local_ahead_commits(effects, repo_root)?;
+    let local_ahead = check_operational_local_ahead(effects, repo_root)?;
     if local_ahead.count > 0 {
-        if !local_ahead.unsafe_paths.is_empty() {
-            return Err(format!(
-                "Primary checkout has {} unpushed commit(s) touching non-operational or ambiguous path(s): {}; harness sync skipped. Pivan only auto-rebases operational harness state commits. {}",
-                local_ahead.count,
-                local_ahead.unsafe_paths.iter().take(10).map(|p| escaped_context(p, 180)).collect::<Vec<_>>().join(", "),
-                ahead_blocker_context(effects, repo_root)
-            ));
-        }
         return Ok(Some(format!(
             "Primary checkout has {} operational-only unpushed commit(s); branch divergence will be rebased and pushed through generated-summary autoresolution if needed.",
             local_ahead.count
@@ -841,6 +787,22 @@ pub fn status_line_path(line: &str) -> Option<String> {
             .to_string(),
     )
     .filter(|path| !path.is_empty())
+}
+
+fn check_operational_local_ahead(
+    effects: &impl GitMutation,
+    repo_root: &Path,
+) -> Result<LocalAheadClassification, String> {
+    let local_ahead = classify_local_ahead_commits(effects, repo_root)?;
+    if !local_ahead.unsafe_paths.is_empty() {
+        return Err(format!(
+            "Primary checkout has {} unpushed commit(s) touching non-operational or ambiguous path(s): {}; harness sync skipped. Pivan only auto-rebases operational harness state commits. {}",
+            local_ahead.count,
+            local_ahead.unsafe_paths.iter().take(10).map(|p| escaped_context(p, 180)).collect::<Vec<_>>().join(", "),
+            ahead_blocker_context(effects, repo_root)
+        ));
+    }
+    Ok(local_ahead)
 }
 
 pub fn classify_local_ahead_commits(

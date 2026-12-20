@@ -216,9 +216,8 @@ truncation, malformed/pruned records and lookup failure are explicit. It is not 
 exhaustive search. Use the canonical single-ID reader for details.
 
 Snapshot reads reserve native sequence before IO and discard obsolete root,
-preference-generation or ordered completions. Existing status-completion/native
-subscription/reconnect lifetimes coalesce observation, including while automatic
-sync is Off, without a timer or mutation permission. The Git selector binds current
+selection-generation or ordered completions. Existing status-completion/native
+subscription/reconnect lifetimes coalesce observation, including when the development gate denies sync, without a timer or mutation permission. The Git selector binds current
 facts to checkout, reported index path and diagnostic time. Fresh matching absence
 relabels the old failure as history without success, pending-path clearing, navigation
 or suppression of newer ahead/network/other errors. Unbound/alias/older diagnostics
@@ -462,8 +461,7 @@ real index lock remains held through commit, push and readback. Target/HEAD/inde
 selected inputs, URL and remote ancestry are rechecked around effects. Same-user
 unmanaged processes are not universally serialized; detected interference refuses,
 not rollback. Ordinary hooks, non-force Git and provider protections remain intact.
-Automatic sync admission/preferences are unchanged; explicit publication works
-with automatic sync Off and never asks background sync to finish a partial result.
+Explicit publication does not depend on automatic sync or ask it to finish a partial result.
 
 See also [Workspace publication outcomes and recovery](#workspace-publication-outcomes-and-recovery).
 

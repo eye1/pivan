@@ -37,9 +37,9 @@ import {
   refreshCockpitContentForTouchedFiles,
 } from "../../store/thunks/harnessThunks";
 import { classifyGitSyncPath } from "../../features/git/domain/gitSync";
-import { selectWorkspaceAutoSyncRequest } from "../../store/selectors/uiPrefsSelectors";
+import { selectWorkspaceGitSyncTarget } from "../../features/git/state/gitSelectors";
 import { notificationPush } from "../../store/slices/uiPrefsSlice";
-import type { WorkspaceAutoSyncPreference } from "../../shared/workspaceAutoSync";
+import type { WorkspaceGitSyncTarget } from "../../shared/gitBackground";
 import { wasRecentlySaved } from "../../features/editor/saveEcho";
 import { recordLocalCiHistoryError, requestCiMonitorRun } from "../../services/ciMonitor";
 import { tracePerformance } from "../../lib/performanceTrace";
@@ -291,7 +291,7 @@ export function startFileWatcherListener(
     const cockpitSettlePathsBySession = new Map<number, Set<string>>();
     const pendingGitSyncPaths = new Set<string>();
     const observation = new AbortController();
-    let pendingAdmission: WorkspaceAutoSyncPreference | null = null;
+    let pendingAdmission: WorkspaceGitSyncTarget | null = null;
 
     const queue = createWatcherQueue(
       {
@@ -403,12 +403,11 @@ export function startFileWatcherListener(
         subKind: payload.kind,
       });
 
-      const admission = selectWorkspaceAutoSyncRequest(getState());
+      const admission = selectWorkspaceGitSyncTarget(getState());
       if (eventKind === "file-changed" && admission) {
         if (pendingAdmission !== admission) pendingGitSyncPaths.clear();
         pendingAdmission = admission;
-        const workspaceRoot = getState().workspace.summary?.root ?? null;
-        const classification = classifyGitSyncPath(payload.path, workspaceRoot);
+        const classification = classifyGitSyncPath(payload.path, admission.workspaceRoot);
         if (classification.className !== "ignored") {
           pendingGitSyncPaths.add(classification.path);
           coalescedDispatch(
@@ -416,7 +415,7 @@ export function startFileWatcherListener(
             () => {
               const paths = [...pendingGitSyncPaths];
               pendingGitSyncPaths.clear();
-              if (selectWorkspaceAutoSyncRequest(getState()) === admission)
+              if (selectWorkspaceGitSyncTarget(getState()) === admission)
                 dispatch(gitSyncPathsMarked(paths));
             },
             50,

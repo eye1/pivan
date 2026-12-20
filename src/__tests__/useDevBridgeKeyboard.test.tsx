@@ -333,7 +333,7 @@ describe("full bridge keyboard commands", () => {
       error: "Git background smoke is development-only",
     });
     vi.unstubAllEnvs();
-    for (const action of ["preference", "select", "unknown"]) {
+    for (const action of ["select", "unknown"]) {
       expect(await command({ type: "git-background-smoke", action })).toMatchObject({ ok: false });
     }
     expect(bridge.dispatch).not.toHaveBeenCalled();

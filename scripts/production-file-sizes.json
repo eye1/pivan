@@ -3,7 +3,7 @@
   "entries": [
     {
       "path": "demo/mocks/base.ts",
-      "bytes": 37390,
+      "bytes": 37283,
       "reason": "Existing shared mock dataset for the demo workspace."
     },
     {
@@ -28,7 +28,7 @@
     },
     {
       "path": "src-tauri/crates/pivan-application/src/git_sync/execution.rs",
-      "bytes": 40245,
+      "bytes": 38804,
       "reason": "Existing Git sync executor owns guarded operations and partial results."
     },
     {
@@ -48,7 +48,7 @@
     },
     {
       "path": "src-tauri/src/git_ops.rs",
-      "bytes": 42447,
+      "bytes": 41486,
       "reason": "Existing Git adapter spans read-only inspection and guarded command execution."
     },
     {
@@ -68,12 +68,12 @@
     },
     {
       "path": "src-tauri/src/transport.rs",
-      "bytes": 41246,
+      "bytes": 39841,
       "reason": "JSON index access converted to checked access; one module declaration for the Web Inspector commands"
     },
     {
       "path": "src-tauri/src/workspace_ops.rs",
-      "bytes": 42295,
+      "bytes": 42103,
       "reason": "Existing workspace command adapter covers workspace selection and bounded file operations."
     },
     {

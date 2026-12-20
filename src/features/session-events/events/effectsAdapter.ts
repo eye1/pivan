@@ -18,7 +18,7 @@ import { notificationPush } from "../../../store/slices/uiPrefsSlice";
 import { gitSyncDiagnosticCleared, gitSyncDiagnosticSet } from "../../git/state/gitSlice";
 import { flushPendingGitSync, loadAllGitStatus } from "../../git/commands";
 import { syncWorkspaceOnPiStart } from "../../../services/git";
-import { selectWorkspaceAutoSyncRequest } from "../../../store/selectors/uiPrefsSelectors";
+import { selectWorkspaceGitSyncTarget } from "../../git/state/gitSelectors";
 import { createStartGitSync } from "../application/startGitSync";
 
 export function createSessionEffects(
@@ -29,7 +29,7 @@ export function createSessionEffects(
     ...createStartGitSync(
       {
         readRequest: () =>
-          dispatch((_dispatch, getState) => selectWorkspaceAutoSyncRequest(getState())),
+          dispatch((_dispatch, getState) => selectWorkspaceGitSyncTarget(getState())),
         readDiagnostic: () =>
           dispatch((_dispatch, getState) => getState().git.currentGitSyncDiagnostic),
         start: syncWorkspaceOnPiStart,

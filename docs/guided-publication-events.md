@@ -100,8 +100,8 @@ sequence is reused for pending success.
 
 The single-flight native snapshot reconciliation (initial attachment, notification or finite outstanding-work recovery) admits at most one
 bounded effect per exact request through the existing workspace Git owner/mutex,
-selected-root/preference/generation/resource/dev controls. It does not run broad
-cleanup or a second queue/retry scheduler. Off/unavailable is creator-owned refusal;
+selected-root, generation, resource and dev controls. It does not run broad
+cleanup or a second queue/retry scheduler. An unavailable native owner leaves refusal with the creator;
 submission/unknown is not acknowledgment. A fsynced exact claim precedes one pinned
 push and is never cleared to retry an unknown effect. Reopened origins reconcile
 that same claim; ordinary provider failure stays visible with retained ownership.
@@ -116,8 +116,7 @@ also retains original precommit attempt provenance before directory exposure. Th
 creator's exact attempt reconciliation observes initial artifact/directory/Git proof,
 then emits only the existing known-commit pending request or verified receipt. Native
 readers never infer publication from attempt files, matching paths or generic sync
-commits. Helper/native managed mutation shares a Git-local flock; disabled native
-sync remains disabled and unmanaged interference still refuses safely. Creator
+commits. Helper/native managed mutation shares a Git-local flock; the dev gate still applies and unmanaged interference still refuses safely. Creator
 reconciliation after safe preparation can observe later ordinary sync publication;
 no request is resubmitted or task ID reallocated to recover it. Source fixtures do
 not establish historical root cause or installed adoption.

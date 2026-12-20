@@ -2,87 +2,11 @@ use std::path::Path;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use serde::Serialize;
+use pivan_application::git_sync::schedule::Schedule;
+use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter};
 
-use crate::workspace_auto_sync::{self, Preference};
-
-const MINUTE: u64 = 60_000;
-const COOLDOWN: u64 = 5 * MINUTE;
-
-#[derive(Default)]
-struct Schedule {
-    pending: Option<(u64, String)>,
-    periodic: Option<u64>,
-    last_cleanup: Option<u64>,
-    last_attempt: Option<u64>,
-}
-impl Schedule {
-    fn start(now: u64) -> Self {
-        Self {
-            pending: Some((now + 1000, "startup".into())),
-            periodic: Some(now + MINUTE),
-            ..Self::default()
-        }
-    }
-    fn hint(&mut self, now: u64, reason: String) {
-        let deadline = self
-            .last_cleanup
-            .map_or(now, |last| (last + COOLDOWN).max(now));
-        self.pending = Some((deadline, reason));
-    }
-    fn due(&mut self, now: u64, running: bool) -> Option<String> {
-        let periodic = self.periodic.is_some_and(|deadline| now >= deadline);
-        if periodic {
-            self.periodic = Some(now + MINUTE);
-        }
-        if running {
-            return None;
-        }
-        let pending_due = self
-            .pending
-            .as_ref()
-            .is_some_and(|(deadline, _)| now >= *deadline);
-        let reason = if self
-            .pending
-            .as_ref()
-            .is_some_and(|(deadline, _)| now >= *deadline)
-        {
-            self.pending.take().map(|(_, reason)| reason)
-        } else if periodic
-            && self
-                .last_attempt
-                .is_none_or(|last| now.saturating_sub(last) >= MINUTE)
-        {
-            Some("scheduled-refresh".into())
-        } else {
-            None
-        };
-        if reason.is_some() {
-            if pending_due {
-                self.last_cleanup = Some(now);
-            }
-            self.last_attempt = Some(now);
-        }
-        reason
-    }
-    fn wait(&self, now: u64, running: bool) -> Duration {
-        let pending = if running {
-            None
-        } else {
-            self.pending.as_ref().map(|(at, _)| *at)
-        };
-        Duration::from_millis(
-            pending
-                .into_iter()
-                .chain(self.periodic)
-                .min()
-                .unwrap_or(now + MINUTE)
-                .saturating_sub(now)
-                .max(1),
-        )
-    }
-}
+use crate::git_ops::AUTO_SYNC_SKIPPED;
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -95,12 +19,24 @@ pub(crate) struct Outcome {
     failure_count: u64,
     completed_at: u64,
 }
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct SyncTarget {
+    workspace_root: String,
+    generation: u64,
+}
+
+impl SyncTarget {
+    pub(crate) fn root(&self) -> &Path {
+        Path::new(&self.workspace_root)
+    }
+}
+
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Snapshot {
     workspace_root: Option<String>,
     generation: u64,
-    revision: Option<u64>,
     sequence: u64,
     enabled: bool,
     running: bool,
@@ -109,11 +45,25 @@ pub(crate) struct Snapshot {
     outcome: Option<Outcome>,
     lock_observation: Option<serde_json::Value>,
 }
+impl Snapshot {
+    fn target(&self) -> Option<SyncTarget> {
+        Some(SyncTarget {
+            workspace_root: self.workspace_root.clone().filter(|_| self.enabled)?,
+            generation: self.generation,
+        })
+    }
+
+    fn admits(&self, target: &SyncTarget) -> bool {
+        self.enabled
+            && self.workspace_root.as_deref() == Some(&target.workspace_root)
+            && self.generation == target.generation
+    }
+}
+
 struct State {
     poisoned: bool,
     observer: Option<crate::scheduler_observations::Observer>,
     snapshot: Snapshot,
-    request: Option<Preference>,
     schedule: Schedule,
     background_running: bool,
     external_running: usize,
@@ -128,7 +78,6 @@ impl Default for State {
             snapshot: Snapshot {
                 workspace_root: None,
                 generation: 0,
-                revision: None,
                 sequence: 0,
                 enabled: false,
                 running: false,
@@ -137,7 +86,6 @@ impl Default for State {
                 outcome: None,
                 lock_observation: None,
             },
-            request: None,
             schedule: Schedule::default(),
             background_running: false,
             external_running: 0,
@@ -190,7 +138,6 @@ impl Runtime {
                     state.snapshot.sequence = state.snapshot.sequence.saturating_add(1);
                     state.snapshot.enabled = false;
                     state.snapshot.running = false;
-                    state.request = None;
                     state.schedule = Schedule::default();
                     eprintln!("Native Git background state unavailable after a worker failure; restart the app to recover.");
                 }
@@ -249,19 +196,13 @@ impl Runtime {
             }
         }
     }
-    pub(crate) fn reconcile(&self, root: Option<String>, preference: Result<Preference, String>) {
-        let request = preference.ok();
-        let enabled =
-            environment_allowed() && request.as_ref().is_some_and(|request| request.enabled);
-        let revision = request.as_ref().map(|request| request.revision);
+    pub(crate) fn reconcile(&self, root: Option<String>) {
+        let enabled = root.is_some() && environment_allowed();
         let mut state = self.lock_state();
         if state.poisoned {
             return;
         }
-        if state.snapshot.workspace_root == root
-            && state.snapshot.revision == revision
-            && state.snapshot.enabled == enabled
-        {
+        if state.snapshot.workspace_root == root && state.snapshot.enabled == enabled {
             return;
         }
         state.observer = Some(crate::scheduler_observations::observe(
@@ -273,14 +214,12 @@ impl Runtime {
         state.snapshot.generation += 1;
         state.snapshot.sequence += 1;
         state.snapshot.workspace_root = root;
-        state.snapshot.revision = revision;
         state.snapshot.enabled = enabled;
         state.snapshot.running = false;
         state.snapshot.last_attempt_at = None;
         state.snapshot.refresh_opportunity = 0;
         state.snapshot.outcome = None;
         state.snapshot.lock_observation = None;
-        state.request = request;
         state.schedule = if enabled {
             Schedule::start(self.now())
         } else {
@@ -295,7 +234,7 @@ impl Runtime {
         self.publish(snapshot);
     }
     pub(crate) fn clear(&self) {
-        self.reconcile(None, Err("No selected workspace".into()));
+        self.reconcile(None);
     }
     pub(crate) fn hint(&self, root: &Path, path: &Path) {
         let Ok(relative) = path.strip_prefix(root) else {
@@ -334,12 +273,8 @@ impl Runtime {
             self.wake.notify_one();
         }
     }
-    fn current(&self, generation: u64, request: &Preference) -> bool {
-        let state = self.lock_state();
-        state.snapshot.generation == generation
-            && state.snapshot.enabled
-            && state.snapshot.workspace_root.as_deref() == Some(&request.workspace_root)
-            && state.snapshot.revision == Some(request.revision)
+    pub(crate) fn current(&self, target: &SyncTarget) -> bool {
+        self.lock_state().snapshot.admits(target)
     }
     pub(crate) fn reconcile_publication(
         self: &Arc<Self>,
@@ -347,36 +282,23 @@ impl Runtime {
         publication: &Path,
         origin: &str,
     ) -> Result<serde_json::Value, String> {
-        let (generation, request) = {
-            let state = self.lock_state();
-            if state.poisoned
-                || !state.snapshot.enabled
-                || state.snapshot.workspace_root.as_deref() != root.to_str()
-            {
-                return Err("publication owner unavailable: workspace sync Off, dev-disabled or workspace changed".into());
-            }
-            (
-                state.snapshot.generation,
-                state
-                    .request
-                    .clone()
-                    .ok_or("publication owner unavailable")?,
-            )
-        };
-        let _attempt = self.external_started(&request);
-        crate::git_ops::reconcile_pending_publication(request.clone(), publication, origin, || {
-            self.current(generation, &request)
+        let target = self
+            .lock_state()
+            .snapshot
+            .target()
+            .filter(|target| target.root() == root)
+            .ok_or("publication owner unavailable: dev-disabled or workspace changed")?;
+        let _attempt = self.external_started(&target);
+        crate::git_ops::reconcile_pending_publication(root, publication, origin, || {
+            self.current(&target)
         })
     }
-    pub(crate) fn external_started(self: &Arc<Self>, request: &Preference) -> ExternalAttempt {
+    pub(crate) fn external_started(self: &Arc<Self>, target: &SyncTarget) -> ExternalAttempt {
         let mut state = self.lock_state();
-        let generation = state.snapshot.generation;
-        let matches = state.snapshot.enabled
-            && state.snapshot.workspace_root.as_deref() == Some(&request.workspace_root)
-            && state.snapshot.revision == Some(request.revision);
+        let matches = state.snapshot.admits(target);
         if matches {
             state.external_running += 1;
-            state.schedule.last_attempt = Some(self.now());
+            state.schedule.mark_attempt(self.now());
             state.snapshot.last_attempt_at = Some(epoch_ms());
             state.snapshot.running = true;
             state.snapshot.sequence += 1;
@@ -388,17 +310,14 @@ impl Runtime {
         }
         ExternalAttempt {
             runtime: self.clone(),
-            generation: matches.then_some(generation),
+            generation: matches.then_some(target.generation),
         }
     }
-    fn begin(&self, now: u64) -> Option<(u64, Preference, String)> {
+    fn begin(&self, now: u64) -> Option<(SyncTarget, String)> {
         let mut state = self.lock_state();
         let running = state.background_running || state.external_running > 0;
         let reason = state.schedule.due(now, running)?;
-        let request = state.request.clone()?;
-        if !state.snapshot.enabled {
-            return None;
-        }
+        let target = state.snapshot.target()?;
         state.background_running = true;
         if reason == "scheduled-refresh" {
             state.snapshot.refresh_opportunity += 1;
@@ -406,11 +325,10 @@ impl Runtime {
         state.snapshot.running = true;
         state.snapshot.last_attempt_at = Some(epoch_ms());
         state.snapshot.sequence += 1;
-        let generation = state.snapshot.generation;
         let snapshot = state.snapshot.clone();
         drop(state);
         self.publish(snapshot);
-        Some((generation, request, reason))
+        Some((target, reason))
     }
     fn finish(&self, generation: u64, reason: String, result: Result<Vec<String>, String>) {
         let mut state = self.lock_state();
@@ -423,11 +341,7 @@ impl Runtime {
         state.snapshot.running = state.external_running > 0;
         state.snapshot.sequence += 1;
         let (status, messages, error) = match result {
-            Ok(messages)
-                if messages
-                    .iter()
-                    .any(|message| message == workspace_auto_sync::SKIPPED) =>
-            {
+            Ok(messages) if messages.iter().any(|message| message == AUTO_SYNC_SKIPPED) => {
                 ("skipped", messages, None)
             }
             Ok(messages) => {
@@ -463,21 +377,20 @@ impl Runtime {
         self.publish(snapshot);
         self.wake.notify_one();
     }
-    fn run_due(&self, now: u64, run: impl FnOnce(u64, Preference) -> Result<Vec<String>, String>) {
-        if let Some((generation, request, reason)) = self.begin(now) {
-            let result =
-                crate::managed_git_tools::with_operation_references(|| run(generation, request));
-            self.finish(generation, reason, result);
+    fn run_due(&self, now: u64, run: impl FnOnce(&SyncTarget) -> Result<Vec<String>, String>) {
+        if let Some((target, reason)) = self.begin(now) {
+            let result = crate::managed_git_tools::with_operation_references(|| run(&target));
+            self.finish(target.generation, reason, result);
         }
     }
     fn work(&self) {
         loop {
-            self.run_due(self.now(), |generation, request| {
+            self.run_due(self.now(), |target| {
                 let observer = self.lock_state().observer.clone();
                 let mut attempt = None;
                 let result = crate::git_ops::sync_workspace_background_observed(
-                    request.clone(),
-                    || self.current(generation, &request),
+                    target.root(),
+                    || self.current(target),
                     || {
                         if attempt.is_none() {
                             attempt = observer.as_ref().and_then(|observer| observer.start());
@@ -485,15 +398,13 @@ impl Runtime {
                     },
                 );
                 if let Some(observer) = observer {
-                    let outcome = if !self.current(generation, &request) {
+                    let outcome = if !self.current(target) {
                         "cancelled"
                     } else {
                         match &result {
                             Err(_) => "failure",
                             Ok(messages)
-                                if messages
-                                    .iter()
-                                    .any(|message| message == workspace_auto_sync::SKIPPED) =>
+                                if messages.iter().any(|message| message == AUTO_SYNC_SKIPPED) =>
                             {
                                 "cancelled"
                             }
@@ -508,10 +419,10 @@ impl Runtime {
             if state.poisoned {
                 return;
             }
-            let delay = state.schedule.wait(
+            let delay = Duration::from_millis(state.schedule.wait_ms(
                 self.now(),
                 state.background_running || state.external_running > 0,
-            );
+            ));
             if self.wake.wait_timeout(state, delay).is_err() {
                 return;
             }

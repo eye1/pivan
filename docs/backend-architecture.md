@@ -379,22 +379,21 @@ shell-runner port.
 
 ## Git synchronization execution
 
-The outer Git-local `src/git_background.rs` is the selected-workspace owner:
-one condition-variable worker, bounded hint/deadline state, and read-only
+`src/git_background.rs` owns one worker for the selected workspace, bounded
+scheduling state and read-only
 `get_workspace_git_background` / `workspace-git-background` snapshots. Native
-workspace startup/selection/clear/reset and preference get/set reconcile the owner;
+workspace startup, selection, clear and reset reconcile the owner;
 renderer subscription lifecycle never starts or stops Git. The development opt-in
 matches Vite's explicit flag. Cleanup and pull hold the Git mutex/resource lease
-and recheck generation/root/preference after waiting. Admitted cleanup may finish
-after Off; obsolete pull and publication are denied. Explicit cleanup/turn-done
-requests share native attempt/running facts without a cooldown. Native lifecycle
-and local-bare-remote tests in `git_ops.rs` cover scheduling independently of UI.
+and recheck the selected root and generation after waiting. Admitted cleanup may finish
+after a selection change; obsolete pull and publication are denied. Explicit cleanup/turn-done
+requests share native attempt/running facts without a cooldown. Native lifecycle and local-remote tests cover this independently of UI.
 
 `lib.rs` wires native `git_ops` admission to application `git_sync::{execution,
 manual}` and `git_ops/sync.rs::NativeSync`. Native sync holds the Git owner,
 [mutation flock](git-workflows.md#managed-git-mutation-locking) and selected-root
 resource lease across the **entire** synchronous use case, revalidating
-root/preference/generation after waiting. Manual commits release admission after
+the selected root and generation after waiting. Manual commits release admission after
 mutation, before pinned response reads. Managed exclusion grants no permission
 and does not replace interference guards for unmanaged Git.
 
@@ -417,10 +416,10 @@ and does not replace interference guards for unmanaged Git.
   staging. Rebase repair aborts best-effort on refusal or failure, preserving the
   original error.
 - Main operational alignment re-reads requested status after fetch/alignment.
-  Manual selected commits use path-limited commit argv and preserve unrelated
-  staged entries. Native operational commits stage eligible paths, not dirty
-  authored files, but commit the **whole index**. Manual all commits stage every
-  admitted repository change.
+  Native operational and manual selected commits use path-limited commit argv and
+  preserve unrelated staged entries. Pi turn-done checks existing local-ahead
+  history before staging or pushing. Manual all commits stage every admitted
+  repository change.
 - The string replies distinguish warnings, no-ops and errors. A warning/refusal
   returned successfully is not a successful mutation. Later failure does not roll
   back partial fetch/index/restore/commit effects.

@@ -1,8 +1,5 @@
 import type { GitSyncDiagnostic } from "../../../shared/git";
-import {
-  AUTO_SYNC_SKIPPED,
-  type WorkspaceAutoSyncPreference,
-} from "../../../shared/workspaceAutoSync";
+import { AUTO_SYNC_SKIPPED, type WorkspaceGitSyncTarget } from "../../../shared/gitBackground";
 import {
   advanceNativeGitSyncFailure,
   gitFailureFacts,
@@ -13,7 +10,7 @@ import { harnessCleanupFailure } from "../domain/harnessCleanupDiagnostic";
 
 type Diagnostic = Omit<GitSyncDiagnostic, "updatedAt">;
 export interface SyncFacts {
-  admission(): WorkspaceAutoSyncPreference | null;
+  admission(): WorkspaceGitSyncTarget | null;
   snapshot(): { lastAttemptAt: number | null; running: boolean; pendingPaths: string[] };
   started(at: number): void;
   succeeded(paths: string[], checkedAt: number): void;
@@ -29,9 +26,9 @@ export function createGitSyncRuntime(capabilities: {
   clock: Pick<GitClock, "now" | "elapsed">;
   trace: GitTrace;
   markAttempt(): void;
-  turnDone(paths: string[], request: WorkspaceAutoSyncPreference): Promise<string>;
-  cleanup(request: WorkspaceAutoSyncPreference): Promise<string>;
-  pull(request: WorkspaceAutoSyncPreference): Promise<string>;
+  turnDone(paths: string[], request: WorkspaceGitSyncTarget): Promise<string>;
+  cleanup(request: WorkspaceGitSyncTarget): Promise<string>;
+  pull(request: WorkspaceGitSyncTarget): Promise<string>;
 }) {
   const { clock, trace } = capabilities;
   const episodes: Record<"pi-turn-done" | "harness-cleanup", NativeGitSyncFailureEpisode | null> = {

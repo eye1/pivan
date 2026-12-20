@@ -31,7 +31,6 @@ use pivan_domain::workspace::lifecycle::{
     DEFAULT_WORKSPACE_REMOTE, HTTPS_WORKSPACE_REMOTE,
 };
 use pivan_domain::workspace::{WORKSPACE_SCRATCH_DIR, WORKSPACE_TOOLS_DIR};
-pub(crate) use selection_compat::legacy_auto_sync_workspace;
 use serde::Serialize;
 use std::env;
 use std::fs::{self, OpenOptions};
@@ -554,8 +553,6 @@ fn persisted_workspace_state_path_for(relative_dir: &str) -> Option<PathBuf> {
 fn persist_workspace_selection(path: &Path) -> Result<(), String> {
     let state_path = persisted_workspace_state_path()
         .ok_or_else(|| "Failed to persist workspace selection: HOME is not set".to_string())?;
-    crate::workspace_auto_sync::initialize()
-        .map_err(|error| format!("Failed to persist workspace selection: {error}"))?;
     if let Some(parent) = state_path.parent() {
         fs::create_dir_all(parent).map_err(|err| {
             format!(

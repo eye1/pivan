@@ -84,7 +84,7 @@ flowchart TB
     cli <-->|"push, pull requests, CI"| host
 ```
 
-The picture is simplified. Two things it leaves out: the agent edits and tests the code in the source worktrees directly, and the app itself commits and pushes the workspace when automatic sync is switched on.
+The picture is simplified. Two things it leaves out: the agent edits and tests the code in the source worktrees directly, and the app automatically syncs eligible workspace changes.
 The [components overview](components-overview.md) explains each part.
 
 ### Where the line is drawn
@@ -185,7 +185,7 @@ This is a summary. The [user guide](user-guide.md) walks through a first task st
 - **Friction.** When a session hits avoidable process trouble it notes it in the task's friction file. You can turn a note into a proposed improvement task with one click; nothing is created without your approval.
 - **Editor.** Any file opens in a tab, and you can change it by hand when you want to.
 - **Background jobs.** A scheduler in the app watches CI, and cleans up worktrees and scratch files after tasks close.
-- **Settings.** Default model and thinking level, automatic Git sync of the workspace, cleanup periods and an optional Claude Code subscription provider. The tool boundary guard is switched per session in the Cockpit.
+- **Settings.** Default model and thinking level, cleanup periods and an optional Claude Code subscription provider. The tool boundary guard is switched per session in the Cockpit.
 
 ## Where your data lives
 

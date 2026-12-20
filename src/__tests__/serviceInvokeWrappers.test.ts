@@ -183,7 +183,7 @@ describe("service invoke wrappers", () => {
     expect(mockInvoke).toHaveBeenCalledTimes(2);
   });
 
-  const request = { workspaceRoot: "/repo", enabled: true, revision: 1 };
+  const request = { workspaceRoot: "/repo", generation: 1 };
   it("calls git commands with the expected payloads", async () => {
     mockInvoke.mockResolvedValueOnce([{ repoRoot: "/repo", branch: "main", files: [] }]);
     mockInvoke.mockResolvedValueOnce("head");

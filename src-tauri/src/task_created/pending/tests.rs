@@ -22,7 +22,7 @@ fn setup_pivan_harness_bin(workspace: &Path, repo: &Path) {
 #[test]
 fn actual_pending_helper_uses_existing_admission_and_never_grants_start() {
     let _environment = crate::test_support::env_guard();
-    let _gate = crate::test_support::EnvVarGuard::set("VITE_PIVAN_DEV_NATIVE_GIT_SYNC", "1");
+    let _gate = crate::test_support::EnvVarGuard::set("VITE_PIVAN_DEV_NATIVE_GIT_SYNC", "0");
     let temp = tempfile::tempdir().unwrap();
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
     let prepared = Command::new("python3").args(["-c", "import sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]); from test_rh_create_task_stub import init_repo_with_remote; init_repo_with_remote(Path(sys.argv[2]))"])
@@ -48,9 +48,7 @@ fn actual_pending_helper_uses_existing_admission_and_never_grants_start() {
     .unwrap();
     let owner = Arc::new(crate::git_background::Runtime::default());
     let root = workspace.to_string_lossy().into_owned();
-    crate::workspace_auto_sync::initialize().unwrap();
-    let off = crate::workspace_auto_sync::set(root.clone(), false).unwrap();
-    owner.reconcile(Some(root.clone()), Ok(off));
+    owner.reconcile(Some(root.clone()));
     let execute =
         |request: &Path, origin: &str| owner.reconcile_publication(&workspace, request, origin);
     channel.reconcile_pending(&workspace, &execute).unwrap();
@@ -102,8 +100,8 @@ fn actual_pending_helper_uses_existing_admission_and_never_grants_start() {
         .directory
         .join(format!("pending-claim-{commit}.json"))
         .exists());
-    let enabled = crate::workspace_auto_sync::set(root.clone(), true).unwrap();
-    owner.reconcile(Some(root.clone()), Ok(enabled));
+    let _gate = crate::test_support::EnvVarGuard::set("VITE_PIVAN_DEV_NATIVE_GIT_SYNC", "1");
+    owner.reconcile(Some(root));
     fs::remove_file(&hook).unwrap();
     setup_pivan_harness_bin(&workspace, repo);
     check_pending_helper_publication(

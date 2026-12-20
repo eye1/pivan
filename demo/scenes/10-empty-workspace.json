@@ -74,13 +74,6 @@
               "changedRequiredFiles": []
             }
           },
-          "get_workspace_auto_sync": {
-            "value": {
-              "workspaceRoot": "/demo/blank",
-              "enabled": false,
-              "revision": 1
-            }
-          },
           "list_all_git_changes": {
             "value": []
           },

@@ -147,14 +147,6 @@ exemptions. Shared preference/diagnostic projections do not depend on feature po
 
 ## Preference and diagnostic boundary
 
-The automatic workspace sync preference is a native-persisted value with one
-`uiPrefs.workspaceAutoSync` projection (selected root, acknowledged snapshot,
-request ID and apply/error facts). `workspaceAutoSyncThunks` owns IO; the shared
-selector denies unresolved/applying/error/wrong-root state and combines the choice
-with the dev safety gate. Async native get/set is not a reducer/localStorage write.
-Request identities reject late results; switching roots cannot reuse another root's
-choice. Settings, watcher and explicit Pi effects consume this same projection.
-
 The Claude Code enable choice has one app-wide native-persisted value and one
 `uiPrefs.claudeCode` acknowledgment/request/operation/error projection. It is not
 browser-persisted or workspace-scoped. Passive Settings reads return the native

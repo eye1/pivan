@@ -15,7 +15,6 @@ import {
 } from "../../../services/git";
 import { comparisonSelectionKey, type GitComparison } from "../../../shared/git";
 import type { OpenTab } from "../../../shared/editorTabs";
-import type { WorkspaceAutoSyncPreference } from "../../../shared/workspaceAutoSync";
 import type { AppDispatch, RootState } from "../../../store/store";
 import {
   comparisonReadStarted,
@@ -38,7 +37,7 @@ import {
   gitSyncDiagnosticSet,
 } from "./gitSlice";
 import { workspaceErrorSet } from "../../../store/slices/uiPrefsSlice";
-import { selectWorkspaceAutoSyncRequest } from "../../../store/selectors/uiPrefsSelectors";
+import { selectWorkspaceGitSyncTarget } from "./gitSelectors";
 import { selectEligiblePendingGitSyncPaths, selectIsGitSyncRunning } from "./gitSelectors";
 import { formatError } from "../../../lib/format";
 import { isNativePiGitSyncEnabled } from "../nativeSync";
@@ -366,7 +365,7 @@ function syncFacts(dispatch: AppDispatch, getState: () => unknown): SyncFacts {
   const generation = (getState() as RootState).git.workspaceGeneration;
   const current = () => (getState() as RootState).git.workspaceGeneration === generation;
   return {
-    admission: () => (current() ? selectWorkspaceAutoSyncRequest(getState() as RootState) : null),
+    admission: () => (current() ? selectWorkspaceGitSyncTarget(getState() as RootState) : null),
     snapshot: () => {
       const state = getState() as RootState;
       return {
@@ -399,13 +398,12 @@ export const flushPendingGitSync = createAsyncThunk<void, { sessionId: string }>
   ({ sessionId }, { dispatch, getState }) =>
     syncRuntime.flush(sessionId, syncFacts(dispatch as AppDispatch, getState)),
 );
-export const runHarnessGitCleanup = createAsyncThunk<
-  void,
-  { reasonPath: string; request?: WorkspaceAutoSyncPreference }
->("git/runHarnessCleanup", ({ reasonPath, request }, { dispatch, getState }) => {
-  if (request && selectWorkspaceAutoSyncRequest(getState() as RootState) !== request) return;
-  return syncRuntime.cleanup(reasonPath, syncFacts(dispatch as AppDispatch, getState));
-});
+export const runHarnessGitCleanup = createAsyncThunk<void, { reasonPath: string }>(
+  "git/runHarnessCleanup",
+  ({ reasonPath }, { dispatch, getState }) => {
+    return syncRuntime.cleanup(reasonPath, syncFacts(dispatch as AppDispatch, getState));
+  },
+);
 
 async function refreshGitStatusAndSelectedDiff(
   dispatch: AppDispatch,

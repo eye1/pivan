@@ -3,11 +3,11 @@ use super::{
     ensure_generated_summary_paths_marker_free, epic_status_commit_diff_is_status_only,
     epic_status_conflict_slug, epic_status_dirty_diff_is_status_only, epics_with_tasks,
     filter_task_locks_without_root_checklist, first_task_id_for_epic, git_add_paths,
-    has_staged_changes, has_staged_changes_for_paths, is_rebase_in_progress,
-    pending_repo_relative_paths, remote_changed_paths_since_head, resolve_git_root, run_git,
-    run_git_command, run_git_command_dynamic, run_git_output, run_sync_progress,
-    selected_status_paths_for_commit, sync_commit_message, task_ids_for_epic, unmerged_paths,
-    unpushed_commit_count, workspace_status_lines, workspace_sync_state,
+    has_staged_changes_for_paths, is_rebase_in_progress, pending_repo_relative_paths,
+    remote_changed_paths_since_head, resolve_git_root, run_git, run_git_command,
+    run_git_command_dynamic, run_git_output, run_sync_progress, selected_status_paths_for_commit,
+    sync_commit_message, task_ids_for_epic, unmerged_paths, unpushed_commit_count,
+    workspace_status_lines, workspace_sync_state,
 };
 use pivan_application::git_sync::execution::{
     AheadCommit, AheadPath, GitMutation, RebaseContinuation, SummaryWorkspace, WorkspacePaths,
@@ -159,8 +159,8 @@ impl GitMutation for NativeSync {
     fn git_add_paths(&self, root: &Path, paths: &[String]) -> Result<(), String> {
         git_add_paths(root, paths)
     }
-    fn has_staged_changes(&self, root: &Path) -> Result<bool, String> {
-        has_staged_changes(root)
+    fn selected_staged(&self, root: &Path, paths: &[String]) -> Result<bool, String> {
+        has_staged_changes_for_paths(root, paths)
     }
     fn unpushed_commit_count(&self, root: &Path) -> Result<u32, String> {
         unpushed_commit_count(root)
@@ -196,11 +196,16 @@ impl GitMutation for NativeSync {
     fn skip_rebase(&self, root: &Path) -> Result<(), String> {
         run_git_command(root, ["rebase", "--skip"])
     }
-    fn commit_index(&self, root: &Path, message: &str) -> Result<(), String> {
-        run_git_command_dynamic(
-            root,
-            &["commit".to_string(), "-m".to_string(), message.to_string()],
-        )
+    fn commit_selected(&self, root: &Path, paths: &[String], message: &str) -> Result<(), String> {
+        let mut args = vec![
+            "--literal-pathspecs".into(),
+            "commit".into(),
+            "-m".into(),
+            message.into(),
+            "--".into(),
+        ];
+        args.extend_from_slice(paths);
+        run_git_command_dynamic(root, &args)
     }
     fn head_revision(&self, root: &Path) -> Result<String, String> {
         run_git(root, ["rev-parse", "HEAD"])

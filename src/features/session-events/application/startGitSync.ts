@@ -1,13 +1,10 @@
-import {
-  AUTO_SYNC_SKIPPED,
-  type WorkspaceAutoSyncPreference,
-} from "../../../shared/workspaceAutoSync";
+import { AUTO_SYNC_SKIPPED, type WorkspaceGitSyncTarget } from "../../../shared/gitBackground";
 import type { SessionEffects } from "./contracts";
 
 interface StartGitSyncPorts {
-  readRequest(): WorkspaceAutoSyncPreference | null;
+  readRequest(): WorkspaceGitSyncTarget | null;
   readDiagnostic(): object | null;
-  start(request: WorkspaceAutoSyncPreference): Promise<string>;
+  start(request: WorkspaceGitSyncTarget): Promise<string>;
   publishIssue(issue: { severity: "warning" | "error"; message: string; retryable: boolean }): void;
   clearDiagnostic(): void;
   refreshStatus(): void;
@@ -30,7 +27,7 @@ export function createStartGitSync(
     const request = ports.readRequest();
     return workspaceRoot == null || request?.workspaceRoot === workspaceRoot ? request : null;
   };
-  let startedAdmission: WorkspaceAutoSyncPreference | null = null;
+  let startedAdmission: WorkspaceGitSyncTarget | null = null;
   let diagnosticAtStart: object | null = null;
   const routeIssue = (message: string) =>
     ports.publishIssue({

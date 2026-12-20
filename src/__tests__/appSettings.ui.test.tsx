@@ -47,7 +47,6 @@ it("keeps compact settings in order and the dismissal footer outside the scroll 
       .map((node) => node.textContent),
   ).toEqual([
     "Workspace",
-    "Workspace Git",
     "Scheduled cleanup expiration",
     "Claude Code",
     "AI sessions",
@@ -88,42 +87,6 @@ it("labels and wires the session restore and Start options checkboxes", async ()
     showKanbanStartApprovalOptions: true,
   });
   expect(localStorage.getItem("pivan.restore-open-sessions")).toBe("false");
-});
-
-it("presents saved auto-sync state and dev safety feedback without a separate success wrapper", async () => {
-  vi.stubEnv("DEV", true);
-  vi.stubEnv("VITE_PIVAN_DEV_NATIVE_GIT_SYNC", "");
-  const store = createTestStore();
-  const section = () => within(screen.getByRole("region", { name: "Workspace Git" }));
-  const toggle = () => section().getByRole("checkbox", { name: "Automatic workspace Git sync" });
-  await renderSettings(store);
-  expect(toggle()).toBeDisabled();
-  expect(section().getByText("Select a workspace to configure automatic sync.")).toBeVisible();
-  const { workspaceAutoSyncRequested, workspaceAutoSyncReceived } = uiPrefsSlice.actions;
-  await act(async () => {
-    store.dispatch(workspaceLoaded({ root: "/ws", epics: [], repos: [] }));
-    store.dispatch(workspaceAutoSyncRequested({ root: "/ws", requestId: "read" }));
-    store.dispatch(
-      workspaceAutoSyncReceived({
-        requestId: "read",
-        value: { workspaceRoot: "/ws", enabled: true, revision: 0 },
-      }),
-    );
-  });
-  expect(toggle()).toBeChecked();
-  expect(toggle()).toBeEnabled();
-  expect(toggle()).toHaveAccessibleDescription(/Git status, diffs, manual actions/);
-  expect(section().getByRole("status")).toHaveTextContent(
-    "Automatic sync is inactive in this dev build",
-  );
-  act(() => store.dispatch(workspaceAutoSyncRequested({ root: "/ws", requestId: "save" })));
-  expect(toggle()).toBeChecked();
-  expect(toggle()).toBeDisabled();
-  expect(section().getByRole("status")).toHaveTextContent("Applying automatic sync preference");
-  expect(section().queryByText(/Saved:/)).not.toBeInTheDocument();
-  await act(async () => store.dispatch(workspaceLoaded({ root: "/other", epics: [], repos: [] })));
-  expect(toggle()).toBeDisabled();
-  expect(toggle()).not.toBeChecked();
 });
 
 it("shows reset consequences and cancels without requesting a restart", async () => {

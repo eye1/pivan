@@ -2,7 +2,7 @@ import { getWorkspaceGitBackground, subscribeWorkspaceGitBackground } from "../.
 import type { WorkspaceGitBackgroundSnapshot } from "../../../shared/gitBackground";
 import type { AppDispatch, RootState } from "../../../store/store";
 import { requestStaleDevProcessCleanup } from "../../../store/staleDevProcessCleanupScheduler";
-import { selectWorkspaceAutoSyncRequest } from "../../../store/selectors/uiPrefsSelectors";
+import { isNativePiGitSyncEnabled } from "../nativeSync";
 import {
   nativeBackgroundReceived,
   gitSyncDiagnosticCleared,
@@ -16,36 +16,24 @@ import { harnessCleanupFailure } from "../domain/harnessCleanupDiagnostic";
 function receiveGitBackground(snapshot: WorkspaceGitBackgroundSnapshot) {
   return (dispatch: AppDispatch, getState: () => RootState) => {
     const state = getState();
-    const preference = state.uiPrefs.workspaceAutoSync.value;
     const previous = state.git.nativeBackground;
+    const root = state.workspace.summary?.root ?? null;
     if (
-      snapshot.workspaceRoot !== state.workspace.summary?.root ||
-      (snapshot.revision !== preference?.revision &&
-        (snapshot.enabled || snapshot.revision !== null)) ||
+      snapshot.workspaceRoot !== root ||
       (previous &&
         (snapshot.generation < previous.generation || snapshot.sequence <= previous.sequence))
     )
       return;
     dispatch(nativeBackgroundReceived(snapshot));
+    if (!snapshot.enabled || !root || !isNativePiGitSyncEnabled()) return;
     if (
-      snapshot.enabled &&
-      selectWorkspaceAutoSyncRequest(getState()) &&
-      snapshot.workspaceRoot &&
       snapshot.refreshOpportunity >
-        (previous?.generation === snapshot.generation ? previous.refreshOpportunity : 0)
+      (previous?.generation === snapshot.generation ? previous.refreshOpportunity : 0)
     ) {
-      void requestStaleDevProcessCleanup(dispatch, snapshot.workspaceRoot, {
-        reason: "scheduled-refresh",
-      });
+      void requestStaleDevProcessCleanup(dispatch, root, { reason: "scheduled-refresh" });
     }
     const outcome = snapshot.outcome;
-    if (
-      !outcome ||
-      previous?.outcome?.id === outcome.id ||
-      !selectWorkspaceAutoSyncRequest(getState()) ||
-      !snapshot.enabled
-    )
-      return;
+    if (!outcome || previous?.outcome?.id === outcome.id) return;
     const diagnosticIsCurrent =
       !state.git.currentGitSyncDiagnostic ||
       outcome.completedAt >= state.git.currentGitSyncDiagnostic.updatedAt;
@@ -119,6 +107,7 @@ export async function startGitBackgroundProjection(
     };
     let reading = false;
     let again = false;
+    let pending: WorkspaceGitBackgroundSnapshot | null = null;
     const hydrate = async () => {
       if (disposed || version !== captured || !connected) return;
       if (reading) {
@@ -129,7 +118,24 @@ export async function startGitBackgroundProjection(
       try {
         do {
           again = false;
-          receive(await getWorkspaceGitBackground());
+          const { workspaceGeneration } = getState().git;
+          const snapshot = await getWorkspaceGitBackground();
+          const state = getState();
+          if (
+            state.git.workspaceGeneration !== workspaceGeneration ||
+            snapshot.workspaceRoot !== (state.workspace.summary?.root ?? null)
+          )
+            continue;
+          const latest = pending;
+          pending = null;
+          receive(
+            latest &&
+              latest.workspaceRoot === snapshot.workspaceRoot &&
+              latest.generation >= snapshot.generation &&
+              latest.sequence > snapshot.sequence
+              ? latest
+              : snapshot,
+          );
         } while (again && !disposed && version === captured);
       } catch (error: unknown) {
         console.error("Native Git snapshot read failed", error);
@@ -138,7 +144,14 @@ export async function startGitBackgroundProjection(
       }
     };
     const stop = await subscribeWorkspaceGitBackground((snapshot) => {
-      receive(snapshot);
+      if (disposed || version !== captured) return;
+      const state = getState();
+      if (state.git.nativeBackground) receive(snapshot);
+      else if (
+        snapshot.workspaceRoot === state.workspace.summary?.root &&
+        (!pending || snapshot.sequence > pending.sequence)
+      )
+        pending = snapshot;
       void hydrate();
     });
     if (disposed || version !== captured) {
@@ -146,25 +159,23 @@ export async function startGitBackgroundProjection(
       return;
     }
     unlisten = stop;
-    let identity = "";
+    let generation = getState().git.workspaceGeneration;
     let inventory = getState().git.inventory.statuses;
     let inventoryPhase = getState().git.inventory.phase;
     const changed = () => {
       const state = getState();
-      const key = JSON.stringify([
-        state.workspace.summary?.root,
-        state.uiPrefs.workspaceAutoSync.value?.revision,
-      ]);
+      const rootChanged = generation !== state.git.workspaceGeneration;
       const nextInventory = state.git.inventory.statuses;
       const refreshed = inventoryPhase === "loading" && state.git.inventory.phase === "ready";
       inventoryPhase = state.git.inventory.phase;
-      if (key === identity && inventory === nextInventory && !refreshed) return;
-      identity = key;
+      if (!rootChanged && inventory === nextInventory && !refreshed) return;
+      if (rootChanged) pending = null;
+      generation = state.git.workspaceGeneration;
       inventory = nextInventory;
       void hydrate();
     };
     unsubscribe = subscribe(changed);
-    changed();
+    void hydrate();
   };
   await connect(true);
   if (import.meta.env.DEV) devConnection = connect;

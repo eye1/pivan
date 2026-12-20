@@ -61,7 +61,6 @@ mod tool_boundary_context;
 mod tool_boundary_guard;
 mod web_inspector_ops;
 mod webview_origin;
-mod workspace_auto_sync;
 mod workspace_ops;
 mod workspace_scan;
 mod workspace_selection_diagnostics;
@@ -96,8 +95,7 @@ fn start_workspace_runtime(
     init_local_ci_history(workspace_root.to_string_lossy().as_ref());
     let git = &app.state::<git_background::GitBackgroundState>().0;
     git.initialize(app.clone());
-    let root = workspace_root.to_string_lossy().into_owned();
-    git.reconcile(Some(root.clone()), workspace_auto_sync::get(root.clone()));
+    git.reconcile(Some(workspace_root.to_string_lossy().into_owned()));
     app.state::<storage_usage::StorageUsageState>()
         .select(workspace_root.to_path_buf())?;
     app.state::<file_watcher::FileWatcherState>()
@@ -143,8 +141,7 @@ fn register_invoke_handlers(
         transport::read_git_head_file, transport::read_git_working_tree_file,
         transport::read_git_image, transport::resolve_git_hub_url,
         transport::commit_and_push_all, transport::commit_and_push_selected,
-        transport::get_workspace_git_background, transport::get_workspace_auto_sync,
-        transport::set_workspace_auto_sync, transport::get_workspace_source_available,
+        transport::get_workspace_git_background, transport::get_workspace_source_available,
         transport::set_workspace_source_available, transport::sync_workspace_on_pi_start,
         transport::sync_workspace_on_pi_turn_done, transport::sync_workspace_harness_changes,
         transport::cleanup_stale_dev_processes, transport::get_scheduler_observations,
@@ -298,9 +295,6 @@ fn setup_app_runtime(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Err
     set_dock_badge();
     set_app_dock_icon();
 
-    if let Err(error) = workspace_auto_sync::initialize() {
-        eprintln!("Automatic workspace Git sync unavailable: {error}");
-    }
     app.manage(file_watcher::FileWatcherState::default());
 
     if let Ok(workspace_root) = current_workspace_root() {

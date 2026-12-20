@@ -133,7 +133,7 @@ No original task is required or synthesized; the new task owns resources, PR, CI
 `task.publication-reconcile` accepts only bounded string `requestPath` and `origin`
 and declares `exact-task-publication`. The live native creation channel validates
 its exact immutable pending request and originating workspace/directory before the
-existing workspace Git owner admits it under current root/preference/generation,
+existing workspace Git owner admits it under current root and generation,
 dev gate, resource lease and [native Git owner](git-workflows.md#managed-git-mutation-locking). The helper revalidates request schema,
 origin, local identity/artifacts, fresh remote state, collision/ancestry and saved
 Stop/Pause before a single pinned-SHA push. No staging/reset/rebase, arbitrary Git,

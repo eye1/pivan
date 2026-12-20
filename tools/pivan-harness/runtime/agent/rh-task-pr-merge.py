@@ -24,8 +24,8 @@ def main(argv=None):
                     "Exit 3 means merge confirmed but Kanban PR recording failed; check the independent\n"
                     "merge and sync results and the manual recovery command on stderr.\n"
                     "If sync.status is awaiting-operational-sync, only the task-state paths listed in\n"
-                    "sync.paths are dirty. Let Automatic workspace Git sync persist them if enabled and\n"
-                    "able, or persist or resolve them normally. Once clean, rerun for the same PR.")
+                    "sync.paths are dirty. Let automatic workspace Git sync persist them if it can,\n"
+                    "or persist or resolve them normally. Once clean, rerun for the same PR.")
     parser.add_argument("--repo", required=True, type=resolve_arg,
                         help="local source worktree path (not owner/name), e.g. $PIVAN_SOURCE_WORKTREE")
     parser.add_argument("--pr", required=True, help="PR number or URL in that repository")
