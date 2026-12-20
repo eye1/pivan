@@ -202,8 +202,9 @@ describe("dispatcher prompt structure and routing", () => {
       runId: "llm-turns",
     });
     const turns = prompt.split("**LLM turns (Done only):**")[1].split("\n")[0];
-    expect(turns).toContain("Copy the `LLM turns:` line from `task-finalize`");
+    expect(turns).toContain("Copy `LLM turns: N` from `task-finalize`");
     expect(turns).toContain("skip if absent or `unavailable`");
+    expect(turns).toContain("split N by phase");
     expect(turns).toContain("*expected* (why) or *avoidable* (what would save turns)");
     const unfinished = prompt.split("**Unfinished:**")[1].split("**Done or Cancelled:**")[0];
     expect(unfinished).not.toContain("LLM turns");

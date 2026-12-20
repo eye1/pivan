@@ -118,7 +118,6 @@ interface UiPrefsState {
     operation: "read" | "save" | null;
     error: string | null;
   };
-  memoryIndicatorVisible: boolean;
   sidebarView: SidebarView;
   filesSubtab: "workspace" | "sources" | "built-ins";
   aiSessionsSubtab: "open" | "pinned";
@@ -190,7 +189,6 @@ const initialState: UiPrefsState = {
   kanbanAutoContinue: { value: null, pending: false, error: null },
   claudeCode: { value: null, requestId: null, applying: false, operation: null, error: null },
   cleanup: { value: null, requestId: null, applying: false, operation: null, error: null },
-  memoryIndicatorVisible: true,
   kanbanDetailTarget: null,
   kanbanStayInKanbanByWorkspace: {},
   newSessionEpic: null,
@@ -226,17 +224,12 @@ export const uiPrefsSlice = createSlice({
   name: "uiPrefs",
   initialState: () => ({
     ...initialState,
-    memoryIndicatorVisible: loadPref<unknown>("memory-indicator-visible", true) !== false,
     kanbanStayInKanbanByWorkspace: loadKanbanStayPreferences(),
     newSessionEpic: loadNewSessionEpic(),
     guidedCreateAutostart: loadPref<unknown>("guided-create-autostart", false) === true,
     restoreOpenSessions: loadPref<unknown>("restore-open-sessions", true) !== false,
   }),
   reducers: {
-    memoryIndicatorVisibleSet(state, action: PayloadAction<boolean>) {
-      state.memoryIndicatorVisible = action.payload;
-      persistPref("memory-indicator-visible", action.payload);
-    },
     appSettingsOpened(state, action: PayloadAction<"general" | "pi">) {
       state.appSettingsSection = action.payload;
     },
@@ -541,7 +534,6 @@ export const uiPrefsSlice = createSlice({
 });
 
 export const {
-  memoryIndicatorVisibleSet,
   restoreOpenSessionsSet,
   appSettingsOpened,
   appSettingsClosed,

@@ -7,7 +7,6 @@ import {
   defaultPiThinkingLevelSet,
   newSessionEpicChosen,
   kanbanDetailOpened,
-  memoryIndicatorVisibleSet,
 } from "../store/slices/uiPrefsSlice";
 import {
   selectShowKanbanStartApprovalOptions,
@@ -17,7 +16,6 @@ import {
   selectDefaultPiThinkingLevelLabel,
   selectNewSessionEpicId,
   selectKanbanDetailTaskPath,
-  selectMemoryIndicatorVisible,
 } from "../store/selectors/uiPrefsSelectors";
 
 describe("Kanban detail identity", () => {
@@ -31,16 +29,6 @@ describe("Kanban detail identity", () => {
     expect(selectKanbanDetailTaskPath(store.getState(), makeWorkspaceSummary())).toBe(
       "same-relative-path",
     );
-  });
-});
-
-describe("uiPrefsSelectors — memory visibility", () => {
-  it("reads the single preference owner for both choices", () => {
-    const store = createTestStore();
-    store.dispatch(memoryIndicatorVisibleSet(false));
-    expect(selectMemoryIndicatorVisible(store.getState())).toBe(false);
-    store.dispatch(memoryIndicatorVisibleSet(true));
-    expect(selectMemoryIndicatorVisible(store.getState())).toBe(true);
   });
 });
 

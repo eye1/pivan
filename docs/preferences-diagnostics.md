@@ -1,4 +1,3 @@
-
 # Preferences and diagnostics
 
 ## Ownership and contracts
@@ -99,8 +98,7 @@ button opens centered **Memory details**, never hover or focus alone. It uses th
 app backdrop, themed header/close and bounded scrolling, remaining open through
 pointer departure and live data updates. Header close, Escape or backdrop click
 dismiss it; Copy values stays inside. Focus enters the modal, Tab/Shift+Tab stay
-inside, and dismissal restores the connected opener without reopening. Hiding the
-indicator disposes the modal. No modal action adds a sample request or collector.
+inside, and dismissal restores the connected opener without reopening. No modal action adds a sample request or collector.
 Harness divergence retains full help/error content and its exact Copy payload.
 Count-only workspace Git divergence waits five continuous seconds before mounting,
 so brief operational push/pull convergence stays quiet. The local admission lifetime
@@ -115,32 +113,26 @@ Close/Escape restore opener focus without reopening; outside pointer preserves
 its target action. Repair and other primary actions keep their existing
 confirmation and identity checks; merely reading or copying details initiates none.
 
-## Memory indicator visibility and current-run history
+<a id="memory-indicator-visibility-and-current-run-history"></a>
 
-App Settings → Display → **Show memory indicator** controls only toolbar/modal
-presentation. It defaults shown; the single `uiPrefs.memoryIndicatorVisible` boolean
-is lazily restored for each store using `pivan.memory-indicator-visible`. Only a
-saved boolean `false` hides it; absent, malformed or unreadable storage defaults
-shown. Storage write failure leaves the session-local choice effective.
+## Memory indicator and current-run history
 
-EditorArea keeps MemoryIndicator mounted even when hidden and across body navigation.
-Its immediate/completion-delayed minute sampling continues regardless of window or
-indicator visibility. The one-second age/pruning clock runs while the app window is
-visible and focused and catches up on return. Toggling indicator visibility never
-restarts requests, clears history or adds polls. Hiding disposes the modal and its
-focus target; re-showing starts closed. Completed samples are diagnostic facts only,
-independent of visibility. Neither sampling nor presentation/history authorizes a
-reset or substitutes stale last-good values.
+The toolbar memory indicator is always shown. EditorArea keeps it mounted across body
+navigation. Its immediate/completion-delayed minute sampling continues regardless of
+window visibility. The one-second age/pruning clock runs while the app window is
+visible and focused and catches up on return. Completed samples are diagnostic facts
+only. Neither sampling nor presentation/history authorizes a reset or substitutes
+stale last-good values.
 
 History is memory-only for the current app run: up to a rolling six hours, inclusive
 at the cutoff, capped at 361 minute-cadence points. Slow collection, failures and
 sleep can produce fewer points; no catch-up values are fabricated. Expiry continues
-while hidden, failed or pending. Cache/collection-time provenance, birth-identity
+while the window is hidden, or collection is failed or pending. Cache/collection-time provenance, birth-identity
 reset, last-good values, stale graph suppression and recovery remain unchanged.
 The numeric history belongs to native process memory, not the React document:
 main-document resets recover it through the existing serialized memory snapshot,
 then ordinary polling continues. A full native restart starts empty. No samples or
-markers are written to disk/localStorage; only visibility persists. An additive
+markers are written to disk/localStorage. An additive
 bounded cut carries birth identity and revision, with malformed/foreign/older cuts
 rejected. Each new point carries the measured Backend and Frontend components from
 the same primary sample; a supplied pair must be safe nonnegative integers summing
@@ -171,8 +163,8 @@ The chart redraws for changed sample data (including the component split), reloa
 minute, never for the one-second clock alone, and is disposed with the modal.
 
 Deterministic native/trend/chart/hydration tests prove six-hour boundaries, +1ms expiry and cap. Connected
-indicator/Settings/EditorArea tests prove hidden startup, pending success/failure,
-repeated toggles, no sample storage, modal disposal, copy/Escape and navigation.
+indicator/EditorArea tests prove startup with an old hidden preference, pending
+success/failure, no sample storage, modal disposal, copy/Escape and navigation.
 Short isolated live smoke verifies presentation, not a real-time six-hour soak.
 
 ### Separate Pi/tools footprint
@@ -203,13 +195,13 @@ Only shared edges are remeasured, for at most 257 additional native rusage calls
 No new poller, privilege, disk state, process-management or export-schema
 change is introduced.
 Native/domain fixtures cover scope, churn and cost; connected MemoryIndicator tests
-protect copy/ARIA, independent freshness, hidden/unmount behavior and primary exclusion.
+protect copy/ARIA, independent freshness, unmount behavior and primary exclusion.
 
 ## Scheduler execution visibility
 
 The toolbar Scheduler dialog is **observation-only**. While open (and only then) it reads `get_scheduler_observations` plus process-memory frontend facts every two seconds in a completion-delayed loop. Opening, reading, Close and Escape never request a poll, scan, sync, cleanup, merge, worker or preference change, and it never mounts Git's effectful background projection.
 
-**Rows**, in fixed order (activity never reorders or hides them): Workspace state validation → automatic workspace Git → Remote CI → task and system temp folder cleanup → stale dev-process cleanup → storage estimates → native lifecycle heartbeat → memory sampling → **Task launch queue**. There is no Network recovery job. Grouping is presentation, not eligibility, cadence or priority. What each row means:
+**Rows**, in fixed order (activity never reorders or hides them): Workspace state validation → automatic workspace Git → Remote CI → task and system temp folder cleanup → stale dev-process cleanup → storage estimates → native lifecycle heartbeat. There is no Network recovery job. Row visibility does not affect job eligibility, cadence or priority. What each row means:
 
 - **Workspace state validation** (`local-check`): validates local harness/task state and repairs generated summaries; no worktree deletion or hosted CI.
 - **Remote CI**: immediate, then at least 180 s between starts (57 s of work leaves 123 s); lower requested intervals clamp to 180 s; an overrun gets one opportunity without overlap or catch-up.
@@ -217,13 +209,12 @@ The toolbar Scheduler dialog is **observation-only**. While open (and only then)
 - **Stale dev-process cleanup**: stops eligible leftover task-testing servers/apps (for example an orphaned Vite server), skipping active, protected or ambiguous groups. It stops processes, never files or worktrees.
 - **Storage usage estimates** (`storage-usage`): see below.
 - **Native lifecycle heartbeat**: writes a bounded diagnostic log entry; success means only the entry was written.
-- **Task launch queue** (`task-reconcile`): processes already-authorized task-start and successor requests through normal launch gates (immediate, then every 2 s, one in flight). Its result describes the loop check, not a launch, readiness or an empty queue; queue depth and per-request reasons are unavailable here, so inspect retained request/session evidence rather than retrying. It creates no requests.
 
-Quiet-turn status checks have no Scheduler presentation, including running, failure and detail states. Their background probes, correlated replies, settlement and observation collection continue independently of the dialog. A send acknowledgment is not completion; only a matching state response completes a check. Existing session and publication/handoff diagnostics stay in the originating Session (no readiness polling).
+Memory sampling, task launch reconciliation and quiet-turn status checks run and collect observations independently of the dialog; they have no Scheduler rows or details. Reconciliation checks already-authorized requests through normal launch gates; a check result is not proof of launch, readiness or an empty queue. Inspect retained request/session evidence rather than retrying. For quiet-turn checks, a send acknowledgment is not completion; only a matching state response completes a check. Session and publication/handoff diagnostics stay in the originating Session (no readiness polling).
 
-**Success is narrow.** For every row, Success means only that the execution completed without reported errors, not that anything was deleted, stopped, launched or healthy. Admitted cancellation or suppression is neutral; missing, malformed or unavailable data shows unavailable, never green; "no completion observed" is unknown history.
+**Success is narrow.** For every row, Success means only that the execution completed without reported errors, not that anything was deleted, stopped or healthy. Admitted cancellation or suppression is neutral; missing, malformed or unavailable data shows unavailable, never green; "no completion observed" is unknown history.
 
-**Classification** follows structured owner results: monitors fail on execution errors or missing prerequisites (an observed failed CI verdict alone does not; remote contention is neutral); maintenance fails on a failed sweep/helper or failed count (cancelled is neutral); Git skipped/partial follow-up is neutral and errors fail; frontend reconciliation reports uncertainty as explicit health facts; process cleanup with errors fails (disabled is neutral); memory needs a verified usable snapshot; heartbeat uses the actual log append result.
+**Classification** follows structured owner results: monitors fail on execution errors or missing prerequisites (an observed failed CI verdict alone does not; remote contention is neutral); maintenance fails on a failed sweep/helper or failed count (cancelled is neutral); Git skipped/partial follow-up is neutral and errors fail; process cleanup with errors fails (disabled is neutral); heartbeat uses the actual log append result.
 
 **Storage estimates detail.** Initial observation, then five minutes after completion. A budget-limited traversal is **incomplete**, not failure: valid best-effort attempts show **Success**, **Success with warnings** or **Completed with warnings**, keeping execution separate from coverage. Pending roots, retained errors, shared uncertainty and cache degradation stay visible; the raw outcome, stage, work, cursor and shared counts and opaque root causes (`cacheError`, root `stage`, `resourceLimit`) sit in the collapsed, keyboard-operable **Storage diagnostics**. IO/admission/resource/depth/numeric failures are Failure; cancellation is neutral. Reused cached roots are not proof of remeasurement. Cache write failure is separate from traversal failure. Root IDs expose no paths or task text. Absent historical fields mean unavailable, not "no failure". Do not inflate caps or erase a valid prior cache slot to make warnings disappear. See [Files storage estimates](workspace-browsing.md#files-storage-estimates).
 
@@ -294,8 +285,7 @@ route. The [heap snapshot runbook](web-inspector-heap-snapshot.md) owns the proc
 ## Retained outer owners (intentional, not pure by directory)
 
 - `store/slices/uiPrefsSlice.ts` remains the sole shared-consumer Redux owner;
-  selectors and lazy storage initialization live alongside it, including memory
-  visibility above. Existing preference keys/defaults remain unchanged. The shared codec
+  selectors and lazy storage initialization live alongside it. The shared codec
   preserves permissive JSON parsing; `lib/pivanStorage.ts` owns browser namespaces,
   migration and failure handling.
 - `lib/memoryDiagnosticExport.ts` retains clock-defaulted browser export and

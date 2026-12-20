@@ -59,7 +59,7 @@ function MemoryDetailsPresentation({
   );
 }
 
-export function MemoryIndicator({ visible = true }: { visible?: boolean }) {
+export function MemoryIndicator() {
   const [memory, setMemory] = useState(emptyMemoryDisplayState);
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
@@ -102,8 +102,6 @@ export function MemoryIndicator({ visible = true }: { visible?: boolean }) {
       stopClock();
     };
   }, []);
-
-  if (!visible) return null;
 
   const { metricText, backend, frontend, piValue, piQualification, samples, ...button } =
     projectMemoryIndicator(memory, now);
