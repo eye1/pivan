@@ -135,9 +135,11 @@ it("orders sections and renders each field group once, with separate full-width 
   expect(field("Last outcome")).toHaveClass("kanban-detail-field-wide");
   expect(field("Run ID")).toHaveClass("kanban-detail-field-noisy");
   const nextAction = general.firstElementChild!.nextElementSibling!;
+  expect(nextAction).toBe(field("Next action"));
   expect(nextAction).toHaveClass("kanban-detail-field", "kanban-detail-value");
   expect(nextAction).not.toHaveClass("warning");
   expect(nextAction).toHaveTextContent("Review close evidence.");
+  expect(nextAction.querySelector("dd")).toHaveTextContent("Review close evidence.");
   expect(nextAction.nextElementSibling).toBe(metadata);
   expect(screen.getByRole("button", { name: "Refresh workspace Git context" })).toBeVisible();
   const evidence = screen.getByRole("list", { name: "Evidence items" });
