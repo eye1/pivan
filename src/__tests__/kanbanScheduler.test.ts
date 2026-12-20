@@ -808,16 +808,8 @@ describe("kanbanScheduler", () => {
     );
   });
 
-  it("ignores optional selectors without prose requirements or interpretation", () => {
+  it("preserves narrative without interpreting its contents", () => {
     const selectedTask = task();
-    const terminalReadinessContent = JSON.stringify({
-      protocol: "pivan-terminal-readiness",
-      version: 1,
-      mode: "structured",
-      consumers: ["terminal-verifier/1", "task-finalizer/1", "delegated-merge/1", "app-handoff/1"],
-      workspace: "/ws",
-      task: selectedTask.path.slice("/ws/".length),
-    });
     for (const narrative of [
       "Explanation only.",
       "PR open; approval required; hypothetical runtime error; local validation failed.",
@@ -828,7 +820,6 @@ describe("kanbanScheduler", () => {
         existingKanbanContent: JSON.stringify(metadata()),
         existingTraceContent: "# Trace\n",
         timestamp: "2026-06-05 11:08",
-        terminalReadinessContent,
         request: {
           runState: "succeeded" as const,
           runId: "structured-1",
@@ -846,11 +837,6 @@ describe("kanbanScheduler", () => {
       expect(saved.currentLane).toBe("Coding");
       expect(saved.substate).toBe("Worker settled");
       expect(saved.handoffEvidence).toBe(narrative);
-      for (const selector of [undefined, null, "{}", "broken", '{"task":"foreign"}']) {
-        expect(
-          buildKanbanSchedulerFiles({ ...input, terminalReadinessContent: selector }).kanbanContent,
-        ).toBe(buildKanbanSchedulerFiles(input).kanbanContent);
-      }
     }
   });
 

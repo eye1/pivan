@@ -60,7 +60,6 @@ export type BuildKanbanSchedulerFilesInput = {
   task: TaskSummary;
   existingKanbanContent: string | null;
   existingTraceContent: string;
-  terminalReadinessContent?: string | null;
   request: KanbanSchedulerUpdateRequest;
   timestamp: string;
 };

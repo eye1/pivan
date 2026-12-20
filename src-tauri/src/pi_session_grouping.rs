@@ -413,12 +413,6 @@ pub(crate) fn picker_epics(
         eprintln!("Pivan Resume grouping: {error}");
         return Ok(HashMap::new());
     }
-    #[cfg(debug_assertions)]
-    eprintln!(
-        "PIVAN_RESUME_GROUPING_AUDIT candidates={} max_header_bytes_per_candidate={}",
-        candidates.len(),
-        2 * LIMIT
-    );
     let mut epics = HashMap::new();
     for (path, sidecars) in candidates {
         if cancelled() {

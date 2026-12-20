@@ -143,12 +143,10 @@ def resolve(workspace, selector, context, repo, primary, explicit, prefix):
     workspace = Path(workspace).resolve()
     task = canonical_task(workspace, selector, context)
     previous = established_branch(task, workspace, repo, Path(primary), explicit) if task else None
-    name = default_prefix = ""
+    name = ""
     if needs_branch_name(explicit, previous, prefix):
         name = normalize_segment(task.name if task else Path(selector).name)
-        if prefix is None and not task:
-            default_prefix = os.environ.get("PIVAN_TASK_WORKTREE_DEFAULT_PREFIX", "")
-    return task, choose_branch(explicit, previous, prefix, name, task.parent.name if task else None, default_prefix)
+    return task, choose_branch(explicit, previous, prefix, name, task.parent.name if task else None)
 
 
 def main():

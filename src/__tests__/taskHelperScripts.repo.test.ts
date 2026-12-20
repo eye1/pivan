@@ -37,7 +37,7 @@ function isolatedFixtureEnv(overrides: NodeJS.ProcessEnv = {}) {
   }
   delete env.BASH_ENV;
   delete env.ENV;
-  return { ...env, PIVAN_TASK_WORKTREE_DEFAULT_PREFIX: "e0007-", ...overrides };
+  return { ...env, ...overrides };
 }
 
 function validWorkspace(prefix: string) {
@@ -138,10 +138,10 @@ describe("Pivan task helper scripts", () => {
     );
 
     expect(result.status).toBe(0);
-    expect(result.stdout).toContain("Feature branch: e0007-t0228-pivan-worktree-pr-helpers");
-    expect(result.stdout).toContain(`${appWorktreeRoot}/e0007-t0228-pivan-worktree-pr-helpers`);
+    expect(result.stdout).toContain("Feature branch: t0228-pivan-worktree-pr-helpers");
+    expect(result.stdout).toContain(`${appWorktreeRoot}/t0228-pivan-worktree-pr-helpers`);
     expect(result.stdout).toContain("git -C");
-    expect(result.stdout).toContain("worktree add -b e0007-t0228-pivan-worktree-pr-helpers");
+    expect(result.stdout).toContain("worktree add -b t0228-pivan-worktree-pr-helpers");
   });
 
   it("allocates a default app-support worktree without Spotlight marker files", () => {
@@ -175,8 +175,8 @@ describe("Pivan task helper scripts", () => {
     const repoRoot = resolve(appRoot, "pivan");
     expect(result.status, result.stderr).toBe(0);
     expect(readdirSync(appRoot)).toEqual(["pivan"]);
-    expect(readdirSync(repoRoot)).toEqual(["e0007-t0531-spotlight-safe-app-support-worktrees"]);
-    expect(result.stdout).toContain(`${repoRoot}/e0007-t0531-spotlight-safe-app-support-worktrees`);
+    expect(readdirSync(repoRoot)).toEqual(["t0531-spotlight-safe-app-support-worktrees"]);
+    expect(result.stdout).toContain(`${repoRoot}/t0531-spotlight-safe-app-support-worktrees`);
   });
 
   it("honors an explicit fixture-owned worktree root override", () => {
@@ -212,7 +212,7 @@ describe("Pivan task helper scripts", () => {
     );
 
     expect(result.status).toBe(0);
-    expect(result.stdout).toContain(`${envWorktreeRoot}/pivan/e0007-t0690-fixture-root-override`);
+    expect(result.stdout).toContain(`${envWorktreeRoot}/pivan/t0690-fixture-root-override`);
     expect(result.stdout).not.toContain(
       `${homeRoot}/Library/Application Support/com.pivan.app/worktrees`,
     );
@@ -332,7 +332,7 @@ describe("Pivan task helper scripts", () => {
     expect(result.status, result.stderr).toBe(0);
     expect(result.stderr).toContain("untracked=1");
     expect(readFileSync(resolve(primaryRepo, "dirty.txt"), "utf8")).toBe("dirty\n");
-    const feature = resolve(harnessRoot, "worktrees/pivan/e0007-t0001-dirty");
+    const feature = resolve(harnessRoot, "worktrees/pivan/t0001-dirty");
     expect(existsSync(resolve(feature, "dirty.txt"))).toBe(false);
     expect(execFileSync("git", ["rev-parse", "HEAD"], { cwd: feature })).toEqual(
       execFileSync("git", ["rev-parse", "HEAD"], { cwd: primaryRepo }),

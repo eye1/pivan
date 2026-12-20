@@ -754,7 +754,6 @@ fn check_session_command_env_and_process(
             Some(workspace.as_os_str().to_owned()),
         ),
         ("PIVAN_SOURCE_AVAILABLE", Some("0".into())),
-        ("PIVAN_TERMINAL_READINESS_CAPABILITY", None),
         (
             "PIVAN_REPOSITORIES_ROOT",
             Some(repos.as_os_str().to_owned()),

@@ -25,8 +25,7 @@ def fixture(tmp_path):
     repo.parent.mkdir(parents=True)
     root = home / "Library/Application Support/com.pivan.app/worktrees"
     env = {key: value for key, value in isolated_env().items() if not key.startswith("GIT_")}
-    env.update(HOME=str(home), GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1",
-               PIVAN_TASK_WORKTREE_DEFAULT_PREFIX="e0007-")
+    env.update(HOME=str(home), GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
 
     def git(*args):
         return repo_git(repo, *map(str, args), env=env)
@@ -65,9 +64,9 @@ def test_dry_run_absolute_spaced_path_and_default_branch_prefix(fixture):
     _, root, _, run, _ = fixture
     result = run("--dry-run", "--task", "T1009-helper")
     assert result.returncode == 0, result.stderr
-    assert "Feature branch: e0007-t1009-helper" in result.stdout
-    assert str(root / "pivan/e0007-t1009-helper") in result.stdout
-    assert "worktree add -b e0007-t1009-helper" in result.stdout
+    assert "Feature branch: t1009-helper" in result.stdout
+    assert str(root / "pivan/t1009-helper") in result.stdout
+    assert "worktree add -b t1009-helper" in result.stdout
     assert "git -C" in result.stdout
     assert not root.exists()
 
@@ -76,11 +75,11 @@ def test_allocation_writes_no_spotlight_marker(fixture):
     _, root, git, run, _ = fixture
     result = run("--task", "T1009-helper")
     assert result.returncode == 0, result.stderr
-    worktree = root / "pivan/e0007-t1009-helper"
+    worktree = root / "pivan/t1009-helper"
     assert str(worktree) in result.stdout
     assert str(worktree) in git("worktree", "list", "--porcelain").stdout
     assert sorted(path.name for path in root.iterdir()) == ["pivan"]
-    assert sorted(path.name for path in (root / "pivan").iterdir()) == ["e0007-t1009-helper"]
+    assert sorted(path.name for path in (root / "pivan").iterdir()) == ["t1009-helper"]
 
 
 def fixture_cli(workspace):
@@ -154,7 +153,7 @@ def test_canonical_context_and_explicit_choices_reuse_existing_source(fixture, c
     mismatch = run("--task", "T9999-unrelated")
     assert mismatch.returncode != 0 and "contradicts" in mismatch.stderr
     assert git("show-ref").stdout == before
-    assert not (root / "pivan/e0007-t9999-unrelated").exists()
+    assert not (root / "pivan/t9999-unrelated").exists()
 
 
 def test_unbound_worktree_cannot_be_adopted_by_canonical_task(fixture):
@@ -178,7 +177,7 @@ def test_explicit_root_overrides_environment(fixture, tmp_path):
     env["PIVAN_WORKTREE_ROOT"] = str(tmp_path / "unused env root")
     result = run("--dry-run", "--task", "T1009-helper", "--root", explicit)
     assert result.returncode == 0, result.stderr
-    assert str(explicit / "pivan/e0007-t1009-helper") in result.stdout
+    assert str(explicit / "pivan/t1009-helper") in result.stdout
     assert env["PIVAN_WORKTREE_ROOT"] not in result.stdout
     assert "Library/Application Support" not in result.stdout
 
@@ -203,7 +202,7 @@ def test_unrelated_untracked_primary_is_preserved_and_not_inherited(fixture):
     before = primary_snapshot(repo, git)
     result = run("--task", "T1009-dirty")
     assert result.returncode == 0, result.stderr
-    worktree = root / "pivan/e0007-t1009-dirty"
+    worktree = root / "pivan/t1009-dirty"
     assert "untracked=2" in result.stderr
     assert "committed base" in result.stderr
     assert primary_snapshot(repo, git) == before
@@ -230,7 +229,7 @@ def test_tracked_primary_is_refused_without_allocating(fixture, staged):
     assert "README.md" in result.stderr
     assert primary_snapshot(repo, git) == before
     assert not root.exists()
-    assert git("show-ref", "--heads").stdout.count("e0007-t1009-dirty") == 0
+    assert git("show-ref", "--heads").stdout.count("t1009-dirty") == 0
 
 
 @pytest.fixture

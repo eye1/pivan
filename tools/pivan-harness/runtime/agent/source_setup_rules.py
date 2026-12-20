@@ -212,7 +212,7 @@ def needs_branch_name(explicit: str, previous: str | None, prefix: str | None) -
 
 
 def choose_branch(explicit: str, previous: str | None, prefix: str | None,
-                  normalized_name: str, epic_name: str | None, default_prefix: str) -> str:
+                  normalized_name: str, epic_name: str | None) -> str:
     if not needs_branch_name(explicit, previous, prefix):
         return explicit or previous
     if prefix is not None:
@@ -222,4 +222,4 @@ def choose_branch(explicit: str, previous: str | None, prefix: str | None,
         return requested
     if epic_name is not None:
         return epic_name[:5].lower() + "-" + normalized_name
-    return default_prefix + normalized_name
+    return normalized_name

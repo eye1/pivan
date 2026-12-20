@@ -381,7 +381,7 @@ def main():
             bridge("click-selector", f'.kanban-card-main[title*="{task_id}"]')
             bridge("wait-for-text", "metadata warning", "10000", ".kanban-task-brief")
             bridge("assert-selector", '.kanban-detail-content:not(:has(.kanban-pr-link[href="https://github.com/eye1/pivan/pull/352"]))')
-            bridge("assert-selector", '.kanban-detail-section:has(> p.kanban-detail-value):not(:has(.kanban-detail-actions))')
+            bridge("assert-selector", '.kanban-detail-general-info:has(.kanban-detail-next-action):not(:has(.kanban-detail-actions))')
             capture(f"00-unsupported-schema{version}.png")
         for task_id in ("T0002", "T0005", "T0006"):
             selector = f'.kanban-card:has(.kanban-card-main[title*="{task_id}"])'
@@ -447,7 +447,7 @@ def main():
             (task / "kanban.json").write_text(json.dumps(current, indent=2) + "\n")
             first = current
         bridge("click-selector", '.kanban-card-main[title*="T0001"]')
-        resume_selector = '.kanban-detail-section:has(> p.kanban-detail-value) .kanban-detail-actions'
+        resume_selector = '.kanban-detail-general-info .kanban-detail-actions'
         bridge("wait-for-selector", resume_selector + ' button', "10000")
         bridge("assert-text", "Resume task run", resume_selector)
         session_file = Path(first["scheduler"]["piSessionPath"])
@@ -516,9 +516,6 @@ def main():
             assert not (task / ".lock").exists()
             helpers = [json.loads(line) for line in (root / "helpers.jsonl").read_text().splitlines()]
             assert any(item["argv"][0] == "task-finalize" and "Lifecycle persisted: yes" in item["stdout"] for item in helpers)
-            helpers = [json.loads(line) for line in (root / "helpers.jsonl").read_text().splitlines()]
-            assert any(item["argv"][:2] == ["terminal-evidence", "activate"] and item["code"] == 0 for item in helpers)
-            assert any(item["argv"][:2] == ["terminal-evidence", "assess"] and item["code"] == 0 for item in helpers)
         assert (newer / "kanban.json").read_bytes() == original
         bridge("click-selector", '.kanban-card-main[title*="T0001"]')
         bridge("wait-for-text", "Done", "10000", ".kanban-detail-summary-group .kanban-detail-field:first-child dd")
