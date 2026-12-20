@@ -67,6 +67,34 @@ describe("questionnaire helpers", () => {
     ).toEqual(parseQuestionnairePayload(tracePayload));
   });
 
+  it.each(["```pivan-questionnaire", "~~~pivan-questionnaire"])(
+    "renders a valid protocol payload under the protocol fence label %s after prose",
+    (opener) => {
+      const raw = JSON.stringify({ type: "pivan-questionnaire", ...tracePayload });
+      const fence = opener[0].repeat(3);
+      const parts = parsePivanQuestionnaireMessageParts(
+        `Please answer:\n\n${opener}\n${raw}\n${fence}\nAfter`,
+      );
+      expect(parts?.map((part) => part.type)).toEqual(["text", "questionnaire", "text"]);
+      expect(parts?.[0]).toEqual({ type: "text", text: "Please answer:\n\n" });
+      expect(parts?.[1]).toEqual({
+        type: "questionnaire",
+        payload: parseQuestionnairePayload(tracePayload),
+      });
+    },
+  );
+
+  it("rejects invalid or non-protocol content under the protocol fence label", () => {
+    for (const message of [
+      '```pivan-questionnaire\n{"type":"other","questions":[]}\n```',
+      '```pivan-questionnaire\n{"type":"pivan-questionnaire",broken}\n```',
+      "```pivan-questionnaire\nnot json at all\n```",
+      '```pivan-questionnaire\n{"type":"pivan-questionnaire","questions":[]}\n```',
+    ]) {
+      expect(parsePivanQuestionnaireMessageParts(message)).toBeNull();
+    }
+  });
+
   it("skips fence extraction and JSON decoding for ordinary non-protocol history", () => {
     const ordinaryJson = JSON.stringify({
       type: "ordinary-data",

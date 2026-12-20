@@ -193,7 +193,7 @@ export type PivanQuestionnaireMessagePart =
 
 function jsonCandidatesFromText(text: string): JsonCandidate[] {
   const candidates: JsonCandidate[] = [];
-  const fencePattern = /(?:```|~~~)(?:json)?\s*([\s\S]*?)(?:```|~~~)/gi;
+  const fencePattern = /(?:```|~~~)(?:json|pivan-questionnaire)?\s*([\s\S]*?)(?:```|~~~)/gi;
   for (const match of text.matchAll(fencePattern)) {
     if (match.index === undefined || !match[1]?.trim()) continue;
     candidates.push({

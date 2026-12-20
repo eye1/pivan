@@ -96,6 +96,10 @@ describe("app-owned prompt corpus", () => {
       "do not repeat the questionnaire's questions or options verbatim in the Markdown above",
     );
     expect(shared.content).toContain("do not hide them for brevity");
+    expect(shared.content).toContain(
+      'fenced `json` code block whose JSON object has `"type": "pivan-questionnaire"`',
+    );
+    expect(shared.content).not.toMatch(/fenced `pivan-questionnaire` (JSON )?block/);
     const example = JSON.parse(shared.content.match(/```json\n([\s\S]*?)\n```/)![1]);
     const parsed = parseQuestionnairePayload(example);
     expect(parsed?.questions).toHaveLength(1);

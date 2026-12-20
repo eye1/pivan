@@ -485,6 +485,24 @@ it("renders decoupled Markdown prose above a brief ordinary questionnaire, submi
   expect(screen.getByLabelText("Additional comments (optional)")).toHaveValue("");
 });
 
+it("renders prose above a protocol-tagged questionnaire fence and submits the existing answers text", () => {
+  const onSubmitQuestionnaireAnswers = vi.fn();
+  const block = `\`\`\`pivan-questionnaire\n${JSON.stringify({ type: "pivan-questionnaire", questions: [scopeQuestion] })}\n\`\`\``;
+  const { container } = show([text(`## Scope check\n\nPick one option below.\n\n${block}`)], {
+    onSubmitQuestionnaireAnswers,
+  });
+  const heading = screen.getByRole("heading", { name: "Scope check" });
+  const widget = container.querySelector<HTMLDetailsElement>("details.pi-tool-questionnaire")!;
+  expect(heading).toBeVisible();
+  expect(widget.open).toBe(true);
+  expect(container).not.toHaveTextContent(/pivan-questionnaire/);
+  fireEvent.click(screen.getByRole("radio", { name: /Answer A/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Send answers to Pi" }));
+  expect(onSubmitQuestionnaireAnswers).toHaveBeenCalledExactlyOnceWith(
+    "Questionnaire answers:\n- Scope (scope): user selected: Answer A [a]",
+  );
+});
+
 it.each([
   ["src/App.tsx", "", "1 line · 17 chars"],
   ["/ws/epics/E0007/plan.md", "# plan\nlarge content", "2 lines · 20 chars"],
