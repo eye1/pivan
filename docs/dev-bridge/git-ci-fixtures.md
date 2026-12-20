@@ -309,9 +309,11 @@ override. The receipt labels these provider facts synthetic; use real disposable
 Git commits/refs for topology, index/disk content and native reads. This is not
 live-provider or installed-app proof.
 
-For recently closed Kanban cards, `prViews` maps each exact PR URL or number
-string to a `gh pr view` response (`number`, `url`, `state`) or an `error` string.
-The adapter logs attempted references in the disposable run's `gh-pr-view.jsonl`.
-Unlisted references fail without contacting GitHub.
+For recently closed Kanban cards and the task PR CI monitor, `prViews` maps each
+exact PR URL or number string to a `gh pr view` response (`number`, `url`, `state`)
+or an `error` string. For the CI monitor, include `headRefName` and `statusCheckRollup`,
+with `detailsUrl` on check runs that have a link. The adapter logs attempted
+references in the disposable run's `gh-pr-view.jsonl`. Unlisted references fail
+without contacting GitHub.
 
 The fake refuses every `gh` command it does not support. A new command needs its own small adapter addition and test, as `gh pr view` did. Smoke evidence must show the fake received the call, for example from the `gh-pr-view.jsonl` call log or a reply only the fake can produce.

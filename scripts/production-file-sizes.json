@@ -13,7 +13,7 @@
     },
     {
       "path": "scripts/dev_smoke_launch.py",
-      "bytes": 53942,
+      "bytes": 53918,
       "reason": "Existing smoke launcher owns checkout identity, launch preparation and process lifecycle."
     },
     {
