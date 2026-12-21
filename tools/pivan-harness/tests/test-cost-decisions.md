@@ -181,12 +181,10 @@ of 0.02 s per collected test, and new files always enroll. A test fails when an
 entry names a file that no longer exists; refresh the table when files move or
 their measured cost shifts. There is no result cache, per-case preservation
 ledger, extra tier or general shard service.
-Both standard test jobs use the same pins and four workers. A small status-only
-coordinator preserves `Harness tooling (Linux)` and cannot pass for a failed,
-cancelled, skipped or missing batch; it runs no pytest workers. Inspector/native,
-syntax and CLI steps stay once, not twice. The exact workflow and selector blobs
-are bound in the incremental-CI registry; both older workflow versions remain
-supported for frozen facts. Local/nightly/standalone full entry points are intact.
+Both standard test jobs use the same pins and four workers. `Required CI` verifies
+each batch directly and refuses failed, cancelled, skipped or missing batches
+when harness CI applies. Inspector/native, syntax and CLI steps stay once, not
+twice. Local/nightly/standalone full entry points are intact.
 
 ## Lock waits, Git transport and consolidations
 

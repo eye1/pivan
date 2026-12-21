@@ -11,38 +11,35 @@ const preview: GitPreview = {
   data: "YWJj",
 };
 
+const imageView = (value: GitPreview) => <GitImagePreview preview={value} path="/a.png" />;
+
 describe("GitImagePreview", () => {
-  it("labels current/deleted content, keeps unchanged images mounted and handles decode failures", () => {
-    const { rerender } = render(<GitImagePreview preview={preview} path="/a.png" />);
-    const image = screen.getByRole("img");
-    expect(image.getAttribute("src")).toBe("data:image/png;base64,YWJj");
-    expect(image.getAttribute("alt")).toContain("saved working tree");
-    rerender(<GitImagePreview preview={{ ...preview }} path="/a.png" />);
+  it("keeps image identity and matches provenance and error wording", () => {
+    const wording = [/saved working tree/, /could not decode/, /Deleted image — HEAD/];
+    const [workingTree, decodeError, deleted] = wording;
+    const { rerender } = render(imageView(preview));
+    const image = screen.getByRole("img", { name: workingTree });
+    expect(image).toHaveAttribute("src", "data:image/png;base64,YWJj");
+    rerender(imageView({ ...preview }));
     expect(screen.getByRole("img")).toBe(image);
     fireEvent.error(image);
-    expect(screen.getByRole("alert").textContent).toContain("could not decode");
-    rerender(
-      <GitImagePreview preview={{ ...preview, data: "new", source: "head" }} path="/a.png" />,
-    );
-    expect(screen.getByRole("img").getAttribute("alt")).toContain("Deleted image — HEAD");
+    expect(screen.getByRole("alert")).toHaveTextContent(decodeError);
+    rerender(imageView({ ...preview, data: "new", source: "head" }));
+    expect(screen.getByRole("img", { name: deleted })).toBeVisible();
   });
 
   it.each(["unsupported", "too-large", "missing", "unreadable", "invalid"] as const)(
     "renders %s without image/text rows",
     (reason) => {
-      render(
-        <GitImagePreview
-          preview={{ kind: "fallback", reason, message: `${reason} image` }}
-          path="/a.png"
-        />,
-      );
-      expect(screen.getByRole("note").textContent).toBe(`${reason} image`);
+      const fallback = { kind: "fallback", reason, message: reason } as const;
+      render(imageView(fallback));
+      expect(screen.getByRole("note")).toHaveTextContent(fallback.message);
       expect(screen.queryByRole("img")).toBeNull();
     },
   );
 
   it("renders Cockpit inline image while refreshing without text diff navigation", () => {
-    render(
+    const { container } = render(
       <TaskCockpitGitDiffPreviewPane
         selectedFile={{ path: "/a.png", repoRelativePath: "a.png", status: "M" }}
         originalContent=""
@@ -53,7 +50,7 @@ describe("GitImagePreview", () => {
       />,
     );
     expect(screen.getByRole("img")).toBeTruthy();
-    expect(screen.queryByText("Loading diff")).toBeNull();
+    expect(container.querySelector(".empty-state")).toBeNull();
     expect(screen.queryByTestId("cockpit-git-read-only-diff-viewer")).toBeNull();
   });
 });

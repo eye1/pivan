@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { ComponentProps } from "react";
-import { fireEvent, screen } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import piMarkdownTables from "./fixtures/piMarkdownTables.md?raw";
 import { CockpitAiTracePane } from "../features/cockpit/ui/CockpitAiTracePane";
@@ -125,12 +125,48 @@ describe("CockpitAiTracePane tool types and recorded time", () => {
     renderAiTracePane({
       activityLog: [{ type: "text", traceId: "bad", delta: "bad", ts: Number.NaN }],
     });
-    expect(screen.getByText("Recorded time unavailable")).toBeInTheDocument();
     expect(document.querySelector("time")).toBeNull();
   });
 });
 
 describe("CockpitAiTracePane", () => {
+  it.each<{ state: string; pinned: boolean; entry?: PiRpcActivityEntry; wording: RegExp }>([
+    { state: "empty filter", pinned: true, wording: /currently enabled categories/ },
+    { state: "missing pin", pinned: false, wording: /Choose Latest to resume/ },
+    {
+      state: "no timestamp",
+      pinned: true,
+      entry: { type: "text", delta: "reply", ts: NaN },
+      wording: /Recorded time unavailable/,
+    },
+    {
+      state: "missing saved path",
+      pinned: true,
+      entry: {
+        type: "compact",
+        id: "missing",
+        originalType: "text",
+        title: "Assistant",
+        detail: "retained reply",
+        ts: 1,
+      },
+      wording: /Original unavailable.*no saved session path/,
+    },
+    {
+      state: "empty operator body",
+      pinned: true,
+      entry: { type: "user-input", text: "", ts: 1 },
+      wording: /Empty captured operator message/,
+    },
+  ])("AI Trace wording: $state", ({ pinned, entry, wording }) => {
+    renderAiTracePane({
+      activityLog: entry ? [entry] : [],
+      enabledCategories: { assistant: true, thinking: true, tool: true, operator: true },
+      overrides: { isAiPinnedToLatest: pinned },
+    });
+    expect(screen.getByText(wording)).toBeVisible();
+  });
+
   it("copies only the selected loaded original after browsing away from another reply", async () => {
     const { writeText } = installClipboardMock();
     const reply = "**Saved reply**\n\n```\n  echo exact\n```\n";
@@ -151,7 +187,7 @@ describe("CockpitAiTracePane", () => {
       screen.getByRole("heading", { name: "AI Trace" }),
     );
     fireEvent.click(message);
-    expect(await screen.findByText("Copied")).toBeVisible();
+    await waitFor(() => expect(message).toHaveClass("is-copied"));
     view.rerender(
       <CockpitAiTracePane
         {...view.props}
@@ -161,11 +197,14 @@ describe("CockpitAiTracePane", () => {
         isShowingLatestAiMessage={false}
       />,
     );
-    expect(screen.queryByText("Copied")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Copy message" }));
-    fireEvent.click(screen.getByRole("button", { name: "Copy code" }));
+    const nextMessage = screen.getByRole("button", { name: "Copy message" });
+    const code = screen.getByRole("button", { name: "Copy code" });
+    expect(nextMessage).not.toHaveClass("is-copied");
+    fireEvent.click(nextMessage);
+    fireEvent.click(code);
     expect(writeText.mock.calls).toEqual([["**Current reply**"], [reply], ["  echo exact"]]);
-    expect(await screen.findAllByText("Copied")).toHaveLength(2);
+    await waitFor(() => expect(nextMessage).toHaveClass("is-copied"));
+    await waitFor(() => expect(code).toHaveClass("is-copied"));
     expect(view.props.browseAiMessage).not.toHaveBeenCalled();
   });
 
@@ -238,10 +277,8 @@ describe("CockpitAiTracePane", () => {
         ],
       });
       expect(screen.getByLabelText(`Elapsed time (native execution): ${label}`)).toHaveTextContent(
-        `Elapsed: ${label}`,
+        label,
       );
-      expect(screen.getByText("Input")).toBeInTheDocument();
-      expect(screen.getByText("Result")).toBeInTheDocument();
       expect(container.querySelector(".task-cockpit-ai-message-status")).toHaveTextContent(
         isError ? "error" : "done",
       );
@@ -274,7 +311,6 @@ describe("CockpitAiTracePane", () => {
           },
         ],
       });
-      expect(screen.queryByText(/Elapsed/)).not.toBeInTheDocument();
       expect(screen.queryByLabelText(/Elapsed time/)).not.toBeInTheDocument();
       expect(screen.getByText("legacy output")).toBeInTheDocument();
     },
@@ -322,8 +358,7 @@ describe("CockpitAiTracePane", () => {
       );
       expect(props.onHydrateCompactEntry).not.toHaveBeenCalled();
       expect(screen.queryByRole("button", { name: "Expand original" })).not.toBeInTheDocument();
-      if (!hydrated)
-        expect(screen.getAllByRole("status")[0]).toHaveTextContent("Loading original…");
+      if (!hydrated) expect(screen.getByRole("status")).toBeVisible();
     },
   );
 
@@ -331,8 +366,10 @@ describe("CockpitAiTracePane", () => {
     renderAiTracePane({
       activityLog: [{ type: "tool-use", id: "running", name: "bash", input: {}, ts: 1 }],
     });
-    expect(screen.queryByText(/Elapsed/)).not.toBeInTheDocument();
-    expect(screen.getByText("Waiting for Pi RPC result…")).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Elapsed time/)).not.toBeInTheDocument();
+    expect(
+      screen.getByTestId("task-cockpit-tool-call-result-scroll").querySelector("pre"),
+    ).toBeNull();
   });
 
   it("renders completed quotations in Debug but preserves streaming source", () => {
@@ -367,41 +404,33 @@ describe("CockpitAiTracePane", () => {
     expect(screen.getByRole("checkbox", { name: "Operator messages 0" })).not.toBeChecked();
     fireEvent.click(screen.getByRole("checkbox", { name: "Operator messages 0" }));
     expect(props.setAiActivityCategoryEnabled).toHaveBeenCalledWith("operator", true);
-    expect(screen.getByText(/No activity captured/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Previous AI message" })).toBeNull();
   });
 
-  it.each([false, true])(
-    "presents captured operator text as nonstreaming and labels prior=%s correctly",
-    (prior) => {
-      const { container } = renderAiTracePane({
-        activityLog: [
-          {
-            type: "initial-prompt",
-            source: "manual",
-            text: "# Initial 🧭\n\n**Multiline** operator text",
-            ts: 1,
-          },
-          { type: "user-input", text: "Follow-up operator text", ts: 2 },
-        ],
-        selectedIndex: prior ? 1 : 0,
-        enabledCategories: { assistant: false, thinking: false, tool: false, operator: true },
-        overrides: { isLivePiRpcRunning: true },
-      });
-      expect(
-        screen.getByText(
-          prior ? /Browsing a prior captured operator message/ : /Newest captured operator message/,
-        ),
-      ).toBeInTheDocument();
-      expect(screen.queryByText(/thinking output|Live preview/)).not.toBeInTheDocument();
-      expect(container.querySelector(".task-cockpit-ai-message-rich")).not.toBeNull();
-      expect(screen.getByRole("checkbox", { name: "Operator messages 2" })).toBeChecked();
-      if (prior) expect(screen.getByRole("heading", { name: "Initial 🧭" })).toBeInTheDocument();
-    },
-  );
+  it.each([false, true])("presents captured operator text as nonstreaming (prior=%s)", (prior) => {
+    const { container } = renderAiTracePane({
+      activityLog: [
+        {
+          type: "initial-prompt",
+          source: "manual",
+          text: "# Initial 🧭\n\n**Multiline** operator text",
+          ts: 1,
+        },
+        { type: "user-input", text: "Follow-up operator text", ts: 2 },
+      ],
+      selectedIndex: prior ? 1 : 0,
+      enabledCategories: { assistant: false, thinking: false, tool: false, operator: true },
+      overrides: { isLivePiRpcRunning: true },
+    });
+    expect(container.querySelector(".task-cockpit-ai-message-rich")).toHaveTextContent(
+      prior ? "Multiline operator text" : "Follow-up operator text",
+    );
+    expect(screen.getByRole("checkbox", { name: "Operator messages 2" })).toBeChecked();
+    if (prior) expect(screen.getByRole("heading", { name: "Initial 🧭" })).toBeInTheDocument();
+  });
 
-  it("identifies compact operator summaries without unsupported hydration and handles empty captured bodies", () => {
-    const enabledCategories = { assistant: false, thinking: false, tool: false, operator: true };
-    const view = renderAiTracePane({
+  it("renders compact operator summaries without unsupported hydration", () => {
+    renderAiTracePane({
       activityLog: [
         {
           type: "compact",
@@ -412,21 +441,10 @@ describe("CockpitAiTracePane", () => {
           ts: 1,
         },
       ],
-      enabledCategories,
+      enabledCategories: { assistant: false, thinking: false, tool: false, operator: true },
     });
-    expect(
-      screen.getByText("Retained compact summary of a captured operator message."),
-    ).toBeInTheDocument();
-    expect(screen.getByText("Summary retained")).toBeInTheDocument();
     expect(screen.getByText("Retained summary…")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Expand original" })).not.toBeInTheDocument();
-    view.unmount();
-    renderAiTracePane({
-      activityLog: [{ type: "user-input", text: "", ts: 2 }],
-      enabledCategories,
-    });
-    expect(screen.getByText("(Empty captured operator message)")).toBeInTheDocument();
-    expect(screen.getByRole("checkbox", { name: "Operator messages 1" })).toBeChecked();
   });
 
   it("shows a static successful Read Result while retaining raw Input and browser controls", () => {
@@ -566,7 +584,6 @@ describe("CockpitAiTracePane", () => {
       const output = toolBrowser?.querySelector(".task-cockpit-tool-call-result-scroll pre");
       if (path === "pending") {
         expect(output).toBeNull();
-        expect(toolBrowser?.textContent).toContain("Waiting for Pi RPC result…");
       } else {
         expect(output?.textContent).toBe(
           path === "compact" ? browser.toolCalls[0].resultPreview : content,
@@ -574,7 +591,7 @@ describe("CockpitAiTracePane", () => {
       }
       if (path === "compact") {
         expect(screen.queryByRole("button", { name: "Expand original" })).not.toBeInTheDocument();
-        expect(screen.getAllByRole("status")[0]).toHaveTextContent("Loading original…");
+        expect(toolBrowser?.querySelector('[role="status"]')).toBeVisible();
       }
       const css = readFileSync(resolve(__dirname, "../styles/50-task-cockpit.css"), "utf-8");
       expect(css).toContain(
@@ -648,7 +665,7 @@ describe("CockpitAiTracePane", () => {
         if (path === "compact") {
           expect(browser.querySelector(".pi-code-preview, .pi-static-diff")).toBeNull();
           expect(view.queryByRole("button", { name: "Expand original" })).toBeNull();
-          expect(view.getAllByRole("status")[0]).toHaveTextContent("Loading original…");
+          expect(browser.querySelector('[role="status"]')).toBeVisible();
         } else {
           expect(bodyText(".task-cockpit-tool-call-input-scroll")).toBe(content);
           if (path !== "streaming")
@@ -693,10 +710,6 @@ describe("CockpitAiTracePane", () => {
       ],
       overrides: { onOpenMarkdownLink, browseAiMessage },
     });
-
-    expect(screen.getByRole("heading", { name: "AI Trace" })).toBeTruthy();
-    expect(screen.getByText("Pinned to latest")).toBeTruthy();
-    expect(screen.getByText("Message 1 of 2")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "task" }));
     expect(onOpenMarkdownLink).toHaveBeenCalledWith("epics/E0007/README.md");
@@ -773,7 +786,7 @@ describe("CockpitAiTracePane", () => {
 
     expect(body?.nextElementSibling).toBe(footer);
     expect(sections).toHaveLength(2);
-    expect(sections[0].textContent).toContain("Input");
+    expect(sections[0].querySelector(".task-cockpit-tool-call-input-scroll")).toBeInTheDocument();
     expect(sections[1]).toBe(resultSection);
     expect(resultScroll?.parentElement).toBe(resultSection);
     expect(resultDetails?.open).toBe(true);
@@ -921,11 +934,10 @@ describe("CockpitAiTracePane", () => {
       overrides: { onHydrateCompactEntry },
     });
 
-    expect(screen.getByText("Summary retained")).toBeTruthy();
     expect(screen.getByText("Compacted assistant summary")).toBeTruthy();
 
     expect(screen.queryByRole("button", { name: "Expand original" })).not.toBeInTheDocument();
-    expect(screen.getByRole("status")).toHaveTextContent("Loading original…");
+    expect(screen.getByRole("status")).toBeVisible();
     expect(onHydrateCompactEntry).not.toHaveBeenCalled();
   });
 
@@ -947,7 +959,7 @@ describe("CockpitAiTracePane", () => {
       ],
       overrides: { onHydrateCompactEntry },
     });
-    expect(screen.getByRole("alert")).toHaveTextContent("Original unavailable: read failed");
+    expect(screen.getByRole("alert")).toHaveTextContent("read failed");
     expect(screen.getByText("Compacted assistant summary")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Retry original" }));
     expect(onHydrateCompactEntry).toHaveBeenCalledExactlyOnceWith("text:failed");

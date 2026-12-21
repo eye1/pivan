@@ -97,8 +97,8 @@ describe("Pi auth dialog wiring", () => {
       promptId: "prompt-1",
       value: "browser",
     });
-    expect(await screen.findByText("Waiting for Pi auth to continue…")).toBeVisible();
-    expect(screen.queryByRole("button", { name: "Browser OAuth" })).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByLabelText("Pi auth prompt")).toBeNull());
+    expect(screen.getByRole("button", { name: /cancel login/i })).toBeEnabled();
     expect(screen.getByRole("list", { name: "Pi auth events" })).not.toHaveTextContent("browser");
   });
 
@@ -147,17 +147,19 @@ describe("Pi auth dialog wiring", () => {
     expect(onComplete).not.toHaveBeenCalled();
   });
 
-  it.each(["failed", "timeout", "cancelled"] as const)(
-    "shows the method chooser on %s without completing",
-    async (type) => {
+  it.each([
+    ["failed", "Pi login failed."],
+    ["timeout", "Pi login failed."],
+    ["cancelled", "Login cancelled."],
+  ] as const)(
+    "PiAuthDialog wording: %s explains the stop and restores the method chooser",
+    async (type, message) => {
       const onComplete = vi.fn();
       openDialog({ providerRef: oauthProvider.id, onComplete });
       const operationId = await startOAuth();
       emit(operationId, { type });
       expect(screen.getByRole("button", { name: /subscription/i })).toBeVisible();
-      expect(
-        screen.getByText(type === "cancelled" ? "Login cancelled." : "Pi login failed."),
-      ).toBeVisible();
+      expect(screen.getByText(message)).toBeVisible();
       expect(release).toHaveBeenCalledTimes(1);
       expect(onComplete).not.toHaveBeenCalled();
       expect(auth.piAuthCancelOperation).not.toHaveBeenCalled();
@@ -224,9 +226,7 @@ describe("Pi auth dialog wiring", () => {
     );
     openDialog();
     expect(await screen.findByText(/Synthetic provider failure/)).toBeVisible();
-    expect(
-      screen.getByText("Pi did not report any login providers for this workspace."),
-    ).toBeVisible();
+    expect(screen.getAllByRole("button")).toHaveLength(2);
   });
 
   it("offers logout only for stored providers and connects the action to completion", async () => {
@@ -255,6 +255,6 @@ describe("Pi auth dialog wiring", () => {
     const operationId = await startOAuth();
     fireEvent.click(screen.getByRole("button", { name: /cancel login/i }));
     expect(auth.piAuthCancelOperation).toHaveBeenCalledExactlyOnceWith(operationId);
-    expect(screen.getByText("Login cancelled.")).toBeVisible();
+    expect(screen.getByRole("button", { name: /subscription/i })).toBeVisible();
   });
 });

@@ -8,11 +8,9 @@ describe("ReadOnlyDiffViewer", () => {
 
     const viewer = screen.getByTestId("read-only-diff-viewer");
     expect(viewer.className).toContain("read-only-diff-viewer--split");
-    expect(screen.getByText("old")).toBeDefined();
-    expect(screen.getByText("new")).toBeDefined();
+    expect(viewer.querySelector(".read-only-diff-static--old")).toHaveTextContent("old");
+    expect(viewer.querySelector(".read-only-diff-static--new")).toHaveTextContent("new");
     expect(viewer.querySelectorAll(".read-only-diff-side-scroll")).toHaveLength(2);
-    expect(viewer.querySelector(".read-only-diff-static--old")).toBeDefined();
-    expect(viewer.querySelector(".read-only-diff-static--new")).toBeDefined();
   });
 
   it("renders a unified static diff when splitView is false", () => {
@@ -20,9 +18,7 @@ describe("ReadOnlyDiffViewer", () => {
 
     const viewer = screen.getByTestId("read-only-diff-viewer");
     expect(viewer.className).toContain("read-only-diff-viewer--unified");
-    expect(viewer.querySelector(".read-only-diff-static--unified")).toBeDefined();
-    expect(screen.getByText("old")).toBeDefined();
-    expect(screen.getByText("new")).toBeDefined();
+    expect(viewer.querySelector(".read-only-diff-static--unified")).toHaveTextContent(/old.*new/);
   });
 
   it.each([
@@ -165,30 +161,24 @@ describe("ReadOnlyDiffViewer", () => {
     expect(onModifiedLineNumberClick).toHaveBeenCalledWith(1, expect.anything());
   });
 
-  it("shows a safety message instead of rendering very large diffs", () => {
-    render(
-      <ReadOnlyDiffViewer
-        original={"a\nb\nc"}
-        modified={"d\ne\nf"}
-        maxRenderableLines={2}
-        maxRenderableChars={1_000}
-      />,
-    );
+  it.each([
+    { limit: "explicit", before: "a\nb\nc", after: "d\ne\nf", maxRenderableLines: 2 },
+    { limit: "default", before: "old\n".repeat(10_001), after: "new\n".repeat(10_001) },
+  ])(
+    "ReadOnlyDiffViewer wording: refuses diffs over the $limit line limit",
+    ({ before, after, maxRenderableLines }) => {
+      render(
+        <ReadOnlyDiffViewer
+          original={before}
+          modified={after}
+          maxRenderableLines={maxRenderableLines}
+        />,
+      );
 
-    expect(screen.getByText("Diff too large for inline preview")).toBeDefined();
-    expect(screen.queryByTestId("read-only-diff-empty-side")).toBeNull();
-    expect(screen.queryByText("a")).toBeNull();
-  });
-
-  it("fails closed before row-building for the documented default large-line limit", () => {
-    const original = Array.from({ length: 10_001 }, (_, idx) => `old ${idx}`).join("\n");
-    const modified = Array.from({ length: 10_001 }, (_, idx) => `new ${idx}`).join("\n");
-
-    render(<ReadOnlyDiffViewer original={original} modified={modified} />);
-
-    expect(screen.getByText("Diff too large for inline preview")).toBeDefined();
-    expect(screen.queryByText("old 0")).toBeNull();
-  });
+      expect(screen.getByRole("note")).toHaveTextContent("Diff too large for inline preview");
+      expect(screen.queryByRole("table")).toBeNull();
+    },
+  );
 
   it("routes modified line-number clicks in normal split diffs", () => {
     const onModifiedLineNumberClick = vi.fn();

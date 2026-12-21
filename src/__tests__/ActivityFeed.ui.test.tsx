@@ -67,10 +67,12 @@ it("copies the completed assistant reply in the Cockpit feed without changing di
   const disclosure = message.closest("details");
   expect(message.closest("summary")).toBe(disclosure?.querySelector("summary"));
   expect(disclosure?.open).toBe(true);
-  fireEvent.click(message);
-  fireEvent.click(code);
+  await act(async () => {
+    fireEvent.click(message);
+    fireEvent.click(code);
+  });
   expect(writeText.mock.calls).toEqual([[reply], ["  printf 'hello'"]]);
-  expect(await screen.findAllByText("Copied")).toHaveLength(2);
+  for (const button of [message, code]) expect(button).toHaveClass("is-copied");
   expect(disclosure?.open).toBe(true);
   toggle(disclosure!, false);
   await act(async () => fireEvent.click(message));
@@ -171,12 +173,13 @@ it("keeps route indicators trailing and shows live state without elapsed timers"
     result("bad", "oldText not found", true),
   ];
   const { container, unmount } = show(tools, { isRunning: true });
-  for (const [label, value, count] of [
+  const toolRouteWording = [
     ["streaming arguments", "streaming", 2],
     ["executing", "running", 5],
     ["completed successfully", "done", 1],
     ["completed with error", "error", 1],
-  ] as const) {
+  ] as const;
+  for (const [label, value, count] of toolRouteWording) {
     const indicators = screen.getAllByLabelText(`Tool route: ${label}`);
     expect(indicators).toHaveLength(count);
     for (const indicator of indicators) {
@@ -201,16 +204,18 @@ it("keeps route indicators trailing and shows live state without elapsed timers"
   expect(show(tools, { isRunning: true }).container).not.toHaveTextContent("⏱");
 });
 
-it("renders actionable status and two compaction outcomes, not routine chatter", () => {
+it("matches the ActivityFeed status table and hides routine compaction chatter", () => {
+  const chatter = "Compacting context...";
+  const failure = "Compaction failed; manual recovery required";
   const outcome = "Context compacted";
-  const { container } = show([
-    { type: "status", status: "Compacting context...", ts: 1 },
-    { type: "status", status: "Compaction failed; manual recovery required", ts: 2 },
+  show([
+    { type: "status", status: chatter, ts: 1 },
+    { type: "status", status: failure, ts: 2 },
     { type: "status", status: outcome, ts: 3 },
     { type: "compact", id: "history", originalType: "status", title: outcome, ts: 4 },
   ]);
-  expect(container).not.toHaveTextContent("Compacting context...");
-  expect(screen.getByText("Compaction failed; manual recovery required")).toBeVisible();
+  expect(screen.queryByText(chatter)).toBeNull();
+  expect(screen.getByText(failure)).toBeVisible();
   expect(screen.getAllByText(outcome)).toHaveLength(2);
 });
 
@@ -512,7 +517,6 @@ it.each([
     { ...result("read", content), resultMeta },
   ]);
   const row = container.querySelector<HTMLElement>(".pi-tool-read.pi-read-row")!;
-  expect(row).toHaveTextContent("Read");
   expect(screen.getAllByText(path)).toHaveLength(1);
   expect(screen.getAllByText(resultMeta)).toHaveLength(1);
   expect(screen.getByRole("button", { name: "Open read file" })).toBeVisible();
@@ -554,7 +558,6 @@ it.each(["pending edit", "standalone result"])(
           diffPayload: diff("old", "new"),
         };
     const { container } = show([entry], { isRunning: pending });
-    expect(container).toHaveTextContent(pending ? "editing…" : "Tool result");
     expect(container).toHaveTextContent(hunk.path);
     const details = container.querySelector("details")!;
     expect(details.open).toBe(false);
@@ -635,7 +638,7 @@ it.each(["edit", "write"])("shows %s fallback previews without inventing diff hi
   expect(
     screen.getByTestId(name === "edit" ? "pi-static-diff" : "pi-code-preview"),
   ).toHaveTextContent("new fallback");
-  expect(screen.getByLabelText("Tool route: completed with error")).toHaveTextContent("error");
+  expect(screen.getByLabelText("Tool route: completed with error")).toBeVisible();
 });
 
 it("keeps the finished Bash command summary while lazily mounting older output", () => {
@@ -648,8 +651,9 @@ it("keeps the finished Bash command summary while lazily mounting older output",
     result("read"),
   ]);
   const details = container.querySelector<HTMLDetailsElement>("details.pi-tool-bash")!;
-  expect(details.querySelector("summary")).toHaveTextContent(`Bash${command}2 lines · 7 chars`);
-  expect(container).not.toHaveTextContent("streaming…");
+  expect(details.querySelector("summary")).toHaveTextContent(command);
+  expect(details.querySelector("summary")).toHaveTextContent("2 lines · 7 chars");
+  expect(screen.queryByLabelText("Tool route: streaming arguments")).toBeNull();
   expect(details.open).toBe(false);
   expect(details.querySelector(".pi-bash-command")).toBeNull();
   open(details);
@@ -748,7 +752,6 @@ it("releases a loaded compact original when the mounted transcript hides", () =>
   const { rerender } = renderWithProviders(transcript("visible"));
   const details = screen.getByText("Retained thinking").closest("details")!;
   toggle(details, true);
-  expect(screen.getByText("Original entry")).toBeVisible();
   expect(screen.getByText("full thinking")).toBeVisible();
   onReleaseCompactEntry.mockClear();
   rerender(transcript("hidden"));

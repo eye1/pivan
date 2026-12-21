@@ -209,9 +209,8 @@ describe("ProjectTreePanel", () => {
     });
 
     expect(screen.getByText("docs")).toBeDefined();
-    expect(screen.getByText("readme.md")).toBeDefined();
     expect(screen.getByText("loading")).toBeDefined();
-    expect(screen.getByText("readme.md").closest("button")?.className).toContain("active");
+    expect(screen.getByText("readme.md").closest("button")).toHaveClass("active");
   });
 
   it("routes directory clicks through controlled expansion and file clicks through onOpenFile", () => {
@@ -466,9 +465,8 @@ describe("ProjectTreePanel", () => {
       fireEvent.click(screen.getByText("Remove worktree…"));
     };
     open();
-    await screen.findByText("task-branch");
+    expect(await screen.findByText("task-branch")).toBeVisible();
     expect(screen.getByRole("button", { name: "Remove worktree" })).not.toBeDisabled();
-    expect(screen.getByText("task-branch")).toBeDefined();
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(sourceService.removeSourceWorktree).not.toHaveBeenCalled();
     expect(store.getState().sourceBrowser.selected).toBe(checkout.path);

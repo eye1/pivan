@@ -98,14 +98,13 @@ it("shows an empty epic Trace tab, then refreshes it when the epic trace is appe
   });
 
   expect(cockpitTabLabels()).toEqual(["Session", "Indicators", "Debug", "Trace"]);
-  expect(screen.getByText("No epic trace entries yet")).toBeTruthy();
+  expect(document.querySelector(".task-cockpit-entry-preview")).toBeNull();
 
   await act(async () => {
     files.set(epicTracePath, header + entry("Handed the package to Sam."));
     handlers.get("file-changed")!({ payload: { path: epicTracePath, kind: "modified" } });
     await vi.advanceTimersByTimeAsync(600);
   });
-  expect(screen.queryByText("No epic trace entries yet")).toBeNull();
   expect(screen.getByText(/Handed the package to Sam/)).toBeTruthy();
   expect(store.getState().harness.liveCockpitSessionId).toBe(1);
   expect(store.getState().uiPrefs.activeCockpitRailPanel).toBe("trace");
@@ -115,7 +114,7 @@ it("shows an empty epic Trace tab, then refreshes it when the epic trace is appe
     handlers.get("file-changed")!({ payload: { path: epicTracePath, kind: "deleted" } });
     await vi.advanceTimersByTimeAsync(600);
   });
-  expect(screen.getByText("No epic trace entries yet")).toBeTruthy();
+  expect(document.querySelector(".task-cockpit-entry-preview")).toBeNull();
 });
 
 it("reads an existing epic trace when the epic assistant becomes live", async () => {

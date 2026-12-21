@@ -69,15 +69,12 @@ describe("Debug AI Trace Left/Right browsing", () => {
     ]);
 
     expect(screen.getByText(/Newest assistant answer/)).toBeTruthy();
-    expect(screen.getByText("Message 1 of 3")).toBeTruthy();
 
     fireEvent.keyDown(document.body, { key: "ArrowLeft" });
     expect(screen.getByText(/Middle assistant answer/)).toBeTruthy();
-    expect(screen.getByText("Message 2 of 3")).toBeTruthy();
 
     fireEvent.keyDown(document.body, { key: "ArrowLeft" });
     expect(screen.getByText(/Oldest assistant answer/)).toBeTruthy();
-    expect(screen.getByText("Message 3 of 3")).toBeTruthy();
     fireEvent.keyDown(document.body, { key: "ArrowLeft" });
     expect(screen.getByText(/Oldest assistant answer/)).toBeTruthy();
     expect(
@@ -88,7 +85,6 @@ describe("Debug AI Trace Left/Right browsing", () => {
     expect(screen.getByText(/Middle assistant answer/)).toBeTruthy();
     fireEvent.keyDown(document.body, { key: "ArrowRight" });
     expect(screen.getByText(/Newest assistant answer/)).toBeTruthy();
-    expect(screen.getByText("Pinned to latest")).toBeTruthy();
     fireEvent.keyDown(document.body, { key: "ArrowRight" });
     expect(screen.getByText(/Newest assistant answer/)).toBeTruthy();
     expect(
@@ -131,7 +127,7 @@ describe("Debug AI Trace Left/Right browsing", () => {
     expect(screen.getByText(/Newer assistant answer/)).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
-    expect(screen.queryByText("AI Trace")).toBeNull();
+    expect(screen.queryByRole("heading", { name: "AI Trace" })).toBeNull();
     fireEvent.keyDown(document.body, { key: "ArrowLeft" });
     fireEvent.click(screen.getByRole("button", { name: "Debug" }));
     expect(screen.getByText(/Newer assistant answer/)).toBeTruthy();

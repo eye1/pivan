@@ -119,24 +119,7 @@ def test_pivan_ci_owns_portable_harness_tests():
                 f"-q -n 4 --dist=worksteal --harness-batch={batch}") in job
         assert "continue-on-error" not in job
     assert text.count("run: python3 -m pytest ") == 2
-    gate = text.split("  harness-tooling:", 1)[1].split("  rust-checks:", 1)[0]
-    assert "needs: [classify-changes, harness-batch-1, harness-batch-2]" in gate
-    assert "always() && needs.classify-changes.outputs.harness_ci == 'true'" in gate
-    assert "python3" not in gate
     assert "find tools/pivan-harness/runtime" in text
-
-
-@pytest.mark.parametrize("batch1,batch2", [
-    ("success", "success"),
-    *[(bad, "success") for bad in ("failure", "cancelled", "skipped", "")],
-    *[("success", bad) for bad in ("failure", "cancelled", "skipped", "")],
-])
-def test_harness_logical_gate_requires_both_actual_successes(batch1, batch2):
-    gate = WORKFLOW.read_text().split("  harness-tooling:", 1)[1].split("  rust-checks:", 1)[0]
-    script = textwrap.dedent(gate.split("        run: |\n", 1)[1])
-    result = subprocess.run(["/bin/bash", "-e", "-c", script], capture_output=True, text=True,
-                            env={**os.environ, "BATCH_1": batch1, "BATCH_2": batch2})
-    assert (result.returncode == 0) == (batch1 == batch2 == "success"), result.stdout + result.stderr
 
 
 def branch_push_patterns():
@@ -343,7 +326,7 @@ def test_push_ci_bounds_every_job_and_preserves_rust_setup():
     jobs = re.split(r"^  ([\w-]+):\n", text.split("jobs:\n", 1)[1], flags=re.M)
     expected = {"classify-changes": 5, "node-checks": 20,
                 "harness-batch-1": 20, "harness-batch-2": 20,
-                "harness-tooling": 5, "rust-checks": "${{ matrix.timeout }}", "required-ci": 5}
+                "rust-checks": "${{ matrix.timeout }}", "required-ci": 5}
     actual = {}
     for name, body in zip(jobs[1::2], jobs[2::2]):
         matches = re.findall(r"^    timeout-minutes: (.+)$", body, re.M)

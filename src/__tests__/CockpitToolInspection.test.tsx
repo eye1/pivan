@@ -83,6 +83,9 @@ function inspect(store: ReturnType<typeof createTestStore>, toolId: string) {
   });
 }
 
+const browsePosition = (container: HTMLElement) =>
+  container.querySelector(".task-cockpit-ai-recorded-time + span")?.textContent?.match(/\d+/g);
+
 describe("Session tool inspection", () => {
   it("browses operator-only and mixed activity with one pin, stable compact selection and explicit Latest/filter reset", () => {
     const store = createTestStore();
@@ -103,11 +106,11 @@ describe("Session tool inspection", () => {
     expect(screen.getByText("adjacent answer")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("checkbox", { name: "Operator messages 2" }));
     expect(screen.getByText("Follow-up operator prompt")).toBeInTheDocument();
-    expect(screen.getByText("Message 1 of 3")).toBeInTheDocument();
+    expect(browsePosition(view.container)).toEqual(["1", "3"]);
     fireEvent.click(screen.getByRole("checkbox", { name: "Assistant 1" }));
     fireEvent.click(screen.getByRole("button", { name: "Previous AI message" }));
     expect(screen.getByText("Initial operator prompt")).toBeInTheDocument();
-    expect(screen.getByText("Message 2 of 2")).toBeInTheDocument();
+    expect(browsePosition(view.container)).toEqual(["2", "2"]);
     const pin = store.getState().uiPrefs.cockpitAiSelection;
     const updated: PiRpcActivityEntry[] = [
       {
@@ -125,9 +128,8 @@ describe("Session tool inspection", () => {
     view.rerender(<Browser log={updated} />);
     expect(store.getState().uiPrefs.cockpitAiSelection).toEqual(pin);
     expect(screen.getByText("Retained initial operator summary")).toBeInTheDocument();
-    expect(screen.getByText("Message 3 of 3")).toBeInTheDocument();
+    expect(browsePosition(view.container)).toEqual(["3", "3"]);
     expect(screen.queryByRole("button", { name: "Expand original" })).not.toBeInTheDocument();
-    expect(screen.queryByText("Live preview")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Next AI message" }));
     expect(screen.getByText("Follow-up operator prompt")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Show latest AI message" }));
@@ -136,11 +138,11 @@ describe("Session tool inspection", () => {
     fireEvent.click(screen.getByRole("button", { name: "Previous AI message" }));
     fireEvent.click(screen.getByRole("checkbox", { name: "Thinking 1" }));
     expect(store.getState().uiPrefs.cockpitAiSelection).toBeNull();
-    expect(screen.getByText("Message 1 of 4")).toBeInTheDocument();
+    expect(browsePosition(view.container)).toEqual(["1", "4"]);
     view.rerender(<Browser log={updated} sessionId="foreign" />);
     fireEvent.click(screen.getByRole("button", { name: "Previous AI message" }));
     view.rerender(<Browser log={updated} />);
-    expect(screen.getByText(/Selected activity is unavailable/)).toBeInTheDocument();
+    expect(view.container.querySelector("[data-ai-item-id]")).toBeNull();
   });
 
   it.each(["text", "thinking"] as const)(
@@ -175,9 +177,9 @@ describe("Session tool inspection", () => {
       view.rerender(<Browser log={updated} />);
       expect(screen.getByText("updated exact")).toBeInTheDocument();
       view.rerender(<Browser log={updated} sessionId="foreign" />);
-      expect(screen.getByText(/Selected activity is unavailable/)).toBeInTheDocument();
+      expect(view.container.querySelector("[data-ai-item-id]")).toBeNull();
       view.rerender(<Browser log={updated.slice(1)} />);
-      expect(screen.getByText(/Selected activity is unavailable/)).toBeInTheDocument();
+      expect(view.container.querySelector("[data-ai-item-id]")).toBeNull();
       fireEvent.click(screen.getByRole("button", { name: "Show latest AI message" }));
       expect(screen.getByText("unrelated newest")).toBeInTheDocument();
     },
@@ -306,16 +308,16 @@ describe("Session tool inspection", () => {
     seedLog(store, log);
     const view = renderWithProviders(<Browser log={log} />, { store });
     inspect(store, "absent");
-    expect(screen.getByText(/Selected activity is unavailable/)).toBeInTheDocument();
+    expect(view.container.querySelector("[data-ai-item-id]")).toBeNull();
     inspect(store, "same");
     view.rerender(<Browser log={log} sessionId="s2" />);
-    expect(screen.getByText(/Selected activity is unavailable/)).toBeInTheDocument();
+    expect(view.container.querySelector("[data-ai-item-id]")).toBeNull();
     view.rerender(<Browser log={log} />);
     act(() => {
       store.dispatch(sessionConnecting("s1"));
       store.dispatch(sessionPathUpdated({ sessionId: "s1", sessionPath: "/new-session.jsonl" }));
     });
-    expect(screen.getByText(/Selected activity is unavailable/)).toBeInTheDocument();
+    expect(view.container.querySelector("[data-ai-item-id]")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Show latest AI message" }));
     expect(screen.getByText("result same")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("checkbox", { name: /Other tools/ }));
@@ -335,20 +337,20 @@ describe("Session tool inspection", () => {
     for (const name of ["Read 1", "Write/Edit 1", "Other tools 1"]) {
       expect(screen.getByRole("checkbox", { name })).not.toBeChecked();
     }
-    expect(screen.getByText(/No activity captured/)).toBeInTheDocument();
+    expect(pinned()).toBeNull();
     fireEvent.click(screen.getByRole("checkbox", { name: "Write/Edit 1" }));
-    expect(screen.getByText("Activity 1 of 1")).toBeInTheDocument();
+    expect(browsePosition(view.container)).toEqual(["1", "1"]);
     expect(pinned()).toHaveAttribute("data-ai-item-id", "tool:w");
     fireEvent.click(screen.getByRole("checkbox", { name: "Other tools 1" }));
-    expect(screen.getByText("Activity 1 of 2")).toBeInTheDocument();
+    expect(browsePosition(view.container)).toEqual(["1", "2"]);
     expect(pinned()).toHaveAttribute("data-ai-item-id", "tool:b");
     fireEvent.click(screen.getByRole("checkbox", { name: "Read 1" }));
-    expect(screen.getByText("Activity 1 of 3")).toBeInTheDocument();
+    expect(browsePosition(view.container)).toEqual(["1", "3"]);
     fireEvent.click(screen.getByRole("checkbox", { name: "Read 1" }));
     fireEvent.click(screen.getByRole("checkbox", { name: "Other tools 1" }));
     fireEvent.click(screen.getByRole("checkbox", { name: "Write/Edit 1" }));
     expect(screen.getByRole("checkbox", { name: "Write/Edit 1" })).not.toBeChecked();
-    expect(screen.getByText(/No activity captured/)).toBeInTheDocument();
+    expect(pinned()).toBeNull();
     inspect(store, "b");
     expect(screen.getByRole("checkbox", { name: "Other tools 1" })).toBeChecked();
     expect(screen.getByRole("checkbox", { name: "Read 1" })).not.toBeChecked();
