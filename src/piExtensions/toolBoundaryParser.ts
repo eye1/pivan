@@ -28,7 +28,7 @@ type Runtime = {
   };
   Language: { load(path: string): Promise<unknown> };
 };
-const versions = { "web-tree-sitter": "0.27.1", "tree-sitter-bash": "0.25.1" };
+const versions = { "web-tree-sitter": "0.27.3", "tree-sitter-bash": "0.25.1" };
 const loaded = new Map<string, Promise<{ runtime: Runtime; language: unknown }>>();
 
 async function load(root: string) {

@@ -228,7 +228,7 @@ const report = {
   extensionAssetSha256: digest.digest("hex"),
   nativeStartupSha256: manifest.startupSha256,
   packageVersion: "1.10.0",
-  parser: "web-tree-sitter 0.27.1 / tree-sitter-bash 0.25.1",
+  parser: "web-tree-sitter 0.27.3 / tree-sitter-bash 0.25.1",
   shadow: reviewedShadow,
   authoredToolCalls: calls,
   liveSdkSessions: 1,
