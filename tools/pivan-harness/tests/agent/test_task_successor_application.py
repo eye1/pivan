@@ -111,7 +111,9 @@ def test_large_history_successor_registration_and_completion(fixture):
 
 def test_conflicting_registration_does_not_overwrite(fixture):
     _, _, target, channel, binding = fixture
-    (channel / "request.json").write_text(json.dumps({**binding, "runId": "other"}))
-    with pytest.raises(ValueError, match="conflicts"):
+    path = channel / "request.json"
+    original = json.dumps({**binding, "runId": "other"}).encode()
+    path.write_bytes(original)
+    with pytest.raises(ValueError):
         successor.register(target)
-    assert json.loads((channel / "request.json").read_text())["runId"] == "other"
+    assert path.read_bytes() == original

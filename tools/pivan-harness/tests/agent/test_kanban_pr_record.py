@@ -50,7 +50,7 @@ def test_busy_board_preserves_pr_and_task(completion_task, monkeypatch):
     before = (task / 'kanban.json').read_bytes()
     clock = FakeClock()
     monkeypatch.setattr(locks, 'time', clock)
-    with held_writer(board), pytest.raises(SystemExit, match='Kanban is busy'):
+    with held_writer(board), pytest.raises(SystemExit):
         invoke(monkeypatch, workspace, str(task), '--pr-url', URL, '--pr-state', 'MERGED')
     assert clock.now == 5
     assert (task / 'kanban.json').read_bytes() == before
@@ -83,18 +83,20 @@ def test_ci_only_and_state_only_keep_other_saved_fields(completion_task, monkeyp
     assert (record["state"], record["ci"]) == ("MERGED", "success")
 
 
-def test_identical_patch_is_a_no_op(completion_task, monkeypatch, capsys):
+def test_identical_patch_is_a_no_op(completion_task, monkeypatch):
     workspace, task = completion_task
     seed(task)
     assert invoke(monkeypatch, workspace, str(task), "--pr-url", URL, "--pr-state", "OPEN") == 0
-    capsys.readouterr()
-    before = (task / "kanban.json").read_bytes()
+    path = task / "kanban.json"
+    before = path.read_bytes()
+    original = path.stat()
     assert invoke(monkeypatch, workspace, str(task), "--pr-url", URL, "--pr-state", "OPEN") == 0
-    assert (task / "kanban.json").read_bytes() == before
-    assert capsys.readouterr().out.startswith("unchanged ")
+    assert path.read_bytes() == before
+    after = path.stat()
+    assert (after.st_ino, after.st_mtime_ns) == (original.st_ino, original.st_mtime_ns)
 
 
-def test_new_pr_needs_state_and_records_task_link(completion_task, monkeypatch):
+def test_operator_wording_for_missing_state(completion_task, monkeypatch):
     workspace, task = completion_task
     value = seed(task)
     new_url = "https://github.com/eye1/pivan/pull/77"

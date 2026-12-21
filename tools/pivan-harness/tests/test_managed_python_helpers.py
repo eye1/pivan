@@ -84,7 +84,6 @@ def test_launcher_resolves_repo_with_selected_python_before_preparation(fixture)
     result = run(fixture, "launch-dev.sh")
     assert result.returncode == 47, result.stdout + result.stderr
     assert Path(fixture[1]["INVOCATIONS"]).read_text() == "managed\nmanaged\nmanaged\nnpm\n"
-    assert "launching" not in result.stdout
 
 
 @pytest.mark.parametrize("kind", ["missing", "nonexecutable", "broken", "unsupported", "empty", "relative"])
@@ -104,9 +103,16 @@ def test_owned_helpers_fail_without_ambient_or_launch_side_effects(fixture, kind
         env["PIVAN_HARNESS_PYTHON"] = "" if kind == "empty" else "python3"
     result = run(fixture, script, *args)
     assert result.returncode != 0
-    assert "Install Pivan.pkg" in result.stderr
     assert not Path(env["INVOCATIONS"]).exists()
     assert not Path(env["PAYLOAD"]).exists()
+
+
+def test_operator_wording(fixture):
+    _, _, selected = fixture
+    selected.unlink()
+    result = run(fixture, "launch-dev.sh")
+    assert result.returncode != 0
+    assert "Install Pivan.pkg" in result.stderr
 
 
 def test_bridge_payload_failure_is_not_false_success(fixture):

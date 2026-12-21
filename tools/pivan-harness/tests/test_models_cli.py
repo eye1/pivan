@@ -47,16 +47,20 @@ def test_catalog_help_invalid_arguments_and_no_channel(monkeypatch):
     assert "models" in run_cli("--help").stdout
     assert "task-start --model" in run_cli("help", "models").stdout
     assert result(run_cli("models", SECRET))["status"] == "rejected"
+    assert result(run_cli("models"))["status"] == "unavailable"
+
+
+def test_operator_wording(monkeypatch):
+    monkeypatch.delenv("PIVAN_TASK_START_CHANNEL", raising=False)
     failure = result(run_cli("models"))
-    assert failure["status"] == "unavailable" and "Upgrade" in failure["message"]
+    assert "Upgrade" in failure["message"]
 
 
 def test_old_and_revoked_origins_do_not_submit(origin):
     (origin / "create-revoked.json").write_text('{"taskCreateSession":1,"revoked":true}')
     assert result(run_cli("models"))["status"] == "rejected"
     (origin / "models-context.json").unlink()
-    failure = result(run_cli("models"))
-    assert failure["status"] == "unavailable" and "Upgrade" in failure["message"]
+    assert result(run_cli("models"))["status"] == "unavailable"
     assert not (origin / "models-request.json").exists()
 
 

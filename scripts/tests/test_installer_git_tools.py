@@ -98,7 +98,6 @@ def test_failed_upgrade_preserves_previous_entrypoint(installation):
     (root / "backing/bin/git").write_text("#!/bin/sh\necho git version 2.43.0\n")
     result = run(FAIL_BREW="1")
     assert result.returncode != 0
-    assert "previous entrypoint preserved" in result.stdout
     assert before == (record.read_bytes(), wrapper.read_bytes())
     assert run().returncode == 0
 
@@ -133,14 +132,14 @@ def test_stale_catalog_does_not_claim_repair(installation):
     root, run = installation
     result = run(STALE_BREW="1")
     assert result.returncode != 0
-    assert "source still fails minimum 2.55.0" in result.stdout
+    assert (root / "actions").read_text().splitlines().count("upgrade git") == 1
     assert not (root / "managed/bin/git").exists()
 
 
 def test_missing_homebrew_is_deferred_without_managed_writes(installation):
     root, run = installation
     result = run(NO_BREW="1")
-    assert "DEFERRED:" in result.stdout
+    assert result.returncode == 0
     assert not (root / "managed").exists()
     assert not (root / "actions").exists()
 

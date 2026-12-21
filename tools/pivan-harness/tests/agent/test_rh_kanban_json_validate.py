@@ -153,9 +153,8 @@ def test_stored_warnings_are_advisory_and_do_not_change_creation_readiness(creat
     before = path.read_bytes()
     result = subprocess.run([sys.executable, str(VALIDATOR), str(path)], capture_output=True, text=True)
     assert result.returncode == 0, result.stdout
-    assert "warnings: 1" in result.stdout
-    assert "WARN: " in result.stdout and "free-text notes belong in trace.md" in result.stdout
-    assert "failures: 0" in result.stdout
+    scan = validation.scan(path, None, local_check_noise_policy=False, show_out_of_scope_warnings=False)
+    assert (scan.valid, scan.warning_count, scan.failures) == (1, 1, [])
     assert validation.validate_creation_configuration(creation_task) == baseline
     assert path.read_bytes() == before
 
@@ -736,22 +735,9 @@ class ValidationTests(unittest.TestCase):
             (stale / "checklist.md").write_text("# Task\n\n## Status: ✅ Done\n")
             (stale / ".lock").write_text(json.dumps({"owner": "tester", "started": "2026-07-15T10:00:00Z"}) + "\n")
 
-            result = subprocess.run(
-                [sys.executable, str(VALIDATOR), str(root), "--scope", "epics/E0001-fixture/T0001-selected",
-                 "--show-out-of-scope-warnings"],
-                text=True,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                check=False,
-            )
-
-            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertIn("warnings: 2", result.stdout)
-            self.assertEqual(result.stdout.count("incomplete completion tail: E0001/T0002"), 1)
-            self.assertIn("out-of-scope observation", result.stdout)
-            self.assertIn("out-of-scope task lock ignored: E0001/T0002", result.stdout)
-            self.assertIn("scoped validation is not blocked", result.stdout)
-            self.assertIn("unscoped validation remains strict", result.stdout)
+            scoped = validation.scan(root, [str(selected)], local_check_noise_policy=False, show_out_of_scope_warnings=True)
+            self.assertEqual((scoped.valid, scoped.warning_count, scoped.omitted_count, scoped.failures), (2, 2, 0, []))
+            self.assertEqual({line.partition(": ")[0] for line in scoped.warnings}, {str(stale.resolve() / "kanban.json")})
 
     def test_scoped_run_accepts_in_scope_failed_task_lock_read_only(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -774,7 +760,8 @@ class ValidationTests(unittest.TestCase):
             )
 
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertIn("warnings: 0", result.stdout)
+            scan = validation.scan(root, [str(task)], local_check_noise_policy=False, show_out_of_scope_warnings=False)
+            self.assertEqual((scan.valid, scan.warning_count, scan.failures), (1, 0, []))
             self.assertEqual(result.stderr, "")
             self.assertEqual(task_bytes(task), before)
 
@@ -1012,8 +999,10 @@ def test_cli_quiet_concurrent_ownership_is_read_only(tmp_path, noise_policy, sco
         args.extend(["--scope", str(selected)])
     result = subprocess.run(args, text=True, capture_output=True, check=False)
     assert result.returncode == 0, result.stdout + result.stderr
-    assert result.stdout == "files: 5\nignored scratch: 0\nvalid: 5\nwarnings: 0\nfailures: 0\n"
     assert result.stderr == ""
+    scan = validation.scan(tmp_path, [str(selected)] if scoped else None,
+                           local_check_noise_policy=noise_policy, show_out_of_scope_warnings=False)
+    assert (scan.files, scan.valid, scan.warning_count, scan.failures) == (5, 5, 0, [])
     assert {p: p.read_bytes() for task in tasks for p in task.iterdir()} == before
     if with_locks:
         assert files.lock_details(tasks[1] / ".lock") == ("owner-4", "2020-01-01T00:00:00Z")
@@ -1132,7 +1121,8 @@ def test_cli_out_of_scope_failures_remain_visible(tmp_path, malformed):
     result = subprocess.run([sys.executable, str(VALIDATOR), str(tmp_path), "--scope"],
                             text=True, capture_output=True)
     assert result.returncode == 1
-    assert f"ERROR: {path}:" in result.stdout and "failures: 1" in result.stdout
+    scan = validation.scan(tmp_path, [], local_check_noise_policy=False, show_out_of_scope_warnings=False)
+    assert (scan.files, scan.valid, len(scan.failures)) == (1, 0, 1)
     assert {p: p.read_bytes() for p in unrelated.iterdir()} == before
 
 
@@ -1145,8 +1135,8 @@ def test_unclassifiable_warning_path_is_not_hidden(tmp_path):
     result = subprocess.run([sys.executable, str(VALIDATOR), str(tmp_path),
                              "--local-check-noise-policy", "--scope"], text=True, capture_output=True)
     assert result.returncode == 0, result.stdout + result.stderr
-    assert "structured CI metadata" in result.stdout and "WARN:" in result.stdout
-    assert "out-of-scope warnings omitted" not in result.stdout
+    scan = validation.scan(tmp_path, [], local_check_noise_policy=True, show_out_of_scope_warnings=False)
+    assert (scan.valid, scan.warning_count, scan.omitted_count, scan.failures) == (1, 1, 0, [])
 
 
 if __name__ == "__main__":

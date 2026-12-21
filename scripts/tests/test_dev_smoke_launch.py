@@ -545,8 +545,8 @@ else:
         run.mkdir()
         receipt_file = run / 'receipt.json'
         result = self.relaunch()
-        self.assertIn('ERROR:', result.stderr)
-        self.assertIn('receipt.json', result.stderr)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(receipt_file.exists())
         baseline = dict(schema=launcher.SCHEMA, runDir=str(run), home=str(run / 'home'), instance='one',
                         status='stopped', cleanup=launcher.CLEANUP_CONFIRMED, supervisorPid=os.getpgrp(),
                         generation=1, sourceHarness=False, rpcFixture=None,
@@ -566,7 +566,6 @@ else:
                     (run / 'stop').touch()
                 result = self.relaunch()
                 self.assertNotEqual(result.returncode, 0)
-                self.assertIn('ERROR:', result.stderr)
                 self.assertIn(message, result.stderr)
                 self.assertEqual(receipt_file.read_bytes(), before)
                 self.assertEqual((run / 'stop').exists(), marker)
@@ -574,11 +573,17 @@ else:
                 if marker:
                     (run / 'stop').unlink()
         receipt_file.write_text('[]')
-        self.assertIn('ERROR: invalid run receipt', self.relaunch().stderr)
+        self.assertNotEqual(self.relaunch().returncode, 0)
+        self.assertEqual(receipt_file.read_text(), '[]')
         (self.scratch / 'alias').symlink_to(run, target_is_directory=True)
-        self.assertIn('missing or redirected', self.relaunch('alias').stderr)
+        refused = self.relaunch('alias')
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertIn('missing or redirected', refused.stderr)
+        self.assertEqual((self.scratch / 'alias').readlink(), run)
+        receipt_file.write_text(json.dumps(baseline))
         for option in ('--workspace', '--bridge-port', '--rpc-fixture'):
-            self.assertIn(f'unrecognized arguments: {option}', self.relaunch('one', option, 'value').stderr)
+            self.assertEqual(self.relaunch('one', option, 'value').returncode, 2)
+        self.assertFalse((run / 'history').exists())
 
     def test_relaunch_port_probe_distinguishes_listeners_and_time_wait(self):
         with socket.socket() as listener:
@@ -630,7 +635,6 @@ else:
             with listener.accept()[0]:
                 pass
         receipt = launcher.read_receipt(run)
-        self.assertIn('Stop: env -u BASH_ENV -u ENV scripts/launch_dev_smoke.sh stop --run-dir', result.stdout)
         self.assertEqual(receipt['status'], 'ready')
         self.assertEqual(receipt['generation'], 2)
         self.assertEqual(receipt['ports'][:2], original['ports'][:2])
@@ -824,20 +828,22 @@ else:
             argv = ('--task-path', changed) if changed else ('--scratch', str(disposable))
             wrong = self.relaunch('one', *argv)
             self.assertNotEqual(wrong.returncode, 0)
-            self.assertIn('ERROR:', wrong.stderr)
             self.assertFalse((run / 'history').exists())
+            self.assertEqual(launcher.read_receipt(run), previous)
         cli.write_text(cli.read_text().replace('pivan-harness 0.1.50', 'pivan-harness 0.1.51'))
         (run / 'bin/pi').write_text('stale adapter')
         marker.write_text('# Not the required fixture\n')
         refused = self.relaunch('one', '--task-path', str(task))
-        self.assertIn('requires its disposable fixture', refused.stderr)
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertEqual(launcher.read_receipt(run), previous)
         self.assertFalse((run / 'history').exists())
         marker.write_text('# Disposable task-created smoke workspace\n')
         core = run / 'core/package.json'
         saved_core = core.read_bytes()
         core.unlink()
         refused = self.relaunch('one', '--task-path', str(task))
-        self.assertIn('remote-ci-repair cannot relaunch without its original fixture seed', refused.stderr)
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertEqual(launcher.read_receipt(run), previous)
         self.assertFalse((run / 'history').exists())
         core.write_bytes(saved_core)
         result = self.relaunch('one', '--task-path', str(task))

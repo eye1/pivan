@@ -613,7 +613,9 @@ def test_imported_unittest_cases_preserve_subtest_failure_and_cleanup(tmp_path, 
         "    def test_first(self):\n"
         "        for value in (0, 1):\n"
         "            with self.subTest(value=value):\n"
-        f"                self.assertFalse({failing!r} and value == 1, 'intentional subtest failure')\n"
+        f"                if {failing!r} and value == 1:\n"
+        "                    (ROOT / 'failed-subtest').write_text(str(value))\n"
+        "                    self.fail('fixture failed subtest')\n"
         "    def test_second(self):\n"
         "        self.assertTrue((self.root / 'mutable').exists())\n"
     )
@@ -624,8 +626,10 @@ def test_imported_unittest_cases_preserve_subtest_failure_and_cleanup(tmp_path, 
         cwd=ROOT, text=True, capture_output=True,
     )
     assert result.returncode == (1 if failing else 0), result.stdout + result.stderr
+    failed_subtest = tmp_path / "failed-subtest"
+    assert failed_subtest.exists() == failing
     if failing:
-        assert "intentional subtest failure" in result.stdout + result.stderr
+        assert failed_subtest.read_text() == "1"
     roots = (tmp_path / "events").read_text().splitlines()
     assert len(roots) == len(set(roots)) == 2
     assert not list(tmp_path.glob("case-*")), "unittest addCleanup must run even after subtest failure"
