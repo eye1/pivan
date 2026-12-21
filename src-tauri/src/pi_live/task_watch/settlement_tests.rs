@@ -14,6 +14,46 @@ use std::{
 use tauri::test::{mock_builder, mock_context, noop_assets};
 
 #[test]
+fn coordinator_choice_holds_delivery_until_the_exact_session_is_released() {
+    let state = crate::pi_rpc_ops::RpcGlobalState::new();
+    let app = mock_builder().build(mock_context(noop_assets())).unwrap();
+    let mut child = Command::new("/bin/cat")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .spawn()
+        .unwrap();
+    let sid = "selected-worker";
+    register_session_handle(sid, &state.0, child.stdin.take().unwrap(), child.id(), None).unwrap();
+    {
+        let mut handles = state.0.lock().unwrap();
+        let handle = handles.get_mut(sid).unwrap();
+        handle.task_watch.input_hold = InputHold::CoordinatorSelection;
+        handle.task_watch.binding = Some(super::super::Binding {
+            workspace: "/fixture".into(),
+            transcript: "/exact.jsonl".into(),
+            store: "/unused".into(),
+        });
+        assert!(blocked(handle));
+    }
+    super::super::release_coordinator_selection(
+        app.handle().clone(),
+        &state.0,
+        sid,
+        "/other.jsonl",
+    );
+    assert!(blocked(&state.0.lock().unwrap()[sid]));
+    super::super::release_coordinator_selection(
+        app.handle().clone(),
+        &state.0,
+        sid,
+        "/exact.jsonl",
+    );
+    assert!(!blocked(&state.0.lock().unwrap()[sid]));
+    state.0.lock().unwrap().remove(sid);
+    assert!(child.wait().unwrap().success());
+}
+
+#[test]
 fn finalize_during_a_message_turn_settles_start_and_legacy_successor_channels() {
     for (legacy, entries, expect_release) in [
         (false, watch_event(), false),

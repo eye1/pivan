@@ -6,6 +6,7 @@ use pivan_domain::pi_live::task_watch::{
     turn::{self, Turn},
     IdleEvent, Payload, Role, Source,
 };
+use serde_json::Value;
 use std::{
     collections::HashMap,
     io::Read,
@@ -30,6 +31,14 @@ use delivery::{Delivery, Queued};
 type Sessions = Arc<Mutex<HashMap<String, PiRpcSessionHandle>>>;
 const MAX_PATH: usize = 4096;
 
+#[derive(Default, PartialEq, Eq)]
+enum InputHold {
+    #[default]
+    None,
+    InitialPrompt,
+    CoordinatorSelection,
+}
+
 #[derive(Default)]
 pub(crate) struct WatchSession {
     binding: Option<Binding>,
@@ -41,8 +50,7 @@ pub(crate) struct WatchSession {
     scheduled: bool,
     restore_pending: bool,
     identity_probe: Option<String>,
-    startup_input_pending: bool,
-    coordinator_selection_pending: bool,
+    input_hold: InputHold,
     channel: Option<channel::Listener>,
 }
 
@@ -78,12 +86,16 @@ impl WatchSession {
         self.creator_request_id = None;
         self.turn = Turn::default();
         self.scheduled = false;
-        self.coordinator_selection_pending = false;
+        if self.input_hold == InputHold::CoordinatorSelection {
+            self.input_hold = InputHold::None;
+        }
         self.channel = None;
     }
 
     pub(super) fn startup_input_sent(&mut self) {
-        self.startup_input_pending = false;
+        if self.input_hold == InputHold::InitialPrompt {
+            self.input_hold = InputHold::None;
+        }
     }
 
     pub(super) fn injected_turn(&self) -> bool {
@@ -182,13 +194,14 @@ pub(super) fn start<R: Runtime>(startup: &NativeStartup<'_, R>, transcript: &str
             .state
             .lock()
             .map_err(|error| format!("Task session registry unavailable: {error}"))?;
-        let coordinator_selection_pending = match startup.origin {
-            LaunchOrigin::TaskStart(claim) => handles
+        let coordinator_selection_pending = if let LaunchOrigin::TaskStart(claim) = startup.origin {
+            handles
                 .get(&claim.session_id)
                 .and_then(|origin| origin.start_channel.as_ref())
                 .and_then(|channel| channel.lock().ok())
-                .is_none_or(|channel| channel.coordinator_choices_pending(&claim.request_id)),
-            _ => false,
+                .is_none_or(|channel| channel.coordinator_choices_pending(&claim.request_id))
+        } else {
+            false
         };
         let Some(handle) = handles.get_mut(startup.session_id) else {
             return Ok(());
@@ -200,8 +213,13 @@ pub(super) fn start<R: Runtime>(startup: &NativeStartup<'_, R>, transcript: &str
             startup.app_handle.clone(),
             startup.session_id.to_owned(),
         ));
-        handle.task_watch.startup_input_pending = startup.session_prompt.is_some();
-        handle.task_watch.coordinator_selection_pending = coordinator_selection_pending;
+        handle.task_watch.input_hold = if coordinator_selection_pending {
+            InputHold::CoordinatorSelection
+        } else if startup.session_prompt.is_some() {
+            InputHold::InitialPrompt
+        } else {
+            InputHold::None
+        };
         if let LaunchOrigin::Creator(claim) = startup.origin {
             let binding = handles.get(&claim.session_id).and_then(|origin| {
                 let binding = origin.task_watch.binding()?;
@@ -235,40 +253,59 @@ pub(super) fn start<R: Runtime>(startup: &NativeStartup<'_, R>, transcript: &str
     schedule(&startup.state, &emitter, startup.session_id);
 }
 
-pub(crate) fn release_coordinator_selection<R: Runtime>(
+fn release_coordinator_selection<R: Runtime>(
     app: tauri::AppHandle<R>,
-    state: &super::RpcGlobalState,
+    state: &Sessions,
     sid: &str,
     transcript: &str,
 ) {
-    let released = state.0.lock().is_ok_and(|mut sessions| {
+    let released = state.lock().is_ok_and(|mut sessions| {
         sessions.get_mut(sid).is_some_and(|handle| {
-            if handle
-                .task_watch
-                .binding()
-                .is_some_and(|binding| binding.transcript == transcript)
+            let watch = &mut handle.task_watch;
+            if watch.input_hold == InputHold::CoordinatorSelection
+                && watch
+                    .binding()
+                    .is_some_and(|binding| binding.transcript == transcript)
             {
-                return std::mem::take(&mut handle.task_watch.coordinator_selection_pending);
+                watch.input_hold = InputHold::None;
+                return true;
             }
             false
         })
     });
     if released {
-        schedule(&state.0, &EventLoopEmitter::new(app, sid.into(), 0), sid);
+        schedule(state, &EventLoopEmitter::new(app, sid.into(), 0), sid);
     }
 }
 
-pub(crate) fn subscription_warning<R: Runtime>(
+pub(crate) fn start_outcome<R: Runtime>(
     app: tauri::AppHandle<R>,
-    sid: String,
-    message: &str,
+    state: &Sessions,
+    caller: String,
+    operation: &str,
+    result: &Value,
 ) {
-    let emitter = EventLoopEmitter::new(app, sid, 0);
-    diagnostic(
-        &emitter,
-        &emitter.sid,
-        format!("Task started or chain approved, but could not subscribe: {message}"),
-    );
+    if operation == "finish"
+        && result.get("status").and_then(Value::as_str) == Some("started")
+        && result.get("coordinator").is_some()
+        && result.get("selection").is_some()
+    {
+        if let Some((sid, transcript)) = result
+            .pointer("/launchIdentity/0")
+            .and_then(Value::as_str)
+            .zip(result.pointer("/launchIdentity/1").and_then(Value::as_str))
+        {
+            release_coordinator_selection(app.clone(), state, sid, transcript);
+        }
+    }
+    if let Some(message) = result.get("subscriptionWarning").and_then(Value::as_str) {
+        let emitter = EventLoopEmitter::new(app, caller, 0);
+        diagnostic(
+            &emitter,
+            &emitter.sid,
+            format!("Task started or chain approved, but could not subscribe: {message}"),
+        );
+    }
 }
 
 pub(super) fn bind_creator(handle: &PiRpcSessionHandle) -> Result<(), String> {

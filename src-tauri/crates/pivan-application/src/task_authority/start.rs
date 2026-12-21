@@ -51,7 +51,9 @@ pub fn validate_request(
                     c.is_ascii_alphanumeric() || b"._:@+-".contains(&c) || (slash && c == b'/')
                 })
         };
-        if !(request.action == "start" || request.action == "resume" && coordinator.is_some())
+        let allowed_action =
+            request.action == "start" || request.action == "resume" && coordinator.is_some();
+        if !allowed_action
             || (selection.model.is_none() && selection.thinking_level.is_none())
             || selection.model.as_ref().is_some_and(|model| {
                 !identifier(&model.provider, 128, false) || !identifier(&model.id, 256, true)
