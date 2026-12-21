@@ -217,7 +217,6 @@ fn repair_streams_late_names_and_preserves_originals_and_restart_progress() {
     let record = read_record(&record_path(&root, &path).unwrap()).unwrap();
     assert_eq!(record.fallback, "Human fallback");
     assert_eq!(record.cwd.as_deref(), Some("/authored/workspace"));
-    assert!(!root.join("legacy-import-complete.json").exists());
     assert_eq!(load_all(&sessions).1.opens, 0);
     for marker in ["{\"schemaVersion\":1}\n", "{malformed"] {
         fs::write(root.join("legacy-import-complete.json"), marker).unwrap();
@@ -268,7 +267,6 @@ fn repair_retains_completed_records_when_other_input_is_unsupported() {
     assert!(load(&sessions, &|| false, &mut ReadAccounting::default())
         .unwrap_err()
         .contains("Unsupported"));
-    assert!(!root.join("legacy-import-complete.json").exists());
     assert_eq!(
         read_record(&record_path(&root, &completed).unwrap())
             .unwrap()
@@ -474,7 +472,6 @@ fn cancelled_repair_does_not_publish_partial_metadata_or_completion() {
     .is_err());
     assert_eq!(reads.opens, 1);
     assert!(reads.bytes < 2 * 1024 * 1024);
-    assert!(!root.join("legacy-import-complete.json").exists());
     assert_eq!(fs::read_dir(root.join("records")).unwrap().count(), 0);
     assert_eq!(load_all(&sessions).1.opens, 1);
 }

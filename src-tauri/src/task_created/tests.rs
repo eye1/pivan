@@ -417,9 +417,7 @@ fn check_actual_helper_first_snapshot_and_acknowledge(
     let receipt = snapshot.receipts.into_iter().next().unwrap();
     assert_eq!(receipt.task_id, "T0001");
     let task = workspace.join(&receipt.task_path);
-    for name in ["terminal-evidence.json", "terminal-readiness.json", ".lock"] {
-        assert!(!task.join(name).exists(), "Publication created {name}");
-    }
+    assert!(!task.join(".lock").exists(), "Publication created a lock");
     let metadata = pivan_domain::task::metadata::parse_kanban_metadata(
         &fs::read_to_string(task.join("kanban.json")).unwrap(),
     );

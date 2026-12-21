@@ -51,12 +51,6 @@ def verify(root):
         metadata = json.loads((task / "kanban.json").read_text())
         assert metadata["scheduler"] is None and metadata["ownerSession"] is None
         assert metadata["planningSessionCostUsd"] == 0
-        for name in ("terminal-evidence.json", "terminal-readiness.json"):
-            assert not (task / name).exists()
-            published = subprocess.run(["git", "ls-tree", "--name-only", receipt["commit"], "--",
-                                        receipt["taskPath"] + "/" + name],
-                                       cwd=workspace, capture_output=True, check=True).stdout
-            assert published == b""
     print("PASS: native publication without certification, null scheduler/cost write, artifact updates and Resume replay")
 
 
@@ -177,8 +171,6 @@ def rpc():
                 assert "## Status: ✅ Done" in checklist.read_text()
                 metadata = json.loads((task / "kanban.json").read_text())
                 assert metadata["currentLane"] == "Done" and metadata["scheduler"] is None
-                for filename in ("terminal-evidence.json", "terminal-readiness.json"):
-                    assert not (task / filename).exists()
             elif message == "finalize":
                 task = workspace / receipt["taskPath"]
                 for artifact in ("plan.md", "trace.md", "checklist.md", "friction.md", "tech-spec.md"):

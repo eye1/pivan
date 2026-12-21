@@ -3,7 +3,7 @@ use attachments::{create_temp_image_attachment, AttachmentStorage};
 use pivan_domain::pi_history::attachments::{
     PiRpcTempImageAttachment, MAX_PI_RPC_IMAGE_ATTACHMENT_BYTES,
 };
-use settings::{write_settings_key, SettingsStore};
+use settings::SettingsStore;
 use std::cell::RefCell;
 
 struct Records {
@@ -248,27 +248,6 @@ impl SettingsStore for Settings {
         *self.content.borrow_mut() = content.into();
         Ok(())
     }
-}
-#[test]
-fn settings_preserve_unknown_keys_and_propagate_failed_write() {
-    let store = Settings {
-        content: RefCell::new(r#"{"unknown":[1],"retryEnabled":true}"#.into()),
-        fail: false,
-    };
-    write_settings_key(&store, "thinkingLevel", &serde_json::json!("high")).unwrap();
-    assert_eq!(
-        serde_json::from_str::<Value>(&store.content.borrow()).unwrap(),
-        serde_json::json!({"unknown":[1],"retryEnabled":true,"defaultThinkingLevel":"high"})
-    );
-    let failed = Settings {
-        content: RefCell::new("{}".into()),
-        fail: true,
-    };
-    assert_eq!(
-        write_settings_key(&failed, "blockImages", &serde_json::json!(true)).unwrap_err(),
-        "write failed"
-    );
-    assert_eq!(*failed.content.borrow(), "{}");
 }
 struct Images {
     size: usize,

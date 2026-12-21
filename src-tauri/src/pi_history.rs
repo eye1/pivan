@@ -4,10 +4,6 @@ use pivan_domain::pi_history::activity::{
     ends_origin_search, is_tool_result, ActivityProjector, ProjectionEffects,
 };
 use pivan_domain::pi_history::metadata::{apply_session_meta_entry, SessionMeta};
-#[cfg(test)]
-use pivan_domain::pi_history::settings::frontend_to_settings_key;
-#[cfg(test)]
-use pivan_domain::pi_history::settings::parse_settings_response;
 use pivan_domain::pi_history::PiRpcActivityHydrateRef;
 use serde_json::Value as JsonValue;
 use std::fs;
@@ -346,8 +342,3 @@ mod log_origin_tests;
 mod story_tests;
 #[cfg(test)]
 mod tests;
-
-#[cfg(test)]
-mod test_support;
-#[cfg(test)]
-pub(crate) use test_support::{read_settings_json, write_settings_key};
