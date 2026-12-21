@@ -71,7 +71,7 @@ jobs:
         with:
           fetch-depth: 0
       - name: Lightweight routing and ownership contracts
-        run: python3 -m unittest scripts.tests.test_ci_path_classifier scripts.tests.test_ci_feature_reuse scripts.tests.test_release_metadata scripts.tests.test_local_full_ci_applicability.TestLocalFullCiApplicability scripts.tests.test_scaffold_ownership scripts.tests.test_required_ci scripts.tests.test_check_no_comments scripts.tests.test_check_adr_code_locations scripts.tests.test_check_harness_layers scripts.tests.test_python_test_separation scripts.tests.test_install_script scripts.tests.test_check_production_file_sizes scripts.tests.test_check_python_lint scripts.tests.test_check_rust_lint scripts.tests.test_check_doc_budgets scripts.tests.test_check_markdown_links
+        run: python3 -m unittest scripts.tests.test_ci_path_classifier scripts.tests.test_ci_feature_reuse scripts.tests.test_release_metadata scripts.tests.test_local_full_ci_applicability.TestLocalFullCiApplicability scripts.tests.test_scaffold_ownership scripts.tests.test_required_ci scripts.tests.test_check_no_comments scripts.tests.test_check_adr_code_locations scripts.tests.test_check_harness_layers scripts.tests.test_python_test_separation scripts.tests.test_install_script scripts.tests.test_check_production_file_sizes scripts.tests.test_check_python_lint scripts.tests.test_check_rust_lint scripts.tests.test_check_doc_budgets scripts.tests.test_check_markdown_links scripts.tests.test_check_doc_test_inputs scripts.tests.test_documentation_routes
       - name: No code comments
         run: python3 scripts/check_no_comments.py
       - name: ADR code locations
@@ -84,6 +84,8 @@ jobs:
         run: python3 scripts/check_doc_budgets.py
       - name: Markdown links
         run: python3 scripts/check_markdown_links.py
+      - name: Doc test inputs
+        run: python3 scripts/check_doc_test_inputs.py
 
   scoped-repository-checks:
     name: Scoped repository checks

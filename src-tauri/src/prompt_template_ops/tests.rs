@@ -13,12 +13,14 @@ fn browser_corpus_is_complete_exact_and_finite_without_a_session() {
     for asset in assets {
         let read = read_built_in_asset(asset.key.clone()).unwrap();
         assert_eq!(read.asset, asset);
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
         let path = if asset.category == "skill" {
-            root.join("harness-skills/.agents/skills")
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("harness-skills/.agents/skills")
                 .join(&asset.relative_path)
         } else {
-            root.join("harness-prompts").join(&asset.relative_path)
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("harness-prompts")
+                .join(&asset.relative_path)
         };
         assert_eq!(read.content.as_bytes(), std::fs::read(path).unwrap());
     }

@@ -575,6 +575,7 @@ def test_push_routing_runs_only_fast_local_ci_applicability_cases():
 @pytest.mark.parametrize(("stage", "name"), [
     ("Production file sizes", "production_file_sizes"),
     ("Markdown links", "markdown_links"),
+    ("Doc test inputs", "doc_test_inputs"),
 ])
 def test_guard_and_fixtures_run_in_repository_checks(stage, name):
     checks = push_jobs()["repository-checks"]
@@ -587,7 +588,10 @@ def test_guard_and_fixtures_run_in_repository_checks(stage, name):
     local = (ROOT / "scripts/local-full-ci.sh").read_text()
     repository_checks = local.split('if [ "$profile" != "none" ]; then\n', 1)[1].split("\nfi", 1)[0]
     assert f"  {script}\n" in repository_checks
-    assert f"  python3 -m unittest {module}" in repository_checks.splitlines()
+    suite = module if name != "doc_test_inputs" else f"{module} scripts.tests.test_documentation_routes"
+    assert f"  python3 -m unittest {suite}" in repository_checks.splitlines()
+    if name == "doc_test_inputs":
+        assert routing.split().count("scripts.tests.test_documentation_routes") == 1
 
 
 def test_local_ci_enrollment_matches_every_standalone_unittest_case():

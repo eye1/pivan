@@ -1,4 +1,8 @@
+use super::selection_state::{
+    clear_runtime_workspace_root, runtime_workspace_root, set_runtime_workspace_root,
+};
 use super::*;
+use pivan_domain::workspace::lifecycle::WorkspaceCloneResult;
 
 pub(crate) fn delete_storage_fixture(root: &Path, path: &Path) -> Result<(), String> {
     files::delete_entry(&NativeWorkspace, root, &path.to_string_lossy())

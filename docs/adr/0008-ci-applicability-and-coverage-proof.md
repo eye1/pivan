@@ -14,7 +14,7 @@ Hosted CI runs only the jobs a change needs. Treating a skipped job or an unclas
 
 ## Consequences
 
-- A check that is skipped by design needs an explicit rule in the classifier, not an assumption.
+- Test reads of documentation are covered by the [doc test input registry and check](../ci-infrastructure.md#doc-test-inputs).
 
 ## Code location
 

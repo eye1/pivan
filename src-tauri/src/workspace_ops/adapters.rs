@@ -1,3 +1,4 @@
+use super::{selection_state, setup};
 use base64::Engine;
 use pivan_application::workspace::files::{
     FileMutation, FileRead, PathAccess, SearchCatalog, SearchEntry, WriteAdmission,
@@ -17,34 +18,34 @@ pub(super) struct NativeWorkspace;
 
 impl Selection for NativeWorkspace {
     fn runtime_root(&self) -> Option<PathBuf> {
-        super::runtime_workspace_root()
+        selection_state::runtime_workspace_root()
     }
     fn compatible_root(&self, root: &Path) -> bool {
-        super::is_workspace_root(root)
+        setup::is_workspace_root(root)
     }
     fn persisted_root(&self) -> Option<PathBuf> {
-        super::load_persisted_workspace_root()
+        selection_state::load_persisted_workspace_root()
     }
     fn publish_runtime(&self, root: PathBuf) {
-        super::set_runtime_workspace_root(root);
+        selection_state::set_runtime_workspace_root(root);
     }
     fn environment_root(&self) -> Option<String> {
         std::env::var("PIVAN_WORKSPACE_ROOT").ok()
     }
     fn resolve_environment_root(&self, path: &Path) -> Result<PathBuf, String> {
-        super::resolve_workspace_root(path)
+        selection_state::resolve_workspace_root(path)
     }
     fn validate(&self, root: &Path) -> WorkspaceValidationResult {
-        super::validate_workspace_candidate(root)
+        setup::validate_workspace_candidate(root)
     }
     fn persist(&self, root: &Path) -> Result<(), String> {
-        super::persist_workspace_selection(root)
+        selection_state::persist_workspace_selection(root)
     }
     fn scan(&self, root: PathBuf) -> Result<WorkspaceSummary, String> {
         super::scan_workspace(root)
     }
     fn clear_persisted(&self) -> Result<(), String> {
-        if let Some(path) = super::persisted_workspace_state_path() {
+        if let Some(path) = selection_state::persisted_workspace_state_path() {
             match fs::remove_file(&path) {
                 Ok(()) => {}
                 Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
@@ -54,28 +55,28 @@ impl Selection for NativeWorkspace {
         Ok(())
     }
     fn clear_runtime(&self) {
-        super::clear_runtime_workspace_root();
+        selection_state::clear_runtime_workspace_root();
     }
 }
 
 impl Setup for NativeWorkspace {
     fn expand_target(&self, raw: &str) -> PathBuf {
-        super::expand_home_path(raw)
+        setup::expand_home_path(raw)
     }
     fn clone_plan(&self, target: PathBuf, remote: String) -> WorkspaceClonePlan {
-        super::build_clone_plan(target, remote)
+        setup::build_clone_plan(target, remote)
     }
     fn scaffold_plan(&self, target: PathBuf) -> WorkspaceScaffoldPlan {
-        super::build_scaffold_plan(target)
+        setup::build_scaffold_plan(target)
     }
     fn run_clone(&self, target: &Path, remote: &str) -> Result<(), String> {
-        super::run_workspace_clone(target, remote)
+        setup::run_workspace_clone(target, remote)
     }
     fn materialize_scaffold(&self, target: &Path) -> Result<(), String> {
-        super::copy_workspace_scaffold(target)
+        setup::copy_workspace_scaffold(target)
     }
     fn initialize_git(&self, target: &Path) -> Result<(), String> {
-        super::initialize_local_git(target)
+        setup::initialize_local_git(target)
     }
 }
 
@@ -284,10 +285,10 @@ impl pivan_application::workspace::lifecycle::SetupFacts for NativeWorkspace {
             .unwrap_or(false)
     }
     fn validate_existing(&self, path: &Path) -> WorkspaceValidationResult {
-        super::validate_workspace_candidate(path)
+        setup::validate_workspace_candidate(path)
     }
     fn scaffold_preview(&self) -> pivan_application::workspace::lifecycle::ScaffoldPreview {
-        super::scaffold_preview()
+        setup::scaffold_preview()
     }
 }
 

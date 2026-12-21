@@ -26,6 +26,8 @@ REPOSITORY_CHECKS = [
     ("python3", ("-m", "unittest", "scripts.tests.test_check_doc_budgets")),
     ("python3", ("scripts/check_markdown_links.py",)),
     ("python3", ("-m", "unittest", "scripts.tests.test_check_markdown_links")),
+    ("python3", ("scripts/check_doc_test_inputs.py",)),
+    ("python3", ("-m", "unittest", "scripts.tests.test_check_doc_test_inputs", "scripts.tests.test_documentation_routes")),
 ]
 
 
@@ -124,7 +126,8 @@ class TestLocalCiToolchain(unittest.TestCase):
         (runtime / "fixture.sh").write_text("true\n")
         self.executable(self.repo / "build-prod.sh", '#!/bin/bash\nexec npm fixture-app-build "$@"\n')
         source = Path(__file__).resolve().parents[2]
-        for name in ("local-full-ci.sh", "local_full_ci_applicability.py", "ci_path_classifier.py", "cargo_worktree.py", "cargo_worktree.sh"):
+        for name in ("local-full-ci.sh", "local_full_ci_applicability.py", "ci_path_classifier.py", "cargo_worktree.py",
+                     "cargo_worktree.sh", "doc_test_inputs.py", "doc-test-inputs.json"):
             shutil.copy2(source / "scripts" / name, self.repo / "scripts" / name)
         self.bin = self.root / "bin with spaces"
         self.bin.mkdir()
@@ -349,6 +352,7 @@ class TestLocalCiToolchain(unittest.TestCase):
                                ["scripts/check_production_file_sizes.py"],
                                ["scripts/check_doc_budgets.py"],
                                ["scripts/check_markdown_links.py"],
+                               ["scripts/check_doc_test_inputs.py"],
                                ["scripts/collect_release_note_fragments.py"],
                                ["tools/pivan-harness/cli.py"])
             ):
@@ -444,6 +448,7 @@ class TestLocalCiToolchain(unittest.TestCase):
         for scenario, stage, failed_command in (
             ("doc-budgets", "Doc budgets", "scripts/check_doc_budgets.py"),
             ("markdown-links", "Markdown links", "scripts/check_markdown_links.py"),
+            ("doc-test-inputs", "Doc test inputs", "scripts/check_doc_test_inputs.py"),
         ):
             with self.subTest(stage=stage):
                 (self.root / "commands.jsonl").unlink(missing_ok=True)
@@ -465,6 +470,7 @@ class TestLocalCiToolchain(unittest.TestCase):
                     if profile != "none":
                         expected = (
                             "ADR code locations", "Harness layers", "Production file sizes", "Doc budgets", "Markdown links",
+                            "Doc test inputs",
                         ) + expected
                     self.assertEqual(stages, ["Classification", *expected])
                     for args in (("scripts/check_adr_code_locations.py",), *(args for _, args in REPOSITORY_CHECKS)):
@@ -503,18 +509,24 @@ class TestLocalCiToolchain(unittest.TestCase):
         for paths in cases:
             for tier in ("fast", "final"):
                 with self.subTest(paths=paths, tier=tier):
+                    (self.root / "commands.jsonl").unlink(missing_ok=True)
                     decision = evaluate(paths)
-                    output = self.run_ci(tier=tier, PROBE_PATHS="|".join(paths))
-                    self.assertEqual(re.findall(r"^━━━ (.*?) ━━━$", output, re.M),
-                                     ["Classification", *decision.stages_for(tier)])
+                    stages = ["Classification", *decision.stages_for(tier)]
+                    unsupported_bash = not BASH_32 and "Bash 3.2 compatibility" in stages
+                    output = self.run_ci(tier=tier, PROBE_PATHS="|".join(paths), success=not unsupported_bash)
+                    expected = tier == "final" and decision.app_build_required
+                    if unsupported_bash:
+                        stages = stages[:stages.index("Bash 3.2 compatibility") + 1]
+                        self.assertEqual(self.last_result.returncode, 1)
+                        self.assertNotIn("profile passed", output)
+                        expected = False
+                    self.assertEqual(re.findall(r"^━━━ (.*?) ━━━$", output, re.M), stages)
                     checks = self.selected_checks()
                     self.assertEqual(len(checks), len(set(checks)), checks)
-                    expected = tier == "final" and decision.app_build_required
                     self.assertEqual(checks.count(app_command), int(expected))
                     if decision.profile == "rust":
                         self.assertNotIn(("npm", ("test",)), checks)
                         self.assertFalse(any("pytest" in args for _, args in checks))
-                    (self.root / "commands.jsonl").unlink()
 
     def test_app_assembly_failure_is_fatal_for_narrow_and_full(self):
         paths_cases = ["src-tauri/tauri.conf.json", "vite.config.ts"]
