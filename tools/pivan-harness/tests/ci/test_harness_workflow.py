@@ -452,20 +452,23 @@ def test_owned_script_tests_stay_enrolled_in_selected_domains():
     nightly = (ROOT / ".github/workflows/nightly-macos-validation.yaml").read_text()
     assert "python3 -m pytest tools/pivan-harness/tests" not in nightly
     assert "scripts/nightly_macos_selection.py python" in nightly
+    wrapper_tests = "tools/pivan-harness/tests/test_task_worktree_wrapper.py"
     collected = subprocess.run(
-        [sys.executable, "-m", "pytest", "tools/pivan-harness/tests/test_task_worktree_wrapper.py", "--collect-only", "-q"],
+        [sys.executable, "-m", "pytest", wrapper_tests, "--collect-only", "-q"],
         cwd=ROOT, capture_output=True, text=True,
     )
     assert collected.returncode == 0, collected.stdout + collected.stderr
-    for name in (
+    prefix = wrapper_tests + "::"
+    enrolled = {line.removeprefix(prefix).split("[", 1)[0] for line in collected.stdout.splitlines()
+                if line.startswith(prefix)}
+    assert {
         "test_dry_run_absolute_spaced_path_and_default_branch_prefix",
         "test_allocation_writes_no_spotlight_marker",
         "test_explicit_root_overrides_environment",
         "test_unrelated_untracked_primary_is_preserved_and_not_inherited",
         "test_tracked_primary_is_refused_without_allocating",
         "test_list_leftovers_preserves_everything", "test_delete_leftovers_option_is_removed",
-    ):
-        assert name in collected.stdout
+    } <= enrolled
 
     frontend_final = local.split("run_frontend_final_checks() {", 1)[1].split("\n}", 1)[0]
     assert "run_isolated_pivan_root_tests npm test" in frontend_final

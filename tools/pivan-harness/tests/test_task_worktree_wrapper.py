@@ -113,7 +113,7 @@ def test_supported_cli_worktree_records_real_git_without_mutating_primary(fixtur
 
 
 def test_canonical_tasks_with_same_number_allocate_distinct_exclusive_worktrees(fixture):
-    repo, root, _, run, env = fixture
+    repo, root, git, run, env = fixture
     workspace = repo.parent.parent
     for epic in ("E0001-tools", "E0005-pivan"):
         task = build_task(build_workspace(workspace, epic) / "T0208-same-slug", status="🟡 In progress")
@@ -123,15 +123,20 @@ def test_canonical_tasks_with_same_number_allocate_distinct_exclusive_worktrees(
         target = root / "pivan" / branch
         assert target.is_dir(), result.stdout
         admin = subprocess.check_output(["git", "-C", str(target), "rev-parse", "--absolute-git-dir"], env=env, text=True).strip()
-        receipt = json.loads((Path(admin) / "pivan-task-owner-v1.json").read_text())
+        receipt_path = Path(admin) / "pivan-task-owner-v1.json"
+        receipt_bytes = receipt_path.read_bytes()
+        receipt = json.loads(receipt_bytes)
         assert receipt["task"] == task.relative_to(workspace).as_posix()
         assert receipt["exclusive"] is True
+        inventory = git("worktree", "list", "--porcelain").stdout
         again = run("--task", task)
         assert again.returncode == 0, again.stderr
-        assert "Created:       no" in again.stdout
+        assert git("worktree", "list", "--porcelain").stdout == inventory
+        assert receipt_path.read_bytes() == receipt_bytes
     ambiguous = run("--task", "T0208-same-slug")
     assert ambiguous.returncode != 0
     assert "full task path" in ambiguous.stderr
+    assert git("worktree", "list", "--porcelain").stdout == inventory
 
 
 @pytest.mark.parametrize("choice,expected", [((), "e0001-t0208-owner"), (("--branch-prefix", "chosen-"), "chosen-t0208-owner"), (("--branch", "custom/old"), "custom/old")])
@@ -170,14 +175,18 @@ def test_unbound_worktree_cannot_be_adopted_by_canonical_task(fixture):
 
 
 def test_explicit_root_overrides_environment(fixture, tmp_path):
-    _, _, _, run, env = fixture
+    _, default, git, run, env = fixture
     explicit = tmp_path / "explicit worktrees"
-    env["PIVAN_WORKTREE_ROOT"] = str(tmp_path / "unused env root")
-    result = run("--dry-run", "--task", "T1009-helper", "--root", explicit)
+    unused = tmp_path / "unused env root"
+    env["PIVAN_WORKTREE_ROOT"] = str(unused)
+    result = run("--task", "T1009-helper", "--root", explicit)
     assert result.returncode == 0, result.stderr
-    assert str(explicit / "pivan/t1009-helper") in result.stdout
-    assert env["PIVAN_WORKTREE_ROOT"] not in result.stdout
-    assert "Library/Application Support" not in result.stdout
+    target = explicit / "pivan/t1009-helper"
+    assert target.is_dir()
+    inventory = git("worktree", "list", "--porcelain").stdout.splitlines()
+    assert f"worktree {target.resolve()}" in inventory
+    assert "branch refs/heads/t1009-helper" in inventory
+    assert not unused.exists() and not default.exists()
 
 
 def primary_snapshot(repo, git):

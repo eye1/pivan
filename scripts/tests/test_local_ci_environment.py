@@ -121,9 +121,11 @@ class TestLocalCiEnvironment(unittest.TestCase):
                     self.env.update(PROFILE=profile, SCENARIO="missing-pytest")
                     result = subprocess.run(["/bin/bash", "scripts/local-full-ci.sh", "--" + tier],
                                             cwd=self.repo, env=self.env, text=True, capture_output=True)
-                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-                    self.assertFalse(any(c["args"][:2] == ["-m", "pytest"] for c in self.commands()))
-                    self.assertTrue(self.commands())
+                    unsupported_shell = not fixtures.BASH_32 and profile in ("harness", "full")
+                    self.assertEqual(result.returncode, int(unsupported_shell), result.stdout + result.stderr)
+                    calls = self.commands()
+                    self.assertTrue(any(c["args"][:1] == ["scripts/local_full_ci_applicability.py"] for c in calls))
+                    self.assertFalse(any(c["args"][:2] == ["-m", "pytest"] for c in calls))
                     (self.root / "commands.jsonl").unlink()
 
     def test_managed_selection_defeats_old_ambient_python_and_preserves_nested_boundary(self):
