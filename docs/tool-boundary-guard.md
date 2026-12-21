@@ -1,8 +1,8 @@
 
 # Parser-backed tool boundary
 
-The default guard parses shell operands and denies protected locations and broad
-recursive scans only. Targeted non-protected app data, bundled skills and other
+The default guard parses shell operands and denies protected locations, broad
+recursive scans and [moves in shared primary clones](#shared-primary-checkouts). Targeted non-protected app data, bundled skills and other
 paths need no root-allow-list exception. A session may explicitly opt into **shadow**
 comparison or **strict** permitted-only checks. There is no AI verdict, usage-derived
 permission, persistent global setting, or automatic strict fallback. This is a
@@ -38,8 +38,7 @@ and real task/worker/safety controls remain separately authorized.
   Pi history. No raw command/input/environment is added by comparison reporting.
   Parser loading/limit errors or comparison overhead above 250ms stop comparison
   only, never protection. Existing origin diagnostics are unchanged.
-- **Strict:** supported/permitted decisions only, plus independent baseline
-  protected-location and broad-scan denials. Unknown, parser/config/context errors and forbidden targets deny. A
+- **Strict:** supported/permitted decisions only, plus independent baseline denials. Unknown, parser/config/context errors and forbidden targets deny. A
   malformed/missing config cannot silently downgrade an already-strict instance.
   Unknown mode/config cannot turn protection off. A real explicit valid baseline
   update is required to revert; neither a failed check nor baseline allow is fallback.
@@ -186,6 +185,23 @@ hard links and indirect utility/runtime reads are not exhaustively confined. The
 inspected native child path uses ordinary spawning, not a confinement wrapper.
 Do not describe parser acceptance, a trusted generator or an app signature as
 filesystem isolation, an entitlement audit, or universal subprocess safety.
+
+### Shared primary checkouts
+
+`primary-checkout-move` refuses these Git subcommands in Bash when their resolved
+repository is below the managed repositories root, not the task worktree root:
+`checkout`, `switch`, `reset`, `rebase`, `merge`, `pull`, `cherry-pick`, `revert`,
+`am`, `bisect`, `stash`, `restore`, `clean`. It uses the command's cwd, ordered
+`-C` and explicit `--git-dir`/`--work-tree` paths when those are known. `fetch` and
+read-only Git remain allowed by baseline. In shadow and strict modes the same
+baseline denial still applies; strict permission remains independent.
+
+Read the base without checking it out (`git show 'origin/<base>:<path>'`,
+`git ls-tree -r 'origin/<base>'`, `git grep '<pattern>' 'origin/<base>'`). Edit in
+a task worktree. If the primary is already off-base, the operator inspects
+`git status` in Terminal before switching back. Managed primary sync is not an
+agent Bash checkout. Dynamic or unresolved targets do not trigger this rule;
+it prevents accidents, not arbitrary execution or bypasses.
 
 ## Parser delivery and bounds
 
