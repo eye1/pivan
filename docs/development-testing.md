@@ -260,8 +260,10 @@ Review incoming/whole-branch/local/environment impact, refresh affected checks/c
 [smoke](dev-bridge/screenshots.md#smoke-evidence-contract), and commit every reviewed deliverable
 plus [required fragment](release-notes.md#close-time-checklist-for-agents). Confirm
 nothing intended remains uncommitted; push the feature and open a main-targeted PR.
-Include intent, tested source/commands/results/limits, smoke, fragment decision and
-actual CI/merge state. Nonvisual work uses screenshot N/A + link/source/route proof;
+Follow [guardrails and outcome review](../src-tauri/harness-skills/.agents/skills/delivery-engineering/SKILL.md#guardrails-and-outcome-review)
+for the PR summary. Record tested source, commands, results, limits, smoke, fragment
+decision and actual CI/merge state in task state, or in the PR for standalone
+contributions. Nonvisual work uses screenshot N/A + link/source/route proof;
 never commit/upload new screenshots. The only exception is the curated
 [README product images](dev-bridge/screenshots.md#curated-product-images).
 

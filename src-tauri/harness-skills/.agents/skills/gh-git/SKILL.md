@@ -36,16 +36,19 @@ pivan-harness task-pr --repo <source-worktree> --task <absolute-task-path> --tit
 - It reuses a matching open PR or creates one when safe, then records it and registers applicable task-linked monitoring. Add `--draft` for a draft PR; use `--view-only --pr <n>` to inspect by number without recording or registering.
 - If publication is partial or uncertain, follow the [PR recovery contract](https://github.com/eye1/pivan/blob/main/docs/cli/source.md#task-pr-selection-and-remote-ci-outcomes). Check the PR, Kanban record and monitoring separately. `kanban-pr-record` only corrects metadata. After verifying a unique current open match and resolving the cause, titleless `task-pr` can reconcile records without creating; it selects by repository/head branch/base, not PR number.
 - On new PRs, `task-pr --task` adds the checklist Goal above the body and the task reference below. If it fails **before** creating anything and manual fallback is safe, include both when using `gh pr create --body-file ...`, then `gh pr view --json ...` (`create` has no `--json`). To update scope, use `gh pr edit <n> --title ... --body-file ...` and keep the opening brief and final `Task: TNNNN — <slug>` line.
-- **Write for the operator.** Title: plain outcome plus task ID, e.g. `Let tools list available AI models (T1905)`. Body: **What changed** (1–4 plain bullets about what works differently and why; no internals, counts or jargon). Add **Watch out** only for a real risk, limitation, follow-up, manual step or missing/failed check. Validation, CI and smoke detail stay in task state.
+- **Write for the operator.** Title: plain outcome plus task ID, e.g. `Let tools list available AI models (T1905)`. Use the [outcome review signals](../delivery-engineering/SKILL.md#guardrails-and-outcome-review) in PR descriptions and task handoffs, respecting their existing formats. In the PR body:
+  - **What changed:** Say what works differently and why in 1–4 plain bullets grouped by relevant change category. Call out unusual changes and why they were needed. Don't repeat counts the change-size chart already shows.
+  - **Guardrails:** Name the checks that cover the change and what they protect. Keep commands, logs and detailed CI/smoke evidence in task state.
+  - **Watch out:** Add only for an uncovered risk, limitation, follow-up, manual step or missing/failed check.
 
 ```markdown
 **What changed**
 
-- Tools can now list the AI models available to them, so you no longer type model names by hand.
+- Shipped guidance: contributors can find the validation steps from the checkout guide.
 
-**Watch out**
+**Guardrails**
 
-- Only tried with the default provider.
+- The Markdown link check verifies the new link and its destination heading.
 ```
 
 - Save PR evidence with `pivan-harness task-pr --repo <source-worktree> --view-only --pr <n> --save --task <task-path>`. Summarize facts in task state.

@@ -98,7 +98,10 @@ it("renders incident policy prose without false QA badges while retaining curren
   }
 });
 
-it.each(["failed", "unavailable"] as const)("keeps CI %s independent from QA", (state) => {
+it.each([
+  ["failed", ["blocked", "CI failed"]],
+  ["unavailable", ["blocked", "CI unavailable"]],
+] as const)("CI badge wording distinguishes %s from QA", (state, wording) => {
   const task = makeTaskSummary({
     id: "T9010",
     slug: "ci-control",
@@ -132,8 +135,6 @@ it.each(["failed", "unavailable"] as const)("keeps CI %s independent from QA", (
       }}
     />,
   );
-  const card = within(screen.getByText("ci-control").closest("article")!);
-  expect(card.getByText(state === "failed" ? "CI failed" : "CI unavailable")).toBeDefined();
-  expect(card.getByText("blocked")).toBeDefined();
-  expect(card.queryByText("QA failed")).toBeNull();
+  const badges = screen.getByLabelText("Card overlays").children;
+  expect(Array.from(badges, (badge) => badge.textContent)).toEqual(wording);
 });

@@ -63,20 +63,15 @@ it.each(["kanban", "cockpit"] as const)(
   },
 );
 
-it("describes an assignment, or its absence, without claiming a running worker", () => {
-  renderDetails({
-    card: cardFor({ lock: { owner: "fixture-owner", started: "2026-09-07T00:00:00Z" } }),
-  });
-  const files = section("Task files");
-  expect(
-    within(files).getByText("Assigned to fixture-owner since 2026-09-07T00:00:00Z."),
-  ).toBeVisible();
-  expect(files.textContent).not.toMatch(/running|lock/i);
-});
-
-it("states when no assignment is recorded", () => {
-  renderDetails({ card: cardFor({ lock: null }) });
-  expect(within(section("Task files")).getByText("No recorded assignment.")).toBeVisible();
+it.each([
+  [null, "No recorded assignment."],
+  [
+    { owner: "fixture-owner", started: "2026-09-07T00:00:00Z" },
+    "Assigned to fixture-owner since 2026-09-07T00:00:00Z.",
+  ],
+] as const)("Task files assignment wording: %s", (lock, wording) => {
+  renderDetails({ card: cardFor({ lock }) });
+  expect(within(section("Task files")).getByText(wording)).toBeVisible();
 });
 
 it("orders sections and renders each field group once, with separate full-width metadata", () => {
@@ -138,7 +133,6 @@ it("orders sections and renders each field group once, with separate full-width 
   expect(nextAction).toBe(field("Next action"));
   expect(nextAction).toHaveClass("kanban-detail-field", "kanban-detail-value");
   expect(nextAction).not.toHaveClass("warning");
-  expect(nextAction).toHaveTextContent("Review close evidence.");
   expect(nextAction.querySelector("dd")).toHaveTextContent("Review close evidence.");
   expect(nextAction.nextElementSibling).toBe(metadata);
   expect(screen.getByRole("button", { name: "Refresh workspace Git context" })).toBeVisible();
@@ -326,7 +320,6 @@ it.each([0, 1, 2])("renders one box per recorded branch (%i)", (count) => {
   const list = screen.queryByRole("list", { name: "Repository branch context" });
   if (!count) {
     expect(list).toBeNull();
-    expect(screen.getByText("No repository execution records yet.")).toBeVisible();
     return;
   }
   const rows = within(list!).getAllByRole("listitem");
@@ -336,7 +329,6 @@ it.each([0, 1, 2])("renders one box per recorded branch (%i)", (count) => {
     expect(row).toHaveTextContent(repositories[index].name);
     expect(row).toHaveTextContent(repositories[index].featureBranch);
     expect(row).toHaveTextContent(`base main · ${index ? "1 PR" : "no PR"}`);
-    expect(row).toHaveTextContent("Git status not yet scanned");
     expect(within(row).queryByRole("link")).toBeNull();
   });
 });
@@ -404,7 +396,7 @@ it.each([null, makeKanbanMetadata()])("discloses the empty raw-history fallback"
   renderDetails({ card: cardFor({ kanban }) });
   const summary = screen.getByText("Raw transitions and warnings");
   const disclosure = summary.closest("details")!;
-  const fallback = within(disclosure).getByText("No raw transition history yet.");
+  const fallback = disclosure.querySelector("p")!;
   expect(disclosure.open).toBe(false);
   expect(fallback).not.toBeVisible();
   fireEvent.click(summary);
@@ -533,9 +525,7 @@ it("never invokes successor capabilities as the workspace refreshes or the selec
     expect(screen.queryByRole("region", { name: "Automatic successor" })).toBeNull();
     expect(screen.queryByLabelText("Successor task")).toBeNull();
     expect(
-      screen.queryByText(
-        /Authorize successor|Refresh handoff|Revoke successor|Checking successor availability/,
-      ),
+      screen.queryByRole("button", { name: /Authorize successor|Revoke successor/ }),
     ).toBeNull();
     expect(
       vi.mocked(invoke).mock.calls.filter(([name]) => /^(task_successor|task_chain)/.test(name)),

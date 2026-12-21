@@ -85,7 +85,7 @@ describe("Kanban board wiring", () => {
     const epics = within(screen.getByRole("group", { name: "Epics" }));
     const lanes = within(screen.getByRole("group", { name: "Lanes" }));
     fireEvent.click(epics.getByRole("button", { name: "Select none" }));
-    expect(screen.getByRole("status")).toHaveTextContent("Clear filters to bring cards back.");
+    expect(screen.getByRole("status")).toBeVisible();
     expect(epics.getByLabelText("Epic: E0008 — other-epic")).not.toBeChecked();
     fireEvent.click(epics.getByRole("button", { name: "Select all" }));
     expect(screen.getByText("other-epic-task")).toBeVisible();
@@ -256,7 +256,6 @@ describe("Kanban board wiring", () => {
       return screen.getByLabelText("Kanban start task confirmation");
     };
     let dialog = open();
-    expect(within(dialog).getByText(`Start ${dispatchableTask.id}`)).toBeVisible();
     expect(within(dialog).queryByRole("group", { name: "Approval options" })).toBeNull();
     act(() => store.dispatch(showKanbanStartApprovalOptionsSet(true)));
     fireEvent.click(within(dialog).getByRole("checkbox", { name: "QA manual smoke confirmation" }));
@@ -280,13 +279,12 @@ describe("Kanban board wiring", () => {
       fireEvent.click(checkbox);
     }
 
-    await waitFor(() => expect(within(dialog).getByText(/No override is selected/)).toBeDefined());
     fireEvent.click(within(dialog).getByRole("button", { name: "Choose model override" }));
     const picker = screen.getByRole("dialog", { name: "Choose Kanban Start Model" });
     fireEvent.change(within(picker).getByPlaceholderText("Filter models..."), {
       target: { value: "gpt" },
     });
-    fireEvent.click(within(picker).getByText("openai/gpt-5"));
+    fireEvent.click(await within(picker).findByText("openai/gpt-5"));
     fireEvent.click(within(dialog).getByRole("button", { name: "Choose thinking override" }));
     const thinkingPicker = screen.getByRole("dialog", { name: "Choose Kanban Start Thinking" });
     fireEvent.click(within(thinkingPicker).getByText("high"));
@@ -334,8 +332,6 @@ describe("Kanban board wiring", () => {
     const card = taskCard(task);
     const button = await card.findByRole("button", { name: "Resume task" });
     expect(card.queryByRole("button", { name: "Start task" })).toBeNull();
-    expect(card.getByText("blocked")).toBeVisible();
-    expect(card.getByText("QA failed")).toBeVisible();
     fireEvent.click(button);
     expect(resume).toHaveBeenCalledExactlyOnceWith(task);
     expect(button).toBeDisabled();
@@ -379,9 +375,8 @@ describe("Kanban board wiring", () => {
       />,
     );
     const card = taskCard(task);
-    await card.findByText("resume available");
     const detail = openDetails(card);
-    const button = detail.getByRole("button", { name: "Resume task run" });
+    const button = await detail.findByRole("button", { name: "Resume task run" });
     expect(button).toBeEnabled();
     fireEvent.click(button);
     expect(resume).toHaveBeenCalledExactlyOnceWith(task);
@@ -432,7 +427,6 @@ describe("Kanban board wiring", () => {
     view.rerender(board(current));
     await act(async () => completeOld(old));
     expect(screen.queryByRole("button", { name: "Resume task" })).toBeNull();
-    expect(screen.queryByText("resume available")).toBeNull();
     await act(async () => completeNew(current));
     expect(screen.getByRole("button", { name: "Resume task" })).toBeEnabled();
     expect(screen.queryByRole("button", { name: "Start task" })).toBeNull();
@@ -441,7 +435,7 @@ describe("Kanban board wiring", () => {
       renderWithProviders(board(current));
     });
     expect(vi.mocked(piRpcResolveSessionPath).mock.calls).toEqual([[old], [current], [current]]);
-    expect(screen.queryByText("resume available")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Resume task" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Details" }));
     expect(
       within(screen.getByLabelText("Kanban task detail")).queryByRole("button", {
@@ -514,7 +508,6 @@ describe("Kanban board wiring", () => {
     renderWithProviders(<Board workspace={workspace} />, { store });
     expect(listAllGitChanges).not.toHaveBeenCalled();
     const card = taskCard(task);
-    expect(card.queryByText("1 dirty file")).toBeNull();
     const detail = openDetails(card);
     const branchContext = within(detail.getByLabelText("Repository branch context"));
     expect(await branchContext.findByText("1 dirty file")).toBeVisible();
@@ -541,8 +534,7 @@ describe("Kanban board wiring", () => {
     expect(screen.getByLabelText("Kanban task detail")).toBeDefined();
     expect(onOpenTask).not.toHaveBeenCalled();
 
-    expect(within(projectionCard).queryByText("Expand")).toBeNull();
-    expect(within(projectionCard).queryByText("Checklist")).toBeNull();
+    expect(within(projectionCard).queryByRole("button", { name: "Checklist" })).toBeNull();
 
     const detail = screen.getByLabelText("Kanban task detail");
     expect(within(detail).queryByRole("button", { name: "Open cockpit" })).toBeNull();

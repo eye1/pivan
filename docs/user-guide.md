@@ -160,8 +160,8 @@ In **AI Sessions → Open**, click the pin beside an epic assistant or plain ses
 Pivan does not decide that the work is good. You do. Before you rely on a finished task:
 
 - Read the session's closing summary. It names the pull request and says what was and was not verified.
-- Open the **Git** tab in the Cockpit to see what the task's branch changed, file by file. Each `edit` and `write` in the Session feed also shows its diff under the tool call.
-- If the project uses GitHub, open the pull request for the full review view and CI results.
+- Open the **Git** tab in the Cockpit to see which files the task changed. If you need a closer look, each `edit` and `write` in the Session feed shows its diff under the tool call.
+- If the project uses GitHub, open the pull request for its change summary and CI results.
 - Look at the **Smoke** tab if the task produced screenshots of the running result.
 - Open the card's **Details** for the summary: status, what it cost, how long it took and the state of the pull request.
 
@@ -212,5 +212,5 @@ For installation and startup problems see [SETUP](../SETUP.md#if-something-goes-
 - **Read the plan.** Ten seconds on the plan saves an hour of the wrong implementation.
 - **Say what "done" means.** A task that names how it will be checked gets checked that way.
 - **Write project rules down once.** If you correct the same thing twice, ask the epic assistant to add it to the epic's rules.
-- **Keep tasks small.** One change you could review in one sitting is the natural size.
+- **Keep tasks small.** Split work into changes that can be checked and rolled back independently.
 - **Let the board hold the state.** You do not need to remember what is in flight.

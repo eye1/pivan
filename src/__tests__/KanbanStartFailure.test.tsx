@@ -101,8 +101,7 @@ describe("background Start failure", () => {
       expect(screen.queryByRole("dialog", failureDialog)).not.toBeInTheDocument();
       if (surface === "Cockpit") {
         fireEvent.click(screen.getByRole("button", { name: "Show Cockpit" }));
-        expect(screen.queryByText(task.slug)).not.toBeInTheDocument();
-        expect(screen.getByText("Cockpit screen")).toBeInTheDocument();
+        expect(screen.queryByTestId("kanban-board-pane")).not.toBeInTheDocument();
       }
       await act(async () => reject(new Error(failure)));
       const modal = screen.getByRole("dialog", failureDialog);
@@ -112,7 +111,9 @@ describe("background Start failure", () => {
         screen.queryByRole("button", { name: "Dismiss workspace error" }),
       ).not.toBeInTheDocument();
       fireEvent.click(await within(modal).findByRole("button", retryButton));
-      expect(screen.getByRole("form", startForm)).toHaveTextContent("Start T1998");
+      expect(
+        within(screen.getByRole("form", startForm)).getByRole("button", { name: "Start task" }),
+      ).toBeEnabled();
       expect(screen.queryByRole("dialog", failureDialog)).not.toBeInTheDocument();
       expect(kanbanStartClaim).toHaveBeenCalledTimes(1);
     },

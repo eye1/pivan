@@ -81,7 +81,7 @@ For an approved content-only handoff, read [prepared change](task-create.md#prep
 
 ## Unified run contract
 
-Follow run controls (autonomy, HITL, forbidden actions, evidence and terminal rules) and task, epic and repo policy. HITL can cover QA/manual smoke, review before merge, close, deploy/release and custom gates. With none selected, work end to end unless a real stop applies.
+Follow run controls (autonomy, HITL, forbidden actions, evidence and terminal rules) and task, epic and repo policy. HITL can cover QA/manual smoke, [outcome inspection before merge (`reviewPr`)](../delivery-engineering/SKILL.md#guardrails-and-outcome-review), close, deploy/release and custom gates. With none selected, work end to end unless a real stop applies.
 
 Follow [early smoke and stable-head validation](../delivery-engineering/SKILL.md#early-smoke-and-stable-head-validation). Before establishing or materially changing CI (including Optimize CI), read [ci-design](../ci-design/SKILL.md). Ordinary runs use the established recipe without a design reread or targets questionnaire.
 

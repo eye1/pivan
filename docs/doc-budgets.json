@@ -100,7 +100,7 @@
     {
       "path": "docs/product-overview.md",
       "section": "## What it solves",
-      "bytes": 6227,
+      "bytes": 6212,
       "reason": "Split the operator problem list by workspace navigation, task execution and delivery."
     },
     {
@@ -176,7 +176,7 @@
     },
     {
       "path": "src-tauri/harness-skills/.agents/skills/task/task-execution.md",
-      "bytes": 18621,
+      "bytes": 18613,
       "reason": "Keeps saved CI, foreground waiting, checked merge and stop details out of the preloaded task entry. Move diagnosis and repair to a focused helper to fit."
     }
   ]
