@@ -36,14 +36,16 @@ abstraction. Routine bounded choices remain local engineering judgment.
 
 <a name="the-cheapest-mechanism-is-none"></a>
 
-**The cheapest mechanism is none.** Before adding code, try in order: no change,
-deleting what causes the problem, reusing an existing mechanism, a prose rule the
-model follows; only then the smallest code that does the job. Code holds facts,
-integrity and safety; interpreting intent and deciding what to do next stay with
-the reasoning session. This counts mechanisms, not lines: a small explicit
-boundary that makes a rule checkable is not the target. See the detours below:
-[YAGNI](#yagni), [natural language as protocol](#natural-language-as-protocol),
-[prose driving state](#prose-driving-state) and [a second semantic judge](#second-semantic-judge).
+**The cheapest mechanism is often none.** Before adding anything, ask whether the
+problem needs a change at all, or whether deleting or reusing something solves it.
+When something new is needed, match it to the work: a small deterministic helper
+for a repeated, non-trivial procedure that must run the same way every time
+(merging, waiting for CI, worktree setup); a prose rule for judgment that varies
+case by case. Both fail when misapplied: prose standing in for a procedure drifts,
+and a helper that grows edge cases a model would handle better in conversation
+costs more than it saves. See [When to automate and when to keep AI judgment](#when-to-automate-and-when-to-keep-ai-judgment).
+Code holds facts, integrity and safety; interpreting intent stays with the
+reasoning session. This counts mechanisms, not lines.
 
 ## Intent before mechanisms
 
@@ -97,7 +99,7 @@ distinguish no change from partial or unknown results.
   the whole outcome with the approved goal early, before final branch review.
   Prefer one complete, inspectable result and get scope approval for material
   expansion. Splitting a giant redesign into commits does not make it small.
-- <a name="yagni"></a>**“We might need this later” is the main justification.**
+- **“We might need this later” is the main justification.**
   Extra layers, settings, modes and extension points delay useful work and cost
   time to build, verify, revert, maintain and repair when predictions fail
   (Fowler's YAGNI). Cheap generation does not remove those costs. Implement the
@@ -115,13 +117,13 @@ distinguish no change from partial or unknown results.
   arithmetic and integrity checks mechanical; a safety label does not justify
   invented policy. Explicitly requested policy is legitimate; changing product or
   privacy semantics needs approval from their owner.
-- <a name="natural-language-as-protocol"></a>**Natural language is being treated as a declared protocol.**
-  Keywords, regex branches and exception lists infer intent delegated to a
+- **Natural language is being treated as a declared protocol.** Keywords,
+  regex branches and exception lists infer intent delegated to a
   conversation-aware model. Leave interpretation there and validate the structured
   action at execution. Regex for identifier grammars, parsers for declared syntax
   and schemas for tool arguments are legitimate.
-- <a name="prose-driving-state"></a>**Model prose is being parsed to drive state.**
-  Scraping variable status words, “done” markers or verdict lines to drive state,
+- **Model prose is being parsed to drive state.** Scraping variable status words,
+  “done” markers or verdict lines to drive state,
   routing or completion fails silently as wording drifts and adds patterns with
   every fix. Use a required schema, tool call or CLI command validated at execution,
   or leave judgment to the operator or conversation-aware model. The harness
@@ -130,8 +132,8 @@ distinguish no change from partial or unknown results.
   output with bounded effect. If scraping seems the only route, warn the operator,
   name the rejected structured alternatives and follow their decision. Parsing
   declared tool-call syntax is not scraping.
-- <a name="second-semantic-judge"></a>**A second semantic judge repeats the first decision.**
-  A planner understands “adjust that,” but a context-poor permission classifier
+- **A second semantic judge repeats the first decision.** A planner understands
+  “adjust that,” but a context-poor permission classifier
   rejects it, adding contradiction, latency and false rejection without controlling
   a concrete risk. Prefer one legitimate interpretation owner and focused
   clarification for ambiguity. Keep independent credential, authorization,
