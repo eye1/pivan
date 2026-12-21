@@ -129,6 +129,10 @@ ordinary composer/RPC path. It does not drive Finder, send trusted input, or cal
 Workspace row with both surfaces mounted to assert that only the tree transfers
 that drop. Inspect captures and record the input-layer limits separately.
 
+## Synthetic chart hover
+
+For a chart without a dedicated probe, `raw '{"type":"pointer-selector","selector":".change-size-chart svg","event":"mousemove","x":100,"y":17}'` sends a synthetic mouse movement at bounded coordinates relative to the selected element. Assert and inspect the resulting tooltip separately. This does not move the OS pointer or prove trusted input.
+
 ## Kanban analytics chart probe
 
 With analytics open in the expected isolated development instance, send
