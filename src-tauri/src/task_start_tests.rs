@@ -495,12 +495,22 @@ mod contract {
             )
             .is_err());
         write(&f.b.join("kanban.json"), &json!({"scheduler":{"runState":"running","piSession":"next cockpit:2","piSessionPath":"/session/b.jsonl"}})).unwrap();
-        assert_eq!(
-            f.channel
-                .operation(&f.workspace(), "finish", Some(&id), Some("started"))
-                .unwrap()["status"],
-            "started"
-        );
+        let mut watched = Vec::new();
+        let result = f
+            .channel
+            .operation_with_subscription(
+                &f.workspace(),
+                "finish",
+                Some(&id),
+                Some("started"),
+                |task| {
+                    watched.push(task.to_owned());
+                    Ok(())
+                },
+            )
+            .unwrap();
+        assert_eq!(result["status"], "started");
+        assert_eq!(watched, [f.b.to_str().unwrap()]);
         assert_eq!(fs::read(&merge_request).unwrap(), stray);
         assert!(!merge_outcome.exists());
     }
@@ -670,6 +680,41 @@ mod contract {
             );
         }
     }
+    #[test]
+    fn chain_approval_subscribes_once_unless_disabled() {
+        for no_subscribe in [false, true] {
+            let mut f = Fixture::new();
+            f.declare(&f.a, &f.b);
+            let id = f.request("approve-chain");
+            let path = f.channel.directory.join(format!("request-{id}.json"));
+            let mut request = read(&path).unwrap();
+            request["noSubscribe"] = json!(no_subscribe);
+            write(&path, &request).unwrap();
+            let workspace = f.workspace();
+            let mut watched = Vec::new();
+            let result = f
+                .channel
+                .operation_with_subscription(&workspace, "claim", Some(&id), None, |task| {
+                    watched.push(task.to_owned());
+                    Ok(())
+                })
+                .unwrap();
+            assert_eq!(result["status"], "applied");
+            if no_subscribe {
+                assert!(watched.is_empty());
+            } else {
+                assert_eq!(watched, [f.a.to_str().unwrap()]);
+            }
+            let result = f
+                .channel
+                .operation_with_subscription(&workspace, "claim", Some(&id), None, |_| {
+                    panic!("duplicate subscription")
+                })
+                .unwrap();
+            assert_eq!(result["status"], "already-consumed");
+        }
+    }
+
     #[test]
     fn snapshot_approval_registration_completion_settlement_and_revocation() {
         let mut f = Fixture::new();
