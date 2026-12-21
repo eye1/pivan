@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
+pub mod relations;
 pub mod turn;
 
 const MAX_LINKS: usize = 4096;
