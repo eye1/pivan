@@ -10,7 +10,7 @@ ACTIONS = {
     "task-subscribe": ("subscribe", "Watch a task for session idle events in this conversation."),
     "task-unsubscribe": ("unsubscribe", "Stop watching a task from this conversation."),
     "task-subscriptions": ("list", "List this conversation's watched tasks, including stale paths."),
-    "task-message": ("message", "Message a live task session or delegated creator with direction or a coordinator decision."),
+    "task-message": ("message", "Send direction or a coordinator decision. Task watchers receive the latest reply in session.idle."),
 }
 
 

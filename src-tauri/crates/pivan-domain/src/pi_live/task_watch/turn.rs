@@ -44,8 +44,7 @@ impl Turn {
             {
                 self.begin();
                 self.input = input;
-                self.keep_response =
-                    input == Input::WatchEvents || (input == Input::TaskMessage && self.reportable);
+                self.keep_response = input == Input::WatchEvents;
                 self.reportable |= input != Input::WatchEvents;
             }
             Some("message_end" | "turn_end") if !self.keep_response => {
