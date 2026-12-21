@@ -107,6 +107,13 @@ Use that freshly selected backing executable, not an arbitrary system Git. In Ba
 replace the example path and test command below. Check that the absolute executable's
 `--version` output agrees with the reported tool and version before timing.
 
+For signal-sensitive tests, run one foreground sample at a time with a timeout
+sized for that sample. Don't use `nohup` or append `&`: `nohup` ignores `SIGHUP`,
+and a noninteractive Bash background launch can pass an ignored `SIGINT` to
+pytest. Either can change the result of a signal-handling test on unchanged code.
+Record elapsed time, output, and exit status for each sample. Keep failed samples
+for diagnosis, but exclude them from passing baselines.
+
 ```bash
 (
   set -eu
