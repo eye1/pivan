@@ -9,8 +9,16 @@ use serde_json::{json, Value};
 use std::{fs, path::Path};
 
 enum Claim {
-    Attempt(Attempt),
+    Attempt(Box<Attempt>),
     LiveSession { task: String, owner: LiveOwner },
+}
+
+fn live_session_outcome(task: &str, owner: &LiveOwner) -> Value {
+    json!({
+        "status":"live-session", "taskPath":task,
+        "sessionId":owner.session_id, "role":owner.role,
+        "message":format!("Session {} already owns this task; use task-message to contact it. No session was launched.", owner.session_id)
+    })
 }
 
 fn collect_pending_starts(
@@ -144,13 +152,35 @@ impl Channel {
         } else {
             "applied"
         };
-        Ok(Claim::Attempt(Attempt {
+        Ok(Claim::Attempt(Box::new(Attempt {
             request,
             coordinator,
             resume,
             status: status.into(),
             launch_identity: None,
-        }))
+        })))
+    }
+
+    fn claim_request(
+        &mut self,
+        workspace: &Path,
+        id: &str,
+        watch: Option<&dyn CoordinatorAuthority>,
+    ) -> Result<Option<Value>, String> {
+        let outcome = self.directory.join(format!("outcome-{id}.json"));
+        if self.attempts.contains_key(id) || outcome.exists() {
+            return Ok(Some(json!({"status":"already-consumed"})));
+        }
+        let result = match self.validate_claim_request(id, workspace, watch) {
+            Ok(Claim::Attempt(attempt)) => {
+                self.attempts.insert(id.into(), *attempt);
+                return Ok(None);
+            }
+            Ok(Claim::LiveSession { task, owner }) => live_session_outcome(&task, &owner),
+            Err(message) => json!({"status":"rejected","message":message}),
+        };
+        write(&outcome, &result)?;
+        Ok(Some(result))
     }
 
     pub(crate) fn operation(
@@ -190,30 +220,8 @@ impl Channel {
             .get(id)
             .is_some_and(|attempt| attempt.status == "started");
         if operation == "claim" {
-            if self.attempts.contains_key(id)
-                || self.directory.join(format!("outcome-{id}.json")).exists()
-            {
-                return Ok(json!({"status":"already-consumed"}));
-            }
-            let validation = self.validate_claim_request(id, workspace, watch);
-            match validation {
-                Ok(Claim::Attempt(attempt)) => {
-                    self.attempts.insert(id.into(), attempt);
-                }
-                Ok(Claim::LiveSession { task, owner }) => {
-                    let result = json!({
-                        "status":"live-session", "taskPath":task,
-                        "sessionId":owner.session_id, "role":owner.role,
-                        "message":format!("Session {} already owns this task; use task-message to contact it. No session was launched.", owner.session_id)
-                    });
-                    write(&self.directory.join(format!("outcome-{id}.json")), &result)?;
-                    return Ok(result);
-                }
-                Err(message) => {
-                    let result = json!({"status":"rejected","message":message});
-                    write(&self.directory.join(format!("outcome-{id}.json")), &result)?;
-                    return Ok(result);
-                }
+            if let Some(result) = self.claim_request(workspace, id, watch)? {
+                return Ok(result);
             }
         } else if operation == "verify" {
             let attempt = self.attempts.get(id).ok_or("Request has no native claim")?;
