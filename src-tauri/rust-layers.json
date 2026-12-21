@@ -225,8 +225,8 @@
     },
     {
       "path": "src/lib.rs",
-      "bytes": 14416,
-      "reason": "Register the separate read-only template preview and confirmed repair commands at the Tauri composition root."
+      "bytes": 14305,
+      "reason": "Shorten Pi RPC registration paths while adding the read-only session-relations command and notifier setup."
     }
   ]
 }

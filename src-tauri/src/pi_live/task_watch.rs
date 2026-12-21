@@ -20,6 +20,8 @@ mod channel;
 pub(crate) mod coordinator;
 #[path = "task_watch/delivery.rs"]
 mod delivery;
+#[path = "task_watch/relations.rs"]
+pub(crate) mod relations;
 #[path = "task_watch/store.rs"]
 mod store;
 
@@ -54,15 +56,14 @@ struct Binding {
 
 impl WatchSession {
     pub(super) fn configure(&mut self, workspace: &Path, transcript: &str) -> Result<(), String> {
-        let store = crate::app_paths::pivan_app_support_dir()
-            .ok_or("Task subscription storage unavailable")?;
+        let store = store::path()?;
         self.binding = Some(Binding {
             workspace: workspace
                 .to_str()
                 .ok_or("Invalid workspace path")?
                 .to_owned(),
             transcript: transcript.to_owned(),
-            store: store.join("task-session-watch-v1.json"),
+            store,
         });
         self.restore_pending = true;
         Ok(())

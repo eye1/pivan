@@ -283,6 +283,16 @@ pub(crate) async fn pi_rpc_list_sessions_snapshot(
 }
 
 #[tauri::command]
+pub(crate) async fn pi_rpc_session_relations(
+) -> Result<pivan_domain::pi_live::task_watch::relations::SessionRelations, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        pi_rpc_ops::task_watch::relations::read(&current_workspace_root()?)
+    })
+    .await
+    .map_err(|error| format!("Failed to load session relations: {error}"))?
+}
+
+#[tauri::command]
 pub(crate) fn pi_rpc_create_temp_image_attachment(
     name: Option<String>,
     mime_type: String,
