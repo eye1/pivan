@@ -76,6 +76,14 @@ describe("Guided Create category routing", () => {
   );
 });
 
+describe("Guided Create Optimize CI contract", () => {
+  it("offers pre-push without allowing it to stand in for required hosted CI", () => {
+    const prompt = promptFor("optimize-ci");
+    expect(prompt).toMatch(/^- .*\boptional\b.*\bpre-push\b/im);
+    expect(prompt).toMatch(/\bpre-push\b[^.\n]*\bnever\b[^.\n]*\brequired hosted checks?\b/i);
+  });
+});
+
 describe("Guided Create retrospective contract", () => {
   it("keeps retrospective input literal with autostart selected", () => {
     const idea = "Review delivery only.\n````\n{{sessionGoal}}";
