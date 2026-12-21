@@ -28,7 +28,7 @@ export async function applyResumeSelection(
       sessions.setExplicitThinking(sessionId, thinkingLevel),
     );
   }
-  return label && `${label} (explicit Resume override)`;
+  return label ? `${label} (explicit Resume override)` : undefined;
 }
 
 export async function launchKanbanResume(
