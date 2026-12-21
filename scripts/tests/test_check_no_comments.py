@@ -264,7 +264,7 @@ exit "$RATCHET_STATUS"
             path = bin_dir / command
             path.write_text("#!/bin/sh\n" + script)
             path.chmod(0o755)
-        self.write(".gitignore", "node_modules/\n")
+        self.write(".gitignore", "node_modules/\n*.pyc\n")
         self.write("node_modules/.bin/knip", "")
         (self.repo / "node_modules/.bin/knip").chmod(0o755)
         for name, label in (("check_python_dead_code", "Python dead code"), ("check_rust_lint", "Rust Clippy")):
@@ -279,8 +279,8 @@ raise SystemExit(int(os.environ["RATCHET_STATUS"]))
 
     def assert_ratchets(self, *expected):
         calls = self.ratchet_log.read_text().splitlines() if self.ratchet_log.exists() else []
-        self.assertCountEqual(calls, expected)
         self.ratchet_log.unlink(missing_ok=True)
+        self.assertCountEqual(calls, expected)
 
     def write_lint_manifest(self, *entries):
         self.write(lint.MANIFEST, json.dumps({
