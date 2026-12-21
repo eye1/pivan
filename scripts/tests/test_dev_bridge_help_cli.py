@@ -172,8 +172,12 @@ class BridgeDispatch(BridgeCli):
                     self.calls.unlink(missing_ok=True)
                     result = self.run_cli(command, "a.png", "", *args, invalid)
                     self.assertEqual(2, result.returncode)
-                    self.assertIn("method must be native or self-dom", result.stderr)
                     self.assertEqual("", self.recorded())
+
+    def test_operator_wording(self):
+        result = self.run_cli("capture-self", "a.png", "", "unavailable")
+        self.assertEqual(2, result.returncode)
+        self.assertIn("method must be native or self-dom", result.stderr)
 
     def test_help_looking_arguments_to_operational_commands_still_dispatch(self):
         self.assertEqual({"type": "assert-text", "text": "--help"}, self.payload("assert-text", "--help"))

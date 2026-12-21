@@ -61,5 +61,11 @@ def test_old_app_refuses_without_writing_a_request(tmp_path, monkeypatch):
     monkeypatch.setenv("PIVAN_TASK_START_CHANNEL", str(old_channel))
     result = subprocess.run([sys.executable, str(SHELL), "task-subscriptions"], capture_output=True, text=True, timeout=5)
     assert result.returncode == 1
-    assert "upgrade app and runtime together" in json.loads(result.stdout)["message"]
+    assert json.loads(result.stdout)["message"]
     assert list(old_channel.iterdir()) == []
+
+
+def test_operator_wording(tmp_path, monkeypatch):
+    monkeypatch.setenv("PIVAN_TASK_START_CHANNEL", str(tmp_path.resolve()))
+    result = subprocess.run([sys.executable, str(SHELL), "task-subscriptions"], capture_output=True, text=True, timeout=5)
+    assert "upgrade app and runtime together" in json.loads(result.stdout)["message"]

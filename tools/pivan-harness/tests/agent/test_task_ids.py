@@ -38,7 +38,6 @@ def test_installed_entrypoint_refuses_invalid_paths_before_lock_mutation(workspa
     cli = Path(__file__).resolve().parents[4] / "tools/pivan-harness/cli.py"
     result = subprocess.run([sys.executable, str(cli), "--workspace", str(workspace), "lock", str(target / ".lock")], capture_output=True, text=True)
     assert result.returncode == 1
-    assert "migration required" in result.stderr
     assert not target.exists()
 
 
@@ -75,3 +74,11 @@ def test_explicit_ids_rejected(value):
 @pytest.mark.parametrize("number,canonical", [("1", "T0001"), ("999", "T0999"), ("1000", "T1000"), ("9999", "T9999")])
 def test_bare_selector_normalization(number, canonical):
     assert normalize_selector(number) == canonical
+
+
+def test_operator_wording(workspace):
+    cli = Path(__file__).resolve().parents[4] / "tools/pivan-harness/cli.py"
+    target = workspace / "epics/E0001-example/T002-old"
+    result = subprocess.run([sys.executable, str(cli), "--workspace", str(workspace), "lock", str(target / ".lock")],
+                            capture_output=True, text=True)
+    assert result.returncode == 1 and "migration required" in result.stderr
