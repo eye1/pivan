@@ -16,6 +16,7 @@ fn read_task_lock(path: &Path) -> Option<LockInfo> {
 use super::selection_compat::{
     read_workspace_root_from_state_file, LEGACY_REPOHUB_APP_SUPPORT_RELATIVE_DIR,
 };
+use super::template_drift::{check_owned_workspace_template, run_workspace_template_check};
 use super::*;
 use crate::app_paths::{set_account_home_override, set_process_uid_override};
 
@@ -1917,9 +1918,11 @@ fn about_template_check_preserves_owned_and_mutable_files_and_wire_contract() {
     std::os::unix::fs::symlink(root.join(".agents"), root.join(".agents/loop")).unwrap();
     let _runtime = RuntimeWorkspaceRootGuard::set(&root);
     let check = || {
-        tauri::async_runtime::block_on(crate::transport::check_workspace_template_drift(
-            root.display().to_string(),
-        ))
+        tauri::async_runtime::block_on(
+            crate::transport::workspace_template::check_workspace_template_drift(
+                root.display().to_string(),
+            ),
+        )
         .unwrap()
     };
     let clean = serde_json::to_value(check()).unwrap();

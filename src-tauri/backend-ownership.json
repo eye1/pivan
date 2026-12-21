@@ -611,6 +611,9 @@
     "src/transport/workspace_entries.rs": {
       "workspace_ops": "Delegates Workspace entry mutations and dropped-file imports to the native workspace owner."
     },
+    "src/transport/workspace_template.rs": {
+      "workspace_ops": "Delegates the read-only scaffold drift check and reviewed repair commands to the native workspace owner."
+    },
     "src/workspace_scan.rs": {
       "workspace_ops": "Fresh selected/configured-root or canonical-path observations; no cached authorization. Readiness additionally observes embedded scaffold drift."
     }
