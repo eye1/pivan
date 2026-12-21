@@ -168,6 +168,38 @@ describe("Task handoff presentation", () => {
     expect(screen.getByText("Still visible.").closest(".pi-task-handoff")).toBeNull();
   });
 
+  it("highlights only the Done handoff friction link and keeps it openable", () => {
+    const onOpenMarkdownLink = vi.fn();
+    const text = `${handoff("done")}\nNeeds you: Nothing.\n[Friction recorded: 1 entry](/ws/epics/E0005/T2379/friction.md)`;
+    const { container } = render(
+      <ActivityFeed
+        activityLog={[{ type: "text", delta: text, ts: 1 }]}
+        isRunning={false}
+        onOpenMarkdownLink={onOpenMarkdownLink}
+      />,
+    );
+    const friction = screen.getByRole("button", { name: "Friction recorded: 1 entry" });
+    expect(friction).toHaveClass("pi-markdown-link-button--friction");
+    fireEvent.click(friction);
+    expect(onOpenMarkdownLink).toHaveBeenCalledExactlyOnceWith("/ws/epics/E0005/T2379/friction.md");
+    const checklist = screen.getByRole("button", { name: "Checklist" });
+    expect(checklist).not.toHaveClass("pi-markdown-link-button--friction");
+    expect(container.querySelectorAll(".pi-markdown-link-button--friction")).toHaveLength(1);
+    expect(screen.getByText("Needs you: Nothing.").closest(".pi-task-handoff")).not.toBeNull();
+  });
+
+  it.each([
+    ["singular count", "[Friction recorded: 1 entry](/ws/T2379/friction.md)", "done", 1],
+    ["plural count", "[Friction recorded: 2 entries](/ws/T2379/friction.md)", "done", 1],
+    ["Cancelled handoff", "[Friction recorded: 1 entry](/ws/T2379/friction.md)", "cancelled", 0],
+    ["ordinary reply", "[Friction recorded: 1 entry](/ws/T2379/friction.md)", undefined, 0],
+    ["other target", "[Friction recorded: 1 entry](/ws/T2379/trace.md)", "done", 0],
+  ])("marks friction links only for %s", (_, link, state, expected) => {
+    const body = state ? handoff(state) : "Ordinary answer.";
+    render(feed(`${body}\n${link}`));
+    expect(document.querySelectorAll(".pi-markdown-link-button--friction")).toHaveLength(expected);
+  });
+
   it("does not infer completion from prose, a merge, or later messages", () => {
     const log: PiRpcActivityEntry[] = [
       { type: "text", delta: `Final: done, PR merged.\n${handoff()}`, ts: 1 },
