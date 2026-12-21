@@ -274,12 +274,22 @@ fn apply(
             json!({"status":"ok", "task":task, "removed":removed})
         }
         Request::List => {
-            let tasks = store::read(&binding.store, &binding.workspace, |w| {
-                w.tasks(&binding.transcript).map(|task| {
-                json!({"task": task, "stale": task_reference(workspace, task, true).is_err()})
-            }).collect::<Vec<_>>()
+            let subscriptions = store::read(&binding.store, &binding.workspace, |w| {
+                w.tasks(&binding.transcript)
+                    .map(|task| {
+                        json!({
+                            "task": task,
+                            "stale": task_reference(workspace, task, true).is_err(),
+                            "creator": false
+                        })
+                    })
+                    .chain(
+                        w.creator_requests(&binding.transcript)
+                            .map(|id| json!({"creatorRequestId": id, "creator": true})),
+                    )
+                    .collect::<Vec<_>>()
             })?;
-            json!({"status":"ok", "subscriptions":tasks})
+            json!({"status":"ok", "subscriptions":subscriptions})
         }
         Request::Delegation => {
             let grant = handles
