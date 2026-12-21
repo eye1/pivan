@@ -10,5 +10,5 @@ pub(crate) fn sync_workspace_background(
 pub(super) fn list_all_git_changes_from_root(
     workspace_root: &Path,
 ) -> Result<Vec<GitRepoStatus>, String> {
-    scan_git_status_from_root(workspace_root, false)
+    repo_scan::scan_git_status_from_root(workspace_root, false)
 }

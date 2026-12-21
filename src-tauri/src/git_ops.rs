@@ -1,38 +1,32 @@
-use std::collections::{BTreeSet, HashSet};
-use std::fs;
+use std::collections::BTreeSet;
 use std::path::{Component, Path, PathBuf};
 #[cfg(test)]
 use std::process::Command;
 use std::process::Output;
-use std::sync::OnceLock;
+#[cfg(test)]
+use std::{collections::HashSet, fs};
 
 #[cfg(test)]
 use pivan_application::git_sync::execution::GeneratedConflictPlan;
 use pivan_application::git_sync::manual;
-use pivan_domain::git_sync::{
-    conflict_text_changes_are_status_only, diff_text_changes_are_status_only,
-    epic_index_conflict_slug, epic_status_path_slug, RepositoryFacts as WorkspaceSyncState,
-};
 
 use crate::app_paths::{pivan_repositories_root, pivan_worktrees_root};
 use crate::workspace_ops::{current_workspace_root, ensure_workspace_path_allow_missing};
 use pivan_application::git_inspection;
 #[cfg(test)]
 use pivan_domain::git_inspection::normalize_git_hub_remote;
-use pivan_domain::git_inspection::{
-    parse_git_status_line, GitChangedFile, GitRepoCandidate, GitRepoStatus, GitRootKind,
-};
-use pivan_domain::task::identity::valid_task_reference;
+use pivan_domain::git_inspection::{parse_git_status_line, GitChangedFile, GitRepoStatus};
 use pivan_domain::workspace::files::MAX_FILE_SIZE;
 mod comparison;
 pub(crate) mod inspection;
 
 mod mutation_lock;
+mod repo_scan;
 mod status;
 #[cfg(test)]
 use mutation_lock::GIT_SYNC_LOCK;
 use mutation_lock::{Admission, MutationGuard, INTERACTIVE_WAIT, REFUSE};
-use status::{selected_status_path_pair, unmerged_status_paths};
+use status::selected_status_path_pair;
 
 fn wait(interactive: bool) -> std::time::Duration {
     if interactive {
@@ -57,7 +51,6 @@ fn creation_mutation_guard(
     mutation_lock::git_mutation(Path::new(common.trim()), root, wait(interactive))
 }
 
-use pivan_application::git_sync::execution;
 #[cfg(test)]
 use pivan_application::git_sync::execution::GeneratedConflictResolution;
 mod sync;
@@ -69,7 +62,7 @@ use sync_test_bindings::*;
 
 pub(crate) fn list_all_git_changes(include_clean: bool) -> Result<Vec<GitRepoStatus>, String> {
     let workspace_root = current_workspace_root()?;
-    scan_git_status_from_root(&workspace_root, include_clean)
+    repo_scan::scan_git_status_from_root(&workspace_root, include_clean)
 }
 
 pub(crate) fn observe_git_comparison(
@@ -358,7 +351,7 @@ pub(crate) fn sync_workspace_on_pi_start(
     root: &Path,
     current: impl Fn() -> bool,
 ) -> Result<String, String> {
-    with_auto_sync_admission(root, true, current, sync_pull_rebase)
+    with_auto_sync_admission(root, true, current, sync::sync_pull_rebase)
 }
 
 pub(crate) fn sync_workspace_on_pi_turn_done(
@@ -367,7 +360,7 @@ pub(crate) fn sync_workspace_on_pi_turn_done(
     current: impl Fn() -> bool,
 ) -> Result<String, String> {
     with_auto_sync_admission(root, true, current, |root| {
-        commit_and_push_workspace(root, &pending_paths)
+        sync::commit_and_push_workspace(root, &pending_paths)
     })
 }
 
@@ -375,7 +368,7 @@ pub(crate) fn sync_workspace_harness_changes(
     root: &Path,
     current: impl Fn() -> bool,
 ) -> Result<String, String> {
-    with_auto_sync_admission(root, true, current, commit_and_push_harness_changes)
+    with_auto_sync_admission(root, true, current, sync::commit_and_push_harness_changes)
 }
 
 pub(crate) fn sync_workspace_background_observed(
@@ -389,11 +382,11 @@ pub(crate) fn sync_workspace_background_observed(
             run(root)
         })
     };
-    let cleanup = effect(commit_and_push_harness_changes)?;
+    let cleanup = effect(sync::commit_and_push_harness_changes)?;
     if cleanup == AUTO_SYNC_SKIPPED {
         return Ok(vec![cleanup]);
     }
-    let pull = effect(sync_pull_rebase)?;
+    let pull = effect(sync::sync_pull_rebase)?;
     Ok(vec![cleanup, pull])
 }
 
@@ -438,84 +431,6 @@ pub(crate) fn reconcile_pending_publication(
     )
 }
 
-fn sync_pull_rebase(workspace_root: &Path) -> Result<String, String> {
-    execution::sync_pull_rebase(&sync::NativeSync, workspace_root)
-}
-
-fn workspace_sync_state(repo_root: &Path) -> Result<WorkspaceSyncState, String> {
-    let branch = current_branch(repo_root)?;
-    let output = run_git(
-        repo_root,
-        ["rev-list", "--left-right", "--count", "HEAD...origin/main"],
-    )?;
-    let mut parts = output.split_whitespace();
-    let ahead = parts
-        .next()
-        .and_then(|value| value.parse::<u32>().ok())
-        .unwrap_or(0);
-    let behind = parts
-        .next()
-        .and_then(|value| value.parse::<u32>().ok())
-        .unwrap_or(0);
-    Ok(WorkspaceSyncState {
-        branch,
-        ahead,
-        behind,
-    })
-}
-
-fn remote_changed_paths_since_head(repo_root: &Path) -> Result<HashSet<String>, String> {
-    let output = run_git(
-        repo_root,
-        ["diff", "--name-only", "HEAD..origin/main", "--"],
-    )?;
-    Ok(output
-        .lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty())
-        .map(|line| line.to_string())
-        .collect())
-}
-
-fn epic_status_dirty_diff_is_status_only(repo_root: &Path, rel: &str) -> Result<bool, String> {
-    let unstaged = run_git(
-        repo_root,
-        [
-            "-c",
-            "diff.autoRefreshIndex=false",
-            "diff",
-            "--unified=0",
-            "--",
-            rel,
-        ],
-    )?;
-    let staged = run_git(repo_root, ["diff", "--cached", "--unified=0", "--", rel])?;
-    let combined = format!("{unstaged}\n{staged}");
-    Ok(diff_text_changes_are_status_only(&combined))
-}
-
-fn checkout_head(repo_root: &Path, paths: &[String]) -> Result<(), String> {
-    let mut args = vec!["checkout".to_string(), "--".to_string()];
-    args.extend(paths.iter().cloned());
-    run_git_command_dynamic(repo_root, &args)
-}
-
-fn commit_and_push_workspace(
-    workspace_root: &Path,
-    pending_paths: &[String],
-) -> Result<String, String> {
-    execution::commit_and_push_workspace(&sync::NativeSync, workspace_root, pending_paths)
-}
-
-fn sync_commit_message(repo_root: &Path, reason: &str) -> String {
-    let sync_user = run_git(repo_root, ["config", "user.name"])
-        .ok()
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| "unknown".to_string());
-    format!("sync({sync_user}): {reason}")
-}
-
 fn current_branch(repo_root: &Path) -> Result<Option<String>, String> {
     let branch = run_git(repo_root, ["rev-parse", "--abbrev-ref", "HEAD"])?;
     let trimmed = branch.trim();
@@ -525,79 +440,6 @@ fn current_branch(repo_root: &Path) -> Result<Option<String>, String> {
         Ok(Some(trimmed.to_string()))
     }
 }
-
-fn pending_repo_relative_paths(
-    workspace_root: &Path,
-    repo_root: &Path,
-    pending_paths: &[String],
-) -> HashSet<String> {
-    pending_paths
-        .iter()
-        .filter_map(|path| pending_path_to_repo_relative(workspace_root, repo_root, path))
-        .filter(|rel| !rel.starts_with("repos/"))
-        .collect()
-}
-
-fn pending_path_to_repo_relative(
-    workspace_root: &Path,
-    repo_root: &Path,
-    pending_path: &str,
-) -> Option<String> {
-    let path = Path::new(pending_path);
-    let absolute_path = if path.is_absolute() {
-        path.to_path_buf()
-    } else {
-        workspace_root.join(path)
-    };
-    absolute_path
-        .strip_prefix(repo_root)
-        .or_else(|_| absolute_path.strip_prefix(workspace_root))
-        .ok()
-        .map(|rel| rel.to_string_lossy().replace('\\', "/"))
-        .filter(|rel| !rel.is_empty())
-}
-
-fn filter_task_locks_without_root_checklist(repo_root: &Path, paths: Vec<String>) -> Vec<String> {
-    paths
-        .into_iter()
-        .filter(|rel| {
-            task_dir_from_lock_path(rel)
-                .map(|task_dir| task_has_root_checklist(repo_root, task_dir))
-                .unwrap_or(true)
-        })
-        .collect()
-}
-
-fn task_dir_from_lock_path(rel: &str) -> Option<&str> {
-    let task_dir = rel.strip_suffix("/.lock")?;
-    valid_task_reference(task_dir).then_some(task_dir)
-}
-
-fn task_has_root_checklist(repo_root: &Path, task_dir: &str) -> bool {
-    repo_root.join(task_dir).join("checklist.md").is_file()
-}
-
-fn commit_and_push_harness_changes(workspace_root: &Path) -> Result<String, String> {
-    execution::commit_and_push_harness_changes(&sync::NativeSync, workspace_root)
-}
-
-fn workspace_status_lines(repo_root: &Path) -> Result<Vec<String>, String> {
-    let output = run_git(
-        repo_root,
-        ["status", "--porcelain=v1", "--untracked-files=all"],
-    )?;
-    Ok(output
-        .lines()
-        .filter(|line| !line.is_empty())
-        .filter(|line| match status_line_path(line) {
-            Some(path) => !path.starts_with("repos/"),
-            None => true,
-        })
-        .map(|line| line.to_string())
-        .collect())
-}
-
-use pivan_application::git_sync::execution::status_line_path;
 
 #[cfg(test)]
 use pivan_domain::git_sync::is_operational_state_path as is_harness_path;
@@ -662,7 +504,7 @@ fn selected_status_paths_for_commit(
 ) -> Result<Vec<String>, String> {
     let requested = requested_paths.iter().cloned().collect::<BTreeSet<_>>();
     let mut selected = BTreeSet::new();
-    let status_lines = workspace_status_lines(repo_root)?;
+    let status_lines = sync::workspace_status_lines(repo_root)?;
 
     for line in status_lines {
         let Some((first_path, final_path)) = selected_status_path_pair(&line) else {
@@ -712,183 +554,6 @@ fn has_staged_changes_for_paths(repo_root: &Path, paths: &[String]) -> Result<bo
     }
 }
 
-fn unpushed_commit_count(repo_root: &Path) -> Result<u32, String> {
-    Ok(
-        run_git(repo_root, ["rev-list", "--count", "origin/main..HEAD"])?
-            .trim()
-            .parse::<u32>()
-            .unwrap_or(0),
-    )
-}
-
-fn epic_status_commit_diff_is_status_only(repo_root: &Path, rel: &str) -> Result<bool, String> {
-    let diff = run_git(
-        repo_root,
-        ["diff", "--unified=0", "origin/main..HEAD", "--", rel],
-    )?;
-    Ok(diff_text_changes_are_status_only(&diff))
-}
-
-fn epic_status_conflict_slug(repo_root: &Path, rel: &str) -> Result<Option<String>, String> {
-    let Some(epic_slug) = epic_status_path_slug(rel) else {
-        return Ok(None);
-    };
-    if epic_conflict_is_status_only(&repo_root.join(rel))? {
-        Ok(Some(epic_slug))
-    } else {
-        Ok(None)
-    }
-}
-
-fn epic_conflict_is_status_only(path: &Path) -> Result<bool, String> {
-    let text = fs::read_to_string(path).map_err(|err| {
-        format!(
-            "Failed to read conflicted epic.md {}: {err}",
-            path.display()
-        )
-    })?;
-    Ok(conflict_text_changes_are_status_only(&text))
-}
-
-fn epics_with_tasks(repo_root: &Path) -> Result<Vec<String>, String> {
-    let epics_dir = repo_root.join("epics");
-    let mut epics = Vec::new();
-    for entry in read_sorted_dirs(&epics_dir)? {
-        let epic_slug = entry.file_name().to_string_lossy().to_string();
-        if !task_ids_for_epic(repo_root, &epic_slug)?.is_empty() {
-            epics.push(epic_slug);
-        }
-    }
-    Ok(epics)
-}
-
-fn first_task_id_for_epic(repo_root: &Path, epic_slug: &str) -> Result<String, String> {
-    task_ids_for_epic(repo_root, epic_slug)?
-        .into_iter()
-        .next()
-        .ok_or_else(|| format!("No root checklist.md tasks found for epic {epic_slug}"))
-}
-
-fn task_ids_for_epic(repo_root: &Path, epic_slug: &str) -> Result<Vec<String>, String> {
-    let epic_dir = repo_root.join("epics").join(epic_slug);
-    let mut task_ids = Vec::new();
-    for entry in read_sorted_dirs(&epic_dir)? {
-        let name = entry.file_name().to_string_lossy().to_string();
-        let Some(task_id) = name.split('-').next().filter(|part| part.starts_with('T')) else {
-            continue;
-        };
-        if task_dir_has_root_checklist(&entry.path()) {
-            task_ids.push(task_id.to_string());
-        }
-    }
-    Ok(task_ids)
-}
-
-fn task_dir_has_root_checklist(task_dir: &Path) -> bool {
-    task_dir.join("checklist.md").is_file()
-}
-
-fn run_sync_progress(repo_root: &Path, epic_slug: &str, task_id: &str) -> Result<(), String> {
-    let value = crate::app_operations::call(
-        repo_root,
-        crate::app_operations::Operation::Regenerate {
-            epic: epic_slug,
-            task: task_id,
-        },
-    )?;
-    crate::app_operations::require_validation_success(&value)
-}
-
-fn checkout_ours(repo_root: &Path, paths: &[String]) -> Result<(), String> {
-    let mut args = vec![
-        "checkout".to_string(),
-        "--ours".to_string(),
-        "--".to_string(),
-    ];
-    args.extend(paths.iter().cloned());
-    run_git_command_dynamic(repo_root, &args)
-}
-
-fn ensure_generated_summary_paths_marker_free(
-    repo_root: &Path,
-    paths: &[String],
-) -> Result<(), String> {
-    for rel in paths {
-        if rel != "README.md"
-            && epic_index_conflict_slug(rel).is_none()
-            && epic_status_path_slug(rel).is_none()
-        {
-            continue;
-        }
-        let text = fs::read_to_string(repo_root.join(rel)).map_err(|err| {
-            format!("Failed to inspect regenerated generated-summary path {rel}: {err}")
-        })?;
-        if text.lines().any(|line| {
-            line.starts_with("<<<<<<< ")
-                || line.starts_with("=======")
-                || line.starts_with(">>>>>>> ")
-        }) {
-            return Err(format!(
-                "generated conflict regeneration left conflict markers in {rel}; refusing to stage generated summary path"
-            ));
-        }
-    }
-    Ok(())
-}
-
-fn unmerged_paths(repo_root: &Path) -> Result<Vec<String>, String> {
-    let mut paths = BTreeSet::new();
-    paths.extend(unmerged_paths_from_status(repo_root)?);
-    paths.extend(unmerged_paths_from_index(repo_root)?);
-    Ok(paths.into_iter().collect())
-}
-
-fn unmerged_paths_from_status(repo_root: &Path) -> Result<Vec<String>, String> {
-    let output = run_git_output(repo_root, ["status", "--porcelain=v1", "-z"])?;
-    if !output.status.success() {
-        return Err(format!(
-            "Failed to inspect unmerged paths from status: {}",
-            String::from_utf8_lossy(&output.stderr).trim()
-        ));
-    }
-
-    Ok(unmerged_status_paths(&String::from_utf8_lossy(
-        &output.stdout,
-    )))
-}
-
-fn unmerged_paths_from_index(repo_root: &Path) -> Result<Vec<String>, String> {
-    let output = run_git_output(repo_root, ["ls-files", "-u", "-z"])?;
-    if !output.status.success() {
-        return Err(format!(
-            "Failed to inspect unmerged paths from index: {}",
-            String::from_utf8_lossy(&output.stderr).trim()
-        ));
-    }
-
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    let mut paths = BTreeSet::new();
-    for record in stdout.split('\0').filter(|record| !record.is_empty()) {
-        let Some((_, path)) = record.split_once('\t') else {
-            continue;
-        };
-        let path = path.trim_end_matches('/').to_string();
-        if !path.is_empty() {
-            paths.insert(path);
-        }
-    }
-    Ok(paths.into_iter().collect())
-}
-
-fn is_rebase_in_progress(repo_root: &Path) -> Result<bool, String> {
-    let rebase_merge = run_git(repo_root, ["rev-parse", "--git-path", "rebase-merge"])?;
-    let rebase_apply = run_git(repo_root, ["rev-parse", "--git-path", "rebase-apply"])?;
-    Ok(
-        repo_root.join(rebase_merge.trim()).exists()
-            || repo_root.join(rebase_apply.trim()).exists(),
-    )
-}
-
 fn reject_redirected_git_environment() -> Result<(), String> {
     for key in [
         "GIT_DIR",
@@ -912,217 +577,6 @@ fn run_git_output<const N: usize>(repo_root: &Path, args: [&str; N]) -> Result<O
     command
         .output()
         .map_err(|err| format!("Failed to run git in {}: {}", repo_root.display(), err))
-}
-
-fn git_scan_pool() -> Result<&'static rayon::ThreadPool, String> {
-    static POOL: OnceLock<Result<rayon::ThreadPool, String>> = OnceLock::new();
-    POOL.get_or_init(|| {
-        rayon::ThreadPoolBuilder::new()
-            .num_threads(8)
-            .build()
-            .map_err(|err| format!("Failed to build git scan thread pool: {err}"))
-    })
-    .as_ref()
-    .map_err(Clone::clone)
-}
-
-fn scan_git_status_from_root(
-    workspace_root: &Path,
-    include_clean: bool,
-) -> Result<Vec<GitRepoStatus>, String> {
-    git_inspection::list_changes(
-        &inspection::NativeCatalog {
-            repositories: pivan_repositories_root(),
-            worktrees: pivan_worktrees_root(),
-        },
-        workspace_root,
-        include_clean,
-    )
-}
-
-fn discover_git_repo_candidates(
-    workspace_root: &Path,
-    repositories_root: Option<&Path>,
-    worktrees_root: Option<&Path>,
-) -> Result<Vec<GitRepoCandidate>, String> {
-    let mut candidates = Vec::new();
-    let mut seen_roots = HashSet::new();
-
-    if let Some(workspace_repo_root) = enclosing_git_root(workspace_root) {
-        push_candidate(
-            &mut candidates,
-            &mut seen_roots,
-            GitRepoCandidate {
-                repo_root: workspace_repo_root,
-                display_name: workspace_root
-                    .file_name()
-                    .map(|name| name.to_string_lossy().to_string())
-                    .unwrap_or_else(|| "workspace".to_string()),
-                root_kind: GitRootKind::HarnessControl,
-                repo_name: workspace_root
-                    .file_name()
-                    .map(|name| name.to_string_lossy().to_string()),
-                worktree_name: None,
-                display_prefix: None,
-            },
-        );
-    }
-
-    if let Some(repositories_root) = repositories_root.filter(|root| root.is_dir()) {
-        for entry in read_sorted_dirs(repositories_root)? {
-            let path = entry.path();
-            let name = entry.file_name().to_string_lossy().to_string();
-            discover_direct_repo_candidate(
-                &path,
-                &name,
-                GitRootKind::CanonicalClone,
-                &mut candidates,
-                &mut seen_roots,
-            );
-        }
-    }
-
-    let legacy_worktrees_root = workspace_root.join("repos/_worktrees");
-    if legacy_worktrees_root.is_dir() {
-        discover_worktree_candidates(&legacy_worktrees_root, &mut candidates, &mut seen_roots)?;
-    }
-
-    if let Some(app_worktrees_root) = worktrees_root {
-        discover_worktree_candidates(app_worktrees_root, &mut candidates, &mut seen_roots)?;
-    }
-
-    Ok(candidates)
-}
-
-fn discover_direct_repo_candidate(
-    path: &Path,
-    name: &str,
-    root_kind: GitRootKind,
-    candidates: &mut Vec<GitRepoCandidate>,
-    seen_roots: &mut HashSet<PathBuf>,
-) {
-    let Some(repo_root) = git_entry_root(path) else {
-        return;
-    };
-    push_candidate(
-        candidates,
-        seen_roots,
-        GitRepoCandidate {
-            repo_root,
-            display_name: name.to_string(),
-            root_kind,
-            repo_name: Some(name.to_string()),
-            worktree_name: None,
-            display_prefix: Some(name.to_string()),
-        },
-    );
-}
-
-fn discover_worktree_candidates(
-    worktrees_root: &Path,
-    candidates: &mut Vec<GitRepoCandidate>,
-    seen_roots: &mut HashSet<PathBuf>,
-) -> Result<(), String> {
-    if !worktrees_root.is_dir() {
-        return Ok(());
-    }
-
-    for repo_entry in read_sorted_dirs(worktrees_root)? {
-        let repo_name = repo_entry.file_name().to_string_lossy().to_string();
-        for worktree_entry in read_sorted_dirs(&repo_entry.path())? {
-            let worktree_path = worktree_entry.path();
-            let worktree_name = worktree_entry.file_name().to_string_lossy().to_string();
-            let Some(repo_root) = git_entry_root(&worktree_path) else {
-                continue;
-            };
-            push_candidate(
-                candidates,
-                seen_roots,
-                GitRepoCandidate {
-                    repo_root,
-                    display_name: format!("{repo_name} / {worktree_name}"),
-                    root_kind: GitRootKind::FeatureWorktree,
-                    repo_name: Some(repo_name.clone()),
-                    worktree_name: Some(worktree_name.clone()),
-                    display_prefix: Some(format!("{repo_name}/{worktree_name}")),
-                },
-            );
-        }
-    }
-
-    Ok(())
-}
-
-fn push_candidate(
-    candidates: &mut Vec<GitRepoCandidate>,
-    seen_roots: &mut HashSet<PathBuf>,
-    candidate: GitRepoCandidate,
-) {
-    let canonical = candidate
-        .repo_root
-        .canonicalize()
-        .unwrap_or_else(|_| candidate.repo_root.clone());
-    if seen_roots.insert(canonical) {
-        candidates.push(candidate);
-    }
-}
-
-fn read_sorted_dirs(path: &Path) -> Result<Vec<fs::DirEntry>, String> {
-    let mut entries = fs::read_dir(path)
-        .map_err(|err| format!("Failed to read {}: {}", path.display(), err))?
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|err| format!("Failed to enumerate {}: {}", path.display(), err))?;
-    entries.retain(|entry| entry.path().is_dir());
-    entries.sort_by_key(|entry| entry.file_name());
-    Ok(entries)
-}
-
-fn enclosing_git_root(path: &Path) -> Option<PathBuf> {
-    for directory in path.ancestors() {
-        let entry = directory.join(".git");
-        if fs::metadata(&entry).is_err() {
-            continue;
-        }
-        if let Some(root) = git_entry_root(directory) {
-            return Some(root);
-        }
-        if entry.is_file() {
-            return None;
-        }
-    }
-    None
-}
-
-fn git_entry_root(path: &Path) -> Option<PathBuf> {
-    use std::os::unix::fs::MetadataExt;
-    let entry = path.join(".git");
-    let metadata = fs::metadata(&entry).ok()?;
-    let git_dir = if metadata.is_dir() {
-        entry
-    } else {
-        let text = fs::read_to_string(&entry).ok()?;
-        let target = text
-            .strip_prefix("gitdir: ")?
-            .trim_end_matches(['\n', '\r']);
-        path.join(target)
-    };
-    let common = match fs::read_to_string(git_dir.join("commondir")) {
-        Ok(relative) => git_dir.join(relative.trim_end_matches(['\n', '\r'])),
-        Err(_) => git_dir.clone(),
-    };
-    let head = fs::read_to_string(git_dir.join("HEAD")).ok()?;
-    let head = head.trim_end();
-    let valid_head = head.starts_with("ref: refs/")
-        || (matches!(head.len(), 40 | 64) && head.bytes().all(|byte| byte.is_ascii_hexdigit()));
-    let owner = unsafe { libc::geteuid() };
-    let owned = |candidate: &Path| fs::metadata(candidate).is_ok_and(|info| info.uid() == owner);
-    (valid_head
-        && common.join("objects").is_dir()
-        && common.join("refs").is_dir()
-        && owned(path)
-        && owned(&git_dir))
-    .then(|| path.canonicalize().ok())
-    .flatten()
 }
 
 pub(crate) fn resolve_git_root(path: &Path) -> Result<Option<PathBuf>, String> {
@@ -1157,51 +611,6 @@ pub(crate) fn resolve_git_root(path: &Path) -> Result<Option<PathBuf>, String> {
     }
 
     Ok(Some(PathBuf::from(repo_root)))
-}
-
-fn run_git_query<const N: usize>(repo_root: &Path, args: [&str; N]) -> Result<String, String> {
-    reject_redirected_git_environment()?;
-    let output = crate::managed_git_tools::direct_query()?
-        .arg("-C")
-        .arg(repo_root)
-        .args(args)
-        .output()
-        .map_err(|err| format!("Failed to run git in {}: {}", repo_root.display(), err))?;
-    if !output.status.success() {
-        return Err(format!(
-            "Git command failed in {}: {}",
-            repo_root.display(),
-            String::from_utf8_lossy(&output.stderr).trim()
-        ));
-    }
-    Ok(String::from_utf8_lossy(&output.stdout).to_string())
-}
-
-fn query_branch(repo_root: &Path) -> Result<Option<String>, String> {
-    let branch = run_git_query(repo_root, ["rev-parse", "--abbrev-ref", "HEAD"])?;
-    let trimmed = branch.trim();
-    Ok((!trimmed.is_empty() && trimmed != "HEAD").then(|| trimmed.to_string()))
-}
-
-fn query_upstream(repo_root: &Path) -> Option<String> {
-    run_git_query(
-        repo_root,
-        ["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"],
-    )
-    .ok()
-    .map(|value| value.trim().to_string())
-    .filter(|value| !value.is_empty())
-}
-
-fn query_ahead_behind(repo_root: &Path) -> Result<(Option<u32>, Option<u32>), String> {
-    let output = run_git_query(
-        repo_root,
-        ["rev-list", "--left-right", "--count", "HEAD...@{u}"],
-    )?;
-    let mut parts = output.split_whitespace();
-    let ahead = parts.next().and_then(|value| value.parse::<u32>().ok());
-    let behind = parts.next().and_then(|value| value.parse::<u32>().ok());
-    Ok((ahead, behind))
 }
 
 fn collect_git_changes(
