@@ -101,6 +101,63 @@ fn set_grant(state: &RpcGlobalState) {
 }
 
 #[test]
+fn lists_only_this_conversations_task_and_creator_watches() {
+    let root = tempfile::tempdir().unwrap();
+    let workspace = root.path().canonicalize().unwrap();
+    let world = crate::test_support::task_world::TaskWorld::new(&workspace);
+    world.task("E0001-demo", "T0001-one", "🟡 In progress");
+    let binding = Binding {
+        workspace: workspace.to_str().unwrap().into(),
+        transcript: "/caller.jsonl".into(),
+        store: workspace.join("store.json"),
+    };
+    let task = "epics/E0001-demo/T0001-one";
+    let stale = "epics/E0001-demo/T0002-missing";
+    let request = "a".repeat(32);
+    store::update(&binding.store, &binding.workspace, |w| {
+        w.subscribe(task, &binding.transcript)?;
+        w.subscribe(stale, &binding.transcript)?;
+        w.delegate(
+            "/creator".into(),
+            binding.transcript.clone(),
+            request.clone(),
+            true,
+        )?;
+        w.delegate(
+            "/opted-out".into(),
+            binding.transcript.clone(),
+            "b".repeat(32),
+            false,
+        )?;
+        w.delegate(
+            "/other-creator".into(),
+            "/other.jsonl".into(),
+            "c".repeat(32),
+            true,
+        )
+    })
+    .unwrap();
+    let list = || {
+        apply(&mut Default::default(), "caller", &binding, Request::List)
+            .unwrap()
+            .0
+    };
+    assert_eq!(
+        list(),
+        json!({"status":"ok", "subscriptions":[
+            {"task":task,"stale":false,"creator":false},
+            {"task":stale,"stale":true,"creator":false},
+            {"creatorRequestId":request,"creator":true}
+        ]})
+    );
+    store::update(&binding.store, &binding.workspace, |w| {
+        w.bind_creator("/creator", task, "published")
+    })
+    .unwrap();
+    assert_eq!(list()["subscriptions"].as_array().unwrap().len(), 2);
+}
+
+#[test]
 fn message_checks_subscription_before_looking_for_a_live_target() {
     let root = tempfile::tempdir().unwrap();
     let workspace = root.path().canonicalize().unwrap();
