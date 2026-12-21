@@ -30,7 +30,7 @@ src/
 src-tauri/
 ├── src/lib.rs, main.rs    native bootstrap, managed state and command registration
 ├── src/transport{.rs,/}   Tauri command/wire mappings and capability-specific wiring
-├── src/*_ops.rs           native capability adapters: workspace, Git, Pi, CI, etc.
+├── src/*_ops.rs           native capability adapters and their owner submodules
 ├── src/app_paths.rs, atomic_file.rs, writer_lock.rs
 │                          native support: app paths, durable replacement, writer locks
 ├── src/file_watcher.rs, workspace_scan.rs, dev_bridge.rs
@@ -98,12 +98,12 @@ field names rather than treating this router as a second behavior specification.
 
 | Surface or lifecycle                        | Contract owner                                                                                                                                                     |
 | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Sidebar, Workspace, Sources and Built-ins   | [Workspace browsing](workspace-browsing.md), [Sources](sources-browser.md), [built-in browser](bundled-harness-skills.md#read-only-browser)                  |
+| Sidebar, Workspace, Sources and Built-ins   | [Workspace browsing](workspace-browsing.md), [Sources](sources-browser.md), [built-in browser](bundled-harness-skills.md#read-only-browser)                        |
 | Editor tabs and diff rendering              | [Editor documents](editor-documents.md), [Git workflows](git-workflows.md)                                                                                         |
 | Cockpit visibility, tabs and projections    | [Cockpit projections](cockpit-projections.md), [state rules](state-architecture.md#architecture-rules-a10-a15)                                                     |
 | Pi launch, transport and session identities | [Session launch read map](session-launch-workflows.md#public-contracts-and-single-owners), [Pi event read map](integration-event-sources.md#pi-rpc-cockpit-events) |
 | Task assignment and activation              | [Assignment matrix](guided-publication-events.md#task-assignment-and-activation)                                                                                   |
-| Workspace discovery and refresh             | [Workspace scanning](backend-architecture.md#task-metadata-and-workspace-scanning)                                                                           |
+| Workspace discovery and refresh             | [Workspace scanning](backend-architecture.md#task-metadata-and-workspace-scanning)                                                                                 |
 | Native restart and frontend-only recovery   | [Persistence](state-architecture.md#localstorage-persistence), [frontend recovery](frontend-reset-recovery.md)                                                     |
 
 ## Removed runtime paths

@@ -1,4 +1,16 @@
+use super::repo_scan::{
+    discover_git_repo_candidates, enclosing_git_root, git_entry_root, scan_git_status_from_root,
+    NativeCatalog,
+};
+use super::status::unmerged_status_paths;
+use super::sync::{
+    commit_and_push_workspace, filter_task_locks_without_root_checklist, is_rebase_in_progress,
+    pending_repo_relative_paths, sync_pull_rebase, task_dir_from_lock_path, unmerged_paths,
+    workspace_status_lines,
+};
 use super::*;
+use pivan_application::git_sync::execution::{self, status_line_path};
+use pivan_domain::git_inspection::{GitRepoCandidate, GitRootKind};
 use tempfile::TempDir;
 
 #[test]
@@ -3049,7 +3061,7 @@ fn merged_status_scan_matches_separate_queries_for_branch_states() {
     fs::create_dir_all(&unborn).unwrap();
     init_git_repo(&unborn);
     fs::write(unborn.join("first.md"), "first\n").unwrap();
-    let catalog = inspection::NativeCatalog {
+    let catalog = NativeCatalog {
         repositories: pivan_repositories_root(),
         worktrees: pivan_worktrees_root(),
     };
