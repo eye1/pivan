@@ -13,6 +13,9 @@ import { ReplyCopyButton } from "./ReplyCopyButton";
 
 export type PiMarkdownLinkHandler = (href: string | undefined) => void;
 
+const DoneHandoffContext = React.createContext(false);
+const FRICTION_NOTICE_LABEL = /^Friction recorded: \d+ entr(?:y|ies)$/;
+
 function SafeLink({
   href,
   children,
@@ -22,15 +25,25 @@ function SafeLink({
   children: React.ReactNode;
   onOpenMarkdownLink?: PiMarkdownLinkHandler;
 }) {
+  const inDoneHandoff = React.useContext(DoneHandoffContext);
   const trimmedHref = href.trim();
   if (!trimmedHref || trimmedHref.startsWith("#") || hasUnsafePiMarkdownProtocol(trimmedHref)) {
     return <span className="pi-safelink">{children}</span>;
   }
+  const isFrictionNotice =
+    inDoneHandoff &&
+    typeof children === "string" &&
+    FRICTION_NOTICE_LABEL.test(children) &&
+    /friction\.md$/.test(trimmedHref);
 
   return (
     <button
       type="button"
-      className="markdown-link-button pi-markdown-link-button"
+      className={
+        isFrictionNotice
+          ? "markdown-link-button pi-markdown-link-button pi-markdown-link-button--friction"
+          : "markdown-link-button pi-markdown-link-button"
+      }
       onClick={() => onOpenMarkdownLink?.(trimmedHref)}
     >
       {children}
@@ -259,12 +272,14 @@ function SimplePiMarkdown({
       if (handoff.text.trim()) {
         blocks.push(
           <TaskHandoff key={`handoff:${index}`} defaultOpen={handoff.defaultOpen}>
-            <SimplePiMarkdown
-              text={handoff.text}
-              copyCode={copyCode}
-              onOpenMarkdownLink={onOpenMarkdownLink}
-              resolveFileReference={resolveFileReference}
-            />
+            <DoneHandoffContext.Provider value={handoff.done}>
+              <SimplePiMarkdown
+                text={handoff.text}
+                copyCode={copyCode}
+                onOpenMarkdownLink={onOpenMarkdownLink}
+                resolveFileReference={resolveFileReference}
+              />
+            </DoneHandoffContext.Provider>
             {changeSize}
           </TaskHandoff>,
         );
