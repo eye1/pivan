@@ -49,7 +49,7 @@ Do not create the task until each item is gathered, resolved or explicitly marke
 - If local smoke needs a real operator credential (provider key or token), ask once how the worker may reference an existing one (named file path or saved value) and record that in the packet; plan for typed entry only if requested. The worker passes it by reference only: never printed, logged, copied, committed or put in fixtures or evidence.
 - No unresolved material ambiguity, overlap uncertainty, policy gate or high-impact scope concern.
 
-Once complete, do not ask for a separate final approval: create the task, starting with classification and the stub (`task/task-create.md` → Create a new task, step 2).
+Pass `--brief` with the known brief or a one-sentence outcome you write. Once ready, classify and publish the stub without separate approval (`task/task-create.md` → Create a new task, step 2).
 
 ## Writing the packet
 

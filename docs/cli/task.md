@@ -170,12 +170,18 @@ Failure semantics are fail-closed: the helper requires the primary workspace che
 
 ## Initial task stub status
 
-`create-task-stub <epic-path> <slug> --title "<title>" --work-type "<type>" --area "<area>" [--json] [--allow-pending]`
+`create-task-stub <epic-path> <slug> --title "<title>" --work-type "<type>" --area "<area>" [--brief "<outcome>"] [--json] [--allow-pending]`
 publishes an ordinary task stub for complete expansion and finalized Not started
 intake, including improvement tickets when the [intake guidance](../session-launch-workflows.md#improvement-intake-and-historical-review) calls for one. Stubs are always Not started;
 `--status ...` is rejected as an unknown argument before publication locking, reservation, fetch, filesystem/Git writes
 or receipt effects, even in E0001. Exit codes: 0 published, 1 failed, 2 pending,
 3 uncertain (2/3 only with `--allow-pending`; finish with `--reconcile`).
+
+`--brief` sets the checklist Goal visible in the Cockpit while the task is still
+`creating`. Supply nonblank, single-line text without control characters, up to
+320 UTF-8 bytes. Invalid briefs are refused before ID reservation. Omitting the
+option keeps the generic stub Goal. Retries keep the brief, and `--reconcile`
+retains the original published content rather than accepting a replacement.
 
 Creation refuses missing or blank classification values before reserving an ID.
 Use [task classification suggestions](kanban.md#task-classification-suggestions) or choose

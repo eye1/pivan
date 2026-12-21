@@ -574,7 +574,7 @@ def argument_checks(command: str, args: list[str]) -> list[tuple[str, str]] | No
     checks = [("workspace-ids", "")] if relative != "agent/rh-task-start.py" else []
     for index, value in enumerate(args):
         previous = args[index - 1] if index else None
-        if command == "create-task-stub" and previous in ("--work-type", "--area"):
+        if command == "create-task-stub" and previous in ("--work-type", "--area", "--brief"):
             continue
         checks.append(("path", value))
         if previous == "--task-id":

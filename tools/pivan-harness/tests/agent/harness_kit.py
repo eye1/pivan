@@ -42,7 +42,7 @@ write_repo_catalog = _world.write_repo_catalog
 
 CLASSIFICATION = ["--work-type", "  Fixture change  ", "--area", "Kanban & CI"]
 STUB_SCRIPTS = """atomic_write rh-create-task-stub kanban_classification git_mutation_lock rh-reserve-task-id task_ids caller_paths
-task_stub_rules task_stub_files task_stub_git task_stub_reservation task_stub_publication
+task_stub_rules task_stub_files task_stub_git task_stub_reservation task_stub_publication task_create_input
 scratch_layout task_scratch checklist_progress checklist_rules checklist_dependencies rh-checklist rh-sync-progress pr_delivery_feedback
 task_index_rules task_index_checklist task_index_sync task_index_output
 kanban_writer kanban_transition_rules kanban_schema kanban_schema_runtime kanban_terminal_verification
