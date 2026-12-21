@@ -250,8 +250,8 @@ class CapabilityGraph:
                 raise ValueError('macro definitions and extern crate aliases are unsupported')
             if token == 'include' and tokens[i + 1:i + 2] == ['!']:
                 end = group_end(tokens, i + 2)
-                reviewed = rust_tokens('include!(concat!(env!("OUT_DIR"), "/workspace_scaffold_manifest.rs"))')
-                if rel != 'src/workspace_ops.rs' or tokens[i:end + 1] != reviewed:
+                fixed = rust_tokens('include!(concat!(env!("OUT_DIR"), "/workspace_scaffold_manifest.rs"))')
+                if rel != 'src/workspace_ops/setup.rs' or tokens[i:end + 1] != fixed:
                     raise ValueError('source include is unsupported (only fixed scaffold-data generation is reviewed)')
                 i = end + 1
                 continue

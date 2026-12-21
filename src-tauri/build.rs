@@ -231,7 +231,8 @@ fn generate_workspace_scaffold_manifest() -> Result<(), Box<dyn std::error::Erro
         writeln!(generated, "    {dir:?},")?;
     }
     generated.push_str("];\n\n");
-    generated.push_str("const WORKSPACE_SCAFFOLD_FILES: &[WorkspaceScaffoldFile] = &[\n");
+    generated
+        .push_str("pub(super) const WORKSPACE_SCAFFOLD_FILES: &[WorkspaceScaffoldFile] = &[\n");
     for file in files {
         let ownership_value = ownership
             .get(&file)
