@@ -17,7 +17,7 @@ it.each([
   ["unparsable", "not-a-task", "Chained task"],
 ])("shows the successor indicator for %s", (_case, successor, label) => {
   renderCard(successor);
-  expect(screen.getByRole("img", { name: label }).getAttribute("title")).toBe(label);
+  expect(screen.getByRole("img", { name: label })).toBeVisible();
 });
 
 it("does not show an indicator without a successor", () => {
