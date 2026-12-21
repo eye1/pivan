@@ -164,7 +164,7 @@ interval updates keep their separate, non-retrying lifecycle.
 streaming through the same signal-aware supervisor, using the already selected
 backing executable. Native sync/manual/run helpers (`git_ops.rs`, `git_ops/sync.rs`),
 diff/head reads (`git_ops/inspection.rs`), image object/size/streaming reads
-(`git_image.rs`), workspace initialization (`workspace_ops.rs`) and task publication
+(`git_image.rs`), workspace initialization (`workspace_ops/setup.rs`) and task publication
 checks (`task_created/publication.rs`) all join this boundary, and their read-only
 queries follow the recorder's [failure-only rule](#managed-git-operation-records).
 

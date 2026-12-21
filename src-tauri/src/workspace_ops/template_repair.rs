@@ -1,4 +1,5 @@
-use super::{normalize_template_file_bytes, required_template_files, WorkspaceScaffoldFile};
+use super::selection_state::runtime_workspace_slot;
+use super::setup::{normalize_template_file_bytes, required_template_files, WorkspaceScaffoldFile};
 use pivan_application::workspace::template_repair::{direction, Direction};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -100,7 +101,7 @@ pub(crate) enum Outcome {
 }
 
 fn selected(expected: &str) -> Result<(PathBuf, u64), String> {
-    let selection = super::runtime_workspace_slot()
+    let selection = runtime_workspace_slot()
         .lock()
         .map_err(|error| error.to_string())?;
     let root = selection
@@ -317,7 +318,7 @@ pub(crate) fn confirm(root: &str, id: &str, path: &str, effect: Effect) -> Resul
         .into_iter()
         .find(|candidate| candidate.entry.path == path)
         .ok_or(STALE)?;
-    let selection = super::runtime_workspace_slot()
+    let selection = runtime_workspace_slot()
         .lock()
         .map_err(|error| error.to_string())?;
     if selection.root.as_ref() != Some(&selected) || selection.revision != selection_revision {

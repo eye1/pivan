@@ -309,7 +309,7 @@ pub(crate) fn command(tool: &str) -> Command {
             command.env_remove("PIVAN_LOG_ORIGIN_RECEIPT");
             command.env_remove("PIVAN_LOG_ORIGIN_INVOCATION");
             command.env_remove("PIVAN_LOG_OWNER_WORKSPACE");
-            let workspace = crate::workspace_ops::runtime_workspace_root().or_else(|| {
+            let workspace = crate::workspace_ops::selection_state::runtime_workspace_root().or_else(|| {
                 cfg!(debug_assertions)
                     .then(|| std::env::var_os("PIVAN_WORKSPACE_ROOT").map(PathBuf::from))
                     .flatten()
