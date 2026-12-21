@@ -43,9 +43,11 @@ def test_explicit_registration_validates_each_record_again(tmp_path, monkeypatch
         metadata["returnCount"] = "bad"
         path.write_text(json.dumps(metadata))
         before = path.read_bytes()
-        with pytest.raises(ValueError, match="returnCount"):
+        prior_calls = len(calls)
+        with pytest.raises(ValueError):
             registration.upsert_request(path, request)
         assert path.read_bytes() == before
+        assert calls[prior_calls:] == ["active"]
 
 
 def test_routine_observation_never_validates_archival_tasks(tmp_path, monkeypatch):
@@ -88,9 +90,11 @@ def test_runtime_selection_uses_the_canonical_root_and_current_copy(tmp_path, mo
 
 def test_missing_or_failed_selected_copy_cannot_fall_back(tmp_path, monkeypatch):
     monkeypatch.setenv("PIVAN_HARNESS_RUNTIME_ROOT", str(tmp_path))
-    with patch.object(registration.importlib.util, "spec_from_file_location", return_value=None):
-        with pytest.raises(RecordRefusal, match="could not load validator"):
+    with patch.object(registration.importlib.util, "spec_from_file_location", return_value=None) as loader:
+        with pytest.raises(RecordRefusal):
             registration.selected_validator()
+    assert loader.call_count == 1
+    assert loader.call_args.args[1] == tmp_path / "agent/kanban_schema.py"
     with pytest.raises(FileNotFoundError):
         registration.selected_validator()
     root = tmp_path / "good"
@@ -101,11 +105,12 @@ def test_missing_or_failed_selected_copy_cannot_fall_back(tmp_path, monkeypatch)
     previous = sys.modules[module_name]
     path = tmp_path / "agent/kanban_schema.py"
     path.parent.mkdir()
-    path.write_text("raise RuntimeError('broken validator import')\n")
+    path.write_text("raise RuntimeError(73)\n")
     monkeypatch.setenv("PIVAN_HARNESS_RUNTIME_ROOT", str(tmp_path))
     for _ in range(2):
-        with pytest.raises(RuntimeError, match="broken validator import"):
+        with pytest.raises(RuntimeError) as failure:
             registration.selected_validator()
+        assert failure.value.args == (73,)
         assert sys.modules[module_name] is previous and registration._VALIDATOR_CACHE is None
     path.write_text("def validate(data, **kwargs):\n    return 'recovered'\n")
     recovered = registration.selected_validator()

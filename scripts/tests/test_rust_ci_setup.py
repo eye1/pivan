@@ -35,16 +35,20 @@ class ResultObservationTests(unittest.TestCase):
         self.assertEqual(self.observe_exit(self.result), self.result)
 
     def test_exit_without_result_still_refuses(self):
-        with self.assertRaisesRegex(RuntimeError, "supervisor exited without a result"):
+        with self.assertRaises(RuntimeError):
             self.observe_exit(None)
+        self.assertFalse((self.directory / "result.json").exists())
 
     def test_result_published_at_exit_still_requires_owned_identity(self):
         for field, foreign in (("schema", 99), ("token", "foreign"),
                                ("context", {"job": "foreign"}), ("manager", {"pid": 456})):
             with self.subTest(field=field):
-                (self.directory / "result.json").unlink(missing_ok=True)
-                with self.assertRaisesRegex(RuntimeError, "invalid or foreign setup result"):
-                    self.observe_exit({**self.result, field: foreign})
+                path = self.directory / "result.json"
+                path.unlink(missing_ok=True)
+                result = {**self.result, field: foreign}
+                with self.assertRaises(RuntimeError):
+                    self.observe_exit(result)
+                self.assertEqual(json.loads(path.read_text()), result)
 
 
 class CoordinatorProcessTests(unittest.TestCase):

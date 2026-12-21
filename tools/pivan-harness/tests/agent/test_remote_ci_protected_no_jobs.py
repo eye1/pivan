@@ -34,11 +34,18 @@ def test_complete_empty_run_is_explicit_and_revalidated(repair, incident, conclu
     {"total_count": 1001, "jobs": []}])
 def test_unavailable_malformed_truncated_or_oversize_is_not_empty(repair, incident, inventory):
     ws, task, _ = incident
+    job_reads = []
     def query(args):
-        return inventory if "/jobs?" in args[1] else provider(args)
-    with pytest.raises((ValueError, RuntimeError), match="jobs|inventory|limit"):
+        if "/jobs?" not in args[1]:
+            return provider(args)
+        job_reads.append(args[1])
+        return inventory
+    with pytest.raises((ValueError, RuntimeError)):
         repair.inspect_protected(ws, locator(), query=query)
-    assert len(list(task.parent.glob("T*"))) == 1
+    path, = job_reads
+    assert "/runs/100/attempts/2/jobs?" in path
+    assert list(task.parent.glob("T*")) == [task]
+    assert not (ws / ".git/pivan-remote-ci-repairs").exists()
 
 
 def test_nonempty_without_adverse_jobs_is_not_no_jobs(repair, incident):
@@ -99,8 +106,10 @@ def test_rerun_during_empty_acquisition_refuses(repair, incident, race):
                 else:
                     value["conclusion"] = "timed_out"
         return value
-    with pytest.raises(ValueError, match="current attempt 3.*running|conclusion changed"):
+    with pytest.raises(ValueError):
         repair.inspect_protected(ws, locator(), query=query)
+    assert len(reads) == 2
+    assert not (ws / ".git/pivan-remote-ci-repairs").exists()
 
 
 @pytest.mark.parametrize("change", ["jobs-appeared", "conclusion", "cause", "protection"])
