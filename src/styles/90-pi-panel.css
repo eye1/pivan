@@ -47,7 +47,7 @@
   margin-left: auto;
 }
 
-.pi-operator-delegation {
+.session-state-control {
   padding: 1px 6px;
   border: 1px solid #747b88;
   border-radius: 6px;
@@ -60,18 +60,18 @@
   white-space: nowrap;
 }
 
-.pi-operator-delegation[aria-pressed="true"] {
+.session-state-control[aria-pressed="true"] {
   background: #19493c;
   border-color: #85d9b8;
   color: #c5f8e4;
 }
 
-.pi-operator-delegation:focus-visible {
+.session-state-control:focus-visible {
   outline: 2px solid #a7cbff;
   outline-offset: -2px;
 }
 
-.pi-operator-delegation[aria-disabled="true"] {
+.session-state-control[aria-disabled="true"] {
   cursor: default;
 }
 
