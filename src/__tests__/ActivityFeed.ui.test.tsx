@@ -362,10 +362,10 @@ it.each(["native", "protocol"] as const)(
     expect(screen.getByText(scopeQuestion.prompt)).toBeVisible();
     rerender(feed([...log, structured(true)]));
     expect(screen.getByText("Answered by coordinator")).toBeVisible();
+    expect(screen.getByText("Operator decision", { exact: true })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Send answers to Pi" })).not.toBeInTheDocument();
     rerender(feed([...log, notice("Operator decision via coordinator S")]));
     expect(screen.getByText("Answered by coordinator")).toBeVisible();
-    expect(screen.queryByRole("button", { name: "Send answers to Pi" })).not.toBeInTheDocument();
-    expect(screen.getByText("Operator decision via coordinator S")).toBeVisible();
   },
 );
 

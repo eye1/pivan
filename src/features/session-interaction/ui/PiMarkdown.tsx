@@ -16,7 +16,7 @@ export type PiMarkdownLinkHandler = (href: string | undefined) => void;
 const DoneHandoffContext = React.createContext(false);
 const FRICTION_NOTICE_LABEL = /^Friction recorded: \d+ entr(?:y|ies)$/;
 
-function SafeLink({
+export function PiMarkdownLink({
   href,
   children,
   onOpenMarkdownLink,
@@ -73,25 +73,25 @@ function renderInlineMarkdown(
     else if (match[3]) nodes.push(<code key={key}>{match[3]}</code>);
     else if (match[4] && match[5]) {
       nodes.push(
-        <SafeLink key={key} href={match[5]} onOpenMarkdownLink={onOpenMarkdownLink}>
+        <PiMarkdownLink key={key} href={match[5]} onOpenMarkdownLink={onOpenMarkdownLink}>
           {match[4]}
-        </SafeLink>,
+        </PiMarkdownLink>,
       );
     } else if (match[6]) {
       const { href, trailingPunctuation } = splitRawPiMarkdownUrlMatch(match[6]);
       nodes.push(
-        <SafeLink key={key} href={href} onOpenMarkdownLink={onOpenMarkdownLink}>
+        <PiMarkdownLink key={key} href={href} onOpenMarkdownLink={onOpenMarkdownLink}>
           {href}
-        </SafeLink>,
+        </PiMarkdownLink>,
       );
       if (trailingPunctuation) nodes.push(trailingPunctuation);
     } else if (match[7]) {
       const href = resolveFileReference?.(match[7]);
       if (href) {
         nodes.push(
-          <SafeLink key={key} href={href} onOpenMarkdownLink={onOpenMarkdownLink}>
+          <PiMarkdownLink key={key} href={href} onOpenMarkdownLink={onOpenMarkdownLink}>
             {match[7]}
-          </SafeLink>,
+          </PiMarkdownLink>,
         );
       } else {
         nodes.push(match[7]);
@@ -166,16 +166,18 @@ function SimplePiMarkdown({
   resolveFileReference,
   taskHandoff = false,
   copyCode = false,
+  nestedLists = false,
 }: {
   text: string;
   onOpenMarkdownLink?: PiMarkdownLinkHandler;
   resolveFileReference?: PiMarkdownFileReferenceResolver;
   taskHandoff?: boolean;
   copyCode?: boolean;
+  nestedLists?: boolean;
 }) {
   const lines = text.split("\n");
   const blocks: React.ReactNode[] = [];
-  let listItems: React.ReactNode[][] = [];
+  let listItems: Array<{ content: React.ReactNode; children: React.ReactNode[] }> = [];
   let codeBlock: string[] | null = null;
   let codeFence = "";
 
@@ -184,8 +186,17 @@ function SimplePiMarkdown({
     const key = `list:${blocks.length}`;
     blocks.push(
       <ul key={key}>
-        {listItems.map((item, index) => (
-          <li key={index}>{item}</li>
+        {listItems.map(({ content, children }, index) => (
+          <li key={index}>
+            {content}
+            {children.length > 0 && (
+              <ul>
+                {children.map((child, childIndex) => (
+                  <li key={childIndex}>{child}</li>
+                ))}
+              </ul>
+            )}
+          </li>
         ))}
       </ul>,
     );
@@ -291,9 +302,12 @@ function SimplePiMarkdown({
     }
 
     const heading = /^(#{1,3})\s+(.+)$/.exec(line);
-    const bullet = /^\s*[-*+]\s+(.+)$/.exec(line);
+    const bullet = /^(\s*)[-*+]\s+(.+)$/.exec(line);
     if (bullet) {
-      listItems.push(renderInlineMarkdown(bullet[1], onOpenMarkdownLink, resolveFileReference));
+      const content = renderInlineMarkdown(bullet[2], onOpenMarkdownLink, resolveFileReference);
+      const parent = listItems.at(-1);
+      if (nestedLists && bullet[1].length >= 2 && parent) parent.children.push(content);
+      else listItems.push({ content, children: [] });
       continue;
     }
     flushList();
@@ -360,6 +374,7 @@ export function PiTextBody({
   resolveFileReference,
   taskHandoff = false,
   copyCode = false,
+  nestedLists = false,
 }: {
   text: string;
   renderMarkdown: boolean;
@@ -367,6 +382,7 @@ export function PiTextBody({
   resolveFileReference?: PiMarkdownFileReferenceResolver;
   taskHandoff?: boolean;
   copyCode?: boolean;
+  nestedLists?: boolean;
 }) {
   if (renderMarkdown) {
     return (
@@ -377,6 +393,7 @@ export function PiTextBody({
           resolveFileReference={resolveFileReference}
           taskHandoff={taskHandoff}
           copyCode={copyCode}
+          nestedLists={nestedLists}
         />
       </div>
     );

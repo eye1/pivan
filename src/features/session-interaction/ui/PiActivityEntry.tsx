@@ -143,8 +143,23 @@ const ActivityEntryView = function ActivityEntry({
         />
       );
     case "status":
-      return <StatusEntry entry={entry} />;
+      return (
+        <StatusEntry
+          entry={entry}
+          onOpenMarkdownLink={onOpenMarkdownLink}
+          resolveFileReference={resolveFileReference}
+        />
+      );
     case "compact":
+      if (entry.delivery) {
+        return (
+          <StatusEntry
+            entry={{ status: entry.detail ?? entry.title, delivery: entry.delivery }}
+            onOpenMarkdownLink={onOpenMarkdownLink}
+            resolveFileReference={resolveFileReference}
+          />
+        );
+      }
       return (
         <CompactActivityEntry
           entry={entry}

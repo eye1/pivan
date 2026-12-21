@@ -1,5 +1,4 @@
 import {
-  Fragment,
   memo,
   useCallback,
   useContext,
@@ -24,6 +23,7 @@ import { piSessionStatusClass } from "../domain/shellModel";
 import type { PinnedResumeState, PinnedSession } from "../domain/pinnedSessions";
 import { useOpenSessionPins, usePinnedSessionGroups } from "../hooks/usePinnedSessions";
 import { SessionPinButton } from "./SessionPinButton";
+import { SessionTreeRows, type SessionTreeRowExtras } from "./SessionTreeRows";
 import { usePinnedSessionResume } from "../hooks/usePinnedSessionResume";
 import { PiHarnessPanel } from "../../session-interaction/ui/PiHarnessPanel";
 import type {
@@ -333,15 +333,20 @@ const SidebarSessionRow = memo(function SidebarSessionRow({
   pin,
   isPinned,
   togglePin,
-}: Pick<PiSessionShellContextValue, "selectPiSession" | "closePiSession"> & {
-  tab: PiSessionTabView;
-  isActive: boolean;
-  pin: PinnedSession | null;
-  isPinned: boolean;
-  togglePin: (pin: PinnedSession) => void;
-  begin: (identity: string) => void;
-  commit: (identity: string) => boolean;
-}) {
+  childOf,
+  disclosure,
+  tabRef,
+  onDisclosureKey,
+}: Pick<PiSessionShellContextValue, "selectPiSession" | "closePiSession"> &
+  SessionTreeRowExtras & {
+    tab: PiSessionTabView;
+    isActive: boolean;
+    pin: PinnedSession | null;
+    isPinned: boolean;
+    togglePin: (pin: PinnedSession) => void;
+    begin: (identity: string) => void;
+    commit: (identity: string) => boolean;
+  }) {
   const identity = `${tab.sessionId}:${tab.cockpitSessionId}`;
   const titleId = useId();
   const statusId = useId();
@@ -349,6 +354,7 @@ const SidebarSessionRow = memo(function SidebarSessionRow({
   return (
     <div className={`pi-session-sidebar-row ${statusClass}`}>
       <button
+        ref={tabRef}
         type="button"
         data-pi-session-id={tab.sessionId}
         draggable={false}
@@ -356,6 +362,7 @@ const SidebarSessionRow = memo(function SidebarSessionRow({
         onPointerDown={() => begin(identity)}
         onKeyDown={(event) => {
           if (event.key === "Enter" || event.key === " ") begin(identity);
+          onDisclosureKey?.(event);
         }}
         onClick={() => {
           if (commit(identity)) selectPiSession(tab.sessionId);
@@ -363,7 +370,9 @@ const SidebarSessionRow = memo(function SidebarSessionRow({
         role="tab"
         aria-selected={isActive}
         aria-labelledby={`${titleId} ${statusId}`}
-        aria-description={sidebarTabDescription(tab)}
+        aria-description={[sidebarTabDescription(tab), childOf && `Child of ${childOf}`]
+          .filter(Boolean)
+          .join(" · ")}
         title={`Pi Harness · ${tab.label}`}
       >
         {tab.taskProgressPercent != null ? (
@@ -420,6 +429,7 @@ const SidebarSessionRow = memo(function SidebarSessionRow({
         >
           {tab.status === "connected" ? "idle" : tab.status}
         </span>
+        {disclosure}
         {pin ? (
           <SessionPinButton
             label={tab.label}
@@ -537,11 +547,12 @@ function OpenSessionsList({ visible }: { visible: boolean }) {
           ref={listRef}
           {...interaction.handlers}
         >
-          {rows.map(({ tab, pin, isPinned }, index) => (
-            <Fragment key={tab.sessionId}>
-              {index === 0 || tabs[index - 1].groupId !== tab.groupId ? (
-                <SessionGroupHeading epicId={tab.groupId} epicSlugsById={epicSlugsById} />
-              ) : null}
+          <SessionTreeRows
+            rows={rows}
+            renderHeading={(epicId) => (
+              <SessionGroupHeading epicId={epicId} epicSlugsById={epicSlugsById} />
+            )}
+            renderRow={({ tab, pin, isPinned }, extras) => (
               <SidebarSessionRow
                 tab={tab}
                 isActive={activeSessionId === tab.sessionId}
@@ -552,9 +563,10 @@ function OpenSessionsList({ visible }: { visible: boolean }) {
                 pin={pin}
                 isPinned={isPinned}
                 togglePin={toggle}
+                {...extras}
               />
-            </Fragment>
-          ))}
+            )}
+          />
         </div>
       )}
     </>

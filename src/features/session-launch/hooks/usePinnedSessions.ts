@@ -20,7 +20,7 @@ import {
 } from "../domain/pinnedSessions";
 import type { PiSessionTabView } from "./usePiSessionShell";
 
-const selectSessionPaths = createSelector(
+export const selectSessionPaths = createSelector(
   [(state: RootState) => state.piRpc.sessions],
   (sessions) =>
     Object.fromEntries(
