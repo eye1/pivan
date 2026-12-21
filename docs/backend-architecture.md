@@ -8,7 +8,7 @@ Capability modules live in:
 
 - `crates/pivan-domain`: framework-independent values and lexical policy.
 - `crates/pivan-application`: staged use-case decisions; depends only on domain.
-- `src/`: native adapters, explicit `transport.rs` command/wire mappings and
+- `src/`: native adapters, explicit `transport` command/wire mappings and
   `lib.rs` composition.
 
 Dependencies point inward. Put new decision logic in `pivan-domain` when it
@@ -66,7 +66,7 @@ for diagnosis, not retry authority. See [execution and recovery](#git-synchroniz
 
 ## Task metadata and workspace scanning
 
-`transport::scan_current_workspace` and `refresh_workspace_summary_paths` run on
+`transport::workspace::{scan_current_workspace, refresh_workspace_summary_paths}` run on
 the blocking pool. `workspace_ops` resolves the selected root, and the native
 `workspace_scan` adapter serializes observations against the application
 `workspace::SummaryCache`. Selection, scaffold and clone use the same scanner.
@@ -294,7 +294,7 @@ root/catalog/retry deadlines are process-local; persisted wall intervals/closure
 episodes rebase conservatively, with clock uncertainty exposed. Passive
 snapshots never contain the frontier or ledger. It consumes source-browser domain checkout-depth policy,
 not browser mutation/watch ports. Configured roots come from native composition;
-the frontend cannot supply paths or request a scan. `transport::get_storage_usage`
+the frontend cannot supply paths or request a scan. `transport::workspace::get_storage_usage`
 only copies facts. Native start/clear/exit manage the worker independently of other jobs.
 
 Each scratch sample's persisted root mutable stamp is also compared with fresh
@@ -461,9 +461,10 @@ Read [Native diagnostics and platform services](backend-runtime-capabilities.md#
 window/menu/dock setup and selected-workspace runtime wiring. In production,
 `main.rs` calls `run` only after [process-lifetime singleton admission](git-workflows.md#production-singleton-admission);
 development omits that guard. Release and dev-isolation process smoke are required.
-`transport.rs` owns Tauri signatures, off-thread delegation, wire responses and
-explicit cross-capability wiring. About's build/environment/runtime diagnostics
-are native facts.
+`transport` owns Tauri signatures, off-thread delegation, wire responses and
+explicit cross-capability wiring. Its domain modules include workspace lifecycle,
+workspace file access, Git and CI monitoring. About's build/environment/runtime
+diagnostics are native facts.
 `test_support.rs` is reachable only through explicit `cfg(test)` registration;
 no inner API exports process/environment fixtures.
 
@@ -475,7 +476,7 @@ transport.
 
 See the [command contract](../src-tauri/command-contract.json) for exact registration and wire names. Snapshot requests may omit the picker argument to use the default. Old task-bound repair inputs cannot authorize [protected-run repair](monitoring-workflows.md#explicit-remote-ci-repair).
 
-For Git-sync refusal, follow registration → `transport::sync_workspace_on_pi_start`
+For Git-sync refusal, follow registration → `transport::git::sync_workspace_on_pi_start`
 → `git_ops` admission → `git_sync::execution` and domain paths. Core tests explain
 policy; native and real-Git tests explain the two-tip observation, exact diagnostics
 and partial effects. Read the relevant adapter for OS errors, lock ownership or
