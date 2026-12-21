@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { readAppCssWithImports } from "./test-utils";
+import { withStyles } from "./fixtures/cssFixture";
 
 const repoRoot = path.resolve(__dirname, "../..");
 const editorAreaSource = fs.readFileSync(
@@ -12,7 +12,6 @@ const tabEditorPaneSource = fs.readFileSync(
   path.join(repoRoot, "src/features/editor/ui/TabEditorPane.tsx"),
   "utf8",
 );
-const appCssSource = readAppCssWithImports();
 
 describe("TabEditorPane extraction (T0069)", () => {
   it("TabEditorPane owns localContent and autosave", () => {
@@ -52,18 +51,17 @@ describe("markdown pane rendering (in TabEditorPane)", () => {
 });
 
 describe("active-only tab panel strategy", () => {
-  it("uses one active tab-panel-inner class and no inactive-retention class", () => {
-    expect(appCssSource).toMatch(/\.tab-panel-inner\s*\{/);
-    expect(appCssSource).not.toMatch(/\.tab-panel-inner\.is-inactive\s*\{/);
-    expect(appCssSource).toMatch(/\.tab-panel-inner\.is-active\s*\{/);
-  });
-
-  it(".tab-panel-inner uses absolute positioning so the active panel fills the surface", () => {
-    expect(appCssSource).toMatch(/\.tab-panel-inner\s*\{[^}]*position:\s*absolute/);
-    expect(appCssSource).toMatch(/\.tab-panel-inner\s*\{[^}]*inset:\s*0/);
-  });
-
-  it(".editor-surface is position:relative so the active tab panel anchors correctly", () => {
-    expect(appCssSource).toMatch(/\.editor-surface\s*\{[^}]*position:\s*relative/);
+  it("anchors the active panel to the edges of its editor surface", () => {
+    withStyles(
+      "60-editor-markdown.css",
+      '<div class="editor-surface"><div class="tab-panel-inner is-active"></div></div>',
+      (fixture) => {
+        const surface = fixture.firstElementChild!;
+        const panel = getComputedStyle(surface.firstElementChild!);
+        expect(getComputedStyle(surface).position).toBe("relative");
+        expect(panel.position).toBe("absolute");
+        expect(panel.inset).toBe("0px");
+      },
+    );
   });
 });

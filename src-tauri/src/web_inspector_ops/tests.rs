@@ -33,11 +33,10 @@ fn borrowed_handle_ownership_is_audited_for_the_locked_runtime() {
 }
 
 #[test]
-fn every_new_webview_starts_with_framework_devtools_disabled() {
+fn every_production_window_starts_with_framework_devtools_disabled() {
     let config: serde_json::Value =
         serde_json::from_str(include_str!("../../tauri.conf.json")).unwrap();
     for window in config["app"]["windows"].as_array().unwrap() {
         assert_eq!(window["devtools"], false);
     }
-    assert!(include_str!("../../../launch-dev.sh").contains("\"devtools\": false"));
 }

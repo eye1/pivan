@@ -184,6 +184,7 @@ describe.each([false, true])("isolated dev launcher (alias=%s)", (useAlias) => {
     expect(readFileSync(resolve(root, "node-prepared"), "utf8")).toBe("node\n");
     const config = JSON.parse(readFileSync(resolve(root, "pivan-tauri-dev-t0865.json"), "utf8"));
     expect(config.identifier).toBe("com.pivan.app.dev.t0865");
+    expect(config.app.windows[0]).toHaveProperty("devtools", false);
     expect(config.app.windows[0]).not.toHaveProperty("alwaysOnTop");
     expect(config.app.windows[0]).not.toHaveProperty("focus");
     expect(config.app.windows[0]).not.toHaveProperty("visible");
@@ -224,6 +225,7 @@ describe.each([false, true])("isolated dev launcher (alias=%s)", (useAlias) => {
     expect(config.app.windows[0]).toMatchObject({
       visible: true,
       focus: true,
+      devtools: false,
       backgroundThrottling: "disabled",
     });
     expect(config.app.windows[0]).not.toHaveProperty("alwaysOnTop");

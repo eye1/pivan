@@ -1,12 +1,26 @@
 // @vitest-environment node
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { isAbsolute, relative, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
 import config from "../../vitest.config";
 
 test("Vitest timing cache belongs to the checkout, outside npm ci's deletion root", () => {
-  expect(config.cacheDir).toBe(".vitest-cache");
-  const ignores = readFileSync(new URL("../../.gitignore", import.meta.url), "utf8");
-  expect(ignores.split("\n")).toContain("/.vitest-cache/");
+  const root = fileURLToPath(new URL("../..", import.meta.url));
+  const dir = relative(root, resolve(root, config.cacheDir ?? "node_modules/.vite"));
+  expect(dir).toBeTruthy();
+  expect(isAbsolute(dir) || dir.split(sep)[0] === "..").toBe(false);
+  expect(dir.split(sep)[0]).not.toBe("node_modules");
+  const ignored = spawnSync("git", ["check-ignore", "--no-index", "-v", "-z", "--stdin"], {
+    cwd: root,
+    input: `${dir}/timings.json\0`,
+    encoding: "utf8",
+    timeout: 5000,
+  });
+  expect(ignored.status, ignored.stderr).toBe(0);
+  const [source, , pattern] = ignored.stdout.split("\0");
+  expect(source).toBe(".gitignore");
+  expect(pattern?.startsWith("!")).toBe(false);
 });
 
 test("cache relocation retains isolated ordinary frontend test enrollment", () => {

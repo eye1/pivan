@@ -4,6 +4,7 @@ import {
   bindPresentationActivityToRoot,
   isPresentationActive,
 } from "../shared/rendering/presentationActivity";
+import { withStylesheet } from "./fixtures/cssFixture";
 import { readAppCssWithImports } from "./test-utils";
 
 afterEach(() => {
@@ -78,32 +79,49 @@ it("moves a pending frame off RAF on blur and resumes pending work on refocus on
   expect(flush).toHaveBeenCalledTimes(2);
 });
 
-it("pauses attached busy animations on inactivity and omits them for reduced motion", () => {
-  const css = readAppCssWithImports();
-  const gatedBlocks = [
-    ...css.matchAll(
-      /@media \(prefers-reduced-motion: no-preference\)\s*\{(?:[^{}]*\{[^{}]*\}\s*)+\}/g,
-    ),
-  ].map(([block]) => block);
-  const busyAnimations = [
-    [".pi-session-tab-status-busy .pi-session-tab-status-dot", "status-pulse"],
-    [".pi-status-dot.connecting", "agent-dot-pulse"],
-    [".pi-status-dot.running", "agent-dot-pulse"],
-    ['.task-cockpit-comparison-activity[aria-busy="true"] svg', "task-git-activity"],
-    [".worktree-removal-spinner", "worktree-removal-spin"],
-    [".button-spinner", "button-spinner-spin"],
-  ];
-  const ungated = gatedBlocks.reduce((remaining, block) => remaining.replace(block, ""), css);
-  const activeRule = /:root\[data-presentation-active\]\s*\{([^{}]*)\}/.exec(css);
-  expect(activeRule?.[1].trim()).toBe("--busy-animation-play-state: running;");
-  const rules = gatedBlocks.flatMap((block) => [...block.matchAll(/([^{}]+)\{([^{}]*)\}/g)]);
-  for (const [selector, animation] of busyAnimations) {
-    const rule = rules.find(
-      ([, selectors, declarations]) =>
-        selectors.split(",").some((part) => part.trim() === selector) &&
-        declarations.includes(`animation: ${animation} `),
-    );
-    expect(rule?.[2]).toContain("animation-play-state: var(--busy-animation-play-state, paused);");
-    expect(ungated).not.toContain(`animation: ${animation} `);
+function animationRules(rules: CSSRuleList, motionOptIn = false) {
+  const animations: Array<{ rule: CSSStyleRule; motionOptIn: boolean }> = [];
+  for (const rule of rules) {
+    if (rule instanceof CSSStyleRule && (rule.style.animation || rule.style.animationName)) {
+      animations.push({ rule, motionOptIn });
+    } else if (rule instanceof CSSGroupingRule) {
+      const optsIn =
+        rule instanceof CSSMediaRule &&
+        rule.conditionText === "(prefers-reduced-motion: no-preference)";
+      animations.push(...animationRules(rule.cssRules, motionOptIn || optsIn));
+    }
   }
+  return animations;
+}
+
+it("pauses attached busy animations on inactivity and omits them for reduced motion", () => {
+  withStylesheet(
+    readAppCssWithImports(),
+    `<span class="pi-session-tab-status-busy"><span class="pi-session-tab-status-dot" data-busy></span></span>
+     <span class="pi-status-dot connecting" data-busy></span>
+     <span class="pi-status-dot running" data-busy></span>
+     <span class="task-cockpit-comparison-activity" aria-busy="true"><svg data-busy></svg></span>
+     <span class="worktree-removal-spinner" data-busy></span>
+     <span class="button-spinner" data-busy></span>`,
+    (fixture, sheet) => {
+      const root = document.documentElement;
+      const playState = "--busy-animation-play-state";
+      try {
+        expect(getComputedStyle(root).getPropertyValue(playState)).not.toBe("running");
+        root.setAttribute("data-presentation-active", "");
+        expect(getComputedStyle(root).getPropertyValue(playState)).toBe("running");
+      } finally {
+        root.removeAttribute("data-presentation-active");
+      }
+      const animations = animationRules(sheet.cssRules);
+      for (const indicator of fixture.querySelectorAll("[data-busy]")) {
+        const matching = animations.filter(({ rule }) => indicator.matches(rule.selectorText));
+        expect(matching, indicator.outerHTML).not.toHaveLength(0);
+        for (const { rule, motionOptIn } of matching) {
+          expect(motionOptIn, rule.selectorText).toBe(true);
+          expect(rule.style.animationPlayState).toBe(`var(${playState}, paused)`);
+        }
+      }
+    },
+  );
 });

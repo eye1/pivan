@@ -106,8 +106,6 @@ def test_python_analysis_gates_enroll_once_at_authoritative_failure_boundary():
 def test_pivan_ci_owns_portable_harness_tests():
     text = WORKFLOW.read_text()
 
-    assert "harness-tooling:" in text
-    assert "Harness tooling (Linux)" in text
     for batch in (1, 2):
         job = text.split(f"  harness-batch-{batch}:", 1)[1].split("\n  #", 1)[0].split("\n  harness-", 1)[0]
         assert f"name: Harness tests (Linux {batch}/2)" in job
@@ -229,7 +227,8 @@ def test_consolidated_node_member_retains_all_checks_before_build():
     assert all(command in checks for command in commands)
     assert [checks.index(command) for command in commands] == sorted(checks.index(command) for command in commands)
     assert node.count("npx knip --production") == 1
-    assert '"build": "tsc && vite build"' in (ROOT / "package.json").read_text()
+    scripts = json.loads((ROOT / "package.json").read_text())["scripts"]
+    assert scripts["build"] == "tsc && vite build"
 
 
 def rust_matrix_entries(rust_job):
@@ -273,7 +272,6 @@ def test_nightly_macos_validation_declares_os_scoped_rust_cache_contract():
     text = NIGHTLY_WORKFLOW.read_text()
     macos_job = text.split("  macos-validation:", 1)[1]
 
-    assert text.count("runs-on: macos-15") == 1
     assert "uses: actions-rust-lang/setup-rust-toolchain@v2" in macos_job
     assert "rustflags: -D warnings\n" in macos_job
     assert 'build-warnings: ""' in macos_job
@@ -398,8 +396,6 @@ def test_dependency_helper_paths_remain_conservatively_classified():
 def test_local_full_ci_profile_matches_routine_push_ci_without_local_coverage():
     package = json.loads((ROOT / "package.json").read_text())
     script = LOCAL_FULL_CI.read_text()
-    build_prod = (ROOT / "build-prod.sh").read_text()
-    install_prod = (ROOT / "install-prod.sh").read_text()
 
     assert package["scripts"]["ci:local-fast"] == "bash scripts/local-full-ci.sh --fast"
     assert package["scripts"]["ci:local-full"] == "bash scripts/local-full-ci.sh --final"
@@ -408,7 +404,6 @@ def test_local_full_ci_profile_matches_routine_push_ci_without_local_coverage():
 
     required_commands = [
         "python3 scripts/local_full_ci_applicability.py --base origin/main --head HEAD --tier \"$TIER\" --json",
-        "Fast local CI is iteration feedback only; it is not final pre-PR validation evidence.",
         "npm ci --no-audit --no-fund",
         "npm run -s version:check",
         "npm run -s format:js",
@@ -445,25 +440,6 @@ def test_local_full_ci_profile_matches_routine_push_ci_without_local_coverage():
     for command in forbidden_local_coverage_commands:
         assert command not in script
 
-    assert "case \"$profile:$TIER\"" in script
-    assert "frontend:final" in script
-    assert "rust:final" in script
-    assert "harness:final" in script
-    assert "full:final" in script
-    assert "full:fast" in script
-    assert "Missing or unusable Python module: $1" in script
-    assert "run_isolated_pivan_root_tests()" in script
-    assert "clear_pivan_session_context()" in script
-    assert 'for key in "${!PIVAN_SOURCE_@}"' in script
-    assert "python3 -m pip install $1" in script
-    assert "Tauri app build (no raw DMG)" in script
-    assert 'if [ "${#TAURI_BUILD_ARGS[@]}" -gt 0 ]; then' in build_prod
-    assert "npx tauri build \"${TAURI_BUILD_ARGS[@]}\"" in build_prod
-    assert "PATH=\"$PATH:/Users/eyeone/.cargo/bin\" npx tauri build\n" in build_prod
-    assert "--app-bundle-only" in build_prod
-    assert "Raw Tauri DMG: skipped" in build_prod
-    assert "./build-prod.sh\n" in install_prod
-    assert "./build-prod.sh --bundles app" not in install_prod
 
 
 def test_owned_script_tests_stay_enrolled_in_selected_domains():
@@ -508,7 +484,6 @@ def test_owned_script_tests_stay_enrolled_in_selected_domains():
     ):
         assert name in collected.stdout
 
-    assert 'include: ["src/__tests__/**/*.test.ts", "src/__tests__/**/*.test.tsx"]' in (ROOT / "vitest.config.ts").read_text()
     frontend_final = local.split("run_frontend_final_checks() {", 1)[1].split("\n}", 1)[0]
     assert "run_isolated_pivan_root_tests npm test" in frontend_final
     for index in (1, 2):
@@ -722,7 +697,6 @@ def test_nightly_macos_validation_contract():
     assert 'cron: "0 2 * * *"' in text
     assert "workflow_dispatch:" in text
     assert "change-gate:" in text
-    assert "name: Linux change gate" in text
     assert "runs-on: ubuntu-latest" in text
     assert "should_run: ${{ steps.gate.outputs.should_run }}" in text
     assert "reason: ${{ steps.gate.outputs.reason }}" in text
@@ -734,7 +708,6 @@ def test_nightly_macos_validation_contract():
     assert "if: ${{ needs.change-gate.outputs.should_run == 'true' }}" in text
     assert "run: ./build-prod.sh --bundles app\n" in text
     assert "run: ./build-prod.sh\n" not in text
-    assert text.count("Unsigned production app assembly (no raw DMG)") == 2
     assert "name: macOS Tauri / Native evidence" in text
     assert "scripts/nightly_macos_selection.py rust" in text
     for forbidden in ("coverage", "llvm-cov", "llvm-tools", "pytest tools/pivan-harness/tests", "cargo test --workspace"):

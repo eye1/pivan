@@ -56,8 +56,9 @@ function unifiedInstallerFixture() {
   mkdirSync(resolve(root, "src-tauri"), { recursive: true });
   mkdirSync(resolve(root, "tools/pivan-harness/runtime"), { recursive: true });
 
-  copyFileSync(unifiedInstallerScript, resolve(root, "scripts/package-unified-installer-pkg.sh"));
-  spawnSync("chmod", ["755", resolve(root, "scripts/package-unified-installer-pkg.sh")]);
+  for (const script of ["package-prerequisite-pkg.sh", "package-unified-installer-pkg.sh"]) {
+    copyFileSync(resolve(repoRoot, "scripts", script), resolve(root, "scripts", script));
+  }
 
   writeFileSync(
     resolve(root, "package.json"),
@@ -160,25 +161,22 @@ function runUnifiedInstallerFixture(
   root: string,
   args: string[],
   extraEnv: Record<string, string> = {},
+  builder = "package-unified-installer-pkg.sh",
 ) {
   const tools = fakeUnifiedInstallerToolDir();
   const backupRoot = resolve(root, "version-backups");
   mkdirSync(backupRoot);
-  const result = spawnSync(
-    "bash",
-    [resolve(root, "scripts/package-unified-installer-pkg.sh"), ...args],
-    {
-      encoding: "utf8",
-      timeout: 10_000,
-      env: {
-        ...process.env,
-        PATH: `${tools}:${process.env.PATH ?? ""}`,
-        TMPDIR: backupRoot,
-        NPM_CONFIG_UPDATE_NOTIFIER: "false",
-        ...extraEnv,
-      },
+  const result = spawnSync("bash", [resolve(root, "scripts", builder), ...args], {
+    encoding: "utf8",
+    timeout: 10_000,
+    env: {
+      ...process.env,
+      PATH: `${tools}:${process.env.PATH ?? ""}`,
+      TMPDIR: backupRoot,
+      NPM_CONFIG_UPDATE_NOTIFIER: "false",
+      ...extraEnv,
     },
-  );
+  });
   const remainingBackups = readdirSync(backupRoot).filter((name) =>
     name.startsWith("pivan-version-backup."),
   );
@@ -336,37 +334,93 @@ describe("Pivan prerequisite packaging scripts", () => {
     expect(result.stdout).not.toMatch(/Node\.js|brew install node|^(?:FOUND|MISSING): node\b/m);
     expect(result.stdout).not.toMatch(/^(?:FOUND|MISSING): npm\b|npm install/m);
     expect(result.stdout).toContain("SUMMARY: failed_actions=0 deferred_actions=0");
-    const managedShim = readFileSync(managedPython, "utf8");
-    expect(managedShim).toContain("exec '");
-    expect(managedShim).toContain("/environments/env.");
-    expect(managedShim).toContain('/bin/python3\' "$@"');
-
     const verify = spawnSync("/bin/bash", [setupScript, "--verify"], { encoding: "utf8", env });
     expect(verify.status, `${verify.stdout}\n${verify.stderr}`).toBe(0);
     expect(verify.stdout).not.toMatch(/^(?:FOUND|MISSING): (?:node|npm)\b/m);
     expect(verify.stdout).toContain("VERIFY: all required prerequisite tools were found.");
   }, 30_000);
 
-  it("packages the same pinned Python dependency manifest in both installer paths", () => {
-    for (const script of [packageScript, unifiedInstallerScript]) {
-      expect(readFileSync(script, "utf8")).toContain(
-        'cp installer/pivan-python-requirements.txt "$INSTALL_DIR/pivan-python-requirements.txt"',
-      );
+  it.each([
+    ["package-prerequisite-pkg.sh", []],
+    ["package-unified-installer-pkg.sh", ["--skip-build"]],
+  ] as const)("stages prerequisites and runs archive-owned hooks for %s", (builder, options) => {
+    const root = unifiedInstallerFixture();
+    const { result } = runUnifiedInstallerFixture(root, ["--no-sign", ...options], {}, builder);
+    expect(result.status, `${result.stdout}\n${result.stderr}`).toBe(0);
+    const args = readFileSync(resolve(root, "pkgbuild-args.txt"), "utf8").trimEnd().split("\n");
+    const value = (flag: string) => {
+      const index = args.indexOf(flag);
+      if (index < 0 || !args[index + 1]) throw new Error(`pkgbuild is missing ${flag}`);
+      return args[index + 1];
+    };
+    const stagedPath = (flag: string) => {
+      const path = realpathSync(resolve(root, value(flag)));
+      if (!path.startsWith(`${realpathSync(root)}/`)) throw new Error(`Unsafe ${flag}: ${path}`);
+      return path;
+    };
+    expect(value("--ownership")).toBe("recommended");
+    const hooks = stagedPath("--scripts");
+    const prerequisites = resolve(stagedPath("--root"), "Library/Pivan/prerequisites");
+    for (const [file, source] of [
+      ["pivan-python-requirements.txt", "installer/pivan-python-requirements.txt"],
+      ["pivan_managed_layout.sh", "installer/pivan_managed_layout.sh"],
+      ["pivan_git_tools_setup.sh", "installer/pivan_git_tools_setup.sh"],
+      ["managed_tools.py", "tools/pivan-harness/managed_tools.py"],
+    ]) {
+      const expected = readFileSync(resolve(repoRoot, source));
+      for (const dir of [prerequisites, hooks]) {
+        expect(readFileSync(resolve(dir, file)), file).toEqual(expected);
+      }
     }
-  });
-
-  it("guards both payloads before extraction and executes archive-owned setup inputs", () => {
-    for (const script of [packageScript, unifiedInstallerScript]) {
-      const source = readFileSync(script, "utf8");
-      expect(source).toContain('INSTALL_DIR="$PAYLOAD_ROOT/Library/Pivan/prerequisites"');
-      expect(source).toContain('cat >"$PREINSTALL"');
-      expect(source.match(/pivan_prepare_install_layout \/Library\/Pivan/g)).toHaveLength(2);
-      expect(source).toContain('SETUP_SCRIPT="$SCRIPT_DIR/pivan_prereq_setup.sh"');
-      expect(source).toContain(
-        'installer/pivan_managed_layout.sh installer/pivan-python-requirements.txt "$SCRIPTS_DIR/"',
-      );
-      expect(source).toContain("--ownership recommended");
+    const hookFixture = resolve(root, "hook-fixture");
+    mkdirSync(hookFixture);
+    writeFileSync(
+      resolve(hookFixture, "pivan_managed_layout.sh"),
+      'pivan_prepare_install_layout() { printf "layout:%s\\n" "$1"; return "${FIXTURE_GUARD_STATUS:-0}"; }\n',
+    );
+    writeExecutable(
+      resolve(hookFixture, "pivan_prereq_setup.sh"),
+      '#!/bin/sh\nprintf "setup:%s\\n" "$@"\n',
+    );
+    const installedRoot = resolve(root, "installed/Library/Pivan");
+    const installLog = resolve(root, "prerequisites.log");
+    const hook = (name: string, guardStatus = "0", volume = "/") => {
+      const path = resolve(hookFixture, name);
+      const source = readFileSync(resolve(hooks, name), "utf8")
+        .split("/Library/Pivan")
+        .join("${FIXTURE_INSTALL_ROOT}")
+        .split("/var/log/pivan-prerequisites.log")
+        .join("${FIXTURE_INSTALL_LOG}");
+      writeFileSync(path, source);
+      return spawnSync("/bin/bash", [path, "pkg", "target", volume], {
+        cwd: root,
+        encoding: "utf8",
+        timeout: 5000,
+        env: {
+          HOME: root,
+          PATH: "/usr/bin:/bin",
+          FIXTURE_GUARD_STATUS: guardStatus,
+          FIXTURE_INSTALL_ROOT: installedRoot,
+          FIXTURE_INSTALL_LOG: installLog,
+        },
+      });
+    };
+    for (const name of ["preinstall", "postinstall"]) {
+      const refused = hook(name, "43");
+      expect(refused.status, refused.stderr).toBe(43);
+      expect(refused.stdout).toBe(`layout:${installedRoot}\n`);
+      const wrongVolume = hook(name, "0", "/Volumes/Other");
+      expect(wrongVolume.status).toBe(1);
+      expect(wrongVolume.stdout).toBe("");
     }
+    const postinstall = hook("postinstall");
+    expect(postinstall.status, postinstall.stderr).toBe(0);
+    expect(postinstall.stdout.split("\n").slice(0, 4)).toEqual([
+      `layout:${installedRoot}`,
+      "setup:--install",
+      "setup:--log",
+      `setup:${installLog}`,
+    ]);
   });
 
   it("dry-runs the prerequisite PKG builder and setup helper", () => {
@@ -547,7 +601,7 @@ describe("Pivan prerequisite packaging scripts", () => {
     expect(readdirSync(root)).not.toContain("pkgbuild-calls.txt");
   });
 
-  it("generates a deterministic pivan-harness launcher for the managed Python path", () => {
+  it("runs the packaged CLI with the managed Python and refuses an unusable runtime", () => {
     const root = unifiedInstallerFixture();
     const { result } = runUnifiedInstallerFixture(root, [
       "--no-sign",
@@ -561,13 +615,49 @@ describe("Pivan prerequisite packaging scripts", () => {
       resolve(root, "tmp/unified-installer-pkg/payload/usr/local/bin/pivan-harness"),
       "utf8",
     );
-    expect(launcher).toContain("/Library/Pivan/python/bin/python3");
-    expect(launcher).toContain("/Library/Pivan/harness/cli.py");
-    expect(launcher).toContain("PIVAN_HARNESS_PYTHON");
-    expect(launcher).toContain("Pivan-managed Python runtime is missing or unsupported");
-    expect(launcher).toContain('exec "$pivan_harness_python" "$pivan_harness_cli" "$@"');
-    expect(launcher).not.toContain("/opt/homebrew/bin/python3");
-    expect(launcher).not.toContain("command -v python3");
+    const python = resolve(root, "managed python");
+    const cli = resolve(root, "packaged cli.py");
+    const launcherFixture = resolve(root, "launcher-fixture");
+    const ambient = resolve(root, "ambient");
+    mkdirSync(ambient);
+    writeExecutable(resolve(ambient, "python3"), "#!/bin/sh\necho ambient-python\nexit 97\n");
+    writeExecutable(
+      python,
+      '#!/bin/sh\nif [ "$1" = "-c" ]; then exit "$FIXTURE_PROBE_STATUS"; fi\nprintf "%s\\n" "$PIVAN_HARNESS_PYTHON" "$@"\n',
+    );
+    expect(launcher).toContain('pivan_harness_python="/Library/Pivan/python/bin/python3"');
+    expect(launcher).toContain('pivan_harness_cli="/Library/Pivan/harness/cli.py"');
+    writeFileSync(
+      launcherFixture,
+      launcher
+        .split("/Library/Pivan/python/bin/python3")
+        .join("${FIXTURE_PYTHON}")
+        .split("/Library/Pivan/harness/cli.py")
+        .join("${FIXTURE_CLI}"),
+    );
+    const run = (probeStatus: string) =>
+      spawnSync("/bin/bash", [launcherFixture, "app", "value with spaces"], {
+        cwd: root,
+        encoding: "utf8",
+        timeout: 5000,
+        env: {
+          HOME: root,
+          PATH: `${ambient}:/usr/bin:/bin`,
+          FIXTURE_PYTHON: python,
+          FIXTURE_CLI: cli,
+          FIXTURE_PROBE_STATUS: probeStatus,
+        },
+      });
+    const supported = run("0");
+    expect(supported.status, supported.stderr).toBe(0);
+    expect(supported.stdout.split("\n")).toEqual([python, cli, "app", "value with spaces", ""]);
+    const unsupported = run("1");
+    expect(unsupported.status).toBe(1);
+    expect(unsupported.stdout).toBe("");
+    rmSync(python);
+    const missing = run("0");
+    expect(missing.status).toBe(1);
+    expect(missing.stdout).toBe("");
     for (const module of ["app_interface.py", "runtime_context.py"]) {
       expect(
         readFileSync(
