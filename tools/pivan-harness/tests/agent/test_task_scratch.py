@@ -117,8 +117,9 @@ def test_redirected_scratch_preserves_external_mode_and_contents(tmp_path, compo
     link = {"tmp": ws / "scratch.noindex", "epic": ws / "scratch.noindex/E0005", "leaf": ws / "scratch.noindex/E0005/T0001"}[component]
     link.parent.mkdir(parents=True, exist_ok=True)
     link.symlink_to(outside, target_is_directory=True)
-    with pytest.raises(ValueError, match="symlink"):
+    with pytest.raises(ValueError):
         policy.task_scratch_path(path, create=True)
+    assert link.is_symlink() and link.readlink() == outside
     assert (outside.stat(), sentinel.stat()) == before
     assert sentinel.read_bytes() == b"unchanged"
     assert list(outside.iterdir()) == [sentinel]
@@ -150,8 +151,9 @@ def test_post_creation_check_rejects_race_winning_symlink(tmp_path, monkeypatch)
             self.symlink_to(outside, target_is_directory=True)
         return original(self, *args, **kwargs)
     monkeypatch.setattr(Path, "mkdir", redirect_leaf)
-    with pytest.raises(ValueError, match="symlink"):
+    with pytest.raises(ValueError):
         policy.task_scratch_path(path, create=True)
+    assert scratch.is_symlink() and scratch.readlink() == outside
     assert outside.stat() == before
     assert list(outside.iterdir()) == []
 
@@ -166,13 +168,15 @@ def test_creation_collision_and_permission_error_remain_failures(tmp_path, monke
     assert scratch.read_bytes() == b"not a directory"
     scratch.unlink()
     original = Path.mkdir
+    failure = PermissionError("fixture creation denied")
     def deny_leaf(self, *args, **kwargs):
         if self == scratch:
-            raise PermissionError("fixture creation denied")
+            raise failure
         return original(self, *args, **kwargs)
     monkeypatch.setattr(Path, "mkdir", deny_leaf)
-    with pytest.raises(PermissionError, match="fixture creation denied"):
+    with pytest.raises(PermissionError) as raised:
         policy.task_scratch_path(path, create=True)
+    assert raised.value is failure
     assert not scratch.exists()
 
 
@@ -195,12 +199,13 @@ def test_missing_or_symlinked_checklist_refuses_creation(tmp_path):
     path = task(tmp_path)
     checklist = path / "checklist.md"
     checklist.unlink()
-    with pytest.raises(ValueError, match="missing task checklist"):
+    with pytest.raises(ValueError):
         policy.task_scratch_path(path, create=True)
+    assert not (tmp_path / "scratch.noindex").exists()
     outside = tmp_path / "outside-checklist"
     outside.write_text("## Status: ✅ Done\n")
     checklist.symlink_to(outside)
-    with pytest.raises(ValueError, match="symlinked task checklist"):
+    with pytest.raises(ValueError):
         policy.task_scratch_path(path, create=True)
     assert not (tmp_path / "scratch.noindex").exists()
 
@@ -211,14 +216,14 @@ def test_root_and_task_symlink_escapes_rejected(tmp_path):
     outside = tmp_path / "outside"
     outside.mkdir()
     (ws / "scratch.noindex").symlink_to(outside, target_is_directory=True)
-    with pytest.raises(ValueError, match="symlink"):
+    with pytest.raises(ValueError):
         policy.task_scratch_path(path, create=True)
     assert list(outside.iterdir()) == []
     (ws / "scratch.noindex").unlink()
     original = path.with_name("T0001-original")
     path.rename(original)
     path.symlink_to(original, target_is_directory=True)
-    with pytest.raises(ValueError, match="symlink"):
+    with pytest.raises(ValueError):
         policy.task_scratch_path(path)
 
 

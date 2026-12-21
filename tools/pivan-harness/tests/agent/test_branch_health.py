@@ -219,8 +219,10 @@ def test_store_concurrent_enrollment_cas_unknown_version_and_no_follow(workspace
     store = Store(workspace)
     old = store.load()
     store.update(lambda value: health.enroll(value, REPO))
-    with pytest.raises(ValueError, match="generation changed"):
+    enrolled = store.load()
+    with pytest.raises(ValueError):
         store.update(lambda value: value.clear(), expected=old["generation"])
+    assert store.load() == enrolled and REPO in enrolled["repositories"]
     path = workspace / ".git/pivan-branch-health/state.json"
     path.write_text('{"schemaVersion":99}')
     before = path.read_bytes()
@@ -310,7 +312,7 @@ def test_unverified_supplied_merge_and_unmerged_pr_cannot_be_attributed(workspac
 def test_store_rejects_ancestor_git_and_ignores_inherited_git_routing(workspace, monkeypatch):
     child = workspace / "nested-fixture"
     child.mkdir()
-    with pytest.raises(ValueError, match="no ancestor routing"):
+    with pytest.raises(ValueError):
         Store(child)
     assert not (workspace / ".git/pivan-branch-health").exists()
     other = workspace / "other-repository"
@@ -365,11 +367,12 @@ def test_same_attempt_green_is_unavailable_not_proven_recovery(workspace):
     enroll(workspace)
     github = Github()
     github.runs = [run(conclusion="failure")]
-    observe(workspace, github)
+    settled = row(observe(workspace, github))
+    assert settled["state"] == "failed" and settled["failures"]
     github.runs = [run()]
-    result = observe(workspace, github)
-    assert row(result)["state"] == "unavailable" and row(result)["failures"]
-    assert 'without a new attempt' in row(result)['error']
+    refused = row(observe(workspace, github))
+    assert refused["state"] == "unavailable"
+    assert refused["failures"] == settled["failures"] and refused["outcomes"] == settled["outcomes"]
 
 
 def test_expired_monitor_metadata_refreshes_proof_and_never_expires_failure(workspace):
@@ -436,12 +439,15 @@ def test_store_observation_single_flight_and_interrupted_replace(workspace, monk
         store.update(lambda value: health.enroll(value, "other/source"))
     import branch_health_store
     replace = branch_health_store.os.replace
+    unchanged = store.load()
+    failure = OSError("fixture interrupted publication")
     def interrupted(*args, **kwargs):
-        raise OSError("interrupted publication")
+        raise failure
     monkeypatch.setattr(branch_health_store.os, "replace", interrupted)
-    with pytest.raises(OSError, match="interrupted"):
+    with pytest.raises(OSError) as raised:
         store.update(lambda value: health.enroll(value, "third/source"))
-    assert "third/source" not in store.load()["repositories"]
+    assert raised.value is failure
+    assert store.load() == unchanged
     monkeypatch.setattr(branch_health_store.os, "replace", replace)
     store.update(lambda value: health.enroll(value, "fourth/source"))
     assert store.load()["generation"] > before["generation"]
@@ -456,7 +462,7 @@ def test_busy_store_refuses_publication_without_changing_state(workspace):
     fd = os.open(workspace / ".git/pivan-branch-health", os.O_RDONLY | os.O_DIRECTORY)
     try:
         fcntl.flock(fd, fcntl.LOCK_EX)
-        with pytest.raises(StoreBusy, match="nothing changed"):
+        with pytest.raises(StoreBusy):
             store.update(lambda value: health.enroll(value, "blocked/source"))
         with pytest.raises(OSError):
             store.load()

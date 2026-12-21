@@ -91,10 +91,11 @@ class TestKanbanSessionTransition(unittest.TestCase):
                         {k: v for k, v in before.items() if k not in
                         {"lastUpdated", "handoffNextAction", "handoffEvidence", "transitions"}})
                     self.assertEqual(saved["transitions"][:-1], before["transitions"])
-                    self.assertTrue(saved["handoffEvidence"].startswith(before["handoffEvidence"]))
-                    self.assertEqual(saved["transitions"][-1]["reason"], "bookkeeping — Descriptive update.")
-                    self.assertEqual(saved["transitions"][-1]["fromLane"], "Done")
-                    self.assertEqual(saved["transitions"][-1]["toLane"], "Done")
+                    self.assertEqual(saved["handoffEvidence"], before["handoffEvidence"] + "\nDescriptive update.")
+                    self.assertEqual(saved["handoffNextAction"], "Native settlement only.")
+                    transition = saved["transitions"][-1]
+                    self.assertEqual((transition["at"], transition["phase"], transition["fromLane"], transition["toLane"]),
+                                     ("2026-06-24T10:05:00Z", None, "Done", "Done"))
                     self.assertFalse((task / ".lock").exists())
                     self.assertEqual({p: p.read_bytes() for p in protected}, protected)
 
@@ -316,7 +317,6 @@ class TestKanbanSessionTransition(unittest.TestCase):
             for _ in range(2):
                 result = self.run_transition(task, "done")
                 self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertIn("Implementation / Done evidence pending (succeeded)", result.stdout)
                 metadata = json.loads((task / "kanban.json").read_text())
                 self.assertEqual(metadata["currentLane"], "Coding")
                 self.assertEqual(metadata["substate"], "Done evidence pending")

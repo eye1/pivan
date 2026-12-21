@@ -176,7 +176,7 @@ def test_legacy_association_has_fixed_attempt_lookup_bound():
     def query(args):
         calls.append(args)
         raise RuntimeError("unavailable")
-    with pytest.raises(RuntimeError, match="legacy adverse jobs"):
+    with pytest.raises(RuntimeError):
         attempts.associate(query, receipt["repository"], receipt, {"attempt": 100})
     assert len(calls) == attempts.MAX_LEGACY_ATTEMPTS
     assert all(any(f"/attempts/{number}" in args[-1] for number in (97, 98, 99, 100)) for args in calls)

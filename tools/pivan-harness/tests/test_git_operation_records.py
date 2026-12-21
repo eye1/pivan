@@ -90,9 +90,12 @@ def test_conflicting_revision_does_not_overwrite(tmp_path):
     writer = store.begin("status", {}, {}, None)
     stale = dict(writer.record)
     writer.update(pid=os.getpid())
+    current = dict(writer.record)
     writer.record = stale
-    with pytest.raises(tools.RecordingUnavailable, match="revision-conflict"):
+    with pytest.raises(tools.RecordingUnavailable) as refused:
         writer.update(returncode=0)
+    assert refused.value.args == ("revision-conflict",)
+    assert store.read(current["operationId"])["record"] == current
     writer.close(); store.close()
 
 
@@ -125,8 +128,9 @@ def test_retention_never_evicts_active_and_expiry_is_unavailable(tmp_path, monke
     store = tools.OperationStore(env)
     first = store.begin("status", {}, {}, None)
     second = store.begin("status", {}, {}, None)
-    with pytest.raises(tools.RecordingUnavailable, match="active-capacity"):
+    with pytest.raises(tools.RecordingUnavailable) as refused:
         store.begin("status", {}, {}, None)
+    assert refused.value.args == ("active-capacity",)
     first_id = first.record["operationId"]
     second.update(returncode=0); second.close()
     third = store.begin("status", {}, {}, None)
@@ -240,8 +244,9 @@ def test_default_transaction_admission_refuses_busy_without_partial_read(tmp_pat
                      "exited": lambda: writer.update(returncode=0)}[stage]
         before = dict(writer.record)
         with contender.transaction():
-            with pytest.raises(tools.RecordingUnavailable, match="^store-busy$"):
+            with pytest.raises(tools.RecordingUnavailable) as refused:
                 operation()
+            assert refused.value.args == ("store-busy",)
             result = tools.read_operation(writer.record["operationId"], env)
             assert result["availability"] == "unavailable"
             assert result["category"] == "store-busy"
@@ -544,8 +549,9 @@ def test_collision_and_spawn_failure_are_not_success(tmp_path, monkeypatch):
     writer = store.begin("status", {}, {}, None)
     first = dict(writer.record)
     monkeypatch.setattr(tools.uuid, "uuid4", lambda: type("ID", (), {"hex": first["operationId"]})())
-    with pytest.raises(tools.RecordingUnavailable, match="id-collision"):
+    with pytest.raises(tools.RecordingUnavailable) as refused:
         store.begin("status", {}, {}, None)
+    assert refused.value.args == ("id-collision",)
     assert store.read(first["operationId"])["record"] == first
     writer.close(); store.close()
     monkeypatch.undo()

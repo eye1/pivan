@@ -39,12 +39,15 @@ def test_failure_before_publication_cleans_temp_and_preserves_target(tmp_path, m
     if exists:
         path.write_bytes(b"old")
 
+    injected = OSError(errno.EIO, "fixture write failure")
+
     def fail(*_args):
-        raise OSError(errno.EIO, "injected failure")
+        raise injected
 
     monkeypatch.setattr(os, operation, fail)
-    with pytest.raises(OSError, match="injected failure"):
+    with pytest.raises(OSError) as failure:
         write_atomic(path, b"new")
+    assert failure.value is injected
     assert list(tmp_path.iterdir()) == ([path] if exists else [])
     if exists:
         assert path.read_bytes() == b"old"
@@ -53,16 +56,18 @@ def test_failure_before_publication_cleans_temp_and_preserves_target(tmp_path, m
 def test_directory_sync_failure_reports_persisted_replacement(tmp_path, monkeypatch):
     path = tmp_path / "README.md"
     sync = os.fsync
+    injected = OSError(errno.EIO, "fixture directory failure")
 
     def fail_directory(fd):
         if stat.S_ISDIR(os.fstat(fd).st_mode):
-            raise OSError(errno.EIO, "injected directory failure")
+            raise injected
         sync(fd)
 
     monkeypatch.setattr(os, "fsync", fail_directory)
-    with pytest.raises(PersistedWriteError, match="replacement persisted") as failure:
+    with pytest.raises(PersistedWriteError) as failure:
         write_atomic(path, b"complete")
     assert failure.value.path == path
+    assert failure.value.__cause__ is injected
     assert path.read_bytes() == b"complete"
     assert list(tmp_path.iterdir()) == [path]
 
@@ -74,8 +79,9 @@ def test_refuses_symlink_without_replacing_it(tmp_path, dangling):
         target.write_bytes(b"not ours")
     link = tmp_path / "state"
     link.symlink_to(target)
-    with pytest.raises(OSError, match="symlink"):
+    with pytest.raises(OSError) as refused:
         write_atomic(link, b"new")
+    assert (refused.value.errno, refused.value.filename) == (errno.ELOOP, str(link))
     assert link.readlink() == target
     if dangling:
         assert not target.exists()

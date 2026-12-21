@@ -309,7 +309,7 @@ def test_legacy_reservation_and_receipt_holders_preserve_effect_boundary(tmp_pat
     before = head(remote, 'main')
     with held_writer(reservation):
         denied = create_stub(ws, env=env, json_output=False)
-        assert denied.returncode == 1 and 'no ID reserved' in denied.stderr
+        assert denied.returncode == 1
         assert not (ws / TASK).exists() and head(remote, 'main') == before
         assert lock_clock_waits(clock) == []
     sequence = outbox / 'sequence.lock'

@@ -29,19 +29,25 @@ def test_silent_unless_in_progress(status, event):
 
 def test_progress_line_names_count_next_selector_and_age():
     content = checklist(items=("- [x] First", "- [ ] Second", "  - [ ] Child"))
-    assert lines(content, age=3725) == [
-        'CHECKLIST: 1/2 ticked; next 1/2 "Second"; checklist.md last changed 1h 2m ago.']
+    line, = lines(content, age=3725)
+    progress, pending, age = line.split("; ")
+    assert tuple(map(int, progress.split()[1].split("/"))) == (1, 2)
+    prefix, title, _ = pending.split('"')
+    assert (prefix.split()[-1], title) == ("1/2", "Second")
+    assert age.endswith(reminder._age(3725) + ".")
 
 
 def test_status_suffix_and_all_ticked():
     content = checklist("🟡 In progress — resumed", items=("- [x] First", "- [X] Second"))
-    assert lines(content, reminder.CLOSE) == [
-        "CHECKLIST: 2/2 ticked; all items ticked; checklist.md last changed just now."]
+    line, = lines(content, reminder.CLOSE)
+    progress = line.split(";", 1)[0]
+    assert tuple(map(int, progress.split()[1].split("/"))) == (2, 2)
+    assert '"' not in line
 
 
 @pytest.mark.parametrize("age,label", [(30, "just now"), (600, "10m ago"), (3 * 86400, "3d ago")])
 def test_age_labels(age, label):
-    assert lines(checklist(), age=age)[0].endswith(f"last changed {label}.")
+    assert reminder._age(age) == label
 
 
 def test_long_item_text_is_single_line_and_truncated():
@@ -53,24 +59,27 @@ def test_long_item_text_is_single_line_and_truncated():
 
 def test_fenced_examples_are_masked():
     fence = "\n```markdown\n- [x] Fenced example\n```\n"
-    assert lines(checklist(extra=fence))[0].startswith("CHECKLIST: 0/2 ticked; next 1/1")
+    assert lines(checklist(extra=fence)) == lines(checklist())
 
 
 @pytest.mark.parametrize("event", [reminder.DELIVERY])
 def test_delivery_warns_only_with_no_ticks(event):
-    warned = lines(checklist(), event)
-    assert len(warned) == 2 and warned[1].startswith("WARN: ")
-    assert "no checklist item is ticked" in warned[1]
-    assert "pivan-harness checklist check /t/checklist.md <phase>/<item>" in warned[1]
+    assert len(lines(checklist(), event)) == 2
     assert len(lines(checklist(items=("- [x] First", "- [ ] Second")), event)) == 1
 
 
-def test_close_warns_only_with_unchecked_items_and_asks_for_truthful_disposition():
-    warned = lines(checklist(items=("- [x] First", "- [ ] Second")), reminder.CLOSE)
-    assert len(warned) == 2 and warned[1].startswith("WARN: 1 checklist item(s) remain unchecked")
-    assert "actually finished" in warned[1] and "Never tick an item just to pass" in warned[1]
-    assert "pivan-harness checklist check /t/checklist.md <phase>/<item>" in warned[1]
+def test_close_warns_only_with_unchecked_items():
+    assert len(lines(checklist(items=("- [x] First", "- [ ] Second")), reminder.CLOSE)) == 2
     assert len(lines(checklist(items=("- [x] First", "- [x] Second")), reminder.CLOSE)) == 1
+
+
+@pytest.mark.parametrize("event,signals", [
+    (reminder.DELIVERY, ("no checklist item is ticked",)),
+    (reminder.CLOSE, ("actually finished", "Never tick an item just to pass")),
+])
+def test_operator_wording(event, signals):
+    _, warning = lines(checklist(), event)
+    assert all(signal in warning for signal in (*signals, "pivan-harness checklist check /t/checklist.md <phase>/<item>"))
 
 
 def test_plain_progress_never_warns():
@@ -106,7 +115,8 @@ def test_collect_reads_files_and_is_read_only(tmp_path):
     before = {p.name: (p.read_bytes(), p.stat().st_mtime_ns) for p in task_dir.iterdir()}
     mtime = (task_dir / "checklist.md").stat().st_mtime
     out = reminder.collect(task_dir, reminder.DELIVERY, now=mtime + 120)
-    assert out[0].endswith("last changed 2m ago.") and str(task_dir / "checklist.md") in out[1]
+    assert len(out) == 2
+    assert out[0].endswith(reminder._age(120) + ".") and str(task_dir / "checklist.md") in out[1]
     assert {p.name: (p.read_bytes(), p.stat().st_mtime_ns) for p in task_dir.iterdir()} == before
 
 

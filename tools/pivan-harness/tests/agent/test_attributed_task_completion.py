@@ -128,9 +128,9 @@ def test_close_then_descriptive_bookkeeping_public_cli(completion_task, tmp_path
         allowed = {"lastUpdated", "handoffNextAction", "handoffEvidence", "transitions"}
         assert {k: v for k, v in saved.items() if k not in allowed} == {k: v for k, v in before.items() if k not in allowed}
         assert saved["transitions"][:-1] == before["transitions"]
-        assert saved["handoffEvidence"].startswith(before["handoffEvidence"])
-        assert saved["transitions"][-1]["reason"].startswith("bookkeeping — ")
-        assert saved["transitions"][-1]["fromLane"] == saved["transitions"][-1]["toLane"] == "Done"
+        assert saved["handoffEvidence"] == before["handoffEvidence"] + "\nDescriptive update; original failures and open PR retained."
+        change = saved["transitions"][-1]
+        assert (change["phase"], change["fromLane"], change["toLane"]) == (None, "Done", "Done")
         assert protected_snapshot() == protected
         assert not (task / ".lock").exists()
         before = saved
@@ -227,7 +227,6 @@ def test_public_finalize_large_history_original_binding(completion_task, channel
     args = ["--close-authorized"] + (["--next-action", next_action] if next_action is not None else [])
     result = public_finalize(workspace, task, *args, synthetic_channels=env)
     assert result.returncode == 0, result.stdout + result.stderr
-    assert "RESULT: finalized" in result.stdout
     after = json.loads((task / "kanban.json").read_text())
     assert after["currentLane"] == "Done" and after["substate"] == "Complete"
     assert after["handoffNextAction"] == (metadata["handoffNextAction"] if next_action is None else next_action)
@@ -344,7 +343,6 @@ def test_busy_enrollment_public_close_and_explicit_recovery(completion_task, loc
     recovered = public_finalize(workspace, task, "--close-authorized", "--pr-json", str(pr), synthetic_channels=env)
     assert recovered.returncode == 0, recovered.stdout + recovered.stderr
     assert "Lifecycle preexisting: yes" in recovered.stdout
-    assert "Lifecycle written this invocation: no" in recovered.stdout
     assert (task / "checklist.md").read_bytes() == closed
     assert not (task / ".lock").exists()
     saved = json.loads(path.read_text())

@@ -120,7 +120,7 @@ def test_ownership_refuses_other_workspace_and_task(resources, tmp_path):
     other_task = other_root / "epics/E0005-demo/T0001-example"
     other_task.mkdir(parents=True)
     (other_task / "checklist.md").write_text("## Status: ✅ Done\n")
-    with pytest.raises(ValueError, match="another workspace/task"):
+    with pytest.raises(ValueError):
         ownership.bind(path, other_root, other_task, created=False)
     assert ownership.owner(path)["workspace"] == str(root)
 

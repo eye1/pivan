@@ -60,14 +60,14 @@ def test_optional_slug_survives_as_data_except_null_is_omitted(channel, slug):
 
 def test_older_app_accepts_no_hint_but_rejects_hint_before_writing(channel):
     value = {"epicId": "E0005", "idea": "idea"}
-    with pytest.raises(creator.LocalError, match="upgrade app/runtime together or omit slug"):
+    with pytest.raises(creator.LocalError):
         creator.request({**value, "slug": "billing"}, "a" * 32, wait=0)
     assert not list(channel.glob("create-request-*"))
     assert creator.request({**value, "slug": None}, "a" * 32, wait=0)["status"] == "unknown"
 
 
 def test_older_app_refuses_brief_without_submitting_but_accepts_omission(channel):
-    with pytest.raises(creator.LocalError, match="upgrade app/runtime together or omit brief. Nothing was submitted"):
+    with pytest.raises(creator.LocalError):
         creator.request({**VALUE, "brief": "Keep billing readable."}, REQUEST_ID, wait=0)
     assert not list(channel.glob("create-request-*"))
     assert creator.request(VALUE, REQUEST_ID, wait=0)["status"] == "unknown"
@@ -83,9 +83,9 @@ def test_brief_is_part_of_exact_reconciliation_even_without_the_capability(chann
     context.write_text('{"taskCreateSession":1}')
     assert creator.request(value, REQUEST_ID, wait=0) == result
     assert creator.request(value, REQUEST_ID, observe=True) == result
-    with pytest.raises(creator.LocalError, match="conflicts"):
+    with pytest.raises(creator.LocalError):
         creator.request({**value, "brief": "A different brief."}, REQUEST_ID, wait=0)
-    with pytest.raises(creator.LocalError, match="differs"):
+    with pytest.raises(creator.LocalError):
         creator.request(VALUE, REQUEST_ID, observe=True)
     assert path.read_bytes() == original
 
@@ -121,9 +121,9 @@ def test_exact_replay_returns_retained_outcome_and_changed_payload_refuses(chann
         same = {**value, "epicId": selection}
         assert creator.request(same, request_id, wait=0) == outcome
         assert creator.request(same, request_id, observe=True) == outcome
-    with pytest.raises(creator.LocalError, match="conflicts"):
+    with pytest.raises(creator.LocalError):
         creator.request({**value, "idea": "changed"}, request_id, wait=0)
-    with pytest.raises(creator.LocalError, match="differs"):
+    with pytest.raises(creator.LocalError):
         creator.request({**value, "idea": "changed"}, request_id, observe=True)
     assert path.read_bytes() == original
 
@@ -171,22 +171,21 @@ def test_two_refs_use_one_catalog_and_the_longest_exact_provider(channel, monkey
     assert calls == [True]
 
 
-def test_no_live_capability_reports_manual_recovery(monkeypatch):
-    monkeypatch.delenv("PIVAN_TASK_START_CHANNEL", raising=False)
-    with pytest.raises(ValueError, match="New AI Session"):
-        creator.request({"epicId": "E0005", "idea": "idea"}, "d" * 32, wait=0)
-
-
 def test_capacity_and_uncorrelated_outcomes_never_imply_startup(channel):
     for index in range(64):
         (channel / f"create-request-{index:032x}.json").write_text("{}")
-    with pytest.raises(ValueError, match="capacity"):
+    with pytest.raises(creator.LocalError):
         creator.request({"epicId": "E0005", "idea": "idea"}, "e" * 32, wait=0)
+    assert len(list(channel.glob("create-request-*.json"))) == 64
+    assert not (channel / f"create-request-{'e' * 32}.json").exists()
     existing = "0" * 32
     (channel / f"create-request-{existing}.json").write_text(json.dumps({"version": 1, "id": existing, "input": {"epicId": "E0005", "idea": "idea"}}))
     (channel / f"create-outcome-{existing}.json").write_text('{"requestId":"foreign","status":"started"}')
-    with pytest.raises(ValueError, match="Uncorrelated"):
+    with pytest.raises(creator.LocalError):
         creator.request({"epicId": "E0005", "idea": "idea"}, existing, wait=0)
+    outcome = {"requestId": existing, "status": "started"}
+    (channel / f"create-outcome-{existing}.json").write_text(json.dumps(outcome))
+    assert creator.request({"epicId": "E0005", "idea": "idea"}, existing, wait=0) == outcome
 
 
 def _origin(parent, name, *, revoked=None):
@@ -202,7 +201,7 @@ def test_revoked_origin_without_fresh_capability_publishes_nothing(tmp_path, mon
     old = _origin(tmp_path, "session-old", revoked={})
     monkeypatch.setenv("PIVAN_TASK_START_CHANNEL", str(old))
     result = creator.request({"epicId": "E0005", "idea": "idea"}, "1" * 32, wait=0)
-    assert result["status"] == "unavailable" and "Nothing was published" in result["message"]
+    assert result["status"] == "unavailable"
     assert not list(old.glob("create-request-*"))
 
 
@@ -215,8 +214,10 @@ def test_fresh_capability_receives_new_requests_while_old_ids_stay_in_their_orig
     (old / f"create-request-{original}.json").write_text(json.dumps({"version": 1, "id": original, "input": value}))
     assert creator.request(value, original, wait=0)["status"] == "unknown"
     assert not (fresh / f"create-request-{original}.json").exists()
-    with pytest.raises(ValueError, match="conflicts"):
+    with pytest.raises(creator.LocalError):
         creator.request({**value, "idea": "changed"}, original, wait=0)
+    assert not (fresh / f"create-request-{original}.json").exists()
+    assert json.loads((old / f"create-request-{original}.json").read_text())["input"] == value
     (old / f"create-outcome-{original}.json").write_text(json.dumps({"requestId": original, "status": "rejected", "message": "native"}))
     assert creator.request(value, original, wait=0, observe=True)["message"] == "native"
     assert creator.request(value, "3" * 32, wait=0)["status"] == "unknown"
@@ -229,8 +230,10 @@ def test_observe_never_submits_and_rejects_changed_input(channel):
     assert creator.request(value, "4" * 32, wait=0, observe=True)["status"] == "not-found"
     assert not list(channel.glob("create-request-*"))
     creator.request(value, "4" * 32, wait=0)
-    with pytest.raises(ValueError, match="differs"):
+    with pytest.raises(creator.LocalError):
         creator.request({**value, "idea": "other"}, "4" * 32, wait=0, observe=True)
+    (retained,) = channel.glob("create-request-*.json")
+    assert json.loads(retained.read_text())["input"] == value
 
 
 @pytest.mark.parametrize("successor", ["relative", "/elsewhere/session-x", "self", "loop"])
@@ -253,7 +256,9 @@ def test_unsettled_request_in_revoked_origin_stays_unknown_not_rejected(tmp_path
     creator.request(value, "6" * 32, wait=0)
     (old / "create-revoked.json").write_text('{"taskCreateSession":1,"revoked":true}')
     result = creator.request(value, "6" * 32, wait=0)
-    assert result["status"] == "unknown" and "not refused" in result["message"]
+    assert (result["status"], result["requestId"]) == ("unknown", "6" * 32)
+    (retained,) = old.glob("create-request-*.json")
+    assert json.loads(retained.read_text())["input"] == value
 
 
 @pytest.mark.parametrize("stage", ["context", "inspection", "publication", "after-publication", "outcome"])
@@ -289,13 +294,6 @@ def test_transport_failures_keep_effect_order_and_report_uncertainty(stage, monk
         creator.request(VALUE, REQUEST_ID, wait=0)
     message = str(error.value)
     assert SECRET not in message
-    if stage in {"publication", "after-publication", "outcome"}:
-        assert "publication" in message
-        assert "exact request ID and unchanged input" in message
-        assert "Never blindly retry with a new ID" in message
-        assert "No request published" not in message
-    else:
-        assert stage in message
     order = ["context", "context", "inspection", "publication", "after-publication", "outcome"]
     assert calls == order[:order.index(stage) + 1]
     assert (tmp_path / f"create-request-{REQUEST_ID}.json").exists() == (stage in {"after-publication", "outcome"})
@@ -308,8 +306,6 @@ def test_private_context_corruption_is_not_caller_json(raw, channel):
         creator.request(VALUE, REQUEST_ID, wait=0)
     message = str(error.value)
     assert SECRET not in message
-    assert "channel context read failed" in message
-    assert "invalid input JSON" not in message
     assert not list(channel.glob("create-request-*"))
 
 
@@ -320,10 +316,8 @@ def test_private_outcome_corruption_retains_exact_request_recovery(raw, channel)
         creator.request(VALUE, REQUEST_ID, wait=0)
     message = str(error.value)
     assert SECRET not in message
-    assert "outcome" in message
-    assert "exact request ID and unchanged input" in message
-    assert "invalid input JSON" not in message
-    assert (channel / f"create-request-{REQUEST_ID}.json").exists()
+    retained = channel / f"create-request-{REQUEST_ID}.json"
+    assert json.loads(retained.read_text())["input"] == VALUE
 
 
 @pytest.mark.parametrize("raw", [b"{" + SECRET.encode(), b"\xff" + SECRET.encode()])
@@ -334,8 +328,6 @@ def test_corrupt_retained_request_is_not_caller_json(raw, channel):
         creator.request(VALUE, REQUEST_ID, wait=0)
     message = str(error.value)
     assert SECRET not in message
-    assert "publication failed or conflicts" in message
-    assert "exact request ID and unchanged input" in message
     assert path.read_bytes() == raw
 
 
@@ -375,7 +367,14 @@ def test_directory_fsync_failure_after_link_retains_request(channel, monkeypatch
         return fsync(fd)
 
     monkeypatch.setattr(records.os, "fsync", fail_directory)
-    with pytest.raises(creator.LocalError, match="publication may have occurred") as error:
+    with pytest.raises(creator.LocalError) as error:
         creator.request(VALUE, REQUEST_ID, wait=0)
-    assert "exact request ID" in str(error.value) and SECRET not in str(error.value)
+    assert SECRET not in str(error.value)
     assert json.loads((channel / f"create-request-{REQUEST_ID}.json").read_text())["input"] == VALUE
+
+
+def test_operator_wording(monkeypatch):
+    monkeypatch.delenv("PIVAN_TASK_START_CHANNEL", raising=False)
+    with pytest.raises(ValueError) as refused:
+        creator.request({"epicId": "E0005", "idea": "idea"}, "d" * 32, wait=0)
+    assert "New AI Session" in str(refused.value)

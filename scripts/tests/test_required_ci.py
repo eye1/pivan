@@ -95,21 +95,23 @@ class RequiredCiTests(unittest.TestCase):
         self.assertEqual(ci.DEPENDENCIES['rust-checks'][1], (
             'Rust checks', 'Rust Tests (1/2)', 'Rust Tests (2/2)'))
         needs, jobs = fixture(['.github/workflows/ci.yaml'])
+        self.assertEqual(evaluate(needs, jobs)['state'], 'success')
         jobs = [job for job in jobs if job['name'] not in {'Rust checks', 'Node checks / Build / Knip'}]
         for index, name in enumerate(('Rust Format / Backend Guardrails', 'Rust Clippy', 'Rust Build',
                                       'Lint / Format / TS Build', 'Dead Code Check (knip)'), 100):
             jobs.append(dict(name=name, status='completed', conclusion='success', id=index,
                              run_id=42, run_attempt=2, head_sha=HEAD))
-        with self.assertRaisesRegex(ci.InvalidVerdict, 'missing or ambiguous applicable job'):
+        with self.assertRaises(ci.InvalidVerdict):
             evaluate(needs, jobs)
 
     def test_old_three_shard_success_cannot_replace_current_frontend_members(self):
         needs, jobs = fixture(["src/App.tsx"])
+        self.assertEqual(evaluate(needs, jobs)["state"], "success")
         jobs = [job for job in jobs if not job["name"].startswith("Frontend Tests (Vitest")]
         for index in (1, 2, 3):
             jobs.append(dict(name=f"Frontend Tests (Vitest {index}/3)", status="completed",
                              conclusion="success", id=100 + index, run_id=42, run_attempt=2, head_sha=HEAD))
-        with self.assertRaisesRegex(ci.InvalidVerdict, "missing or ambiguous applicable job"):
+        with self.assertRaises(ci.InvalidVerdict):
             evaluate(needs, jobs)
 
     def test_every_group_result_and_inactive_group_is_checked(self):
@@ -126,8 +128,10 @@ class RequiredCiTests(unittest.TestCase):
                         with self.assertRaises(ci.InvalidVerdict):
                             evaluate(needs, jobs)
         needs, jobs = fixture(["README.md"])
-        jobs[1]["conclusion"] = "success"
-        with self.assertRaisesRegex(ci.InvalidVerdict, "contradicts classification"):
+        inactive = next(job for job in jobs if job["conclusion"] == "skipped")
+        self.assertIn(inactive["name"], evaluate(needs, jobs)["notApplicable"])
+        inactive["conclusion"] = "success"
+        with self.assertRaises(ci.InvalidVerdict):
             evaluate(needs, jobs)
 
     def test_outputs_and_dependency_contract_fail_closed(self):
@@ -269,8 +273,7 @@ class RequiredCiTests(unittest.TestCase):
                 self.assertIsInstance(error, ci.ListingRefused)
                 self.assertEqual((reads, naps), (len(ci.LISTING_RETRY_DELAYS) + 1, list(ci.LISTING_RETRY_DELAYS)))
                 self.assertLessEqual(len(error.summary), ci.SUMMARY_LIMIT)
-                self.assertIn(f"after {reads} reads", str(error))
-                self.assertIn('"entries_per_page":[', error.summary)
+                self.assertEqual(json.loads(error.summary)['entries_per_page'], [len(listing)])
         for error_read in (OSError("provider 403"), [{"total_count": total, "jobs": jobs[:3]}]):
             error, naps, reads = self.run_settled(needs, [error_read])
             self.assertIsInstance(error, ci.ListingRefused)

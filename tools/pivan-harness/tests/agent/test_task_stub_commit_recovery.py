@@ -83,7 +83,7 @@ def test_persistent_or_zero_budget_wait_preserves_state_and_never_merges(repo):
     repo.hold()
     index = repo.index.read_bytes()
     error, merges = repo.sync()
-    assert "initial sync recovery exhausted" in str(error) and merges == []
+    assert isinstance(error, StubError) and merges == []
     assert (repo.clock.now, repo.recovery.remaining) == (10, 0)
     assert (repo.index.read_bytes(), repo.lock.read_bytes(), head(repo.ws)) == (index, b"foreign fixture bytes\n", repo.before)
     assert repo.sync()[1] == [] and repo.clock.now == 10
@@ -112,7 +112,8 @@ def test_changed_inputs_during_wait_refuse_before_merge(repo, mode):
             git(ws, "update-ref", "-d", "refs/remotes/origin/main")
     repo.recovery.sleep = change
     error, merges = repo.sync()
-    assert "initial sync stopped" in str(error) and merges == []
+    assert isinstance(error, StubError) and merges == []
+    assert repo.clock.delays == [0.1]
 
 
 @pytest.mark.parametrize("mode", ["lock", "non-lock", "unobserved"])
@@ -132,7 +133,7 @@ def test_merge_attempt_is_never_replayed_and_partial_effects_are_kept(repo, mode
         (repo.ws / "hook-side-effect").write_text("retained\n")
         raise UnicodeError("simulated observation failure after fast-forward/hook")
     with mock.patch.object(repo.stub, "run", side_effect=race):
-        with pytest.raises(StubError, match="no merge replay"):
+        with pytest.raises(StubError):
             repo.stub.fetch_and_fast_forward_main(repo.recovery)
     assert len(attempted) == 1 and repo.clock.delays == []
     if mode == "lock":
@@ -166,7 +167,7 @@ def test_persistent_lock_command_has_no_publication_effects(repo, capsys):
         shell = load_module(AGENT / "rh-create-task-stub.py", "stub_shell_lock_test")
         assert shell.main([str(repo.ws / f"epics/{EPIC}"), *ARGS[2:]]) == 1
     output = capsys.readouterr()
-    assert output.out == "" and "initial sync recovery exhausted" in output.err
+    assert output.out == ''
     assert (repo.clock.now, repo.lock.read_bytes(), repo.index.read_bytes()) == (10, b"foreign fixture bytes\n", index)
     assert head(repo.ws) == repo.before and repo.hooks_run() == 0
     assert not list((repo.ws / f"epics/{EPIC}").glob("T*")) and receipts(outbox) == []
@@ -269,7 +270,9 @@ def test_shared_stage_commit_budget_and_persistent_exhaustion(commit):
     locked = CommandResult([], 128, "", "fatal: Unable to create '.git/index.lock': File exists\n")
     with mock.patch.object(commit.stub, "run", side_effect=[locked, CommandResult([], 0, "", "")]):
         commit.recovery.stage(["owned"])
-    with pytest.raises(StubError, match="10s invocation budget.*commit retries"):
+    stage_time = commit.clock.now
+    assert 0 < stage_time < 10
+    with pytest.raises(StubError):
         commit.commit()
     assert (commit.clock.now, commit.recovery.remaining, commit.lock.read_text()) == (10, 0, "fixture-owned\n")
     assert commit.hooks_run() == 0 and head(commit.ws) == commit.before
@@ -290,16 +293,26 @@ def test_no_retry_after_the_budget_or_an_interrupt(commit, mode):
         original(inputs)
         if len(calls) == 2:
             commit.clock.now += 11
-    expected, match = {"final-wait-mutation": (CommitSafetyError, "changed helper content"),
-                       "interrupt": (KeyboardInterrupt, None)}.get(mode, (StubError, "exhausted"))
-    with mock.patch.object(CommitInputs, "verify", verify), pytest.raises(expected, match=match):
+    expected = {"final-wait-mutation": CommitSafetyError, "interrupt": KeyboardInterrupt}.get(mode, StubError)
+    with mock.patch.object(CommitInputs, "verify", verify), pytest.raises(expected):
         commit.commit()
     assert commit.attempts == 1 and commit.lock.exists()
+    assert head(commit.ws) == commit.before and commit.hooks_run() == 0
+    if mode == "final-wait-mutation":
+        assert (commit.ws / "owned").read_text() == "concurrent final-wait change\n"
+    if mode != "interrupt":
+        assert commit.recovery.remaining == 0
 
 
 @pytest.mark.parametrize("mode", ["index", "helper", "HEAD", "ref"])
 def test_concurrent_inputs_refused_and_preserved(commit, mode):
     ws = commit.ws
+    snapshots = []
+
+    def state():
+        return (head(ws), git(ws, "symbolic-ref", "HEAD").stdout,
+                (ws / ".git/index").read_bytes(), (ws / "owned").read_bytes())
+
     def mutate(delay):
         commit.clock.sleep(delay)
         commit.lock.unlink()
@@ -314,10 +327,12 @@ def test_concurrent_inputs_refused_and_preserved(commit, mode):
         else:
             git(ws, "symbolic-ref", "HEAD", "refs/heads/other")
             git(ws, "update-ref", "HEAD", commit.before)
+        snapshots.append(state())
     commit.recovery.sleep = mutate
-    with pytest.raises(CommitSafetyError, match="changed"):
+    with pytest.raises(CommitSafetyError):
         commit.commit()
     assert commit.attempts == 1 and commit.hooks_run() == 0
+    assert snapshots == [state()]
 
 
 @pytest.mark.parametrize("body,refused", [("echo \"fatal: Unable to create '.git/index.lock': File exists\" >&2\nexit 128\n", 1),
@@ -339,9 +354,13 @@ def test_unproven_or_post_commit_failures_are_refused(commit, mode):
             commit.real_run(args, **kwargs)
         message = "fatal: Permission denied\n" if mode == "permission" else "fatal: Unable to create '.git/index.lock': File exists\n"
         return CommandResult(args, 128, "", message)
-    with pytest.raises(CommitSafetyError, match="no proven pre-hook"):
+    with pytest.raises(CommitSafetyError):
         commit.commit(ambiguous)
     assert commit.clock.delays == [] and commit.hooks_run() == (1 if mode == "committed" else 0)
+    if mode == "committed":
+        assert head(commit.ws, "HEAD^") == commit.before
+    else:
+        assert head(commit.ws) == commit.before
 
 
 @pytest.mark.parametrize("mode", ["changed", "tracked", "failed-reset", "changed-during-cleanup"])
@@ -371,17 +390,19 @@ def test_precommit_cleanup_refuses_changed_or_tracked_task(tmp_path, mode):
 
 def test_unobserved_push_result_never_enters_cleanup(tmp_path):
     repo = Repo(tmp_path.resolve())
+    lost_observation = OSError("fixture lost process observation")
     def command(args, **kwargs):
         outcome = repo.real_run(args, **kwargs)
         if args[:2] == ["git", "push"]:
-            raise OSError("lost process observation")
+            raise lost_observation
         return outcome
     with mock.patch.dict(os.environ, {"PIVAN_WORKSPACE_ROOT": str(repo.ws)}), \
             mock.patch.multiple(repo.stub, run=mock.Mock(side_effect=command), cleanup_helper_changes=mock.DEFAULT,
                                 notify_task_created=mock.DEFAULT) as patched:
-        with pytest.raises(CommitSafetyError, match="push outcome could not be observed"):
+        with pytest.raises(CommitSafetyError) as failure:
             repo.stub.publish_with_retries(repo.ws / f"epics/{EPIC}", "new-task", "New Task", 3,
                                            classification=KINDS)
+    assert failure.value.__cause__ is lost_observation
     patched["cleanup_helper_changes"].assert_not_called()
     patched["notify_task_created"].assert_not_called()
     assert (repo.ws / TASK / "checklist.md").is_file() and head(repo.ws) == head(repo.ws, "origin/main")

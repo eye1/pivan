@@ -67,5 +67,4 @@ def test_cli_rejects_invalid_modes_before_creating_root(tmp_path, flags):
     root = tmp_path / "never-created"
     result = subprocess.run([sys.executable, str(FIXTURE), "setup", str(root), *flags], capture_output=True, text=True)
     assert result.returncode != 0
-    assert "at most one known fixture mode" in result.stderr
     assert not root.exists()

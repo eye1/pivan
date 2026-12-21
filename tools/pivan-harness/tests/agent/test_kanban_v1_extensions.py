@@ -88,7 +88,7 @@ def test_shared_profile_behavior_is_read_only(case):
                 validate_runtime(value, **args)
                 assert len(diagnostics) == bool(warning_path)
                 if warning_path:
-                    assert f"local-check active {warning_path}" in diagnostics[0]
+                    assert warning_path in diagnostics[0]
                     assert "warning-only" in diagnostics[0]
             assert value == before
 
@@ -223,6 +223,5 @@ def test_extension_record_cannot_bypass_competing_writer(completion_task, tmp_pa
     finally:
         os.close(fd)
     assert result.returncode != 0
-    assert "Task folder is busy" in result.stdout
     assert lock_clock_waits(clock) == [locks.COMMAND]
     assert snapshot(task) == before

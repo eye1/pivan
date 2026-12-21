@@ -22,7 +22,6 @@ class TestLocalFullCiApplicability(unittest.TestCase):
 
     def test_frontend_only_selects_frontend_profile(self):
         result = self.assert_decision(["src/App.tsx", "src/__tests__/App.test.tsx"], profile="frontend", domains=("frontend",))
-        self.assertIn("narrow Node/frontend", result.reason)
         self.assertNotIn("Rust clippy", result.stages_for("final"))
         self.assertNotIn("Frontend coverage", result.stages_for("final"))
 
@@ -91,7 +90,6 @@ class TestLocalFullCiApplicability(unittest.TestCase):
 
     def test_multi_domain_fails_closed_to_full_profile(self):
         result = self.assert_decision(["src/App.tsx", "src-tauri/src/lib.rs"], profile="full", domains=("frontend", "rust"))
-        self.assertIn("multiple heavyweight domains", result.reason)
         self.assertIn("Tauri app build (no raw DMG)", result.stages_for("final"))
         self.assertNotIn("Frontend coverage", result.stages_for("final"))
 
@@ -99,7 +97,7 @@ class TestLocalFullCiApplicability(unittest.TestCase):
         for path in ["package.json", "package-lock.json", ".github/workflows/ci.yaml", "scripts/local-full-ci.sh", "assets/icon.png"]:
             with self.subTest(path=path):
                 result = self.assert_decision([path], profile="full")
-                self.assertIn("fail closed", result.reason)
+                self.assertEqual(result.files, (path,))
 
     def test_exact_owned_scripts_select_domain_stages_in_both_tiers(self):
         ownership = {
@@ -144,7 +142,7 @@ class TestLocalFullCiApplicability(unittest.TestCase):
         ):
             with self.subTest(path=unknown):
                 result = self.assert_decision(["vitest.config.ts", unknown], profile="full", domains=("frontend",))
-                self.assertIn(unknown, result.reason)
+                self.assertIn(unknown, result.files)
                 for tier in ("fast", "final"):
                     self.assertEqual(result.stages_for(tier), local_ci.fail_closed("error").stages_for(tier))
 
@@ -286,7 +284,6 @@ class TestLocalFullCiApplicability(unittest.TestCase):
         self.assertTrue(result.required)
         self.assertEqual(result.profile, "full")
         self.assertTrue(result.classification_failed)
-        self.assertIn("fail closed", result.reason)
 
 
 class TestLocalCiBytecodeIntegration(unittest.TestCase):
@@ -510,22 +507,33 @@ class TestProbe(unittest.TestCase):
         self.git("commit", "-qm", "enrolled scaffold base")
         self.git("update-ref", "refs/remotes/origin/main", "HEAD")
         self.write("src-tauri/workspace-scaffold/AGENTS.md", "## Benign rewording\n")
+        log = self.tmp / "commands.log"
+        scaffold_check = "python3 scripts/check_workspace_scaffold_drift.py --check-manifest"
         for tier in ("fast", "final"):
-            output = self.run_command("/bin/bash", "scripts/local-full-ci.sh", "--" + tier)
-            self.assertIn("Profile: exempt", output)
-            self.assertIn("━━━ Scaffold ownership ━━━", output)
-            self.assertNotIn("━━━ Rust build ━━━", output)
+            with self.subTest(tier=tier):
+                log.unlink(missing_ok=True)
+                self.assertEqual(self.inspect()["profile"], "exempt")
+                self.run_command("/bin/bash", "scripts/local-full-ci.sh", "--" + tier)
+                calls = log.read_text().splitlines()
+                self.assertEqual(calls.count(scaffold_check), 1)
+                self.assertFalse(any(call.startswith(("npm ", "cargo ", "rustup ")) for call in calls))
         self.write("src/App.tsx")
-        output = self.run_command("/bin/bash", "scripts/local-full-ci.sh", "--final")
-        self.assertIn("Profile: frontend", output)
-        self.assertIn("━━━ Frontend tests (uninstrumented) ━━━", output)
-        self.assertNotIn("━━━ Rust build ━━━", output)
+        self.assertEqual(self.inspect()["profile"], "frontend")
+        log.unlink()
+        self.run_command("/bin/bash", "scripts/local-full-ci.sh", "--final")
+        calls = log.read_text().splitlines()
+        self.assertIn("npm test", calls)
+        self.assertLess(calls.index(scaffold_check), calls.index("npm test"))
+        self.assertFalse(any(call.startswith(("cargo ", "rustup ")) for call in calls))
         self.write("src-tauri/workspace-scaffold/NEW.md")
+        log.unlink()
         invalid = subprocess.run(["/bin/bash", "scripts/local-full-ci.sh", "--final"],
                                  cwd=self.root, env=self.env, text=True, capture_output=True)
         self.assertNotEqual(invalid.returncode, 0)
         self.assertIn("missing ownership records", invalid.stderr)
-        self.assertNotIn("━━━ Frontend tests (uninstrumented) ━━━", invalid.stdout)
+        calls = log.read_text().splitlines()
+        self.assertEqual(calls[-1], scaffold_check)
+        self.assertNotIn("npm test", calls)
 
     def test_unknown_and_near_miss_paths_still_fail_closed(self):
         for path in (
@@ -573,11 +581,12 @@ class TestProbe(unittest.TestCase):
         )
         python_probe.chmod(0o755)
         self.env["PIVAN_HARNESS_PYTHON"] = str(python_probe)
-        for name in ("npm", "npx"):
+        for name in ("npm", "npx", "cargo", "rustup"):
             probe = bin_dir / name
             probe.write_text(
                 '#!/bin/bash\nset -e\n'
                 'printf "%s %s\\n" "${0##*/}" "$*" >> "$BYTECODE_TEST_LOG"\n'
+                'case "${0##*/}" in cargo|rustup) exit 99;; esac\n'
                 'python3 -c "import cache_probe"\n'
             )
             probe.chmod(0o755)
@@ -588,26 +597,29 @@ class TestProbe(unittest.TestCase):
         self.git("add", ".")
         self.git("commit", "-qm", "child probe")
         self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        log = self.tmp / "commands.log"
+        commands = []
         for profile, paths in (("none", []), ("exempt", ["docs/guide.md"]), ("frontend", ["src/App.tsx"])):
             for path in paths:
                 self.write(path)
+            decision = self.inspect()
+            self.assertEqual(decision["profile"], profile)
+            self.assertFalse(decision["classification_failed"])
             for tier in ("fast", "final"):
                 with self.subTest(profile=profile, tier=tier):
-                    output = self.run_command("/bin/bash", "scripts/local-full-ci.sh", "--" + tier)
-                    self.assertIn("Profile: " + profile, output)
-                    self.assertIn("Tier: " + tier, output)
-                    self.assertIn("Classification failed: no", output)
+                    self.run_command("/bin/bash", "scripts/local-full-ci.sh", "--" + tier)
+                    observed = log.read_text().splitlines()
+                    calls = observed[len(commands):]
+                    commands = observed
+                    self.assertIn(f"python3 scripts/local_full_ci_applicability.py --base origin/main --head HEAD --tier {tier} --json", calls)
                     self.assertEqual(self.bytecode(), [])
-                    for stage in ("Doc budgets", "Markdown links"):
-                        self.assertEqual(f"━━━ {stage} ━━━" in output, profile != "none")
-                    if profile == "frontend":
-                        self.assertIn("━━━ TypeScript/Vite build ━━━", output)
-                        self.assertEqual("━━━ Frontend tests (uninstrumented) ━━━" in output, tier == "final")
-                        self.assertNotIn("━━━ Rust clippy ━━━", output)
+                    for script in ("check_doc_budgets.py", "check_markdown_links.py"):
+                        self.assertEqual(calls.count(f"python3 scripts/{script}"), int(profile != "none"))
+                    self.assertEqual(calls.count("npm run -s build"), int(profile == "frontend"))
+                    self.assertEqual(calls.count("npm test"), int(profile == "frontend" and tier == "final"))
+                    self.assertNotIn("python3 scripts/check_rust_lint.py", calls)
             for path in paths:
                 (self.root / path).unlink()
-        commands = (self.tmp / "commands.log").read_text()
-        self.assertIn("python3 scripts/local_full_ci_applicability.py", commands)
         self.assertIn("python3 scripts/check_adr_code_locations.py", commands)
         self.assertIn("python3 scripts/check_harness_layers.py", commands)
         self.assertIn("python3 -m unittest scripts.tests.test_check_harness_layers "

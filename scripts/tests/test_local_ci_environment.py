@@ -92,12 +92,9 @@ class TestLocalCiEnvironment(unittest.TestCase):
         for profile in ("harness", "full"):
             for scenario in ("missing-pytest", "broken-pytest"):
                 with self.subTest(profile=profile, scenario=scenario):
-                    output = self.run_ci(profile=profile, scenario=scenario, success=False)
-                    self.assertIn("Missing or unusable Python module: pytest", output)
-                    self.assertIn("Selected Python:", output)
-                    self.assertIn("Python version:", output)
-                    self.assertIn("checkout's Python environment", output)
-                    self.assertIn("python3 -m pip install pytest", output)
+                    self.run_ci(profile=profile, scenario=scenario, success=False)
+                    probes = [c["args"][2:] for c in self.commands() if c["args"][:2] == ["-m", "pytest"]]
+                    self.assertEqual(probes, [["--version"]])
                     self.assert_no_heavy_work()
                     self.assertFalse(any(c["name"] == "rustup" for c in self.commands()))
                     (self.root / "commands.jsonl").unlink()
@@ -105,10 +102,7 @@ class TestLocalCiEnvironment(unittest.TestCase):
     def test_missing_or_broken_xdist_fails_actionably_before_expensive_work(self):
         for scenario in ("missing-xdist", "broken-xdist"):
             with self.subTest(scenario=scenario):
-                output = self.run_ci(profile="harness", scenario=scenario, success=False)
-                self.assertIn("Missing or unusable pytest-xdist plugin", output)
-                self.assertIn("portable harness tests require pytest -n 8", output)
-                self.assertIn("installer/pivan-python-requirements.txt", output)
+                self.run_ci(profile="harness", scenario=scenario, success=False)
                 self.assert_no_heavy_work()
                 probes = [c for c in self.commands() if c["name"] == "python3" and c["args"][:2] == ["-m", "pytest"]]
                 self.assertEqual([c["args"][2:] for c in probes], [["--version"], ["--help"]])
@@ -123,9 +117,11 @@ class TestLocalCiEnvironment(unittest.TestCase):
                     self.env.update(PROFILE=profile, SCENARIO="missing-pytest")
                     result = subprocess.run(["/bin/bash", "scripts/local-full-ci.sh", "--" + tier],
                                             cwd=self.repo, env=self.env, text=True, capture_output=True)
-                    self.assertNotIn("Portable harness prerequisites", result.stdout + result.stderr)
-                    self.assertFalse(any(c["args"][:2] == ["-m", "pytest"] for c in self.commands()))
-                    self.assertTrue(self.commands())
+                    unsupported_shell = not fixtures.BASH_32 and profile in ("harness", "full")
+                    self.assertEqual(result.returncode, int(unsupported_shell), result.stdout + result.stderr)
+                    calls = self.commands()
+                    self.assertTrue(any(c["args"][:1] == ["scripts/local_full_ci_applicability.py"] for c in calls))
+                    self.assertFalse(any(c["args"][:2] == ["-m", "pytest"] for c in calls))
                     (self.root / "commands.jsonl").unlink()
 
     def test_managed_selection_defeats_old_ambient_python_and_preserves_nested_boundary(self):
@@ -136,7 +132,7 @@ class TestLocalCiEnvironment(unittest.TestCase):
         output = self.run_ci(profile="harness", scenario="failing-pytest", success=False,
                              PIVAN_HARNESS_PYTHON=str(managed))
         self.assertNotIn("ambient-old-python", output)
-        self.assertIn("genuine pytest fixture failure", output)
+        self.assertEqual(self.last_result.returncode, 1)
         probes = [c for c in self.commands() if c["args"][:2] == ["-m", "pytest"]]
         self.assertEqual(len(probes), 3)
         self.assertEqual([probe["args"][2:] for probe in probes], [
@@ -161,21 +157,16 @@ if args == ["scripts/collect_release_note_fragments.py", "--check"]:
     child = dict(os.environ, BASH_ENV=os.environ["FIXTURE_HOOK"])
     sys.exit(subprocess.call(["/bin/bash", "-ec", "true"], env=child))
 ''')
-        output = self.run_ci(profile="exempt", PIVAN_HARNESS_PYTHON=str(managed),
-                             FIXTURE_HOOK=str(hook))
-        self.assertNotIn("recursive-python-adapter", output)
+        self.run_ci(profile="exempt", PIVAN_HARNESS_PYTHON=str(managed), FIXTURE_HOOK=str(hook))
+        self.assertTrue(any(c["args"] == ["scripts/collect_release_note_fragments.py", "--check"] for c in self.commands()))
 
     def test_missing_managed_path_never_falls_back(self):
-        output = self.run_ci(profile="full", success=False,
-                             PIVAN_HARNESS_PYTHON=str(self.root / "missing"))
-        self.assertIn("Managed Python is unavailable", output)
+        self.run_ci(profile="full", success=False, PIVAN_HARNESS_PYTHON=str(self.root / "missing"))
         self.assertFalse((self.root / "commands.jsonl").exists())
 
     def test_managed_missing_pytest_reports_installer_repair_and_exempt_skips_probe(self):
-        output = self.run_ci(profile="full", scenario="missing-pytest", success=False,
-                             PIVAN_HARNESS_PYTHON=str(self.bin / "python3"))
-        self.assertIn("Repair the installer-managed Python/pytest", output)
-        self.assertNotIn("pip install", output)
+        self.run_ci(profile="full", scenario="missing-pytest", success=False,
+                    PIVAN_HARNESS_PYTHON=str(self.bin / "python3"))
         self.assert_no_heavy_work()
         (self.root / "commands.jsonl").unlink()
         self.run_ci(profile="exempt", scenario="missing-pytest",
@@ -186,7 +177,7 @@ if args == ["scripts/collect_release_note_fragments.py", "--check"]:
         self.env.update(dict.fromkeys(ROUTING_KEYS, "stale context"))
         hook = self.root / "runner hook.sh"
         hook.write_text("export PIVAN_SOURCE_REPO_999_WORKTREE='reinjected'\n")
-        output = self.run_ci(profile="harness", scenario="failing-pytest", success=False,
+        self.run_ci(profile="harness", scenario="failing-pytest", success=False,
                              BASH_ENV=str(hook), PIVAN_BUILD_SENTINEL="preserved",
                              PIVAN_HARNESS_PYTHON=str(self.bin / "python3"))
         commands = self.commands()
@@ -197,9 +188,24 @@ if args == ["scripts/collect_release_note_fragments.py", "--check"]:
         for command in commands:
             self.assertFalse(set(ROUTING_KEYS) & set(command["routing"]))
             self.assertEqual(command["sentinel"], "preserved")
-        self.assertIn("genuine pytest fixture failure", output)
-        self.assertNotIn("Missing or unusable", output)
-        self.assertNotIn("profile passed", output)
+
+
+    def test_operator_wording(self):
+        for profile, scenario, env, expected in (
+            ("harness", "missing-pytest", {}, ("Missing or unusable Python module: pytest",)),
+            ("harness", "missing-xdist", {}, ("Missing or unusable pytest-xdist plugin", "portable harness tests require pytest -n 8",
+                                              "installer/pivan-python-requirements.txt")),
+            ("full", "", {"PIVAN_HARNESS_PYTHON": str(self.root / "missing")}, ("Managed Python is unavailable",)),
+            ("full", "missing-pytest", {"PIVAN_HARNESS_PYTHON": str(self.bin / "python3")},
+             ("Repair the installer-managed Python/pytest",)),
+        ):
+            with self.subTest(scenario=scenario or "managed-missing"):
+                output = self.run_ci(profile=profile, scenario=scenario, success=False, **env)
+                for action in expected:
+                    self.assertIn(action, output)
+                if "PIVAN_HARNESS_PYTHON" in env:
+                    self.assertNotIn("pip install", output)
+                (self.root / "commands.jsonl").unlink(missing_ok=True)
 
 
 if __name__ == "__main__":

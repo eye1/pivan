@@ -1,5 +1,6 @@
 import fcntl
 import importlib.util
+import errno
 import json
 import os
 from pathlib import Path
@@ -253,7 +254,7 @@ def test_managed_acl_is_one_bounded_metadata_only_call(tmp_path, monkeypatch):
         tools.select("git", root=root, candidates=[])
 
 
-def test_no_compatible_is_actionable_and_per_tool(tmp_path):
+def test_operator_wording(tmp_path):
     old = fake(tmp_path / "git", version="2.43.0")
     with pytest.raises(tools.ToolUnavailable, match="No compatible git >= 2.55.0"):
         tools.select("git", root=tmp_path / "absent", candidates=[old, old])
@@ -326,12 +327,15 @@ def test_failed_executable_publication_keeps_original_and_cleans_temp(tmp_path, 
     path = tmp_path / "wrapper"
     path.write_bytes(b"old")
 
+    injected = OSError(errno.EIO, "fixture replace failure")
+
     def fail(_source, _destination):
-        raise OSError("injected failure")
+        raise injected
 
     monkeypatch.setattr(tools.os, "replace", fail)
-    with pytest.raises(OSError, match="injected failure"):
+    with pytest.raises(OSError) as failure:
         tools._write_executable(path, "new")
+    assert failure.value is injected
     assert path.read_bytes() == b"old"
     assert list(tmp_path.iterdir()) == [path]
 
@@ -341,8 +345,9 @@ def test_executable_publication_refuses_symlink(tmp_path):
     target.write_bytes(b"old")
     link = tmp_path / "wrapper"
     link.symlink_to(target)
-    with pytest.raises(OSError, match="symlink"):
+    with pytest.raises(OSError) as refused:
         tools._write_executable(link, "new")
+    assert (refused.value.errno, refused.value.filename) == (errno.ELOOP, str(link))
     assert link.readlink() == target
     assert target.read_bytes() == b"old"
 

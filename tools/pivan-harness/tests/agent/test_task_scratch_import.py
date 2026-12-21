@@ -77,7 +77,7 @@ def test_collision_reuses_identical_bytes_or_chooses_a_fresh_name(image_workspac
     ("relative task", "absolute, canonical path"),
     ("foreign task", "outside selected workspace"),
 ])
-def test_operator_wording_for_unsafe_input(image_workspace, case, reason):
+def test_operator_wording(image_workspace, case, reason):
     root, task, source = image_workspace
     if case == "leaf symlink":
         link = root / "link.png"
@@ -142,10 +142,15 @@ def test_same_size_readback_mismatch_does_not_replace_or_report_a_copy(image_wor
     first, = import_images(root, task, source)
     second = source.with_name("second.png")
     second.write_bytes(b"original")
-    monkeypatch.setattr("scratch_image_files.shutil.copyfileobj", lambda source, dest: dest.write(b"corrupt!"))
+    copied = []
+    def corrupt(src, dest):
+        data = src.read()
+        copied.append((data, dest.write(b"corrupt!")))
+    monkeypatch.setattr("scratch_image_files.shutil.copyfileobj", corrupt)
     retained = []
-    with pytest.raises(ValueError, match="SHA-256 readback mismatch"):
+    with pytest.raises(ValueError):
         retained.extend(import_input_images(str(task), [str(source), str(second)], str(root)))
+    assert copied == [(b"original", len(b"original"))]
     assert retained == [first]
     first_copy = Path(first["destination"])
     assert list(first_copy.parent.iterdir()) == [first_copy]

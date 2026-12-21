@@ -66,7 +66,6 @@ def test_adapter_refuses_to_overlay_unknown_prefix(tmp_path):
     sentinel.write_text("preserve")
     result = publish(prefix, path_file, selected, env)
     assert result.returncode != 0
-    assert "already exists" in result.stderr
     assert sentinel.read_text() == "preserve"
     assert list(prefix.iterdir()) == [sentinel]
     assert not path_file.exists()

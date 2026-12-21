@@ -252,7 +252,8 @@ def test_invalid_stdin_does_not_mutate(tmp_path: Path, body: str):
     result = run_trace(ws, "append", str(target), "--stdin", input=body)
 
     assert result.returncode == 1
-    assert "canonical" in result.stderr and "Traceback" not in result.stderr
+    assert "Traceback" not in result.stderr
+    assert result.stdout == ""
     assert target.read_bytes() == b"original\n"
 
 
@@ -265,7 +266,7 @@ def test_invalid_utf8_stdin_does_not_mutate(tmp_path: Path):
         input=b"- valid\n- invalid \xff\n", capture_output=True, env=env,
     )
     assert result.returncode == 1
-    assert b"cannot read UTF-8 stdin" in result.stderr
+    assert result.stdout == b""
     assert b"Traceback" not in result.stderr
     assert target.read_bytes() == b"original\n"
 
@@ -302,12 +303,10 @@ def test_legacy_modes_never_read_stdin(tmp_path: Path, monkeypatch, mode):
     assert target.read_bytes().endswith(b"\n\n- valid\n")
 
 
-@pytest.mark.parametrize("status,kanban,expected", [
-    ("🟡 In progress", True, 'CHECKLIST: 0/1 ticked; next 1/1 "Build it"'),
-    ("🟡 Not started", True, None),
-    ("🟡 In progress", False, None),
+@pytest.mark.parametrize("status,kanban,reported", [
+    ("🟡 In progress", True, True), ("🟡 Not started", True, False), ("🟡 In progress", False, False),
 ])
-def test_append_prints_checklist_progress_only_for_in_progress_kanban_tasks(tmp_path: Path, status, kanban, expected):
+def test_append_prints_checklist_progress_only_for_in_progress_kanban_tasks(tmp_path: Path, status, kanban, reported):
     ws = workspace(tmp_path / "workspace")
     target = trace_file(ws, b"# Trace\n")
     checklist = target.parent / "checklist.md"
@@ -319,11 +318,11 @@ def test_append_prints_checklist_progress_only_for_in_progress_kanban_tasks(tmp_
     result = run_trace(ws, "append", str(target), "--bullet", "progress")
 
     assert result.returncode == 0, result.stderr
-    lines = result.stdout.splitlines()
-    assert lines[0].startswith("appended trace entry: ")
-    assert lines[1:] == ([] if expected is None else [lines[1]])
-    if expected:
-        assert lines[1].startswith(expected) and "WARN" not in result.stdout
+    confirmation, *reminders = result.stdout.splitlines()
+    assert str(target) in confirmation
+    assert len(reminders) == int(reported)
+    if reported:
+        assert '"Build it"' in reminders[0]
     assert checklist.read_bytes() == before
     assert target.read_text(encoding="utf-8").endswith("- progress\n")
 
@@ -360,7 +359,7 @@ def test_cli_creates_epic_trace_from_relative_path_and_stays_silent_on_checklist
     result = run_trace(ws, "append", "epics/E0002-demo/trace.md", "--stdin", input="- done\n")
 
     assert result.returncode == 0, result.stderr
-    assert result.stdout.count("\n") == 1 and "CHECKLIST" not in result.stdout
+    assert len(result.stdout.splitlines()) == 1
     assert (epic / "trace.md").read_text(encoding="utf-8").endswith("\n\n- done\n")
 
 

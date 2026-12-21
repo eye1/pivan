@@ -188,12 +188,14 @@ class SmokeLaunchTests(unittest.TestCase):
     def test_git_comparison_provider_is_explicit_marked_and_fails_closed(self):
         result = self.start("comparisonrefused", extra=("--git-comparison-fixture",))
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("marked disposable", result.stdout + result.stderr)
+        self.assertFalse((self.scratch / "comparisonrefused").exists())
         run = self.scratch / "provider-unit"
         (run / "bin").mkdir(parents=True)
         env = {}
-        with self.assertRaisesRegex(ValueError, "missing or redirected"):
+        with self.assertRaises(ValueError):
             launcher.install_comparison_provider(run, self.fixture, env)
+        self.assertFalse(env)
+        self.assertEqual(list((run / "bin").iterdir()), [])
         provider = self.fixture / ".comparison-provider.json"
         provider.write_text('{"oid":"abc","pulls":[]}')
         launcher.install_comparison_provider(run, self.fixture, env)
@@ -214,7 +216,7 @@ class SmokeLaunchTests(unittest.TestCase):
         provider.write_text('{"error":"Fixture provider unavailable"}')
         result = subprocess.run([str(executable), "api", "graphql"], text=True, capture_output=True)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("Fixture provider unavailable", result.stderr)
+        self.assertTrue(result.stderr)
         result = subprocess.run([str(executable), "auth", "login"], text=True, capture_output=True)
         self.assertNotEqual(result.returncode, 0)
         url = "https://github.com/fixture/repo/pull/42"
@@ -225,9 +227,9 @@ class SmokeLaunchTests(unittest.TestCase):
         result = view(url)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(result.stdout), pr)
-        self.assertIn("Fixture offline", view("43").stderr)
-        self.assertIn("No fixture PR view", view("44").stderr)
-        self.assertIn("Unsupported fixture provider command", view(url, "number").stderr)
+        for refused in (view("43"), view("44"), view(url, "number")):
+            self.assertNotEqual(refused.returncode, 0)
+            self.assertTrue(refused.stderr)
         pending = {**pr, "state": "OPEN", "headRefName": "change", "statusCheckRollup": [
             {"name": "Validate", "status": "IN_PROGRESS", "detailsUrl": "https://example.test/run/10"},
         ]}
@@ -293,7 +295,6 @@ class SmokeLaunchTests(unittest.TestCase):
         self.demo_checkout(marker=False)
         result = self.start("demonomarker", extra=("--demo",))
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("marked disposable demo workspace", result.stderr)
         self.assertFalse((self.scratch / "demonomarker").exists())
         (self.fixture / "AGENTS.md").write_text(launcher.DEMO_MARKER)
         for extra in (("--git-comparison-fixture",), ("--rpc-fixture", "pi-fidelity", "--source-harness"),
@@ -305,7 +306,7 @@ class SmokeLaunchTests(unittest.TestCase):
                 self.assertFalse((self.scratch / "demoexclusive").exists())
         result = self.start("overlaynodemo", extra=("--overlay", str(self.root / "x.json")))
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("--overlay requires --demo", result.stderr)
+        self.assertFalse((self.scratch / "overlaynodemo").exists())
 
     def test_invalid_or_symlinked_overlay_refuses_before_run_allocation(self):
         self.demo_checkout()
@@ -545,8 +546,8 @@ else:
         run.mkdir()
         receipt_file = run / 'receipt.json'
         result = self.relaunch()
-        self.assertIn('ERROR:', result.stderr)
-        self.assertIn('receipt.json', result.stderr)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(receipt_file.exists())
         baseline = dict(schema=launcher.SCHEMA, runDir=str(run), home=str(run / 'home'), instance='one',
                         status='stopped', cleanup=launcher.CLEANUP_CONFIRMED, supervisorPid=os.getpgrp(),
                         generation=1, sourceHarness=False, rpcFixture=None,
@@ -566,19 +567,24 @@ else:
                     (run / 'stop').touch()
                 result = self.relaunch()
                 self.assertNotEqual(result.returncode, 0)
-                self.assertIn('ERROR:', result.stderr)
-                self.assertIn(message, result.stderr)
+                self.assertTrue(result.stderr)
                 self.assertEqual(receipt_file.read_bytes(), before)
                 self.assertEqual((run / 'stop').exists(), marker)
                 self.assertFalse((run / 'history').exists())
                 if marker:
                     (run / 'stop').unlink()
         receipt_file.write_text('[]')
-        self.assertIn('ERROR: invalid run receipt', self.relaunch().stderr)
+        self.assertNotEqual(self.relaunch().returncode, 0)
+        self.assertEqual(receipt_file.read_text(), '[]')
         (self.scratch / 'alias').symlink_to(run, target_is_directory=True)
-        self.assertIn('missing or redirected', self.relaunch('alias').stderr)
+        refused = self.relaunch('alias')
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertTrue(refused.stderr)
+        self.assertEqual((self.scratch / 'alias').readlink(), run)
+        receipt_file.write_text(json.dumps(baseline))
         for option in ('--workspace', '--bridge-port', '--rpc-fixture'):
-            self.assertIn(f'unrecognized arguments: {option}', self.relaunch('one', option, 'value').stderr)
+            self.assertEqual(self.relaunch('one', option, 'value').returncode, 2)
+        self.assertFalse((run / 'history').exists())
 
     def test_relaunch_port_probe_distinguishes_listeners_and_time_wait(self):
         with socket.socket() as listener:
@@ -630,7 +636,6 @@ else:
             with listener.accept()[0]:
                 pass
         receipt = launcher.read_receipt(run)
-        self.assertIn('Stop: env -u BASH_ENV -u ENV scripts/launch_dev_smoke.sh stop --run-dir', result.stdout)
         self.assertEqual(receipt['status'], 'ready')
         self.assertEqual(receipt['generation'], 2)
         self.assertEqual(receipt['ports'][:2], original['ports'][:2])
@@ -748,8 +753,7 @@ else:
         runtime_env = {'PWD', 'SHLVL', 'LC_CTYPE', '__CF_USER_TEXT_ENCODING'}
         self.assertEqual({key: value for key, value in call['env'].items() if key not in runtime_env}, {
             'HOME': receipt['home'], 'PATH': '/usr/bin:/bin:/usr/sbin:/sbin'})
-        self.assertIn('git version 1.2.3', result.stdout)
-        self.assertIn('git version 1.2.3', (run / 'supervisor.log').read_text())
+        self.assertIn(check['version'], (run / 'supervisor.log').read_text())
 
     def start_preflight_fixture(self, instance, mode, fixture='task-created'):
         driver, marker = {
@@ -762,7 +766,44 @@ else:
         (drivers / driver).write_text('print("fixture Pi")\n')
         return self.start(instance, mode, ('--source-harness', '--rpc-fixture', fixture))
 
-    def test_git_publishing_fixture_fails_visibly_without_working_adapter(self):
+    def test_operator_wording_for_identity_and_readiness_failures(self):
+        for mode, expected in (('wrong', 'identity mismatch'), ('foreign', 'not owned')):
+            with self.subTest(mode=mode):
+                result = self.start(instance=mode, mode=mode)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(expected, launcher.read_receipt(self.scratch / mode)['error'])
+        self.start(instance='unready', mode='unready')
+        self.assertIn('readiness failed', launcher.read_receipt(self.scratch / 'unready')['error'])
+
+    def test_operator_wording(self):
+        run = self.scratch / 'wordingrelaunch'
+        run.mkdir()
+        baseline = dict(schema=launcher.SCHEMA, runDir=str(run), home=str(run / 'home'), instance='wordingrelaunch',
+                        status='stopped', cleanup=launcher.CLEANUP_CONFIRMED, supervisorPid=os.getpgrp(),
+                        generation=1, sourceHarness=False, rpcFixture=None,
+                        gitComparisonFixture=False, branchHealthFixture=False)
+        for overrides, message in (
+            ({'status': 'ready'}, "status 'ready'"),
+            ({'cleanup': 'unknown'}, 'no confirmed cleanup'),
+            ({'taskPath': '/other/task'}, 'managed and standalone must not mix'),
+            ({'generation': None}, 'start a fresh instance'),
+            ({}, 'process group'),
+        ):
+            with self.subTest(message=message):
+                (run / 'receipt.json').write_text(json.dumps({**baseline, **overrides}))
+                result = self.relaunch('wordingrelaunch')
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(message, result.stderr)
+        for instance, flags, action in (
+            ('comparisonmarker', ('--git-comparison-fixture',), 'marked disposable'),
+            ('demomarker', ('--demo',), 'marked disposable demo workspace'),
+            ('demooption', ('--overlay', str(self.root / 'x.json')), '--overlay requires --demo'),
+        ):
+            with self.subTest(instance=instance):
+                result = self.start(instance, extra=flags)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(action, result.stderr)
+                self.assertFalse((self.scratch / instance).exists())
         self.source_package()
         self.prepare_preflight_probe()
         for instance, mode, exit_code, error in (
@@ -779,8 +820,7 @@ else:
                 self.assertEqual(receipt['gitPreflight']['status'], 'failed')
                 self.assertEqual(receipt['gitPreflight']['exitCode'], exit_code)
                 self.assertIn(error, receipt['gitPreflight']['error'])
-                self.assertIn('Git preflight failed:', result.stderr)
-                self.assertIn(error, result.stderr)
+                self.assertIn(f"Git preflight failed: {receipt['gitPreflight']['error']}", result.stderr)
 
     def test_nonpublishing_launches_leave_git_alone_even_when_provisioned(self):
         self.source_package()
@@ -824,20 +864,22 @@ else:
             argv = ('--task-path', changed) if changed else ('--scratch', str(disposable))
             wrong = self.relaunch('one', *argv)
             self.assertNotEqual(wrong.returncode, 0)
-            self.assertIn('ERROR:', wrong.stderr)
             self.assertFalse((run / 'history').exists())
+            self.assertEqual(launcher.read_receipt(run), previous)
         cli.write_text(cli.read_text().replace('pivan-harness 0.1.50', 'pivan-harness 0.1.51'))
         (run / 'bin/pi').write_text('stale adapter')
         marker.write_text('# Not the required fixture\n')
         refused = self.relaunch('one', '--task-path', str(task))
-        self.assertIn('requires its disposable fixture', refused.stderr)
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertEqual(launcher.read_receipt(run), previous)
         self.assertFalse((run / 'history').exists())
         marker.write_text('# Disposable task-created smoke workspace\n')
         core = run / 'core/package.json'
         saved_core = core.read_bytes()
         core.unlink()
         refused = self.relaunch('one', '--task-path', str(task))
-        self.assertIn('remote-ci-repair cannot relaunch without its original fixture seed', refused.stderr)
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertEqual(launcher.read_receipt(run), previous)
         self.assertFalse((run / 'history').exists())
         core.write_bytes(saved_core)
         result = self.relaunch('one', '--task-path', str(task))
@@ -990,7 +1032,7 @@ if __name__ == "__main__":'''))
         self.assertEqual(first.returncode, 0, first.stderr)
         competing = self.start('competing', extra=flags)
         self.assertNotEqual(competing.returncode, 0)
-        self.assertIn('writer/run busy', competing.stderr)
+        self.assertTrue(competing.stderr)
         self.assertFalse((disposable / 'competing').exists())
         self.assert_stop_succeeds(run)
         supervisor_pid = launcher.read_receipt(run)['supervisorPid']
@@ -1015,7 +1057,7 @@ if __name__ == "__main__":'''))
         flags = ('--task-path', str(task))
         self.env['CARGO_TARGET_DIR'] = str(foreign)
         result = self.start('override', extra=flags)
-        self.assertIn('CARGO_TARGET_DIR', result.stderr)
+        self.assertNotEqual(result.returncode, 0)
         self.assertFalse((disposable / 'override').exists())
         self.env.pop('CARGO_TARGET_DIR')
         target.symlink_to(foreign, target_is_directory=True)
@@ -1035,7 +1077,7 @@ if __name__ == "__main__":'''))
     def assert_managed_refusal(self, task, disposable, instance, error):
         result = self.start(instance, extra=('--task-path', str(task)))
         self.assertNotEqual(result.returncode, 0, result.stdout)
-        self.assertIn(error, result.stderr)
+        self.assertTrue(result.stderr)
         self.assertFalse((disposable / instance).exists())
         self.assertFalse((self.scratch / 'evidence').exists())
 
@@ -1123,13 +1165,11 @@ if __name__ == "__main__":'''))
         receipt = self.root / 'managed/scratch.noindex/.pivan-maintenance' / receipt_name(task, 'disposable')
         original = receipt.read_bytes()
         receipt.unlink()
-        message = f'was not created by task-scratch, so it cannot be classified; move it aside, then rerun pivan-harness task-scratch path {task} --category disposable --create'
         for mode in (0o755, 0o700):
             with self.subTest(mode=oct(mode)):
                 disposable.chmod(mode)
                 result = self.start(f'unregistered{mode:o}', extra=('--task-path', str(task)))
                 self.assertNotEqual(result.returncode, 0, result.stdout)
-                self.assertIn(message, result.stderr)
                 self.assertNotIn('Errno', result.stderr)
                 self.assertNotIn('owner-private', result.stderr)
                 self.assertFalse((disposable / f'unregistered{mode:o}').exists())
@@ -1188,7 +1228,7 @@ if __name__ == "__main__":'''))
         receipt = launcher.read_receipt(run)
         self.assertEqual(receipt['status'], 'failed')
         self.assertEqual(receipt['launchExitCode'], 42)
-        self.assertIn('launch exited before readiness: 42', receipt['error'])
+        self.assertTrue(receipt['error'])
         self.assertEqual(next(disposable.glob('.pivan-category-*')).read_bytes(), b'')
         self.assertEqual(sentinel.read_text(), 'survives failure')
         self.assertEqual(json.loads((self.scratch / 'evidence/one/receipt.json').read_text())['status'], 'failed')
@@ -1455,18 +1495,22 @@ if __name__ == "__main__":'''))
             raise ConnectionRefusedError
 
         with (patch.object(os, 'getpgrp', return_value=os.getpid()),
-              patch.object(os, 'killpg'),
+              patch.object(os, 'killpg') as kill_group,
+              patch.object(os, 'kill') as probe_pid,
               patch.object(signal, 'signal'),
               patch.object(time, 'sleep'),
               patch.object(launcher, 'group_members', return_value=list(group_members)),
               patch.object(socket, 'create_connection', side_effect=connect),
               patch.object(launcher, 'listener_owner', return_value=owner),
               patch.object(launcher, 'listener_cwd', return_value=cwd)):
+            error = None
             try:
                 launcher.cleanup(None, receipt)
-            except RuntimeError as error:
-                return receipt, error
-        return receipt, None
+            except RuntimeError as failure:
+                error = failure
+            kill_group.assert_called_once_with(os.getpid(), signal.SIGTERM)
+            self.assertEqual({call.args for call in probe_pid.call_args_list}, {(pid, 0) for pid in group_members})
+        return receipt, error
 
     def test_cleanup_classifies_listener_by_owner_and_working_directory(self):
         foreign = dict(pid=4242, command='vite', ownedGroup=False)
@@ -1490,8 +1534,7 @@ if __name__ == "__main__":'''))
         for name, (owner, cwd) in failing.items():
             with self.subTest(name):
                 receipt, error = self.cleanup_with_listener(owner, cwd)
-                self.assertIsNotNone(error)
-                self.assertIn('no foreign process was killed', str(error))
+                self.assertIsInstance(error, RuntimeError)
                 self.assertEqual(receipt['remainingEndpoints'][0]['port'], 25001)
                 self.assertNotIn('foreignEndpoints', receipt)
                 self.assertNotIn('cleanup', receipt)
@@ -1500,7 +1543,8 @@ if __name__ == "__main__":'''))
         with patch.object(time, 'monotonic', side_effect=[0, 0, 100]):
             receipt, error = self.cleanup_with_listener(dict(pid=4242, command='vite', ownedGroup=False),
                                                         dict(cwd=str(self.root)), group_members=[os.getpid()])
-        self.assertRegex(str(error), 'remaining owned PIDs')
+        self.assertIsInstance(error, RuntimeError)
+        self.assertEqual(receipt['remainingPids'], [os.getpid()])
         self.assertNotIn('foreignEndpoints', receipt)
 
     def test_listener_cwd_reads_lsof_and_proc(self):
@@ -1570,7 +1614,7 @@ if __name__ == "__main__":'''))
                   patch.object(launcher, 'group_members', return_value=[]),
                   patch.object(socket, 'create_connection', side_effect=connect),
                   patch.object(subprocess, 'run', side_effect=failure) as lookup):
-                with self.assertRaisesRegex(RuntimeError, rf'hmr \[::1\]:25001.*unavailable: lsof {reason}'):
+                with self.assertRaises(RuntimeError):
                     launcher.cleanup(None, receipt)
                 self.assertEqual(receipt['remainingEndpoints'], [dict(role='hmr', address='::1', port=25001,
                                       owner=dict(status='unavailable', reason=f'lsof {reason}'))])
@@ -1622,14 +1666,14 @@ if __name__ == "__main__":'''))
                 receipt = launcher.read_receipt(self.scratch / mode)
                 self.assertEqual(receipt['status'], 'failed')
                 self.assertIn('stopped', receipt['cleanup'])
-                self.assertIn('identity mismatch' if mode == 'wrong' else 'not owned', receipt['error'], result.stderr)
+                self.assertTrue(receipt['error'])
 
     def test_healthy_backend_without_frontend_is_not_ready(self):
         result = self.start(mode='unready')
         self.assertNotEqual(result.returncode, 0)
         receipt = launcher.read_receipt(self.scratch / 'one')
         self.assertEqual(receipt['status'], 'failed')
-        self.assertIn('readiness failed', receipt['error'])
+        self.assertTrue(receipt['error'])
         evidence = (self.scratch / 'one/launch.log').read_text()
         for stage in ('server bound', 'GET received', 'POST received'):
             self.assertIn('fake app: ' + stage, evidence)
@@ -1845,9 +1889,11 @@ if __name__ == "__main__":'''))
         from unittest.mock import patch
         cli = self.source_package()
         with patch.object(launcher, 'REPO', self.repo):
-            with patch.object(launcher.subprocess, 'run', side_effect=subprocess.TimeoutExpired('probe', 10)):
-                with self.assertRaisesRegex(ValueError, 'timed out'):
+            timeout = subprocess.TimeoutExpired('probe', 10)
+            with patch.object(launcher.subprocess, 'run', side_effect=timeout):
+                with self.assertRaises(ValueError) as failure:
                     launcher.source_harness_probe(self.env)
+            self.assertIs(failure.exception.__cause__, timeout)
             with patch.object(launcher.sys, 'executable', str(self.root / 'missing-python')):
                 with self.assertRaises(OSError):
                     launcher.source_harness_probe(self.env)

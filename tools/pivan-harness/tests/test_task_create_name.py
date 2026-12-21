@@ -62,7 +62,7 @@ def test_invalid_live_binding_refuses_even_while_leased(channel, overrides):
         lease.flush()
         result = name("billing")
         assert result.returncode == 1
-        assert "compatible app and runtime" in result.stderr
+        assert result.stderr
         assert not (channel / "creator-name.json").exists()
 
 
@@ -108,3 +108,11 @@ def test_missing_or_unleased_capability_cannot_name(channel, monkeypatch):
     monkeypatch.delenv("PIVAN_TASK_CREATED_CHANNEL")
     assert name("without-channel").returncode == 1
     assert not (channel / "creator-name.json").exists()
+
+
+def test_operator_wording(channel):
+    with (channel / CAPABILITY).open("w") as lease:
+        fcntl.flock(lease, fcntl.LOCK_EX)
+        json.dump(marker(channel, origin="origin-foreign"), lease)
+        lease.flush()
+        assert "compatible app and runtime" in name("billing").stderr

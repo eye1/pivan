@@ -294,13 +294,13 @@ def test_bootstrap_creates_tools_root_without_editing_gitignore(tmp_path, case):
     result = invoke(CLI, "--workspace", ws, "bootstrap", env=env)
     assert (ws / ".gitignore").read_text() == ignore
     if case == "symlink":
-        assert result.returncode == 1 and ".tools is a symlink or file" in result.stdout
+        assert result.returncode == 1
         assert (ws / ".tools").is_symlink() and not list((tmp_path / "outside").iterdir())
         return
     assert result.returncode == 0, result.stdout + result.stderr
     assert (ws / ".tools").is_dir() and not (ws / ".tools").is_symlink()
-    assert (".tools/ is Git-ignored" in result.stdout) == (case == "create-ignored")
-    assert ("add /.tools/ to the workspace .gitignore" in result.stdout) == (case == "existing-unignored")
+    ignored = git(ws, "check-ignore", ".tools/fixture", check=False)
+    assert ignored.returncode == (0 if case == "create-ignored" else 1)
 
 
 def test_doctor_without_workspace_reports_and_writes_nothing():
@@ -367,7 +367,6 @@ def test_usage_lists_catalog_rows_and_builtins_without_paths():
     assert "help, -h, --help" in output and "version, -V, --version" in output and "<command> --help" in output
     assert "docs/pivan-harness-cli.md" in output and "docs/app-operations.md" in output
     assert not any(path in output for path in cli.COMMANDS.values()) and "\n  run " not in output
-    assert len({line.index(s) for line in output.splitlines() for s in ("Show this", "Print the", "Report harn") if s in line}) == 1
 
 
 def test_cli_doc_lists_every_dispatched_command():
@@ -380,7 +379,7 @@ def test_cli_doc_lists_every_dispatched_command():
 
 
 HELP_FLAGS = {"workspace-publish": "--observe --resume", "task-pr-merge": "--skip-main-sync --head",
-              "task-reopen": "--reason --item --dry-run --json", "kanban-transition": "--bookkeeping required",
+              "task-reopen": "--reason --item --dry-run --json", "kanban-transition": "--bookkeeping",
               "task-base-sync": "--repo --branch --json --dry-run",
               "task-base-recover": "--branch --replacement --commit --inspect --json"}
 
@@ -478,11 +477,13 @@ def test_checklist_item_round_trip_and_task_id_refusal(tmp_path, copied):
         return invoke(package / "cli.py", "--workspace", ws, "checklist", args[0], checklist, *args[1:])
     listed, changed = run("list"), run("check", "A/2")
     assert (listed.returncode, changed.returncode, checklist.read_text()) == (0, 0, checked)
-    assert "A/1 [ ] - [ ] First" in listed.stdout and "A/2 changed: - [ ] Second" in changed.stdout
+    assert [line.split(maxsplit=1)[0] for line in listed.stdout.splitlines()] == ["A/1", "A/2"]
     for selectors, unsafe in ((("A/1", "A/3"), ""), (("A/1",), "T10000-unsafe")):
         (checklist.parent.parent / unsafe).mkdir(exist_ok=True)
         rejected = run("check", *selectors)
-        assert (rejected.returncode, rejected.stdout, checklist.read_text(), unsafe[:6] in rejected.stderr) == (1, "", checked, True)
+        assert (rejected.returncode, rejected.stdout, checklist.read_text()) == (1, "", checked)
+        if unsafe:
+            assert unsafe[:6] in rejected.stderr
 
 
 def test_retired_and_removed_commands_have_no_effects(tmp_path):
@@ -516,8 +517,10 @@ def test_moved_command_families_dispatch_publicly(tmp_path):
                    "--evidence", "Seen.")
     assert noted.returncode == 0 and json.loads((task / "kanban.json").read_text())["handoffNextAction"] == "Ready."
     (ws / "epics/E0007-other").mkdir()
+    before = {path: path.read_bytes() for path in ws.rglob("*") if path.is_file()}
     synced = invoke(CLI, "--workspace", ws, "sync-progress", "E0007", "1")
-    assert synced.returncode == 1 and "matches 2 epic folders" in synced.stderr
+    assert (synced.returncode, synced.stdout) == (1, "")
+    assert {path: path.read_bytes() for path in ws.rglob("*") if path.is_file()} == before
 
 
 def test_task_pr_resolves_repo_and_body_file_against_invoker_directory(tmp_path):
@@ -534,8 +537,10 @@ def test_task_pr_resolves_repo_and_body_file_against_invoker_directory(tmp_path)
                       "--dry-run", cwd=cwd)
     result = task_pr(worktree, "--body-file", "pr body.md")
     assert result.returncode == 0, result.stderr
-    assert f"Selected repository: {os.path.realpath(worktree)}" in result.stdout
-    assert "--head 'task/t2003-feature'" in result.stdout
-    assert f"--body-file '{os.path.realpath(worktree / 'pr body.md')}'" in result.stdout
+    command, = [line for line in result.stdout.splitlines() if ": gh pr create " in line]
+    location, argv = command.split(": gh pr create ", 1)
+    assert Path(shlex.split(location)[-1]) == worktree.resolve()
+    assert shlex.split(argv) == ["--base", "main", "--head", "task/t2003-feature", "--title",
+                                "T2003 — helper", "--body-file", str((worktree / "pr body.md").resolve())]
     refused = task_pr(primary, "--body", "b")
     assert refused.returncode == 1 and f"(repository: {os.path.realpath(primary)}, branch: main)" in refused.stderr

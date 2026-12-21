@@ -4,7 +4,7 @@ from pathlib import Path
 from unittest import mock
 
 import pytest
-from harness_kit import AGENT, KINDS, FakeClock, channel, load_module, receipts
+from harness_kit import AGENT, KINDS, FakeClock, StubWorkspace, channel, git, load_module, receipts, write_raw
 from kanban_classification import classification_issue
 from task_stub_files import emit_warning, notify_task_created
 import task_stub_git as git_adapter
@@ -205,7 +205,7 @@ def test_persistent_contention_exhausts_the_shared_budget_without_retrying_at_th
     recover, clock = recovery
     starts = []
     with mock.patch.object(recover, "run", side_effect=lambda *a, **k: starts.append(clock.now) or result()):
-        with pytest.raises(StubError, match="exhausted.*10s invocation budget"):
+        with pytest.raises(StubError):
             recover.stage(["task"])
     assert clock.now == 10 and recover.remaining == 0 and all(start < 10 for start in starts)
     assert max(clock.delays) <= 1 and clock.delays[-1] == pytest.approx(0.5)
@@ -223,7 +223,7 @@ def test_budget_counts_only_retry_time_and_never_replays_after_oversleep(recover
         recover.stage(["first"])
     assert recover.remaining == pytest.approx(9.9)
     recover.sleep = lambda delay: setattr(clock, "now", clock.now + 11)
-    with mock.patch.object(recover, "run", return_value=result()) as command, pytest.raises(StubError, match="exhausted"):
+    with mock.patch.object(recover, "run", return_value=result()) as command, pytest.raises(StubError):
         recover.stage(["task"])
     assert command.call_count == 1 and recover.remaining == 0
 
@@ -264,9 +264,9 @@ def test_initial_sync_wait_decisions(tmp_path, mode, remaining, raised):
 def test_commands_execute_once_and_checked_failures_raise():
     with mock.patch.object(git_adapter.subprocess, "run", return_value=result()) as command:
         assert STUB.run(["git", "commit"], check=False).returncode == 128
-        with pytest.raises(StubError, match="command failed"):
+        with pytest.raises(StubError):
             STUB.run(["git", "commit"])
-    assert command.call_count == 2
+    assert [call.args[0] for call in command.call_args_list] == [["git", "commit"]] * 2
 
 
 TRACE_RESULT = result(128, "fatal: Unable to create '.git/index.lock': File exists.\n")
@@ -392,7 +392,7 @@ def diagnosed_push_failure():
 
 
 @pytest.mark.parametrize("kind,produce,fragments", [
-    ("lock-exhausted", exhausted, ["owning Git operation", "no Git lock was removed", "git add -- task"]),
+    ("lock-exhausted", exhausted, ["10s invocation budget", "owning Git operation", "no Git lock was removed", "git add -- task"]),
     ("push-diagnosis", diagnosed_push_failure, ["original push error", "/retained/task", "commit=kept", "remote=unknown",
                                                 "fetch unavailable", "no new reservation", "inspect before another invocation"]),
     ("classification", lambda: rules.require_classification(classification_issue({"workType": " ", "area": "k"})),
@@ -401,9 +401,20 @@ def diagnosed_push_failure():
      ["working tree has changes", f"{EPIC}/T0001-new-task"]),
     ("pending-collision", lambda: STUB.pending_result(None, A, Path(EPIC), [], conflict=True),
      ["remote task ID collision; exposed identity must not be renumbered"]),
+    ("retained-content", None, ["publication blocked", "retained-content-publication-and-primary-reconciliation",
+                                "No task reservation or push is authorized"]),
 ])
-def test_operator_wording(kind, produce, fragments):
-    status = result(0, "", f"?? {EPIC}/T0001-new-task\n")
-    with mock.patch.object(STUB, "run", return_value=status), pytest.raises(StubError) as refusal:
-        produce()
+def test_operator_wording(kind, produce, fragments, tmp_path):
+    if kind == "retained-content":
+        world = StubWorkspace(tmp_path)
+        content = f"{EPIC}/T0999-retained/content/input.md"
+        write_raw(world.ws / content, "authored deliverable\n")
+        git(world.ws, "add", "--", content)
+        git(world.ws, "commit", "-qm", "Retained fixture content")
+        with pytest.raises(StubError) as refusal:
+            world.stub.create_and_publish(world.ws / EPIC, "new-task", "New Task", 1, classification=KINDS)
+    else:
+        status = result(0, "", f"?? {EPIC}/T0001-new-task\n")
+        with mock.patch.object(STUB, "run", return_value=status), pytest.raises(StubError) as refusal:
+            produce()
     assert all(fragment in str(refusal.value) for fragment in fragments), refusal.value

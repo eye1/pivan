@@ -132,12 +132,16 @@ def test_same_task_contention_is_bounded_and_no_write(workspace, monkeypatch, ca
 
 def test_unsafe_root_refuses_before_state_allocation(workspace):
     root, task, scratch = workspace
+    original_mode = scratch.stat().st_mode & 0o777
     scratch.chmod(0o777)
     before = snapshot(root)
-    with pytest.raises(ValueError, match="private"):
+    with pytest.raises(ValueError):
         resolve(task, "evidence", create=True)
     assert snapshot(root) == before
     assert not (root / "scratch.noindex/.pivan-maintenance").exists()
+    scratch.chmod(original_mode)
+    resolve(task, "evidence", create=True)
+    verify(task, "evidence")
 
 
 def test_permanent_lock_error_is_not_retried_or_written(workspace, monkeypatch):
@@ -147,16 +151,17 @@ def test_permanent_lock_error_is_not_retried_or_written(workspace, monkeypatch):
     before = snapshot(root)
     original = fcntl.flock
     attempts = []
+    denial = PermissionError(errno.EACCES, "fixture permission denial")
     def denied(fd, operation):
         if operation & fcntl.LOCK_EX:
             attempts.append(fd)
-            raise PermissionError(errno.EACCES, "fixture permission denial")
+            raise denial
         return original(fd, operation)
     with monkeypatch.context() as patch:
         patch.setattr(fcntl, "flock", denied)
-        with pytest.raises(PermissionError, match="fixture permission denial"):
+        with pytest.raises(PermissionError) as failure:
             resolve(task, "evidence", create=True)
-    assert len(attempts) == 1
+    assert failure.value is denial and len(attempts) == 1
     assert snapshot(root) == before
     resolve(task, "evidence", create=True)
     verify(task, "evidence")
@@ -185,7 +190,7 @@ def test_allocation_excludes_cleanup_of_same_root_not_peer(workspace):
     with admission(task, exclusive=True):
         result = retention.sweep(root, apply=True, now=NOW + timedelta(days=8))
         assert scratch.exists() and disposable.exists(), result
-        assert any("Task folder is busy" in row.get("reason", "") for row in result["items"]), result
+        assert result["counts"]["deleted"] == 0, result
         assert resolve(other, "disposable", create=True).is_dir()
     result = retention.sweep(root, apply=True, now=NOW + timedelta(days=8))
     assert not scratch.exists(), result

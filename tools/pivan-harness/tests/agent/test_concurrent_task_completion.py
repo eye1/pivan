@@ -1,5 +1,6 @@
 from remote_ci_receipt_compat import RecordRefusal
 import remote_ci_registration as registration
+import task_completion
 from copy import deepcopy
 import json
 from pathlib import Path
@@ -118,7 +119,7 @@ def test_two_writer_commit_is_serialized_without_lost_observation(completion_tas
 
 
 @pytest.mark.parametrize("field", ["scheduler", "ownerSession", "handoffNextAction", "remoteCi", "transitions", "currentLane"])
-def test_observer_does_not_rebase_control_or_lifecycle_conflicts(completion_task, field):
+def test_observer_does_not_rebase_control_or_lifecycle_conflicts(completion_task, field, monkeypatch):
     _, task = completion_task
     path = task / "kanban.json"
     original = path.read_text()
@@ -136,7 +137,8 @@ def test_observer_does_not_rebase_control_or_lifecycle_conflicts(completion_task
         current[field] = "changed"
     path.write_text(json.dumps(current))
     before = path.read_bytes()
-    with pytest.raises(RecordRefusal, match="concurrently changed"):
+    monkeypatch.setattr(task_completion, "replace", lambda *_: pytest.fail("conflicting state reached writer"))
+    with pytest.raises(RecordRefusal):
         registration.atomic_write_if_changed(path, original, observed, observation_only=True)
     assert path.read_bytes() == before
 

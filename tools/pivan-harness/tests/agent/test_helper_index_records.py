@@ -51,7 +51,7 @@ def test_held_between_children_contention_and_absence(workspace):
         assert observed["presence"] == "present" and observed["confidence"] == "candidate"
         assert observed["holderReason"] == "holder-inspection-unavailable"
         assert observed["operations"][0]["operationId"] == held["operationId"]
-        with pytest.raises(ValueError, match="writer is busy"):
+        with pytest.raises(ValueError):
             with content.index_lock(root):
                 pytest.fail("contended acquisition must not yield")
         refused = next(r for r in helpers(root) if r["lifecycle"] == "helper-refused")

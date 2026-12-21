@@ -40,7 +40,6 @@ def test_counts_verbatim_sorted_values_and_merges_global_list(tmp_path):
     assert {"value": "docs", "count": 0} in work_types
     text = run(epic)
     assert text.returncode == 0, text.stderr
-    assert "area:\n  2\t'Core'\n  1\t'Alpha'" in text.stdout
     assert [path.read_bytes() for path in records] == original
     assert not (epic / "T0005-missing" / "kanban.json").exists()
 

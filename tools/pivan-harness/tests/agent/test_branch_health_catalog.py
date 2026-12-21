@@ -138,17 +138,23 @@ def test_same_content_replacement_during_bounded_hint_read_refuses(workspace, mo
     catalog = task.parent / 'repos.json'
     directory = references.os.open(task.parent, references.FLAGS)
     original = references.os.stat
+    before = (catalog.stat().st_ino, catalog.read_bytes())
+    replacements = []
 
     def replace_before_path_recheck(path, *args, **kwargs):
         if path == 'repos.json' and kwargs.get('dir_fd') == directory:
             replacement = catalog.with_name('replacement.md')
             replacement.write_bytes(catalog.read_bytes())
             replacement.replace(catalog)
+            replacements.append(catalog.stat().st_ino)
         return original(path, *args, **kwargs)
 
     monkeypatch.setattr(references.os, 'stat', replace_before_path_recheck)
     try:
-        with pytest.raises(ValueError, match='changed during read'):
+        with pytest.raises(ValueError):
             references.read_file(directory, 'repos.json')
+        replacement, = replacements
+        assert replacement != before[0]
+        assert catalog.read_bytes() == before[1]
     finally:
         references.os.close(directory)

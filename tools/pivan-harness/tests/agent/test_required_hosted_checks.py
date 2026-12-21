@@ -238,7 +238,7 @@ def test_actions_success_at_real_foreground_entrypoint(tmp_path, monkeypatch, ca
 def test_empty_contract_is_not_green_even_without_workflows_or_with_green_rollup():
     provider = Provider("empty")
     result = provider.observe()
-    assert result["state"] == "unknown" and "saved CI" in result["reason"]
+    assert result["state"] == "unknown"
     assert not any("check-runs" in call or "git/trees" in call for call in provider.calls)
 
 
@@ -355,7 +355,8 @@ def test_superseded_job_never_transfers_previous_attempt_green():
     provider.jobs[0]["check_run_url"] = provider.jobs[0]["check_run_url"].replace("/50", "/51")
     provider.jobs[0].update(status="in_progress", conclusion=None)
     result = provider.observe()
-    assert result["state"] == "pending" and "no prior-attempt pass" in result["reason"]
+    assert result["state"] == "pending"
+    assert [(job["id"], job["status"], job["conclusion"]) for job in result["jobs"]] == [(51, "in_progress", None)]
 
 
 @pytest.mark.parametrize("run_pending", [False, True])
@@ -371,7 +372,7 @@ def test_known_required_failure_remains_primary_after_later_observation_error(ru
     provider.transform = transform
     result = provider.observe()
     assert result["state"] == "failed" and result["failures"] and result["jobs"]
-    assert result["reason"].startswith("required hosted checks failed:")
+    assert result["jobs"][0]["conclusion"] == "failure" and len(result["failures"]) == 1
     assert "Actions run recheck after jobs" in result["observationError"]
 
 

@@ -54,10 +54,9 @@ print(json.dumps(sys.argv[1:]))
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(json.loads(result.stdout.splitlines()[-1]),
                          ["space argument", "$(not executed); ' punctuation", "--flag"])
-        self.assertNotIn("profile passed", result.stdout)
+        self.assertFalse(any(line.startswith("Local CI timing:") for line in result.stdout.splitlines()))
         self.assertRegex(result.stderr, r"stage=Focused command elapsed=\d+s outcome=passed status=0")
         self.assertRegex(result.stderr, r"total elapsed=\d+s outcome=passed status=0")
-        self.assertNotIn("Local CI timing:", result.stdout)
         self.assertEqual(self.env["PIVAN_SOURCE_FUTURE_ROUTING_KEY"], "contamination")
         self.assert_clean()
 
@@ -67,11 +66,12 @@ print(json.dumps(sys.argv[1:]))
         self.assertRegex(result.stderr, r"stage=Focused command elapsed=\d+s outcome=failed status=37")
         self.assertRegex(result.stderr, r"total elapsed=\d+s outcome=failed status=37")
         self.assert_clean()
+        marker = self.root / "unexpected-child"
         for selection in ("relative-python", str(self.root / "missing"), "/usr/bin/false"):
             self.env["PIVAN_HARNESS_PYTHON"] = selection
-            result = self.run_focused("/bin/bash", "-c", "echo must-not-run")
+            result = self.run_focused("/usr/bin/touch", str(marker))
             self.assertNotEqual(result.returncode, 0)
-            self.assertNotIn("must-not-run", result.stdout)
+            self.assertFalse(marker.exists())
             self.assertRegex(result.stderr, r"stage=Initialization elapsed=\d+s outcome=failed status=1")
             self.assert_clean()
 
@@ -150,7 +150,6 @@ if name == "python3" and args[:3] == ["-m", "pytest", "tools/pivan-harness/tests
             output = result.stdout + result.stderr
             self.assertIn("test_slow_diagnostic", output)
             self.assertIn("Timeout (", output)
-            self.assertIn("1 failed" if failing else "1 passed", output)
             self.assertEqual(result.returncode, 1 if failing else 37, output)
             self.assertEqual(list(self.root.glob("pivan-local-ci-*")), [])
 
@@ -159,6 +158,7 @@ class TestStageTimings(unittest.TestCase):
     setUp = fixtures.TestLocalCiToolchain.setUp
     executable = fixtures.TestLocalCiToolchain.executable
     run_ci = fixtures.TestLocalCiToolchain.run_ci
+    commands = fixtures.TestLocalCiToolchain.commands
 
     def test_success_and_exempt_timings_preserve_stage_enrollment(self):
         expected = [
@@ -186,17 +186,16 @@ class TestStageTimings(unittest.TestCase):
         output = self.run_ci(scenario="unused-dependency", success=False)
         self.assertRegex(output, r"stage=cargo-udeps elapsed=\d+s outcome=failed status=1")
         self.assertRegex(output, r"total elapsed=\d+s outcome=failed status=1")
-        self.assertNotIn("━━━ Release-note fragments", output)
-        self.assertNotIn("profile passed", output)
+        self.assertFalse(any(c["args"] == ["scripts/collect_release_note_fragments.py", "--check"] for c in self.commands()))
 
     def test_preflight_failure_retains_exact_status_and_skips_builds(self):
         output = self.run_ci(profile="full", scenario="missing-toolchain", success=False)
         self.assertRegex(output, r"stage=Rust final prerequisites elapsed=\d+s outcome=failed status=1")
-        self.assertNotIn("━━━ npm dependencies", output)
+        self.assertFalse(any(c["name"] == "npm" for c in self.commands()))
         output = self.run_ci(profile="full", success=False, STOP_AT_NPM="1")
         self.assertRegex(output, r"stage=npm dependencies elapsed=\d+s outcome=failed status=73")
         self.assertRegex(output, r"total elapsed=\d+s outcome=failed status=73")
-        self.assertNotIn("━━━ Version consistency", output)
+        self.assertFalse(any(c["args"] == ["run", "-s", "version:check"] for c in self.commands()))
 
 
 if __name__ == "__main__":

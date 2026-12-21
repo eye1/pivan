@@ -61,11 +61,13 @@ class TestPythonLint(unittest.TestCase):
         self.assertIn(text, error)
 
     def test_check_passes_with_clean_tree_and_exact_records(self):
-        self.assertEqual(self.invoke()[:3], (0, f"Ruff {self.version}: 1 Python files, 0 entries, 0 findings\n", ""))
+        status, _, error, calls = self.invoke()
+        self.assertEqual((status, error), (0, ""))
+        self.assertEqual(calls[0].args, (self.root, "--version"))
+        self.assertEqual(calls[1].args[calls[1].args.index("--") + 1:], ("sample.py",))
         self.manifest(self.entry())
-        status, output, error, _ = self.invoke([diagnostic(str(self.root / "sample.py"))])
-        self.assertEqual(status, 0, error)
-        self.assertIn("1 entries, 1 findings", output)
+        status, _, error, _ = self.invoke([diagnostic(str(self.root / "sample.py"))])
+        self.assertEqual((status, error), (0, ""))
 
     def test_current_repository_manifest_with_stubbed_findings(self):
         entries = json.loads((ROOT / lint.MANIFEST).read_text())["entries"]
@@ -73,7 +75,7 @@ class TestPythonLint(unittest.TestCase):
         status, _output, error, _ = self.invoke(findings, checkout=ROOT)
         self.assertEqual(status, 0, error)
 
-    def test_new_grew_and_stale(self):
+    def test_operator_wording(self):
         cases = (
             (None, 1, "new violation"),
             (1, 2, "grew"),
@@ -87,7 +89,10 @@ class TestPythonLint(unittest.TestCase):
                 self.assertEqual((status, error), (3, ""))
                 self.assertIn(text, output)
                 if count > (record or 0):
-                    self.assertEqual(output.count("sample.py:1:7 F821 Undefined name"), count)
+                    findings = [line.split(maxsplit=2)[:2] for line in output.splitlines() if line.startswith("sample.py:")]
+                    self.assertEqual(findings, [["sample.py:1:7", "F821"]] * count)
+                self.manifest(*(self.entry(count=count),) if count else ())
+                self.assertEqual(self.invoke([diagnostic()] * count)[0], 0)
 
     def test_invalid_manifest(self):
         for overrides, text in (({"schemaVersion": True}, "invalid"), ({"ruff": "0.0.0"}, "must match"),
@@ -157,7 +162,8 @@ class TestPythonLint(unittest.TestCase):
             with self.subTest(code=code):
                 status, output, error, _ = self.invoke([diagnostic(code=code)])
                 self.assertEqual((status, error), (3, ""))
-                self.assertIn(f"new violation: sample.py {code}", output)
+                finding, = [line.split(maxsplit=2)[:2] for line in output.splitlines() if line.startswith("sample.py:")]
+                self.assertEqual(finding, ["sample.py:1:7", code])
 
     def test_invalid_or_incomplete_scanner_results(self):
         self.assert_refusal(self.invoke(scan=subprocess.CompletedProcess([], 2, "", "error")), "scan incomplete")

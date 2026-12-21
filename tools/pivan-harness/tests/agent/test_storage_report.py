@@ -67,8 +67,10 @@ def test_task_scratch_verdicts_follow_owner_and_category_expiry(workspace):
     blob(scratch / "venv/pyvenv.cfg", 10)
     blob(scratch / "app/Demo.app/Contents/binary")
     check = classifier(root, now=NOW + timedelta(hours=7))
-    assert check.classify(scratch / "evidence")["verdict"] == "kept"
-    assert "inside the retention window" in check.classify(scratch / "evidence")["reasons"][0]
+    evidence = check.classify(scratch / "evidence")
+    assert (evidence["verdict"], evidence["eligibleAt"]) == (
+        "kept", retention.iso(NOW + timedelta(seconds=POLICY.evidenceScratchSeconds)),
+    )
     disposable = check.classify(scratch / "disposable")
     assert (disposable["verdict"], disposable["category"]) == ("candidate", "disposableScratch")
     for bulk in (scratch / "venv", scratch / "app/Demo.app", scratch / "app/Demo.app/Contents"):
@@ -115,7 +117,7 @@ def test_report_lists_stale_closed_owner_as_candidate_but_keeps_open_file(worksp
     save_running_owner(task, LATER - timedelta(hours=1))
     fresh = items(build(root))[str(scratch)]
     assert fresh["verdict"] == "kept"
-    assert "owner task protected: live or unresolved session/scheduler" in fresh["reasons"]
+    assert fresh["owner"]["task"] == expired["owner"]["task"] == task.name
 
 
 def test_report_recognizes_cargo_home_markers_not_directory_name_or_symlinks(workspace):
@@ -166,12 +168,14 @@ def test_report_reads_shared_artifact_index_and_resolves_artifact_owners(workspa
     check = classifier(root)
     assert check.classify(root / "artifacts/README.md")["verdict"] == "kept"
     assert check.classify(root / "artifacts/skills/charts/SKILL.md")["verdict"] == "kept"
-    assert "contains a shared" in check.classify(root / "artifacts/skills")["reasons"][0]
+    assert check.classify(root / "artifacts/skills")["verdict"] == "kept"
     owned = check.classify(root / "artifacts/E0005/T0001")
     assert owned["verdict"] == "candidate" and owned["owner"]["task"] == "T0001-example"
     assert check.classify(root / "artifacts/E0005/T0002")["unowned"] == "no-task"
     report = build(root)
     assert report["categories"]["artifacts"]["candidateCount"] == 2
+    (root / "artifacts/README.md").write_text("# No shared artifacts\n")
+    assert classifier(root).classify(root / "artifacts/skills")["verdict"] == "candidate"
 
 
 def test_shared_tools_are_always_kept_and_never_listed_in_readme(workspace):
@@ -182,7 +186,6 @@ def test_shared_tools_are_always_kept_and_never_listed_in_readme(workspace):
     for path in (".tools/charts-python", ".tools/charts-python/bin/python", ".tools/README.md"):
         item = check.classify(root / path)
         assert (item["kind"], item["verdict"], item["category"]) == ("shared-tool", "kept", "artifacts"), path
-        assert item["reasons"] == ["shared tool environment in .tools/"]
     with pytest.raises(Refusal):
         check.classify(root / ".tools")
     report = build(root)
@@ -201,10 +204,13 @@ def test_main_repo_build_output_needs_ignored_untracked_unused_subtrees(resource
     with pytest.raises(Refusal, match="checkout is never removed"):
         check.classify(primary)
     assert check.classify(primary / "target")["verdict"] == "candidate"
-    assert check.classify(primary / "dist")["reasons"] == ["not ignored by Git"]
+    assert check.classify(primary / "dist")["verdict"] == "kept"
+    (primary / ".git/info/exclude").write_text("target/\nnode_modules/\ndist/\n")
+    assert check.classify(primary / "dist")["verdict"] == "candidate"
     assert classifier(root, uses=[primary / "target/debug/app"]).classify(primary / "target")["verdict"] == "kept"
+    assert check.classify(primary / "node_modules")["verdict"] == "candidate"
     git(primary, "add", "-f", "node_modules/package/index.js")
-    assert check.classify(primary / "node_modules")["reasons"] == ["contains tracked files"]
+    assert check.classify(primary / "node_modules")["verdict"] == "kept"
     report = build(root, uses=[primary / "target/debug/app"])
     paths = items(report)
     assert str(primary / "target/debug") in paths and str(primary / "target") not in paths
@@ -248,12 +254,16 @@ def test_worktree_candidates_need_window_clean_checkout_and_merged_proof(resourc
     assert item["verdict"] == "candidate" and item["worktree"]["merged"] == "base contains HEAD"
     assert item["owner"]["task"] == task.name
     inside = classifier(root, now=NOW + timedelta(hours=1)).classify(path)
-    assert inside["verdict"] == "kept" and "retention window" in inside["reasons"][0]
+    assert (inside["verdict"], inside["eligibleAt"]) == (
+        "kept", retention.iso(NOW + timedelta(seconds=POLICY.worktreeSeconds)),
+    )
     assert classifier(root, uses=[path]).classify(path)["verdict"] == "kept"
     with pytest.raises(Refusal):
         check.classify(path / ".git")
     (path / "scratch.txt").write_text("uncommitted")
-    assert check.classify(path)["reasons"] == ["uncommitted or untracked changes"]
+    dirty = check.classify(path)
+    assert dirty["verdict"] == "kept" and dirty["worktree"]["clean"] is False
+    assert dirty["worktree"]["head"] == item["worktree"]["head"]
 
 
 def test_unmerged_worktree_checks_provider_once_and_is_kept(resources, monkeypatch):
@@ -271,7 +281,9 @@ def test_unmerged_worktree_checks_provider_once_and_is_kept(resources, monkeypat
     check.merged = merged
     for _ in range(2):
         item = check.classify(path)
-        assert item["verdict"] == "kept" and "no pushed or merged proof" in item["reasons"][0]
+        assert item["verdict"] == "kept" and item["worktree"]["clean"] is True
+        assert not item["worktree"]["pushed"]
+        assert item["worktree"]["merged"] == "gh unavailable"
     assert loaded == [primary]
 
 
@@ -295,8 +307,9 @@ def test_bounded_measurement_reports_incomplete_lower_bounds(workspace, monkeypa
     monkeypatch.setattr(storage_report, "ITEM_ENTRIES", 10)
     report = build(root)
     item = items(report)[str(root / "scratch.noindex/many")]
-    assert item["complete"] is False and "lower bound" in item["incompleteReasons"][0]
+    assert item["complete"] is False
     assert report["incomplete"][0]["path"] == str(root / "scratch.noindex/many")
+    assert report["incomplete"][0]["allocatedBytes"] == item["allocatedBytes"]
     assert report["categories"]["otherScratch"]["gainComplete"] is False
 
 

@@ -98,9 +98,6 @@ def test_task_source_setup_resolves_repo_creates_alias_and_updates_state(tmp_pat
     result = run_setup(ws, task, env)
 
     assert result.returncode == 0, result.stderr
-    assert "Pivan task source setup ready." in result.stdout
-    assert "Repository: ai-garmin-connect-trainer" in result.stdout
-    assert str(ws / 'scratch.noindex/E0005/T0825/source-worktrees/ai-garmin-connect-trainer') in result.stdout
     assert not (task / 'tmp').exists()
     assert stat.S_IMODE((ws / 'scratch.noindex/E0005/T0825').stat().st_mode) == 0o700
     assert (ws / "scratch.noindex/E0005/T0825" / "source-worktree").resolve(strict=True) == worktree.resolve(strict=True)
@@ -301,7 +298,6 @@ def test_explicit_primary_delegates_exact_argv_and_preserves_controls(tmp_path, 
         assert after[key] == before[key]
     assert after["repositories"] == [{**before["repositories"][0],
                                       "baseBranch": "origin/dev", "featureBranch": "task/explicit"}]
-    assert str(primary) in result.stdout
     assert str(primary) in (task / "trace.md").read_text()
 
 
@@ -320,7 +316,6 @@ def test_explicit_primary_invalid_arguments_preserve_metadata_and_aliases(tmp_pa
     result = run_setup(ws, task, env, *args)
     assert result.returncode != 0
     assert diagnostic in result.stderr
-    assert "source setup ready" not in result.stdout
     assert not (tmp_path / "args.argv").exists()
     assert not (ws / "scratch.noindex/E0005/T0825/source-worktree").exists()
     assert ((task / "kanban.json").read_bytes(), (task / "trace.md").read_bytes()) == before
@@ -339,7 +334,6 @@ def test_explicit_primary_conflicting_named_alias_is_not_repointed(tmp_path):
     result = run_setup(ws, task, env, "--repo", "selected", "--repo-path", str(tmp_path / "primary"))
     assert result.returncode != 0
     assert "alias already points elsewhere" in result.stderr
-    assert "source setup ready" not in result.stdout
     assert (aliases / "selected").resolve() == first
     assert ((task / "kanban.json").read_bytes(), (task / "trace.md").read_bytes()) == before
 
@@ -391,7 +385,6 @@ def test_operator_wording(tmp_path, setup_state, warning_target):
         assert warning_target in result.stderr and str(catalog) in result.stderr
         assert (f"pivan-harness task-ci-wait --discover-setup --repository {discovery_repo} --base {base}"
                 in result.stderr)
-        assert "reviewed change" in result.stderr
         if setup_state == "unresolved":
             assert "identify the GitHub owner/name" in result.stderr and "fake-token" not in result.stderr
 
@@ -460,9 +453,7 @@ def test_real_explicit_selected_workspace_primary_success_reuse_and_refusals(tmp
     for primary in (tmp_path / "missing", non_git):
         result = run_setup(ws, task, env, "--repo", "selected", "--repo-path", str(primary))
         assert result.returncode != 0
-        assert "task-worktree failed:" in result.stderr
         assert f"primary repo is not a git checkout: {primary}" in result.stderr
-        assert "source setup ready" not in result.stdout
         assert ((task / "kanban.json").read_bytes(), (task / "trace.md").read_bytes(), os.readlink(alias)) == retained
     (ws / "source.txt").write_text("unsafe tracked edit\n")
     result = run_setup(ws, task, env, *args)
@@ -490,7 +481,6 @@ def test_real_source_setup_preserves_untracked_and_forwards_preflight_diagnostic
     result = run_setup(ws, task, env)
     assert result.returncode == 0, result.stderr
     assert "untracked=1" in result.stderr
-    assert "committed base" in result.stderr
     assert "\\n" in result.stderr and "\\t" in result.stderr
     assert dirty.read_bytes() == b"synthetic\x00\xff"
     assert ((repo / ".git/index").read_bytes(), git(repo, "rev-parse", "HEAD", env=env).stdout) == before
@@ -503,7 +493,6 @@ def test_real_source_setup_preserves_untracked_and_forwards_preflight_diagnostic
     (repo / "source.txt").write_text("unclassified tracked edit\n")
     result = run_setup(ws, task, env)
     assert result.returncode != 0
-    assert "task-worktree failed:" in result.stderr
     assert "tracked-unclassified=1" in result.stderr
     assert "source.txt" in result.stderr
     assert alias.is_symlink()

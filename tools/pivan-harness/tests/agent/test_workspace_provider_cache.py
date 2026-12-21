@@ -9,6 +9,7 @@ import remote_ci_observation as observation
 
 def test_deep_copy_exact_keys_saturation_and_exception_cleanup():
     calls = Counter()
+    injected = ValueError("fixture abort")
     def query(args):
         calls[tuple(args)] += 1
         return {"nested": ["original"]}
@@ -31,10 +32,11 @@ def test_deep_copy_exact_keys_saturation_and_exception_cleanup():
         assert len(cache) == 128
         observation.gh_json(["129"])
         assert calls[("129",)] == 2
-        raise ValueError("abort decision")
+        raise injected
     with patch.object(observation, "_gh_json", side_effect=query):
-        with pytest.raises(ValueError, match="abort decision"):
+        with pytest.raises(ValueError) as failure:
             operation()
+        assert failure.value is injected
         assert observation._PROVIDER_CACHE is None
         nested()
     assert calls[("repo", "ref", "workflow", "sha")] == 2

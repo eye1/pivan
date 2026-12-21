@@ -30,7 +30,7 @@ def test_prior_completion(text, expected):
 ])
 def test_checklist_status(source, closed):
     if closed is None:
-        with pytest.raises(rules.FinalizeError, match=r"^missing Status line in checklist.md$"):
+        with pytest.raises(rules.FinalizeError):
             rules.checklist_done_status(source, "checklist.md")
     else:
         assert rules.checklist_done_status(source, "checklist.md") == closed

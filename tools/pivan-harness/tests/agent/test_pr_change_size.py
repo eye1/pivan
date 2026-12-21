@@ -271,26 +271,42 @@ def test_rules_script_overrides_listed_paths(repo):
     assert result["fallback"]["used"] is False
 
 
-@pytest.mark.parametrize("body,reason", [
-    ("import sys\nsys.exit(3)\n", "status 3"),
-    ("print('not json')\n", "valid JSON"),
-    ("import json\nprint(json.dumps({'schemaVersion': 7, 'files': []}))\n", "schemaVersion"),
-    ("import json\nprint(json.dumps({'schemaVersion': 1, 'files': [{'path': 'x', 'category': 'nope'}]}))\n", "malformed"),
-    ("print('x' * 2000000)\n", "output too large"),
+@pytest.mark.parametrize("body,expected_status", [
+    ("import sys\nsys.exit(3)\n", 3),
+    ("print('not json')\n", 0),
+    ("import json\nprint(json.dumps({'schemaVersion': 7, 'files': []}))\n", 0),
+    ("import json\nprint(json.dumps({'schemaVersion': 1, 'files': [{'path': 'x', 'category': 'nope'}]}))\n", 0),
+    ("print('x' * 2000000)\n", 0),
 ])
-def test_rules_script_failures_fall_back_to_default_with_reason(repo, body, reason):
+def test_rules_script_failures_fall_back_to_default(repo, body, expected_status, monkeypatch):
     base, head = script_repo(repo, body)
+    run, statuses = subprocess.run, []
+    def recorded(*args, **kwargs):
+        completed = run(*args, **kwargs)
+        if kwargs.get("timeout") == engine.SCRIPT_TIMEOUT_SECONDS:
+            statuses.append(completed.returncode)
+        return completed
+    monkeypatch.setattr(engine.subprocess, "run", recorded)
     result = engine.measure_commits(repo, base, head, include_files=True)
-    assert result["fallback"]["used"] is True and reason in result["fallback"]["reason"]
-    assert result["rulesSource"] == "default"
+    assert statuses == [expected_status]
+    assert result["fallback"]["used"] is True and result["rulesSource"] == "default"
     assert result["totals"]["all"]["files"] == 4
 
 
 def test_rules_script_timeout_falls_back(repo, monkeypatch):
     monkeypatch.setattr(engine, "SCRIPT_TIMEOUT_SECONDS", 1)
     base, head = script_repo(repo, "import time\ntime.sleep(30)\n")
+    run, timeouts = subprocess.run, []
+    def recorded(*args, **kwargs):
+        try:
+            return run(*args, **kwargs)
+        except subprocess.TimeoutExpired as failure:
+            timeouts.append(failure.timeout)
+            raise
+    monkeypatch.setattr(engine.subprocess, "run", recorded)
     result = engine.measure_commits(repo, base, head)
-    assert result["fallback"]["used"] is True and "timed out" in result["fallback"]["reason"]
+    assert timeouts == [1]
+    assert result["fallback"]["used"] is True and result["rulesSource"] == "default"
 
 
 def test_rules_script_cannot_see_the_environment(repo, monkeypatch):

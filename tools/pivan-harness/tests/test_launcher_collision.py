@@ -35,4 +35,10 @@ def test_foreign_launcher_is_refused(tmp_path: Path):
     result = run(launcher)
 
     assert result.returncode == 1
-    assert "refusing to replace non-Pivan path" in result.stderr
+    assert launcher.read_text() == "#!/bin/bash\necho foreign\n"
+
+
+def test_operator_wording(tmp_path: Path):
+    launcher = tmp_path / "pivan-harness"
+    launcher.write_text("#!/bin/bash\necho foreign\n")
+    assert "refusing to replace non-Pivan path" in run(launcher).stderr

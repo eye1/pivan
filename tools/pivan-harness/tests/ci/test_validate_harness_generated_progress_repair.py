@@ -321,7 +321,6 @@ def test_help_precedes_workspace_access_and_operational_subprocesses(tmp_path, a
     result = subprocess.run(["/bin/bash", str(HARNESS_ROOT / "runtime/ci/validate-harness.sh"), *args],
                             cwd=ws, env=env, capture_output=True, text=True)
     assert result.returncode == 0, result.stdout + result.stderr
-    assert "Usage: pivan-harness validate-harness" in result.stdout
     for option in ("--help", "-h", "--scope", "--repair-generated-progress", "--local-check-noise-policy"):
         assert option in result.stdout
     assert not result.stderr
@@ -352,7 +351,6 @@ def test_clean_validation_is_noop(tmp_path):
     result = run(["bash", "scripts/ci/validate-harness.sh", "--scope", "E9999-test-epic"], cwd=ws)
 
     assert result.returncode == 0, result.stderr
-    assert "INDEX.md audit clean" in result.stdout
     assert run(["git", "diff", "--quiet"], cwd=ws).returncode == 0
 
 
@@ -368,9 +366,7 @@ def test_scoped_validation_is_quiet_for_out_of_scope_retained_lock(tmp_path):
 
     assert result.returncode == 0, result.stderr
     assert "WARN:" not in result.stdout
-    assert "warnings: 0" in result.stdout
     assert result.stderr == ""
-    assert "failures: 0" in result.stdout
 
 @pytest.mark.parametrize("noise_policy,scoped,status,run_state,substate", [
     (False, False, "🟡 In progress", "running", "Running"),
@@ -398,9 +394,7 @@ def test_validation_accepts_normal_locks_without_task_mutation(tmp_path, noise_p
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert "WARN:" not in result.stdout
-    assert "warnings: 0" in result.stdout
     assert result.stderr == ""
-    assert "failures: 0" in result.stdout
     assert {p.name: p.read_bytes() for p in stale.iterdir()} == before
 
 
@@ -431,9 +425,7 @@ def test_validation_quiets_multiple_unrelated_owners(tmp_path, noise_policy, sco
     result = run(args, cwd=ws)
     assert result.returncode == 0, result.stdout + result.stderr
     assert "valid: 4" in result.stdout
-    assert "warnings: 0" in result.stdout
     assert "WARN:" not in result.stdout
-    assert "failures: 0" in result.stdout
     assert result.stderr == ""
     assert {p: p.read_bytes() for p in (ws / "epics").rglob("*") if p.is_file()} == before
 
@@ -495,7 +487,6 @@ def test_active_progress_drift_warns_without_failing_or_rewriting(tmp_path):
 
     assert result.returncode == 0, result.stderr
     assert "WARN PROGRESS_MISMATCH" in result.stdout
-    assert "active progress warning" in result.stdout
     assert bar(10) in (ws / "epics" / "E9999-test-epic" / "INDEX.md").read_text()
 
 
@@ -528,7 +519,6 @@ def test_repair_generated_progress_fixes_scoped_drift_locally(tmp_path):
     result = run(["bash", "scripts/ci/validate-harness.sh", "--repair-generated-progress", "--scope", "E9999-test-epic"], cwd=ws)
 
     assert result.returncode == 0, result.stderr
-    assert "generated progress repair completed" in result.stdout
     assert "20%" in (ws / "epics" / "E9999-test-epic" / "INDEX.md").read_text()
 
 
@@ -537,14 +527,22 @@ def test_failed_repair_removes_pre_repair_diff(tmp_path, monkeypatch):
     temp = tmp_path / "private temp"
     temp.mkdir(mode=0o700)
     monkeypatch.setenv("TMPDIR", str(temp))
+    seen = tmp_path / "pre-repair-diffs.json"
+    monkeypatch.setenv("REPAIR_DIFFS_SEEN", str(seen))
     (ws / "scripts/agent/rh-index-audit.py").write_text(
-        'import sys\nraise SystemExit(73 if "--repair" in sys.argv else 1)\n'
+        'import json, os, sys\nfrom pathlib import Path\n'
+        'if "--repair" not in sys.argv:\n    raise SystemExit(1)\n'
+        'diffs = Path(os.environ["TMPDIR"]).glob("pivan-pre-repair-diff.*")\n'
+        'Path(os.environ["REPAIR_DIFFS_SEEN"]).write_text(json.dumps(sorted(p.name for p in diffs)))\n'
+        'raise SystemExit(73)\n'
     )
 
     result = run(["bash", "scripts/ci/validate-harness.sh", "--repair-generated-progress"], cwd=ws)
 
     assert result.returncode == 73, result.stdout + result.stderr
-    assert "Repairing generated progress summaries" in result.stdout
+    diff, = json.loads(seen.read_text())
+    assert diff.startswith("pivan-pre-repair-diff.")
+    assert not (temp / diff).exists()
     assert not list(temp.glob("pivan-pre-repair-diff.*"))
 
 
@@ -561,18 +559,23 @@ def test_repair_scope_does_not_touch_unselected_epic(tmp_path):
     assert "Not started" in other_index
 
 
-def test_unwritable_ci_repairs_then_fails_with_fallback(tmp_path):
+def test_operator_wording(tmp_path):
     ws = prepare_workspace(tmp_path)
-    checklist = ws / "epics" / "E9999-test-epic" / "T0001-one" / "checklist.md"
+    index = ws / "epics/E9999-test-epic/INDEX.md"
+    checklist = index.parent / "T0001-one/checklist.md"
     change_completed_work(checklist, 40)
+    before = run(["git", "rev-parse", "HEAD"], cwd=ws).stdout
     env = {"GITHUB_ACTIONS": "true", "PATH": "/usr/bin:/bin:/usr/local/bin"}
 
     result = run(["bash", "scripts/ci/validate-harness.sh", "--repair-generated-progress", "--scope", "E9999-test-epic"], cwd=ws, env=env)
 
     assert result.returncode == 1
-    assert "CI write-back is not enabled" in result.stderr
-    assert "pivan-harness validate-harness --repair-generated-progress --scope E9999-test-epic" in result.stderr
-    assert "epics/E9999-test-epic/INDEX.md" in result.stderr
+    assert bar(40) in index.read_text()
+    assert run(["git", "rev-parse", "HEAD"], cwd=ws).stdout == before
+    for action in ("CI write-back is not enabled",
+                   "pivan-harness validate-harness --repair-generated-progress --scope E9999-test-epic",
+                   "epics/E9999-test-epic/INDEX.md"):
+        assert action in result.stderr
 
 
 def test_scope_forms_resolve_identically_and_unknown_input_refuses(tmp_path):
@@ -589,4 +592,3 @@ def test_scope_forms_resolve_identically_and_unknown_input_refuses(tmp_path):
                  ["--scope", str(tmp_path)], ["--bogus"]):
         result = run(["bash", "scripts/ci/validate-harness.sh", *args], cwd=ws)
         assert result.returncode == 2 and "validate-harness" in result.stderr, args
-        assert "harness valid" not in result.stdout

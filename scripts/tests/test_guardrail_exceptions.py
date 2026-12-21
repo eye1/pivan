@@ -267,28 +267,36 @@ class GuardrailExceptions(unittest.TestCase):
         data = self.json_report()["suppressions"]
         self.assertEqual(data["unscanned"], ["broken.py"])
 
-    def test_bad_ref_malformed_registry_and_non_checkout_fail_with_one_line(self):
+    def test_operator_wording(self):
         self.commit()
-        status, out, err = self.run_report("--since", "no-such-ref")
-        self.assertEqual((status, out), (1, ""))
-        self.assertEqual(err, "guardrail_exceptions: unknown Git ref 'no-such-ref'\n")
-        self.write(SIZES, "{")
-        status, _, err = self.run_report()
-        self.assertEqual(status, 1)
-        self.assertIn(f"{SIZES}: malformed JSON", err)
-        self.write_json(SIZES, {"entries": [{"bytes": 1}]})
-        _, _, err = self.run_report()
-        self.assertIn(f"{SIZES}: entries row 1 lacks string path", err)
-        self.write_json(SIZES, {"entries": []})
-        (self.root / LINT).unlink()
-        _, _, err = self.run_report()
-        self.assertIn("cannot read", err)
-        with tempfile.TemporaryDirectory() as empty:
-            out, err = io.StringIO(), io.StringIO()
-            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-                status = report.main([], root=Path(empty))
-            self.assertEqual(status, 1)
-            self.assertIn("not a Git checkout", err.getvalue())
+        for case, action in (
+            ("ref", "unknown Git ref 'no-such-ref'"),
+            ("json", f"{SIZES}: malformed JSON"),
+            ("row", f"{SIZES}: entries row 1 lacks string path"),
+            ("missing-registry", "cannot read"),
+            ("not-a-checkout", "not a Git checkout"),
+        ):
+            with self.subTest(case=case):
+                if case == "ref":
+                    status, out, err = self.run_report("--since", "no-such-ref")
+                elif case == "not-a-checkout":
+                    with tempfile.TemporaryDirectory() as empty:
+                        stdout, stderr = io.StringIO(), io.StringIO()
+                        with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                            status = report.main([], root=Path(empty))
+                        out, err = stdout.getvalue(), stderr.getvalue()
+                else:
+                    if case == "json":
+                        self.write(SIZES, "{")
+                    elif case == "row":
+                        self.write_json(SIZES, {"entries": [{"bytes": 1}]})
+                    else:
+                        self.write_json(SIZES, {"entries": []})
+                        (self.root / LINT).unlink()
+                    status, out, err = self.run_report()
+                self.assertEqual((status, out), (1, ""))
+                line, = err.splitlines()
+                self.assertIn(action, line)
 
     def test_report_never_changes_the_checkout(self):
         base = self.commit()

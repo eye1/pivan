@@ -40,10 +40,6 @@ class TestCreateLock(unittest.TestCase):
         self.assertTrue(data["started"].endswith("Z"))
         self.assertIn("T", data["started"])
 
-    def test_prints_confirmation_on_stdout(self):
-        result = _run(self.lock_path)
-        self.assertIn("Locked", result.stdout)
-
     def test_same_owner_updates_started(self):
         _run(self.lock_path)
         with open(self.lock_path) as f:
@@ -63,7 +59,14 @@ class TestCreateLock(unittest.TestCase):
         refreshed = datetime.strptime(second["started"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
         self.assertLessEqual(before, refreshed)
         self.assertLessEqual(refreshed, after)
-        self.assertIn("updated", result.stdout.lower())
+
+
+class TestLockConfirmation(unittest.TestCase):
+    def test_operator_wording(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            result = _run(os.path.join(tmp, ".lock"))
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("Locked", result.stdout)
 
 
 class TestRejectLock(unittest.TestCase):
@@ -74,14 +77,12 @@ class TestRejectLock(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def test_different_owner_rejected(self):
-        os.makedirs(os.path.dirname(self.lock_path), exist_ok=True)
-        with open(self.lock_path, "w") as f:
-            json.dump({"owner": "other-user", "started": "2026-01-01T00:00:00Z"}, f)
-
+    def test_operator_wording(self):
+        owner = "other-user"
+        Path(self.lock_path).write_text(json.dumps({"owner": owner, "started": "2026-01-01T00:00:00Z"}))
         result = _run(self.lock_path)
         self.assertEqual(result.returncode, 1)
-        self.assertIn("other-user", result.stderr)
+        self.assertIn(owner, result.stderr)
 
     def test_different_owner_lock_not_modified(self):
         os.makedirs(os.path.dirname(self.lock_path), exist_ok=True)
@@ -89,7 +90,8 @@ class TestRejectLock(unittest.TestCase):
         with open(self.lock_path, "w") as f:
             json.dump(original, f)
 
-        _run(self.lock_path)
+        result = _run(self.lock_path)
+        self.assertEqual(result.returncode, 1)
         with open(self.lock_path) as f:
             current = json.load(f)
         self.assertEqual(current, original)
@@ -101,7 +103,6 @@ class TestRejectLock(unittest.TestCase):
 
         result = _run(self.lock_path, "--force")
         self.assertEqual(result.returncode, 0)
-        self.assertIn("Force-claimed", result.stdout)
 
         with open(self.lock_path) as f:
             data = json.load(f)

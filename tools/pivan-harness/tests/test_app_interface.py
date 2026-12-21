@@ -113,9 +113,10 @@ def test_repair_inspection_failure_has_no_mutation_reconciliation(tmp_path, oper
     epic.mkdir()
     payload = ({"runLocator": "exact-protected-run"} if operation.endswith("inspect") else
                {"epicPath": str(epic), "selection": "frozen", "action": "create-only"})
-    with patch.object(app, "execute", side_effect=ValueError("current attempt 3 is running")):
+    injected = ValueError("fixture refusal text")
+    with patch.object(app, "execute", side_effect=injected):
         response = app.respond(request(root, operation, payload), "test")
-    assert not response["ok"] and "current attempt 3 is running" in response["error"]["message"]
+    assert not response["ok"] and response["error"]["message"] == str(injected)
     if operation.endswith("inspect"):
         assert response["effects"] == []
         assert "Inspection created no task or worker" in response["error"]["nextAction"]
@@ -250,9 +251,9 @@ def test_ready_inspection_reuses_verifier_without_mutations_or_masking_io_errors
     assert idle["ok"] and idle["effects"] == [] and not idle["result"]["ready"]
     assert blocked_bytes == {str(path): path.read_bytes() for path in root.rglob("*") if path.is_file()}
     with patch.object(app, "load_domain") as load:
-        load.return_value.verify.side_effect = OSError("unreadable disk")
+        load.return_value.verify.side_effect = OSError("fixture disk failure")
         result = inspect()
-        assert not result["ok"] and "unreadable disk" in result["error"]["message"]
+        assert not result["ok"] and result["error"]["message"] == "fixture disk failure"
     rejected = app.respond(request(root, "task.ready-inspect", {"taskPath": "/foreign/T0001-task"}), "test")
     assert not rejected["ok"]
 
@@ -411,7 +412,11 @@ def test_validation_repair_and_summary_share_legacy_behavior(tmp_path, monkeypat
     assert all(path.read_bytes() == content for path, content in before.items())
     repaired = app.respond(request(root, "workspace.check-and-repair"), "test")
     assert repaired["ok"] and repaired["result"]["exitCode"] == 0, repaired
-    assert "generated progress repair completed" in repaired["result"]["stdout"]
+    index = root / 'epics/E9998-other-epic/INDEX.md'
+    old_row = f"| T0001 | [other](T0001-other/checklist.md) | {fixtures.bar(0)} | 🟡 Not started |"
+    new_row = f"| T0001 | [other](T0001-other/checklist.md) | {fixtures.bar(10)} | 🟡 In progress |"
+    assert old_row in before[index].decode().splitlines()
+    assert new_row in index.read_text().splitlines()
     snapshot = {path: path.read_bytes() for path in root.rglob("*.md")}
     repeated = app.respond(request(root, "workspace.check-and-repair"), "test")
     assert repeated["result"]["exitCode"] == 0
@@ -472,7 +477,6 @@ def test_check_pins_nested_python_for_pr_bearing_terminal_verifier(tmp_path, mon
     result = check()
     assert result["exitCode"] == 0, result
     assert "close-eligible task lock" in result["stdout"]
-    assert "generated progress repair completed" in result["stdout"]
     assert not marker.exists()
     assert all(path.read_bytes() == content for path, content in before.items())
     task = root / "epics/E9999-test-epic/T0001-one"

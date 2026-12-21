@@ -158,9 +158,8 @@ def test_selected_dry_run_without_alias_does_not_fetch_and_reports_target(world)
     alias.unlink()
     before = head(second)
     tip = world.publish()
-    result = world.sync("--branch", SECOND, "--dry-run", as_json=False)
-    assert result.returncode == 0, (result.stderr, result.stdout)
-    assert f"{SECOND} ← origin/main" in result.stdout and f"Worktree: {second}" in result.stdout
+    result = assert_status(world.sync("--branch", SECOND, "--dry-run"), "dry-run")
+    assert (result["branch"], result["base"], result["worktree"], result["fetched"]) == (SECOND, "main", str(second), False)
     assert head(second) == head(world.primary, TRACKING) == before
     assert git(second, "cat-file", "-e", tip, check=False).returncode != 0
     assert not alias.is_symlink()
@@ -331,9 +330,7 @@ def test_revalidate_after_releasing_preflight_before_fetch(world, monkeypatch, r
     result = base_sync.sync(world.task)
     assert result["status"] == "refused" and not result["fetched"], result
     assert not clock.delays
-    if race == "busy":
-        assert "Task folder is busy" in result["message"]
-    else:
+    if race != "busy":
         assert result["reason"] == "selection", result
     assert git(world.feature, "cat-file", "-e", tip, check=False).returncode != 0
 

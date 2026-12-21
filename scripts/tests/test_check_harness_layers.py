@@ -338,11 +338,8 @@ class TestHarnessLayers(unittest.TestCase):
         self.assertEqual(report["flags"], {"useCaseInside": {"count": 1, "modules": ["command"], "allowlisted": []},
                                           "domainInside": {"count": 1, "modules": ["rule"], "allowlisted": ["rule"]},
                                           "cliInside": {"count": 1, "modules": ["effects"], "allowlisted": []}})
-        output = io.StringIO()
-        with redirect_stdout(output):
+        with redirect_stdout(io.StringIO()):
             self.assertEqual(layers.main(["--root", str(self.root), "--report"]), 0)
-        self.assertIn("Domain inside: 1 (rule [allowlisted])", output.getvalue())
-        self.assertIn("CLI inside: 1 (effects)", output.getvalue())
 
     def test_unallowlisted_flags_fail_even_with_valid_membership_and_sizes(self):
         self.source("command", "def run():\n    print('" + "x" * 8000 + "')\n")

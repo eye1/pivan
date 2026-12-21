@@ -111,13 +111,16 @@ def test_concurrent_retirement_and_noop_registration_refuse_stale_facts(tmp_path
         raw["handoffEvidence"] = "concurrent unrelated writer"
         path.write_text(json.dumps(raw))
         return request["requestId"]
-    with patch.object(registration, "retired_request_id", side_effect=concurrent), pytest.raises(RecordRefusal, match="concurrently changed"):
+    before = json.loads(path.read_text())
+    with patch.object(registration, "retired_request_id", side_effect=concurrent) as race, pytest.raises(RecordRefusal):
         registration.upsert_request(path, request)
-    assert json.loads(path.read_text())["handoffEvidence"] == "concurrent unrelated writer"
+    assert race.call_count == 1
+    assert json.loads(path.read_text()) == {**before, "handoffEvidence": "concurrent unrelated writer"}
     original = path.read_text()
     path.write_text(original + " ")
-    with pytest.raises(RecordRefusal, match="concurrently changed"):
+    with pytest.raises(RecordRefusal):
         registration.atomic_write_if_changed(path, original, json.loads(original))
+    assert path.read_text() == original + " "
 
 
 def test_enrichment_reuses_immutable_active_id_and_preserves_failure(tmp_path):

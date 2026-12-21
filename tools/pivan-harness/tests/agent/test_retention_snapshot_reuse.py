@@ -137,11 +137,12 @@ def test_replacement_created_during_cached_snapshot_refuses(workspace, monkeypat
     proven_close(root, task, NOW - timedelta(days=8))
     provenance.snapshot(root, [task], scratch=True)
     original = provenance.prefetch
+    head = git(root, 'rev-parse', 'HEAD')
+    parent = git(root, 'rev-parse', 'HEAD^')
     def replaced(root, requests):
         original(root, requests)
-        head = git(root, 'rev-parse', 'HEAD')
-        parent = git(root, 'rev-parse', 'HEAD^')
         git(root, 'replace', head, parent)
     monkeypatch.setattr(provenance, 'prefetch', replaced)
-    with pytest.raises(ValueError, match='history changed during snapshot'):
+    with pytest.raises(ValueError):
         provenance.snapshot(root, [task], scratch=True)
+    assert git(root, 'rev-parse', f'refs/replace/{head}') == parent

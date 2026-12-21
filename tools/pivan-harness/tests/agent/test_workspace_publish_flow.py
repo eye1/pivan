@@ -160,23 +160,22 @@ def test_observe_validates_commit_before_readback_and_never_takes_index_lock(seq
     assert (result["state"], result["commit"], result["pushAttempted"], result["indexReconciled"]) == (state, COMMIT, False, False)
 
 
-@pytest.mark.parametrize("head, tip, after, detail", [
-    pytest.param(COMMIT, COMMIT, [], None, id="already-published"),
-    pytest.param(HEAD, COMMIT, [], "HEAD differs from the original commit", id="wrong-head"),
-    pytest.param(COMMIT, ADVANCED, [cat_file(ADVANCED, 0), ancestor(ADVANCED, 1)], "Remote advanced/diverged", id="advanced"),
+@pytest.mark.parametrize("head, tip, after, refused", [
+    pytest.param(COMMIT, COMMIT, [], False, id="already-published"),
+    pytest.param(HEAD, COMMIT, [], True, id="wrong-head"),
+    pytest.param(COMMIT, ADVANCED, [cat_file(ADVANCED, 0), ancestor(ADVANCED, 1)], True, id="advanced"),
 ])
-def test_resume_only_pushes_after_exact_original_admission(sequence, head, tip, after, detail):
+def test_resume_only_pushes_after_exact_original_admission(sequence, head, tip, after, refused):
     publisher, expect = sequence
     expect([*begin_locked(head, tip), *recovery_facts(), *after, *end_locked()])
-    if detail:
-        with pytest.raises(Refusal, match=detail) as refusal:
+    if refused:
+        with pytest.raises(Refusal) as refusal:
             publisher.publish(PATHS, None, resume=COMMIT)
         result = publisher.failed_result(refusal.value)
         assert result["state"] == "local"
     else:
         result = publisher.publish(PATHS, None, resume=COMMIT)
         assert result["state"] == "published"
-        assert result["nextAction"] == "Remote already contains the original commit; no push repeated."
     assert result["commit"] == COMMIT
     assert not (result["localCreated"] or result["pushAttempted"] or result["indexReconciled"])
 
@@ -191,16 +190,16 @@ def test_noop_reports_history_without_commit_or_push(sequence):
     assert result["pathProvenance"] == [{"path": "selected", "commit": HEAD, "subject": "subject", "remoteConfirmed": True}]
 
 
-@pytest.mark.parametrize("tip, after, detail, created", [
-    pytest.param(ADVANCED, [], "Remote changed before commit", False, id="remote-before-commit"),
-    pytest.param(HEAD, commit_and_read_head("new tree"), "Commit/hooks changed the admitted tree", True, id="hook-tree"),
-    pytest.param(HEAD, commit_and_read_head(None, Refusal("commit diagnostic")), "commit diagnostic", True, id="commit-failure-readback"),
+@pytest.mark.parametrize("tip, after, created", [
+    pytest.param(ADVANCED, [], False, id="remote-before-commit"),
+    pytest.param(HEAD, commit_and_read_head("new tree"), True, id="hook-tree"),
+    pytest.param(HEAD, commit_and_read_head(None, Refusal("fixture commit diagnostic")), True, id="commit-failure-readback"),
 ])
-def test_commit_refusals_stop_before_index_reconciliation(sequence, tip, after, detail, created):
+def test_commit_refusals_stop_before_index_reconciliation(sequence, tip, after, created):
     publisher, expect = sequence
     expect([*begin_locked(HEAD, HEAD), *prepare_commit(ADMITTED_TREE), *recheck(HEAD, OLD_INDEX),
             remote(tip), *after, step("leave temporary_directory"), *end_locked()])
-    with pytest.raises(Refusal, match=detail) as refusal:
+    with pytest.raises(Refusal) as refusal:
         publisher.publish(PATHS, MESSAGE)
     result = publisher.failed_result(refusal.value)
     expected = ("local", True, COMMIT) if created else ("refused", False, None)

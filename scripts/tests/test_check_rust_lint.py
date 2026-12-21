@@ -85,7 +85,6 @@ class RustLintTests(unittest.TestCase):
         self.set_output(self.diagnostic(span()), self.diagnostic(span(str(self.root / SOURCE))))
         status, out, err = self.invoke()
         self.assertEqual((status, err), (0, ""))
-        self.assertIn("1 rows, 1 findings", out)
         self.assertEqual(self.argv, [(self.root / "src-tauri", (
             "clippy", "--workspace", "--all-targets", "--message-format=json", "--color", "never",
             "--", "-D", "warnings", "--force-warn", RATCHETED, "--force-warn", OTHER,

@@ -115,7 +115,7 @@ class GuardrailReviewPage(unittest.TestCase):
         inline = {(item["path"], item["rule"]): item for item in facts["lint"]["inline"]}
         self.assertEqual(set(inline), {("tool.py", "S603"), ("tool.py", "F401"), ("lib.rs", "clippy::too_many_arguments"),
                                        ("src/view.tsx", "react-hooks/set-state-in-effect")})
-        self.assertIn("does not enable", inline[("tool.py", "S603")]["inactive"])
+        self.assertIsNotNone(inline[("tool.py", "S603")]["inactive"])
         self.assertIsNone(inline[("tool.py", "F401")]["inactive"])
         self.assertEqual(inline[("lib.rs", "clippy::too_many_arguments")]["reason"], "Mirror IPC fields")
         self.assertEqual(facts["lint"]["recorded"], {"total": 2, "files": 1, "byRule": {"B007": 2}})
@@ -183,9 +183,8 @@ class GuardrailReviewPage(unittest.TestCase):
         self.assertEqual(accepted[f"{FRONTEND_DECISIONS}:sizes"], 1)
 
     def test_page_without_analysis_shows_measurements_and_a_banner(self):
-        status, out, err = self.run_main("--html", str(self.out / "page.html"))
+        status, _, err = self.run_main("--html", str(self.out / "page.html"))
         self.assertEqual(status, 0)
-        self.assertIn("analysis missing", out)
         self.assertIn(facts_module.DOC_ANCHOR, err)
         html = (self.out / "page.html").read_text()
         self.assertIn("Analysis not written yet.", html)
@@ -195,9 +194,8 @@ class GuardrailReviewPage(unittest.TestCase):
 
     def test_page_with_current_analysis_shows_verdict_notes_and_relaxations(self):
         path = self.analysis_for(self.facts())
-        status, out, err = self.run_main("--html", str(self.out / "page.html"), "--analysis", str(path))
+        status, _, err = self.run_main("--html", str(self.out / "page.html"), "--analysis", str(path))
         self.assertEqual((status, err), (0, ""))
-        self.assertIn("analysis current", out)
         html = (self.out / "page.html").read_text()
         self.assertNotIn("Analysis not written yet.", html)
         for text in ("Mostly fine.", "Check the CLI raise.", "Grew without a split.", "Correctness only.", "Test reviewer"):
@@ -205,16 +203,16 @@ class GuardrailReviewPage(unittest.TestCase):
 
     def test_analysis_for_older_facts_renders_with_a_stale_banner(self):
         path = self.analysis_for(self.facts(), factsId="0000000000000000")
-        status, out, err = self.run_main("--html", str(self.out / "page.html"), "--analysis", str(path))
+        status, _, err = self.run_main("--html", str(self.out / "page.html"), "--analysis", str(path))
         self.assertEqual(status, 0)
-        self.assertIn("analysis stale", out)
-        self.assertIn("analysis stale", err)
+        self.assertTrue(err)
         html = (self.out / "page.html").read_text()
         self.assertIn("Analysis is out of date.", html)
         self.assertIn("Mostly fine.", html)
 
-    def test_invalid_analysis_names_the_field_to_fix(self):
+    def test_operator_wording(self):
         facts = self.facts()
+        output = self.out / "page.html"
         cases = (
             ({"verdict": {"status": "great", "headline": "x", "summary": "y"}}, "analysis.verdict.status"),
             ({"takeaways": []}, "analysis.takeaways"),
@@ -225,19 +223,24 @@ class GuardrailReviewPage(unittest.TestCase):
         for change, expected in cases:
             with self.subTest(expected=expected):
                 path = self.analysis_for(facts, **change)
-                status, _, err = self.run_main("--html", str(self.out / "page.html"), "--analysis", str(path))
+                status, _, err = self.run_main("--html", str(output), "--analysis", str(path))
                 self.assertEqual(status, 1)
                 self.assertIn(expected, err)
-        (self.out / "analysis.json").write_text("{")
-        status, _, err = self.run_main("--html", str(self.out / "page.html"), "--analysis", str(self.out / "analysis.json"))
-        self.assertEqual(status, 1)
-        self.assertIn("malformed JSON", err)
+                self.assertFalse(output.exists())
+        invalid = self.out / "analysis.json"
+        invalid.write_text("{")
+        inside = self.root / "page.html"
+        for path, args, action in (
+            (output, ("--analysis", str(invalid)), "malformed JSON"),
+            (inside, (), "write outside the checkout"),
+        ):
+            with self.subTest(action=action):
+                status, _, err = self.run_main("--html", str(path), *args)
+                self.assertEqual(status, 1)
+                self.assertIn(action, err)
+                self.assertFalse(path.exists())
 
-    def test_outputs_inside_the_checkout_and_bad_combinations_are_refused(self):
-        status, _, err = self.run_main("--html", str(self.root / "page.html"))
-        self.assertEqual(status, 1)
-        self.assertIn("write outside the checkout", err)
-        self.assertFalse((self.root / "page.html").exists())
+    def test_bad_output_combinations_are_refused(self):
         for args in (("--analysis", "a.json"), ("--facts", str(self.out / "f.json"), "--json")):
             with self.subTest(args=args), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
                 report.main(list(args), root=self.root)

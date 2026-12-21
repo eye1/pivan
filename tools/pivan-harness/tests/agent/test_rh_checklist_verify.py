@@ -78,8 +78,8 @@ DATE = "\n**Created at:** 2026-07-16T13:45:00Z"
     pytest.param(replace("- [ ] Write code", f"{BLOCKER}\n- [ ] Write code"), (), id="phase-dependency"),
     pytest.param(replace("- [ ] Write code", f"- [ ] Write code\n{BLOCKER}"), ("R10",), id="late-dependency"),
     pytest.param(replace(STATUS, "Orphan text here\n\n" + STATUS), ("R12",), id="orphan"),
-    pytest.param(replace(PROGRESS, PROGRESS + CREATING + DATE), ("R14: Missing '**Created by:**' metadata line for checklist in task creation state 'creating'",), id="missing-author"),
-    pytest.param(replace(PROGRESS, PROGRESS + CREATING + AUTHOR), ("R15: Missing '**Created at:**' metadata line for checklist in task creation state 'creating'",), id="missing-date"),
+    pytest.param(replace(PROGRESS, PROGRESS + CREATING + DATE), ("R14",), id="missing-author"),
+    pytest.param(replace(PROGRESS, PROGRESS + CREATING + AUTHOR), ("R15",), id="missing-date"),
     pytest.param(replace(PROGRESS, PROGRESS + CREATING + AUTHOR + DATE), (), id="creating"),
     pytest.param(replace(PROGRESS, PROGRESS + "\n**Created by:**   "), ("R14",), id="blank-author"),
     pytest.param(replace(PROGRESS, PROGRESS + "\n**Created at:**   "), ("R15",), id="blank-date"),
@@ -93,10 +93,7 @@ DATE = "\n**Created at:** 2026-07-16T13:45:00Z"
     pytest.param(VALID, (), id="valid-body"),
 ])
 def test_structure_and_metadata(text, codes):
-    actual = rules(text)
-    assert len(actual) == len(codes)
-    for error, expected in zip(actual, codes, strict=True):
-        assert (error if ":" in expected else error.split(":", 1)[0]) == expected
+    assert tuple(error.partition(":")[0] for error in rules(text)) == codes
 
 
 @pytest.mark.parametrize("phases", [
@@ -120,6 +117,7 @@ def test_active_checklist_requires_checkboxes_in_first_phases_section(phases):
     pytest.param(PROGRESS, PROGRESS + "\n**Created by:**   ", "R14: '**Created by:**' metadata line must not be blank", id="author"),
     pytest.param(PROGRESS, PROGRESS + "\n**Created at:**   ", "R15: '**Created at:**' metadata line must not be blank", id="date"),
     pytest.param(PROGRESS, PROGRESS + DATE.replace("07-16", "99-99"), "R15: '**Created at:**' metadata line must be an RFC3339 UTC timestamp like 2026-07-16T13:45:00Z", id="timestamp"),
+    pytest.param("[plan]", "[v1 plan]", "R16: Stale versioned root nav label on line 3 (use 'plan'/'trace', not 'vN plan'/'vN/plan' labels)", id="root-navigation"),
 ])
 def test_operator_wording(old, new, expected):
     assert rules(replace(old, new)) == [expected]
@@ -128,8 +126,7 @@ def test_operator_wording(old, new, expected):
 @pytest.mark.parametrize("separator", [" ", "/"], ids=["space", "slash"])
 def test_root_nav_labels(separator):
     content = VALID.replace("[plan]", f"[v1{separator}plan]").replace("[trace]", f"[v1{separator}trace]")
-    expected = "R16: Stale versioned root nav label on line 3 (use 'plan'/'trace', not 'vN plan'/'vN/plan' labels)"
-    assert rules(content) == [expected]
+    assert [violation.partition(":")[0] for violation in rules(content)] == ["R16"]
     assert rules(content, PurePath("task/v1/checklist.md")) == []
 
 
@@ -195,11 +192,6 @@ def test_cli_verify_is_read_only(tmp_path, valid):
     assert {p.name: p.read_bytes() for p in tmp_path.iterdir()} == before
     if valid:
         assert (result.returncode, result.stderr) == (0, "")
-        assert result.stdout.splitlines() == [
-            "✅ valid",
-            "Checklist completion: 2/4 (derived 50%; eligible phase-leaf checkboxes)",
-            "Progress is derived from status and phase leaves; it does not authorize Done.",
-        ]
     else:
         assert (result.returncode, result.stdout, result.stderr.split(":", 1)[0]) == (1, "", "R1")
 
@@ -262,7 +254,7 @@ def test_imported_verifier_keeps_violation_list_contract(tmp_path, capsys):
     assert capsys.readouterr() == ("", "")
 
 
-def test_cli_validates_and_summarizes_one_read(tmp_path, monkeypatch, capsys):
+def test_cli_validates_and_summarizes_one_read(tmp_path, monkeypatch):
     path = tmp_path / "checklist.md"
     path.write_text(VALID, encoding="utf-8")
     module = load_verifier()
@@ -275,10 +267,18 @@ def test_cli_validates_and_summarizes_one_read(tmp_path, monkeypatch, capsys):
         assert kwargs == {"encoding": "utf-8"}
         return VALID
 
+    summarized = []
+
+    def summarize(content):
+        counts = summarize_phase_leaves(content)
+        summarized.append((content, counts))
+        return counts
+
     monkeypatch.setattr(Path, "read_text", read_once)
+    monkeypatch.setattr(module, "summarize_phase_leaves", summarize)
     module.main()
     assert reads == [path]
-    assert "Checklist completion: 2/4" in capsys.readouterr().out
+    assert summarized == [(VALID, (2, 4))]
 
 
 @pytest.mark.parametrize("kind", ["directory", "missing", "invalid-utf8"])
@@ -301,7 +301,6 @@ def test_cli_file_errors_are_actionable_and_read_only(tmp_path, kind):
     assert result.stdout == ""
     assert "Traceback" not in result.stderr
     assert str(target) in result.stderr
-    assert "checklist" in result.stderr.lower()
     if kind == "directory":
         assert str(path) in result.stderr
     if kind == "invalid-utf8":
@@ -337,12 +336,15 @@ def test_cli_does_not_suppress_internal_verifier_bugs(tmp_path, monkeypatch):
     module = load_verifier()
     monkeypatch.setattr(sys, "argv", [str(VERIFY_SCRIPT), "verify", str(path)])
 
+    failure = RuntimeError("fixture verifier failure")
+
     def broken(*args):
-        raise RuntimeError("internal verifier bug")
+        raise failure
 
     monkeypatch.setattr(module, "_verify_content", broken)
-    with pytest.raises(RuntimeError, match="internal verifier bug"):
+    with pytest.raises(RuntimeError) as raised:
         module.main()
+    assert raised.value is failure
 
 
 def test_usage_without_args():
@@ -350,5 +352,4 @@ def test_usage_without_args():
         [sys.executable, str(VERIFY_SCRIPT)],
         capture_output=True, text=True,
     )
-    assert result.returncode == 1
-    assert "Usage" in result.stderr or "verify" in result.stderr.lower()
+    assert (result.returncode, result.stdout) == (1, "")

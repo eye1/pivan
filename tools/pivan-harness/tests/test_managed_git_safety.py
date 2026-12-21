@@ -169,7 +169,7 @@ def test_terminal_flock_contention_has_finite_budget(tmp_path, monkeypatch, perm
             with original():
                 yield
         except tools.RecordingUnavailable as error:
-            if str(error) == "store-busy":
+            if error.args == ("store-busy",):
                 busy.append(True)
                 if not permanent:
                     release.set()
@@ -179,8 +179,9 @@ def test_terminal_flock_contention_has_finite_budget(tmp_path, monkeypatch, perm
     started = time.monotonic()
     try:
         if permanent:
-            with pytest.raises(tools.RecordingUnavailable, match="store-busy"):
+            with pytest.raises(tools.RecordingUnavailable) as failure:
                 writer.finish(returncode=-signal.SIGTERM)
+            assert failure.value.args == ("store-busy",)
         else:
             writer.finish(returncode=-signal.SIGTERM)
         assert time.monotonic() - started < 2
@@ -200,8 +201,9 @@ def test_terminal_conflict_never_adopts_newer_unrelated_facts(tmp_path):
     writer.update(pid=os.getpid())
     newer = dict(writer.record)
     writer.record = old
-    with pytest.raises(tools.RecordingUnavailable, match="revision-conflict"):
+    with pytest.raises(tools.RecordingUnavailable) as failure:
         writer.finish(returncode=0)
+    assert failure.value.args == ("revision-conflict",)
     assert store.read(newer["operationId"])["record"] == newer
     writer.close(); store.close()
 
@@ -243,8 +245,9 @@ def test_partial_replace_never_overwrites_newer_revision(tmp_path, monkeypatch):
         newer.append(other)
         raise OSError(errno.EIO, "after replaced snapshot and newer writer")
     monkeypatch.setattr(store, "_snapshot", replaced_then_conflicted)
-    with pytest.raises(tools.RecordingUnavailable, match="revision-conflict"):
+    with pytest.raises(tools.RecordingUnavailable) as failure:
         writer.finish(returncode=23)
+    assert failure.value.args == ("revision-conflict",)
     assert len(newer) == 1 and store.read(writer.record["operationId"])["record"] == newer[0]
     writer.close(); store.close()
 

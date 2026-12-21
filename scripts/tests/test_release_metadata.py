@@ -92,8 +92,9 @@ class TestReleaseMetadata(unittest.TestCase):
             with self.subTest(path=path):
                 after = metadata("0.3.3")
                 after[path] = text
-                with self.assertRaisesRegex(ValueError, "mirror check failed"):
+                with self.assertRaises(ValueError) as refused:
                     self.classify(after)
+                self.assertIsInstance(refused.exception.__cause__, (KeyError, TypeError, ValueError))
         for version in ("v0.3.3", "01.3.3", "0.3.3-beta", "bad"):
             with self.assertRaises(ValueError):
                 self.classify(metadata(version))
