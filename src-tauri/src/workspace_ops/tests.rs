@@ -13,9 +13,6 @@ fn read_task_lock(path: &Path) -> Option<LockInfo> {
         path,
     )
 }
-use super::selection_compat::{
-    read_workspace_root_from_state_file, LEGACY_REPOHUB_APP_SUPPORT_RELATIVE_DIR,
-};
 use super::template_drift::{check_owned_workspace_template, run_workspace_template_check};
 use super::*;
 use crate::app_paths::{set_account_home_override, set_process_uid_override};
@@ -2269,96 +2266,6 @@ fn test_load_persisted_workspace_root_survives_installer_root_home_drift() {
         "app-support path should use the current account home when HOME points at installer root"
     );
     assert_eq!(load_persisted_workspace_root(), Some(workspace));
-}
-
-#[test]
-fn test_load_persisted_workspace_root_migrates_valid_legacy_repohub_selection() {
-    let _guard = crate::test_support::env_guard();
-    let home = tempfile::tempdir().unwrap();
-    let _home = crate::test_support::HomeGuard::set(home.path());
-
-    let workspace = home.path().join("selected-workspace");
-    create_current_harness_root(&workspace);
-    let legacy_dir = home.path().join(LEGACY_REPOHUB_APP_SUPPORT_RELATIVE_DIR);
-    fs::create_dir_all(&legacy_dir).unwrap();
-    fs::write(
-        legacy_dir.join(WORKSPACE_STATE_FILE_NAME),
-        format!(
-            "{{\n  \"workspaceRoot\": {}\n}}\n",
-            json_string(&workspace.display().to_string())
-        ),
-    )
-    .unwrap();
-
-    let current_state = home
-        .path()
-        .join(PIVAN_APP_SUPPORT_RELATIVE_DIR)
-        .join(WORKSPACE_STATE_FILE_NAME);
-    assert!(!current_state.exists());
-
-    let legacy_state = legacy_dir.join(WORKSPACE_STATE_FILE_NAME);
-    let original_legacy = fs::read(&legacy_state).unwrap();
-    let loaded = load_persisted_workspace_root().expect("legacy selection should load");
-    assert_eq!(fs::read(&legacy_state).unwrap(), original_legacy);
-    assert_eq!(loaded, workspace);
-    assert_eq!(
-        read_workspace_root_from_state_file(&current_state),
-        Some(workspace)
-    );
-}
-
-#[test]
-fn test_load_persisted_workspace_root_does_not_migrate_over_malformed_current_state() {
-    let _guard = crate::test_support::env_guard();
-    let home = tempfile::tempdir().unwrap();
-    let _home = crate::test_support::HomeGuard::set(home.path());
-
-    let workspace = home.path().join("selected-workspace");
-    create_current_harness_root(&workspace);
-    let current_dir = home.path().join(PIVAN_APP_SUPPORT_RELATIVE_DIR);
-    fs::create_dir_all(&current_dir).unwrap();
-    let current_state = current_dir.join(WORKSPACE_STATE_FILE_NAME);
-    fs::write(&current_state, "not json {{{").unwrap();
-
-    let legacy_dir = home.path().join(LEGACY_REPOHUB_APP_SUPPORT_RELATIVE_DIR);
-    fs::create_dir_all(&legacy_dir).unwrap();
-    fs::write(
-        legacy_dir.join(WORKSPACE_STATE_FILE_NAME),
-        format!(
-            "{{\n  \"workspaceRoot\": {}\n}}\n",
-            json_string(&workspace.display().to_string())
-        ),
-    )
-    .unwrap();
-
-    assert!(load_persisted_workspace_root().is_none());
-    assert_eq!(fs::read_to_string(current_state).unwrap(), "not json {{{");
-}
-
-#[test]
-fn test_load_persisted_workspace_root_does_not_migrate_stale_legacy_selection() {
-    let _guard = crate::test_support::env_guard();
-    let home = tempfile::tempdir().unwrap();
-    let _home = crate::test_support::HomeGuard::set(home.path());
-
-    let legacy_dir = home.path().join(LEGACY_REPOHUB_APP_SUPPORT_RELATIVE_DIR);
-    fs::create_dir_all(&legacy_dir).unwrap();
-    fs::write(
-        legacy_dir.join(WORKSPACE_STATE_FILE_NAME),
-        format!(
-            "{{\n  \"workspaceRoot\": {}\n}}\n",
-            json_string(&home.path().join("deleted-workspace").display().to_string())
-        ),
-    )
-    .unwrap();
-
-    let current_state = home
-        .path()
-        .join(PIVAN_APP_SUPPORT_RELATIVE_DIR)
-        .join(WORKSPACE_STATE_FILE_NAME);
-
-    assert!(load_persisted_workspace_root().is_none());
-    assert!(!current_state.exists());
 }
 
 #[test]

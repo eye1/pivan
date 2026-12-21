@@ -10,28 +10,12 @@ describe("Pivan storage namespace", () => {
     localStorage.clear();
   });
 
-  it("prefers the Pivan key when both namespaces exist", () => {
+  it("reads and writes the Pivan key", () => {
     localStorage.setItem("pivan.sidebar-width", "420");
-    localStorage.setItem("repohub-gui.sidebar-width", "310");
-
     expect(getPivanStorageItem("sidebar-width")).toBe("420");
-  });
 
-  it("migrates a legacy value to the Pivan namespace", () => {
-    localStorage.setItem("repohub-gui.hide-done", "true");
-
-    expect(getPivanStorageItem("hide-done")).toBe("true");
-    expect(localStorage.getItem("pivan.hide-done")).toBe("true");
-    expect(localStorage.getItem("repohub-gui.hide-done")).toBeNull();
-  });
-
-  it("writes only the Pivan key and removes a legacy duplicate", () => {
-    localStorage.setItem("repohub-gui.default-pi-model", '"legacy"');
-
-    setPivanStorageItem("default-pi-model", '"current"');
-
-    expect(localStorage.getItem("pivan.default-pi-model")).toBe('"current"');
-    expect(localStorage.getItem("repohub-gui.default-pi-model")).toBeNull();
+    setPivanStorageItem("sidebar-width", "360");
+    expect(localStorage.getItem("pivan.sidebar-width")).toBe("360");
   });
 
   it("keeps preference updates usable when storage access is denied", () => {
@@ -47,13 +31,11 @@ describe("Pivan storage namespace", () => {
     }
   });
 
-  it("removes both namespaces so a disabled legacy flag cannot be resurrected", () => {
+  it("removes the Pivan key", () => {
     localStorage.setItem("pivan.test-flag", "on");
-    localStorage.setItem("repohub-gui.test-flag", "on");
 
     removePivanStorageItem("test-flag");
 
     expect(localStorage.getItem("pivan.test-flag")).toBeNull();
-    expect(localStorage.getItem("repohub-gui.test-flag")).toBeNull();
   });
 });

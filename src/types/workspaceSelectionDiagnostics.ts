@@ -12,7 +12,6 @@ type SelectionReadAttempt = {
   osError: number | null;
   workspaceRoot: string | null;
   workspaceValid: boolean | null;
-  legacyRecovery: string | null;
 };
 
 export type WorkspaceSelectionDiagnostics = {

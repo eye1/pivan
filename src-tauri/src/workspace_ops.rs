@@ -12,7 +12,6 @@ pub(crate) use storage_change::{begin_storage_change, remove_storage_entry};
 pub(crate) mod external_fallback;
 pub(crate) mod log_tail;
 mod screenshots;
-mod selection_compat;
 pub(crate) mod template_drift;
 pub(crate) mod template_repair;
 use adapters::NativeWorkspace;
@@ -558,11 +557,10 @@ pub(crate) fn pivan_worktree_root_info() -> PivanWorktreeRootInfo {
 }
 
 fn persisted_workspace_state_path() -> Option<PathBuf> {
-    persisted_workspace_state_path_for(PIVAN_APP_SUPPORT_RELATIVE_DIR)
-}
-
-fn persisted_workspace_state_path_for(relative_dir: &str) -> Option<PathBuf> {
-    pivan_app_support_home_dir().map(|home| home.join(relative_dir).join(WORKSPACE_STATE_FILE_NAME))
+    pivan_app_support_home_dir().map(|home| {
+        home.join(PIVAN_APP_SUPPORT_RELATIVE_DIR)
+            .join(WORKSPACE_STATE_FILE_NAME)
+    })
 }
 
 fn persist_workspace_selection(path: &Path) -> Result<(), String> {
@@ -591,17 +589,13 @@ fn persist_workspace_selection(path: &Path) -> Result<(), String> {
 }
 
 fn load_persisted_workspace_root() -> Option<PathBuf> {
-    use crate::workspace_selection_diagnostics::{self as diagnostics, SelectionReadOutcome};
+    use crate::workspace_selection_diagnostics as diagnostics;
     let Some(state_path) = persisted_workspace_state_path() else {
         diagnostics::record(diagnostics::SelectionReadAttempt::home_unavailable());
         return None;
     };
     let mut attempt = diagnostics::read_selection(&state_path);
-    let selected = if attempt.outcome == SelectionReadOutcome::Missing {
-        selection_compat::restore_missing_selection(&mut attempt)
-    } else {
-        attempt.workspace_root.as_deref().map(expand_home_path)
-    };
+    let selected = attempt.workspace_root.as_deref().map(expand_home_path);
     if let Some(root) = selected.as_ref() {
         attempt.workspace_root = Some(root.display().to_string());
         attempt.workspace_valid = Some(is_workspace_root(root));

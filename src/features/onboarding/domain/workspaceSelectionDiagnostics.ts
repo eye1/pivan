@@ -35,7 +35,6 @@ export function formatWorkspaceSelectionDiagnostics(
         `Workspace markers: ${attempt.workspaceValid ? "valid" : "not valid or inaccessible"}`,
       );
     }
-    if (attempt.legacyRecovery) lines.push(`Legacy recovery: ${attempt.legacyRecovery}`);
   }
   return lines.join("\n");
 }

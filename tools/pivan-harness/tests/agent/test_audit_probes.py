@@ -95,13 +95,15 @@ def test_repo_pattern_reads_skip_symlinks_and_preserve_config_order(probe_scope,
     app, workspace, _, _ = probe_scope
     outside = workspace.parent / "private-config.json"
     outside.write_text('{"keep_command_patterns": ["private"]}')
-    (workspace / app.probes.CONFIG_NAMES[0]).symlink_to(outside)
+    current = workspace / ".pivan-dev-process-audit.json"
+    current.symlink_to(outside)
     with monkeypatch.context() as patches:
         patches.setattr(Path, "read_text", Mock(side_effect=AssertionError("symlink config read")))
         _, keep, _ = app.probes.load_repo_patterns(workspace)
     assert keep == []
-    (workspace / app.probes.CONFIG_NAMES[1]).write_text('{"keep_command_patterns": ["keep1"], "always_review_command_patterns": ["review"]}')
-    (workspace / app.probes.CONFIG_NAMES[2]).write_text('{"keep_command_patterns": ["keep2"]}')
+    current.unlink()
+    current.write_text('{"keep_command_patterns": ["keep1"], "always_review_command_patterns": ["review"]}')
+    (workspace / ".rh-dev-process-audit.json").write_text('{"keep_command_patterns": ["keep2"]}')
     _, keep, review = app.probes.load_repo_patterns(workspace)
     assert keep == ["keep1", "keep2"] and review == ["review"]
 
