@@ -4,8 +4,8 @@ use super::live_process::stop_child;
 use super::session_catalog::materialize_pivan_session_catalog;
 use super::shell_context::{self, materialize_pi_rpc_shell_context};
 use super::{
-    default_session_dir_for_cwd, installed_harness_python, ownership, prompt_context,
-    require_app_support_dir, task_watch, LaunchOriginInput, PiRpcSessionHandle,
+    default_session_dir_for_cwd, installed_harness_python, ownership, primary_checkout,
+    prompt_context, require_app_support_dir, task_watch, LaunchOriginInput, PiRpcSessionHandle,
     PiRpcShellContextInput, RpcGlobalState, APP_SUPPORT_HOME_ERROR,
 };
 use crate::app_paths::{pivan_repositories_root, pivan_worktrees_root};
@@ -460,11 +460,19 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
 
     fn admit(&mut self) -> Result<Self::Lease, String> {
         (|| {
+            let task = task_path(self.shell_context.as_ref()).map(Path::new);
+            if self.origin.starts_task_worker(self.task_guidance_role) {
+                if let Some(message) =
+                    task.zip(pivan_repositories_root())
+                        .and_then(|(task, root)| {
+                            primary_checkout::refusal(&self.workspace_root, task, &root)
+                        })
+                {
+                    return Err(message);
+                }
+            }
             let lease = crate::task_resource_fence::admit(&self.workspace_root)?;
-            lease.invalidate(
-                &self.workspace_root,
-                task_path(self.shell_context.as_ref()).map(Path::new),
-            )?;
+            lease.invalidate(&self.workspace_root, task)?;
             Ok(lease)
         })()
         .map_err(|message| pre_spawn_rejection(self.session_id, message))

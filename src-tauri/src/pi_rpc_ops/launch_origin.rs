@@ -15,6 +15,16 @@ pub(super) enum LaunchOrigin<'a> {
     Creator(&'a crate::task_start::StartClaim),
 }
 
+impl LaunchOrigin<'_> {
+    pub(super) fn starts_task_worker(self, role: Option<&str>) -> bool {
+        match self {
+            Self::Ordinary => role == Some("task-worker"),
+            Self::Creator(_) => false,
+            Self::TaskStart(_) | Self::Successor(_) | Self::Repair(_) => true,
+        }
+    }
+}
+
 impl<'a> LaunchOriginInput<'a> {
     pub(super) fn resolve(
         self,

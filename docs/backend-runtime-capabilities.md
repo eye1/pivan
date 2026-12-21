@@ -81,6 +81,7 @@ argument precedence. Application contracts use no Tauri or native effect types.
   task-start/successor authority at spawn, records the process group and kills/waits
   on recording failure. It does not cache authority or retry. Shell context and
   late source-context reload are native.
+  [Worker checkout admission](#worker-source-checkout-admission) runs before preparation.
   Each spawned GUI Pi process receives the compiled questionnaire clarification
   asset alongside the skill-context append, not as a user prompt or terminal policy.
 - **Installation:** application captures native pipes, registers, then starts
@@ -142,6 +143,17 @@ argument precedence. Application contracts use no Tauri or native effect types.
 
 Tests cover preparation failure releasing admission, registration-failure
 cleanup and normal one-settlement streams separately from the edge cases above.
+
+## Worker source checkout admission
+
+[Primary checkout admission](../src-tauri/src/pi_rpc_ops/primary_checkout.rs)
+checks an unambiguous managed source primary for Kanban Start/Resume, successor
+and repair workers. An off-base or detached HEAD or in-progress Git operation
+returns the existing pre-spawn rejection with Terminal recovery steps. Ordinary
+and creator sessions skip it, as do missing or unreadable checkout observations.
+It neither invokes Git nor changes the checkout; worktree setup still owns dirt
+classification. Start records a failed attempt; Resume records the refusal in
+the trace without replacing the previous run or transcript.
 
 ## Provider authentication
 

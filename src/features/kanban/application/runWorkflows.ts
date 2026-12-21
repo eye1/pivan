@@ -8,6 +8,7 @@ import {
 import { PiRpcPreSpawnRejection } from "../../../shared/piRpcStartup";
 import type { KanbanTask as TaskSummary, TaskStartClaim } from "../domain/runContract";
 import type { KanbanStartRequest, KanbanRunCapabilities } from "./runCapabilities";
+import { launchKanbanResume } from "./launchKanbanResume";
 
 export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
   const { files, admission, sessions, preferences, codecs, facts, clock, formatError } = ports;
@@ -246,7 +247,7 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
           "Resolve the startup error, then use normal Start. No worker was spawned; no automatic retry.",
         resumePrompt: `Start ${task.id} after resolving the retained pre-spawn rejection.`,
         evidence: `Native pre-spawn rejection for ${rpcSessionId}: ${error.message}`,
-        traceSummary: `Startup for ${runId} rejected before spawn; exclusive claim can be released by its owner.`,
+        traceSummary: `Startup for ${runId} rejected before spawn: ${error.message}`,
       },
     });
     await writeKanbanAndTrace({
@@ -685,11 +686,13 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
       const history = await piRpcLoadSessionActivity(sessionPath);
       await currentRun(task, runId, previousPiSession, scheduler.piSessionPath);
       facts.connecting(rpcSessionId);
-      const cockpitSessionId = await piRpcStartSession(rpcSessionId, undefined, {
+      const cockpitSessionId = await launchKanbanResume(
+        ports,
+        task,
+        rpcSessionId,
         sessionPath,
-        sessionContext: buildTaskPiRpcShellContext(task),
-        ...(taskStartClaim ? { taskStartClaim } : {}),
-      });
+        taskStartClaim,
+      );
       await ports.preferences.restoreResume({
         sessionId: rpcSessionId,
         savedSettings: history.savedSettings,
