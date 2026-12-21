@@ -38,12 +38,6 @@
       "reason": "Keep the v1 envelope, decoding rules and typed refusal responses together for clients implementing the wire protocol."
     },
     {
-      "path": "docs/backend-architecture.md",
-      "section": "(file)",
-      "bytes": 78109,
-      "reason": "Split the capability contracts by subsystem, keeping the dependency rules and capability read map in an architecture entry guide."
-    },
-    {
       "path": "docs/editor-documents.md",
       "section": "## Read-only tool log previews",
       "bytes": 8427,
