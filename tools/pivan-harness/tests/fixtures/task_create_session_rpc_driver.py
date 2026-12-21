@@ -31,7 +31,7 @@ def name_creator(workspace, root, slug):
         raise RuntimeError("fixture self-naming helper refused; see creator-names.jsonl")
 
 
-def watch_smoke(workspace, root, message, emit, session):
+def watch_smoke(workspace, root, message, emit, session, steer_during_hold):
     global pending_prompt
     if not (root / "session-watch-smoke").is_file():
         return False
@@ -73,11 +73,15 @@ def watch_smoke(workspace, root, message, emit, session):
             emit(start)
         append(root / "watch-held.jsonl", {"session": str(session), "hold": command})
         deadline = time.monotonic() + 40
+        steered = False
         while time.monotonic() < deadline and not (root / "release-watch").exists():
+            if command == "hold" and steer_during_hold():
+                steered = True
             time.sleep(0.1)
         if end:
             emit(end)
-        assistant(emit, session, "Busy smoke turn released.")
+        if not steered:
+            assistant(emit, session, "Busy smoke turn released.")
     elif command == "settle":
         assistant(emit, session, target)
     else:
@@ -124,9 +128,9 @@ def record_coordinator_answer(workspace, message):
                            cwd=workspace, check=True, capture_output=True, timeout=10)
 
 
-def handle(workspace, root, message, emit, session, model, thinking):
+def handle(workspace, root, message, emit, session, model, thinking, steer_during_hold):
     global pending_prompt, awaiting_launch_answers
-    if watch_smoke(workspace, root, message, emit, session):
+    if watch_smoke(workspace, root, message, emit, session, steer_during_hold):
         return
     if session.name.startswith("kanban__"):
         append(root / "implementation.jsonl", {"session": str(session), "model": model["id"], "thinking": thinking})

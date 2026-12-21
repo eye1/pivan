@@ -671,6 +671,7 @@
       "domain:session_idle": "Decode saved session idle envelopes without depending on live watch policy."
     },
     "domain:pi_live": {
+      "domain:pi_history": "Build the live session delivery projection with the same pure format and values used to read saved deliveries.",
       "domain:session_idle": "Produce and retain the same envelope read from saved sessions."
     },
     "domain:watching": {

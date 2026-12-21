@@ -11,7 +11,7 @@ ACTIONS = {
     "task-subscribe": ("subscribe", "Watch a task for session idle events in this conversation."),
     "task-unsubscribe": ("unsubscribe", "Stop watching a task from this conversation."),
     "task-subscriptions": ("list", "List watched tasks (including stale paths) and delegated creator request IDs."),
-    "task-message": ("message", "Send direction or a coordinator decision. Task watchers receive the latest reply in session.idle. Unconfirmed settings changes withhold the message."),
+    "task-message": ("message", "Message a live session. JSON route: prompt (idle) or steer (busy). Queued is not delivered. Model and thinking changes are idle-only."),
 }
 
 

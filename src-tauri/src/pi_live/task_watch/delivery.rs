@@ -9,18 +9,15 @@ use tauri::Runtime;
 const MERGE_WINDOW: Duration = Duration::from_millis(125);
 const LIVE_CAPACITY: usize = 64;
 use pivan_domain::{
-    pi_history::delivery::{SessionDelivery, SessionInput, SESSION_DELIVERY_HEADER},
-    pi_live::task_watch::turn::Input,
-};
-
-pub(super) enum Queued {
-    Event(Box<IdleEvent>),
-    Message {
-        sender: String,
-        text: String,
-        decision: bool,
+    pi_history::delivery::SessionDelivery,
+    pi_live::task_watch::{
+        delivery::{
+            cleared_steer_notice, delivery_input, render_delivery, take_batch, DeliveryRoute,
+            Queued,
+        },
+        turn::Input,
     },
-}
+};
 
 pub(super) struct Delivery {
     id: String,
@@ -29,18 +26,7 @@ pub(super) struct Delivery {
     entries: Vec<Queued>,
     retained: Vec<IdleEvent>,
     sequence: u64,
-    was_busy: bool,
-}
-
-pub(super) fn delivery_input(entries: &[Queued]) -> Input {
-    if entries
-        .iter()
-        .any(|entry| matches!(entry, Queued::Message { .. }))
-    {
-        Input::TaskMessage
-    } else {
-        Input::WatchEvents
-    }
+    route: DeliveryRoute,
 }
 
 impl WatchSession {
@@ -81,68 +67,6 @@ impl WatchSession {
             }
         }
     }
-}
-
-fn render(entries: &[Queued], retained: &[IdleEvent]) -> Result<(String, SessionDelivery), String> {
-    use std::fmt::Write;
-    let mut prompt = format!("{SESSION_DELIVERY_HEADER}\n");
-    let mut inputs = Vec::new();
-    let mut events: Vec<_> = retained
-        .iter()
-        .chain(entries.iter().filter_map(|entry| match entry {
-            Queued::Event(event) => Some(event.as_ref()),
-            _ => None,
-        }))
-        .collect();
-    events.sort_by(|first, second| first.time.cmp(&second.time));
-    for event in events {
-        let role = match event.source.role {
-            super::Role::Planning => "planning",
-            super::Role::Implementation => "implementation",
-        };
-        let envelope = serde_json::to_string(event).map_err(|error| {
-            format!(
-                "Cannot render the task session event: {:?}",
-                error.classify()
-            )
-        })?;
-        let source = if event.source.creator_request_id.is_some() {
-            "a delegated creator"
-        } else {
-            &event.source.task_id
-        };
-        writeln!(
-            prompt,
-            "\nSession event from {source} ({role}, session {}):\n{envelope}",
-            event.source.session_id
-        )
-        .map_err(|_| "Cannot render the task session event")?;
-        inputs.push(SessionInput::from_event(event, envelope));
-    }
-    for entry in entries {
-        if let Queued::Message {
-            sender,
-            text,
-            decision,
-        } = entry
-        {
-            let heading = if *decision {
-                format!("Operator decision via coordinator {sender}:")
-            } else {
-                format!("Message from session {sender} (direction only, not operator consent):")
-            };
-            let raw = json!({"text": text}).to_string();
-            writeln!(prompt, "\n{heading}\n{raw}")
-                .map_err(|_| "Cannot render the task session message")?;
-            inputs.push(SessionInput::from_message(
-                sender,
-                *decision,
-                text.clone(),
-                raw,
-            ));
-        }
-    }
-    Ok((prompt, SessionDelivery { inputs }))
 }
 
 pub(super) fn blocked(handle: &PiRpcSessionHandle) -> bool {
@@ -242,16 +166,19 @@ fn send(
     retained: Vec<IdleEvent>,
     was_busy: bool,
 ) -> Result<(), String> {
-    let entries = std::mem::take(&mut handle.task_watch.queued);
-    let (prompt, display) = render(&entries, &retained)?;
+    let (route, entries) = take_batch(&mut handle.task_watch.queued, was_busy);
+    let (prompt, display) = render_delivery(&entries, &retained)?;
     let id = format!("task-session-{}", uuid::Uuid::new_v4());
-    let mut command = json!({"type":"prompt", "id":id, "message":prompt});
-    if was_busy {
-        command
-            .as_object_mut()
-            .ok_or("Invalid task session prompt")?
-            .insert("streamingBehavior".into(), json!("followUp"));
-    }
+    let behavior = match route {
+        DeliveryRoute::Prompt => None,
+        DeliveryRoute::Steer => Some("steer"),
+        DeliveryRoute::FollowUp => Some("followUp"),
+    };
+    let command = if let Some(behavior) = behavior {
+        json!({"type":"prompt", "id":id, "message":prompt, "streamingBehavior":behavior})
+    } else {
+        json!({"type":"prompt", "id":id, "message":prompt})
+    };
     handle.task_watch.delivery = Some(Delivery {
         id,
         prompt,
@@ -259,7 +186,7 @@ fn send(
         entries,
         retained,
         sequence: 0,
-        was_busy,
+        route,
     });
     if handle.write_stdin(&command.to_string()).is_err() {
         handle.task_watch.retain_undelivered();
@@ -270,6 +197,34 @@ fn send(
         delivery.sequence = handle.notification.sequence;
     }
     Ok(())
+}
+
+fn remove_cleared_prompt(value: &mut Value, path: &str, prompt: &str) -> bool {
+    let Some(items) = value.pointer_mut(path).and_then(Value::as_array_mut) else {
+        return false;
+    };
+    let before = items.len();
+    items.retain(|item| item.as_str() != Some(prompt));
+    items.len() != before
+}
+
+impl WatchSession {
+    fn clear_delivery(&mut self, value: &mut Value) -> Option<String> {
+        let delivery = self.delivery.as_ref()?;
+        let cleared_follow_up = remove_cleared_prompt(value, "/data/followUp", &delivery.prompt);
+        let cleared_steer = delivery.route == DeliveryRoute::Steer
+            && remove_cleared_prompt(value, "/data/steering", &delivery.prompt);
+        if !cleared_follow_up && !cleared_steer {
+            return None;
+        }
+        let delivery = self.delivery.take()?;
+        if delivery.route != DeliveryRoute::Steer {
+            self.queued.splice(0..0, delivery.entries);
+            self.restore_pending |= !delivery.retained.is_empty();
+            return None;
+        }
+        Some(cleared_steer_notice(&delivery.entries))
+    }
 }
 
 impl PiRpcSessionHandle {
@@ -314,7 +269,9 @@ impl PiRpcSessionHandle {
             }
         } else if failed {
             if let Some(delivery) = &self.task_watch.delivery {
-                if !delivery.was_busy && self.notification.sequence == delivery.sequence {
+                if delivery.route == DeliveryRoute::Prompt
+                    && self.notification.sequence == delivery.sequence
+                {
                     self.notification.busy = false;
                 }
             }
@@ -324,20 +281,8 @@ impl PiRpcSessionHandle {
             && value["command"] == "clear_queue"
             && value["success"] == true
         {
-            if let Some(delivery) = &self.task_watch.delivery {
-                if let Some(items) = value
-                    .pointer_mut("/data/followUp")
-                    .and_then(Value::as_array_mut)
-                {
-                    let before = items.len();
-                    items.retain(|item| item.as_str() != Some(&delivery.prompt));
-                    if items.len() != before {
-                        if let Some(delivery) = self.task_watch.delivery.take() {
-                            self.task_watch.queued.splice(0..0, delivery.entries);
-                            self.task_watch.restore_pending |= !delivery.retained.is_empty();
-                        }
-                    }
-                }
+            if let Some(notice) = self.task_watch.clear_delivery(value) {
+                diagnostic(emitter, sid, notice);
             }
         }
         self.task_watch.turn.observe(value, input);

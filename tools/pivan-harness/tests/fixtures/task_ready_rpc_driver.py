@@ -139,6 +139,7 @@ def run(prompt_handler=None):
     output_lock = threading.Lock()
     running = threading.Event()
     watch_smoke = (root / "session-watch-smoke").is_file()
+    steering = []
     followups = []
     queue_lock = threading.Lock()
 
@@ -146,32 +147,49 @@ def run(prompt_handler=None):
         with output_lock:
             print(json.dumps(value), flush=True)
 
+    def queue_update():
+        emit({"type": "queue_update", "steering": list(steering), "followUp": list(followups)})
+
+    def steer_during_hold():
+        with queue_lock:
+            if not steering:
+                return False
+            message = steering.pop(0)
+            queue_update()
+        emit({"type": "turn_start"})
+        deliver(message)
+        return True
+
+    def deliver(message):
+        try:
+            if watch_smoke:
+                user = {"role": "user", "content": [{"type": "text", "text": message}], "timestamp": int(time.time() * 1000)}
+                emit({"type": "message_start", "message": user})
+                append_history(session, {"type": "message", "id": uuid.uuid4().hex, "message": user})
+            if prompt_handler is not None:
+                prompt_handler(workspace, root, message, emit, session, model, thinking, steer_during_hold)
+            elif "PIVAN_TASK_CREATED_CHANNEL" in os.environ:
+                creator_prompt(workspace, root, session, message)
+            else:
+                append(root / "implementation.jsonl", {"session": str(session), "prompt": message, "model": model["id"], "thinking": thinking})
+        except Exception as error:
+            append(root / "fixture-errors.jsonl", {"error": str(error)})
+            emit({"type": "error", "message": str(error)})
+
     def prompt(message):
+        emit({"type": "agent_start"})
         while True:
-            try:
-                emit({"type": "agent_start"})
-                if watch_smoke:
-                    user = {"role": "user", "content": [{"type": "text", "text": message}], "timestamp": int(time.time() * 1000)}
-                    emit({"type": "message_start", "message": user})
-                    append_history(session, {"type": "message", "id": uuid.uuid4().hex, "message": user})
-                if prompt_handler is not None:
-                    prompt_handler(workspace, root, message, emit, session, model, thinking)
-                elif "PIVAN_TASK_CREATED_CHANNEL" in os.environ:
-                    creator_prompt(workspace, root, session, message)
-                else:
-                    append(root / "implementation.jsonl", {"session": str(session), "prompt": message, "model": model["id"], "thinking": thinking})
-            except Exception as error:
-                append(root / "fixture-errors.jsonl", {"error": str(error)})
-                emit({"type": "error", "message": str(error)})
-            emit({"type": "agent_end", "messages": []})
+            deliver(message)
             with queue_lock:
-                if followups:
-                    message = followups.pop(0)
-                    emit({"type": "queue_update", "steering": [], "followUp": list(followups)})
-                else:
+                pending = steering or followups
+                if not pending:
+                    emit({"type": "agent_end", "messages": []})
                     running.clear()
                     emit({"type": "agent_settled"})
                     return
+                message = pending.pop(0)
+                queue_update()
+            emit({"type": "turn_start"})
 
     for line in sys.stdin:
         request = json.loads(line)
@@ -208,7 +226,7 @@ def run(prompt_handler=None):
                 session_id = json.loads(history.readline())["id"]
             with queue_lock:
                 data = {"sessionName": name, "sessionFile": str(session), "sessionId": session_id,
-                        "isStreaming": running.is_set(), "isCompacting": False, "pendingMessageCount": len(followups),
+                        "isStreaming": running.is_set(), "isCompacting": False, "pendingMessageCount": len(steering) + len(followups),
                         "model": model, "thinkingLevel": thinking, "messageCount": 0}
         elif kind == "get_available_models":
             data = {"models": catalog}
@@ -223,10 +241,13 @@ def run(prompt_handler=None):
         elif kind == "set_model":
             data = model
         with queue_lock:
-            if watch_smoke and kind == "prompt" and running.is_set() and request.get("streamingBehavior") == "followUp":
-                followups.append(request.get("message", ""))
-                append(root / "watch-followups.jsonl", {"session": str(session), "message": followups[-1]})
-                emit({"type": "queue_update", "steering": [], "followUp": list(followups)})
+            route = request.get("streamingBehavior")
+            if watch_smoke and kind == "prompt" and running.is_set() and route in {"steer", "followUp"}:
+                pending, capture = (steering, "watch-steers.jsonl") if route == "steer" else (followups, "watch-followups.jsonl")
+                message = request.get("message", "")
+                pending.append(message)
+                append(root / capture, {"session": str(session), "message": message})
+                queue_update()
                 data = {"disposition": "queued"}
             emit({"type": "response", "command": kind, "id": request.get("id"), "success": True, "data": data})
             if kind == "prompt" and data.get("disposition") != "queued":

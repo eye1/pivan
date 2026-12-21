@@ -438,19 +438,23 @@ impl Attempt {
         };
         let mut attempted = false;
         match self.apply(state, message, selection, &prior, &mut attempted) {
-            Ok(actual) => (
-                json!({"status":"ok","delivery":"queued","sessionId":self.route.target,(key):self.route.reference,"applied":actual.receipt()}),
-                Some(format!(
-                    "{} {} by coordinator {}; message queued.",
-                    if actual.model == prior.model {
-                        "Settings confirmed for"
-                    } else {
-                        "Model switched to"
-                    },
-                    actual.label(),
-                    self.caller
-                )),
-            ),
+            Ok(actual) => {
+                let mut receipt = self.route.queued_receipt(false);
+                receipt.insert("applied".into(), actual.receipt());
+                (
+                    Value::Object(receipt),
+                    Some(format!(
+                        "{} {} by coordinator {}; message queued.",
+                        if actual.model == prior.model {
+                            "Settings confirmed for"
+                        } else {
+                            "Model switched to"
+                        },
+                        actual.label(),
+                        self.caller
+                    )),
+                )
+            }
             Err(reason) if !attempted => reject(reason),
             Err(reason) => {
                 let observed = self

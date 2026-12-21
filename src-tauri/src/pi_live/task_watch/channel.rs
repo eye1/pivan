@@ -1,13 +1,11 @@
 use super::{
-    close,
-    delivery::{self, Queued},
-    diagnostic, store, task_reference, Binding, EventLoopEmitter, PiRpcSessionHandle, Role,
-    Sessions,
+    close, delivery, diagnostic, store, task_reference, Binding, EventLoopEmitter,
+    PiRpcSessionHandle, Role, Sessions,
 };
 use crate::task_created::notification::{identity, Notification};
-use pivan_domain::task_authority::StartSelection;
+use pivan_domain::{pi_live::task_watch::delivery::Queued, task_authority::StartSelection};
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 use std::{
     fs::{self, File},
     io::Read,
@@ -64,6 +62,19 @@ pub(super) struct Route {
     pub(super) key: &'static str,
     pub(super) reference: String,
     decision: bool,
+}
+
+impl Route {
+    pub(super) fn queued_receipt(&self, busy: bool) -> Map<String, Value> {
+        let route = if busy { "steer" } else { "prompt" };
+        Map::from_iter([
+            ("status".into(), json!("ok")),
+            ("delivery".into(), json!("queued")),
+            ("route".into(), json!(route)),
+            ("sessionId".into(), json!(self.target)),
+            (self.key.into(), json!(self.reference)),
+        ])
+    }
 }
 
 type Handles = std::collections::HashMap<String, PiRpcSessionHandle>;
@@ -391,8 +402,7 @@ fn apply(
             }) {
                 return Err("Target session inbox is full; wait for it to drain before sending a new message".into());
             }
-            let key = route.key;
-            let receipt = json!({"status":"ok", "delivery":"queued", "sessionId":route.target, (key):route.reference});
+            let receipt = Value::Object(route.queued_receipt(handle.notification.busy));
             return Ok((receipt, Some(FollowUp::Deliver(route.target))));
         }
     };

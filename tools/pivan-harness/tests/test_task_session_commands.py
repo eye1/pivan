@@ -61,6 +61,8 @@ def test_session_watch_shell_submits_to_live_origin(tmp_path, monkeypatch, comma
             name = request.name.removeprefix("request-")
             request.rename(inbox / f"claim-{name}")
             outcome = {"status": status}
+            if command == "task-message":
+                outcome.update(delivery="queued", route="steer" if "--creator" in args else "prompt")
             if status in {"refused", "unknown"}:
                 outcome["reason"] = "Smoke fixture reason"
             publish(inbox / f"outcome-{name}", outcome)
