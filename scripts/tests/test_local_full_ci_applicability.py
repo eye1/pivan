@@ -77,18 +77,27 @@ class TestLocalFullCiApplicability(unittest.TestCase):
             self.assertFalse(result.to_payload(tier)['app_build_required'])
         self.assert_decision(['docs/adr/README.md'], profile='exempt', required=False)
 
+    def test_foreign_source_reader_is_added_to_its_original_local_domain(self):
+        self.assert_decision(['src-tauri/src/pi_rpc_ops/session_launch.rs'], profile='full', domains=('frontend', 'rust'))
+        self.assert_decision(['src/shared/piResumeContinue.ts'], profile='full', domains=('frontend', 'rust'))
+        self.assert_decision(['src-tauri/src/lib.rs'], profile='rust', domains=('rust',))
+
     def test_missing_registry_selects_full_local_profile(self):
         with mock.patch.object(doc_test_inputs, 'REGISTRY', Path(__file__).with_suffix('.nonexistent.json')):
             result = self.assert_decision(['docs/guide.md'], profile='full', domains=('frontend', 'harness', 'rust'))
         self.assertTrue(result.classification_failed)
 
     def test_real_scaffold_seeds_and_embedding_keep_native_coverage(self):
-        for path in ["src-tauri/workspace-scaffold/scaffold-ownership.json",
-                     "src-tauri/workspace-scaffold/.githooks/pre-commit",
-                     "src-tauri/workspace-scaffold/config.json", "src-tauri/build.rs"]:
-            result = self.assert_decision([path, "src-tauri/workspace-scaffold/AGENTS.md"],
-                                         profile="full", domains=("harness", "rust"))
-            self.assertIn("Rust build", result.stages_for("final"))
+        for path, domains in (
+            ("src-tauri/workspace-scaffold/scaffold-ownership.json", ("frontend", "harness", "rust")),
+            ("src-tauri/workspace-scaffold/.githooks/pre-commit", ("harness", "rust")),
+            ("src-tauri/workspace-scaffold/config.json", ("harness", "rust")),
+            ("src-tauri/build.rs", ("frontend", "harness", "rust")),
+        ):
+            with self.subTest(path=path):
+                result = self.assert_decision([path, "src-tauri/workspace-scaffold/AGENTS.md"],
+                                              profile="full", domains=domains)
+                self.assertIn("Rust build", result.stages_for("final"))
 
     def test_multi_domain_fails_closed_to_full_profile(self):
         result = self.assert_decision(["src/App.tsx", "src-tauri/src/lib.rs"], profile="full", domains=("frontend", "rust"))
@@ -204,16 +213,14 @@ class TestLocalFullCiApplicability(unittest.TestCase):
 
     def test_assembly_risks_add_app_only_without_unrelated_domains(self):
         risks = {
-            "rust": ["src-tauri/tauri.conf.json", "src-tauri/build.rs", "src-tauri/Cargo.lock",
-                     "src-tauri/Cargo.toml", "src-tauri/src/lib.rs", "src-tauri/src/dock_icon.m",
+            "rust": ["src-tauri/Cargo.lock", "src-tauri/Cargo.toml", "src-tauri/src/lib.rs", "src-tauri/src/dock_icon.m",
                      "src-tauri/capabilities/default.json", "src-tauri/icons/icon.icns",
-                     "src-tauri/icons/README.md", "src-tauri/new-resource/config.json",
-                     "src-tauri/bundled-pi-cli/package.json", "src-tauri/bundled-pi-cli/package-lock.json",
-                     "src-tauri/workspace-scaffold/scaffold-ownership.json"],
+                     "src-tauri/icons/README.md", "src-tauri/new-resource/config.json"],
             "frontend": ["vite.config.ts", "index.html", "tsconfig.app.json"],
             "full": ["package-lock.json", "scripts/prepare-bundled-pi-cli.sh", "public/help.md",
-                     "src-tauri/harness-skills/.agents/skills/task/SKILL.md",
-                     "build-prod.sh", "scripts/new-build.sh"],
+                     "src-tauri/harness-skills/.agents/skills/task/SKILL.md", "src-tauri/tauri.conf.json", "src-tauri/build.rs",
+                     "src-tauri/bundled-pi-cli/package.json", "src-tauri/bundled-pi-cli/package-lock.json",
+                     "src-tauri/workspace-scaffold/scaffold-ownership.json", "build-prod.sh", "scripts/new-build.sh"],
         }
         for profile, paths in risks.items():
             for path in paths:

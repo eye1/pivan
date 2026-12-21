@@ -8,11 +8,12 @@ import sys
 if __name__ == '__main__':
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from scripts.doc_test_inputs import DocTestInput, is_routable_doc, load_doc_test_inputs
+from scripts.ci_path_classifier import hosted_source_domains, is_docs_or_release_asset
+from scripts.doc_test_inputs import DOMAINS, DocTestInput, is_routable_doc, load_doc_test_inputs
 from scripts.doc_test_readers import read_inputs, reader_domain
 
 ROOT = Path(__file__).resolve().parents[1]
-RULE = 'doc test inputs'
+RULE = 'test inputs'
 
 
 def repo_check_readers(workflow: str) -> set[str]:
@@ -32,22 +33,28 @@ def repo_check_readers(workflow: str) -> set[str]:
 def discover(root: Path, tracked: Iterable[str], always_run: set[str]) -> dict[str, set[str]]:
     files = set(tracked)
     directories = {str(parent) for path in files if is_routable_doc(path) for parent in PurePosixPath(path).parents}
+    foreign = {domain: set() for domain in DOMAINS}
+    for path in files:
+        owners = hosted_source_domains(path) if not is_docs_or_release_asset(path) else set()
+        if owners:
+            for domain in DOMAINS - owners:
+                foreign[domain].add(path)
     found = {}
     for reader in sorted(files - always_run):
-        if reader_domain(reader):
-            inputs = read_inputs(reader, (root / reader).read_text(encoding='utf-8'), directories)
+        if domain := reader_domain(reader):
+            inputs = read_inputs(reader, (root / reader).read_text(encoding='utf-8'), directories, foreign[domain])
             if inputs:
                 found[reader] = inputs
     return found
 
 
 def matches_read(row: DocTestInput, path: str) -> bool:
-    return row.matches(path) and (not path.endswith('/') or row.path == path)
+    return row.prefix and row.path == path if path.endswith('/') else row.matches(path)
 
 
 def violations(registry: Iterable[DocTestInput], reads: Mapping[str, set[str]]) -> list[str]:
     rows = tuple(registry)
-    missing = [f'{reader}: {path}: {RULE}: add a row for {reader_domain(reader)} or stop reading the doc'
+    missing = [f'{reader}: {path}: {RULE}: add a row for {reader_domain(reader)} or stop reading this input'
                for reader, paths in sorted(reads.items()) for path in sorted(paths)
                if not any(row.reader == reader and reader_domain(reader) in row.domains and matches_read(row, path)
                           for row in rows)]
@@ -70,7 +77,7 @@ def main() -> int:
         print(error, file=sys.stderr)
     if errors:
         return 1
-    print(f'Doc test inputs: {len(registry)} registrations match test readers')
+    print(f'Test inputs: {len(registry)} registrations match test readers')
     return 0
 
 

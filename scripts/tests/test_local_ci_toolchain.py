@@ -530,7 +530,7 @@ class TestLocalCiToolchain(unittest.TestCase):
                         self.assertFalse(any("pytest" in args for _, args in checks))
 
     def test_app_assembly_failure_is_fatal_for_narrow_and_full(self):
-        paths_cases = ["src-tauri/tauri.conf.json", "vite.config.ts"]
+        paths_cases = ["src-tauri/Cargo.toml", "vite.config.ts"]
         if BASH_32:
             paths_cases.append("package-lock.json")
         for paths in paths_cases:

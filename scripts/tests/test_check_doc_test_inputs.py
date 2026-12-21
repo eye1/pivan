@@ -17,10 +17,10 @@ class TestDocTestInputs(unittest.TestCase):
     def test_detects_new_literal_reads_and_stale_rows(self):
         reads = {READER: read_inputs(READER, f'readFileSync("{GUIDE}", "utf8")', {'docs'})}
         self.assertEqual(len(violations((), reads)), 1)
-        self.assertIn(f'{READER}: {GUIDE}: doc test inputs: add a row', violations((), reads)[0])
+        self.assertIn(f'{READER}: {GUIDE}: test inputs: add a row', violations((), reads)[0])
         registry = registry_for({'path': GUIDE, 'domains': ['node'], 'reader': READER})
         self.assertEqual(violations(registry, reads), [])
-        self.assertIn(f'{READER}: {GUIDE}: doc test inputs: remove the row', violations(registry, {})[0])
+        self.assertIn(f'{READER}: {GUIDE}: test inputs: remove the row', violations(registry, {})[0])
         self.assertIn('add a row for node', violations(
             registry_for({'path': GUIDE, 'domains': ['rust'], 'reader': READER}), reads)[0])
 
@@ -50,13 +50,41 @@ class TestDocTestInputs(unittest.TestCase):
             with self.subTest(source=source):
                 self.assertEqual(read_inputs(reader, source, {'docs'}), expected)
 
+    def test_node_read_of_native_launch_source_needs_exact_route(self):
+        path = 'src-tauri/src/pi_rpc_ops/session_launch.rs'
+        source = ('const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");\n'
+                  'expect(/literal\' quote in a regex/).toBeDefined();\n'
+                  f'readFileSync(resolve(repoRoot, "{path}"), "utf8");\n'
+                  'readFileSync(resolve(fixtureRoot, "src-tauri/src/not-from-repo.rs"), "utf8");')
+        reads = {READER: read_inputs(READER, source, set(), {path, 'src-tauri/src/not-from-repo.rs'})}
+        self.assertEqual(reads[READER], {path})
+        self.assertIn(f'{READER}: {path}: test inputs: add a row for node', violations((), reads)[0])
+        registry = registry_for({'path': path, 'domains': ['node'], 'reader': READER})
+        self.assertEqual(violations(registry, reads), [])
+
+    def test_source_scan_catches_foreign_literal_globs_and_rust_includes(self):
+        path = 'tools/pivan-harness/runtime/fixture.py'
+        reader = 'src-tauri/src/sample/tests.rs'
+        source = ('include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../tools/pivan-harness/runtime/fixture.py"));\n'
+                  'Path::new(env!("CARGO_MANIFEST_DIR")).join("../tools/pivan-harness/runtime/not_read.py");')
+        self.assertEqual(read_inputs(reader, source, set(), {path, 'tools/pivan-harness/runtime/not_read.py'}), {path})
+        self.assertEqual(read_inputs('scripts/tests/test_reader.py', 'Path("src-tauri/src").glob("*.rs")', set(),
+                                     {'src-tauri/src/lib.rs', 'src-tauri/src/outer/inner.rs'}), {'src-tauri/src/lib.rs'})
+
+    def test_doc_prefix_does_not_match_native_config_in_the_same_directory(self):
+        prefix = 'src-tauri/harness-skills/'
+        registry = registry_for({'prefix': prefix, 'domains': ['node'], 'reader': READER, 'reason': 'Walk skill docs'})
+        with patch.object(doc_test_inputs, 'load_doc_test_inputs', return_value=registry):
+            self.assertEqual(doc_test_inputs.registered_input_domains([prefix + 'skill.md', prefix + 'package.json']),
+                             {prefix + 'skill.md': {'node'}})
+
     def test_reasoned_prefix_is_stale_when_reader_no_longer_walks_it(self):
         registry = registry_for({'prefix': 'docs/recipes/', 'domains': ['node'], 'reader': READER, 'reason': 'Walk recipes'})
         self.assertEqual(violations(registry, {READER: {'docs/recipes/'}}), [])
         self.assertIn('remove the row', violations(registry, {READER: {'docs/recipes/one.md'}})[0])
 
-    def test_non_docs_and_release_assets_cannot_broaden_routing(self):
-        for path in ('src/app.ts', 'release-notes/note.md', '.github/pr-assets/sample.md', 'docs/../README.md'):
+    def test_release_assets_and_invalid_paths_cannot_broaden_routing(self):
+        for path in ('RELEASE_NOTES.md', 'release-notes/note.md', '.github/pr-assets/sample.md', 'docs/../README.md'):
             with self.subTest(path=path), self.assertRaises(ValueError):
                 registry_for({'path': path, 'domains': ['node'], 'reader': READER})
 
@@ -70,4 +98,4 @@ class TestDocTestInputs(unittest.TestCase):
     def test_unreadable_registry_is_not_an_empty_registry(self):
         with patch.object(doc_test_inputs, 'REGISTRY', Path(__file__).with_suffix('.nonexistent.json')):
             with self.assertRaisesRegex(ValueError, 'nonexistent.json'):
-                doc_test_inputs.doc_input_domains([GUIDE])
+                doc_test_inputs.registered_input_domains([GUIDE])
