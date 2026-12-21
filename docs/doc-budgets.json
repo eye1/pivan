@@ -140,24 +140,6 @@
       "reason": "Split slice boundaries by state family and route the feature-specific tables from the state overview."
     },
     {
-      "path": "docs/task-scratch.md",
-      "section": "(file)",
-      "bytes": 50566,
-      "reason": "Separate resource-specific retention safeguards from scratch categories and the everyday close-time read map."
-    },
-    {
-      "path": "docs/task-scratch.md",
-      "section": "## Explicit recovery and disposable categories",
-      "bytes": 6949,
-      "reason": "Separate explicit evidence recovery from resource-category placement and disposable output lifetimes."
-    },
-    {
-      "path": "docs/task-scratch.md",
-      "section": "## Warning-first pre-close hygiene",
-      "bytes": 8842,
-      "reason": "Separate the executable-tree declaration format from the operator-facing hygiene and close-time prerequisites."
-    },
-    {
       "path": "docs/task-successors.md",
       "section": "## Guided creation recipe",
       "bytes": 7705,
