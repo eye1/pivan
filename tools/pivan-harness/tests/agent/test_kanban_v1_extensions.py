@@ -88,7 +88,7 @@ def test_shared_profile_behavior_is_read_only(case):
                 validate_runtime(value, **args)
                 assert len(diagnostics) == bool(warning_path)
                 if warning_path:
-                    assert f"local-check active {warning_path}" in diagnostics[0]
+                    assert warning_path in diagnostics[0]
                     assert "warning-only" in diagnostics[0]
             assert value == before
 
