@@ -45,14 +45,35 @@ function setInputValue(target: HTMLElement, value: string): boolean {
 function pointerSelector({
   event,
   selector,
+  x,
+  y,
 }: Extract<DevBridgeCommand, { type: "pointer-selector" }>): DevBridgeResult {
   if (!import.meta.env.DEV) return fail("pointer-selector requires development mode");
-  if (!["pointerover", "pointerout", "pointerdown", "pointerup"].includes(event)) {
-    return fail("pointer-selector requires pointerover, pointerout, pointerdown or pointerup");
+  if (!["pointerover", "pointerout", "pointerdown", "pointerup", "mousemove"].includes(event)) {
+    return fail("pointer-selector requires a supported pointer event or mousemove");
   }
   if (!selector) return fail("pointer-selector requires selector");
   const target = selectorTarget(selector);
   if (!target) return fail("pointer-selector target not found", { selector });
+  if (event === "mousemove") {
+    const rect = target.getBoundingClientRect();
+    if (
+      typeof x !== "number" ||
+      typeof y !== "number" ||
+      !Number.isFinite(x) ||
+      !Number.isFinite(y) ||
+      x < 0 ||
+      y < 0 ||
+      x > rect.width ||
+      y > rect.height
+    ) {
+      return fail("mousemove coordinates must be within the target");
+    }
+    target.dispatchEvent(
+      new MouseEvent(event, { bubbles: true, clientX: rect.left + x, clientY: rect.top + y }),
+    );
+    return { ok: true, selector, event, x, y };
+  }
   target.dispatchEvent(
     new PointerEvent(event, {
       bubbles: true,
