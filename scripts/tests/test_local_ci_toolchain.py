@@ -509,18 +509,24 @@ class TestLocalCiToolchain(unittest.TestCase):
         for paths in cases:
             for tier in ("fast", "final"):
                 with self.subTest(paths=paths, tier=tier):
+                    (self.root / "commands.jsonl").unlink(missing_ok=True)
                     decision = evaluate(paths)
-                    output = self.run_ci(tier=tier, PROBE_PATHS="|".join(paths))
-                    self.assertEqual(re.findall(r"^━━━ (.*?) ━━━$", output, re.M),
-                                     ["Classification", *decision.stages_for(tier)])
+                    stages = ["Classification", *decision.stages_for(tier)]
+                    unsupported_bash = not BASH_32 and "Bash 3.2 compatibility" in stages
+                    output = self.run_ci(tier=tier, PROBE_PATHS="|".join(paths), success=not unsupported_bash)
+                    expected = tier == "final" and decision.app_build_required
+                    if unsupported_bash:
+                        stages = stages[:stages.index("Bash 3.2 compatibility") + 1]
+                        self.assertEqual(self.last_result.returncode, 1)
+                        self.assertNotIn("profile passed", output)
+                        expected = False
+                    self.assertEqual(re.findall(r"^━━━ (.*?) ━━━$", output, re.M), stages)
                     checks = self.selected_checks()
                     self.assertEqual(len(checks), len(set(checks)), checks)
-                    expected = tier == "final" and decision.app_build_required
                     self.assertEqual(checks.count(app_command), int(expected))
                     if decision.profile == "rust":
                         self.assertNotIn(("npm", ("test",)), checks)
                         self.assertFalse(any("pytest" in args for _, args in checks))
-                    (self.root / "commands.jsonl").unlink()
 
     def test_app_assembly_failure_is_fatal_for_narrow_and_full(self):
         paths_cases = ["src-tauri/tauri.conf.json", "vite.config.ts"]
