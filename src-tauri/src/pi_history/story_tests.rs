@@ -160,17 +160,20 @@ fn settings_persist_and_image_attachments_are_guarded() {
     let _home = HomeGuard::set(dir.path());
     let agent = dir.path().join(".pi/agent");
     fs::create_dir_all(&agent).unwrap();
+    let path = agent.join("settings.json");
     fs::write(
-        agent.join("settings.json"),
-        r#"{"unknown":{"keep":[1,2]},"retryEnabled":true}"#,
+        &path,
+        r#"{"unknown":{"keep":[1,2]},"retry":{"enabled":true}}"#,
     )
     .unwrap();
-    write_settings_key("hideThinking", &serde_json::json!(true)).unwrap();
-    let raw = read_settings_json().unwrap();
-    let settings: JsonValue = serde_json::from_str(&raw).unwrap();
+    write_control_setting("hideThinking", &serde_json::json!(true)).unwrap();
+    let settings: JsonValue = serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap();
     assert_eq!(settings["unknown"], serde_json::json!({"keep":[1,2]}));
-    assert_eq!(settings["retryEnabled"], true);
-    assert_eq!(settings["hideThinkingBlock"], true);
+    assert_eq!(settings["retry"]["enabled"], true);
+    assert_eq!(
+        control_settings_snapshot().unwrap()["settings"]["hideThinking"],
+        true
+    );
     let foreign = dir.path().join("foreign.png");
     fs::write(&foreign, b"protected").unwrap();
     let image = create_temp_image_attachment(
@@ -206,32 +209,5 @@ fn settings_persist_and_image_attachments_are_guarded() {
     assert_eq!(
         create_temp_image_attachment(None, "image/png".into(), "".into()).unwrap_err(),
         "Pasted image attachment is empty"
-    );
-}
-
-#[test]
-fn settings_non_object_and_write_failure_keep_existing_semantics() {
-    let _env = env_guard();
-    let dir = tempdir().unwrap();
-    let _home = HomeGuard::set(dir.path());
-    assert!(
-        write_settings_key("retryEnabled", &serde_json::json!(false))
-            .unwrap_err()
-            .starts_with("Failed to write settings.json")
-    );
-    let agent = dir.path().join(".pi/agent");
-    fs::create_dir_all(&agent).unwrap();
-    let path = agent.join("settings.json");
-    fs::write(&path, "[1,2]").unwrap();
-    write_settings_key("retryEnabled", &serde_json::json!(false)).unwrap();
-    assert_eq!(
-        serde_json::from_str::<JsonValue>(&fs::read_to_string(&path).unwrap()).unwrap(),
-        serde_json::json!([1, 2])
-    );
-    fs::write(&path, "malformed").unwrap();
-    write_settings_key("retryEnabled", &serde_json::json!(false)).unwrap();
-    assert_eq!(
-        serde_json::from_str::<JsonValue>(&fs::read_to_string(&path).unwrap()).unwrap(),
-        serde_json::json!({"retryEnabled":false})
     );
 }

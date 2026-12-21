@@ -1,12 +1,4 @@
 use serde_json::Value as JsonValue;
-pub fn frontend_to_settings_key(key: &str) -> &str {
-    match key {
-        "thinkingLevel" => "defaultThinkingLevel",
-        "hideThinking" => "hideThinkingBlock",
-        "autoResizeImages" => "imageAutoResize",
-        _ => key,
-    }
-}
 
 pub fn control_path(key: &str) -> Result<(&str, Option<&str>, bool), String> {
     match key {

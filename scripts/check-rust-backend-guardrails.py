@@ -1116,7 +1116,7 @@ def check_readiness_boundaries(paths: list[Path]) -> list[str]:
 
 def check_pi_history_boundaries(paths: list[Path]) -> list[str]:
     violations = []
-    migrated = r"(?:frontend_to_settings_key|hydrated_entry_matches|bounded_session_activity_entries|supported_prompt_image_mime_type|prompt_image_extension|compute_edit_hunks|compute_write_hunks|diff_payload_from_lines)"
+    migrated = r"(?:hydrated_entry_matches|bounded_session_activity_entries|supported_prompt_image_mime_type|prompt_image_extension|compute_edit_hunks|compute_write_hunks|diff_payload_from_lines)"
     for path in paths:
         text = "\n".join(line for _, line in production_lines(path))
         if re.search(r"\bfn\s+" + migrated + r"\s*\(", text):

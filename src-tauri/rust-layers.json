@@ -155,7 +155,7 @@
     },
     {
       "path": "src/pi_history.rs",
-      "bytes": 10950,
+      "bytes": 10755,
       "reason": "Bounds the native transcript cursor, snapshot reads, session catalog and settings adapters."
     },
     {
