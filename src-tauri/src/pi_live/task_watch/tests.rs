@@ -144,9 +144,12 @@ fn messages_and_mixed_deliveries_report_normal_error_and_stop() {
 }
 
 #[test]
-fn a_delivered_follow_up_does_not_replace_the_real_turn_response() {
+fn a_message_replaces_the_prior_reply_but_a_watch_event_does_not() {
     let mut turn = Turn::default();
-    for input in [Input::WatchEvents, Input::TaskMessage] {
+    for (input, expected) in [
+        (Input::WatchEvents, "real"),
+        (Input::TaskMessage, "injected"),
+    ] {
         turn.observe(&json!({"type":"agent_start"}), Input::Direct);
         turn.observe(
             &json!({"type":"message_start","message":{"role":"user"}}),
@@ -166,7 +169,7 @@ fn a_delivered_follow_up_does_not_replace_the_real_turn_response() {
         );
         assert!(turn.injected());
         assert!(!turn.event_only());
-        assert_eq!(turn.settle(false).unwrap().1.text, "real");
+        assert_eq!(turn.settle(false).unwrap().1.text, expected);
         assert!(turn.settle(false).is_none());
     }
 }
