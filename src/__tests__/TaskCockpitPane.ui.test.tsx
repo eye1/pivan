@@ -147,7 +147,7 @@ it.each(["edit", "write"])(
       fireEvent.click(tab);
       expect(tab).toHaveAttribute("aria-pressed", "true");
       expect(within(header).getByText(`${task.id} — ${task.slug}`)).toBeVisible();
-      expect(within(header).getByRole("checkbox", { name: "Tool-boundary guard" })).toBeVisible();
+      expect(within(header).getByRole("button", { name: "Tool-boundary guard" })).toBeVisible();
       expect(header).not.toHaveTextContent(path);
       expect(
         header.querySelector(".task-cockpit-live-row, .agent-activity-dot, .status-details-toggle"),

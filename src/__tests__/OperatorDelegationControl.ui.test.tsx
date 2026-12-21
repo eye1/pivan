@@ -28,11 +28,11 @@ it("shows the native grant and its revocation without assuming a click succeeded
   });
   const { unmount } = render(<OperatorDelegationControl sessionId="coordinator" />);
   const toggle = await screen.findByRole("button", { name: "Act as operator", pressed: false });
-  expect(toggle).toHaveTextContent("Off");
+  expect(toggle).toHaveTextContent("○");
   fireEvent.click(toggle);
   expect(
     await screen.findByRole("button", { name: "Act as operator", pressed: true }),
-  ).toHaveTextContent("On");
+  ).toHaveTextContent("✓");
   view = { revision: "stopped", enabled: false };
   act(notify);
   await waitFor(() => expect(toggle).toHaveAttribute("aria-pressed", "false"));
