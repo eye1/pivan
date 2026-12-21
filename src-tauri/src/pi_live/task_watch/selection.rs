@@ -440,9 +440,9 @@ impl Attempt {
         match self.apply(state, message, selection, &prior, &mut attempted) {
             Ok(actual) => {
                 let mut receipt = self.route.queued_receipt(false);
-                receipt["applied"] = actual.receipt();
+                receipt.insert("applied".into(), actual.receipt());
                 (
-                    receipt,
+                    Value::Object(receipt),
                     Some(format!(
                         "{} {} by coordinator {}; message queued.",
                         if actual.model == prior.model {

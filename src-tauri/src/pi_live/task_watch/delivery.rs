@@ -169,12 +169,16 @@ fn send(
     let (route, entries) = take_batch(&mut handle.task_watch.queued, was_busy);
     let (prompt, display) = render_delivery(&entries, &retained)?;
     let id = format!("task-session-{}", uuid::Uuid::new_v4());
-    let mut command = json!({"type":"prompt", "id":id, "message":prompt});
-    match route {
-        DeliveryRoute::Prompt => {}
-        DeliveryRoute::Steer => command["streamingBehavior"] = json!("steer"),
-        DeliveryRoute::FollowUp => command["streamingBehavior"] = json!("followUp"),
-    }
+    let behavior = match route {
+        DeliveryRoute::Prompt => None,
+        DeliveryRoute::Steer => Some("steer"),
+        DeliveryRoute::FollowUp => Some("followUp"),
+    };
+    let command = if let Some(behavior) = behavior {
+        json!({"type":"prompt", "id":id, "message":prompt, "streamingBehavior":behavior})
+    } else {
+        json!({"type":"prompt", "id":id, "message":prompt})
+    };
     handle.task_watch.delivery = Some(Delivery {
         id,
         prompt,
