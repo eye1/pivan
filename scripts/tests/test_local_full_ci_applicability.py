@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from scripts import local_full_ci_applicability as local_ci
+from scripts import doc_test_inputs, local_full_ci_applicability as local_ci
 
 
 class TestLocalFullCiApplicability(unittest.TestCase):
@@ -66,26 +66,28 @@ class TestLocalFullCiApplicability(unittest.TestCase):
         self.assert_decision(["docs/pivan-overview.md", "src/App.tsx"], profile="frontend", domains=("frontend",))
         self.assert_decision(["README.md", "src-tauri/src/lib.rs"], profile="rust", domains=("rust",))
 
-    def test_neutral_guidance_does_not_add_domains_or_native_stages(self):
-        guidance = ["src-tauri/workspace-scaffold/AGENTS.md", "src/README.md",
-                    "tools/pivan-harness/README.md"]
-        self.assert_decision(guidance, profile="exempt", required=False)
-        for source, domain in [("src/App.tsx", "frontend"), ("src-tauri/src/lib.rs", "rust"),
-                               ("tools/pivan-harness/cli.py", "harness")]:
-            with self.subTest(source=source):
-                result = self.assert_decision([*guidance, source], profile=domain, domains=(domain,))
-                for tier in ("fast", "final"):
-                    self.assertEqual(result.stages_for(tier), ("Scaffold ownership",) + local_ci.evaluate([source]).stages_for(tier))
-                    self.assertTrue(result.to_payload(tier)["scaffold_changed"])
-        self.assert_decision([*guidance, "src/App.tsx", "src-tauri/src/lib.rs"],
-                             profile="full", domains=("frontend", "rust"))
+    def test_doc_inputs_pick_narrow_or_mixed_local_profiles(self):
+        self.assert_decision(['docs/product-overview.md'], profile='frontend', domains=('frontend',))
+        self.assert_decision(['docs/product-overview.md', 'src-tauri/src/lib.rs'],
+                             profile='full', domains=('frontend', 'rust'))
+        result = self.assert_decision(['src-tauri/workspace-scaffold/AGENTS.md'],
+                                      profile='harness', domains=('harness',))
+        for tier in ('fast', 'final'):
+            self.assertEqual(result.stages_for(tier)[0], 'Scaffold ownership')
+            self.assertFalse(result.to_payload(tier)['app_build_required'])
+        self.assert_decision(['docs/adr/README.md'], profile='exempt', required=False)
+
+    def test_missing_registry_selects_full_local_profile(self):
+        with mock.patch.object(doc_test_inputs, 'REGISTRY', Path(__file__).with_suffix('.nonexistent.json')):
+            result = self.assert_decision(['docs/guide.md'], profile='full', domains=('frontend', 'harness', 'rust'))
+        self.assertTrue(result.classification_failed)
 
     def test_real_scaffold_seeds_and_embedding_keep_native_coverage(self):
         for path in ["src-tauri/workspace-scaffold/scaffold-ownership.json",
                      "src-tauri/workspace-scaffold/.githooks/pre-commit",
                      "src-tauri/workspace-scaffold/config.json", "src-tauri/build.rs"]:
             result = self.assert_decision([path, "src-tauri/workspace-scaffold/AGENTS.md"],
-                                         profile="rust", domains=("rust",))
+                                         profile="full", domains=("harness", "rust"))
             self.assertIn("Rust build", result.stages_for("final"))
 
     def test_multi_domain_fails_closed_to_full_profile(self):
@@ -167,8 +169,8 @@ class TestLocalFullCiApplicability(unittest.TestCase):
             for path in ("docs/adr/README.md", "release-notes/unreleased/example.md", "src/App.tsx",
                          "src-tauri/src/lib.rs", "tools/pivan-harness/cli.py", "scripts/local-full-ci.sh"):
                 with self.subTest(path=path, tier=tier):
-                    self.assertEqual(local_ci.evaluate([path]).stages_for(tier)[:5], (
-                        "ADR code locations", "Harness layers", "Production file sizes", "Doc budgets", "Markdown links",
+                    self.assertEqual(local_ci.evaluate([path]).stages_for(tier)[:6], (
+                        "ADR code locations", "Harness layers", "Production file sizes", "Doc budgets", "Markdown links", "Doc test inputs",
                     ))
 
     def test_empty_delta_is_not_applicable(self):
@@ -176,8 +178,8 @@ class TestLocalFullCiApplicability(unittest.TestCase):
 
     def test_full_final_guardrails_precede_expensive_suites_after_prerequisites(self):
         stages = local_ci.evaluate(["scripts/local-full-ci.sh"]).stages_for("final")
-        self.assertEqual(stages[:14], (
-            "ADR code locations", "Harness layers", "Production file sizes", "Doc budgets", "Markdown links",
+        self.assertEqual(stages[:15], (
+            "ADR code locations", "Harness layers", "Production file sizes", "Doc budgets", "Markdown links", "Doc test inputs",
             "Python dead code", "Python correctness lint", "No code comments",
             "Portable harness prerequisites", "Rust final prerequisites",
             "Tool availability", "npm dependencies", "Rust format", "Rust backend guardrails",
@@ -206,11 +208,11 @@ class TestLocalFullCiApplicability(unittest.TestCase):
                      "src-tauri/Cargo.toml", "src-tauri/src/lib.rs", "src-tauri/src/dock_icon.m",
                      "src-tauri/capabilities/default.json", "src-tauri/icons/icon.icns",
                      "src-tauri/icons/README.md", "src-tauri/new-resource/config.json",
-                     "src-tauri/harness-skills/.agents/skills/task/SKILL.md",
                      "src-tauri/bundled-pi-cli/package.json", "src-tauri/bundled-pi-cli/package-lock.json",
                      "src-tauri/workspace-scaffold/scaffold-ownership.json"],
             "frontend": ["vite.config.ts", "index.html", "tsconfig.app.json"],
             "full": ["package-lock.json", "scripts/prepare-bundled-pi-cli.sh", "public/help.md",
+                     "src-tauri/harness-skills/.agents/skills/task/SKILL.md",
                      "build-prod.sh", "scripts/new-build.sh"],
         }
         for profile, paths in risks.items():
@@ -305,7 +307,7 @@ class TestLocalCiBytecodeIntegration(unittest.TestCase):
         source = Path(__file__).resolve().parents[2]
         for name in (
             ".gitignore", "scripts/local-full-ci.sh",
-            "scripts/local_full_ci_applicability.py", "scripts/ci_path_classifier.py",
+            "scripts/local_full_ci_applicability.py", "scripts/ci_path_classifier.py", "scripts/doc_test_inputs.py",
             "scripts/check_workspace_scaffold_drift.py",
             "scripts/cargo_worktree.py", "scripts/cargo_worktree.sh",
         ):
@@ -319,10 +321,11 @@ class TestLocalCiBytecodeIntegration(unittest.TestCase):
         self.write("scripts/check_python_lint.py", "import cache_probe\n")
         self.write("scripts/check_no_comments.py", "import cache_probe\n")
         self.write("scripts/check_adr_code_locations.py", "import cache_probe\n")
-        checks = ("harness_layers", "production_file_sizes", "doc_budgets", "markdown_links")
+        self.write("scripts/doc-test-inputs.json", '{"schemaVersion": 1, "inputs": []}')
+        checks = ("harness_layers", "production_file_sizes", "doc_budgets", "markdown_links", "doc_test_inputs")
         for check in checks:
             self.write(f"scripts/check_{check}.py", "import cache_probe\n")
-        for module in (*[f"test_check_{check}" for check in checks], "test_python_test_separation"):
+        for module in (*[f"test_check_{check}" for check in checks], "test_python_test_separation", "test_documentation_routes"):
             self.write(f"scripts/tests/{module}.py", """\
 import unittest
 import cache_probe
@@ -610,7 +613,7 @@ class TestProbe(unittest.TestCase):
                     commands.extend(calls)
                     self.assertIn(f"python3 scripts/local_full_ci_applicability.py --base origin/main --head HEAD --tier {tier} --json", calls)
                     self.assertEqual(self.bytecode(), [])
-                    for script in ("check_doc_budgets.py", "check_markdown_links.py"):
+                    for script in ("check_doc_budgets.py", "check_markdown_links.py", "check_doc_test_inputs.py"):
                         self.assertEqual(calls.count(f"python3 scripts/{script}"), int(profile != "none"))
                     self.assertEqual(calls.count("npm run -s build"), int(profile == "frontend"))
                     self.assertEqual(calls.count("npm test"), int(profile == "frontend" and tier == "final"))
@@ -627,6 +630,8 @@ class TestProbe(unittest.TestCase):
         self.assertIn("python3 -m unittest scripts.tests.test_check_doc_budgets", commands)
         self.assertIn("python3 scripts/check_markdown_links.py", commands)
         self.assertIn("python3 -m unittest scripts.tests.test_check_markdown_links", commands)
+        self.assertIn("python3 scripts/check_doc_test_inputs.py", commands)
+        self.assertIn("python3 -m unittest scripts.tests.test_check_doc_test_inputs scripts.tests.test_documentation_routes", commands)
         self.assertIn("python3 scripts/collect_release_note_fragments.py --check", commands)
         self.assertIn("npm test", commands)
         self.assertIn("npx knip --production", commands)

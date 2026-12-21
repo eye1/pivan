@@ -25,6 +25,9 @@ from scripts.ci_path_classifier import (
     is_rust_path,
     normalize_paths,
 )
+from scripts.doc_test_inputs import DOMAINS, doc_input_domains
+
+LOCAL_DOMAIN = {"node": "frontend", "rust": "rust", "harness": "harness"}
 
 FINAL_STAGES = {
     "none": (),
@@ -156,7 +159,8 @@ class LocalCiDecision:
         if tier == "final" and self.required:
             stages = ("Python dead code", "Python correctness lint") + stages
         if self.profile != "none":
-            stages = ("ADR code locations", "Harness layers", "Production file sizes", "Doc budgets", "Markdown links") + stages
+            stages = ("ADR code locations", "Harness layers", "Production file sizes", "Doc budgets", "Markdown links",
+                      "Doc test inputs") + stages
         return (("Scaffold ownership",) + stages) if has_scaffold_changes(self.files) else stages
 
     def to_payload(self, tier: str) -> dict[str, object]:
@@ -217,7 +221,18 @@ def evaluate(paths: Iterable[str]) -> LocalCiDecision:
             release_notes_changed=release_notes_changed,
         )
 
-    if all(is_neutral_path(path) for path in files):
+    try:
+        doc_domains = doc_input_domains(files)
+    except ValueError as exc:
+        return LocalCiDecision(
+            required=True, profile="full", domains=tuple(sorted(LOCAL_DOMAIN[domain] for domain in DOMAINS)),
+            reason=f"doc test routing unavailable ({exc}); validate all domains",
+            files=files, release_notes_changed=release_notes_changed, classification_failed=True,
+        )
+
+    by_path = {path: _domains_for(path) | {LOCAL_DOMAIN[domain] for domain in doc_domains.get(path, ())}
+               for path in files}
+    if all(is_neutral_path(path) and not by_path[path] for path in files):
         return LocalCiDecision(
             required=False,
             profile="exempt",
@@ -227,7 +242,6 @@ def evaluate(paths: Iterable[str]) -> LocalCiDecision:
             release_notes_changed=release_notes_changed,
         )
 
-    by_path = {path: _domains_for(path) for path in files}
     domains = sorted(set().union(*by_path.values()))
     ambiguous = [path for path in files if not is_neutral_path(path) and not by_path[path]]
 
