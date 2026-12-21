@@ -231,7 +231,9 @@ export function StatusEntry({ entry }: { entry: Extract<PiRpcActivityEntry, { ty
   if (entry.status.startsWith("[Pivan session delivery]\n")) {
     const inputs = entry.status
       .split("\n")
-      .filter((line) => /^(Session event from|Message from session|Operator decision via coordinator) /.test(line));
+      .filter((line) =>
+        /^(Session event from|Message from session|Operator decision via coordinator) /.test(line),
+      );
     const summary =
       inputs.length === 1
         ? inputs[0].replace(/, session [^)]+\):$/, ")").replace(/:$/, "")
