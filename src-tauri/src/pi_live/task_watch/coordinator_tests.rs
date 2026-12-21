@@ -45,6 +45,76 @@ fn start_channel(workspace: &Path) -> Result<crate::task_start::Channel, String>
 }
 
 #[test]
+fn coordinator_start_and_resume_report_live_owners_without_claiming_a_launch() -> Result<(), String>
+{
+    let root = tempfile::tempdir().map_err(|e| e.to_string())?;
+    let workspace = root.path().canonicalize().map_err(|e| e.to_string())?;
+    let target = TaskWorld::new(&workspace).task("E0001-demo", "T0001-first", "🟡 In progress");
+    fs::write(target.join("kanban.json"), br#"{"scheduler":{"runState":"failed","piSession":"old cockpit:2","piSessionPath":"/exact.jsonl"}}"#).map_err(|e| e.to_string())?;
+    let target = target.to_str().ok_or("target path")?;
+    let control = Control::notifying(|| {});
+    control.set(&control.view()?.revision, true, "caller")?;
+    let grant = control.grant().ok_or("missing grant")?;
+    let mut watch = StartWatch {
+        binding: Binding {
+            workspace: workspace.to_string_lossy().into_owned(),
+            transcript: "/caller".into(),
+            store: workspace.join("watch.json"),
+        },
+        control: Some(control),
+        origin_task: None,
+        sessions: Vec::new(),
+    };
+    watch.subscribe(&[target])?;
+    let mut channel = start_channel(&workspace)?;
+    for (token, action, task, transcript, role) in [
+        ("a", "start", Some(target), "/new.jsonl", Role::Planning),
+        ("b", "resume", None, "/exact.jsonl", Role::Implementation),
+    ] {
+        watch.sessions = vec![LiveSession {
+            id: "live-rpc".into(),
+            task: task.map(str::to_owned),
+            transcript: Some(transcript.into()),
+            role,
+        }];
+        let id = token.repeat(64);
+        let request = json!({"taskStart":1,"id":id,"coordinatorGrantId":grant.grant_id,"target":target,
+            "targetIdentity":crate::task_successor::directory_identity(Path::new(target))?,
+            "action":action,"snapshot":[]});
+        fs::write(
+            channel.directory.join(format!("request-{id}.json")),
+            request.to_string(),
+        )
+        .map_err(|e| e.to_string())?;
+        let outcome = channel.operation_with_watch(
+            &workspace,
+            "claim",
+            Some(&id),
+            None,
+            Some(&watch),
+            |_| panic!("no subscription effect"),
+        )?;
+        assert_eq!(outcome["status"], "live-session");
+        assert_eq!(outcome["taskPath"], target);
+        assert_eq!(outcome["sessionId"], "live-rpc");
+        assert_eq!(outcome["role"], json!(role));
+        assert!(channel
+            .operation(&workspace, "verify", Some(&id), None)
+            .is_err());
+        let saved = fs::read(channel.directory.join(format!("outcome-{id}.json")))
+            .map_err(|e| e.to_string())?;
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&saved).map_err(|e| e.to_string())?,
+            outcome
+        );
+    }
+    watch.sessions[0].id = "old".into();
+    watch.sessions[0].transcript = Some("/different.jsonl".into());
+    assert!(crate::task_start::CoordinatorAuthority::live_owner(&watch, target).is_none());
+    Ok(())
+}
+
+#[test]
 fn native_chain_claim_checks_every_member_and_records_the_admitting_coordinator(
 ) -> Result<(), String> {
     let root = tempfile::tempdir().map_err(|e| e.to_string())?;
@@ -72,6 +142,7 @@ fn native_chain_claim_checks_every_member_and_records_the_admitting_coordinator(
         },
         control: Some(control.clone()),
         origin_task: None,
+        sessions: Vec::new(),
     };
     watch.subscribe(&[target.to_str().ok_or("target path")?])?;
     let mut channel = start_channel(&workspace)?;
