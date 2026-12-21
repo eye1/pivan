@@ -527,14 +527,22 @@ def test_failed_repair_removes_pre_repair_diff(tmp_path, monkeypatch):
     temp = tmp_path / "private temp"
     temp.mkdir(mode=0o700)
     monkeypatch.setenv("TMPDIR", str(temp))
+    seen = tmp_path / "pre-repair-diffs.json"
+    monkeypatch.setenv("REPAIR_DIFFS_SEEN", str(seen))
     (ws / "scripts/agent/rh-index-audit.py").write_text(
-        'import sys\nraise SystemExit(73 if "--repair" in sys.argv else 1)\n'
+        'import json, os, sys\nfrom pathlib import Path\n'
+        'if "--repair" not in sys.argv:\n    raise SystemExit(1)\n'
+        'diffs = Path(os.environ["TMPDIR"]).glob("pivan-pre-repair-diff.*")\n'
+        'Path(os.environ["REPAIR_DIFFS_SEEN"]).write_text(json.dumps(sorted(p.name for p in diffs)))\n'
+        'raise SystemExit(73)\n'
     )
 
     result = run(["bash", "scripts/ci/validate-harness.sh", "--repair-generated-progress"], cwd=ws)
 
     assert result.returncode == 73, result.stdout + result.stderr
-    assert "Repairing generated progress summaries" in result.stdout
+    diff, = json.loads(seen.read_text())
+    assert diff.startswith("pivan-pre-repair-diff.")
+    assert not (temp / diff).exists()
     assert not list(temp.glob("pivan-pre-repair-diff.*"))
 
 
@@ -551,18 +559,23 @@ def test_repair_scope_does_not_touch_unselected_epic(tmp_path):
     assert "Not started" in other_index
 
 
-def test_unwritable_ci_repairs_then_fails_with_fallback(tmp_path):
+def test_operator_wording(tmp_path):
     ws = prepare_workspace(tmp_path)
-    checklist = ws / "epics" / "E9999-test-epic" / "T0001-one" / "checklist.md"
+    index = ws / "epics/E9999-test-epic/INDEX.md"
+    checklist = index.parent / "T0001-one/checklist.md"
     change_completed_work(checklist, 40)
+    before = run(["git", "rev-parse", "HEAD"], cwd=ws).stdout
     env = {"GITHUB_ACTIONS": "true", "PATH": "/usr/bin:/bin:/usr/local/bin"}
 
     result = run(["bash", "scripts/ci/validate-harness.sh", "--repair-generated-progress", "--scope", "E9999-test-epic"], cwd=ws, env=env)
 
     assert result.returncode == 1
-    assert "CI write-back is not enabled" in result.stderr
-    assert "pivan-harness validate-harness --repair-generated-progress --scope E9999-test-epic" in result.stderr
-    assert "epics/E9999-test-epic/INDEX.md" in result.stderr
+    assert bar(40) in index.read_text()
+    assert run(["git", "rev-parse", "HEAD"], cwd=ws).stdout == before
+    for action in ("CI write-back is not enabled",
+                   "pivan-harness validate-harness --repair-generated-progress --scope E9999-test-epic",
+                   "epics/E9999-test-epic/INDEX.md"):
+        assert action in result.stderr
 
 
 def test_scope_forms_resolve_identically_and_unknown_input_refuses(tmp_path):

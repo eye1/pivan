@@ -57,11 +57,12 @@ class ProductionFileSizes(unittest.TestCase):
         self.write(".gitignore", b"ignored.py\ntracked*\n")
         self.sized("ignored.py")
         self.sized("uncovered.js")
+        self.assertEqual(check.oversized_files(self.root), {
+            "tracked with space.ts": ceiling + 2, "untracked.mjs": ceiling + 1,
+        })
         status, errors = run_check(self.root)
         self.assertEqual(status, 1)
         self.assertEqual(len(errors.splitlines()), 2, errors)
-        self.assertIn(f"'tracked with space.ts': {ceiling + 2} bytes exceeds {ceiling}; split or shrink", errors)
-        self.assertIn(f"'untracked.mjs': {ceiling + 1} bytes exceeds {ceiling}; split or shrink", errors)
         self.set_manifest([record("tracked with space.ts", ceiling + 2), record("untracked.mjs", ceiling + 1)])
         self.assertEqual(run_check(self.root), (0, ""))
 
@@ -112,11 +113,13 @@ class ProductionFileSizes(unittest.TestCase):
 
     def test_rejects_symlink_even_when_target_is_small_or_missing(self):
         (self.root / "linked.py").symlink_to(self.write("target", b"small"))
-        self.assertIn("'linked.py': symlink; replace it", run_check(self.root)[1])
-        (self.root / "target").unlink()
-        status, errors = run_check(self.root)
-        self.assertEqual(status, 1)
-        self.assertIn("'linked.py': symlink; replace it", errors)
+        for target_exists in (True, False):
+            with self.subTest(target_exists=target_exists):
+                if not target_exists:
+                    (self.root / "target").unlink()
+                status, errors = run_check(self.root)
+                self.assertEqual(status, 1)
+                self.assertIn("'linked.py': symlink; replace it", errors)
 
     def test_rejects_tracked_source_under_symlinked_parent(self):
         self.sized("owner/main.rs", 1)
@@ -127,9 +130,14 @@ class ProductionFileSizes(unittest.TestCase):
         self.assertEqual(status, 1)
         self.assertIn("'owner/main.rs': 'owner' is a symlink", errors)
 
-    def test_malformed_manifests_are_actionable(self):
+    def test_operator_wording(self):
         size = check.CEILING_BYTES + 1
         entry = record("a.py", size)
+        self.sized("new.py")
+        status, errors = run_check(self.root)
+        self.assertEqual(status, 1)
+        self.assertIn(f"'new.py': {size} bytes exceeds {check.CEILING_BYTES}; split or shrink", errors)
+        (self.root / "new.py").unlink()
         cases = [
             (None, "schemaVersion"),
             ({"schemaVersion": True, "entries": []}, "schemaVersion"),
