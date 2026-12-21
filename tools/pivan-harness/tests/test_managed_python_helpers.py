@@ -152,9 +152,15 @@ def test_hosted_harness_uses_managed_python_and_test_dependency_pins(workflow):
             assert "-p scripts.harness_test_batches tools/pivan-harness/tests -q -n 4" in job
         else:
             assert "scripts/nightly_macos_selection.py python" in job
-    assert "pytest-xdist==3.9.0" in (ROOT / "installer/pivan-python-requirements.txt").read_text()
-    assert "execnet==2.1.2" in (ROOT / "installer/pivan-python-requirements.txt").read_text()
     assert "pip install pytest" not in content
+
+
+@pytest.mark.parametrize(("package", "version"), [("pytest-xdist", "3.9.0"), ("execnet", "2.1.2")])
+def test_installer_pins_parallel_test_runtime(package, version):
+    requirements = (ROOT / "installer/pivan-python-requirements.txt").read_text()
+    pins = [line.partition("#")[0].partition("==") for line in requirements.splitlines()]
+    actual = [value.strip() for name, separator, value in pins if separator and name.strip() == package]
+    assert actual == [version]
 
 
 def test_standalone_contributor_bridge(fixture):

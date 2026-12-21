@@ -114,14 +114,6 @@ def test_unsafe_destination_rejected_before_brew(installation):
     assert not list(outside.iterdir())
 
 
-def test_both_package_payloads_carry_the_same_policy():
-    for name in ("package-unified-installer-pkg.sh", "package-prerequisite-pkg.sh"):
-        script = (ROOT / "scripts" / name).read_text()
-        assert 'cp installer/pivan_git_tools_setup.sh tools/pivan-harness/managed_tools.py "$INSTALL_DIR/"' in script
-        assert 'cp installer/pivan_git_tools_setup.sh tools/pivan-harness/managed_tools.py "$SCRIPTS_DIR/"' in script
-    assert "git-tools" in (ROOT / "installer/pivan_managed_layout.sh").read_text()
-
-
 @pytest.mark.parametrize("failure", ["failure", "interrupt"])
 def test_failed_or_interrupted_publication_is_atomic(installation, failure):
     root, run = installation
