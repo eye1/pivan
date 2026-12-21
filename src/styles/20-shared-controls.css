@@ -508,6 +508,10 @@
   margin-top: auto;
 }
 
+.new-pi-session-mode-dialog .new-pi-session-mode-actions .session-state-control {
+  margin-right: auto;
+}
+
 .new-pi-session-resume-option {
   display: flex;
   align-items: center;
