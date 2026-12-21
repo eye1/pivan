@@ -4,13 +4,14 @@ import json
 import sys
 
 from caller_paths import resolve_arg
-from task_watch import TEXT_LIMIT, request
+from task_start_policy import THINKING_LEVELS, parse_selection
+from task_watch import TEXT_LIMIT, request, request_selection_message
 
 ACTIONS = {
     "task-subscribe": ("subscribe", "Watch a task for session idle events in this conversation."),
     "task-unsubscribe": ("unsubscribe", "Stop watching a task from this conversation."),
     "task-subscriptions": ("list", "List watched tasks (including stale paths) and delegated creator request IDs."),
-    "task-message": ("message", "Send direction or a coordinator decision. Task watchers receive the latest reply in session.idle."),
+    "task-message": ("message", "Send direction or a coordinator decision. Task watchers receive the latest reply in session.idle. Unconfirmed settings changes withhold the message."),
 }
 
 
@@ -24,6 +25,8 @@ def main(command, argv):
         target.add_argument("--creator", metavar="REQUEST_ID", help="Request ID of a watched delegated creator before publication")
         parser.add_argument("--role", choices=("planning", "implementation"), help="Required if both task roles are live")
         parser.add_argument("--stdin", action="store_true", required=True, help="Read up to 8192 UTF-8 bytes from stdin")
+        parser.add_argument("--model", metavar="PROVIDER/MODEL", help="Switch a settled idle session before messaging; requires Act as operator")
+        parser.add_argument("--thinking-level", metavar="LEVEL", help="Set thinking before messaging: " + ", ".join(THINKING_LEVELS))
     elif action != "list":
         parser.add_argument("task", type=resolve_arg, help="Canonical task directory in this workspace")
     args = parser.parse_args(argv)
@@ -38,7 +41,10 @@ def main(command, argv):
             if len(raw) > TEXT_LIMIT:
                 raise ValueError("Message exceeds 8192 UTF-8 bytes")
             payload.update(role=args.role, text=raw.decode("utf-8"))
-        result = request(payload)
+            selection = parse_selection(args.model, args.thinking_level, False)
+            if selection:
+                payload["selection"] = selection
+        result = request_selection_message(payload) if "selection" in payload else request(payload)
     except UnicodeError:
         result = {"status": "rejected", "message": "Message must be valid UTF-8"}
     except ValueError as error:

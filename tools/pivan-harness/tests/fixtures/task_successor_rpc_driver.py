@@ -78,6 +78,9 @@ def run():
     model = {"id":"smoke", "provider":"fixture", "name":"No provider", "contextWindow":200000, "maxTokens":4096, "reasoning":True, "input":["text"], "cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0}}
     name = "Successor smoke"
     thinking = "medium"
+    in_place = (root / "in-place-selection-smoke").is_file()
+    driver_models = ("smoke", "escalated", "lost-change", "lost-unchanged", "lost-unknown", "lost-think")
+    drop_readback = False
     output = threading.Lock()
     running = threading.Event()
     def emit(value):
@@ -85,6 +88,12 @@ def run():
     def execute(message):
         try:
             emit({"type":"agent_start"})
+            if in_place and message.startswith("[Pivan session delivery]\n"):
+                append(root / "selection-deliveries.jsonl", {"session": str(session), "text": message})
+                emit({"type":"message_start", "message":{"role":"user", "content":message}})
+                emit({"type":"message_update", "assistantMessageEvent":{"type":"text_delta", "delta":"Fixture received the message."}})
+                emit({"type":"message_end", "message":{"role":"assistant", "content":"Fixture received the message."}})
+                return
             if (root / "chain-v2").exists():
                 from task_chain_fixture import execute as execute_chain
                 execute_chain(workspace, root, session, message)
@@ -129,7 +138,7 @@ def run():
     for line in sys.stdin:
         request = json.loads(line); kind = request.get("type"); data = {}
         if (root / "selection-smoke").exists():
-            append(root / "rpc-order.jsonl", {"session": str(session), "command": kind, "provider": request.get("provider"), "modelId": request.get("modelId"), "level": request.get("level")})
+            append(root / "rpc-order.jsonl", {"session": str(session), "command": kind, "provider": request.get("provider"), "modelId": request.get("modelId"), "level": request.get("level"), "id": request.get("id")})
         if kind == "set_session_name":
             if "T0011-ambiguous" in session.name:
                 emit({"type":"response","command":kind,"id":request.get("id"),"success":False,"error":"Injected uncertain RPC startup"}); continue
@@ -138,11 +147,27 @@ def run():
         if kind == "set_model" and (root / "selection-smoke").exists():
             if request.get("modelId") == "missing":
                 emit({"type":"response", "command":kind, "id":request.get("id"), "success":False, "error":"synthetic unavailable model"}); continue
-            model = {**model, "id":request["modelId"], "provider":request["provider"]}
+            requested = request["modelId"]
+            if in_place and requested == "lost-unchanged":
+                continue
+            model = {**model, "id":requested, "provider":request["provider"]}
+            if in_place and requested == "escalated" and (root / "hold-selection-ack").exists():
+                from task_chain_fixture import wait_file
+                (root / "selection-ack-held").touch()
+                wait_file(root / "release-selection-ack")
+            if in_place and requested in {"lost-change", "lost-unknown"}:
+                drop_readback = requested == "lost-unknown"
+                continue
         if kind == "set_thinking_level" and (root / "selection-smoke").exists():
             thinking = request["level"]
-        if kind == "get_state": data = {"sessionName":name,"sessionFile":str(session),"sessionId":session.stem,"isStreaming":running.is_set(),"model":model,"thinkingLevel":thinking,"messageCount":0}
-        elif kind == "get_available_models": data = {"models":[model]}
+            if in_place and model["id"] == "lost-think":
+                continue
+        if kind == "get_state":
+            if drop_readback and str(request.get("id")).startswith("pivan-task-selection-"):
+                drop_readback = False
+                continue
+            data = {"sessionName":name,"sessionFile":str(session),"sessionId":session.stem,"isStreaming":running.is_set(),"isCompacting":False,"pendingMessageCount":0,"model":model,"thinkingLevel":thinking,"messageCount":0}
+        elif kind == "get_available_models": data = {"models":[{**model,"id":item} for item in driver_models] if in_place else [model]}
         elif kind == "get_available_thinking_levels": data = {"levels":["off","medium"] if model["id"] == "nohigh" else ["off","medium","high"]}
         elif kind == "get_messages": data = {"messages":[]}
         elif kind == "get_commands": data = {"commands":[]}

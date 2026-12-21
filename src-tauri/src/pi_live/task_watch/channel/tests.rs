@@ -170,11 +170,15 @@ fn message_checks_subscription_before_looking_for_a_live_target() {
     };
     let task = "epics/E0001-demo/T0001-one";
     let mut handles = std::collections::HashMap::new();
-    let message = || Request::Message {
-        task: Some(task.into()),
-        creator_request_id: None,
-        role: None,
-        text: "Direction".into(),
+    let message = || {
+        Request::Message(Message {
+            task: Some(task.into()),
+            creator_request_id: None,
+            role: None,
+            text: "Direction".into(),
+            selection: None,
+            coordinator_grant_id: None,
+        })
     };
     assert!(apply(&mut handles, "caller", &binding, message())
         .unwrap_err()
@@ -216,11 +220,15 @@ fn live_creator_messages_follow_the_callers_grant_and_exact_request() {
         &creator,
         &request,
     );
-    let message = || Request::Message {
-        task: None,
-        creator_request_id: Some(request.clone()),
-        role: None,
-        text: "Questionnaire answers:\nFixture".into(),
+    let message = || {
+        Request::Message(Message {
+            task: None,
+            creator_request_id: Some(request.clone()),
+            role: None,
+            text: "Questionnaire answers:\nFixture".into(),
+            selection: None,
+            coordinator_grant_id: None,
+        })
     };
     let with_binding =
         |binding: &Binding| apply(&mut state.0.lock().unwrap(), "caller", binding, message());
@@ -266,9 +274,192 @@ fn live_creator_messages_follow_the_callers_grant_and_exact_request() {
             matches!(queued, Queued::Message { sender, text, decision: actual } if sender == "caller" && text.starts_with("Questionnaire answers:") && actual == decision)
         );
     }
+    assert_creator_selection_is_bound(&state, app.handle().clone(), &binding, &request);
     state.0.lock().unwrap().remove(&creator);
     assert!(with_binding(&binding).is_err(), "closed creator");
     state.0.lock().unwrap().clear();
+    for mut child in children {
+        assert!(child.wait().unwrap().success());
+    }
+}
+
+fn assert_creator_selection_is_bound<R: Runtime>(
+    state: &RpcGlobalState,
+    app: tauri::AppHandle<R>,
+    binding: &Binding,
+    request: &str,
+) {
+    let mut handles = state.0.lock().unwrap();
+    let grant = handles
+        .get("caller")
+        .unwrap()
+        .task_watch
+        .coordinator
+        .as_ref()
+        .unwrap()
+        .grant()
+        .unwrap();
+    let message = Message {
+        task: None,
+        creator_request_id: Some(request.into()),
+        role: Some(Role::Planning),
+        text: "Direction after selection".into(),
+        selection: Some(serde_json::from_value(json!({"thinkingLevel":"off"})).unwrap()),
+        coordinator_grant_id: Some(grant.grant_id),
+    };
+    let choice = message.selection.as_ref().unwrap();
+    let attempt = super::super::selection::Attempt::reserve(
+        &mut handles,
+        "caller",
+        binding.clone(),
+        &message,
+        choice,
+    )
+    .unwrap();
+    handles.get("caller").unwrap().task_watch.revoke_operator();
+    drop(handles);
+    let reply = attempt.run(
+        &state.0,
+        &EventLoopEmitter::new(app, "caller".into(), 1),
+        &message,
+        choice,
+    );
+    assert_eq!(reply["delivery"], "withheld");
+}
+
+fn obstruct_fixture(state: &RpcGlobalState, flag: &str) {
+    let mut handles = state.0.lock().unwrap();
+    let target = handles.get_mut("worker").unwrap();
+    target.notification.busy = flag == "busy";
+    target.notification.question = flag == "question";
+    target.task_watch.queued.clear();
+    if flag == "queued" {
+        target.task_watch.enqueue(Queued::Message {
+            sender: "caller".into(),
+            text: "Already queued".into(),
+            decision: true,
+        });
+    }
+    let mut live = target.recovery.lock().unwrap();
+    live.observe_with_measurement(json!({"type":"agent_settled"}), 0, None);
+    live.observe_with_measurement(json!({"type":"compaction_end"}), 0, None);
+    if flag == "compacting" {
+        live.observe_with_measurement(json!({"type":"compaction_start"}), 0, None);
+    }
+    if flag == "tool" {
+        live.observe_with_measurement(json!({"type":"tool_execution_start", "toolCallId":"tool", "toolName":"read", "args":{}}), 0, None);
+    }
+}
+
+fn bind_selection_worker<R: Runtime>(
+    state: &RpcGlobalState,
+    app: tauri::AppHandle<R>,
+    binding: &Binding,
+    task: &Path,
+) {
+    let mut handles = state.0.lock().unwrap();
+    let caller = handles.get_mut("caller").unwrap();
+    caller.task_watch.binding = Some(binding.clone());
+    caller.task_watch.coordinator = Some(super::super::coordinator::Control::new(
+        app,
+        "caller".into(),
+    ));
+    let worker = handles.get_mut("worker").unwrap();
+    worker.task_path = Some(task.to_str().unwrap().into());
+    worker.task_watch.binding = Some(Binding {
+        transcript: "/target.jsonl".into(),
+        ..binding.clone()
+    });
+}
+
+#[test]
+fn idle_selection_rechecks_grant_scope_and_busy_target_before_use() {
+    use super::super::{selection::Attempt, InputHold};
+    let _env = crate::test_support::env_guard();
+    let root = tempfile::tempdir().unwrap();
+    let workspace = root.path().canonicalize().unwrap();
+    let _workspace = crate::test_support::IsolatedWorkspaceRootGuard::set(&workspace, &workspace);
+    fs::write(workspace.join("README.md"), "Fixture").unwrap();
+    fs::write(workspace.join("AGENTS.md"), "Fixture").unwrap();
+    fs::create_dir_all(workspace.join(".agents/skills")).unwrap();
+    let world = crate::test_support::task_world::TaskWorld::new(&workspace);
+    let task = world.task("E0001-demo", "T0001-one", "🟡 In progress");
+    let state = RpcGlobalState::new();
+    let app = mock_builder().build(mock_context(noop_assets())).unwrap();
+    let children = ["caller", "worker"].map(|sid| register_fixture_session(&state, sid));
+    let binding = Binding {
+        workspace: workspace.to_str().unwrap().into(),
+        transcript: "/caller.jsonl".into(),
+        store: workspace.join("store.json"),
+    };
+    bind_selection_worker(&state, app.handle().clone(), &binding, &task);
+    let mut message = Message {
+        task: Some(task.to_str().unwrap().into()),
+        creator_request_id: None,
+        role: Some(Role::Implementation),
+        text: "Direction".into(),
+        selection: Some(serde_json::from_value(json!({"thinkingLevel":"high"})).unwrap()),
+        coordinator_grant_id: Some("wrong".into()),
+    };
+    let reserve = |message: &Message| {
+        Attempt::reserve(
+            &mut state.0.lock().unwrap(),
+            "caller",
+            binding.clone(),
+            message,
+            message.selection.as_ref().unwrap(),
+        )
+    };
+    assert!(reserve(&message).is_err(), "grant off");
+    set_grant(&state);
+    message.coordinator_grant_id = state.0.lock().unwrap()["caller"]
+        .task_watch
+        .coordinator
+        .as_ref()
+        .unwrap()
+        .grant()
+        .map(|grant| grant.grant_id);
+    assert!(reserve(&message).is_err(), "out of scope");
+    subscribe(&binding, task.to_str().unwrap()).unwrap();
+    fs::write(
+        task.join("kanban.json"),
+        br#"{"scheduler":{"pauseRequested":true}}"#,
+    )
+    .unwrap();
+    assert!(reserve(&message).is_err(), "Pause holds");
+    fs::write(task.join("kanban.json"), br#"{"scheduler":{}}"#).unwrap();
+    for (flag, case) in [
+        ("busy", "active turn"),
+        ("question", "unanswered question"),
+        ("queued", "queued input"),
+        ("compacting", "compaction"),
+        ("tool", "running tool"),
+    ] {
+        obstruct_fixture(&state, flag);
+        assert!(reserve(&message).is_err(), "{case}");
+    }
+    obstruct_fixture(&state, "none");
+    let attempt = reserve(&message).expect("settled scoped session reserves selection");
+    assert!(
+        reserve(&message).is_err(),
+        "a competing switch cannot reserve the inbox"
+    );
+    state.0.lock().unwrap()["caller"]
+        .task_watch
+        .revoke_operator();
+    let emitter = EventLoopEmitter::new(app.handle().clone(), "caller".into(), 1);
+    let receipt = attempt.run(
+        &state.0,
+        &emitter,
+        &message,
+        message.selection.as_ref().unwrap(),
+    );
+    assert_eq!(receipt["status"], "rejected");
+    assert_eq!(receipt["delivery"], "withheld");
+    let mut handles = state.0.lock().unwrap();
+    assert!(handles["worker"].task_watch.queued.is_empty());
+    assert!(handles["worker"].task_watch.input_hold == InputHold::None);
+    handles.clear();
     for mut child in children {
         assert!(child.wait().unwrap().success());
     }

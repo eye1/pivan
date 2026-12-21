@@ -4,6 +4,7 @@ use super::{
     Sessions,
 };
 use crate::task_created::notification::{identity, Notification};
+use pivan_domain::task_authority::StartSelection;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::{
@@ -29,22 +30,32 @@ pub(super) struct Listener {
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "kebab-case", deny_unknown_fields)]
 enum Request {
-    Subscribe {
-        task: String,
-    },
-    Unsubscribe {
-        task: String,
-    },
+    Subscribe { task: String },
+    Unsubscribe { task: String },
     List,
     Delegation,
-    Message {
-        task: Option<String>,
-        #[serde(rename = "creatorRequestId")]
-        creator_request_id: Option<String>,
-        role: Option<Role>,
-        text: String,
-    },
+    Message(Message),
 }
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct Message {
+    task: Option<String>,
+    creator_request_id: Option<String>,
+    role: Option<Role>,
+    pub(super) text: String,
+    pub(super) selection: Option<StartSelection>,
+    pub(super) coordinator_grant_id: Option<String>,
+}
+
+pub(super) struct Route {
+    pub(super) target: String,
+    pub(super) key: &'static str,
+    pub(super) reference: String,
+    decision: bool,
+}
+
+type Handles = std::collections::HashMap<String, PiRpcSessionHandle>;
 
 pub(super) fn read_json(path: &Path, limit: usize) -> Result<Value, String> {
     let file = File::options()
@@ -170,6 +181,10 @@ pub(in super::super) fn attach<R: Runtime>(
     write_json(
         &directory.join("creator-message.json"),
         &json!({"creatorMessage":1}),
+    )?;
+    write_json(
+        &directory.join("message-selection.json"),
+        &json!({"taskMessageSelection":1}),
     )
 }
 
@@ -208,32 +223,7 @@ fn drain<R: Runtime>(
                     format!("Invalid task session request: {:?}", error.classify())
                 })
             })
-            .and_then(|request| {
-                let mut handles = state
-                    .lock()
-                    .map_err(|error| format!("Task session registry unavailable: {error}"))?;
-                let handle = handles
-                    .get(&emitter.sid)
-                    .filter(|handle| {
-                        handle
-                            .task_watch
-                            .channel
-                            .as_ref()
-                            .is_some_and(|listener| listener.directory == dir)
-                    })
-                    .ok_or("The calling conversation is no longer live; no action taken")?;
-                let binding = handle
-                    .task_watch
-                    .binding()
-                    .ok_or("Wait for the app to confirm this conversation's identity")?
-                    .clone();
-                if super::super::current_workspace_root()?.as_os_str()
-                    != Path::new(&binding.workspace).as_os_str()
-                {
-                    return Err("The calling conversation's workspace is no longer active".into());
-                }
-                apply(&mut handles, &emitter.sid, &binding, request)
-            });
+            .and_then(|request| process(state, emitter, dir, request));
         let (body, wake) = match result {
             Ok(result) => result,
             Err(error) => (json!({"status":"rejected", "message":error}), None),
@@ -244,6 +234,51 @@ fn drain<R: Runtime>(
         write_json(&outcome, &body)?;
     }
     Ok(())
+}
+
+fn process<R: Runtime>(
+    state: &Sessions,
+    emitter: &EventLoopEmitter<R>,
+    dir: &Path,
+    request: Request,
+) -> Result<(Value, Option<String>), String> {
+    let mut handles = state
+        .lock()
+        .map_err(|error| format!("Task session registry unavailable: {error}"))?;
+    let handle = handles
+        .get(&emitter.sid)
+        .filter(|handle| {
+            handle
+                .task_watch
+                .channel
+                .as_ref()
+                .is_some_and(|listener| listener.directory == dir)
+        })
+        .ok_or("The calling conversation is no longer live; no action taken")?;
+    let binding = handle
+        .task_watch
+        .binding()
+        .ok_or("Wait for the app to confirm this conversation's identity")?
+        .clone();
+    if super::super::current_workspace_root()?.as_os_str()
+        != Path::new(&binding.workspace).as_os_str()
+    {
+        return Err("The calling conversation's workspace is no longer active".into());
+    }
+    if let Request::Message(message) = &request {
+        if let Some(selection) = &message.selection {
+            let attempt = super::selection::Attempt::reserve(
+                &mut handles,
+                &emitter.sid,
+                binding,
+                message,
+                selection,
+            )?;
+            drop(handles);
+            return Ok((attempt.run(state, emitter, message, selection), None));
+        }
+    }
+    apply(&mut handles, &emitter.sid, &binding, request)
 }
 
 pub(super) fn subscribe(binding: &Binding, task: &str) -> Result<String, String> {
@@ -298,63 +333,92 @@ fn apply(
                 .and_then(super::coordinator::Control::grant);
             json!({"status":"ok", "enabled":grant.is_some(), "grantId":grant.map(|grant| grant.grant_id)})
         }
-        Request::Message {
-            task,
-            creator_request_id,
-            role,
-            text,
-        } => {
-            if text.trim().is_empty() || text.len() > TEXT_LIMIT {
+        Request::Message(message) => {
+            if message.selection.is_some() || message.coordinator_grant_id.is_some() {
                 return Err(
-                    "Supply nonblank direction text (maximum 8192 UTF-8 bytes) on stdin".into(),
+                    "Option-bearing messages require confirmed selection before delivery".into(),
                 );
             }
-            let caller = handles.get(sid);
-            let decision = caller
-                .and_then(|handle| handle.task_watch.coordinator.as_ref())
-                .and_then(super::coordinator::Control::grant)
-                .is_some();
-            let (target, key, reference) = match (task, creator_request_id) {
+            let route = message.route(handles, sid, binding)?;
+            let handle = handles
+                .get_mut(&route.target)
+                .ok_or("Target session no longer live")?;
+            if !handle.task_watch.enqueue(Queued::Message {
+                sender: sid.to_owned(),
+                text: message.text,
+                decision: route.decision,
+            }) {
+                return Err("Target session inbox is full; wait for it to drain before sending a new message".into());
+            }
+            let key = route.key;
+            let receipt = json!({"status":"ok", "delivery":"queued", "sessionId":route.target, (key):route.reference});
+            return Ok((receipt, Some(route.target)));
+        }
+    };
+    Ok((result, None))
+}
+
+impl Message {
+    pub(super) fn route(
+        &self,
+        handles: &Handles,
+        sid: &str,
+        binding: &Binding,
+    ) -> Result<Route, String> {
+        if self.text.trim().is_empty() || self.text.len() > TEXT_LIMIT {
+            return Err(
+                "Supply nonblank direction text (maximum 8192 UTF-8 bytes) on stdin".into(),
+            );
+        }
+        let caller = handles.get(sid);
+        let grant = caller
+            .and_then(|handle| handle.task_watch.coordinator.as_ref())
+            .and_then(super::coordinator::Control::grant);
+        if self.selection.is_some()
+            && !grant
+                .as_ref()
+                .is_some_and(|grant| self.coordinator_grant_id.as_deref() == Some(&grant.grant_id))
+        {
+            return Err(
+                "Model and thinking choices require the current Act as operator grant".into(),
+            );
+        }
+        let decision = grant.is_some();
+        let (target, key, reference) =
+            match (self.task.as_deref(), self.creator_request_id.as_deref()) {
                 (Some(task), None) => {
-                    let task = task_reference(workspace, &task, true)?;
+                    let task = task_reference(Path::new(&binding.workspace), task, true)?;
                     (
-                        task_target(handles, binding, &task, role, decision)?,
+                        task_target(handles, binding, &task, self.role, decision)?,
                         "task",
                         task,
                     )
                 }
                 (None, Some(request)) => (
-                    creator_target(handles, caller, binding, &request, role)?,
+                    creator_target(handles, caller, binding, request, self.role)?,
                     "creatorRequestId",
-                    request,
+                    request.to_owned(),
                 ),
                 _ => return Err("Supply exactly one task path or creator request ID".into()),
             };
-            let target = target.to_owned();
-            if decision {
-                if let Some(origin_task) = caller.and_then(|handle| handle.task_path.as_deref()) {
-                    crate::task_start::check_worker_controls(origin_task)?;
-                }
-            }
-            let handle = handles
-                .get_mut(&target)
-                .ok_or("Target session no longer live")?;
-            if let Some(path) = handle.task_path.as_deref() {
+        if decision {
+            if let Some(path) = caller.and_then(|handle| handle.task_path.as_deref()) {
                 crate::task_start::check_worker_controls(path)?;
             }
-            if !handle.task_watch.enqueue(Queued::Message {
-                sender: sid.to_owned(),
-                text,
-                decision,
-            }) {
-                return Err("Target session inbox is full; wait for it to drain before sending a new message".into());
-            }
-            let receipt =
-                json!({"status":"ok", "delivery":"queued", "sessionId":target, (key):reference});
-            return Ok((receipt, Some(target)));
         }
-    };
-    Ok((result, None))
+        if let Some(path) = handles
+            .get(target)
+            .and_then(|handle| handle.task_path.as_deref())
+        {
+            crate::task_start::check_worker_controls(path)?;
+        }
+        Ok(Route {
+            target: target.to_owned(),
+            key,
+            reference,
+            decision,
+        })
+    }
 }
 
 fn task_target<'a>(

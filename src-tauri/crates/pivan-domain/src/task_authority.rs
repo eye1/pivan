@@ -105,6 +105,26 @@ pub struct StartSelection {
     pub thinking_level: Option<String>,
 }
 
+impl StartModel {
+    pub fn valid(&self) -> bool {
+        let identifier = |value: &str, limit: usize, slash: bool| {
+            !value.is_empty()
+                && value.len() <= limit
+                && value.bytes().all(|c| {
+                    c.is_ascii_alphanumeric() || b"._:@+-".contains(&c) || (slash && c == b'/')
+                })
+        };
+        identifier(&self.provider, 128, false) && identifier(&self.id, 256, true)
+    }
+}
+
+impl StartSelection {
+    pub fn valid_shape(&self) -> bool {
+        (self.model.is_some() || self.thinking_level.is_some())
+            && self.model.as_ref().is_none_or(StartModel::valid)
+    }
+}
+
 #[derive(Clone, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct StartRequest {
