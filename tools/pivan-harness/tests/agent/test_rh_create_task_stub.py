@@ -9,12 +9,12 @@ import textwrap
 import time
 from unittest import mock
 
-from checklist_goal import goal_text
 from harness_kit import (
     EPIC, HARNESS_ROOT, PUBLICATION_RACE_COMMANDS, build_task, build_workspace, channel, cli, create_stub,
     executable, git, head, held_writer, init_repo_with_remote, isolated_env, publication_race_environment,
     receipts, recorded_calls, recording_proxy, run, tool_env,
 )
+from checklist_goal import goal_text
 
 TASK = f"epics/{EPIC}/T0001-new-task"
 

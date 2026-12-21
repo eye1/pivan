@@ -7,11 +7,11 @@ import sys
 from unittest import mock
 
 import pytest
-from checklist_goal import goal_text
 from harness_kit import (
     EPIC, KINDS, StubWorkspace, cli, create_stub, executable, git, head, held_writer, pending_capability,
     publication_race_environment, receipts, write_raw,
 )
+from checklist_goal import goal_text
 
 ORIGIN = "publication-race"
 
