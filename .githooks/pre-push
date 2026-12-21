@@ -21,11 +21,37 @@ else
   printf '%s\n' 'Skipping Python lint: Ruff is not importable. Install with python3 -m pip install --only-binary=:all: --no-deps -r scripts/python-lint-requirements.txt (see docs/contributor-setup.md#prepare-a-checkout).' >&2
 fi
 
-if ! ratchets=$(python3 -B -m scripts.pre_push_ratchet_scope "$@"); then
-  printf '%s\n' 'Could not load pushed path selection; running all language ratchets.' >&2
-  ratchets='harness node rust'
+if ! checks=$(python3 -B -m scripts.pre_push_ratchet_scope "$@"); then
+  printf '%s\n' 'Could not load pushed path selection; running all scoped pre-push checks.' >&2
+  checks='harness node rust release-notes script-enrollment test-inputs'
 fi
-case " $ratchets " in
+
+run_repository_guard() {
+  guard=$1
+  shift
+  if ! python3 "$@"; then
+    printf '%s check failed; fix the findings above before pushing.\n' "$guard" >&2
+    status=1
+  fi
+}
+
+case " $checks " in
+  *' release-notes '*)
+    run_repository_guard 'Release-note fragments' scripts/collect_release_note_fragments.py --check ;;
+esac
+case " $checks " in
+  *' script-enrollment '*)
+    if git merge-base origin/main HEAD >/dev/null 2>&1; then
+      run_repository_guard 'Script test enrollment' scripts/check_script_test_enrollment.py
+    else
+      printf '%s\n' 'Skipping script test enrollment: no merge base with origin/main. Run git fetch origin and make sure this checkout has main history.' >&2
+    fi ;;
+esac
+case " $checks " in
+  *' test-inputs '*)
+    run_repository_guard 'Test-input registry' scripts/check_doc_test_inputs.py ;;
+esac
+case " $checks " in
   *' harness '*)
     if python3 -I -c 'import vulture' >/dev/null 2>&1; then
       if ! findings=$(python3 scripts/check_python_dead_code.py); then
@@ -36,7 +62,7 @@ case " $ratchets " in
       printf '%s\n' 'Skipping Python dead code: Vulture is not importable. Install with python3 -m pip install --only-binary=:all: --no-deps -r scripts/python-dead-code-requirements.txt (see docs/contributor-setup.md#prepare-a-checkout).' >&2
     fi ;;
 esac
-case " $ratchets " in
+case " $checks " in
   *' node '*)
     if command -v npx >/dev/null 2>&1 && [ -x node_modules/.bin/knip ] && node -e '
       const installed = require("./node_modules/knip/package.json").version;
@@ -48,7 +74,7 @@ case " $ratchets " in
       printf '%s\n' 'Skipping production Knip: Node/npm or the lockfile-pinned Knip is not installed. Run npm ci --no-audit --no-fund (see docs/contributor-setup.md#prepare-a-checkout).' >&2
     fi ;;
 esac
-case " $ratchets " in
+case " $checks " in
   *' rust '*)
     if RUSTUP_AUTO_INSTALL=0 cargo clippy --version >/dev/null 2>&1; then
       (
