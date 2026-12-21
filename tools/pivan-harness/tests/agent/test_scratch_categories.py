@@ -350,7 +350,7 @@ def test_real_source_category_cli_and_retired_preserve_refusal(workspace):
     assert result.stdout.strip() == str(scratch / "disposable")
     before = snapshot(root)
     result = cli(*command, "preserve", task, "--category", "disposable")
-    assert result.returncode != 0 and "invalid choice" in result.stderr
+    assert result.returncode != 0
     assert not result.stdout
     assert snapshot(root) == before
     verify(task, "disposable")

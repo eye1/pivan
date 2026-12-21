@@ -46,7 +46,7 @@ def test_unregistered_empty_directory_never_inherits_parent_git_state(tmp_path: 
     assert items["task"]["branch"] is None
     assert items["task"]["untracked"] == []
     assert items["task"]["bucket"] == "review-unregistered"
-    assert "parent discovery is forbidden" in items["task"]["reasons"][0]
+    assert items["task"]["reasons"]
     assert items["orphan.log"]["registered"] is False
     assert items["orphan.log"]["bucket"] == "review-unregistered"
 

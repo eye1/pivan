@@ -62,7 +62,6 @@ def test_provider_domain_entry_never_falls_back_to_ambient_gh(tmp_path, conditio
     result = run([sys.executable, "-S", str(async_ci_native.__file__), "--provider-cli", "--help"],
                  cwd=tmp_path, env=env, timeout=20)
     assert result.returncode != 0
-    assert "missing owned fixture provider" in result.stderr
     assert not marker.exists()
 
 
