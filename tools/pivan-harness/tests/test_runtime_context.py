@@ -63,10 +63,12 @@ def test_nested_contexts_pin_only_python3_and_preserve_caller(tmp_path, monkeypa
 
 
 def test_context_cleanup_after_exception(tmp_path):
-    with pytest.raises(RuntimeError, match="test exception"):
+    injected = RuntimeError("fixture rejection")
+    with pytest.raises(RuntimeError) as failure:
         with context.execution_environment(tmp_path, "test") as env:
             directory = Path(env["PATH"].split(os.pathsep)[0])
-            raise RuntimeError("test exception")
+            raise injected
+    assert failure.value is injected
     assert not directory.exists()
 
 

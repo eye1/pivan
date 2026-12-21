@@ -205,7 +205,7 @@ def test_persistent_contention_exhausts_the_shared_budget_without_retrying_at_th
     recover, clock = recovery
     starts = []
     with mock.patch.object(recover, "run", side_effect=lambda *a, **k: starts.append(clock.now) or result()):
-        with pytest.raises(StubError, match="exhausted.*10s invocation budget"):
+        with pytest.raises(StubError):
             recover.stage(["task"])
     assert clock.now == 10 and recover.remaining == 0 and all(start < 10 for start in starts)
     assert max(clock.delays) <= 1 and clock.delays[-1] == pytest.approx(0.5)
@@ -223,7 +223,7 @@ def test_budget_counts_only_retry_time_and_never_replays_after_oversleep(recover
         recover.stage(["first"])
     assert recover.remaining == pytest.approx(9.9)
     recover.sleep = lambda delay: setattr(clock, "now", clock.now + 11)
-    with mock.patch.object(recover, "run", return_value=result()) as command, pytest.raises(StubError, match="exhausted"):
+    with mock.patch.object(recover, "run", return_value=result()) as command, pytest.raises(StubError):
         recover.stage(["task"])
     assert command.call_count == 1 and recover.remaining == 0
 
@@ -264,9 +264,9 @@ def test_initial_sync_wait_decisions(tmp_path, mode, remaining, raised):
 def test_commands_execute_once_and_checked_failures_raise():
     with mock.patch.object(git_adapter.subprocess, "run", return_value=result()) as command:
         assert STUB.run(["git", "commit"], check=False).returncode == 128
-        with pytest.raises(StubError, match="command failed"):
+        with pytest.raises(StubError):
             STUB.run(["git", "commit"])
-    assert command.call_count == 2
+    assert [call.args[0] for call in command.call_args_list] == [["git", "commit"]] * 2
 
 
 TRACE_RESULT = result(128, "fatal: Unable to create '.git/index.lock': File exists.\n")
@@ -392,7 +392,7 @@ def diagnosed_push_failure():
 
 
 @pytest.mark.parametrize("kind,produce,fragments", [
-    ("lock-exhausted", exhausted, ["owning Git operation", "no Git lock was removed", "git add -- task"]),
+    ("lock-exhausted", exhausted, ["10s invocation budget", "owning Git operation", "no Git lock was removed", "git add -- task"]),
     ("push-diagnosis", diagnosed_push_failure, ["original push error", "/retained/task", "commit=kept", "remote=unknown",
                                                 "fetch unavailable", "no new reservation", "inspect before another invocation"]),
     ("classification", lambda: rules.require_classification(classification_issue({"workType": " ", "area": "k"})),

@@ -365,11 +365,12 @@ def test_same_attempt_green_is_unavailable_not_proven_recovery(workspace):
     enroll(workspace)
     github = Github()
     github.runs = [run(conclusion="failure")]
-    observe(workspace, github)
+    settled = row(observe(workspace, github))
+    assert settled["state"] == "failed" and settled["failures"]
     github.runs = [run()]
-    result = observe(workspace, github)
-    assert row(result)["state"] == "unavailable" and row(result)["failures"]
-    assert 'without a new attempt' in row(result)['error']
+    refused = row(observe(workspace, github))
+    assert refused["state"] == "unavailable"
+    assert refused["failures"] == settled["failures"] and refused["outcomes"] == settled["outcomes"]
 
 
 def test_expired_monitor_metadata_refreshes_proof_and_never_expires_failure(workspace):

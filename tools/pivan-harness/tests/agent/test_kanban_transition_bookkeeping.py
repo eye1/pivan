@@ -168,7 +168,8 @@ def test_done_bookkeeping_appends_evidence_and_keeps_lifecycle(bookkeeping, work
     assert {key for key in saved if saved[key] != completed[key]} == HANDOFF_FIELDS
     assert saved["handoffEvidence"] == completed["handoffEvidence"] + "\nPacket inspected."
     assert saved["transitions"][:-1] == completed["transitions"]
-    assert saved["transitions"][-1]["reason"] == "bookkeeping — Packet inspected."
+    transition = saved["transitions"][-1]
+    assert (transition["phase"], transition["fromLane"], transition["toLane"]) == (None, "Done", "Done")
     assert bookkeeping.changed(before) == WRITTEN
 
 

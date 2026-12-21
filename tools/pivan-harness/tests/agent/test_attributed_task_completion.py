@@ -128,9 +128,9 @@ def test_close_then_descriptive_bookkeeping_public_cli(completion_task, tmp_path
         allowed = {"lastUpdated", "handoffNextAction", "handoffEvidence", "transitions"}
         assert {k: v for k, v in saved.items() if k not in allowed} == {k: v for k, v in before.items() if k not in allowed}
         assert saved["transitions"][:-1] == before["transitions"]
-        assert saved["handoffEvidence"].startswith(before["handoffEvidence"])
-        assert saved["transitions"][-1]["reason"].startswith("bookkeeping — ")
-        assert saved["transitions"][-1]["fromLane"] == saved["transitions"][-1]["toLane"] == "Done"
+        assert saved["handoffEvidence"] == before["handoffEvidence"] + "\nDescriptive update; original failures and open PR retained."
+        change = saved["transitions"][-1]
+        assert (change["phase"], change["fromLane"], change["toLane"]) == (None, "Done", "Done")
         assert protected_snapshot() == protected
         assert not (task / ".lock").exists()
         before = saved

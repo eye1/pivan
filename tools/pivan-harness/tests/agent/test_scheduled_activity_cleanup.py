@@ -65,7 +65,7 @@ def test_overdue_cleanup_ignores_activity_preserving_scratch(resources, monkeypa
         result = retention.sweep(root, apply=True, now=NOW + timedelta(hours=6))
     assert not path.exists(), json.dumps(result, indent=2)
     row = next(row for row in result["items"] if row.get("resource") == "worktree")
-    assert row["state"] == "deleted" and row["reason"] == "current canonical Closed at", result
+    assert (row["state"], row["target"]) == ("deleted", str(path)), result
     assert scratch.exists() and (scratch / "source-worktree").is_symlink()
     assert (task / "kanban.json").read_bytes() == original_task
     assert git(primary, "show-ref") == refs

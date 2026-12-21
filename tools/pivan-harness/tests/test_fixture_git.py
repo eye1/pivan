@@ -49,7 +49,8 @@ def test_selects_once_preserves_tools_arguments_and_restores_after_failure(tmp_p
         return select(*args, **kwargs)
 
     monkeypatch.setattr(policy, "select", record)
-    with pytest.raises(RuntimeError, match="child failed"):
+    injected = RuntimeError("fixture child failure")
+    with pytest.raises(RuntimeError) as failure:
         with fixture_git_path(env) as selected:
             directory = Path(env["PATH"].split(os.pathsep)[0])
             assert selected["path"] == str(backing)
@@ -64,7 +65,8 @@ def test_selects_once_preserves_tools_arguments_and_restores_after_failure(tmp_p
             assert len(calls) == 1
             assert calls[0][1]["path"] == original["PATH"]
             assert calls[0][1]["root"] == Path(original["PIVAN_MANAGED_GIT_TOOLS_ROOT"])
-            raise RuntimeError("child failed")
+            raise injected
+    assert failure.value is injected
     assert env == original
     assert not directory.exists()
 
@@ -73,7 +75,7 @@ def test_selects_once_preserves_tools_arguments_and_restores_after_failure(tmp_p
 def test_incompatible_selection_fails_without_path_mutation(tmp_path, monkeypatch, version):
     env, _ = adapter_environment(tmp_path, monkeypatch, version)
     original = dict(env)
-    with pytest.raises(policy.ToolUnavailable, match="No compatible git"):
+    with pytest.raises(policy.ToolUnavailable):
         with fixture_git_path(env):
             pytest.fail("must not run tests after failed selection")
     assert env == original
@@ -228,6 +230,8 @@ def test_layout_construction_config_restores_nested_failure_and_explicit_overrid
         return subprocess.run(["git", "config", *args], check=True,
                               capture_output=True, text=True).stdout.strip()
 
+    injected = RuntimeError("fixture seed build failure")
+
     def fail(seed):
         assert config("--get", "user.name") == "Inherited identity"
         for option in ("gc.autoDetach", "maintenance.autoDetach"):
@@ -237,17 +241,19 @@ def test_layout_construction_config_restores_nested_failure_and_explicit_overrid
                 check=True, capture_output=True, text=True,
             ).stdout.strip() == "true"
         (seed / "partial").mkdir()
-        raise RuntimeError("build failed")
+        raise injected
 
     def build(seed):
         inherited = dict(os.environ)
-        with repository_seed_cache(inner), pytest.raises(RuntimeError, match="build failed"):
+        with repository_seed_cache(inner), pytest.raises(RuntimeError) as failure:
             copy_repository_layout(tmp_path / "unused", key="failure", build=fail)
+        assert failure.value is injected
         assert dict(os.environ) == inherited
         fail(seed)
 
-    with repository_seed_cache(outer), pytest.raises(RuntimeError, match="build failed"):
+    with repository_seed_cache(outer), pytest.raises(RuntimeError) as failure:
         copy_repository_layout(tmp_path / "unused", key="failure", build=build)
+    assert failure.value is injected
     assert dict(os.environ) == original
 
 

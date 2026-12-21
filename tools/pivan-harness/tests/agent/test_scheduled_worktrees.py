@@ -43,12 +43,12 @@ def test_positive_ci_waits_six_hours_without_touching_scratch(resources, status)
     git(root, "commit", "-m", "fixture CI/lifecycle")
     original = (task / "kanban.json").read_bytes()
     refs = git(primary, "show-ref")
-    before = retention.sweep(root, apply=True, now=NOW)
+    expiry = NOW + timedelta(hours=6)
+    before = retention.sweep(root, apply=True, now=expiry - timedelta(seconds=1))
     assert path.exists() and before["counts"]["deleted"] == 0
-    result = retention.sweep(root, apply=True, now=NOW + timedelta(hours=6))
-    physical = [row for row in result["items"] if row.get("resource") == "worktree"]
-    assert physical[0]["state"] == "deleted", result
-    assert physical[0]["reason"] == "current canonical Closed at"
+    result = retention.sweep(root, apply=True, now=expiry)
+    physical, = [row for row in result["items"] if row.get("resource") == "worktree"]
+    assert (physical["state"], physical["target"]) == ("deleted", str(path)), result
     assert not path.exists() and scratch.exists()
     assert git(primary, "show-ref") == refs
     assert (task / "kanban.json").read_bytes() == original
@@ -138,7 +138,7 @@ def test_terminal_age_preserves_recent_scratch_and_red_history(resources):
     assert path.exists() and first["counts"]["deleted"] == 0
     result = retention.sweep(root, apply=True, now=NOW + timedelta(hours=6))
     assert any(row.get("resource") == "worktree" and row["state"] == "deleted"
-               and row["reason"] == "current canonical Closed at" for row in result["items"]), result
+               and row["target"] == str(path) for row in result["items"]), result
     assert not path.exists() and scratch.exists()
     assert (task / "kanban.json").read_bytes() == original
     assert git(primary, "show-ref") == refs

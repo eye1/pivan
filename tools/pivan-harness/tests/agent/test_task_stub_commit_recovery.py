@@ -390,17 +390,19 @@ def test_precommit_cleanup_refuses_changed_or_tracked_task(tmp_path, mode):
 
 def test_unobserved_push_result_never_enters_cleanup(tmp_path):
     repo = Repo(tmp_path.resolve())
+    lost_observation = OSError("fixture lost process observation")
     def command(args, **kwargs):
         outcome = repo.real_run(args, **kwargs)
         if args[:2] == ["git", "push"]:
-            raise OSError("lost process observation")
+            raise lost_observation
         return outcome
     with mock.patch.dict(os.environ, {"PIVAN_WORKSPACE_ROOT": str(repo.ws)}), \
             mock.patch.multiple(repo.stub, run=mock.Mock(side_effect=command), cleanup_helper_changes=mock.DEFAULT,
                                 notify_task_created=mock.DEFAULT) as patched:
-        with pytest.raises(CommitSafetyError, match="push outcome could not be observed"):
+        with pytest.raises(CommitSafetyError) as failure:
             repo.stub.publish_with_retries(repo.ws / f"epics/{EPIC}", "new-task", "New Task", 3,
                                            classification=KINDS)
+    assert failure.value.__cause__ is lost_observation
     patched["cleanup_helper_changes"].assert_not_called()
     patched["notify_task_created"].assert_not_called()
     assert (repo.ws / TASK / "checklist.md").is_file() and head(repo.ws) == head(repo.ws, "origin/main")

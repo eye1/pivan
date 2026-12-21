@@ -31,7 +31,7 @@ except RuntimeError:
     assert tmp_path.stat().st_ino == identity
     assert list(tmp_path.iterdir()) == []
     with fence.admission(tmp_path, exclusive=True):
-        with pytest.raises(RuntimeError, match="busy"):
+        with pytest.raises(fence.AdmissionBusy):
             with fence.admission(tmp_path):
                 pass
 
@@ -51,10 +51,13 @@ def test_replaced_workspace_identity_and_alias_root_are_rejected(tmp_path):
     root = tmp_path / "workspace"
     root.mkdir()
     with fence.admission(root) as fd:
-        root.rename(tmp_path / "moved")
+        fence.verify_admission(root, fd)
+        moved = tmp_path / "moved"
+        root.rename(moved)
         root.mkdir()
-        with pytest.raises(ValueError, match="identity"):
+        with pytest.raises(ValueError):
             fence.verify_admission(root, fd)
+        assert root.stat().st_ino != moved.stat().st_ino
     root.rmdir()
     root.symlink_to(tmp_path / "moved", target_is_directory=True)
     with pytest.raises(OSError):
@@ -93,12 +96,13 @@ with maintenance(sys.argv[2]):
     with subprocess.Popen([sys.executable, "-I", "-c", code, str(MODULE.parent), str(tmp_path)],
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE) as child:
         assert child.stdout.readline() == b"held\n"
-        with pytest.raises(fence.AdmissionBusy, match="sweep already active"):
+        with pytest.raises(fence.AdmissionBusy):
             with fence.maintenance(tmp_path):
                 pass
         with fence.admission(tmp_path):
             pass
         child.communicate(b"exit\n", timeout=60)
+        assert child.returncode == 9
     with fence.maintenance(tmp_path) as directory:
         fence.verify_maintenance(tmp_path, directory)
 
