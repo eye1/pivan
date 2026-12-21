@@ -1,8 +1,6 @@
 import importlib.util
 import json
 import copy
-import contextlib
-import io
 import re
 import shutil
 import sys
@@ -13,6 +11,7 @@ import unittest
 from unittest.mock import patch
 
 from scripts.locking_contract import KEY_FIELDS, MANIFEST as LOCK_MANIFEST
+from scripts.rust_source_syntax import rust_tokens
 
 SCRIPT = Path(__file__).resolve().parents[1] / "check-rust-backend-guardrails.py"
 spec = importlib.util.spec_from_file_location("rust_guard", SCRIPT)
@@ -24,6 +23,40 @@ def rust_paths():
     return list(guard.TAURI_SRC.rglob("*.rs")) + list(guard.CORE.rglob("*.rs")) + [guard.BUILD_RS]
 
 
+class RustTokenTests(unittest.TestCase):
+    def test_tokens_and_offsets_after_comments_and_literals(self):
+        for source, spellings, expected in (
+            ('  /* outer /* nested */ done */ r#élan::é // trailing',
+             ('r#élan', '::', 'é'), ('élan', '::', 'é')),
+            ('  r#"x"y"# br"bytes" cr##"a"#b"## next',
+             ('r#"x"y"#', 'br"bytes"', 'cr##"a"#b"##', 'next'),
+             ('r#"x"y"#', 'br"bytes"', 'cr##"a"#b"##', 'next')),
+            (r'''  &'a x 'z' b'\x41' '\u{1F600}' c"\"" b"\n" next''',
+             ('&', "'", 'a', 'x', "'z'", r"b'\x41'", r"'\u{1F600}'", r'c"\""', r'b"\n"', 'next'),
+             ('&', "'", 'a', 'x', "'z'", r"b'\x41'", r"'\u{1F600}'", r'c"\""', r'b"\n"', 'next')),
+        ):
+            with self.subTest(source=source):
+                offsets = []
+                self.assertEqual(rust_tokens(source, offsets), list(expected))
+                end = 0
+                for offset, spelling in zip(offsets, spellings, strict=True):
+                    self.assertEqual(offset, source.index(spelling, end))
+                    end = offset + len(spelling)
+
+    def test_unterminated_forms_keep_diagnostics_and_offsets(self):
+        for source, message, expected in (
+            ('fn /* outer /* closed */', 'unterminated block comment', [0]),
+            ('fn r#"missing', 'unterminated raw string', [0, 3]),
+            ('fn br##"wrong"#', 'unterminated raw string', [0, 3]),
+            ('fn c"missing', 'unterminated string', [0, 3, 4]),
+        ):
+            with self.subTest(source=source):
+                offsets = []
+                with self.assertRaisesRegex(ValueError, f'^{message}$'):
+                    rust_tokens(source, offsets)
+                self.assertEqual(offsets, expected)
+
+
 class WorkspaceCoverageTests(unittest.TestCase):
     def test_every_rust_file_has_an_inventory_owner(self):
         root = SCRIPT.parents[1]
@@ -32,18 +65,6 @@ class WorkspaceCoverageTests(unittest.TestCase):
         self.assertEqual(guard.check_ops_boundaries(inventory), [])
         self.assertEqual(guard.CapabilityGraph(root / 'src-tauri', inventory).check(), [])
         self.assertEqual(guard.check_composition(), [])
-
-    def test_entrypoint_rejects_missing_non_ops_edge_without_executing_fixture_code(self):
-        inventory = guard.load_inventory(guard.OWNERSHIP.read_text())
-        del inventory['capabilityEdges']['outer:pi-live']['outer:task-authority']
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / 'ownership.json'
-            path.write_text(json.dumps(inventory))
-            stderr = io.StringIO()
-            with patch.object(guard, 'OWNERSHIP', path), contextlib.redirect_stderr(stderr):
-                self.assertEqual(guard.main([]), 1)
-            self.assertIn('src/pi_rpc_ops.rs (outer:pi-live): undeclared capability edge '
-                          'src/task_start.rs (outer:task-authority)', stderr.getvalue())
 
     def test_registered_command_names_order_and_argument_names_match_predecessor(self):
         root = SCRIPT.parents[1]
@@ -1291,7 +1312,7 @@ fn run() -> bool {
         self.assertIn('lib.rs:2: conditional cfg/path', result)
         self.assertIn('lib.rs:3: missing/ambiguous module', result)
 
-    def test_command_rejects_new_implementation_then_accepts_external_equivalent(self):
+    def test_command_rejects_test_placement_and_undeclared_edge_then_accepts_repairs(self):
         root = SCRIPT.parents[1]
         shutil.copytree(root / 'scripts', self.root / 'scripts',
                         ignore=shutil.ignore_patterns('tests', '__pycache__'))
@@ -1308,11 +1329,19 @@ fn run() -> bool {
         probe = self.source('src-tauri/src/app_paths/placement_probe.rs', '''#[cfg(test)] mod checks { #[test] fn sample() {} }
 #[cfg(test)] fn fake_result() -> bool { true }
 ''')
+        ownership = self.root / 'src-tauri/backend-ownership.json'
+        original = ownership.read_text()
+        inventory = guard.load_inventory(original)
+        del inventory['capabilityEdges']['outer:pi-live']['outer:task-authority']
+        ownership.write_text(json.dumps(inventory))
         command = [sys.executable, str(self.root / 'scripts' / SCRIPT.name)]
         invalid = subprocess.run(command, text=True, capture_output=True, cwd=self.root)
         self.assertEqual(invalid.returncode, 1, invalid.stdout + invalid.stderr)
         finding = rf'^{re.escape(f"  - {probe}")}:(\d+): '
         self.assertEqual(sorted(map(int, re.findall(finding, invalid.stderr, re.MULTILINE))), [1, 2])
+        self.assertIn('src/pi_rpc_ops.rs (outer:pi-live): undeclared capability edge '
+                      'src/task_start.rs (outer:task-authority)', invalid.stderr)
+        ownership.write_text(original)
         probe.write_text('''#[cfg(test)] mod checks;
 #[cfg(test)] use checks::fake_result;
 fn probe() -> bool {
