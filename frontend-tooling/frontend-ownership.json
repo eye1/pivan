@@ -146,6 +146,7 @@
         "src/services/piRpcEvents.ts",
         "src/services/piRpcMutations.ts",
         "src/services/piRpcRefresh.ts",
+        "src/services/sessionRelations.ts",
         "src/services/promptTemplates.ts",
         "src/services/builtInAssets.ts",
         "src/services/remoteCiMonitor.ts",

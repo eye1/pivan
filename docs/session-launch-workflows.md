@@ -13,7 +13,8 @@ Add [durable display identity](#durable-session-display-identity) for grouping/R
 [composition and repair adapters](#launch-composition-and-repair-adapters) for those
 consumers, [launch preferences](#launch-preference-precedence) and
 [sampling compatibility](#preference-sampling-compatibility) for model/thinking,
-and [Resume](#resume-restoration-and-picker) or [Pinned AI sessions](#pinned-ai-sessions) for history restoration/discovery.
+[Open AI sessions](#open-ai-sessions) for coordinator grouping, and [Resume](#resume-restoration-and-picker)
+or [Pinned AI sessions](#pinned-ai-sessions) for history restoration/discovery.
 Lifetime changes also require [callback capture](#callback-capture-lifetime);
 shared launch changes union
 all affected readers rather than treating a matrix row as the full contract.
@@ -292,6 +293,16 @@ Resume reads the explicit file, never resolving by name.
 **Already open.** Histories open in a Sidebar/Cockpit tab (current `activeSessionPath`, or a selected-resume tab's launch target until RPC identity is known) are disabled rows with a visible, accessible **Already open** reason. Closing the last tab restores eligibility without refetch. Selection/Start and the post-resolver handoff both recheck current membership. This is frontend duplicate prevention, not a cross-window or native file lock.
 
 **Recorded-session shortcut.** Task Details can resume its recorded history directly; `useRecordedSessionResume` reuses this exact-file availability and open-membership recheck and the same `openPiSession` selected-history launch, so the dialog and shortcut share one behavior. Behavior and reasons: [Kanban workflows](kanban-workflows.md).
+
+## Open AI sessions
+
+The Sidebar's **Open** view groups task creators and workers beneath their open coordinator. A delegated creator belongs to its delegator before publication. For a published task, use its creation owner if open; otherwise use the first eligible watcher in Sidebar order. A session is not its own parent, and a session assigned to the same task cannot parent another session on that task. Groups have one level: a child cannot also be a coordinator, and cyclic links do not group any of their members.
+
+The coordinator keeps its position under its own epic. Its children keep their existing relative order directly beneath it, even when they belong to another epic. If the coordinator closes, children return to normal epic grouping unless another eligible parent is open. Resuming the same transcript makes the coordinator eligible again. The tree does not create, pin, start or close sessions, and does not change [Pinned](#pinned-ai-sessions).
+
+Groups start expanded. A coordinator's chevron toggles its children and shows their count when collapsed, with a running count in the tooltip. Use Enter or Space on the chevron, or Right/Left on the coordinator's session button. Collapsing with focus in the group returns focus to the coordinator. Collapse choices are remembered during the app run; selecting a child reveals its group once, and another manual collapse is respected until selection changes.
+
+The Open view reads the selected workspace's existing [task watch and creator links](session-event-workflows.md#watch-a-task-and-message-its-session), not a new store. A native change hint refreshes the projection; the existing pointer/press hold defers regrouping. A failed read is diagnostic-only and falls back to the flat Open list.
 
 ## Pinned AI sessions
 

@@ -162,6 +162,55 @@
   outline-offset: -2px;
 }
 
+.pi-session-tree-disclosure {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  height: 18px;
+  min-width: 18px;
+  padding: 0 3px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-main);
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.pi-session-tree-disclosure:hover {
+  background: var(--bg-surface);
+}
+
+.pi-session-tree-disclosure:focus-visible {
+  outline: 2px solid var(--text-main);
+  outline-offset: -2px;
+}
+
+.pi-session-tree-disclosure[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+
+.pi-session-tree-count {
+  background: var(--bg-surface-2);
+  color: var(--text-main);
+  border-radius: 3px;
+  padding-inline: 3px;
+  font-size: 10px;
+  line-height: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.pi-session-tree-children:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-inline-start: 8px;
+  padding-inline-start: 8px;
+  border-inline-start: 1px solid var(--border-strong);
+  min-width: 0;
+}
+
 .pi-session-pinned-row .pi-session-tab-button:disabled {
   color: var(--text-main);
   opacity: 1;

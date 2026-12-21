@@ -48,6 +48,7 @@ import {
 } from "../features/session-launch/domain/shellModel";
 import { PiSessionHarnessStack } from "../features/session-launch/ui/PiSessionShellPresentation";
 import { useSyncPinnedSessionDetails } from "../features/session-launch/hooks/usePinnedSessions";
+import { SessionTreeDisclosureProvider } from "../features/session-launch/ui/SessionTreeRows";
 import {
   isEmptyQuestionnaireDraft,
   type QuestionnaireDraft,
@@ -462,7 +463,9 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
     <PiSessionShellContext.Provider value={contextValue}>
       <PiSessionSelectionContext.Provider value={selectPiSession}>
         <ActivePiSessionContext.Provider value={effectiveActivePiSessionId}>
-          {children}
+          <SessionTreeDisclosureProvider held={placementHeld}>
+            {children}
+          </SessionTreeDisclosureProvider>
         </ActivePiSessionContext.Provider>
       </PiSessionSelectionContext.Provider>
       <div
