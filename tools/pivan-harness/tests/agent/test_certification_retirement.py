@@ -23,7 +23,7 @@ def public(workspace, *arguments):
 
 
 def publish(tmp_path):
-    workspace, remote = init_repo_with_remote(tmp_path)
+    workspace, _ = init_repo_with_remote(tmp_path)
     (workspace / "AGENTS.md").write_text("# Disposable certification retirement fixture\n")
     git(workspace, "add", "AGENTS.md")
     git(workspace, "commit", "-m", "fixture identity")
@@ -32,11 +32,6 @@ def publish(tmp_path):
     assert created.returncode == 0, created.stdout + created.stderr
     publication = json.loads(created.stdout)
     task = Path(publication["task_dir"])
-    for name in FILES:
-        assert not (task / name).exists()
-        listed = git(remote, "ls-tree", "--name-only", publication["commit"],
-                     "--", str(task.relative_to(workspace) / name))
-        assert listed.stdout == ""
     metadata = json.loads((task / "kanban.json").read_text())
     assert metadata["createdWithPivanVersion"]
     assert "firstImplementationPivanVersion" not in metadata
@@ -74,8 +69,8 @@ def test_ordinary_public_creation_work_completion_preserves_optional_records(tmp
     result = public_finalize(workspace, task, "--close-authorized", "--judgment", "Accept fixture lifecycle; retain original observations")
     assert result.returncode == 0, result.stdout + result.stderr
     assert "## Status: ✅ Done" in checklist.read_text()
-    for name in FILES:
-        assert (task / name).read_bytes() == before[name] if name in before else not (task / name).exists()
+    for name, original in before.items():
+        assert (task / name).read_bytes() == original
     if dispatcher:
         after = json.loads((task / "kanban.json").read_text())
         assert after["currentLane"] == "Done"

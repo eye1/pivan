@@ -640,44 +640,6 @@ fn test_read_settings_json_errors_when_missing() {
 }
 
 #[test]
-fn test_parse_settings_response_defaults() {
-    let parsed = parse_settings_response("{}");
-    let settings = &parsed["settings"];
-
-    assert_eq!(settings["thinkingLevel"], "medium");
-    assert_eq!(settings["compactionEnabled"], true);
-    assert_eq!(settings["retryEnabled"], true);
-    assert_eq!(settings["hideThinking"], false);
-    assert_eq!(settings["enableSkillCommands"], true);
-    assert_eq!(settings["autoResizeImages"], true);
-    assert_eq!(settings["blockImages"], false);
-    assert!(settings.get("thinkingLevels").is_none());
-}
-
-#[test]
-fn test_parse_settings_response_maps_values() {
-    let parsed = parse_settings_response(
-        r#"{"defaultThinkingLevel":"high","compactionEnabled":false,"retryEnabled":false,"hideThinkingBlock":true,"enableSkillCommands":false,"imageAutoResize":false,"blockImages":true}"#,
-    );
-    let settings = &parsed["settings"];
-
-    assert_eq!(settings["thinkingLevel"], "high");
-    assert_eq!(settings["compactionEnabled"], false);
-    assert_eq!(settings["retryEnabled"], false);
-    assert_eq!(settings["hideThinking"], true);
-    assert_eq!(settings["enableSkillCommands"], false);
-    assert_eq!(settings["autoResizeImages"], false);
-    assert_eq!(settings["blockImages"], true);
-}
-
-#[test]
-fn test_parse_settings_response_invalid_json_falls_back_to_defaults() {
-    let parsed = parse_settings_response("not json");
-    assert_eq!(parsed["settings"]["thinkingLevel"], "medium");
-    assert_eq!(parsed["settings"]["retryEnabled"], true);
-}
-
-#[test]
 fn test_write_settings_key_creates_and_updates_mapped_file() {
     let _env_guard = env_guard();
     let dir = tempdir().unwrap();

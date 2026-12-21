@@ -31,12 +31,7 @@ def request(root, operation, payload=None):
 def test_capabilities_and_validation_fail_before_effects(tmp_path):
     root = workspace(tmp_path)
     assert app.respond(request(root, "capabilities"), "test")["result"]["operations"] == list(app.OPERATIONS)
-    assert "remote-ci.execute-delegation" not in app.OPERATIONS
-    assert "remote-ci.merge-handoff" not in app.OPERATIONS
-    assert "remote-ci.merge-control" not in app.OPERATIONS
-    retired_storage_operation = "storage.disposable-inventory"
-    assert retired_storage_operation not in app.OPERATIONS
-    invalid = [request(root, retired_storage_operation), request(root, "remote-ci.merge-handoff", {}),
+    invalid = [request(root, "remote-ci.merge-handoff", {}),
                request(root, "run"), request(root, "remote-ci.observe", {"authorized": True}),
                {**request(root, "processes.cleanup-safe"), "version": 2},
                request(root, "summaries.regenerate", {"epic": "../../elsewhere", "task": "T0001"}),

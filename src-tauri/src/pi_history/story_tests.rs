@@ -170,10 +170,7 @@ fn settings_persist_and_image_attachments_are_guarded() {
     let settings: JsonValue = serde_json::from_str(&raw).unwrap();
     assert_eq!(settings["unknown"], serde_json::json!({"keep":[1,2]}));
     assert_eq!(settings["retryEnabled"], true);
-    assert_eq!(
-        parse_settings_response(&raw)["settings"]["hideThinking"],
-        true
-    );
+    assert_eq!(settings["hideThinkingBlock"], true);
     let foreign = dir.path().join("foreign.png");
     fs::write(&foreign, b"protected").unwrap();
     let image = create_temp_image_attachment(

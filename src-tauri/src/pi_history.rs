@@ -6,8 +6,6 @@ use pivan_domain::pi_history::activity::{
 use pivan_domain::pi_history::metadata::{apply_session_meta_entry, SessionMeta};
 #[cfg(test)]
 use pivan_domain::pi_history::settings::frontend_to_settings_key;
-#[cfg(test)]
-use pivan_domain::pi_history::settings::parse_settings_response;
 use pivan_domain::pi_history::PiRpcActivityHydrateRef;
 use serde_json::Value as JsonValue;
 use std::fs;
