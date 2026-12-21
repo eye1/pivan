@@ -105,6 +105,13 @@ impl Watches {
             .map(|(task, _)| task.as_str())
     }
 
+    pub fn creator_requests<'a>(&'a self, subscriber: &'a str) -> impl Iterator<Item = &'a str> {
+        self.creator_request_ids
+            .keys()
+            .filter_map(|creator| self.creator_watch(creator))
+            .filter_map(move |(request, caller)| (caller == subscriber).then_some(request))
+    }
+
     fn check_watch_capacity(&self, subscriber: &str) -> Result<(), String> {
         let pending = self
             .creator_request_ids
