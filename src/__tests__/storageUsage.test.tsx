@@ -707,7 +707,13 @@ describe("storage footer facts", () => {
         (label) =>
           categoryDefinition(label).querySelector<HTMLElement>(".storage-usage-fill")!.style.width,
       ),
-    ).toEqual(["100%", "25%", "0%", "0%", "0%", "0.0244140625%"]);
+    ).toEqual(
+      ["100%", "25%", "0%", "0%", "0%", "0.0244140625%"].map((width) => {
+        const style = document.createElement("div").style;
+        style.width = width;
+        return style.width;
+      }),
+    );
     for (const track of tracks) {
       expect(track).toHaveAttribute("aria-hidden", "true");
       expect(track.querySelector(".storage-usage-value")).toBeNull();

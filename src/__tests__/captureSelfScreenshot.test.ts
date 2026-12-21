@@ -256,17 +256,18 @@ describe("capture-self rendering boundary", () => {
       flex: "0 0 auto",
       color: "rgb(10, 20, 30)",
     });
-    expect(rendered("#value").firstElementChild).toHaveStyle({
+    const paintedBox = (id: string) => rendered(id).querySelector<HTMLElement>(":scope > div")!;
+    expect(paintedBox("#value").style).toMatchObject({
       alignItems: "center",
       whiteSpace: "pre",
       overflow: "hidden",
     });
     expect(rendered("#filter").textContent).toBe("Filter models...");
-    const paintedText = (id: string) => rendered(id).firstElementChild!.firstElementChild!;
-    expect(paintedText("#filter")).toHaveStyle({ color: "rgb(102, 102, 102)" });
+    const paintedText = (id: string) => paintedBox(id).querySelector<HTMLElement>(":scope > div")!;
+    expect(paintedText("#filter").style.color).toBe("rgb(102, 102, 102)");
     expect(rendered("#composer").textContent).toBe("Type a message for pi...");
-    expect(paintedText("#composer")).toHaveStyle({ color: "rgb(91, 94, 103)" });
-    expect(rendered("#composer").firstElementChild).toHaveStyle({ whiteSpace: "pre-wrap" });
+    expect(paintedText("#composer").style.color).toBe("rgb(91, 94, 103)");
+    expect(paintedBox("#composer").style.whiteSpace).toBe("pre-wrap");
     expect(readPlaceholder.mock.calls).toEqual([["filter"], ["composer"]]);
     expect(rendered("#password").textContent).toBe("•".repeat(password.value.length));
     expect(clonedTarget.outerHTML).not.toContain(password.value);
@@ -301,7 +302,7 @@ describe("capture-self rendering boundary", () => {
     );
     const replacement = clonedTarget.querySelector("#field")!;
     expect(replacement.textContent).toBe("Line one\nLine two");
-    expect(replacement.querySelector("div > div > div")).toHaveStyle({ top: "-12px" });
+    expect(replacement.querySelector<HTMLElement>("div > div > div")!.style.top).toBe("-12px");
     expect(document.activeElement).toBe(field);
     expect(field.scrollTop).toBe(0);
   });
