@@ -13,20 +13,21 @@ function makeResult(overrides: Partial<FileSearchResult> = {}): FileSearchResult
 }
 
 describe("FileSearchResults", () => {
-  it("shows searching state", () => {
+  it.each([
+    [true, "Searching files"],
+    [false, "No files found"],
+  ] as const)("FileSearchResults wording: searching=%s announces %s", (isSearching, label) => {
     render(
-      <FileSearchResults query="helper" results={[]} isSearching={true} onOpenFile={vi.fn()} />,
+      <FileSearchResults
+        query=" helper "
+        results={[]}
+        isSearching={isSearching}
+        onOpenFile={vi.fn()}
+      />,
     );
-    expect(screen.getByText("Searching files")).toBeDefined();
-    expect(screen.getByText('Looking for "helper"...')).toBeDefined();
-  });
-
-  it("shows empty state when no results", () => {
-    render(
-      <FileSearchResults query="nothing" results={[]} isSearching={false} onOpenFile={vi.fn()} />,
-    );
-    expect(screen.getByText("No files found")).toBeDefined();
-    expect(screen.getByText('No files matched "nothing".')).toBeDefined();
+    expect(screen.getByText(label)).toBeVisible();
+    expect(screen.getByText(/"helper"/)).toBeVisible();
+    expect(screen.queryByRole("list")).toBeNull();
   });
 
   it("renders search results", () => {
@@ -50,18 +51,11 @@ describe("FileSearchResults", () => {
         onOpenFile={vi.fn()}
       />,
     );
-    expect(screen.getByText("2 results")).toBeDefined();
-    expect(screen.getByText("myhelper.ts")).toBeDefined();
-    expect(screen.getByText("helperutils.ts")).toBeDefined();
-    expect(screen.getByText("src/myhelper.ts")).toBeDefined();
-  });
-
-  it("shows singular 'result' for one item", () => {
-    const results = [makeResult()];
-    render(
-      <FileSearchResults query="test" results={results} isSearching={false} onOpenFile={vi.fn()} />,
+    expect(screen.getAllByRole("listitem")).toHaveLength(2);
+    expect(screen.getByRole("button", { name: /src\/myhelper\.ts/ })).toHaveTextContent(
+      "myhelper.ts",
     );
-    expect(screen.getByText("1 result")).toBeDefined();
+    expect(screen.getByRole("button", { name: /helperutils\.ts/ })).toBeVisible();
   });
 
   it("calls onOpenFile when a result is clicked", () => {
@@ -79,15 +73,7 @@ describe("FileSearchResults", () => {
     expect(onOpenFile).toHaveBeenCalledWith("/ws/src/clicked.ts");
   });
 
-  it("renders file icons for results", () => {
-    const results = [makeResult()];
-    const { container } = render(
-      <FileSearchResults query="test" results={results} isSearching={false} onOpenFile={vi.fn()} />,
-    );
-    expect(container.querySelector(".file-node-icon")?.textContent).toContain("📄");
-  });
-
-  it("renders many results without crash", () => {
+  it("renders every result in a long list", () => {
     const results = Array.from({ length: 50 }, (_, i) =>
       makeResult({
         name: `file-${i}.ts`,
@@ -95,10 +81,9 @@ describe("FileSearchResults", () => {
         relativePath: `src/file-${i}.ts`,
       }),
     );
-    const { container } = render(
+    render(
       <FileSearchResults query="file" results={results} isSearching={false} onOpenFile={vi.fn()} />,
     );
-    expect(screen.getByText("50 results")).toBeDefined();
-    expect(container.querySelectorAll(".file-search-result").length).toBe(50);
+    expect(screen.getAllByRole("listitem")).toHaveLength(50);
   });
 });

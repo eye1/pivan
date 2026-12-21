@@ -63,22 +63,19 @@ it("renders session-owned cache usage only in connected Indicators and preserves
     );
   receive("rpc-1", 300);
   fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
-  expect(screen.getByText("Cache hit").parentElement?.textContent).toBe("Cache hit60.0%");
-  expect(screen.getByText("Cache hit").parentElement?.previousElementSibling?.textContent).toMatch(
-    /^Cost/,
-  );
+  expect(screen.getByText("Cache hit").nextElementSibling?.textContent).toBe("60.0%");
   receive("rpc-2", 0);
-  expect(screen.getByText("Cache hit").parentElement?.textContent).toBe("Cache hit60.0%");
+  expect(screen.getByText("Cache hit").nextElementSibling?.textContent).toBe("60.0%");
   act(() => store.dispatch(userLiveSessionChanged(2)));
-  expect(screen.getByText("Cache hit").parentElement?.textContent).toBe("Cache hit0.0%");
+  expect(screen.getByText("Cache hit").nextElementSibling?.textContent).toBe("0.0%");
   act(() => store.dispatch(userLiveSessionChanged(1)));
-  expect(screen.getByText("Cache hit").parentElement?.textContent).toBe("Cache hit60.0%");
+  expect(screen.getByText("Cache hit").nextElementSibling?.textContent).toBe("60.0%");
   receive("rpc-1", 0);
-  expect(screen.getByText("Cache hit").parentElement?.textContent).toBe("Cache hit0.0%");
+  expect(screen.getByText("Cache hit").nextElementSibling?.textContent).toBe("0.0%");
   fireEvent.click(screen.getByRole("button", { name: /^Session/ }));
   expect(screen.queryByText("Cache hit")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
-  expect(screen.getByText("Cache hit").parentElement?.textContent).toBe("Cache hit0.0%");
+  expect(screen.getByText("Cache hit").nextElementSibling?.textContent).toBe("0.0%");
 });
 
 it("keeps comparable mismatch floors and the note slot session-owned across Indicators and Session", () => {
@@ -147,6 +144,9 @@ it("keeps comparable mismatch floors and the note slot session-owned across Indi
   act(() => store.dispatch(userLiveSessionChanged(1)));
   fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
   expect(document.querySelector(".cockpit-timing-note")?.textContent).toContain("1m 00s (60.0%)");
+  const chart = document.querySelector(".cockpit-timing-chart")!;
+  const description = document.getElementById(chart.getAttribute("aria-describedby")!)!;
+  const comparable = description.textContent;
   vi.setSystemTime(1000000100001);
   act(() =>
     store.dispatch(
@@ -160,10 +160,7 @@ it("keeps comparable mismatch floors and the note slot session-owned across Indi
     ),
   );
   expect(document.querySelector(".cockpit-timing-note")?.textContent).toBe("");
-  const chart = document.querySelector(".cockpit-timing-chart")!;
-  expect(document.getElementById(chart.getAttribute("aria-describedby")!)?.textContent).toContain(
-    "Discrepancy comparison unavailable: no common activity cutoff",
-  );
+  expect(description.textContent).not.toBe(comparable);
 });
 
 it("projects saved counts across selected sessions, reopen and Indicators remount without changing Session", () => {
@@ -205,21 +202,19 @@ it("projects saved counts across selected sessions, reopen and Indicators remoun
   expect(screen.queryByText("Compactions")).toBeNull();
   expect(screen.queryByText("Operator replies")).toBeNull();
   receive(1, 1);
-  expect(screen.getByText("Compactions").parentElement?.textContent).toBe("Compactions1");
+  expect(screen.getByText("Compactions").nextElementSibling?.textContent).toBe("1");
   receive(2, 12);
-  expect(screen.getByText("Compactions").parentElement?.textContent).toBe("Compactions1");
-  expect(screen.getByText("Operator replies").parentElement?.textContent).toBe("Operator replies1");
+  expect(screen.getByText("Compactions").nextElementSibling?.textContent).toBe("1");
+  expect(screen.getByText("Operator replies").nextElementSibling?.textContent).toBe("1");
   act(() => store.dispatch(userLiveSessionChanged(2)));
-  expect(screen.getByText("Compactions").parentElement?.textContent).toBe("Compactions12");
-  expect(screen.getByText("Operator replies").parentElement?.textContent).toBe(
-    "Operator replies12",
-  );
+  expect(screen.getByText("Compactions").nextElementSibling?.textContent).toBe("12");
+  expect(screen.getByText("Operator replies").nextElementSibling?.textContent).toBe("12");
   fireEvent.click(screen.getByRole("button", { name: /^Session/ }));
   expect(screen.queryByText("Compactions")).toBeNull();
   expect(screen.queryByText("Operator replies")).toBeNull();
   expect(screen.getByText("Session fixture dock")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
-  expect(screen.getByText("Compactions").parentElement?.textContent).toBe("Compactions12");
+  expect(screen.getByText("Compactions").nextElementSibling?.textContent).toBe("12");
   act(() => store.dispatch(sessionDisconnected("rpc-2")));
   expect(screen.queryByText("Compactions")).toBeNull();
   expect(screen.queryByText("Operator replies")).toBeNull();
@@ -228,8 +223,6 @@ it("projects saved counts across selected sessions, reopen and Indicators remoun
     store.dispatch(sessionConnected("rpc-2"));
   });
   receive(2, 12);
-  expect(screen.getByText("Compactions").parentElement?.textContent).toBe("Compactions12");
-  expect(screen.getByText("Operator replies").parentElement?.textContent).toBe(
-    "Operator replies12",
-  );
+  expect(screen.getByText("Compactions").nextElementSibling?.textContent).toBe("12");
+  expect(screen.getByText("Operator replies").nextElementSibling?.textContent).toBe("12");
 });

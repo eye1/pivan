@@ -35,9 +35,7 @@ function renderDialog(onClose = vi.fn(), root: string | null = "/scheduler-fixtu
 }
 it("renders visible jobs and actual facts collected with the modal closed; reopen/read/dispose request only snapshots", async () => {
   const view = renderDialog();
-  await waitFor(() =>
-    expect(screen.queryByText("Loading native collection…")).not.toBeInTheDocument(),
-  );
+  await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
   expect(screen.getByRole("dialog", { name: "Scheduler" })).toBeInTheDocument();
   const row = within(screen.getByRole("article", { name: "Remote CI monitor" }));
   expect(row.getByText("Running")).toBeInTheDocument();
@@ -48,9 +46,6 @@ it("renders visible jobs and actual facts collected with the modal closed; reope
   );
   expect(row.queryByText(/· finished/)).not.toBeInTheDocument();
   expect(row.getByText(/120s minimum/)).toBeInTheDocument();
-  expect(screen.getByRole("article", { name: "Storage usage estimates" })).toHaveTextContent(
-    "Opening Files or Scheduler never requests a scan",
-  );
   expect(screen.getByRole("button", { name: "Close" })).toHaveFocus();
   fireEvent.keyDown(screen.getByRole("button", { name: "Close" }), { key: "Tab" });
   expect(screen.getByLabelText("Recurring background jobs")).toHaveFocus();
@@ -99,9 +94,7 @@ it("shows captured storage progress separately from an unrelated failure and rem
   ]);
   for (let i = 0; i < 2; i++) {
     const view = renderDialog();
-    await waitFor(() =>
-      expect(screen.queryByText("Loading native collection…")).not.toBeInTheDocument(),
-    );
+    await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
     const row = screen.getByRole("article", { name: "Storage usage estimates" });
     expect(within(row).getByText("Incomplete")).not.toHaveClass("scheduler-result--failure");
     expect(row).toHaveTextContent("Entry limit; continuation retained");
@@ -225,22 +218,6 @@ it.each(["storage-usage", "retention"])(
     );
   },
 );
-it("does not revive a retired backup row from old observations; reopen remains read-only", async () => {
-  invoke.mockResolvedValue([{ ...native[0], jobId: "artifact-backup" }]);
-  const view = renderDialog();
-  await waitFor(() => expect(screen.queryByText("Loading native collection…")).toBeNull());
-  expect(screen.queryByRole("article", { name: "Artifact Drive backup" })).toBeNull();
-  expect(
-    screen.getByRole("article", { name: "Task and system temp folder cleanup" }),
-  ).toBeInTheDocument();
-  view.unmount();
-  renderDialog();
-  await waitFor(() => expect(invoke).toHaveBeenCalledTimes(2));
-  expect(screen.queryByText(/Backup attempt|Drive backup/)).toBeNull();
-  expect(invoke.mock.calls.every(([command]) => command === "get_scheduler_observations")).toBe(
-    true,
-  );
-});
 it.each(["success", "failure", "cancelled", "unavailable"] as const)(
   "preserves completed %s styling, start and instance with stable duration across reopen",
   async (outcome) => {
@@ -259,9 +236,9 @@ it.each(["success", "failure", "cancelled", "unavailable"] as const)(
       expect(result.parentElement).toHaveTextContent(
         `${outcome} · started ${new Date(startedAt).toLocaleString()} · executed in 7s 120ms · [fixture] prior completion`,
       );
-      expect(row.getByText("Running")).toBeInTheDocument();
-      expect(row.getByText("Current run")).toBeInTheDocument();
-      expect(row.queryByText(/· finished/)).not.toBeInTheDocument();
+      expect(row.getByText("Current run").nextElementSibling).toHaveTextContent(
+        `[fixture] prior completion: ${new Date(100).toLocaleString()}`,
+      );
     };
     const view = renderDialog();
     await assertCompletion();
@@ -288,7 +265,6 @@ it.each([
     const row = within(screen.getByRole("article", { name: "Remote CI monitor" }));
     const result = await row.findByText("success");
     expect(result.parentElement).toHaveTextContent(`· executed in ${display}`);
-    expect(row.queryByText(/· finished/)).not.toBeInTheDocument();
   },
 );
 it.each([null, NaN, Infinity])(
@@ -316,9 +292,7 @@ it("uses the same duration for frontend facts and leaves no-completion rows unch
     now.mockReturnValue(9000);
     observer.start();
     renderDialog();
-    await waitFor(() =>
-      expect(screen.queryByText("Loading native collection…")).not.toBeInTheDocument(),
-    );
+    await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
     const group = within(screen.getByRole("article", { name: "Stale dev-process cleanup" }));
     expect(await group.findByText(/· executed in 7s 120ms/)).toBeInTheDocument();
     expect(group.getByText("Running")).toBeInTheDocument();
@@ -333,79 +307,37 @@ it("uses the same duration for frontend facts and leaves no-completion rows unch
     now.mockRestore();
   }
 });
-it("distinguishes workspace-state validation from safe cleanup without claiming that success deleted anything", async () => {
-  invoke.mockResolvedValue([
-    {
-      ...native[0],
-      jobId: "retention",
-      current: null,
-    },
-  ]);
+it("keeps Scheduler's job-safety wording in one table", () => {
   renderDialog();
-  const validation = within(screen.getByRole("article", { name: "Workspace state validation" }));
-  expect(validation.getByText(/validates local harness and task state/i)).toBeInTheDocument();
-  expect(validation.getByText(/repairs generated summaries/i)).toBeInTheDocument();
-  expect(
-    validation.getByText(/does not delete task worktrees or run hosted GitHub CI/i),
-  ).toBeInTheDocument();
+  for (const [name, meaning] of [
+    ["Workspace state validation", /does not delete task worktrees or run hosted GitHub CI/i],
+    ["Task and system temp folder cleanup", /local branches and workspace folders stay/i],
+    ["Task and system temp folder cleanup", /success may remove nothing/i],
+    ["Stale dev-process cleanup", /success may mean no process was stopped/i],
+    ["Native lifecycle heartbeat", /not that the UI is responsive or tasks are healthy/i],
+    ["Native lifecycle heartbeat", /does not restart or recover sessions or jobs/i],
+    ["Storage usage estimates", /Opening Files or Scheduler never requests a scan/],
+  ] as const) {
+    expect(within(screen.getByRole("article", { name })).getByText(meaning)).toBeVisible();
+  }
+});
+it("reports successful observations without claiming deletion or requesting work", async () => {
+  invoke.mockResolvedValue(
+    ["retention", "heartbeat"].map((jobId) => ({ ...native[0], jobId, current: null })),
+  );
+  const view = renderDialog();
   const cleanup = within(
     screen.getByRole("article", { name: "Task and system temp folder cleanup" }),
   );
-  expect(cleanup.getByText(/removes eligible closed-task worktrees, scratch/i)).toBeInTheDocument();
-  expect(cleanup.getByText(/old items in the system temp folder/i)).toBeInTheDocument();
-  expect(cleanup.getByText(/using App Settings retention periods/i)).toBeInTheDocument();
-  expect(
-    cleanup.getByText(/Immediate at open\/resume; hourly after completion/i),
-  ).toBeInTheDocument();
-  expect(cleanup.getByText(/origin-only feature branches/i)).toBeInTheDocument();
-  expect(cleanup.getByText(/local branches and workspace folders stay/i)).toBeInTheDocument();
-  expect(cleanup.getByText(/success may remove nothing/i)).toBeInTheDocument();
-  expect(await cleanup.findByText("success")).toBeInTheDocument();
-  expect(cleanup.queryByText("Deleted")).not.toBeInTheDocument();
-  expect(invoke.mock.calls.every(([command]) => command === "get_scheduler_observations")).toBe(
-    true,
-  );
-});
-it("explains process-only safe cleanup and diagnostic heartbeat without overstating success", async () => {
-  invoke.mockResolvedValue([{ ...native[0], jobId: "heartbeat", current: null }]);
-  const view = renderDialog();
-  const cleanup = within(screen.getByRole("article", { name: "Stale dev-process cleanup" }));
-  expect(
-    cleanup.getByText(/safely stops eligible leftover task-testing processes/i),
-  ).toBeInTheDocument();
-  expect(cleanup.getByText(/success may mean no process was stopped/i)).toBeInTheDocument();
   const heartbeat = within(screen.getByRole("article", { name: "Native lifecycle heartbeat" }));
-  expect(
-    heartbeat.getByText(/periodically writes a bounded native-app diagnostic log entry/i),
-  ).toBeInTheDocument();
-  expect(heartbeat.getByText(/troubleshoot lifecycle gaps/i)).toBeInTheDocument();
-  expect(heartbeat.getByText(/success means the entry was written/i)).toBeInTheDocument();
-  expect(
-    heartbeat.getByText(/not that the UI is responsive or tasks are healthy/i),
-  ).toBeInTheDocument();
-  expect(heartbeat.getByText(/does not restart or recover sessions or jobs/i)).toBeInTheDocument();
-  expect(await heartbeat.findByText("success")).toBeInTheDocument();
+  expect(await cleanup.findByText("success")).toHaveClass("scheduler-result--success");
+  expect(heartbeat.getByText("success")).toHaveClass("scheduler-result--success");
+  expect(cleanup.queryByText("Deleted")).not.toBeInTheDocument();
   view.unmount();
-  expect(invoke.mock.calls.every(([command]) => command === "get_scheduler_observations")).toBe(
-    true,
-  );
-});
-it("keeps the cleanup summaries compact", () => {
-  renderDialog();
-  const summaries = [
-    within(screen.getByRole("article", { name: "Stale dev-process cleanup" })).getByText(
-      /safely stops eligible/i,
-    ),
-    within(screen.getByRole("article", { name: "Task and system temp folder cleanup" })).getByText(
-      /removes eligible closed-task/i,
-    ),
-  ];
-  for (const summary of summaries) {
-    expect(summary.textContent!.trim().split(/\s+/).length).toBeLessThan(40);
-  }
+  expect(invoke).toHaveBeenCalledExactlyOnceWith("get_scheduler_observations");
 });
 it.each([true, false])(
-  "omits both intro lines with valid dialog labeling and workspace filtering (workspace selected: %s)",
+  "labels the dialog and filters observations to the selected workspace (selected: %s)",
   async (selected) => {
     invoke.mockResolvedValue([
       ...native,
@@ -416,13 +348,8 @@ it.each([true, false])(
       store.dispatch(workspaceLoaded(makeWorkspaceSummary({ root: "/scheduler-fixture" })));
     renderWithProviders(<SchedulerDialog onClose={vi.fn()} />, { store });
     const dialog = screen.getByRole("dialog", { name: "Scheduler" });
-    expect(dialog).not.toHaveAttribute("aria-describedby");
-    expect(document.getElementById(dialog.getAttribute("aria-labelledby")!)).toHaveTextContent(
-      "Scheduler",
-    );
-    await waitFor(() =>
-      expect(screen.queryByText("Loading native collection…")).not.toBeInTheDocument(),
-    );
+    expect(dialog).toHaveAccessibleName("Scheduler");
+    await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
     const remote = within(screen.getByRole("article", { name: "Remote CI monitor" }));
     expect(remote.queryByText("Running") !== null).toBe(selected);
     expect(remote.queryByText("other workspace", { exact: false })).not.toBeInTheDocument();
@@ -476,7 +403,6 @@ it("keeps the visible job inventory in order as background observations change, 
     expect(within(list).getAllByRole("article")).toEqual(
       expected.map((name) => within(list).getByRole("article", { name })),
     );
-    expect(Array.from(list.children, (row) => row.getAttribute("aria-label"))).toEqual(expected);
   };
   const refresh = async () => {
     await act(async () => {
@@ -543,9 +469,7 @@ it("cycles forward/reverse through disclosure, retains modal closure and restore
   document.body.append(opener);
   opener.focus();
   const view = renderDialog();
-  await waitFor(() =>
-    expect(screen.queryByText("Loading native collection…")).not.toBeInTheDocument(),
-  );
+  await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
   const close = screen.getByRole("button", { name: "Close" });
   const list = screen.getByLabelText("Recurring background jobs");
   const disclosure = screen.getByRole("button", { name: "Storage diagnostics" });

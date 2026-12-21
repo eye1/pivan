@@ -34,7 +34,7 @@ Changing `vitest.config.ts`, the `package.json` test scripts or the frontend ste
 
 ## Assert outcomes, not copies of the screen
 
-Query controls by role and accessible name when identifying a control. Assert visibility, enabled state, focus, callback arguments or store effects where those are the contract. Check operator-facing wording that matters in one named table per component; don't make unrelated stories repeat whole messages, tooltip text or accessible descriptions. Keep ongoing safety and absence invariants; do not add, and retire existing, one-time tombstone assertions that a removed element stays removed ([clean-code](../src-tauri/harness-skills/.agents/skills/clean-code/SKILL.md#tests-and-feedback)).
+Find controls by role and accessible name; a lookup used to act on a control is not a copy assertion. In behavior tests, assert visibility, enabled state, focus, callback arguments or store effects. Keep wording in one named table per component only when changing it could break something concrete: an action label, an accessible name or a refusal the operator must act on. Don't repeat those checks in other stories. Delete incidental copy checks and one-time tombstones for removed UI; keep ongoing safety and absence invariants ([clean-code](../src-tauri/harness-skills/.agents/skills/clean-code/SKILL.md#tests-and-feedback)).
 
 For prompts and skills, follow [Tests for prompts and guidance](development-testing.md#tests-for-prompts-and-guidance). In `.repo.test.ts`, feed real assets to the renderer or parser with fixture input; keep launch routing and consent behavior in the tests that invoke those paths.
 

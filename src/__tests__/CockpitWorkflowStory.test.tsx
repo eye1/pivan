@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { TaskCockpitPane } from "../features/cockpit/ui/TaskCockpitPane";
 import {
@@ -148,7 +148,8 @@ describe("connected Cockpit assignment, artifacts and inspection", () => {
         }),
       ),
     );
-    expect(screen.getByText(/Selected activity is unavailable/)).toBeInTheDocument();
+    const selected = () => view.container.querySelector("[data-ai-item-id]");
+    expect(selected()).toBeNull();
     act(() => {
       store.dispatch({
         type: "harness/piRpcSessionRegistered",
@@ -156,9 +157,7 @@ describe("connected Cockpit assignment, artifacts and inspection", () => {
       });
       store.dispatch({ type: "harness/liveSessionChanged", payload: 2 });
     });
-    await waitFor(() =>
-      expect(screen.getByText(/Selected activity is unavailable/)).toBeInTheDocument(),
-    );
+    expect(selected()).toBeNull();
     act(() => store.dispatch(cockpitRailPanelSet("session")));
     expect(screen.getByTestId("session-dock")).toBe(dock);
     expect(dock).toHaveAttribute("open");

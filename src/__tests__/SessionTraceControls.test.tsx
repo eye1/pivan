@@ -7,36 +7,35 @@ import { ActivityFeed } from "../features/session-interaction/ui/ActivityFeed";
 import type { PiRpcActivityEntry } from "../shared/piActivity";
 
 describe("Session trace controls", () => {
-  it.each(["text", "thinking"] as const)(
-    "preserves open/closed %s and uses exact identity",
-    (type) => {
-      const inspect = vi.fn();
-      const entry: PiRpcActivityEntry = { type, traceId: "exact", delta: "body", ts: 1 };
-      const view = render(
-        <ActivityEntry entry={entry} isStreaming={false} collapsed onInspectMessage={inspect} />,
-      );
-      const button = screen.getByRole("button", { name: /Open .* in AI Trace/ });
-      const details = button.closest("details")!;
-      expect(button.querySelector(".pi-trace-navigation-icon")).toHaveTextContent("↗");
-      expect(details.open).toBe(false);
-      fireEvent.click(button);
-      expect(details.open).toBe(false);
-      expect(screen.queryByText("body")).toBeNull();
-      expect(inspect).toHaveBeenLastCalledWith({
-        category: type === "text" ? "assistant" : "thinking",
-        itemId: `${type === "text" ? "assistant" : type}:exact`,
-      });
-      details.open = true;
-      fireEvent(details, new Event("toggle"));
-      fireEvent.click(button);
-      view.rerender(
-        <ActivityEntry entry={entry} isStreaming={false} collapsed onInspectMessage={inspect} />,
-      );
-      expect(button.closest("details")).toBe(details);
-      expect(details.open).toBe(true);
-      expect(inspect).toHaveBeenCalledTimes(2);
-    },
-  );
+  it.each([
+    ["text", "Open Assistant reply in AI Trace"],
+    ["thinking", "Open Thinking in AI Trace"],
+  ] as const)("MessageTraceControl wording and disclosure for %s", (type, name) => {
+    const inspect = vi.fn();
+    const entry: PiRpcActivityEntry = { type, traceId: "exact", delta: "body", ts: 1 };
+    const view = render(
+      <ActivityEntry entry={entry} isStreaming={false} collapsed onInspectMessage={inspect} />,
+    );
+    const button = screen.getByRole("button", { name });
+    const details = button.closest("details")!;
+    expect(details.open).toBe(false);
+    fireEvent.click(button);
+    expect(details.open).toBe(false);
+    expect(screen.queryByText("body")).toBeNull();
+    expect(inspect).toHaveBeenLastCalledWith({
+      category: type === "text" ? "assistant" : "thinking",
+      itemId: `${type === "text" ? "assistant" : type}:exact`,
+    });
+    details.open = true;
+    fireEvent(details, new Event("toggle"));
+    fireEvent.click(button);
+    view.rerender(
+      <ActivityEntry entry={entry} isStreaming={false} collapsed onInspectMessage={inspect} />,
+    );
+    expect(button.closest("details")).toBe(details);
+    expect(details.open).toBe(true);
+    expect(inspect).toHaveBeenCalledTimes(2);
+  });
 
   it.each([false, true])(
     "tool navigation does not attach lazy content or emit toggles (open=%s)",
@@ -103,10 +102,8 @@ describe("Session trace controls", () => {
         onInspectMessage={inspect}
       />,
     );
-    expect(
-      screen.getAllByRole("button", { name: "Open Assistant reply in AI Trace" }),
-    ).toHaveLength(1);
-    fireEvent.click(screen.getByRole("button", { name: "Open Assistant reply in AI Trace" }));
+    const button = screen.getByRole("button", { name: "Open Assistant reply in AI Trace" });
+    fireEvent.click(button);
     expect(inspect).toHaveBeenLastCalledWith({ category: "assistant", itemId: "assistant:outer" });
   });
 

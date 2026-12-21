@@ -77,7 +77,7 @@ describe("real viewer calculated reuse", () => {
     expect(currentClick).toHaveBeenCalledWith(1, expect.anything());
     expect(oldClick).not.toHaveBeenCalled();
     view.rerender(<ReadOnlyDiffViewer {...input} maxRenderableChars={1} />);
-    expect(screen.getByText("Diff too large for inline preview")).toBeTruthy();
+    expect(screen.getByRole("note")).toBeVisible();
     expect(buildDiffRows).toHaveBeenCalledTimes(1);
     view.rerender(<ReadOnlyDiffViewer {...input} modified="const reuseOptions = 7;" />);
     expect(buildDiffRows).toHaveBeenCalledTimes(2);

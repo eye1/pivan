@@ -16,16 +16,16 @@ describe("DiffFileListItem", () => {
   it("renders filename, directory path, and status", () => {
     const file = makeFile({ repoRelativePath: "src/components/App.tsx" });
     render(<DiffFileListItem file={file} selectedDiffPath={null} onOpenDiff={vi.fn()} />);
-    expect(screen.getByText("App.tsx")).toBeDefined();
-    expect(screen.getByText("src/components")).toBeDefined();
-    expect(screen.getByText("M")).toBeDefined();
+    expect(screen.getByText("App.tsx")).toHaveClass("diff-file-filename");
+    expect(screen.getByText("src/components")).toHaveClass("diff-file-dir");
+    expect(screen.getByText("M")).toHaveClass("tree-meta");
   });
 
   it("renders only filename for root-level files (no dir)", () => {
     const file = makeFile({ repoRelativePath: "README.md" });
     render(<DiffFileListItem file={file} selectedDiffPath={null} onOpenDiff={vi.fn()} />);
     expect(screen.getByText("README.md")).toBeDefined();
-    expect(screen.queryByText("src/components")).toBeNull();
+    expect(screen.getByRole("button").querySelector(".diff-file-dir")).toBeNull();
   });
 
   it("applies active class when selected", () => {
@@ -75,37 +75,29 @@ describe("DiffFileListItem", () => {
       />,
     );
     const revealIcon = screen.getByLabelText(`Reveal ${file.repoRelativePath} in file tree`);
-    expect(revealIcon).toBeDefined();
     fireEvent.click(revealIcon);
     expect(onRevealFile).toHaveBeenCalledWith(file);
   });
 
-  it("shows 'Reveal in file tree' tooltip on the reveal icon", () => {
-    const file = makeFile();
-    render(
-      <DiffFileListItem
-        file={file}
-        selectedDiffPath={null}
-        onOpenDiff={vi.fn()}
-        onRevealFile={vi.fn()}
-      />,
-    );
-    expect(screen.getByTitle("Reveal in file tree")).toBeDefined();
-  });
+  it.each([["Reveal src/App.tsx in file tree", "Reveal in file tree"]])(
+    "DiffFileListItem wording: %s has tooltip %s",
+    (name, tooltip) => {
+      const file = makeFile();
+      render(
+        <DiffFileListItem
+          file={file}
+          selectedDiffPath={null}
+          onOpenDiff={vi.fn()}
+          onRevealFile={vi.fn()}
+        />,
+      );
+      expect(screen.getByRole("button", { name })).toHaveAttribute("title", tooltip);
+    },
+  );
 
   it("does not render reveal icon when onRevealFile is not provided", () => {
     const file = makeFile();
     render(<DiffFileListItem file={file} selectedDiffPath={null} onOpenDiff={vi.fn()} />);
-    expect(screen.queryByTitle("Reveal in file tree")).toBeNull();
-  });
-
-  it("renders diff-file-filename, diff-file-dir, and tree-meta classes", () => {
-    const file = makeFile({ repoRelativePath: "src/components/App.tsx" });
-    const { container } = render(
-      <DiffFileListItem file={file} selectedDiffPath={null} onOpenDiff={vi.fn()} />,
-    );
-    expect(container.querySelector(".diff-file-filename")).toBeDefined();
-    expect(container.querySelector(".diff-file-dir")).toBeDefined();
-    expect(container.querySelector(".tree-meta")).toBeDefined();
+    expect(screen.getAllByRole("button")).toHaveLength(1);
   });
 });
