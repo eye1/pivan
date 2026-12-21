@@ -6,7 +6,7 @@ import sys
 from caller_paths import resolve_arg
 from task_ready import handoff
 from task_ready_policy import rejection
-from task_start import request
+from task_start import delegated_request, request
 from task_start_policy import SelectionCapabilityUnavailable, SelectionError, THINKING_LEVELS, parse_selection
 
 
@@ -15,16 +15,19 @@ starts a worker itself; the app checks consent and launches the session.
 
 Modes:
   pivan-harness task-start <task>
-      Optional early handoff for a finalized ticket from an opted-in guided Create.
-      Otherwise the app starts eligible tickets when the creator goes idle.
-      An already-started worker must never run this on itself.
+      Start or resume a task the calling session created or watches when the operator
+      enabled Act as operator. Without that grant, only opted-in guided Create may
+      request early handoff of its finalized ticket. Never start your own worker.
+  pivan-harness task-start <task> --resume
+      Reopen the retained worker using Act as operator, with the ordinary Resume checks.
   pivan-harness task-start <task> --operator-message latest [--model provider/model] [--thinking-level level]
       Start that task in a separate background session, only when the operator's chat
       explicitly named it. A specific native message ID may replace latest. Omitted
       choices use defaults; rejected explicit choices stop before task input.
   pivan-harness task-start <predecessor> --approve-chain --operator-message latest
   pivan-harness task-start <predecessor> --revoke --operator-message latest
-      Approve or revoke the successor chain declared in the predecessor's kanban.json.
+      Approve or revoke the named chain. An enabled coordinator may omit
+      --operator-message only when all affected tasks are in scope.
 
 Prints a JSON result. Exit 0 accepted/submitted; exit 1 rejected (inspect "reason"/"recovery";
 never retry blindly or start another way). Missing capability needs an app/runtime upgrade."""
@@ -42,23 +45,30 @@ def main():
     actions.add_argument("--approve-chain", action="store_true",
                          help="Approve the successor chain currently declared in this task's kanban.json")
     actions.add_argument("--revoke", action="store_true", help="Revoke this task's approved successor chain")
+    actions.add_argument("--resume", action="store_true", help="Resume the retained worker using Act as operator")
     args = parser.parse_args()
     try:
         selection = parse_selection(args.model, args.thinking_level, args.operator_message,
-                                    args.approve_chain or args.revoke)
+                                    args.approve_chain or args.revoke or args.resume)
+        action = "approve-chain" if args.approve_chain else "revoke" if args.revoke else "resume" if args.resume else "start"
+        if args.operator_message and args.resume:
+            raise SelectionError("--resume uses Act as operator; otherwise use the task's Resume control.")
         if args.operator_message:
-            action = "approve-chain" if args.approve_chain else "revoke" if args.revoke else "start"
             options = {"selection": selection} if selection else {}
             if args.no_subscribe:
                 options["no_subscribe"] = True
             result = request(args.task, args.operator_message, action, **options)
-        elif args.approve_chain or args.revoke:
-            raise ValueError("Link approval/revocation requires explicit operator-message consent")
         else:
-            try:
-                result = handoff(args.task)
-            except (OSError, ValueError, KeyError, TypeError) as error:
-                result = rejection(error)
+            result = delegated_request(args.task, action, args.no_subscribe)
+            if result is None:
+                if action != "start":
+                    result = {"status": "rejected", "message": "Act as operator is off or unavailable; cite explicit operator-message consent."}
+                else:
+                    try:
+                        result = handoff(args.task)
+                    except (OSError, ValueError, KeyError, TypeError) as error:
+                        result = rejection(error)
+                        result["message"] = "No live Act as operator grant; " + result.get("message", "ordinary Start requires operator consent.")
         print(json.dumps(result))
         return 1 if result.get("status") == "rejected" else 0
     except SelectionError as error:

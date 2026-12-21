@@ -145,13 +145,28 @@ fn delegated_watch_binds_to_the_published_task_without_watching_other_creators()
     let mut watches = pivan_domain::pi_live::task_watch::Watches::default();
     let task = "epics/E0001-demo/T0001-one";
     watches
-        .delegate("/creator".into(), "/caller".into())
+        .delegate("/creator".into(), "/caller".into(), true)
         .unwrap();
-    watches.bind_creator("/other", task).unwrap();
+    watches.bind_creator("/other", task, "identity").unwrap();
     assert!(!watches.contains(task, "/caller"));
-    watches.bind_creator("/creator", task).unwrap();
+    watches.bind_creator("/creator", task, "identity").unwrap();
     assert!(watches.contains(task, "/caller"));
     watches.unsubscribe(task, "/caller");
-    watches.bind_creator("/creator", task).unwrap();
+    watches.bind_creator("/creator", task, "identity").unwrap();
+    assert!(!watches.contains(task, "/caller"));
+    assert!(watches.created(task, "/caller", "identity"));
+    assert!(!watches.created(task, "/caller", "replacement"));
+}
+
+#[test]
+fn no_subscribe_keeps_created_scope_without_adding_a_watch() {
+    let mut watches = pivan_domain::pi_live::task_watch::Watches::default();
+    let task = "epics/E0001-demo/T0001-one";
+    watches
+        .delegate("/creator".into(), "/caller".into(), false)
+        .unwrap();
+    watches.bind_creator("/creator", task, "identity").unwrap();
+    assert!(watches.created(task, "/caller", "identity"));
+    assert!(!watches.created(task, "/other", "identity"));
     assert!(!watches.contains(task, "/caller"));
 }

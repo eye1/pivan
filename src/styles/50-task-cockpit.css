@@ -293,6 +293,14 @@ button.task-inline-link {
   gap: 6px;
 }
 
+.task-cockpit-session-controls {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+}
+
 .task-cockpit-header {
   display: flex;
   flex-wrap: wrap;

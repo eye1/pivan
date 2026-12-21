@@ -1,12 +1,26 @@
 use pivan_application::task_authority::start::StartEvidence;
-use pivan_domain::task_authority::ChainNode;
+use pivan_domain::task_authority::{ChainNode, CoordinatorGrant, ResumeBinding};
 use serde_json::{json, Value};
 use std::path::Path;
 
 pub(super) struct NativeStart<'a> {
     pub workspace: &'a Path,
     pub directory: &'a Path,
+    pub scope_check: Option<&'a crate::task_successor::ScopeCheck<'a>>,
+    pub resolve_history: Option<super::ResolveHistory>,
 }
+
+impl<'a> NativeStart<'a> {
+    pub(super) fn new(workspace: &'a Path, directory: &'a Path) -> Self {
+        Self {
+            workspace,
+            directory,
+            scope_check: None,
+            resolve_history: None,
+        }
+    }
+}
+
 impl StartEvidence for NativeStart<'_> {
     fn canonical_target(&self, target: &str) -> Result<(), String> {
         super::canonical_target(self.workspace, target)
@@ -17,11 +31,25 @@ impl StartEvidence for NativeStart<'_> {
     fn verify_target(&self, target: &str) -> Result<(), String> {
         super::verify_target(self.workspace, target)
     }
-    fn approve_chain(&self, snapshot: &[ChainNode]) -> Result<(), String> {
-        crate::task_successor::approve_chain(self.workspace, snapshot).map(|_| ())
+    fn resume_binding(&self, target: &str) -> Result<ResumeBinding, String> {
+        super::resume_binding(self.workspace, target)
     }
-    fn revoke(&self, target: &str) -> Result<(), String> {
-        crate::task_successor::revoke(self.workspace, target).map(|_| ())
+    fn resolve_resume_path(&self, recorded: &str) -> Result<String, String> {
+        self.resolve_history
+            .ok_or("Resume history resolver unavailable")?(Some(recorded))?
+        .ok_or_else(|| "Could not locate the retained worker's session file".into())
+    }
+    fn approve_chain(&self, snapshot: &[ChainNode]) -> Result<(), String> {
+        crate::task_successor::approve_chain_scoped(self.workspace, snapshot, self.scope_check)
+            .map(|_| ())
+    }
+    fn revoke(&self, target: &str, snapshot: &[ChainNode]) -> Result<(), String> {
+        crate::task_successor::revoke_scoped(
+            self.workspace,
+            target,
+            self.scope_check.map(|check| (snapshot, check)),
+        )
+        .map(|_| ())
     }
     fn task_metadata(&self, target: &str) -> Result<Value, String> {
         super::read(&Path::new(target).join("kanban.json"))
@@ -39,10 +67,15 @@ impl StartEvidence for NativeStart<'_> {
         target: &str,
         rpc: &str,
         session: &str,
+        coordinator: Option<&CoordinatorGrant>,
     ) -> Result<(), String> {
-        super::write(
-            &self.directory.join(format!("outcome-{id}.json")),
-            &json!({"status":"launching","taskPath":target,"rpcSessionId":rpc,"sessionPath":session}),
-        )
+        let mut outcome = json!({"status":"launching","taskPath":target,"rpcSessionId":rpc,"sessionPath":session});
+        if let Some(coordinator) = coordinator {
+            outcome
+                .as_object_mut()
+                .ok_or("Invalid launch outcome")?
+                .insert("coordinator".into(), json!(coordinator));
+        }
+        super::write(&self.directory.join(format!("outcome-{id}.json")), &outcome)
     }
 }

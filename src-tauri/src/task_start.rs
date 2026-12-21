@@ -1,15 +1,15 @@
-use pivan_application::task_authority::start;
 use pivan_domain::pi_history::redaction::sanitize_diagnostic;
 use pivan_domain::task::metadata::has_in_progress_heading;
 use pivan_domain::task_authority::{
-    valid_request_id as valid_id, StartAttempt as Attempt, StartRequest as Request,
+    valid_request_id as valid_id, CoordinatorGrant, ResumeBinding, StartAttempt as Attempt,
+    StartRequest as Request,
 };
 use serde::{Deserialize, Serialize};
 mod creation;
 mod evidence;
 mod models;
+mod requests;
 mod retention;
-use evidence::NativeStart;
 pub(crate) use retention::Lease as ChannelLease;
 use serde_json::{json, Value};
 use std::{
@@ -25,12 +25,21 @@ pub(crate) struct StartClaim {
     pub(crate) request_id: String,
 }
 
+pub(crate) trait CoordinatorAuthority {
+    fn authorize(&self, request: &Request) -> Result<CoordinatorGrant, String>;
+    fn check_scope(&self, task: &str) -> Result<(), String>;
+}
+
+pub(crate) type ResolveHistory = fn(Option<&str>) -> Result<Option<String>, String>;
+
 #[derive(Clone, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Context {
     schema_version: u8,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     start_selection: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    coordinator_start: Option<u8>,
     workspace_root: PathBuf,
     rpc_session_id: String,
     task_path: Option<String>,
@@ -157,53 +166,6 @@ pub(crate) fn require_runtime() -> Result<(), String> {
     }
 }
 
-fn collect_pending_starts(
-    directory: &Path,
-    workspace: &Path,
-    attempts: &std::collections::BTreeMap<String, Attempt>,
-) -> Result<Value, String> {
-    let mut requests = Vec::new();
-    let entries = fs::read_dir(directory)
-        .inspect_err(|e| {
-            eprintln!(
-                "[task-start] read dir: {}",
-                sanitize_diagnostic(&e.to_string())
-            )
-        })
-        .map_err(|_e| "Task-start channel unavailable")?
-        .filter(|entry| {
-            !entry.as_ref().is_ok_and(|entry| {
-                models::record_limit(&entry.file_name().to_string_lossy()).is_some()
-            })
-        })
-        .take(260)
-        .collect::<Result<Vec<_>, _>>()
-        .inspect_err(|e| {
-            eprintln!(
-                "[task-start] iter dir: {}",
-                sanitize_diagnostic(&e.to_string())
-            )
-        })
-        .map_err(|_e| "Task-start channel unreadable")?;
-    if entries.len() >= 260 {
-        return Err("Task-start request capacity reached".into());
-    }
-    for entry in entries {
-        let name = entry.file_name().to_string_lossy().into_owned();
-        if let Some(id) = name
-            .strip_prefix("request-")
-            .and_then(|s| s.strip_suffix(".json"))
-            .filter(|id| valid_id(id))
-        {
-            if !attempts.contains_key(id) && !directory.join(format!("outcome-{id}.json")).exists()
-            {
-                requests.push(json!({"id":id,"workspaceRoot":workspace}));
-            }
-        }
-    }
-    Ok(json!(requests))
-}
-
 impl Channel {
     pub(crate) fn provision(
         root: &Path,
@@ -245,6 +207,7 @@ impl Channel {
         let context = Context {
             schema_version: 1,
             start_selection: Some(1),
+            coordinator_start: Some(1),
             workspace_root: workspace.to_path_buf(),
             rpc_session_id: rpc.into(),
             task_path: if fresh { task.map(str::to_owned) } else { None },
@@ -321,6 +284,7 @@ impl Channel {
         let context = Context {
             schema_version: 1,
             start_selection: None,
+            coordinator_start: Some(1),
             workspace_root: self.context.workspace_root.clone(),
             rpc_session_id: self.context.rpc_session_id.clone(),
             task_path: self.context.task_path.clone(),
@@ -370,202 +334,6 @@ impl Channel {
         write(
             &self.directory.join("operator-message.json"),
             &json!({"id":id}),
-        )
-    }
-
-    fn request(&self, id: &str) -> Result<Request, String> {
-        if !valid_id(id) {
-            return Err("Invalid task-start request identity".into());
-        }
-        let request: Request =
-            serde_json::from_value(read(&self.directory.join(format!("request-{id}.json")))?)
-                .inspect_err(|e| {
-                    eprintln!(
-                        "[task-start] parse request schema: {}",
-                        sanitize_diagnostic(&e.to_string())
-                    )
-                })
-                .map_err(|_e| "Invalid task-start request schema")?;
-        start::validate_request(
-            &NativeStart {
-                workspace: &self.context.workspace_root,
-                directory: &self.directory,
-            },
-            &request,
-            id,
-            &self.messages,
-        )?;
-        Ok(request)
-    }
-
-    fn validate_claim_request(&mut self, id: &str, workspace: &Path) -> Result<Request, String> {
-        if self.attempts.len() >= 64 {
-            return Err("Task-start attempt capacity reached".to_string());
-        }
-        let request = self.request(id)?;
-        if self.attempts.values().any(|a| {
-            a.request.operator_message_id == request.operator_message_id
-                && a.request.target == request.target
-                && a.request.action == request.action
-                && a.request.snapshot == request.snapshot
-        }) {
-            return Err(
-                "This message/target/action was already consumed; inspect remaining attempts"
-                    .into(),
-            );
-        }
-        start::apply_request(
-            &NativeStart {
-                workspace,
-                directory: &self.directory,
-            },
-            &request,
-        )?;
-        Ok(request)
-    }
-
-    pub(crate) fn operation(
-        &mut self,
-        workspace: &Path,
-        operation: &str,
-        id: Option<&str>,
-        outcome: Option<&str>,
-    ) -> Result<Value, String> {
-        self.operation_with_subscription(workspace, operation, id, outcome, |_| Ok(()))
-    }
-
-    pub(crate) fn operation_with_subscription(
-        &mut self,
-        workspace: &Path,
-        operation: &str,
-        id: Option<&str>,
-        outcome: Option<&str>,
-        subscribe: impl FnOnce(&str) -> Result<(), String>,
-    ) -> Result<Value, String> {
-        if self.flags.invalidated
-            || self.delegation_only
-            || workspace != self.context.workspace_root
-        {
-            return if operation == "pending" {
-                Ok(json!([]))
-            } else {
-                Err("Task-start origin/workspace changed; no automatic replay".into())
-            };
-        }
-        if operation == "pending" {
-            return collect_pending_starts(&self.directory, workspace, &self.attempts);
-        }
-        let id = id
-            .filter(|id| valid_id(id))
-            .ok_or("Invalid task-start request identity")?;
-        let already_started = self
-            .attempts
-            .get(id)
-            .is_some_and(|attempt| attempt.status == "started");
-        if operation == "claim" {
-            if self.attempts.contains_key(id)
-                || self.directory.join(format!("outcome-{id}.json")).exists()
-            {
-                return Ok(json!({"status":"already-consumed"}));
-            }
-            let validation = self.validate_claim_request(id, workspace);
-            match validation {
-                Ok(request) => {
-                    let status = if request.action == "start" {
-                        "claimed"
-                    } else {
-                        "applied"
-                    };
-                    self.attempts.insert(
-                        id.into(),
-                        Attempt {
-                            request,
-                            status: status.into(),
-                            launch_identity: None,
-                        },
-                    );
-                }
-                Err(message) => {
-                    let result = json!({"status":"rejected","message":message});
-                    write(&self.directory.join(format!("outcome-{id}.json")), &result)?;
-                    return Ok(result);
-                }
-            }
-        } else if operation == "verify" {
-            let attempt = self.attempts.get(id).ok_or("Request has no native claim")?;
-            if attempt.status != "claimed" || self.request(id)? != attempt.request {
-                return Err("Task-start request changed or already consumed".into());
-            }
-            verify_target(workspace, &attempt.request.target)?;
-        } else if operation == "finish" {
-            let attempt = self
-                .attempts
-                .get_mut(id)
-                .ok_or("Request has no native claim")?;
-            start::finish(
-                &NativeStart {
-                    workspace,
-                    directory: &self.directory,
-                },
-                attempt,
-                outcome,
-            )?;
-        } else {
-            return Err("Unsupported task-start operation".into());
-        }
-        let attempt = self.attempts.get(id).ok_or("Unknown task-start attempt")?;
-        let mut result = json!({"status":attempt.status,"taskPath":attempt.request.target,"launchIdentity":attempt.launch_identity});
-        if let Some(selection) = &attempt.request.selection {
-            result
-                .as_object_mut()
-                .ok_or("Invalid task-start outcome")?
-                .insert(
-                    "selection".into(),
-                    serde_json::to_value(selection).map_err(|e| e.to_string())?,
-                );
-        }
-        if !attempt.request.no_subscribe
-            && !self.flags.invalidated
-            && ((operation == "claim"
-                && attempt.request.action == "approve-chain"
-                && attempt.status == "applied")
-                || (operation == "finish" && !already_started && attempt.status == "started"))
-        {
-            if let Err(message) = subscribe(&attempt.request.target) {
-                result
-                    .as_object_mut()
-                    .ok_or("Invalid task-start outcome")?
-                    .insert("subscriptionWarning".into(), json!(message));
-            }
-        }
-        write(&self.directory.join(format!("outcome-{id}.json")), &result)?;
-        Ok(result)
-    }
-
-    pub(crate) fn launch<T>(
-        &mut self,
-        id: &str,
-        target: &str,
-        rpc: &str,
-        session: &str,
-        spawn: impl FnOnce(&retention::Lease) -> Result<T, String>,
-    ) -> Result<T, String> {
-        if self.flags.invalidated || self.delegation_only {
-            return Err("Task-start consent invalidated".into());
-        }
-        let request = self.request(id)?;
-        let attempt = self.attempts.get_mut(id).ok_or("Unknown operator intent")?;
-        start::launch(
-            &NativeStart {
-                workspace: &self.context.workspace_root,
-                directory: &self.directory,
-            },
-            attempt,
-            &request,
-            target,
-            rpc,
-            session,
-            || spawn(&self.lease),
         )
     }
 
@@ -837,6 +605,41 @@ pub(crate) fn check_worker_controls(target: &str) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+fn resume_binding(workspace: &Path, target: &str) -> Result<ResumeBinding, String> {
+    canonical_target(workspace, target)?;
+    check_worker_controls(target)?;
+    let metadata = read_metadata(&Path::new(target).join("kanban.json"))?;
+    if matches!(
+        metadata.get("currentLane").and_then(Value::as_str),
+        Some("Done" | "Cancelled")
+    ) || matches!(
+        metadata
+            .pointer("/scheduler/runState")
+            .and_then(Value::as_str),
+        Some("queued" | "preflight" | "starting" | "handoff-writing" | "pausing" | "stopping")
+    ) {
+        return Err(
+            "Resume requires a retained worker outside terminal and unsettled startup states"
+                .into(),
+        );
+    }
+    let scheduler = metadata
+        .get("scheduler")
+        .ok_or("No retained worker to resume")?;
+    let saved = |field: &str| {
+        scheduler
+            .get(field)
+            .and_then(Value::as_str)
+            .filter(|s| !s.is_empty())
+            .ok_or("No exact retained worker to resume")
+    };
+    Ok(ResumeBinding {
+        run_id: saved("runId")?.into(),
+        previous_rpc: saved("piSession")?.into(),
+        session_path: saved("piSessionPath")?.into(),
+    })
 }
 
 fn verify_target(workspace: &Path, target: &str) -> Result<(), String> {

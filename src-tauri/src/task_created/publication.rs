@@ -3,6 +3,17 @@ use pivan_domain::pi_history::redaction::sanitize_diagnostic;
 use pivan_domain::task_authority::Receipt;
 use std::path::{Path, PathBuf};
 
+impl super::Channel {
+    pub(crate) fn published_task(&self, workspace: &Path, task: &str) -> bool {
+        workspace == self.context.workspace_root
+            && self.ensure_current_directory().is_ok()
+            && self
+                .accepted
+                .values()
+                .any(|receipt| receipt.task_path == task)
+    }
+}
+
 pub(super) struct NativePublication;
 impl PublicationRead for NativePublication {
     fn observed_seconds(&self) -> u64 {

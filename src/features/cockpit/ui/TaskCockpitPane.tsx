@@ -67,6 +67,7 @@ import { TaskCockpitGitStateTab, type GitOpeningFocus } from "./TaskCockpitGitSt
 import { useTaskComparisons } from "../../git/hooks/useTaskGitInventory";
 import { TaskCockpitHeader, TaskCockpitTabs } from "./TaskCockpitShell";
 import { SessionToolBoundaryGuard } from "../../session-interaction/ui/SessionToolBoundaryGuard";
+import { OperatorDelegationControl } from "../../session-interaction/ui/OperatorDelegationControl";
 import {
   deriveCockpitTabAvailability,
   resolveActiveCockpitTab,
@@ -549,10 +550,13 @@ export function TaskCockpitPane() {
         createRequest={createRequest}
         sessionControl={
           livePiRpcSessionId && liveCockpitSessionId != null ? (
-            <SessionToolBoundaryGuard
-              sessionId={livePiRpcSessionId}
-              cockpitSessionId={liveCockpitSessionId}
-            />
+            <div className="task-cockpit-session-controls">
+              <OperatorDelegationControl key={livePiRpcSessionId} sessionId={livePiRpcSessionId} />
+              <SessionToolBoundaryGuard
+                sessionId={livePiRpcSessionId}
+                cockpitSessionId={liveCockpitSessionId}
+              />
+            </div>
           ) : null
         }
         kanbanLaneTitle={cockpitKanbanCard ? getKanbanLaneTitle(cockpitKanbanCard.laneId) : null}

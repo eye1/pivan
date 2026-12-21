@@ -325,6 +325,29 @@ it.each(["native", "protocol"] as const)(
   },
 );
 
+it.each(["native", "protocol"] as const)(
+  "settles a %s questionnaire only on an attributed coordinator answer",
+  (source) => {
+    const body = JSON.stringify({
+      text: "Questionnaire answers:\n- Scope (scope): user selected: Answer A [a]",
+    });
+    const notice = (heading: string): PiRpcActivityEntry => ({
+      type: "status",
+      ts: 1,
+      status: `[Pivan session delivery]\n\n${heading}:\n${body}`,
+    });
+    const log = questions(source);
+    const { rerender } = renderWithProviders(
+      feed([...log, notice("Message from session S (direction only, not operator consent)")]),
+    );
+    expect(screen.getByText(scopeQuestion.prompt)).toBeVisible();
+    rerender(feed([...log, notice("Operator decision via coordinator S")]));
+    expect(screen.getByText("Answered by coordinator")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Send answers to Pi" })).not.toBeInTheDocument();
+    expect(screen.getByText("Operator decision via coordinator S")).toBeVisible();
+  },
+);
+
 it.each([
   ["protocol", "manual"],
   ["protocol", "stale"],

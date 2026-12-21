@@ -1,13 +1,17 @@
 use pivan_domain::pi_live::is_valid_thinking_level;
-use pivan_domain::task_authority::{ChainNode, StartAttempt, StartRequest};
+use pivan_domain::task_authority::{
+    ChainNode, CoordinatorGrant, ResumeBinding, StartAttempt, StartRequest,
+};
 use serde_json::Value;
 
 pub trait StartEvidence {
     fn canonical_target(&self, target: &str) -> Result<(), String>;
     fn directory_identity(&self, target: &str) -> Result<String, String>;
     fn verify_target(&self, target: &str) -> Result<(), String>;
+    fn resume_binding(&self, target: &str) -> Result<ResumeBinding, String>;
+    fn resolve_resume_path(&self, recorded: &str) -> Result<String, String>;
     fn approve_chain(&self, snapshot: &[ChainNode]) -> Result<(), String>;
-    fn revoke(&self, target: &str) -> Result<(), String>;
+    fn revoke(&self, target: &str, snapshot: &[ChainNode]) -> Result<(), String>;
     fn task_metadata(&self, target: &str) -> Result<Value, String>;
     fn verify_ready(&self, target: &str) -> Result<(), String>;
     fn persist_launch(
@@ -16,6 +20,7 @@ pub trait StartEvidence {
         target: &str,
         rpc: &str,
         session: &str,
+        coordinator: Option<&CoordinatorGrant>,
     ) -> Result<(), String>;
 }
 
@@ -24,12 +29,19 @@ pub fn validate_request(
     request: &StartRequest,
     id: &str,
     native_messages: &[String],
+    coordinator: Option<&CoordinatorGrant>,
 ) -> Result<(), String> {
-    if request.task_start != 1
-        || request.id != id
-        || !native_messages.contains(&request.operator_message_id)
-    {
-        return Err("No native operator message for this request; generated input and foreign sessions grant no authority".into());
+    if request.task_start != 1 || request.id != id {
+        return Err("Invalid task-start request identity or version".into());
+    }
+    match &request.coordinator_grant_id {
+        Some(grant_id) if request.operator_message_id.is_empty() => {
+            if !coordinator.is_some_and(|grant| &grant.grant_id == grant_id) {
+                return Err("Act as operator is off or this grant is no longer current".into());
+            }
+        }
+        None if native_messages.contains(&request.operator_message_id) => (),
+        _ => return Err("No native operator message for this request; generated input and foreign sessions grant no authority".into()),
     }
     if let Some(selection) = &request.selection {
         let identifier = |value: &str, limit: usize, slash: bool| {
@@ -40,6 +52,7 @@ pub fn validate_request(
                 })
         };
         if request.action != "start"
+            || request.coordinator_grant_id.is_some()
             || (selection.model.is_none() && selection.thinking_level.is_none())
             || selection.model.as_ref().is_some_and(|model| {
                 !identifier(&model.provider, 128, false) || !identifier(&model.id, 256, true)
@@ -59,19 +72,29 @@ pub fn validate_request(
     if !matches!(
         request.action.as_str(),
         "start" | "approve-chain" | "revoke"
-    ) {
+    ) && !(request.action == "resume" && coordinator.is_some())
+    {
         return Err("Unsupported task-start action".into());
     }
     Ok(())
 }
 
-pub fn apply_request(evidence: &impl StartEvidence, request: &StartRequest) -> Result<(), String> {
+pub fn apply_request(
+    evidence: &impl StartEvidence,
+    request: &StartRequest,
+) -> Result<Option<ResumeBinding>, String> {
     match request.action.as_str() {
         "start" => {
             if !request.snapshot.is_empty() {
                 return Err("Immediate start does not implicitly approve a new chain; use explicit approve-chain intent".into());
             }
-            evidence.verify_target(&request.target)
+            evidence.verify_target(&request.target).map(|()| None)
+        }
+        "resume" => {
+            if !request.snapshot.is_empty() {
+                return Err("Resume cannot approve a chain".into());
+            }
+            evidence.resume_binding(&request.target).map(Some)
         }
         "approve-chain" => {
             if request.snapshot.first().map(|n| n.task_path.as_str())
@@ -79,9 +102,11 @@ pub fn apply_request(evidence: &impl StartEvidence, request: &StartRequest) -> R
             {
                 return Err("Approval snapshot has a different root".into());
             }
-            evidence.approve_chain(&request.snapshot)
+            evidence.approve_chain(&request.snapshot).map(|()| None)
         }
-        "revoke" => evidence.revoke(&request.target),
+        "revoke" => evidence
+            .revoke(&request.target, &request.snapshot)
+            .map(|()| None),
         _ => unreachable!(),
     }
 }
@@ -98,6 +123,39 @@ pub fn launch<T>(
     if attempt.status != "claimed" || attempt.request != *request || request.target != target {
         return Err("Task-start consent already consumed or target changed".into());
     }
+    if let Some(resume) = &attempt.resume {
+        if evidence.resume_binding(target)? != *resume
+            || evidence.resolve_resume_path(&resume.session_path)? != session
+        {
+            return Err(
+                "The retained worker changed before Resume; inspect its current session".into(),
+            );
+        }
+    } else {
+        check_start_readiness(evidence, target, rpc, session)?;
+    }
+    attempt.status = "launching".into();
+    attempt.launch_identity = Some((rpc.into(), session.into()));
+    evidence.persist_launch(
+        &request.id,
+        target,
+        rpc,
+        session,
+        attempt.coordinator.as_ref(),
+    )?;
+    let result = spawn();
+    if result.is_err() {
+        attempt.status = "uncertain".into();
+    }
+    result
+}
+
+fn check_start_readiness(
+    evidence: &impl StartEvidence,
+    target: &str,
+    rpc: &str,
+    session: &str,
+) -> Result<(), String> {
     let metadata = evidence.task_metadata(target)?;
     if metadata
         .pointer("/scheduler/runState")
@@ -125,15 +183,7 @@ pub fn launch<T>(
     {
         return Err("Task start paused by current Stop/Pause; inspection remains available. Clear the control explicitly before execution.".into());
     }
-    evidence.verify_ready(target)?;
-    attempt.status = "launching".into();
-    attempt.launch_identity = Some((rpc.into(), session.into()));
-    evidence.persist_launch(&request.id, target, rpc, session)?;
-    let result = spawn();
-    if result.is_err() {
-        attempt.status = "uncertain".into();
-    }
-    result
+    evidence.verify_ready(target)
 }
 
 pub fn finish(

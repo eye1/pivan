@@ -176,6 +176,7 @@ fn register_invoke_handlers(
         transport::pi_rpc::pi_rpc_chat_drop_target, transport::pi_rpc::pi_rpc_claim_chat_drop,
         transport::pi_rpc::pi_rpc_release_chat_drop,
         transport::pi_rpc::pi_rpc_send_answer, transport::pi_rpc::pi_rpc_send_abort,
+        transport::pi_rpc::pi_rpc_operator_delegation,
         transport::pi_rpc::pi_rpc_resolve_session_path, transport::pi_rpc::pi_rpc_send_raw,
         transport::frontend_recovery_begin, transport::frontend_recovery_save,
         transport::frontend_recovery_inventory, transport::frontend_recovery_attach,

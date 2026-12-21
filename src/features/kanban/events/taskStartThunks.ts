@@ -3,7 +3,10 @@ import { formatError } from "../../../lib/format";
 import { pendingTaskStarts, taskStartOperation } from "../../../services/taskStart";
 import { scanCurrentWorkspace } from "../../../services/workspace";
 import { notificationPush } from "../../../store/slices/uiPrefsSlice";
-import { startKanbanSchedulerDispatcher } from "../state/kanbanThunks";
+import {
+  resumeKanbanSchedulerDispatcher,
+  startKanbanSchedulerDispatcher,
+} from "../state/kanbanThunks";
 import type { RootState } from "../../../store/store";
 
 export const reconcileTaskStarts = createAsyncThunk<boolean, { workspaceRoot: string }>(
@@ -33,13 +36,23 @@ export const reconcileTaskStarts = createAsyncThunk<boolean, { workspaceRoot: st
             .flatMap((epic) => epic.tasks)
             .find((task) => task.path === result.taskPath);
           if (!task) throw new Error("Requested task no longer exists.");
-          await dispatch(
-            startKanbanSchedulerDispatcher({
-              task,
-              taskStartClaim: claim,
-              navigation: { stayInKanban: true },
-            }),
-          ).unwrap();
+          if (result.action === "resume") {
+            await dispatch(
+              resumeKanbanSchedulerDispatcher({
+                task,
+                taskStartClaim: claim,
+                restore: { sendContinue: false },
+              }),
+            ).unwrap();
+          } else {
+            await dispatch(
+              startKanbanSchedulerDispatcher({
+                task,
+                taskStartClaim: claim,
+                navigation: { stayInKanban: true },
+              }),
+            ).unwrap();
+          }
           result = await taskStartOperation(claim, "finish", "started");
         } catch (error) {
           result = await taskStartOperation(claim, "finish", "uncertain").catch(() => ({

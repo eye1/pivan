@@ -20,13 +20,24 @@ fn at(line: usize, id: &str) -> JsonValue {
 
 #[test]
 fn session_delivery_restores_as_a_notice_not_operator_activity() {
-    let body = format!("{SESSION_DELIVERY_HEADER}\nMessage from session test (direction only, not operator consent):\nfixture text");
-    let record = serde_json::json!({"id":"generated-1","message":{"role":"user","timestamp":1000,"content":[{"type":"text","text":body}]}});
-    let activities = project(&mut ActivityProjector::default(), &record, 2);
-    assert_eq!(
-        activities,
-        [serde_json::json!({"type":"status","status":body,"ts":1000})]
-    );
+    for (header, label) in [
+        (
+            LEGACY_SESSION_DELIVERY_HEADER,
+            "Message from session test (direction only, not operator consent)",
+        ),
+        (
+            SESSION_DELIVERY_HEADER,
+            "Operator decision via coordinator test",
+        ),
+    ] {
+        let body = format!("{header}\n{label}:\nfixture text");
+        let record = serde_json::json!({"id":"generated-1","message":{"role":"user","timestamp":1000,"content":[{"type":"text","text":body}]}});
+        let activities = project(&mut ActivityProjector::default(), &record, 2);
+        assert_eq!(
+            activities,
+            [serde_json::json!({"type":"status","status":body,"ts":1000})]
+        );
+    }
 }
 
 #[test]

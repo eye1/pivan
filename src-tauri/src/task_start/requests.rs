@@ -1,0 +1,275 @@
+use super::models;
+use super::{
+    evidence::NativeStart, read, resume_binding, retention, valid_id, verify_target, write,
+    Attempt, Channel, CoordinatorAuthority, CoordinatorGrant, Request, ResolveHistory,
+};
+use pivan_application::task_authority::start;
+use pivan_domain::pi_history::redaction::sanitize_diagnostic;
+use serde_json::{json, Value};
+use std::{fs, path::Path};
+
+fn collect_pending_starts(
+    directory: &Path,
+    workspace: &Path,
+    attempts: &std::collections::BTreeMap<String, Attempt>,
+) -> Result<Value, String> {
+    let mut requests = Vec::new();
+    let entries = fs::read_dir(directory)
+        .inspect_err(|e| {
+            eprintln!(
+                "[task-start] read dir: {}",
+                sanitize_diagnostic(&e.to_string())
+            )
+        })
+        .map_err(|_e| "Task-start channel unavailable")?
+        .filter(|entry| {
+            !entry.as_ref().is_ok_and(|entry| {
+                models::record_limit(&entry.file_name().to_string_lossy()).is_some()
+            })
+        })
+        .take(260)
+        .collect::<Result<Vec<_>, _>>()
+        .inspect_err(|e| {
+            eprintln!(
+                "[task-start] iter dir: {}",
+                sanitize_diagnostic(&e.to_string())
+            )
+        })
+        .map_err(|_e| "Task-start channel unreadable")?;
+    if entries.len() >= 260 {
+        return Err("Task-start request capacity reached".into());
+    }
+    for entry in entries {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if let Some(id) = name
+            .strip_prefix("request-")
+            .and_then(|s| s.strip_suffix(".json"))
+            .filter(|id| valid_id(id))
+        {
+            if !attempts.contains_key(id) && !directory.join(format!("outcome-{id}.json")).exists()
+            {
+                requests.push(json!({"id":id,"workspaceRoot":workspace}));
+            }
+        }
+    }
+    Ok(json!(requests))
+}
+
+impl Channel {
+    fn read_request(&self, id: &str) -> Result<Request, String> {
+        if !valid_id(id) {
+            return Err("Invalid task-start request identity".into());
+        }
+        serde_json::from_value(read(&self.directory.join(format!("request-{id}.json")))?)
+            .inspect_err(|e| {
+                eprintln!(
+                    "[task-start] parse request schema: {}",
+                    sanitize_diagnostic(&e.to_string())
+                )
+            })
+            .map_err(|_e| "Invalid task-start request schema".into())
+    }
+
+    fn check_request_evidence(
+        &self,
+        request: &Request,
+        id: &str,
+        coordinator: Option<&CoordinatorGrant>,
+    ) -> Result<(), String> {
+        start::validate_request(
+            &NativeStart::new(&self.context.workspace_root, &self.directory),
+            request,
+            id,
+            &self.messages,
+            coordinator,
+        )
+    }
+
+    fn validate_claim_request(
+        &mut self,
+        id: &str,
+        workspace: &Path,
+        watch: Option<&dyn CoordinatorAuthority>,
+    ) -> Result<Attempt, String> {
+        if self.attempts.len() >= 64 {
+            return Err("Task-start attempt capacity reached".to_string());
+        }
+        let request = self.read_request(id)?;
+        let coordinator = if request.coordinator_grant_id.is_some() {
+            Some(
+                watch
+                    .ok_or("Act as operator is off or this conversation is no longer live")?
+                    .authorize(&request)?,
+            )
+        } else if self.delegation_only {
+            return Err("The previous conversation's operator-message authority ended".into());
+        } else {
+            None
+        };
+        self.check_request_evidence(&request, id, coordinator.as_ref())?;
+        if coordinator.is_none()
+            && self.attempts.values().any(|a| {
+                a.request.operator_message_id == request.operator_message_id
+                    && a.request.target == request.target
+                    && a.request.action == request.action
+                    && a.request.snapshot == request.snapshot
+            })
+        {
+            return Err(
+                "This message/target/action was already consumed; inspect remaining attempts"
+                    .into(),
+            );
+        }
+        let mut evidence = NativeStart::new(workspace, &self.directory);
+        let check_scope = |task: &str| watch.ok_or("No live coordinator")?.check_scope(task);
+        if coordinator.is_some() {
+            evidence.scope_check = Some(&check_scope);
+        }
+        let resume = start::apply_request(&evidence, &request)?;
+        let status = if request.action == "start" || resume.is_some() {
+            "claimed"
+        } else {
+            "applied"
+        };
+        Ok(Attempt {
+            request,
+            coordinator,
+            resume,
+            status: status.into(),
+            launch_identity: None,
+        })
+    }
+
+    pub(crate) fn operation(
+        &mut self,
+        workspace: &Path,
+        operation: &str,
+        id: Option<&str>,
+        outcome: Option<&str>,
+    ) -> Result<Value, String> {
+        self.operation_with_watch(workspace, operation, id, outcome, None, |_| Ok(()))
+    }
+
+    pub(crate) fn operation_with_watch(
+        &mut self,
+        workspace: &Path,
+        operation: &str,
+        id: Option<&str>,
+        outcome: Option<&str>,
+        watch: Option<&dyn CoordinatorAuthority>,
+        subscribe: impl FnOnce(&str) -> Result<(), String>,
+    ) -> Result<Value, String> {
+        if self.flags.invalidated || workspace != self.context.workspace_root {
+            return if operation == "pending" {
+                Ok(json!([]))
+            } else {
+                Err("Task-start origin/workspace changed; no automatic replay".into())
+            };
+        }
+        if operation == "pending" {
+            return collect_pending_starts(&self.directory, workspace, &self.attempts);
+        }
+        let id = id
+            .filter(|id| valid_id(id))
+            .ok_or("Invalid task-start request identity")?;
+        let already_started = self
+            .attempts
+            .get(id)
+            .is_some_and(|attempt| attempt.status == "started");
+        if operation == "claim" {
+            if self.attempts.contains_key(id)
+                || self.directory.join(format!("outcome-{id}.json")).exists()
+            {
+                return Ok(json!({"status":"already-consumed"}));
+            }
+            let validation = self.validate_claim_request(id, workspace, watch);
+            match validation {
+                Ok(attempt) => {
+                    self.attempts.insert(id.into(), attempt);
+                }
+                Err(message) => {
+                    let result = json!({"status":"rejected","message":message});
+                    write(&self.directory.join(format!("outcome-{id}.json")), &result)?;
+                    return Ok(result);
+                }
+            }
+        } else if operation == "verify" {
+            let attempt = self.attempts.get(id).ok_or("Request has no native claim")?;
+            let request = self.read_request(id)?;
+            self.check_request_evidence(&request, id, attempt.coordinator.as_ref())?;
+            if attempt.status != "claimed" || request != attempt.request {
+                return Err("Task-start request changed or already consumed".into());
+            }
+            if let Some(resume) = &attempt.resume {
+                if resume_binding(workspace, &attempt.request.target)? != *resume {
+                    return Err("The retained worker changed before Resume".into());
+                }
+            } else {
+                verify_target(workspace, &attempt.request.target)?;
+            }
+        } else if operation == "finish" {
+            let attempt = self
+                .attempts
+                .get_mut(id)
+                .ok_or("Request has no native claim")?;
+            start::finish(
+                &NativeStart::new(workspace, &self.directory),
+                attempt,
+                outcome,
+            )?;
+        } else {
+            return Err("Unsupported task-start operation".into());
+        }
+        let attempt = self.attempts.get(id).ok_or("Unknown task-start attempt")?;
+        let mut result = json!({"status":attempt.status,"taskPath":attempt.request.target,"launchIdentity":attempt.launch_identity});
+        let fields = result.as_object_mut().ok_or("Invalid task-start outcome")?;
+        if let Some(coordinator) = &attempt.coordinator {
+            fields.insert("coordinator".into(), json!(coordinator));
+        }
+        if attempt.resume.is_some() {
+            fields.insert("action".into(), json!("resume"));
+        }
+        if let Some(selection) = &attempt.request.selection {
+            fields.insert(
+                "selection".into(),
+                serde_json::to_value(selection).map_err(|e| e.to_string())?,
+            );
+        }
+        if !attempt.request.no_subscribe
+            && !self.flags.invalidated
+            && ((operation == "claim"
+                && attempt.request.action == "approve-chain"
+                && attempt.status == "applied")
+                || (operation == "finish" && !already_started && attempt.status == "started"))
+        {
+            if let Err(message) = subscribe(&attempt.request.target) {
+                fields.insert("subscriptionWarning".into(), json!(message));
+            }
+        }
+        write(&self.directory.join(format!("outcome-{id}.json")), &result)?;
+        Ok(result)
+    }
+
+    pub(crate) fn launch<T>(
+        &mut self,
+        id: &str,
+        target: &str,
+        rpc: &str,
+        session: &str,
+        resolve_history: ResolveHistory,
+        spawn: impl FnOnce(&retention::Lease) -> Result<T, String>,
+    ) -> Result<T, String> {
+        if self.flags.invalidated {
+            return Err("Task-start consent invalidated".into());
+        }
+        let request = self.read_request(id)?;
+        let admitted = self.attempts.get(id).ok_or("Unknown operator intent")?;
+        self.check_request_evidence(&request, id, admitted.coordinator.as_ref())?;
+        let attempt = self.attempts.get_mut(id).ok_or("Unknown operator intent")?;
+        let mut evidence = NativeStart::new(&self.context.workspace_root, &self.directory);
+        evidence.resolve_history = Some(resolve_history);
+        start::launch(&evidence, attempt, &request, target, rpc, session, || {
+            spawn(&self.lease)
+        })
+    }
+}

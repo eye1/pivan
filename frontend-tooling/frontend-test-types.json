@@ -431,7 +431,10 @@
     "src/__tests__/editorAreaInvariants.test.ts": 2597,
     "src/__tests__/editorDiffPresentation.test.tsx": 2279,
     "src/__tests__/editorDocumentStory.test.tsx": 13288,
-    "src/__tests__/frontendRecoveryProvider.test.tsx": 21691,
+    "src/__tests__/frontendRecoveryProvider.test.tsx": {
+      "bytes": 21848,
+      "reason": "Assert recovering a live coordinator reads its grant without changing it."
+    },
     "src/__tests__/guidedTaskImages.test.tsx": 10364,
     "src/__tests__/historicalKanban.test.tsx": 3925,
     "src/__tests__/kanbanCardReuse.test.tsx": 16009,
