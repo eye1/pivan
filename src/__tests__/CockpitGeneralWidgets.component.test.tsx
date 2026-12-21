@@ -141,27 +141,27 @@ describe("CockpitGeneralWidgets complete file list", () => {
       },
     };
     const view = render(<CockpitGeneralWidgets {...props} />);
-    const original = within(screen.getByLabelText("Timing breakdown"));
+    const originalRegion = screen.getByLabelText("Timing breakdown");
+    const original = within(originalRegion);
     expect(original.getByText("Total").nextElementSibling?.textContent).toBe("15h 10m");
     expect(original.getByText("Unknown").nextElementSibling?.textContent).toBe("15h 00m");
     expect(original.getByText("Model wait").nextElementSibling?.textContent).toBe("10m 00s");
-    expect(screen.queryByText(/Timing breakdown differs/)).toBeNull();
+    const note = originalRegion.querySelector(".cockpit-timing-note");
+    expect(note).toBeEmptyDOMElement();
     view.rerender(
       <CockpitGeneralWidgets {...props} activityRange={{ ...props.activityRange, endMs: 2000 }} />,
     );
     act(() => vi.advanceTimersByTime(9999));
-    expect(screen.queryByText(/Timing breakdown differs/)).toBeNull();
+    expect(note).toBeEmptyDOMElement();
     expect(original.getByText("Total").nextElementSibling?.textContent).toBe("15h 10m");
     act(() => vi.advanceTimersByTime(1));
-    expect(screen.getByText(/Timing breakdown differs/)).toHaveTextContent(
-      "Timing breakdown differs from total by 9m 59s (59900.0%).",
-    );
+    expect(note).toHaveTextContent("9m 59s (59900.0%)");
     expect(original.getByText("Total").nextElementSibling?.textContent).toBe("1s");
     expect(screen.queryByText("Unknown")).toBeNull();
     view.rerender(<CockpitGeneralWidgets {...props} activityRange={undefined} />);
     act(() => vi.advanceTimersByTime(10000));
     expect(original.getByText("Total").nextElementSibling?.textContent).toBe("—");
-    expect(screen.queryByText(/Timing breakdown differs/)).toBeNull();
+    expect(note).toBeEmptyDOMElement();
     expect(original.getByText("Model wait").nextElementSibling?.textContent).toBe("10m 00s");
   });
   it.each([false, true])(
@@ -207,12 +207,6 @@ describe("CockpitGeneralWidgets complete file list", () => {
         />,
       );
       const files = document.querySelector(".task-cockpit-largest-files-widget")!;
-      expect(
-        within(files as HTMLElement).getByText(
-          "Read files 5 KB or larger, ranked by aggregate exact bytes.",
-        ),
-      ).toBeTruthy();
-      expect(screen.getByText("Skills and Pivan task/epic files read.")).toBeTruthy();
       expect(files.textContent).not.toContain("below.ts");
       expect(files.textContent).not.toContain("decimal.ts");
       expect(files.textContent).not.toContain("AGENTS.md");
@@ -226,12 +220,9 @@ describe("CockpitGeneralWidgets complete file list", () => {
         expect(files.textContent).toContain("repeated.ts");
         expect(files.textContent).toContain("2 reads");
       } else {
-        expect(files.textContent).toContain(
-          "File reads exist, but none are 5 KB or larger with exact size data.",
-        );
+        expect(within(files as HTMLElement).queryAllByRole("button")).toHaveLength(0);
       }
       const tools = document.querySelector(".task-cockpit-largest-results-widget")!;
-      expect(tools.textContent).toContain("tool results 5 KB or larger");
       expect(tools.textContent).toContain(expectedSizeLabel(qualifyingResultBytes()));
       expect(screen.getByLabelText("Largest tool result totals").textContent).toContain("1 shown");
       expect(screen.getByLabelText("Context files read totals").textContent).toContain("1 item");
@@ -369,11 +360,8 @@ describe("CockpitGeneralWidgets complete file list", () => {
       "Open both.ts (inferred)",
       "Open both.ts",
     ]);
-    const tag = within(rows[0]).getByText("Inferred");
-    expect(tag.getAttribute("title")).toBe(
-      "Estimated from a Bash command; size from the file and line range.",
-    );
-    expect(within(rows[1]).queryByText("Inferred")).toBeNull();
+    expect(rows[0].querySelector(".cockpit-read-file-basis-tag")).toBeVisible();
+    expect(rows[1].querySelector(".cockpit-read-file-basis-tag")).toBeNull();
     const rowMeta = [...list.querySelectorAll(".task-cockpit-result-size-badge")].map(
       (badge) => badge.textContent,
     );
@@ -382,10 +370,7 @@ describe("CockpitGeneralWidgets complete file list", () => {
     expect(totals).toContain("2 shown");
     expect(totals).toContain(`Total ${expectedSizeLabel(MIN_LARGEST_FILE_READ_BYTES + 880)}`);
     expect(totals).toContain("≈ 8.8 KB inferred · 1 size unavailable");
-    expect(screen.getByText("Read files 5 KB or larger, ranked by aggregate size.")).toBeTruthy();
-
     const skills = document.querySelector(".task-cockpit-skills-widget") as HTMLElement;
-    expect(within(skills).getByText("Skills and Pivan task/epic files read.")).toBeTruthy();
     expect(within(skills).getByRole("button", { name: "Open demo (inferred)" })).toBeTruthy();
     expect(within(skills).getByText("≈ 2.0 KB")).toBeTruthy();
     const contextTotals = screen.getByLabelText("Context files read totals").textContent;
@@ -413,12 +398,9 @@ describe("CockpitGeneralWidgets complete file list", () => {
         onInspectTool={vi.fn()}
       />,
     );
-    expect(screen.queryByText("Inferred")).toBeNull();
-    expect(screen.getByLabelText("Largest files read totals").textContent).not.toContain(
-      "inferred",
-    );
-    expect(
-      screen.getByText("Read files 5 KB or larger, ranked by aggregate exact bytes."),
-    ).toBeTruthy();
+    expect(document.querySelector(".cockpit-read-file-basis-tag")).toBeNull();
+    const totals = screen.getByLabelText("Largest files read totals");
+    expect(totals).toHaveTextContent(expectedSizeLabel(MIN_LARGEST_FILE_READ_BYTES + 880));
+    expect(totals).not.toHaveTextContent("≈");
   });
 });

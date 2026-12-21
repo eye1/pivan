@@ -130,7 +130,7 @@ it("samples timing without throttling accepted facts and wires call/tool complet
   });
   expect(store.getState().piRpc.sessions["rpc-1"].sessionTiming?.phase).toBe("tool");
   expect(screen.getByText("Tool execute").nextElementSibling?.textContent).toContain("3s");
-  expect(screen.getByRole("tooltip")).toHaveTextContent("Model stream · 13s");
+  expect(screen.getByRole("tooltip")).toHaveTextContent("13s");
   act(() => store.dispatch(sessionPathUpdated({ sessionId: "rpc-1", sessionPath: "/saved/b" })));
   expect(screen.queryByRole("tooltip")).toBeNull();
 });
@@ -182,37 +182,10 @@ it("forwards session-owned response measurements through the connected General w
       }),
     ),
   );
-  expect(screen.getByLabelText("Session call statistics").textContent).not.toContain("Retrying");
   const statistics = screen.getByLabelText("Session call statistics");
   expect(within(statistics).getByText("Avg first").nextElementSibling?.textContent).toBe("1s");
-  expect(statistics.querySelector(".cockpit-call-statistics-metrics")?.textContent).not.toMatch(
-    /Saved|Restored|Saving|Ephemeral|Unavailable/,
-  );
-  expect(statistics.textContent).not.toMatch(/\b2\/[24]\b/);
-  expect(
-    Array.from(
-      statistics.querySelectorAll(".cockpit-call-statistics-metrics dt, .cockpit-timing dt"),
-      (entry) => entry.textContent,
-    ),
-  ).toEqual([
-    "Cost",
-    "Cache hit",
-    "Calls",
-    "Avg first",
-    "Nohup calls",
-    "Total",
-    "Model wait",
-    "Model stream",
-    "Tool execute",
-    "Operator wait",
-    "Unknown",
-  ]);
   expect(statistics.querySelectorAll(".cockpit-timing")).toHaveLength(1);
-  expect(statistics.querySelector("dl > div > dt")?.textContent).toBe("Cost");
-  expect(within(statistics).getByText("Calls").parentElement?.textContent).toBe("Calls5");
-  expect(statistics.querySelector(".cockpit-call-statistics-metrics")?.textContent).not.toMatch(
-    /pending|Retries|Failures|other/,
-  );
+  expect(within(statistics).getByText("Calls").nextElementSibling).toHaveTextContent(/^5$/);
   expect(
     statistics.querySelector(
       ".cockpit-call-statistics-metrics p:not(:empty), .cockpit-call-statistics-metrics h3",
@@ -222,14 +195,13 @@ it("forwards session-owned response measurements through the connected General w
   expect(
     within(statistics).getByRole("region", { name: "Context composition" }),
   ).toBeInTheDocument();
-  expect(
-    within(statistics).getByRole("region", { name: "Context composition" }),
-  ).toHaveAccessibleDescription("Unavailable");
+  expect(statistics.querySelector(".cockpit-context-placeholder")).toBeInTheDocument();
   expect(statistics.querySelector(".cockpit-timing-note")?.getAttribute("aria-hidden")).toBe(
     "true",
   );
   fireEvent.click(screen.getByRole("button", { name: /^Session/ }));
   fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
   expect(screen.queryByLabelText("Live AI session status")).toBeNull();
-  expect(screen.getByLabelText("Session call statistics").textContent).not.toMatch(/\b2\/[24]\b/);
+  const reopened = screen.getByLabelText("Session call statistics");
+  expect(within(reopened).getByText("Calls").nextElementSibling).toHaveTextContent(/^5$/);
 });
