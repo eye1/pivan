@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { presentSessionDeliveryEvent } from "../features/session-interaction/domain/sessionDeliveryPresentation";
+import { presentSessionDeliveryEvent } from "../features/session-interaction/model/sessionDeliveryPresentation";
 
 const event = {
   task: "epics/E0001-demo/T0001-sample-worker",

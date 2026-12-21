@@ -4,7 +4,7 @@ import type {
   PiSessionDeliveryMessage,
 } from "../../../shared/piSessionDelivery";
 import type { PiMarkdownFileReferenceResolver } from "../domain/piMarkdown";
-import { presentSessionDeliveryEvent } from "../domain/sessionDeliveryPresentation";
+import { presentSessionDeliveryEvent } from "../model/sessionDeliveryPresentation";
 import { LazyActivityDetails } from "./LazyActivityDetails";
 import { PiMarkdownLink, PiTextBody, type PiMarkdownLinkHandler } from "./PiMarkdown";
 import { ReplyCopyButton } from "./ReplyCopyButton";
