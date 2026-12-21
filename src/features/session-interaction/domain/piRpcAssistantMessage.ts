@@ -30,7 +30,7 @@ function executionBoundary(entry: PiRpcActivityEntry): boolean {
   return userBoundary(entry) || ["tool-use", "tool-result"].includes(originalType(entry));
 }
 
-function finalized(entry: AssistantEntry): boolean {
+export function isFinalizedAssistantEntry(entry: AssistantEntry): boolean {
   return entry.assistantMessage?.finalized ?? Boolean(entry.hydrateRef || entry.type === "compact");
 }
 
@@ -52,7 +52,8 @@ function hasFinalizedContent(
   for (let i = log.length - 1; i >= 0; i--) {
     const entry = log[i];
     if (userBoundary(entry)) break;
-    if (!assistantEntry(entry) || originalType(entry) !== type || !finalized(entry)) continue;
+    if (!assistantEntry(entry) || originalType(entry) !== type || !isFinalizedAssistantEntry(entry))
+      continue;
     if (finalId) {
       if (messageId(entry) === finalId) return true;
     } else if (!hasCurrentEntries) {
@@ -65,7 +66,9 @@ function hasFinalizedContent(
           (item) =>
             executionBoundary(item) ||
             (assistantEntry(item) &&
-              (!finalized(item) || originalType(item) === type || Boolean(messageId(item)))),
+              (!isFinalizedAssistantEntry(item) ||
+                originalType(item) === type ||
+                Boolean(messageId(item)))),
         )
       );
     }
@@ -83,7 +86,7 @@ export function finalizeAssistantMessage(
     const entry = log[i];
     if (executionBoundary(entry)) break;
     if (!assistantEntry(entry)) continue;
-    if (finalized(entry)) break;
+    if (isFinalizedAssistantEntry(entry)) break;
     current.add(i);
   }
 
@@ -91,7 +94,11 @@ export function finalizeAssistantMessage(
     for (let i = log.length - 1; i >= 0; i--) {
       const entry = log[i];
       if (userBoundary(entry)) break;
-      if (assistantEntry(entry) && finalized(entry) && messageId(entry) === message.messageId)
+      if (
+        assistantEntry(entry) &&
+        isFinalizedAssistantEntry(entry) &&
+        messageId(entry) === message.messageId
+      )
         return log;
     }
   }
