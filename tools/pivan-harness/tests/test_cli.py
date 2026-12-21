@@ -116,8 +116,10 @@ IDS = ("workspace-ids", "")
 @pytest.mark.parametrize("command, args, checks", [
     ("workspace-publish", ["epics/x"], None), ("bootstrap", ["/x"], None), ("task-start", ["/t"], [("path", "/t")]),
     ("validate-harness", ["--scope", "E0001-x"], [IDS, ("path", "--scope"), ("path", "E0001-x")]),
-    ("create-task-stub", ["epics/E1", "--work-type", "../w", "--area", "E0002-a", "--title", "./t"],
-     [IDS, ("path", "epics/E1"), ("path", "--work-type"), ("path", "--area"), ("path", "--title"), ("path", "./t")]),
+    ("create-task-stub", ["epics/E1", "--work-type", "../w", "--area", "E0002-a", "--title", "./t",
+                          "--brief", "epics/E0001-test/T123-old is visible."],
+     [IDS, ("path", "epics/E1"), ("path", "--work-type"), ("path", "--area"), ("path", "--title"), ("path", "./t"),
+      ("path", "--brief")]),
     ("lock", ["--area", "../a"], [IDS, ("path", "--area"), ("path", "../a")]),
     ("sync-progress", ["E0005-demo", "1"], [IDS, ("path", "E0005-demo"), ("path", "1")]),
     ("checklist", ["--task-id", "T0001"], [IDS, ("path", "--task-id"), ("path", "T0001"), ("task-id", "T0001")]),

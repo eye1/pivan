@@ -8,9 +8,10 @@ from unittest import mock
 
 import pytest
 from harness_kit import (
-    EPIC, KINDS, StubWorkspace, create_stub, executable, git, head, held_writer, pending_capability,
+    EPIC, KINDS, StubWorkspace, cli, create_stub, executable, git, head, held_writer, pending_capability,
     publication_race_environment, receipts, write_raw,
 )
+from checklist_goal import goal_text
 
 ORIGIN = "publication-race"
 
@@ -23,11 +24,11 @@ class Pending(StubWorkspace):
         super().__init__(root)
         self.channel = root / "channel"
 
-    def create(self, mode, expected, capable=False, **env):
+    def create(self, mode, expected, *args, capable=False, **env):
         environment = {**publication_race_environment(self.root, self.ws, mode), **env}
         if capable:
             pending_capability(self.channel)
-        result = create_stub(self.ws, "--allow-pending", "--max-retries", "1", env=environment)
+        result = create_stub(self.ws, "--allow-pending", "--max-retries", "1", *args, env=environment)
         assert result.returncode == expected, result.stderr
         return result.json
 
@@ -100,11 +101,17 @@ def test_pending_sequence_timeout_observes_original_push_without_replay(pending,
 
 
 def test_native_single_effect_preserves_preparation_and_reconciles_same_request(pending):
-    result = pending.create("rejected", 2, capable=True, PIVAN_HARNESS_VERSION="2.7.0-creator")
+    brief = "Keep the original outcome through pending publication."
+    result = pending.create("rejected", 2, "--brief", brief, capable=True, PIVAN_HARNESS_VERSION="2.7.0-creator")
     assert result["publication"]["handoff"] == "unknown"
     path = Path(result["publication"]["requestPath"])
     original_request = path.read_bytes()
     task = pending.ws / result["task_dir"]
+    assert goal_text((task / "checklist.md").read_text()).strip() == brief
+    for replacement in ("", "Replace the brief."):
+        refused = cli("scripts/agent/rh-create-task-stub.py", "--reconcile", path, "--brief", replacement,
+                      "--json", cwd=pending.ws)
+        assert refused.returncode == 1 and not refused.stdout
     trace = task / "trace.md"
     trace.write_text(trace.read_text() + "\nsafe pending preparation\n")
     git(pending.ws, "add", str(trace))
@@ -116,7 +123,9 @@ def test_native_single_effect_preserves_preparation_and_reconciles_same_request(
         assert published["publication"]["state"] == "published" and pending.publish(path)["commit"] == published["commit"]
     assert head(pending.remote, "main") == result["commit"] and head(pending.ws) == local
     assert "safe pending preparation" in trace.read_text() and path.read_bytes() == original_request
-    remote_metadata = json.loads(git(pending.remote, "show", f"main:{task.relative_to(pending.ws).as_posix()}/kanban.json").stdout)
+    published_task = f"main:{task.relative_to(pending.ws).as_posix()}"
+    assert goal_text(git(pending.remote, "show", f"{published_task}/checklist.md").stdout).strip() == brief
+    remote_metadata = json.loads(git(pending.remote, "show", f"{published_task}/kanban.json").stdout)
     assert remote_metadata["createdWithPivanVersion"] == "2.7.0-creator"
     assert remote_metadata["classification"] == {"workType": "  Fixture change  ", "area": "Kanban & CI"}
     assert json.loads((task / "kanban.json").read_text())["classification"] == remote_metadata["classification"]

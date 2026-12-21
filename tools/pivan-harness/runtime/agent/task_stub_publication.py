@@ -8,6 +8,7 @@ import re
 from typing import Any
 
 from kanban_classification import classification_issue
+from task_create_input import validate_brief
 from task_scratch import WORKSPACE_SCRATCH_DIR
 import task_stub_rules as rules
 from task_stub_rules import StubError
@@ -66,11 +67,11 @@ class TaskStubPublication:
         return self.reconcile_pending(path, publish=publish)
 
     def create(self, epic_path: Path, slug: str, title: str, max_retries: int, *, classification: dict[str, str],
-               allow_pending: bool = False) -> dict[str, Any]:
+               brief: str | None = None, allow_pending: bool = False) -> dict[str, Any]:
         rules.require_classification(classification_issue(classification))
         epic = self.validate_epic_in_workspace(epic_path)
         return self.create_and_publish(epic, slug, title, max_retries, classification=classification,
-                                       allow_pending=allow_pending)
+                                       brief=brief, allow_pending=allow_pending)
 
     def rel(self, path: Path) -> str:
         try:
@@ -220,19 +221,6 @@ class TaskStubPublication:
             raise StubError("workspace git identity unavailable: set `git config user.name` before creating a task stub")
         return creator
 
-    def write_stub_files(self, epic_dir: Path, reservation: dict[str, str], title: str, slug: str, creator: str,
-                         created_at: str, created_with_pivan_version: str | None = None,
-                         planner_model: str | None = None, *, classification: dict[str, str]) -> None:
-        rules.require_classification(classification_issue(classification))
-        task_state_dir = Path(reservation["version_dir"])
-        contents = rules.render_stub_files(
-            reservation["task_id"], title, slug, creator, created_at, epic_dir.name,
-            relative_index_link(epic_dir, task_state_dir), self.rel(task_state_dir / "checklist.md"),
-            self.rel(task_state_dir), self.rel(task_state_dir / "checklist.md"), classification=classification,
-            created_with_pivan_version=created_with_pivan_version, planner_model=planner_model,
-        )
-        write_stub_files(task_state_dir, contents)
-
     def verify_and_sync(self, epic_dir: Path, reservation: dict[str, str]) -> None:
         task_id = reservation["task_id"]
         checklist = Path(reservation["version_dir"]) / "checklist.md"
@@ -375,7 +363,7 @@ class TaskStubPublication:
 
     def publish_once(self, epic_dir: Path, slug: str, title: str, creator: str, created_at: str,
                      recovery: IndexLockRecovery, *, classification: dict[str, str],
-                     allow_pending: bool = False,
+                     brief: str | None = None, allow_pending: bool = False,
                      created_with_pivan_version: str | None = None,
                      planner_model: str | None = None, repair_packet=None) -> dict[str, Any]:
         base_sha = self.fetch_and_fast_forward_main(recovery)
@@ -398,8 +386,14 @@ class TaskStubPublication:
             if attempt_path:
                 retain_publication_json(attempt_path.with_name(attempt_path.stem + "-bound.json"),
                                         {"taskIdentity": list(directory_identity(Path(reservation["task_dir"])))})
-            self.write_stub_files(epic_dir, reservation, title, slug, creator, created_at,
-                             created_with_pivan_version, planner_model, classification=classification)
+            state = Path(reservation["version_dir"])
+            checklist = self.rel(state / "checklist.md")
+            write_stub_files(state, rules.render_stub_files(
+                reservation["task_id"], title, slug, creator, created_at, epic_dir.name,
+                relative_index_link(epic_dir, state), checklist, self.rel(state), checklist,
+                classification=classification, brief=brief, created_with_pivan_version=created_with_pivan_version,
+                planner_model=planner_model,
+            ))
             if repair_packet is not None:
                 repair_packet.expand(Path(reservation["task_dir"]), creator, created_at)
             if attempt_path:
@@ -452,11 +446,12 @@ class TaskStubPublication:
 
     def create_and_publish(self, epic_dir: Path, slug: str, title: str, max_retries: int,
                            *, classification: dict[str, str], status: str = "not-started",
-                           allow_pending: bool = False, repair_packet=None) -> dict[str, Any]:
+                           brief: str | None = None, allow_pending: bool = False, repair_packet=None) -> dict[str, Any]:
         rules.require_publication_status(status)
+        validate_brief(brief)
         with self.managed_creation_mutation():
             return self.publish_with_retries(epic_dir, slug, title, max_retries, classification=classification,
-                                             allow_pending=allow_pending, repair_packet=repair_packet)
+                                             brief=brief, allow_pending=allow_pending, repair_packet=repair_packet)
 
     def publication_planner_model(self) -> str | None:
         channel = environment_value("PIVAN_TASK_CREATED_CHANNEL")
@@ -485,8 +480,8 @@ class TaskStubPublication:
             return None
 
     def publish_with_retries(self, epic_dir: Path, slug: str, title: str, max_retries: int,
-                             *, classification: dict[str, str], allow_pending: bool = False,
-                             repair_packet=None) -> dict[str, Any]:
+                             *, classification: dict[str, str], brief: str | None = None,
+                             allow_pending: bool = False, repair_packet=None) -> dict[str, Any]:
         rules.require_classification(classification_issue(classification))
         self.ensure_on_main()
         creator = self.creator_name_from_git_config()
@@ -499,7 +494,7 @@ class TaskStubPublication:
         for attempt_no in range(1, max_retries + 1):
             try:
                 result = self.publish_once(epic_dir, slug, title, creator, created_at, recovery,
-                                      classification=classification, allow_pending=allow_pending,
+                                      classification=classification, brief=brief, allow_pending=allow_pending,
                                       created_with_pivan_version=created_with_pivan_version,
                                       planner_model=planner_model, repair_packet=repair_packet)
                 if result.get("publication", {}).get("state") == "uncertain":

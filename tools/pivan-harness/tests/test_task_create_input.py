@@ -94,7 +94,8 @@ def test_optional_brief_preserves_literal_data_or_normalizes_null(brief):
     assert value["brief"] == brief
 
 
-@pytest.mark.parametrize("brief", [42, {}, "", "\u2003", f"{SECRET}\nnext", "word\u2028next", "é" * 161])
+@pytest.mark.parametrize("brief", [42, {}, "", "\u2003", f"{SECRET}\nnext", "word\tmore", "word\x7fmore",
+                                   "word\x85more", "word\u2028next", "word\u2029next", "é" * 161])
 def test_invalid_brief_is_rejected_without_echoing_input(brief):
     with pytest.raises(LocalError) as error:
         validated({**VALUE, "brief": brief})

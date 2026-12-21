@@ -2,6 +2,7 @@ import json
 
 import pytest
 
+from checklist_goal import goal_text
 from kanban_classification import classification_issue
 import task_stub_rules as rules
 
@@ -64,6 +65,23 @@ def test_render_stub_preserves_stub_content_and_provenance(title, classification
     assert metadata["classification"] == classification
     assert (metadata["currentLane"], metadata["substate"]) == ("Intake", "Ready")
     assert (metadata["plannerModel"], metadata["createdWithPivanVersion"]) == (model, version)
+
+
+@pytest.mark.parametrize("brief,expected", [
+    ("  Show billing | history for José.  ", r"Show billing \| history for José."),
+    ("## Phases stay distinct from the task brief.", r"\## Phases stay distinct from the task brief."),
+])
+def test_render_brief_changes_only_the_checklist_goal(brief, expected):
+    def render(**options):
+        return rules.render_stub_files("T0001", "New task", "new-task", "Author", "2026-01-02T03:04:05Z",
+                                       "E9999-test", "../INDEX.md", "target/checklist.md", "target", "target/checklist.md",
+                                       classification={"workType": "test", "area": "Harness"}, **options)
+
+    legacy = ("Task stub for `new-task`. Expand this section with the real task goal before work begins; "
+              "local creation is not publication or Start authority.")
+    default = render()
+    assert goal_text(default["checklist.md"]).strip() == legacy
+    assert render(brief=brief) == {**default, "checklist.md": default["checklist.md"].replace(legacy, expected)}
 
 
 @pytest.mark.parametrize("path,kind", [
