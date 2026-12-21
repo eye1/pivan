@@ -29,7 +29,8 @@ Not every operation needs every layer, a trait or duplicate wire models.
 
 ## Git-sync capability contract
 
-`src/lib.rs` wires sync commands through `run_git_job` to `src/git_ops.rs`.
+`src/lib.rs` wires sync commands through `run_git_job` to `src/git_ops.rs` for
+admission and `src/git_ops/sync.rs` for native effects.
 Startup, turn-done and harness-cleanup entrypoints hold [managed Git mutation
 locking](git-workflows.md#managed-git-mutation-locking) and selected-workspace
 retention admission before Git observations or mutations.
@@ -326,7 +327,8 @@ parsing, labels, URL normalization and binary text rejection. The core has no
 shell-runner port.
 
 - `GitCatalog` supplies canonical candidate identities and the bounded native
-  scan. `NativeCatalog` takes explicit configured repository/worktree roots.
+  scan. `NativeCatalog` in [`repo_scan.rs`](../src-tauri/src/git_ops/repo_scan.rs)
+  takes explicit configured repository/worktree roots.
   Discovery reads `.git` entries without running Git: the workspace's nearest
   ancestor with a valid entry, and a `.git` entry directly in each clone or
   worktree folder. A valid entry is a `.git` directory, or a `gitdir:` file whose
@@ -420,7 +422,7 @@ express usage, not authorization or atomicity. Further segregation needs consume
 For a target-discovery error, start at `build_generated_sync_targets`; native checklist
 discovery needs connected fixtures. For unsafe-ahead refusal, read
 `classify_local_ahead_commits`, domain path policy and native two-tip diff behavior.
-Real-Git stories in `git_ops.rs` and core ordered-effect tests cover refusal, retry,
+Real-Git stories in `git_ops/tests.rs` and core ordered-effect tests cover refusal, retry,
 partial effects and leases.
 
 ## Runtime capability routes

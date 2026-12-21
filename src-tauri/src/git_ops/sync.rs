@@ -1,21 +1,24 @@
+use super::repo_scan::read_sorted_dirs;
+use super::status::unmerged_status_paths;
 use super::{
-    checkout_head, checkout_ours, collect_git_changes, current_branch,
-    ensure_generated_summary_paths_marker_free, epic_status_commit_diff_is_status_only,
-    epic_status_conflict_slug, epic_status_dirty_diff_is_status_only, epics_with_tasks,
-    filter_task_locks_without_root_checklist, first_task_id_for_epic, git_add_paths,
-    has_staged_changes_for_paths, is_rebase_in_progress, pending_repo_relative_paths,
-    remote_changed_paths_since_head, resolve_git_root, run_git, run_git_command,
-    run_git_command_dynamic, run_git_output, run_sync_progress, selected_status_paths_for_commit,
-    sync_commit_message, task_ids_for_epic, unmerged_paths, unpushed_commit_count,
-    workspace_status_lines, workspace_sync_state,
+    collect_git_changes, current_branch, git_add_paths, has_staged_changes_for_paths,
+    resolve_git_root, run_git, run_git_command, run_git_command_dynamic, run_git_output,
+    selected_status_paths_for_commit,
 };
+use pivan_application::git_sync::execution::{self, status_line_path};
 use pivan_application::git_sync::execution::{
     AheadCommit, AheadPath, GitMutation, RebaseContinuation, SummaryWorkspace, WorkspacePaths,
 };
 use pivan_application::git_sync::manual;
 use pivan_domain::git_sync::RepositoryFacts as WorkspaceSyncState;
+use pivan_domain::git_sync::{
+    conflict_text_changes_are_status_only, diff_text_changes_are_status_only,
+    epic_index_conflict_slug, epic_status_path_slug,
+};
 use pivan_domain::task::identity::canonical_task_owner;
-use std::collections::HashSet;
+use pivan_domain::task::identity::valid_task_reference;
+use std::collections::{BTreeSet, HashSet};
+use std::fs;
 use std::path::{Path, PathBuf};
 
 pub(super) struct NativeSync;
@@ -291,4 +294,333 @@ impl SummaryWorkspace for NativeSync {
     ) -> Result<(), String> {
         ensure_generated_summary_paths_marker_free(root, paths)
     }
+}
+
+pub(super) fn sync_pull_rebase(workspace_root: &Path) -> Result<String, String> {
+    execution::sync_pull_rebase(&NativeSync, workspace_root)
+}
+
+fn workspace_sync_state(repo_root: &Path) -> Result<WorkspaceSyncState, String> {
+    let branch = current_branch(repo_root)?;
+    let output = run_git(
+        repo_root,
+        ["rev-list", "--left-right", "--count", "HEAD...origin/main"],
+    )?;
+    let mut parts = output.split_whitespace();
+    let ahead = parts
+        .next()
+        .and_then(|value| value.parse::<u32>().ok())
+        .unwrap_or(0);
+    let behind = parts
+        .next()
+        .and_then(|value| value.parse::<u32>().ok())
+        .unwrap_or(0);
+    Ok(WorkspaceSyncState {
+        branch,
+        ahead,
+        behind,
+    })
+}
+
+fn remote_changed_paths_since_head(repo_root: &Path) -> Result<HashSet<String>, String> {
+    let output = run_git(
+        repo_root,
+        ["diff", "--name-only", "HEAD..origin/main", "--"],
+    )?;
+    Ok(output
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .map(|line| line.to_string())
+        .collect())
+}
+
+fn epic_status_dirty_diff_is_status_only(repo_root: &Path, rel: &str) -> Result<bool, String> {
+    let unstaged = run_git(
+        repo_root,
+        [
+            "-c",
+            "diff.autoRefreshIndex=false",
+            "diff",
+            "--unified=0",
+            "--",
+            rel,
+        ],
+    )?;
+    let staged = run_git(repo_root, ["diff", "--cached", "--unified=0", "--", rel])?;
+    let combined = format!("{unstaged}\n{staged}");
+    Ok(diff_text_changes_are_status_only(&combined))
+}
+
+fn checkout_head(repo_root: &Path, paths: &[String]) -> Result<(), String> {
+    let mut args = vec!["checkout".to_string(), "--".to_string()];
+    args.extend(paths.iter().cloned());
+    run_git_command_dynamic(repo_root, &args)
+}
+
+pub(super) fn commit_and_push_workspace(
+    workspace_root: &Path,
+    pending_paths: &[String],
+) -> Result<String, String> {
+    execution::commit_and_push_workspace(&NativeSync, workspace_root, pending_paths)
+}
+
+fn sync_commit_message(repo_root: &Path, reason: &str) -> String {
+    let sync_user = run_git(repo_root, ["config", "user.name"])
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "unknown".to_string());
+    format!("sync({sync_user}): {reason}")
+}
+
+pub(super) fn pending_repo_relative_paths(
+    workspace_root: &Path,
+    repo_root: &Path,
+    pending_paths: &[String],
+) -> HashSet<String> {
+    pending_paths
+        .iter()
+        .filter_map(|path| pending_path_to_repo_relative(workspace_root, repo_root, path))
+        .filter(|rel| !rel.starts_with("repos/"))
+        .collect()
+}
+
+fn pending_path_to_repo_relative(
+    workspace_root: &Path,
+    repo_root: &Path,
+    pending_path: &str,
+) -> Option<String> {
+    let path = Path::new(pending_path);
+    let absolute_path = if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        workspace_root.join(path)
+    };
+    absolute_path
+        .strip_prefix(repo_root)
+        .or_else(|_| absolute_path.strip_prefix(workspace_root))
+        .ok()
+        .map(|rel| rel.to_string_lossy().replace('\\', "/"))
+        .filter(|rel| !rel.is_empty())
+}
+
+pub(super) fn filter_task_locks_without_root_checklist(
+    repo_root: &Path,
+    paths: Vec<String>,
+) -> Vec<String> {
+    paths
+        .into_iter()
+        .filter(|rel| {
+            task_dir_from_lock_path(rel)
+                .map(|task_dir| task_has_root_checklist(repo_root, task_dir))
+                .unwrap_or(true)
+        })
+        .collect()
+}
+
+pub(super) fn task_dir_from_lock_path(rel: &str) -> Option<&str> {
+    let task_dir = rel.strip_suffix("/.lock")?;
+    valid_task_reference(task_dir).then_some(task_dir)
+}
+
+fn task_has_root_checklist(repo_root: &Path, task_dir: &str) -> bool {
+    repo_root.join(task_dir).join("checklist.md").is_file()
+}
+
+pub(super) fn commit_and_push_harness_changes(workspace_root: &Path) -> Result<String, String> {
+    execution::commit_and_push_harness_changes(&NativeSync, workspace_root)
+}
+
+pub(super) fn workspace_status_lines(repo_root: &Path) -> Result<Vec<String>, String> {
+    let output = run_git(
+        repo_root,
+        ["status", "--porcelain=v1", "--untracked-files=all"],
+    )?;
+    Ok(output
+        .lines()
+        .filter(|line| !line.is_empty())
+        .filter(|line| match status_line_path(line) {
+            Some(path) => !path.starts_with("repos/"),
+            None => true,
+        })
+        .map(|line| line.to_string())
+        .collect())
+}
+
+fn unpushed_commit_count(repo_root: &Path) -> Result<u32, String> {
+    Ok(
+        run_git(repo_root, ["rev-list", "--count", "origin/main..HEAD"])?
+            .trim()
+            .parse::<u32>()
+            .unwrap_or(0),
+    )
+}
+
+fn epic_status_commit_diff_is_status_only(repo_root: &Path, rel: &str) -> Result<bool, String> {
+    let diff = run_git(
+        repo_root,
+        ["diff", "--unified=0", "origin/main..HEAD", "--", rel],
+    )?;
+    Ok(diff_text_changes_are_status_only(&diff))
+}
+
+fn epic_status_conflict_slug(repo_root: &Path, rel: &str) -> Result<Option<String>, String> {
+    let Some(epic_slug) = epic_status_path_slug(rel) else {
+        return Ok(None);
+    };
+    if epic_conflict_is_status_only(&repo_root.join(rel))? {
+        Ok(Some(epic_slug))
+    } else {
+        Ok(None)
+    }
+}
+
+fn epic_conflict_is_status_only(path: &Path) -> Result<bool, String> {
+    let text = fs::read_to_string(path).map_err(|err| {
+        format!(
+            "Failed to read conflicted epic.md {}: {err}",
+            path.display()
+        )
+    })?;
+    Ok(conflict_text_changes_are_status_only(&text))
+}
+
+fn epics_with_tasks(repo_root: &Path) -> Result<Vec<String>, String> {
+    let epics_dir = repo_root.join("epics");
+    let mut epics = Vec::new();
+    for entry in read_sorted_dirs(&epics_dir)? {
+        let epic_slug = entry.file_name().to_string_lossy().to_string();
+        if !task_ids_for_epic(repo_root, &epic_slug)?.is_empty() {
+            epics.push(epic_slug);
+        }
+    }
+    Ok(epics)
+}
+
+fn first_task_id_for_epic(repo_root: &Path, epic_slug: &str) -> Result<String, String> {
+    task_ids_for_epic(repo_root, epic_slug)?
+        .into_iter()
+        .next()
+        .ok_or_else(|| format!("No root checklist.md tasks found for epic {epic_slug}"))
+}
+
+fn task_ids_for_epic(repo_root: &Path, epic_slug: &str) -> Result<Vec<String>, String> {
+    let epic_dir = repo_root.join("epics").join(epic_slug);
+    let mut task_ids = Vec::new();
+    for entry in read_sorted_dirs(&epic_dir)? {
+        let name = entry.file_name().to_string_lossy().to_string();
+        let Some(task_id) = name.split('-').next().filter(|part| part.starts_with('T')) else {
+            continue;
+        };
+        if task_dir_has_root_checklist(&entry.path()) {
+            task_ids.push(task_id.to_string());
+        }
+    }
+    Ok(task_ids)
+}
+
+fn task_dir_has_root_checklist(task_dir: &Path) -> bool {
+    task_dir.join("checklist.md").is_file()
+}
+
+fn run_sync_progress(repo_root: &Path, epic_slug: &str, task_id: &str) -> Result<(), String> {
+    let value = crate::app_operations::call(
+        repo_root,
+        crate::app_operations::Operation::Regenerate {
+            epic: epic_slug,
+            task: task_id,
+        },
+    )?;
+    crate::app_operations::require_validation_success(&value)
+}
+
+fn checkout_ours(repo_root: &Path, paths: &[String]) -> Result<(), String> {
+    let mut args = vec![
+        "checkout".to_string(),
+        "--ours".to_string(),
+        "--".to_string(),
+    ];
+    args.extend(paths.iter().cloned());
+    run_git_command_dynamic(repo_root, &args)
+}
+
+fn ensure_generated_summary_paths_marker_free(
+    repo_root: &Path,
+    paths: &[String],
+) -> Result<(), String> {
+    for rel in paths {
+        if rel != "README.md"
+            && epic_index_conflict_slug(rel).is_none()
+            && epic_status_path_slug(rel).is_none()
+        {
+            continue;
+        }
+        let text = fs::read_to_string(repo_root.join(rel)).map_err(|err| {
+            format!("Failed to inspect regenerated generated-summary path {rel}: {err}")
+        })?;
+        if text.lines().any(|line| {
+            line.starts_with("<<<<<<< ")
+                || line.starts_with("=======")
+                || line.starts_with(">>>>>>> ")
+        }) {
+            return Err(format!(
+                "generated conflict regeneration left conflict markers in {rel}; refusing to stage generated summary path"
+            ));
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn unmerged_paths(repo_root: &Path) -> Result<Vec<String>, String> {
+    let mut paths = BTreeSet::new();
+    paths.extend(unmerged_paths_from_status(repo_root)?);
+    paths.extend(unmerged_paths_from_index(repo_root)?);
+    Ok(paths.into_iter().collect())
+}
+
+fn unmerged_paths_from_status(repo_root: &Path) -> Result<Vec<String>, String> {
+    let output = run_git_output(repo_root, ["status", "--porcelain=v1", "-z"])?;
+    if !output.status.success() {
+        return Err(format!(
+            "Failed to inspect unmerged paths from status: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        ));
+    }
+
+    Ok(unmerged_status_paths(&String::from_utf8_lossy(
+        &output.stdout,
+    )))
+}
+
+fn unmerged_paths_from_index(repo_root: &Path) -> Result<Vec<String>, String> {
+    let output = run_git_output(repo_root, ["ls-files", "-u", "-z"])?;
+    if !output.status.success() {
+        return Err(format!(
+            "Failed to inspect unmerged paths from index: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        ));
+    }
+
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let mut paths = BTreeSet::new();
+    for record in stdout.split('\0').filter(|record| !record.is_empty()) {
+        let Some((_, path)) = record.split_once('\t') else {
+            continue;
+        };
+        let path = path.trim_end_matches('/').to_string();
+        if !path.is_empty() {
+            paths.insert(path);
+        }
+    }
+    Ok(paths.into_iter().collect())
+}
+
+pub(super) fn is_rebase_in_progress(repo_root: &Path) -> Result<bool, String> {
+    let rebase_merge = run_git(repo_root, ["rev-parse", "--git-path", "rebase-merge"])?;
+    let rebase_apply = run_git(repo_root, ["rev-parse", "--git-path", "rebase-apply"])?;
+    Ok(
+        repo_root.join(rebase_merge.trim()).exists()
+            || repo_root.join(rebase_apply.trim()).exists(),
+    )
 }

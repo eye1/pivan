@@ -19,5 +19,5 @@ Workspace Git inspection fans out across many repositories and must stay correct
 
 ## Code location
 
-- `src-tauri/src/git_ops.rs` — `git_scan_pool`
+- `src-tauri/src/git_ops/repo_scan.rs` — `git_scan_pool`
 - `src-tauri/src/git_ops/comparison.rs`
