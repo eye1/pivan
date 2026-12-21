@@ -189,7 +189,7 @@ filesystem isolation, an entitlement audit, or universal subprocess safety.
 
 ## Parser delivery and bounds
 
-MIT upstream `web-tree-sitter@0.27.1` plus `tree-sitter-bash@0.25.1` are exact-locked
+MIT upstream `web-tree-sitter@0.27.3` plus `tree-sitter-bash@0.25.1` are exact-locked
 runtime dependencies. The official Bash grammar supplies WASM; no native grammar
 binding or global installation is needed for classification. Build preparation checks
 versions and actual runtime/grammar ABI loading. Test-only dev pins support clean
