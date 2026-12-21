@@ -1,0 +1,333 @@
+use super::{
+    delivery::{self, Queued},
+    diagnostic, store, task_reference, Binding, EventLoopEmitter, PiRpcSessionHandle, Role,
+    Sessions,
+};
+use crate::task_created::notification::{identity, Notification};
+use serde::Deserialize;
+use serde_json::{json, Value};
+use std::{
+    fs::{self, File},
+    io::Read,
+    os::unix::fs::OpenOptionsExt,
+    path::{Path, PathBuf},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex,
+    },
+};
+use tauri::Runtime;
+
+const REQUEST_LIMIT: usize = 65536;
+const TEXT_LIMIT: usize = 8192;
+
+pub(super) struct Listener {
+    directory: PathBuf,
+    _watcher: Notification,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "action", rename_all = "kebab-case", deny_unknown_fields)]
+enum Request {
+    Subscribe {
+        task: String,
+    },
+    Unsubscribe {
+        task: String,
+    },
+    List,
+    Message {
+        task: String,
+        role: Option<Role>,
+        text: String,
+    },
+}
+
+pub(super) fn read_json(path: &Path, limit: usize) -> Result<Value, String> {
+    let file = File::options()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)
+        .map_err(|_| "Task session record is unavailable")?;
+    if !file
+        .metadata()
+        .is_ok_and(|meta| meta.is_file() && meta.len() <= limit as u64)
+    {
+        return Err("Invalid task session record file".into());
+    }
+    let mut buffer = Vec::new();
+    file.take(limit as u64 + 1)
+        .read_to_end(&mut buffer)
+        .map_err(|_| "Cannot read task session record")?;
+    if buffer.len() > limit {
+        return Err("Task session record is oversized".into());
+    }
+    serde_json::from_slice(&buffer).map_err(|_| "Invalid task session record JSON".into())
+}
+
+fn write_json(path: &Path, value: &Value) -> Result<(), String> {
+    let bytes = serde_json::to_vec(value).map_err(|_| "Cannot encode task session response")?;
+    crate::atomic_file::replace(path, &bytes)
+        .map_err(|_| "Cannot save task session response".into())
+}
+
+pub(in super::super) fn attach<R: Runtime>(
+    state: &Sessions,
+    emitter: &EventLoopEmitter<R>,
+) -> Result<(), String> {
+    let mut handles = state
+        .lock()
+        .map_err(|_| "Task session registry unavailable")?;
+    let Some(handle) = handles.get_mut(&emitter.sid) else {
+        return Ok(());
+    };
+    let Some(origin) = handle.start_channel.as_ref() else {
+        return Ok(());
+    };
+    let origin = origin
+        .lock()
+        .map_err(|_| "Task session origin unavailable")?;
+    if origin.is_invalidated() {
+        return Ok(());
+    }
+    let directory = origin.directory.join("session-watch-v1");
+    if handle
+        .task_watch
+        .channel
+        .as_ref()
+        .is_some_and(|listener| listener.directory == directory)
+    {
+        return Ok(());
+    }
+    fs::create_dir(&directory).map_err(|_| "Cannot create the task session inbox")?;
+    let weak = Arc::downgrade(state);
+    let owner = emitter.clone();
+    let folder = directory.clone();
+    let expected = identity(&directory)?;
+    let drain_expected = expected.clone();
+    let dirty = Arc::new(AtomicBool::new(false));
+    let permit = Arc::new(Mutex::new(()));
+    let watcher = Notification::filtered(
+        directory.clone(),
+        expected,
+        |name| request_id(name).is_some(),
+        move |available| {
+            if !available {
+                diagnostic(
+                    &owner,
+                    &owner.sid,
+                    "Task session inbox unavailable; reopen this conversation to reconnect.".into(),
+                );
+                return;
+            }
+            if dirty.swap(true, Ordering::AcqRel) {
+                return;
+            }
+            let weak = weak.clone();
+            let owner = owner.clone();
+            let folder = folder.clone();
+            let expected = drain_expected.clone();
+            let dirty = dirty.clone();
+            let permit = permit.clone();
+            tauri::async_runtime::spawn_blocking(move || {
+                let Ok(_lock) = permit.lock() else { return };
+                if !dirty.swap(false, Ordering::AcqRel) {
+                    return;
+                }
+                let Some(state) = weak.upgrade() else { return };
+                if identity(&folder).ok().as_ref() != Some(&expected) {
+                    diagnostic(
+                        &owner,
+                        &owner.sid,
+                        "Task session inbox was replaced; no request processed.".into(),
+                    );
+                    return;
+                }
+                if let Err(error) = drain(&state, &owner, &folder) {
+                    diagnostic(&owner, &owner.sid, error);
+                }
+            });
+        },
+    )?;
+    handle.task_watch.channel = Some(Listener {
+        directory: directory.clone(),
+        _watcher: watcher,
+    });
+    write_json(
+        &directory.join("capability.json"),
+        &json!({"taskSessionWatch":1}),
+    )
+}
+
+fn request_id(name: &str) -> Option<&str> {
+    name.strip_prefix("request-")?
+        .strip_suffix(".json")
+        .filter(|id| pivan_domain::task_authority::creation::valid_id(id))
+}
+
+fn drain<R: Runtime>(
+    state: &Sessions,
+    emitter: &EventLoopEmitter<R>,
+    dir: &Path,
+) -> Result<(), String> {
+    for entry in fs::read_dir(dir)
+        .map_err(|_| "Task session inbox unreadable")?
+        .take(512)
+    {
+        let entry = entry.map_err(|_| "Task session request unavailable")?;
+        let name = entry.file_name();
+        let Some(id) = name.to_str().and_then(request_id) else {
+            continue;
+        };
+        let outcome = dir.join(format!("outcome-{id}.json"));
+        let claim = dir.join(format!("claim-{id}.json"));
+        if outcome.exists() || claim.exists() {
+            continue;
+        }
+        fs::rename(entry.path(), &claim).map_err(|_| "Could not claim the task session request")?;
+        let result = read_json(&claim, REQUEST_LIMIT)
+            .and_then(|value| {
+                serde_json::from_value(value).map_err(|_| "Invalid task session request".into())
+            })
+            .and_then(|request| {
+                let mut handles = state
+                    .lock()
+                    .map_err(|_| "Task session registry unavailable")?;
+                let handle = handles
+                    .get(&emitter.sid)
+                    .filter(|handle| {
+                        handle
+                            .task_watch
+                            .channel
+                            .as_ref()
+                            .is_some_and(|listener| listener.directory == dir)
+                    })
+                    .ok_or("The calling conversation is no longer live; no action taken")?;
+                let binding = handle
+                    .task_watch
+                    .binding()
+                    .ok_or("Wait for the app to confirm this conversation's identity")?
+                    .clone();
+                if super::super::current_workspace_root()?.as_os_str()
+                    != Path::new(&binding.workspace).as_os_str()
+                {
+                    return Err("The calling conversation's workspace is no longer active".into());
+                }
+                apply(&mut handles, &emitter.sid, &binding, request)
+            });
+        let (body, wake) = match result {
+            Ok(result) => result,
+            Err(error) => (json!({"status":"rejected", "message":error}), None),
+        };
+        if let Some(target) = wake {
+            delivery::schedule(state, emitter, &target);
+        }
+        write_json(&outcome, &body)?;
+    }
+    Ok(())
+}
+
+pub(super) fn subscribe(binding: &Binding, task: &str) -> Result<String, String> {
+    let path = task_reference(Path::new(&binding.workspace), task, true)?;
+    store::update(&binding.store, &binding.workspace, |w| {
+        w.subscribe(&path, &binding.transcript)
+    })?;
+    Ok(path)
+}
+
+fn apply(
+    handles: &mut std::collections::HashMap<String, PiRpcSessionHandle>,
+    sid: &str,
+    binding: &Binding,
+    request: Request,
+) -> Result<(Value, Option<String>), String> {
+    let workspace = Path::new(&binding.workspace);
+    let result = match request {
+        Request::Subscribe { task } => json!({"status":"ok", "task":subscribe(binding, &task)?}),
+        Request::Unsubscribe { task } => {
+            let task = task_reference(workspace, &task, false)?;
+            let removed = store::update(&binding.store, &binding.workspace, |w| {
+                Ok(w.unsubscribe(&task, &binding.transcript))
+            })?;
+            if let Some(handle) = handles.get_mut(sid) {
+                handle.task_watch.discard_events(&task);
+            }
+            json!({"status":"ok", "task":task, "removed":removed})
+        }
+        Request::List => {
+            let tasks = store::read(&binding.store, &binding.workspace, |w| {
+                w.tasks(&binding.transcript).map(|task| {
+                json!({"task": task, "stale": task_reference(workspace, task, true).is_err()})
+            }).collect::<Vec<_>>()
+            })?;
+            json!({"status":"ok", "subscriptions":tasks})
+        }
+        Request::Message { task, role, text } => {
+            if text.trim().is_empty() || text.len() > TEXT_LIMIT {
+                return Err(
+                    "Supply nonblank direction text (maximum 8192 UTF-8 bytes) on stdin".into(),
+                );
+            }
+            let task = task_reference(workspace, &task, true)?;
+            if !store::read(&binding.store, &binding.workspace, |w| {
+                w.contains(&task, &binding.transcript)
+            })? {
+                return Err(
+                    "This session is not subscribed to that task; use task-subscribe first".into(),
+                );
+            }
+            let target = select_target(
+                handles.iter().filter_map(|(id, handle)| {
+                    let target = handle.task_watch.binding()?;
+                    let path = handle.task_path.as_deref()?;
+                    (target.workspace == binding.workspace
+                        && task_reference(workspace, path, true).ok().as_deref() == Some(&task))
+                    .then(|| (id.as_str(), handle.watch_role()))
+                }),
+                role,
+            )?
+            .to_owned();
+            let handle = handles
+                .get_mut(&target)
+                .ok_or("Target session no longer live")?;
+            if let Some(path) = handle.task_path.as_deref() {
+                crate::task_start::check_worker_controls(path)?;
+            }
+            if !handle.task_watch.enqueue(Queued::Message {
+                sender: sid.to_owned(),
+                text,
+            }) {
+                return Err("Target session inbox is full; wait for it to drain before sending a new message".into());
+            }
+            return Ok((
+                json!({"status":"ok", "task":task, "sessionId":target, "delivery":"queued"}),
+                Some(target),
+            ));
+        }
+    };
+    Ok((result, None))
+}
+
+fn select_target<'a>(
+    candidates: impl Iterator<Item = (&'a str, Role)>,
+    role: Option<Role>,
+) -> Result<&'a str, String> {
+    let mut matches =
+        candidates.filter(|(_, candidate)| role.is_none_or(|role| role == *candidate));
+    let Some((id, _)) = matches.next() else {
+        return Err("No live session for that task and role; task-message never starts or reopens a session".into());
+    };
+    if matches.next().is_some() {
+        return Err(if role.is_none() {
+            "More than one live session; specify --role planning or --role implementation"
+        } else {
+            "More than one live session has that role; close the duplicate before messaging"
+        }
+        .into());
+    }
+    Ok(id)
+}
+
+#[cfg(test)]
+#[path = "channel/tests.rs"]
+mod tests;

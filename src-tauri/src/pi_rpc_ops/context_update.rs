@@ -1,0 +1,85 @@
+use super::{
+    current_workspace_root, pivan_repositories_root, pivan_worktrees_root,
+    shell_context::write_pi_rpc_shell_context_file, task_watch, PiRpcSessionHandle,
+    PiRpcShellContextInput, APP_SUPPORT_HOME_ERROR,
+};
+use std::{
+    collections::HashMap,
+    path::Path,
+    sync::{Arc, Mutex},
+};
+
+pub(crate) fn update_pi_rpc_shell_context(
+    session_id: &str,
+    context: Option<PiRpcShellContextInput>,
+    state: &Arc<Mutex<HashMap<String, PiRpcSessionHandle>>>,
+) -> Result<(), String> {
+    let (path, owner, creator_channel) = {
+        let sessions = state
+            .lock()
+            .map_err(|error| format!("Lock error: {error}"))?;
+        let handle = sessions.get(session_id).ok_or("Session not found")?;
+        (
+            handle
+                .shell_context_path
+                .clone()
+                .ok_or("Session has no shell context")?,
+            handle.ownership.clone(),
+            handle.task_created_channel.clone(),
+        )
+    };
+    let planner = creator_channel.as_ref().is_some_and(|channel| {
+        channel
+            .lock()
+            .is_ok_and(|channel| channel.is_live_planner())
+    });
+    if !planner {
+        if let (Some(owner), Some(task)) = (
+            owner,
+            context
+                .as_ref()
+                .and_then(|context| context.task_path.as_deref()),
+        ) {
+            owner.task(Path::new(task))?;
+        }
+    }
+
+    let workspace_root = current_workspace_root()?;
+    let repositories_root = pivan_repositories_root().ok_or(APP_SUPPORT_HOME_ERROR)?;
+    let worktree_root = pivan_worktrees_root().ok_or(APP_SUPPORT_HOME_ERROR)?;
+    write_pi_rpc_shell_context_file(
+        &path,
+        &workspace_root,
+        &repositories_root,
+        &worktree_root,
+        &context,
+    )?;
+    let new_task = context
+        .as_ref()
+        .and_then(|context| context.task_path.clone());
+    let invalidate = {
+        let mut sessions = state
+            .lock()
+            .map_err(|error| format!("Lock error: {error}"))?;
+        let handle = sessions
+            .get_mut(session_id)
+            .ok_or("Session disappeared during context update")?;
+        let invalidate = if handle.task_path != new_task {
+            handle.successor_channel.clone()
+        } else {
+            None
+        };
+        handle.task_path = new_task;
+        if let Err(error) = task_watch::bind_creator(handle) {
+            eprintln!("[task session subscription] {error}");
+        }
+        if let Ok(mut recovery) = handle.recovery.lock() {
+            recovery.update_grouping_context(context);
+        }
+        invalidate
+    };
+    if let Some(channel) = invalidate {
+        crate::task_successor::settle(&channel, None, true)?;
+    }
+    Ok(())
+}

@@ -141,6 +141,27 @@ their old polling behavior; publication-v1 helper records and standalone CLI are
 [Runtime adoption](components-overview.md#runtime-dependencies-and-delivery) applies
 to the new native/frontend commands; consent is never backfilled.
 
+## Watch a task and message its session
+
+From a live Pivan conversation, run:
+
+```bash
+pivan-harness task-subscribe epics/E0005-pivan/T0123-example
+pivan-harness task-subscriptions
+pivan-harness task-message epics/E0005-pivan/T0123-example --role implementation --stdin
+pivan-harness task-unsubscribe epics/E0005-pivan/T0123-example
+```
+
+A watch belongs to the calling conversation and targets a task in the same workspace, not a particular worker. It survives app restarts, reopening the same conversation and replacement workers. A new, forked or cloned conversation does not inherit watches. Missing task paths are shown as `stale` until explicitly removed. Older apps need a matching app/runtime upgrade for these commands.
+
+Native `agent_settled` emits `session.idle` for task-bound planning or implementation sessions after real activity. The versioned JSON envelope records `id`, `time`, `source` (task path and ID, session ID and role) and `payload` (lane, `endedWith`, `lastResponse`, `truncated` and transcript path). `endedWith` reflects Pi settlement and assistant error facts, not an interpretation of the reply. The response is unchanged up to 8192 UTF-8 bytes; the linked transcript has the rest. The source conversation never receives its own event. Subscribers see each source and role in the prompt; the Session feed keeps the payload in an expandable notice. Only watch tasks whose replies belong in the receiving conversation.
+
+An idle subscriber gets a prompt; a busy one gets a Pi follow-up. Pending live events are grouped in time order over a short merge window. Pi appends this follow-up without replacing an operator's queued input. If the composer clears the queue, the native notice is not returned as operator draft text. If the subscriber is closed, Pivan retains only the latest undelivered event per task and role and groups retained events on reopen. Failed delivery is a session diagnostic. The private command inbox is notified by filesystem changes; there is no event delivery polling.
+
+`task-message` reads up to 8192 UTF-8 bytes of direction from stdin. It queues for exactly one live session on a watched task. Omit `--role` only when there is a single live target. Unsubscribed tasks, missing live sessions and ambiguous matching roles are refused. A queued receipt is not a delivery confirmation; messages are never replayed to a replacement session or used to start or resume one. Inspect an unknown outcome before sending again.
+
+Delivered events and messages are attributed as session notices, never operator input or consent. They cannot authorize Start, change Stop/Pause, reset the automatic continuation limit or trigger continuation. A turn entirely from a delivered notice emits no idle event, so mutual watches do not bounce notices back and forth.
+
 ## Subscription disposal and failed setup
 
 The shared transport releases session handlers and its failed setup promise when a

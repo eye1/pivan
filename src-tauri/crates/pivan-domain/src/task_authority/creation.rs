@@ -41,6 +41,12 @@ pub struct Request {
     pub version: u8,
     pub id: String,
     pub input: Input,
+    #[serde(
+        default,
+        rename = "noSubscribe",
+        skip_serializing_if = "std::ops::Not::not"
+    )]
+    pub no_subscribe: bool,
 }
 
 pub fn valid_id(id: &str) -> bool {

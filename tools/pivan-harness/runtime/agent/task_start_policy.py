@@ -57,11 +57,13 @@ def validate_operator_message(message):
         raise ValueError("Cite a native-recorded operator message; generated prompts are not consent")
 
 
-def start_request(task_path, identity, message, action, snapshot, selection):
+def start_request(task_path, identity, message, action, snapshot, selection, no_subscribe=False):
     payload = {"taskStart": 1, "operatorMessageId": message, "target": task_path,
                "targetIdentity": identity, "action": action, "snapshot": snapshot}
     if selection is not None:
         payload["selection"] = selection
+    if no_subscribe:
+        payload["noSubscribe"] = True
     payload["id"] = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
     return payload
 

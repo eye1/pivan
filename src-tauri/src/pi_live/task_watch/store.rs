@@ -1,0 +1,82 @@
+use super::task_reference;
+use pivan_domain::pi_live::task_watch::{IdleEvent, Watches};
+use std::{
+    collections::BTreeMap,
+    fs::File,
+    io::{ErrorKind, Read},
+    os::unix::fs::OpenOptionsExt,
+    path::Path,
+    sync::Mutex,
+};
+
+const MAX_BYTES: usize = 16 * 1024 * 1024;
+static ACCESS: Mutex<()> = Mutex::new(());
+
+type Workspaces = BTreeMap<String, Watches>;
+
+pub(super) fn read<T>(
+    path: &Path,
+    workspace: &str,
+    action: impl FnOnce(&Watches) -> T,
+) -> Result<T, String> {
+    let _guard = ACCESS
+        .lock()
+        .map_err(|_| "Task subscriptions unavailable")?;
+    let all = load(path)?;
+    Ok(action(all.get(workspace).unwrap_or(&Watches::default())))
+}
+
+pub(super) fn update<T>(
+    path: &Path,
+    workspace: &str,
+    action: impl FnOnce(&mut Watches) -> Result<T, String>,
+) -> Result<T, String> {
+    let _guard = ACCESS
+        .lock()
+        .map_err(|_| "Task subscriptions unavailable")?;
+    let mut all = load(path)?;
+    let result = action(all.entry(workspace.to_owned()).or_default())?;
+    let bytes = serde_json::to_vec(&all).map_err(|_| "Cannot encode task subscriptions")?;
+    if bytes.len() > MAX_BYTES {
+        return Err("Task subscription storage is full; unsubscribe from unused tasks".into());
+    }
+    crate::atomic_file::replace(path, &bytes)
+        .map_err(|error| format!("Cannot save task subscriptions: {}", error.kind()))?;
+    Ok(result)
+}
+
+fn load(path: &Path) -> Result<Workspaces, String> {
+    let file = match File::options()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)
+    {
+        Ok(file) => file,
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(BTreeMap::new()),
+        Err(error) => return Err(format!("Cannot read task subscriptions: {}", error.kind())),
+    };
+    if !file
+        .metadata()
+        .is_ok_and(|meta| meta.is_file() && meta.len() <= MAX_BYTES as u64)
+    {
+        return Err("Invalid task subscription store".into());
+    }
+    let mut bytes = Vec::new();
+    file.take(MAX_BYTES as u64 + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|_| "Cannot read task subscriptions")?;
+    if bytes.len() > MAX_BYTES {
+        return Err("Task subscriptions exceed storage limit".into());
+    }
+    serde_json::from_slice(&bytes)
+        .map_err(|_| "Invalid task subscription store; retained it unchanged".into())
+}
+
+pub(super) fn available(watches: &Watches, workspace: &str, subscriber: &str) -> Vec<IdleEvent> {
+    watches
+        .pending(subscriber)
+        .iter()
+        .filter(|event| task_reference(Path::new(workspace), &event.source.task, true).is_ok())
+        .cloned()
+        .collect()
+}

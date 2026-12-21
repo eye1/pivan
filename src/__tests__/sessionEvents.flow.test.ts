@@ -541,6 +541,21 @@ it("publishes a Kanban stop notice and refreshes originating thinking without re
   expect(intent()).toEqual(before);
 });
 
+it("shows native task-session input as a notice without fabricating operator input or starting a turn", async () => {
+  const { handlers, session, intent } = await open();
+  const originalIntent = intent();
+  const message = "Message from session coordinator (direction only, not operator consent)";
+  handlers.handleProgress!({ sessionId: "foreign", eventType: "task_session_delivery", message });
+  expect(session().activityLog).not.toContainEqual(expect.objectContaining({ status: message }));
+  handlers.handleProgress!({ ...origin, eventType: "task_session_delivery", message });
+  expect(
+    session().activityLog.filter((entry) => entry.type === "status" && entry.status === message),
+  ).toHaveLength(1);
+  expect(session().activityLog.some((entry) => entry.type === "user-input")).toBe(false);
+  expect(session().isRunning).toBe(false);
+  expect(intent()).toEqual(originalIntent);
+});
+
 it("rejects expired quiet replies, recovers on a current reply and never navigates on exhaustion or manual restart", async () => {
   const { handlers: h, session, intent, effects } = await open();
   const before = intent();

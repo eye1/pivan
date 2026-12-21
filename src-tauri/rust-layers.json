@@ -210,13 +210,13 @@
     },
     {
       "path": "src/task_created.rs",
-      "bytes": 20137,
-      "reason": "Bounds the locked native provisioning sequence for task publication."
+      "bytes": 20148,
+      "reason": "Share the existing publication inbox notification mechanism with the task session inbox."
     },
     {
       "path": "src/task_start_ops.rs",
-      "bytes": 7648,
-      "reason": "JSON index access converted to checked access"
+      "bytes": 8111,
+      "reason": "Route successful native Start and chain approval outcomes to the observational subscription owner without sharing Start consent."
     },
     {
       "path": "src/storage_usage/scan/incremental/roots/cycle.rs",

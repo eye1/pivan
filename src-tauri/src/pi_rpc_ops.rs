@@ -46,6 +46,7 @@ pub(crate) struct PiRpcSessionHandle {
     pub(crate) delegation: delegation::Renewal,
     pub(crate) task_path: Option<String>,
     pub(crate) notification: notification::NotificationRpc,
+    pub(crate) task_watch: task_watch::WatchSession,
     pub(crate) guided_images: Option<crate::pi_attachments::GuidedImages>,
     pub(crate) prompt_images: crate::pi_attachments::PromptImages,
     pub(crate) chat_files: chat_drop::SessionDropFiles,
@@ -129,6 +130,7 @@ impl PiRpcSessionHandle {
             },
         )?;
         if let Some(kind) = identity {
+            self.task_watch.leaving();
             self.delegation.sent(kind);
         }
         Ok(())
@@ -350,6 +352,8 @@ pub(crate) mod recovery;
 mod startup_install;
 #[path = "pi_live/stream_read.rs"]
 mod stream_read;
+#[path = "pi_live/task_watch.rs"]
+pub(crate) mod task_watch;
 #[path = "pi_live/timing_storage.rs"]
 pub(crate) mod timing_storage;
 #[path = "pi_live/wire.rs"]
@@ -480,6 +484,7 @@ struct PreparedSession {
     task_created_channel: Option<crate::task_created::Channel>,
     successor_channel: Option<PathBuf>,
     start_channel: Option<crate::task_start::Channel>,
+    watch_transcript: String,
 }
 
 struct SessionCommandEnvironment<'a> {
@@ -796,6 +801,7 @@ impl<R: Runtime> NativeStartup<'_, R> {
             task_created_channel: channels.created,
             successor_channel: channels.successor,
             start_channel: channels.start,
+            watch_transcript: session_file,
         })
     }
 }
@@ -912,6 +918,7 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
             task_created_channel,
             successor_channel,
             start_channel,
+            watch_transcript,
             ..
         } = prepared;
         if let Some(handle) = self
@@ -931,6 +938,7 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
                 .and_then(|context| context.task_path.clone());
             handle.notification.history = self.session_file_path.map(str::to_owned);
         }
+        task_watch::start(self, &watch_transcript);
         Ok(())
     }
 }
@@ -967,78 +975,6 @@ fn pi_rpc_child_path() -> Result<String, String> {
 
 fn format_pi_spawn_error(error: std::io::Error) -> String {
     format!("Failed to spawn pi --mode rpc --no-extensions --extension <pivan-tool-boundary-guard>: {error}")
-}
-
-pub(crate) fn update_pi_rpc_shell_context(
-    session_id: &str,
-    context: Option<PiRpcShellContextInput>,
-    state: &Arc<Mutex<HashMap<String, PiRpcSessionHandle>>>,
-) -> Result<(), String> {
-    let (path, owner, creator_channel) = {
-        let sessions = state
-            .lock()
-            .map_err(|error| format!("Lock error: {error}"))?;
-        let handle = sessions.get(session_id).ok_or("Session not found")?;
-        (
-            handle
-                .shell_context_path
-                .clone()
-                .ok_or("Session has no shell context")?,
-            handle.ownership.clone(),
-            handle.task_created_channel.clone(),
-        )
-    };
-    let planner = creator_channel.as_ref().is_some_and(|channel| {
-        channel
-            .lock()
-            .is_ok_and(|channel| channel.is_live_planner())
-    });
-    if !planner {
-        if let (Some(owner), Some(task)) = (
-            owner,
-            context
-                .as_ref()
-                .and_then(|context| context.task_path.as_deref()),
-        ) {
-            owner.task(Path::new(task))?;
-        }
-    }
-
-    let workspace_root = current_workspace_root()?;
-    let repositories_root = pivan_repositories_root().ok_or(APP_SUPPORT_HOME_ERROR)?;
-    let worktree_root = pivan_worktrees_root().ok_or(APP_SUPPORT_HOME_ERROR)?;
-    write_pi_rpc_shell_context_file(
-        &path,
-        &workspace_root,
-        &repositories_root,
-        &worktree_root,
-        &context,
-    )?;
-    let new_task = context
-        .as_ref()
-        .and_then(|context| context.task_path.clone());
-    let invalidate = {
-        let mut sessions = state
-            .lock()
-            .map_err(|error| format!("Lock error: {error}"))?;
-        let handle = sessions
-            .get_mut(session_id)
-            .ok_or("Session disappeared during context update")?;
-        let invalidate = if handle.task_path != new_task {
-            handle.successor_channel.clone()
-        } else {
-            None
-        };
-        handle.task_path = new_task;
-        if let Ok(mut recovery) = handle.recovery.lock() {
-            recovery.update_grouping_context(context);
-        }
-        invalidate
-    };
-    if let Some(channel) = invalidate {
-        crate::task_successor::settle(&channel, None, true)?;
-    }
-    Ok(())
 }
 
 fn default_session_dir_for_cwd(cwd: &Path) -> PathBuf {
@@ -1143,10 +1079,14 @@ pub(crate) fn get_available_models_snapshot(
     model_catalog::snapshot(resource_dir)
 }
 
+mod context_update;
 #[path = "pi_rpc_ops/model_catalog.rs"]
 pub(crate) mod model_catalog;
+pub(crate) use context_update::update_pi_rpc_shell_context;
 mod shell_context;
-use shell_context::{materialize_pi_rpc_shell_context, write_pi_rpc_shell_context_file};
+use shell_context::materialize_pi_rpc_shell_context;
+#[cfg(test)]
+use shell_context::write_pi_rpc_shell_context_file;
 
 struct NativeInstallation<R: Runtime> {
     read_cwd: PathBuf,
@@ -1286,6 +1226,7 @@ fn register_session_handle(
             delegation: Default::default(),
             task_path: None,
             notification: Default::default(),
+            task_watch: Default::default(),
             guided_images: None,
             prompt_images: Default::default(),
             chat_files: Default::default(),
@@ -1427,7 +1368,7 @@ impl<R: Runtime, B: Read, C: FnMut() -> u64> LiveStream for NativeLiveStream<'_,
             .lock()
             .map_err(|e| e.to_string())?
             .get(&self.emitter.sid)
-            .is_some_and(|h| h.notification.notification_turn)
+            .is_some_and(|h| h.notification.notification_turn || h.task_watch.delivered_only())
         {
             return Ok(());
         }
@@ -1455,9 +1396,16 @@ impl<R: Runtime, B: Read, C: FnMut() -> u64> LiveStream for NativeLiveStream<'_,
             .map_err(|e| e.to_string())?
             .get_mut(&self.emitter.sid)
         {
-            if handle.notification.notification_turn {
+            let delivered_only =
+                handle.notification.notification_turn || handle.task_watch.delivered_only();
+            if handle.notification.notification_turn || handle.task_watch.injected_turn() {
                 handle.notification.notification_turn = false;
                 handle.notification.busy = false;
+                if let Ok(mut recovery) = handle.recovery.lock() {
+                    recovery.auto_continue.take_ready();
+                }
+            }
+            if delivered_only {
                 return Ok(());
             }
         }
@@ -1470,6 +1418,10 @@ impl<R: Runtime, B: Read, C: FnMut() -> u64> LiveStream for NativeLiveStream<'_,
             crate::task_successor::settle(&channel, Some(&self.emitter.sid), cancelled)?;
         }
         Ok(())
+    }
+
+    fn settled(&mut self, outcome: pi_live::Settlement) {
+        self.settle_task_watch(outcome);
     }
 
     fn remove_session(&mut self) {
@@ -1513,11 +1465,13 @@ fn spawn_initial_prompt_sender<R: Runtime>(
         std::thread::sleep(std::time::Duration::from_millis(500));
         if let Ok(mut sessions) = state.lock() {
             if let Some(handle) = sessions.get_mut(&sid) {
+                handle.task_watch.startup_input_sent();
                 if let Err(error) = handle.send_prompt(&prompt_owned, &[]) {
                     emitter.handle_error(format!("Failed to send initial prompt: {error}"), false);
                 }
             }
         }
+        task_watch::schedule(&state, &emitter, &sid);
     });
 }
 

@@ -102,8 +102,10 @@ def validate_request_input(value, request_id, *, valid_slug, slug_error):
     return value
 
 
-def request_payload(value, request_id):
+def request_payload(value, request_id, no_subscribe=False):
     payload = {"version": 1, "id": request_id, "input": value}
+    if no_subscribe:
+        payload["noSubscribe"] = True
     encoded = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
     if len(encoded) > LIMIT:
         raise LocalError("Local input validation failed: Creation request exceeds 32768 UTF-8 bytes")

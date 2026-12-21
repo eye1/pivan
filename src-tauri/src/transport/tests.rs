@@ -350,6 +350,7 @@ fn insert_capture_session(app: &tauri::App<MockRuntime>, session_id: &str) -> Ca
             delegation: Default::default(),
             task_path: None,
             notification: Default::default(),
+            task_watch: Default::default(),
             guided_images: None,
             prompt_images: Default::default(),
             chat_files: Default::default(),

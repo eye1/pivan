@@ -1,0 +1,58 @@
+from pathlib import Path
+import time
+import uuid
+
+from creator_channel import RECORD_ERRORS, origins
+from task_channel_io import canonical_channel, channel_value
+from task_channel_records import publish, read_record
+
+TEXT_LIMIT = 8192
+REQUEST_LIMIT = 65536
+OUTCOME_LIMIT = 1048576
+UNAVAILABLE = "Task session commands need a live Pivan conversation with a matching app/runtime. Reopen the session or upgrade app and runtime together."
+
+
+def inbox():
+    value = channel_value("PIVAN_TASK_START_CHANNEL")
+    if not value:
+        raise ValueError(UNAVAILABLE)
+    try:
+        channel = Path(value)
+        if not canonical_channel(channel):
+            raise ValueError()
+        chain, revoked = origins(channel)
+        if revoked:
+            raise ValueError()
+        directory = chain[-1] / "session-watch-v1"
+        if not canonical_channel(directory) or read_record(directory / "capability.json") != {"taskSessionWatch": 1}:
+            raise ValueError()
+        return directory
+    except RECORD_ERRORS:
+        raise ValueError(UNAVAILABLE) from None
+
+
+def request(payload, wait=10):
+    directory = inbox()
+    request_id = uuid.uuid4().hex
+    path = directory / f"request-{request_id}.json"
+    outcome = directory / f"outcome-{request_id}.json"
+    claim = directory / f"claim-{request_id}.json"
+    try:
+        publish(path, payload, limit=REQUEST_LIMIT)
+        deadline = time.monotonic() + wait
+        while time.monotonic() < deadline:
+            if outcome.exists():
+                result = read_record(outcome, limit=OUTCOME_LIMIT)
+                if not isinstance(result, dict) or result.get("status") not in ("ok", "rejected"):
+                    raise ValueError()
+                for record in (claim, outcome):
+                    try:
+                        record.unlink(missing_ok=True)
+                    except OSError:
+                        pass
+                return result
+            time.sleep(0.1)
+    except RECORD_ERRORS:
+        pass
+    return {"status": "unknown", "requestId": request_id,
+            "message": "Task session request outcome is unknown. Check the conversation and retained request before sending a new message."}

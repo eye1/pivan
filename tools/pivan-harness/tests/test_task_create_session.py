@@ -37,6 +37,16 @@ def test_defaults_preserve_idea_as_data_without_implying_implementation(channel)
     assert not (channel / "nope").exists()
 
 
+def test_creator_subscription_opt_out_is_part_of_exact_reconciliation(channel):
+    (channel / "create-context.json").write_text('{"taskCreateSession":1,"watchHint":1}')
+    first = creator.request(VALUE, REQUEST_ID, wait=0, no_subscribe=True)
+    payload = json.loads((channel / f"create-request-{REQUEST_ID}.json").read_text())
+    assert payload["noSubscribe"] is True
+    assert creator.request(VALUE, REQUEST_ID, observe=True, no_subscribe=True) == first
+    with pytest.raises(creator.LocalError, match="differs"):
+        creator.request(VALUE, REQUEST_ID, observe=True)
+
+
 @pytest.mark.parametrize("slug", [None, "a", "billing-r2", "9" * 64])
 def test_optional_slug_survives_as_data_except_null_is_omitted(channel, slug):
     (channel / "create-context.json").write_text('{"taskCreateSession":1,"slugHint":1}')

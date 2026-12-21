@@ -13,7 +13,7 @@ impl<R: Runtime, B: Read, C: FnMut() -> u64> NativeLiveStream<'_, R, B, C> {
         match self.reader.read_line(&mut self.line) {
             Ok((0, _)) => Ok(StreamItem::Eof),
             Ok((_, received_ms)) => {
-                if let Ok(value) = serde_json::from_str::<JsonValue>(&self.line) {
+                if let Ok(mut value) = serde_json::from_str::<JsonValue>(&self.line) {
                     #[cfg(debug_assertions)]
                     if value.get("type").and_then(JsonValue::as_str)
                         == Some("pivan_connection_recovery_fixture_hint")
@@ -57,8 +57,11 @@ impl<R: Runtime, B: Read, C: FnMut() -> u64> NativeLiveStream<'_, R, B, C> {
                         }
                     }
                     self.auto_continue_response(&value);
-                    if let Some(item) = self.process_state_and_delegation(&value)? {
+                    if let Some(item) = self.process_state_and_delegation(&mut value)? {
                         return Ok(item);
+                    }
+                    if value["command"] == "clear_queue" {
+                        return Ok(decoded_stream_item(&value.to_string()));
                     }
                 }
                 Ok(decoded_stream_item(&self.line))
@@ -69,7 +72,7 @@ impl<R: Runtime, B: Read, C: FnMut() -> u64> NativeLiveStream<'_, R, B, C> {
 
     fn process_state_and_delegation(
         &mut self,
-        value: &JsonValue,
+        value: &mut JsonValue,
     ) -> Result<Option<StreamItem>, String> {
         let mut state_response = (value.get("command").and_then(JsonValue::as_str)
             == Some("get_state"))
@@ -96,6 +99,7 @@ impl<R: Runtime, B: Read, C: FnMut() -> u64> NativeLiveStream<'_, R, B, C> {
                         owner.transcript(Path::new(path))?;
                     }
                 }
+                handle.observe_task_watch(&self.emitter, value);
                 handle.notification.observe(value);
                 if let Ok(mut recovery) = handle.recovery.lock() {
                     let skip =
@@ -114,6 +118,12 @@ impl<R: Runtime, B: Read, C: FnMut() -> u64> NativeLiveStream<'_, R, B, C> {
                 }
             }
         }
+        if matches!(
+            value["type"].as_str(),
+            Some("response" | "message_start" | "queue_update")
+        ) {
+            super::task_watch::schedule(&self.state, &self.emitter, &self.emitter.sid);
+        }
         if let Some(event) = state_response {
             return Ok(Some(StreamItem::Event(event)));
         }
@@ -128,6 +138,19 @@ impl<R: Runtime, B: Read, C: FnMut() -> u64> NativeLiveStream<'_, R, B, C> {
                 )
             }) {
                 eprintln!("[creator delegation] renewal unavailable: {error}");
+            }
+            let result = super::task_watch::attach(&self.state, &self.emitter).and_then(|()| {
+                let mut sessions = self
+                    .state
+                    .lock()
+                    .map_err(|_| "Task session registry unavailable")?;
+                if let Some(handle) = sessions.get_mut(&self.emitter.sid) {
+                    handle.probe_watch_identity()?;
+                }
+                Ok(())
+            });
+            if let Err(error) = result {
+                super::task_watch::diagnostic(&self.emitter, &self.emitter.sid, error);
             }
         }
         Ok(None)

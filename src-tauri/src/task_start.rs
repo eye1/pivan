@@ -431,6 +431,17 @@ impl Channel {
         id: Option<&str>,
         outcome: Option<&str>,
     ) -> Result<Value, String> {
+        self.operation_with_subscription(workspace, operation, id, outcome, |_| Ok(()))
+    }
+
+    pub(crate) fn operation_with_subscription(
+        &mut self,
+        workspace: &Path,
+        operation: &str,
+        id: Option<&str>,
+        outcome: Option<&str>,
+        subscribe: impl FnOnce(&str) -> Result<(), String>,
+    ) -> Result<Value, String> {
         if self.flags.invalidated
             || self.delegation_only
             || workspace != self.context.workspace_root
@@ -447,6 +458,10 @@ impl Channel {
         let id = id
             .filter(|id| valid_id(id))
             .ok_or("Invalid task-start request identity")?;
+        let already_started = self
+            .attempts
+            .get(id)
+            .is_some_and(|attempt| attempt.status == "started");
         if operation == "claim" {
             if self.attempts.contains_key(id)
                 || self.directory.join(format!("outcome-{id}.json")).exists()
@@ -508,6 +523,17 @@ impl Channel {
                     "selection".into(),
                     serde_json::to_value(selection).map_err(|e| e.to_string())?,
                 );
+        }
+        if !attempt.request.no_subscribe
+            && !self.flags.invalidated
+            && ((operation == "claim"
+                && attempt.request.action == "approve-chain"
+                && attempt.status == "applied")
+                || (operation == "finish" && !already_started && attempt.status == "started"))
+        {
+            if let Err(message) = subscribe(&attempt.request.target) {
+                result["subscriptionWarning"] = json!(message);
+            }
         }
         write(&self.directory.join(format!("outcome-{id}.json")), &result)?;
         Ok(result)

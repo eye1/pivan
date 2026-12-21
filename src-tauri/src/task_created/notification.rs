@@ -12,14 +12,14 @@ use std::{
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
-pub(super) struct Identity {
+pub(crate) struct Identity {
     #[cfg(unix)]
     device: u64,
     #[cfg(unix)]
     inode: u64,
 }
 
-pub(super) fn identity(path: &Path) -> Result<Identity, String> {
+pub(crate) fn identity(path: &Path) -> Result<Identity, String> {
     let metadata = fs::symlink_metadata(path).or(Err("publication directory unavailable"))?;
     if !metadata.is_dir() || metadata.file_type().is_symlink() {
         return Err("publication directory replaced".into());
@@ -43,7 +43,7 @@ struct Stamp {
 }
 
 type Inventory = BTreeMap<PathBuf, Stamp>;
-fn inventory(directory: &Path) -> Result<Inventory, String> {
+fn inventory(directory: &Path, matches: impl Fn(&str) -> bool) -> Result<Inventory, String> {
     let mut inventory = Inventory::new();
     let entries = fs::read_dir(directory).or(Err("publication directory unavailable"))?;
     for (index, entry) in entries.enumerate() {
@@ -53,13 +53,7 @@ fn inventory(directory: &Path) -> Result<Inventory, String> {
         let entry = entry.or(Err("publication inventory unavailable"))?;
         let name = entry.file_name();
         let name = name.to_string_lossy();
-        if name != super::creator_name::RECORD
-            && (!name.ends_with(".json")
-                || name.ends_with("capability.json")
-                || !["receipt-", "pending-", "ready-", "outcome-"]
-                    .iter()
-                    .any(|prefix| name.starts_with(prefix)))
-        {
+        if !matches(&name) {
             continue;
         }
         let metadata =
@@ -79,7 +73,7 @@ fn inventory(directory: &Path) -> Result<Inventory, String> {
     Ok(inventory)
 }
 
-pub(super) struct Notification {
+pub(crate) struct Notification {
     inventory_reads: Arc<std::sync::atomic::AtomicUsize>,
     active: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
@@ -90,11 +84,32 @@ impl Notification {
         expected: Identity,
         sink: impl Fn(bool) + Send + 'static,
     ) -> Result<Self, String> {
+        Self::filtered(
+            directory,
+            expected,
+            |name| {
+                name == super::creator_name::RECORD
+                    || (name.ends_with(".json")
+                        && !name.ends_with("capability.json")
+                        && ["receipt-", "pending-", "ready-", "outcome-"]
+                            .iter()
+                            .any(|prefix| name.starts_with(prefix)))
+            },
+            sink,
+        )
+    }
+
+    pub(crate) fn filtered(
+        directory: PathBuf,
+        expected: Identity,
+        matches: impl Fn(&str) -> bool + Copy + Send + 'static,
+        sink: impl Fn(bool) + Send + 'static,
+    ) -> Result<Self, String> {
         if identity(&directory)? != expected {
             return Err("publication directory replaced".into());
         }
         let mut native = Native::new(&directory)?;
-        let mut previous = inventory(&directory)?;
+        let mut previous = inventory(&directory, matches)?;
         let mut notification = Self {
             inventory_reads: Arc::new(std::sync::atomic::AtomicUsize::new(1)),
             active: Arc::new(AtomicBool::new(true)),
@@ -125,7 +140,7 @@ impl Notification {
                             return Err("publication directory replaced".into());
                         }
                         reads.fetch_add(1, Ordering::Relaxed);
-                        inventory(&directory)
+                        inventory(&directory, matches)
                     })();
                     match next {
                         Ok(next) => {

@@ -346,6 +346,7 @@ mod contract {
                 target_identity: crate::task_successor::directory_identity(target).unwrap(),
                 action: action.into(),
                 selection: None,
+                no_subscribe: false,
                 snapshot: if action == "approve-chain" {
                     crate::task_successor::chain_snapshot(
                         &self.workspace(),

@@ -15,7 +15,7 @@ mod context_files;
 use context_files::{bind_planner_history, write_context_file};
 mod creator_name;
 mod launch_consent;
-mod notification;
+pub(crate) mod notification;
 mod pending;
 mod producer_compat;
 mod publication;

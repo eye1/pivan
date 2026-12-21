@@ -86,9 +86,20 @@ Pivan owns and distributes the operational harness implementation. Workspaces ow
 
 [Managed Git and workspace publication](cli/managed-git.md): inspect operation records and index locks, or publish approved workspace maintenance.
 
+## Task session commands
+
+[Task watches and messages](session-event-workflows.md#watch-a-task-and-message-its-session) explains live behavior and attribution.
+
+| Command              | What it does                      |
+| -------------------- | --------------------------------- |
+| `task-subscribe`     | Watch a task for idle events.     |
+| `task-unsubscribe`   | Stop watching a task.             |
+| `task-subscriptions` | List this conversation's watches. |
+| `task-message`       | Direct one live watched session.  |
+
 ## Commands
 
-Groups match `pivan-harness --help`. Use `pivan-harness <command> --help` for options.
+Use `pivan-harness <command> --help` for options.
 
 **Task and epic lifecycle**
 
