@@ -456,23 +456,17 @@ class TaskPrTest(unittest.TestCase):
         conflicting["pullRequests"] = [dict(number=42, url="https://github.com/other/pivan/pull/42",
                                             state="OPEN", ci=None, taskLink=None)]
         self.fake_registrar("should not be called", 7)
-        for rows, reason in [([], "no recorded repository allocation"),
-                             ([allocation(), allocation()], "ambiguous repository allocation"),
-                             ([allocation("other"), allocation("another")], "ambiguous repository allocation"),
-                             ([conflicting], "conflicting pull-request identity")]:
-            with self.subTest(reason=reason, rows=rows):
+        for kind, rows in [("missing", []), ("multiple-exact", [allocation(), allocation()]),
+                           ("multiple-fallback", [allocation("other"), allocation("another")]),
+                           ("conflicting-identity", [conflicting])]:
+            with self.subTest(kind=kind):
                 task = self.task({"repositories": rows})
                 path = task / "kanban.json"
                 before = path.read_bytes()
                 result = self.run_helper("--repo", str(self.repo), "--task", str(task), "--title", "helper")
                 self.assertEqual(result.returncode, 3, result.stderr)
-                self.assertIn(f"{REPO_URL}/pull/42", result.stdout)
-                self.assertIn(reason, result.stderr)
-                self.assertIn(f"--pr-url {REPO_URL}/pull/42 --pr-state OPEN", result.stderr)
-                self.assertIn("pivan-harness kanban-pr-record", result.stderr)
-                self.assertIn("kanban-pr-record corrects metadata only", result.stderr)
-                self.assertIn("did not reach monitoring registration", result.stderr)
-                self.assertNotIn("kanban-transition", result.stderr)
+                pr = next(json.loads(line) for line in result.stdout.splitlines() if line.startswith("{"))
+                self.assertEqual((pr["url"], pr["number"], pr["state"]), (f"{REPO_URL}/pull/42", 42, "OPEN"))
                 self.assertEqual(path.read_bytes(), before)
                 self.assertFalse((self.root / "registrar-called").exists())
         self.assertEqual(self.create_count(), 1)
@@ -630,13 +624,14 @@ class TaskPrTest(unittest.TestCase):
                              ("repository", {"owner": "other", "name": "repo"}), ("workflow", {})]:
             requests[0] = {**original, field: wrong}
             (task / "kanban.json").write_text(json.dumps(metadata))
-            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "does not match the authoritative PR"):
-                outcomes.registration_result([success], {**self.pr(), "number": 43,
-                    "url": f"{REPO_URL}/pull/43", "headRefOid": "a" * 40}, task, self.repo)
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                outcomes.registration_result([success], authoritative, task, self.repo)
             if field == "requiredSha":
                 result = self.run_helper("--repo", str(self.repo), "--task", str(task), env=env)
-                self.assertNotEqual(result.returncode, 0)
-                self.assertIn("does not match the authoritative PR", result.stderr)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                pr = next(json.loads(line) for line in result.stdout.splitlines() if line.startswith("{"))
+                self.assertEqual((pr["number"], pr["headRefOid"]), (43, authoritative["headRefOid"]))
+                self.assertEqual(json.loads((task / "kanban.json").read_text())["remoteCi"], metadata["remoteCi"])
         requests[0] = original
         (task / "kanban.json").write_text(json.dumps(metadata))
         skip = dict(changed=False, kanban=str(task / "kanban.json"), repository="eye1/pivan", skipped=True, reason=REASON)
@@ -672,6 +667,16 @@ class TaskPrTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("--title is required", result.stderr)
         self.assertEqual([call["args"][1] for call in self.pr_calls()], ["list"])
+        self.log.unlink()
+
+        task = self.task({"repositories": []})
+        partial = self.run_helper(*target, "--task", str(task), "--title", "helper")
+        self.assertEqual(partial.returncode, 3, partial.stderr)
+        for action in ("no recorded repository allocation", "pivan-harness kanban-pr-record",
+                       f"--pr-url {REPO_URL}/pull/42 --pr-state OPEN", "kanban-pr-record corrects metadata only",
+                       "did not reach monitoring registration"):
+            self.assertIn(action, partial.stderr)
+        self.assertNotIn("kanban-transition", partial.stderr)
         self.log.unlink()
 
         (self.repo / "later.txt").write_text("not pushed\n")

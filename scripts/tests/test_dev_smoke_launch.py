@@ -188,12 +188,14 @@ class SmokeLaunchTests(unittest.TestCase):
     def test_git_comparison_provider_is_explicit_marked_and_fails_closed(self):
         result = self.start("comparisonrefused", extra=("--git-comparison-fixture",))
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("marked disposable", result.stdout + result.stderr)
+        self.assertFalse((self.scratch / "comparisonrefused").exists())
         run = self.scratch / "provider-unit"
         (run / "bin").mkdir(parents=True)
         env = {}
-        with self.assertRaisesRegex(ValueError, "missing or redirected"):
+        with self.assertRaises(ValueError):
             launcher.install_comparison_provider(run, self.fixture, env)
+        self.assertFalse(env)
+        self.assertEqual(list((run / "bin").iterdir()), [])
         provider = self.fixture / ".comparison-provider.json"
         provider.write_text('{"oid":"abc","pulls":[]}')
         launcher.install_comparison_provider(run, self.fixture, env)
@@ -293,7 +295,6 @@ class SmokeLaunchTests(unittest.TestCase):
         self.demo_checkout(marker=False)
         result = self.start("demonomarker", extra=("--demo",))
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("marked disposable demo workspace", result.stderr)
         self.assertFalse((self.scratch / "demonomarker").exists())
         (self.fixture / "AGENTS.md").write_text(launcher.DEMO_MARKER)
         for extra in (("--git-comparison-fixture",), ("--rpc-fixture", "pi-fidelity", "--source-harness"),
@@ -305,7 +306,7 @@ class SmokeLaunchTests(unittest.TestCase):
                 self.assertFalse((self.scratch / "demoexclusive").exists())
         result = self.start("overlaynodemo", extra=("--overlay", str(self.root / "x.json")))
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("--overlay requires --demo", result.stderr)
+        self.assertFalse((self.scratch / "overlaynodemo").exists())
 
     def test_invalid_or_symlinked_overlay_refuses_before_run_allocation(self):
         self.demo_checkout()
@@ -766,6 +767,16 @@ else:
         return self.start(instance, mode, ('--source-harness', '--rpc-fixture', fixture))
 
     def test_operator_wording(self):
+        for instance, flags, action in (
+            ('comparisonmarker', ('--git-comparison-fixture',), 'marked disposable'),
+            ('demomarker', ('--demo',), 'marked disposable demo workspace'),
+            ('demooption', ('--overlay', str(self.root / 'x.json')), '--overlay requires --demo'),
+        ):
+            with self.subTest(instance=instance):
+                result = self.start(instance, extra=flags)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(action, result.stderr)
+                self.assertFalse((self.scratch / instance).exists())
         self.source_package()
         self.prepare_preflight_probe()
         for instance, mode, exit_code, error in (
@@ -1459,18 +1470,22 @@ if __name__ == "__main__":'''))
             raise ConnectionRefusedError
 
         with (patch.object(os, 'getpgrp', return_value=os.getpid()),
-              patch.object(os, 'killpg'),
+              patch.object(os, 'killpg') as kill_group,
+              patch.object(os, 'kill') as probe_pid,
               patch.object(signal, 'signal'),
               patch.object(time, 'sleep'),
               patch.object(launcher, 'group_members', return_value=list(group_members)),
               patch.object(socket, 'create_connection', side_effect=connect),
               patch.object(launcher, 'listener_owner', return_value=owner),
               patch.object(launcher, 'listener_cwd', return_value=cwd)):
+            error = None
             try:
                 launcher.cleanup(None, receipt)
-            except RuntimeError as error:
-                return receipt, error
-        return receipt, None
+            except RuntimeError as failure:
+                error = failure
+            kill_group.assert_called_once_with(os.getpid(), signal.SIGTERM)
+            self.assertEqual({call.args for call in probe_pid.call_args_list}, {(pid, 0) for pid in group_members})
+        return receipt, error
 
     def test_cleanup_classifies_listener_by_owner_and_working_directory(self):
         foreign = dict(pid=4242, command='vite', ownedGroup=False)
@@ -1494,8 +1509,7 @@ if __name__ == "__main__":'''))
         for name, (owner, cwd) in failing.items():
             with self.subTest(name):
                 receipt, error = self.cleanup_with_listener(owner, cwd)
-                self.assertIsNotNone(error)
-                self.assertIn('no foreign process was killed', str(error))
+                self.assertIsInstance(error, RuntimeError)
                 self.assertEqual(receipt['remainingEndpoints'][0]['port'], 25001)
                 self.assertNotIn('foreignEndpoints', receipt)
                 self.assertNotIn('cleanup', receipt)
@@ -1504,7 +1518,8 @@ if __name__ == "__main__":'''))
         with patch.object(time, 'monotonic', side_effect=[0, 0, 100]):
             receipt, error = self.cleanup_with_listener(dict(pid=4242, command='vite', ownedGroup=False),
                                                         dict(cwd=str(self.root)), group_members=[os.getpid()])
-        self.assertRegex(str(error), 'remaining owned PIDs')
+        self.assertIsInstance(error, RuntimeError)
+        self.assertEqual(receipt['remainingPids'], [os.getpid()])
         self.assertNotIn('foreignEndpoints', receipt)
 
     def test_listener_cwd_reads_lsof_and_proc(self):
@@ -1574,7 +1589,7 @@ if __name__ == "__main__":'''))
                   patch.object(launcher, 'group_members', return_value=[]),
                   patch.object(socket, 'create_connection', side_effect=connect),
                   patch.object(subprocess, 'run', side_effect=failure) as lookup):
-                with self.assertRaisesRegex(RuntimeError, rf'hmr \[::1\]:25001.*unavailable: lsof {reason}'):
+                with self.assertRaises(RuntimeError):
                     launcher.cleanup(None, receipt)
                 self.assertEqual(receipt['remainingEndpoints'], [dict(role='hmr', address='::1', port=25001,
                                       owner=dict(status='unavailable', reason=f'lsof {reason}'))])
@@ -1849,9 +1864,11 @@ if __name__ == "__main__":'''))
         from unittest.mock import patch
         cli = self.source_package()
         with patch.object(launcher, 'REPO', self.repo):
-            with patch.object(launcher.subprocess, 'run', side_effect=subprocess.TimeoutExpired('probe', 10)):
-                with self.assertRaisesRegex(ValueError, 'timed out'):
+            timeout = subprocess.TimeoutExpired('probe', 10)
+            with patch.object(launcher.subprocess, 'run', side_effect=timeout):
+                with self.assertRaises(ValueError) as failure:
                     launcher.source_harness_probe(self.env)
+            self.assertIs(failure.exception.__cause__, timeout)
             with patch.object(launcher.sys, 'executable', str(self.root / 'missing-python')):
                 with self.assertRaises(OSError):
                     launcher.source_harness_probe(self.env)

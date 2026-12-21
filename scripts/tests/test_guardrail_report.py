@@ -210,8 +210,9 @@ class GuardrailReviewPage(unittest.TestCase):
         self.assertIn("Analysis is out of date.", html)
         self.assertIn("Mostly fine.", html)
 
-    def test_invalid_analysis_names_the_field_to_fix(self):
+    def test_operator_wording(self):
         facts = self.facts()
+        output = self.out / "page.html"
         cases = (
             ({"verdict": {"status": "great", "headline": "x", "summary": "y"}}, "analysis.verdict.status"),
             ({"takeaways": []}, "analysis.takeaways"),
@@ -222,19 +223,24 @@ class GuardrailReviewPage(unittest.TestCase):
         for change, expected in cases:
             with self.subTest(expected=expected):
                 path = self.analysis_for(facts, **change)
-                status, _, err = self.run_main("--html", str(self.out / "page.html"), "--analysis", str(path))
+                status, _, err = self.run_main("--html", str(output), "--analysis", str(path))
                 self.assertEqual(status, 1)
                 self.assertIn(expected, err)
-        (self.out / "analysis.json").write_text("{")
-        status, _, err = self.run_main("--html", str(self.out / "page.html"), "--analysis", str(self.out / "analysis.json"))
-        self.assertEqual(status, 1)
-        self.assertIn("malformed JSON", err)
+                self.assertFalse(output.exists())
+        invalid = self.out / "analysis.json"
+        invalid.write_text("{")
+        inside = self.root / "page.html"
+        for path, args, action in (
+            (output, ("--analysis", str(invalid)), "malformed JSON"),
+            (inside, (), "write outside the checkout"),
+        ):
+            with self.subTest(action=action):
+                status, _, err = self.run_main("--html", str(path), *args)
+                self.assertEqual(status, 1)
+                self.assertIn(action, err)
+                self.assertFalse(path.exists())
 
-    def test_outputs_inside_the_checkout_and_bad_combinations_are_refused(self):
-        status, _, err = self.run_main("--html", str(self.root / "page.html"))
-        self.assertEqual(status, 1)
-        self.assertIn("write outside the checkout", err)
-        self.assertFalse((self.root / "page.html").exists())
+    def test_bad_output_combinations_are_refused(self):
         for args in (("--analysis", "a.json"), ("--facts", str(self.out / "f.json"), "--json")):
             with self.subTest(args=args), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
                 report.main(list(args), root=self.root)

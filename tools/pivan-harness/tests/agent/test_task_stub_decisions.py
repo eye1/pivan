@@ -4,7 +4,7 @@ from pathlib import Path
 from unittest import mock
 
 import pytest
-from harness_kit import AGENT, KINDS, FakeClock, channel, load_module, receipts
+from harness_kit import AGENT, KINDS, FakeClock, StubWorkspace, channel, git, load_module, receipts, write_raw
 from kanban_classification import classification_issue
 from task_stub_files import emit_warning, notify_task_created
 import task_stub_git as git_adapter
@@ -401,9 +401,20 @@ def diagnosed_push_failure():
      ["working tree has changes", f"{EPIC}/T0001-new-task"]),
     ("pending-collision", lambda: STUB.pending_result(None, A, Path(EPIC), [], conflict=True),
      ["remote task ID collision; exposed identity must not be renumbered"]),
+    ("retained-content", None, ["publication blocked", "retained-content-publication-and-primary-reconciliation",
+                                "No task reservation or push is authorized"]),
 ])
-def test_operator_wording(kind, produce, fragments):
-    status = result(0, "", f"?? {EPIC}/T0001-new-task\n")
-    with mock.patch.object(STUB, "run", return_value=status), pytest.raises(StubError) as refusal:
-        produce()
+def test_operator_wording(kind, produce, fragments, tmp_path):
+    if kind == "retained-content":
+        world = StubWorkspace(tmp_path)
+        content = f"{EPIC}/T0999-retained/content/input.md"
+        write_raw(world.ws / content, "authored deliverable\n")
+        git(world.ws, "add", "--", content)
+        git(world.ws, "commit", "-qm", "Retained fixture content")
+        with pytest.raises(StubError) as refusal:
+            world.stub.create_and_publish(world.ws / EPIC, "new-task", "New Task", 1, classification=KINDS)
+    else:
+        status = result(0, "", f"?? {EPIC}/T0001-new-task\n")
+        with mock.patch.object(STUB, "run", return_value=status), pytest.raises(StubError) as refusal:
+            produce()
     assert all(fragment in str(refusal.value) for fragment in fragments), refusal.value

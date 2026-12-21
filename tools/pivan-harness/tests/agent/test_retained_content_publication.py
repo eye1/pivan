@@ -52,9 +52,6 @@ def test_unsafe_ancestry_refuses_before_reservation_and_preserves_dirt(tmp_path,
     before = snapshot(ws)
     result = create_stub(ws)
     assert result.returncode != 0
-    assert "publication blocked" in result.stderr, result.stderr
-    assert "No task reservation" in result.stderr
-    assert "retained-content-publication-and-primary-reconciliation" in result.stderr
     assert snapshot(ws) == before
     assert not (ws / "scratch.noindex/task-id-reservation-locks").exists()
     assert git(remote, "rev-parse", "main").stdout == base
@@ -116,7 +113,7 @@ def test_concurrent_authored_commit_cannot_ride_stub_push(tmp_path, when):
             assert result["push_status"] == "pushed"
             assert git(remote, "rev-parse", "main").stdout.strip() == result["commit"]
         else:
-            with pytest.raises(CommitSafetyError, match="HEAD changed|snapshot changed"):
+            with pytest.raises(CommitSafetyError):
                 stub.create_and_publish(ws / "epics/E9999-test-epic", "new-task", "New Task", 1, classification=KINDS)
             assert git(remote, "rev-parse", "main").stdout == base
     assert git(ws, "rev-parse", "HEAD").stdout.strip() == outsider[0]
@@ -130,15 +127,17 @@ def test_unreadable_history_stops_before_reservation(tmp_path):
     ws = world.ws
     stub = world.stub
     original = stub.run
+    unreadable = StubError("fixture history read failed")
 
     def run(args, **kwargs):
         if args[:3] == ["git", "rev-list", "--reverse"]:
-            raise StubError("unreadable ancestry")
+            raise unreadable
         return original(args, **kwargs)
 
     before = snapshot(ws)
-    with mock.patch.object(stub, "run", run), pytest.raises(StubError, match="unreadable ancestry"):
+    with mock.patch.object(stub, "run", run), pytest.raises(StubError) as caught:
         stub.create_and_publish(ws / "epics/E9999-test-epic", "new-task", "New Task", 1, classification=KINDS)
+    assert caught.value.__cause__ is unreadable
     assert snapshot(ws) == before
     assert not (ws / "scratch.noindex/task-id-reservation-locks").exists()
 
@@ -218,9 +217,10 @@ def test_remote_collision_never_resets_preexisting_operational_ancestry(tmp_path
             git(peer, "push", "origin", "main")
         return original(args, **kwargs)
 
-    with mock.patch.object(stub, "run", run), pytest.raises(StubError, match="pre-existing operational ancestry must be retained"):
+    with mock.patch.object(stub, "run", run), pytest.raises(StubError):
         stub.create_and_publish(ws / "epics/E9999-test-epic", "new-task", "New Task", 3, classification=KINDS)
     assert len(pushed) == 1
+    assert git(remote, "rev-parse", "main").stdout == git(peer, "rev-parse", "main").stdout
     assert git(ws, "merge-base", "--is-ancestor", retained, "HEAD").returncode == 0
     assert (ws / "epics/E9999-test-epic/T0999-retained/trace.md").read_text() == "operational local commit\n"
     assert list((ws / "epics/E9999-test-epic").glob("T*-new-task"))

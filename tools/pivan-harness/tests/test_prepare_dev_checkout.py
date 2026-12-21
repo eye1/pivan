@@ -78,19 +78,19 @@ def run_prepare(checkout, *, selected=True, primary=None, check=True, **override
     return result
 
 
-def assert_preflight_failure(result, log, diagnostic):
+def assert_preflight_failure(result, log):
     assert result.returncode == 1, result.stdout + result.stderr
-    assert diagnostic in result.stderr
     assert "Traceback" not in result.stderr
     assert not log.exists(), log.read_text() if log.exists() else ""
 
 
 def test_selected_python_beats_old_ambient_resolver(checkout):
-    _, _, _, bin_dir, _ = checkout
-    executable(bin_dir / "python3", 'echo "AttributeError: str has no attribute removesuffix (old ambient)" >&2\nexit 89\n')
+    repo, _, _, bin_dir, _ = checkout
+    called = repo.parent / "ambient-python-called"
+    executable(bin_dir / "python3", f': > {shlex.quote(str(called))}\nexit 89\n')
     result = run_prepare(checkout)
     assert result.returncode == 0, result.stdout + result.stderr
-    assert "old ambient" not in result.stderr
+    assert not called.exists()
 
 
 @pytest.mark.parametrize("kind", ["missing", "nonexecutable", "broken", "relative", "empty", "unsupported"])
@@ -109,7 +109,7 @@ def test_invalid_selected_python_precedes_primary_override_and_side_effects(chec
     elif kind == "unsupported":
         executable(selected, "echo 3.11.0\n")
     result = run_prepare(checkout, primary=repo, check=False, PIVAN_HARNESS_PYTHON=str(selected))
-    assert_preflight_failure(result, log, "PIVAN_HARNESS_PYTHON")
+    assert_preflight_failure(result, log)
 
 
 def test_supported_contributor_python_without_primary_clone(checkout):
@@ -121,7 +121,7 @@ def test_old_contributor_python_fails_before_dependencies(checkout):
     _, _, _, bin_dir, log = checkout
     executable(bin_dir / "python3", f'exec {shlex.quote(sys.executable)} -c \'import sys; sys.version_info=(3, 8, 0); exec(sys.argv[1])\' "$3"\n')
     result = run_prepare(checkout, selected=False, check=False)
-    assert_preflight_failure(result, log, "Python 3.9 or newer")
+    assert_preflight_failure(result, log)
 
 
 @pytest.mark.parametrize("kind", ["bare", "relative", "missing", "file", "directory", "subdirectory", "empty"])
@@ -132,7 +132,29 @@ def test_invalid_primary_root_rejected_before_dependencies(checkout, kind):
     values = {"bare": "pivan", "relative": "./checkout with spaces", "missing": repo.parent / "missing",
               "file": repo / "package.json", "directory": plain, "subdirectory": repo / "scripts", "empty": ""}
     result = run_prepare(checkout, primary=values[kind], check=False)
-    assert_preflight_failure(result, log, "PIVAN_PRIMARY_REPO_PATH")
+    assert_preflight_failure(result, log)
+
+
+@pytest.mark.parametrize("kind,action", [
+    ("managed-python", "PIVAN_HARNESS_PYTHON"),
+    ("contributor-python", "Python 3.9 or newer"),
+    ("primary", "PIVAN_PRIMARY_REPO_PATH"),
+    ("rust-toolchain", "rustup toolchain install"),
+])
+def test_operator_wording(checkout, kind, action):
+    repo, _, _, bin_dir, _ = checkout
+    if kind == "managed-python":
+        result = run_prepare(checkout, PIVAN_HARNESS_PYTHON=str(repo.parent / "missing Python"))
+    elif kind == "contributor-python":
+        executable(bin_dir / "python3", "exit 127\n")
+        result = run_prepare(checkout, selected=False, check=False)
+    elif kind == "primary":
+        result = run_prepare(checkout, primary=str(repo.parent / "missing checkout"))
+    else:
+        executable(bin_dir / "rustup", "exit 1\n")
+        result = run_prepare(checkout)
+    assert result.returncode == 1
+    assert action in result.stderr
 
 
 @pytest.mark.parametrize("alias", [False, True])
@@ -181,11 +203,11 @@ def test_resolved_primary_alias_is_canonicalized(checkout):
     assert "running in the primary checkout" in result.stderr
 
 
-def test_missing_contributor_python_is_actionable(checkout):
+def test_missing_contributor_python_stops_before_dependencies(checkout):
     _, _, _, bin_dir, log = checkout
     executable(bin_dir / "python3", "exit 127\n")
     result = run_prepare(checkout, selected=False, check=False)
-    assert_preflight_failure(result, log, "Python 3.9 or newer")
+    assert_preflight_failure(result, log)
 
 
 @pytest.mark.parametrize("importable", [True, False])
@@ -240,7 +262,6 @@ def test_check_only_reports_missing_pinned_rust_without_installing(checkout):
     executable(bin_dir / "rustup", 'echo rustup "$@" >> "$COMMAND_LOG"\nexit 1\n')
     result = run_prepare(checkout)
     assert result.returncode == 1, result.stdout + result.stderr
-    assert "rustup toolchain install" in result.stderr
     calls = log.read_text()
     assert "rustup which cargo" in calls
     assert "rustup toolchain install" not in calls
