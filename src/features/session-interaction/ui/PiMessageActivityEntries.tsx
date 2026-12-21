@@ -4,6 +4,7 @@ import { piImageAttachmentActivityLabel } from "../domain/piImageActivity";
 import { LazyActivityDetails } from "./LazyActivityDetails";
 import { PiTextBody } from "./PiMarkdown";
 import { ReplyCopyButton } from "./ReplyCopyButton";
+import { SessionDeliveryCards } from "./SessionDeliveryCards";
 import type { EntryProps } from "./PiActivityEntry";
 
 export function AssistantMessageEntry({
@@ -227,26 +228,13 @@ export function InitialPromptEntry({
   );
 }
 
-export function StatusEntry({ entry }: { entry: Extract<PiRpcActivityEntry, { type: "status" }> }) {
-  if (entry.status.startsWith("[Pivan session delivery]\n")) {
-    const inputs = entry.status
-      .split("\n")
-      .filter((line) =>
-        /^(Session event from|Message from session|Operator decision via coordinator) /.test(line),
-      );
-    const summary =
-      inputs.length === 1
-        ? inputs[0].replace(/, session [^)]+\):$/, ")").replace(/:$/, "")
-        : `${inputs.length || "New"} session inputs`;
-    return (
-      <details className="pi-entry-collapsible pi-entry-session-notice">
-        <summary className="pi-entry-summary">{summary}</summary>
-        <div className="pi-entry-body">
-          {entry.status.replace(/^\[Pivan session delivery\]\n/, "")}
-        </div>
-      </details>
-    );
-  }
+export function StatusEntry({
+  entry,
+  ...links
+}: {
+  entry: Pick<Extract<PiRpcActivityEntry, { type: "status" }>, "status" | "delivery">;
+} & Pick<EntryProps, "onOpenMarkdownLink" | "resolveFileReference">) {
+  if (entry.delivery) return <SessionDeliveryCards delivery={entry.delivery} {...links} />;
   return (
     <div className="pi-entry pi-entry-status">
       <span className="pi-entry-body muted">{entry.status}</span>
