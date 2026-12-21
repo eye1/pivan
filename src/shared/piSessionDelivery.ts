@@ -1,4 +1,4 @@
-interface PiSessionDeliveryEvent {
+export interface PiSessionDeliveryEvent {
   kind: "event";
   id: string;
   time: string;
@@ -15,7 +15,7 @@ interface PiSessionDeliveryEvent {
   raw: string;
 }
 
-interface PiSessionDeliveryMessage {
+export interface PiSessionDeliveryMessage {
   kind: "message";
   sender: string;
   decision: boolean;

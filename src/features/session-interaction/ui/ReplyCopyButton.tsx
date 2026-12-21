@@ -6,12 +6,13 @@ export function ReplyCopyButton({
   label,
   text,
 }: {
-  label: "Copy message" | "Copy code";
+  label: "Copy message" | "Copy code" | "Copy transcript path";
   text: string;
 }) {
   const [copy, setCopy] = useState<{ text: string; result: CopyResult }>();
   const pending = copy?.result === "pending";
   const result = copy?.text === text ? copy.result : undefined;
+  const showLabel = label === "Copy transcript path";
 
   useEffect(() => {
     if (copy?.result !== "copied") return;
@@ -34,7 +35,7 @@ export function ReplyCopyButton({
     <span className="pi-reply-copy">
       <button
         type="button"
-        className={`icon-button pi-reply-copy-button${result === "copied" ? " is-copied" : ""}`}
+        className={`${showLabel ? "markdown-link-button pi-reply-copy-text-button" : "icon-button"} pi-reply-copy-button${result === "copied" ? " is-copied" : ""}`}
         title={label}
         aria-label={label}
         aria-disabled={pending || undefined}
@@ -44,8 +45,11 @@ export function ReplyCopyButton({
           void copyText();
         }}
       >
+        {showLabel && label}
         <svg
           aria-hidden="true"
+          width="14"
+          height="14"
           viewBox="0 0 16 16"
           fill="none"
           stroke="currentColor"
