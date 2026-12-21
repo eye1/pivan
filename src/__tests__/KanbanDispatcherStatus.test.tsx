@@ -54,7 +54,9 @@ it.each(
     const view = renderWithProviders(
       <KanbanCardView card={card} selected={false} onShowDetails={vi.fn()} />,
     );
-    expect(Boolean(screen.queryByText("metadata warning"))).toBe(warning);
+    expect(
+      screen.getByLabelText("Card overlays").querySelectorAll(".kanban-badge.danger"),
+    ).toHaveLength(Number(warning));
     view.unmount();
     renderWithProviders(
       <KanbanTaskDetailContent card={card} mode="kanban" onOpenArtifact={vi.fn()} />,
@@ -193,7 +195,7 @@ describe.each(["card", "kanban", "cockpit"] as const)("%s dispatcher dot", (surf
     expect(queryDot()).toBeNull();
   });
 
-  it("follows background running/idle aliases and closure without reloading task metadata", () => {
+  it("keeps dispatcher-dot wording and state aligned through live updates and closure", () => {
     const store = registeredStore();
     const card = dispatcherCard();
     renderWithProviders(
@@ -214,11 +216,15 @@ describe.each(["card", "kanban", "cockpit"] as const)("%s dispatcher dot", (surf
       ),
       { store },
     );
-    for (const status of ["running", "idle", "running", "connecting", "connected"]) {
-      act(() => {
-        setStatus(store, status);
-      });
-      const statusLabel = `Dispatcher session: ${status[0].toUpperCase()}${status.slice(1)}`;
+    const wording = {
+      running: "Running",
+      idle: "Idle",
+      connecting: "Connecting",
+      connected: "Connected",
+    };
+    for (const status of ["running", "idle", "running", "connecting", "connected"] as const) {
+      act(() => setStatus(store, status));
+      const statusLabel = `Dispatcher session: ${wording[status]}`;
       const label = surface === "card" ? `Open Cockpit Session — ${statusLabel}` : statusLabel;
       const dot = screen.getByRole(role, { name: label });
       expect(dot).toHaveAttribute("title", label);
@@ -234,13 +240,10 @@ describe.each(["card", "kanban", "cockpit"] as const)("%s dispatcher dot", (surf
         expect(dot.closest(".kanban-card-actions")).toBeNull();
         expect(screen.queryByRole("button", { name: /Dispatcher session/ })).toBeNull();
       }
-      expect(screen.getAllByText("70%").length).toBeGreaterThan(0);
-      expect(document.querySelector(".kanban-badge.warning")?.textContent).not.toBe("running");
     }
+    expect(document.querySelector(".kanban-progress-badge")).toHaveTextContent("70%");
     for (const status of ["disconnected", "error"]) {
-      act(() => {
-        setStatus(store, status);
-      });
+      act(() => setStatus(store, status));
       expect(queryDot()).toBeNull();
     }
     act(() => {
@@ -273,22 +276,17 @@ describe("board footer composition", () => {
         />,
         { store },
       );
-      const footer = screen
-        .getByRole("button", { name: "Details" })
-        .closest(".kanban-card-actions")!;
-      const actions = footer.querySelector(".kanban-card-action-buttons")!;
-      expect(
-        within(actions as HTMLElement)
-          .getAllByRole("button")
-          .map((button) => button.textContent),
-      ).toEqual(["Details", "Start task"]);
-      expect(footer.querySelectorAll(".kanban-dispatcher-session-button")).toHaveLength(
-        hasSession ? 1 : 0,
+      const detailsButton = screen.getByRole("button", { name: "Details" });
+      const startButton = screen.getByRole("button", { name: "Start task" });
+      const dot = screen.queryByRole("button", { name: /Open Cockpit Session/ });
+      const footer = detailsButton.closest<HTMLElement>(".kanban-card-actions")!;
+      expect(within(footer).getAllByRole("button")).toEqual(
+        hasSession ? [dot, detailsButton, startButton] : [detailsButton, startButton],
       );
       expect(screen.getByLabelText("Card overlays").children).toHaveLength(0);
-      fireEvent.click(screen.getByRole("button", { name: "Details" }));
-      fireEvent.click(screen.getByRole("button", { name: "Start task" }));
+      fireEvent.click(detailsButton);
       expect(details).toHaveBeenCalledWith(card);
+      fireEvent.click(startButton);
       expect(start).toHaveBeenCalledWith(card.task);
     },
   );

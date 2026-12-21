@@ -1,13 +1,10 @@
 ---
 name: delivery-engineering
 description: >
-  Practical delivery engineering guidance for implementation where change flow,
-  CI/build feedback, pipeline confidence, release safety, resilience, security
-  and software supply chain, versioned operational assets, or production
-  learning affects the outcome; also TRIGGER before engineering task planning
-  (implementation/refactoring, including existing epics) or forming a new epic.
-  Routes new-epic validation/smoke design and established or materially adjusted
-  smoke coverage, tooling or strategy to the smoke-testing prerequisite.
+  TRIGGER before engineering planning (including refactors), forming an epic,
+  or implementation affecting delivery, CI, releases, resilience, security,
+  supply chain, operational assets or production learning. Routes new or
+  materially changed smoke design to the smoke-testing prerequisite.
 ---
 
 # delivery-engineering — safe flow from change to learning
@@ -16,21 +13,28 @@ Optimize the whole path from an idea to safe, observable, reversible value—not
 
 ## Improve flow and finish work
 
-Limit work in progress: finish one coherent, reviewable outcome before opening more fronts. Make queues, handoffs and overload visible instead of passing unfinished risk downstream. Prefer short-lived branches where policy allows. Judge end-to-end value and recoverability, not activity or universal size, age or throughput thresholds.
+Finish one coherent outcome before opening more fronts. Expose queues, handoffs and overload; don't pass unfinished risk downstream. Prefer short-lived branches where allowed. Judge end-to-end value and recoverability, not activity or fixed size, age or throughput targets.
 
-Before recommending automation, a cheaper model, or a workflow shortcut, name the current delivery bottleneck and what evidence points to it. Say what work the change removes and what it shifts to testing, review, integration, or the operator. Count designing tests and judging evidence as engineering work, not overhead. If the end-to-end benefit is unknown, call it a hypothesis, not a throughput gain.
+Before proposing automation, a cheaper model or a shortcut, name the bottleneck and its evidence. Say what work goes away and what shifts to testing, review, integration or the operator. Designing tests and judging evidence are engineering work. Unknown benefits are hypotheses, not gains.
 
 ## Small-batch planning and scope alarms
 
-Plan outcomes that can be verified, inspected and rejected or reverted cheaply, and get early operator feedback. Many commits or phases do not make a giant delivery small. Prefer independently safe migration stages over speculative redesign.
+Get early operator feedback on outcomes that are cheap to verify, inspect, reject or revert. Many commits or phases don't make a giant delivery small. Prefer independently safe migration stages over speculative redesign. Needed tests, bounded repairs and safe mechanical changes are not expansion by themselves.
 
-Judge intent, blast radius and the cost of validation and reversal, not counts of files, lines or time. Necessary tests, bounded task-needed repairs and safe mechanical changes are not expansion by themselves.
+Judge intent, blast radius and validation cost, not file or line counts. If a simple request grows into broad abstraction, restructuring or unrelated migration, **stop before planning or implementing the expansion**. Explain the added risk and reversal cost; offer a minimal scope or separate deliveries. [task](../task/SKILL.md#material-scope-changes-require-operator-approval) owns approval; [pragmatic-engineering](../pragmatic-engineering/SKILL.md) gives examples.
 
-When a simple request grows into broad abstraction, restructuring or an unrelated migration, **warn and stop before planning or implementing that expansion**. Explain the review and reversal risk and offer a minimal scope or separate deliveries. [task](../task/SKILL.md#material-scope-changes-require-operator-approval) owns what counts as approval and how it is recorded. [pragmatic-engineering](../pragmatic-engineering/SKILL.md) has recognition examples and simpler alternatives.
+## Guardrails and outcome review
+
+- In Pivan, the operator reviews outcomes and statistics: the handoff, changed files, per-category change size, CI and guardrail results, and periodic trends. Reading individual lines is selective and never assumed.
+- Guardrails, ratchets and automation carry correctness. Never count on a reviewer to catch a defect. If only reading the diff would catch a risk, cover it with a check, ratchet or test, or name it as uncovered in the handoff.
+- Size and split PRs by risk, rollback, CI cost and conflict surface, not by how much a person can read.
+- In [handoffs and PR descriptions](../gh-git/SKILL.md#opening-and-updating-prs), give intent, changes by category, guardrail coverage and uncovered risks. Call out unusual shapes: large test deletions, safety-code edits, shipped-skill growth, or guardrail or ratchet baseline changes.
+- The agent still reviews the whole branch before publication. The optional `reviewPr` human gate still pauses before merge so the operator can inspect the outcome.
+- Record qualifying recurring risks through the [friction sweep](../task/task-state.md#0-friction--learning-scan-mandatory) and use [existing intake](../task/task-create.md#where-improvements-belong) to propose guardrails, not more review ceremony.
 
 ## Build quality in and shorten feedback
 
-Use the repository's cheap, deterministic checks of observable behavior first, and broaden to integration and operational evidence as risk grows. A meaningful failure stops delivery: diagnose the shared cause, keep bounded non-secret context and name the failing stage. Fast feedback never replaces stronger evidence or guardrails, and retrying until green is not a fix.
+Start with cheap, deterministic behavior checks; add integration and operational evidence as risk grows. A meaningful failure stops delivery: diagnose the cause, retain bounded non-secret context and name the failing stage. Fast feedback doesn't replace stronger evidence or guardrails; retrying until green isn't a fix.
 
 ## Early smoke and stable-head validation
 
@@ -45,10 +49,10 @@ This skill owns the validation sequence. Other guidance points here.
 
 Edge rules:
 
-- A code fix after green CI needs fresh affected checks/smoke and fresh required hosted checks on the new head. Green on an old head never carries over.
-- A launcher, fixture or infrastructure failure on unchanged code is diagnosed in its own layer. It does not by itself invalidate valid CI for that head, but the required smoke is still unmet.
-- Evidence from before a base sync counts only where the incoming change demonstrably does not affect it. Main moving on later does not require endless re-syncs; real conflicts, merge-queue and required integration checks still apply.
-- This is a cost/feedback preference, not a mandatory stage machine. An early PR for feedback, or smoke that needs a CI-built artifact, is fine; explain the trade-off. Native/macOS/artifact requirements and stronger saved task obligations still apply, and only their owner or the operator can change them.
+- After a code fix, repeat affected checks and smoke and get required CI on the new head. Old-head CI never carries over.
+- Diagnose launcher, fixture and infrastructure failures in their own layer. On unchanged code they don't invalidate valid CI, but required smoke is still unmet.
+- Retain pre-sync evidence only for demonstrably unaffected inputs. Main moving later doesn't require repeated syncs, but conflicts, merge-queue and integration checks still bind.
+- This sequence isn't a stage machine. Explain early PRs for feedback or smoke on CI-built artifacts. Native, macOS, artifact and stronger saved obligations still bind; only their owner or the operator can change them.
 
 ## Smoke-design prerequisite
 
@@ -73,10 +77,9 @@ Choose evidence for the whole branch and incoming base, not just the latest comm
 
 ## Automate repeatably and make systems reproducible
 
-- Automate repeatable build, test, configuration, migration, monitoring, and runbook work in reviewable, version-controlled forms.
-- Prefer understandable automation with explicit inputs, outputs, ownership, failure behavior, and audit evidence over opaque cleverness.
-- Pin or lock inputs where justified, control environment differences explicitly, and make artifacts and execution environments reconstructable enough for the repository's risk.
-- Remove undocumented manual state. When a manual step is unavoidable, document its authority, preconditions, evidence, rollback, and future automation boundary.
+- Automate repeatable build, test, configuration, migration, monitoring and runbook work in inspectable, version-controlled forms.
+- Make inputs, outputs, ownership, failure behavior and audit evidence explicit. Pin or lock inputs where justified, control environment differences and make artifacts and environments reconstructable for the repository's risk.
+- Remove undocumented manual state. For unavoidable manual steps, document authority, preconditions, evidence, rollback and what can be automated later.
 
 ## Design safe and reversible change
 
@@ -117,10 +120,10 @@ When applicable, controlled sources should reconstruct the assets needed to buil
 
 ## Forming a new epic
 
-From the delivery angle, before choosing workstreams: map the path from idea to operator value (queues, handoffs, owners); identify validation and pipeline needs, integration points and artifact/configuration ownership; surface migration, rollback, blast-radius and recovery risks; define operability, security and versioned-asset responsibilities; and decide how production or user feedback reaches the work. Split workstreams where ownership, independent validation, deployability, risk or sequencing justifies it. For non-software epics, mark delivery concerns N/A instead of inventing pipeline work. [epic](../epic/SKILL.md) owns the creation procedure.
+Before choosing workstreams, map the path to value (queues, handoffs, owners), validation, pipelines and integration points. Assign artifact, configuration, operational, security and versioned-asset ownership. Identify migration, rollback, blast-radius and recovery risks and route production and user feedback. Split by ownership, independent validation, deployability, risk or sequencing. Mark inapplicable non-software concerns N/A. [epic](../epic/SKILL.md) owns creation.
 
 ## Boundaries with other guidance
 
-- `clean-code` owns local software structure, naming, architecture, separation of concerns, and test-design judgment.
-- Pivan operational skills and repository-local docs own task state, branches, exact validation commands, pull requests, CI requirements, release/deploy authority, protected-branch rules, and close procedure.
-- This skill informs engineering task planning, implementation and epic design; it does not authorize production mutation, release, failed-check bypass, or process thresholds.
+- `clean-code` owns software structure, naming, architecture, separation of concerns and test design.
+- Operational skills and repo docs own task state, branches, validation commands, PRs, CI, branch protections, release/deploy authority and close.
+- This skill guides planning and implementation; it authorizes no production mutation, release, failed-check bypass or process threshold.

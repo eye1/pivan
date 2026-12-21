@@ -77,7 +77,7 @@ Task-free is not consent-free. A request authorizes that bounded action only: in
 
 ## Material scope changes require operator approval
 
-At consequential choices, and as discoveries accumulate, compare the **whole outcome** with the plan, checklist and spec. Changes to goal or acceptance, user workflow or burden, responsibility or architecture, background behavior, safety or permissions, or a large review/reversal effort can be material, even when each step looked reasonable.
+At consequential choices, and as discoveries accumulate, compare the **whole outcome** with the plan, checklist and spec. Changes to goal or acceptance, user workflow or burden, responsibility or architecture, background behavior, safety or permissions, or costly assessment or reversal can be material, even when each step looked reasonable.
 
 1. Before implementing affected material expansion, stop and present: the baseline and the delta, why it is needed, its practical effect and risk, and the options (minimal in-scope, expansion, deferral), plus the exact approval needed. Use the operator-input transport and Kanban `needs-operator` when applicable; separable in-scope work may continue.
 2. Wait for genuine operator approval of that specific delta. Silence, denial, ambiguous consent, a self-written spec, A3/no HITL, Start/Resume or approval of the original goal do not authorize expansion.
@@ -100,7 +100,7 @@ session end is needed. Diagnose failures, stalls and auth or provider errors ins
 ## Checked PR merge
 
 Under A3, merge a clean, non-draft PR with `pivan-harness task-pr-merge` only if
-[action-specific stops](#action-specific-stops) (including Review/PR or deploy HITL)
+[action-specific stops](#action-specific-stops) (including `reviewPr` or deploy HITL)
 and task/repo policy permit. Every required check must succeed for the **exact current
 head**: pending, skipped or neutral is not success. `CI=no` means no hosted CI is
 expected, not that tests passed. A changed head or base needs fresh results; the
@@ -131,7 +131,7 @@ A failing local check or smoke blocks delivery, not authorized diagnosis or repa
 - Reproduce a reported failure from the operator's data, logs, steps or account, using the same path the app uses and following [fixture limits](../smoke-testing/SKILL.md#isolate-fixtures-and-bind-artifact-identity). Confirm that exact case passes after the fix. If you cannot run it, say why and leave it unfinished unless the operator accepts it under the [completion policy](SKILL.md#delivery-before-agent-completion).
 - If a bug returns after a fix, stop patching symptoms, not the work. Within existing authority, fix the root cause without waiting for approval, add a regression test that reproduces the reported case, and report what the earlier fix missed.
 - Before asking the operator, keep the failing command or scenario, the tested head, the original logs and any inspected screenshot evidence. Isolate the surface, form a bounded hypothesis and use the repository's focused diagnostics. An unknown root cause is not ambiguous intent.
-- You may make small, localized, reviewable corrections directly needed to implement or reliably validate the approved behavior, including pre-existing adjacent bugs and deterministic test or fixture flakiness, when the intended behavior is clear. Outside the initial file list alone is not an approval gate. This grants no unrelated cleanup or [material expansion](#material-scope-changes-require-operator-approval). Record diagnosis, necessity, impact, regression coverage and revalidation; remove temporary logging.
+- You may make small, localized, inspectable corrections needed to implement or reliably validate the approved behavior, including pre-existing adjacent bugs and deterministic test or fixture flakiness, when the intended behavior is clear. Outside the initial file list alone is not an approval gate. This grants no unrelated cleanup or [material expansion](#material-scope-changes-require-operator-approval). Record diagnosis, necessity, impact, regression coverage and revalidation; remove temporary logging.
 - Retry unchanged content once only for an evidenced transient timing or infrastructure cause, and record it. Repair deterministic failures. Keep going while you have useful new evidence and a safe next step; escalate when you don't.
 - Never skip, quarantine or weaken tests, change expectations just to pass, suppress failures, work around credentials, use unsafe branches or bypass guardrails. Ask before ambiguous behavior, public API redesign or material growth.
 - Before publishing, run new and changed tests, affected and adjacent regressions, selected guards and current smoke, review the whole branch against the base, and record why that is sufficient. A failed broad run stays failed in the record; a diagnosed environmental failure can coexist with later sufficient targeted evidence, but never with a claimed full pass.

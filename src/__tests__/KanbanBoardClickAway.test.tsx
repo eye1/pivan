@@ -59,15 +59,17 @@ it.each([
 });
 
 it("opens and replaces Details through nested card content and Details controls", () => {
-  renderBoard();
-  fireEvent.click(screen.getByText("projection-board"));
-  expect(screen.getByLabelText("Kanban task detail").textContent).toContain("projection-board");
+  const { store } = renderBoard();
+  const selected = () => store.getState().uiPrefs.kanbanDetailTarget?.taskPath;
+  const first = screen.getByText("projection-board");
+  fireEvent.click(first);
+  expect(selected()).toBe("/ws/task-a");
   fireEvent.click(screen.getByText("metadata-parser"));
-  expect(screen.getByLabelText("Kanban task detail").textContent).toContain("metadata-parser");
-  const firstCard = screen.getByText("projection-board").closest("article")!;
-  fireEvent.click(within(firstCard).getByRole("button", { name: "Details" }));
-  expect(screen.getByLabelText("Kanban task detail").textContent).toContain("projection-board");
-  fireEvent.click(within(firstCard).getByRole("button", { name: "Details" }), { detail: 0 });
+  expect(selected()).toBe("/ws/task-b");
+  const details = within(first.closest("article")!).getByRole("button", { name: "Details" });
+  fireEvent.click(details);
+  expect(selected()).toBe("/ws/task-a");
+  fireEvent.click(details, { detail: 0 });
   expect(screen.getByLabelText("Kanban task detail")).toBeDefined();
 });
 
@@ -87,7 +89,7 @@ it("retains Details on internal interactions and non-click board events, with ac
   renderBoard();
   fireEvent.click(screen.getByText("projection-board"));
   const detail = screen.getByLabelText("Kanban task detail");
-  fireEvent.click(within(detail).getByText("Task brief"));
+  fireEvent.click(within(detail).getByRole("heading", { name: "Task brief" }));
   const raw = within(detail).getByText("Raw transitions and warnings");
   fireEvent.click(raw);
   expect(raw.closest("details")).toHaveAttribute("open");
