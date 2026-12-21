@@ -285,6 +285,7 @@ print_generated_progress_fallback() {
   git diff --name-only >&2 || true
 }
 
+printf 'Workspace: %s\n' "$ROOT"
 set +e
 run_index_audit
 audit_status=$?
@@ -307,7 +308,7 @@ if [ "$audit_status" -ne 0 ]; then
   run_index_audit
 fi
 
-KANBAN_VALIDATE_ARGS=(.)
+KANBAN_VALIDATE_ARGS=("$ROOT")
 if [ "$SHOW_OUT_OF_SCOPE_WARNINGS" -eq 1 ]; then
   KANBAN_VALIDATE_ARGS+=(--show-out-of-scope-warnings)
 fi

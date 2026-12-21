@@ -6,6 +6,8 @@ from pathlib import Path
 
 import pytest
 
+from agent.harness_kit import build_task, build_workspace, cli
+
 
 ROOT = Path(__file__).resolve().parents[4]
 HARNESS_ROOT = ROOT / "tools" / "pivan-harness"
@@ -352,6 +354,32 @@ def test_clean_validation_is_noop(tmp_path):
 
     assert result.returncode == 0, result.stderr
     assert run(["git", "diff", "--quiet"], cwd=ws).returncode == 0
+
+
+@pytest.mark.parametrize("invalid_record", [False, True], ids=["valid", "invalid-record"])
+def test_cli_audits_selected_workspace_not_invoker(tmp_path, invalid_record):
+    caller = tmp_path / "caller"
+    selected = tmp_path / "selected workspace"
+    caller_epic = build_workspace(caller, kind="ongoing")
+    selected_epic = build_workspace(selected, kind="ongoing")
+    build_task(caller_epic / "T0001-caller")
+    build_task(selected_epic / "T0001-selected")
+    record = build_task(selected_epic / "T0002-selected") / "kanban.json"
+    if invalid_record:
+        data = json.loads(record.read_text())
+        del data["classification"]
+        record.write_text(json.dumps(data), encoding="utf-8")
+
+    result = cli(HARNESS_ROOT / "cli.py", "--workspace", selected, "validate-harness", "--scope",
+                 selected_epic.name, cwd=caller, workspace=caller, timeout=60)
+
+    assert result.returncode == int(invalid_record), result.stdout + result.stderr
+    lines = result.stdout.splitlines()
+    assert f"Workspace: {selected.resolve()}" in lines
+    assert "files: 2" in lines
+    assert f"valid: {2 - int(invalid_record)}" in lines
+    if invalid_record:
+        assert any(line.startswith(f"ERROR: {record.resolve()}:") for line in lines)
 
 
 def test_scoped_validation_is_quiet_for_out_of_scope_retained_lock(tmp_path):
