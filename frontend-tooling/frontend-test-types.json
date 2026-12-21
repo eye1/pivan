@@ -481,7 +481,10 @@
     "src/__tests__/taskGitComparisons.test.tsx": 51363,
     "src/__tests__/taskGitInventory.test.tsx": 17005,
     "src/__tests__/taskGitReviewContinuity.test.tsx": 25551,
-    "src/__tests__/taskHandoff.test.tsx": 11250,
+    "src/__tests__/taskHandoff.test.tsx": {
+      "bytes": 13092,
+      "reason": "T2379 adds focused tests for the Done handoff friction link highlight (positive-count, Cancelled, ordinary and other-target cases); they are required to prove the scoped red styling."
+    },
     "src/__tests__/timingPresentation.test.tsx": 10897,
     "src/__tests__/toolBoundaryGuardSetting.test.tsx": 10951,
     "src/__tests__/toolExecutionTimer.test.tsx": 8813,
