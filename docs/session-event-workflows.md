@@ -158,9 +158,15 @@ Native `agent_settled` emits `session.idle` for task-bound planning or implement
 
 An idle subscriber gets a prompt; a busy one gets a Pi follow-up. Pending live events are grouped in time order over a short merge window. Pi appends this follow-up without replacing an operator's queued input. If the composer clears the queue, the native notice is not returned as operator draft text. If the subscriber is closed, Pivan retains only the latest undelivered event per task and role and groups retained events on reopen. Failed delivery is a session diagnostic. The private command inbox is notified by filesystem changes; there is no event delivery polling.
 
-`task-message` reads up to 8192 UTF-8 bytes of direction from stdin. It queues for exactly one live session on a watched task. Omit `--role` only when there is a single live target. Unsubscribed tasks, missing live sessions and ambiguous matching roles are refused. A queued receipt is not a delivery confirmation; messages are never replayed to a replacement session or used to start or resume one. Inspect an unknown outcome before sending again.
+`task-message` reads up to 8192 UTF-8 bytes from stdin and queues them for exactly one live session. Omit `--role` only when there is a single live target. A queued receipt is not a delivery confirmation; messages are never replayed to a replacement worker or used to start or reopen one. Inspect an unknown outcome before sending again.
 
-Delivered events and messages are attributed as session notices, never operator input or consent. They cannot authorize Start, change Stop/Pause, reset the automatic continuation limit or trigger continuation. A turn entirely from a delivered notice emits no idle event, so mutual watches do not bounce notices back and forth.
+Watch events and ordinary messages are observational notices or direction only. They are never native chat references and do not reset or trigger automatic continuation. A turn entirely from a delivered notice emits no idle event, so mutual watches do not bounce notices back and forth.
+
+## Act as operator
+
+In the Session view, the operator can turn on **Act as operator** for a live conversation. The control displays On or Off. It defaults off and revokes on Stop, close, reopen, app restart or conversation change. A helper can read the live grant through its channel but cannot set it. Turning it off blocks new decisions; an already admitted action may finish.
+
+Off, `task-message` sends direction only to a watched task. On, it accepts a created or watched task and labels the message **Operator decision via coordinator S**, including `Questionnaire answers:` for a waiting worker. Pivan keeps the notice distinct from direct operator chat. Several delegated coordinators can watch and act on the same task; decisions retain each sender, with no automatic arbitration. For [Start and Resume](task-successors.md#coordinator-start-and-resume) and [automatic continuation](kanban-workflows.md#automatic-continuation-after-an-unrecorded-stop), see their owning contracts.
 
 ## Subscription disposal and failed setup
 

@@ -9,6 +9,9 @@ use std::{
     path::{Path, PathBuf},
 };
 
+pub(super) const COORDINATOR_SKIP: &str =
+    "Automatic continuation skipped: a delegated coordinator watches this task.";
+
 pub(super) struct Target {
     path: PathBuf,
     trace: File,
@@ -97,7 +100,7 @@ impl Target {
     }
 
     pub(super) fn record(
-        mut self,
+        self,
         count: u8,
         cap: u8,
         model: &Model,
@@ -106,11 +109,8 @@ impl Target {
     ) -> Result<(), String> {
         let now = Utc::now();
         let model = model.label();
-        let scheduler = self
-            .card
-            .get_mut("scheduler")
-            .and_then(Value::as_object_mut)
-            .ok_or("Unsupported Kanban scheduler record")?;
+        let mut target = self;
+        let scheduler = target.scheduler()?;
         scheduler.insert(
             "autoContinue".into(),
             json!({
@@ -123,8 +123,29 @@ impl Target {
             format!("Automatic continuation stopped after {count}/{cap} continues (model {model}): {reason}")
         } else {
             let escalation = if escalated { ", escalated" } else { "" };
-            format!("Automatic continue {count}/{cap} (model {model}{escalation})")
+            let notice = format!("Automatic continue {count}/{cap} (model {model}{escalation})");
+            if scheduler.get("lastOutcome").and_then(Value::as_str) == Some(COORDINATOR_SKIP) {
+                scheduler.insert("lastOutcome".into(), json!(&notice));
+            }
+            notice
         };
+        target.persist(&entry, now)
+    }
+
+    pub(super) fn record_coordinator_skip(mut self) -> Result<(), String> {
+        self.scheduler()?
+            .insert("lastOutcome".into(), json!(COORDINATOR_SKIP));
+        self.persist(COORDINATOR_SKIP, Utc::now())
+    }
+
+    fn scheduler(&mut self) -> Result<&mut serde_json::Map<String, Value>, String> {
+        self.card
+            .get_mut("scheduler")
+            .and_then(Value::as_object_mut)
+            .ok_or_else(|| "Unsupported Kanban scheduler record".into())
+    }
+
+    fn persist(mut self, entry: &str, now: chrono::DateTime<Utc>) -> Result<(), String> {
         let content =
             serde_json::to_string_pretty(&self.card).map_err(|error| error.to_string())? + "\n";
         let result = crate::workspace_ops::write_workspace_file(

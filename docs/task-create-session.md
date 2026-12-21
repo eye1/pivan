@@ -169,9 +169,8 @@ When Pi confirms that the command succeeded (its own `response`, for the newest
 outstanding identity command only), native provisions a **fresh, delegation-only**
 capability for the resulting conversation and links it from the revoked origin.
 The helper follows that link, so a new request from the continuing Bash/helper
-works without restarting the session. The fresh capability carries no task Start,
-operator-message, completion, publication or implementation consent and no old
-request. Failed, cancelled-before-success, superseded, duplicate or unconfirmed
+works without restarting the session. No old authority or request transfers. [Act as operator](session-event-workflows.md#act-as-operator)
+requires a new grant. Failed, cancelled-before-success, superseded, duplicate or unconfirmed
 identity changes never renew. The caller's current Stop/Pause still binds launches.
 Reopening the same saved Create session is distinct from changing its conversation;
 [verified implementation handoff](guided-publication-events.md#opt-in-verified-implementation-handoff)

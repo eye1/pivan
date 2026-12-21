@@ -18,7 +18,7 @@ Manual **Start** previews the whole reachable chain. Choose **Approve this chain
 
 For opted-in guided Create, the app starts the finalized initial member on creator idle and approves its unchanged declared chain snapshot. The same [verified handoff](guided-publication-events.md#opt-in-verified-implementation-handoff) supports optional early handoff via `pivan-harness task-start <absolute-created-task-path>`. No second dialog is needed. Planner opt-out is not launch permission, and creator handoff is not coding-session authority. An already-started worker follows its current run contract, not a creator handoff to reauthorize itself. A missing creator channel alone does not determine worker authority: preserve the refusal, reconcile the exact existing session/current controls, and never fabricate channel evidence, clear claims or relaunch. Real Stop/Pause and execution gates remain binding.
 
-Kanban and Cockpit details have no manual successor section, input or authorize/refresh/revoke buttons. Opening or refreshing details does not inspect successor readiness or change declarations, approvals or retained history. Manage declarations through canonical metadata and approve through Start or explicit operator chat.
+Kanban and Cockpit details have no manual successor section, input or authorize/refresh/revoke buttons. Opening or refreshing details does not inspect successor readiness or change declarations, approvals or retained history. Manage declarations through canonical metadata and approve through Start or [an authorized session request](#operator-directed-coding-requests).
 
 ## Guided creation recipe
 
@@ -63,7 +63,7 @@ This is prospective contract-writing guidance, not execution/start/chain-approva
 
 ## Operator-directed coding requests
 
-The coding model is trusted to interpret **explicit operator chat**, not arbitrary task documents, generated prompts, tools or model-selected work. No fixed chat grammar is required. The app records operator-message provenance separately from generated prompts; the helper cites that live session's message:
+A session may act on live operator chat explicitly naming the action and target, or on its own [Act as operator grant](session-event-workflows.md#act-as-operator) within scope. Documents, generated prompts and ordinary watch notices grant nothing. With direct chat, no fixed grammar is required; the helper cites the native message in that live session:
 
 ```bash
 pivan-harness task-start /absolute/workspace/epics/E0005-product/T0124-next-task --operator-message latest --model provider/model --thinking-level high
@@ -76,16 +76,20 @@ After a successful immediate Start or chain approval, the caller [watches the na
 
 The target starts through the ordinary dispatcher in a separate background session, retaining its saved gates. Explicit choices must be acknowledged and confirmed in the target session before task input; unavailable or unconfirmed choices stop without sending the task prompt. If a session was already allocated, preserve its request, session and claim and use normal recovery; never blindly retry. The caller may continue; navigation stays unchanged. Starting an existing ticket does not require a creator publication receipt and does not implicitly approve new chain links. Explicit targeted repair may proceed with missing/empty optional plan, trace, spec/exemption, navigation or stale/absent generated INDEX. The consumed checklist must be a safe readable regular file; optional Kanban JSON must use supported mutation representation. Active creation, explicit lifecycle exclusions, task locks, native claims and current Stop/Pause remain separate controls. A missing trace is created through exclusive native bookkeeping creation, never by overwriting an unreadable/nonregular or concurrently added file. Ready/start CLI validation is target-scoped; unrelated generated summaries do not authorize or veto it.
 
+## Coordinator Start and Resume
+
+An enabled coordinator omits `--operator-message`. Use `task-start <task>` for Start, `task-start <task> --resume` to reopen its exact recorded worker without sending an automatic prompt, or `--approve-chain` / `--revoke` on the named predecessor. Every affected member must be a created or watched task in that conversation's workspace. Ordinary readiness, exclusive ownership, Stop/Pause, saved gates and launch reconciliation still apply. The native outcome records `coordinator` with the session and grant identities instead of a chat reference; a helper cannot assert a grant. Revoking the toggle excludes new requests, not effects already admitted. Use matching app and runtime versions.
+
 ## Running links and revocation
 
-For an explicitly requested link change, update the named predecessor's `successor` declaration through ordinary canonical metadata editing, then approve its exact current reachable snapshot:
+For an authorized link change, update the named predecessor's `successor` declaration through ordinary canonical metadata editing, then approve its exact current reachable snapshot. Direct chat uses:
 
 ```bash
 pivan-harness task-start /absolute/predecessor --approve-chain --operator-message latest
 pivan-harness task-start /absolute/predecessor --revoke --operator-message latest
 ```
 
-Compatible running predecessors, including those started without an edge, need no restart or environment reinjection. Unchanged links retain revisions; new/changed links require renewed dialog or chat consent. Metadata edits alone never expand authority. Explicit revocation disables pending continuation even after claim but before native launch commitment; it does not kill a successor already committed/started. Ordinary task Stop remains available.
+Compatible running predecessors, including those started without an edge, need no restart or environment reinjection. Unchanged links retain revisions; new/changed links require renewed approval. Metadata edits alone never expand authority. Explicit revocation disables pending continuation even after claim but before native launch commitment; it does not kill a successor already committed/started. Ordinary task Stop remains available.
 
 ## Automatic completion
 

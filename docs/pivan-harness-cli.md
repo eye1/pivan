@@ -97,12 +97,12 @@ Use `pivan-harness <command> --help` for options.
 | `create-epic`         | Create and publish a canonical epic.                              |
 | `create-task-stub`    | Create and publish a minimal task packet.                         |
 | `lock`                | Acquire or refresh a task lock.                                   |
-| `task-start`          | Request an operator-authorized task start or chain approval.      |
+| `task-start`          | Request an [authorized Start, Resume or chain action](task-successors.md#operator-directed-coding-requests).      |
 | `task-create-session` | Request a background guided Create session from the live GUI.     |
 | `task-subscribe`      | Watch a task for idle events.                                     |
 | `task-unsubscribe`    | Stop watching a task.                                             |
 | `task-subscriptions`  | List this conversation's watches.                                 |
-| `task-message`        | Direct one live watched session.                                  |
+| `task-message`        | Message [one live task session](session-event-workflows.md#watch-a-task-and-message-its-session).                                  |
 | `task-create-name`    | Set the temporary slug for the current guided Create tab.         |
 | `models`              | List the live GUI model catalog as JSON (read-only).              |
 | `task-finalize`       | Persist attributed task completion and reconcile its close tail.  |

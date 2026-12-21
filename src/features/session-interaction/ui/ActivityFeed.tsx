@@ -89,6 +89,7 @@ function ActivityFeedView({
                 tu={row.tu}
                 tr={row.tr}
                 collapseQuestionnaire={row.collapsed}
+                coordinatorAnswered={row.coordinatorAnswered}
                 instanceKey={row.instanceKey}
                 onInspectTool={onInspectTool}
                 {...questionnaireProps}
@@ -102,6 +103,7 @@ function ActivityFeedView({
                 index={row.index}
                 protocolParts={row.protocolParts}
                 collapseQuestionnaire={row.collapsed}
+                coordinatorAnswered={row.coordinatorAnswered}
                 onInspectMessage={onInspectMessage}
                 {...questionnaireProps}
               />

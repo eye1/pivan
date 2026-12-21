@@ -110,7 +110,14 @@ pub struct StartSelection {
 pub struct StartRequest {
     pub task_start: u8,
     pub id: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub operator_message_id: String,
+    #[serde(
+        default,
+        deserialize_with = "present_value",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub coordinator_grant_id: Option<String>,
     pub target: String,
     pub target_identity: String,
     pub action: String,
@@ -125,8 +132,25 @@ pub struct StartRequest {
     pub selection: Option<StartSelection>,
 }
 
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CoordinatorGrant {
+    pub session_id: String,
+    pub grant_id: String,
+    pub enabled_at: String,
+}
+
+#[derive(PartialEq, Eq)]
+pub struct ResumeBinding {
+    pub run_id: String,
+    pub previous_rpc: String,
+    pub session_path: String,
+}
+
 pub struct StartAttempt {
     pub request: StartRequest,
+    pub coordinator: Option<CoordinatorGrant>,
+    pub resume: Option<ResumeBinding>,
     pub status: String,
     pub launch_identity: Option<(String, String)>,
 }

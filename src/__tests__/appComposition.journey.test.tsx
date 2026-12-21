@@ -124,6 +124,9 @@ function configureNative(
         return false;
       case "get_scheduler_observations":
         return [];
+      case "pi_rpc_operator_delegation":
+        expect(args).toStrictEqual({ sessionId: expect.any(String) });
+        return null;
       case "read_workspace_file":
         return "# Composition document\n\nProtected fixture content.";
       case "read_git_head_file":

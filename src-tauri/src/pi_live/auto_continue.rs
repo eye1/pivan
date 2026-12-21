@@ -11,6 +11,26 @@ mod recording;
 
 const CONTINUE_INPUT: &str = "Continue from where you left off.";
 
+fn record_coordinator_skip<R: Runtime>(emitter: &super::EventLoopEmitter<R>, task: &str) {
+    let mut message = recording::COORDINATOR_SKIP.to_owned();
+    if let Err(error) =
+        recording::Target::open(task).and_then(recording::Target::record_coordinator_skip)
+    {
+        eprintln!("[Kanban automatic continuation] recording delegated skip failed: {error}");
+        message.push_str(" (task record could not be saved)");
+    }
+    super::events::emit_event(
+        &emitter.app,
+        "pi-rpc:progress",
+        super::events::PiRpcEventPayload {
+            session_id: emitter.sid.clone(),
+            event_type: Some("kanban_auto_continue".into()),
+            message: Some(message),
+            ..Default::default()
+        },
+    );
+}
+
 fn settings_path() -> Result<PathBuf, String> {
     crate::app_paths::pivan_app_support_dir()
         .map(|path| path.join("kanban-auto-continue.json"))
@@ -143,6 +163,7 @@ impl<R: Runtime, B: Read, C: FnMut() -> u64> NativeLiveStream<'_, R, B, C> {
             return;
         };
         let sid = &self.emitter.sid;
+        let delegated = super::task_watch::coordinator::watches_worker(&handles, sid);
         let Some(handle) = handles.get_mut(sid) else {
             return;
         };
@@ -163,6 +184,13 @@ impl<R: Runtime, B: Read, C: FnMut() -> u64> NativeLiveStream<'_, R, B, C> {
         };
         let Ok(settings) = settings() else { return };
         if !settings.enabled() || !task_authority(handle, sid, task, history) {
+            return;
+        }
+        if delegated {
+            let task = task.clone();
+            drop(live);
+            drop(handles);
+            record_coordinator_skip(&self.emitter, &task);
             return;
         }
         let id = live.auto_continue.next_id();
@@ -194,6 +222,7 @@ impl<R: Runtime, B: Read, C: FnMut() -> u64> NativeLiveStream<'_, R, B, C> {
             return;
         };
         let sid = &self.emitter.sid;
+        let delegated = super::task_watch::coordinator::watches_worker(&handles, sid);
         let Some(handle) = handles.get_mut(sid) else {
             return;
         };
@@ -204,6 +233,12 @@ impl<R: Runtime, B: Read, C: FnMut() -> u64> NativeLiveStream<'_, R, B, C> {
         let Some(pending) = live.auto_continue.take_pending(&value["id"]) else {
             return;
         };
+        if delegated && task_authority(handle, sid, &pending.task, &pending.history) {
+            drop(live);
+            drop(handles);
+            record_coordinator_skip(&self.emitter, &pending.task);
+            return;
+        }
         let Some((model, escalated, reason, cap, record)) =
             check_and_decide_continuation(handle, &mut live, pending, value, sid)
         else {

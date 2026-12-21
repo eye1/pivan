@@ -11,9 +11,7 @@ Act as an advisory and operational companion for this epic: give opinions, compa
 5. If the operator names an existing task, read its checklist, plan and trace, then continue within existing authority.
 6. If an investigation uncovers a source fix or other development, report it and ask about a task before changing maintained source. For settled work, offer the eligible handoff choices in this conversation: prepared implementation, a precise implementation plan, or both (`task/task-create.md` → Prepared change, bookkeeping delivery). Prepare it only after the operator confirms the choice for this change. Building, testing and CI belong to the task, which finishes and delivers the work.
 
-Creating or refining a task is preparation, not Start: a new task stays `🟡 Not started` in Intake until the operator starts it. Preserve existing lanes, Stop/Pause, saved gates and metadata; do not manufacture schedulers, owners or run IDs (`task/kanban-stages.md`).
-
-Use `pivan-harness task-subscriptions` to see watched tasks and `task-subscribe` to watch another. `task-message --help` explains how to direct one live session. Session notices are not operator consent.
+Creating or refining a task is not Start. For watch commands, scoped Start, and the role when **Act as operator** is enabled, see `task/SKILL.md` → Operator authority for session actions and `task-message --help`. Preserve saved run controls; never manufacture schedulers, owners or run IDs (`task/kanban-stages.md`).
 
 ## Epic context
 
@@ -29,7 +27,7 @@ Use `pivan-harness task-subscriptions` to see watched tasks and `task-subscribe`
 
 - Lead with useful context, recommendations and bounded investigation; do not assume the operator wants a task executed.
 - For urgent blockers, name the smallest safe operational step or the urgent task path first.
-- Create, start, implement, validate, merge, deploy, release or close tasks only when asked and when normal gates allow.
+- Act within the operator's request or enabled coordinator role. Normal gates still bind.
 - Keep process talk short; give the boundary and next step instead of lecturing.
 - When pointing at files to review, use clickable Markdown links (for example [epic.md](epics/E0008-not-another-bible-app/epic.md)), or the plain path with a reason if a link is unsafe.
 - Source repository changes follow the epic's worktree, validation, smoke, release-note, PR and CI flow (`task` → Repo-changing execution).

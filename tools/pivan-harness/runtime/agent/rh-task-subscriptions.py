@@ -10,7 +10,7 @@ ACTIONS = {
     "task-subscribe": ("subscribe", "Watch a task for session idle events in this conversation."),
     "task-unsubscribe": ("unsubscribe", "Stop watching a task from this conversation."),
     "task-subscriptions": ("list", "List this conversation's watched tasks, including stale paths."),
-    "task-message": ("message", "Send direction, not operator consent, to one live session of a watched task."),
+    "task-message": ("message", "Message one live task session: direction by default, operator decision with Act as operator."),
 }
 
 
@@ -31,11 +31,11 @@ def main(command, argv):
         if action == "message":
             raw = sys.stdin.buffer.read(TEXT_LIMIT + 1)
             if len(raw) > TEXT_LIMIT:
-                raise ValueError("Direction text exceeds 8192 UTF-8 bytes")
+                raise ValueError("Message exceeds 8192 UTF-8 bytes")
             payload.update(role=args.role, text=raw.decode("utf-8"))
         result = request(payload)
     except UnicodeError:
-        result = {"status": "rejected", "message": "Direction text must be valid UTF-8"}
+        result = {"status": "rejected", "message": "Message must be valid UTF-8"}
     except ValueError as error:
         result = {"status": "rejected", "message": str(error)}
     print(json.dumps(result))

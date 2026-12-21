@@ -9,6 +9,8 @@ import time
 import uuid
 from task_ready_rpc_driver import run, prepare_ready, create_tickets, append, rough_idea, REPO
 
+COORDINATOR_ANSWER = "Questionnaire answers:\n- Scope (scope): user selected: Fixture only [fixture]"
+
 pending_prompt = None
 awaiting_launch_answers = False
 
@@ -32,6 +34,8 @@ def watch_smoke(workspace, root, message, emit, session):
         return False
     if message.startswith("[Pivan session delivery]\n"):
         append(root / "watch-deliveries.jsonl", {"session": str(session), "prompt": message})
+        if (root / "coordinator-smoke").is_file():
+            record_coordinator_answer(workspace, message)
         assistant(emit, session, "Received session input.")
         return True
     if not message.startswith("watch "):
@@ -47,12 +51,33 @@ def watch_smoke(workspace, root, message, emit, session):
         assistant(emit, session, target)
     else:
         args = {"subscribe": ["task-subscribe", target], "list": ["task-subscriptions"],
-                "unsubscribe": ["task-unsubscribe", target], "message": ["task-message", target, "--stdin"]}[command]
-        result = subprocess.run(["pivan-harness", *args], cwd=workspace, input="Follow the agreed fixture plan.",
-                                capture_output=True, text=True, timeout=15)
+                "unsubscribe": ["task-unsubscribe", target], "message": ["task-message", target, "--stdin"],
+                "start": ["task-start", target], "resume": ["task-start", target, "--resume"],
+                "answer": ["task-message", target, "--role", "implementation", "--stdin"]}[command]
+        result = subprocess.run(["pivan-harness", *args], cwd=workspace,
+                                input=COORDINATOR_ANSWER if command == "answer" else "Follow the agreed fixture plan.",
+                                capture_output=True, text=True, timeout=28)
         append(root / "watch-commands.jsonl", {"session": str(session), "command": command, "result": json.loads(result.stdout), "exit": result.returncode})
         assistant(emit, session, "Task session command recorded.")
     return True
+
+
+def bound_fixture_task(workspace):
+    origin = Path(os.environ["PIVAN_TASK_START_CHANNEL"])
+    task = Path(json.loads((origin / "start-context.json").read_text())["taskPath"]).resolve(strict=True)
+    assert task.is_relative_to(workspace / "epics")
+    return task
+
+
+def record_coordinator_answer(workspace, message):
+    lines = message.splitlines()
+    for heading, content in zip(lines, lines[1:]):
+        if heading.startswith("Operator decision via coordinator ") and json.loads(content).get("text") == COORDINATOR_ANSWER:
+            task = bound_fixture_task(workspace)
+            sender = heading.removeprefix("Operator decision via coordinator ").removesuffix(":")
+            subprocess.run(["pivan-harness", "trace", "append", str(task / "trace.md"),
+                            "--bullet", f"Decision: Fixture only (operator via coordinator {sender})."],
+                           cwd=workspace, check=True, capture_output=True, timeout=10)
 
 
 def handle(workspace, root, message, emit, session, model, thinking):
@@ -61,6 +86,15 @@ def handle(workspace, root, message, emit, session, model, thinking):
         return
     if session.name.startswith("kanban__"):
         append(root / "implementation.jsonl", {"session": str(session), "model": model["id"], "thinking": thinking})
+        if (root / "coordinator-smoke").is_file():
+            task = bound_fixture_task(workspace)
+            append(root / "coordinator-worker-inputs.jsonl", {"task": task.name, "text": message})
+            if message == "Continue from where you left off.":
+                assistant(emit, session, "Fixture automatic continue received.")
+            else:
+                questionnaire = {"type": "pivan-questionnaire", "title": "Fixture scope", "questions": [
+                    {"id": "scope", "label": "Scope", "prompt": "Which scope?", "options": [{"value": "fixture", "label": "Fixture only"}]}]}
+                assistant(emit, session, "```json\n" + json.dumps(questionnaire) + "\n```")
         return
     if message == "discover models":
         result = subprocess.run(["pivan-harness", "models"], cwd=workspace,

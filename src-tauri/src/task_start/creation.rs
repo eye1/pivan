@@ -91,16 +91,13 @@ impl Requests {
     }
 }
 impl Channel {
-    pub(crate) fn watch_creator(&self, id: &str) -> bool {
-        !self.flags.invalidated
-            && self
-                .creation
-                .attempts
-                .get(id)
-                .is_some_and(|(request, result)| {
-                    !request.no_subscribe
-                        && matches!(result["status"].as_str(), Some("launching" | "started"))
-                })
+    pub(crate) fn creator_subscription_choice(&self, id: &str) -> Option<bool> {
+        if self.flags.invalidated {
+            return None;
+        }
+        let (request, result) = self.creation.attempts.get(id)?;
+        matches!(result["status"].as_str(), Some("launching" | "started"))
+            .then_some(!request.no_subscribe)
     }
 
     fn creator_observable(&self, workspace: &Path) -> Result<(), String> {

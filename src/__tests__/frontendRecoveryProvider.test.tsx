@@ -224,6 +224,7 @@ function assertReadOnlyAttachment() {
       !command.startsWith("frontend_recovery_") &&
       ![
         "pi_rpc_send_raw",
+        "pi_rpc_operator_delegation",
         "get_tool_boundary_guard_enabled",
         "get_pivan_worktree_root_info",
         "source_browser",
@@ -236,6 +237,8 @@ function assertReadOnlyAttachment() {
   for (const [command, args] of invoke.mock.calls) {
     if (command === "pi_rpc_send_raw") expect(JSON.parse(String(args?.json)).type).toMatch(/^get_/);
     if (command === "source_browser") expect(args).toEqual({ request: { operation: "catalog" } });
+    if (command === "pi_rpc_operator_delegation")
+      expect(args).toStrictEqual({ sessionId: expect.any(String) });
   }
 }
 

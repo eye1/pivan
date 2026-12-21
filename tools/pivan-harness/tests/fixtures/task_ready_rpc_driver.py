@@ -191,7 +191,10 @@ def run(prompt_handler=None):
                     name = entry["name"]
             data = {"sessionPath": str(session)}
         if kind == "get_state":
-            data = {"sessionName": name, "sessionFile": str(session), "sessionId": session.stem, "isStreaming": running.is_set(), "model": model, "thinkingLevel": thinking, "messageCount": 0}
+            with queue_lock:
+                data = {"sessionName": name, "sessionFile": str(session), "sessionId": session.stem,
+                        "isStreaming": running.is_set(), "isCompacting": False, "pendingMessageCount": len(followups),
+                        "model": model, "thinkingLevel": thinking, "messageCount": 0}
         elif kind == "get_available_models":
             data = {"models": catalog}
         elif kind == "get_available_thinking_levels":

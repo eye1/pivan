@@ -11,6 +11,21 @@ import { normalizePiThinkingLevels } from "../lib/piThinkingCapabilities";
 import { invalidatePiSessionMutation, serializeSessionMutation } from "./piRpcMutations";
 import { decodePiRpcPreSpawnRejection } from "../shared/piRpcStartup";
 
+export type PiOperatorDelegation = { revision: string; enabled: boolean };
+
+export function piRpcOperatorDelegation(sessionId: string, change?: PiOperatorDelegation) {
+  return invoke<PiOperatorDelegation | null>("pi_rpc_operator_delegation", {
+    sessionId,
+    ...(change ? { change } : {}),
+  });
+}
+
+export function listenPiOperatorDelegation(sessionId: string, onChange: () => void) {
+  return listen<string>("pi-rpc:operator-delegation-changed", ({ payload }) => {
+    if (payload === sessionId) onChange();
+  });
+}
+
 export type PiRpcShellContext = {
   taskPath?: string | null;
   epicId?: string | null;

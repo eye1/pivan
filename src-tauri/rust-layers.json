@@ -215,8 +215,8 @@
     },
     {
       "path": "src/task_start_ops.rs",
-      "bytes": 8130,
-      "reason": "Route successful native Start and chain approval outcomes to the observational subscription owner without sharing Start consent."
+      "bytes": 8513,
+      "reason": "Connect the existing native Start operation to the live coordinator authority and subscription ports at composition."
     },
     {
       "path": "src/storage_usage/scan/incremental/roots/cycle.rs",
@@ -225,8 +225,8 @@
     },
     {
       "path": "src/lib.rs",
-      "bytes": 14249,
-      "reason": "Wire native chat-drop commands, event admission and the debug-only disposable fixture at the Tauri composition root."
+      "bytes": 14304,
+      "reason": "Register the session UI's operator-delegation command at the Tauri composition root."
     }
   ]
 }

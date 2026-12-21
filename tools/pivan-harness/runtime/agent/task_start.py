@@ -1,13 +1,15 @@
 from pathlib import Path
 import time
+from uuid import uuid4
 
 from task_channel_io import canonical_channel, channel_value
 from task_channel_records import START_REQUEST_LIMIT, TASK_METADATA_LIMIT, publish, read_record
 from task_start_policy import (
-    check_selection_capability, check_snapshot_visit, finalizer_released_run, start_request,
+    check_selection_capability, check_snapshot_visit, delegation_grant, finalizer_released_run, start_request,
     successor_reference, validate_operator_message, validate_task_reference,
 )
 from task_successor import complete as complete_successor
+from task_watch import inbox as watch_inbox, request as watch_request
 
 
 def context():
@@ -49,14 +51,37 @@ def snapshot(task, workspace):
 def request(task, operator_message, action, wait=15, selection=None, no_subscribe=False):
     channel, binding = context()
     check_selection_capability(binding, selection)
-    workspace = Path(binding["workspaceRoot"])
-    task = canonical(task, workspace)
     message = read_record(channel / "operator-message.json")["id"] if operator_message == "latest" else operator_message
     validate_operator_message(message)
+    return submit(channel, binding, task, action, wait, selection, no_subscribe, message=message)
+
+
+def delegated_request(task, action, no_subscribe=False, wait=15):
+    try:
+        directory = watch_inbox()
+        binding = read_record(directory.parent / "start-context.json")
+    except (OSError, ValueError, TypeError):
+        return None
+    if binding.get("coordinatorStart") != 1:
+        return None
+    outcome = watch_request({"action": "delegation"}, directory=directory)
+    if outcome.get("status") != "ok":
+        return {"status": "rejected", "message": "Could not read the native Act as operator grant; no Start request was published."}
+    grant_id = delegation_grant(outcome)
+    if grant_id is None:
+        return None
+    return submit(directory.parent, binding, task, action, wait, None, no_subscribe, grant_id=grant_id)
+
+
+def submit(channel, binding, task, action, wait, selection, no_subscribe, *, message=None, grant_id=None):
+    workspace = Path(binding["workspaceRoot"])
+    task = canonical(task, workspace)
     identity = task.stat()
+    include_chain = action == "approve-chain" or (grant_id is not None and action == "revoke")
     payload = start_request(str(task), f"{identity.st_dev}:{identity.st_ino}", message, action,
-                            snapshot(task, workspace) if action == "approve-chain" else [], selection,
-                            no_subscribe and (channel / "session-watch-v1" / "capability.json").is_file())
+                            snapshot(task, workspace) if include_chain else [], selection,
+                            no_subscribe and (channel / "session-watch-v1" / "capability.json").is_file(),
+                            grant_id=grant_id, nonce=uuid4().hex if grant_id else None)
     publish(channel / f"request-{payload['id']}.json", payload, limit=START_REQUEST_LIMIT)
     outcome = channel / f"outcome-{payload['id']}.json"
     deadline = time.monotonic() + wait

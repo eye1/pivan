@@ -641,15 +641,15 @@ own their private binding and outcome records.
   lives in an app-owned store outside the creator's channel. The channel mutex spans
   verification and outcome persistence. Finishing planner v1 is not confirmation
   that a session started.
-- **Operator start:** native message registration, live-reference capacity,
-  invalidation, request reads and duplicate-attempt ownership stay in `Channel`.
-  Application validates native message membership and fresh directory identity,
-  applies the explicit start/approve/revoke intent and sequences launch/finish.
-  `StartAttempt` is neither Clone nor serializable. The channel mutex spans request
-  revalidation, dispatcher identity, helper readiness, in-memory commitment, fsynced
-  outcome and spawn. Persistence failure retains in-memory launching state; spawn
-  failure retains uncertain state and durable launching evidence. Only confirmed
-  target session linkage finishes as started.
+- **Start/Resume:** `Channel` bounds native chat references and owns attempts.
+  The Pi registry lends coordinator scope without giving this adapter grant control.
+  Application validates provenance and fresh directory identity, applies the
+  action and sequences launch and finish. `StartAttempt` is neither Clone nor
+  serializable. The channel mutex spans revalidation, dispatcher identity, Start
+  readiness or exact Resume run/transcript, commitment, fsynced outcome and spawn.
+  Persistence failure retains the in-memory commitment; spawn failure retains
+  uncertain state and durable launching evidence. Only confirmed target session
+  linkage finishes as started.
 - **Successors:** read-only `ChainRead` traversal has no approval, claim or launch
   capability. Application owns pending/claim/verify/begin/finish and final launch
   transitions over borrowed ledger evidence. `SuccessorEvidence` is implemented
