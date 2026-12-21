@@ -325,31 +325,12 @@ button.task-inline-link {
   position: relative;
 }
 
-.session-tool-boundary-guard-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 12px;
-  color: var(--text-heading);
-  cursor: pointer;
-}
-
 .session-tool-boundary-guard-help {
   position: absolute;
   width: 1px;
   height: 1px;
   overflow: hidden;
   clip-path: inset(50%);
-}
-
-.session-tool-boundary-guard input {
-  flex-shrink: 0;
-  cursor: pointer;
-}
-
-.session-tool-boundary-guard input:disabled {
-  color: var(--text-muted);
-  cursor: not-allowed;
 }
 
 .session-tool-boundary-guard-error {

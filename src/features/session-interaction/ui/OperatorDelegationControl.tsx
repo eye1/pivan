@@ -62,7 +62,7 @@ export function OperatorDelegationControl({ sessionId }: { sessionId: string }) 
     <>
       {view ? (
         <button
-          className="pi-operator-delegation"
+          className="session-state-control"
           type="button"
           aria-label="Act as operator"
           aria-pressed={view.enabled}
@@ -70,7 +70,7 @@ export function OperatorDelegationControl({ sessionId }: { sessionId: string }) 
           title="This session can decide for you on tasks it created or watches."
           onClick={() => void toggle()}
         >
-          Act as operator · {view.enabled ? "On" : "Off"}
+          Act as operator <span aria-hidden="true">{view.enabled ? "✓" : "○"}</span>
         </button>
       ) : null}
       {error ? <span role="alert">{error}</span> : null}

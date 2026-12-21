@@ -269,15 +269,14 @@ in the human draft or saved-history view.
 
 ## Per-session tool-boundary guard
 
-The visibly labeled **Tool-boundary guard** checkbox at the far right of the outer
+The visibly labeled **Tool-boundary guard** toggle button at the far right of the outer
 Cockpit header controls only the originating live string RPC identity, including
-taskless sessions. Its native label also activates the enabled checkbox exactly once.
-Complete help and Copy open on 1000 ms widget hover or immediate focus,
-without a separate info button, native-title duplication, focus theft or checkbox
-writes. The disabled label remains a keyboard help target; the enabled checkbox is
-the label's only sequential keyboard stop. Copy/Close/Escape do not toggle it.
-The checkbox's full accessible description retains next-call effects, macOS privacy
-prompts and unchanged other permissions. Unknown/disconnected targets are disabled. The session Redux owner
+taskless sessions. Complete help and Copy open on 1000 ms widget hover or immediate focus,
+without a separate info button, native-title duplication, focus theft or guard writes.
+The unavailable button remains a keyboard help target. Copy/Close/Escape do not toggle it.
+Its full accessible description retains next-call effects, macOS privacy prompts and
+unchanged other permissions. Unknown/disconnected targets are unavailable, and unknown
+state is not presented as confirmed. The session Redux owner
 projects confirmed native state, pending desired value and retryable error; a
 connection generation and originating cockpit mapping reject late results after
 close, reconnect or remapping. Selection/task changes never write configuration.
@@ -291,7 +290,7 @@ disabling this guard does not authorize filesystem access or enable cache warmin
 Baseline parses shell operands and blocks only protected locations and broad-parent
 traversal; targeted non-protected app data and bundled guidance are allowed. Parser
 failure uses a notified literal fallback, not the strict allow-list. Internal,
-explicit per-live-session shadow/strict modes do not change this checkbox. The
+explicit per-live-session shadow/strict modes do not change this toggle. The
 native-owned config and generated startup contract bind the existing Bash delegate
 before execution; unknown/error strict decisions do not downgrade to baseline.
 [Policy, support, replay, limits and rollback](tool-boundary-guard.md) own the location

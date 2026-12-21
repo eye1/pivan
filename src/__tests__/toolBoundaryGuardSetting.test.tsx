@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { TaskCockpitHeader } from "../features/cockpit/ui/TaskCockpitShell";
@@ -55,39 +54,18 @@ const control = (sessionId = "A", cockpitSessionId = 1) => (
 );
 
 describe("session tool-boundary guard", () => {
-  it("leaves the guard checkbox accent to the native default", () => {
-    const style = document.createElement("style");
-    style.textContent = readFileSync("src/styles/50-task-cockpit.css", "utf8");
-    document.head.append(style);
-    try {
-      const rules = Array.from(style.sheet!.cssRules).filter(
-        (rule): rule is CSSStyleRule =>
-          "selectorText" in rule && rule.selectorText === ".session-tool-boundary-guard input",
-      );
-      expect(rules).toHaveLength(1);
-      expect(rules[0].style.getPropertyValue("accent-color")).toBe("");
-    } finally {
-      style.remove();
-    }
-  });
-
-  it("places a visibly labeled checkbox after the taskless title, with focus help and one native label toggle", async () => {
+  it("places a labeled toggle after the taskless title, with focus help and one toggle", async () => {
     const store = connectedStore();
     const view = renderWithProviders(control(), { store });
-    const toggle = screen.getByRole("checkbox", { name: "Tool-boundary guard" });
-    await waitFor(() => expect(toggle).toBeEnabled());
+    const toggle = screen.getByRole("button", { name: "Tool-boundary guard" });
+    await waitFor(() => expect(toggle).toHaveAttribute("aria-disabled", "false"));
     expect(screen.getByText("No live task")).toBeInTheDocument();
     expect(view.container.querySelector(".task-cockpit-header")?.lastElementChild).toHaveClass(
       "session-tool-boundary-guard",
     );
-    expect(toggle).toBeChecked();
-    expect(screen.getAllByRole("checkbox")).toHaveLength(1);
-    expect(screen.getByLabelText("Tool-boundary guard", { selector: "input" })).toBe(toggle);
-    const label = screen.getByText("Tool-boundary guard", { selector: "label span" });
-    expect(label).toBeVisible();
-    expect(label.closest("label")).toContainElement(toggle);
+    expect(toggle).toHaveAttribute("aria-pressed", "true");
+    expect(toggle).toBeVisible();
     expect(toggle).not.toHaveAttribute("tabindex", "-1");
-    expect(label.closest("label")).toHaveAttribute("tabindex", "-1");
     expect(toggle).toHaveAccessibleDescription(
       /this session.*next tool call.*macOS privacy prompts.*other policies.*start or resume; not saved/,
     );
@@ -97,8 +75,8 @@ describe("session tool-boundary guard", () => {
     expect(
       await screen.findByText(/Tool-boundary guard: blocks/, { selector: ".status-details-line" }),
     ).toBeInTheDocument();
-    fireEvent.click(label);
-    await waitFor(() => expect(toggle).not.toBeChecked());
+    fireEvent.click(toggle);
+    await waitFor(() => expect(toggle).toHaveAttribute("aria-pressed", "false"));
     expect(publish).toHaveBeenCalledExactlyOnceWith("A", false);
     expect(localStorage.getItem("pivan.tool-boundary-guard-enabled")).toBeNull();
   });
@@ -108,8 +86,8 @@ describe("session tool-boundary guard", () => {
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
     const store = connectedStore();
     renderWithProviders(control(), { store });
-    const toggle = screen.getByRole("checkbox", { name: "Tool-boundary guard" });
-    await waitFor(() => expect(toggle).toBeEnabled());
+    const toggle = screen.getByRole("button", { name: "Tool-boundary guard" });
+    await waitFor(() => expect(toggle).toHaveAttribute("aria-disabled", "false"));
     openIndicatorDetails(toggle);
     expect(toggle).toHaveFocus();
     const copy = await screen.findByRole("button", { name: "Copy details" });
@@ -118,7 +96,7 @@ describe("session tool-boundary guard", () => {
     expect(await screen.findByRole("button", { name: "Copied" })).toBeInTheDocument();
     expect(writeText).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("next tool call"));
     expect(publish).not.toHaveBeenCalled();
-    expect(toggle).toBeChecked();
+    expect(toggle).toHaveAttribute("aria-pressed", "true");
     fireEvent.keyDown(copy, { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
   });
@@ -137,24 +115,22 @@ describe("session tool-boundary guard", () => {
           harnessSlice.actions.piRpcSessionRegistered({ cockpitSessionId: 1, rpcSessionId: "B" }),
         );
       const view = renderWithProviders(control(), { store });
-      const toggle = screen.getByRole("checkbox", { name: "Tool-boundary guard" });
+      const toggle = screen.getByRole("button", { name: "Tool-boundary guard" });
       if (state === "pending") {
         publish.mockReturnValueOnce(pending.promise);
-        fireEvent.click(screen.getByText("Tool-boundary guard", { selector: "label span" }));
+        fireEvent.click(toggle);
         expect(publish).toHaveBeenCalledExactlyOnceWith("A", false);
         expect(toggle).toHaveAttribute("aria-busy", "true");
       }
-      expect(toggle).toBeDisabled();
+      expect(toggle).toHaveAttribute("aria-disabled", "true");
       const writes = publish.mock.calls.length;
-      const label = screen
-        .getByText("Tool-boundary guard", { selector: "label span" })
-        .closest("label")!;
-      expect(label).toHaveAttribute("tabindex", "0");
-      openIndicatorDetails(label);
+      openIndicatorDetails(toggle);
       expect(screen.getByRole("dialog")).toHaveTextContent("macOS privacy prompts");
-      fireEvent.click(label);
+      fireEvent.click(toggle);
       expect(publish).toHaveBeenCalledTimes(writes);
-      expect(toggle).toBeChecked();
+      if (["unknown", "connecting", "disconnected"].includes(state))
+        expect(toggle).not.toHaveAttribute("aria-pressed");
+      else expect(toggle).toHaveAttribute("aria-pressed", "true");
       view.unmount();
       pending.resolve(false);
     },
@@ -182,12 +158,12 @@ describe("session tool-boundary guard", () => {
   it("retains confirmed state on failure with explicit desired-value retry", async () => {
     const store = connectedStore();
     renderWithProviders(control(), { store });
-    const toggle = screen.getByRole("checkbox", { name: "Tool-boundary guard" });
-    await waitFor(() => expect(toggle).toBeEnabled());
+    const toggle = screen.getByRole("button", { name: "Tool-boundary guard" });
+    await waitFor(() => expect(toggle).toHaveAttribute("aria-disabled", "false"));
     publish.mockRejectedValueOnce(new Error("publication failed"));
     fireEvent.click(toggle);
     expect(await screen.findByRole("alert")).toHaveTextContent("publication failed");
-    expect(toggle).toBeChecked();
+    expect(toggle).toHaveAttribute("aria-pressed", "true");
     const retry = screen.getByRole("button", { name: "Retry guard update" });
     expect(retry.closest("label")).toBeNull();
     fireEvent.click(retry);
@@ -196,7 +172,7 @@ describe("session tool-boundary guard", () => {
       ["A", false],
       ["A", false],
     ]);
-    expect(toggle).not.toBeChecked();
+    expect(toggle).toHaveAttribute("aria-pressed", "false");
   });
 
   it.each(["removed", "reconnected", "disconnected", "remapped"])(
@@ -231,16 +207,16 @@ describe("session tool-boundary guard", () => {
     publish.mockImplementation(async (id, enabled) => (values[id] = enabled));
     const store = connectedStore();
     const view = renderWithProviders(control(), { store });
-    const toggle = screen.getByRole("checkbox", { name: "Tool-boundary guard" });
-    await waitFor(() => expect(toggle).toBeEnabled());
+    const toggle = screen.getByRole("button", { name: "Tool-boundary guard" });
+    await waitFor(() => expect(toggle).toHaveAttribute("aria-disabled", "false"));
     fireEvent.click(toggle);
-    await waitFor(() => expect(toggle).not.toBeChecked());
+    await waitFor(() => expect(toggle).toHaveAttribute("aria-pressed", "false"));
     view.rerender(control("B", 2));
-    await waitFor(() => expect(toggle).toBeEnabled());
-    expect(toggle).toBeChecked();
+    await waitFor(() => expect(toggle).toHaveAttribute("aria-disabled", "false"));
+    expect(toggle).toHaveAttribute("aria-pressed", "true");
     view.rerender(control());
-    await waitFor(() => expect(toggle).toBeEnabled());
-    expect(toggle).not.toBeChecked();
+    await waitFor(() => expect(toggle).toHaveAttribute("aria-disabled", "false"));
+    expect(toggle).toHaveAttribute("aria-pressed", "false");
     expect(publish).toHaveBeenCalledTimes(1);
   });
 

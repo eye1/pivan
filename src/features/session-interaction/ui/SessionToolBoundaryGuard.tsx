@@ -42,25 +42,22 @@ export function SessionToolBoundaryGuard({
         hint="Next-call guard; turning off may cause macOS privacy prompts."
         tooltip={HELP}
       >
-        <label
-          className="session-tool-boundary-guard-label"
-          tabIndex={!connected || busy || guard?.enabled == null ? 0 : -1}
+        <button
+          className="session-state-control"
+          type="button"
+          aria-label="Tool-boundary guard"
+          aria-describedby={helpId}
+          aria-busy={busy}
+          aria-pressed={guard?.enabled ?? undefined}
+          aria-disabled={!connected || busy || guard?.enabled == null}
+          onClick={() => {
+            if (connected && !busy && guard?.enabled != null)
+              void dispatch(applyToolBoundaryGuard(sessionId, cockpitSessionId, !guard.enabled));
+          }}
         >
-          <input
-            type="checkbox"
-            aria-label="Tool-boundary guard"
-            aria-describedby={helpId}
-            aria-busy={busy}
-            checked={guard?.enabled ?? true}
-            disabled={!connected || busy || guard?.enabled == null}
-            onChange={(event) =>
-              void dispatch(
-                applyToolBoundaryGuard(sessionId, cockpitSessionId, event.target.checked),
-              )
-            }
-          />
-          <span>Tool-boundary guard</span>
-        </label>
+          Tool-boundary guard{" "}
+          <span aria-hidden="true">{guard?.enabled == null ? "?" : guard.enabled ? "✓" : "○"}</span>
+        </button>
       </CopyableStatusTooltip>
       {guard?.error && (
         <div role="alert" className="session-tool-boundary-guard-error">
