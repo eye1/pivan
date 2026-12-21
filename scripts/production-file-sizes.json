@@ -8,7 +8,7 @@
     },
     {
       "path": "scripts/check-rust-backend-guardrails.py",
-      "bytes": 62500,
+      "bytes": 62451,
       "reason": "The existing backend entrypoint dispatches layer reports, shares test placement and ownership, and enforces the outer file ratchet without moving existing checks."
     },
     {
