@@ -33,7 +33,10 @@ Read [compiler reuse/admission](#checkout-local-compiler-reuse-and-admission) wh
 
 Default: **targeted local evidence for publication, required hosted success before merge**:
 
-- **Before pushing, opening or updating a PR**, run new and changed tests, affected and adjacent regressions, impact-selected type/lint/build guards and current smoke. The enabled pre-push hook uses `python3` from `PATH` to check code comments, ADR code locations, harness layers, production file sizes, doc budgets, Markdown links and Python lint (skipped if Ruff is not importable; see [checkout setup](contributor-setup.md#prepare-a-checkout)). Run the same guards; only the Markdown link check limits its scan to tracked files. The hook reports all failures with paths and refuses the push, except for ref deletions alone. Review the whole branch, incoming base, dirty/untracked/renamed/deleted inputs and toolchain/environment; record why the checks suffice. Hosted checks may still be pending at publication.
+- **Before pushing, opening or updating a PR**, run new and changed tests, affected and adjacent regressions, impact-selected type/lint/build guards and current smoke. Review the whole branch, incoming base, local changes (including untracked, renamed and deleted files), and toolchain/environment; record why the checks suffice. Hosted checks may still be pending at publication.
+  - The enabled pre-push hook checks code comments, ADR code locations, harness layers, production file sizes, doc budgets, Markdown links and Python lint. Run the same guards; only Markdown links are limited to tracked files.
+  - Run the hosted ratchets for changed languages: Rust (`python3 scripts/check_rust_lint.py`), Python (`python3 scripts/check_python_dead_code.py`), frontend (`npx knip --production`). The hook uses pushed ranges (new refs start at the merge-base with local `origin/main`). Unknown scope runs all three, docs-only changes run none, and ref deletions alone skip the hook.
+  - The hook checks the current checkout with PATH Python, reports failures together and refuses the push. Missing tools print an install hint, not a pass. See the [pinned setup](contributor-setup.md#prepare-a-checkout).
 - **Unresolved substantive targeted failures and required smoke failures block publication** and route to diagnosis and repair.
 - **Full local CI is exceptional.** Record a concrete necessity, or an independently applicable explicit saved requirement, before invoking it. Classifier escalation, task type, base sync or a failed broad run alone does not mandate a full local suite or retry. Selecting a targeted set never claims a complete-profile pass.
 
@@ -46,8 +49,6 @@ npm run ci:local-full:applicability    # diff origin/main...HEAD plus local chan
 ```
 
 Both tiers include committed, staged, unstaged and untracked changes against `origin/main`, including both rename sides. Neutral docs/fragments do not broaden a single-domain profile; mixed, unknown or failed discovery stays conservative. **Embedded skills, Pi, icons and public resources remain production inputs**, even as Markdown or under docs. Local tiers are non-coverage; missing prerequisites and failed stages block.
-
-Profile, stage and path inventories live in [`LocalCiDecision`, `FAST_STAGES`, `FINAL_STAGES`, `is_app_assembly_input`](../scripts/local_full_ci_applicability.py), the [classifier](../scripts/ci_path_classifier.py), [runner](../scripts/local-full-ci.sh) and [regression tests](../scripts/tests/test_local_full_ci_applicability.py). Use applicability output, not a prose whitelist: it selects profiles, **not evidence sufficiency**.
 
 Two additions apply on top of the selected profile:
 
@@ -229,6 +230,8 @@ Rendering and reference checks cannot establish whether a model follows an instr
 ## CI infrastructure reference
 
 Runner, classifier, environment-isolation, toolchain/preflight and hosted-job changes read the complete [CI infrastructure](ci-infrastructure.md) page, which also owns local timing diagnostics and serial Rust test-cost attribution. Inspect current source and tests before changing behavior; code is not authority to waive policy.
+
+Profile, stage and path inventories live in [`LocalCiDecision`, `FAST_STAGES`, `FINAL_STAGES`, `is_app_assembly_input`](../scripts/local_full_ci_applicability.py), the [classifier](../scripts/ci_path_classifier.py), [runner](../scripts/local-full-ci.sh) and [regression tests](../scripts/tests/test_local_full_ci_applicability.py). Use applicability output, not a prose whitelist: it selects profiles, **not evidence sufficiency**.
 
 ## Isolated focused checks and failure recovery
 

@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 import venv
@@ -186,6 +187,11 @@ class Entrypoint(unittest.TestCase):
 class PrePushHook(unittest.TestCase):
     domain = "tools/pivan-harness/domain.py"
     adr = "docs/adr/0001-fixture.md"
+    ratchet_paths = {
+        "Python dead code": domain,
+        "production Knip": "src/view.ts",
+        "Rust Clippy": "src-tauri/src/lib.rs",
+    }
 
     def setUp(self):
         directory = tempfile.TemporaryDirectory(prefix="pre-push ")
@@ -202,8 +208,10 @@ class PrePushHook(unittest.TestCase):
         self.git("config", "core.hooksPath", ".githooks")
         scripts = ("check_no_comments", "check_adr_code_locations", "check_harness_layers",
                    "check_production_file_sizes", "check_doc_budgets", "check_markdown_links", "check_python_lint",
-                   "python_locking", "python_test_separation", "locking_contract", "python_ast_paths")
-        for path in (".githooks/pre-push", lint.CONFIG, lint.PIN_FILE,
+                   "python_locking", "python_test_separation", "locking_contract", "python_ast_paths",
+                   "pre_push_ratchet_scope", "local_full_ci_applicability", "ci_path_classifier", "doc_test_inputs",
+                   "cargo_worktree")
+        for path in (".githooks/pre-push", "scripts/cargo_worktree.sh", lint.CONFIG, lint.PIN_FILE,
                      *(f"scripts/{name}.py" for name in scripts)):
             destination = self.repo / path
             destination.parent.mkdir(exist_ok=True)
@@ -222,9 +230,57 @@ class PrePushHook(unittest.TestCase):
         }))
         self.write("scripts/locking-contract-exceptions.json", '{"schemaVersion": 1, "exceptions": []}\n')
         self.write("scripts/production-file-sizes.json", '{"schemaVersion": 1, "entries": []}\n')
+        self.write("scripts/doc-test-inputs.json", '{"schemaVersion": 1, "inputs": []}\n')
         self.ruff_version = lint.pinned_version(self.repo)
         self.write_lint_manifest()
+        self._install_ratchet_probes(root)
         self.commit("guard")
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+
+    def _install_ratchet_probes(self, root):
+        bin_dir = root / "bin"
+        bin_dir.mkdir()
+        self.ratchet_log = root / "ratchets.log"
+        self.env.update(PATH=str(bin_dir) + os.pathsep + self.env["PATH"],
+                        FIXTURE_PYTHON=sys.executable, RATCHET_LOG=str(self.ratchet_log),
+                        RATCHET_TOOLS="missing", RATCHET_STATUS="0")
+        for command, script in {
+            "python3": '''if [ "$*" = '-I -c import vulture' ]; then
+  test "$RATCHET_TOOLS" = installed
+  exit $?
+fi
+exec "$FIXTURE_PYTHON" "$@"
+''',
+            "cargo": '''test "$RUSTUP_AUTO_INSTALL" = 0 && test "$*" = 'clippy --version' && test "$RATCHET_TOOLS" = installed
+''',
+            "node": '''test "$1" = -e && test "$RATCHET_TOOLS" = installed
+''',
+            "npx": '''test "$*" = 'knip --production' && test "$npm_config_offline" = true || exit 2
+printf '%s\\n' 'production Knip' >> "$RATCHET_LOG"
+printf '%s\\n' 'production Knip fixture finding' >&2
+exit "$RATCHET_STATUS"
+''',
+        }.items():
+            path = bin_dir / command
+            path.write_text("#!/bin/sh\n" + script)
+            path.chmod(0o755)
+        self.write(".gitignore", "node_modules/\n*.pyc\n")
+        self.write("node_modules/.bin/knip", "")
+        (self.repo / "node_modules/.bin/knip").chmod(0o755)
+        for name, label in (("check_python_dead_code", "Python dead code"), ("check_rust_lint", "Rust Clippy")):
+            self.write(f"scripts/{name}.py", f'''import os
+from pathlib import Path
+
+with Path(os.environ["RATCHET_LOG"]).open("a") as log:
+    print({label!r}, file=log)
+print({label + " fixture finding"!r})
+raise SystemExit(int(os.environ["RATCHET_STATUS"]))
+''')
+
+    def assert_ratchets(self, *expected):
+        calls = self.ratchet_log.read_text().splitlines() if self.ratchet_log.exists() else []
+        self.ratchet_log.unlink(missing_ok=True)
+        self.assertCountEqual(calls, expected)
 
     def write_lint_manifest(self, *entries):
         self.write(lint.MANIFEST, json.dumps({
@@ -255,6 +311,80 @@ class PrePushHook(unittest.TestCase):
 
     def push(self, *refspecs, cwd=None):
         return self.git("push", str(self.remote), *refspecs, cwd=cwd, check=False)
+
+    def test_only_pushed_languages_including_new_ref_and_both_rename_paths(self):
+        self.env["RATCHET_TOOLS"] = "installed"
+        for label, path in self.ratchet_paths.items():
+            with self.subTest(path=path):
+                self.write(path, "VALUE = 2\n" if path == self.domain else "\n")
+                self.commit(path)
+                result = self.push("HEAD:refs/heads/topic")
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assert_ratchets(label)
+        self.write("docs/guide.md", "# New docs\n")
+        self.commit("docs only after source changes")
+        result = self.push("HEAD:refs/heads/topic")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assert_ratchets()
+
+        self.write("scripts/python-dead-code.json", "{}\n")
+        self.commit("known Python ratchet input")
+        self.git("push", str(self.remote), "HEAD:refs/heads/topic")
+        self.assert_ratchets("Python dead code")
+        self.git("mv", "scripts/python-dead-code.json", "src/moved.json")
+        self.commit("rename across domains")
+        result = self.push("HEAD:refs/heads/topic")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assert_ratchets("Python dead code", "production Knip")
+
+    def test_multiple_updates_use_the_union_of_individual_ranges(self):
+        self.env["RATCHET_TOOLS"] = "installed"
+        base = self.git("rev-parse", "HEAD").stdout.strip()
+        self.write(self.ratchet_paths["production Knip"], "\n")
+        self.commit("frontend")
+        frontend = self.git("rev-parse", "HEAD").stdout.strip()
+        self.git("push", str(self.remote), f"{base}:refs/heads/web", f"{frontend}:refs/heads/native")
+        self.assert_ratchets("production Knip")
+        self.write(self.ratchet_paths["Rust Clippy"], "\n")
+        self.commit("Rust")
+        result = self.push(f"{frontend}:refs/heads/web", "HEAD:refs/heads/native")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assert_ratchets("production Knip", "Rust Clippy")
+
+    def test_docs_only_new_ref_and_ref_deletion_do_not_run_ratchets(self):
+        self.env["RATCHET_TOOLS"] = "installed"
+        self.write("docs/guide.md", "# New docs\n")
+        self.commit("docs only")
+        self.git("push", str(self.remote), "HEAD:refs/heads/topic")
+        self.assert_ratchets()
+        self.write(self.ratchet_paths["Rust Clippy"], "\n")
+        self.commit("not pushed")
+        self.git("push", str(self.remote), ":refs/heads/topic")
+        self.assert_ratchets()
+
+    def test_ambiguous_path_reports_all_findings_and_refuses(self):
+        self.env.update(RATCHET_TOOLS="installed", RATCHET_STATUS="1")
+        self.write("unknown.cfg", "\n")
+        self.commit("unknown input")
+        result = self.push("HEAD:refs/heads/topic")
+        self.assertNotEqual(result.returncode, 0, result.stderr)
+        for label in self.ratchet_paths:
+            self.assertIn(f"{label} fixture finding", result.stdout + result.stderr)
+        self.assert_ratchets(*self.ratchet_paths)
+        self.assertEqual(self.git("for-each-ref", cwd=self.remote).stdout, "")
+
+    def test_missing_base_and_tools_print_one_install_hint_per_ratchet_without_refusing(self):
+        self.git("update-ref", "-d", "refs/remotes/origin/main")
+        result = self.push("HEAD:refs/heads/topic")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Could not determine pushed paths", result.stderr)
+        for label, recipe in (("Python dead code", "-r scripts/python-dead-code-requirements.txt"),
+                              ("production Knip", "npm ci --no-audit --no-fund"),
+                              ("Rust Clippy", "rustup toolchain install")):
+            skips = [line for line in result.stderr.splitlines() if line.startswith(f"Skipping {label}:")]
+            self.assertEqual(len(skips), 1, result.stderr)
+            self.assertIn(recipe, skips[0])
+        self.assert_ratchets()
 
     def test_committed_comments_are_refused_with_path_and_line(self):
         cases = {"bad.mjs": "export {};\n// note\n", "bad.py": "x = 1\n# note\n",

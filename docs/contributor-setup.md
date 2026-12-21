@@ -120,6 +120,13 @@ python3 -m pip install --only-binary=:all: --no-deps -r installer/pivan-python-r
 The Vulture and Ruff pins are development-only tools for the [Python production-only
 dead-code check](dead-code.md#python-production-only-ratchet) and the
 [Python correctness lint](python-lint.md); neither ships in the installer runtime.
+Install the Rust/Clippy pin with `rustup toolchain install` from the checkout and
+refresh locked frontend dependencies with `npm ci --no-audit --no-fund`. The
+[pre-push hook](development-testing.md#validation) runs the matching hosted
+commands: `python3 scripts/check_rust_lint.py`,
+`python3 scripts/check_python_dead_code.py`, and `npx knip --production`.
+Keep the venv on `PATH` when pushing so the hook can find Vulture and Ruff.
+
 For managed sessions set `PIVAN_HARNESS_PYTHON` to the absolute `.venv/bin/python3`
 path. If a session startup hook reselects the managed interpreter in a new Bash, use
 `env -u BASH_ENV PIVAN_HARNESS_PYTHON="$(pwd)/.venv/bin/python3" /bin/bash scripts/local-full-ci.sh --final`.
