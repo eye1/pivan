@@ -260,8 +260,8 @@ fn append_user_activity(
     let text = message_content_text(message.get("content").unwrap_or(&JsonValue::Null));
     if delivery::delivery_body(&text).is_some() {
         let mut entry = serde_json::json!({"type":"status", "status":text, "ts":context.ts});
-        if let Some(delivery) = delivery::parse(&text) {
-            entry["delivery"] = serde_json::json!(delivery);
+        if let (Some(delivery), Some(fields)) = (delivery::parse(&text), entry.as_object_mut()) {
+            fields.insert("delivery".into(), serde_json::json!(delivery));
         }
         entries.push(entry);
         return;
