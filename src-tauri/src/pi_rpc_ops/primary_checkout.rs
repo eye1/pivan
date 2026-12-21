@@ -77,7 +77,7 @@ fn target_repository(task: &Path) -> Option<(String, String)> {
             expected_base(repo.base.as_deref()?)?.into(),
         ));
     }
-    let name = &allocations[0].name;
+    let name = &allocations.first()?.name;
     let mut base = None;
     for allocation in &allocations {
         if allocation.name != *name {
@@ -122,7 +122,7 @@ fn primary_segment(name: &str) -> Option<String> {
         segment.to_owned()
     } else {
         let digest = format!("{:x}", Sha256::digest(value.as_bytes()));
-        format!("{segment}-{}", &digest[..8])
+        format!("{segment}-{}", digest.get(..8)?)
     };
     (!matches!(normalized.as_str(), "." | ".." | "pivan-workspace")).then_some(normalized)
 }
@@ -141,7 +141,7 @@ fn primary_problem(git_dir: &Path, base: &str) -> Option<String> {
             return Some(format!("is on branch '{branch}'"));
         }
     } else if matches!(head.len(), 40 | 64) && head.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-        return Some(format!("is detached at {}", &head[..12]));
+        return Some(format!("is detached at {}", head.get(..12)?));
     } else {
         return None;
     }
