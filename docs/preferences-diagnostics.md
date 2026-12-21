@@ -71,8 +71,10 @@ authority is derived from prepared choices.
 
 In **App Settings → Workspace**, turn this on if the workspace can change Pivan’s own
 source, for example in a fork. The choice is saved locally per workspace and defaults
-Off for a new workspace root. Settings shows the last acknowledged value if a save fails;
-this is not a permission or a check that a source checkout exists. See
+Off for a new workspace root. Settings shows the last acknowledged value if a save fails.
+About [template repair](#about-workspace-template-observation) checks the saved choice
+before looking at local Pivan source or preparing a patch. The setting does not certify
+that a checkout exists or authorize editing or publishing it. See
 [session startup](session-launch-workflows.md#public-contracts-and-single-owners) for when
 new sessions pick up the choice.
 
@@ -243,8 +245,8 @@ retention is shorter than disposable retention. See
 ## About workspace-template observation
 
 About mounts a local `WorkspaceDriftIndicator` keyed by the selected Redux workspace
-root. Its hook loads only while About is open and on explicit Recheck; closing,
-reopening or changing roots invalidates late continuations. Checking clears earlier
+root. Its hook checks on open, on explicit **Recheck**, and after a confirmed workspace
+repair. Closing, reopening or changing roots invalidates late UI responses. Checking clears earlier
 results. Not checked, checking, clean, drift and unavailable remain distinct;
 unknown/error never means clean. Healthy status stays one compact row; actionable
 details expand explicitly and show at most eight owned paths or a bounded error.
@@ -255,8 +257,30 @@ native selection before/after observation. It reuses embedded scaffold ownership
 normalized-byte comparisons, reads only fixed owned paths (256 KiB each), rejects
 symlink components and returns I/O failure as unavailable. Mutable seeds and extras
 are not scanned. Prerequisite/setup checks remain unchanged; no Pi/auth probes,
-selection, writes, adoption or worker starts are performed. Native disposable fixtures
-and `workspaceDrift.test.tsx` protect these boundaries and stale-result isolation.
+selection, writes, adoption or worker starts are performed.
+
+When required files differ, **Repair** opens a read-only review for the selected
+workspace. A direction is suggested only when a file is missing or bounded local
+Git history explains a one-sided change from matching bytes. File timestamps,
+uncommitted bytes, divergent history and a local scaffold that differs from the
+running app do not determine direction. With **Pivan source available for changes**
+off, local source is not inspected and changed files have no suggested direction.
+
+Choose one file and confirm the effect. **Restore from app template** installs the
+running app's exact bytes, retaining any replaced original as the backup named
+in the result. It remains an explicit choice when direction is unclear. The
+ordinary check then reports any remaining drift. Stale or unsafe inputs require
+fresh review; if a repair fails after retaining the original, the result names
+its recovery path.
+
+**Prepare scaffold patch** is offered only for a workspace change explained by
+history and a verified local scaffold base. It uses the exact `pivan` checkout in
+the configured repositories root and its committed `HEAD` at the named GitHub
+origin (including forks; a differently named fork must identify Pivan as `upstream`).
+It does not fetch or use a dirty scaffold base. Confirm to review the patch text;
+copy and save it locally against the displayed base. It is not applied or staged,
+and does not change either checkout or clear drift. Missing workspace files do not
+become source deletions.
 
 ## Claude Code subscription
 

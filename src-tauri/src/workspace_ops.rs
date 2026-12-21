@@ -13,6 +13,8 @@ pub(crate) mod external_fallback;
 pub(crate) mod log_tail;
 mod screenshots;
 mod selection_compat;
+pub(crate) mod template_drift;
+pub(crate) mod template_repair;
 use adapters::NativeWorkspace;
 use pivan_application::workspace::{files, lifecycle};
 #[cfg(test)]
@@ -34,7 +36,7 @@ use pivan_domain::workspace::{WORKSPACE_SCRATCH_DIR, WORKSPACE_TOOLS_DIR};
 use serde::Serialize;
 use std::env;
 use std::fs::{self, OpenOptions};
-use std::io::{Read, Write};
+use std::io::Write;
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
@@ -506,30 +508,43 @@ fn sorted_workspace_entries(current_path: &Path) -> Result<Vec<fs::DirEntry>, St
     Ok(entries)
 }
 
-fn runtime_workspace_slot() -> &'static Mutex<Option<PathBuf>> {
-    static SLOT: OnceLock<Mutex<Option<PathBuf>>> = OnceLock::new();
-    SLOT.get_or_init(|| Mutex::new(None))
+#[derive(Default)]
+struct RuntimeWorkspaceSelection {
+    root: Option<PathBuf>,
+    revision: u64,
+}
+
+fn runtime_workspace_slot() -> &'static Mutex<RuntimeWorkspaceSelection> {
+    static SLOT: OnceLock<Mutex<RuntimeWorkspaceSelection>> = OnceLock::new();
+    SLOT.get_or_init(Mutex::default)
 }
 
 pub(crate) fn runtime_workspace_root() -> Option<PathBuf> {
     runtime_workspace_slot()
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .root
         .clone()
+}
+
+fn replace_runtime_workspace_root(path: Option<PathBuf>) {
+    let mut slot = runtime_workspace_slot()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    if slot.root != path {
+        slot.root = path;
+        slot.revision = slot.revision.wrapping_add(1);
+    }
 }
 
 fn set_runtime_workspace_root(path: PathBuf) {
     crate::frontend_recovery::workspace_changed(Some(path.to_string_lossy().into_owned()));
-    *runtime_workspace_slot()
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(path);
+    replace_runtime_workspace_root(Some(path));
 }
 
 fn clear_runtime_workspace_root() {
     crate::frontend_recovery::workspace_changed(None);
-    *runtime_workspace_slot()
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
+    replace_runtime_workspace_root(None);
     crate::workspace_scan::clear_cache();
 }
 
@@ -733,6 +748,13 @@ fn is_template_required_file(relative: &str) -> bool {
             .any(|prefix| relative.starts_with(prefix))
 }
 
+fn required_template_files() -> impl Iterator<Item = &'static WorkspaceScaffoldFile> {
+    WORKSPACE_SCAFFOLD_FILES.iter().filter(|file| {
+        file.ownership == WorkspaceScaffoldOwnership::ScaffoldOwned
+            && is_template_required_file(file.path)
+    })
+}
+
 fn normalize_template_file_bytes(bytes: &[u8]) -> &[u8] {
     let end = bytes.iter().rposition(|b| *b != b'\n').map_or(1, |i| i + 2);
     bytes.get(..end).unwrap_or(bytes)
@@ -774,123 +796,10 @@ fn collect_relative_files(
     Ok(())
 }
 
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct WorkspaceOwnedTemplateDriftReport {
-    workspace_root: String,
-    checked_required_file_count: usize,
-    missing_required_files: Vec<String>,
-    changed_required_files: Vec<String>,
-}
-
-pub(crate) fn run_workspace_template_check(
-    workspace_path: &str,
-) -> Result<WorkspaceOwnedTemplateDriftReport, String> {
-    let selected =
-        runtime_workspace_root().ok_or_else(|| "No runtime workspace is selected".to_string())?;
-    if selected != Path::new(workspace_path) {
-        return Err("Selected workspace changed; recheck the current workspace".to_string());
-    }
-    let mut report = check_owned_workspace_template(&selected)?;
-    report.workspace_root = workspace_path.to_string();
-    if runtime_workspace_root().as_ref() != Some(&selected) {
-        return Err("Selected workspace changed during template check".to_string());
-    }
-    Ok(report)
-}
-
-fn check_owned_workspace_template(
-    root: &Path,
-) -> Result<WorkspaceOwnedTemplateDriftReport, String> {
-    const MAX_OWNED_FILE_BYTES: u64 = 256 * 1024;
-    if !root.is_absolute() || !root.is_dir() {
-        return Err(
-            "Workspace template check requires an accessible absolute directory".to_string(),
-        );
-    }
-    let root = fs::canonicalize(root)
-        .map_err(|err| format!("Workspace template root unavailable: {err}"))?;
-    let mut report = WorkspaceOwnedTemplateDriftReport {
-        workspace_root: root.display().to_string(),
-        checked_required_file_count: 0,
-        missing_required_files: Vec::new(),
-        changed_required_files: Vec::new(),
-    };
-    for file in WORKSPACE_SCAFFOLD_FILES.iter().filter(|file| {
-        file.ownership == WorkspaceScaffoldOwnership::ScaffoldOwned
-            && is_template_required_file(file.path)
-    }) {
-        report.checked_required_file_count += 1;
-        let mut candidate = root.clone();
-        let mut missing = false;
-        for component in Path::new(file.path).components() {
-            candidate.push(component);
-            match fs::symlink_metadata(&candidate) {
-                Ok(metadata) if metadata.file_type().is_symlink() => {
-                    return Err(format!("Cannot check symlinked owned path: {}", file.path));
-                }
-                Ok(_) => {}
-                Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
-                    missing = true;
-                    break;
-                }
-                Err(err) => return Err(format!("Cannot inspect {}: {err}", file.path)),
-            }
-        }
-        if missing {
-            report.missing_required_files.push(file.path.to_string());
-            continue;
-        }
-        let canonical = fs::canonicalize(&candidate)
-            .map_err(|err| format!("Cannot resolve {}: {err}", file.path))?;
-        if !canonical.starts_with(&root) {
-            return Err(format!("Owned path escapes workspace: {}", file.path));
-        }
-        if !fs::metadata(&canonical)
-            .map_err(|err| err.to_string())?
-            .is_file()
-        {
-            return Err(format!("Owned path is not a regular file: {}", file.path));
-        }
-        let mut options = OpenOptions::new();
-        options.read(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            options.custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW);
-        }
-        let input = options
-            .open(&canonical)
-            .map_err(|err| format!("Cannot read {}: {err}", file.path))?;
-        if !input.metadata().map_err(|err| err.to_string())?.is_file() {
-            return Err(format!("Owned path is not a regular file: {}", file.path));
-        }
-        let mut existing = Vec::new();
-        input
-            .take(MAX_OWNED_FILE_BYTES + 1)
-            .read_to_end(&mut existing)
-            .map_err(|err| format!("Cannot read {}: {err}", file.path))?;
-        if existing.len() as u64 > MAX_OWNED_FILE_BYTES {
-            return Err(format!(
-                "Owned file exceeds 256 KiB check limit: {}",
-                file.path
-            ));
-        }
-        if normalize_template_file_bytes(&existing) != normalize_template_file_bytes(file.bytes) {
-            report.changed_required_files.push(file.path.to_string());
-        }
-    }
-    Ok(report)
-}
-
 pub(crate) fn check_workspace_template_drift(
     workspace_root: &Path,
 ) -> WorkspaceTemplateDriftReport {
-    let required_template_files = WORKSPACE_SCAFFOLD_FILES
-        .iter()
-        .filter(|file| file.ownership == WorkspaceScaffoldOwnership::ScaffoldOwned)
-        .filter(|file| is_template_required_file(file.path))
-        .collect::<Vec<_>>();
+    let required_template_files = required_template_files().collect::<Vec<_>>();
     let mut missing_required_files = Vec::new();
     let mut changed_required_files = Vec::new();
 

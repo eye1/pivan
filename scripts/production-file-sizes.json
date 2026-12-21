@@ -68,13 +68,13 @@
     },
     {
       "path": "src-tauri/src/transport.rs",
-      "bytes": 39841,
-      "reason": "JSON index access converted to checked access; one module declaration for the Web Inspector commands"
+      "bytes": 39482,
+      "reason": "Existing transport registry; workspace template commands live in their own transport module."
     },
     {
       "path": "src-tauri/src/workspace_ops.rs",
-      "bytes": 42103,
-      "reason": "Existing workspace command adapter covers workspace selection and bounded file operations."
+      "bytes": 38196,
+      "reason": "Existing workspace command adapter covers workspace selection and bounded file operations; About drift is extracted."
     },
     {
       "path": "src/features/kanban/model/kanbanJson.ts",

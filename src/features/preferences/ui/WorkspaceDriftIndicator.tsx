@@ -1,8 +1,21 @@
+import { useRef } from "react";
 import { useWorkspaceDriftCheck } from "../hooks/useWorkspaceDriftCheck";
+import { useWorkspaceTemplateRepair } from "../hooks/useWorkspaceTemplateRepair";
+import { WorkspaceTemplateRepairPanel } from "./WorkspaceTemplateRepairPanel";
 import "./WorkspaceDrift.css";
 
 export function WorkspaceDriftIndicator({ root }: { root: string | null }) {
   const { state, recheck } = useWorkspaceDriftCheck(root);
+  const repair = useWorkspaceTemplateRepair(root, recheck);
+  const recheckButton = useRef<HTMLButtonElement>(null);
+  const repairButton = useRef<HTMLButtonElement>(null);
+  const repairing = repair.state.kind === "confirming";
+
+  function closeRepair() {
+    repair.reset();
+    const primary = repairButton.current;
+    (primary && !primary.disabled ? primary : recheckButton.current)?.focus();
+  }
   const report = state.status === "checked" ? state.report : null;
   const missing = report?.missingRequiredFiles ?? [];
   const changed = report?.changedRequiredFiles ?? [];
@@ -40,12 +53,31 @@ export function WorkspaceDriftIndicator({ root }: { root: string | null }) {
         <button
           type="button"
           className="secondary-button compact-button"
-          disabled={!root || state.status === "checking"}
-          onClick={recheck}
+          ref={recheckButton}
+          disabled={!root || state.status === "checking" || repairing}
+          onClick={() => {
+            repair.reset();
+            recheck();
+          }}
           title="Read-only check of scaffold-owned files; no workspace files are changed"
         >
           Recheck
         </button>
+        {driftCount > 0 && (
+          <button
+            type="button"
+            ref={repairButton}
+            className="secondary-button compact-button"
+            aria-expanded={repair.state.kind !== "idle"}
+            disabled={repairing}
+            onClick={() => {
+              if (repair.state.kind === "idle") void repair.open();
+              else closeRepair();
+            }}
+          >
+            Repair
+          </button>
+        )}
       </div>
       {(driftCount > 0 || unavailable) && (
         <details className="workspace-drift-details">
@@ -68,6 +100,7 @@ export function WorkspaceDriftIndicator({ root }: { root: string | null }) {
           )}
         </details>
       )}
+      <WorkspaceTemplateRepairPanel repair={repair} onClose={closeRepair} />
     </div>
   );
 }

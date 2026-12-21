@@ -225,8 +225,8 @@
     },
     {
       "path": "src/lib.rs",
-      "bytes": 14304,
-      "reason": "Register the session UI's operator-delegation command at the Tauri composition root."
+      "bytes": 14480,
+      "reason": "Register the separate read-only template preview and confirmed repair commands at the Tauri composition root."
     }
   ]
 }

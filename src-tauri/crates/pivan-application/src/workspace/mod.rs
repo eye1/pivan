@@ -7,6 +7,7 @@ pub mod lifecycle;
 #[cfg(test)]
 mod lifecycle_tests;
 pub mod metadata;
+pub mod template_repair;
 
 #[cfg(test)]
 mod tests;

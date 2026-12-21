@@ -105,6 +105,50 @@ export function checkWorkspaceTemplateDrift(workspacePath: string) {
   return invoke<WorkspaceTemplateDriftReport>("check_workspace_template_drift", { workspacePath });
 }
 
+type ScaffoldPatchBase = {
+  checkout: string;
+  origin: string;
+  commit: string;
+  path: string;
+};
+
+export type TemplateRepairEntry = {
+  path: string;
+  missing: boolean;
+  direction: "restore" | "patch" | "unclear";
+  reason: string;
+  patchBase: ScaffoldPatchBase | null;
+};
+
+export type TemplateRepairPreview = {
+  id: string;
+  workspaceRoot: string;
+  entries: TemplateRepairEntry[];
+};
+
+export type TemplateRepairEffect = "restore" | "patch";
+export type TemplateRepairOutcome =
+  | { effect: "restore"; path: string; backup: string | null; error: string | null }
+  | { effect: "patch"; patch: string; base: ScaffoldPatchBase };
+
+export function previewWorkspaceTemplateRepair(workspacePath: string) {
+  return invoke<TemplateRepairPreview>("preview_workspace_template_repair", { workspacePath });
+}
+
+export function confirmWorkspaceTemplateRepair(
+  workspacePath: string,
+  previewId: string,
+  path: string,
+  effect: TemplateRepairEffect,
+) {
+  return invoke<TemplateRepairOutcome>("confirm_workspace_template_repair", {
+    workspacePath,
+    previewId,
+    path,
+    effect,
+  });
+}
+
 export function runPrerequisiteChecks(workspacePath?: string) {
   return invoke<PrerequisiteCheckReport>("run_prerequisite_checks", { workspacePath });
 }
