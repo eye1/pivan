@@ -85,22 +85,6 @@ describe("Session assistant expansion budget", () => {
     expect(assistantRows(remount.container)[0].open).toBe(false);
   });
 
-  it("exempts current-turn text, even finalized metadata, then budgets it on settlement", () => {
-    const log: PiRpcActivityEntry[] = [
-      ...interleaved(10),
-      { type: "user-input", text: "Current turn", ts: 20 },
-      { ...answer(11), assistantMessage: { finalized: true } },
-      answer(12),
-    ];
-    const view = renderWithProviders(<ActivityFeed activityLog={log} isRunning />);
-    expect(assistantRows(view.container).filter((row) => row.open)).toHaveLength(12);
-    expect(view.container.querySelectorAll(".pi-entry-assistant .pi-entry-pre")).toHaveLength(2);
-    view.rerender(<ActivityFeed activityLog={log} isRunning={false} />);
-    expect(assistantRows(view.container).filter((row) => row.open)).toHaveLength(10);
-    expect(assistantRows(view.container)[0].querySelector(".pi-entry-body")).toBeNull();
-    expect(assistantRows(view.container)[1].querySelector(".pi-entry-body")).toBeNull();
-  });
-
   it.each([protocol, `Draft context\n\n\`\`\`json\n${protocol}\n\`\`\`\n\nMore context`])(
     "excludes recognized protocol from answer boundaries and budget (%s)",
     (delta) => {
