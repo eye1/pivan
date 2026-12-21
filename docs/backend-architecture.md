@@ -29,8 +29,8 @@ Not every operation needs every layer, a trait or duplicate wire models.
 
 ## Git-sync capability contract
 
-`src/lib.rs` wires sync commands through `run_git_job` to `src/git_ops.rs` for
-admission and `src/git_ops/sync.rs` for native effects.
+`src-tauri/src/lib.rs` wires sync commands through `run_git_job` to
+`src-tauri/src/git_ops.rs` for admission and `src-tauri/src/git_ops/sync.rs` for native effects.
 Startup, turn-done and harness-cleanup entrypoints hold [managed Git mutation
 locking](git-workflows.md#managed-git-mutation-locking) and selected-workspace
 retention admission before Git observations or mutations.
@@ -364,7 +364,7 @@ shell-runner port.
 
 ## Git synchronization execution
 
-`src/git_background.rs` owns one worker for the selected workspace, bounded
+`src-tauri/src/git_background.rs` owns one worker for the selected workspace, bounded
 scheduling state and read-only
 `get_workspace_git_background` / `workspace-git-background` snapshots. Native
 workspace startup, selection, clear and reset reconcile the owner;

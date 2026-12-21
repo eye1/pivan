@@ -12,7 +12,6 @@
     {"path": "src-tauri/harness-skills/.agents/skills/clean-code/SKILL.md", "domains": ["node"], "reader": "src/__tests__/builtInsBrowser.test.tsx"},
     {"path": "src-tauri/harness-skills/.agents/skills/task/task-state.md", "domains": ["node"], "reader": "src/__tests__/builtInsBrowser.test.tsx"},
     {"prefix": "src-tauri/harness-prompts/", "domains": ["node"], "reader": "src/__tests__/bundledPromptCorpus.repo.test.ts", "reason": "Exercise every ID in the fixed bundled prompt corpus."},
-    {"path": "docs/pivan-overview.md", "domains": ["node"], "reader": "src/__tests__/documentationReadingRoutes.repo.test.ts"},
     {"path": "src/__tests__/fixtures/full-release.md", "domains": ["node"], "reader": "src/__tests__/factories/epicTaskTemplate.ts"},
     {"prefix": "src-tauri/harness-prompts/", "domains": ["node"], "reader": "src/__tests__/fixtures/bundledPrompts.ts", "reason": "Render real bundled assets selected by multiple frontend scenario tests."},
     {"path": "src-tauri/harness-prompts/guided-create-task.md", "domains": ["node"], "reader": "src/__tests__/guidedCreateTaskPromptStructure.repo.test.ts"},

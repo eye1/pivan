@@ -55,7 +55,7 @@ The [manifest](doc-budgets.json) names procedure prompts that get the larger pro
 
 ## Markdown links
 
-The [checker](../scripts/check_markdown_links.py) reads Git-tracked Markdown and checks relative paths and Markdown fragments (heading slugs and explicit HTML anchors), not external URLs, fragments in other file types or link examples in code. For bundled prompts it maps `.agents/skills/` links and explicit `skill/file.md` → Heading routes to the source bundle. Templated destinations and example paths into the live workspace are not resolved against the source checkout. Add new source and target files to Git before running it.
+The [checker](../scripts/check_markdown_links.py) checks relative links and Markdown anchors in Git-tracked Markdown. In `README.md`, `SETUP.md`, `CONTRIBUTING.md` and `docs/`, it also checks single literal inline-code paths under repository source directories. Use tracked repo-root paths for code pointers; use plain text for former or fictional paths. Commands, globs, templates, fenced examples, and generated outputs are not code pointers. For bundled prompts it maps `.agents/skills/` links and explicit `skill/file.md` → Heading routes to the source bundle. It does not resolve external URLs, non-Markdown fragments or examples into a live workspace. Add new source and target files to Git before running it.
 
 ## Doc test inputs
 
