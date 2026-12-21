@@ -316,7 +316,11 @@ describe("explicit protected whole-run repair", () => {
     expect(summary.tagName).toBe("SUMMARY");
     summary.focus();
     expect(summary).toHaveFocus();
-    expect(fireEvent.keyDown(dialog(), { key: "Tab" })).toBe(false);
+    const cancel = screen.getByRole("button", { name: "Cancel" });
+    cancel.focus();
+    expect(cancel).toHaveFocus();
+    expect(fireEvent.keyDown(cancel, { key: "Tab" })).toBe(false);
+    expect(screen.getByRole("combobox", { name: /Epic for/ })).toHaveFocus();
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(onRepair).not.toHaveBeenCalled();

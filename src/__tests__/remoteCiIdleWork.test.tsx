@@ -65,6 +65,7 @@ it("shows fresh errors/failures immediately after hidden idle and disposes on re
   rerender(<RemoteCiIndicator snapshot={healthy} inFlight={false} lastError={null} />);
   expect(screen.queryByRole("status")).toBeNull();
   expect(screen.queryByRole("dialog")).toBeNull();
+  act(() => vi.advanceTimersByTime(Math.ceil(1_000 / 60)));
   expect(vi.getTimerCount()).toBe(0);
   rerender(<RemoteCiIndicator snapshot={branchSnapshot()} inFlight={false} lastError={null} />);
   expect(screen.getByRole("status")).toHaveTextContent("!");
@@ -96,6 +97,7 @@ it("paints a fresh valid check immediately after a long healthy hidden period", 
   act(() => vi.advanceTimersByTime(0));
   expect(screen.getByLabelText(`Last checked: ${checkedAt}`)).toHaveTextContent("just now");
   unmount();
+  act(() => vi.advanceTimersByTime(Math.ceil(1_000 / 60)));
   expect(vi.getTimerCount()).toBe(0);
 });
 

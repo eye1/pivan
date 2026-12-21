@@ -51,6 +51,7 @@ describe("remote CI freshness and selected/retained evidence", () => {
     expect(screen.queryByRole("status")).toBeNull();
     expect(screen.queryByRole("dialog")).toBeNull();
     unmount();
+    act(() => vi.advanceTimersByTime(Math.ceil(1_000 / 60)));
     expect(vi.getTimerCount()).toBe(0);
   });
   it("excludes archival 404 and retained links from the widget without deleting facts", () => {

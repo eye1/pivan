@@ -460,15 +460,24 @@
     "src/__tests__/projectFileOpening.test.tsx": 12371,
     "src/__tests__/recoveredCiAlarms.test.tsx": 2616,
     "src/__tests__/remoteCiCurrentReport.test.tsx": 2512,
-    "src/__tests__/remoteCiFreshness.test.tsx": 5789,
-    "src/__tests__/remoteCiIdleWork.test.tsx": 6516,
+    "src/__tests__/remoteCiFreshness.test.tsx": {
+      "bytes": 5851,
+      "reason": "Settle jsdom's queued focus frame before asserting the application clock is fully disposed."
+    },
+    "src/__tests__/remoteCiIdleWork.test.tsx": {
+      "bytes": 6636,
+      "reason": "Settle jsdom's queued focus frame at both teardown points without draining application timers."
+    },
     "src/__tests__/remoteCiNamedLinks.test.tsx": 12754,
     "src/__tests__/remoteCiProtectedRepair.test.tsx": 9981,
     "src/__tests__/remoteCiRepairComposition.test.tsx": {
       "bytes": 4562,
       "reason": "Proves normal Start receives fresh task gates and the exact key, the running marker follows the job, and the failure dialog is workspace-scoped and dismiss-only."
     },
-    "src/__tests__/remoteCiRepairTasks.test.tsx": 14262,
+    "src/__tests__/remoteCiRepairTasks.test.tsx": {
+      "bytes": 14459,
+      "reason": "Assert focus wrapping from the actual last enabled control independently of disclosure focus."
+    },
     "src/__tests__/selectedResumeInlineDiffStory.test.tsx": 6387,
     "src/__tests__/selectedResumeTaskStory.test.tsx": 17048,
     "src/__tests__/sessionThinkingIsolation.test.tsx": 5593,
@@ -476,7 +485,10 @@
     "src/__tests__/storageCleanupAction.test.tsx": 9228,
     "src/__tests__/storageEstimateDiagnostics.test.tsx": 7122,
     "src/__tests__/storageLifecycleContracts.test.tsx": 8834,
-    "src/__tests__/storageUsage.test.tsx": 37101,
+    "src/__tests__/storageUsage.test.tsx": {
+      "bytes": 37256,
+      "reason": "Compare the same exact width expectations in the DOM engine's CSSOM representation."
+    },
     "src/__tests__/taskChainStart.test.tsx": 3837,
     "src/__tests__/taskGitComparisons.test.tsx": 51363,
     "src/__tests__/taskGitInventory.test.tsx": 17005,
@@ -523,8 +535,8 @@
     "src/__tests__/actionLog.test.ts": 17863,
     "src/__tests__/canvasEnvironment.test.ts": 719,
     "src/__tests__/captureSelfScreenshot.test.ts": {
-      "bytes": 20388,
-      "reason": "Exercise clone-only values and placeholders, password masking, live focus and direct scrolled control crops at the capture boundary."
+      "bytes": 20459,
+      "reason": "Assert the capture clone's authored inline styles after its iframe is detached, without requiring computed styles on a detached document."
     },
     "src/__tests__/cockpitGeneralCorrelation.test.ts": {
       "bytes": 6015,
@@ -544,7 +556,7 @@
     "src/__tests__/kanbanScheduler.test.ts": 48923,
     "src/__tests__/kanbanSessionOperations.test.ts": 12691,
     "src/__tests__/kanbanStages.test.ts": 6350,
-    "src/__tests__/mermaidRenderer.integration.test.ts": 2500,
+    "src/__tests__/mermaidRenderer.integration.test.ts": 2494,
     "src/__tests__/mermaidRenderer.loadFailure.test.ts": 503,
     "src/__tests__/mermaidRenderer.test.ts": 3571,
     "src/__tests__/modelChoicesService.test.ts": 958,
