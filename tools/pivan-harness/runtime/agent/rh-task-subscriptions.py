@@ -1,0 +1,46 @@
+#!/usr/bin/env python3
+import argparse
+import json
+import sys
+
+from caller_paths import resolve_arg
+from task_watch import TEXT_LIMIT, request
+
+ACTIONS = {
+    "task-subscribe": ("subscribe", "Watch a task for session idle events in this conversation."),
+    "task-unsubscribe": ("unsubscribe", "Stop watching a task from this conversation."),
+    "task-subscriptions": ("list", "List this conversation's watched tasks, including stale paths."),
+    "task-message": ("message", "Send direction, not operator consent, to one live session of a watched task."),
+}
+
+
+def main(command, argv):
+    action, description = ACTIONS[command]
+    parser = argparse.ArgumentParser(prog=f"pivan-harness {command}", description=description,
+                                     epilog="Requires a live Pivan session and matching app/runtime. Prints JSON.")
+    if action != "list":
+        parser.add_argument("task", type=resolve_arg, help="Canonical task directory in this workspace")
+    if action == "message":
+        parser.add_argument("--role", choices=("planning", "implementation"), help="Required if both roles are live")
+        parser.add_argument("--stdin", action="store_true", required=True, help="Read up to 8192 UTF-8 bytes from stdin")
+    args = parser.parse_args(argv)
+    payload = {"action": action}
+    if action != "list":
+        payload["task"] = str(args.task)
+    try:
+        if action == "message":
+            raw = sys.stdin.buffer.read(TEXT_LIMIT + 1)
+            if len(raw) > TEXT_LIMIT:
+                raise ValueError("Direction text exceeds 8192 UTF-8 bytes")
+            payload.update(role=args.role, text=raw.decode("utf-8"))
+        result = request(payload)
+    except UnicodeError:
+        result = {"status": "rejected", "message": "Direction text must be valid UTF-8"}
+    except ValueError as error:
+        result = {"status": "rejected", "message": str(error)}
+    print(json.dumps(result))
+    return 0 if result["status"] == "ok" else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1], sys.argv[2:]))

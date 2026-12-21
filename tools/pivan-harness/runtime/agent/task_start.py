@@ -46,7 +46,7 @@ def snapshot(task, workspace):
         task = successor
 
 
-def request(task, operator_message, action, wait=15, selection=None):
+def request(task, operator_message, action, wait=15, selection=None, no_subscribe=False):
     channel, binding = context()
     check_selection_capability(binding, selection)
     workspace = Path(binding["workspaceRoot"])
@@ -55,7 +55,8 @@ def request(task, operator_message, action, wait=15, selection=None):
     validate_operator_message(message)
     identity = task.stat()
     payload = start_request(str(task), f"{identity.st_dev}:{identity.st_ino}", message, action,
-                            snapshot(task, workspace) if action == "approve-chain" else [], selection)
+                            snapshot(task, workspace) if action == "approve-chain" else [], selection,
+                            no_subscribe and (channel / "session-watch-v1" / "capability.json").is_file())
     publish(channel / f"request-{payload['id']}.json", payload, limit=START_REQUEST_LIMIT)
     outcome = channel / f"outcome-{payload['id']}.json"
     deadline = time.monotonic() + wait

@@ -155,6 +155,10 @@ impl Continuation {
         self.own_prompt = id;
     }
 
+    pub fn has_pending(&self) -> bool {
+        self.pending.is_some()
+    }
+
     pub fn set_pending(&mut self, pending: Pending) {
         self.pending = Some(pending);
     }

@@ -41,7 +41,19 @@ def require_hint_support(value, context):
         raise LocalError("Creator briefs unavailable; upgrade app/runtime together or omit brief. Nothing was submitted.")
 
 
-def request(value, request_id, wait=15, observe=False):
+def creator_watch_opt_out(channel, requested):
+    if not requested:
+        return False
+    try:
+        context = task_channel_records.read_record(channel / "create-context.json", limit=LIMIT)
+        if not isinstance(context, dict):
+            raise ValueError()
+        return context.get("watchHint") == 1
+    except RECORD_ERRORS:
+        raise LocalError("Cannot confirm the creator subscription opt-out; no new request submitted.") from None
+
+
+def request(value, request_id, wait=15, observe=False, no_subscribe=False):
     normalized = validate_request_input(value, request_id, valid_slug=valid_slug, slug_error=SLUG_ERROR)
     if not matching_epic_folder(value["epicId"], normalized["epicId"]):
         raise LocalError("Local input validation failed: " + EPIC_ERROR)
@@ -87,7 +99,7 @@ def request(value, request_id, wait=15, observe=False):
         if not isinstance(fresh, dict) or fresh.get("taskCreateSession") != 1:
             raise LocalError("Unsupported creator capability; upgrade app/runtime together or use manual Create")
         require_hint_support(value, fresh)
-    payload = request_payload(value, request_id)
+    payload = request_payload(value, request_id, no_subscribe=creator_watch_opt_out(channel, no_subscribe))
     path = channel / f"create-request-{request_id}.json"
     if observe:
         try:

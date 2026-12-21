@@ -1,0 +1,65 @@
+import json
+from pathlib import Path
+import subprocess
+import sys
+import time
+
+import pytest
+from task_channel_records import publish
+
+SHELL = Path(__file__).resolve().parents[1] / "runtime/agent/rh-task-subscriptions.py"
+
+
+@pytest.mark.parametrize(("command", "args", "body", "action"), [
+    ("task-subscriptions", [], "", {"action": "list"}),
+    ("task-subscribe", ["task"], "", {"action": "subscribe"}),
+    ("task-unsubscribe", ["task"], "", {"action": "unsubscribe"}),
+    ("task-message", ["task", "--role", "planning", "--stdin"], "Keep the agreed scope.\n",
+     {"action": "message", "role": "planning", "text": "Keep the agreed scope.\n"}),
+])
+def test_session_watch_shell_submits_to_live_origin(tmp_path, monkeypatch, command, args, body, action):
+    origin = tmp_path.resolve() / "session-initial"
+    origin.mkdir()
+    renewed = origin.parent / "session-renewed"
+    renewed.mkdir()
+    publish(origin / "create-revoked.json", {"revoked": True, "successor": str(renewed)})
+    inbox = renewed / "session-watch-v1"
+    inbox.mkdir()
+    publish(inbox / "capability.json", {"taskSessionWatch": 1})
+    monkeypatch.setenv("PIVAN_TASK_START_CHANNEL", str(origin))
+    monkeypatch.setenv("PIVAN_INVOKER_CWD", str(tmp_path.resolve()))
+    with subprocess.Popen([sys.executable, str(SHELL), command, *args], text=True, cwd=tmp_path,
+                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as runner:
+        try:
+            runner.stdin.write(body)
+            runner.stdin.close()
+            runner.stdin = None
+            deadline = time.monotonic() + 5
+            paths = []
+            while not paths and runner.poll() is None and time.monotonic() < deadline:
+                paths = list(inbox.glob("request-*.json"))
+                if not paths:
+                    time.sleep(0.02)
+            assert len(paths) == 1
+            request = paths[0]
+            expected = {**action, **({"task": str(tmp_path.resolve() / "task")} if args else {})}
+            assert json.loads(request.read_text()) == expected
+            name = request.name.removeprefix("request-")
+            request.rename(inbox / f"claim-{name}")
+            publish(inbox / f"outcome-{name}", {"status": "ok"})
+            result, stderr = runner.communicate(timeout=5)
+            assert runner.returncode == 0, stderr
+            assert json.loads(result) == {"status": "ok"}
+            assert sorted(path.name for path in inbox.iterdir()) == ["capability.json"]
+        finally:
+            if runner.poll() is None:
+                runner.terminate()
+
+
+def test_old_app_refuses_without_writing_a_request(tmp_path, monkeypatch):
+    old_channel = tmp_path.resolve()
+    monkeypatch.setenv("PIVAN_TASK_START_CHANNEL", str(old_channel))
+    result = subprocess.run([sys.executable, str(SHELL), "task-subscriptions"], capture_output=True, text=True, timeout=5)
+    assert result.returncode == 1
+    assert "upgrade app and runtime together" in json.loads(result.stdout)["message"]
+    assert list(old_channel.iterdir()) == []

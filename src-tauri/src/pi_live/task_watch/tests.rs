@@ -1,0 +1,157 @@
+use super::*;
+use crate::test_support::task_world::TaskWorld;
+use serde_json::json;
+
+fn event(task: &str, role: Role, response: &str) -> IdleEvent {
+    IdleEvent {
+        version: 1,
+        kind: "session.idle".into(),
+        id: uuid::Uuid::new_v4().to_string(),
+        time: now(),
+        source: Source {
+            task: task.into(),
+            task_id: "T0001".into(),
+            session_id: "source".into(),
+            role,
+        },
+        payload: Payload {
+            lane: None,
+            ended_with: "normal".into(),
+            last_response: response.into(),
+            truncated: false,
+            transcript: "/history.jsonl".into(),
+        },
+    }
+}
+
+#[test]
+fn offline_events_survive_reopen_and_keep_latest_per_task_and_role() {
+    let root = tempfile::tempdir().unwrap();
+    let workspace = root.path().canonicalize().unwrap();
+    let world = TaskWorld::new(&workspace);
+    world.task("E0001-demo", "T0001-one", "🟡 In progress");
+    let workspace = workspace.to_str().unwrap();
+    let path = root.path().join("watches.json");
+    let task = "epics/E0001-demo/T0001-one";
+    store::update(&path, workspace, |w| {
+        w.subscribe(task, "/watcher.jsonl")?;
+        w.retain(
+            "/stranger.jsonl",
+            event(task, Role::Implementation, "not subscribed"),
+        );
+        w.retain("/watcher.jsonl", event(task, Role::Implementation, "old"));
+        w.retain("/watcher.jsonl", event(task, Role::Planning, "plan"));
+        w.retain(
+            "/watcher.jsonl",
+            event(task, Role::Implementation, "latest"),
+        );
+        Ok(())
+    })
+    .unwrap();
+    let retained = store::read(&path, workspace, |w| {
+        assert_eq!(w.subscribers(task).count(), 1);
+        assert!(store::available(w, workspace, "/stranger.jsonl").is_empty());
+        assert!(store::available(w, workspace, "/fork.jsonl").is_empty());
+        store::available(w, workspace, "/watcher.jsonl")
+    })
+    .unwrap();
+    assert_eq!(
+        retained
+            .iter()
+            .map(|event| event.payload.last_response.as_str())
+            .collect::<Vec<_>>(),
+        ["latest", "plan"]
+    );
+    store::update(&path, workspace, |w| {
+        w.acknowledge("/watcher.jsonl", &retained[..1]);
+        assert_eq!(store::available(w, workspace, "/watcher.jsonl").len(), 1);
+        assert!(w.unsubscribe(task, "/watcher.jsonl"));
+        assert!(store::available(w, workspace, "/watcher.jsonl").is_empty());
+        assert!(!w.contains(task, "/watcher.jsonl"));
+        Ok(())
+    })
+    .unwrap();
+}
+
+fn run_turn(
+    turn: &mut Turn,
+    generated: bool,
+    text: &str,
+) -> Option<(&'static str, turn::Response)> {
+    turn.observe(&json!({"type":"agent_start"}), false);
+    turn.observe(
+        &json!({"type":"message_start","message":{"role":"user"}}),
+        generated,
+    );
+    turn.observe(&json!({"type":"message_end","message":{"role":"assistant","content":[{"type":"text","text":text}]}}), false);
+    turn.settle(false)
+}
+
+#[test]
+fn mutual_watch_stops_after_real_input_and_one_delivery() {
+    let mut a = Turn::default();
+    let mut b = Turn::default();
+    assert!(run_turn(&mut a, false, "real operator activity").is_some());
+    assert!(run_turn(&mut b, true, "answer to A's event").is_none());
+    assert!(a.settle(false).is_none());
+    assert!(run_turn(&mut b, false, "new real activity").is_some());
+    assert!(run_turn(&mut a, true, "answer to B's event").is_none());
+}
+
+#[test]
+fn a_delivered_follow_up_does_not_replace_the_real_turn_response() {
+    let mut turn = Turn::default();
+    turn.observe(&json!({"type":"agent_start"}), false);
+    turn.observe(
+        &json!({"type":"message_start","message":{"role":"user"}}),
+        false,
+    );
+    turn.observe(
+        &json!({"type":"message_end","message":{"role":"assistant","content":"real"}}),
+        false,
+    );
+    turn.observe(
+        &json!({"type":"message_start","message":{"role":"user"}}),
+        true,
+    );
+    turn.observe(
+        &json!({"type":"message_end","message":{"role":"assistant","content":"injected"}}),
+        false,
+    );
+    assert!(turn.injected());
+    assert!(!turn.delivered_only());
+    assert_eq!(turn.settle(false).unwrap().1.text, "real");
+    assert!(turn.settle(false).is_none());
+}
+
+#[test]
+fn response_is_unchanged_except_for_utf8_cap_and_uses_settlement_facts() {
+    let mut turn = Turn::default();
+    let text = format!("  Stop?\n{}", "🍏".repeat(3000));
+    let (ended, response) = run_turn(&mut turn, false, &text).unwrap();
+    assert_eq!(ended, "normal");
+    assert!(response.truncated);
+    assert!(text.starts_with(&response.text));
+    assert!(response.text.len() <= 8192);
+    turn.observe(&json!({"type":"agent_start"}), false);
+    turn.observe(&json!({"type":"message_end","message":{"role":"assistant","stopReason":"error","content":"partial  "}}), false);
+    let (ended, response) = turn.settle(false).unwrap();
+    assert_eq!(ended, "error");
+    assert_eq!(response.text, "partial  ");
+}
+
+#[test]
+fn delegated_watch_binds_to_the_published_task_without_watching_other_creators() {
+    let mut watches = pivan_domain::pi_live::task_watch::Watches::default();
+    let task = "epics/E0001-demo/T0001-one";
+    watches
+        .delegate("/creator".into(), "/caller".into())
+        .unwrap();
+    watches.bind_creator("/other", task).unwrap();
+    assert!(!watches.contains(task, "/caller"));
+    watches.bind_creator("/creator", task).unwrap();
+    assert!(watches.contains(task, "/caller"));
+    watches.unsubscribe(task, "/caller");
+    watches.bind_creator("/creator", task).unwrap();
+    assert!(!watches.contains(task, "/caller"));
+}

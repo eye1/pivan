@@ -115,6 +115,8 @@ pub struct StartRequest {
     pub target_identity: String,
     pub action: String,
     pub snapshot: Vec<ChainNode>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub no_subscribe: bool,
     #[serde(
         default,
         deserialize_with = "present_value",

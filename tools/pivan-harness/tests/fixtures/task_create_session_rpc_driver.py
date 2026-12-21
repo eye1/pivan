@@ -27,8 +27,38 @@ def name_creator(workspace, root, slug):
         raise RuntimeError("fixture self-naming helper refused; see creator-names.jsonl")
 
 
+def watch_smoke(workspace, root, message, emit, session):
+    if not (root / "session-watch-smoke").is_file():
+        return False
+    if message.startswith("[Pivan session delivery]\n"):
+        append(root / "watch-deliveries.jsonl", {"session": str(session), "prompt": message})
+        assistant(emit, session, "Received session input.")
+        return True
+    if not message.startswith("watch "):
+        return False
+    command, _, target = message.removeprefix("watch ").partition(" ")
+    if command == "hold":
+        append(root / "watch-held.jsonl", {"session": str(session)})
+        deadline = time.monotonic() + 40
+        while time.monotonic() < deadline and not (root / "release-watch").exists():
+            time.sleep(0.1)
+        assistant(emit, session, "Busy smoke turn released.")
+    elif command == "settle":
+        assistant(emit, session, target)
+    else:
+        args = {"subscribe": ["task-subscribe", target], "list": ["task-subscriptions"],
+                "unsubscribe": ["task-unsubscribe", target], "message": ["task-message", target, "--stdin"]}[command]
+        result = subprocess.run(["pivan-harness", *args], cwd=workspace, input="Follow the agreed fixture plan.",
+                                capture_output=True, text=True, timeout=15)
+        append(root / "watch-commands.jsonl", {"session": str(session), "command": command, "result": json.loads(result.stdout), "exit": result.returncode})
+        assistant(emit, session, "Task session command recorded.")
+    return True
+
+
 def handle(workspace, root, message, emit, session, model, thinking):
     global pending_prompt, awaiting_launch_answers
+    if watch_smoke(workspace, root, message, emit, session):
+        return
     if session.name.startswith("kanban__"):
         append(root / "implementation.jsonl", {"session": str(session), "model": model["id"], "thinking": thinking})
         return
@@ -109,7 +139,8 @@ def handle(workspace, root, message, emit, session, model, thinking):
             (root / "last-create-request.json").write_text(json.dumps(saved))
         path = root / ("create-input-" + saved["id"] + ".json")
         path.write_text(json.dumps(saved["input"]))
-        result = subprocess.run([sys.executable, str(REPO / "tools/pivan-harness/cli.py"), "--workspace", str(workspace), "task-create-session", "--input", str(path), "--request-id", saved["id"]], cwd=workspace, env=os.environ.copy(), text=True, capture_output=True, timeout=25)
+        opt_out = ["--no-subscribe"] if scenario == "watch-opt-out" else []
+        result = subprocess.run([sys.executable, str(REPO / "tools/pivan-harness/cli.py"), "--workspace", str(workspace), "task-create-session", "--input", str(path), "--request-id", saved["id"], *opt_out], cwd=workspace, env=os.environ.copy(), text=True, capture_output=True, timeout=25)
         outcome = json.loads(result.stdout)
         inherited = Path(os.environ.get("PIVAN_TASK_START_CHANNEL", "/nonexistent"))
         append(root / "creator-requests.jsonl", {"scenario": scenario, "requestId": saved["id"], "outcome": outcome, "returncode": result.returncode,

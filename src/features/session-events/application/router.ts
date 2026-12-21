@@ -321,6 +321,16 @@ export function createPiRpcEventRouter(
         }
         return;
       }
+      if (
+        payload.eventType === "task_session_delivery" ||
+        payload.eventType === "task_session_diagnostic"
+      ) {
+        facts.statusReceived({
+          sessionId: payload.sessionId,
+          status: payload.message ?? "Task session delivery unavailable",
+        });
+        return;
+      }
       if (payload.eventType === "kanban_auto_continue") {
         facts.statusReceived({
           sessionId: payload.sessionId,

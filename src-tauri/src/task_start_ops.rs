@@ -166,21 +166,32 @@ pub(crate) async fn task_start_pending(state: State<'_, RpcGlobalState>) -> Resu
 }
 
 #[tauri::command]
-pub(crate) async fn task_start_operation(
+pub(crate) async fn task_start_operation<R: tauri::Runtime>(
     session_id: String,
     request_id: String,
     operation: String,
     outcome: Option<String>,
+    app: AppHandle<R>,
     state: State<'_, RpcGlobalState>,
 ) -> Result<Value, String> {
     let channel = state.start_channel(&session_id)?;
+    let subscribe =
+        crate::pi_rpc_ops::task_watch::start_subscription(&state, &session_id, &channel);
     tauri::async_runtime::spawn_blocking(move || {
-        channel.lock().map_err(|e| e.to_string())?.operation(
-            &crate::workspace_ops::current_workspace_root()?,
-            &operation,
-            Some(&request_id),
-            outcome.as_deref(),
-        )
+        let result = channel
+            .lock()
+            .map_err(|e| e.to_string())?
+            .operation_with_subscription(
+                &crate::workspace_ops::current_workspace_root()?,
+                &operation,
+                Some(&request_id),
+                outcome.as_deref(),
+                subscribe,
+            )?;
+        if let Some(message) = result.get("subscriptionWarning").and_then(Value::as_str) {
+            crate::pi_rpc_ops::task_watch::subscription_warning(app, session_id, message);
+        }
+        Ok(result)
     })
     .await
     .map_err(|e| e.to_string())?

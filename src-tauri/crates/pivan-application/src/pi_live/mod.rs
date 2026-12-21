@@ -103,11 +103,19 @@ pub enum StreamItem {
     Eof,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Settlement {
+    Normal,
+    Stop,
+    Error,
+}
+
 pub trait LiveStream: EventSink {
     fn next(&mut self) -> Result<StreamItem, String>;
     fn eof_failure(&mut self) -> Option<String>;
     fn settle_start(&mut self, cancelled: bool) -> Result<(), String>;
     fn settle_successor(&mut self, cancelled: bool) -> Result<(), String>;
+    fn settled(&mut self, _outcome: Settlement) {}
     fn remove_session(&mut self);
     fn stop_process(&mut self);
 }
@@ -129,6 +137,7 @@ pub fn run(stream: &mut impl LiveStream) {
         match stream.next() {
             Ok(StreamItem::Skip) => {}
             Ok(StreamItem::Event(event)) => {
+                let error_boundary = matches!(&event, PiRpcEvent::Error { .. });
                 if let Some(cancelled) = project(event, stream) {
                     if stream.settle_start(cancelled).is_err() {
                         error(stream, "Automatic chain completion could not be verified; inspect retained evidence before manual recovery".into());
@@ -136,6 +145,13 @@ pub fn run(stream: &mut impl LiveStream) {
                     if stream.settle_successor(cancelled).is_err() {
                         error(stream, "Successor release could not be verified; inspect retained handoff evidence before manual recovery".into());
                     }
+                    stream.settled(if error_boundary {
+                        Settlement::Error
+                    } else if cancelled {
+                        Settlement::Stop
+                    } else {
+                        Settlement::Normal
+                    });
                 }
             }
             Ok(StreamItem::Eof) => {

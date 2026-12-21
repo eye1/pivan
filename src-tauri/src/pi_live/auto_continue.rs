@@ -63,6 +63,7 @@ pub(crate) fn save_settings(settings: Settings) -> Result<Settings, String> {
 
 fn task_authority(handle: &PiRpcSessionHandle, sid: &str, task: &str, history: &str) -> bool {
     !handle.notification.notification_turn
+        && !handle.task_watch.injected_turn()
         && !handle.notification.busy
         && handle.ownership.is_some()
         && handle.task_path.as_deref() == Some(task)
