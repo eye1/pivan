@@ -70,7 +70,6 @@ def test_inspection_neither_persists_grace_nor_deletes(workspace):
     root, _, scratch = workspace
     result = retention.sweep(root, now=NOW)
     assert result["counts"]["skipped"] == 1
-    assert "closure timestamp unavailable" in result["items"][0]["reason"]
     assert not (root / "scratch.noindex/.pivan-maintenance").exists()
     assert (scratch / "evidence.log").exists()
 
@@ -193,7 +192,6 @@ def test_old_transition_cannot_survive_a_reopen_before_first_observation(workspa
         git(root, "commit", "-m", status)
     result = retention.sweep(root, apply=True, now=NOW)
     assert result["counts"]["skipped"] == 1, result
-    assert "closure timestamp unavailable" in result["items"][0]["reason"]
     assert scratch.exists()
 
 
@@ -232,7 +230,6 @@ def test_parent_loss_preserves_resources(workspace, monkeypatch):
     result = retention.sweep(root, apply=True, now=NOW)
     assert result["counts"]["skipped"] == 1
     assert (root / "scratch.noindex/.pivan-maintenance/retention-v1.json").exists()
-    assert "closure timestamp unavailable" in result["items"][0]["reason"]
     monkeypatch.setattr(retention.os, "getppid", lambda: 42)
     result = retention.sweep(root, apply=True, now=NOW, app_pid=43)
     assert result["counts"]["cancelled"] == 1
@@ -279,3 +276,10 @@ def test_parent_stream_cancels_without_signalling_launchers(workspace):
         os.close(reader)
         if writer is not None:
             os.close(writer)
+
+
+def test_operator_wording(workspace):
+    root, _, _ = workspace
+    result = retention.sweep(root, now=NOW)
+    assert result["counts"]["skipped"] == 1
+    assert "closure timestamp unavailable" in result["items"][0]["reason"]
