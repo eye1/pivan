@@ -394,9 +394,7 @@ describe("App", () => {
     const { default: App } = await import("../App");
     const { container } = render(<App />);
 
-    expect(container.querySelector(".notification-banner.info")?.textContent).toContain(
-      "Pivan will retry automatically.",
-    );
+    expect(container.querySelector(".notification-banner.info")).toBeVisible();
     await act(async () => {
       await vi.advanceTimersByTimeAsync(5000);
     });

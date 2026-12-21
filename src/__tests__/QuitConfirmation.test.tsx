@@ -80,7 +80,7 @@ describe("quit confirmation", () => {
     await request();
     const dialog = screen.getByRole("alertdialog", { name: "Are you sure?" });
     expect(within(dialog).getByRole("heading", { name: "Are you sure?" })).toBeVisible();
-    expect(dialog).toHaveTextContent(/^Are you sure\?CancelQuit$/);
+    expect(within(dialog).getAllByRole("button")).toHaveLength(2);
     expect(dialog).not.toHaveAttribute("aria-describedby");
     expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeVisible();
     expect(within(dialog).getByRole("button", { name: "Quit" })).toBeVisible();

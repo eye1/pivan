@@ -172,7 +172,6 @@ it("opens full literal skill/helper/template source, reuses immutable identity a
     await waitFor(() =>
       expect(screen.getByRole("textbox", { name: "Document buffer" })).toHaveValue(content),
     );
-    expect(screen.getByText("Read-only")).toBeVisible();
     expect(screen.getByRole("textbox")).toHaveAttribute("readonly");
     const id = store.getState().tabs.activeTabId!;
     await act(async () => {

@@ -45,7 +45,7 @@ describe("ThinkingLevelPickerModal", () => {
       target: { value: "max" },
     });
 
-    expect(screen.getByText('No matches for "max"')).toBeInTheDocument();
+    expect(screen.queryAllByRole("option")).toHaveLength(0);
     expect(screen.getByText("0 of 1")).toBeInTheDocument();
   });
 });

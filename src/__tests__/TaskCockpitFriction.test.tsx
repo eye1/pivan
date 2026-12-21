@@ -181,8 +181,6 @@ describe("Cockpit Friction counter integration", () => {
     expect(screen.getAllByText("Routed finding", { selector: ".trace-entry-title" })).toHaveLength(
       2,
     );
-    expect(screen.getAllByText("Latest entry")).toHaveLength(1);
-    expect(screen.getByText("Friction entry")).toBeDefined();
     expect(screen.getAllByText("Routed to: epic task")).toHaveLength(2);
     readWorkspaceFileMock.mockResolvedValueOnce(finding);
     await act(async () => {

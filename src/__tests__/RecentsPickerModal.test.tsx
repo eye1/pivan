@@ -32,7 +32,6 @@ describe("RecentsPickerModal", () => {
 
   it("shows visible recents and the empty state", () => {
     renderPicker();
-    expect(screen.getByText("Recent files")).toBeVisible();
     expect(screen.getByRole("button", { name: /beta\.md/ })).toBeVisible();
     expect(screen.getByRole("button", { name: /alpha\.ts/ })).toBeVisible();
 

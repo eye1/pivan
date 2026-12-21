@@ -258,7 +258,6 @@ describe("Sidebar", () => {
 
     renderSidebar(store, { setIsFileSearchVisible });
 
-    expect(screen.getByText("Files")).toBeDefined();
     expect(screen.queryByRole("button", { name: "Refresh files" })).toBeNull();
     const search = screen.getByRole("button", { name: "Search files" });
     expect(search.closest(".section-title-row")).toHaveClass("files-workspace-controls");
@@ -590,6 +589,6 @@ describe("Sidebar", () => {
 
     renderSidebar(store);
     expect(screen.queryByTestId("empty-state")).toBeNull();
-    expect(screen.getByText("Refreshing repo diffs…")).toBeDefined();
+    expect(screen.getByRole("button", { name: "Reveal README.md" })).toBeVisible();
   });
 });

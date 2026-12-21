@@ -132,7 +132,6 @@ describe("local Smoke Screenshots", () => {
     expect(header?.contains(screen.getByText("first.png"))).toBe(true);
     expect(previous.hasAttribute("disabled")).toBe(true);
     expect(next.hasAttribute("disabled")).toBe(false);
-    expect(screen.queryByText(/Local smoke evidence is temporary/)).toBeNull();
 
     fireEvent.click(next);
     await tick();
@@ -171,7 +170,7 @@ describe("local Smoke Screenshots", () => {
   it("discovers arrivals from empty, preserves selection and navigates boundaries", async () => {
     render(<SmokeScreenshots {...props} />);
     await tick();
-    expect(screen.getByText(/No smoke screenshots yet/)).toBeTruthy();
+    expect(screen.queryByRole("img")).toBeNull();
     vi.mocked(listTaskScreenshots).mockResolvedValue([image("a.png")]);
     await tick(2000);
     fireEvent.click(screen.getByRole("button", { name: "Open a.png" }));

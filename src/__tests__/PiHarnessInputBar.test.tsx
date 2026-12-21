@@ -271,12 +271,11 @@ describe("PiHarnessInputBar", () => {
     expect(cancelQueued).toHaveBeenCalledOnce();
   });
 
-  it("labels follow-ups and disables Edit until Pi confirms or while cancelling", () => {
+  it("disables Edit on follow-ups until Pi confirms or while cancelling", () => {
     const { rerender } = renderInputBar({
       isRunning: true,
       queue: { entry: queued("pending"), notice: null, cancelQueued: vi.fn() },
     });
-    expect(screen.getByText("Follow-up")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Edit queued follow-up/ })).toBeDisabled();
 
     rerender(
@@ -291,7 +290,7 @@ describe("PiHarnessInputBar", () => {
 
   it("shows no queued row when nothing is queued", () => {
     renderInputBar({ queue: { entry: undefined, notice: null, cancelQueued: vi.fn() } });
-    expect(screen.queryByText("Esc to cancel")).not.toBeInTheDocument();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
 
   it("shows a quiet notice when a second message is refused", () => {

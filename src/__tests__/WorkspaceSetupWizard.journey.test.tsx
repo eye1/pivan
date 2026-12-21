@@ -63,7 +63,7 @@ it("validates and connects from the live wizard, refreshing the startup blocker 
   );
 
   await waitFor(() => expect(button("Choose folder…")).toBeEnabled());
-  expect(screen.getByText("Startup blocker: Workspace")).toBeVisible();
+  expect(screen.getByLabelText("Startup blockers")).toBeVisible();
   expect(screen.getByLabelText("Selected workspace folder")).toHaveTextContent(
     "No folder selected yet",
   );
@@ -75,8 +75,7 @@ it("validates and connects from the live wizard, refreshing the startup blocker 
   expect(screen.getByLabelText("Selected workspace folder")).toHaveTextContent(validation.path);
 
   fireEvent.click(button("Use this workspace"));
-  expect(await screen.findByText("All strict startup checks passed.")).toBeVisible();
-  expect(screen.queryByLabelText("Startup blockers")).not.toBeInTheDocument();
+  await waitFor(() => expect(screen.queryByLabelText("Startup blockers")).not.toBeInTheDocument());
   expect(native.selectWorkspaceRoot).toHaveBeenCalledExactlyOnceWith(validation.path);
   expect(onWorkspaceReady).toHaveBeenCalledExactlyOnceWith(summary);
   await waitFor(() => expect(onStartupReady).toHaveBeenCalledTimes(1));

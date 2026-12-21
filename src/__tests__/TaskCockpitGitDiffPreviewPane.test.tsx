@@ -10,33 +10,34 @@ const selectedFile: GitChangedFile = {
 };
 
 describe("TaskCockpitGitDiffPreviewPane", () => {
-  it("asks the operator to pick a changed file when the task view has no selection", () => {
+  it.each([
+    {
+      state: "not selected",
+      file: null,
+      loading: false,
+      notice: null,
+      title: "Pick a changed file",
+    },
+    { state: "pending", file: selectedFile, loading: true, notice: null, title: "Loading diff" },
+    {
+      state: "failed",
+      file: selectedFile,
+      loading: false,
+      notice: "load diff for src/App.tsx failed",
+      title: "Diff not loaded",
+    },
+  ])("uses distinct diff wording when $state", ({ file, loading, notice, title }) => {
     render(
       <TaskCockpitGitDiffPreviewPane
-        selectedFile={null}
+        selectedFile={file}
         originalContent={null}
         modifiedContent={null}
-        diffNotice={null}
-        isLoadingDiff={false}
+        diffNotice={notice}
+        isLoadingDiff={loading}
       />,
     );
-
-    expect(screen.getByText("Pick a changed file")).toBeTruthy();
-    expect(screen.queryByTestId("cockpit-git-read-only-diff-viewer")).toBeNull();
-  });
-
-  it("shows a loading state while the selected git diff is being prepared", () => {
-    render(
-      <TaskCockpitGitDiffPreviewPane
-        selectedFile={selectedFile}
-        originalContent={null}
-        modifiedContent={null}
-        diffNotice={null}
-        isLoadingDiff
-      />,
-    );
-
-    expect(screen.getByText("Loading diff")).toBeTruthy();
+    expect(screen.getByText(title)).toBeVisible();
+    if (notice) expect(screen.getAllByText(notice).length).toBeGreaterThan(0);
     expect(screen.queryByTestId("cockpit-git-read-only-diff-viewer")).toBeNull();
   });
 
@@ -56,21 +57,5 @@ describe("TaskCockpitGitDiffPreviewPane", () => {
     const viewer = screen.getByTestId("cockpit-git-read-only-diff-viewer");
     expect(viewer).toHaveClass("read-only-diff-viewer--git-wrap");
     expect(viewer.textContent).toContain("export const answer");
-  });
-
-  it("shows an unavailable state when diff loading reports an error without content", () => {
-    render(
-      <TaskCockpitGitDiffPreviewPane
-        selectedFile={selectedFile}
-        originalContent={null}
-        modifiedContent={null}
-        diffNotice="load diff for src/App.tsx failed"
-        isLoadingDiff={false}
-      />,
-    );
-
-    expect(screen.getByText("Diff not loaded")).toBeTruthy();
-    expect(screen.getAllByText(/load diff for src\/App\.tsx failed/).length).toBeGreaterThan(0);
-    expect(screen.queryByTestId("cockpit-git-read-only-diff-viewer")).toBeNull();
   });
 });

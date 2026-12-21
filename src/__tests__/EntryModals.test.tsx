@@ -36,16 +36,14 @@ describe("CreateEntryModal", () => {
     expect(container.firstChild).toBeNull();
   });
 
-  it("renders directory and file title text from the request kind", () => {
+  it.each([
+    ["directory", "New folder"],
+    ["md", "New .md file"],
+  ] as const)("uses distinct create wording for %s", (kind, title) => {
     const { store, rerender } = renderWithStore(<CreateEntryModal />);
-
-    store.dispatch(createEntryRequestSet({ parentPath: "/ws", kind: "directory", value: "" }));
+    store.dispatch(createEntryRequestSet({ parentPath: "/ws", kind, value: "" }));
     rerender(<CreateEntryModal />);
-    expect(screen.getByText("New folder")).toBeDefined();
-
-    store.dispatch(createEntryRequestSet({ parentPath: "/ws", kind: "md", value: "notes" }));
-    rerender(<CreateEntryModal />);
-    expect(screen.getByText("New .md file")).toBeDefined();
+    expect(screen.getByText(title)).toBeVisible();
   });
 
   it("updates the create request value as the input changes", () => {
@@ -98,23 +96,20 @@ describe("DeleteEntryModal", () => {
     expect(container.firstChild).toBeNull();
   });
 
-  it("renders file and folder title text with the target basename", () => {
+  it.each([
+    ["file", "notes.md", "Delete file"],
+    ["directory", "docs", "Delete folder"],
+  ] as const)("identifies the deletion target and consequence for %s", (kind, basename, title) => {
     const { store, rerender } = renderWithStore(<DeleteEntryModal />);
-
     store.dispatch(
-      deleteEntryRequestSet({ parentPath: "/ws", targetPath: "/ws/notes.md", kind: "file" }),
+      deleteEntryRequestSet({ parentPath: "/ws", targetPath: `/ws/${basename}`, kind }),
     );
     rerender(<DeleteEntryModal />);
-    expect(screen.getByText("Delete file")).toBeDefined();
-    expect(screen.getByText("notes.md")).toBeDefined();
-
-    store.dispatch(
-      deleteEntryRequestSet({ parentPath: "/ws", targetPath: "/ws/docs", kind: "directory" }),
-    );
-    rerender(<DeleteEntryModal />);
-    expect(screen.getByText("Delete folder")).toBeDefined();
-    expect(screen.getByText("docs")).toBeDefined();
-    expect(screen.getByText("This removes the folder and everything inside it.")).toBeDefined();
+    expect(screen.getByText(title)).toBeVisible();
+    expect(screen.getByText(basename)).toBeVisible();
+    if (kind === "directory") {
+      expect(screen.getByText(/removes the folder and everything inside it/)).toBeVisible();
+    }
   });
 
   it("closes on backdrop and cancel clicks", () => {

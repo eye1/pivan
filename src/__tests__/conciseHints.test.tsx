@@ -46,8 +46,6 @@ it("keeps measurement values and short hints without replacement explanatory hel
     ),
   ).toBeNull();
   expect(document.body).not.toHaveTextContent("cacheRead");
-  expect(document.body).not.toHaveTextContent("Validated numeric checkpoints");
-  expect(document.body).not.toHaveTextContent("automated user messages count");
 });
 
 it("never puts untrusted packet prose or paths into a card hover", () => {

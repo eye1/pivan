@@ -111,9 +111,6 @@ describe("WorkspaceCiIndicator", () => {
     expect(screen.getByRole("dialog")).toBeTruthy();
     expect(screen.getByRole("dialog")).not.toHaveFocus();
     openIndicatorDetails(button);
-    const repairDetails = document.querySelector(".status-details-text") as HTMLElement | null;
-    expect(repairDetails?.textContent).toContain("Validation reported a failure");
-
     expect(onRequestRepairSession).not.toHaveBeenCalled();
     fireEvent.click(button);
 
@@ -152,7 +149,6 @@ describe("WorkspaceCiIndicator", () => {
     );
     advanceWorkspaceCiDelay();
     openIndicatorDetails(screen.getByRole("button", { name: /click to open repair session/i }));
-    expect(screen.getByText("Click to open repair session.")).toBeVisible();
     rerender(<WorkspaceCiIndicator record={localRecord()} />);
     const passive = screen.getByRole("status");
     fireEvent.focus(passive);

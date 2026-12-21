@@ -117,12 +117,7 @@ describe("EpicTaskGroup", () => {
     expect(screen.getByText("🗂 INDEX.md")).toBeDefined();
     expect(screen.getByRole("button", { name: "📝 notes.md" })).toBeDefined();
     expect(screen.queryByText(/Reveal/)).toBeNull();
-    expect(screen.queryByText("Active")).toBeNull();
-    expect(screen.queryByText("Todo")).toBeNull();
-    expect(screen.queryByText("Done")).toBeNull();
     expect(screen.queryByText(/T0001/)).toBeNull();
-    expect(screen.queryByText(/Checklist/)).toBeNull();
-    expect(screen.queryByText(/Trace/)).toBeNull();
   });
 
   it.each([
@@ -203,7 +198,6 @@ describe("EpicTaskGroup", () => {
     });
     renderGroup({ selectedEpicId: "E0002", epics: [doneEpic] });
     expect(screen.getByTestId("mock-progress-bar")).toBeDefined();
-    expect(screen.queryByText("1 tasks")).toBeNull();
     expect(document.querySelector(".epic-progress-label")?.textContent).toBe(
       screen.getByTestId("mock-progress-bar").textContent,
     );

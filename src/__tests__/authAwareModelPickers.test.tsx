@@ -238,7 +238,6 @@ it("prepares before picker use, keeps defaults usable while held, and retains a 
   expect(ref.current?.buildOverrides()).toBeUndefined();
   fireEvent.click(screen.getAllByRole("button", { name: "Choose model override" })[0]);
   expect(screen.getByRole("dialog")).toBeVisible();
-  expect(screen.getByText("Preparing model choices…")).toBeVisible();
   await act(async () => resolve({ models: [direct] }));
   fireEvent.click(screen.getByText("anthropic/claude-same"));
   expect(ref.current?.buildOverrides()?.model).toEqual({

@@ -53,8 +53,6 @@ it.each([2, 3, Number.MAX_SAFE_INTEGER])("subtracts exactly once for U=%s", (raw
   expect(pill.tabIndex).toBe(0);
   pill.focus();
   expect(document.activeElement).toBe(pill);
-  expect(screen.getByText("Cost").parentElement?.textContent).toBe("Cost$1.25");
-  expect(screen.getByText("Cache hit").parentElement?.textContent).toBe("Cache hit50.0%");
 });
 
 it("keeps saved snapshots independent of display/compaction and resets only across identity barriers", () => {

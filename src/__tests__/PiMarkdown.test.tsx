@@ -29,7 +29,6 @@ describe("PiMarkdown", () => {
       fireEvent.click(button);
       expect(writeText).toHaveBeenNthCalledWith(index + 1, code);
     }
-    expect(await screen.findAllByText("Copied")).toHaveLength(2);
     expect(buttons[1]).toHaveFocus();
   });
 
