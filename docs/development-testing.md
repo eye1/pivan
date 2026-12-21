@@ -34,9 +34,10 @@ Read [compiler reuse/admission](#checkout-local-compiler-reuse-and-admission) wh
 Default: **targeted local evidence for publication, required hosted success before merge**:
 
 - **Before pushing, opening or updating a PR**, run new and changed tests, affected and adjacent regressions, impact-selected type/lint/build guards and current smoke. Review the whole branch, incoming base, local changes (including untracked, renamed and deleted files), and toolchain/environment; record why the checks suffice. Hosted checks may still be pending at publication.
-  - The enabled pre-push hook checks code comments, ADR code locations, harness layers, production file sizes, doc budgets, Markdown links and Python lint. Run the same guards; only Markdown links are limited to tracked files.
-  - Run the hosted ratchets for changed languages: Rust (`python3 scripts/check_rust_lint.py`), Python (`python3 scripts/check_python_dead_code.py`), frontend (`npx knip --production`). The hook uses pushed ranges (new refs start at the merge-base with local `origin/main`). Unknown scope runs all three, docs-only changes run none, and ref deletions alone skip the hook.
-  - The hook checks the current checkout with PATH Python, reports failures together and refuses the push. Missing tools print an install hint, not a pass. See the [pinned setup](contributor-setup.md#prepare-a-checkout).
+  - Run the hook's always-on guards: code comments, ADR locations, harness layers, production file sizes, doc budgets, Markdown links (tracked files only) and Python lint.
+  - Pushed ranges select release-note fragments, script-test enrollment, the test-input registry and hosted language ratchets (`python3 scripts/check_rust_lint.py`, `python3 scripts/check_python_dead_code.py`, `npx knip --production`). Docs-only pushes may select fragment or registry checks but no language ratchets.
+  - New refs compare from their merge-base with local `origin/main`. Unknown scope selects all checks; ref deletions alone skip the hook.
+  - The hook checks the current checkout with PATH Python and reports all failures before refusing. Missing tools or main history for enrollment print a setup hint, not a pass. See [pinned setup](contributor-setup.md#prepare-a-checkout).
 - **Unresolved substantive targeted failures and required smoke failures block publication** and route to diagnosis and repair.
 - **Full local CI is exceptional.** Record a concrete necessity, or an independently applicable explicit saved requirement, before invoking it. Classifier escalation, task type, base sync or a failed broad run alone does not mandate a full local suite or retry. Selecting a targeted set never claims a complete-profile pass.
 

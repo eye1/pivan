@@ -187,6 +187,14 @@ class Entrypoint(unittest.TestCase):
 class PrePushHook(unittest.TestCase):
     domain = "tools/pivan-harness/domain.py"
     adr = "docs/adr/0001-fixture.md"
+    fragment = "release-notes/unreleased/T0123-fixture.md"
+    registered_doc = "docs/registered.md"
+    input_reader = "scripts/tests/doc_reader.py"
+    repo_check_output = {
+        "fragments": "release-note fragment(s) valid",
+        "enrollment": "Script test enrollment:",
+        "inputs": "Test inputs:",
+    }
     ratchet_paths = {
         "Python dead code": domain,
         "production Knip": "src/view.ts",
@@ -210,7 +218,8 @@ class PrePushHook(unittest.TestCase):
                    "check_production_file_sizes", "check_doc_budgets", "check_markdown_links", "check_python_lint",
                    "python_locking", "python_test_separation", "locking_contract", "python_ast_paths",
                    "pre_push_ratchet_scope", "local_full_ci_applicability", "ci_path_classifier", "doc_test_inputs",
-                   "cargo_worktree")
+                   "check_script_test_enrollment", "check_doc_test_inputs", "doc_test_readers", "rust_source_syntax",
+                   "collect_release_note_fragments", "cargo_worktree")
         for path in (".githooks/pre-push", "scripts/cargo_worktree.sh", lint.CONFIG, lint.PIN_FILE,
                      *(f"scripts/{name}.py" for name in scripts)):
             destination = self.repo / path
@@ -230,7 +239,16 @@ class PrePushHook(unittest.TestCase):
         }))
         self.write("scripts/locking-contract-exceptions.json", '{"schemaVersion": 1, "exceptions": []}\n')
         self.write("scripts/production-file-sizes.json", '{"schemaVersion": 1, "entries": []}\n')
-        self.write("scripts/doc-test-inputs.json", '{"schemaVersion": 1, "inputs": []}\n')
+        self.write(".github/workflows/ci.yaml", "jobs:\n  repository-checks:\n    steps: []\n")
+        self.write("package.json", "{}\n")
+        self.write("scripts/script-test-enrollment-exceptions.json", '{"schemaVersion": 1, "entries": []}\n')
+        self.write("release-notes/unreleased/README.md", "# Fragments\n")
+        self.write(self.registered_doc, "# Registered doc\n")
+        self.write(self.input_reader, f'from pathlib import Path\nVALUE = Path("{self.registered_doc}").read_text()\n')
+        self.write("scripts/doc-test-inputs.json", json.dumps({
+            "schemaVersion": 1,
+            "inputs": [{"path": self.registered_doc, "domains": ["harness"], "reader": self.input_reader}],
+        }))
         self.ruff_version = lint.pinned_version(self.repo)
         self.write_lint_manifest()
         self._install_ratchet_probes(root)
@@ -281,6 +299,12 @@ raise SystemExit(int(os.environ["RATCHET_STATUS"]))
         calls = self.ratchet_log.read_text().splitlines() if self.ratchet_log.exists() else []
         self.ratchet_log.unlink(missing_ok=True)
         self.assertCountEqual(calls, expected)
+
+    def assert_repository_checks(self, result, *expected):
+        output = result.stdout + result.stderr
+        self.assertEqual(result.returncode, 0, output)
+        seen = [name for name, marker in self.repo_check_output.items() if marker in output]
+        self.assertCountEqual(seen, expected, output)
 
     def write_lint_manifest(self, *entries):
         self.write(lint.MANIFEST, json.dumps({
@@ -337,6 +361,54 @@ raise SystemExit(int(os.environ["RATCHET_STATUS"]))
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assert_ratchets("Python dead code", "production Knip")
 
+    def test_scoped_repository_checks_for_single_and_mixed_ranges(self):
+        self.env["RATCHET_TOOLS"] = "installed"
+        self.write(self.fragment, "---\ntask: T0123\ncategory: Changed\nrelease_note_required: true\n---\n\n- Fixture\n")
+        self.commit("valid release note")
+        self.assert_repository_checks(self.push("HEAD:refs/heads/topic"), "fragments")
+        self.assert_ratchets()
+
+        self.write(self.registered_doc, "# Revised registered doc\n")
+        self.commit("registered doc only")
+        self.assert_repository_checks(self.push("HEAD:refs/heads/topic"), "inputs")
+        self.assert_ratchets()
+
+        self.write("scripts/test-fixture.mjs", "export {};\n")
+        self.write("package.json", '{"scripts":{"test:fixture":"node scripts/test-fixture.mjs"}}\n')
+        self.commit("enrolled script test")
+        self.assert_repository_checks(self.push("HEAD:refs/heads/topic"), "enrollment")
+        self.assert_ratchets(*self.ratchet_paths)
+
+        self.write(self.registered_doc, "# Mixed change\n")
+        self.git("mv", self.fragment, "docs/archived-note.md")
+        self.write(self.ratchet_paths["production Knip"], "\n")
+        self.commit("rename out of release notes, change registered doc and frontend")
+        self.assert_repository_checks(self.push("HEAD:refs/heads/topic"), "fragments", "inputs")
+        self.assert_ratchets("production Knip")
+
+        self.git("rm", self.registered_doc)
+        self.commit("delete registered input")
+        self.assert_repository_checks(self.push("HEAD:refs/heads/topic"), "inputs")
+        self.assert_ratchets()
+
+    def test_selected_repository_failures_are_reported_together(self):
+        unenrolled = "scripts/test-unenrolled.mjs"
+        unregistered = "docs/unregistered.md"
+        self.write(self.fragment, "---\ntask: TXXXX\ncategory: Fixed\nrelease_note_required: true\n---\n\n- Fixture\n")
+        self.write(unenrolled, "export {};\n")
+        self.write(unregistered, "# Unregistered doc\n")
+        self.write(self.input_reader, (self.repo / self.input_reader).read_text()
+                   + f'OTHER = Path("{unregistered}").read_text()\n')
+        self.commit("three repository findings")
+        result = self.push("HEAD:refs/heads/topic")
+        output = result.stdout + result.stderr
+        self.assertNotEqual(result.returncode, 0, output)
+        for finding in (f"{self.fragment}: expected a four-digit task ID",
+                        f"{unenrolled}: script test enrollment: enroll this test",
+                        f"{self.input_reader}: {unregistered}: test inputs: add a row"):
+            self.assertIn(finding, output)
+        self.assertEqual(self.git("for-each-ref", cwd=self.remote).stdout, "")
+
     def test_multiple_updates_use_the_union_of_individual_ranges(self):
         self.env["RATCHET_TOOLS"] = "installed"
         base = self.git("rev-parse", "HEAD").stdout.strip()
@@ -355,11 +427,12 @@ raise SystemExit(int(os.environ["RATCHET_STATUS"]))
         self.env["RATCHET_TOOLS"] = "installed"
         self.write("docs/guide.md", "# New docs\n")
         self.commit("docs only")
-        self.git("push", str(self.remote), "HEAD:refs/heads/topic")
+        self.assert_repository_checks(self.push("HEAD:refs/heads/topic"))
         self.assert_ratchets()
         self.write(self.ratchet_paths["Rust Clippy"], "\n")
+        self.write(self.fragment, "No front matter\n")
         self.commit("not pushed")
-        self.git("push", str(self.remote), ":refs/heads/topic")
+        self.assert_repository_checks(self.push(":refs/heads/topic"))
         self.assert_ratchets()
 
     def test_ambiguous_path_reports_all_findings_and_refuses(self):
@@ -368,17 +441,21 @@ raise SystemExit(int(os.environ["RATCHET_STATUS"]))
         self.commit("unknown input")
         result = self.push("HEAD:refs/heads/topic")
         self.assertNotEqual(result.returncode, 0, result.stderr)
+        output = result.stdout + result.stderr
         for label in self.ratchet_paths:
-            self.assertIn(f"{label} fixture finding", result.stdout + result.stderr)
+            self.assertIn(f"{label} fixture finding", output)
+        for marker in self.repo_check_output.values():
+            self.assertIn(marker, output)
         self.assert_ratchets(*self.ratchet_paths)
         self.assertEqual(self.git("for-each-ref", cwd=self.remote).stdout, "")
 
     def test_missing_base_and_tools_print_one_install_hint_per_ratchet_without_refusing(self):
         self.git("update-ref", "-d", "refs/remotes/origin/main")
         result = self.push("HEAD:refs/heads/topic")
-        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assert_repository_checks(result, "fragments", "inputs")
         self.assertIn("Could not determine pushed paths", result.stderr)
-        for label, recipe in (("Python dead code", "-r scripts/python-dead-code-requirements.txt"),
+        for label, recipe in (("script test enrollment", "git fetch origin"),
+                              ("Python dead code", "-r scripts/python-dead-code-requirements.txt"),
                               ("production Knip", "npm ci --no-audit --no-fund"),
                               ("Rust Clippy", "rustup toolchain install")):
             skips = [line for line in result.stderr.splitlines() if line.startswith(f"Skipping {label}:")]

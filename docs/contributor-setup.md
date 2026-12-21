@@ -123,9 +123,9 @@ dead-code check](dead-code.md#python-production-only-ratchet) and the
 Install the Rust/Clippy pin with `rustup toolchain install` from the checkout and
 refresh locked frontend dependencies with `npm ci --no-audit --no-fund`. The
 [pre-push hook](development-testing.md#validation) runs the matching hosted
-commands: `python3 scripts/check_rust_lint.py`,
-`python3 scripts/check_python_dead_code.py`, and `npx knip --production`.
-Keep the venv on `PATH` when pushing so the hook can find Vulture and Ruff.
+language ratchets and checks release-note fragments, script-test enrollment,
+and the test-input registry when their inputs change. Keep the venv on `PATH`
+when pushing so the hook can find Vulture and Ruff.
 
 For managed sessions set `PIVAN_HARNESS_PYTHON` to the absolute `.venv/bin/python3`
 path. If a session startup hook reselects the managed interpreter in a new Bash, use
