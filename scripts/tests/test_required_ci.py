@@ -66,6 +66,28 @@ class RequiredCiTests(unittest.TestCase):
                     with self.assertRaises(ci.InvalidVerdict):
                         evaluate(original_needs, jobs)
 
+    def test_both_harness_batches_are_required_only_when_selected(self):
+        names = [f"Harness tests (Linux {batch}/2)" for batch in (1, 2)]
+        needs, jobs = fixture(["tools/pivan-harness/cli.py"])
+        self.assertEqual(evaluate(needs, jobs)["state"], "success")
+        for name in names:
+            for fault in ("missing", "skipped", "failure", "cancelled"):
+                with self.subTest(name=name, fault=fault):
+                    altered = copy.deepcopy(jobs)
+                    batch = next(job for job in altered if job["name"] == name)
+                    if fault == "missing":
+                        altered.remove(batch)
+                    else:
+                        batch["conclusion"] = fault
+                    with self.assertRaises(ci.InvalidVerdict):
+                        evaluate(needs, altered)
+        for path in ("README.md", "release-notes/unreleased/T1605.md", "src/App.tsx", "src-tauri/Cargo.toml"):
+            with self.subTest(path=path):
+                inactive_needs, inactive_jobs = fixture([path])
+                self.assertEqual([job["conclusion"] for job in inactive_jobs if job["name"] in names],
+                                 ["skipped", "skipped"])
+                self.assertEqual(evaluate(inactive_needs, inactive_jobs)["state"], "success")
+
     def test_consolidated_contract_has_exact_concrete_members(self):
         self.assertEqual(ci.DEPENDENCIES['node-checks'][1], (
             'Node checks / Build / Knip', 'Frontend Tests (Vitest 1/2)',
