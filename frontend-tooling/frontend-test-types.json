@@ -248,7 +248,7 @@
     "src/__tests__/worktreeRemoval.test.tsx": "dom"
   },
   "renderBytes": {
-    "src/__tests__/AboutDialog.test.tsx": 22113,
+    "src/__tests__/AboutDialog.test.tsx": 22083,
     "src/__tests__/ActivityFeedExpansion.test.tsx": 6137,
     "src/__tests__/ActivityFeedHistory.test.tsx": 9971,
     "src/__tests__/ActivityFeedRecentResults.test.tsx": 12816,
@@ -525,7 +525,7 @@
     "src/__tests__/useWorkspaceAutoRefresh.test.tsx": 4154,
     "src/__tests__/workspaceDrift.test.tsx": 5762,
     "src/__tests__/workspaceRefreshControl.test.tsx": 3671,
-    "src/__tests__/workspaceSelectionDiagnostics.test.tsx": 2879,
+    "src/__tests__/workspaceSelectionDiagnostics.test.tsx": 2827,
     "src/__tests__/worktreeRemoval.test.tsx": 11403
   },
   "nonRenderBytes": {
@@ -569,7 +569,7 @@
     "src/__tests__/piRpcEventHelpers.test.ts": 12687,
     "src/__tests__/piSessionNaming.test.ts": 9531,
     "src/__tests__/piTimingRecovery.test.ts": 5193,
-    "src/__tests__/pivanStorage.test.ts": 2103,
+    "src/__tests__/pivanStorage.test.ts": 1274,
     "src/__tests__/preferencesWorkflows.test.ts": 1707,
     "src/__tests__/recentlySaved.test.ts": 1721,
     "src/__tests__/renderingStatus.test.ts": 7523,

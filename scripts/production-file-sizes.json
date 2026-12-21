@@ -68,7 +68,7 @@
     },
     {
       "path": "src-tauri/src/workspace_ops.rs",
-      "bytes": 38196,
+      "bytes": 37891,
       "reason": "Existing workspace command adapter covers workspace selection and bounded file operations; About drift is extracted."
     },
     {
