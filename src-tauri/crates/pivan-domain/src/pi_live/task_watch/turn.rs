@@ -2,28 +2,37 @@ use serde_json::Value;
 
 const RESPONSE_LIMIT: usize = 8192;
 
+#[derive(Default, PartialEq, Eq)]
+enum Activity {
+    #[default]
+    Idle,
+    Active,
+    Failed,
+}
+
 #[derive(Default)]
-pub(super) struct Turn {
-    active: bool,
+pub struct Turn {
+    activity: Activity,
     real: bool,
     injected: bool,
-    failed: bool,
     response: Response,
 }
 
 #[derive(Default)]
-pub(super) struct Response {
-    pub(super) text: String,
-    pub(super) truncated: bool,
-    pub(super) error: bool,
-    pub(super) stop: bool,
+pub struct Response {
+    pub text: String,
+    pub truncated: bool,
+    pub error: bool,
+    pub stop: bool,
 }
 
 impl Turn {
-    pub(super) fn observe(&mut self, value: &Value, delivered: bool) {
+    pub fn observe(&mut self, value: &Value, delivered: bool) {
         match value["type"].as_str() {
             Some("agent_start" | "turn_start") => self.begin(),
-            Some("message_start") if value["message"]["role"] == "user" => {
+            Some("message_start")
+                if value.pointer("/message/role").and_then(Value::as_str) == Some("user") =>
+            {
                 self.begin();
                 self.injected = delivered;
                 self.real |= !delivered;
@@ -46,36 +55,38 @@ impl Turn {
                     self.response = Response::from_message(message);
                 }
             }
-            Some("error") if !self.injected => self.failed = true,
+            Some("error") if !self.injected && self.activity != Activity::Idle => {
+                self.activity = Activity::Failed;
+            }
             _ => {}
         }
     }
 
     fn begin(&mut self) {
-        if !self.active {
+        if self.activity == Activity::Idle {
             *self = Self {
-                active: true,
+                activity: Activity::Active,
                 ..Self::default()
             };
         }
     }
 
-    pub(super) fn injected(&self) -> bool {
+    pub fn injected(&self) -> bool {
         self.injected
     }
 
-    pub(super) fn delivered_only(&self) -> bool {
+    pub fn delivered_only(&self) -> bool {
         self.injected && !self.real
     }
 
-    pub(super) fn settle(&mut self, aborted: bool) -> Option<(&'static str, Response)> {
+    pub fn settle(&mut self, aborted: bool) -> Option<(&'static str, Response)> {
         let turn = std::mem::take(self);
-        if !turn.active || turn.delivered_only() {
+        if turn.activity == Activity::Idle || turn.delivered_only() {
             return None;
         }
         let ended = if aborted || turn.response.stop {
             "stop"
-        } else if turn.failed || turn.response.error {
+        } else if turn.activity == Activity::Failed || turn.response.error {
             "error"
         } else {
             "normal"
@@ -110,7 +121,9 @@ impl Response {
             while !text.is_char_boundary(end) {
                 end -= 1;
             }
-            self.text.push_str(&text[..end]);
+            if let Some(prefix) = text.get(..end) {
+                self.text.push_str(prefix);
+            }
             self.truncated = end != text.len();
         }
     }

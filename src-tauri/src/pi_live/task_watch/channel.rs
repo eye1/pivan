@@ -48,7 +48,7 @@ pub(super) fn read_json(path: &Path, limit: usize) -> Result<Value, String> {
         .read(true)
         .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
         .open(path)
-        .map_err(|_| "Task session record is unavailable")?;
+        .map_err(|error| format!("Task session record is unavailable: {}", error.kind()))?;
     if !file
         .metadata()
         .is_ok_and(|meta| meta.is_file() && meta.len() <= limit as u64)
@@ -58,17 +58,23 @@ pub(super) fn read_json(path: &Path, limit: usize) -> Result<Value, String> {
     let mut buffer = Vec::new();
     file.take(limit as u64 + 1)
         .read_to_end(&mut buffer)
-        .map_err(|_| "Cannot read task session record")?;
+        .map_err(|error| format!("Cannot read task session record: {}", error.kind()))?;
     if buffer.len() > limit {
         return Err("Task session record is oversized".into());
     }
-    serde_json::from_slice(&buffer).map_err(|_| "Invalid task session record JSON".into())
+    serde_json::from_slice(&buffer)
+        .map_err(|error| format!("Invalid task session record JSON: {:?}", error.classify()))
 }
 
 fn write_json(path: &Path, value: &Value) -> Result<(), String> {
-    let bytes = serde_json::to_vec(value).map_err(|_| "Cannot encode task session response")?;
+    let bytes = serde_json::to_vec(value).map_err(|error| {
+        format!(
+            "Cannot encode task session response: {:?}",
+            error.classify()
+        )
+    })?;
     crate::atomic_file::replace(path, &bytes)
-        .map_err(|_| "Cannot save task session response".into())
+        .map_err(|error| format!("Cannot save task session response: {}", error.kind()))
 }
 
 pub(in super::super) fn attach<R: Runtime>(
@@ -77,7 +83,7 @@ pub(in super::super) fn attach<R: Runtime>(
 ) -> Result<(), String> {
     let mut handles = state
         .lock()
-        .map_err(|_| "Task session registry unavailable")?;
+        .map_err(|error| format!("Task session registry unavailable: {error}"))?;
     let Some(handle) = handles.get_mut(&emitter.sid) else {
         return Ok(());
     };
@@ -86,7 +92,7 @@ pub(in super::super) fn attach<R: Runtime>(
     };
     let origin = origin
         .lock()
-        .map_err(|_| "Task session origin unavailable")?;
+        .map_err(|error| format!("Task session origin unavailable: {error}"))?;
     if origin.is_invalidated() {
         return Ok(());
     }
@@ -99,7 +105,8 @@ pub(in super::super) fn attach<R: Runtime>(
     {
         return Ok(());
     }
-    fs::create_dir(&directory).map_err(|_| "Cannot create the task session inbox")?;
+    fs::create_dir(&directory)
+        .map_err(|error| format!("Cannot create the task session inbox: {}", error.kind()))?;
     let weak = Arc::downgrade(state);
     let owner = emitter.clone();
     let folder = directory.clone();
@@ -171,10 +178,11 @@ fn drain<R: Runtime>(
     dir: &Path,
 ) -> Result<(), String> {
     for entry in fs::read_dir(dir)
-        .map_err(|_| "Task session inbox unreadable")?
+        .map_err(|error| format!("Task session inbox unreadable: {}", error.kind()))?
         .take(512)
     {
-        let entry = entry.map_err(|_| "Task session request unavailable")?;
+        let entry =
+            entry.map_err(|error| format!("Task session request unavailable: {}", error.kind()))?;
         let name = entry.file_name();
         let Some(id) = name.to_str().and_then(request_id) else {
             continue;
@@ -184,15 +192,19 @@ fn drain<R: Runtime>(
         if outcome.exists() || claim.exists() {
             continue;
         }
-        fs::rename(entry.path(), &claim).map_err(|_| "Could not claim the task session request")?;
+        fs::rename(entry.path(), &claim).map_err(|error| {
+            format!("Could not claim the task session request: {}", error.kind())
+        })?;
         let result = read_json(&claim, REQUEST_LIMIT)
             .and_then(|value| {
-                serde_json::from_value(value).map_err(|_| "Invalid task session request".into())
+                serde_json::from_value(value).map_err(|error| {
+                    format!("Invalid task session request: {:?}", error.classify())
+                })
             })
             .and_then(|request| {
                 let mut handles = state
                     .lock()
-                    .map_err(|_| "Task session registry unavailable")?;
+                    .map_err(|error| format!("Task session registry unavailable: {error}"))?;
                 let handle = handles
                     .get(&emitter.sid)
                     .filter(|handle| {

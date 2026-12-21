@@ -60,7 +60,7 @@ impl<R: Runtime, B: Read, C: FnMut() -> u64> NativeLiveStream<'_, R, B, C> {
                     if let Some(item) = self.process_state_and_delegation(&mut value)? {
                         return Ok(item);
                     }
-                    if value["command"] == "clear_queue" {
+                    if value.get("command").and_then(JsonValue::as_str) == Some("clear_queue") {
                         return Ok(decoded_stream_item(&value.to_string()));
                     }
                 }
@@ -143,7 +143,7 @@ impl<R: Runtime, B: Read, C: FnMut() -> u64> NativeLiveStream<'_, R, B, C> {
                 let mut sessions = self
                     .state
                     .lock()
-                    .map_err(|_| "Task session registry unavailable")?;
+                    .map_err(|error| format!("Task session registry unavailable: {error}"))?;
                 if let Some(handle) = sessions.get_mut(&self.emitter.sid) {
                     handle.probe_watch_identity()?;
                 }

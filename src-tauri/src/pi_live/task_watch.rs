@@ -1,5 +1,8 @@
 use super::{EventLoopEmitter, NativeLiveStream, PiRpcSessionHandle};
-use pivan_domain::pi_live::task_watch::{IdleEvent, Payload, Role, Source};
+use pivan_domain::pi_live::task_watch::{
+    turn::{self, Turn},
+    IdleEvent, Payload, Role, Source,
+};
 use std::{
     collections::HashMap,
     io::Read,
@@ -14,13 +17,10 @@ mod channel;
 mod delivery;
 #[path = "task_watch/store.rs"]
 mod store;
-#[path = "task_watch/turn.rs"]
-mod turn;
 
 pub(super) use channel::attach;
 pub(super) use delivery::schedule;
 use delivery::{Delivery, Queued};
-use turn::Turn;
 
 type Sessions = Arc<Mutex<HashMap<String, PiRpcSessionHandle>>>;
 const MAX_PATH: usize = 4096;
@@ -170,7 +170,7 @@ pub(super) fn start<R: Runtime>(startup: &super::NativeStartup<'_, R>, transcrip
         let mut handles = startup
             .state
             .lock()
-            .map_err(|_| "Task session registry unavailable")?;
+            .map_err(|error| format!("Task session registry unavailable: {error}"))?;
         let Some(handle) = handles.get_mut(startup.session_id) else {
             return Ok(());
         };
@@ -268,7 +268,7 @@ impl<R: Runtime, B: Read, C: FnMut() -> u64> NativeLiveStream<'_, R, B, C> {
         let mut handles = self
             .state
             .lock()
-            .map_err(|_| "Task session registry unavailable")?;
+            .map_err(|error| format!("Task session registry unavailable: {error}"))?;
         let Some(handle) = handles
             .get_mut(sid)
             .filter(|handle| handle.child_pid == self.child.id())
@@ -297,38 +297,14 @@ impl<R: Runtime, B: Read, C: FnMut() -> u64> NativeLiveStream<'_, R, B, C> {
         if subscribers.is_empty() {
             return Ok(());
         }
-        let event = IdleEvent {
-            version: 1,
-            kind: "session.idle".into(),
-            id: uuid::Uuid::new_v4().to_string(),
-            time: now(),
-            source: Source {
-                task_id: task
-                    .rsplit('/')
-                    .next()
-                    .unwrap_or_default()
-                    .chars()
-                    .take(5)
-                    .collect(),
-                task: task.clone(),
-                session_id: sid.to_owned(),
-                role: handle.watch_role(),
-            },
-            payload: Payload {
-                lane: channel::read_json(&workspace.join(&task).join("kanban.json"), 1024 * 1024)
-                    .ok()
-                    .and_then(|value| {
-                        value["currentLane"]
-                            .as_str()
-                            .filter(|lane| lane.len() <= 64)
-                            .map(str::to_owned)
-                    }),
-                ended_with: ended_with.into(),
-                last_response: response.text,
-                truncated: response.truncated,
-                transcript: binding.transcript.clone(),
-            },
-        };
+        let event = idle_event(
+            &binding,
+            task,
+            sid,
+            handle.watch_role(),
+            ended_with,
+            response,
+        );
         let mut offline = Vec::new();
         let mut wake = Vec::new();
         for subscriber in subscribers
@@ -342,7 +318,10 @@ impl<R: Runtime, B: Read, C: FnMut() -> u64> NativeLiveStream<'_, R, B, C> {
             if let Some((target_sid, handle)) = handles.iter_mut().find(|(target_sid, handle)| {
                 *target_sid != sid && owns_conversation(handle, &target)
             }) {
-                if handle.task_watch.enqueue(Queued::Event(event.clone())) {
+                if handle
+                    .task_watch
+                    .enqueue(Queued::Event(Box::new(event.clone())))
+                {
                     wake.push(target_sid.clone());
                 } else {
                     offline.push(subscriber);
@@ -367,6 +346,55 @@ impl<R: Runtime, B: Read, C: FnMut() -> u64> NativeLiveStream<'_, R, B, C> {
             delivery::schedule(&self.state, &self.emitter, &target);
         }
         retained
+    }
+}
+
+fn idle_event(
+    binding: &Binding,
+    task: String,
+    sid: &str,
+    role: Role,
+    ended_with: &str,
+    response: turn::Response,
+) -> IdleEvent {
+    let lane = channel::read_json(
+        &Path::new(&binding.workspace)
+            .join(&task)
+            .join("kanban.json"),
+        1024 * 1024,
+    )
+    .ok()
+    .and_then(|value| {
+        value
+            .get("currentLane")
+            .and_then(serde_json::Value::as_str)
+            .filter(|lane| lane.len() <= 64)
+            .map(str::to_owned)
+    });
+    IdleEvent {
+        version: 1,
+        kind: "session.idle".into(),
+        id: uuid::Uuid::new_v4().to_string(),
+        time: now(),
+        source: Source {
+            task_id: task
+                .rsplit('/')
+                .next()
+                .unwrap_or_default()
+                .chars()
+                .take(5)
+                .collect(),
+            task,
+            session_id: sid.to_owned(),
+            role,
+        },
+        payload: Payload {
+            lane,
+            ended_with: ended_with.into(),
+            last_response: response.text,
+            truncated: response.truncated,
+            transcript: binding.transcript.clone(),
+        },
     }
 }
 

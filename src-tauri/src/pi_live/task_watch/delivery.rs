@@ -11,7 +11,7 @@ const LIVE_CAPACITY: usize = 64;
 use pivan_domain::pi_history::activity::SESSION_DELIVERY_HEADER;
 
 pub(super) enum Queued {
-    Event(IdleEvent),
+    Event(Box<IdleEvent>),
     Message { sender: String, text: String },
 }
 
@@ -47,7 +47,7 @@ impl WatchSession {
             .chain(std::mem::take(&mut self.queued));
         let events: Vec<_> = pending
             .filter_map(|item| match item {
-                Queued::Event(event) => Some(event),
+                Queued::Event(event) => Some(*event),
                 Queued::Message { .. } => None,
             })
             .collect();
@@ -70,7 +70,7 @@ fn render(entries: &[Queued], retained: &[IdleEvent]) -> Result<String, String> 
     let mut events: Vec<_> = retained
         .iter()
         .chain(entries.iter().filter_map(|entry| match entry {
-            Queued::Event(event) => Some(event),
+            Queued::Event(event) => Some(event.as_ref()),
             _ => None,
         }))
         .collect();
@@ -80,8 +80,12 @@ fn render(entries: &[Queued], retained: &[IdleEvent]) -> Result<String, String> 
             super::Role::Planning => "planning",
             super::Role::Implementation => "implementation",
         };
-        let envelope =
-            serde_json::to_string(event).map_err(|_| "Cannot render the task session event")?;
+        let envelope = serde_json::to_string(event).map_err(|error| {
+            format!(
+                "Cannot render the task session event: {:?}",
+                error.classify()
+            )
+        })?;
         writeln!(
             prompt,
             "\nSession event from {} ({role}, session {}):\n{envelope}",
@@ -147,7 +151,7 @@ pub(in super::super) fn schedule<R: Runtime>(
         let result = (|| {
             let mut handles = state
                 .lock()
-                .map_err(|_| "Task session registry unavailable")?;
+                .map_err(|error| format!("Task session registry unavailable: {error}"))?;
             let Some(handle) = handles
                 .get_mut(&sid)
                 .filter(|handle| handle.child_pid == pid && owns_conversation(handle, &binding))
@@ -204,7 +208,10 @@ fn send(
     let id = format!("task-session-{}", uuid::Uuid::new_v4());
     let mut command = json!({"type":"prompt", "id":id, "message":prompt});
     if was_busy {
-        command["streamingBehavior"] = json!("followUp");
+        command
+            .as_object_mut()
+            .ok_or("Invalid task session prompt")?
+            .insert("streamingBehavior".into(), json!("followUp"));
     }
     handle.task_watch.delivery = Some(Delivery {
         id,
@@ -233,22 +240,24 @@ impl PiRpcSessionHandle {
     ) {
         let sid = &emitter.sid;
         let kind = value["type"].as_str().unwrap_or_default();
-        let is_user = kind == "message_start" && value["message"]["role"] == "user";
+        let is_user = kind == "message_start"
+            && value.pointer("/message/role").and_then(Value::as_str) == Some("user");
         let delivered = is_user
             && self.task_watch.delivery.as_ref().is_some_and(|delivery| {
-                let content = &value["message"]["content"];
+                let Some(content) = value.pointer("/message/content") else { return false };
                 content.as_str() == Some(&delivery.prompt)
                     || content.as_array().is_some_and(|blocks| {
-                        blocks.len() == 1
-                            && blocks[0]["type"] == "text"
-                            && blocks[0]["text"] == delivery.prompt
+                        matches!(blocks.as_slice(), [block] if block.get("type").and_then(Value::as_str) == Some("text")
+                            && block.get("text").and_then(Value::as_str) == Some(&delivery.prompt))
                     })
             });
         let failed = kind == "response"
             && self.task_watch.delivery.as_ref().is_some_and(|delivery| {
                 value["id"] == delivery.id
                     && value["command"] == "prompt"
-                    && (value["success"] == false || value["data"]["disposition"] == "handled")
+                    && (value.get("success").and_then(Value::as_bool) == Some(false)
+                        || value.pointer("/data/disposition").and_then(Value::as_str)
+                            == Some("handled"))
             });
         if delivered {
             if let Some(delivery) = self.task_watch.delivery.take() {
@@ -268,7 +277,10 @@ impl PiRpcSessionHandle {
             && value["success"] == true
         {
             if let Some(delivery) = &self.task_watch.delivery {
-                if let Some(items) = value["data"]["followUp"].as_array_mut() {
+                if let Some(items) = value
+                    .pointer_mut("/data/followUp")
+                    .and_then(Value::as_array_mut)
+                {
                     let before = items.len();
                     items.retain(|item| item.as_str() != Some(&delivery.prompt));
                     if items.len() != before {
@@ -323,8 +335,9 @@ impl PiRpcSessionHandle {
             return;
         }
         self.task_watch.identity_probe = None;
-        let Some(transcript) = value["data"]["sessionFile"]
-            .as_str()
+        let Some(transcript) = value
+            .pointer("/data/sessionFile")
+            .and_then(Value::as_str)
             .filter(|path| path.len() <= super::MAX_PATH && Path::new(path).is_absolute())
         else {
             diagnostic(

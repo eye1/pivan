@@ -215,7 +215,7 @@
     },
     {
       "path": "src/task_start_ops.rs",
-      "bytes": 8111,
+      "bytes": 8130,
       "reason": "Route successful native Start and chain approval outcomes to the observational subscription owner without sharing Start consent."
     },
     {

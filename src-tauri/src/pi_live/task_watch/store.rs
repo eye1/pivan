@@ -21,7 +21,7 @@ pub(super) fn read<T>(
 ) -> Result<T, String> {
     let _guard = ACCESS
         .lock()
-        .map_err(|_| "Task subscriptions unavailable")?;
+        .map_err(|error| format!("Task subscriptions unavailable: {error}"))?;
     let all = load(path)?;
     Ok(action(all.get(workspace).unwrap_or(&Watches::default())))
 }
@@ -33,10 +33,11 @@ pub(super) fn update<T>(
 ) -> Result<T, String> {
     let _guard = ACCESS
         .lock()
-        .map_err(|_| "Task subscriptions unavailable")?;
+        .map_err(|error| format!("Task subscriptions unavailable: {error}"))?;
     let mut all = load(path)?;
     let result = action(all.entry(workspace.to_owned()).or_default())?;
-    let bytes = serde_json::to_vec(&all).map_err(|_| "Cannot encode task subscriptions")?;
+    let bytes = serde_json::to_vec(&all)
+        .map_err(|error| format!("Cannot encode task subscriptions: {:?}", error.classify()))?;
     if bytes.len() > MAX_BYTES {
         return Err("Task subscription storage is full; unsubscribe from unused tasks".into());
     }
@@ -64,12 +65,16 @@ fn load(path: &Path) -> Result<Workspaces, String> {
     let mut bytes = Vec::new();
     file.take(MAX_BYTES as u64 + 1)
         .read_to_end(&mut bytes)
-        .map_err(|_| "Cannot read task subscriptions")?;
+        .map_err(|error| format!("Cannot read task subscriptions: {}", error.kind()))?;
     if bytes.len() > MAX_BYTES {
         return Err("Task subscriptions exceed storage limit".into());
     }
-    serde_json::from_slice(&bytes)
-        .map_err(|_| "Invalid task subscription store; retained it unchanged".into())
+    serde_json::from_slice(&bytes).map_err(|error| {
+        format!(
+            "Invalid task subscription store ({:?}); retained it unchanged",
+            error.classify()
+        )
+    })
 }
 
 pub(super) fn available(watches: &Watches, workspace: &str, subscriber: &str) -> Vec<IdleEvent> {

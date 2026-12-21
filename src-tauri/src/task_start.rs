@@ -532,7 +532,10 @@ impl Channel {
                 || (operation == "finish" && !already_started && attempt.status == "started"))
         {
             if let Err(message) = subscribe(&attempt.request.target) {
-                result["subscriptionWarning"] = json!(message);
+                result
+                    .as_object_mut()
+                    .ok_or("Invalid task-start outcome")?
+                    .insert("subscriptionWarning".into(), json!(message));
             }
         }
         write(&self.directory.join(format!("outcome-{id}.json")), &result)?;

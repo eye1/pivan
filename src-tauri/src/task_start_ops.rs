@@ -188,7 +188,7 @@ pub(crate) async fn task_start_operation<R: tauri::Runtime>(
                 outcome.as_deref(),
                 subscribe,
             )?;
-        if let Some(message) = result["subscriptionWarning"].as_str() {
+        if let Some(message) = result.get("subscriptionWarning").and_then(Value::as_str) {
             crate::pi_rpc_ops::task_watch::subscription_warning(app, session_id, message);
         }
         Ok(result)
