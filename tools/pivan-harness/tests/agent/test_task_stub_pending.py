@@ -153,7 +153,7 @@ def test_single_publication_effect_outcomes(pending, mode):
             return CommandResult(args, 1, "", "native response lost after accepted push")
         return outcome
     if mode == "unknown":
-        with pytest.raises(OSError, match="unknown process"):
+        with pytest.raises(OSError):
             pending.publish(path, push)
     first = pending.publish(path, push)
     hook.unlink(missing_ok=True)

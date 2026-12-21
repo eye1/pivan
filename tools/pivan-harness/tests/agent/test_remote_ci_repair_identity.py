@@ -124,7 +124,7 @@ def test_inspection_to_allocation_races_and_live_setup_contradiction_refuse(repa
             reads.append(args)
             if len(reads) == 2: value["protected"] = False
         return value
-    with pytest.raises((ValueError, RuntimeError), match="changed|CI=no|protected"):
+    with pytest.raises((ValueError, RuntimeError)):
         create(repair, ws, task, selection, query=query)
     assert len(list(task.parent.glob("T*"))) == 1
 

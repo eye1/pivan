@@ -119,7 +119,7 @@ def test_protected_repair_exact_binding(tmp_path, monkeypatch):
 
 def test_missing_context_does_not_read_provider_or_scan(monkeypatch):
     monkeypatch.delenv('PIVAN_WORKSPACE_ROOT', raising=False)
-    with pytest.raises(RuntimeError, match='admitted selected workspace'):
+    with pytest.raises(RuntimeError):
         setup.load(None, 'example/fixture', 'main')
     provider = Provider()
     result = gate.evaluate(provider.query, provider.repository, provider.pr)

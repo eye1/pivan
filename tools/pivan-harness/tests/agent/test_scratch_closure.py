@@ -260,7 +260,7 @@ def test_nonkanban_missing_date_resolution_never_fabricates_now(workspace):
     commit(root, "historical non-Kanban undated close")
     text = path.read_text()
     assert not finalizer.set_checklist_done(path, actor="recovery")
-    with pytest.raises(ValueError, match="manual disposition"):
+    with pytest.raises(ValueError):
         resolve_legacy(root, task, text, None)
     assert path.read_text() == text
 

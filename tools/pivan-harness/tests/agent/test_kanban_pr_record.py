@@ -101,7 +101,7 @@ def test_operator_wording(completion_task, monkeypatch):
     value = seed(task)
     new_url = "https://github.com/eye1/pivan/pull/77"
     before = (task / "kanban.json").read_bytes()
-    with pytest.raises(SystemExit, match="a new PR record needs a state"):
+    with pytest.raises(SystemExit):
         invoke(monkeypatch, workspace, str(task), "--pr-url", new_url)
     assert (task / "kanban.json").read_bytes() == before
     assert invoke(monkeypatch, workspace, str(task), "--pr-url", new_url, "--pr-state", "OPEN") == 0

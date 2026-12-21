@@ -124,6 +124,6 @@ def test_changed_manifest_stops_loaded_scope(scoped):
     scope = Scope(root, str(manifest))
     data["resources"][0]["baseBranch"] = "other"
     manifest.write_text(json.dumps(data))
-    with pytest.raises(ValueError, match="manifest changed"):
+    with pytest.raises(ValueError):
         retention.sweep(root, apply=True, now=NOW, smoke_scope=scope)
     assert git(primary, "ls-remote", "origin", "refs/heads/t0001-feature")

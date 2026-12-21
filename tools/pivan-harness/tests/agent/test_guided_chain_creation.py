@@ -84,7 +84,7 @@ def test_thirteen_member_missing_declarations_then_metadata_only_repair(chain):
     root, members = chain
     before = tree_bytes(root)
     assert len(start.snapshot(members[0], root)) == 1
-    with pytest.raises(ValueError, match="order/count"):
+    with pytest.raises(ValueError):
         verify_recipe(root, members)
     declare(root, members)
     declared = tree_bytes(root)

@@ -113,9 +113,10 @@ def test_repair_inspection_failure_has_no_mutation_reconciliation(tmp_path, oper
     epic.mkdir()
     payload = ({"runLocator": "exact-protected-run"} if operation.endswith("inspect") else
                {"epicPath": str(epic), "selection": "frozen", "action": "create-only"})
-    with patch.object(app, "execute", side_effect=ValueError("current attempt 3 is running")):
+    injected = ValueError("fixture refusal text")
+    with patch.object(app, "execute", side_effect=injected):
         response = app.respond(request(root, operation, payload), "test")
-    assert not response["ok"] and "current attempt 3 is running" in response["error"]["message"]
+    assert not response["ok"] and response["error"]["message"] == str(injected)
     if operation.endswith("inspect"):
         assert response["effects"] == []
         assert "Inspection created no task or worker" in response["error"]["nextAction"]
@@ -250,9 +251,9 @@ def test_ready_inspection_reuses_verifier_without_mutations_or_masking_io_errors
     assert idle["ok"] and idle["effects"] == [] and not idle["result"]["ready"]
     assert blocked_bytes == {str(path): path.read_bytes() for path in root.rglob("*") if path.is_file()}
     with patch.object(app, "load_domain") as load:
-        load.return_value.verify.side_effect = OSError("unreadable disk")
+        load.return_value.verify.side_effect = OSError("fixture disk failure")
         result = inspect()
-        assert not result["ok"] and "unreadable disk" in result["error"]["message"]
+        assert not result["ok"] and result["error"]["message"] == "fixture disk failure"
     rejected = app.respond(request(root, "task.ready-inspect", {"taskPath": "/foreign/T0001-task"}), "test")
     assert not rejected["ok"]
 

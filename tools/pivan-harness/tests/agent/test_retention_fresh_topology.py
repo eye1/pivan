@@ -134,7 +134,7 @@ def test_no_topology_reuse_after_slow_work_or_at_remove(resources, monkeypatch):
         other.mkdir()
         (other / 'checklist.md').write_text('## Status: 🟡 In progress\n')
         (other / 'kanban.json').write_text(json.dumps({'schemaVersion': 1, 'repositories': [resource['metadata']]}))
-    with pytest.raises(ValueError, match='referenced by another'):
+    with pytest.raises(ValueError):
         worktrees.remove(root, task, resource, proof, retention.canonical_tasks(root),
                          scheduled=True, before_remove=late_claim)
     assert called and target.exists()

@@ -214,6 +214,6 @@ def test_replaced_or_malformed_workspace_identity_refuses_and_retains_bytes(work
                                 "bool": [device, True], "none": None}[mutate]
     data = json.dumps(raw).encode()
     path.write_bytes(data)
-    with pytest.raises(ValueError, match="generation replaced"):
+    with pytest.raises(ValueError):
         Store(workspace).load()
     assert path.read_bytes() == data

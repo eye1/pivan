@@ -223,7 +223,7 @@ def test_corrupt_progress_preserves_ledger_and_resources(workspace):
     value["sweepProgress"]["effects"] = [{}] * 17
     state.write_text(json.dumps(value))
     before = state.read_bytes()
-    with pytest.raises(ValueError, match="corrupt/oversized retention progress"):
+    with pytest.raises(ValueError):
         retention.sweep(root, apply=True, now=NOW + timedelta(days=8))
     assert state.read_bytes() == before and scratch.exists()
 

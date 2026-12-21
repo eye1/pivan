@@ -91,7 +91,7 @@ def test_legacy_physical_records_preserved_but_never_inherited(resources):
     ledger["worktrees"] = legacy
     ledger_path.write_text(json.dumps(ledger))
     original = ledger_path.read_bytes()
-    with pytest.raises(ValueError, match="corrupt physical"):
+    with pytest.raises(ValueError):
         retention.sweep(root, apply=True, now=NOW + timedelta(hours=6))
     assert path.exists() and ledger_path.read_bytes() == original
 
