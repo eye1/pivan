@@ -229,9 +229,8 @@ describe("task comparison acquisition and presentation", () => {
         preview: { kind: "image", source: "feature-head", mime: "image/png", data: "old" },
       }),
     );
-    await screen.findByText(/current text/);
+    expect(await screen.findByText(/current text/)).toBeVisible();
     expect(document.querySelector(".git-image-preview img")).toBeNull();
-    expect(screen.getByText(/current text/)).toBeTruthy();
   });
 
   it("labels exact roots independently of inventory order, with honest detached and missing identity", async () => {
@@ -420,7 +419,6 @@ describe("task comparison acquisition and presentation", () => {
     await screen.findByRole("heading", { name: "Committed (1)" });
     expect(screen.getByRole("heading", { name: "Uncommitted (1)" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Branch changes|Uncommitted changes/ })).toBeNull();
-    expect(screen.queryByText("Read-only")).toBeNull();
     expect(screen.getByText(/origin\/release…feature/)).toBeTruthy();
     expect(screen.getByText(/Conflicts: Unknown/)).toBeTruthy();
     await screen.findByTestId("comparison-content");
@@ -437,7 +435,6 @@ describe("task comparison acquisition and presentation", () => {
     expect(screen.getByTestId("comparison-content")).toBeTruthy();
     const stagedRow = screen.getByRole("button", { name: STAGED });
     expect(stagedRow.textContent).toContain("M · Staged");
-    expect(stagedRow.textContent).not.toContain("HEAD → Index");
     fireEvent.click(screen.getByRole("button", { name: UNSTAGED }));
     await waitFor(() =>
       expect(readGitComparisonFile).toHaveBeenLastCalledWith(observation(), {

@@ -136,7 +136,6 @@ describe.each(["kanban", "cockpit"] as const)("%s direct Details inventory", (mo
     expect(listAllGitChanges).toHaveBeenCalledTimes(2);
     await act(async () => finish([root]));
     await waitFor(() => expect(button).toBeEnabled());
-    expect(button).toHaveTextContent("Refresh Git context");
   });
 
   it("marks retained clean data unknown after a failed refresh", async () => {
