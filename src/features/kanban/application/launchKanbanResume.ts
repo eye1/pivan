@@ -1,6 +1,35 @@
 import { PiRpcPreSpawnRejection } from "../../../shared/piRpcStartup";
 import type { KanbanTask, TaskStartClaim } from "../domain/runContract";
+import type { KanbanStartSessionOverrides } from "../domain/startIntent";
 import type { KanbanRunCapabilities } from "./runCapabilities";
+
+export async function applyResumeSelection(
+  { sessions, codecs }: Pick<KanbanRunCapabilities, "sessions" | "codecs">,
+  sessionId: string,
+  selection: KanbanStartSessionOverrides,
+): Promise<string | undefined> {
+  const confirm = async (label: string, operation: () => Promise<void>) => {
+    try {
+      await operation();
+    } catch (error) {
+      throw Object.assign(
+        new Error(
+          `Requested ${label} could not be confirmed; no task input was sent. Preserve the session for recovery.`,
+        ),
+        { cause: error },
+      );
+    }
+  };
+  const { model, thinkingLevel } = selection;
+  const label = model && codecs.modelLabel(model);
+  if (model) await confirm(`model ${label}`, () => sessions.setExplicitModel(sessionId, model));
+  if (thinkingLevel) {
+    await confirm(`thinking level ${thinkingLevel}`, () =>
+      sessions.setExplicitThinking(sessionId, thinkingLevel),
+    );
+  }
+  return label && `${label} (explicit Resume override)`;
+}
 
 export async function launchKanbanResume(
   ports: KanbanRunCapabilities,
