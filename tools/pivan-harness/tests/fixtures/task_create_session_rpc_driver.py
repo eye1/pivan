@@ -7,7 +7,7 @@ import subprocess
 import sys
 import time
 import uuid
-from task_ready_rpc_driver import run, prepare_ready, create_tickets, append, rough_idea, REPO
+from task_ready_rpc_driver import run, prepare_ready, create_tickets, append, append_history, rough_idea, REPO
 
 COORDINATOR_ANSWER = "Questionnaire answers:\n- Scope (scope): user selected: Fixture only [fixture]"
 CREATOR_ANSWER = "Questionnaire answers:\n- Delegated creator (scope): user selected: Create fixture ticket [yes]"
@@ -20,7 +20,7 @@ awaiting_launch_answers = False
 def assistant(emit, session, text):
     message = {"role": "assistant", "content": [{"type": "text", "text": text}], "api": "openai-responses", "provider": "fixture", "model": "smoke", "stopReason": "stop", "timestamp": int(time.time() * 1000), "usage": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "totalTokens": 0, "cost": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "total": 0}}}
     emit({"type": "message_end", "message": message})
-    append(session, {"type": "message", "id": uuid.uuid4().hex, "parentId": None, "message": message})
+    append_history(session, {"type": "message", "id": uuid.uuid4().hex, "message": message})
 
 
 def name_creator(workspace, root, slug):
