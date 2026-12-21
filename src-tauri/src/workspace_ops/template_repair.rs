@@ -1,9 +1,10 @@
 use super::{normalize_template_file_bytes, required_template_files, WorkspaceScaffoldFile};
-use pivan_application::workspace::template_repair::{direction, Direction};
+use facts::FileFacts;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
+mod facts;
 mod files;
 mod git;
 #[cfg(test)]
@@ -27,21 +28,9 @@ pub(crate) struct PatchBase {
 struct RepairEntry {
     path: &'static str,
     missing: bool,
-    #[serde(serialize_with = "serialize_direction")]
-    direction: Direction,
-    reason: &'static str,
+    facts: FileFacts,
+    patch_unavailable: Option<&'static str>,
     patch_base: Option<PatchBase>,
-}
-
-fn serialize_direction<S: serde::Serializer>(
-    direction: &Direction,
-    serializer: S,
-) -> Result<S::Ok, S::Error> {
-    serializer.serialize_str(match direction {
-        Direction::Restore => "restore",
-        Direction::Patch => "patch",
-        Direction::Unclear => "unclear",
-    })
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -142,46 +131,14 @@ fn inspect(root: PathBuf, source_root: Result<PathBuf, &'static str>) -> Result<
     let files = drift
         .into_iter()
         .map(|(file, workspace)| {
-            let mut source = None;
-            let (direction, reason) = if let Some(snapshot) = workspace.as_ref() {
-                let (proposal, reason, observed) = provenance(
-                    &history,
-                    file,
-                    &snapshot.bytes,
-                    workspace_git.as_ref(),
-                    source_git.as_ref(),
-                    source_root.as_ref().err().copied(),
-                );
-                source = observed;
-                (proposal, reason)
-            } else {
-                (
-                    Direction::Restore,
-                    "This file is missing. Restore creates it from the running app template.",
-                )
-            };
-            let patch_base = source_git
-                .as_ref()
-                .filter(|_| direction == Direction::Patch)
-                .and_then(|repo| {
-                    Some(PatchBase {
-                        checkout: repo.root.clone(),
-                        origin: repo.origin.clone()?,
-                        commit: repo.head.clone(),
-                        path: git::scaffold_path(file.path),
-                    })
-                });
-            ReviewedFile {
-                entry: RepairEntry {
-                    path: file.path,
-                    missing: workspace.is_none(),
-                    direction,
-                    reason,
-                    patch_base,
-                },
+            observe_file(
+                &history,
+                file,
                 workspace,
-                source,
-            }
+                workspace_git.as_ref(),
+                source_git.as_ref(),
+                source_root.as_ref().err().copied(),
+            )
         })
         .collect();
     Ok(Inputs {
@@ -193,56 +150,68 @@ fn inspect(root: PathBuf, source_root: Result<PathBuf, &'static str>) -> Result<
     })
 }
 
-fn provenance(
+fn observe_file(
     history: &git::History,
     file: &WorkspaceScaffoldFile,
-    workspace: &[u8],
+    workspace: Option<files::Snapshot>,
     workspace_git: Option<&git::Checkout>,
     source_git: Option<&git::Checkout>,
     source_unavailable: Option<&'static str>,
-) -> (Direction, &'static str, Option<files::Snapshot>) {
-    let Some(source_git) = source_git else {
-        return (Direction::Unclear, source_unavailable.unwrap_or("No exact local Pivan source checkout with an unambiguous origin and commit was found."), None);
-    };
+) -> ReviewedFile {
     let path = git::scaffold_path(file.path);
-    let Some(source) = files::root(&source_git.root)
-        .ok()
-        .filter(|dir| files::identity(dir).ok() == Some(source_git.identity))
-        .and_then(|dir| files::read(&dir, &path).ok().flatten())
-    else {
-        return (
-            Direction::Unclear,
-            "The local scaffold file is absent or unsafe to read.",
-            None,
-        );
-    };
-    let Some(source_history) = history.revisions(source_git, &path, &source.bytes) else {
-        return (
-            Direction::Unclear,
-            "Local scaffold bytes or index do not match a verified committed base.",
-            Some(source),
-        );
-    };
-    if source.bytes != file.bytes {
-        return (Direction::Unclear, "The committed local scaffold differs from the running app template. It is not what Restore installs.", Some(source));
-    }
-    let Some(workspace_history) =
-        workspace_git.and_then(|repo| history.revisions(repo, file.path, workspace))
-    else {
-        return (Direction::Unclear, "The workspace bytes do not match a verified index and commit, or local history is unavailable.", Some(source));
-    };
-    let proposal = direction(
-        Some(workspace),
+    let workspace_bytes = workspace.as_ref().map(|snapshot| snapshot.bytes.as_slice());
+    let workspace_history = workspace_bytes
+        .and_then(|bytes| workspace_git.and_then(|repo| history.revisions(repo, file.path, bytes)));
+    let source = workspace.as_ref().and(source_git).and_then(|repo| {
+        files::root(&repo.root)
+            .ok()
+            .filter(|dir| files::identity(dir).ok() == Some(repo.identity))
+            .and_then(|dir| files::read(&dir, &path).ok().flatten())
+    });
+    let source_bytes = source.as_ref().map(|snapshot| snapshot.bytes.as_slice());
+    let source_history = source_bytes
+        .and_then(|bytes| source_git.and_then(|repo| history.revisions(repo, &path, bytes)));
+    let patch = (|| {
+        workspace_bytes.ok_or("A missing workspace file cannot produce a source deletion.")?;
+        let repo = source_git.ok_or(source_unavailable.unwrap_or(
+            "No exact local Pivan source checkout with an unambiguous origin and commit was found.",
+        ))?;
+        let bytes = source_bytes.ok_or("The local scaffold file is absent or unsafe to read.")?;
+        source_history
+            .as_ref()
+            .ok_or("Local scaffold bytes or index do not match a verified committed base.")?;
+        if bytes != file.bytes {
+            return Err("The committed local scaffold differs from the running app template.");
+        }
+        workspace_history.as_ref().ok_or("The workspace bytes do not match a verified index and commit, or local history is unavailable.")?;
+        Ok(PatchBase {
+            checkout: repo.root.clone(),
+            origin: repo
+                .origin
+                .clone()
+                .ok_or("The local source origin is unavailable.")?,
+            commit: repo.head.clone(),
+            path,
+        })
+    })();
+    let facts = FileFacts::observe(
         file.bytes,
-        &workspace_history,
-        &source_history,
+        workspace_bytes,
+        source_bytes,
+        workspace_history.as_deref(),
+        source_history.as_deref(),
     );
-    let explanation = match proposal {
-        Direction::Restore => "The current workspace bytes match a prior scaffold revision, and the scaffold history records the change to the running template.",
-        Direction::Patch => "The workspace history records a change from the running template bytes. The local scaffold base still matches that template.",
-        Direction::Unclear => "Local file history does not identify a shared version with a one-sided change.",
-    };
-    (proposal, explanation, Some(source))
+    ReviewedFile {
+        entry: RepairEntry {
+            path: file.path,
+            missing: workspace.is_none(),
+            facts,
+            patch_unavailable: patch.as_ref().err().copied(),
+            patch_base: patch.ok(),
+        },
+        workspace,
+        source,
+    }
 }
 
 fn source_root(root: &str) -> Result<PathBuf, &'static str> {
@@ -305,7 +274,7 @@ pub(crate) fn confirm(root: &str, id: &str, path: &str, effect: Effect) -> Resul
         .find(|file| file.entry.path == path)
         .ok_or(STALE)?;
     if matches!(effect, Effect::Patch) && reviewed.entry.patch_base.is_none() {
-        return Err("The reviewed direction does not support a scaffold patch".into());
+        return Err("No verified scaffold patch base is available for this file".into());
     }
     let review = slot.take().ok_or(STALE)?;
     let fresh = inspect(selected.clone(), source_root(root))?;

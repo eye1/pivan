@@ -4,7 +4,13 @@ import { useWorkspaceTemplateRepair } from "../hooks/useWorkspaceTemplateRepair"
 import { WorkspaceTemplateRepairPanel } from "./WorkspaceTemplateRepairPanel";
 import "./WorkspaceDrift.css";
 
-export function WorkspaceDriftIndicator({ root }: { root: string | null }) {
+export function WorkspaceDriftIndicator({
+  root,
+  onReview,
+}: {
+  root: string | null;
+  onReview?: (workspaceRoot: string, observations: string) => boolean;
+}) {
   const { state, recheck } = useWorkspaceDriftCheck(root);
   const repair = useWorkspaceTemplateRepair(root, recheck);
   const recheckButton = useRef<HTMLButtonElement>(null);
@@ -100,7 +106,7 @@ export function WorkspaceDriftIndicator({ root }: { root: string | null }) {
           )}
         </details>
       )}
-      <WorkspaceTemplateRepairPanel repair={repair} onClose={closeRepair} />
+      <WorkspaceTemplateRepairPanel repair={repair} onClose={closeRepair} onReview={onReview} />
     </div>
   );
 }

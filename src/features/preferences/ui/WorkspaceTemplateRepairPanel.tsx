@@ -4,11 +4,6 @@ import type { useWorkspaceTemplateRepair } from "../hooks/useWorkspaceTemplateRe
 import { copyDiagnosticText } from "./copyDiagnosticText";
 
 const button = "secondary-button compact-button";
-const recommendation: Record<TemplateRepairEntry["direction"], string> = {
-  restore: "Suggested: restore from app",
-  patch: "Suggested: prepare Pivan patch",
-  unclear: "Direction unclear",
-};
 
 function PatchResult({
   outcome,
@@ -72,12 +67,16 @@ function PatchBase({ base }: { base: NonNullable<TemplateRepairEntry["patchBase"
 export function WorkspaceTemplateRepairPanel({
   repair,
   onClose,
+  onReview,
 }: {
   repair: ReturnType<typeof useWorkspaceTemplateRepair>;
   onClose: () => void;
+  onReview?: (workspaceRoot: string, observations: string) => boolean;
 }) {
   const { state, choose, confirm } = repair;
   const titleId = useId();
+  const reviewHintId = useId();
+  const [failedReviewId, setFailedReviewId] = useState<string | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const stage = state.kind === "preview" && state.choice ? "choice" : state.kind;
   useEffect(() => {
@@ -102,6 +101,32 @@ export function WorkspaceTemplateRepairPanel({
           <strong>Workspace:</strong> {state.preview.workspaceRoot}
         </p>
       )}
+      {state.kind === "preview" && !choice && state.preview.entries.length > 0 && onReview && (
+        <>
+          <div className="template-repair-actions">
+            <button
+              type="button"
+              className={button}
+              aria-describedby={reviewHintId}
+              onClick={() => {
+                const { id, workspaceRoot, entries } = state.preview;
+                const opened = onReview(workspaceRoot, JSON.stringify(entries));
+                setFailedReviewId(opened ? null : id);
+              }}
+            >
+              Ask AI to review
+            </button>
+            <span id={reviewHintId}>
+              Opens a session with Git revision facts, not file contents.
+            </span>
+          </div>
+          {failedReviewId === state.preview.id && (
+            <p role="alert">
+              Could not open the review session. You can still review a repair below.
+            </p>
+          )}
+        </>
+      )}
       {state.kind === "preview" &&
         !choice &&
         (state.preview.entries.length ? (
@@ -111,9 +136,7 @@ export function WorkspaceTemplateRepairPanel({
                 <strong>
                   {entry.missing ? "Missing" : "Changed"}: <code>{entry.path}</code>
                 </strong>
-                <p>
-                  {recommendation[entry.direction]} — {entry.reason}
-                </p>
+                {entry.patchUnavailable && <p>Patch unavailable: {entry.patchUnavailable}</p>}
                 <div className="template-repair-actions">
                   <button
                     type="button"

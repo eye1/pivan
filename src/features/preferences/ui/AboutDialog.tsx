@@ -34,7 +34,13 @@ const APP_SHORTCUTS = [
   { keys: "⌘⇧N", action: "New AI Session" },
 ];
 
-export function AboutDialog({ onClose }: { onClose: () => void }) {
+export function AboutDialog({
+  onClose,
+  onTemplateReview,
+}: {
+  onClose: () => void;
+  onTemplateReview?: (workspaceRoot: string, observations: string) => string | null;
+}) {
   const [tools, setTools] = useState<RuntimeToolDiagnostic[] | null>(null);
   const [toolError, setToolError] = useState<string | null>(null);
   const [aboutInfo, setAboutInfo] = useState<AboutInfo | null>(null);
@@ -227,7 +233,18 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
                 </dd>
               </div>
             </dl>
-            <WorkspaceDriftIndicator key={workspaceRoot ?? "no-workspace"} root={workspaceRoot} />
+            <WorkspaceDriftIndicator
+              key={workspaceRoot ?? "no-workspace"}
+              root={workspaceRoot}
+              onReview={
+                onTemplateReview &&
+                ((root, observations) => {
+                  const session = onTemplateReview(root, observations);
+                  if (session) onClose();
+                  return Boolean(session);
+                })
+              }
+            />
           </section>
         </div>
 
