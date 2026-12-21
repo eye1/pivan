@@ -70,13 +70,19 @@ class WorkspaceCoverageTests(unittest.TestCase):
         root = SCRIPT.parents[1]
         baseline = json.loads((root / "src-tauri/command-contract.json").read_text())
         source = (guard.TAURI_SRC / "lib.rs").read_text()
-        registration = re.search(r'tauri::generate_handler!\[(.*?)\]\)', source, re.S)[1]
+        scope, registration = re.search(
+            r'fn register_invoke_handlers\b(.*?)tauri::generate_handler!\[(.*?)\]\)', source, re.S
+        ).groups()
+        imports = re.search(r'\buse transport::\{([\w,\s]+)\};', scope)
+        transport_modules = {name.strip() for name in imports[1].split(',')} if imports else set()
         current = {}
         for entry in registration.split(','):
             entry = entry.strip()
             if not entry:
                 continue
             module, name = entry.rsplit('::', 1) if '::' in entry else ('state_log', entry)
+            if module in transport_modules:
+                module = f'transport::{module}'
             text = (guard.TAURI_SRC / (module.replace('::', '/') + '.rs')).read_text()
             signature = re.search(r'\bfn\s+' + name + r'(?:<[^\n]*?>)?\s*\((.*?)\)\s*(?:->.*?)?\{', text, re.S)
             self.assertIsNotNone(signature, entry)

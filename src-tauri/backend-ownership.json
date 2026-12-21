@@ -586,19 +586,22 @@
       "workspace_ops": "Fresh selected/configured-root or canonical-path observations; no cached authorization. Readiness additionally observes embedded scaffold drift."
     },
     "src/transport.rs": {
-      "ci_monitor_ops": "Static Tauri composition/registration/delegation to this native owner.",
       "dev_process_ops": "Static Tauri composition/registration/delegation to this native owner.",
-      "epic_task_template_ops": "Static Tauri composition/registration/delegation to this native owner.",
-      "git_ops": "Static Tauri composition/registration/delegation to this native owner.",
       "memory_ops": "Static Tauri composition/registration/delegation to this native owner.",
       "pi_rpc_ops": "Static Tauri composition/registration/delegation to this native owner.",
       "prerequisite_ops": "Static Tauri composition/registration/delegation to this native owner.",
-      "prompt_template_ops": "Static Tauri composition/registration/delegation to this native owner.",
-      "remote_ci_ops": "Static Tauri composition/registration/delegation to this native owner.",
       "screenshot_ops": "Static Tauri composition/registration/delegation to this native owner.",
-      "source_browser_ops": "Static Tauri composition/registration/delegation to this native owner.",
       "task_retention_ops": "Static Tauri composition/registration/delegation to this native owner.",
       "workspace_ops": "Static Tauri composition/registration/delegation to this native owner."
+    },
+    "src/transport/ci_monitor.rs": {
+      "ci_monitor_ops": "Static Tauri composition/registration/delegation to this native owner.",
+      "git_ops": "Static Tauri composition/registration/delegation to this native owner.",
+      "remote_ci_ops": "Static Tauri composition/registration/delegation to this native owner.",
+      "workspace_ops": "Static Tauri composition/registration/delegation to this native owner."
+    },
+    "src/transport/git.rs": {
+      "git_ops": "Static Tauri composition/registration/delegation to this native owner."
     },
     "src/transport/pi_rpc.rs": {
       "pi_rpc_ops": "Delegates Pi commands to the native session owner.",
@@ -608,8 +611,19 @@
     "src/transport/web_inspector.rs": {
       "web_inspector_ops": "Maps typed inspection commands to the native main-WebView adapter."
     },
+    "src/transport/workspace.rs": {
+      "source_browser_ops": "Static Tauri composition/registration/delegation to this native owner.",
+      "task_retention_ops": "Static Tauri composition/registration/delegation to this native owner.",
+      "workspace_ops": "Static Tauri composition/registration/delegation to this native owner."
+    },
     "src/transport/workspace_entries.rs": {
       "workspace_ops": "Delegates Workspace entry mutations and dropped-file imports to the native workspace owner."
+    },
+    "src/transport/workspace_files.rs": {
+      "epic_task_template_ops": "Static Tauri composition/registration/delegation to this native owner.",
+      "prompt_template_ops": "Static Tauri composition/registration/delegation to this native owner.",
+      "source_browser_ops": "Static Tauri composition/registration/delegation to this native owner.",
+      "workspace_ops": "Static Tauri composition/registration/delegation to this native owner."
     },
     "src/transport/workspace_template.rs": {
       "workspace_ops": "Delegates the read-only scaffold drift check and reviewed repair commands to the native workspace owner."

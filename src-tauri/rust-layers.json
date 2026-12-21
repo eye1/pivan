@@ -225,7 +225,7 @@
     },
     {
       "path": "src/lib.rs",
-      "bytes": 14480,
+      "bytes": 14416,
       "reason": "Register the separate read-only template preview and confirmed repair commands at the Tauri composition root."
     }
   ]

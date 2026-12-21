@@ -1,4 +1,5 @@
 use super::*;
+use crate::transport::ci_monitor::remote_ci_repair_task;
 use serde_json::json;
 use std::os::unix::fs::PermissionsExt;
 
@@ -62,7 +63,7 @@ fn repair_gesture_rejects_missing_selection_or_unknown_intent_before_effects() {
         ("create-and-start", None),
         ("fallback-session", Some("unverified".to_string())),
     ] {
-        let error = tauri::async_runtime::block_on(crate::transport::remote_ci_repair_task(
+        let error = tauri::async_runtime::block_on(remote_ci_repair_task(
             None,
             None,
             Some("exact-protected-run".into()),
@@ -77,7 +78,7 @@ fn repair_gesture_rejects_missing_selection_or_unknown_intent_before_effects() {
         );
     }
     for action in ["inspect", "create-only", "create-and-start"] {
-        let error = tauri::async_runtime::block_on(crate::transport::remote_ci_repair_task(
+        let error = tauri::async_runtime::block_on(remote_ci_repair_task(
             Some("/exact/original".into()),
             Some("legacy-feature".into()),
             None,

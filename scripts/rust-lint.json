@@ -29,7 +29,13 @@
     {
       "path": "src-tauri/src/transport.rs",
       "lint": "clippy::used_underscore_binding",
-      "count": 4,
+      "count": 3,
+      "reason": "Existing used bindings carry names that misleadingly signal an intentionally unused value."
+    },
+    {
+      "path": "src-tauri/src/transport/ci_monitor.rs",
+      "lint": "clippy::used_underscore_binding",
+      "count": 1,
       "reason": "Existing used bindings carry names that misleadingly signal an intentionally unused value."
     },
     {
