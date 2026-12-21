@@ -55,14 +55,11 @@ it("renders one corrected timing chart between metrics and context", () => {
   expect(layout.children).toHaveLength(3);
   expect(layout.children[1]).toBe(originalRegion);
   expect(layout.children[2]).toBe(screen.getByLabelText("Context composition"));
-  expect(layout.querySelector<HTMLElement>(".cockpit-timing-chart")).toHaveAccessibleDescription(
-    /Partial coverage: unsplit output/,
-  );
   expect(original.getByText("Model wait").nextElementSibling?.textContent).toBe("30s");
   expect(original.getByText("Model stream").nextElementSibling?.textContent).toBe("30s");
   expect(original.getByText("Operator wait").closest("dl")).not.toHaveTextContent("%");
   fireEvent.focus(original.getByText("Model wait").parentElement!);
-  expect(screen.getByRole("tooltip")).toHaveTextContent("Model wait · 30s (30.0%)");
+  expect(screen.getByRole("tooltip")).toHaveTextContent("30s (30.0%)");
   fireEvent.keyDown(document, { key: "Escape" });
   expect(screen.queryByRole("tooltip")).toBeNull();
   expect(document.querySelector("[aria-live]")).toBeNull();

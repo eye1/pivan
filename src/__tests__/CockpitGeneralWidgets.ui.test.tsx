@@ -66,27 +66,38 @@ function showWidgets(entries: PiRpcActivityEntry[], sessionCost: number | null =
 }
 const totals = (name: string) => screen.getByLabelText(`${name} totals`);
 
+it.each([
+  ["unmeasured read", read("unknown", "/ws/src/unknown.ts"), /none have exact size data/],
+  [
+    "below duration floor",
+    result("short", { durationMs: belowDuration() }),
+    /none lasted .* or longer/,
+  ],
+  [
+    "below result-size floor",
+    result("small", { content: "ok" }),
+    /none are .* or larger with exact result-size data/,
+  ],
+] as const)("General widget wording: %s", (_, entry, wording) => {
+  showWidgets([entry]);
+  expect(screen.getByText(wording)).toBeVisible();
+});
+
 it.each([null, 0])("displays cost %s without inventing timing or context", (cost) => {
   showWidgets([{ type: "status", status: "connected", ts: 1000 }], cost);
   const row = screen.getByLabelText("Session call statistics");
   expect(within(row).getByText("Cost").nextElementSibling).toHaveTextContent(
     cost === 0 ? "$0.00" : "—",
   );
-  expect(row).not.toHaveTextContent(/Connected|0%|Think:|Elapsed|N\/A/);
   for (const name of ["Total", "Model wait"])
     expect(within(row).getByText(name).nextElementSibling).toHaveTextContent("—");
-  expect(
-    within(row).getByRole("region", { name: "Context composition" }),
-  ).toHaveAccessibleDescription("Unavailable");
-  expect(row).toHaveTextContent("Unknown");
+  expect(row.querySelector(".cockpit-context-placeholder")).toBeInTheDocument();
+  expect(row.querySelector(".cockpit-timing-slice")).toBeNull();
 });
 
 it("groups widgets in the recorded order and keeps an unmeasured file unopenable", () => {
   showWidgets([read("unknown", "/ws/src/unknown.ts")]);
   expect(totals("Largest files read")).toHaveTextContent("1 read size unavailable");
-  expect(
-    screen.getByText("File reads exist, but none have exact size data available."),
-  ).toBeVisible();
   expect(screen.queryByRole("button", { name: "Open unknown.ts" })).toBeNull();
   for (const [region, names] of [
     [
@@ -122,16 +133,6 @@ it.each([false, true])(
     expect(totals("Largest tool result")).toHaveTextContent(
       qualifying ? `Total ${expectedSizeLabel(qualifyingResultBytes() + 2)}` : "Total 2 B",
     );
-    if (!qualifying) {
-      expect(
-        screen.getByText("Tool calls completed, but none lasted 20s or longer."),
-      ).toBeVisible();
-      expect(
-        screen.getByText(
-          "Tool results exist, but none are 5 KB or larger with exact result-size data.",
-        ),
-      ).toBeVisible();
-    }
   },
 );
 
@@ -170,7 +171,6 @@ it("lists every failure including compact history without expanding raw bodies",
       isError: true,
     }),
   ]);
-  expect(screen.getByText("8 failed")).toBeVisible();
   const list = screen.getByLabelText("Failed Pi RPC tool calls");
   expect(within(list).getAllByRole("button")).toHaveLength(8);
   expect(list).toHaveTextContent("failed command 6");

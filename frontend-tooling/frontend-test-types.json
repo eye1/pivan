@@ -257,32 +257,32 @@
     "src/__tests__/CatalogCallbackCapture.test.tsx": 5981,
     "src/__tests__/ClaudeCodeSubscriptionSection.test.tsx": 9387,
     "src/__tests__/CleanupSettingsSection.test.tsx": 15435,
-    "src/__tests__/CockpitActivityHydration.test.tsx": 13027,
-    "src/__tests__/CockpitActivityTiming.test.tsx": 2879,
-    "src/__tests__/CockpitAiTraceArrowNavigation.test.tsx": 5712,
+    "src/__tests__/CockpitActivityHydration.test.tsx": 12861,
+    "src/__tests__/CockpitActivityTiming.test.tsx": 2722,
+    "src/__tests__/CockpitAiTraceArrowNavigation.test.tsx": 5487,
     "src/__tests__/CockpitAiTracePane.test.tsx": {
-      "bytes": 38187,
+      "bytes": 38073,
       "reason": "Keeps selected-original and ineligible-content coverage and verifies the message action stays in the Debug header."
     },
     "src/__tests__/CockpitCallbackCapture.test.tsx": 3824,
     "src/__tests__/CockpitContextComposition.test.tsx": {
-      "bytes": 19105,
+      "bytes": 17357,
       "reason": "Covers the compact chart capacity label, accessible meaning, retention, placeholders and overflow."
     },
     "src/__tests__/CockpitDebugAutoOpen.test.tsx": 5249,
-    "src/__tests__/CockpitEpicTrace.test.tsx": 6118,
+    "src/__tests__/CockpitEpicTrace.test.tsx": 6060,
     "src/__tests__/CockpitGeneralWidgets.component.test.tsx": {
-      "bytes": 16634,
+      "bytes": 15906,
       "reason": "Keep file list, identity and inferred-row fixtures qualifying independently of the read cutoff."
     },
     "src/__tests__/CockpitIndicatorSummary.connected.test.tsx": {
-      "bytes": 8235,
+      "bytes": 7336,
       "reason": "Keep the connected call-completion refresh assertion driven by a real call summary."
     },
-    "src/__tests__/CockpitSessionUsage.component.test.tsx": 9539,
-    "src/__tests__/CockpitToolInspection.test.tsx": 17594,
+    "src/__tests__/CockpitSessionUsage.component.test.tsx": 9334,
+    "src/__tests__/CockpitToolInspection.test.tsx": 17485,
     "src/__tests__/CockpitWatcherProgress.test.tsx": 8162,
-    "src/__tests__/CockpitWorkflowStory.test.tsx": 6792,
+    "src/__tests__/CockpitWorkflowStory.test.tsx": 6726,
     "src/__tests__/CompactReadRows.test.tsx": 7061,
     "src/__tests__/CopyableStatusTooltip.test.tsx": 15627,
     "src/__tests__/DiffFileListItem.test.tsx": 4234,
@@ -419,7 +419,7 @@
       "reason": "Keep repository-routing fixtures eligible independently of the file-read cutoff."
     },
     "src/__tests__/cockpitTimingBreakdown.test.tsx": {
-      "bytes": 25331,
+      "bytes": 24617,
       "reason": "Keep geometry and missing-value fixtures independent of the timing display minimum."
     },
     "src/__tests__/components.test.tsx": 7349,
