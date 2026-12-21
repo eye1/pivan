@@ -34,6 +34,17 @@ preserves required behavior, safety, compatibility and evidence. Optimize total
 comprehension, review, change and operating cost—not minimum lines or maximum
 abstraction. Routine bounded choices remain local engineering judgment.
 
+<a name="the-cheapest-mechanism-is-none"></a>
+
+**The cheapest mechanism is none.** Before adding code, try in order: no change,
+deleting what causes the problem, reusing an existing mechanism, a prose rule the
+model follows; only then the smallest code that does the job. Code holds facts,
+integrity and safety; interpreting intent and deciding what to do next stay with
+the reasoning session. This counts mechanisms, not lines: a small explicit
+boundary that makes a rule checkable is not the target. See the detours below:
+[YAGNI](#yagni), [natural language as protocol](#natural-language-as-protocol),
+[prose driving state](#prose-driving-state) and [a second semantic judge](#second-semantic-judge).
+
 ## Intent before mechanisms
 
 Establish the user-visible change and the workflow that must stay unchanged before
@@ -81,67 +92,61 @@ distinguish no change from partial or unknown results.
 
 ## Recognize the detour and choose a better alternative
 
-- **The request has quietly become another product.** A small fix now needs new
-  workflows, a platform or broad restructuring; many individually plausible steps
-  hide cumulative scope inflation. Compare the whole outcome to the approved goal
-  early, not only in the agent's final branch review. Prefer one complete,
-  inspectable result; route material expansion through the existing scope-approval
-  boundary. Splitting a giant redesign into commits does not make it small.
-- **“We might need this later” is the main justification.** Extra layers, settings,
-  modes and extension points incur implementation cost, delay useful work, add
-  carrying cost to every later change, and need repair when the prediction is
-  wrong (Fowler's YAGNI). Cheap generation removes none of those obligations;
-  consider the cost of verifying and reverting the change too.
-  Implement the known case directly; keep a clear seam where change is actually
-  likely. A demonstrated second consumer or required compatibility can justify
-  an abstraction; hypothetical variants alone cannot.
+- **The request has quietly become another product.** A small fix grows new
+  workflows, a platform or broad restructuring through plausible steps. Compare
+  the whole outcome with the approved goal early, before final branch review.
+  Prefer one complete, inspectable result and get scope approval for material
+  expansion. Splitting a giant redesign into commits does not make it small.
+- <a name="yagni"></a>**“We might need this later” is the main justification.**
+  Extra layers, settings, modes and extension points delay useful work and cost
+  time to build, verify, revert, maintain and repair when predictions fail
+  (Fowler's YAGNI). Cheap generation does not remove those costs. Implement the
+  known case directly, with a clear seam where change is likely. A demonstrated
+  second consumer or required compatibility can justify an abstraction;
+  hypothetical variants alone cannot.
 - **A one-off operation is becoming permanent infrastructure.** A single-workspace
   format change grows a migration framework and a backlog of speculative cases.
   Inspect actual inputs, rehearse concrete invariants and use task-owned scratch
-  when appropriate. Durable automation is worthwhile for demonstrated recurrence,
-  recovery or risk—not simply because a script can be packaged.
+  as appropriate. Automate for demonstrated recurrence, recovery or risk, not
+  just because a script can be packaged.
 - **Mechanics are smuggling in product policy.** A deterministic ranking rubric,
   content veto or mandatory preview changes what users may do, even if called
-  validation. Ask whether that behavior was requested and who owns the judgment.
-  Keep schemas, arithmetic and integrity checks mechanical; do not invent product
-  rules under a safety-sounding name. Explicitly requested policy is legitimate;
-  changing existing product or privacy semantics needs its proper approval.
-- **Natural language is being treated as a declared protocol.** More keywords,
-  regex branches and exception lists attempt to infer intent that the product
-  delegates to a conversation-aware model. Keep that interpretation with its
-  intended owner and validate the resulting structured action at execution.
-  Regex for a real identifier grammar, a parser for declared syntax or a schema
-  for tool arguments is useful—not the same mistake.
-- **Model prose is being parsed to drive state.** Code scrapes a non-deterministic
-  model's free text (status words, “done” markers, verdict lines) to decide state,
-  routing or completion; wording drifts, misses are silent and each fix adds a
-  pattern. Prefer a channel the producer must use (a schema, tool call or CLI
-  command validated at execution), or leave the judgment with the operator or a
-  conversation-aware model; the harness should not mechanically decide semantic
-  progress such as task or lane completion. Scraping suits only a closed token
-  set with loud failure and harmless misses, or advisory output with a bounded
-  effect. If it seems the only route, do not build it silently: warn that it may
-  be, name the structured alternatives you rejected, and follow the operator's
-  decision. Parsing declared syntax, such as tool-call arguments, is not this smell.
-- **A second semantic judge repeats the first decision.** A planner understands
-  “adjust that,” but a context-poor permission classifier rejects it. Another
-  judge can add contradiction, latency and false rejection without controlling
+  validation. Ask if it was requested and who owns the judgment. Keep schemas,
+  arithmetic and integrity checks mechanical; a safety label does not justify
+  invented policy. Explicitly requested policy is legitimate; changing product or
+  privacy semantics needs approval from their owner.
+- <a name="natural-language-as-protocol"></a>**Natural language is being treated as a declared protocol.**
+  Keywords, regex branches and exception lists infer intent delegated to a
+  conversation-aware model. Leave interpretation there and validate the structured
+  action at execution. Regex for identifier grammars, parsers for declared syntax
+  and schemas for tool arguments are legitimate.
+- <a name="prose-driving-state"></a>**Model prose is being parsed to drive state.**
+  Scraping variable status words, “done” markers or verdict lines to drive state,
+  routing or completion fails silently as wording drifts and adds patterns with
+  every fix. Use a required schema, tool call or CLI command validated at execution,
+  or leave judgment to the operator or conversation-aware model. The harness
+  should not mechanically decide semantic progress (task or lane completion).
+  Scrape only closed tokens with loud failure and harmless misses, or advisory
+  output with bounded effect. If scraping seems the only route, warn the operator,
+  name the rejected structured alternatives and follow their decision. Parsing
+  declared tool-call syntax is not scraping.
+- <a name="second-semantic-judge"></a>**A second semantic judge repeats the first decision.**
+  A planner understands “adjust that,” but a context-poor permission classifier
+  rejects it, adding contradiction, latency and false rejection without controlling
   a concrete risk. Prefer one legitimate interpretation owner and focused
-  clarification for ambiguity. This is not authority to remove credential,
-  authorization, exact-target, data-integrity or concurrency checks; independent
-  checks with distinct concrete responsibilities are not redundant.
+  clarification for ambiguity. Keep independent credential, authorization,
+  exact-target, data-integrity and concurrency checks; checks with distinct
+  concrete responsibilities are not redundant.
 - **“Simple” means fewer lines instead of a clearer result.** Beck's simple-design
   lens asks for correct required behavior, clear intent, no duplicated knowledge
   and few necessary elements. Removing a meaningful invariant or compressing
   distinct responsibilities is not simplicity; a small explicit boundary may
   improve comprehension even when it adds code.
 - **The abstraction needs more exceptions than explanation.** Flags, parameters
-  and special cases protect sunk cost rather than a shared concept (Metz's wrong
-  abstraction). Consider
-  separating coincidentally similar cases, tolerating local duplication or
-  removing the wrong abstraction. A simpler explicit tradeoff can be better than
-  precision whose machinery prevents the feature working—but accept changed
-  semantics with the proper owner, not silently behind a simpler interface.
+  and special cases protect sunk cost, not a shared concept (Metz's wrong
+  abstraction). Separate coincidentally similar cases, tolerate local duplication
+  or remove the wrong abstraction. Prefer an explicit tradeoff to precision that
+  prevents the feature working; get the owner's approval for changed semantics.
 - **Tests prove the mechanism, not the requested result.** A perfectly tested
   rubric or veto may still be the wrong product. Review requirements and user
   outcomes alongside mechanical correctness; test observable accepted behavior
