@@ -435,8 +435,8 @@
     "src/__tests__/editorDiffPresentation.test.tsx": 2279,
     "src/__tests__/editorDocumentStory.test.tsx": 13288,
     "src/__tests__/frontendRecoveryProvider.test.tsx": {
-      "bytes": 21848,
-      "reason": "Assert recovering a live coordinator reads its grant without changing it."
+      "bytes": 22046,
+      "reason": "Check that recovery reads coordinator relations without arguments or changes to coordination state."
     },
     "src/__tests__/guidedTaskImages.test.tsx": 10364,
     "src/__tests__/historicalKanban.test.tsx": 3925,

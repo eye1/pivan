@@ -152,6 +152,7 @@ beforeEach(() => {
       };
     if (command === "pi_rpc_get_settings_snapshot")
       return { settings: { thinkingLevels: ["off", "high"] } };
+    if (command === "pi_rpc_session_relations") return { creators: [], tasks: [] };
     if (command === "pi_rpc_send_raw") {
       const request = JSON.parse(String(args?.json));
       const data =
@@ -230,6 +231,7 @@ function assertReadOnlyAttachment() {
         "source_browser",
         "pi_rpc_get_settings_snapshot",
         "pi_rpc_task_created_snapshot",
+        "pi_rpc_session_relations",
         "append_state_log_line",
       ].includes(command),
   );
@@ -237,6 +239,7 @@ function assertReadOnlyAttachment() {
   for (const [command, args] of invoke.mock.calls) {
     if (command === "pi_rpc_send_raw") expect(JSON.parse(String(args?.json)).type).toMatch(/^get_/);
     if (command === "source_browser") expect(args).toEqual({ request: { operation: "catalog" } });
+    if (command === "pi_rpc_session_relations") expect(args).toBeUndefined();
     if (command === "pi_rpc_operator_delegation")
       expect(args).toStrictEqual({ sessionId: expect.any(String) });
   }

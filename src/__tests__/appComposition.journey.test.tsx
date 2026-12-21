@@ -137,6 +137,9 @@ function configureNative(
         return { models: [] };
       case "pi_rpc_get_settings_snapshot":
         return { settings: {} };
+      case "pi_rpc_session_relations":
+        expect(args).toBeUndefined();
+        return { creators: [], tasks: [] };
       case "pi_rpc_send_raw":
         return undefined;
       case "get_tool_boundary_guard_enabled":
