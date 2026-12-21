@@ -76,7 +76,7 @@ it("routes live RPC status and only this session’s measurements into the Sessi
   const { store, container } = start();
   await act(async () => {});
   const progress = screen.getByRole("progressbar", { name: "Context used" });
-  expect(progress).toHaveAttribute("title", "Context used: 0%");
+  expect(progress).toHaveAttribute("aria-valuenow", "0");
   reply("get_state", {
     model: { provider: "fixture", id: "live", contextWindow: 1_000_000 },
     thinkingLevel: "off",

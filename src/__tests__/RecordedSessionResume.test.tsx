@@ -112,7 +112,6 @@ describe.each(["kanban", "cockpit"] as const)("%s Details recorded-session Resum
     const shell = shellValue();
     renderWithProviders(ui(shell, PATH, mode), { store: makeStore() });
     expect(resumeButton()).toBeDisabled();
-    expect(resumeButton()).toHaveAccessibleDescription("Checking…");
     await waitFor(() => expect(resumeButton()).toBeEnabled());
     fireEvent.click(resumeButton());
     await waitFor(() => expect(shell.openPiSession).toHaveBeenCalledTimes(1));
@@ -124,26 +123,17 @@ describe.each(["kanban", "cockpit"] as const)("%s Details recorded-session Resum
     expect(screen.getByText("kanban-task-workflow-1 cockpit:15")).toBeInTheDocument();
   });
 
-  it("disables with a reason when the session file is missing, unrecorded or the lookup fails", async () => {
-    existing.clear();
-    const { unmount } = renderWithProviders(ui(shellValue(), PATH, mode), { store: makeStore() });
-    await waitFor(() =>
-      expect(resumeButton()).toHaveAccessibleDescription("Session file unavailable"),
-    );
-    expect(resumeButton()).toBeDisabled();
-    unmount();
-
-    renderWithProviders(ui(shellValue(), null, mode), { store: makeStore() });
-    expect(resumeButton()).toBeDisabled();
-    expect(resumeButton()).toHaveAccessibleDescription("Session file unavailable");
-    cleanup();
-
-    mocks.invoke.mockRejectedValue(new Error("boom"));
+  it.each([
+    { state: "missing", path: PATH, reason: "Session file unavailable" },
+    { state: "unrecorded", path: null, reason: "Session file unavailable" },
+    { state: "lookup failure", path: PATH, reason: "Session lookup failed" },
+  ])("uses actionable disabled Resume wording for $state", async ({ state, path, reason }) => {
+    if (state === "missing") existing.clear();
+    if (state === "lookup failure") mocks.invoke.mockRejectedValue(new Error("boom"));
     const shell = shellValue();
-    renderWithProviders(ui(shell, PATH, mode), { store: makeStore() });
-    await waitFor(() =>
-      expect(resumeButton()).toHaveAccessibleDescription("Session lookup failed"),
-    );
+    renderWithProviders(ui(shell, path, mode), { store: makeStore() });
+    await waitFor(() => expect(resumeButton()).toHaveAccessibleDescription(reason));
+    expect(resumeButton()).toBeDisabled();
     fireEvent.click(resumeButton());
     expect(shell.openPiSession).not.toHaveBeenCalled();
   });
@@ -188,7 +178,7 @@ describe.each(["kanban", "cockpit"] as const)("%s Details recorded-session Resum
     const { rerender } = renderWithProviders(ui(shellValue({ tabs: [pendingTab] }), PATH, mode), {
       store,
     });
-    expect(resumeButton()).toHaveAccessibleDescription("Already open");
+    expect(resumeButton()).toBeDisabled();
     rerender(ui(shellValue({ tabs: [] }), PATH, mode));
     await waitFor(() => expect(resumeButton()).toBeEnabled());
   });

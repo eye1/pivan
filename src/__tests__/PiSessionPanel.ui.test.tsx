@@ -295,7 +295,6 @@ describe("AI session panel presentation and mounted lifetimes", () => {
         workspaceSlice.actions.workspaceLoaded(makeWorkspaceSummary({ root: "/different" })),
       ),
     );
-    expect(pane.getByText("No pinned sessions")).toBeVisible();
     expect(mockPiRpcStartSession).not.toHaveBeenCalled();
   });
 

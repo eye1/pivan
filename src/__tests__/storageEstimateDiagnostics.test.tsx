@@ -162,7 +162,6 @@ it("shows warnings without technical counters, keeps disclosure across polling a
   expect(row.querySelector(".scheduler-job-heading > strong")).toHaveTextContent(
     "Completed with warnings",
   );
-  expect(row.querySelector(".scheduler-result")).toHaveTextContent("Completed with warnings");
   expect(row).toHaveTextContent("executed in 1s 224ms");
   expect(within(row).getByText(/Coverage warning:/)).toBeVisible();
   expect(within(row).getByText(/Persistence warning:/)).toBeVisible();

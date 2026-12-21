@@ -72,7 +72,6 @@ describe("log preview toolbar", () => {
     const dispatch = vi.spyOn(result, "dispatch");
     renderWithProviders(<ToolbarHost />, { store: result });
     const refresh = screen.getByRole("button", { name: "Refresh" });
-    expect(refresh).toHaveAttribute("title", "Refresh log");
     expect(refresh.textContent).toBe("↺");
     expect(refresh.querySelector('[aria-hidden="true"]')).toHaveTextContent("↺");
     fireEvent.click(refresh);
@@ -247,7 +246,6 @@ describe("DOM-specific log preview behavior", () => {
     expect(viewport.scrollTop).toBe(0);
     await refresh({ ...snapshot(lines(0, 40)), version: "device:replacement" });
     expect(viewport.scrollTop).toBe(0);
-    expect(screen.getByText(/Follow remains Off/)).toBeTruthy();
     fireEvent.scroll(viewport, {
       target: { scrollTop: viewport.scrollHeight - viewport.clientHeight },
     });

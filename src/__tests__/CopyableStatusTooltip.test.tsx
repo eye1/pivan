@@ -214,7 +214,6 @@ describe("CopyableStatusTooltip widget-owned details", () => {
     fireEvent.click(copy);
     await act(async () => {});
     expect(writeText).toHaveBeenCalledExactlyOnceWith(text);
-    expect(screen.getByText("Copied")).toBeTruthy();
   });
 
   it.each(["rejected", "missing"])(

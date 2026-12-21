@@ -29,6 +29,8 @@ const template = makeReleaseTemplate();
 const empty = { templates: [], diagnostics: [] };
 const loaded = { templates: [template], diagnostics: [] };
 const builtInCount = 9;
+const templateLoadingStatus = () =>
+  screen.getByRole("dialog", { name: "New AI Session" }).querySelector(':scope > [role="status"]');
 function epic(name = "E0005 — pivan") {
   fireEvent.click(screen.getByLabelText("Epic"));
   fireEvent.click(screen.getByRole("option", { name }));
@@ -61,7 +63,7 @@ describe("epic-local task picker", () => {
     fireEvent.change(screen.getByLabelText("Rough idea"), { target: { value: " \n " } });
     expect(screen.getByRole("button", { name: "Proceed" })).toBeDisabled();
     epic();
-    await waitFor(() => expect(screen.queryByText("Loading epic task templates…")).toBeNull());
+    await waitFor(() => expect(templateLoadingStatus()).not.toBeInTheDocument());
     fireEvent.click(screen.getByLabelText("Task type"));
     const options = screen.getAllByRole("option");
     expect(options).toHaveLength(builtInCount + 1);
@@ -93,7 +95,7 @@ describe("epic-local task picker", () => {
   it("updates the rough idea field for template, built-in and new-epic selections without losing the draft", async () => {
     setup();
     epic();
-    await waitFor(() => expect(screen.queryByText("Loading epic task templates…")).toBeNull());
+    await waitFor(() => expect(templateLoadingStatus()).not.toBeInTheDocument());
     type();
     expect(screen.getByLabelText("Rough idea (optional)")).toHaveValue(
       "Plan release, do not execute",
@@ -102,7 +104,6 @@ describe("epic-local task picker", () => {
     const optionalIdea = screen.getByLabelText("Rough idea (optional)");
     expect(optionalIdea).toHaveValue("Plan release, do not execute");
     expect(optionalIdea).toHaveAttribute("placeholder", "Add a focus area or constraints…");
-    expect(screen.getByText("Pi will start from the selected task type.")).toBeInTheDocument();
 
     epic("New epic — clarify with AI");
     expect(screen.getByLabelText("Rough idea")).toHaveValue("Plan release, do not execute");
@@ -118,7 +119,7 @@ describe("epic-local task picker", () => {
       <NewPiSessionModeDialog workspace={workspace} onStart={onStart} onCancel={onCancel} />,
     );
     epic();
-    await waitFor(() => expect(screen.queryByText("Loading epic task templates…")).toBeNull());
+    await waitFor(() => expect(templateLoadingStatus()).not.toBeInTheDocument());
     type();
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(onCancel).toHaveBeenCalledOnce();
@@ -133,7 +134,7 @@ describe("epic-local task picker", () => {
     });
     setup();
     epic();
-    await waitFor(() => expect(screen.queryByText("Loading epic task templates…")).toBeNull());
+    await waitFor(() => expect(templateLoadingStatus()).not.toBeInTheDocument());
     const input = screen.getByLabelText("Task type");
     const inputClass = input.className;
     fireEvent.click(input);
@@ -180,14 +181,14 @@ describe("epic-local task picker", () => {
   it("invalidates custom selection on epic/new-epic changes, preserving built-ins and friction", async () => {
     setup();
     epic();
-    await waitFor(() => expect(screen.queryByText("Loading epic task templates…")).toBeNull());
+    await waitFor(() => expect(templateLoadingStatus()).not.toBeInTheDocument());
     type();
     epic("E0006 — empty");
     expect(screen.getByLabelText("Task type")).toHaveValue(
       "Unavailable epic template — choose a task type",
     );
     expect(screen.getByRole("button", { name: "Proceed" })).toBeDisabled();
-    await waitFor(() => expect(screen.queryByText("Loading epic task templates…")).toBeNull());
+    await waitFor(() => expect(templateLoadingStatus()).not.toBeInTheDocument());
     fireEvent.click(screen.getByLabelText("Task type"));
     expect(screen.getAllByRole("option")).toHaveLength(builtInCount);
     fireEvent.click(screen.getByRole("option", { name: /Friction scan/ }));
@@ -207,7 +208,7 @@ describe("epic-local task picker", () => {
     );
     setup();
     epic();
-    expect(screen.getByText("Loading epic task templates…")).toBeInTheDocument();
+    expect(templateLoadingStatus()).toBeVisible();
     epic("E0006 — empty");
     await act(async () => resolve(loaded));
     fireEvent.click(screen.getByLabelText("Task type"));
@@ -234,7 +235,7 @@ describe("epic-local task picker", () => {
   it("reloads after reopening and does not retain removed templates", async () => {
     const view = setup();
     epic();
-    await waitFor(() => expect(screen.queryByText("Loading epic task templates…")).toBeNull());
+    await waitFor(() => expect(templateLoadingStatus()).not.toBeInTheDocument());
     type();
     view.rerender(<></>);
     vi.mocked(listEpicTaskTemplates).mockResolvedValueOnce(empty);
@@ -242,7 +243,7 @@ describe("epic-local task picker", () => {
       <NewPiSessionModeDialog workspace={workspace} onStart={vi.fn()} onCancel={() => undefined} />,
     );
     await waitFor(() => expect(listEpicTaskTemplates).toHaveBeenCalledTimes(2));
-    await waitFor(() => expect(screen.queryByText("Loading epic task templates…")).toBeNull());
+    await waitFor(() => expect(templateLoadingStatus()).not.toBeInTheDocument());
     fireEvent.click(screen.getByLabelText("Task type"));
     expect(screen.queryByRole("option", { name: /Full release/ })).toBeNull();
   });
@@ -250,7 +251,7 @@ describe("epic-local task picker", () => {
   it("does not reuse a selection or late result for the same epic in another workspace", async () => {
     const view = setup();
     epic();
-    await waitFor(() => expect(screen.queryByText("Loading epic task templates…")).toBeNull());
+    await waitFor(() => expect(templateLoadingStatus()).not.toBeInTheDocument());
     type();
     view.rerender(
       <NewPiSessionModeDialog

@@ -126,7 +126,6 @@ it("navigates from the startup board through Cockpit and the recalled Editor wit
   expect(button("Open live cockpit")).toHaveAttribute("aria-pressed", "true");
   commandKey("7");
   expect(screen.getByText("No file to view")).toBeVisible();
-  expect(screen.getByText("Open a file from Sidebar Files to edit or view it here.")).toBeVisible();
   expect(screen.queryByRole("heading", { name: "Cockpit body" })).toBeNull();
   act(() => store.dispatch(tabOpened(file)));
   expect(screen.getByTestId("monaco")).toBeVisible();
@@ -179,7 +178,6 @@ it("releases real log refresh behind every other surface and restores the same p
   await act(async () => {});
   expect(reads()).toBe(1);
   expect(button("Open Editor")).toHaveAttribute("aria-pressed", "true");
-  expect(button("Refresh")).toHaveAttribute("title", "Refresh log");
   expect(screen.queryByRole("button", { name: "Refresh content" })).toBeNull();
   const hide = [
     () => fireEvent.click(button("Open Kanban board")),

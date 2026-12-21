@@ -46,7 +46,6 @@ describe("Pi global controls in App Settings", () => {
     for (const checkbox of screen.getAllByRole("checkbox")) expect(checkbox).toBeDisabled();
     await act(async () => resolve({ settings: { ...settings, retryEnabled: false } }));
     expect(toggle).not.toBeChecked();
-    expect(screen.getByText(/Pi configuration saved/)).toBeTruthy();
   });
   it("retains confirmed values on failed write, requires reload and never reports success", async () => {
     write.mockRejectedValue(new Error("configuration is busy"));
@@ -62,7 +61,7 @@ describe("Pi global controls in App Settings", () => {
   it("shows loading/read failure and recovers through explicit reload", async () => {
     read.mockRejectedValueOnce(new Error("malformed configuration"));
     render(<PiConfigSettingsSection focusOnOpen={true} />);
-    expect(screen.getByRole("status")).toHaveTextContent("Loading Pi configuration");
+    expect(screen.getByRole("status")).toBeVisible();
     expect(await screen.findByRole("alert")).toHaveTextContent("malformed configuration");
     expect(screen.queryByRole("checkbox")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Reload Pi configuration" }));

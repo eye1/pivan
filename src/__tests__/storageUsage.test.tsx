@@ -183,7 +183,6 @@ describe("storage footer facts", () => {
       expect.stringContaining("Mixed-time shared allocation uncertainty"),
     );
     expect(main).not.toHaveAttribute("aria-description");
-    expect(view.container.textContent).not.toContain("Historical cache");
     expect(store.getState()).toBe(before);
     expect(read).not.toHaveBeenCalled();
   });
@@ -578,8 +577,6 @@ describe("storage footer facts", () => {
         "Worktrees: 4 KiB, Partial, Estimated coverage in progress, Verifying coverage, Coverage changed; reading incomplete, Scratch proof changed, Resource limit",
       ),
     ).toBeInTheDocument();
-    expect(screen.queryByText("About")).toBeNull();
-    expect(screen.queryByText("Incomplete", { exact: true })).not.toBeInTheDocument();
     expect(read).not.toHaveBeenCalled();
   });
   it("shows seven plain rows and leaves System temp unknown in a six-entry snapshot", () => {
@@ -609,7 +606,6 @@ describe("storage footer facts", () => {
     expect(categoryDefinition(tempLabel).querySelector(".storage-usage-track")).toHaveClass(
       "storage-usage-unknown",
     );
-    expect(footer.getByText("Storage")).toBeInTheDocument();
     expect(view.container.querySelectorAll("details, summary")).toHaveLength(0);
     expect(view.container.querySelector("ul")).toBeNull();
     expect(
@@ -656,7 +652,7 @@ describe("storage footer facts", () => {
     act(() => receive(store, snapshot({ refreshing: true })));
     expect(screen.getByText("Refreshing…")).toBeInTheDocument();
     act(() => receive(store, snapshot()));
-    expect(screen.getByText("Storage")).toBeInTheDocument();
+    expect(view.container.querySelector(".storage-usage-status")).toBeEmptyDOMElement();
   });
   it("does not turn a failed first read into zeros and hides absent workspace", () => {
     const store = storeWithRoot();

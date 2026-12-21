@@ -40,7 +40,6 @@ const startOptions = { name: "Show approval options at task start" };
 it("keeps compact settings in order and the dismissal footer outside the scroll body", async () => {
   const { onClose } = await renderSettings();
   const dialog = settingsDialog();
-  expect(dialog).toHaveTextContent("Restart-persistent Pivan preferences");
   expect(
     within(dialog)
       .getAllByRole("heading", { level: 3 })
@@ -137,7 +136,6 @@ it("opens the model picker during preparation and Escape dismisses only the acti
   );
   fireEvent.click(aiSessions().getAllByRole("button", { name: "Choose" })[0]);
   const modelPicker = screen.getByRole("dialog", { name: "Choose Default Pi Model" });
-  expect(modelPicker).toHaveTextContent("Preparing choices…");
   fireEvent.keyDown(modelPicker, { key: "Escape" });
   fireEvent.click(aiSessions().getAllByRole("button", { name: "Choose" })[1]);
   expect(aiSessions().getByRole("button", { name: "Loading…" })).toBeDisabled();

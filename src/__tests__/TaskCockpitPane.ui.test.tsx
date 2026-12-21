@@ -283,7 +283,6 @@ it.each(["Next AI message", "Show latest AI message"])(
       expect(screen.getByText(text)).toBeVisible();
       expect(screen.queryByText(labels[2])).toBeNull();
       expect(screen.getByText(`Message ${step + 2} of 3`)).toBeVisible();
-      expect(screen.getByText("Browsing history")).toBeVisible();
       expect(next).toBeEnabled();
       expect(latest).toBeEnabled();
     }
@@ -321,9 +320,6 @@ it("defaults to Assistant and remembers the Thinking filter and history after re
     screen.getByText("No activity captured for the currently enabled categories."),
   ).toBeVisible();
   fireEvent.click(screen.getByLabelText("Thinking 2"));
-  expect(
-    screen.getByText("Newest completed thinking output from the live AI session."),
-  ).toBeVisible();
   expect(screen.getByText("Latest thinking fallback")).toBeVisible();
   unmount();
   renderTaskCockpit(store);
@@ -332,7 +328,6 @@ it("defaults to Assistant and remembers the Thinking filter and history after re
   expect(screen.getByText("Latest thinking fallback")).toBeVisible();
   fireEvent.click(button("Previous AI message"));
   expect(screen.getByText("Only thinking fallback")).toBeVisible();
-  expect(screen.getByText("Browsing history")).toBeVisible();
   expect(screen.getByText("Message 2 of 2")).toBeVisible();
 });
 

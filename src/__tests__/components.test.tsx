@@ -24,36 +24,15 @@ describe("EmptyState", () => {
 });
 
 describe("TaskStatusBadge", () => {
-  it("renders compact status for an in-progress task (🟡 → Active)", () => {
-    const task = makeTaskSummary({ statusText: "🟡 In progress" });
-    render(<TaskStatusBadge task={task} />);
-    const badge = screen.getByText("Active");
-    expect(badge).toBeDefined();
-    expect(badge.className).toContain("task-status-badge");
-  });
-
-  it("renders compact status for a done task (✅ → Done)", () => {
-    const task = makeTaskSummary({ statusText: "✅ Done" });
-    render(<TaskStatusBadge task={task} />);
-    expect(screen.getByText("Done")).toBeDefined();
-  });
-
-  it("renders compact status for a proposed task (🔵 → Proposed)", () => {
-    const task = makeTaskSummary({ statusText: "🔵 Proposed" });
-    render(<TaskStatusBadge task={task} />);
-    expect(screen.getByText("Proposed")).toBeDefined();
-  });
-
-  it("renders compact status for a cancelled task (❌ → Cancelled)", () => {
-    const task = makeTaskSummary({ statusText: "❌ Cancelled" });
-    render(<TaskStatusBadge task={task} />);
-    expect(screen.getByText("Cancelled")).toBeDefined();
-  });
-
-  it("renders compact status for a blocked task (🔴 → Todo)", () => {
-    const task = makeTaskSummary({ statusText: "🔴 Blocked" });
-    render(<TaskStatusBadge task={task} />);
-    expect(screen.getByText("Todo")).toBeDefined();
+  it.each([
+    ["🟡 In progress", "Active"],
+    ["✅ Done", "Done"],
+    ["🔵 Proposed", "Proposed"],
+    ["❌ Cancelled", "Cancelled"],
+    ["🔴 Blocked", "Todo"],
+  ])("uses compact status wording for %s: %s", (statusText, caption) => {
+    render(<TaskStatusBadge task={makeTaskSummary({ statusText })} />);
+    expect(screen.getByText(caption)).toHaveClass("task-status-badge");
   });
 });
 

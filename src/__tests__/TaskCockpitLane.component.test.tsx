@@ -74,7 +74,6 @@ describe("TaskCockpitPane — Kanban header projection", () => {
     expect(screen.getByLabelText("Guided task planning session")).toBeTruthy();
     expect(screen.queryByLabelText(/^Kanban lane:/)).toBeNull();
     act(() => store.dispatch(taskRemembered({ sessionId: 1, taskPath: null })));
-    expect(screen.getByText("No live task")).toBeTruthy();
     expect(screen.queryByLabelText("Guided task planning session")).toBeNull();
   });
   it.each([

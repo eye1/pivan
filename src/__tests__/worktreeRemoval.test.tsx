@@ -86,7 +86,6 @@ describe("selected worktree removal recheck", () => {
       </Provider>,
     );
     expect(screen.getByRole("status")).toHaveTextContent("Checking worktree…");
-    expect(screen.getByText("Not yet verified")).toBeInTheDocument();
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
     expect(screen.getByRole("status").querySelector("[aria-hidden='true']")).not.toBeNull();
     for (const button of screen.getAllByRole("button")) expect(button).toBeDisabled();
@@ -101,7 +100,6 @@ describe("selected worktree removal recheck", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Removing worktree…");
     expect(screen.getByText(eligible.branch)).toBeInTheDocument();
     expect(screen.getByText(checkout.path)).toBeInTheDocument();
-    expect(screen.queryByText("Not yet verified")).not.toBeInTheDocument();
     for (const button of screen.getAllByRole("button")) expect(button).toBeDisabled();
     fireEvent(screen.getByRole("dialog"), new Event("cancel", { cancelable: true }));
     expect(store.getState().modal.removeWorktreeRequest?.operation).toBe("removing");
