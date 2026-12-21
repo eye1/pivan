@@ -201,8 +201,10 @@ def run(prompt_handler=None):
                     name = entry["name"]
             data = {"sessionPath": str(session)}
         if kind == "get_state":
+            with session.open() as history:
+                session_id = json.loads(history.readline())["id"]
             with queue_lock:
-                data = {"sessionName": name, "sessionFile": str(session), "sessionId": session.stem,
+                data = {"sessionName": name, "sessionFile": str(session), "sessionId": session_id,
                         "isStreaming": running.is_set(), "isCompacting": False, "pendingMessageCount": len(followups),
                         "model": model, "thinkingLevel": thinking, "messageCount": 0}
         elif kind == "get_available_models":
