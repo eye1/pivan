@@ -84,11 +84,7 @@ associations. Native code checks each canonical directory before consuming the
 next lexical outcome: an earlier missing target wins over a later malformed
 mapping. Aliases are evidence, not selectors. Size/symlink/file checks are native.
 
-Domain `task::metadata` owns tolerant text and Kanban interpretation. Schema-v1
-known fields are typed and validated; opaque extension maps carry unknown
-root/nested JSON through transport without giving it meaning or authority.
-Required nullable keys must be present; optional keys may be omitted. See [v1 compatibility](kanban-workflows.md#schema-v1-additive-compatibility)
-for lossless writer, legacy deadline and matching-participant/rollback constraints.
+Domain `task::metadata` owns tolerant text and Kanban interpretation. See [Kanban v1 compatibility](kanban-workflows.md#schema-v1-additive-compatibility) and [ADR 0018](adr/0018-kanban-json-wire-handling.md#decision) for known-key, null and lossless-writer rules.
 Application `workspace::metadata` owns reads and their lazy precedence:
 
 - First status line wins. Task progress is a read-only projection of status plus eligible Phases checkbox leaves in domain `task::progress`; legacy Progress metadata is ignored. Done/Cancelled percentages override without changing raw counts. Item-only `[-]` cancellation, nesting, fenced examples and integer rounding share fixtures with TypeScript/Python. Readable empty files derive 0%; missing/unreadable files retain absent summary values.
@@ -202,9 +198,7 @@ comparison, canonical containment, non-symlink file checks and capped UTF-8 read
 parsing, limits and the serialized catalog values. The async Tauri command is
 thin; it delegates blocking discovery without changing workspace or task state.
 The read-only adapter calls the pure parser directly. Epic-local guidance is
-separate from compiled GUI prompts. Native temporary
-filesystem tests and pure parser tests supplement frontend snapshot/race tests;
-see [authoring and diagnostics](epic-task-templates.md) for the supported format.
+separate from compiled GUI prompts. See [authoring and diagnostics](epic-task-templates.md) for the supported format.
 
 ## Source browsing and watch routing
 
@@ -249,16 +243,7 @@ classification uses the admitted directory set rather than following a raw hint.
 `read_workspace_directory` offers `physicalOnly` for fresh listing admission,
 separate from explicit preview. Neither check is atomic against concurrent replacement.
 
-The native watch plan excludes retained `artifacts/` descendants and has no
-backup-only subscription.
-
-Subscription discovery stays outer, separate from delivered-event admission.
-Domain also supplies pure positive Workspace/Git-container plan admission; native
-materializes only symlink-free explicit paths. Logical recursive discovery is not
-a native recursive subscription. macOS directory interest is inode-only, excluding
-scratch, generated/source descendants and Git objects rather than discarding them
-after FSEvents delivery. External Git metadata discovery is live-consumer-driven;
-shallow catalog inode interest remains independent of manual Sources.
+Subscription discovery stays outer and materializes explicit symlink-free paths under pure Workspace/Git-container plan admission, separate from event admission. Logical discovery is not a recursive native subscription. macOS directory interest is inode-only: exclude scratch from broad discovery, generated/source descendants and Git objects up front, with no artifact-descendant or backup-only subscription. External Git metadata discovery follows live consumers, independently of shallow catalog interest and manual Sources.
 `FileWatcherState` retains its mutex, same-root active reuse, drop-before-start root
 replacement and empty state after replacement setup failure. Interest updates
 reconcile deltas on the same owner, preserving Workspace descriptors. Dynamic
@@ -331,11 +316,7 @@ Deletion ports pass the admitted checkout/workspace root to native
 contract](workspace-browsing.md#files-storage-estimates) owns pre-effect
 notifications, refusal bounds and their relationship to sampling.
 
-Scratch display recognizes only opened physical `scratch.noindex/Edddd/Tdddd/disposable`
-directories within the admitted scratch traversal, independently of registrations,
-recovery holds or deletion eligibility. Other scratches is the complement;
-shared blocks prefer Disposable over Other after earlier non-scratch categories.
-See [sample and UI contracts](workspace-browsing.md#files-storage-estimates).
+[Storage estimates](workspace-browsing.md#files-storage-estimates) owns physical scratch row membership (not eligibility) and shared-block category precedence.
 
 ## Read-only Git inspection
 
@@ -442,325 +423,37 @@ discovery needs connected fixtures. For unsafe-ahead refusal, read
 Real-Git stories in `git_ops.rs` and core ordered-effect tests cover refusal, retry,
 partial effects and leases.
 
-## Runtime readiness and operational adapters
+## Runtime capability routes
 
-`lib.rs` wires `prerequisite_ops::{NativePrerequisites, NativePiReadiness}` to
-application `readiness` and native probes. Domain `readiness` owns serde
-report/diagnostic values and pure compatibility evaluation. The application sees
-only source/path report identity, not native `PiCommandSpec` internals.
+Use the [runtime capability guide](backend-runtime-capabilities.md) for native lifetimes, adapter ownership and effect boundaries. Match the section to the operation; shared dependency and composition rules stay here.
 
-- `PiReadinessProbes` supplies diagnostic observations, global selected-model
-  settings, runtime resolution, version, catalog and non-refreshing auth checks.
-  Application preserves the lazy order: diagnostics/settings, resolve, version,
-  RPC, then auth only for an unambiguous selected model. Missing runtime, failed
-  version and failed RPC return before later probes. Catalog entries never prove
-  credentials; zero models, missing default and auth refusal are distinct reports.
-  The probes do not refresh providers, expose credentials or install anything.
-- `PrerequisiteProbes` checks SSH/auth before Git. Report order is Git/access/SSH/keychain/
-  gh/runtime/system Pi/Python/Node/template/validation. Either SSH or gh auth
-  can satisfy transport readiness. Probe-specific path/OS diagnostics and scaffold
-  drift presentation stay outer; pure Git/SSH/keychain/Python/Node evaluation,
-  final readiness and setup-log aggregation have one domain owner.
-- `exec_env`, `managed_git_tools`, `managed_python`, `pi_runtime`,
-  `runtime_cli_tools`, `harness_runtime` and `diagnostic_probe` own executable
-  discovery, managed selection, process environments, package paths, filesystem
-  identities/cache and authorized temporary wrappers. Embedded Python owns Git/gh
-  minimums and validated compatible fallbacks. Invalid explicit managed Python
-  fails with repair guidance instead of using PATH Python.
-- `app_operations::Operation` is the typed, allowlisted native transport for
-  v1 requests. JSON decoding/correlation, operation/effect validation, output bounds,
-  deadlines, process groups and retention parent-stream ownership stay outer.
-  Domain `readiness::validation::ValidationEvaluation` interprets only the observed
-  exit code and diagnostic strings: completed transport with nonzero validation
-  is failure, retaining the exact 4000-character error tail. Cancellation/timeout
-  report uncertain effects; callers reconcile before retrying. Consumers such
-  as Git summary regeneration use typed operations, not arbitrary commands.
+### Runtime readiness and operational adapters
 
-## Persisted Pi history, settings, attachments and diffs
+Read [Runtime readiness and operational adapters](backend-runtime-capabilities.md#runtime-readiness-and-operational-adapters).
 
-`lib.rs` commands and file-only RPC interception route through `pi_history` /
-`pi_attachments` to application `pi_history` storage capabilities. Live and saved
-history share domain `pi_history` Pi decoders and diagnostic redaction, and the
-native prompt-image reader. File capabilities have no event emitter, live state,
-process or sync authority.
+### Persisted Pi history, settings, attachments and diffs
 
-- **`HistoryRead`** opens a read-only `HistoryCursor`. The application owns stop-message inclusion, tail bounding and hydration selection; the native cursor keeps physical line numbers and skips malformed/unsupported records. Tool hydration matches line number **or** message ID, then checks type, tool ID and block index (a stale line may win over a different ID). Operator hydration requires every supplied line/message fact to agree. User entries carry a reference and SHA-256 of the displayed text after attachment-context redaction. Reply companions: `operatorEntries` (compact user references before the tail, which the frontend prepends) and `savedSettings` (provider-qualified model and thinking along the last-entry parent chain, captured before startup can append fallbacks; settings-only history counts as absent). None rewrites bytes, reads current files/Git as history, or is a second store.
-- **Activity projection:** domain `pi_history` projects parsed entries, tracks tool
-  origins and resolves read paths against the first-line session CWD. Snapshot
-  references omit physical line numbers. The native cursor owns reads and origin
-  read-ahead, supplies the SHA-256 hash of displayed operator text, and resolves
-  relative non-read tool paths against the selected workspace on demand.
-- **`SessionCatalog`** keeps legacy list/name/history readers (at most 30 candidates
-  before metadata reads) separate from the [durable Resume catalog](session-launch-workflows.md#durable-session-catalog).
-  Domain `pi_history` projects labels, session identity and timestamps; native
-  catalog code owns transcript and record I/O and scoped picker admission.
-  Development logs one non-secret read-accounting line per request.
-- **`pi_session_grouping`** owns optional display-only epic/type sidecars under Pi's agent directory, validated by workspace/path/header/device/inode and current epic membership and written atomically under a directory-inode lock with monotonic generations. Live context and correlated saved-path observations record associations under the [display identity rules](session-launch-workflows.md#durable-session-display-identity). The history reply adds an optional `savedEpicGrouping`; failures stay diagnostic. The four-value display category comes from a separate optional startup input. V2 reads and upgrades v1 epic-only facts; strict old writers refuse v2 rather than erasing it. No task, launch role, prompt, credentials or consent is stored. See [launch placement](session-launch-workflows.md#public-contracts-and-single-owners).
-- **`SettingsStore`** resolves one global settings path per operation. App Settings exposes six typed boolean controls; the domain maps canonical nested Pi keys, rejects malformed content and preserves unknown keys and model/thinking defaults. Native holds Pi's `settings.json.lock` for the whole read/modify/write (never stealing a busy lock) and replaces atomically, preserving permissions. Only a genuinely missing file starts empty. Thinking commands go to live RPC, never to the settings file.
-- **`AttachmentStorage`** exposes opaque decoded images and sizes. The application checks supported MIME before decode, then empty/50 MiB bounds. The native app-owned temp child is pinned and verified; untrusted sources open no-follow; writes and session cleanup are descriptor-relative and exclusive, removing partial writes; deletion revalidates the root and never removes foreign files. See the [screenshot path contract](session-launch-workflows.md#screenshot-intake). Ordinary prompt batches reuse the guided image-copy primitive and keep UI history human-only without rewriting transcripts.
-- **Diffs:** native `pi_rpc_diff` normalizes edit argument aliases. Domain
-  `pi_history::diff` decodes numbered Pi diff lines and projects replacements and
-  hunks with Unicode byte caps; tool-result context is never shown as a full file.
-  Command discovery is outer-only: shallow `.agents/commands/*.md`, first H1,
-  native order, legacy `.claude` ignored.
+Read [Persisted Pi history, settings, attachments and diffs](backend-runtime-capabilities.md#persisted-pi-history-settings-attachments-and-diffs).
 
-## Live Pi lifecycle
+### Live Pi lifecycle
 
-`lib.rs` wires start/send/abort/close through `pi_rpc_ops.rs` adapters to
-application `pi_live::{start, install, send, run}`. Domain `pi_live` owns normalized
-events, command intent, the 256-byte tool-argument accumulation bound and final
-argument precedence. Application contracts use no Tauri or native effect types.
+Read [Live Pi lifecycle](backend-runtime-capabilities.md#live-pi-lifecycle).
 
-- **Startup:** the native entrypoint resolves the selected workspace and checks
-  worker authority before admission. Application holds opaque admission
-  through runtime/guard/channel/shell-context preparation, launch and installation;
-  it then transfers the lease and channels into the registered session. Preparation
-  and launch errors propagate and drop the lease. Native launch checks
-  task-start/successor authority at spawn, records the process group and kills/waits
-  on recording failure. It does not cache authority or retry. Shell context and
-  late source-context reload are native.
-  Each spawned GUI Pi process receives the compiled questionnaire clarification
-  asset alongside the skill-context append, not as a user prompt or terminal policy.
-- **Installation:** application captures native pipes, registers, then starts
-  stdout/stderr workers and the 500 ms initial-prompt sender, then attaches the
-  lease and channels. Registration failure kills/waits only the newly owned child.
-  Missing pipes fail before explicit kill/wait; failed startup does not roll back
-  numeric cockpit registration. Production requests all three pipes.
-- **Command acceptance:** native `pi_live/commands.rs` classifies wire intent and
-  encodes wire aliases. Application cancels successor evidence best-effort before
-  abort or identity change. Identity changes invalidate start then creation
-  channels, propagating errors before write. Writes acknowledge transport, not
-  completion. Pi and the frontend own active-prompt rejection and current-failure
-  reconciliation. Native answer, abort and close paths have distinct errors.
-- **Stream:** native `pi_live/wire.rs` decodes LF/CRLF JSONL, blank/skipped records,
-  diagnostics and correlation. Application receives events/skip/EOF/read errors,
-  publishes facts in order and owns running/error/idle statuses. Only
-  `AgentSettled` publishes done then idle and settles channels normally;
-  `AgentEnd`, assistant failure, retry, compaction and command responses do not.
-  Explicit transport errors publish error then error status and cancel channels.
-  Start-channel settlement failure does not suppress successor settlement;
-  failures are diagnosed separately. Native projection does not deduplicate
-  `agent_settled`; Pi/frontend reconcile normal one-run completion. EOF checks
-  registration/exit, publishes any unexpected-exit failure then disconnected,
-  removes the handle and kills/waits. Removed sessions suppress unexpected-EOF
-  errors. A read error publishes error, removes and stops without disconnected.
-- **Projection:** native `pi_live/events.rs` owns Tauri names, payload omission,
-  response mapping, sanitized diagnostics and real file preimage/diff effects.
-  The stream adapter owns per-worker accumulators/pending edits; domain handles
-  byte thresholds and authoritative final arguments. Delivery is best-effort and
-  grants no authority or cleanup control.
-  The adapter has no navigation, launch or channel-settlement capability.
-- **Launch extensions:** see the [subscription adapter](claude-code-subscription.md#enable-and-apply)
-  and [catalog producer](session-launch-workflows.md#durable-session-catalog) for
-  their startup and lifetime boundaries.
-- **Connection recovery:** the domain owns classification and admission/backoff; the
-  native registry owns the open-session [wake/path/host lookup effects](integration-event-sources.md#wake-and-connectivity-recovery).
-  Correlated reads keep frontend attachment priority. Same-session prompting
-  requires process/lease, history/model and fresh task authority checks.
-- **Kanban automatic continuation:** domain `pi_live::auto_continue` owns settings
-  validation, turn and idle eligibility, caps and escalation. Native owns settings
-  file I/O, task authority checks, Pi requests and continuation input, Kanban and
-  trace recording, and progress emission.
-- **Resources:** idle retains admission. Close removes the handle, invalidates channels,
-  signals the child and removes numeric cockpit registration. Drop cleans shell context,
-  the managed-Python shim and session copies, not retained task destinations. Ordinary
-  image batches survive composer cleanup, later turns and uncertain writes. Identity
-  commands drop image sources before transport. [Chat drop copies](session-interaction.md#drop-files-into-chat)
-  follow confirmed changes. Process-group receipts outlive handles.
-  `session_id_ops.rs` owns atomic allocation and map locking.
-- **Tool guard:** `tool_boundary_guard.rs` enables the session's atomic config
-  before spawn and binds it to the exact handle before workers or initial prompt.
-  Reads/writes (including baseline/shadow/strict mode) target only that live
-  string RPC ID; failure preserves confirmed state. Drop removes only that
-  session's temporary directory. The guard has no app-wide preference or restart
-  authority. `tool_boundary_context.rs` writes
-  the exact-byte startup effect manifest. The extension passes the guard to the
-  Bash delegate after spawn hooks and before local exec. See the [guard contract](tool-boundary-guard.md)
-  for syntax, dynamic bindings, packaging and check/use limits. This is not OS confinement.
+### Provider authentication
 
-Tests cover preparation failure releasing admission, registration-failure
-cleanup and normal one-settlement streams separately from the edge cases above.
+Read [Provider authentication](backend-runtime-capabilities.md#provider-authentication).
 
-## Provider authentication
+### Task publication, start and continuation authority
 
-The six `pi_auth_ops` commands call application
-`pi_auth::{list, login, logout, start_login, respond_prompt, cancel}`. Domain owns
-shared serde results and lexical requested-operation IDs. Native `NativeAuth`
-implements batch transport and live launch; `PiAuthOperationRegistry` implements
-the focused registry. `NativeAuthStream` feeds decoded records to application `run`;
-`TauriAuthEvents` delivers the transient `pi-auth-event` envelope.
+Read [Task publication, start and continuation authority](backend-runtime-capabilities.md#task-publication-start-and-continuation-authority).
 
-- **Authority:** `Login` borrows provider/method/secret only through transport and
-  deliberately has no Debug/Serialize. There is no credential repository, filesystem,
-  environment, generic process or chat/task-authority capability in the core. Pi's
-  adapter-owned `pi_auth_ops/helper.js` owns non-refreshing runtime construction,
-  provider/method selection, prompt matching, 90-second timeout and credential writes.
-  Logout removes Pi-owned saved credentials; refresh failure is tolerated. Ambient
-  environment/models configuration and unrelated provider entries remain untouched.
-- **Outcomes:** adapter decoding preserves malformed/unknown line skipping and the
-  last batch result. List still reads providers irrespective of helper `ok`, failing
-  on malformed providers. Provider failure in login/logout returns `ok=false`,
-  retained events and empty provider fields; malformed provider lists on success
-  default to empty. Transport errors are not authentication results.
-- **Correlation:** operation IDs are ASCII-filtered and capped at 80 characters;
-  only empty IDs consult the native clock/counter. The helper ignores wrong/stale
-  prompt IDs; Rust passes them through. Reusing an ID replaces the registry entry.
-- **Lifetime:** native launch captures pipes, writes initial input, registers and
-  spawns stderr/stdout workers in that order. Application streams events/results,
-  then waits and removes the operation on EOF or read error; absence of a result
-  emits failure. Cancellation removes before best-effort cancel write/kill and
-  emits cancelled even for absent IDs. A worker can emit a later failure. Partial
-  startup and same-ID replacement are not atomic cleanup boundaries.
-- **Security/output:** actionable URLs are raw for transient UI handoff; completion
-  summaries omit URLs and secrets. The helper owns sanitization and prompt kinds.
-  Bounded live stderr and the first-line batch fallback are not guaranteed secret-free.
-  Event-delivery failure does not suppress cleanup; Pi owns provider policy.
+### CI monitoring, local history and retention
 
-## Task publication, start and continuation authority
+Read [CI monitoring, local history and retention](backend-runtime-capabilities.md#ci-monitoring-local-history-and-retention).
 
-`lib.rs` / `task_start_ops.rs` wire native channels and ledger
-transactions → application `task_authority::{publication, ready, start, successor}`.
-Domain `task_authority` owns the strict serde wire evidence values; native channels
-own their private binding and outcome records.
+### Native diagnostics and platform services
 
-- **Publication:** application validates schema, registered origin/workspace,
-  sequence/time bounds, historical association, canonical path and Git publication
-  in that lazy order, with two distinct clock observations. `PublicationRead`
-  exposes observations only. Native code owns receipt reads, kernel origin
-  ownership, retention, acknowledgment and projection cache. Historical projection
-  does not rewrite the receipt or its original Git object path.
-- **Readiness:** only the live consent-gated creation channel calls `ready::verify`.
-  It revalidates immutable publication, helper directory-binding digest and chain
-  snapshot before approval. Readiness checks target/file safety, not packet quality
-  or generated progress: optional plan/trace/spec/INDEX are not consumed or hashed. Safe
-  checklist/optional supported Kanban, active creator/lifecycle/lock exclusions
-  are mechanical inputs. Launch consumers share this verifier; editorial lint is
-  separate.
-  `PlannerEvidence` exposes that fixed sequence, not generic file writes. Native
-  [launch consent](guided-publication-events.md#opt-in-verified-implementation-handoff)
-  lives in an app-owned store outside the creator's channel. The channel mutex spans
-  verification and outcome persistence. Finishing planner v1 is not confirmation
-  that a session started.
-- **Start/Resume:** `Channel` bounds native chat references and owns attempts.
-  The Pi registry lends coordinator scope without giving this adapter grant control.
-  Application validates provenance and fresh directory identity, applies the
-  action and sequences launch and finish. `StartAttempt` is neither Clone nor
-  serializable. The channel mutex spans revalidation, dispatcher identity, Start
-  readiness or exact Resume run/transcript, commitment, fsynced outcome and spawn.
-  Persistence failure retains the in-memory commitment; spawn failure retains
-  uncertain state and durable launching evidence. Only confirmed target session
-  linkage finishes as started.
-- **Successors:** read-only `ChainRead` traversal has no approval, claim or launch
-  capability. Application owns pending/claim/verify/begin/finish and final launch
-  transitions over borrowed ledger evidence. `SuccessorEvidence` is implemented
-  inside the native flock transaction: declaration/revision, released
-  predecessor, exact completion records, fresh target ownership/readiness and final
-  dispatcher identity are rechecked before durable commitment and spawn. Its nested
-  launch result intentionally permits the transaction to persist uncertain state
-  after spawn failure. A failed precondition aborts without changing the ledger.
-  Native chain approval/registration binds canonical directories and finalizer-tail
-  records under the same ledger lock; editable declarations alone grant nothing.
-  V1 edges use declaration-independent checks without backfilling consent. Chain
-  discovery is read-only; pending reconciliation records rejection/registration
-  transitions in the outcome ledger.
-- **Outer mechanisms:** `kanban_start.rs` owns exclusive create/fsync/token release;
-  `task_resource_fence.rs` owns inode-bound descriptors, flock admission, generation
-  and process-group receipts. Neither warrants a duplicate inner lease. Live-session
-  access/Tauri dispatch is native; the core cannot navigate. The session preference
-  adapter is described
-  under [Live Pi lifecycle](#live-pi-lifecycle), not task-start permission policy.
-
-## CI monitoring, local history and retention
-
-`lib.rs` wires `ci_monitor_ops`, `remote_ci_ops`, `local_ci_history` and
-`task_retention_ops` adapters to separate application capabilities and shared
-serde/domain classification. Local history uses JSONL schema v1.
-
-- **Local Check:** `LocalCheck` supplies timestamp, directory observation and the
-  explicitly mutating `CheckAndRepair` operation; `Monitor` adds PR reads. Queries
-  run PR-before-Check. Local Check takes its timestamp before directory admission;
-  a failed PR query takes a fallback timestamp when reporting the error. Missing
-  workspace is unavailable; failed helper validation is failed. No PR checks is
-  unknown, never passed. Native code selects `gh`, builds arguments and formats
-  errors; the direct `gh` wait has no timeout.
-- **Remote:** `RemoteEffects` exposes only `observe`; `observe_only` validates
-  versioned protected-branch facts and has no executor port, so no snapshot can start
-  workers, repairs or merges or change lifecycle. Deprecated task-count envelope slots
-  stay zero. Python's branch-health store/provider/latest reducer owns monitoring
-  behavior: see [monitoring ownership](monitoring-workflows.md). Checked merge,
-  `task-ci-wait`, saved setup and explicit hosted coverage keep their own fresh proof gates.
-- **Publication:** local `SnapshotDelivery` and remote `ObservationDelivery` each check
-  cancellation once before emitting (history failures stay diagnostic-only; suppressed
-  remote contention is logged). This is not an atomic publish/stop guarantee:
-  cancellation after the check can still race delivery. Neither port can authorize a
-  merge or start.
-- **History:** application `record` holds the caller's native recovery lock across event
-  creation and `HistoryAppend`. Sequence is consumed before append; failed storage
-  neither arms nor clears the per-workspace, per-session latch; one successful recovery
-  clears it and restart never infers recovery from disk. Identity, app session PID/time,
-  locking, append/flush and 30-day pruning are native. Malformed records are classified,
-  never rewritten or deleted.
-- **Retention:** the `Maintenance` use case receives clock, cancellation, stop, wait and
-  sweep collaborators: first sweep immediately at open/resume, then one hour after each
-  completion, never accelerated by CI, lifecycle events, deadlines or failures. Clock
-  rollback waits a full interval, missed opportunities never stack, waits are capped at
-  60 seconds, and pure `SystemTime`/`Duration` values are allowed while clock reads stay
-  forbidden in the core. `task_cleanup_preferences` owns validated atomic configuration
-  get/save. `RetentionSweep` keeps parent-stream cancellation and the 1,800-second
-  native deadline. The Python helper owns eligibility, deletion and origin refs. The retention policy itself (periods,
-  `Closed at` eligibility, safety checks, origin refs, budgets, journals, diagnostics) is
-  owned by [task scratch retention](task-scratch.md#automatic-terminal-task-retention) and
-  [scheduled compatibility](task-scratch.md#device-independent-scheduled-ownership).
-
-## Native diagnostics and platform services
-
-`lib.rs` wires `transport::get_memory_snapshot` to `memory_ops`. Domain
-`native_diagnostics` owns process/usage values, Pi/defunct classification and
-stable-cohort validation, without native handles, clocks, cache state or FFI.
-About has no cleanup or restart entrypoint. Ordinary session shutdown and
-workspace coordination have independent owners.
-
-- **Sampling:** domain `stable_values` requires unchanged cohort/service and start
-  identities, rejects failed/missing/duplicate measurements and retains the first
-  values. Native `memory_footprint` owns launchctl wire decoding, bounded pipe drain,
-  kill/wait, public macOS rusage ABI and unsupported-platform errors. `memory_ops`
-  owns collection serialization, real clocks, 30/5-second cache TTLs and timestamped
-  wire snapshot assembly. The independent Pi/tools observation uses domain
-  `pi_tree` and `PiTreeComparison`
-  for ancestry and identity checks. The native adapter owns table reads, rusage
-  calls and wire assembly; the secondary result never enters primary caches/history
-  or invalidates primary success.
-  See [scope, budgets and UI semantics](preferences-diagnostics.md#separate-pitools-footprint).
-- **Chart retention:** `memory_history.rs` is the bounded native-process-memory
-  helper for completed verified primary samples and authoritative
-  main-document reload facts. It retains numeric totals and same-sample Backend and
-  Frontend components, times and safe identities, not process payloads. Component
-  sums must match the safe total; there is no collector, disk IO or user-content ownership.
-  Snapshot responses carry a revision-bound chart cut; full
-  native restart clears it. See [caps and projection rules](preferences-diagnostics.md#memory-indicator-visibility-and-current-run-history).
-- **Platform availability:** independent thin macOS system-wake and NWPathMonitor
-  callbacks forward only closed hints to the live Pi owner. Lifecycle journaling
-  remains observation-only and neither gates nor executes continuation.
-- **Authority limit:** sampling is read-only. Cached footprint and domain process
-  facts grant no termination, restart or session-close authority. The separate
-  [frontend recovery checkpoint owner](frontend-reset-recovery.md) preserves genuine
-  document-loss recovery; it has no memory-threshold admission or attempt latch.
-
-Outer-only platform owners:
-
-| Module                       | Why it stays outer / lifetime and authority                                                                                                                                                                                  |
-| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `dev_process_ops.rs`         | Environment/root/runtime admission and v1 cleanup responses: disabled/missing-root/runtime skips, partial errors and RSS fields. The external harness owns stale-group eligibility and execution.                            |
-| `screenshot_ops.rs`          | Dev main-WebView snapshots and PNG signature checks/atomic publication. DOM data URLs create parents before validation and accept signature-only bytes. Refusal preserves existing output; capture grants no path authority. |
-| `state_log.rs`               | Real dates, environment routing, 10 MiB rotation, ten-file pruning, append/flush lock and release/force exposure. Rotation precedes the write lock; failures can leave partial effects.                                      |
-| `webview_origin.rs`          | Tauri asset resolution and HTTP/CSP/header encoding. The origin is fixed; missing assets return 404 and invalid headers are omitted.                                                                                         |
-| `dev_bridge.rs`              | Loopback HTTP, bounded correlation, Tauri events and debug/full/capture-only exposure.                                                                                                                                       |
-| `dock_icon.m`, `../build.rs` | AppKit icon lifetime, native compilation and build resources. `lib.rs` composes and registers them.                                                                                                                          |
-
-`dev_bridge` is an outer transport capability called only by composition. The
-production capture-only bridge delegates the two admitted commands (DOM capture
-and read-only memory export) through the same bounded frontend request/result
-correlation as in development. It does not expose generic native invocation.
+Read [Native diagnostics and platform services](backend-runtime-capabilities.md#native-diagnostics-and-platform-services).
 
 ## Final composition and local reasoning
 
@@ -780,11 +473,7 @@ channels and scheduling follow the capability-pair rules, including `workspace_o
 Spawn rechecks the live claim through the native seam below, not through command
 transport.
 
-`src-tauri/command-contract.json` pins Tauri command and argument names and
-registration order by strict equality. The snapshot command uses its default
-when the optional picker argument is omitted. `remote_ci_repair_task` takes
-optional `run_locator` and `epic_path`; old task-bound inputs cannot authorize
-protected-run effects. Connected native tests cover serialization and failure.
+See the [command contract](../src-tauri/command-contract.json) for exact registration and wire names. Snapshot requests may omit the picker argument to use the default. Old task-bound repair inputs cannot authorize [protected-run repair](monitoring-workflows.md#explicit-remote-ci-repair).
 
 For Git-sync refusal, follow registration → `transport::sync_workspace_on_pi_start`
 → `git_ops` admission → `git_sync::execution` and domain paths. Core tests explain
@@ -828,258 +517,45 @@ To answer “which lock protects startup commitment?”, follow the registry met
 `Channel::launch`, without opening a Tauri command module. Pending enumeration uses
 the same observation boundary.
 
-`pi_live/start_tests.rs` characterizes real pending/claim commands, wire parity,
-registry/channel lock scope, claim precedence, refusal with protected bytes, poisoned
-locks, and owned-child cleanup after process-record failure. Exact ops edges and negative
-fixtures reject returning command-transport dependencies and a reverse dependency
-from native task-start authority into the registry. [Capability reference enforcement](#capability-reference-enforcement)
-resolves non-ops names and import/re-export routes as well.
+The [native seam tests](../src-tauri/src/pi_live/start_tests.rs) cover startup order, exclusion and failure cleanup. [Capability reference enforcement](#capability-reference-enforcement) keeps command transport and the reverse registry dependency outside native start authority.
 
 ## Capability reference enforcement
 
-Read this ownership/pair core for graph changes. Parser/resolution work also reads
-[supported syntax and limits](#supported-source-syntax-and-deliberate-limits);
-inventory/edge edits read [maintenance and regression evidence](#maintaining-edges-and-regression-evidence).
-A new source construct needs both; a declared edge is not an exception to syntax,
-purity, Cargo or the independent ops-token ratchet.
+Use the [ownership inventory](../src-tauri/backend-ownership.json) to locate a capability and the [guardrail checker](../scripts/check-rust-backend-guardrails.py) for exact graph rules. Dependencies point inward; capabilities are named owners, not filename conventions. A declared pair admits references between the owners, not only between two files; composition is not exempt and the graph is not a global acyclicity proof. If one module must stay unreachable, give it its own capability rather than granting an overbroad edge.
 
-`CapabilityGraph` in `scripts/check-rust-backend-guardrails.py` starts at the native
-library/binary and both core crate roots. Actual external/inline `mod` declarations,
-including literal `#[path = "..."]`, determine module identity. The checked inventory
-is the **single capability/layer authority**; filenames and `*_ops` suffixes do not
-infer ownership. Ownership is declared per top-level module unit; nested files and
-inline modules inherit their unit's owner. Test-like names never confer an
-exemption; a production module in a `test`-layer unit is rejected.
+Protect these boundaries when reviewing edge changes:
 
-Each resolved reference is attributed to a pair of owner ids (`layer:capability`):
-the source file's owner and the target file's owner. A file's owner id uses its
-crate's layer, so a capability's application and domain modules are distinct owners.
-References between modules of the same owner are never recorded. For every other
-pair the rule is:
+- Only composition may reach task-start commands or the dev bridge. Pi startup calls native start authority, not its command transport; native start authority does not depend on the Pi registry. See the [startup seam](#native-pitask-start-seam).
+- The resource-admission fence is usable by Git, readiness, workspace and Pi without giving them task-start, task-created or successor authority. The fence depends outward only on the native-support leaf, which cannot reach other outer capabilities.
+- Dev bridge composition delegates only its recorded native inspection status/revoke routes; it is not a generic invocation surface. See [platform services](#native-diagnostics-and-platform-services).
 
-- **Inward pairs need no entry:** any `outer` module referencing a `domain` or
-  `application` module, and `application:X → domain:X` for the same capability
-  name (compared exactly; `-` and `_` are not normalised). This is the dependency
-  direction the architecture wants, and the core is independently proven
-  effect-free by the purity and Cargo checks below.
-- **Native support is an implicit leaf:** any `outer` capability may reference
-  `outer:native-support` (`app_paths.rs`, `atomic_file.rs`, `writer_lock.rs`) without an entry.
-  Native support may not reference another outer capability, even if declared.
-- **Core → outer is always rejected:** a `domain` or `application` module
-  referencing an `outer` module fails even if the pair is declared.
-- **Every other pair needs a reviewed entry:** other `outer → outer` pairs and core
-  references across capabilities are listed in `capabilityEdges[source][target]`
-  with one nonblank reason for the whole pair. Composition imports, calls and
-  registration arguments are ordinary pairs, not a blanket composition exception.
-
-Once a pair is declared, further references between the two owners need no new
-entry. A declared pair that no reference uses any more is stale and fails; so does
-a declared pair that is implicit, core → outer or native-support → another outer
-owner, one naming an unknown owner id, and a blank reason. Moving a unit to another capability therefore makes its old
-pairs stale and its new pairs undeclared. Duplicate JSON keys also fail.
-
-Native adapters consume application contracts/domain values, composition wires
-named owners, and shared native effects keep their documented reasons.
-The graph checks outer pairs, not global acyclicity.
-
-Because a pair admits every module of the two capabilities, protected seams are
-kept by structure: modules that must stay unreachable are their own capability.
-
-- `task_start_ops` is `task-start-commands`. `pi_rpc_ops → task_start` (Pi
-  startup into native start authority) is permitted, but `pi_rpc_ops → task_start_ops`
-  is not, and native start authority (`task-authority`) never
-  references `pi-live` or `task-start-commands`.
-- `task_resource_fence` is `resource-admission`: `git`, `readiness` and
-  `workspace` hold the admission fence (as does `pi-live`) without gaining access
-  to task-start, task-created or successor modules, and the fence references no
-  outer capability except the shared native-support leaf.
-- `dev_bridge` is `dev-bridge`: only `composition` references it, and its only
-  outward pair carries the two inspection status/revoke routes into `native-platform`
-  (see [Native diagnostics](#native-diagnostics-and-platform-services)).
-
-Only `composition` may reference `task-start-commands` or `dev-bridge`. A
-facade re-export retains the ultimate target provenance, so it cannot hide a
-reference to these modules. Real-inventory tests reject each of these seams.
+[Real-inventory tests](../scripts/tests/test_rust_backend_guardrails.py) enforce these relationships through direct and re-export routes. Core-to-outer and other prohibited pairs cannot be granted by declaration.
 
 ## Supported source syntax and deliberate limits
 
-- The tokenizer handles nested block/line comments, escaped and raw strings,
-  character/byte literals, lifetimes and raw identifiers. Literal contents cannot
-  fabricate references. Source fixtures are parsed, never executed.
-- Imports support nested groups, `self`, `as`, module/crate aliases and explicit
-  symbol re-exports. Qualified references support `crate::`, `self::`, repeated
-  `super::`, canonical workspace crate names and imported aliases. Re-export chains
-  retain intermediary and final owner edges; cycles fail with a diagnostic. Module
-  identity, not symbol basename, disambiguates files. Diagnostics name the source
-  file, reference, target file and both owner ids.
-- All platform/feature production cfg branches are unioned. An item is excluded only
-  when its cfg is provably false with `test=false`, treating other predicates as
-  unknown; `all(test, unix)` is excluded but `any(test, unix)` is not. This covers
-  inline/external test modules and test-only functions. Inventory and the independent
-  core purity checks still cover test sources. Build glue remains inventoried and
-  separately checked, outside the runtime reference graph. Unreachable files do not
-  acquire production semantics merely by appearing in the inventory.
-- Block-local imports are conservatively unioned in their enclosing module;
-  conflicting alias meanings fail rather than attempting Rust lexical/type inference.
-  Duplicate/conditional module identities, conditional path attributes, ambiguous or
-  missing module files, unresolved local items, source escape/symlinks, macro
-  definitions, `extern crate` aliases and renamed core Cargo dependencies fail.
-- Local **module** globs are rejected. Resolved item/enum-variant imports and the
-  `rayon::prelude::*` endpoint are supported; unknown external globs fail.
-  Ordinary macro arguments and visible derive/attribute paths are scanned, but
-  macro/procedural expansion is not analyzed. The exact scaffold-data
-  `include!(concat!(env!("OUT_DIR"), "/workspace_scaffold_manifest.rs"))` in
-  `workspace_ops.rs` is the sole reviewed generated-source exception. Other
-  `include!` forms fail; `include_str!`/`include_bytes!` are opaque data, not Rust.
-- This is a source-reference architecture ratchet, **not** a Rust compiler, call
-  graph, security sandbox or transitive effect proof. Type inference, method dispatch,
-  arbitrary function/type forwarding and external crate semantics are not modeled.
-  New syntax outside this contract requires explicit coverage/review, not an
-  automatic allowlist refresh. Cargo/compiler/core rules remain independent gates.
+The checker's `CapabilityGraph` and its [reference tests](../scripts/tests/test_rust_backend_guardrails.py) own Rust module, import/re-export, cfg, macro and generated-input coverage. The graph follows resolved references, not symbol names or a runtime call graph. Production includes every cfg that can hold with `test=false` (`any(test, unix)` is possible, `all(test, unix)` is not). Unrecognized constructs require reviewed coverage, not an inventory exemption. The exact generated scaffold data include has a reviewed exception; ordinary `include_str!` / `include_bytes!` are data. The check is not a compiler or sandbox and does not prove transitive effect safety; Cargo, source purity and review are independent.
 
 ## Maintaining edges and regression evidence
 
-Adding a file inside an existing unit, an inward reference, or another reference
-between two owners whose pair is already declared needs no inventory edit. When
-adding a top-level module, register its unit under a capability, layer and role.
-When the checker reports an undeclared pair, inspect its diagnostic and the target
-implementation, then add the pair with one reason that covers the dependency
-between the two capabilities. Do not generate permissions simply to silence
-failures. When a reference must not exist although its capabilities may otherwise
-depend on each other, give the module its own capability rather than relying on
-review. Ownership changes, unit moves and re-export changes require reviewing both
-the source and resolved target.
-`nativeOpsEdges` independently checks suffix tokens, including same-capability
-ops references. It is not an ownership map; replacing it requires separate coverage.
+Register a new top-level unit under its owner, not each file. An inward reference or another use of an already declared pair needs no record. For a new pair, inspect the resolved target and justify access for the **whole** pair. Review both sides of ownership or re-export changes. Remove unused edges; never generate permissions from failures. `nativeOpsEdges` is a separate per-file token ratchet, including same-owner ops references, not a second ownership model. Replacing it requires separate coverage.
 
-The capability-reference graph covers non-ops authority/command modules that the
-independent ops-token ratchet does not cover. Fixtures demonstrate rejection for direct,
-grouped/renamed/qualified, nested and multi-hop re-export routes, while allowing
-same-owner helpers, inward references, repeated references on a declared pair and
-the native claim seam. They also protect cfg unions, comments/literals, basename
-collisions, unknown owners, stale/unjustified/implicit pairs, declared core → outer
-pairs, owner drift and unsupported constructs. Local fast/final Rust and hosted
-Rust guardrails run the suite, including real-inventory protected seams and
-Cargo/core/composition fixtures.
+Run the [checker and fixtures](#enforcement-and-validation) on graph/parser changes. For changes to a protected seam, verify the intended positive route and refused adjacent routes using the real inventory plus focused syntax fixtures rather than prose assertions.
 
 ## Enforcement and validation
 
-`cargo test --manifest-path src-tauri/Cargo.toml -p pivan-domain -p pivan-application`
-runs just the core. `cargo tree` for those packages contains application → domain
-and the reviewed serialization/parsing closure, without Tauri/native effects.
-Local/hosted fmt, [Clippy](rust-lint.md), build, test, udeps and nightly coverage
-explicitly select all workspace members. Tauri packages the outer app.
-
-`scripts/check-rust-backend-guardrails.py` recursively checks Rust source.
-In production outer Rust, only `src/app_paths.rs` may contain `com.pivan.app`.
-Every production `unsafe` call needs a live file entry in [ADR 0005](adr/0005-unsafe-ffi-invariants.md).
-The check enforces exact `src-tauri/backend-ownership.json` native ops edges,
-including grouped, aliased and qualified references, with no blanket `workspace_ops` exception.
-Explicit `cfg(test)` module declarations, not filenames, provide test context.
-The inventory rejects Rust files under no declared unit, units matching no file,
-duplicate or non-top-level units, wrong crate layers and the capability pairs
-described in [Capability reference enforcement](#capability-reference-enforcement);
-composition rejects new root policy functions/value definitions and native domain
-re-export facades. Cargo workspace members/defaults must match the three reviewed
-packages, preventing uninspected extra members or silently omitted default tests.
-
-Other production-source checks:
-
-- [ADR 0002](adr/0002-executable-resolution-and-path.md): `Command::new` with a
-  single string or raw string as the first argument must start with `/`. This
-  includes qualified `Command` paths and `build.rs`. Resolve other programs
-  before spawning; build-time Git uses the build host's `PATH`. This is a
-  literal check, not variable tracing, argument analysis, or macro expansion.
-- [ADR 0014](adr/0014-atomic-writes-and-managed-tools-store.md): atomic durable writes.
-- [ADR 0019](adr/0019-provider-secrets-are-borrowed.md): `Login` and `Request` in
-  `pivan-application/src/pi_auth/mod.rs` must not directly derive `Debug` or
-  `Serialize`; explicit impls of either trait for those names are checked across
-  the application crate. The check matches spelled names (including qualified
-  paths), not aliases, generated impls, or secret types in other crates.
-
-The script also checks
-resolved Cargo edges of all kinds/targets, so renaming an external dependency or
-introducing it transitively does not hide it. The inner dependency
-allowlist permits application → domain and the reviewed registry parsing closure;
-local same-named packages cannot impersonate it. Per-core `cargo tree` selection
-includes all target/dev/build edges without mistaking outer chrono clock-feature
-unification for a core dependency. Core chrono declarations must disable default
-and clock features. Future libraries require a reviewed allowlist extension.
-
-The inner source ratchet rejects direct effects, effectful Path queries, FFI,
-build scripts, source symlinks, standard-root aliases/group imports, external
-source inclusion and unapproved macro expansion. Pure standard value modules
-are allowed. This narrow lexical ratchet is not a general Rust parser or security
-sandbox; Cargo dependency direction plus review remains necessary. Negative
-fixtures exercise nested I/O, alias/FFI/macro/path bypasses, renamed/transitive and
-target/dev/build dependencies, and nested production checks. They resolve local
-dummy crates and never execute unsafe code. Run them with
-`python3 -m unittest scripts.tests.test_rust_backend_guardrails`.
-
-`--report` shows layer and test totals, with effect estimates. Like the
-[harness gates](harness-architecture.md#enforcement), outer domain, use-case
-and transport flags need [allowances](../src-tauri/rust-layers.json); stale
-rows fail. The same manifest pins allowlisted files to exact bytes that must
-agree with any `production-file-sizes.json` record.
+- Core-only tests: `cargo test --manifest-path src-tauri/Cargo.toml -p pivan-domain -p pivan-application`. Local/hosted full Rust checks select all workspace members; see [validation](development-testing.md#validation) and [Clippy](rust-lint.md).
+- Run `python3 scripts/check-rust-backend-guardrails.py` and `python3 -m unittest scripts.tests.test_rust_backend_guardrails`. The [checker](../scripts/check-rust-backend-guardrails.py) and [tests](../scripts/tests/test_rust_backend_guardrails.py) own exact Cargo/feature closure, source purity, layer flags, ownership/reference coverage, command registration and test placement. Core may use the reviewed serialization/parsing closure, not outer effect dependencies (including chrono clock/default features).
+- Keep native path ownership in app paths, spawn resolved programs rather than bare literal executables ([ADR 0002](adr/0002-executable-resolution-and-path.md)), and retain live FFI entries ([ADR 0005](adr/0005-unsafe-ffi-invariants.md)), durable atomic writes ([ADR 0014](adr/0014-atomic-writes-and-managed-tools-store.md)) and borrowed/non-serializable provider secrets ([ADR 0019](adr/0019-provider-secrets-are-borrowed.md)). Checkers cover named cases, not arbitrary aliases, macros or runtime effects.
+- `--report` describes layers, test totals and effect estimates. [Layer allowances](../src-tauri/rust-layers.json) ratchet outer domain/use-case/transport flags and exact bytes with the production file-size records. Stale rows fail. A report is not a waiver.
 
 ### Test placement
 
-Keep unit tests and movable test-only functions, types, impls, constants and
-support in explicit owner-local test modules. Declare them with `#[cfg(test)]`
-(or a cfg provably false when `test` is false) and use ordinary Rust resolution,
-for example `mod tests;` in `owner.rs` and the body in `owner/tests.rs`. Keep the
-module name when moving a test so Cargo discovery and filters stay stable. Use
-literal `#[path]` only where module layout requires it.
-
-See [Backend testing](backend-testing.md) for what each test level proves.
-
-Production files may hold these external declarations, minimal cfg-gated imports
-or re-exports, and hooks tied to production structure or execution: a gated
-field, variant or match arm, or a gated statement or branch at an instrumentation
-or substitution point. For example, single-instance tests observe the lock wait
-at its actual decision point; test-only operation variants need matching arms;
-the app-operation fixture lookup and managed-Git fallback select substitutes at
-existing routing points. Git comparison and storage deletion retain only the
-in-body invocation of test state implemented elsewhere. Do not widen production
-visibility or put tests inside inline wrapper modules.
-
-The placement check follows external modules and descendants from production and
-test contexts. A route that can compile with `test=false` (including
-`any(test, unix)`) cancels the exemption. Unclassified files are checked as
-production even if named `*_tests.rs`. The check handles comments, literals,
-multiple attributes, explicit `#[test]`, `#[tokio::test]`, `#[async_std::test]`
-and `#[tauri::async_test]`; it does not infer tests from names, expand macros or
-interpret arbitrary attribute aliases. Conditional cfg/path attributes affecting
-placement are refused rather than guessed. Local and hosted backend
-guardrail entrypoints report the path, line and extraction remedy.
+Put test logic and movable helpers in an explicit owner-local external test module: `#[cfg(test)] mod tests;` in `owner.rs`, body in `owner/tests.rs`. Preserve test names/filters; use literal `#[path]` only when needed. A test-like filename or inline wrapper does not exempt production code. Keep only minimal cfg declarations/imports/exports and hooks at the actual production decision point. For example, observe singleton lock wait where it happens; a test-only operation variant needs its matching arm; substitute app-operation or managed-Git test effects at existing routing points. Git comparison and storage deletion put test state outside production and keep only in-body calls. Do not widen visibility. [Test placement fixtures](../scripts/tests/test_rust_backend_guardrails.py) own recognized cfg/attributes and extraction diagnostics; [Backend testing](backend-testing.md) owns what each level proves.
 
 ## Capability ownership inventory
 
-The inventory is [`src-tauri/backend-ownership.json`](../src-tauri/backend-ownership.json)
-(schema version 2). Its `owners` list assigns each top-level module **unit** to one
-capability, layer and role. A unit is a path relative to `src-tauri` without `.rs`
-naming a direct child of `src/`, `crates/pivan-domain/src/` or
-`crates/pivan-application/src/`; unit `X` owns `X.rs` and every `.rs` file under
-`X/`, and `build` owns `build.rs`. Every Rust source, build and test file must
-resolve to exactly one declared unit, and the backend guardrail
-(`scripts/check-rust-backend-guardrails.py`) fails on drift. Add or remove units
-there deliberately; files inside an existing unit need no entry.
-
-Layer is `domain`, `application`, `outer` or `test`. Core units keep their crate
-layer, including their tests. `test` is valid only for an outer unit whose files are
-all test-only (for example `src/test_support`); `cfg(test)` modules inside a
-production unit stay with that unit and are excluded from the production graph by
-their cfg, not their label. `capabilityEdges` holds the declared capability pairs
-and `nativeOpsEdges` the independent per-file ops ratchet described above.
-Assignment is not permission to move native effects or external helper policy inward.
+[`src-tauri/backend-ownership.json`](../src-tauri/backend-ownership.json) is the authoritative `owners` / `capabilityEdges` / `nativeOpsEdges` inventory. A module unit owns its file and descendants; test modules in a production unit keep its layer, and merely looking like a test does not make an outer-only test unit valid. See `unit_of`, `check_ownership` and `CapabilityGraph` in the [checker](../scripts/check-rust-backend-guardrails.py) for exact assignment and drift refusals.
 
 ### Retained adapters and test bindings (not migration exceptions)
 
-Keep root/path admission, canonical reads, production/test repository-root
-selection and Git user lookup in native adapters. Connected native fixture
-bindings do not form a production forwarding layer. Do not copy workspace lexical
-policy into outer Rust. Core `Cell`/`RefCell` values are permitted only for
-in-memory effect fixtures. Export only consumed capability functions and values.
-
-Revert dependent changes in reverse dependency order. Never delete live
-workspace, session or ledger data as rollback.
+Root/path admission, canonical reads, repository-root choice (including fixtures) and Git user lookup stay native. Connected native fixture bindings are not a production forwarding layer. Do not duplicate workspace lexical policy in outer Rust. Core `Cell`/`RefCell` is for in-memory effect fixtures only. Export only consumed capability functions and values. Revert dependent changes in reverse dependency order; never erase live workspace, session or ledger data as rollback.
