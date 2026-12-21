@@ -35,6 +35,7 @@ RUST_FILTERS = (
     "bundled_skills::retention",
     "task_created::",
     "memory_ops::",
+    "needs_you::macos::",
     "source_browser_ops::",
     "workspace_ops::adapters",
     "workspace_ops::storage_change",
@@ -48,6 +49,7 @@ RUST_REQUIRED_EXECUTED = (
     "source_native_hourly_fixture_disposes_overdue_worktrees_and_scratch_despite_activity",
     "allocated_sparse_hidden_ignored_hardlinks_and_no_follow_are_read_only",
     "drop_source_error_classification_separates_macos_permission_missing_and_link_failures",
+    "status_is_delivered_only_for_os_acceptance",
     "moves_on_the_same_device_and_keeps_a_top_level_symlink_as_a_link",
     "missing_restore_is_exclusive_and_leaves_other_drift_for_recheck",
 )
@@ -62,6 +64,7 @@ RUST_CFG_OWNERS = {
     "src-tauri/src/lifecycle_diagnostics.rs": "lifecycle_diagnostics::",
     "src-tauri/src/lifecycle_diagnostics/tests.rs": "lifecycle_diagnostics::",
     "src-tauri/src/memory_ops/tests.rs": "memory_ops::",
+    "src-tauri/src/needs_you.rs": "needs_you::macos::",
     "src-tauri/src/pi_attachments/drop_storage.rs": "pi_attachments::guided_tests::drop_source_error_classification_",
     "src-tauri/src/pi_attachments/guided_tests.rs": "pi_attachments::guided_tests::drop_source_error_classification_",
     "src-tauri/src/pi_live/connection_recovery.rs": "native wake/connectivity bridge smoke is outside this evidence",
