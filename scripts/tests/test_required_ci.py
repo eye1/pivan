@@ -18,11 +18,15 @@ HEAD = "a" * 40
 def fixture(paths):
     outputs = classify_paths(paths).as_github_outputs()
     needs = {"classify-changes": {"result": "success", "outputs": outputs}}
-    jobs = [{"name": "Change scope / Repository checks", "status": "completed", "conclusion": "success"}]
+    jobs = [{"name": "Change scope", "status": "completed", "conclusion": "success"}]
     for dependency, (flag, names) in ci.DEPENDENCIES.items():
         result = "success" if outputs[flag] == "true" else "skipped"
         needs[dependency] = {"result": result, "outputs": {}}
         jobs.extend({"name": name, "status": "completed", "conclusion": result} for name in names)
+    for dependency, name in (("repository-checks", "Repository checks"),
+                             ("scoped-repository-checks", "Scoped repository checks")):
+        needs[dependency] = {"result": "success", "outputs": {}}
+        jobs.append({"name": name, "status": "completed", "conclusion": "success"})
     for identity, job in enumerate(jobs, 1):
         job.update(id=identity, run_id=42, run_attempt=2, head_sha=HEAD)
     return needs, jobs
@@ -65,6 +69,34 @@ class RequiredCiTests(unittest.TestCase):
                         job["conclusion"] = fault
                     with self.assertRaises(ci.InvalidVerdict):
                         evaluate(original_needs, jobs)
+
+    def test_repository_checks_are_required_for_every_profile(self):
+        for profile in ("source", "docs", "metadata", "reuse"):
+            needs, jobs = fixture([".github/workflows/ci.yaml"] if profile == "source" else ["README.md"])
+            outputs = needs["classify-changes"]["outputs"]
+            if profile == "metadata":
+                outputs.update(docs_only="false", release_metadata_only="true")
+            if profile == "reuse":
+                outputs.update(docs_only="false", feature_reuse=f"{HEAD}:22:{'b' * 40}:204:2:{'c' * 40}")
+            for job in jobs:
+                job["run_attempt"] = 1
+            context = dict(run_id=42, attempt=1, head=HEAD, reuse_allowed=True)
+            self.assertEqual(ci.verdict(needs, jobs, **context)["state"], "reused" if profile == "reuse" else "success")
+            for dependency, name in (("repository-checks", "Repository checks"),
+                                     ("scoped-repository-checks", "Scoped repository checks")):
+                for fault in ("missing", "skipped", "failure", "cancelled"):
+                    with self.subTest(profile=profile, dependency=dependency, fault=fault):
+                        bad_needs, bad_jobs = copy.deepcopy(needs), copy.deepcopy(jobs)
+                        job = next(item for item in bad_jobs if item["name"] == name)
+                        if fault == "missing":
+                            del bad_needs[dependency]
+                            bad_jobs.remove(job)
+                        else:
+                            bad_needs[dependency]["result"] = job["conclusion"] = fault
+                        with self.assertRaises(ci.InvalidVerdict):
+                            ci.verdict(bad_needs, jobs, **context)
+                        with self.assertRaises(ci.InvalidVerdict):
+                            ci.verdict(needs, bad_jobs, **context)
 
     def test_both_harness_batches_are_required_only_when_selected(self):
         names = [f"Harness tests (Linux {batch}/2)" for batch in (1, 2)]
@@ -361,8 +393,8 @@ runpy.run_path(os.environ["SCRIPT"], run_name="__main__")
                 payload["total_count"] = len(jobs)
             elif scenario == "cancelled-rust-member":
                 next(job for job in jobs if job["name"] == "Rust Tests (2/2)")["conclusion"] = "cancelled"
-            elif scenario == "failed-repository": jobs[0]["conclusion"] = "failure"
-            elif scenario == "cancelled-repository": jobs[0]["conclusion"] = "cancelled"
+            elif scenario == "failed-repository": jobs[-2]["conclusion"] = "failure"
+            elif scenario == "cancelled-repository": jobs[-1]["conclusion"] = "cancelled"
             elif scenario == "old-attempt": shard["run_attempt"] = 1
             elif scenario == "bad-output": outputs["node_ci"] = ""
             elif scenario == "extra-output": outputs["new_policy"] = "false"
@@ -380,15 +412,15 @@ runpy.run_path(os.environ["SCRIPT"], run_name="__main__")
 
     def test_moved_repository_checks_dispatch_and_fail_fatally(self):
         text = (ROOT / ".github/workflows/ci.yaml").read_text()
-        classification = text.split("  classify-changes:\n", 1)[1].split("  node-checks:\n", 1)[0]
+        repository_checks = text.split("  scoped-repository-checks:\n", 1)[1].split("  node-checks:\n", 1)[0]
         steps = (
             ("Validate embedded scaffold enrollment", "scaffold_changed"),
             ("Validate release-note fragments", "release_notes_changed"),
         )
         commands = []
         for name, flag in steps:
-            block = classification.split(f"      - name: {name}\n", 1)[1].split("      - ", 1)[0]
-            self.assertIn(f"steps.classify.outputs.{flag} == 'true'", block)
+            block = repository_checks.split(f"      - name: {name}\n", 1)[1].split("      - ", 1)[0]
+            self.assertIn(f"needs.classify-changes.outputs.{flag} == 'true'", block)
             commands.append(re.search(r"^        run: (.+)$", block, re.M).group(1))
         for selected in itertools.product((False, True), repeat=2):
             for fail in (None, 0, 1):
@@ -405,7 +437,7 @@ runpy.run_path(os.environ["SCRIPT"], run_name="__main__")
     def test_workflow_wires_all_dependencies_and_always_runs(self):
         text = (ROOT / ".github/workflows/ci.yaml").read_text()
         jobs = set(re.findall(r"^  ([a-z][\w-]*):$", text.split("jobs:\n", 1)[1], re.M))
-        self.assertEqual(jobs, {"required-ci", "classify-changes", *ci.DEPENDENCIES})
+        self.assertEqual(jobs, {"required-ci", *ci.ALWAYS_REQUIRED, *ci.DEPENDENCIES})
         final = text.split("  required-ci:\n", 1)[1]
         self.assertIn("name: Required CI\n", final)
         self.assertIn("if: ${{ always() }}", final)
