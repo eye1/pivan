@@ -44,7 +44,9 @@ Shared CI runners are slower than an idle laptop, so assert asynchronous effects
 
 ## Reuse fixtures deliberately
 
-Use `src/__tests__/test-utils.tsx` for connected rendering and the typed builders in `src/__tests__/factories/` for stores, workspace data and service responses. Prefer a local, named setup for one suite; add a shared helper when a second suite needs the same setup. Mock the external boundary, not the wiring under test.
+Use `src/__tests__/test-utils.tsx` for connected rendering and the typed builders in `src/__tests__/factories/` for stores, workspace data and service responses. Prefer a local, named setup for one suite. When a second suite needs the same setup, reuse an existing helper that owns it or add a shared helper. Mock the external boundary, not the wiring under test.
+
+If you add a standalone test helper, run the [production Knip check](development-testing.md#validation) (`npx knip --production`) before pushing. Knip can report a helper imported only by tests as an unused file even when lint and Vitest pass.
 
 ## Retire tests with their behavior
 
