@@ -84,14 +84,14 @@ distinguish no change from partial or unknown results.
 - **The request has quietly become another product.** A small fix now needs new
   workflows, a platform or broad restructuring; many individually plausible steps
   hide cumulative scope inflation. Compare the whole outcome to the approved goal
-  early, not only at code review. Prefer one complete, inspectable result; route
-  material expansion through the existing scope-approval boundary. Splitting a
-  giant redesign into commits does not make it small.
+  early, not only in the agent's final branch review. Prefer one complete,
+  inspectable result; route material expansion through the existing scope-approval
+  boundary. Splitting a giant redesign into commits does not make it small.
 - **“We might need this later” is the main justification.** Extra layers, settings,
   modes and extension points incur implementation cost, delay useful work, add
   carrying cost to every later change, and need repair when the prediction is
   wrong (Fowler's YAGNI). Cheap generation removes none of those obligations;
-  consider review and reversal cost too, as a practical application, not a quote.
+  consider the cost of verifying and reverting the change too.
   Implement the known case directly; keep a clear seam where change is actually
   likely. A demonstrated second consumer or required compatibility can justify
   an abstraction; hypothetical variants alone cannot.
