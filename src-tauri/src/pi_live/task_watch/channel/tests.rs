@@ -1,6 +1,6 @@
 use super::*;
 use crate::{
-    pi_rpc_ops::{register_session_handle, RpcGlobalState},
+    pi_rpc_ops::{live_process::register_session_handle, RpcGlobalState},
     task_created, task_start,
 };
 use std::process::{Child, Command, Stdio};

@@ -32,7 +32,7 @@ Every production `unsafe` block relies on the invariant stated here for its call
 - **Signals** (`kill`): the call takes only integers, so it cannot break memory safety; what must hold is its target.
   - Children signalled as a group are spawned with `process_group(0)`, so the negative ID names the child's own group. The Pi worker's ID is the PID of the child that its session started.
   - A signal sent before the child is reaped reaches only that group or process, because the unreaped child keeps the ID reserved.
-  - Some calls run after `try_wait` or `wait` has already reaped the child: the call in `app_operations.rs` after its output wait, the final call in `diagnostic_probe.rs` and `git_ops/comparison.rs`, and `pi_rpc_ops.rs` when the worker's event loop reaps it between session removal and the signal. A surviving group member still reserves the group ID; with none left, those calls rely on the ID not having been reused in that short interval.
+  - Signals can follow a reap by `try_wait` or `wait`: in `app_operations.rs` after the output wait, in `diagnostic_probe.rs` and `git_ops/comparison.rs` on final cleanup, and in `pi_rpc_ops/live_process.rs` if its loop reaps the worker between session removal and signalling. A surviving group member still reserves the group ID; with none left, those calls rely on the ID not having been reused in that short interval.
 - **User records** (`getpwuid`, `from_ptr`): Pivan ships for macOS, where `getpwuid` returns thread-specific storage. The result and `pw_dir` are checked for null, and the string is copied into an owned path before the block ends and before any other passwd call on that thread. No other Rust code in the app or its locked dependencies calls the non-reentrant passwd functions.
 - **Raw memory** (`zeroed`, `null`, `null_mut`, `assume_init`): `zeroed` creates only C structs (`kevent`, `rlimit`, `flock`) whose all-zero value is valid. Null pointers are passed only where the C interface accepts null.
 - **kqueue creation and `kevent` use** (`file_watcher/scoped.rs`, `task_created/notification.rs`):
@@ -86,7 +86,7 @@ Every production `unsafe` block relies on the invariant stated here for its call
 - `src-tauri/src/pi_attachments/temp_storage.rs` — `from_raw_fd`, `geteuid`, `mkdirat`, `openat`, `unlinkat`
 - `src-tauri/src/pi_live/connection_recovery.rs` — `pivan_connection_fixture_wake`, `pivan_connection_observe`
 - `src-tauri/src/pi_live/connection_recovery/connectivity.rs` — `pivan_connection_resolve`
-- `src-tauri/src/pi_rpc_ops.rs` — `kill`
+- `src-tauri/src/pi_rpc_ops/live_process.rs` — `kill`
 - `src-tauri/src/quit_confirmation.rs` — `pivan_quit_install`
 - `src-tauri/src/screenshot_ops/native.rs` — `from_ptr`, `from_raw`, `from_raw_parts`, `into_raw`, `new`, `pivan_webkit_snapshot`, `*context`, `extern "C"`
 - `src-tauri/src/single_instance.rs` — `fcntl`, `from_raw_fd`, `getppid`, `getuid`, `openat`, `zeroed`

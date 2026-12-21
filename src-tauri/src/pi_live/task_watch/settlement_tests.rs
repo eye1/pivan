@@ -1,6 +1,6 @@
 use super::*;
 use crate::{
-    pi_rpc_ops::{register_session_handle, run_stdout_event_loop},
+    pi_rpc_ops::live_process::{register_session_handle, run_stdout_event_loop},
     task_start, task_successor,
     test_support::task_world::{kanban, write_kanban, write_status, TaskWorld},
 };

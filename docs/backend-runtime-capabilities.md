@@ -68,7 +68,7 @@ process or sync authority.
 
 ## Live Pi lifecycle
 
-`lib.rs` wires start/send/abort/close through `pi_rpc_ops.rs` adapters to
+`lib.rs` wires start/send/abort/close through the `pi_rpc_ops` adapters to
 application `pi_live::{start, install, send, run}`. Domain `pi_live` owns normalized
 events, command intent, the 256-byte tool-argument accumulation bound and final
 argument precedence. Application contracts use no Tauri or native effect types.

@@ -36,3 +36,4 @@ The guard inspects Bash commands before Pi runs them. Shell is too rich to model
 - `src/piExtensions/bashReadInference.ts`
 - `src-tauri/src/tool_boundary_context.rs`
 - `src-tauri/src/pi_rpc_ops.rs`
+- `src-tauri/src/pi_rpc_ops/session_launch.rs`

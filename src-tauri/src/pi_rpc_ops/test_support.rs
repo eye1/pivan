@@ -1,5 +1,9 @@
+use super::events::{PendingFileEditMap, ToolCallAccumulator};
 use super::stream_read::decoded_stream_item;
 use super::*;
+use pivan_application::pi_live::{EventSink, StreamItem};
+use pivan_domain::pi_live::PiRpcEvent;
+use tauri::Runtime;
 
 pub(super) fn handle_stdout_line<R: Runtime>(
     line: &str,

@@ -1,5 +1,5 @@
 use super::super::*;
-use crate::pi_rpc_ops::{ownership::Ownership, register_session_handle};
+use crate::pi_rpc_ops::{live_process::register_session_handle, ownership::Ownership};
 use std::io::{BufRead, BufReader};
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};

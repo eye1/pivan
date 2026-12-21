@@ -2,11 +2,11 @@
 
 **Purpose:** entry guide for Pivan's event sources, and the Pi RPC event contract. Read this introduction and [Unsupported runtime paths](#unsupported-runtime-paths) for any integration work, then only the guide for the source you touch:
 
-| Work on | Read |
-| ------- | ---- |
-| Pi RPC events, run settlement, wake/network recovery, bundled Pi compatibility | The sections below |
+| Work on                                                                                            | Read                                                                  |
+| -------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| Pi RPC events, run settlement, wake/network recovery, bundled Pi compatibility                     | The sections below                                                    |
 | Task assignment, guided Create receipts, publication, handoff, successors and their smoke fixtures | [Guided publication and handoff events](guided-publication-events.md) |
-| File watcher refresh, the Sources browser, native Git sync | [Watcher and native Git sync](watcher-native-sync.md) |
+| File watcher refresh, the Sources browser, native Git sync                                         | [Watcher and native Git sync](watcher-native-sync.md)                 |
 
 The [quickstart](pivan-overview.md#behavior-routes-and-code-evidence) selects sections within these guides. Cross-cutting or uncertain ownership expands conservatively to the full relevant contract. Current source and tests prove implemented mappings, never permission to change intent or opt-in boundaries.
 
@@ -14,7 +14,7 @@ Pivan has three native, supported runtime data sources:
 
 | Source                | Transport                                                                                                       | Purpose                                                                                                                                                                                 |
 | --------------------- | --------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Pi RPC subprocess     | Tauri `pi-rpc:*` events from `src-tauri/src/pi_rpc_ops.rs`                                                      | Pi session activity, session status, edit/write tool-result diffs, question UI                                                                                                          |
+| Pi RPC subprocess     | Tauri `pi-rpc:*` events from native Pi stream adapters                                                          | Pi session activity, session status, edit/write tool-result diffs, question UI                                                                                                          |
 | File watcher          | Tauri `file-changed` / `directory-changed` / `git-metadata-changed` events from `src-tauri/src/file_watcher.rs` | Open-tab refresh, workspace/task summary refresh, task artifact refresh, `.lock` task activation for live Pi RPC cockpit sessions, git status/diff refresh after commits/branch changes |
 | Native git operations | Tauri commands from `src-tauri/src/git_ops.rs`                                                                  | Pull on Pi connect, commit/push on Pi lifecycle flush, manual commit/push, persistent failure notifications                                                                             |
 
@@ -52,7 +52,7 @@ Frontend ingestion and reconciliation use the [session event workflow boundary](
 Typed transport remains `services/piRpcEvents.ts`; React mounts/disposes one workflow,
 and explicit adapters publish existing facts/effects without navigation authority.
 
-Native Pi RPC mode emits GUI-internal Tauri events directly from `src-tauri/src/pi_rpc_ops.rs`.
+Native Pi RPC emits GUI-internal Tauri events through the stream workers in `src-tauri/src/pi_rpc_ops/live_process.rs` and the projection in `src-tauri/src/pi_live/events.rs`.
 
 Pi session naming follows the RPC state contract: `set_session_name` persists a proposed initial or operator-requested name, and `get_state.sessionName` confirms the value projected into Sidebar/Cockpit tab labels. Successful resume, switch, new, clone, fork, and rename responses trigger an authoritative state refresh. Task inference and Kanban metadata continue to own association/routing facts but cannot overwrite an existing resumed Pi name; unnamed legacy sessions are assigned and persist a generated `Pi N` default.
 
