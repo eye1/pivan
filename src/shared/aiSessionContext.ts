@@ -26,7 +26,7 @@ interface AiSessionMessage {
   isCompacted: boolean;
 }
 
-export interface WastedToolCallSummary extends FailedToolCallSummary {
+interface WastedToolCallSummary extends FailedToolCallSummary {
   kind: WasteKind;
 }
 
@@ -74,12 +74,9 @@ interface MarkdownReadSummary {
 export interface AiSessionContext {
   messages: AiSessionMessage[];
   latestAssistantMessage: AiSessionMessage | null;
-  /** Flagged results whose error text shows sloppy tool use, newest first. */
   wastedToolCalls: WastedToolCallSummary[];
   wasteKindCounts: Partial<Record<WasteKind, number>>;
-  /** Distinct completed tool calls: the denominator for the waste rate. */
   toolCallCount: number;
-  /** Flagged results that are expected signals (failing tests, no-match searches). */
   expectedExitCount: number;
   contextLoads: ContextLoadSummary[];
   contextLoadTotalSize: ContextLoadSizeSummary;
@@ -478,8 +475,6 @@ export function deriveAiSessionContext(activityLog: PiRpcActivityEntry[]): AiSes
   const wasteKindCounts: Partial<Record<WasteKind, number>> = {};
   const completedToolCalls = new Set<string>();
   let expectedExitCount = 0;
-
-  /** Count one completed tool call once and classify it when flagged as an error. */
   function recordToolResult(
     id: string,
     isError: boolean,

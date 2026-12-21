@@ -1,12 +1,3 @@
-/**
- * Deterministic classification of flagged (isError) Pi tool results.
- *
- * Pi flags any non-zero bash exit as an error, so most flagged results are expected
- * signals (failing tests, `rg` with no match, `git diff --exit-code`). Only results whose
- * error text shows sloppy tool use count as waste. Classification uses the tool name and
- * the error text only: no model, no setting.
- */
-
 export const WASTE_KINDS = [
   "guard-block",
   "edit-mismatch",
@@ -18,8 +9,6 @@ export const WASTE_KINDS = [
 ] as const;
 
 export type WasteKind = (typeof WASTE_KINDS)[number];
-
-/** `expected`: a flagged result that is not waste. `aborted`: operator cancel, never counted. */
 export type ToolFailureClass = WasteKind | "expected" | "aborted";
 
 export const WASTE_KIND_LABELS: Record<WasteKind, string> = {
@@ -42,12 +31,6 @@ const MISSING_PATH_ANY =
   /enoent|no such file or directory|not a git repository|working directory does not exist|path does not exist|file not found/i;
 const SHELL_NO_SUCH_FILE =
   /^\S[^\n]*: no such file or directory\s*$|^(?:ba|z)?sh(?::\d+)?:\s*no such file or directory:/i;
-
-/**
- * Bash output also carries the output of programs the model ran on purpose (tests,
- * scripts), whose own ENOENT mentions are not sloppiness. Only count the shell or
- * coreutils reporting the missing path itself.
- */
 function bashReportsMissingPath(text: string): boolean {
   if (/not a git repository|working directory does not exist/i.test(text)) return true;
   return text

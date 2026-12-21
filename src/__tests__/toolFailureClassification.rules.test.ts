@@ -4,7 +4,6 @@ import { classifyToolFailure, type ToolFailureClass } from "../shared/toolFailur
 type Case = [name: string, tool: string, text: string, expected: ToolFailureClass];
 
 const CASES: Case[] = [
-  // missing-path
   [
     "bash ENOENT from the shell",
     "bash",
@@ -16,7 +15,6 @@ const CASES: Case[] = [
   ["working directory missing", "bash", "Working directory does not exist: /x", "missing-path"],
   ["read ENOENT", "read", "ENOENT: no such file or directory, open '/x'", "missing-path"],
   ["edit ENOENT", "edit", "Could not edit file: /x. ENOENT: no such file", "missing-path"],
-  // edit-mismatch
   ["edit exact text", "edit", "Could not find the exact text in a.ts.", "edit-mismatch"],
   ["edit indexed", "edit", "Could not find edits[2] in a.ts", "edit-mismatch"],
   ["edit occurrences", "edit", "Found 3 occurrences of the text in a.ts", "edit-mismatch"],
@@ -24,7 +22,6 @@ const CASES: Case[] = [
   ["edit empty oldText", "edit", "oldText must not be empty", "edit-mismatch"],
   ["edit overlap", "edit", "edits[0] and edits[1] overlap in a.ts", "edit-mismatch"],
   ["edit invalid input", "edit", "Edit tool input is invalid", "edit-mismatch"],
-  // cli-misuse
   ["usage", "bash", "usage: pivan-harness trace [-h]", "cli-misuse"],
   ["unrecognized argument", "bash", "error: unrecognized arguments: --foo", "cli-misuse"],
   ["unknown option", "bash", "rg: unknown option --bogus", "cli-misuse"],
@@ -32,7 +29,6 @@ const CASES: Case[] = [
   ["command not found", "bash", "bash: jqq: command not found", "cli-misuse"],
   ["python missing module", "bash", "ModuleNotFoundError: No module named 'yaml'", "cli-misuse"],
   ["invalid timeout", "bash", "Invalid timeout: abc", "cli-misuse"],
-  // shell-syntax
   [
     "syntax error",
     "bash",
@@ -42,14 +38,10 @@ const CASES: Case[] = [
   ["unexpected EOF", "bash", "unexpected EOF while looking for matching `\"'", "shell-syntax"],
   ["unterminated quote", "bash", "zsh: unterminated quoted string", "shell-syntax"],
   ["parse error", "bash", "zsh: parse error near `\\n'", "shell-syntax"],
-  // guard-block
   ["guard block bash", "bash", "Blocked by Pivan tool boundary: broad root", "guard-block"],
   ["guard block read", "read", "Blocked by Pivan tool boundary: privacy root", "guard-block"],
-  // timeout
   ["bash timeout", "bash", "Command timed out after 120 seconds", "timeout"],
-  // read-offset
   ["read offset", "read", "Offset 900 is beyond end of file (40 lines)", "read-offset"],
-  // expected / unclassified
   ["failing tests", "bash", "FAIL a.test.ts\nCommand exited with code 1", "expected"],
   ["rg no match", "bash", "Command exited with code 1", "expected"],
   ["git diff --exit-code", "bash", "diff --git a/x b/x\nCommand exited with code 1", "expected"],

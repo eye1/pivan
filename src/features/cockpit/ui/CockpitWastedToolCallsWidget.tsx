@@ -8,8 +8,6 @@ const COLLAPSED_ROWS = 5;
 function rateLabel(wasted: number, total: number): string {
   return `${wasted} wasted · ${((wasted / total) * 100).toFixed(1)}% of ${total}`;
 }
-
-/** Tool calls the model wasted through sloppy use; expected non-zero exits are only counted. */
 export function CockpitWastedToolCallsWidget({
   aiSessionContext,
   workspaceRoot,
