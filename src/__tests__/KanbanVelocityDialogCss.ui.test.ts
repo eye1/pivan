@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { withStyles } from "./fixtures/cssFixture";
+import { withStyles } from "./test-utils";
 
 it("allows velocity controls and summary metrics to wrap in a narrow dialog", () => {
   withStyles(

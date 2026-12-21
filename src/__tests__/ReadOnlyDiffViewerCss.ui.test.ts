@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { withStyles } from "./fixtures/cssFixture";
+import { withStyles } from "./test-utils";
 
 it("wraps long lines without wrapping the gutter only in the Git diff viewer", () => {
   withStyles(

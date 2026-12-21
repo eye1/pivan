@@ -4,8 +4,7 @@ import {
   bindPresentationActivityToRoot,
   isPresentationActive,
 } from "../shared/rendering/presentationActivity";
-import { withStylesheet } from "./fixtures/cssFixture";
-import { readAppCssWithImports } from "./test-utils";
+import { readAppCssWithImports, withStylesheet } from "./test-utils";
 
 afterEach(() => {
   vi.restoreAllMocks();

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { withStyles } from "./fixtures/cssFixture";
+import { withStyles } from "./test-utils";
 
 it("keeps selection separate from the task card's status border", () => {
   withStyles(

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { withStyles } from "./fixtures/cssFixture";
+import { withStyles } from "./test-utils";
 
 it("stacks protected-CI run links without stretching their click targets", () => {
   withStyles(

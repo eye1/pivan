@@ -428,6 +428,7 @@
       "bytes": 18136,
       "reason": "Checks that the chart capacity label cannot follow a different Cockpit session or model before an accepted sample."
     },
+    "src/__tests__/editorAreaInvariants.test.ts": 2597,
     "src/__tests__/editorDiffPresentation.test.tsx": 2279,
     "src/__tests__/editorDocumentStory.test.tsx": 13288,
     "src/__tests__/frontendRecoveryProvider.test.tsx": 21691,
@@ -450,7 +451,7 @@
     },
     "src/__tests__/piSessionUsage.test.tsx": 4308,
     "src/__tests__/presentationActivity.test.ts": {
-      "bytes": 5065,
+      "bytes": 5025,
       "reason": "Exercise the stylesheet parser and real selector matching for paused and reduced-motion indicators instead of matching CSS fragments."
     },
     "src/__tests__/projectFileOpening.test.tsx": 12371,
@@ -530,7 +531,6 @@
     "src/__tests__/devBridgeDemo.test.ts": 6715,
     "src/__tests__/devBridgeScreenshotService.test.ts": 1783,
     "src/__tests__/devProcessCleanupService.test.ts": 933,
-    "src/__tests__/editorAreaInvariants.test.ts": 2606,
     "src/__tests__/epicTaskTemplateService.test.ts": 971,
     "src/__tests__/frontendTestDiscovery.test.ts": 10108,
     "src/__tests__/gitComparisonTransport.test.ts": 1774,
@@ -635,10 +635,6 @@
       "reason": "Share typed setup and readiness facts between fake-port flows, prepared wizard views and connected journeys."
     },
     "src/__tests__/fixtures/bundledPrompts.ts": 915,
-    "src/__tests__/fixtures/cssFixture.ts": {
-      "bytes": 826,
-      "reason": "Install and remove real stylesheets and fixture DOM for computed-style and CSSOM regression checks."
-    },
     "src/__tests__/fixtures/full-release.md": 2290,
     "src/__tests__/fixtures/piMarkdownQuotes.txt": 194,
     "src/__tests__/fixtures/piMarkdownTables.md": 1107,
@@ -646,7 +642,10 @@
     "src/__tests__/frontendBoundaries.test-d.ts": 361,
     "src/__tests__/setup-dom.ts": 2001,
     "src/__tests__/setup.ts": 511,
-    "src/__tests__/test-utils.tsx": 6370
+    "src/__tests__/test-utils.tsx": {
+      "bytes": 7114,
+      "reason": "Apply and clean up actual stylesheets and fixture DOM for shared computed-style and CSSOM regression checks."
+    }
   },
   "journeys": {
     "src/__tests__/PiHarnessPanel.journey.test.tsx": "session-interaction",
