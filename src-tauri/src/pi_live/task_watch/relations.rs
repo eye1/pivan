@@ -6,11 +6,15 @@ use tauri::{AppHandle, Emitter, Runtime};
 static NOTIFIER: OnceLock<Box<dyn Fn() + Send + Sync>> = OnceLock::new();
 
 pub(crate) fn install<R: Runtime>(app: AppHandle<R>) {
-    let _ = NOTIFIER.set(Box::new(move || emit_hint(&app)));
+    if NOTIFIER.set(Box::new(move || emit_hint(&app))).is_err() {
+        eprintln!("Session relations notifier already installed");
+    }
 }
 
 fn emit_hint<R: Runtime>(app: &AppHandle<R>) {
-    let _ = app.emit("pi-rpc:session-relations-changed", ());
+    if let Err(error) = app.emit("pi-rpc:session-relations-changed", ()) {
+        eprintln!("Could not emit session relations change: {error}");
+    }
 }
 
 pub(super) fn notify() {
