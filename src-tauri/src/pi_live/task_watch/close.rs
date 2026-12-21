@@ -1,10 +1,10 @@
 use super::{
     channel::{creator_target, task_target, write_json},
-    delivery::{self, Queued},
-    diagnostic, owns_conversation, store, task_reference, Binding, EventLoopEmitter, InputHold,
-    PiRpcSessionHandle, Role, Sessions,
+    delivery, diagnostic, owns_conversation, store, task_reference, Binding, EventLoopEmitter,
+    InputHold, PiRpcSessionHandle, Role, Sessions,
 };
 use crate::task_created::notification::identity;
+use pivan_domain::pi_live::task_watch::delivery::Queued;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::{

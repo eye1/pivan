@@ -1,6 +1,6 @@
 use super::*;
 use crate::test_support::task_world::TaskWorld;
-use pivan_domain::pi_live::task_watch::turn::Input;
+use pivan_domain::pi_live::task_watch::{delivery::delivery_input, turn::Input};
 use serde_json::json;
 
 pub(super) fn event(task: &str, role: Role, response: &str) -> IdleEvent {
@@ -125,7 +125,7 @@ fn messages_and_mixed_deliveries_report_normal_error_and_stop() {
             let mut turn = Turn::default();
             turn.observe(
                 &json!({"type":"message_start","message":{"role":"user"}}),
-                delivery::delivery_input(&entries),
+                delivery_input(&entries),
             );
             turn.observe(
                 &json!({"type":"message_end","message":{"role":"assistant","content":"worker reply"}}),

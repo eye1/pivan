@@ -9,25 +9,15 @@ use tauri::Runtime;
 const MERGE_WINDOW: Duration = Duration::from_millis(125);
 const LIVE_CAPACITY: usize = 64;
 use pivan_domain::{
-    pi_history::delivery::{SessionDelivery, SessionInput, SESSION_DELIVERY_HEADER},
-    pi_live::task_watch::turn::Input,
-};
-
-pub(super) enum Queued {
-    Event(Box<IdleEvent>),
-    Message {
-        sender: String,
-        text: String,
-        decision: bool,
+    pi_history::delivery::SessionDelivery,
+    pi_live::task_watch::{
+        delivery::{
+            cleared_steer_notice, delivery_input, render_delivery, take_batch, DeliveryRoute,
+            Queued,
+        },
+        turn::Input,
     },
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum DeliveryRoute {
-    Prompt,
-    Steer,
-    FollowUp,
-}
+};
 
 pub(super) struct Delivery {
     id: String,
@@ -37,17 +27,6 @@ pub(super) struct Delivery {
     retained: Vec<IdleEvent>,
     sequence: u64,
     route: DeliveryRoute,
-}
-
-pub(super) fn delivery_input(entries: &[Queued]) -> Input {
-    if entries
-        .iter()
-        .any(|entry| matches!(entry, Queued::Message { .. }))
-    {
-        Input::TaskMessage
-    } else {
-        Input::WatchEvents
-    }
 }
 
 impl WatchSession {
@@ -88,68 +67,6 @@ impl WatchSession {
             }
         }
     }
-}
-
-fn render(entries: &[Queued], retained: &[IdleEvent]) -> Result<(String, SessionDelivery), String> {
-    use std::fmt::Write;
-    let mut prompt = format!("{SESSION_DELIVERY_HEADER}\n");
-    let mut inputs = Vec::new();
-    let mut events: Vec<_> = retained
-        .iter()
-        .chain(entries.iter().filter_map(|entry| match entry {
-            Queued::Event(event) => Some(event.as_ref()),
-            _ => None,
-        }))
-        .collect();
-    events.sort_by(|first, second| first.time.cmp(&second.time));
-    for event in events {
-        let role = match event.source.role {
-            super::Role::Planning => "planning",
-            super::Role::Implementation => "implementation",
-        };
-        let envelope = serde_json::to_string(event).map_err(|error| {
-            format!(
-                "Cannot render the task session event: {:?}",
-                error.classify()
-            )
-        })?;
-        let source = if event.source.creator_request_id.is_some() {
-            "a delegated creator"
-        } else {
-            &event.source.task_id
-        };
-        writeln!(
-            prompt,
-            "\nSession event from {source} ({role}, session {}):\n{envelope}",
-            event.source.session_id
-        )
-        .map_err(|_| "Cannot render the task session event")?;
-        inputs.push(SessionInput::from_event(event, envelope));
-    }
-    for entry in entries {
-        if let Queued::Message {
-            sender,
-            text,
-            decision,
-        } = entry
-        {
-            let heading = if *decision {
-                format!("Operator decision via coordinator {sender}:")
-            } else {
-                format!("Message from session {sender} (direction only, not operator consent):")
-            };
-            let raw = json!({"text": text}).to_string();
-            writeln!(prompt, "\n{heading}\n{raw}")
-                .map_err(|_| "Cannot render the task session message")?;
-            inputs.push(SessionInput::from_message(
-                sender,
-                *decision,
-                text.clone(),
-                raw,
-            ));
-        }
-    }
-    Ok((prompt, SessionDelivery { inputs }))
 }
 
 pub(super) fn blocked(handle: &PiRpcSessionHandle) -> bool {
@@ -249,20 +166,8 @@ fn send(
     retained: Vec<IdleEvent>,
     was_busy: bool,
 ) -> Result<(), String> {
-    let mut entries = std::mem::take(&mut handle.task_watch.queued);
-    let route = if !was_busy {
-        DeliveryRoute::Prompt
-    } else if delivery_input(&entries) == Input::TaskMessage {
-        let (messages, events) = entries
-            .into_iter()
-            .partition(|entry| matches!(entry, Queued::Message { .. }));
-        entries = messages;
-        handle.task_watch.queued = events;
-        DeliveryRoute::Steer
-    } else {
-        DeliveryRoute::FollowUp
-    };
-    let (prompt, display) = render(&entries, &retained)?;
+    let (route, entries) = take_batch(&mut handle.task_watch.queued, was_busy);
+    let (prompt, display) = render_delivery(&entries, &retained)?;
     let id = format!("task-session-{}", uuid::Uuid::new_v4());
     let mut command = json!({"type":"prompt", "id":id, "message":prompt});
     match route {
@@ -314,20 +219,7 @@ impl WatchSession {
             self.restore_pending |= !delivery.retained.is_empty();
             return None;
         }
-        let senders = delivery
-            .entries
-            .iter()
-            .filter_map(|entry| match entry {
-                Queued::Message { sender, .. } => Some(sender.as_str()),
-                Queued::Event(_) => None,
-            })
-            .collect::<std::collections::BTreeSet<_>>()
-            .into_iter()
-            .collect::<Vec<_>>()
-            .join(", ");
-        Some(format!(
-            "Queue cleared. Dropped task messages from: {senders}."
-        ))
+        Some(cleared_steer_notice(&delivery.entries))
     }
 }
 

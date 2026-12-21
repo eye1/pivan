@@ -4,6 +4,7 @@ use super::{
 };
 use pivan_domain::pi_history::delivery::SessionDelivery;
 use pivan_domain::pi_live::task_watch::{
+    delivery::Queued,
     turn::{self, Turn},
     IdleEvent, Payload, Role, Source,
 };
@@ -33,7 +34,7 @@ mod store;
 
 pub(super) use channel::attach;
 pub(super) use delivery::schedule;
-use delivery::{Delivery, Queued};
+use delivery::Delivery;
 
 type Sessions = Arc<Mutex<HashMap<String, PiRpcSessionHandle>>>;
 const MAX_PATH: usize = 4096;

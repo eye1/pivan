@@ -1,11 +1,9 @@
 use super::{
-    close,
-    delivery::{self, Queued},
-    diagnostic, store, task_reference, Binding, EventLoopEmitter, PiRpcSessionHandle, Role,
-    Sessions,
+    close, delivery, diagnostic, store, task_reference, Binding, EventLoopEmitter,
+    PiRpcSessionHandle, Role, Sessions,
 };
 use crate::task_created::notification::{identity, Notification};
-use pivan_domain::task_authority::StartSelection;
+use pivan_domain::{pi_live::task_watch::delivery::Queued, task_authority::StartSelection};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::{
