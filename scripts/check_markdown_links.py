@@ -1,14 +1,4 @@
 #!/usr/bin/env python3
-"""Check relative links in tracked repository Markdown, offline.
-
-This is a repository guard, not a CommonMark renderer. Check inline links and
-images and reference definitions outside code. File and directory targets must
-be tracked; check fragments on regular Markdown files only (other formats have
-renderer-specific fragments). Prompt links to bundled skills use the source
-bundle, including explicit `skill/file.md` → Heading routes. Examples into a
-live workspace and templated destinations are not checked.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -31,6 +21,10 @@ PROMPTS = "src-tauri/harness-prompts/"
 SKILL_ROUTE = ".agents/skills/"
 SKILL_BUNDLE = f"src-tauri/harness-skills/{SKILL_ROUTE}"
 WORKSPACE_PATHS = ("epics/", "artifacts/", "scratch.noindex/")
+CODE_PATH_DOCS = {"README.md", "SETUP.md", "CONTRIBUTING.md"}
+CODE_PATH_ROOTS = {"src", "src-tauri", "scripts", "tools", ".github", "docs", "frontend-tooling", "installer",
+                   "test-fixtures", "demo", "release-notes"}
+CODE_PATH = re.compile(r"[\w.@+-]+(?:/[\w.@+-]*)+")
 PROMPT_SKILL_FILE = re.compile(r"[a-z][a-z0-9-]*/[A-Za-z0-9_-]+\.md")
 ROUTE_HEADING = re.compile(r"[ \t]+→[ \t]+(?:\*\*(.+?)\*\*|([^\n]+))")
 ROUTE_QUALIFIER = re.compile(r"[,;.)]|\s+\(|\s+(?:and|before|for|own|owns|to)\s+")
@@ -237,6 +231,7 @@ def tracked_paths(root: Path) -> set[str]:
 class Scan:
     markdown_files: int
     relative_links: int
+    inline_code_paths: int
     errors: list[str]
 
 
@@ -264,6 +259,19 @@ def link_target(source: str, path: str) -> str | None:
     return posixpath.normpath(posixpath.join(posixpath.dirname(source), path)) if path else source
 
 
+def repository_code_paths(text: str) -> Iterator[tuple[int, str, str]]:
+    for start, _, span in code_spans(text):
+        path = span.strip()
+        base, _, _ = path.partition("/")
+        if base not in CODE_PATH_ROOTS or not CODE_PATH.fullmatch(path):
+            continue
+        resolved = posixpath.normpath(path)
+        if (resolved == "src-tauri/target" or resolved.startswith("src-tauri/target/")
+                or {"dist", "node_modules"}.intersection(resolved.split("/"))):
+            continue
+        yield text.count("\n", 0, start) + 1, path, resolved
+
+
 def scan(root: Path, tracked: set[str]) -> Scan:
     directories = {str(parent) for path in tracked for parent in PurePosixPath(path).parents}
     markdown = {}
@@ -282,7 +290,7 @@ def scan(root: Path, tracked: set[str]) -> Scan:
         return anchor_cache[path]
 
     errors = []
-    count = 0
+    count = code_paths = 0
     for source, text in markdown.items():
         for line, url in relative_links(text):
             target, _, fragment = unescape(ESCAPE.sub(r"\1", url)).partition("#")
@@ -312,16 +320,27 @@ def scan(root: Path, tracked: set[str]) -> Scan:
                     errors.append(f"{source}:{line}: {resolved}: missing bundled skill file")
                 elif not candidates & target_anchors(resolved):
                     errors.append(f"{source}:{line}: {resolved} → {heading[:120]}: missing bundled skill heading")
-    return Scan(len(markdown), count, errors)
+        if source in CODE_PATH_DOCS or source.startswith("docs/"):
+            for line, path, resolved in repository_code_paths(text):
+                code_paths += 1
+                location = root / resolved
+                if path.endswith("/") or resolved in directories:
+                    exists = resolved in directories and location.is_dir()
+                else:
+                    exists = resolved in tracked and (location.exists() or location.is_symlink())
+                if not exists:
+                    errors.append(f"{source}:{line}: {path}: unresolved code path; "
+                                  "use a tracked repository path or remove the code formatting")
+    return Scan(len(markdown), count, code_paths, errors)
 
 
 def main() -> int:
-    argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter).parse_args()
+    argparse.ArgumentParser(description="Check links, anchors, and inline repository paths in tracked Markdown.").parse_args()
     result = scan(ROOT, tracked_paths(ROOT))
     for error in result.errors:
         print(error, file=sys.stderr)
-    print(f"Markdown links: {result.relative_links} relative links in {result.markdown_files} tracked files; "
-          f"{len(result.errors)} broken")
+    print(f"Markdown links: {result.relative_links} relative links and {result.inline_code_paths} inline-code paths "
+          f"in {result.markdown_files} tracked files; {len(result.errors)} broken")
     return int(bool(result.errors))
 
 

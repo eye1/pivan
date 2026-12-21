@@ -128,6 +128,32 @@ class MarkdownLinkTests(unittest.TestCase):
         self.write("untracked.md", "# Local only\n", tracked=False)
         self.assertEqual(len(self.scan().errors), 2)
 
+    def test_inline_repository_paths_check_tracked_files_and_directories_at_root(self):
+        self.write("docs/deep/paths.md", "# Source pointers\n\n`src/live.ts` `src/` `src`\n\n"
+                   "`src/missing.ts` and `src/untracked.ts`\n")
+        self.write("src/live.ts", "export {}\n")
+        self.write("src/untracked.ts", "export {}\n", tracked=False)
+        result = self.scan()
+        self.assertEqual(result.inline_code_paths, 4)
+        self.assertEqual(result.errors, [
+            f"docs/deep/paths.md:5: {path}: unresolved code path; use a tracked repository path or remove the code formatting"
+            for path in ("src/missing.ts", "src/untracked.ts")
+        ])
+
+    def test_inline_paths_ignore_fences_globs_templates_generated_files_and_other_docs(self):
+        self.write("README.md", "```text\n`src/fenced.ts`\n```\n\n<!-- `src/comment.ts` -->\n\n"
+                   "`src/*.ts` `src/{feature}/view.ts` `docs/<name>.md` `tools/name?.py`\n"
+                   "`src-tauri/target/release/pivan` `dist/index.html` `frontend-tooling/node_modules/source.js`\n"
+                   "`scripts/tool.py --help` `./relative-file.ts`\n")
+        self.write("SETUP.md", "`scripts/setup.py`\n")
+        self.write("CONTRIBUTING.md", "`docs/`\n")
+        self.write("scripts/setup.py", "pass\n")
+        self.write("docs/guide.md", "# Real doc\n")
+        self.write("tools/README.md", "`src/outside-scope.ts`\n")
+        result = self.scan()
+        self.assertEqual(result.inline_code_paths, 2)
+        self.assertEqual(result.errors, [])
+
     def test_cli_fails_for_a_missing_image_and_reference_destination(self):
         self.write("README.md", "![figure](missing.webp)\n\n[guide][manual]\n\n[manual]: docs/missing.md\n")
         self.git("init", "-q")

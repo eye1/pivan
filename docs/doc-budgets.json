@@ -112,7 +112,7 @@
     {
       "path": "docs/state-architecture.md",
       "section": "## Slice boundaries",
-      "bytes": 7769,
+      "bytes": 7718,
       "reason": "Split slice boundaries by state family and route the feature-specific tables from the state overview."
     },
     {

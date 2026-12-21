@@ -164,23 +164,23 @@ are never touched.
 
 | Previous workspace path                        | Pivan runtime path                                 | Named command                  |
 | ---------------------------------------------- | -------------------------------------------------- | ------------------------------ |
-| `scripts/bootstrap/bootstrap-pivan-machine.sh` | `runtime/bootstrap/bootstrap-pivan-machine.sh`     | `bootstrap`                    |
-| `scripts/agent/rh-checklist.py`                | `runtime/agent/rh-checklist.py`                    | `checklist`                    |
+| scripts/bootstrap/bootstrap-pivan-machine.sh | `runtime/bootstrap/bootstrap-pivan-machine.sh`     | `bootstrap`                    |
+| scripts/agent/rh-checklist.py                | `runtime/agent/rh-checklist.py`                    | `checklist`                    |
 | Repository catalog schema verifier             | `runtime/agent/rh-repo-catalog.py`                 | `repo-catalog`                 |
 | New canonical epic creation helper             | `runtime/agent/rh-create-epic.py`                  | `create-epic`                  |
-| `scripts/agent/rh-create-task-stub.py`         | `runtime/agent/rh-create-task-stub.py`             | `create-task-stub`             |
-| `scripts/hygiene/rh-dev-process-audit.py`      | `runtime/hygiene/rh-dev-process-audit.py`          | `dev-process-audit`            |
+| scripts/agent/rh-create-task-stub.py         | `runtime/agent/rh-create-task-stub.py`             | `create-task-stub`             |
+| scripts/hygiene/rh-dev-process-audit.py      | `runtime/hygiene/rh-dev-process-audit.py`          | `dev-process-audit`            |
 | Schema-v1 Kanban validation                    | `runtime/agent/rh-kanban-json-validate.py`         | `kanban-json-validate`         |
 | Task classification suggestions                | `runtime/agent/rh-kanban-classification-values.py` | `kanban-classification-values` |
 | Pivan-native command                           | `runtime/agent/kanban_pr_disposition.py`           | `kanban-pr-disposition`        |
 | Pivan-native command                           | `runtime/agent/kanban_pr_record.py`                | `kanban-pr-record`             |
 | Former source compatibility entry point        | `runtime/agent/kanban_transition.py`               | `kanban-transition`            |
-| `scripts/agent/rh-lock.py`                     | `runtime/agent/rh-lock.py`                         | `lock`                         |
-| `scripts/agent/rh-pi-session-friction-scan.py` | `runtime/agent/rh-pi-session-friction-scan.py`     | `pi-session-friction-scan`     |
-| `scripts/agent/rh-plan-checklist-lint.py`      | `runtime/agent/rh-plan-checklist-lint.py`          | `plan-checklist-lint`          |
+| scripts/agent/rh-lock.py                     | `runtime/agent/rh-lock.py`                         | `lock`                         |
+| scripts/agent/rh-pi-session-friction-scan.py | `runtime/agent/rh-pi-session-friction-scan.py`     | `pi-session-friction-scan`     |
+| scripts/agent/rh-plan-checklist-lint.py      | `runtime/agent/rh-plan-checklist-lint.py`          | `plan-checklist-lint`          |
 | Pivan-native command                           | `runtime/agent/rh-task-creation-check.py`          | `task-creation-check`          |
 | Former source compatibility wrapper            | `runtime/agent/rh-pr-smoke-assets.py`              | `smoke-evidence`               |
-| `scripts/agent/rh-sync-progress.py`            | `runtime/agent/rh-sync-progress.py`                | `sync-progress`                |
+| scripts/agent/rh-sync-progress.py            | `runtime/agent/rh-sync-progress.py`                | `sync-progress`                |
 | Pivan-native command                           | `runtime/agent/rh-task-ci-wait.py`                 | `task-ci-wait`                 |
 | Pivan-native command                           | `runtime/agent/rh-task-create-session.py`          | `task-create-session`          |
 | — | `runtime/agent/rh-task-subscriptions.py` | `task-subscribe` |
@@ -189,10 +189,10 @@ are never touched.
 | — | `runtime/agent/rh-task-subscriptions.py` | `task-message` |
 | Pivan-native command                           | `runtime/agent/rh-task-create-name.py`             | `task-create-name`             |
 | Live GUI catalog                               | `runtime/agent/rh-models.py`                       | `models`                       |
-| `scripts/agent/rh-task-finalize.py`            | `runtime/agent/rh-task-finalize.py`                | `task-finalize`                |
+| scripts/agent/rh-task-finalize.py            | `runtime/agent/rh-task-finalize.py`                | `task-finalize`                |
 | —                                              | `runtime/agent/rh-task-reopen.py`                  | `task-reopen`                  |
 | Pivan-native command                           | `runtime/agent/rh-task-pr-merge.py`                | `task-pr-merge`                |
-| `scripts/agent/rh-task-pr.sh`                  | `runtime/agent/rh-task-pr.sh`                      | `task-pr`                      |
+| scripts/agent/rh-task-pr.sh                  | `runtime/agent/rh-task-pr.sh`                      | `task-pr`                      |
 | Pivan-native command                           | `runtime/agent/rh-task-retention.py`               | `task-retention`               |
 | Pivan-native command                           | `runtime/agent/rh-storage-report.py`               | `storage-report`               |
 | Pivan-native command                           | `runtime/agent/rh-storage-remove.py`               | `storage-remove`               |
@@ -202,9 +202,9 @@ are never touched.
 | Pivan-native command                           | `runtime/agent/rh-task-base-recover.py`            | `task-base-recover`            |
 | Pivan-native command                           | `runtime/agent/rh-task-start.py`                   | `task-start`                   |
 | Manual trace entry composition                 | `runtime/agent/rh-trace.py`                        | `trace`                        |
-| `scripts/ci/validate-harness.sh`               | `runtime/ci/validate-harness.sh`                   | `validate-harness`             |
+| scripts/ci/validate-harness.sh               | `runtime/ci/validate-harness.sh`                   | `validate-harness`             |
 | Explicit approved workspace maintenance        | `runtime/agent/rh-workspace-publish.py`            | `workspace-publish`            |
-| `scripts/hygiene/rh-worktree-audit.py`         | `runtime/rh-worktree-audit.py`                     | `worktree-audit`               |
+| scripts/hygiene/rh-worktree-audit.py         | `runtime/rh-worktree-audit.py`                     | `worktree-audit`               |
 
 Shared runtime helpers are not commands: `runtime/agent/checklist_reminder.py` provides
 the advisory used by `kanban-transition`, `trace`, `task-pr` and `task-finalize`;
