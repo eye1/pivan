@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   copyFileSync,
@@ -106,6 +107,33 @@ const text = (result) =>
     .join("\n");
 assert.equal(text(await run("printf '%d' 3")), "3", "Baseline retains the existing executor");
 assert.equal(text(await run("cat safe.txt")).trim(), "native fixture");
+const primary = join(fixture, "repos", "primary fixture");
+mkdirSync(primary, { recursive: true });
+const fixtureGit = (...args) =>
+  execFileSync("/usr/bin/git", ["-C", primary, ...args], {
+    env: { HOME: home, PATH: "/usr/bin:/bin", GIT_CONFIG_NOSYSTEM: "1" },
+    encoding: "utf8",
+  }).trim();
+fixtureGit("init", "-qb", "main");
+writeFileSync(join(primary, "readme.txt"), "shared primary fixture\n");
+fixtureGit("add", "--", "readme.txt");
+fixtureGit(
+  "-c",
+  "user.name=Fixture",
+  "-c",
+  "user.email=fixture@example.invalid",
+  "commit",
+  "-qm",
+  "Initial",
+);
+fixtureGit("update-ref", "refs/remotes/origin/main", "HEAD");
+const primaryGit = `git -C '${primary.replaceAll("'", "'\\''")}'`;
+await assert.rejects(run(`${primaryGit} checkout origin/main`), /primary-checkout-move/);
+assert.equal(fixtureGit("symbolic-ref", "HEAD"), "refs/heads/main");
+assert.equal(
+  text(await run(`${primaryGit} show origin/main:readme.txt`)).trim(),
+  "shared primary fixture",
+);
 const protectedScenarios = [
   "cat ~/Documents/never-opened",
   "find / -name never-opened",
@@ -236,6 +264,8 @@ const report = {
     "supported execution passed; unknown/forbidden/parse/dependency/startup/prefix/config cases denied before local exec; no automatic mode downgrade",
   baseline:
     "benign real Bash and structural data allowed; five protected/broad scenarios denied at registered hooks before execution in baseline and strict",
+  primaryCheckout:
+    "Baseline SDK hook refused checkout of origin/main in a real disposable primary; HEAD remained attached to main and a real git show read the same ref.",
   controls:
     "native off preserved; warming stayed independently stopped; explicit baseline rollback preserved prior executor",
   screenshot: "not applicable — nonvisual classification/replay/runtime behavior",
