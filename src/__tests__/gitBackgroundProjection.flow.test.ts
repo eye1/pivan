@@ -104,7 +104,7 @@ describe("native Git background fact projection (replaces frontend timer ownersh
   it("rejects old root/generation/sequence and keeps skipped pending paths and failures truthful", async () => {
     const store = setup();
     const s = await connect(store);
-    store.dispatch(gitSlice.actions.gitSyncPathMarked("/ws/README.md"));
+    store.dispatch(gitSlice.actions.gitSyncPathsMarked(["/ws/README.md"]));
     s.receive(snapshot({ generation: 3, sequence: 10 }));
     for (const stale of [
       snapshot({ workspaceRoot: "/other", sequence: 11 }),
@@ -301,7 +301,7 @@ describe("native Git background fact projection (replaces frontend timer ownersh
     const trigger = "/ws/epics/E0005-pivan/T1401-other/kanban.json\nforged";
     const error =
       'Primary checkout has 2 unpushed commit(s); "abc123" Retain research: content/input.md (owner E0009/T0006); authored.md (owner unknown/non-task). Review feature-worktree/PR.';
-    store.dispatch(gitSlice.actions.gitSyncPathMarked(trigger));
+    store.dispatch(gitSlice.actions.gitSyncPathsMarked([trigger]));
     s.receive(
       snapshot({
         sequence: 2,

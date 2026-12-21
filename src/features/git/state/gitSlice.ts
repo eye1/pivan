@@ -721,10 +721,6 @@ export const gitSlice = createSlice({
       state.diffNotice = action.payload;
     },
 
-    gitSyncPathMarked(state, action: PayloadAction<string>) {
-      markGitSyncPaths(state, [action.payload]);
-    },
-
     gitSyncPathsMarked(state, action: PayloadAction<string[]>) {
       markGitSyncPaths(state, action.payload);
     },

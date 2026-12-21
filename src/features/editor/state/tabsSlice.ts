@@ -25,7 +25,6 @@ interface TabsState {
   markdownModeByPath: Record<string, MarkdownMode>;
   editorViewStateByTabId: Record<string, TabEditorViewState>;
   editRevisionByTabId: Record<string, number>;
-  globalMarkdownMode: MarkdownMode;
 }
 
 const initialState: TabsState = {
@@ -41,7 +40,6 @@ const initialState: TabsState = {
   markdownModeByPath: {},
   editorViewStateByTabId: {},
   editRevisionByTabId: {},
-  globalMarkdownMode: "source",
 };
 
 function isRecallEligible(state: TabsState, tab: OpenTab | undefined) {
@@ -309,10 +307,6 @@ export const tabsSlice = createSlice({
       if (tab?.isMarkdown) {
         state.markdownModeByPath[tab.path] = action.payload.mode;
       }
-    },
-
-    globalMarkdownModeChanged(state, action: PayloadAction<MarkdownMode>) {
-      state.globalMarkdownMode = action.payload;
     },
 
     gitDiffTabOpened(state, action: PayloadAction<{ path: string }>) {

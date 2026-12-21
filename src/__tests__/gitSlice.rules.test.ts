@@ -334,12 +334,6 @@ describe("gitSlice — diff actions", () => {
 });
 
 describe("gitSlice — pending native git sync", () => {
-  it("gitSyncPathMarked stores each path once", () => {
-    const once = reducer(undefined, actions.gitSyncPathMarked("/ws/README.md"));
-    const twice = reducer(once, actions.gitSyncPathMarked("/ws/README.md"));
-    expect(twice.pendingGitSyncPaths).toEqual(["/ws/README.md"]);
-  });
-
   it("gitSyncPathsMarked stores a batch in order", () => {
     const state = reducer(
       undefined,
