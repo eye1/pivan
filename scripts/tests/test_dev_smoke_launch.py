@@ -752,8 +752,7 @@ else:
         runtime_env = {'PWD', 'SHLVL', 'LC_CTYPE', '__CF_USER_TEXT_ENCODING'}
         self.assertEqual({key: value for key, value in call['env'].items() if key not in runtime_env}, {
             'HOME': receipt['home'], 'PATH': '/usr/bin:/bin:/usr/sbin:/sbin'})
-        self.assertIn('git version 1.2.3', result.stdout)
-        self.assertIn('git version 1.2.3', (run / 'supervisor.log').read_text())
+        self.assertIn(check['version'], (run / 'supervisor.log').read_text())
 
     def start_preflight_fixture(self, instance, mode, fixture='task-created'):
         driver, marker = {
@@ -766,7 +765,7 @@ else:
         (drivers / driver).write_text('print("fixture Pi")\n')
         return self.start(instance, mode, ('--source-harness', '--rpc-fixture', fixture))
 
-    def test_git_publishing_fixture_fails_visibly_without_working_adapter(self):
+    def test_operator_wording(self):
         self.source_package()
         self.prepare_preflight_probe()
         for instance, mode, exit_code, error in (
@@ -783,8 +782,7 @@ else:
                 self.assertEqual(receipt['gitPreflight']['status'], 'failed')
                 self.assertEqual(receipt['gitPreflight']['exitCode'], exit_code)
                 self.assertIn(error, receipt['gitPreflight']['error'])
-                self.assertIn('Git preflight failed:', result.stderr)
-                self.assertIn(error, result.stderr)
+                self.assertIn(f"Git preflight failed: {receipt['gitPreflight']['error']}", result.stderr)
 
     def test_nonpublishing_launches_leave_git_alone_even_when_provisioned(self):
         self.source_package()

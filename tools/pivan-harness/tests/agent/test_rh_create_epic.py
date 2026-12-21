@@ -199,50 +199,46 @@ class TestCreateEpic(unittest.TestCase):
             index_text = (ws / "epics" / "E0001-new-epic" / "INDEX.md").read_text(encoding="utf-8")
             self.assertIn("| T0001 | [first-task]", index_text)
 
-    def test_fails_without_git_user_name_before_mutation(self):
-        with tempfile.TemporaryDirectory() as tmp_name:
-            tmp = Path(tmp_name)
-            ws, _remote = empty_workspace_with_remote(tmp)
-            git(ws, "config", "--unset", "user.name")
-            empty_global = tmp / "empty-gitconfig"
-            empty_global.write_text("", encoding="utf-8")
-            env = isolated_env()
-            env["GIT_CONFIG_NOSYSTEM"] = "1"
-            env["GIT_CONFIG_GLOBAL"] = str(empty_global)
-            env["HOME"] = str(tmp / "empty-home")
-            env["XDG_CONFIG_HOME"] = str(tmp / "empty-xdg")
+    def test_operator_wording(self):
+        for case, action in (
+            ("missing-identity", "git config user.name"),
+            ("existing-target", "target epic slug already exists"),
+            ("off-base", "must run from the primary checkout on main"),
+            ("staged-files", "clean these before publishing an epic"),
+        ):
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as tmp_name:
+                tmp = Path(tmp_name)
+                ws, remote = empty_workspace_with_remote(tmp)
+                existing = ws / "epics" / "E0001-new-epic"
+                env = None
+                if case == "missing-identity":
+                    git(ws, "config", "--unset", "user.name")
+                    empty_global = tmp / "empty-gitconfig"
+                    empty_global.write_text("", encoding="utf-8")
+                    env = dict(isolated_env(), GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=str(empty_global),
+                               HOME=str(tmp / "empty-home"), XDG_CONFIG_HOME=str(tmp / "empty-xdg"))
+                elif case == "existing-target":
+                    existing.mkdir(parents=True)
+                    (existing / "keep.txt").write_text("operator content\n", encoding="utf-8")
+                elif case == "off-base":
+                    git(ws, "checkout", "-b", "feature")
+                elif case == "staged-files":
+                    (ws / "AGENTS.md").write_text("# changed\n", encoding="utf-8")
+                    git(ws, "add", "AGENTS.md")
+                revisions = (git(ws, "rev-parse", "HEAD").stdout, git(remote, "rev-parse", "main").stdout)
+                index = git(ws, "diff", "--cached", "--binary").stdout
 
-            result = run(create_epic_cmd(body_files(tmp)), cwd=ws, env=env)
+                result = run(create_epic_cmd(body_files(tmp)), cwd=ws, env=env)
 
-            self.assertNotEqual(result.returncode, 0)
-            self.assertIn("git config user.name", result.stderr)
-            self.assertFalse((ws / "epics" / "E0001-new-epic").exists())
-
-    def test_fails_on_existing_target_path_without_deleting_it(self):
-        with tempfile.TemporaryDirectory() as tmp_name:
-            tmp = Path(tmp_name)
-            ws, _remote = empty_workspace_with_remote(tmp)
-            existing = ws / "epics" / "E0001-new-epic"
-            existing.mkdir(parents=True)
-            (existing / "keep.txt").write_text("operator content\n", encoding="utf-8")
-
-            result = run(create_epic_cmd(body_files(tmp)), cwd=ws)
-
-            self.assertNotEqual(result.returncode, 0)
-            self.assertIn("target epic slug already exists", result.stderr)
-            self.assertEqual((existing / "keep.txt").read_text(encoding="utf-8"), "operator content\n")
-
-    def test_fails_on_non_main_branch(self):
-        with tempfile.TemporaryDirectory() as tmp_name:
-            tmp = Path(tmp_name)
-            ws, _remote = empty_workspace_with_remote(tmp)
-            git(ws, "checkout", "-b", "feature")
-
-            result = run(create_epic_cmd(body_files(tmp)), cwd=ws)
-
-            self.assertNotEqual(result.returncode, 0)
-            self.assertIn("must run from the primary checkout on main", result.stderr)
-            self.assertFalse((ws / "epics" / "E0001-new-epic").exists())
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(action, result.stderr)
+                self.assertEqual((git(ws, "rev-parse", "HEAD").stdout, git(remote, "rev-parse", "main").stdout),
+                                 revisions)
+                self.assertEqual(git(ws, "diff", "--cached", "--binary").stdout, index)
+                if case == "existing-target":
+                    self.assertEqual((existing / "keep.txt").read_text(encoding="utf-8"), "operator content\n")
+                else:
+                    self.assertFalse(existing.exists())
 
     def test_unrelated_untracked_files_are_not_committed(self):
         with tempfile.TemporaryDirectory() as tmp_name:
@@ -256,19 +252,6 @@ class TestCreateEpic(unittest.TestCase):
             remote_files = git(ws, "ls-tree", "-r", "--name-only", "origin/main").stdout.splitlines()
             self.assertNotIn("scratch.txt", remote_files)
             self.assertTrue((ws / "scratch.txt").exists())
-
-    def test_pre_staged_unrelated_files_fail_closed(self):
-        with tempfile.TemporaryDirectory() as tmp_name:
-            tmp = Path(tmp_name)
-            ws, _remote = empty_workspace_with_remote(tmp)
-            (ws / "AGENTS.md").write_text("# changed\n", encoding="utf-8")
-            git(ws, "add", "AGENTS.md")
-
-            result = run(create_epic_cmd(body_files(tmp)), cwd=ws)
-
-            self.assertNotEqual(result.returncode, 0)
-            self.assertIn("pre-staged", result.stderr)
-            self.assertFalse((ws / "epics" / "E0001-new-epic").exists())
 
     def test_remote_movement_retries_with_next_epic_id(self):
         with tempfile.TemporaryDirectory() as tmp_name:

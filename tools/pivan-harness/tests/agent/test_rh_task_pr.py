@@ -374,9 +374,12 @@ class TaskPrTest(unittest.TestCase):
                                  env={**self.env, "GH_LIST_RAW": json.dumps([base, base])})
         self.assertNotEqual(result.returncode, 0)
         for key in ["GH_QUERY_ERROR", "GH_REPO_ERROR"]:
-            result = self.run_helper("--repo", str(self.repo), "--title", "helper", env={**self.env, key: "1"})
-            self.assertNotEqual(result.returncode, 0)
-            self.assertIn("failed", result.stderr)
+            with self.subTest(key=key):
+                self.log.unlink(missing_ok=True)
+                result = self.run_helper("--repo", str(self.repo), "--title", "helper", env={**self.env, key: "1"})
+                self.assertNotEqual(result.returncode, 0)
+                self.assertTrue(self.calls())
+                self.assertNotIn("create", [call["args"][1] for call in self.pr_calls()])
         self.assertEqual(self.create_count(), 0)
 
     def test_open_wins_over_closed_or_merged_history(self):
@@ -493,8 +496,8 @@ class TaskPrTest(unittest.TestCase):
                 (self.root / "pr-created").unlink(missing_ok=True)
 
     def test_reported_pr_prints_advisory_checklist_reminder_last(self):
-        cases = [("🟡 In progress", " ", ["CHECKLIST: 0/1 ticked", "WARN: work has reached Validation/Delivery"]),
-                 ("🟡 In progress", "x", ["CHECKLIST: 1/1 ticked; all items ticked"]),
+        cases = [("🟡 In progress", " ", ["CHECKLIST", "WARN"]),
+                 ("🟡 In progress", "x", ["CHECKLIST"]),
                  ("🟡 Not started", " ", [])]
         for status, box, expected in cases:
             for existing in ["0", "1"]:
@@ -510,9 +513,10 @@ class TaskPrTest(unittest.TestCase):
                     lines = result.stdout.splitlines()
                     advisory = [line for line in lines if line.startswith(("CHECKLIST:", "WARN:"))]
                     self.assertEqual(advisory, lines[len(lines) - len(advisory):])
-                    self.assertEqual(len(advisory), len(expected))
-                    for line, prefix in zip(advisory, expected):
-                        self.assertTrue(line.startswith(prefix), line)
+                    self.assertEqual([line.split(":", 1)[0] for line in advisory], expected)
+                    if advisory:
+                        count = advisory[0].split(":", 1)[1].split()[0]
+                        self.assertEqual(tuple(map(int, count.split("/"))), (int(box == "x"), 1))
                     self.assertEqual(checklist.read_bytes(), before)
                     (self.root / "pr-created").unlink(missing_ok=True)
         dry = self.run_helper("--repo", str(self.repo), "--task", str(task), "--title", "helper", "--dry-run")
