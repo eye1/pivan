@@ -41,10 +41,6 @@ export const selectionSlice = createSlice({
       state.browsedPath = action.payload.browsedPath ?? action.payload.taskPath;
     },
 
-    taskBrowsed(state, action: PayloadAction<string | null>) {
-      state.browsedPath = action.payload;
-    },
-
     selectionCleared(state) {
       state.epicId = null;
       state.taskPath = null;

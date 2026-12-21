@@ -139,7 +139,7 @@ unknown inputs renders `—`, while known empty available activity renders `0`.
 Missing selected-session data also renders `—`. Only a positive count is a native
 button: it explicitly inspects the most recent proven exact ID through existing AI
 Trace. Previous/Next stays unfiltered; new activity never pins automatically.
-Session/path/history-generation guards reject obsolete gestures. There is no replacement Measurement details UI.
+Session/path/history-generation guards reject obsolete gestures.
 
 ## Session-wide cache hit rate
 

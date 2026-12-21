@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
+import { userTaskOpened } from "../features/workspace/state/selectionSlice";
 import { createTestStore, makeWorkspaceSummary } from "./factories/index";
 import {
   selectSelectedEpicId,
@@ -89,10 +90,13 @@ describe("selectionSelectors — validating (T0056 B2)", () => {
   it("selectBrowsedTaskPath returns null when stale", () => {
     const store = createTestStore();
     store.dispatch(workspaceLoaded(WS));
-    store.dispatch({
-      type: "selection/taskBrowsed",
-      payload: "/ws/epics/E0001-test-epic/T0999-ghost",
-    });
+    store.dispatch(
+      userTaskOpened({
+        epicId: "E0001",
+        taskPath: "/ws/epics/E0001-test-epic/T0001-test-task",
+        browsedPath: "/ws/epics/E0001-test-epic/T0999-ghost",
+      }),
+    );
 
     expect(selectBrowsedTaskPath(store.getState() as RootState)).toBeNull();
   });
@@ -100,14 +104,13 @@ describe("selectionSelectors — validating (T0056 B2)", () => {
   it("selectHighlightedTaskPath falls back to selected when browsed is stale", () => {
     const store = createTestStore();
     store.dispatch(workspaceLoaded(WS));
-    store.dispatch({
-      type: "selection/taskOpened",
-      payload: { epicId: "E0001", taskPath: "/ws/epics/E0001-test-epic/T0001-test-task" },
-    });
-    store.dispatch({
-      type: "selection/taskBrowsed",
-      payload: "/ws/epics/E0001-test-epic/T0999-ghost",
-    });
+    store.dispatch(
+      userTaskOpened({
+        epicId: "E0001",
+        taskPath: "/ws/epics/E0001-test-epic/T0001-test-task",
+        browsedPath: "/ws/epics/E0001-test-epic/T0999-ghost",
+      }),
+    );
 
     expect(selectHighlightedTaskPath(store.getState() as RootState)).toBe(
       "/ws/epics/E0001-test-epic/T0001-test-task",
@@ -117,14 +120,13 @@ describe("selectionSelectors — validating (T0056 B2)", () => {
   it("selectHighlightedTaskPath returns browsed when valid", () => {
     const store = createTestStore();
     store.dispatch(workspaceLoaded(WS));
-    store.dispatch({
-      type: "selection/taskOpened",
-      payload: { epicId: "E0001", taskPath: "/ws/epics/E0001-test-epic/T0001-test-task" },
-    });
-    store.dispatch({
-      type: "selection/taskBrowsed",
-      payload: "/ws/epics/E0001-test-epic/T0001-test-task",
-    });
+    store.dispatch(
+      userTaskOpened({
+        epicId: "E0001",
+        taskPath: "/ws/epics/E0001-test-epic/T0999-ghost",
+        browsedPath: "/ws/epics/E0001-test-epic/T0001-test-task",
+      }),
+    );
 
     expect(selectHighlightedTaskPath(store.getState() as RootState)).toBe(
       "/ws/epics/E0001-test-epic/T0001-test-task",

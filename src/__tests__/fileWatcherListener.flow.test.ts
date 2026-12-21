@@ -327,9 +327,6 @@ describe("fileWatcherListener pending git sync tracking", () => {
       .filter((action) => action.type === gitSyncPathsMarked.type);
     expect(pendingActions).toHaveLength(1);
     expect(pendingActions[0]).toEqual(gitSyncPathsMarked(paths));
-    expect(dispatch.mock.calls.some(([action]) => action.type === "git/gitSyncPathMarked")).toBe(
-      false,
-    );
     stop();
   });
 

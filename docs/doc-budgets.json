@@ -106,7 +106,7 @@
     {
       "path": "docs/state-architecture.md",
       "section": "## Architecture rules A10-A15",
-      "bytes": 8820,
+      "bytes": 8776,
       "reason": "Keep the numbered A10–A15 rules and their examples together as the architecture review reference."
     },
     {
