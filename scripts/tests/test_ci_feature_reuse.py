@@ -1,6 +1,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -138,8 +139,9 @@ class TestFeatureCiReuse(GitFixture, unittest.TestCase):
         outputs, summary, requests = self.dispatch(self.squash, self.evidence(self.squash))
         self.assert_domains(outputs, "false")
         self.assertEqual(outputs["feature_reuse"], f"{self.squash}:65:{self.head}:204:2:{self.tree}")
-        self.assertIn("PR #65", summary)
-        self.assertIn("run 204 attempt 2", summary)
+        _, pr, head, run, attempt, tree = outputs["feature_reuse"].split(":")
+        reported = re.findall(r"PR #(\d+), head (\w+), run (\d+) attempt (\d+), tree (\w+)", summary)
+        self.assertEqual(reported, [(pr, head, run, attempt, tree)])
         self.assertEqual(requests.count(self.runs), 2)
         outputs, _, requests = self.dispatch(self.head, {}, ref="refs/heads/candidate")
         self.assert_domains(outputs, "true")
@@ -156,7 +158,9 @@ class TestFeatureCiReuse(GitFixture, unittest.TestCase):
         self.assertEqual(verdict["state"], "reused")
         self.assertEqual(verdict["reusedFeature"], {"pr": 65, "head": self.head, "run": 204, "attempt": 2, "tree": self.tree})
         self.assertCountEqual(verdict["notRun"], [name for _, names in required_ci.DEPENDENCIES.values() for name in names])
-        self.assertIn("Heavyweight jobs were not rerun on main", summary)
+        reused = verdict["reusedFeature"]
+        self.assertIn(f"https://github.com/{reuse.REPOSITORY}/actions/runs/{reused['run']}", summary)
+        self.assertIn(f"`{reused['head']}`", summary)
         evidence = self.evidence(self.squash)
         evidence[self.checks]["check_runs"][0]["app"]["id"] = 20
         outputs, _, _ = self.dispatch(self.squash, evidence)
@@ -164,9 +168,9 @@ class TestFeatureCiReuse(GitFixture, unittest.TestCase):
         result, _ = self.run_verdict(outputs)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(result.stdout)["state"], "success")
-        result, _ = self.run_verdict(outputs, failed=True)
-        self.assertEqual(result.returncode, 1, result.stdout)
-        self.assertIn("unexpected dependency result: rust-checks", result.stderr)
+        result, summary = self.run_verdict(outputs, failed=True)
+        self.assertEqual((result.returncode, result.stdout, summary), (1, "", ""))
+        self.assertIn("rust-checks", result.stderr)
 
     def test_feature_coverage_accepts_skipped_matrix_placeholders_only_for_unselected_domains(self):
         evidence = self.evidence(self.squash)

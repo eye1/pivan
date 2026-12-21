@@ -1,7 +1,7 @@
 import contextlib
 import io
 import json
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import subprocess
 import tempfile
 import unittest
@@ -90,8 +90,8 @@ class ProductionFileSizes(unittest.TestCase):
         self.set_manifest([record("grew.py", size - 1), record("shrank.tsx", size + 1)])
         status, errors = run_check(self.root)
         self.assertEqual(status, 1)
-        self.assertIn(f"'grew.py': grew from {size - 1} to {size} bytes; split or shrink", errors)
-        self.assertIn(f"'shrank.tsx': shrank from {size + 1} to {size} bytes; lower", errors)
+        self.assertEqual([line.split(": ", 1)[0] for line in errors.splitlines()], ["'grew.py'", "'shrank.tsx'"])
+        self.assertEqual(check.oversized_files(self.root), {"grew.py": size, "shrank.tsx": size})
         self.set_manifest([record("grew.py", size), record("shrank.tsx", size)])
         self.assertEqual(run_check(self.root), (0, ""))
 
@@ -106,10 +106,9 @@ class ProductionFileSizes(unittest.TestCase):
         self.set_manifest([record(path, size) for path in paths])
         status, errors = run_check(self.root)
         self.assertEqual(status, 1)
-        self.assertEqual(len(errors.splitlines()), len(paths))
-        for line, path in zip(errors.splitlines(), paths):
-            self.assertIn(repr(path), line)
-            self.assertIn("remove its", line)
+        self.assertEqual([line.split(": ", 1)[0] for line in errors.splitlines()], list(map(repr, paths)))
+        self.set_manifest([])
+        self.assertEqual(run_check(self.root), (0, ""))
 
     def test_rejects_symlink_even_when_target_is_small_or_missing(self):
         (self.root / "linked.py").symlink_to(self.write("target", b"small"))
@@ -119,7 +118,9 @@ class ProductionFileSizes(unittest.TestCase):
                     (self.root / "target").unlink()
                 status, errors = run_check(self.root)
                 self.assertEqual(status, 1)
-                self.assertIn("'linked.py': symlink; replace it", errors)
+                finding, = errors.splitlines()
+                self.assertEqual(finding.split(": ", 1)[0], "'linked.py'")
+                self.assertEqual((self.root / "linked.py").readlink(), self.root / "target")
 
     def test_rejects_tracked_source_under_symlinked_parent(self):
         self.sized("owner/main.rs", 1)
@@ -128,16 +129,30 @@ class ProductionFileSizes(unittest.TestCase):
         (self.root / "owner").symlink_to("moved", target_is_directory=True)
         status, errors = run_check(self.root)
         self.assertEqual(status, 1)
-        self.assertIn("'owner/main.rs': 'owner' is a symlink", errors)
+        finding, = errors.splitlines()
+        self.assertEqual(finding.split(": ", 1)[0], "'owner/main.rs'")
+        self.assertEqual((self.root / "moved/main.rs").stat().st_size, 1)
+        self.assertEqual((self.root / "owner").readlink(), Path("moved"))
 
     def test_operator_wording(self):
         size = check.CEILING_BYTES + 1
         entry = record("a.py", size)
-        self.sized("new.py")
-        status, errors = run_check(self.root)
-        self.assertEqual(status, 1)
-        self.assertIn(f"'new.py': {size} bytes exceeds {check.CEILING_BYTES}; split or shrink", errors)
-        (self.root / "new.py").unlink()
+        for accepted, current, action in (
+            ({}, {"a.py": size}, "split or shrink the file"),
+            ({"a.py": size}, {"a.py": size + 1}, "split or shrink the file"),
+            ({"a.py": size + 1}, {"a.py": size}, f"lower its {check.MANIFEST} record to {size}"),
+            ({"a.py": size}, {}, f"remove its {check.MANIFEST} entry"),
+        ):
+            with self.subTest(accepted=accepted, current=current):
+                finding, = check.violations(accepted, current)
+                self.assertIn(action, finding)
+        (self.root / "target").mkdir()
+        (self.root / "linked").symlink_to("target", target_is_directory=True)
+        (self.root / "linked.py").symlink_to("no-target")
+        for path, action in (("linked/file.py", "replace it with a real directory"),
+                             ("linked.py", "replace it with a regular file")):
+            with self.subTest(path=path), self.assertRaisesRegex(check.CheckError, action):
+                check.regular_file_size(self.root, PurePosixPath(path))
         cases = [
             (None, "schemaVersion"),
             ({"schemaVersion": True, "entries": []}, "schemaVersion"),

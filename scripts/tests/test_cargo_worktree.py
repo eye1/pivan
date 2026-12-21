@@ -42,14 +42,22 @@ pivan_cargo_admit "$1" "$3"
     def test_competing_source_writer_refuses_and_distinct_worktrees_remain_independent(self):
         other = self.root / 'other'
         (other / 'src-tauri').mkdir(parents=True)
+        acquire = 'exec 9< "$3/src-tauri"; "$1" -B "$2/scripts/cargo_worktree.py" acquire "$3"'
+        with lease.lease(self.repo):
+            rejected = self.shell(acquire)
+            self.assertNotEqual(rejected.returncode, 0)
+            command = [sys.executable, '-c', 'from scripts.cargo_worktree import lease; from pathlib import Path; import sys;\nwith lease(Path(sys.argv[1])): print("admitted")', str(other)]
+            admitted = subprocess.run(command, cwd=ROOT, env=self.env, capture_output=True, text=True)
+            self.assertEqual(admitted.returncode, 0, admitted.stderr)
+        released = self.shell(acquire)
+        self.assertEqual(released.returncode, 0, released.stderr)
+        self.assertEqual(list((self.repo / 'src-tauri').iterdir()), [])
+
+    def test_operator_wording(self):
         with lease.lease(self.repo):
             result = self.shell('exec 9< "$3/src-tauri"; "$1" -B "$2/scripts/cargo_worktree.py" acquire "$3"')
             self.assertNotEqual(result.returncode, 0)
             self.assertIn('writer/run busy', result.stderr)
-            command = [sys.executable, '-c', 'from scripts.cargo_worktree import lease; from pathlib import Path; import sys;\nwith lease(Path(sys.argv[1])): print("admitted")', str(other)]
-            result = subprocess.run(command, cwd=ROOT, env=self.env, capture_output=True, text=True)
-            self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(list((self.repo / 'src-tauri').iterdir()), [])
 
     def test_existing_raw_cargo_writer_and_target_redirect_refuse_without_writes(self):
         target = self.repo / 'src-tauri/target'
@@ -58,15 +66,21 @@ pivan_cargo_admit "$1" "$3"
         lock.write_bytes(b'original')
         with lock.open('rb') as held:
             fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            with self.assertRaisesRegex(ValueError, 'active writer'):
+            with self.assertRaises(ValueError) as busy:
                 with lease.lease(self.repo):
                     self.fail('must refuse')
+            self.assertIsInstance(busy.exception.__cause__, BlockingIOError)
         self.assertEqual(lock.read_bytes(), b'original')
-        target.rename(target.with_name('saved-target'))
+        with lease.lease(self.repo) as fd:
+            self.assertTrue(lease.inherited(self.repo, fd))
+        saved = target.with_name('saved-target')
+        target.rename(saved)
         target.symlink_to(self.root, target_is_directory=True)
-        with self.assertRaisesRegex(ValueError, 'alias'):
+        with self.assertRaises(ValueError):
             with lease.lease(self.repo):
                 self.fail('must refuse')
+        self.assertEqual(target.readlink(), self.root)
+        self.assertEqual((saved / 'debug/.cargo-lock').read_bytes(), b'original')
 
     def test_replaced_native_directory_does_not_reuse_inherited_lease(self):
         with lease.lease(self.repo) as fd:
@@ -74,8 +88,11 @@ pivan_cargo_admit "$1" "$3"
             native.rename(self.repo / 'old-native')
             native.mkdir()
             self.assertFalse(lease.inherited(self.repo, fd))
-            with self.assertRaisesRegex(ValueError, 'does not match'):
+            with self.assertRaises(ValueError):
                 lease.acquire(self.repo, fd)
+            with lease.lease(self.repo) as current:
+                self.assertTrue(lease.inherited(self.repo, current))
+                self.assertFalse(lease.inherited(self.repo, fd))
 
     def test_cancellation_releases_only_owned_lease(self):
         script = '''import os, signal, sys
