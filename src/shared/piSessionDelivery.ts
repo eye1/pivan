@@ -1,0 +1,29 @@
+interface PiSessionDeliveryEvent {
+  kind: "event";
+  id: string;
+  time: string;
+  task: string;
+  taskId: string;
+  role: "planning" | "implementation";
+  creatorRequestId?: string;
+  sessionId: string;
+  lane: string | null;
+  endedWith: string;
+  reply: string;
+  truncated: boolean;
+  transcript: string;
+  raw: string;
+}
+
+interface PiSessionDeliveryMessage {
+  kind: "message";
+  sender: string;
+  decision: boolean;
+  text: string;
+  answers?: string[];
+  raw: string;
+}
+
+export interface PiSessionDelivery {
+  inputs: Array<PiSessionDeliveryEvent | PiSessionDeliveryMessage>;
+}

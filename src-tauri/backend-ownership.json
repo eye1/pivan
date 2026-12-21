@@ -274,6 +274,12 @@
       ]
     },
     {
+      "capability": "session_idle",
+      "layer": "domain",
+      "role": "Shared session idle envelope values for live watches and retained transcript projection.",
+      "units": ["crates/pivan-domain/src/session_idle"]
+    },
+    {
       "capability": "pi_live",
       "layer": "application",
       "role": "Framework-free capability use cases/ports and associated exceptional-flow tests.",
@@ -657,6 +663,12 @@
     },
     "domain:local_ci_history": {
       "domain:workspace": "Recognize the canonical selected-workspace scratch directory in retained diagnostics; no filesystem authority."
+    },
+    "domain:pi_history": {
+      "domain:session_idle": "Decode saved session idle envelopes without depending on live watch policy."
+    },
+    "domain:pi_live": {
+      "domain:session_idle": "Produce and retain the same envelope read from saved sessions."
     },
     "domain:watching": {
       "domain:workspace": "Exclude the canonical selected-workspace scratch directory from recursive discovery; no filesystem authority."

@@ -328,6 +328,9 @@ export function createPiRpcEventRouter(
         facts.statusReceived({
           sessionId: payload.sessionId,
           status: payload.message ?? "Task session delivery unavailable",
+          ...(payload.eventType === "task_session_delivery" && payload.delivery
+            ? { delivery: payload.delivery }
+            : {}),
         });
         return;
       }
