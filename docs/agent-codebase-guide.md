@@ -29,7 +29,7 @@ src/
 
 src-tauri/
 ├── src/lib.rs, main.rs    native bootstrap, managed state and command registration
-├── src/transport.rs       Tauri command/wire mappings and static capability wiring
+├── src/transport{.rs,/}   Tauri command/wire mappings and capability-specific wiring
 ├── src/*_ops.rs           native capability adapters: workspace, Git, Pi, CI, etc.
 ├── src/app_paths.rs, atomic_file.rs, writer_lock.rs
 │                          native support: app paths, durable replacement, writer locks
@@ -53,7 +53,7 @@ test-fixtures/             test data shared by Rust, TypeScript and Python
 
 The root holds the public `install.sh` and daily developer entry points (`build-prod.sh`, `install-prod.sh`, `launch-dev.sh` and `launch-prod.sh`). Package builders live in `scripts/`, not alongside the files they ship.
 
-When Tauri command registrations in `src-tauri/src/lib.rs` or the registered commands’ argument names change, update [`src-tauri/command-contract.json`](../src-tauri/command-contract.json) alongside them. See [Final composition and local reasoning](backend-architecture.md#final-composition-and-local-reasoning) for what the snapshot pins.
+When the registered Tauri command names or argument names change, update [`src-tauri/command-contract.json`](../src-tauri/command-contract.json) alongside them. See [Final composition and local reasoning](backend-architecture.md#final-composition-and-local-reasoning) for what the snapshot pins.
 
 The features are `cockpit`, `editor`, `git`, `kanban`, `monitoring`, `onboarding`, `preferences`, `session-events`, `session-interaction`, `session-launch` and `workspace`. If this map seems stale, trust the live source tree and update this guide only when a durable category or boundary changes.
 

@@ -67,11 +67,6 @@
       "reason": "Cycle-phase helpers extracted from roots.rs to satisfy the file-size limit; coordinator and all scan-phase methods stay together."
     },
     {
-      "path": "src-tauri/src/transport.rs",
-      "bytes": 39482,
-      "reason": "Existing transport registry; workspace template commands live in their own transport module."
-    },
-    {
       "path": "src-tauri/src/workspace_ops.rs",
       "bytes": 37891,
       "reason": "Existing workspace command adapter covers workspace selection and bounded file operations; About drift is extracted."
