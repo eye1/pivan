@@ -87,7 +87,7 @@ including exact Rust-owned Python paths; fast/focused and docs/release-only reta
 their meanings. Select the development interpreter as described in
 [development/testing](contributor-setup.md#prepare-a-checkout); the runner never
 installs Vulture and reinstalling Pivan does not supply it. Hosted push CI runs it
-once in `classify-changes` when `full_ci=true`; a failure blocks the existing
+once in `Scoped repository checks` when `full_ci=true`; a failure blocks the existing
 Required CI verdict without a new provider context. Portable real-scanner fixtures
 run in the existing pytest batches/nightly suite using the separate development pin;
 without it they skip locally with the setup recipe, and under hosted CI (`CI=true`)

@@ -32,4 +32,4 @@ Maintained code carries no comments. A reader learns what the code does from nam
 - `scripts/check_no_comments.py` — `scan`, `violations`, `main`
 - `scripts/tests/test_check_no_comments.py`
 - `scripts/local-full-ci.sh`
-- `.github/workflows/ci.yaml` — job `classify-changes`
+- `.github/workflows/ci.yaml` — job `repository-checks`

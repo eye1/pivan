@@ -12,6 +12,13 @@ from urllib.request import Request, urlopen
 
 OUTPUTS = frozenset(("full_ci", "docs_only", "release_metadata_only", "node_ci",
                      "rust_ci", "harness_ci", "scaffold_changed", "release_notes_changed", "feature_reuse"))
+SCOPE_JOB = "Change scope"
+SCOPED_REPOSITORY_JOB = "Scoped repository checks"
+ALWAYS_REQUIRED = {
+    "classify-changes": SCOPE_JOB,
+    "repository-checks": "Repository checks",
+    "scoped-repository-checks": SCOPED_REPOSITORY_JOB,
+}
 DEPENDENCIES = {
     "node-checks": ("node_ci", ("Node checks / Build / Knip", "Frontend Tests (Vitest 1/2)",
                                 "Frontend Tests (Vitest 2/2)")),
@@ -63,11 +70,12 @@ def reuse_identity(raw, *, head, reuse_allowed):
 
 
 def classify(needs, *, head="", reuse_allowed=False):
-    require(isinstance(needs, dict) and set(needs) == {"classify-changes", *DEPENDENCIES},
+    require(isinstance(needs, dict) and set(needs) == {*ALWAYS_REQUIRED, *DEPENDENCIES},
             "missing or changed workflow dependency contract")
     require(all(isinstance(value, dict) for value in needs.values()), "malformed dependency")
+    for dependency in ALWAYS_REQUIRED:
+        require(needs[dependency].get("result") == "success", "unsuccessful required dependency: " + dependency)
     classification = needs["classify-changes"]
-    require(classification.get("result") == "success", "classification did not succeed")
     raw_outputs = classification.get("outputs")
     require(isinstance(raw_outputs, dict), "malformed classification outputs")
     outputs = {key: value for key, value in raw_outputs.items() if key != "branch_merge_base"}
@@ -94,7 +102,7 @@ def verdict(needs, jobs, *, run_id, attempt, head, reuse_allowed=False):
 
 
 def require_expected_jobs(selected, jobs):
-    known = {"Change scope / Repository checks", "Required CI"}
+    known = {*ALWAYS_REQUIRED.values(), "Required CI"}
     known.update(name for _, names in DEPENDENCIES.values() for name in names)
     names = [job["name"] for job in jobs if job["name"] in known]
     require(len(names) == len(set(names)), "ambiguous job name")
@@ -126,7 +134,8 @@ def judge_jobs(selected, jobs, *, run_id, attempt, head):
         require(matches[0].get("status") == "completed" and matches[0].get("conclusion") == "success",
                 "applicable job did not succeed: " + name)
 
-    successful("Change scope / Repository checks")
+    for name in ALWAYS_REQUIRED.values():
+        successful(name)
     inactive = []
     for flag, names in DEPENDENCIES.values():
         for name in names:

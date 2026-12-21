@@ -141,12 +141,15 @@ def feature_coverage(query, run, head, base, tree, merged_at, selected):
         raise ReuseUnavailable("feature jobs did not cover the main selection") from exc
     require(all(timestamp(job["completed_at"]) < merged_at for job in jobs if job["conclusion"] == "success"),
             "feature jobs did not complete before merge")
-    scope = one(jobs, lambda row: row["name"] == "Change scope / Repository checks", "missing feature scope job")
+    scope = one(jobs, lambda row: row["name"] == required_ci.SCOPE_JOB, "missing feature scope job")
     receipt = success_step(scope, lambda step: isinstance(step["name"], str) and step["name"].startswith(RECEIPT_PREFIX),
                            "missing successful feature checkout receipt")
     require(receipt == f"{RECEIPT_PREFIX}{base} {tree}", "feature comparison base or checkout tree differs")
+    scoped_checks = one(jobs, lambda row: row["name"] == required_ci.SCOPED_REPOSITORY_JOB,
+                        "missing feature scoped repository checks job")
     for name in ("Python production dead code", "Python correctness lint"):
-        success_step(scope, lambda step, name=name: step["name"] == name, "feature Python analysis did not succeed")
+        success_step(scoped_checks, lambda step, name=name: step["name"] == name,
+                     "feature Python analysis did not succeed")
     if selected["node_ci"]:
         node = one(jobs, lambda row: row["name"] == "Node checks / Build / Knip", "missing feature Node build")
         success_step(node, lambda step: step["name"] == "Fetch frontend ratchet base", "feature ratchet base not verified")
