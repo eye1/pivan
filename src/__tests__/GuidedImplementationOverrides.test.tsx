@@ -73,7 +73,7 @@ describe("guided implementation selections", () => {
         name: "Choose model override",
       }),
     ).toBeDisabled();
-    fireEvent.click(screen.getByRole("checkbox", { name: "Autostart implementation" }));
+    fireEvent.click(screen.getByRole("button", { name: "Autostart implementation" }));
     await chooseModel("Planning session overrides", "planner");
     chooseThinking("Planning session overrides", "low");
     await chooseModel("Implementation autostart overrides", "worker");
@@ -112,7 +112,7 @@ describe("guided implementation selections", () => {
     "Escape dismisses %s picker, not the parent",
     async (name) => {
       const { onCancel } = setup();
-      fireEvent.click(screen.getByRole("checkbox", { name: "Autostart implementation" }));
+      fireEvent.click(screen.getByRole("button", { name: "Autostart implementation" }));
       await chooseModel(name, name === "Planning session overrides" ? "planner" : "worker");
       fireEvent.click(group(name).getByRole("button", { name: "Choose thinking override" }));
       fireEvent.keyDown(screen.getByRole("textbox", { name: /Filter Choose .* thinking/ }), {
@@ -126,7 +126,7 @@ describe("guided implementation selections", () => {
   );
   it("clears only implementation thinking when its model changes and omits choices on opt-out", async () => {
     const { onStart } = setup();
-    fireEvent.click(screen.getByRole("checkbox", { name: "Autostart implementation" }));
+    fireEvent.click(screen.getByRole("button", { name: "Autostart implementation" }));
     await chooseModel("Planning session overrides", "planner");
     chooseThinking("Planning session overrides", "low");
     await chooseModel("Implementation autostart overrides", "worker");
@@ -154,14 +154,14 @@ describe("guided implementation selections", () => {
     expect(
       group("Planning session overrides").getByRole("button", { name: "Choose model override" }),
     ).toHaveTextContent("fixture/planner");
-    fireEvent.click(screen.getByRole("checkbox", { name: "Autostart implementation" }));
+    fireEvent.click(screen.getByRole("button", { name: "Autostart implementation" }));
     fireEvent.click(screen.getByRole("button", { name: "Proceed" }));
     await waitFor(() => expect(onStart).toHaveBeenCalledOnce());
     expect(onStart.mock.calls[0][0].implementationOverrides).toBeUndefined();
   });
   it("submits an unverified implementation preference independently of exact planning choices", async () => {
     const { onStart, rerender, dialog, store } = setup();
-    fireEvent.click(screen.getByRole("checkbox", { name: "Autostart implementation" }));
+    fireEvent.click(screen.getByRole("button", { name: "Autostart implementation" }));
     await chooseModel("Planning session overrides", "planner");
     chooseThinking("Planning session overrides", "low");
     await chooseModel("Implementation autostart overrides", "unknown");
@@ -191,7 +191,7 @@ describe("guided implementation selections", () => {
         vi.mocked(piRpcGetAvailableModelsSnapshot).mockReturnValue(new Promise(() => {}));
       else vi.mocked(piRpcGetAvailableModelsSnapshot).mockRejectedValue(new Error("offline"));
       const { onStart, onCancel } = setup();
-      fireEvent.click(screen.getByRole("checkbox", { name: "Autostart implementation" }));
+      fireEvent.click(screen.getByRole("button", { name: "Autostart implementation" }));
       await act(async () => {});
       expect(screen.getByRole("button", { name: "Cancel" })).toBeEnabled();
       fireEvent.click(screen.getByRole("button", { name: "Proceed" }));

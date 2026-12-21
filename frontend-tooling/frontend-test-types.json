@@ -301,7 +301,7 @@
     },
     "src/__tests__/GitImagePreview.test.tsx": 2333,
     "src/__tests__/GlobalErrorBanners.test.tsx": 8223,
-    "src/__tests__/GuidedImplementationOverrides.test.tsx": 9422,
+    "src/__tests__/GuidedImplementationOverrides.test.tsx": 9410,
     "src/__tests__/HarnessDivergenceIndicator.test.tsx": 12815,
     "src/__tests__/KanbanBoardClickAway.test.tsx": 6447,
     "src/__tests__/KanbanBoardClickAwayPortal.test.tsx": 1857,

@@ -577,17 +577,16 @@ export function NewPiSessionModeDialog({
 
         <div className="modal-actions new-pi-session-mode-actions">
           {mode === "create-task" ? (
-            <label className="kanban-start-stay-choice">
-              <input
-                type="checkbox"
-                checked={autostartImplementation}
-                disabled={starting || !workspace}
-                onChange={(event) => {
-                  if (workspace) dispatch(guidedCreateAutostartChosen(event.target.checked));
-                }}
-              />
-              Autostart implementation
-            </label>
+            <button
+              type="button"
+              className="session-state-control"
+              aria-pressed={autostartImplementation}
+              disabled={starting || !workspace}
+              onClick={() => dispatch(guidedCreateAutostartChosen(!autostartImplementation))}
+            >
+              Autostart implementation{" "}
+              <span aria-hidden="true">{autostartImplementation ? "✓" : "○"}</span>
+            </button>
           ) : null}
           <button type="button" className="secondary-button" onClick={onCancel} disabled={starting}>
             Cancel
