@@ -12,6 +12,31 @@ const inside = (target: string, root: string) => {
 const lexicalInside = (target: string, root: string) =>
   target === root || target.startsWith(`${root.replace(/\/$/, "")}/`);
 
+export function observePhysicalPath(target: string, allowMissingSuffix = false) {
+  let existing = target;
+  const suffix: string[] = [];
+  while (true) {
+    try {
+      lstatSync(existing);
+      break;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT" || !allowMissingSuffix)
+        return undefined;
+      const parent = dirname(existing);
+      const part = existing.slice(parent.length + (parent === "/" ? 0 : 1));
+      if (!part || part.includes("/") || part === "." || part === ".." || parent === existing)
+        return undefined;
+      suffix.unshift(part);
+      existing = parent;
+    }
+  }
+  try {
+    return { canonical: realpathSync.native(existing), suffix };
+  } catch {
+    return undefined;
+  }
+}
+
 export function canonicalObserver(roots: AllowedRoots): PathObserver {
   const privacyParents = [
     "Application Support",
@@ -104,23 +129,9 @@ export function canonicalObserver(roots: AllowedRoots): PathObserver {
     });
     if (!selected.length) return rootUnavailable ? "unknown" : "forbidden";
     try {
-      let existing = target;
-      const suffix: string[] = [];
-      while (true) {
-        try {
-          lstatSync(existing);
-          break;
-        } catch (error) {
-          if ((error as NodeJS.ErrnoException).code !== "ENOENT" || role !== "write")
-            return "unknown";
-          const parent = dirname(existing);
-          const part = existing.slice(parent.length + (parent === "/" ? 0 : 1));
-          if (!part || part === "." || part === ".." || parent === existing) return "unknown";
-          suffix.unshift(part);
-          existing = parent;
-        }
-      }
-      const canonical = realpathSync.native(existing);
+      const observation = observePhysicalPath(target, role === "write");
+      if (!observation) return "unknown";
+      const { canonical } = observation;
       const authorized =
         [roots.workspaceRoot, role !== "write" ? roots.bundledSkillsRoot : undefined].some(
           (root) => {
@@ -151,8 +162,6 @@ export function canonicalObserver(roots: AllowedRoots): PathObserver {
           }
         });
       if (!authorized) return "forbidden";
-      if (suffix.some((part) => part.includes("/") || part === ".." || part === "."))
-        return "unknown";
       if (role === "cwd" && !lstatSync(canonical).isDirectory()) return "unknown";
       return "permitted";
     } catch {

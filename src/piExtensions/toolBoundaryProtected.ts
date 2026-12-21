@@ -36,6 +36,8 @@ export type BoundaryDecision =
   | { action: "block"; reason: string; reasonCode: string; matchedRoot: string; fallback?: string };
 export type ProtectedContext = {
   home?: string;
+  repositoriesRoot?: string;
+  worktreeRoot?: string;
   cwd: string;
   literals?: Record<string, string>;
   observeFilesystem?: boolean;

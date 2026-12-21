@@ -15,6 +15,10 @@ pub(super) const BOUNDARY_ASSETS: &[(&str, &str)] = &[
         include_str!("../../../src/piExtensions/toolBoundaryBaseline.ts"),
     ),
     (
+        "toolBoundaryPrimaryGit.ts",
+        include_str!("../../../src/piExtensions/toolBoundaryPrimaryGit.ts"),
+    ),
+    (
         "pivanBoundaryRuntime.mjs",
         include_str!("../../../src/piExtensions/pivanBoundaryRuntime.mjs"),
     ),

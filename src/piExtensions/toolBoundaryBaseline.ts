@@ -1,5 +1,6 @@
 import { basename } from "node:path";
 import { parseShell, type ShellNode } from "./toolBoundaryParser.ts";
+import { primaryGitRefusal } from "./toolBoundaryPrimaryGit.ts";
 import {
   literalFallback,
   observeProtectedPath,
@@ -123,7 +124,11 @@ const dataOptions = new Set([
 const pathLooking = (s: string) =>
   s.startsWith("/") || s.startsWith("~") || s.includes("/") || /^\$/.test(s);
 const opaque = (name: string) => /^(?:python[\d.]*|node|ruby|perl|osascript)$/.test(name);
-type State = { cwd: string; literals: Record<string, string> };
+type State = { cwd: string; cwdKnown: boolean; literals: Record<string, string> };
+const gitLiteral = (node: ShellNode, state: State) => {
+  const parsed = word(node.text, state.literals);
+  return wordTypes.has(node.type) && !parsed.glob ? parsed.value : undefined;
+};
 function traverses(family: string, values: string[]): boolean {
   if (["find", "du", "tree", "mdfind", "fd", "rsync"].includes(family)) return true;
   if (family === "rg")
@@ -146,6 +151,7 @@ export async function decideBaselineBash(
   context: ProtectedContext,
   parserRoot?: string,
   recursion = 0,
+  cwdKnown = true,
 ): Promise<BoundaryDecision> {
   if (recursion > 8) return literalFallback(command, context, "nested-shell-limit");
   const parsed = await parseShell(command, parserRoot);
@@ -187,7 +193,13 @@ export async function decideBaselineBash(
       save(
         code === undefined
           ? scanProtectedLiterals(args[i].text, scoped(local))
-          : await decideBaselineBash(code, scoped(local), parserRoot, recursion + 1),
+          : await decideBaselineBash(
+              code,
+              scoped(local),
+              parserRoot,
+              recursion + 1,
+              local.cwdKnown,
+            ),
       );
       return { index: i };
     }
@@ -394,12 +406,31 @@ export async function decideBaselineBash(
     state: State,
     local: State,
   ) {
+    if (family === "git" && result.action !== "block" && context.repositoriesRoot) {
+      const nameIndex = node.children.findIndex((child) => child.type === "command_name");
+      const gitArgs = node.children
+        .slice(nameIndex + 1)
+        .filter((child) => child.named && !child.type.endsWith("redirect"));
+      save(
+        primaryGitRefusal(
+          gitArgs.map((arg) => gitLiteral(arg, local)),
+          state.cwdKnown ? state.cwd : undefined,
+          context,
+        ),
+      );
+    }
     if (["cd", "pushd"].includes(family)) {
       const target = files[0]
         ? word(files[0].text, local.literals).value
         : family === "cd"
           ? local.literals.HOME
           : undefined;
+      const knownTarget = files[0]
+        ? gitLiteral(files[0], local)
+        : node.children.filter((child) => wordTypes.has(child.type)).length === 1
+          ? target
+          : undefined;
+      state.cwdKnown = !!knownTarget && (knownTarget.startsWith("/") || state.cwdKnown);
       if (target) state.cwd = target.startsWith("/") ? target : `${state.cwd}/${target}`;
     }
     if (opaque(family))
@@ -483,6 +514,7 @@ export async function decideBaselineBash(
   }
   await walk(parsed.root, {
     cwd: context.cwd,
+    cwdKnown,
     literals: { HOME: context.home || "", ...context.literals },
   });
   return result;

@@ -129,6 +129,8 @@ export default function pivanToolBoundaryGuard(pi: PiLikeApi, delegatedBash = fa
     return {
       cwd,
       home: roots.home,
+      repositoriesRoot: roots.repositoriesRoot,
+      worktreeRoot: roots.worktreeRoot,
       literals: {
         ...(roots.bundledSkillsRoot ? { PIVAN_BUILTIN_SKILLS_ROOT: roots.bundledSkillsRoot } : {}),
         ...literals,

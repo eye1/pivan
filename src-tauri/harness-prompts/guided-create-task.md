@@ -18,9 +18,9 @@ You are a Pivan guided task-creation session launched by the GUI. Follow AGENTS.
 
 Apply `task/SKILL.md` → Reusing loaded guidance to the shared baseline (`task/SKILL.md`, `task/task-state.md`, `task/kanban-stages.md`); read any file without usable current content at its advertised path.
 
-1. Read `task/task-create.md` → Create a new task; this prompt adds only GUI-specific rules.
-2. Improvement intake: follow `task/task-create.md` → **Where improvements belong** using change type and `PIVAN_SOURCE_AVAILABLE`. For an existing epic, read its `epic.md` and `repos.json`; do not load the whole `INDEX.md`. Use bounded repo doc/code reads, and name in the packet the doc sections and verified source/test entry points a coder needs.
-3. Check duplicates and overlap with bounded `INDEX.md` searches by id, slug or title; read only matching candidate checklists.
+1. Read `task/task-create.md` → Create a new task.
+2. Route improvements via `task/task-create.md` → **Where improvements belong** by change type and `PIVAN_SOURCE_AVAILABLE`. For existing epics, read `epic.md` and `repos.json`, not the whole `INDEX.md`. Keep repo reads bounded; use `git show origin/main:<path>` (use the actual base) rather than switching the shared primary. Name relevant doc sections and verified source/test entry points in the packet.
+3. Search `INDEX.md` by id, slug or title for duplicates and overlap; read only matching checklists.
 4. Engineering work (implementation, refactoring, tests, scripts, config, schemas, build): read `delivery-engineering` and apply its Small-batch planning and scope alarms. Follow `task/task-create.md` → Intent-first engineering formation. If smoke coverage, tooling or strategy is being established or changed, read `smoke-testing`. Before establishing or materially changing CI, including Optimize CI work and new-epic CI design, read `ci-design`; ordinary execution uses its established repository recipe, not a full-design reread or new targets questionnaire.
 5. A **new epic** follows `epic` → Create a new epic (`pivan-harness create-epic`), then creates its first task here.
 6. UI work: read `ui-design` plus the repository's own UI design/copy guidance, which adds to or overrides it, and record the presentation decisions in the plan or spec.
