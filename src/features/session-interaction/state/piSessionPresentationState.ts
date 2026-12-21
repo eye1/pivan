@@ -1,6 +1,7 @@
 import type { PayloadAction } from "@reduxjs/toolkit";
 import { sanitizePiDiagnostic } from "../../../lib/piDiagnostic";
 import type { PiRpcActivityEntry } from "../../../shared/piActivity";
+import type { PiSessionDelivery } from "../../../shared/piSessionDelivery";
 import type { PiConnectionRecoveryPhase } from "../../../shared/piSessionStatus";
 import type { PiRpcSessionState, PiRpcState } from "./piRpcSlice";
 
@@ -41,12 +42,14 @@ export function createSessionPresentationReducers(addActivity: AddActivity) {
       state: PiRpcState,
       action: SessionAction<{
         status: string;
+        delivery?: PiSessionDelivery;
         running?: boolean;
         debugOnly?: boolean;
         connectionRecovery?: PiConnectionRecoveryPhase | "cleared" | "fallback";
       }>,
     ) {
-      const { sessionId, status, running, debugOnly, connectionRecovery } = action.payload;
+      const { sessionId, status, delivery, running, debugOnly, connectionRecovery } =
+        action.payload;
       const session = state.sessions[sessionId];
       if (!session) return;
       if (connectionRecovery === "waiting" || connectionRecovery === "resuming") {
@@ -63,6 +66,7 @@ export function createSessionPresentationReducers(addActivity: AddActivity) {
       addActivity(session, {
         type: "status",
         status,
+        ...(delivery ? { delivery } : {}),
         ...(debugOnly ? { debugOnly } : {}),
         ts: Date.now(),
       });

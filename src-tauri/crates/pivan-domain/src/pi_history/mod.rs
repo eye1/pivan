@@ -4,6 +4,7 @@ pub mod activity;
 pub mod activity_range;
 pub mod attachments;
 pub mod compactions;
+pub mod delivery;
 pub mod diff;
 pub mod inferred_reads;
 mod layout_compat;

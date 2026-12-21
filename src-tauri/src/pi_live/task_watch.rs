@@ -2,6 +2,7 @@ use super::{
     launch_origin::LaunchOrigin, live_process::NativeLiveStream, session_launch::NativeStartup,
     EventLoopEmitter, PiRpcSessionHandle,
 };
+use pivan_domain::pi_history::delivery::SessionDelivery;
 use pivan_domain::pi_live::task_watch::{
     turn::{self, Turn},
     IdleEvent, Payload, Role, Source,
@@ -152,7 +153,13 @@ fn owns_conversation(handle: &PiRpcSessionHandle, binding: &Binding) -> bool {
     })
 }
 
-fn progress<R: Runtime>(emitter: &EventLoopEmitter<R>, sid: &str, kind: &str, message: String) {
+fn progress<R: Runtime>(
+    emitter: &EventLoopEmitter<R>,
+    sid: &str,
+    kind: &str,
+    message: String,
+    delivery: Option<SessionDelivery>,
+) {
     super::events::emit_event(
         &emitter.app,
         "pi-rpc:progress",
@@ -160,13 +167,14 @@ fn progress<R: Runtime>(emitter: &EventLoopEmitter<R>, sid: &str, kind: &str, me
             session_id: sid.to_owned(),
             event_type: Some(kind.to_owned()),
             message: Some(message),
+            delivery,
             ..Default::default()
         },
     );
 }
 
 pub(super) fn diagnostic<R: Runtime>(emitter: &EventLoopEmitter<R>, sid: &str, error: String) {
-    progress(emitter, sid, "task_session_diagnostic", error);
+    progress(emitter, sid, "task_session_diagnostic", error, None);
 }
 
 pub(super) fn start<R: Runtime>(startup: &NativeStartup<'_, R>, transcript: &str) {

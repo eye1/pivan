@@ -9,7 +9,8 @@ use tauri::Runtime;
 const MERGE_WINDOW: Duration = Duration::from_millis(125);
 const LIVE_CAPACITY: usize = 64;
 use pivan_domain::{
-    pi_history::activity::SESSION_DELIVERY_HEADER, pi_live::task_watch::turn::Input,
+    pi_history::delivery::{SessionDelivery, SessionInput, SESSION_DELIVERY_HEADER},
+    pi_live::task_watch::turn::Input,
 };
 
 pub(super) enum Queued {
@@ -24,6 +25,7 @@ pub(super) enum Queued {
 pub(super) struct Delivery {
     id: String,
     prompt: String,
+    display: SessionDelivery,
     entries: Vec<Queued>,
     retained: Vec<IdleEvent>,
     sequence: u64,
@@ -81,9 +83,10 @@ impl WatchSession {
     }
 }
 
-fn render(entries: &[Queued], retained: &[IdleEvent]) -> Result<String, String> {
+fn render(entries: &[Queued], retained: &[IdleEvent]) -> Result<(String, SessionDelivery), String> {
     use std::fmt::Write;
     let mut prompt = format!("{SESSION_DELIVERY_HEADER}\n");
+    let mut inputs = Vec::new();
     let mut events: Vec<_> = retained
         .iter()
         .chain(entries.iter().filter_map(|entry| match entry {
@@ -114,6 +117,7 @@ fn render(entries: &[Queued], retained: &[IdleEvent]) -> Result<String, String> 
             event.source.session_id
         )
         .map_err(|_| "Cannot render the task session event")?;
+        inputs.push(SessionInput::from_event(event, envelope));
     }
     for entry in entries {
         if let Queued::Message {
@@ -127,11 +131,18 @@ fn render(entries: &[Queued], retained: &[IdleEvent]) -> Result<String, String> 
             } else {
                 format!("Message from session {sender} (direction only, not operator consent):")
             };
-            writeln!(prompt, "\n{heading}\n{}", json!({"text": text}))
+            let raw = json!({"text": text}).to_string();
+            writeln!(prompt, "\n{heading}\n{raw}")
                 .map_err(|_| "Cannot render the task session message")?;
+            inputs.push(SessionInput::from_message(
+                sender,
+                *decision,
+                text.clone(),
+                raw,
+            ));
         }
     }
-    Ok(prompt)
+    Ok((prompt, SessionDelivery { inputs }))
 }
 
 fn blocked(handle: &PiRpcSessionHandle) -> bool {
@@ -232,7 +243,7 @@ fn send(
     was_busy: bool,
 ) -> Result<(), String> {
     let entries = std::mem::take(&mut handle.task_watch.queued);
-    let prompt = render(&entries, &retained)?;
+    let (prompt, display) = render(&entries, &retained)?;
     let id = format!("task-session-{}", uuid::Uuid::new_v4());
     let mut command = json!({"type":"prompt", "id":id, "message":prompt});
     if was_busy {
@@ -244,6 +255,7 @@ fn send(
     handle.task_watch.delivery = Some(Delivery {
         id,
         prompt,
+        display,
         entries,
         retained,
         sequence: 0,
@@ -292,7 +304,13 @@ impl PiRpcSessionHandle {
             if let Some(delivery) = self.task_watch.delivery.take() {
                 input = delivery_input(&delivery.entries);
                 self.acknowledge_watch_events(&delivery, emitter);
-                progress(emitter, sid, "task_session_delivery", delivery.prompt);
+                progress(
+                    emitter,
+                    sid,
+                    "task_session_delivery",
+                    delivery.prompt,
+                    Some(delivery.display),
+                );
             }
         } else if failed {
             if let Some(delivery) = &self.task_watch.delivery {
@@ -393,3 +411,7 @@ impl PiRpcSessionHandle {
 #[cfg(test)]
 #[path = "settlement_tests.rs"]
 mod settlement_tests;
+
+#[cfg(test)]
+#[path = "delivery_tests.rs"]
+mod tests;

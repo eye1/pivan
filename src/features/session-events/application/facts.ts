@@ -1,4 +1,5 @@
 import type { PiCompactionOutcome } from "../../../shared/pi";
+import type { PiSessionDelivery } from "../../../shared/piSessionDelivery";
 import type { PiRpcDiffPayload } from "../../../types/piRpcDiff";
 
 export interface SessionFacts {
@@ -42,6 +43,7 @@ export interface SessionFacts {
   statusReceived(payload: {
     sessionId: string;
     status: string;
+    delivery?: PiSessionDelivery;
     running?: boolean;
     debugOnly?: boolean;
     connectionRecovery?: "waiting" | "resuming" | "cleared" | "fallback";
