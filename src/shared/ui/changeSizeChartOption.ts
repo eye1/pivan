@@ -30,7 +30,7 @@ export const DEFAULT_CHANGE_SIZE_CHART_THEME: ChangeSizeChartTheme = {
   border: "#4e5157",
 };
 
-type Amounts = { added: number; removed: number };
+type Amounts = { added: number; removed: number; files: number; title: string };
 
 type ChartRow =
   | (Amounts & {
@@ -50,7 +50,7 @@ const GRID_BOTTOM = 26;
 const FONT_SIZE = 11;
 const DIVIDER_LABEL = "Not in total";
 
-function amounts(counts: ChangeSizeCounts, metric: ChangeSizeMetric): Amounts {
+function amounts(counts: ChangeSizeCounts, metric: ChangeSizeMetric) {
   return metric === "characters"
     ? { added: counts.charsAdded, removed: counts.charsRemoved }
     : { added: counts.linesAdded, removed: counts.linesRemoved };
@@ -86,6 +86,8 @@ export function changeSizeChartRows(
         key: `category:${category.id}`,
         id: category.id,
         label: `${category.label}${single ? ` · ${single}` : ""} (${formatCount(category.files)})`,
+        title: `${category.label}${single ? ` · ${single}` : ""}`,
+        files: category.files,
         excluded,
         expandable,
         ...amounts(category, metric),
@@ -97,6 +99,8 @@ export function changeSizeChartRows(
           kind: "language",
           key: `language:${category.id}:${language.language}`,
           label: `${language.language} (${formatCount(language.files)})`,
+          title: language.language,
+          files: language.files,
           excluded,
           ...amounts(language, metric),
         });
@@ -143,7 +147,8 @@ export function changeSizeChartLabel(
 function tooltipText(row: ChartRow, metric: ChangeSizeMetric): string {
   if (row.kind === "divider") return "";
   const lines = [
-    `<strong>${escapeHtml(row.label)}</strong>`,
+    `<strong>${escapeHtml(row.title)}</strong>`,
+    `Files changed: ${formatCount(row.files)}`,
     `Added: +${formatAmount(row.added, metric)} ${unit(metric)}`,
     `Removed: −${formatAmount(row.removed, metric)} ${unit(metric)}`,
   ];
