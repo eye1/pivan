@@ -187,7 +187,7 @@ pivan-harness task-session-close epics/E0005-pivan/T0123-example --role implemen
 pivan-harness task-session-close --creator <requestId>
 ```
 
-Use the task path after publication; use `--creator` for a watched planner before publication. Omit `--role` only when the task has one live session. The helper must be in the coordinator's created or watched scope. Pivan does not decide when the work is finished.
+Use the task path after publication; use `--creator` for a watched planner before publication. Omit `--role` only when the task has one live session. The helper must be in the coordinator's created or watched scope. An implementation transcript reopened from Resume can still be targeted by its task when it exactly matches the task's recorded worker session. Pivan does not decide when the work is finished.
 
 `closed` confirms the live session is gone from Open. Closing preserves the transcript, pin, Resume entry and the coordinator's watch and retained events. It does not start or reopen anything. `refused` explains what prevented closing, such as a running turn, a pending question, unsent input or a watch delivery still waiting. On `unknown`, inspect the tab and the retained request before trying again; the command never retries. Closing needs matching app and runtime versions.
 

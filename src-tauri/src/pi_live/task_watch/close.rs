@@ -260,19 +260,13 @@ pub(crate) fn permits(handles: &mut Handles, sid: &str, reply: &Reply) -> bool {
     let Some(handle) = handles.get_mut(sid) else {
         return false;
     };
-    if !handle
+    let Some(pending) = handle
         .task_watch
         .pending_close
-        .as_ref()
-        .is_some_and(|pending| pending.id == reply.request_id)
-    {
+        .take_if(|pending| pending.id == reply.request_id)
+    else {
         return false;
-    }
-    let pending = handle
-        .task_watch
-        .pending_close
-        .take()
-        .expect("matching pending close");
+    };
     if Instant::now() >= pending.deadline {
         return false;
     }
@@ -296,7 +290,7 @@ pub(crate) fn permits(handles: &mut Handles, sid: &str, reply: &Reply) -> bool {
             return Err("Target session changed".into());
         }
         worker_controls(caller)?;
-        let target = &handles[sid];
+        let target = handles.get(sid).ok_or("Target session no longer live")?;
         if !owns_conversation(target, &pending.target_binding) {
             return Err("Target conversation changed".into());
         }
@@ -305,12 +299,12 @@ pub(crate) fn permits(handles: &mut Handles, sid: &str, reply: &Reply) -> bool {
     };
     match check() {
         Ok(()) => {
-            handles
-                .get_mut(sid)
-                .expect("known close target")
-                .task_watch
-                .pending_close = Some(pending);
-            true
+            if let Some(target) = handles.get_mut(sid) {
+                target.task_watch.pending_close = Some(pending);
+                true
+            } else {
+                false
+            }
         }
         Err(reason) => {
             let _ = pending.result.send(refused(Some(sid), &reason));
