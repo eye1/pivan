@@ -122,6 +122,7 @@ export type KanbanRunCapabilities = {
     assertStarted(content: string, expectedContent: string): void;
     assertFinalized(content: string): void;
     buildFiles(input: BuildKanbanSchedulerFilesInput): BuiltKanbanSchedulerFiles;
+    traceCheckpoint(existing: string, timestamp: string, summary: string): string;
     reconciliation(input: {
       task: KanbanTask;
       timestamp: string;

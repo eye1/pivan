@@ -1,4 +1,7 @@
-import { assertKanbanImplementationStartPersisted } from "../model/kanbanMetadataWriter";
+import {
+  appendTraceCheckpoint,
+  assertKanbanImplementationStartPersisted,
+} from "../model/kanbanMetadataWriter";
 import { parseKanbanJsonContent } from "../model/kanbanJson";
 import {
   buildWorkspaceKanbanCleanSessionResumePrompt,
@@ -20,6 +23,7 @@ export const kanbanRunCodecs: KanbanRunCapabilities["codecs"] = {
   assertStarted: assertKanbanImplementationStartPersisted,
   assertFinalized: assertKanbanFinalizationState,
   buildFiles: buildKanbanSchedulerFiles,
+  traceCheckpoint: appendTraceCheckpoint,
   reconciliation: buildMissingSessionReconciliationRequest,
   normalizeGates: normalizeKanbanStartHitlGates,
   dispatcherPrompt: renderWorkspaceSingleCardDispatcherPrompt,

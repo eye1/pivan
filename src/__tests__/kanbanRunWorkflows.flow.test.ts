@@ -620,6 +620,39 @@ describe("Kanban Start/Resume application contracts", () => {
     },
   );
 
+  it("records a native Resume refusal without replacing the prior run or dispatching input", async () => {
+    const f = fixture();
+    await f.workflow.start({ task: f.task });
+    const kanbanPath = `${f.task.path}/kanban.json`;
+    const before = f.files.get(kanbanPath);
+    const claim = { sessionId: "origin", requestId: "resume-fixture" };
+    const message = "No worker was spawned. The primary checkout is detached.";
+    f.ports.sessions.start = vi.fn(async (id) => {
+      throw new PiRpcPreSpawnRejection(id, message);
+    });
+    f.ports.admission.start = vi.fn(async () => ({ status: "skipped" }));
+    f.events.length = 0;
+
+    await expect(f.workflow.resume({ task: f.task, taskStartClaim: claim })).rejects.toContain(
+      message,
+    );
+    expect(f.ports.sessions.start).toHaveBeenCalledWith(
+      expect.any(String),
+      undefined,
+      expect.objectContaining({
+        taskGuidanceRole: "task-worker",
+        taskStartClaim: claim,
+      }),
+    );
+    expect(f.ports.admission.start).toHaveBeenCalledWith(claim, "finish", "skipped");
+    expect(f.files.get(kanbanPath)).toBe(before);
+    expect(f.files.get(`${f.task.path}/trace.md`)).toContain(
+      `Resume rejected before spawn: ${message}`,
+    );
+    expect(f.events).not.toContain("registered");
+    expect(f.events).not.toContain("input");
+  });
+
   it("changed ownership during Resume lookup prevents native launch", async () => {
     const f = fixture();
     await f.workflow.start({ task: f.task });

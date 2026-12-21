@@ -131,7 +131,11 @@ export function assertKanbanImplementationStartPersisted(content: string, expect
   }
 }
 
-function appendTraceCheckpoint(existingTraceContent: string, timestamp: string, summary: string) {
+export function appendTraceCheckpoint(
+  existingTraceContent: string,
+  timestamp: string,
+  summary: string,
+) {
   const trimmed = existingTraceContent.trimEnd();
   const checkpoint = `### ${timestamp} — Kanban dispatcher workflow\n\n- ${normalizeSingleLine(summary)}\n`;
   return `${trimmed}\n\n${checkpoint}`;

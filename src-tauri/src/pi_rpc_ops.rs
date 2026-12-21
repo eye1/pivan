@@ -292,6 +292,7 @@ fn require_app_support_dir() -> Result<PathBuf, &'static str> {
 }
 
 mod launch_origin;
+mod primary_checkout;
 pub(crate) use launch_origin::LaunchOriginInput;
 mod live_process;
 pub(crate) mod session_launch;
