@@ -21,6 +21,16 @@ def append(path, value):
         stream.write(json.dumps(value) + "\n")
 
 
+def append_history(path, entry):
+    try:
+        lines = path.read_text().splitlines()
+    except FileNotFoundError:
+        lines = []
+    previous = json.loads(lines[-1]) if lines else {}
+    parent = None if previous.get("type") == "session" else previous.get("id")
+    append(path, {**entry, "parentId": parent})
+
+
 def persist_fixture(workspace):
     git(workspace, "add", "--", "epics", "README.md", env=os.environ)
     dirty = git(workspace, "diff", "--cached", "--quiet", check=False, env=os.environ)
@@ -143,7 +153,7 @@ def run(prompt_handler=None):
                 if watch_smoke:
                     user = {"role": "user", "content": [{"type": "text", "text": message}], "timestamp": int(time.time() * 1000)}
                     emit({"type": "message_start", "message": user})
-                    append(session, {"type": "message", "id": uuid.uuid4().hex, "parentId": None, "message": user})
+                    append_history(session, {"type": "message", "id": uuid.uuid4().hex, "message": user})
                 if prompt_handler is not None:
                     prompt_handler(workspace, root, message, emit, session, model, thinking)
                 elif "PIVAN_TASK_CREATED_CHANNEL" in os.environ:
@@ -185,7 +195,7 @@ def run(prompt_handler=None):
                 emit({"type": "response", "command": kind, "id": request.get("id"), "success": False, "error": "Fixture injected partial startup failure"})
                 continue
             name = request["name"]
-            append(session, {"type": "session_info", "id": str(uuid.uuid4()), "parentId": None, "timestamp": datetime.now(timezone.utc).isoformat(), "name": name})
+            append_history(session, {"type": "session_info", "id": str(uuid.uuid4()), "timestamp": datetime.now(timezone.utc).isoformat(), "name": name})
         elif kind in ("resume_session", "switch_session"):
             session = Path(request["sessionPath"])
             for row in session.read_text().splitlines():
@@ -194,8 +204,10 @@ def run(prompt_handler=None):
                     name = entry["name"]
             data = {"sessionPath": str(session)}
         if kind == "get_state":
+            with session.open() as history:
+                session_id = json.loads(history.readline())["id"]
             with queue_lock:
-                data = {"sessionName": name, "sessionFile": str(session), "sessionId": session.stem,
+                data = {"sessionName": name, "sessionFile": str(session), "sessionId": session_id,
                         "isStreaming": running.is_set(), "isCompacting": False, "pendingMessageCount": len(followups),
                         "model": model, "thinkingLevel": thinking, "messageCount": 0}
         elif kind == "get_available_models":

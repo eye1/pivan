@@ -18,6 +18,8 @@ use tauri::Runtime;
 
 #[path = "task_watch/channel.rs"]
 mod channel;
+#[path = "task_watch/close.rs"]
+pub(crate) mod close;
 #[path = "task_watch/coordinator.rs"]
 pub(crate) mod coordinator;
 #[path = "task_watch/delivery.rs"]
@@ -58,6 +60,7 @@ pub(crate) struct WatchSession {
     identity_probe: Option<String>,
     input_hold: InputHold,
     channel: Option<channel::Listener>,
+    pending_close: Option<close::Pending>,
 }
 
 #[derive(Clone)]

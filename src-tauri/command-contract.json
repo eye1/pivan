@@ -176,6 +176,6 @@
   "frontend_recovery_attach": ["lease", "session_id", "state"],
   "pi_rpc_load_session_activity": ["session_path", "stop_message_id"],
   "pi_rpc_hydrate_activity_entry": ["hydrate_ref", "original_type"],
-  "pi_rpc_close_session": ["session_id", "app", "state"],
+  "pi_rpc_close_session": ["session_id", "app", "state", "reply"],
   "append_state_log_line": ["workspace_root", "line", "force"]
 }

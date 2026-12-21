@@ -1,14 +1,19 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { piRpcSlice } from "../features/session-interaction/state/piRpcSlice";
 import { workspaceSlice } from "../features/workspace/state/workspaceSlice";
 import * as rpc from "../services/piRpc";
+import * as closeRequests from "../services/piRpcCloseRequests";
 import {
   harnessSlice,
   piRpcSessionRegistered,
   userLiveSessionChanged,
 } from "../store/slices/harnessSlice";
-import { PiSessionShellProvider, PiSessionsSidebarPane } from "../surfaces/PiSessionPanel";
+import {
+  PiSessionHarnessDock,
+  PiSessionShellProvider,
+  PiSessionsSidebarPane,
+} from "../surfaces/PiSessionPanel";
 import { usePiRpcEvents } from "../hooks/usePiRpcEvents";
 import { createTestStore } from "./factories/store";
 import {
@@ -19,6 +24,7 @@ import {
 } from "./test-utils";
 
 vi.mock("../services/piRpc");
+vi.mock("../services/piRpcCloseRequests");
 vi.mock("../hooks/usePiRpcEvents");
 vi.mock("../services/devBridgeEvents", () => ({ onDevBridgeCommand: async () => () => {} }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn(async () => {}) }));
@@ -28,6 +34,9 @@ const root = "/ws";
 const pinStorage = "pivan.pinned-ai-sessions.%2Fws";
 const settings = { model: { provider: "fixture", id: "model" }, thinkingLevel: "high" };
 
+beforeEach(() => {
+  vi.mocked(closeRequests.listenPiCloseRequested).mockResolvedValue(() => {});
+});
 afterEach(() => localStorage.removeItem(pinStorage));
 
 it("pins a sidebar row without selecting it, reopens its exact history, and unpins it without closing", async () => {
@@ -135,4 +144,80 @@ it("pins a sidebar row without selecting it, reopens its exact history, and unpi
     pane("Open").getByRole("tab", { name: new RegExp(label), selected: true }),
   ).toHaveAccessibleDescription("Epic assistant");
   expect(pane("Open").getAllByRole("tab")).toHaveLength(2);
+});
+
+it("keeps drafts, queued input and questions open, then removes only the confirmed helper", async () => {
+  installResizeObserverMock();
+  const listen = vi.mocked(closeRequests.listenPiCloseRequested).mockClear();
+  const reply = vi.mocked(closeRequests.piRpcReplyToCloseRequest).mockClear();
+  const sentChecks: boolean[] = [];
+  reply.mockImplementation(async (_request, hasInput) => {
+    const blocked = hasInput();
+    sentChecks.push(blocked);
+    return !blocked;
+  });
+  const store = createTestStore();
+  const { dispatch, getState } = store;
+  dispatch(workspaceSlice.actions.workspaceLoaded(makeWorkspaceSummary({ root, epics: [] })));
+  for (const [sessionId, cockpitSessionId] of [
+    ["helper", 31],
+    ["coordinator", 32],
+  ] as const) {
+    dispatch(
+      piRpcSessionRegistered({ cockpitSessionId, rpcSessionId: sessionId, label: sessionId }),
+    );
+    dispatch(piRpcSlice.actions.sessionConnecting(sessionId));
+    dispatch(piRpcSlice.actions.sessionConnected(sessionId));
+  }
+  dispatch(userLiveSessionChanged(31));
+  renderWithProviders(
+    <PiSessionShellProvider>
+      <PiSessionsSidebarPane />
+      <PiSessionHarnessDock />
+    </PiSessionShellProvider>,
+    { store },
+  );
+  const receive = listen.mock.calls.at(-1)?.[0];
+  if (!receive) throw new Error("Close listener was not installed");
+  const check = async (count: number, blocks: boolean) => {
+    act(() => receive({ sessionId: "helper", requestId: String(count) }));
+    await waitFor(() => expect(sentChecks).toHaveLength(count));
+    expect(sentChecks.at(-1)).toBe(blocks);
+    if (blocks) expect(screen.getByRole("tab", { name: /helper/ })).toBeVisible();
+  };
+  const input = screen.getByRole("textbox");
+  fireEvent.change(input, { target: { value: "Unsent draft" } });
+  await check(1, true);
+  expect(input).toHaveValue("Unsent draft");
+  fireEvent.change(input, { target: { value: "" } });
+  act(() =>
+    dispatch(
+      piRpcSlice.actions.questionReceived({ sessionId: "helper", id: "q", method: "confirm" }),
+    ),
+  );
+  await check(2, true);
+  act(() => {
+    dispatch(piRpcSlice.actions.questionAnswered({ sessionId: "helper", id: "q" }));
+    dispatch(
+      piRpcSlice.actions.queuedInputRequested({
+        sessionId: "helper",
+        text: "Waiting",
+        mode: "followUp",
+        requestId: "queue",
+      }),
+    );
+    dispatch(userLiveSessionChanged(32));
+  });
+  await check(3, true);
+  act(() => {
+    dispatch(piRpcSlice.actions.sessionDisconnected("helper"));
+    dispatch(piRpcSlice.actions.sessionConnecting("helper"));
+    dispatch(piRpcSlice.actions.sessionConnected("helper"));
+  });
+  await check(4, false);
+  await waitFor(() =>
+    expect(screen.queryByRole("tab", { name: /helper/ })).not.toBeInTheDocument(),
+  );
+  expect(screen.getByRole("tab", { name: /coordinator/, selected: true })).toBeVisible();
+  expect(getState().harness.liveCockpitSessionId).toBe(32);
 });

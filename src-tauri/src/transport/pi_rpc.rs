@@ -668,19 +668,35 @@ pub(crate) fn pi_rpc_close_session_inner<R: Runtime>(
     app: AppHandle<R>,
     state: State<RpcGlobalState>,
 ) -> Result<(), String> {
+    close_rpc_session(&session_id, &app, &state, None).map(|_| ())
+}
+
+fn close_rpc_session<R: Runtime>(
+    session_id: &str,
+    app: &AppHandle<R>,
+    state: &RpcGlobalState,
+    reply: Option<&crate::pi_rpc_ops::task_watch::close::Reply>,
+) -> Result<bool, String> {
+    use crate::pi_rpc_ops::task_watch::close;
     let removed_handle = {
         let mut sessions = state.0.lock().map_err(|e| format!("Lock error: {e}"))?;
-        sessions.remove(&session_id)
+        if reply.is_some_and(|reply| !close::permits(&mut sessions, session_id, reply)) {
+            return Ok(false);
+        }
+        sessions.remove(session_id)
     };
     if let Some(handle) = removed_handle.as_ref() {
         handle.terminate_child();
     }
 
     if let Some(session_id_state) = app.try_state::<SessionIdState>() {
-        session_id_state.remove_rpc_session(&session_id);
+        session_id_state.remove_rpc_session(session_id);
     }
 
-    Ok(())
+    if let Some(handle) = removed_handle {
+        close::confirm_removed(handle, session_id);
+    }
+    Ok(true)
 }
 
 #[tauri::command]
@@ -688,6 +704,11 @@ pub(crate) fn pi_rpc_close_session(
     session_id: String,
     app: AppHandle,
     state: State<RpcGlobalState>,
-) -> Result<(), String> {
-    pi_rpc_close_session_inner(session_id, app, state)
+    reply: Option<crate::pi_rpc_ops::task_watch::close::Reply>,
+) -> Result<bool, String> {
+    if let Some(reply) = reply.as_ref() {
+        close_rpc_session(&session_id, &app, &state, Some(reply))
+    } else {
+        pi_rpc_close_session_inner(session_id, app, state).map(|()| true)
+    }
 }

@@ -59,6 +59,7 @@ interface ShellSessionClosePorts {
   preserveTiming(): Promise<void>;
   clearPresentation(remainingLocalTabs: PiSessionTabInfo[]): void;
   closeNative(): Promise<void>;
+  retainSelection?: boolean;
 }
 
 export async function closeShellSession(
@@ -81,7 +82,7 @@ export async function closeShellSession(
     preserveTiming: ports.preserveTiming,
     clearPresentation: () => {
       ports.clearPresentation(remainingLocalTabs);
-      if (wasActive) {
+      if (wasActive && !ports.retainSelection) {
         dispatch(userNavigated());
         dispatch(selectionForTab(nextActiveTab));
       }

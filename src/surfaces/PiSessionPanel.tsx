@@ -28,6 +28,11 @@ import { useAppDispatch, useAppSelector, useAppStore } from "../store/hooks";
 import type { RootState } from "../store/store";
 import { selectPiDisplayStatuses } from "../features/session-interaction/state/piRpcSelectors";
 import { piRpcCloseSession } from "../services/piRpc";
+import { piRpcReplyToCloseRequest } from "../services/piRpcCloseRequests";
+import {
+  useRequestedPiClose,
+  type RequestedPiClose,
+} from "../features/session-launch/hooks/useRequestedPiClose";
 import { usePiSessionShellBridge } from "../features/session-launch/hooks/usePiSessionShellBridge";
 import { isGuidedCreateTaskSessionReference } from "../features/session-launch/model/piSessionTaskAssociation";
 import { renameOperatorSession } from "../features/session-launch/adapters/sessionNaming";
@@ -412,26 +417,51 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
   );
 
   const closePiSession = useCallback(
-    (sessionId: string) =>
-      closeShellSession(
+    async (sessionId: string, request?: RequestedPiClose) => {
+      if (request) {
+        if (!currentTabs.current.displayed.some((tab) => tab.sessionId === sessionId)) return;
+        const hasInput = () => {
+          const session = store.getState().piRpc.sessions[sessionId];
+          return (
+            request.hasComposerInput() ||
+            Boolean(
+              session?.queuedInput ||
+              session?.queuedInputReturn ||
+              session?.activeQuestion ||
+              session?.pendingInputId,
+            )
+          );
+        };
+        const hadInput = hasInput();
+        if (!hadInput) await flushSessionTiming(sessionId);
+        if (!(await piRpcReplyToCloseRequest(request, () => hadInput || hasInput()))) return;
+      }
+      await closeShellSession(
         store,
         currentTabs.current,
         sessionId,
         responseReadinessBySessionIdRef.current.get(sessionId),
         {
-          preserveTiming: () => flushSessionTiming(sessionId),
+          preserveTiming: () => (request ? Promise.resolve() : flushSessionTiming(sessionId)),
+          retainSelection: Boolean(request),
           clearPresentation: (remainingLocalTabs) => {
             setPiTabs(remainingLocalTabs);
-            setInputDraftForSession(sessionId, "");
-            clearQuestionnaireDraftsForSession(sessionId);
+            if (!request?.hasComposerInput()) {
+              setInputDraftForSession(sessionId, "");
+              clearQuestionnaireDraftsForSession(sessionId);
+            }
           },
-          closeNative: () => {
+          closeNative: async () => {
             responseReadinessBySessionIdRef.current.delete(sessionId);
-            return piRpcCloseSession(sessionId);
+            if (!request) await piRpcCloseSession(sessionId);
           },
         },
-      ),
+      );
+    },
     [store, setInputDraftForSession, clearQuestionnaireDraftsForSession],
+  );
+  const registerCloseInputCheck = useRequestedPiClose((request) =>
+    closePiSession(request.sessionId, request),
   );
 
   usePiSessionShellBridge({ closePiSession, effectiveActivePiSessionId, openPiSession });
@@ -486,6 +516,7 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
               generateDefaultSessionName={generateDefaultSessionName}
               inputDraftsBySessionId={inputDraftsBySessionId}
               setInputDraftForSession={setInputDraftForSession}
+              registerCloseInputCheck={registerCloseInputCheck}
               questionnaireDraftsBySessionId={questionnaireDraftsBySessionId}
               setQuestionnaireDraftForSession={setQuestionnaireDraftForSession}
               clearQuestionnaireDraftForSession={clearQuestionnaireDraftForSession}

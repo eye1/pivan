@@ -1,4 +1,5 @@
 use super::{
+    close,
     delivery::{self, Queued},
     diagnostic, store, task_reference, Binding, EventLoopEmitter, PiRpcSessionHandle, Role,
     Sessions,
@@ -30,10 +31,20 @@ pub(super) struct Listener {
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "kebab-case", deny_unknown_fields)]
 enum Request {
-    Subscribe { task: String },
-    Unsubscribe { task: String },
+    Subscribe {
+        task: String,
+    },
+    Unsubscribe {
+        task: String,
+    },
     List,
     Delegation,
+    Close {
+        task: Option<String>,
+        #[serde(rename = "creatorRequestId")]
+        creator_request_id: Option<String>,
+        role: Option<Role>,
+    },
     Message(Message),
 }
 
@@ -56,6 +67,12 @@ pub(super) struct Route {
 }
 
 type Handles = std::collections::HashMap<String, PiRpcSessionHandle>;
+
+#[derive(Debug)]
+enum FollowUp {
+    Deliver(String),
+    Close(close::Offer),
+}
 
 pub(super) fn read_json(path: &Path, limit: usize) -> Result<Value, String> {
     let file = File::options()
@@ -80,7 +97,7 @@ pub(super) fn read_json(path: &Path, limit: usize) -> Result<Value, String> {
         .map_err(|error| format!("Invalid task session record JSON: {:?}", error.classify()))
 }
 
-fn write_json(path: &Path, value: &Value) -> Result<(), String> {
+pub(super) fn write_json(path: &Path, value: &Value) -> Result<(), String> {
     let bytes = serde_json::to_vec(value).map_err(|error| {
         format!(
             "Cannot encode task session response: {:?}",
@@ -185,6 +202,10 @@ pub(in super::super) fn attach<R: Runtime>(
     write_json(
         &directory.join("message-selection.json"),
         &json!({"taskMessageSelection":1}),
+    )?;
+    write_json(
+        &directory.join("session-close.json"),
+        &json!({"sessionClose":1}),
     )
 }
 
@@ -228,8 +249,13 @@ fn drain<R: Runtime>(
             Ok(result) => result,
             Err(error) => (json!({"status":"rejected", "message":error}), None),
         };
-        if let Some(target) = wake {
-            delivery::schedule(state, emitter, &target);
+        match wake {
+            Some(FollowUp::Deliver(target)) => delivery::schedule(state, emitter, &target),
+            Some(FollowUp::Close(offer)) => {
+                offer.dispatch(state, emitter, outcome);
+                continue;
+            }
+            None => {}
         }
         write_json(&outcome, &body)?;
     }
@@ -241,7 +267,7 @@ fn process<R: Runtime>(
     emitter: &EventLoopEmitter<R>,
     dir: &Path,
     request: Request,
-) -> Result<(Value, Option<String>), String> {
+) -> Result<(Value, Option<FollowUp>), String> {
     let mut handles = state
         .lock()
         .map_err(|error| format!("Task session registry unavailable: {error}"))?;
@@ -294,7 +320,7 @@ fn apply(
     sid: &str,
     binding: &Binding,
     request: Request,
-) -> Result<(Value, Option<String>), String> {
+) -> Result<(Value, Option<FollowUp>), String> {
     let workspace = Path::new(&binding.workspace);
     let result = match request {
         Request::Subscribe { task } => json!({"status":"ok", "task":subscribe(binding, &task)?}),
@@ -333,6 +359,21 @@ fn apply(
                 .and_then(super::coordinator::Control::grant);
             json!({"status":"ok", "enabled":grant.is_some(), "grantId":grant.map(|grant| grant.grant_id)})
         }
+        Request::Close {
+            task,
+            creator_request_id,
+            role,
+        } => {
+            let target = close::Target {
+                task,
+                creator_request_id,
+                role,
+            };
+            match close::prepare(handles, sid, binding, target) {
+                Ok(offer) => return Ok((Value::Null, Some(FollowUp::Close(offer)))),
+                Err(reason) => close::refused(None, &reason),
+            }
+        }
         Request::Message(message) => {
             if message.selection.is_some() || message.coordinator_grant_id.is_some() {
                 return Err(
@@ -352,7 +393,7 @@ fn apply(
             }
             let key = route.key;
             let receipt = json!({"status":"ok", "delivery":"queued", "sessionId":route.target, (key):route.reference});
-            return Ok((receipt, Some(route.target)));
+            return Ok((receipt, Some(FollowUp::Deliver(route.target))));
         }
     };
     Ok((result, None))
@@ -389,7 +430,7 @@ impl Message {
                 (Some(task), None) => {
                     let task = task_reference(Path::new(&binding.workspace), task, true)?;
                     (
-                        task_target(handles, binding, &task, self.role, decision)?,
+                        task_target(handles, binding, &task, self.role, decision, None)?,
                         "task",
                         task,
                     )
@@ -421,12 +462,13 @@ impl Message {
     }
 }
 
-fn task_target<'a>(
+pub(super) fn task_target<'a>(
     handles: &'a std::collections::HashMap<String, PiRpcSessionHandle>,
     binding: &Binding,
     task: &str,
     role: Option<Role>,
     decision: bool,
+    recorded_worker_history: Option<&str>,
 ) -> Result<&'a str, String> {
     let (subscribed, created) = super::coordinator::scope(binding, task)?;
     if !(subscribed || decision && created) {
@@ -441,16 +483,28 @@ fn task_target<'a>(
     select_target(
         handles.iter().filter_map(|(id, handle)| {
             let target = handle.task_watch.binding()?;
-            let path = handle.task_path.as_deref()?;
-            (target.workspace == binding.workspace
-                && task_reference(workspace, path, true).ok().as_deref() == Some(task))
-            .then(|| (id.as_str(), handle.watch_role()))
+            if target.workspace != binding.workspace {
+                return None;
+            }
+            match handle.task_path.as_deref() {
+                Some(path)
+                    if task_reference(workspace, path, true).ok().as_deref() == Some(task) =>
+                {
+                    Some((id.as_str(), handle.watch_role()))
+                }
+                None if recorded_worker_history == Some(target.transcript.as_str())
+                    && handle.watch_role() == Role::Implementation =>
+                {
+                    Some((id.as_str(), Role::Implementation))
+                }
+                _ => None,
+            }
         }),
         role,
     )
 }
 
-fn creator_target<'a>(
+pub(super) fn creator_target<'a>(
     handles: &'a std::collections::HashMap<String, PiRpcSessionHandle>,
     caller: Option<&PiRpcSessionHandle>,
     binding: &Binding,

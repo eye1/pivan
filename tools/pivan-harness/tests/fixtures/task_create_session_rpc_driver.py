@@ -7,7 +7,7 @@ import subprocess
 import sys
 import time
 import uuid
-from task_ready_rpc_driver import run, prepare_ready, create_tickets, append, rough_idea, REPO
+from task_ready_rpc_driver import run, prepare_ready, create_tickets, append, append_history, rough_idea, REPO
 
 COORDINATOR_ANSWER = "Questionnaire answers:\n- Scope (scope): user selected: Fixture only [fixture]"
 CREATOR_ANSWER = "Questionnaire answers:\n- Delegated creator (scope): user selected: Create fixture ticket [yes]"
@@ -20,7 +20,7 @@ awaiting_launch_answers = False
 def assistant(emit, session, text):
     message = {"role": "assistant", "content": [{"type": "text", "text": text}], "api": "openai-responses", "provider": "fixture", "model": "smoke", "stopReason": "stop", "timestamp": int(time.time() * 1000), "usage": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "totalTokens": 0, "cost": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "total": 0}}}
     emit({"type": "message_end", "message": message})
-    append(session, {"type": "message", "id": uuid.uuid4().hex, "parentId": None, "message": message})
+    append_history(session, {"type": "message", "id": uuid.uuid4().hex, "message": message})
 
 
 def name_creator(workspace, root, slug):
@@ -59,11 +59,24 @@ def watch_smoke(workspace, root, message, emit, session):
     if not message.startswith("watch "):
         return False
     command, _, target = message.removeprefix("watch ").partition(" ")
-    if command == "hold":
-        append(root / "watch-held.jsonl", {"session": str(session)})
+    if command in {"hold", "hold-tool", "hold-compaction", "hold-question"}:
+        start, end = {
+            "hold": (None, None),
+            "hold-tool": ({"type": "tool_execution_start", "toolName": "read", "toolCallId": "held-tool", "args": {}},
+                          {"type": "tool_execution_end", "toolName": "read", "toolCallId": "held-tool", "result": {"content": []}}),
+            "hold-compaction": ({"type": "compaction_start", "reason": "manual"},
+                                {"type": "compaction_end", "reason": "manual", "willRetry": False}),
+            "hold-question": ({"type": "extension_ui_request", "method": "confirm", "id": "held-question", "title": "Fixture question"},
+                              {"type": "ui_prompt_end"}),
+        }[command]
+        if start:
+            emit(start)
+        append(root / "watch-held.jsonl", {"session": str(session), "hold": command})
         deadline = time.monotonic() + 40
         while time.monotonic() < deadline and not (root / "release-watch").exists():
             time.sleep(0.1)
+        if end:
+            emit(end)
         assistant(emit, session, "Busy smoke turn released.")
     elif command == "settle":
         assistant(emit, session, target)
@@ -73,6 +86,9 @@ def watch_smoke(workspace, root, message, emit, session):
                 "start": ["task-start", target], "resume": ["task-start", target, "--resume"],
                 "answer": ["task-message", target, "--role", "implementation", "--stdin"],
                 "answer-creator": ["task-message", "--creator", target, "--stdin"],
+                "close-creator": ["task-session-close", "--creator", target],
+                "close-planner": ["task-session-close", target, "--role", "planning"],
+                "close-worker": ["task-session-close", target, "--role", "implementation"],
                 "approve-chain": ["task-start", target, "--approve-chain"],
                 "finalize": ["task-message", target, "--role", "implementation", "--stdin"]}[command]
         text = {"answer": COORDINATOR_ANSWER, "answer-creator": CREATOR_ANSWER, "finalize": FINALIZE}
@@ -221,6 +237,9 @@ def handle(workspace, root, message, emit, session, model, thinking):
             if "pivan-harness task-create-name --slug <slug>" not in message:
                 raise RuntimeError("fixture creator did not receive the self-naming rule")
             name_creator(workspace, root, "temporary-billing")
+        if "Delegated creator smoke close-prepublish" in rough_idea(message):
+            assistant(emit, session, "Fixture creator finished without publishing.")
+            return
         questionnaire = {"type": "pivan-questionnaire", "questions": [{"id": "scope", "label": "Delegated creator", "prompt": "Confirm the disposable integration ticket?", "options": [{"value": "yes", "label": "Create fixture ticket"}], "allowOther": False}]}
         assistant(emit, session, "Background guided creator is ready.\n\n~~~json\n" + json.dumps(questionnaire) + "\n~~~")
         return

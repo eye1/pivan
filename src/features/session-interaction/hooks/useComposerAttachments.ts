@@ -34,6 +34,7 @@ export function useComposerAttachments({
   const [attachments, setAttachments] = useState<ComposerAttachment[]>([]);
   const current = useRef<ComposerAttachment[]>([]);
   const generation = useRef(0);
+  const preparingImages = useRef(0);
   const owner = useRef<(attachments: readonly ComposerAttachment[]) => void>(() => {});
 
   const update = useCallback((change: (old: ComposerAttachment[]) => ComposerAttachment[]) => {
@@ -97,12 +98,15 @@ export function useComposerAttachments({
       if (!files.length) return;
       event.preventDefault();
       const pastedInto = generation.current;
+      preparingImages.current += 1;
       void prepareComposerAttachments(files, {
         prepare: createPendingPiImageAttachment,
         isCurrent: () => generation.current === pastedInto,
         release,
         failed: (error) => onError(error, "attach pasted image"),
         add: restore,
+      }).finally(() => {
+        preparingImages.current -= 1;
       });
     },
     [onError, release, restore],
@@ -115,5 +119,17 @@ export function useComposerAttachments({
     enabled: dropEnabled,
     onStage: restore,
   });
-  return { attachments, current, restore, release, remove, take, paste, drop };
+  const hasUnsentAttachments = () =>
+    current.current.length > 0 || preparingImages.current > 0 || drop.isPreparing();
+  return {
+    attachments,
+    current,
+    restore,
+    release,
+    remove,
+    take,
+    paste,
+    drop,
+    hasUnsentAttachments,
+  };
 }

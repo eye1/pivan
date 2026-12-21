@@ -78,6 +78,7 @@ interface PiHarnessPanelProps {
   generateDefaultSessionName?: () => string;
   draftText?: string;
   onDraftTextChange?: (value: string) => void;
+  registerCloseInputCheck?: (check: () => boolean) => () => void;
   questionnaireDrafts?: QuestionnaireDraftsByInstance;
   onQuestionnaireDraftChange?: (instanceKey: string, draft: QuestionnaireDraft) => void;
   onClearQuestionnaireDraft?: (instanceKey: string) => void;
@@ -97,6 +98,7 @@ export function PiHarnessPanel({
   generateDefaultSessionName,
   draftText,
   onDraftTextChange,
+  registerCloseInputCheck,
   questionnaireDrafts,
   onQuestionnaireDraftChange,
   onClearQuestionnaireDraft,
@@ -487,6 +489,7 @@ export function PiHarnessPanel({
     handleKeyDown,
     handlePaste,
     handleRemoveImageAttachment,
+    hasUnsentAttachments,
     inputBarState,
   } = usePiHarnessInputController({
     sessionId,
@@ -515,6 +518,19 @@ export function PiHarnessPanel({
     onPromptSubmit: activityScroll.resumeActivityFollow,
     onAuthCommand: setAuthDialogRequest,
   });
+
+  useLayoutEffect(
+    () =>
+      registerCloseInputCheck?.(() =>
+        Boolean(
+          inputRef.current?.value ||
+          inputText ||
+          hasUnsentAttachments() ||
+          (questionnaireDrafts && Object.keys(questionnaireDrafts).length),
+        ),
+      ),
+    [hasUnsentAttachments, inputText, questionnaireDrafts, registerCloseInputCheck],
+  );
 
   const submitQuestionnaireRef = useRef<typeof handleQuestionnaireAnswers | null>(null);
   useLayoutEffect(() => {

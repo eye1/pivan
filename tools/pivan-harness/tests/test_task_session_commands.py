@@ -8,18 +8,22 @@ import pytest
 from task_channel_records import publish
 
 SHELL = Path(__file__).resolve().parents[1] / "runtime/agent/rh-task-subscriptions.py"
+CLOSE = SHELL.with_name("rh-task-session-close.py")
 
 
-@pytest.mark.parametrize(("command", "args", "body", "action"), [
-    ("task-subscriptions", [], "", {"action": "list"}),
-    ("task-subscribe", ["task"], "", {"action": "subscribe"}),
-    ("task-unsubscribe", ["task"], "", {"action": "unsubscribe"}),
+@pytest.mark.parametrize(("command", "args", "body", "action", "status"), [
+    ("task-subscriptions", [], "", {"action": "list"}, "ok"),
+    ("task-subscribe", ["task"], "", {"action": "subscribe"}, "ok"),
+    ("task-unsubscribe", ["task"], "", {"action": "unsubscribe"}, "ok"),
     ("task-message", ["task", "--role", "planning", "--stdin"], "Keep the agreed scope.\n",
-     {"action": "message", "role": "planning", "text": "Keep the agreed scope.\n"}),
+     {"action": "message", "role": "planning", "text": "Keep the agreed scope.\n"}, "ok"),
     ("task-message", ["--creator", "a" * 32, "--stdin"], "Questionnaire answers:\nFixture only",
-     {"action": "message", "creatorRequestId": "a" * 32, "role": None, "text": "Questionnaire answers:\nFixture only"}),
+     {"action": "message", "creatorRequestId": "a" * 32, "role": None, "text": "Questionnaire answers:\nFixture only"}, "ok"),
+    ("task-session-close", ["task", "--role", "implementation"], "", {"action": "close", "role": "implementation"}, "closed"),
+    ("task-session-close", ["--creator", "a" * 32], "", {"action": "close", "creatorRequestId": "a" * 32}, "refused"),
+    ("task-session-close", ["task"], "", {"action": "close", "role": None}, "unknown"),
 ])
-def test_session_watch_shell_submits_to_live_origin(tmp_path, monkeypatch, command, args, body, action):
+def test_session_watch_shell_submits_to_live_origin(tmp_path, monkeypatch, command, args, body, action, status):
     origin = tmp_path.resolve() / "session-initial"
     origin.mkdir()
     renewed = origin.parent / "session-renewed"
@@ -29,12 +33,16 @@ def test_session_watch_shell_submits_to_live_origin(tmp_path, monkeypatch, comma
     inbox.mkdir()
     publish(inbox / "capability.json", {"taskSessionWatch": 1})
     markers = {"capability.json"}
+    if action["action"] == "close":
+        publish(inbox / "session-close.json", {"sessionClose": 1})
+        markers.add("session-close.json")
     if "creatorRequestId" in action:
         publish(inbox / "creator-message.json", {"creatorMessage": 1})
         markers.add("creator-message.json")
     monkeypatch.setenv("PIVAN_TASK_START_CHANNEL", str(origin))
     monkeypatch.setenv("PIVAN_INVOKER_CWD", str(tmp_path.resolve()))
-    with subprocess.Popen([sys.executable, str(SHELL), command, *args], text=True, cwd=tmp_path,
+    entry = [str(CLOSE)] if command == "task-session-close" else [str(SHELL), command]
+    with subprocess.Popen([sys.executable, *entry, *args], text=True, cwd=tmp_path,
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as runner:
         try:
             runner.stdin.write(body)
@@ -52,10 +60,13 @@ def test_session_watch_shell_submits_to_live_origin(tmp_path, monkeypatch, comma
             assert json.loads(request.read_text()) == expected
             name = request.name.removeprefix("request-")
             request.rename(inbox / f"claim-{name}")
-            publish(inbox / f"outcome-{name}", {"status": "ok"})
+            outcome = {"status": status}
+            if status in {"refused", "unknown"}:
+                outcome["reason"] = "Smoke fixture reason"
+            publish(inbox / f"outcome-{name}", outcome)
             result, stderr = runner.communicate(timeout=5)
-            assert runner.returncode == 0, stderr
-            assert json.loads(result) == {"status": "ok"}
+            assert runner.returncode == (0 if status in {"ok", "closed"} else 1), stderr
+            assert json.loads(result) == outcome
             assert {path.name for path in inbox.iterdir()} == markers
         finally:
             if runner.poll() is None:
@@ -82,6 +93,31 @@ def test_old_watch_app_refuses_creator_message_without_submitting(tmp_path, monk
     assert result.returncode == 1
     assert json.loads(result.stdout)["status"] == "rejected"
     assert {path.name for path in inbox.iterdir()} == {"capability.json"}
+
+
+@pytest.mark.parametrize("args", [[], ["task", "--creator", "x"], ["--creator", "x", "--role", "planning"], ["task", "--role", "worker"], ["task", "--stdin"]])
+def test_close_rejects_invalid_arguments(args):
+    result = subprocess.run([sys.executable, str(CLOSE), *args], capture_output=True, timeout=5)
+    assert result.returncode == 2
+    assert not result.stdout
+
+
+@pytest.mark.parametrize("creator", [False, True])
+def test_close_checks_capabilities_before_publishing(tmp_path, monkeypatch, creator):
+    origin = tmp_path.resolve()
+    inbox = origin / "session-watch-v1"
+    inbox.mkdir()
+    publish(inbox / "capability.json", {"taskSessionWatch": 1})
+    if creator:
+        publish(inbox / "session-close.json", {"sessionClose": 1})
+    monkeypatch.setenv("PIVAN_TASK_START_CHANNEL", str(origin))
+    args = ["--creator", "a" * 32] if creator else ["task"]
+    result = subprocess.run([sys.executable, str(CLOSE), *args], capture_output=True, text=True, timeout=5)
+    assert result.returncode == 1
+    outcome = json.loads(result.stdout)
+    assert outcome["status"] == "refused"
+    assert "matching app/runtime upgrade" in outcome["reason"]
+    assert not list(inbox.glob("request-*.json"))
 
 
 def test_operator_wording(tmp_path, monkeypatch):

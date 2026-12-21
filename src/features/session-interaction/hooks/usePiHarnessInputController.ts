@@ -148,6 +148,7 @@ export function usePiHarnessInputController({
     remove: handleRemoveImageAttachment,
     take,
     paste: handlePaste,
+    hasUnsentAttachments,
     drop: { status: dropStatus, preparing: dropPreparing, isPreparing, discardPreparation },
   } = useComposerAttachments({
     sessionId,
@@ -396,7 +397,7 @@ export function usePiHarnessInputController({
     handleKeyDown,
     handlePaste,
     handleRemoveImageAttachment,
-    pendingImageAttachments: attachments.filter((item) => item.mimeType),
+    hasUnsentAttachments,
     inputBarState: { attachments, queue, dropStatus, dropPreparing },
   };
 }
