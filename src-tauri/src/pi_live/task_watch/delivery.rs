@@ -1,5 +1,5 @@
 use super::{
-    diagnostic, owns_conversation, progress, store, EventLoopEmitter, IdleEvent,
+    diagnostic, owns_conversation, progress, store, EventLoopEmitter, IdleEvent, InputHold,
     PiRpcSessionHandle, Sessions, WatchSession,
 };
 use serde_json::{json, Value};
@@ -146,7 +146,7 @@ fn render(entries: &[Queued], retained: &[IdleEvent]) -> Result<(String, Session
 }
 
 fn blocked(handle: &PiRpcSessionHandle) -> bool {
-    handle.task_watch.startup_input_pending
+    handle.task_watch.input_hold != InputHold::None
         || handle.notification.question
         || handle.task_watch.delivery.is_some()
         || handle.notification.notification_turn

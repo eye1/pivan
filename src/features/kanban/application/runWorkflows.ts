@@ -8,7 +8,7 @@ import {
 import { PiRpcPreSpawnRejection } from "../../../shared/piRpcStartup";
 import type { KanbanTask as TaskSummary, TaskStartClaim } from "../domain/runContract";
 import type { KanbanStartRequest, KanbanRunCapabilities } from "./runCapabilities";
-import { launchKanbanResume } from "./launchKanbanResume";
+import { applyResumeSelection, launchKanbanResume } from "./launchKanbanResume";
 
 export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
   const { files, admission, sessions, preferences, codecs, facts, clock, formatError } = ports;
@@ -684,6 +684,9 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
 
       await currentRun(task, runId, previousPiSession, scheduler.piSessionPath);
       const history = await piRpcLoadSessionActivity(sessionPath);
+      const selection = taskStartClaim
+        ? await verifyAutomaticStart(task, taskStartClaim)
+        : undefined;
       await currentRun(task, runId, previousPiSession, scheduler.piSessionPath);
       facts.connecting(rpcSessionId);
       const cockpitSessionId = await launchKanbanResume(
@@ -699,6 +702,8 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
         defaultModel: ports.preferences.defaultModel(),
         defaultThinking: ports.preferences.defaultThinking(),
       });
+      const selectedModel =
+        selection && (await applyResumeSelection(ports, rpcSessionId, selection));
       const autoPromptDecision = sendContinue
         ? deriveResumeContinueDecision(history.entries)
         : { shouldSend: false, reason: "the session was idle when it was last open" };
@@ -741,7 +746,7 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
           piSessionPath: sessionPath,
           continuationOf: previousPiSession,
           firstImplementationPivanVersion,
-          executionModel: scheduler.executionModel,
+          executionModel: selectedModel ?? scheduler.executionModel,
           stopReason: reconciliationRequest?.lastOutcome ?? scheduler.stopReason,
           lastOutcome: autoPromptDecision.shouldSend
             ? `Resumed preserved AI session file ${sessionPath} for run ${runId} in clean GUI Pi RPC session ${rpcSessionId} / cockpit ${cockpitSessionId} and sent \`${resumeInput}\`.`

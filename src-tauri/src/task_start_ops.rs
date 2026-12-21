@@ -175,6 +175,7 @@ pub(crate) async fn task_start_operation<R: tauri::Runtime>(
     state: State<'_, RpcGlobalState>,
 ) -> Result<Value, String> {
     let channel = state.start_channel(&session_id)?;
+    let sessions = state.0.clone();
     let watch = crate::pi_rpc_ops::task_watch::coordinator::StartWatch::for_channel(
         &state,
         &session_id,
@@ -199,9 +200,9 @@ pub(crate) async fn task_start_operation<R: tauri::Runtime>(
                         .subscribe(refs)
                 },
             )?;
-        if let Some(message) = result.get("subscriptionWarning").and_then(Value::as_str) {
-            crate::pi_rpc_ops::task_watch::subscription_warning(app, session_id, message);
-        }
+        crate::pi_rpc_ops::task_watch::start_outcome(
+            app, &sessions, session_id, &operation, &result,
+        );
         Ok(result)
     })
     .await

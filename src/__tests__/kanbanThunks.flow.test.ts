@@ -5,6 +5,7 @@ import type { KanbanMetadata } from "../shared/kanban";
 import type { AppDispatch } from "../store/store";
 import { createTestStore } from "./factories/store";
 import { kanbanStartClaim, taskReadyOperation } from "../services/taskReady";
+import { taskStartOperation } from "../services/taskStart";
 import {
   makeKanbanMetadata,
   makeTaskSummary,
@@ -62,6 +63,8 @@ vi.mock("../services/taskReady", () => ({
   kanbanStartClaim: vi.fn(async () => "claim-token"),
   taskReadyOperation: vi.fn(async () => ({ status: "claimed" })),
 }));
+
+vi.mock("../services/taskStart", () => ({ taskStartOperation: vi.fn() }));
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(),
@@ -1160,6 +1163,70 @@ describe("kanbanThunks — scheduler dispatchers", () => {
       expect(state.uiPrefs.sidebarView).toBe("project");
       expect(state.tabs.activeTabId).toBe("project-file:/ws/README.md");
     });
+
+    it.each([false, true])(
+      "applies native Resume choices before confirming registration (model refused: %s)",
+      async (refused) => {
+        const target = task();
+        const model = { provider: "fixture", id: "chosen" };
+        const claim = { sessionId: "coordinator", requestId: "resume-request" };
+        vi.mocked(taskStartOperation).mockResolvedValueOnce({
+          status: "claimed",
+          taskPath: target.path,
+          selection: { model, thinkingLevel: "high" },
+        });
+        let active = { id: "saved", provider: "fixture" };
+        let thinkingLevel = "off";
+        const operations: string[] = [];
+        vi.mocked(piRpcSendRawAndWaitForResponsePayload).mockImplementation(
+          async (sessionId, raw) => {
+            const { type, modelId, provider, level } = JSON.parse(raw);
+            operations.push(type);
+            if (type === "set_model" && refused)
+              return { sessionId, command: type, success: false, data: null };
+            if (type === "set_model") active = { id: modelId, provider };
+            if (type === "set_thinking_level") thinkingLevel = level;
+            return {
+              sessionId,
+              command: type,
+              success: true,
+              data: {
+                sessionName: "Retained worker",
+                model: active,
+                thinkingLevel,
+                levels: ["off", "high"],
+              },
+            };
+          },
+        );
+        const store = createTestStore();
+        const pending = store
+          .dispatch(
+            resumeKanbanSchedulerDispatcher({
+              task: target,
+              taskStartClaim: claim,
+              restore: { sendContinue: false },
+            }),
+          )
+          .unwrap();
+        if (refused) {
+          await expect(pending).rejects.toContain("no task input was sent");
+          expect(operations).not.toContain("set_thinking_level");
+          expect(writeWorkspaceFile).not.toHaveBeenCalled();
+          expect(store.getState().harness.piRpcSessionIds).toEqual([]);
+        } else {
+          await pending;
+          expect(operations.indexOf("set_model")).toBeLessThan(
+            operations.indexOf("set_thinking_level"),
+          );
+          expect(active).toEqual(model);
+          expect(thinkingLevel).toBe("high");
+          expect(store.getState().harness.piRpcSessionIds).toEqual([12]);
+        }
+        expect(taskStartOperation).toHaveBeenLastCalledWith(claim, "verify");
+        expect(piRpcSendInput).not.toHaveBeenCalled();
+      },
+    );
 
     it("sends exactly one continue for a restored running task session and keeps the view", async () => {
       const store = createTestStore();

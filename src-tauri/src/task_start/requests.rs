@@ -291,6 +291,12 @@ impl Channel {
         Ok(result)
     }
 
+    pub(crate) fn coordinator_choices_pending(&self, id: &str) -> bool {
+        self.attempts.get(id).is_none_or(|attempt| {
+            attempt.coordinator.is_some() && attempt.request.selection.is_some()
+        })
+    }
+
     pub(crate) fn launch<T>(
         &mut self,
         id: &str,

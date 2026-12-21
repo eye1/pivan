@@ -198,6 +198,39 @@ fn a_helper_claim_is_not_a_native_coordinator_grant() {
 }
 
 #[test]
+fn coordinator_choices_require_the_live_grant_and_a_start_or_resume_action() {
+    let evidence = Evidence::default();
+    let grant = CoordinatorGrant {
+        session_id: "rpc".into(),
+        grant_id: "grant".into(),
+        enabled_at: "now".into(),
+    };
+    let mut req = request();
+    req.operator_message_id.clear();
+    req.coordinator_grant_id = Some(grant.grant_id.clone());
+    req.selection = Some(
+        serde_json::from_value(
+            serde_json::json!({"model":{"provider":"fixture","id":"new"},"thinkingLevel":"high"}),
+        )
+        .unwrap(),
+    );
+    for (action, accepted) in [
+        ("start", true),
+        ("resume", true),
+        ("approve-chain", false),
+        ("revoke", false),
+    ] {
+        req.action = action.into();
+        assert_eq!(
+            start::validate_request(&evidence, &req, &req.id, &[], Some(&grant)).is_ok(),
+            accepted,
+            "{action}"
+        );
+        assert!(start::validate_request(&evidence, &req, &req.id, &[], None).is_err());
+    }
+}
+
+#[test]
 fn delegated_resume_rechecks_the_exact_retained_session_before_commit() {
     let evidence = Evidence::default();
     let mut attempt = attempt();

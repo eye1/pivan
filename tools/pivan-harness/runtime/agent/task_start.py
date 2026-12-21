@@ -56,7 +56,7 @@ def request(task, operator_message, action, wait=15, selection=None, no_subscrib
     return submit(channel, binding, task, action, wait, selection, no_subscribe, message=message)
 
 
-def delegated_request(task, action, no_subscribe=False, wait=15):
+def delegated_request(task, action, no_subscribe=False, wait=15, *, selection=None):
     try:
         directory = watch_inbox()
         binding = read_record(directory.parent / "start-context.json")
@@ -70,7 +70,8 @@ def delegated_request(task, action, no_subscribe=False, wait=15):
     grant_id = delegation_grant(outcome)
     if grant_id is None:
         return None
-    return submit(directory.parent, binding, task, action, wait, None, no_subscribe, grant_id=grant_id)
+    check_selection_capability(binding, selection, delegated=True)
+    return submit(directory.parent, binding, task, action, wait, selection, no_subscribe, grant_id=grant_id)
 
 
 def submit(channel, binding, task, action, wait, selection, no_subscribe, *, message=None, grant_id=None):

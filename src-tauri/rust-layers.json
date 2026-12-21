@@ -215,7 +215,7 @@
     },
     {
       "path": "src/task_start_ops.rs",
-      "bytes": 8513,
+      "bytes": 8483,
       "reason": "Connect the existing native Start operation to the live coordinator authority and subscription ports at composition."
     },
     {

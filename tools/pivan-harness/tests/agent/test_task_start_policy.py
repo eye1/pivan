@@ -27,18 +27,17 @@ def test_invalid_declaration(reference):
         successor_reference({"successor": reference})
 
 
-@pytest.mark.parametrize("model,thinking,message,chain", [
-    ("missing", None, "latest", False),
-    ("/model", None, "latest", False),
-    ("provider/", None, "latest", False),
-    ("bad space/model", None, "latest", False),
-    ("provider/model", None, None, False),
-    (None, "high", "latest", True),
-    (None, "MARKER-SECRET", "latest", False),
+@pytest.mark.parametrize("model,thinking,chain", [
+    ("missing", None, False),
+    ("/model", None, False),
+    ("provider/", None, False),
+    ("bad space/model", None, False),
+    (None, "high", True),
+    (None, "MARKER-SECRET", False),
 ])
-def test_invalid_or_wrong_mode_choices(model, thinking, message, chain):
+def test_invalid_or_wrong_mode_choices(model, thinking, chain):
     with pytest.raises(SelectionError) as error:
-        parse_selection(model, thinking, message, chain)
+        parse_selection(model, thinking, chain)
     assert "MARKER-SECRET" not in str(error.value)
 
 
@@ -48,4 +47,4 @@ def test_invalid_or_wrong_mode_choices(model, thinking, message, chain):
     ("openai/family/model+v1", None, {"model": {"provider": "openai", "id": "family/model+v1"}}),
 ])
 def test_accepted_choices(model, thinking, expected):
-    assert parse_selection(model, thinking, "latest", False) == expected
+    assert parse_selection(model, thinking, False) == expected
