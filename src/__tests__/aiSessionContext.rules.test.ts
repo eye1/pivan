@@ -91,7 +91,7 @@ describe("deriveAiSessionContext", () => {
         type: "tool-result",
         toolUseId: "bash-fail",
         toolName: "bash",
-        content: "failed with exit code 1",
+        content: "bash: npm: command not found",
         isError: true,
         ts: 1007,
       },
@@ -106,7 +106,7 @@ describe("deriveAiSessionContext", () => {
       "thinking",
       "assistant",
     ]);
-    expect(context.failedToolCalls).toEqual([
+    expect(context.wastedToolCalls).toEqual([
       expect.objectContaining({ name: "bash", summary: "npm test" }),
     ]);
     expect(context.contextLoads).toEqual([
@@ -149,8 +149,8 @@ describe("deriveAiSessionContext", () => {
 
     const context = deriveAiSessionContext(log);
 
-    expect(context.failedToolCalls).toHaveLength(1);
-    expect(context.failedToolCalls[0]).toEqual(
+    expect(context.wastedToolCalls).toHaveLength(1);
+    expect(context.wastedToolCalls[0]).toEqual(
       expect.objectContaining({
         id: "bash-boundary",
         name: "bash",
@@ -938,7 +938,7 @@ describe("deriveAiSessionContext", () => {
         toolUseId: "read-call-fail",
         toolName: "read",
         filePath: "/ws/tasks/T0001/trace.md",
-        content: "not found",
+        content: "ENOENT: no such file or directory",
         isError: true,
         ts: 2,
       },
@@ -995,8 +995,61 @@ describe("deriveAiSessionContext", () => {
     expect(context.contextLoads).toEqual([
       expect.objectContaining({ kind: "skill", name: "rh-gh-git", readCount: 1 }),
     ]);
-    expect(context.failedToolCalls).toEqual([
+    expect(context.wastedToolCalls).toEqual([
       expect.objectContaining({ name: "read", filePath: "/ws/tasks/T0001/trace.md" }),
+    ]);
+  });
+
+  it("counts distinct completed calls, per-kind waste and expected exits, with compacted results", () => {
+    const missing = "cat: x: No such file or directory";
+    const result = (
+      id: string,
+      content: string,
+      isError: boolean,
+      name = "bash",
+    ): PiRpcActivityEntry => ({
+      type: "tool-result",
+      toolUseId: id,
+      toolName: name,
+      content,
+      isError,
+      ts: 10,
+    });
+    const context = deriveAiSessionContext([
+      result("ok", "fine", false),
+      result("expected", "Command exited with code 1", true),
+      result("aborted", "Command aborted", true),
+      result("m1", missing, true),
+      result("m1", missing, true),
+      {
+        type: "compact",
+        id: "m2",
+        toolUseId: "m2",
+        originalType: "tool-result",
+        title: "Result: bash",
+        toolName: "bash",
+        meta: missing,
+        isError: true,
+        ts: 11,
+      },
+      {
+        type: "compact",
+        id: "e2",
+        toolUseId: "e2",
+        originalType: "tool-result",
+        title: "Result: bash",
+        toolName: "bash",
+        meta: "Command exited with code 1",
+        isError: true,
+        ts: 12,
+      },
+    ]);
+    expect(context.toolCallCount).toBe(6);
+    expect(context.expectedExitCount).toBe(2);
+    expect(context.wasteKindCounts).toEqual({ "missing-path": 2 });
+    expect(context.wastedToolCalls.map((call) => [call.id, call.kind])).toEqual([
+      ["m2", "missing-path"],
+      ["m1", "missing-path"],
     ]);
   });
 });

@@ -102,7 +102,7 @@ it("groups widgets in the recorded order and keeps an unmeasured file unopenable
   for (const [region, names] of [
     [
       "Tool call widgets",
-      ["Longest lasting tool calls", "Largest tool results", "Failed tool calls"],
+      ["Longest lasting tool calls", "Largest tool results", "Wasted tool calls"],
     ],
     ["Read and file widgets", ["Largest files read", "Context files read"]],
   ] as const) {
@@ -161,25 +161,82 @@ it("shows every qualifying result with full totals and labels unknown historical
   expect(list).toHaveTextContent(expectedSizeLabel(qualifyingResultBytes()));
 });
 
-it("lists every failure including compact history without expanding raw bodies", () => {
-  const { view } = showWidgets([
-    ...Array.from({ length: 7 }, (_, i) =>
-      result(`failed-${i}`, { content: `failed command ${i}`, isError: true }),
-    ),
-    compact("historic", "old compact command", {
-      meta: "old compact failure detail",
+const missing = (id: string, ts = 1) =>
+  result(id, { content: "cat: nope.txt: No such file or directory", isError: true, ts });
+const widget = () =>
+  screen
+    .getByLabelText("Tool call widgets")
+    .querySelector<HTMLElement>(".task-cockpit-failed-tools-widget")!;
+
+it("lists wasted calls with their kind, including compact history, and opens them in AI Trace", () => {
+  const onInspectTool = vi.fn();
+  const activity: PiRpcActivityEntry[] = [
+    missing("missing-1", 1),
+    result("edit-1", {
+      toolName: "edit",
+      content: "Could not edit file: a.ts. Could not find the exact text in a.ts.",
       isError: true,
+      ts: 2,
     }),
-  ]);
-  const list = screen.getByLabelText("Failed Pi RPC tool calls");
-  expect(within(list).getAllByRole("button")).toHaveLength(8);
-  expect(list).toHaveTextContent("failed command 6");
-  expect(list).toHaveTextContent("old compact failure detail");
+    compact("historic", "old compact command", {
+      meta: "bash: foo: command not found",
+      isError: true,
+      ts: 3,
+    }),
+    result("ok-1"),
+  ];
+  render(
+    <CockpitGeneralWidgets
+      piRpcActivityLog={activity}
+      aiSessionContext={deriveAiSessionContext(activity)}
+      piSessionStatusSnapshot={EMPTY_PI_SESSION_STATUS_SNAPSHOT}
+      workspaceRoot="/ws"
+      onOpenReadFile={vi.fn()}
+      onInspectTool={onInspectTool}
+    />,
+  );
+  const list = within(widget()).getByLabelText("Wasted Pi RPC tool calls");
+  const rows = within(list).getAllByRole("button");
+  expect(rows).toHaveLength(3);
+  expect(widget()).toHaveTextContent("3 wasted · 75.0% of 4");
+  const kinds = within(widget()).getByLabelText("Wasted calls by kind");
+  expect(kinds.children).toHaveLength(3);
+  fireEvent.click(rows[0]);
+  expect(onInspectTool).toHaveBeenCalledWith("historic");
   expect(
-    view.container.querySelector(
+    widget().querySelector(
       ".task-cockpit-failed-tool-list details, .task-cockpit-failed-tool-list pre",
     ),
   ).toBeNull();
+});
+
+it("collapses long lists and expands them on demand", () => {
+  showWidgets(Array.from({ length: 8 }, (_, i) => missing(`m-${i}`, i + 1)));
+  const list = () => within(widget()).getByLabelText("Wasted Pi RPC tool calls");
+  expect(within(list()).getAllByRole("button", { name: /^Inspect/ })).toHaveLength(5);
+  fireEvent.click(within(widget()).getByRole("button", { name: "Show all 8" }));
+  expect(within(list()).getAllByRole("button", { name: /^Inspect/ })).toHaveLength(8);
+});
+
+it("shows expected non-zero exits only as a muted count, never as a list", () => {
+  showWidgets([
+    result("tests", { content: "FAIL src/a.test.ts\nCommand exited with code 1", isError: true }),
+    result("rg", { content: "Command exited with code 1", isError: true }),
+    result("ok"),
+  ]);
+  expect(within(widget()).queryByLabelText("Wasted Pi RPC tool calls")).toBeNull();
+  expect(widget().querySelector(".cockpit-session-widget-count")).toBeNull();
+  expect(widget().querySelector(".task-cockpit-waste-expected")).toHaveTextContent(/^2 /);
+  expect(widget()).toHaveTextContent("3 tool calls");
+});
+
+it("reads clearly with no tool calls and with no wasted calls", () => {
+  const { update } = showWidgets([]);
+  expect(widget().querySelector(".cockpit-read-files-empty")).toBeInTheDocument();
+  expect(widget().querySelector(".cockpit-session-widget-count")).toBeNull();
+  update([result("ok-a"), result("ok-b")]);
+  expect(widget()).toHaveTextContent("2 tool calls");
+  expect(widget().querySelector(".task-cockpit-waste-expected")).toBeNull();
 });
 
 it("renders count before exact size on aggregate file rows", () => {

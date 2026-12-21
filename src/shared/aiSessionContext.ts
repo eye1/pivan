@@ -12,6 +12,7 @@ import type { InferredRead } from "./inferredReads";
 
 export type ReadBasis = "exact" | "inferred";
 import { toolKeyFromCompact } from "./piToolIdentity";
+import { classifyToolFailure, type WasteKind } from "./toolFailureClassification";
 
 type AiSessionMessageKind = "assistant" | "thinking";
 
@@ -23,6 +24,10 @@ interface AiSessionMessage {
   preview: string;
   ts: number;
   isCompacted: boolean;
+}
+
+interface WastedToolCallSummary extends FailedToolCallSummary {
+  kind: WasteKind;
 }
 
 interface FailedToolCallSummary {
@@ -69,7 +74,10 @@ interface MarkdownReadSummary {
 export interface AiSessionContext {
   messages: AiSessionMessage[];
   latestAssistantMessage: AiSessionMessage | null;
-  failedToolCalls: FailedToolCallSummary[];
+  wastedToolCalls: WastedToolCallSummary[];
+  wasteKindCounts: Partial<Record<WasteKind, number>>;
+  toolCallCount: number;
+  expectedExitCount: number;
   contextLoads: ContextLoadSummary[];
   contextLoadTotalSize: ContextLoadSizeSummary;
   contextLoadInferredTotalSize: ContextLoadSizeSummary;
@@ -463,7 +471,29 @@ function totalOf(
 
 export function deriveAiSessionContext(activityLog: PiRpcActivityEntry[]): AiSessionContext {
   const messages: AiSessionMessage[] = [];
-  const failedToolCalls: FailedToolCallSummary[] = [];
+  const wastedToolCalls: WastedToolCallSummary[] = [];
+  const wasteKindCounts: Partial<Record<WasteKind, number>> = {};
+  const completedToolCalls = new Set<string>();
+  let expectedExitCount = 0;
+  function recordToolResult(
+    id: string,
+    isError: boolean,
+    name: string,
+    fullText: string,
+    row: FailedToolCallSummary,
+  ) {
+    if (completedToolCalls.has(id)) return;
+    completedToolCalls.add(id);
+    if (!isError) return;
+    const kind = classifyToolFailure(name, fullText);
+    if (kind === "aborted") return;
+    if (kind === "expected") {
+      expectedExitCount += 1;
+      return;
+    }
+    wasteKindCounts[kind] = (wasteKindCounts[kind] ?? 0) + 1;
+    wastedToolCalls.push({ ...row, kind });
+  }
   const toolUses = new Map<string, ToolUseSnapshot>();
   const streamingToolInputs = new Map<string, ToolUseSnapshot>();
   const readToolUses: ToolUseSnapshot[] = [];
@@ -533,9 +563,15 @@ export function deriveAiSessionContext(activityLog: PiRpcActivityEntry[]): AiSes
       );
     }
     recordInferredReads(entry, toolUse ?? null);
-    if (original?.isError ?? entry.isError) {
-      const input = toolUse?.input;
-      failedToolCalls.push({
+    const input = toolUse?.input;
+    const resultText =
+      original?.content ?? entry.resultMeta ?? entry.meta ?? entry.detail ?? "error";
+    recordToolResult(
+      entry.toolUseId ?? entry.id,
+      Boolean(original?.isError ?? entry.isError),
+      name,
+      resultText,
+      {
         id: entry.toolUseId ?? entry.id,
         toolId: toolKeyFromCompact(entry),
         evidence: toolCallEvidence(entry, toolUse),
@@ -547,8 +583,8 @@ export function deriveAiSessionContext(activityLog: PiRpcActivityEntry[]): AiSes
         ts: entry.ts,
         input,
         filePath: path ?? null,
-      });
-    }
+      },
+    );
   }
 
   activityLog.forEach((entry, index) => {
@@ -641,8 +677,12 @@ export function deriveAiSessionContext(activityLog: PiRpcActivityEntry[]): AiSes
         }
       }
       recordInferredReads(entry, toolUse ?? streamingToolInput ?? null);
-      if (entry.isError) {
-        failedToolCalls.push({
+      recordToolResult(
+        entry.toolUseId,
+        Boolean(entry.isError),
+        name,
+        `${entry.resultMeta ?? ""}\n${entry.content ?? ""}`,
+        {
           id: entry.toolUseId,
           toolId: entry.toolUseId,
           evidence: toolCallEvidence(entry, toolUse ?? streamingToolInput),
@@ -652,8 +692,8 @@ export function deriveAiSessionContext(activityLog: PiRpcActivityEntry[]): AiSes
           ts: entry.ts,
           input,
           filePath: path,
-        });
-      }
+        },
+      );
       return;
     }
 
@@ -682,7 +722,10 @@ export function deriveAiSessionContext(activityLog: PiRpcActivityEntry[]): AiSes
   return {
     messages: sortedMessages,
     latestAssistantMessage,
-    failedToolCalls: failedToolCalls.sort((left, right) => right.ts - left.ts),
+    wastedToolCalls: wastedToolCalls.sort((left, right) => right.ts - left.ts),
+    wasteKindCounts,
+    toolCallCount: completedToolCalls.size,
+    expectedExitCount,
     contextLoads: sortedContextLoads,
     contextLoadTotalSize: totalOf(sortedContextLoads, "exact"),
     contextLoadInferredTotalSize: totalOf(sortedContextLoads, "inferred"),

@@ -31,10 +31,10 @@ export const WIDGET_ANALYSES = {
     question:
       "Diagnose noisy output and quieter/summary modes at the real producer. Do not conflate read tools with non-read results or call unavailable sizes exact.",
   },
-  failedToolCalls: {
-    label: "Failed tool calls",
+  wastedToolCalls: {
+    label: "Wasted tool calls",
     question:
-      "Diagnose root causes and group repeated failures as evidence for a finding without erasing distinct attempts or creating one ticket per error.",
+      "Why did the model waste these calls? Group by kind and root cause (guessed paths, stale edit text, CLI misuse, quoting, guard-blocked scans, missing timeouts). Judge whether the model or the guidance is at fault, and ask what would improve tool-use quality, without erasing distinct attempts or creating one ticket per call.",
   },
 } as const;
 export type CockpitAnalysisWidget = keyof typeof WIDGET_ANALYSES;
@@ -46,7 +46,7 @@ function deriveWidgetEvidence(activityLog: PiRpcActivityEntry[]) {
     contextLoads: sortContextLoadsByReadSize(context.contextLoads),
     longestToolCalls: deriveLongestLastingToolCalls(activityLog, null).rows,
     largestToolResults: deriveLargestExactToolResults(activityLog, null).rows,
-    failedToolCalls: context.failedToolCalls,
+    wastedToolCalls: context.wastedToolCalls,
   };
 }
 
@@ -123,12 +123,13 @@ export function buildCockpitWidgetAnalysisPrompt(
         contributions: calls(row.contributions),
       }));
       break;
-    case "failedToolCalls":
-      rows = evidence.failedToolCalls.map((row) => ({
+    case "wastedToolCalls":
+      rows = evidence.wastedToolCalls.map((row) => ({
         ...locator(row.evidence, input.rawSessionPath),
         name: row.name,
         ts: row.ts,
         status: "error",
+        wasteKind: row.kind,
         inputSummary: preview(row.summary),
         path: row.filePath ?? null,
         resultPreview: preview(row.result),

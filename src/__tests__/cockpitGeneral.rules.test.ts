@@ -1371,7 +1371,7 @@ describe("inferred Bash file reads", () => {
       type: "tool-result",
       toolUseId: id,
       toolName: "bash",
-      content: "x".repeat(10),
+      content: isError ? "bash: gone.txt: No such file or directory" : "x".repeat(10),
       isError,
       inferredReads: reads.map(({ path, bytes }) => ({
         path,
@@ -1471,7 +1471,7 @@ describe("inferred Bash file reads", () => {
       bytes: 900,
       label: "≈ 900 B",
     });
-    expect(context.failedToolCalls.map((call) => call.id)).toEqual(["bash-failed"]);
+    expect(context.wastedToolCalls.map((call) => call.id)).toEqual(["bash-failed"]);
     expect(sortContextLoadsByReadSize(context.contextLoads)).toHaveLength(1);
   });
 

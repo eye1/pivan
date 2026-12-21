@@ -144,7 +144,7 @@ When the agent asks structured questions, they appear as a form in the feed. Eac
 - **Totals.** Cost, calls, cache hit rate, average time to first response, output, compactions and how many times you replied.
 - **Timing breakdown.** Time waiting for the model, time the model was streaming, time tools were running and time waiting for you.
 - **Context composition.** What is filling the model's context.
-- **Largest and slowest.** The longest tool calls, the largest tool results, failed tool calls, the largest files read and the guidance files loaded.
+- **Largest and slowest.** The longest tool calls, the largest tool results, wasted tool calls, the largest files read and the guidance files loaded.
 
 Each of these lists has an **Analyze** action that starts a session to explain the numbers and suggest what to change.
 

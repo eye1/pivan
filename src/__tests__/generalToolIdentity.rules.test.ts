@@ -8,11 +8,12 @@ import {
 import type { PiRpcActivityEntry } from "../shared/piActivity";
 import { qualifyingDuration, qualifyingResultBytes } from "./factories/cockpitIndicatorCutoffs";
 
+const missingPath = "cat: x: No such file or directory";
 const result = (id: string): Extract<PiRpcActivityEntry, { type: "tool-result" }> => ({
   type: "tool-result",
   toolUseId: id,
   toolName: "bash",
-  content: "x".repeat(qualifyingResultBytes()),
+  content: `${missingPath}\n${"x".repeat(qualifyingResultBytes())}`,
   durationMs: qualifyingDuration(),
   isError: true,
   ts: 7000,
@@ -26,6 +27,7 @@ const compact = (id: string, extra = {}): Extract<PiRpcActivityEntry, { type: "c
   exactResultBytes: qualifyingResultBytes(),
   durationMs: qualifyingDuration(),
   isError: true,
+  detail: missingPath,
   ts: 7000,
   ...extra,
 });
@@ -83,7 +85,7 @@ describe("General tool targets match AI Trace", () => {
     for (const rows of [
       deriveLongestLastingToolCalls(log).rows,
       deriveLargestExactToolResults(log).rows,
-      deriveAiSessionContext(log).failedToolCalls,
+      deriveAiSessionContext(log).wastedToolCalls,
     ]) {
       expect(rows.map((row) => row.toolId).sort()).toEqual([...ids].sort());
       expect(rows.map((row) => `tool:${row.toolId}`).sort()).toEqual(browserIds);
@@ -91,8 +93,10 @@ describe("General tool targets match AI Trace", () => {
   });
 
   it("keeps failed read calls inspectable without adding them to largest tool results", () => {
-    const log: PiRpcActivityEntry[] = [{ ...result("read:failure"), toolName: "read" }];
-    expect(deriveAiSessionContext(log).failedToolCalls[0].toolId).toBe("read:failure");
+    const log: PiRpcActivityEntry[] = [
+      { ...result("read:failure"), toolName: "read", content: "ENOENT: no such file or directory" },
+    ];
+    expect(deriveAiSessionContext(log).wastedToolCalls[0].toolId).toBe("read:failure");
     expect(deriveAiActivityBrowser(log).toolCalls[0].id).toBe("tool:read:failure");
     expect(deriveLargestExactToolResults(log).rows).toEqual([]);
   });
