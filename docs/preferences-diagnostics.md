@@ -91,6 +91,14 @@ the feature off. Settings apply to all workspaces at the next eligible turn end.
 See [unrecorded stops](kanban-workflows.md#automatic-continuation-after-an-unrecorded-stop)
 for the stop rules and exclusions.
 
+## Needs-you notifications
+
+**App Settings → AI sessions → Needs-you notifications** is on by default and
+applies across workspaces. Turn it off to stop Pivan sessions from posting
+notifications. macOS System Settings controls Pivan's notification permission
+and sound. See the [live-session command](session-event-workflows.md#needs-you-notifications)
+for delivery results and click behavior.
+
 ## Deliberate toolbar details
 
 Full widget-owned details open on 1000 ms hover or immediate keyboard

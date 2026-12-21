@@ -187,6 +187,7 @@ are never touched.
 | — | `runtime/agent/rh-task-subscriptions.py` | `task-unsubscribe` |
 | — | `runtime/agent/rh-task-subscriptions.py` | `task-subscriptions` |
 | — | `runtime/agent/rh-task-subscriptions.py` | `task-message` |
+| — | `runtime/agent/rh-notify.py` | `notify` |
 | — | `runtime/agent/rh-task-session-close.py` | `task-session-close` |
 | Pivan-native command                           | `runtime/agent/rh-task-create-name.py`             | `task-create-name`             |
 | Live GUI catalog                               | `runtime/agent/rh-models.py`                       | `models`                       |
