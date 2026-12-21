@@ -55,7 +55,7 @@ The [manifest](doc-budgets.json) names procedure prompts that get the larger pro
 
 ## Markdown links
 
-The [checker](../scripts/check_markdown_links.py) reads Git-tracked Markdown, skipping links in fenced or inline code and in `src-tauri/harness-prompts/`, where links resolve at runtime. It checks relative paths and Markdown fragments (heading slugs and explicit HTML anchors), not external URLs, fragments in other file types or prose references. Add new source and target files to Git before running it.
+The [checker](../scripts/check_markdown_links.py) reads Git-tracked Markdown and checks relative paths and Markdown fragments (heading slugs and explicit HTML anchors), not external URLs, fragments in other file types or link examples in code. For bundled prompts it maps `.agents/skills/` links and explicit `skill/file.md` → Heading routes to the source bundle. Templated destinations and example paths into the live workspace are not resolved against the source checkout. Add new source and target files to Git before running it.
 
 ## Release-metadata fast path
 

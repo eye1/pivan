@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { bundledGuidedCreatePrompts, bundledPrompt } from "./fixtures/bundledPrompts";
 import { buildGuidedCreateTaskPrompt } from "../features/session-launch/prompts/guidedCreateTaskPromptAssembly";
@@ -144,17 +143,4 @@ describe("conditional compiled Create assets", () => {
       );
     },
   );
-
-  it("routes screenshot and handoff details to existing source owners", () => {
-    const assets = bundledGuidedCreatePrompts();
-    for (const [asset, path, heading] of [
-      [assets.imageRetention, "task/task-create.md", "Create a new task"],
-      [assets.autostartHandoff, "task/SKILL.md", "Unified run contract"],
-    ] as const) {
-      expect(asset.content).toContain(`\`${path}\` → ${heading}`);
-      const owner = readFileSync(`src-tauri/harness-skills/.agents/skills/${path}`, "utf8");
-      expect(owner).toContain(`## ${heading}\n`);
-    }
-    expect(assets.autostartHandoff.content).not.toContain("{{");
-  });
 });

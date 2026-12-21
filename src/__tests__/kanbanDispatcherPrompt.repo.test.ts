@@ -1,21 +1,12 @@
-import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { bundledPrompt } from "./fixtures/bundledPrompts";
 import { renderWorkspaceSingleCardDispatcherPrompt } from "../features/kanban/prompts/kanbanDispatcherPrompt";
 import { readBundledPromptTemplate } from "../services/promptTemplates";
 import { makeKanbanMetadata, makeTaskSummary } from "./factories/index";
+import { parsePiTaskHandoff } from "../features/session-interaction/domain/piMarkdown";
 
 vi.mock("../services/promptTemplates", () => ({ readBundledPromptTemplate: vi.fn() }));
 const template = bundledPrompt("kanban-dispatcher");
-const skills = "src-tauri/harness-skills/.agents/skills";
-const sections = [
-  "## 1. Run and controls",
-  "## 2. Read and start",
-  "## 3. Execute and persist",
-  "## 4. Validate, smoke and deliver",
-  "## 5. Stopping and reporting",
-  "## 6. Completion",
-];
 const task = makeTaskSummary({
   id: "T1484",
   slug: "literal {{taskId}}",
@@ -26,13 +17,6 @@ beforeEach(() => {
   vi.mocked(readBundledPromptTemplate).mockReset().mockResolvedValue(template);
 });
 
-function slug(heading: string) {
-  return heading
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}_\-\s]/gu, "")
-    .replace(/\s/g, "-");
-}
-
 describe("dispatcher prompt structure and routing", () => {
   it.each([
     undefined,
@@ -41,19 +25,15 @@ describe("dispatcher prompt structure and routing", () => {
     { reviewPr: true },
     { deployRelease: true },
     { qaManualSmoke: true, reviewPr: true, deployRelease: true },
-  ])("renders sections, run facts and gate summary with gates %j", async (hitlGates) => {
+  ])("renders run facts and the saved gate selection %j", async (hitlGates) => {
     const input = { task, metadata: null, runId: "actual-asset-run", hitlGates };
     const prompt = await renderWorkspaceSingleCardDispatcherPrompt(input);
     expect(readBundledPromptTemplate).toHaveBeenCalledExactlyOnceWith("kanban-dispatcher");
-    expect(prompt.match(/^## [1-6]\. .+$/gm)).toEqual(sections);
     expect(prompt).toContain("literal {{taskId}}");
     expect(prompt).toContain(task.path);
-    expect(prompt).toContain("Run ID: actual-asset-run");
+    expect(prompt).toContain(input.runId);
     expect(prompt).toContain(`pivan-harness task-source-setup ${task.path}`);
     expect(prompt).toContain(`--task ${task.path}`);
-    expect(prompt).toContain("pivan-harness kanban-transition <task-path> --phase");
-    expect(prompt).toContain("pivan-harness smoke-evidence --source-worktree");
-    expect(prompt).toContain("`gh-git` → Opening and updating PRs");
     for (const [key, label] of [
       ["qaManualSmoke", "QA manual smoke gate:"],
       ["reviewPr", "Review/PR gate:"],
@@ -61,153 +41,6 @@ describe("dispatcher prompt structure and routing", () => {
     ] as const) {
       expect(prompt.includes(label)).toBe(Boolean(hitlGates?.[key]));
     }
-  });
-
-  it("routes policy to the owning skill sections, which exist", async () => {
-    const prompt = await renderWorkspaceSingleCardDispatcherPrompt({
-      task,
-      metadata: null,
-      runId: "r",
-    });
-    const routes: [string, string, string][] = [
-      ["task", "SKILL.md", "Unified run contract"],
-      ["task", "SKILL.md", "Material scope changes"],
-      ["task", "SKILL.md", "Diagnosis and bounded necessary repair"],
-      ["task", "SKILL.md", "Delivery before agent completion"],
-      ["task", "SKILL.md", "Scheduler-owned worktree disposal"],
-      ["delivery-engineering", "SKILL.md", "Early smoke and stable-head validation"],
-      ["smoke-testing", "SKILL.md", "Recording screenshot evidence"],
-      ["task", "task-lifecycle.md", "Close ceremony"],
-    ];
-    for (const [skill, file, section] of routes) {
-      expect(prompt).toContain(section);
-      const headings = [
-        ...readFileSync(`${skills}/${skill}/${file}`, "utf8").matchAll(/^#{2,6} (.+)$/gm),
-      ].map(([, heading]) => slug(heading));
-      expect(
-        headings.some((heading) => heading.startsWith(slug(section))),
-        `${skill}/${file} → ${section}`,
-      ).toBe(true);
-    }
-    for (const skill of ["clean-code", "bash-cli", "gh-git", "smoke-testing", "ui-design"]) {
-      expect(prompt).toContain(`\`${skill}\``);
-    }
-    expect(prompt).toMatch(/For UI work, read `ui-design` plus the repository's own UI guidance/);
-  });
-
-  it("delivers one visible unfinished reply and retains terminal handoffs without changing authority", async () => {
-    const prompt = await renderWorkspaceSingleCardDispatcherPrompt({
-      task,
-      metadata: null,
-      runId: "r",
-    });
-    expect(prompt.indexOf("already started")).toBeLessThan(prompt.indexOf(sections[0]));
-    expect(prompt).toContain('never ask the operator to say "Continue"');
-    const unfinished = prompt.split("**Unfinished:**")[1].split("**Done or Cancelled:**")[0];
-    expect(unfinished).toContain("one concise visible reply");
-    expect(unfinished).toContain(
-      "without a separate Task handoff heading, presentation token or disclosure",
-    );
-    expect(unfinished).toContain("shared stop-message rule");
-    expect(unfinished).toContain(
-      "Clarification uses the shared questionnaire format and no Task handoff.",
-    );
-    expect(unfinished).toContain("Keep remaining obligations visible");
-    expect(unfinished).toContain("Keep technical evidence and inventories in task/PR state");
-    const stopRule = prompt.split(sections[4])[1].split("**Unfinished:**")[0];
-    expect(stopRule).toContain(
-      "Before stopping with unfinished work, record the reason with `kanban-transition`",
-    );
-    for (const phase of ["needs-operator", "blocked", "ci-failed", "validation-failed"]) {
-      expect(stopRule).toContain(`\`${phase}\``);
-    }
-    expect(stopRule).not.toContain("`done`");
-    expect(stopRule).toContain("When finished, close with `task-finalize`");
-    expect(stopRule).toContain("`Continue from where you left off.` automatically");
-    expect(prompt).toContain("## Task handoff <!-- pivan-task-handoff: done -->");
-    expect(prompt).toContain("`cancelled` instead of `done`");
-    expect(prompt).toContain("The handoff defaults expanded");
-    expect(prompt).toContain("not lifecycle evidence or authority");
-    expect(prompt).toContain("does not establish Done");
-    expect(prompt).toContain("Cancelled is not Done");
-    const completion = prompt.split(sections[5])[1];
-    expect(completion).toContain("every PR required for the agreed delivery is merged");
-    expect(completion).toContain("`--next-action` to say what genuinely remains");
-    const ceremony = readFileSync(`${skills}/task/task-lifecycle.md`, "utf8")
-      .split("## Close ceremony")[1]
-      .split("\n## ")[0];
-    expect(ceremony).toContain('--next-action "Nothing remains."');
-    expect(ceremony).toContain("specific obligation the operator accepted as unfinished");
-  });
-
-  it("renders a signal-first terminal handoff without the technical inventory", async () => {
-    const prompt = await renderWorkspaceSingleCardDispatcherPrompt({
-      task,
-      metadata: null,
-      runId: "terminal-reporting",
-    });
-    const [unfinished, terminal] = prompt
-      .split("**Unfinished:**")[1]
-      .split("**Done or Cancelled:**");
-    const handoff = terminal.split(sections[5])[0];
-    expect(handoff.trimStart()).toMatch(
-      /^start the handoff with `## Task handoff <!-- pivan-task-handoff: done -->` on its own line; the items follow\./,
-    );
-    expect([...handoff.matchAll(/^\d\. \*\*(.+?):\*\*/gm)].map(([, label]) => label)).toEqual([
-      "Headline",
-      "PR grid",
-      "What changed",
-      "Needs you",
-      "Friction (Done only)",
-      "LLM turns (Done only)",
-      "Worth knowing",
-    ]);
-    expect(handoff).toContain("**TNNNN · <plain task name>: ✅ Done.**");
-    expect(handoff).toContain("`❌ Cancelled.`");
-    expect(handoff).toContain("the PR count and overall state. Say why if cancelled.");
-    expect(handoff).toContain("one row per PR, even for one PR");
-    expect(handoff).toContain("`PR | What it delivered | State`");
-    expect(handoff).toContain("Link each `#number` and show Merged, Open or Closed as verified");
-    expect(handoff).toContain("`PR: N/A — <concrete reason>`");
-    expect(handoff).toContain("name the action or say “nothing”");
-    expect(handoff).toContain("omit unless an exception matters");
-    expect(handoff).toContain("failures, refusals and open obligations");
-    expect(handoff).toContain("label unknowns and never call pending green");
-    expect(handoff).toContain("technical evidence in task/PR state, not in the visible handoff");
-    expect(handoff).toContain("Non-blocking warnings go only in trace");
-    expect(handoff).toContain("No details footer");
-    expect(handoff).toContain("Do not print change size");
-    expect(unfinished).not.toContain("task-finalize");
-    expect(unfinished).not.toContain("Friction recorded");
-  });
-
-  it("copies the post-close friction count into a separate Done-only link", async () => {
-    const prompt = await renderWorkspaceSingleCardDispatcherPrompt({
-      task,
-      metadata: null,
-      runId: "friction-count",
-    });
-    const friction = prompt.split("**Friction (Done only):**")[1].split("\n")[0];
-    expect(friction).toContain("Copy N from `Friction entries: N` printed by `task-finalize`.");
-    expect(friction).toContain("Only when N ≥ 1, add its own line after **Needs you**");
-    expect(friction).toContain("[Friction recorded: N entries](/absolute/task/path/friction.md)");
-    expect(friction).toContain("use “1 entry” for one");
-    expect(friction).toContain("Omit the line on Cancelled or when the count is zero.");
-  });
-
-  it("copies the finalizer's LLM turn line with an expected-or-avoidable verdict, Done only", async () => {
-    const prompt = await renderWorkspaceSingleCardDispatcherPrompt({
-      task,
-      metadata: null,
-      runId: "llm-turns",
-    });
-    const turns = prompt.split("**LLM turns (Done only):**")[1].split("\n")[0];
-    expect(turns).toContain("Copy `LLM turns: N` from `task-finalize`");
-    expect(turns).toContain("skip if absent or `unavailable`");
-    expect(turns).toContain("split N by phase");
-    expect(turns).toContain("*expected* (why) or *avoidable* (what would save turns)");
-    const unfinished = prompt.split("**Unfinished:**")[1].split("**Done or Cancelled:**")[0];
-    expect(unfinished).not.toContain("LLM turns");
   });
 
   it("renders saved task prohibitions and stop conditions in the policy summary", async () => {
@@ -237,21 +70,49 @@ describe("dispatcher prompt structure and routing", () => {
     }
   });
 
-  it("keeps worker controls static in the real asset and routes separate starts to their owners", () => {
-    const section = template.content
-      .split("### Existing worker and operator-directed starts\n")[1]
-      .split("\n## 2.")[0];
-    expect(section).not.toContain("{{");
-    expect(section).toContain("`task/SKILL.md` → Unified run contract");
-    expect(section).toContain("pivan-harness task-start --help");
-    expect(section).toContain("--operator-message latest");
-    expect(section).toContain("--approve-chain");
-    expect(section).toContain("--revoke");
+  it("projects the saved run facts and the handoff example through their consumers", async () => {
+    const runId = "fixture/independent-run-id";
+    const forbiddenAction = "fixture-forbidden-action";
+    const stopCondition = "fixture-stop-condition";
+    const metadata = makeKanbanMetadata({
+      forbiddenActions: [forbiddenAction],
+      stopConditions: [stopCondition],
+    });
+    const prompt = await renderWorkspaceSingleCardDispatcherPrompt({
+      task,
+      metadata,
+      runId,
+      hitlGates: { reviewPr: true },
+    });
+    const invariants = [
+      [
+        runId,
+        "The operator and dispatcher cannot distinguish this run from another run of the same ticket",
+      ],
+      [task.path, "File and CLI actions lose their exact task target"],
+      [`${task.path}/tech-spec.md`, "The worker can execute without the task-specific contract"],
+      [forbiddenAction, "The worker loses a saved action prohibition"],
+      [stopCondition, "The worker loses a saved stop gate"],
+      ["Review/PR gate:", "The worker may merge without the selected review gate"],
+    ] as const;
+    for (const [value, failure] of invariants) expect(prompt, failure).toContain(value);
+    expect(prompt).not.toMatch(/{{\s*(?:runId|taskPath|policySummary|hitlGateSummary)\s*}}/);
+
+    const heading = prompt.match(/`(## [^`\n]*<!-- pivan-task-handoff:[^`\n]* -->)`/)?.[1] ?? "";
+    expect(
+      parsePiTaskHandoff([heading, "fixture summary"], 0),
+      "A protocol mismatch prevents the completed handoff from expanding in the session",
+    ).toMatchObject({
+      done: true,
+      defaultOpen: true,
+      text: "fixture summary",
+    });
   });
 
   it("rejects missing/unknown dynamic keys and obsolete active constraints without fallback", async () => {
     for (const [content, error] of [
       [template.content.replace("{{policySummary}}", ""), /required placeholder/],
+      [template.content.replace("{{runId}}", "{{taskId}}"), /required placeholder.*runId/i],
       [`${template.content}\n{{unknown}}`, /unknown placeholder/],
       [`${template.content}\nDeadline: enforce a wall clock`, /obsolete deadline/],
     ] as const) {

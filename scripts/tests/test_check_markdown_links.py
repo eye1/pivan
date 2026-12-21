@@ -96,13 +96,30 @@ class MarkdownLinkTests(unittest.TestCase):
         self.assertEqual(result.relative_links, 8)
         self.assertEqual(result.errors, [])
 
-    def test_prompts_untracked_sources_and_non_markdown_sources_are_not_scanned(self):
-        self.write("README.md", "[template](src-tauri/harness-prompts/example.md)\n")
-        self.write("src-tauri/harness-prompts/example.md", "[runtime](<created-task-path>/checklist.md)\n")
+    def test_prompt_links_resolve_bundled_assets_not_live_workspace_examples(self):
+        prompt = "src-tauri/harness-prompts/example.md"
+        skill = "src-tauri/harness-skills/.agents/skills/task/SKILL.md"
+        self.write(skill, "# Skill\n## Delivery\n")
+        self.write(prompt, "# Prompt\n[bundled](.agents/skills/task/SKILL.md#delivery)\n"
+                   "[source](../harness-skills/.agents/skills/task/SKILL.md#delivery)\n"
+                   "[same prompt](#prompt)\n`task/SKILL.md` → **Delivery**, then report.\n"
+                   "[runtime](<created-task-path>/checklist.md)\n"
+                   "[workspace example](epics/E0001-example/epic.md)\n"
+                   "[unknown workspace](./{{taskPath}}/trace.md)\n")
+        result = self.scan()
+        self.assertEqual((result.markdown_files, result.relative_links, result.errors), (2, 4, []))
+        self.write(skill, "# Skill\n## Renamed\n")
+        self.assertEqual([error.split(": missing ")[1].split(";")[0] for error in self.scan().errors],
+                         ["anchor", "anchor", "bundled skill heading"])
+        (self.root / skill).unlink()
+        self.assertEqual([error.split(": missing ")[1].split(";")[0] for error in self.scan().errors],
+                         ["file", "file", "bundled skill file"])
+
+    def test_untracked_and_non_markdown_sources_are_not_scanned(self):
         self.write("docs/raw.txt", "[not Markdown](missing.md)\n")
         self.write("docs/draft.md", "[untracked](missing.md)\n", tracked=False)
         result = self.scan()
-        self.assertEqual((result.markdown_files, result.relative_links, result.errors), (1, 1, []))
+        self.assertEqual((result.markdown_files, result.relative_links, result.errors), (0, 0, []))
 
     def test_untracked_target_and_deleted_tracked_target_do_not_mask_failures(self):
         self.write("README.md", "[one](untracked.md) [two](deleted.md)\n")

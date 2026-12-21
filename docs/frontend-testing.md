@@ -36,6 +36,8 @@ Changing `vitest.config.ts`, the `package.json` test scripts or the frontend ste
 
 Query controls by role and accessible name when identifying a control. Assert visibility, enabled state, focus, callback arguments or store effects where those are the contract. Check operator-facing wording that matters in one named table per component; don't make unrelated stories repeat whole messages, tooltip text or accessible descriptions. Keep ongoing safety and absence invariants; do not add, and retire existing, one-time tombstone assertions that a removed element stays removed ([clean-code](../src-tauri/harness-skills/.agents/skills/clean-code/SKILL.md#tests-and-feedback)).
 
+For prompts and skills, follow [Tests for prompts and guidance](development-testing.md#tests-for-prompts-and-guidance). In `.repo.test.ts`, feed real assets to the renderer or parser with fixture input; keep launch routing and consent behavior in the tests that invoke those paths.
+
 ## Timing-sensitive tests
 
 Shared CI runners are slower than an idle laptop, so assert asynchronous effects only after they have happened. Focus restored in an effect cleanup, state set after an awaited handler or anything a later tick produces needs `waitFor` or `findBy*` on the asserted state itself. A closed dialog does not prove that focus has moved. Use fake timers when a timer drives the behavior. Do not use a real sleep as synchronization; it is fine only to show that something does not happen. Repository tests that start processes follow the [harness timing rules](harness-testing.md#timing-sensitive-tests).

@@ -532,7 +532,7 @@
     "src/__tests__/frontendTestDiscovery.test.ts": 10108,
     "src/__tests__/gitComparisonTransport.test.ts": 1774,
     "src/__tests__/kanbanAdmissionAdapters.test.ts": 3531,
-    "src/__tests__/kanbanScheduler.test.ts": 51333,
+    "src/__tests__/kanbanScheduler.test.ts": 48923,
     "src/__tests__/kanbanSessionOperations.test.ts": 12691,
     "src/__tests__/kanbanStages.test.ts": 6350,
     "src/__tests__/mermaidRenderer.integration.test.ts": 2500,
@@ -561,7 +561,7 @@
     "src/__tests__/sessionTimingService.test.ts": 1046,
     "src/__tests__/staleDevProcessCleanupScheduler.test.ts": 5395,
     "src/__tests__/storageUsageService.test.ts": 1081,
-    "src/__tests__/taskRunDeadlineCompatibility.test.ts": 6495,
+    "src/__tests__/taskRunDeadlineCompatibility.test.ts": 6439,
     "src/__tests__/windowVisibility.test.ts": 1180,
     "src/__tests__/workspaceFreshness.test.ts": 15099,
     "src/__tests__/workspaceWatcherContracts.test.ts": 5023
