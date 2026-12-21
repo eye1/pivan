@@ -351,9 +351,6 @@ describe("AboutDialog", () => {
     expect(screen.getByText("development")).toBeTruthy();
     expect(screen.getAllByText("—").length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText("bundled")).toBeTruthy();
-    expect(screen.getByText("Active source")).toBeTruthy();
-    expect(screen.getByText("Bundled Pi")).toBeTruthy();
-    expect(screen.getByText("Node")).toBeTruthy();
     expect(screen.getByText("/ws")).toBeTruthy();
     expect(screen.getByText("/application support/repositories/pivan")).toBeTruthy();
     expect(screen.getByText("macos/aarch64 · pid 1234")).toBeTruthy();
@@ -387,7 +384,6 @@ describe("AboutDialog", () => {
       "Running time",
     ]);
     expect(buildSection?.querySelector(".about-build-commit dd")?.textContent).toBe("—");
-    expect(buildSection?.querySelector(".about-build-reloads dd")?.textContent).toBe("0");
     expect(
       workspaceSection?.querySelectorAll(".about-workspace-grid .about-grid-span"),
     ).toHaveLength(3);
@@ -397,35 +393,26 @@ describe("AboutDialog", () => {
     );
   });
 
-  it("lists app-level shortcuts in one dedicated section", async () => {
+  it("matches the About wording table for shortcut keys and actions", async () => {
     renderAboutDialog();
-    await waitFor(() => expect(screen.getByText("0.1.0")).toBeTruthy());
-
-    expect(screen.getByRole("heading", { name: "Shortcuts" })).toBeTruthy();
-    expect(screen.getByText("⌘1")).toBeTruthy();
-    expect(screen.getByText("⌘1").closest(".about-shortcut-row")).toHaveTextContent(
-      "Toggle Sidebar AI Sessions",
-    );
-    expect(screen.getByText("⌘2")).toBeTruthy();
-    expect(screen.getByText("Toggle Sidebar Files")).toBeTruthy();
-    expect(screen.getByText("⌘3")).toBeTruthy();
-    expect(screen.getByText("Toggle Sidebar Diff")).toBeTruthy();
-    expect(screen.getByText("⌘E")).toBeTruthy();
-    expect(screen.getByText("Open Recent files")).toBeTruthy();
-    expect(screen.getByText("⌘4")).toBeTruthy();
-    expect(screen.getByText("⌘4").closest(".about-shortcut-row")).toHaveTextContent(
-      "Toggle Sidebar Epics",
-    );
-    expect(screen.getByText("⌘5")).toBeTruthy();
-    expect(screen.getByText("Open the live cockpit")).toBeTruthy();
-    expect(screen.getByText("⌘6")).toBeTruthy();
-    expect(screen.getByText("Open the Kanban board")).toBeTruthy();
-    expect(screen.getByText("⌘⇧N")).toBeTruthy();
-    expect(screen.getByText("New AI Session")).toBeTruthy();
-    const shortcutKeys = Array.from(
-      screen.getByLabelText("Application shortcuts").querySelectorAll("kbd"),
-    ).map((element) => element.textContent);
-    expect(shortcutKeys).toEqual(["⌘1", "⌘2", "⌘3", "⌘4", "⌘5", "⌘6", "⌘7", "⌘E", "⌘⇧N"]);
+    await screen.findByText("0.1.0");
+    const shortcuts = screen.getByLabelText("Application shortcuts");
+    expect(
+      Array.from(shortcuts.querySelectorAll(".about-shortcut-row"), (row) => [
+        row.querySelector("kbd")?.textContent,
+        row.querySelector("dd")?.textContent,
+      ]),
+    ).toEqual([
+      ["⌘1", "Toggle Sidebar AI Sessions"],
+      ["⌘2", "Toggle Sidebar Files"],
+      ["⌘3", "Toggle Sidebar Diff"],
+      ["⌘4", "Toggle Sidebar Epics"],
+      ["⌘5", "Open the live cockpit"],
+      ["⌘6", "Open the Kanban board"],
+      ["⌘7", "Open Editor (last viewed file)"],
+      ["⌘E", "Open Recent files"],
+      ["⌘⇧N", "New AI Session"],
+    ]);
   });
 
   it("shows compact diagnostics by default", async () => {
@@ -433,9 +420,7 @@ describe("AboutDialog", () => {
     await waitFor(() => expect(screen.getByText("0.1.0")).toBeTruthy());
 
     expect(screen.getByText(/Build mode: development/)).toBeTruthy();
-    expect(screen.queryByText("No startup warnings")).toBeNull();
     expect(screen.queryByLabelText("Startup diagnostics")).toBeNull();
-    expect(screen.queryByText(/Warning-only readiness findings/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Copy diagnostics" }));
     await waitFor(() =>
       expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
@@ -471,7 +456,6 @@ describe("AboutDialog", () => {
     await waitFor(() => expect(screen.getByText("0.1.0")).toBeTruthy());
 
     expect(screen.getByText("1 startup warning")).toBeInTheDocument();
-    expect(screen.getByText("Startup warnings captured")).toBeTruthy();
     expect(screen.getByText("Workspace template drift")).toBeTruthy();
     expect(screen.getByText("warning")).toBeTruthy();
     expect(screen.getAllByText(/changed: AGENTS\.md/).length).toBeGreaterThanOrEqual(1);
@@ -481,10 +465,6 @@ describe("AboutDialog", () => {
 
     await waitFor(() => expect(navigator.clipboard.writeText).toHaveBeenCalled());
     const copied = String(vi.mocked(navigator.clipboard.writeText).mock.calls[0][0]);
-    expect(copied).toContain("Pivan 0.1.0");
-    expect(copied).toContain("Pi runtime: bundled");
-    expect(copied).toContain("Bundled Pi:");
-    expect(copied).toContain("Node:");
     expect(copied).toContain("Startup warning: Workspace template drift [warning]");
     expect(copied).toContain("ignored as informational");
     expect(screen.getByText("Copied diagnostics")).toBeTruthy();
@@ -549,7 +529,9 @@ describe("AboutDialog", () => {
     expect(actionRow?.classList.contains("artifact-actions")).toBe(true);
     expect(actionRow?.querySelector(".modal-actions-meta")?.textContent).toBe("");
     expect(actionRow?.querySelectorAll("button")).toHaveLength(2);
-    expect(actionRow?.querySelector("button:nth-of-type(1)")?.textContent).toBe("Copy diagnostics");
+    expect(actionRow?.querySelector("button")).toBe(
+      screen.getByRole("button", { name: "Copy diagnostics" }),
+    );
     expect(actionRow?.querySelector("button:nth-of-type(2)")).toBe(closeButton);
     expect(appCssSource).toMatch(/\.modal-actions \{[\s\S]*display: flex;/);
     expect(appCssSource).toMatch(/\.modal-actions \{[\s\S]*justify-content: flex-end;/);

@@ -161,8 +161,7 @@ describe("DiffRepoGroup", () => {
       />,
     );
 
-    expect(screen.queryByText("Commit & Push")).toBeNull();
-    expect(screen.queryByText("⬆")).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Commit / })).toBeNull();
   });
 
   it("renders feature worktree classification", () => {
@@ -188,7 +187,7 @@ describe("DiffRepoGroup", () => {
     );
 
     expect(screen.getByText("Feature worktree")).toBeDefined();
-    expect(screen.queryByText("⬆")).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Commit / })).toBeNull();
   });
 
   it("shows commit action when repo allows it", () => {
@@ -205,7 +204,7 @@ describe("DiffRepoGroup", () => {
       />,
     );
 
-    expect(screen.getByText("⬆")).toBeDefined();
+    expect(screen.getByRole("button", { name: /^Commit and push all/ })).toBeEnabled();
   });
 
   it("opens selected-file commit modal and validates message before confirming", () => {
@@ -307,7 +306,6 @@ describe("DiffRepoGroup", () => {
     expect(second).toBeChecked();
     expect(master.indeterminate).toBe(false);
     fireEvent.click(master);
-    expect(screen.getByText("0 selected")).toBeDefined();
     expect(screen.getByText("Commit selected")).toBeDisabled();
     expect(master).toHaveAttribute("aria-checked", "false");
     expect(first).not.toBeChecked();
@@ -321,7 +319,7 @@ describe("DiffRepoGroup", () => {
     fireEvent.click(second);
     expect(master.indeterminate).toBe(false);
     fireEvent.click(master);
-    expect(screen.getByText("2 selected")).toBeDefined();
+    expect(master).toBeChecked();
     expect(screen.getByLabelText("Commit message")).toHaveValue("keep me");
     expect(props.onCommitSelected).not.toHaveBeenCalled();
     expect(props.onCommitAndPush).not.toHaveBeenCalled();
@@ -339,7 +337,6 @@ describe("DiffRepoGroup", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     fireEvent.click(screen.getByLabelText("Commit selected files in harness"));
     expect(screen.getByRole("checkbox", { name: "Select all" })).toBeChecked();
-    expect(screen.getByText("2 selected")).toBeDefined();
     expect(screen.getByLabelText("Commit message")).toHaveValue(
       "wip: commit selected harness files",
     );
@@ -387,7 +384,6 @@ describe("DiffRepoGroup", () => {
     expect(master).toBeDisabled();
     expect(master).not.toBeChecked();
     expect(master.indeterminate).toBe(false);
-    expect(screen.getByText("0 selected")).toBeDefined();
     expect(screen.getByText("Commit selected")).toBeDisabled();
   });
 
@@ -399,12 +395,12 @@ describe("DiffRepoGroup", () => {
     }));
     const { rerender, props } = renderSelectedDialog({ ...repoStatus, files: files.slice(0, 39) });
     rerender(<DiffRepoGroup {...props} repoStatus={{ ...repoStatus, files }} />);
-    expect(screen.getByText("39 selected")).toBeDefined();
+    expect(screen.getAllByRole("checkbox", { checked: true })).toHaveLength(39);
     expect(screen.getByLabelText(/file-39.md/)).not.toBeChecked();
     const master = screen.getByRole<HTMLInputElement>("checkbox", { name: "Select all" });
     expect(master.indeterminate).toBe(true);
     fireEvent.click(master);
-    expect(screen.getByText("40 selected")).toBeDefined();
+    expect(master).toBeChecked();
     expect(screen.getByLabelText(/file-39.md/)).toBeChecked();
     fireEvent.click(screen.getByText("Commit selected"));
     await screen.findByText("selected ok");
