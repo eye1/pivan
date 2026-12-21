@@ -31,7 +31,9 @@ export type DevBridgeCommand = RequestFields &
     | {
         type: "pointer-selector";
         selector: string;
-        event: "pointerover" | "pointerout" | "pointerdown" | "pointerup";
+        event: "pointerover" | "pointerout" | "pointerdown" | "pointerup" | "mousemove";
+        x?: number;
+        y?: number;
       }
     | { type: "focus-selector"; selector?: string; index?: number }
     | { type: "press-escape-selector"; selector?: string; index?: number }

@@ -94,8 +94,8 @@ app still owns the name. If the live app doesn't support hints, the helper
 refuses a supplied hint before submitting; upgrade the app/runtime together or
 omit `slug`. A supplied `brief` also requires live-app support; if unavailable,
 the helper refuses before submission. Upgrade the app and runtime together or
-omit `brief`. Keep the full `idea` either way: the brief is never sent as creator
-prompt context and never sets the published task's Goal.
+omit `brief`. It is not creator prompt context. Include the outcome in `idea`
+if the creator should reuse it as the [stub brief](cli/task.md#initial-task-stub-status).
 
 Built-in IDs are `friction-scan`, `epic-retrospective`, `improve-code-abstraction-refactoring`,
 `improve-documentation`, `improve-architectural-guardrails`, `optimize-ci`,

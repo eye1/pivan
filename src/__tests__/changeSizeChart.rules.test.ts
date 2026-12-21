@@ -70,6 +70,7 @@ type Option = {
   series: Series[];
   yAxis: { data: string[]; inverse: boolean };
   xAxis: { min: number; max: number };
+  tooltip: { formatter: (params: Array<{ dataIndex: number }>) => string };
 };
 
 function option(metric: "characters" | "lines", value: ChangeSize = size) {
@@ -152,6 +153,29 @@ describe("change-size chart option", () => {
       expect(chart.series[1].data.slice(1, 3)).toEqual(removed);
       expect(chart.xAxis.min).toBe(option(metric).xAxis.min);
       expect(chart.xAxis.max).toBe(option(metric).xAxis.max);
+    },
+  );
+
+  it.each(["characters", "lines"] as const)(
+    "labels category and language file counts in %s tooltips, including excluded rows",
+    (metric) => {
+      const excluded = { ...size.categories[0], id: "excluded", headline: false };
+      const record = { ...size, categories: [size.categories[0], excluded] };
+      const rows = changeSizeChartRows(record, metric, new Set(["production", "excluded"]));
+      const chart = buildChangeSizeChartOption(rows, metric) as unknown as Option;
+      const tooltip = (index: number) => chart.tooltip.formatter([{ dataIndex: index }]);
+      const units = metric === "characters" ? "chars" : "lines";
+      const added = metric === "characters" ? "2.0k" : "50";
+      const removed = metric === "characters" ? "1.0k" : "20";
+      expect(tooltip(0)).toBe(
+        `<strong>Production code</strong><br/>Files changed: 2<br/>Added: +${added} ${units}<br/>Removed: −${removed} ${units}`,
+      );
+      expect(tooltip(1)).toContain("<strong>Rust</strong><br/>Files changed: 1<br/>Added:");
+      expect(tooltip(3)).toBe("");
+      expect(tooltip(4)).toContain("Files changed: 2<br/>Added:");
+      expect(tooltip(4)).toContain("<br/>Not in total");
+      expect(tooltip(5)).toContain("<strong>Rust</strong><br/>Files changed: 1<br/>Added:");
+      expect(tooltip(5)).toContain("<br/>Not in total");
     },
   );
 

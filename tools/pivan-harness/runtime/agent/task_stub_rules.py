@@ -242,6 +242,7 @@ def render_stub_files(
     checklist_path: str,
     *,
     classification: dict[str, str],
+    brief: str | None = None,
     created_with_pivan_version: str | None = None,
     planner_model: str | None = None,
 ) -> dict[str, str]:
@@ -277,6 +278,14 @@ Expand this stub into the full task plan before any execution starts.
 - Keep status `🟡 Not started` unless the operator explicitly activates the task.
 """
 
+    if brief is None:
+        goal = (f"Task stub for `{slug}`. Expand this section with the real task goal before work begins; "
+                "local creation is not publication or Start authority.")
+    else:
+        goal = escape_md(brief)
+        if goal.startswith("#"):
+            goal = "\\" + goal
+
     checklist = f"""# Task {task_id} — {safe_title}
 ← [{epic_slug}]({epic_index_link})
 → [plan](plan.md) · [trace](trace.md)
@@ -289,7 +298,7 @@ Expand this stub into the full task plan before any execution starts.
 
 ## Goal
 
-Task stub for `{slug}`. Expand this section with the real task goal before work begins; local creation is not publication or Start authority.
+{goal}
 
 ## Phases
 

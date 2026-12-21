@@ -489,8 +489,8 @@
     "src/__tests__/useClosedTaskPullRequests.test.tsx": 3957,
     "src/__tests__/useCommitAndPushAction.test.ts": 4121,
     "src/__tests__/useDevBridgeKeyboard.test.tsx": {
-      "bytes": 26413,
-      "reason": "Verify that synthetic preview Copy refuses a foreign or non-disposable app and restores the clipboard adapter after the single gesture."
+      "bytes": 27215,
+      "reason": "Verify bounded synthetic chart-hover movement and preserve existing bridge interaction coverage."
     },
     "src/__tests__/useDevBridgeMemoryExport.test.tsx": 5904,
     "src/__tests__/useDevBridgeQuit.test.tsx": 2222,
