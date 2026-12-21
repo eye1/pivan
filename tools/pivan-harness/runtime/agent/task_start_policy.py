@@ -14,7 +14,7 @@ class SelectionError(ValueError):
     pass
 
 
-def parse_selection(model, thinking_level, operator_message, chain_action):
+def parse_selection(model, thinking_level, chain_action):
     selection = {}
     if model is not None:
         provider, separator, identifier = model.partition("/")
@@ -25,13 +25,16 @@ def parse_selection(model, thinking_level, operator_message, chain_action):
         if thinking_level not in THINKING_LEVELS:
             raise SelectionError("Choose a Pi thinking level: " + ", ".join(THINKING_LEVELS) + ".")
         selection["thinkingLevel"] = thinking_level
-    if selection and (not operator_message or chain_action):
-        raise SelectionError("Model and thinking choices require an operator-message immediate start.")
+    if selection and chain_action:
+        raise SelectionError("Model and thinking choices apply to Start and Resume, not chain actions.")
     return selection
 
 
-def check_selection_capability(binding, selection):
-    if selection is not None and (type(binding.get("startSelection")) is not int or binding["startSelection"] != 1):
+def check_selection_capability(binding, selection, *, delegated=False):
+    if selection is None:
+        return
+    keys = ("startSelection", "coordinatorSelection") if delegated else ("startSelection",)
+    if any(type(binding.get(key)) is not int or binding[key] != 1 for key in keys):
         raise SelectionCapabilityUnavailable("Task-start choices require a coordinated app/runtime upgrade")
 
 

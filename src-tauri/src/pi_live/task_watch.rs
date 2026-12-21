@@ -42,6 +42,7 @@ pub(crate) struct WatchSession {
     restore_pending: bool,
     identity_probe: Option<String>,
     startup_input_pending: bool,
+    coordinator_selection_pending: bool,
     channel: Option<channel::Listener>,
 }
 
@@ -77,6 +78,7 @@ impl WatchSession {
         self.creator_request_id = None;
         self.turn = Turn::default();
         self.scheduled = false;
+        self.coordinator_selection_pending = false;
         self.channel = None;
     }
 
@@ -180,6 +182,14 @@ pub(super) fn start<R: Runtime>(startup: &NativeStartup<'_, R>, transcript: &str
             .state
             .lock()
             .map_err(|error| format!("Task session registry unavailable: {error}"))?;
+        let coordinator_selection_pending = match startup.origin {
+            LaunchOrigin::TaskStart(claim) => handles
+                .get(&claim.session_id)
+                .and_then(|origin| origin.start_channel.as_ref())
+                .and_then(|channel| channel.lock().ok())
+                .is_none_or(|channel| channel.coordinator_choices_pending(&claim.request_id)),
+            _ => false,
+        };
         let Some(handle) = handles.get_mut(startup.session_id) else {
             return Ok(());
         };
@@ -191,6 +201,7 @@ pub(super) fn start<R: Runtime>(startup: &NativeStartup<'_, R>, transcript: &str
             startup.session_id.to_owned(),
         ));
         handle.task_watch.startup_input_pending = startup.session_prompt.is_some();
+        handle.task_watch.coordinator_selection_pending = coordinator_selection_pending;
         if let LaunchOrigin::Creator(claim) = startup.origin {
             let binding = handles.get(&claim.session_id).and_then(|origin| {
                 let binding = origin.task_watch.binding()?;
@@ -222,6 +233,29 @@ pub(super) fn start<R: Runtime>(startup: &NativeStartup<'_, R>, transcript: &str
         diagnostic(&emitter, startup.session_id, error);
     }
     schedule(&startup.state, &emitter, startup.session_id);
+}
+
+pub(crate) fn release_coordinator_selection<R: Runtime>(
+    app: tauri::AppHandle<R>,
+    state: &super::RpcGlobalState,
+    sid: &str,
+    transcript: &str,
+) {
+    let released = state.0.lock().is_ok_and(|mut sessions| {
+        sessions.get_mut(sid).is_some_and(|handle| {
+            if handle
+                .task_watch
+                .binding()
+                .is_some_and(|binding| binding.transcript == transcript)
+            {
+                return std::mem::take(&mut handle.task_watch.coordinator_selection_pending);
+            }
+            false
+        })
+    });
+    if released {
+        schedule(&state.0, &EventLoopEmitter::new(app, sid.into(), 0), sid);
+    }
 }
 
 pub(crate) fn subscription_warning<R: Runtime>(

@@ -40,6 +40,8 @@ struct Context {
     start_selection: Option<u8>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     coordinator_start: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    coordinator_selection: Option<u8>,
     workspace_root: PathBuf,
     rpc_session_id: String,
     task_path: Option<String>,
@@ -208,6 +210,7 @@ impl Channel {
             schema_version: 1,
             start_selection: Some(1),
             coordinator_start: Some(1),
+            coordinator_selection: Some(1),
             workspace_root: workspace.to_path_buf(),
             rpc_session_id: rpc.into(),
             task_path: if fresh { task.map(str::to_owned) } else { None },
@@ -283,8 +286,9 @@ impl Channel {
         let _transaction = retention::prepare(root)?;
         let context = Context {
             schema_version: 1,
-            start_selection: None,
+            start_selection: Some(1),
             coordinator_start: Some(1),
+            coordinator_selection: Some(1),
             workspace_root: self.context.workspace_root.clone(),
             rpc_session_id: self.context.rpc_session_id.clone(),
             task_path: self.context.task_path.clone(),

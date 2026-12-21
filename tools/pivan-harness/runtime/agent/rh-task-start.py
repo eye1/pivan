@@ -14,12 +14,12 @@ HELP = """Ask the Pivan app to start a task or change its successor chain. This 
 starts a worker itself; the app checks consent and launches the session.
 
 Modes:
-  pivan-harness task-start <task>
-      Start or resume a task the calling session created or watches when the operator
-      enabled Act as operator. Without that grant, only opted-in guided Create may
-      request early handoff of its finalized ticket. Never start your own worker.
-  pivan-harness task-start <task> --resume
-      Reopen the retained worker using Act as operator, with the ordinary Resume checks.
+  pivan-harness task-start <task> [--model provider/model] [--thinking-level level]
+      Start a created or watched task with Act as operator enabled. Without that grant,
+      only opted-in guided Create without choices may request early handoff.
+  pivan-harness task-start <task> --resume [--model provider/model] [--thinking-level level]
+      Reopen the retained worker using Act as operator, without sending a prompt.
+      Explicit choices must be confirmed before execution. Never start your own worker.
   pivan-harness task-start <task> --operator-message latest [--model provider/model] [--thinking-level level]
       Start that task in a separate background session, only when the operator's chat
       explicitly named it. A specific native message ID may replace latest. Omitted
@@ -48,8 +48,7 @@ def main():
     actions.add_argument("--resume", action="store_true", help="Resume the retained worker using Act as operator")
     args = parser.parse_args()
     try:
-        selection = parse_selection(args.model, args.thinking_level, args.operator_message,
-                                    args.approve_chain or args.revoke or args.resume)
+        selection = parse_selection(args.model, args.thinking_level, args.approve_chain or args.revoke)
         action = "approve-chain" if args.approve_chain else "revoke" if args.revoke else "resume" if args.resume else "start"
         if args.operator_message and args.resume:
             raise SelectionError("--resume uses Act as operator; otherwise use the task's Resume control.")
@@ -59,8 +58,10 @@ def main():
                 options["no_subscribe"] = True
             result = request(args.task, args.operator_message, action, **options)
         else:
-            result = delegated_request(args.task, action, args.no_subscribe)
+            result = delegated_request(args.task, action, args.no_subscribe, selection=selection or None)
             if result is None:
+                if selection:
+                    raise SelectionError("Task-start choices require Act as operator or explicit --operator-message for Start; no request was published.")
                 if action != "start":
                     result = {"status": "rejected", "message": "Act as operator is off or unavailable; cite explicit operator-message consent."}
                 else:

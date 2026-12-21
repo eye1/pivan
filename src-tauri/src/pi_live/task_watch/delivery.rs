@@ -136,6 +136,7 @@ fn render(entries: &[Queued], retained: &[IdleEvent]) -> Result<String, String> 
 
 fn blocked(handle: &PiRpcSessionHandle) -> bool {
     handle.task_watch.startup_input_pending
+        || handle.task_watch.coordinator_selection_pending
         || handle.notification.question
         || handle.task_watch.delivery.is_some()
         || handle.notification.notification_turn

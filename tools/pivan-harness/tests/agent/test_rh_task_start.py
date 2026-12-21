@@ -50,14 +50,14 @@ def test_unsupported_capability_never_suggests_another_launcher():
     assert "upgrade app/runtime together, never use another launch API" in message
 
 
-@pytest.mark.parametrize("model,thinking,operator,action", [
-    ("missing", None, "latest", "nonempty provider/model"),
-    (None, "invalid", "latest", "Choose a Pi thinking level"),
-    ("provider/model", None, None, "operator-message immediate start"),
+@pytest.mark.parametrize("model,thinking,chain,action", [
+    ("missing", None, False, "nonempty provider/model"),
+    (None, "invalid", False, "Choose a Pi thinking level"),
+    ("provider/model", None, True, "not chain actions"),
 ])
-def test_selection_refusal_explains_how_to_fix_input(model, thinking, operator, action):
+def test_selection_refusal_explains_how_to_fix_input(model, thinking, chain, action):
     with pytest.raises(SelectionError, match=action):
-        parse_selection(model, thinking, operator, False)
+        parse_selection(model, thinking, chain)
 
 
 def test_creator_cli_waiting_on_idle_producer_observes_its_outcome(tmp_path, monkeypatch):
@@ -128,6 +128,40 @@ def test_unclassified_errors_never_echo_private_text(monkeypatch, capsys, error,
     assert result["status"] == "rejected"
     if not operator:
         assert result["reason"] == "unclassified-failure"
+
+
+@pytest.mark.parametrize("resume", [False, True])
+@pytest.mark.parametrize("grant,capability", [(False, False), (True, False), (True, True)])
+def test_coordinator_choices_require_a_grant_and_capability(monkeypatch, capsys, start, tmp_path, resume, grant, capability):
+    from task_start import delegated_request
+
+    main, shell = start
+    calls = []
+    adapters = delegated_request.__globals__
+    directory = tmp_path / "session-watch-v1"
+    context = {"coordinatorStart": 1, "startSelection": 1}
+    if capability:
+        context["coordinatorSelection"] = 1
+    monkeypatch.setitem(adapters, "watch_inbox", lambda: directory)
+    monkeypatch.setitem(adapters, "read_record", lambda _path: context)
+    monkeypatch.setitem(adapters, "watch_request", lambda *_args, **_kwargs: {
+        "status": "ok", "enabled": grant, "grantId": "f" * 32 if grant else None,
+    })
+    def submit(*args, **kwargs):
+        calls.append((args, kwargs))
+        return {"status": "started"}
+    monkeypatch.setitem(adapters, "submit", submit)
+    monkeypatch.setitem(shell, "handoff", lambda *_: pytest.fail("must not fall back"))
+    monkeypatch.setattr(sys, "argv", ["task-start", "/canonical", "--model", "fixture/model", "--thinking-level", "high"] + (["--resume"] if resume else []))
+    accepted = grant and capability
+    assert main() == (0 if accepted else 1)
+    assert json.loads(capsys.readouterr().out)["status"] == ("started" if accepted else "rejected")
+    if accepted:
+        assert calls == [((tmp_path, context, Path("/canonical"), "resume" if resume else "start", 15,
+                           {"model": {"provider": "fixture", "id": "model"}, "thinkingLevel": "high"}, False),
+                          {"grant_id": "f" * 32})]
+    else:
+        assert calls == []
 
 
 @pytest.mark.parametrize("status", ["unknown", "claimed", "launching", "started", "rejected", "skipped"])

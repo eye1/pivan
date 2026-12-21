@@ -684,6 +684,9 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
 
       await currentRun(task, runId, previousPiSession, scheduler.piSessionPath);
       const history = await piRpcLoadSessionActivity(sessionPath);
+      const selection = taskStartClaim
+        ? await verifyAutomaticStart(task, taskStartClaim)
+        : undefined;
       await currentRun(task, runId, previousPiSession, scheduler.piSessionPath);
       facts.connecting(rpcSessionId);
       const cockpitSessionId = await launchKanbanResume(
@@ -699,6 +702,33 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
         defaultModel: ports.preferences.defaultModel(),
         defaultThinking: ports.preferences.defaultThinking(),
       });
+      let executionModel = scheduler.executionModel;
+      if (selection?.model) {
+        const label = formatPiModelLabel(selection.model);
+        try {
+          await sessions.setExplicitModel(rpcSessionId, selection.model);
+          executionModel = `${label} (explicit Resume override)`;
+        } catch (error) {
+          throw Object.assign(
+            new Error(
+              `Requested model ${label} could not be confirmed; no task input was sent. Preserve the session for recovery.`,
+            ),
+            { cause: error },
+          );
+        }
+      }
+      if (selection?.thinkingLevel) {
+        try {
+          await sessions.setExplicitThinking(rpcSessionId, selection.thinkingLevel);
+        } catch (error) {
+          throw Object.assign(
+            new Error(
+              `Requested thinking level ${selection.thinkingLevel} could not be confirmed; no task input was sent. Preserve the session for recovery.`,
+            ),
+            { cause: error },
+          );
+        }
+      }
       const autoPromptDecision = sendContinue
         ? deriveResumeContinueDecision(history.entries)
         : { shouldSend: false, reason: "the session was idle when it was last open" };
@@ -741,7 +771,7 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
           piSessionPath: sessionPath,
           continuationOf: previousPiSession,
           firstImplementationPivanVersion,
-          executionModel: scheduler.executionModel,
+          executionModel,
           stopReason: reconciliationRequest?.lastOutcome ?? scheduler.stopReason,
           lastOutcome: autoPromptDecision.shouldSend
             ? `Resumed preserved AI session file ${sessionPath} for run ${runId} in clean GUI Pi RPC session ${rpcSessionId} / cockpit ${cockpitSessionId} and sent \`${resumeInput}\`.`
