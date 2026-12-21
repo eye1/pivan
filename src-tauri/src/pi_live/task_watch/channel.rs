@@ -66,6 +66,16 @@ pub(super) struct Route {
     decision: bool,
 }
 
+impl Route {
+    pub(super) fn queued_receipt(&self, busy: bool) -> Value {
+        let route = if busy { "steer" } else { "prompt" };
+        json!({
+            "status":"ok", "delivery":"queued", "route":route,
+            "sessionId":self.target, (self.key):self.reference,
+        })
+    }
+}
+
 type Handles = std::collections::HashMap<String, PiRpcSessionHandle>;
 
 #[derive(Debug)]
@@ -391,8 +401,7 @@ fn apply(
             }) {
                 return Err("Target session inbox is full; wait for it to drain before sending a new message".into());
             }
-            let key = route.key;
-            let receipt = json!({"status":"ok", "delivery":"queued", "sessionId":route.target, (key):route.reference});
+            let receipt = route.queued_receipt(handle.notification.busy);
             return Ok((receipt, Some(FollowUp::Deliver(route.target))));
         }
     };

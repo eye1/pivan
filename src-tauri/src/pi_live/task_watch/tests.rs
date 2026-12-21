@@ -144,33 +144,84 @@ fn messages_and_mixed_deliveries_report_normal_error_and_stop() {
 }
 
 #[test]
-fn a_message_replaces_the_prior_reply_but_a_watch_event_does_not() {
-    let mut turn = Turn::default();
-    for (input, expected) in [
-        (Input::WatchEvents, "real"),
-        (Input::TaskMessage, "injected"),
+fn idle_reports_the_latest_steer_reply_not_a_follow_up_reply() {
+    let binding = Binding {
+        workspace: String::new(),
+        transcript: "/worker.jsonl".into(),
+        store: PathBuf::new(),
+    };
+    for (case, tools, inputs, expected) in [
+        (
+            "mid-run steer",
+            true,
+            &[Input::TaskMessage][..],
+            "message reply",
+        ),
+        (
+            "last-turn steer",
+            false,
+            &[Input::TaskMessage][..],
+            "message reply",
+        ),
+        (
+            "steer then event follow-up",
+            true,
+            &[Input::TaskMessage, Input::WatchEvents][..],
+            "message reply",
+        ),
+        (
+            "watch follow-up only",
+            false,
+            &[Input::WatchEvents][..],
+            "original reply",
+        ),
     ] {
+        let mut turn = Turn::default();
+        let user = json!({"type":"message_start","message":{"role":"user"}});
         turn.observe(&json!({"type":"agent_start"}), Input::Direct);
+        turn.observe(&user, Input::Direct);
+        let tool_results = if tools {
+            json!([{"role":"toolResult"}])
+        } else {
+            json!([])
+        };
         turn.observe(
-            &json!({"type":"message_start","message":{"role":"user"}}),
+            &json!({"type":"turn_end","message":{"role":"assistant","content":"original reply"},"toolResults":tool_results}),
             Input::Direct,
         );
+        let mut last_assistant = json!(null);
+        for &input in inputs {
+            turn.observe(&json!({"type":"turn_start"}), Input::Direct);
+            turn.observe(&user, input);
+            let reply = if input == Input::TaskMessage {
+                "message reply"
+            } else {
+                "watch reply"
+            };
+            last_assistant = json!({"role":"assistant","content":reply});
+            turn.observe(
+                &json!({"type":"turn_end","message":last_assistant}),
+                Input::Direct,
+            );
+        }
         turn.observe(
-            &json!({"type":"message_end","message":{"role":"assistant","content":"real"}}),
+            &json!({"type":"agent_end","messages":[last_assistant]}),
             Input::Direct,
         );
-        turn.observe(
-            &json!({"type":"message_start","message":{"role":"user"}}),
-            input,
+        assert!(turn.injected(), "{case}");
+        let (ending, response) = turn.settle(false).expect(case);
+        let idle = idle_event(
+            &binding,
+            String::new(),
+            None,
+            "worker",
+            Role::Implementation,
+            ending,
+            response,
         );
-        turn.observe(
-            &json!({"type":"message_end","message":{"role":"assistant","content":"injected"}}),
-            Input::Direct,
-        );
-        assert!(turn.injected());
-        assert!(!turn.event_only());
-        assert_eq!(turn.settle(false).unwrap().1.text, expected);
-        assert!(turn.settle(false).is_none());
+        assert_eq!(idle.kind, "session.idle", "{case}");
+        assert_eq!(idle.payload.last_response, expected, "{case}");
+        assert!(turn.settle(false).is_none(), "{case}");
     }
 }
 

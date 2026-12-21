@@ -257,23 +257,27 @@ fn live_creator_messages_follow_the_callers_grant_and_exact_request() {
         ..binding.clone()
     })
     .is_err());
-    for decision in [false, true] {
+    for (decision, busy, route) in [(false, false, "prompt"), (true, true, "steer")] {
         if decision {
             set_grant(&state);
         }
-        let (receipt, wake) = with_binding(&binding).unwrap();
-        assert!(matches!(wake, Some(FollowUp::Deliver(target)) if target == creator));
-        assert_eq!(receipt["creatorRequestId"], request);
-        let queued = state
+        state
             .0
             .lock()
             .unwrap()
             .get_mut(&creator)
             .unwrap()
-            .task_watch
-            .queued
-            .pop()
-            .unwrap();
+            .notification
+            .busy = busy;
+        let (receipt, wake) = with_binding(&binding).unwrap();
+        assert!(matches!(wake, Some(FollowUp::Deliver(target)) if target == creator));
+        assert_eq!(receipt["creatorRequestId"], request);
+        assert_eq!(receipt["delivery"], "queued");
+        assert_eq!(receipt["route"], route);
+        let mut handles = state.0.lock().unwrap();
+        let handle = handles.get_mut(&creator).unwrap();
+        handle.notification.busy = false;
+        let queued = handle.task_watch.queued.pop().unwrap();
         assert!(
             matches!(queued, Queued::Message { sender, text, decision: actual } if sender == "caller" && text.starts_with("Questionnaire answers:") && actual == decision)
         );

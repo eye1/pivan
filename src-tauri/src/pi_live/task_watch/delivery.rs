@@ -22,6 +22,13 @@ pub(super) enum Queued {
     },
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum DeliveryRoute {
+    Prompt,
+    Steer,
+    FollowUp,
+}
+
 pub(super) struct Delivery {
     id: String,
     prompt: String,
@@ -29,7 +36,7 @@ pub(super) struct Delivery {
     entries: Vec<Queued>,
     retained: Vec<IdleEvent>,
     sequence: u64,
-    was_busy: bool,
+    route: DeliveryRoute,
 }
 
 pub(super) fn delivery_input(entries: &[Queued]) -> Input {
@@ -242,15 +249,26 @@ fn send(
     retained: Vec<IdleEvent>,
     was_busy: bool,
 ) -> Result<(), String> {
-    let entries = std::mem::take(&mut handle.task_watch.queued);
+    let mut entries = std::mem::take(&mut handle.task_watch.queued);
+    let route = if !was_busy {
+        DeliveryRoute::Prompt
+    } else if delivery_input(&entries) == Input::TaskMessage {
+        let (messages, events) = entries
+            .into_iter()
+            .partition(|entry| matches!(entry, Queued::Message { .. }));
+        entries = messages;
+        handle.task_watch.queued = events;
+        DeliveryRoute::Steer
+    } else {
+        DeliveryRoute::FollowUp
+    };
     let (prompt, display) = render(&entries, &retained)?;
     let id = format!("task-session-{}", uuid::Uuid::new_v4());
     let mut command = json!({"type":"prompt", "id":id, "message":prompt});
-    if was_busy {
-        command
-            .as_object_mut()
-            .ok_or("Invalid task session prompt")?
-            .insert("streamingBehavior".into(), json!("followUp"));
+    match route {
+        DeliveryRoute::Prompt => {}
+        DeliveryRoute::Steer => command["streamingBehavior"] = json!("steer"),
+        DeliveryRoute::FollowUp => command["streamingBehavior"] = json!("followUp"),
     }
     handle.task_watch.delivery = Some(Delivery {
         id,
@@ -259,7 +277,7 @@ fn send(
         entries,
         retained,
         sequence: 0,
-        was_busy,
+        route,
     });
     if handle.write_stdin(&command.to_string()).is_err() {
         handle.task_watch.retain_undelivered();
@@ -270,6 +288,47 @@ fn send(
         delivery.sequence = handle.notification.sequence;
     }
     Ok(())
+}
+
+fn remove_cleared_prompt(value: &mut Value, path: &str, prompt: &str) -> bool {
+    let Some(items) = value.pointer_mut(path).and_then(Value::as_array_mut) else {
+        return false;
+    };
+    let before = items.len();
+    items.retain(|item| item.as_str() != Some(prompt));
+    items.len() != before
+}
+
+impl WatchSession {
+    fn clear_delivery(&mut self, value: &mut Value) -> Option<String> {
+        let delivery = self.delivery.as_ref()?;
+        let cleared_follow_up = remove_cleared_prompt(value, "/data/followUp", &delivery.prompt);
+        let cleared_steer = delivery.route == DeliveryRoute::Steer
+            && remove_cleared_prompt(value, "/data/steering", &delivery.prompt);
+        if !cleared_follow_up && !cleared_steer {
+            return None;
+        }
+        let delivery = self.delivery.take()?;
+        if delivery.route != DeliveryRoute::Steer {
+            self.queued.splice(0..0, delivery.entries);
+            self.restore_pending |= !delivery.retained.is_empty();
+            return None;
+        }
+        let senders = delivery
+            .entries
+            .iter()
+            .filter_map(|entry| match entry {
+                Queued::Message { sender, .. } => Some(sender.as_str()),
+                Queued::Event(_) => None,
+            })
+            .collect::<std::collections::BTreeSet<_>>()
+            .into_iter()
+            .collect::<Vec<_>>()
+            .join(", ");
+        Some(format!(
+            "Queue cleared. Dropped task messages from: {senders}."
+        ))
+    }
 }
 
 impl PiRpcSessionHandle {
@@ -314,7 +373,9 @@ impl PiRpcSessionHandle {
             }
         } else if failed {
             if let Some(delivery) = &self.task_watch.delivery {
-                if !delivery.was_busy && self.notification.sequence == delivery.sequence {
+                if delivery.route == DeliveryRoute::Prompt
+                    && self.notification.sequence == delivery.sequence
+                {
                     self.notification.busy = false;
                 }
             }
@@ -324,20 +385,8 @@ impl PiRpcSessionHandle {
             && value["command"] == "clear_queue"
             && value["success"] == true
         {
-            if let Some(delivery) = &self.task_watch.delivery {
-                if let Some(items) = value
-                    .pointer_mut("/data/followUp")
-                    .and_then(Value::as_array_mut)
-                {
-                    let before = items.len();
-                    items.retain(|item| item.as_str() != Some(&delivery.prompt));
-                    if items.len() != before {
-                        if let Some(delivery) = self.task_watch.delivery.take() {
-                            self.task_watch.queued.splice(0..0, delivery.entries);
-                            self.task_watch.restore_pending |= !delivery.retained.is_empty();
-                        }
-                    }
-                }
+            if let Some(notice) = self.task_watch.clear_delivery(value) {
+                diagnostic(emitter, sid, notice);
             }
         }
         self.task_watch.turn.observe(value, input);
