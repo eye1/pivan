@@ -4,7 +4,7 @@ import type { KanbanStartSessionOverrides } from "../domain/startIntent";
 import type { KanbanRunCapabilities } from "./runCapabilities";
 
 export async function applyResumeSelection(
-  { sessions, codecs }: Pick<KanbanRunCapabilities, "sessions" | "codecs">,
+  { sessions, preferences }: Pick<KanbanRunCapabilities, "sessions" | "preferences">,
   sessionId: string,
   selection: KanbanStartSessionOverrides,
 ): Promise<string | undefined> {
@@ -21,7 +21,7 @@ export async function applyResumeSelection(
     }
   };
   const { model, thinkingLevel } = selection;
-  const label = model && codecs.modelLabel(model);
+  const label = model && preferences.modelLabel(model);
   if (model) await confirm(`model ${label}`, () => sessions.setExplicitModel(sessionId, model));
   if (thinkingLevel) {
     await confirm(`thinking level ${thinkingLevel}`, () =>
