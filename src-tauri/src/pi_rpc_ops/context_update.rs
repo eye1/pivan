@@ -1,8 +1,8 @@
 use super::{
-    current_workspace_root, pivan_repositories_root, pivan_worktrees_root,
-    shell_context::write_pi_rpc_shell_context_file, task_watch, PiRpcSessionHandle,
-    PiRpcShellContextInput, APP_SUPPORT_HOME_ERROR,
+    current_workspace_root, shell_context::write_pi_rpc_shell_context_file, task_watch,
+    PiRpcSessionHandle, PiRpcShellContextInput, APP_SUPPORT_HOME_ERROR,
 };
+use crate::app_paths::{pivan_repositories_root, pivan_worktrees_root};
 use std::{
     collections::HashMap,
     path::Path,

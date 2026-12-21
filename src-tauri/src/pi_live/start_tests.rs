@@ -1,10 +1,14 @@
+use super::live_process::{register_session_handle, stop_child};
+use super::session_launch::{NativeStartup, PreparedSession};
 use super::*;
 use crate::test_support::{env_guard, IsolatedWorkspaceRootGuard};
 use pivan_application::pi_live::Startup;
 use serde_json::json;
 use std::os::unix::{fs::PermissionsExt, process::CommandExt};
+use std::process::{Command, Stdio};
 use std::time::Duration;
 use tauri::test::{mock_builder, mock_context, noop_assets, MockRuntime};
+use tauri::Manager;
 
 struct Fixture {
     root: tempfile::TempDir,

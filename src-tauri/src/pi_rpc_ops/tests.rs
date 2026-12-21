@@ -1,25 +1,37 @@
+use super::boundary_assets::materialize_pivan_tool_boundary_guard;
 use super::events::{
     finalize_pending_file_edit, finalized_edit_diff_payload, pending_file_edit,
     pending_file_edit_from_args_json, PendingFileEdit,
 };
+use super::launch_origin::LaunchOrigin;
+use super::live_process::run_stderr_event_loop;
 use super::prompt_context::{
     pi_rpc_command_args, session_command_args, OPERATOR_STOP_MESSAGES, QUESTIONNAIRE_CLARIFICATION,
 };
+use super::session_catalog::materialize_pivan_session_catalog;
+use super::session_launch::{
+    append_claude_code_extension, assemble_session_command, format_pi_spawn_error,
+    pi_rpc_child_path, spawn_rpc_session, PiRpcStartRequest, SessionCommandEnvironment,
+};
 use super::shell_context::tests::{test_task_scratch, write_kanban};
-use super::wire::map_raw_event;
+use super::wire::{map_raw_event, terminal_error_message_from_stderr_line};
 use super::*;
+use crate::app_paths::{pivan_repositories_root, pivan_worktrees_root};
 use crate::pi_attachments::{create_temp_image_attachment, delete_temp_image_attachment};
 use crate::pi_history::load_session_activity;
 use crate::pi_protocol::input_path;
+use crate::pi_runtime;
 use crate::test_support::{env_guard, HomeGuard};
 use base64::Engine;
 use pivan_domain::pi_history::attachments::PiRpcPromptImageInput;
 use pivan_domain::pi_history::protocol::assistant_failure;
+use pivan_domain::pi_live::PiRpcEvent;
 use pivan_domain::pi_live::{
     final_tool_call_args_and_name, streaming_tool_call_update_id, PiRpcSkippedReason,
     ToolCallAccumulatorEntry, TOOL_CALL_STREAM_EMIT_MIN_BYTES,
 };
 use std::ffi::OsString;
+use std::process::{Command, Stdio};
 use tempfile::tempdir;
 
 struct EnvVarGuard {

@@ -1,4 +1,7 @@
-use super::{EventLoopEmitter, NativeLiveStream, PiRpcSessionHandle};
+use super::{
+    launch_origin::LaunchOrigin, live_process::NativeLiveStream, session_launch::NativeStartup,
+    EventLoopEmitter, PiRpcSessionHandle,
+};
 use pivan_domain::pi_live::task_watch::{
     turn::{self, Turn},
     IdleEvent, Payload, Role, Source,
@@ -166,7 +169,7 @@ pub(super) fn diagnostic<R: Runtime>(emitter: &EventLoopEmitter<R>, sid: &str, e
     progress(emitter, sid, "task_session_diagnostic", error);
 }
 
-pub(super) fn start<R: Runtime>(startup: &super::NativeStartup<'_, R>, transcript: &str) {
+pub(super) fn start<R: Runtime>(startup: &NativeStartup<'_, R>, transcript: &str) {
     let emitter = EventLoopEmitter::new(
         startup.app_handle.clone(),
         startup.session_id.to_owned(),
@@ -188,7 +191,7 @@ pub(super) fn start<R: Runtime>(startup: &super::NativeStartup<'_, R>, transcrip
             startup.session_id.to_owned(),
         ));
         handle.task_watch.startup_input_pending = startup.session_prompt.is_some();
-        if let super::LaunchOrigin::Creator(claim) = startup.origin {
+        if let LaunchOrigin::Creator(claim) = startup.origin {
             let binding = handles.get(&claim.session_id).and_then(|origin| {
                 let binding = origin.task_watch.binding()?;
                 let subscribe = origin

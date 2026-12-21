@@ -1,8 +1,16 @@
+use super::live_process::{
+    register_session_handle, remove_session_handle, run_stdout_event_loop, stop_child,
+    NativeInstallation, NativeLiveStream,
+};
 use super::*;
+use pivan_application::pi_live::{LiveStream, StreamItem};
+use pivan_domain::pi_live::PiRpcEvent;
+use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use std::time::Duration;
 use tauri::test::{mock_builder, mock_context, noop_assets};
 use tauri::Listener;
+use tauri::Manager;
 
 #[test]
 fn read_tool_paths_use_the_worker_origin_without_rewriting_arguments() {
