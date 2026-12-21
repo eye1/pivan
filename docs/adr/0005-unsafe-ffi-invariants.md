@@ -66,6 +66,15 @@ Every production `unsafe` block relies on the invariant stated here for its call
 - Reviewing an `unsafe` change means checking that the invariant above still holds, not rereading each call site. The check proves only that a reason is recorded; review proves that it is right.
 - Unsafe call records do not grant an exception to the independent [locking boundary check](../git-workflows.md#locking-boundary-check).
 
+## Needs-you notification FFI
+
+The setup hook registers a process-lifetime C callback once on the main thread.
+The posting worker keeps both `CString`s live for the call; Objective-C copies
+them to `NSString`s before any asynchronous use. The click callback borrows the
+non-null, NUL-terminated UTF-8 argument only while decoding the owned target.
+Window operations are dispatched to the main thread. No callback borrows the
+posting worker's stack.
+
 ## Code location
 
 - `src-tauri/src/app_operations.rs` — `kill`
@@ -83,6 +92,7 @@ Every production `unsafe` block relies on the invariant stated here for its call
 - `src-tauri/src/lifecycle_diagnostics.rs` — `pivan_lifecycle_observe`, `pivan_lifecycle_os_version`
 - `src-tauri/src/managed_git_tools.rs` — `getuid`
 - `src-tauri/src/memory_footprint.rs` — `fcntl`, `proc_pid_rusage`, `extern "C"`
+- `src-tauri/src/needs_you/macos.rs` — `from_ptr`, `pivan_needs_you_install`, `pivan_needs_you_post`
 - `src-tauri/src/pi_attachments/temp_storage.rs` — `from_raw_fd`, `geteuid`, `mkdirat`, `openat`, `unlinkat`
 - `src-tauri/src/pi_live/connection_recovery.rs` — `pivan_connection_fixture_wake`, `pivan_connection_observe`
 - `src-tauri/src/pi_live/connection_recovery/connectivity.rs` — `pivan_connection_resolve`

@@ -104,6 +104,12 @@ function configureNative(
       case "get_kanban_auto_continue":
         expect(args).toBeUndefined();
         return { cap: 0, escalationModel: null };
+      case "get_needs_you_notifications":
+        expect(args).toBeUndefined();
+        return true;
+      case "set_needs_you_notifications":
+        expect(args).toEqual({ enabled: false });
+        return false;
       case "get_task_cleanup_preferences":
         expect(args).toBeUndefined();
         return {
@@ -348,6 +354,13 @@ describe("actual app shell composition", () => {
     });
     await waitFor(() => expect(sourceChoice).toBeEnabled());
     expect(sourceChoice).not.toBeChecked();
+    const notifications = within(settings).getByRole("checkbox", {
+      name: "Needs-you notifications",
+    });
+    await waitFor(() => expect(notifications).toBeChecked());
+    fireEvent.click(notifications);
+    await waitFor(() => expect(notifications).not.toBeChecked());
+    expect(invoked("set_needs_you_notifications")).toBe(true);
     const autoContinue = within(settings).getByRole("combobox", { name: "Automatic continues" });
     await waitFor(() => expect(autoContinue).toHaveValue("0"));
     expect(autoContinue).toBeEnabled();

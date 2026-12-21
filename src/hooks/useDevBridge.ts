@@ -98,6 +98,7 @@ export function useDevBridge(kanbanVisible = false) {
         case "git-background-smoke":
         case "protected-report-smoke":
         case "edit-shortcuts-smoke":
+        case "needs-you-click-smoke":
         case "reply-copy-smoke":
         case "kanban-velocity-smoke":
           return handleDevBridgeSmoke(command, smoke);

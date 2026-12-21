@@ -63,6 +63,7 @@ A native **Operator decision via coordinator S** session notice carries scoped o
 ### Coordinator work
 
 When the operator gives you a goal and autonomy and enables **Act as operator**, pursue the goal through delivery within those bounds. Delegate with `task-create-session`, manage watches with `task-subscribe` and `task-subscriptions`, and use `session.idle` events. Send nudges or decisions with `task-message` and record decisions in the epic trace. Choose work in waves when it helps: sequence dependencies and let independent tasks run together. Waves are your judgment, not a feature or a grant. When delegation ends, return to ordinary authority.
+The live-session macOS notification command is listed in `pivan-harness notify --help`.
 In scope reviews, push for ambitious outcomes with the [lightest mechanism that fits the work](../pragmatic-engineering/SKILL.md#the-cheapest-mechanism-is-none).
 
 ## Active execution rhythm

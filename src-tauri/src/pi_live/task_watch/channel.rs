@@ -44,6 +44,11 @@ enum Request {
         role: Option<Role>,
     },
     Message(Message),
+    Notify {
+        task: Option<String>,
+        session: Option<String>,
+        text: String,
+    },
 }
 
 #[derive(Deserialize)]
@@ -83,6 +88,7 @@ type Handles = std::collections::HashMap<String, PiRpcSessionHandle>;
 enum FollowUp {
     Deliver(String),
     Close(close::Offer),
+    Notify(crate::needs_you::Notification),
 }
 
 pub(super) fn read_json(path: &Path, limit: usize) -> Result<Value, String> {
@@ -217,7 +223,8 @@ pub(in super::super) fn attach<R: Runtime>(
     write_json(
         &directory.join("session-close.json"),
         &json!({"sessionClose":1}),
-    )
+    )?;
+    write_json(&directory.join("notify.json"), &json!({"sessionNotify":1}))
 }
 
 fn request_id(name: &str) -> Option<&str> {
@@ -264,6 +271,14 @@ fn drain<R: Runtime>(
             Some(FollowUp::Deliver(target)) => delivery::schedule(state, emitter, &target),
             Some(FollowUp::Close(offer)) => {
                 offer.dispatch(state, emitter, outcome);
+                continue;
+            }
+            Some(FollowUp::Notify(notification)) => {
+                tauri::async_runtime::spawn_blocking(move || {
+                    if let Err(error) = write_json(&outcome, &notification.deliver()) {
+                        eprintln!("[needs-you] {error}");
+                    }
+                });
                 continue;
             }
             None => {}
@@ -385,6 +400,16 @@ fn apply(
                 Err(reason) => close::refused(None, &reason),
             }
         }
+        Request::Notify {
+            task,
+            session,
+            text,
+        } => {
+            let target =
+                notification_target(handles, sid, binding, task.as_deref(), session.as_deref())?;
+            let notice = crate::needs_you::Notification::new(target, &text)?;
+            return Ok((Value::Null, Some(FollowUp::Notify(notice))));
+        }
         Request::Message(message) => {
             if message.selection.is_some() || message.coordinator_grant_id.is_some() {
                 return Err(
@@ -407,6 +432,36 @@ fn apply(
         }
     };
     Ok((result, None))
+}
+
+fn notification_target(
+    handles: &Handles,
+    sid: &str,
+    binding: &Binding,
+    task: Option<&str>,
+    session: Option<&str>,
+) -> Result<crate::needs_you::Target, String> {
+    let session_id = session.unwrap_or(sid);
+    let live = handles
+        .get(session_id)
+        .and_then(|handle| handle.task_watch.binding())
+        .is_some_and(|target| target.workspace == binding.workspace);
+    if !live {
+        return Err("No matching live session in this workspace; no notification was sent".into());
+    }
+    let workspace = Path::new(&binding.workspace);
+    let task = match task {
+        Some(path) => Some(task_reference(workspace, path, true)?),
+        None => handles
+            .get(sid)
+            .and_then(|handle| handle.task_path.as_deref())
+            .and_then(|path| task_reference(workspace, path, true).ok()),
+    };
+    Ok(crate::needs_you::Target {
+        workspace: binding.workspace.clone(),
+        session_id: session_id.to_owned(),
+        task,
+    })
 }
 
 impl Message {

@@ -87,6 +87,8 @@
   "save_kanban_auto_continue": ["settings"],
   "get_task_cleanup_preferences": [],
   "save_task_cleanup_preferences": ["policy", "expected_revision"],
+  "get_needs_you_notifications": [],
+  "set_needs_you_notifications": ["enabled"],
   "start_task_retention_scheduler": ["state", "workspace_root", "run_id"],
   "stop_task_retention_scheduler": ["state", "workspace_root", "run_id"],
   "pi_rpc_start_session": [

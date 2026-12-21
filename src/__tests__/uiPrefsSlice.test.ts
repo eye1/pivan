@@ -9,9 +9,7 @@ const { reducer, actions } = uiPrefsSlice;
 
 function makeUiPrefsState(overrides: Partial<UiPrefsState> = {}): UiPrefsState {
   return {
-    kanbanAutoContinue: uiPrefsSlice.getInitialState().kanbanAutoContinue,
-    cleanup: uiPrefsSlice.getInitialState().cleanup,
-    claudeCode: uiPrefsSlice.getInitialState().claudeCode,
+    ...uiPrefsSlice.getInitialState(),
     sidebarView: "tasks",
     filesSubtab: "workspace",
     aiSessionsSubtab: "open",

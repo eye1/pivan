@@ -30,6 +30,7 @@ COMMANDS = {
     "task-unsubscribe": "agent/rh-task-subscriptions.py",
     "task-subscriptions": "agent/rh-task-subscriptions.py",
     "task-message": "agent/rh-task-subscriptions.py",
+    "notify": "agent/rh-notify.py",
     "task-session-close": "agent/rh-task-session-close.py",
     "task-create-name": "agent/rh-task-create-name.py",
     "models": "agent/rh-models.py",
@@ -75,6 +76,7 @@ HELP_GROUPS = (
         ("task-unsubscribe", "Stop watching a task from this conversation."),
         ("task-subscriptions", "List the calling conversation’s watched tasks."),
         ("task-message", "Send direction or a scoped coordinator decision to one live task session."),
+        ("notify", "Ask for the operator’s attention with a macOS notification."),
         ("task-session-close", "Close one created or watched helper tab as coordinator."),
         ("task-create-name", "Set the temporary slug for the current guided Create tab."),
         ("models", "List the live GUI model catalog as JSON (read-only)."),
@@ -569,7 +571,7 @@ def workspace_policy(command: str, args: list[str]) -> str:
         return "none"
     if args in (["--help"], ["-h"]):
         return "help"
-    if command == "kanban-classification-values":
+    if command in {"kanban-classification-values", "notify"}:
         return "optional-cwd"
     if command in WORKSPACE_OPTIONAL:
         return "optional"

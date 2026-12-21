@@ -11,6 +11,7 @@ import { Sidebar } from "./surfaces/Sidebar";
 import { EditorArea } from "./surfaces/EditorArea";
 import { PiSessionShellProvider } from "./surfaces/PiSessionPanel";
 import { SessionRestore } from "./app/SessionRestore";
+import { NeedsYouNavigation } from "./app/NeedsYouNavigation";
 import { EditorKanbanStartFailure } from "./app/EditorKanban";
 import { RemoteCiRepairFailureDialog } from "./app/RemoteCiRepairFailureDialog";
 import { useEditorKanban } from "./app/hooks/useEditorKanban";
@@ -94,6 +95,7 @@ function App() {
   return (
     <PiSessionShellProvider>
       <SessionRestore />
+      <NeedsYouNavigation />
       <div
         className="app-shell"
         style={{

@@ -510,6 +510,60 @@ fn idle_selection_rechecks_grant_scope_and_busy_target_before_use() {
 }
 
 #[test]
+fn notify_uses_caller_defaults_and_rejects_unknown_targets_without_a_grant() {
+    let root = tempfile::tempdir().unwrap();
+    let workspace = root.path().canonicalize().unwrap();
+    let world = crate::test_support::task_world::TaskWorld::new(&workspace);
+    let task_path = world.task("E0001-demo", "T0001-one", "🟡 In progress");
+    let binding = Binding {
+        workspace: workspace.to_str().unwrap().into(),
+        transcript: "/caller.jsonl".into(),
+        store: workspace.join("store.json"),
+    };
+    let state = RpcGlobalState::new();
+    let mut caller = register_fixture_session(&state, "caller");
+    let mut helper = register_fixture_session(&state, "helper");
+    let mut handles = state.0.lock().unwrap();
+    handles.get_mut("helper").unwrap().task_watch.binding = Some(Binding {
+        transcript: "/helper.jsonl".into(),
+        ..binding.clone()
+    });
+    let origin = handles.get_mut("caller").unwrap();
+    origin.task_watch.binding = Some(binding.clone());
+    origin.task_path = Some(task_path.to_str().unwrap().into());
+
+    let mut route = |task: Option<&str>, session: Option<&str>| {
+        apply(
+            &mut handles,
+            "caller",
+            &binding,
+            Request::Notify {
+                task: task.map(str::to_owned),
+                session: session.map(str::to_owned),
+                text: "Fixture reason".into(),
+            },
+        )
+    };
+    let Some(FollowUp::Notify(notice)) = route(None, None).unwrap().1 else {
+        panic!("expected one notification");
+    };
+    assert_eq!(notice.target.session_id, "caller");
+    assert_eq!(
+        notice.target.task.as_deref(),
+        Some("epics/E0001-demo/T0001-one")
+    );
+    let Some(FollowUp::Notify(notice)) = route(None, Some("helper")).unwrap().1 else {
+        panic!("expected one notification to the explicit session");
+    };
+    assert_eq!(notice.target.session_id, "helper");
+    assert!(route(None, Some("missing")).is_err());
+    assert!(route(Some("epics/E0001-demo/T0002-missing"), None).is_err());
+    handles.clear();
+    assert!(caller.wait().unwrap().success());
+    assert!(helper.wait().unwrap().success());
+}
+
+#[test]
 fn exact_target_selection_checks_role_and_rejects_ambiguity() {
     let candidates = [("create", Role::Planning), ("run", Role::Implementation)];
     assert!(select_target(candidates.into_iter(), None)

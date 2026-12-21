@@ -57,6 +57,12 @@
       ]
     },
     {
+      "capability": "needs-you",
+      "layer": "outer",
+      "role": "App-wide notification preference, native delivery and explicit notification-click gesture; no session start or coordinator authority.",
+      "units": ["src/needs_you"]
+    },
+    {
       "capability": "native-edit-menu",
       "layer": "outer",
       "role": "Focused main-webview Select All delegation and exact boolean availability; clipboard/history owners remain unchanged.",
@@ -692,6 +698,7 @@
       "outer:quit-confirmation": "Wire native user-quit interception, managed request state and typed confirmation/dev-fixture commands.",
       "outer:git": "Static command/state/startup wiring to the named native owner (including resolved re-export origin).",
       "outer:native-edit-menu": "Static scoped Select All construction/dispatch/availability; no native history changes, editor state or clipboard data.",
+      "outer:needs-you": "Registers the native click delegate and exposes the app-wide notification preference.",
       "outer:native-platform": "Static command/state/startup wiring to the named native owner (including resolved re-export origin).",
       "outer:pi-auth": "Static command/state/startup wiring to the named native owner (including resolved re-export origin).",
       "outer:pi-history": "Static command/state/startup wiring to the named native owner (including resolved re-export origin).",
@@ -721,6 +728,7 @@
       "outer:workspace": "Fresh configured/selected-root or scaffold-drift observation; no cached authorization."
     },
     "outer:pi-live": {
+      "outer:needs-you": "A live session channel supplies one validated notification target and reason; delivery grants no session or task authority.",
       "outer:bundled-skills": "Working-session preparation obtains a complete app-owned native skill-only package; no broader extension discovery or workspace migration.",
       "outer:pi-history": "Live adapters reuse native tool path lookup and edit input normalization, saved-compaction reads, session grouping, prompt attachments and the shared agent directory. Shared Pi decoding and redaction are domain-owned; no history-to-live authority inversion.",
       "outer:readiness": "Owned Pi process, creator renewal and metadata-helper preparation: installed runtime identity, Pi executable/resources, managed Git/Python/Node child environments, saved resource/integration choices and bounded diagnostic probes; no readiness command dependency or CLI presence refresh.",

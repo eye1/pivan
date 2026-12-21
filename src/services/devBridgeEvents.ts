@@ -93,6 +93,13 @@ export type DevBridgeCommand = RequestFields &
         action: "copy-preview" | "select-preview" | "select-field";
       }
     | {
+        type: "needs-you-click-smoke";
+        expectedInstance: string;
+        expectedWorkspace: string;
+        sessionId: string;
+        task: string | null;
+      }
+    | {
         type: "reply-copy-smoke";
         expectedInstance: string;
         expectedWorkspace: string;

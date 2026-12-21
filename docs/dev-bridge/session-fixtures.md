@@ -115,6 +115,21 @@ enters the list in React. Use `pointerdown` and `pointerup` on the row or close 
 before `click-selector`, then `pointerout` on the list to leave. These development-only
 synthetic events do not move the OS pointer, update CSS hover or generate clicks or focus.
 
+## Needs-you notification click smoke
+
+Use a disposable development app and the offline `pi-fidelity` fixture. After
+opening two sessions, send a raw `needs-you-click-smoke` command with the launch
+receipt's `expectedInstance` and `expectedWorkspace`, the exact target
+`sessionId`, and a workspace-relative `task` (or `null`). Assert that the target
+session becomes selected. Close it and send the same simulated click; assert
+that the task's checklist opens instead. The bridge emits the production
+navigation event without posting to macOS or raising the window.
+
+An unbundled `tauri dev` launch cannot prove native delivery, OS click dispatch,
+focus changes or the installed identity's permission. Exercise the real CLI
+against the fixture's live inbox for the on/off results and inspect captures
+separately from these OS limits.
+
 ## Wake and connectivity recovery
 
 Use the same exact-marker `--source-harness --rpc-fixture pi-measurement` disposable

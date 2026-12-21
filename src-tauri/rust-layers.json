@@ -225,8 +225,8 @@
     },
     {
       "path": "src/lib.rs",
-      "bytes": 14305,
-      "reason": "Shorten Pi RPC registration paths while adding the read-only session-relations command and notifier setup."
+      "bytes": 14478,
+      "reason": "Register the needs-you notification preference commands and native delegate at app composition."
     }
   ]
 }
