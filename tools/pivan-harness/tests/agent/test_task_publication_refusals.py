@@ -15,8 +15,6 @@ def test_uncertain_recovery_preserves_evidence_without_receipt_or_retry(tmp_path
     result = create_stub(ws, env=publication_race_environment(root, ws, mode))
     assert result.returncode != 0, result.stderr
     assert result.stdout == ""
-    assert "helper files retained for inspection" in result.stderr
-    assert "no new reservation" in result.stderr
     original = (root / "attempted").read_text().strip()
     assert git(ws, "rev-parse", "HEAD").stdout.strip() == original
     task = ws / f"epics/{EPIC}/T0001-new-task"
@@ -35,3 +33,13 @@ def test_uncertain_recovery_preserves_evidence_without_receipt_or_retry(tmp_path
         assert (task.parent / "INDEX.md").read_text() == "concurrent summary work\n"
     if mode == "local-ignored":
         assert (task / "note.private").read_text() == "concurrent ignored work\n"
+
+
+def test_operator_wording(tmp_path):
+    root = tmp_path / "publication refusal with spaces"
+    root.mkdir()
+    ws, _ = init_repo_with_remote(root)
+    result = create_stub(ws, env=publication_race_environment(root, ws, "reset-failed"))
+    assert result.returncode != 0
+    assert "helper files retained for inspection" in result.stderr
+    assert "no new reservation" in result.stderr

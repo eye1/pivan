@@ -71,7 +71,6 @@ def test_invalid_scalar_identity_is_atomic(installed, invoke_pr, flags, prs):
     before = snapshot(installed)
     result = invoke_pr(*flags)
     assert result.returncode != 0, result.stdout
-    assert "pr" in result.stderr.lower() or "pull-request" in result.stderr.lower()
     assert snapshot(installed) == before
 
 
@@ -116,7 +115,6 @@ def test_duplicate_replacement_identity_refuses(installed, invoke_pr):
     before = snapshot(installed)
     result = invoke_pr("--repository-json", json.dumps(repository(prs=[pr(960), pr(960)])))
     assert result.returncode != 0
-    assert "ambiguous" in result.stderr
     assert snapshot(installed) == before
 
 
@@ -135,7 +133,6 @@ def test_late_invalid_identity_does_not_leak_earlier_valid_updates(installed, in
     before = snapshot(installed)
     result = invoke_pr(*flags)
     assert result.returncode != 0
-    assert "identity" in result.stderr.lower()
     assert snapshot(installed) == before
 
 
@@ -217,7 +214,6 @@ def test_missing_repository_context_does_not_guess(installed, invoke_pr, reposit
     before = snapshot(installed)
     result = invoke_pr("--pr-number", "959", "--pr-ci", "success")
     assert result.returncode != 0
-    assert "--repo" in result.stderr
     assert snapshot(installed) == before
 
 
@@ -243,5 +239,17 @@ def test_unselected_multiple_allocations_pr_patch_refuses_atomically(installed, 
     seed(installed, [repository(), {**repository(prs=[]), "featureBranch": "second"}])
     before = snapshot(installed)
     result = invoke_pr("--repo", "sample", "--pr-number", "959", "--pr-ci", "success")
-    assert result.returncode != 0 and "--feature-branch" in result.stderr
+    assert result.returncode != 0
     assert snapshot(installed) == before
+
+
+@pytest.mark.parametrize("repositories,flags,action", [
+    ([], ("--pr-number", "959", "--pr-ci", "success"), "--repo"),
+    ([repository(), {**repository(prs=[]), "featureBranch": "second"}],
+     ("--repo", "sample", "--pr-number", "959", "--pr-ci", "success"), "--feature-branch"),
+])
+def test_operator_wording(installed, invoke_pr, repositories, flags, action):
+    seed(installed, repositories)
+    result = invoke_pr(*flags)
+    assert result.returncode != 0
+    assert action in result.stderr

@@ -72,7 +72,6 @@ def test_exhaustion_and_concurrent_last_reservation(tmp_path):
     assert sum(result.returncode == 0 for result in results) == 1
     for result in results:
         if result.returncode:
-            assert "namespace exhausted" in result.stderr
             assert not result.stdout
     assert (epic / "T9999-new-task").is_dir()
     assert not (epic / "T10000-new-task").exists()
@@ -106,6 +105,14 @@ def test_operator_wording(tmp_path, kind, action):
     result = run_reserve(epic, slug)
     assert result.returncode == 1 and not result.stdout
     assert action in result.stderr
+
+
+def test_operator_wording_for_exhausted_namespace(tmp_path):
+    epic = make_epic(tmp_path)
+    (epic / "T9999-existing").mkdir()
+    result = run_reserve(epic)
+    assert result.returncode != 0 and not result.stdout
+    assert "namespace exhausted" in result.stderr
 
 
 def test_symlink_task_refused(tmp_path):
