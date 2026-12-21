@@ -128,13 +128,13 @@ def test_transition_rejects_foreign_workspace_and_exclusive_admission(installed,
     before = path.read_bytes()
     result = command(installed, "kanban-transition", task, "--phase", "qa",
                      "--next-action", "Continue", "--evidence", "proof")
-    assert result.returncode != 0
+    assert result.returncode != 0 and "outside the selected workspace" in result.stderr
     assert path.read_bytes() == before
     fd = os.open(installed[1], os.O_RDONLY | os.O_DIRECTORY)
     try:
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         result = transition(installed)
-        assert result.returncode != 0
+        assert result.returncode != 0 and "admission busy" in result.stderr
     finally:
         os.close(fd)
 
@@ -176,6 +176,7 @@ def test_packaged_assets_dry_run_and_repo_slug(installed, source):
     result = command(installed, "smoke-evidence", "--source-worktree", source,
                      "--task", "T0999", "--label", "Dry run", "--analysis", "Reviewed fixture", "--screenshot", source / "screen shot.png", "--dry-run", "--repo", "other/repo")
     assert result.returncode == 0, result.stderr
+    assert "Deprecated remote-ref options ignored" in result.stderr
     assert "Local smoke evidence:" not in result.stdout
     assert not (source / ".github").exists()
     assert not (installed[1] / "scratch.noindex/E9999/T0999/evidence").exists()
@@ -241,23 +242,3 @@ def test_public_help(installed):
         assert help_result.returncode == 0, help_result.stderr
     assert "--source-worktree" in command(installed, "smoke-evidence", "--help").stdout
     assert "--source-worktree" in command(installed, "pr-smoke-assets", "--help").stdout
-
-
-def test_operator_wording(installed, source, tmp_path):
-    foreign = tmp_path / "foreign"
-    task = foreign / "epics/E9999-fixture/T0999-fixture"
-    task.mkdir(parents=True)
-    (foreign / "AGENTS.md").write_text("# rules")
-    (foreign / "README.md").write_text("# tasks")
-    (task / "kanban.json").write_text(json.dumps(FIXTURE()))
-    outside = command(installed, "kanban-transition", task, "--phase", "qa", "--next-action", "Continue", "--evidence", "proof")
-    assert "outside the selected workspace" in outside.stderr
-    fd = os.open(installed[1], os.O_RDONLY | os.O_DIRECTORY)
-    try:
-        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        assert "admission busy" in transition(installed).stderr
-    finally:
-        os.close(fd)
-    dry = command(installed, "smoke-evidence", "--source-worktree", source, "--task", "T0999", "--label", "Dry run",
-                  "--analysis", "Reviewed fixture", "--screenshot", source / "screen shot.png", "--dry-run", "--repo", "other/repo")
-    assert "Deprecated remote-ref options ignored" in dry.stderr

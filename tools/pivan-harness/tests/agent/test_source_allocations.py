@@ -120,6 +120,7 @@ def test_unproven_dangling_alias_refuses_without_creating_competitor(resources):
     before = (task / "kanban.json").read_bytes(), git(primary, "show-ref")
     result = setup(resources)
     assert result.returncode != 0
+    assert "absent source alias" in result.stderr
     assert ((task / "kanban.json").read_bytes(), git(primary, "show-ref")) == before
     assert os.readlink(alias) == str(target.parent / "unknown-absent")
 
@@ -190,6 +191,7 @@ def test_absent_registration_residue_refuses_without_prune(resources):
     before = (task / "kanban.json").read_bytes(), git(primary, "show-ref")
     result = setup(resources)
     assert result.returncode != 0
+    assert "absent worktree registration remains" in result.stderr
     assert admin.is_dir() and (admin / ownership.NAME).read_bytes() == receipt
     assert ((task / "kanban.json").read_bytes(), git(primary, "show-ref")) == before
     assert not target.exists()
@@ -265,6 +267,7 @@ def test_missing_default_with_multiple_allocations_never_promotes_selection(reso
     before = (task / "kanban.json").read_bytes()
     result = setup(resources)
     assert result.returncode != 0
+    assert "ambiguous source default" in result.stderr
     assert (task / "kanban.json").read_bytes() == before
     for branch in ("t0001-feature", "second-allocation"):
         selected = setup(resources, "--branch", branch)
@@ -302,38 +305,3 @@ def test_allocation_branch_normalization_is_collision_safe(resources):
     assert {git(alias, "branch", "--show-current") for alias in aliases} == set(branches)
     assert (scratch / "source-worktrees/demo").resolve() == target
     assert len(json.loads((task / "kanban.json").read_text())["repositories"]) == 3
-
-
-def test_operator_wording_for_alias_and_registration_residue(resources):
-    import shutil
-    _, task, scratch, _, target, _ = resources
-    reopen(resources)
-    alias = scratch / "source-worktrees/demo"
-    alias.unlink()
-    alias.symlink_to(target.parent / "unknown-absent")
-    assert "absent source alias" in setup(resources).stderr
-    alias.unlink()
-    alias.symlink_to(target)
-    shutil.rmtree(target)
-    assert "absent worktree registration remains" in setup(resources).stderr
-
-
-def test_operator_wording_for_ambiguous_default(resources):
-    _, task, scratch, _, _, _ = resources
-    reopen(resources)
-    assert setup(resources, "--branch", "second-allocation").returncode == 0
-    for alias in (scratch / "source-worktree", scratch / "source-worktrees/demo"):
-        alias.unlink()
-    assert "ambiguous source default" in setup(resources).stderr
-
-
-def test_operator_wording_for_busy_task_folder(resources):
-    import fcntl
-    _, task, _, _, _, _ = resources
-    reopen(resources)
-    fd = os.open(task, os.O_RDONLY | os.O_DIRECTORY)
-    try:
-        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        assert "Task folder is busy" in setup(resources).stderr
-    finally:
-        os.close(fd)

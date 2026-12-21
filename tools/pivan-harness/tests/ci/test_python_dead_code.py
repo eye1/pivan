@@ -48,10 +48,6 @@ def candidate_report(repo):
     return json.loads(result.stdout)
 
 
-def findings(repo):
-    return {(entry["path"], entry["kind"], entry["symbol"]) for entry in candidate_report(repo)["entries"]}
-
-
 def accept(repo, disposition="debt"):
     config = candidate_report(repo)
     for entry in config["entries"]:
@@ -66,14 +62,14 @@ def test_test_only_calls_aliases_and_imports_are_not_production_usage(repo):
     put(repo, "tests/support.py", "from helper import uniquely_test_consumed\nuniquely_test_consumed()\n")
     result = invoke(repo)
     assert result.returncode == 3, result.stderr
-    assert findings(repo) == {("helper.py", "function", "uniquely_test_consumed")}
+    assert "helper.py:1: NEW function uniquely_test_consumed " in result.stdout
+    assert "production=1 excluded-tests/support=2 findings=1 " in result.stdout
     paths, excluded = check.inventory(repo)
-    assert paths == ["helper.py"]
-    assert set(excluded) == {"tests/test_helper.py", "tests/support.py"}
+    assert paths == ["helper.py"] and set(excluded) == {"tests/test_helper.py", "tests/support.py"}
     put(repo, "caller.py", "from helper import uniquely_test_consumed\nprint(uniquely_test_consumed())\n")
     result = invoke(repo)
     assert result.returncode == 0, result.stderr
-    assert not findings(repo)
+    assert "findings=0 " in result.stdout
 
 
 def test_unused_class_and_function_are_reported_without_execution(repo):
@@ -82,7 +78,8 @@ def test_unused_class_and_function_are_reported_without_execution(repo):
                           "class UnusedClass:\n    pass\ndef unused_function():\n    return 1\n")
     result = invoke(repo)
     assert result.returncode == 3
-    assert {("unused.py", "class", "UnusedClass"), ("unused.py", "function", "unused_function")} <= findings(repo)
+    assert "unused.py:3: NEW class UnusedClass " in result.stdout
+    assert "unused.py:5: NEW function unused_function " in result.stdout
     assert not marker.exists()
 
 
@@ -94,7 +91,9 @@ def test_exact_disposition_never_accepts_same_named_new_finding(repo, dispositio
     put(repo, "new.py", "def same_name():\n    return 1\n")
     result = invoke(repo)
     assert result.returncode == 3
-    assert findings(repo) == {("old.py", "function", "same_name"), ("new.py", "function", "same_name")}
+    assert f"old.py:1: {disposition} function same_name " in result.stdout
+    assert "new.py:1: NEW function same_name " in result.stdout
+    assert "findings=2 " in result.stdout
 
 
 def test_changed_baseline_and_now_used_finding_are_stale(repo):
@@ -103,12 +102,13 @@ def test_changed_baseline_and_now_used_finding_are_stale(repo):
     put(repo, "source.py", "def stale_helper():\n    return 2\n")
     result = invoke(repo)
     assert result.returncode == 3
-    (current,) = candidate_report(repo)["entries"]
-    assert current["symbol"] == accepted["symbol"] == "stale_helper"
-    assert check.identity(current) != check.identity(accepted)
+    assert "STALE: source.py function stale_helper" in result.stdout
+    finding, = (line for line in result.stdout.splitlines() if line.startswith("source.py:1: NEW function stale_helper "))
+    assert f"sha256={accepted['fingerprint']}" not in finding
     put(repo, "source.py", "def stale_helper():\n    return 1\nstale_helper()\n")
-    assert invoke(repo).returncode == 3
-    assert not findings(repo)
+    result = invoke(repo)
+    assert result.returncode == 3 and "findings=0 " in result.stdout
+    assert "STALE: source.py function stale_helper" in result.stdout
 
 
 def test_cross_module_name_use_requires_stale_disposition_maintenance(repo):
@@ -123,7 +123,8 @@ def test_cross_module_name_use_requires_stale_disposition_maintenance(repo):
     put(repo, "caller.py", "import new\nprint(new.discover())\n")
     result = invoke(repo)
     assert result.returncode == 3, result.stderr
-    assert not findings(repo)
+    assert "findings=0 " in result.stdout
+    assert "STALE: old.py function discover" in result.stdout
     assert (repo / "old.py").read_text() == original
 
     config["entries"].clear()
@@ -134,7 +135,9 @@ def test_cross_module_name_use_requires_stale_disposition_maintenance(repo):
     put(repo, "caller.py", "print('no production discover call')\n")
     result = invoke(repo)
     assert result.returncode == 3, result.stderr
-    assert findings(repo) == {("old.py", "function", "discover"), ("new.py", "function", "discover")}
+    assert "old.py:1: NEW function discover " in result.stdout
+    assert "new.py:1: NEW function discover " in result.stdout
+    assert "findings=2 " in result.stdout
 
 
 def test_unrelated_line_movement_retains_content_identity(repo):
@@ -163,18 +166,21 @@ def test_worktree_additions_and_staged_deletions(repo):
     assert invoke(repo).returncode == 0
     path.unlink()
     put(repo, "new.py", "def newly_unused():\n    return 1\n")
-    assert invoke(repo).returncode == 1
+    result = invoke(repo)
+    assert result.returncode == 1 and "stage intentional deletions" in result.stderr
     subprocess.run(["git", "-C", str(repo), "add", "-u"], check=True)
-    assert invoke(repo).returncode == 3
-    assert findings(repo) == {("new.py", "function", "newly_unused")}
+    result = invoke(repo)
+    assert result.returncode == 3 and "new.py:1: NEW function newly_unused " in result.stdout
+    assert "findings=1 " in result.stdout
 
 
 def test_test_fixtures_are_excluded_but_live_pytest_plugin_is_not(repo):
     for path in ["conftest.py", "src-tauri/test-fixtures/driver.py", "fixtures/support.py"]:
         put(repo, path, "this is not valid Python and must not be parsed")
     put(repo, "scripts/plugin.py", "def pytest_addoption(parser):\n    parser.addoption('--sample')\n")
-    assert invoke(repo).returncode == 3
-    assert findings(repo) == {("scripts/plugin.py", "function", "pytest_addoption")}
+    result = invoke(repo)
+    assert result.returncode == 3 and "scripts/plugin.py:1: NEW function pytest_addoption " in result.stdout
+    assert "findings=1 " in result.stdout
     accept(repo, "dynamic")
     assert invoke(repo).returncode == 0
 
@@ -257,30 +263,20 @@ def test_symlink_inputs_and_parent_aliases_refuse(repo, tmp_path):
         check.regular_path(repo, "alias/source.py")
 
 
-@pytest.mark.parametrize("kind,actions", [
-    ("missing-tool", ("installer/pivan-python-requirements.txt", "scripts/python-dead-code-requirements.txt",
-                      "PIVAN_HARNESS_PYTHON", "env -u BASH_ENV", "docs/contributor-setup.md#prepare-a-checkout")),
-    ("wrong-version", ("expected 2.16",)),
-    ("unstaged-deletion", ("stage intentional deletions",)),
-])
-def test_operator_wording(repo, monkeypatch, kind, actions):
-    if kind == "unstaged-deletion":
-        path = put(repo, "source.py", "print('live')\n")
-        subprocess.run(["git", "-C", str(repo), "add", path.name], check=True)
-        path.unlink()
-        result = invoke(repo)
-        assert result.returncode == 1
-        message = result.stderr
-    else:
-        if kind == "missing-tool":
-            monkeypatch.setitem(sys.modules, "vulture", None)
-        else:
-            import vulture
-            monkeypatch.setattr(vulture, "__version__", "0.0")
-        with pytest.raises(check.CheckError) as refusal:
-            check.scanner()
-        message = str(refusal.value)
-    assert all(action in message for action in actions)
+def test_missing_tool_has_actionable_dev_setup(monkeypatch):
+    monkeypatch.setitem(sys.modules, "vulture", None)
+    with pytest.raises(check.CheckError) as refusal:
+        check.scanner()
+    for action in ("installer/pivan-python-requirements.txt", "scripts/python-dead-code-requirements.txt",
+                   "PIVAN_HARNESS_PYTHON", "env -u BASH_ENV", "docs/contributor-setup.md#prepare-a-checkout"):
+        assert action in str(refusal.value)
+
+
+def test_wrong_tool_version_refuses(repo, monkeypatch):
+    import vulture
+    monkeypatch.setattr(vulture, "__version__", "0.0")
+    with pytest.raises(check.CheckError, match="expected 2.16"):
+        check.scanner()
 
 
 def test_read_failure_refuses_not_clean(repo, monkeypatch):

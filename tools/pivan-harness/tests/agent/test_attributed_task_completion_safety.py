@@ -200,15 +200,3 @@ def test_public_next_action_refusal_preserves_lifecycle(completion_task, args, n
     assert diagnostic in result.stdout
     assert "Lifecycle written this invocation: no" in result.stdout
     assert snapshot(task) == before
-
-
-def test_operator_wording(completion_task):
-    workspace, task = completion_task
-    fd = os.open(task, os.O_RDONLY | os.O_DIRECTORY)
-    try:
-        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        result = public_finalize(workspace, task, "--close-authorized")
-    finally:
-        os.close(fd)
-    assert result.returncode != 0
-    assert "Task folder is busy" in result.stdout

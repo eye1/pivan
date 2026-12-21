@@ -34,35 +34,30 @@ def test_missing_creator_origin_does_not_adjudicate_recorded_worker(tmp_path):
     assert set(payload) == {"status", "message", "reason", "stage", "recovery"}
     assert (payload["status"], payload["reason"], payload["stage"], payload["recovery"]) == (
         "rejected", "origin-channel-missing", "origin", "inspect-kanban")
+    assert all(action in payload["message"] for action in (
+        "do not use this operation to reauthorize an already-started worker",
+        "Inspect the exact existing session and current controls",
+        "use manual Kanban Start only if no worker exists",
+    ))
     assert "fixture-worker" not in result.stdout and str(tmp_path) not in result.stdout
     assert {str(p.relative_to(tmp_path)): p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()} == before
     assert not list(tmp_path.rglob("ready-*.json"))
     assert not list(tmp_path.rglob("request-*.json"))
 
 
-def selection_refusal(*args):
-    with pytest.raises(SelectionError) as caught:
-        parse_selection(*args)
-    return str(caught.value)
+def test_unsupported_capability_never_suggests_another_launcher():
+    message = rejection(Refusal("capability-unsupported"))["message"]
+    assert "upgrade app/runtime together, never use another launch API" in message
 
 
-@pytest.mark.parametrize("produce,actions", [
-    pytest.param(lambda: rejection(Refusal("origin-channel-missing"))["message"],
-                 ("do not use this operation to reauthorize an already-started worker",
-                  "Inspect the exact existing session and current controls",
-                  "use manual Kanban Start only if no worker exists"), id="origin-channel-missing"),
-    pytest.param(lambda: rejection(Refusal("capability-unsupported"))["message"],
-                 ("upgrade app/runtime together, never use another launch API",), id="capability-unsupported"),
-    pytest.param(lambda: selection_refusal("missing", None, "latest", False),
-                 ("nonempty provider/model",), id="model-identity"),
-    pytest.param(lambda: selection_refusal(None, "invalid", "latest", False),
-                 ("Choose a Pi thinking level",), id="thinking-level"),
-    pytest.param(lambda: selection_refusal("provider/model", None, None, False),
-                 ("operator-message immediate start",), id="selection-mode"),
+@pytest.mark.parametrize("model,thinking,operator,action", [
+    ("missing", None, "latest", "nonempty provider/model"),
+    (None, "invalid", "latest", "Choose a Pi thinking level"),
+    ("provider/model", None, None, "operator-message immediate start"),
 ])
-def test_operator_wording(produce, actions):
-    message = produce()
-    assert all(action in message for action in actions)
+def test_selection_refusal_explains_how_to_fix_input(model, thinking, operator, action):
+    with pytest.raises(SelectionError, match=action):
+        parse_selection(model, thinking, operator, False)
 
 
 def test_creator_cli_waiting_on_idle_producer_observes_its_outcome(tmp_path, monkeypatch):

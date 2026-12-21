@@ -68,9 +68,8 @@ def test_task_scratch_verdicts_follow_owner_and_category_expiry(workspace):
     blob(scratch / "app/Demo.app/Contents/binary")
     check = classifier(root, now=NOW + timedelta(hours=7))
     evidence = check.classify(scratch / "evidence")
-    assert (evidence["verdict"], evidence["eligibleAt"]) == (
-        "kept", retention.iso(NOW + timedelta(seconds=POLICY.evidenceScratchSeconds)),
-    )
+    assert evidence["verdict"] == "kept"
+    assert evidence["eligibleAt"] == retention.iso(NOW + timedelta(seconds=POLICY.evidenceScratchSeconds))
     disposable = check.classify(scratch / "disposable")
     assert (disposable["verdict"], disposable["category"]) == ("candidate", "disposableScratch")
     for bulk in (scratch / "venv", scratch / "app/Demo.app", scratch / "app/Demo.app/Contents"):
@@ -254,9 +253,8 @@ def test_worktree_candidates_need_window_clean_checkout_and_merged_proof(resourc
     assert item["verdict"] == "candidate" and item["worktree"]["merged"] == "base contains HEAD"
     assert item["owner"]["task"] == task.name
     inside = classifier(root, now=NOW + timedelta(hours=1)).classify(path)
-    assert (inside["verdict"], inside["eligibleAt"]) == (
-        "kept", retention.iso(NOW + timedelta(seconds=POLICY.worktreeSeconds)),
-    )
+    assert inside["verdict"] == "kept"
+    assert inside["eligibleAt"] == retention.iso(NOW + timedelta(seconds=POLICY.worktreeSeconds))
     assert classifier(root, uses=[path]).classify(path)["verdict"] == "kept"
     with pytest.raises(Refusal):
         check.classify(path / ".git")
@@ -308,8 +306,8 @@ def test_bounded_measurement_reports_incomplete_lower_bounds(workspace, monkeypa
     report = build(root)
     item = items(report)[str(root / "scratch.noindex/many")]
     assert item["complete"] is False
-    assert report["incomplete"][0]["path"] == str(root / "scratch.noindex/many")
-    assert report["incomplete"][0]["allocatedBytes"] == item["allocatedBytes"]
+    incomplete = report["incomplete"][0]
+    assert incomplete["path"] == item["path"] and incomplete["allocatedBytes"] == item["allocatedBytes"]
     assert report["categories"]["otherScratch"]["gainComplete"] is False
 
 

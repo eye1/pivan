@@ -512,17 +512,16 @@ class TestProbe(unittest.TestCase):
         for tier in ("fast", "final"):
             with self.subTest(tier=tier):
                 log.unlink(missing_ok=True)
-                self.assertEqual(self.inspect()["profile"], "exempt")
-                self.run_command("/bin/bash", "scripts/local-full-ci.sh", "--" + tier)
+                output = self.run_command("/bin/bash", "scripts/local-full-ci.sh", "--" + tier)
+                self.assertIn("Profile: exempt", output)
                 calls = log.read_text().splitlines()
                 self.assertEqual(calls.count(scaffold_check), 1)
                 self.assertFalse(any(call.startswith(("npm ", "cargo ", "rustup ")) for call in calls))
         self.write("src/App.tsx")
-        self.assertEqual(self.inspect()["profile"], "frontend")
         log.unlink()
-        self.run_command("/bin/bash", "scripts/local-full-ci.sh", "--final")
+        output = self.run_command("/bin/bash", "scripts/local-full-ci.sh", "--final")
+        self.assertIn("Profile: frontend", output)
         calls = log.read_text().splitlines()
-        self.assertIn("npm test", calls)
         self.assertLess(calls.index(scaffold_check), calls.index("npm test"))
         self.assertFalse(any(call.startswith(("cargo ", "rustup ")) for call in calls))
         self.write("src-tauri/workspace-scaffold/NEW.md")
@@ -602,15 +601,13 @@ class TestProbe(unittest.TestCase):
         for profile, paths in (("none", []), ("exempt", ["docs/guide.md"]), ("frontend", ["src/App.tsx"])):
             for path in paths:
                 self.write(path)
-            decision = self.inspect()
-            self.assertEqual(decision["profile"], profile)
-            self.assertFalse(decision["classification_failed"])
             for tier in ("fast", "final"):
                 with self.subTest(profile=profile, tier=tier):
-                    self.run_command("/bin/bash", "scripts/local-full-ci.sh", "--" + tier)
-                    observed = log.read_text().splitlines()
-                    calls = observed[len(commands):]
-                    commands = observed
+                    output = self.run_command("/bin/bash", "scripts/local-full-ci.sh", "--" + tier)
+                    self.assertIn(f"Profile: {profile}", output)
+                    self.assertIn("Classification failed: no", output)
+                    calls = log.read_text().splitlines()[len(commands):]
+                    commands.extend(calls)
                     self.assertIn(f"python3 scripts/local_full_ci_applicability.py --base origin/main --head HEAD --tier {tier} --json", calls)
                     self.assertEqual(self.bytecode(), [])
                     for script in ("check_doc_budgets.py", "check_markdown_links.py"):

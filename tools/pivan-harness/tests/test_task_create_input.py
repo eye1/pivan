@@ -27,10 +27,13 @@ def validated(value, request_id=REQUEST_ID):
 def test_syntax_errors_are_bounded_and_do_not_echo_input(raw):
     with pytest.raises(LocalError) as caught:
         decode_input(raw)
-    assert isinstance(caught.value.__context__, json.JSONDecodeError)
-    assert caught.value.__suppress_context__
+    error = caught.value.__context__
+    assert isinstance(error, json.JSONDecodeError) and caught.value.__suppress_context__
     message = str(caught.value)
     assert SECRET not in message and len(message) < 600
+    assert f"line {error.lineno}, column {error.colno}" in message
+    assert all(action in message for action in ("json.dumps", "validate", "No request published"))
+    assert "upgrade" not in message and "manual Create" not in message
 
 
 @pytest.mark.parametrize("raw,cause", [
@@ -53,16 +56,23 @@ def test_epic_selector_normalizes_without_mutating_input(epic):
     assert value["epicId"] == epic
 
 
-@pytest.mark.parametrize("value", [
-    [], {**VALUE, "unknown": SECRET}, {**VALUE, "epicId": SECRET},
-    {**VALUE, "idea": " "}, {**VALUE, "idea": "é" * 12001},
-    {**VALUE, "autostartImplementation": 1}, {**VALUE, "implementationOverrides": {}},
-    {**VALUE, "planningOverrides": {"unknown": SECRET}}, {**VALUE, "idea": "\ud800"},
+@pytest.mark.parametrize("value,expected", [
+    ([], "only documented fields"),
+    ({**VALUE, "unknown": SECRET}, "only documented fields"),
+    ({**VALUE, "epicId": SECRET}, "ID (e.g. E0005) or exact folder name (e.g. E0005-pivan)"),
+    ({**VALUE, "idea": " "}, "idea must be nonblank"),
+    ({**VALUE, "idea": "é" * 12001}, "24000 UTF-8 bytes"),
+    ({**VALUE, "autostartImplementation": 1}, "must be Boolean"),
+    ({**VALUE, "implementationOverrides": {}}, "requires explicit autostartImplementation"),
+    ({**VALUE, "planningOverrides": {"unknown": SECRET}}, "Invalid planningOverrides shape"),
+    ({**VALUE, "idea": "\ud800"}, "text must be valid UTF-8"),
 ])
-def test_invalid_semantic_fields_do_not_echo_input(value):
+def test_invalid_semantic_fields_do_not_echo_input(value, expected):
     with pytest.raises(LocalError) as error:
         validated(value)
-    assert SECRET not in str(error.value)
+    message = str(error.value)
+    assert expected in message and message.startswith("Local input validation failed:")
+    assert SECRET not in message and "invalid input JSON" not in message
 
 
 @pytest.mark.parametrize("extra", [
@@ -125,35 +135,3 @@ def test_arbitrary_decoder_reason_is_not_echoed(monkeypatch):
         decode_input(b"{}")
     assert error.value.__suppress_context__
     assert SECRET not in str(error.value)
-
-
-@pytest.mark.parametrize("raw", MALFORMED)
-def test_operator_wording(raw):
-    with pytest.raises(LocalError) as caught:
-        decode_input(raw)
-    message = str(caught.value)
-    with pytest.raises(json.JSONDecodeError) as error:
-        json.loads(raw)
-    assert f"line {error.value.lineno}, column {error.value.colno}" in message
-    assert "json.dumps" in message and "validate" in message
-    assert "No request published" in message
-    assert "upgrade" not in message and "manual Create" not in message
-
-
-@pytest.mark.parametrize("value,expected", [
-    ([], "only documented fields"),
-    ({**VALUE, "unknown": SECRET}, "only documented fields"),
-    ({**VALUE, "epicId": SECRET}, "ID (e.g. E0005) or exact folder name (e.g. E0005-pivan)"),
-    ({**VALUE, "idea": " "}, "idea must be nonblank"),
-    ({**VALUE, "idea": "é" * 12001}, "24000 UTF-8 bytes"),
-    ({**VALUE, "autostartImplementation": 1}, "must be Boolean"),
-    ({**VALUE, "implementationOverrides": {}}, "requires explicit autostartImplementation"),
-    ({**VALUE, "planningOverrides": {"unknown": SECRET}}, "Invalid planningOverrides shape"),
-    ({**VALUE, "idea": "\ud800"}, "text must be valid UTF-8"),
-])
-def test_operator_wording_for_semantic_refusal(value, expected):
-    with pytest.raises(LocalError) as error:
-        validated(value)
-    message = str(error.value)
-    assert expected in message and "Local input validation failed" in message
-    assert "invalid input JSON" not in message

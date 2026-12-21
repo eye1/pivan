@@ -53,12 +53,6 @@ pivan_cargo_admit "$1" "$3"
         self.assertEqual(released.returncode, 0, released.stderr)
         self.assertEqual(list((self.repo / 'src-tauri').iterdir()), [])
 
-    def test_operator_wording(self):
-        with lease.lease(self.repo):
-            result = self.shell('exec 9< "$3/src-tauri"; "$1" -B "$2/scripts/cargo_worktree.py" acquire "$3"')
-            self.assertNotEqual(result.returncode, 0)
-            self.assertIn('writer/run busy', result.stderr)
-
     def test_existing_raw_cargo_writer_and_target_redirect_refuse_without_writes(self):
         target = self.repo / 'src-tauri/target'
         lock = target / 'debug/.cargo-lock'

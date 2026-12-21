@@ -34,6 +34,10 @@ def seed_source(repo):
     write_raw(repo / "README.md", "fixture\n")
 
 
+def printed_json(result):
+    return [json.loads(line) for line in result.stdout.splitlines() if line.startswith("{")]
+
+
 outcomes = load_module(SCRIPT.with_name("rh-task-pr-outcomes.py"), "task_pr_outcomes_test")
 
 FAKE_GH = r'''import os, json, sys
@@ -197,8 +201,7 @@ class TaskPrTest(unittest.TestCase):
                                  env={**self.env, "GH_VIEW_RAW": json.dumps(metadata)})
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.create_count(), 1)
-        receipt = next(json.loads(line) for line in result.stdout.splitlines() if line.startswith('{'))
-        self.assertEqual(receipt['statusCheckRollup'], metadata['statusCheckRollup'])
+        self.assertEqual(printed_json(result)[0]['statusCheckRollup'], metadata['statusCheckRollup'])
         self.assertFalse(any(call["args"][:2] == ["pr", "merge"] for call in self.calls()))
 
     def test_caller_relative_body_task_and_kanban_file(self):
@@ -209,8 +212,7 @@ class TaskPrTest(unittest.TestCase):
             result = self.run_helper("--repo", str(self.repo), "--title", "helper", "--body-file", body.name,
                                      *task_arg, cwd=self.root)
             self.assertEqual(result.returncode, 0, result.stderr)
-            receipts = [json.loads(line) for line in result.stdout.splitlines() if line.startswith('{')]
-            self.assertEqual(receipts[-1]['monitoring'], 'protected-branches')
+            self.assertEqual(printed_json(result)[-1]['monitoring'], 'protected-branches')
         create = next(c["args"] for c in self.calls() if c["args"][:2] == ["pr", "create"])
         self.assertEqual(create[create.index("--body-file") + 1], str(body.resolve()))
         self.assertEqual(self.create_count(), 1)
@@ -251,8 +253,7 @@ class TaskPrTest(unittest.TestCase):
             result = self.run_helper("--repo", str(self.repo), "--task", str(task), "--title", "follow-up",
                                      env={**self.env, "GH_EXISTING": "1", "GH_PR_STATE": "MERGED"})
             self.assertEqual(result.returncode, 0, result.stderr)
-            receipt = next(json.loads(line) for line in result.stdout.splitlines() if line.startswith('{'))
-            self.assertEqual(receipt['url'], f'{REPO_URL}/pull/43')
+            self.assertEqual(printed_json(result)[0]['url'], f'{REPO_URL}/pull/43')
         self.assertEqual(self.create_count(), 1)
         self.assertEqual(self.pr_calls()[2]["args"][2], f"{REPO_URL}/pull/43")
 
@@ -265,8 +266,7 @@ class TaskPrTest(unittest.TestCase):
             result = self.run_helper("--repo", str(self.repo), "--task", str(task), "--view-only",
                                      env={**self.env, "GH_EXISTING": "1", "GH_PR_STATE": state})
             self.assertEqual(result.returncode, 0, result.stderr)
-            receipt = next(json.loads(line) for line in result.stdout.splitlines() if line.startswith('{'))
-            self.assertEqual(receipt['state'], state)
+            self.assertEqual(printed_json(result)[0]['state'], state)
             self.assertFalse((self.root / 'registrar-called').exists())
         calls = self.calls()
         result = self.run_helper("--repo", str(self.repo), "--task", str(task), "--title", "helper", "--dry-run")
@@ -280,6 +280,7 @@ class TaskPrTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         result = self.run_helper("--repo", str(self.repo), "--view-only")
         self.assertNotEqual(result.returncode, 0)
+        self.assertIn("no existing PR found", result.stderr)
         self.assertEqual(self.create_count(), 0)
 
     def test_head_view_returns_open_pr_facts(self):
@@ -405,6 +406,7 @@ class TaskPrTest(unittest.TestCase):
                 self.assertEqual(self.create_count(), before + 1)
                 self.assertEqual(kanban.read_bytes(), original)
                 self.assertFalse((self.root / "registrar-called").exists())
+                self.assertIn("recording and monitoring registration were not reached", result.stderr)
                 if "GH_VIEW_ERROR" in controls or "GH_VIEW_RAW" in controls:
                     self.assertIn(f"{REPO_URL}/pull/42", result.stderr)
 
@@ -463,8 +465,14 @@ class TaskPrTest(unittest.TestCase):
                 before = path.read_bytes()
                 result = self.run_helper("--repo", str(self.repo), "--task", str(task), "--title", "helper")
                 self.assertEqual(result.returncode, 3, result.stderr)
-                pr = next(json.loads(line) for line in result.stdout.splitlines() if line.startswith("{"))
+                pr = printed_json(result)[0]
                 self.assertEqual((pr["url"], pr["number"], pr["state"]), (f"{REPO_URL}/pull/42", 42, "OPEN"))
+                if kind == "missing":
+                    for action in ("no recorded repository allocation", "pivan-harness kanban-pr-record",
+                                   f"--pr-url {pr['url']} --pr-state OPEN", "kanban-pr-record corrects metadata only",
+                                   "did not reach monitoring registration"):
+                        self.assertIn(action, result.stderr)
+                    self.assertNotIn("kanban-transition", result.stderr)
                 self.assertEqual(path.read_bytes(), before)
                 self.assertFalse((self.root / "registrar-called").exists())
         self.assertEqual(self.create_count(), 1)
@@ -480,8 +488,7 @@ class TaskPrTest(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertIn(f"{REPO_URL}/pull/42", result.stdout)
                 if kanban:
-                    receipts = [json.loads(line) for line in result.stdout.splitlines() if line.startswith('{')]
-                    self.assertEqual(receipts[-1]['monitoring'], 'protected-branches')
+                    self.assertEqual(printed_json(result)[-1]['monitoring'], 'protected-branches')
                     self.assertNotIn('remoteCi', json.loads((task / 'kanban.json').read_text()))
                 else:
                     self.assertIn('Kanban-only', result.stderr)
@@ -500,8 +507,7 @@ class TaskPrTest(unittest.TestCase):
                     result = self.run_helper("--repo", str(self.repo), "--task", str(task), "--title", "helper",
                                              env={**self.env, "GH_EXISTING": existing})
                     self.assertEqual(result.returncode, 0, result.stderr)
-                    receipts = [json.loads(line) for line in result.stdout.splitlines() if line.startswith('{')]
-                    self.assertEqual(receipts[-1]['monitoring'], 'protected-branches')
+                    self.assertEqual(printed_json(result)[-1]['monitoring'], 'protected-branches')
                     lines = result.stdout.splitlines()
                     advisory = [line for line in lines if line.startswith(("CHECKLIST:", "WARN:"))]
                     self.assertEqual(advisory, lines[len(lines) - len(advisory):])
@@ -528,13 +534,15 @@ class TaskPrTest(unittest.TestCase):
         for raw in bad:
             with self.subTest(raw=raw), self.assertRaises(ValueError):
                 outcomes.registration_result(json.loads(raw), self.pr(), task, self.repo)
-        for output, status in [(bad[0], 0)] + failures:
+        for output, status in [(bad[0], 0), (bad[1], 0), *failures]:
             with self.subTest(output=output, status=status):
                 self.fake_registrar(output, status)
                 result = self.run_helper("--repo", str(self.repo), "--task", str(task), "--title", "helper")
                 self.assertNotEqual(result.returncode, 0)
-                receipt = next(json.loads(line) for line in result.stdout.splitlines() if line.startswith('{'))
-                self.assertEqual(receipt['url'], f'{REPO_URL}/pull/42')
+                self.assertEqual(printed_json(result)[0]['url'], f'{REPO_URL}/pull/42')
+                if status == 0:
+                    self.assertIn("PR exists", result.stderr)
+                    self.assertIn("could not verify the feature remote-CI registration receipt", result.stderr)
                 saved = json.loads((task / "kanban.json").read_text())["repositories"][0]["pullRequests"]
                 self.assertEqual(saved[0]["ci"], "pending")
         self.assertEqual(self.create_count(), 1)
@@ -624,7 +632,7 @@ class TaskPrTest(unittest.TestCase):
             if field == "requiredSha":
                 result = self.run_helper("--repo", str(self.repo), "--task", str(task), env=env)
                 self.assertEqual(result.returncode, 1, result.stderr)
-                pr = next(json.loads(line) for line in result.stdout.splitlines() if line.startswith("{"))
+                pr = printed_json(result)[0]
                 self.assertEqual((pr["number"], pr["headRefOid"]), (43, authoritative["headRefOid"]))
                 self.assertEqual(json.loads((task / "kanban.json").read_text())["remoteCi"], metadata["remoteCi"])
         requests[0] = original
@@ -635,7 +643,7 @@ class TaskPrTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("enrollment/workflow contract", result.stderr)
 
-    def test_operator_wording(self):
+    def test_preflight_inputs_refuse_before_provider_calls(self):
         target = ("--repo", str(self.repo))
         not_repo = self.root / "not repo"
         not_repo.mkdir()
@@ -662,22 +670,12 @@ class TaskPrTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("--title is required", result.stderr)
         self.assertEqual([call["args"][1] for call in self.pr_calls()], ["list"])
-        self.log.unlink()
 
-        task = self.task({"repositories": []})
-        partial = self.run_helper(*target, "--task", str(task), "--title", "helper")
-        self.assertEqual(partial.returncode, 3, partial.stderr)
-        for action in ("no recorded repository allocation", "pivan-harness kanban-pr-record",
-                       f"--pr-url {REPO_URL}/pull/42 --pr-state OPEN", "kanban-pr-record corrects metadata only",
-                       "did not reach monitoring registration"):
-            self.assertIn(action, partial.stderr)
-        self.assertNotIn("kanban-transition", partial.stderr)
-        self.log.unlink()
-
+    def test_unpushed_or_diverged_branch_refuses_before_any_pr_query(self):
         (self.repo / "later.txt").write_text("not pushed\n")
         self.git("add", "later.txt")
         self.git("commit", "-m", "local only")
-        publish = (*target, "--title", "T", "--body", "b")
+        publish = ("--repo", str(self.repo), "--title", "T", "--body", "b")
         for branch, action in ((None, "push your branch first"), ("task/never-pushed", "is not on origin")):
             with self.subTest(action=action):
                 if branch is not None:
@@ -686,23 +684,6 @@ class TaskPrTest(unittest.TestCase):
                 self.assertEqual(result.returncode, 1)
                 self.assertIn(action, result.stderr)
                 self.assertEqual(self.pr_calls(), [])
-
-    def test_operator_wording_for_pr_outcomes(self):
-        target = ("--repo", str(self.repo))
-        absent = self.run_helper(*target, "--view-only")
-        self.assertNotEqual(absent.returncode, 0)
-        self.assertIn("no existing PR found", absent.stderr)
-        self.log.unlink(missing_ok=True)
-        uncertain = self.run_helper(*target, "--task", str(self.task()), "--title", "helper",
-                                    env={**self.env, "GH_CREATE_ERROR": "1"})
-        self.assertEqual(uncertain.returncode, 1)
-        self.assertIn("recording and monitoring registration were not reached", uncertain.stderr)
-        (self.root / "pr-created").unlink(missing_ok=True)
-        self.fake_registrar("not JSON", 0)
-        failed = self.run_helper(*target, "--task", str(self.task()), "--title", "helper")
-        self.assertNotEqual(failed.returncode, 0)
-        self.assertIn("PR exists", failed.stderr)
-        self.assertIn("could not verify the feature remote-CI registration receipt", failed.stderr)
 
     def task_with_checklist(self, text):
         task = self.task()

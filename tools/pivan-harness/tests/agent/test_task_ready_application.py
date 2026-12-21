@@ -137,32 +137,20 @@ def origin(ticket, tmp_path, monkeypatch):
 @pytest.mark.parametrize("status", [None, "claimed", "launching", "unknown", "started", "rejected", "skipped"])
 def test_native_outcome_is_not_inflated(origin, monkeypatch, status):
     task, channel, event = origin
-    request = channel / f"ready-{event}.json"
-    request.write_text("{}")
-    outcome = channel / f"outcome-{event}.json"
+    (channel / f"ready-{event}.json").write_text("{}")
+    outcome = {"status": status, "message": "native outcome"}
     if status:
-        outcome.write_text(json.dumps({"status": status, "message": "native outcome"}))
+        (channel / f"outcome-{event}.json").write_text(json.dumps(outcome))
     before = {path.name: path.read_bytes() for path in channel.iterdir()}
     ticks = iter([0, 0, 16])
     monkeypatch.setattr(ready.time, "monotonic", lambda: next(ticks))
     monkeypatch.setattr(ready.time, "sleep", lambda _: None)
     result = ready.handoff(task)
     if status in {None, "claimed"}:
-        assert result["status"] == "unknown"
+        assert result["status"] == "unknown" and "Do not retry" in result["message"]
     else:
-        assert result == json.loads(outcome.read_text())
+        assert result == outcome
     assert {path.name: path.read_bytes() for path in channel.iterdir()} == before
-
-
-def test_operator_wording(origin, monkeypatch):
-    task, channel, event = origin
-    (channel / f"ready-{event}.json").write_text("{}")
-    ticks = iter([0, 0, 16])
-    monkeypatch.setattr(ready.time, "monotonic", lambda: next(ticks))
-    monkeypatch.setattr(ready.time, "sleep", lambda _: None)
-    result = ready.handoff(task)
-    assert result["status"] == "unknown"
-    assert "Do not retry" in result["message"]
 
 
 @pytest.mark.parametrize("error", [subprocess.CalledProcessError(1, "MARKER-SECRET", stderr="MARKER-SECRET"), subprocess.TimeoutExpired("MARKER-SECRET", 30)])
