@@ -82,10 +82,9 @@ Separate by cohesive responsibility and reason to change, not by file, function,
 
 ## Review and refactoring
 
-- Review correctness, requirement coverage, simplicity, security, compatibility, tests, readability, data effects and operational impact. Separate blocking defects from optional suggestions; personal style alone is not a blocker when the repository's conventions are met.
-- Prefer focused diffs that make intent and risk reviewable. Demand stronger evidence for irreversible, security-sensitive, data-changing, concurrent or widely coupled changes.
-- Keep structural refactoring behavior-preserving and validated. Separate risky cleanup from feature changes when that eases review or rollback.
-- Refactor where the active change reveals concrete design pressure; do not invoke a "Boy Scout Rule" to broaden scope.
+- In your self-review, check correctness, requirements, simplicity, security, compatibility, tests, readability, data effects and operational impact. Distinguish blocking defects from optional suggestions; style alone isn't a blocker when repository conventions are met. See [guardrails and outcome review](../delivery-engineering/SKILL.md#guardrails-and-outcome-review) for the operator's role.
+- Keep intent and risk visible in focused diffs. Demand stronger evidence for irreversible, security-sensitive, data-changing, concurrent or widely coupled changes.
+- Keep refactoring behavior-preserving and validated. Separate risky cleanup from feature changes when that helps isolate regressions or makes rollback safer. Refactor for concrete design pressure, not to broaden scope.
 
 ## Heuristics, not laws
 

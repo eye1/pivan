@@ -151,7 +151,7 @@ The design is deliberately simple: state in files, history in Git, a plan before
   | Session, Debug | Every message, thinking step and tool call, with its input and result |
 
 - **Where you see it:** the Kanban board and the Cockpit.
-- **The limit:** Pivan organises review; it does not do the review for you. Reading a diff still takes the time it takes, and the Cockpit is dense at first.
+- **The limit:** You still decide whether to accept the result. Diffs are there if you need more detail. The Cockpit can feel dense at first.
 
 ### An engineering flow, not a chat
 
