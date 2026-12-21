@@ -29,6 +29,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("epic_path", nargs="?", type=resolve_arg, help="Path to an E000N-* epic directory under epics/")
     parser.add_argument("slug", nargs="?", help="Task slug to append after the reserved TNNNN")
     parser.add_argument("--title", help="Human-readable task title")
+    parser.add_argument("--brief", help="One-line checklist Goal (at most 320 UTF-8 bytes)")
     parser.add_argument("--work-type", help="Kind of change (required for new tasks; free text)")
     parser.add_argument("--area", help="Part of the project affected (required for new tasks; free text)")
     parser.add_argument("--allow-pending", action="store_true",
@@ -63,7 +64,7 @@ def main(argv: list[str] | None = None) -> int:
             raise StubError("--max-retries must be at least 1")
         if args.reconcile:
             if (args.epic_path or args.slug or args.title or args.allow_pending
-                    or args.work_type is not None or args.area is not None):
+                    or args.work_type is not None or args.area is not None or args.brief is not None):
                 raise StubError("--reconcile cannot create or reclassify a task")
             result = publisher.reconcile(args.reconcile, publish=args.publish_pending)
         else:
@@ -71,7 +72,7 @@ def main(argv: list[str] | None = None) -> int:
                 raise StubError("creation requires epic, slug and --title; --publish-pending requires --reconcile")
             classification = {"workType": args.work_type, "area": args.area}
             result = publisher.create(Path(args.epic_path), args.slug, args.title, args.max_retries,
-                                        classification=classification, allow_pending=args.allow_pending)
+                                        classification=classification, brief=args.brief, allow_pending=args.allow_pending)
     except Exception as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1

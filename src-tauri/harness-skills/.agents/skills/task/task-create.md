@@ -11,7 +11,7 @@ Resolve [where improvements belong](#where-improvements-belong) before drafting 
 
    ```bash
    pivan-harness create-task-stub "<epic-path>" "<slug>" --title "<Task title>" \
-     --work-type "<work type>" --area "<area>" --json --allow-pending
+     --work-type "<work type>" --area "<area>" --brief "<one-sentence outcome>" --json --allow-pending
    ```
 
    It pulls `origin/main`, reserves the ID, writes the stub with `**Created by:**` from Git config and classification in `kanban.json`, syncs summaries, then commits and pushes to `origin/main`. Exit codes:

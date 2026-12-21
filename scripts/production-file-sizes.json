@@ -108,7 +108,7 @@
     },
     {
       "path": "tools/pivan-harness/runtime/agent/task_stub_publication.py",
-      "bytes": 54149,
+      "bytes": 53762,
       "reason": "Existing task stub publisher coordinates admission, persistence and recovery."
     }
   ]

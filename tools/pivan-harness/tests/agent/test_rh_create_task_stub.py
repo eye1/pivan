@@ -9,6 +9,7 @@ import textwrap
 import time
 from unittest import mock
 
+from checklist_goal import goal_text
 from harness_kit import (
     EPIC, HARNESS_ROOT, PUBLICATION_RACE_COMMANDS, build_task, build_workspace, channel, cli, create_stub,
     executable, git, head, held_writer, init_repo_with_remote, isolated_env, publication_race_environment,
@@ -29,7 +30,8 @@ def test_cli_publishes_stub_with_receipt_metadata_and_pinned_fast_forward(tmp_pa
     executable(tmp_path / "bin/python3", "exit 88\n")
     outbox = channel(tmp_path, ws, "origin-test")
     env = tool_env(tmp_path, ws, outbox, PIVAN_HARNESS_VERSION="2.7.0-creator")
-    result = create_stub(ws, env=env, json_output=False)
+    brief = "Show the real brief before planning is complete."
+    result = create_stub(ws, "--brief", brief, env=env, json_output=False)
     assert result.returncode == 0, result.stderr
     fields = dict(line.split("=", 1) for line in result.stdout.splitlines())
     assert (fields["TASK_ID"], fields["PUSH_STATUS"], fields["COMMIT"]) == ("T0001", "pushed", head(ws, "origin/main"))
@@ -39,6 +41,9 @@ def test_cli_publishes_stub_with_receipt_metadata_and_pinned_fast_forward(tmp_pa
     assert (metadata["createdWithPivanVersion"], metadata["classification"]) == (
         "2.7.0-creator", {"workType": "  Fixture change  ", "area": "Kanban & CI"})
     assert json.loads(git(ws, "show", f"origin/main:{TASK}/kanban.json").stdout) == metadata
+    published_checklist = git(ws, "show", f"origin/main:{TASK}/checklist.md").stdout
+    assert goal_text(published_checklist).strip() == brief
+    assert "**Task creation state:** creating" in published_checklist
     assert "T0001-new-task/checklist.md" in (task.parent / "INDEX.md").read_text()
     for check in (cli(HARNESS_ROOT / "runtime/agent/rh-kanban-json-validate.py", task / "kanban.json"),
                   cli("scripts/agent/rh-checklist.py", "verify", task / "checklist.md", cwd=ws, env=env)):
@@ -70,6 +75,20 @@ def test_cli_refusals_have_no_publication_effects(tmp_path):
         assert not (conflict.is_dir() or list(conflict.parent.glob("T*-new-task/")))
         if case == "target-conflict":
             assert conflict.read_text() == "local conflicting task path\n"
+
+
+def test_invalid_brief_refuses_before_reservation_or_git(tmp_path):
+    ws, remote = init_repo_with_remote(tmp_path)
+    before = head(ws)
+    outbox = channel(tmp_path, ws, "origin-invalid-brief")
+    log = tmp_path / "git.log"
+    recording_proxy(tmp_path / "bin", "git", 'exec "$REAL_GIT" "$@"\n', log)
+    result = create_stub(ws, "--brief", "First line\nSecond line", "--allow-pending",
+                         env=tool_env(tmp_path, ws, outbox))
+    assert result.returncode == 1 and not result.stdout
+    assert head(ws) == head(remote, "main") == before
+    assert not (ws / TASK).exists() and git(ws, "status", "--porcelain").stdout == ""
+    assert receipts(outbox) == [] and not log.exists()
 
 
 def test_dirty_workspace_publishes_only_owned_paths_and_preserves_other_work(tmp_path):
@@ -260,15 +279,17 @@ def test_remote_collision_retries_with_fresh_id_preserving_creation_metadata_and
     tracked = ws / "scripts/agent/task_ids.py"
     tracked.write_text(tracked.read_text() + "# local work before retry\n")
     outbox = channel(tmp_path, ws, "origin-retry")
-    result = create_stub(ws, "--max-retries", "2", env=tool_env(tmp_path, ws, outbox))
+    brief = "Keep the task brief even when another task claims the first ID."
+    result = create_stub(ws, "--max-retries", "2", "--brief", brief, env=tool_env(tmp_path, ws, outbox))
     assert result.returncode == 0, result.stderr
     payload = result.json
     assert payload["task_id"] == "T0002" and [a["task_id"] for a in payload["attempts"]] == ["T0001", "T0002"]
     assert [(r["taskId"], r["sequence"]) for r in receipts(outbox)] == [("T0002", 1)]
     remote_paths = git(ws, "ls-tree", "-r", "--name-only", "origin/main").stdout
     assert f"{EPIC}/T0001-other-task/checklist.md" in remote_paths and f"{EPIC}/T0002-new-task/checklist.md" in remote_paths
-    retried = (ws / payload["task_dir"] / "checklist.md").read_text()
+    retried = git(ws, "show", f"origin/main:epics/{EPIC}/{payload['task_id']}-new-task/checklist.md").stdout
     first = git(ws, "show", f"{payload['attempts'][0]['commit']}:{TASK}/checklist.md").stdout
+    assert goal_text(first).strip() == goal_text(retried).strip() == brief
     for field in ("**Created by:**", "**Created at:**", "## Status:"):
         assert [l for l in retried.splitlines() if l.startswith(field)] == [l for l in first.splitlines() if l.startswith(field)]
     assert tracked.read_text().endswith("# local work before retry\n")

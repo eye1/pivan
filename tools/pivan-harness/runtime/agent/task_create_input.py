@@ -43,6 +43,12 @@ def resolve_model_refs(value, refs, models):
     return normalized
 
 
+def validate_brief(brief: object) -> None:
+    if brief is not None and (not isinstance(brief, str) or not brief.strip() or
+                              re.search(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]", brief) or len(brief.encode()) > 320):
+        raise ValueError(BRIEF_ERROR)
+
+
 def validate(value, *, valid_slug, slug_error):
     if not isinstance(value, dict) or set(value) - FIELDS:
         raise ValueError("Expected a creation input object with only documented fields")
@@ -52,10 +58,7 @@ def validate(value, *, valid_slug, slug_error):
         raise ValueError(EPIC_ERROR)
     if not isinstance(value.get("idea"), str) or not value["idea"].strip() or len(value["idea"].encode()) > 24000:
         raise ValueError("idea must be nonblank and at most 24000 UTF-8 bytes")
-    brief = value.get("brief")
-    if brief is not None and (not isinstance(brief, str) or not brief.strip() or
-                              re.search(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]", brief) or len(brief.encode()) > 320):
-        raise ValueError(BRIEF_ERROR)
+    validate_brief(value.get("brief"))
     slug = value.get("slug")
     if slug is not None and not valid_slug(slug):
         raise ValueError(slug_error)
