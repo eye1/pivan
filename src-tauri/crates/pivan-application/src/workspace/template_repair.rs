@@ -17,15 +17,17 @@ pub fn direction(
     if workspace == embedded {
         return Direction::Unclear;
     }
-    let committed_workspace = workspace_history
-        .first()
-        .is_some_and(|head| head == workspace);
-    let committed_template = source_history.first().is_some_and(|head| head == embedded);
-    if !committed_workspace || !committed_template {
+    let Some((workspace_head, workspace_past)) = workspace_history.split_first() else {
+        return Direction::Unclear;
+    };
+    let Some((source_head, source_past)) = source_history.split_first() else {
+        return Direction::Unclear;
+    };
+    if workspace_head != workspace || source_head != embedded {
         return Direction::Unclear;
     }
-    let workspace_used_template = explains_change(workspace_history, source_history);
-    let template_used_workspace = explains_change(source_history, workspace_history);
+    let workspace_used_template = explains_change(workspace_history, source_head, source_past);
+    let template_used_workspace = explains_change(source_history, workspace_head, workspace_past);
     match (workspace_used_template, template_used_workspace) {
         (true, false) => Direction::Patch,
         (false, true) => Direction::Restore,
@@ -33,12 +35,13 @@ pub fn direction(
     }
 }
 
-fn explains_change(changed: &[Vec<u8>], unchanged: &[Vec<u8>]) -> bool {
-    let shared = changed[1..].iter().position(|blob| blob == &unchanged[0]);
-    shared.is_some_and(|offset| {
-        !changed[..=offset]
+fn explains_change(changed: &[Vec<u8>], unchanged_head: &[u8], unchanged_past: &[Vec<u8>]) -> bool {
+    let shared = changed.iter().position(|blob| blob == unchanged_head);
+    shared.is_some_and(|position| {
+        !changed
             .iter()
-            .any(|blob| unchanged[1..].contains(blob))
+            .take(position)
+            .any(|blob| unchanged_past.contains(blob))
     })
 }
 

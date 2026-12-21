@@ -48,7 +48,9 @@ pub(super) fn root(path: &Path) -> io::Result<File> {
 fn name(component: Component<'_>) -> io::Result<CString> {
     match component {
         Component::Normal(value) => Ok(CString::new(value.as_bytes())?),
-        _ => Err(io::Error::other("Unexpected template path component")),
+        Component::Prefix(_) | Component::RootDir | Component::CurDir | Component::ParentDir => {
+            Err(io::Error::other("Unexpected template path component"))
+        }
     }
 }
 

@@ -100,7 +100,9 @@ pub(crate) enum Outcome {
 }
 
 fn selected(expected: &str) -> Result<(PathBuf, u64), String> {
-    let selection = super::runtime_workspace_slot().lock().map_err(|_| STALE)?;
+    let selection = super::runtime_workspace_slot()
+        .lock()
+        .map_err(|error| error.to_string())?;
     let root = selection
         .root
         .as_ref()
@@ -260,7 +262,7 @@ fn source_root(root: &str) -> Result<PathBuf, &'static str> {
 pub(crate) fn preview(root: &str) -> Result<Preview, String> {
     let mut slot = PREVIEW
         .try_lock()
-        .map_err(|_| "A template repair is already in progress")?;
+        .map_err(|error| format!("Template repair is busy or unavailable: {error}"))?;
     let (workspace, selection_revision) = selected(root)?;
     let inputs = inspect(workspace, source_root(root))?;
     if selected(root)?.1 != selection_revision {
@@ -283,7 +285,7 @@ pub(crate) fn preview(root: &str) -> Result<Preview, String> {
 pub(crate) fn confirm(root: &str, id: &str, path: &str, effect: Effect) -> Result<Outcome, String> {
     let mut slot = PREVIEW
         .try_lock()
-        .map_err(|_| "A template repair is already in progress")?;
+        .map_err(|error| format!("Template repair is busy or unavailable: {error}"))?;
     let (selected, selection_revision) = selected(root)?;
     let review = slot
         .as_ref()
@@ -315,7 +317,9 @@ pub(crate) fn confirm(root: &str, id: &str, path: &str, effect: Effect) -> Resul
         .into_iter()
         .find(|candidate| candidate.entry.path == path)
         .ok_or(STALE)?;
-    let selection = super::runtime_workspace_slot().lock().map_err(|_| STALE)?;
+    let selection = super::runtime_workspace_slot()
+        .lock()
+        .map_err(|error| error.to_string())?;
     if selection.root.as_ref() != Some(&selected) || selection.revision != selection_revision {
         return Err(STALE.into());
     }

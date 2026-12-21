@@ -48,7 +48,7 @@ fn run(command: &mut Command, limit: usize, deadline: Instant, expected: i32) ->
     std::thread::spawn(move || {
         let mut bytes = Vec::new();
         let result = stdout.take((limit + 1) as u64).read_to_end(&mut bytes);
-        let _ = sender.send(result.ok().filter(|_| bytes.len() <= limit).map(|_| bytes));
+        drop(sender.send(result.ok().filter(|_| bytes.len() <= limit).map(|_| bytes)));
     });
     loop {
         match child.try_wait() {
@@ -64,7 +64,11 @@ fn run(command: &mut Command, limit: usize, deadline: Instant, expected: i32) ->
             }
             Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(5)),
             _ => {
-                let _ = crate::child_process::reap(&mut child, true, "template-history");
+                drop(crate::child_process::reap(
+                    &mut child,
+                    true,
+                    "template-history",
+                ));
                 return None;
             }
         }
@@ -271,6 +275,10 @@ pub(super) fn patch(path: &str, before: &[u8], after: &[u8]) -> Result<String, S
         1,
     )
     .ok_or("Git could not produce a bounded local scaffold patch")?;
-    String::from_utf8(bytes)
-        .map_err(|_| "The resulting patch is not UTF-8 and cannot be copied".into())
+    String::from_utf8(bytes).map_err(|error| {
+        format!(
+            "The resulting patch cannot be copied: {}",
+            error.utf8_error()
+        )
+    })
 }
