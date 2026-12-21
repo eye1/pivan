@@ -1,4 +1,5 @@
-use super::{now, store, task_reference, Binding, WatchSession};
+use super::{now, store, task_reference, Binding, Role, WatchSession};
+use crate::task_start::{recorded_worker_link, LiveOwner};
 use pivan_domain::task_authority::{CoordinatorGrant as Grant, StartRequest};
 use serde::Serialize;
 use std::{
@@ -129,10 +130,18 @@ pub(crate) fn view_or_set(
     control.view().map(Some)
 }
 
+struct LiveSession {
+    id: String,
+    task: Option<String>,
+    transcript: Option<String>,
+    role: Role,
+}
+
 pub(crate) struct StartWatch {
     binding: Binding,
     control: Option<Control>,
     origin_task: Option<String>,
+    sessions: Vec<LiveSession>,
 }
 
 impl StartWatch {
@@ -146,10 +155,27 @@ impl StartWatch {
         if !Arc::ptr_eq(handle.start_channel.as_ref()?, origin) {
             return None;
         }
+        let binding = handle.task_watch.binding()?.clone();
+        let sessions = handles
+            .iter()
+            .filter_map(|(id, live)| {
+                let observed = live.task_watch.binding();
+                if observed.is_some_and(|target| target.workspace != binding.workspace) {
+                    return None;
+                }
+                Some(LiveSession {
+                    id: id.clone(),
+                    task: live.task_path.clone(),
+                    transcript: observed.map(|target| target.transcript.clone()),
+                    role: live.watch_role(),
+                })
+            })
+            .collect();
         Some(Self {
-            binding: handle.task_watch.binding()?.clone(),
+            binding,
             control: handle.task_watch.coordinator.clone(),
             origin_task: handle.task_path.clone(),
+            sessions,
         })
     }
 
@@ -187,6 +213,31 @@ impl crate::task_start::CoordinatorAuthority for StartWatch {
             self.check_scope(&member.task_path)?;
         }
         require_grant()
+    }
+
+    fn live_owner(&self, task: &str) -> Option<LiveOwner> {
+        let workspace = Path::new(&self.binding.workspace);
+        let relative = task_reference(workspace, task, false).ok()?;
+        let saved = recorded_worker_link(task);
+        self.sessions
+            .iter()
+            .filter(|live| {
+                live.task.as_deref().is_some_and(|path| {
+                    task_reference(workspace, path, false).ok().as_deref() == Some(&relative)
+                }) || saved.as_ref().is_some_and(|(rpc, transcript)| {
+                    let same_transcript = transcript
+                        .as_ref()
+                        .is_some_and(|path| live.transcript.as_ref() == Some(path));
+                    same_transcript
+                        || (&live.id == rpc
+                            && live.transcript.as_ref().zip(transcript.as_ref()).is_none())
+                })
+            })
+            .min_by_key(|live| (live.role != Role::Implementation, live.id.as_str()))
+            .map(|live| LiveOwner {
+                session_id: live.id.clone(),
+                role: live.role,
+            })
     }
 
     fn check_scope(&self, task: &str) -> Result<(), String> {

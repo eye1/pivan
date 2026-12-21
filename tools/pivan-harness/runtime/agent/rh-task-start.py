@@ -29,7 +29,9 @@ Modes:
       Approve or revoke the named chain. An enabled coordinator may omit
       --operator-message only when all affected tasks are in scope.
 
-Prints a JSON result. Exit 0 accepted/submitted; exit 1 rejected (inspect "reason"/"recovery";
+With a live owner, coordinator Start/Resume prints live-session with its ID and role.
+Use task-message to contact that session; no new session was launched.
+Prints JSON. Exit 0 accepted/submitted/live-session; exit 1 rejected (inspect "reason"/"recovery";
 never retry blindly or start another way). Missing capability needs an app/runtime upgrade."""
 
 

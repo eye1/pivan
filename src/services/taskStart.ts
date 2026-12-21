@@ -5,6 +5,8 @@ export type TaskStartClaim = { sessionId: string; requestId: string };
 export type TaskStartResult = {
   status: string;
   taskPath?: string;
+  sessionId?: string;
+  role?: "planning" | "implementation";
   action?: "resume";
   message?: string;
   selection?: { model?: { provider: string; id: string }; thinkingLevel?: string };
