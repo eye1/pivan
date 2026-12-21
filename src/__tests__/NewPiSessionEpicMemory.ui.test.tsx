@@ -80,7 +80,7 @@ describe("New AI Session epic memory", () => {
     expect(footer).toHaveClass("new-pi-session-mode-actions");
     expect(footer.querySelectorAll("input, button")).toHaveLength(3);
     expect(footer.firstElementChild).toContainElement(
-      screen.getByRole("checkbox", { name: "Autostart implementation" }),
+      screen.getByRole("button", { name: "Autostart implementation" }),
     );
     for (const [label, mode] of [
       [/Resume existing session/, "resume"],
@@ -91,7 +91,7 @@ describe("New AI Session epic memory", () => {
       fireEvent.click(radio);
       expect(radio).toBeChecked();
       expect(root).toHaveAttribute("data-mode", mode);
-      expect(screen.queryByRole("checkbox", { name: "Autostart implementation" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Autostart implementation" })).toBeNull();
       expect(root.lastElementChild).toHaveClass("new-pi-session-mode-actions");
     }
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
@@ -276,7 +276,7 @@ describe("New AI Session epic memory", () => {
 
   it("disables footer autostart without a workspace", () => {
     setup(null);
-    expect(screen.getByRole("checkbox", { name: "Autostart implementation" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Autostart implementation" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Proceed" })).toBeDisabled();
   });
 
@@ -291,7 +291,7 @@ describe("New AI Session epic memory", () => {
     );
     chooseEpic("E0001 — first");
     fireEvent.change(screen.getByLabelText("Rough idea"), { target: { value: "Footer smoke" } });
-    const checkbox = screen.getByRole("checkbox", { name: "Autostart implementation" });
+    const checkbox = screen.getByRole("button", { name: "Autostart implementation" });
     const cancel = screen.getByRole("button", { name: "Cancel" });
     fireEvent.click(screen.getByRole("button", { name: "Proceed" }));
     expect(checkbox).toBeDisabled();
@@ -312,24 +312,24 @@ describe("New AI Session epic memory", () => {
 
   it("shares Create autostart globally, captures it, and restores it in a fresh store", async () => {
     const { rerender, dialog, onStart } = setup();
-    const checkbox = () => screen.getByRole("checkbox", { name: "Autostart implementation" });
-    expect(checkbox()).not.toBeChecked();
+    const checkbox = () => screen.getByRole("button", { name: "Autostart implementation" });
+    expect(checkbox()).toHaveAttribute("aria-pressed", "false");
     fireEvent.click(checkbox());
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     rerender(dialog());
-    expect(checkbox()).toBeChecked();
+    expect(checkbox()).toHaveAttribute("aria-pressed", "true");
     expect(localStorage.getItem("pivan.guided-create-autostart")).toBe("true");
     expect(createTestStore().getState().uiPrefs.guidedCreateAutostart).toBe(true);
     expect(onStart).not.toHaveBeenCalled();
     rerender(dialog(workspaceB));
-    expect(checkbox()).toBeChecked();
+    expect(checkbox()).toHaveAttribute("aria-pressed", "true");
     fireEvent.click(checkbox());
     rerender(dialog(workspaceA));
-    expect(checkbox()).not.toBeChecked();
+    expect(checkbox()).toHaveAttribute("aria-pressed", "false");
     expect(createTestStore().getState().uiPrefs.guidedCreateAutostart).toBe(false);
     fireEvent.click(checkbox());
     switchMode("Epic assistant");
-    expect(screen.queryByRole("checkbox", { name: "Autostart implementation" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Autostart implementation" })).toBeNull();
     switchMode("Create task");
     chooseEpic("E0001 — first");
     fireEvent.change(screen.getByLabelText("Rough idea"), { target: { value: "Background work" } });
@@ -340,11 +340,14 @@ describe("New AI Session epic memory", () => {
   });
   it.each(["Cancel", "Escape"])("persists autostart immediately across %s dismissal", (close) => {
     const { rerender, dialog, onStart } = setup();
-    fireEvent.click(screen.getByRole("checkbox", { name: "Autostart implementation" }));
+    fireEvent.click(screen.getByRole("button", { name: "Autostart implementation" }));
     if (close === "Cancel") fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     else fireEvent.keyDown(window, { key: "Escape" });
     rerender(dialog());
-    expect(screen.getByRole("checkbox", { name: "Autostart implementation" })).toBeChecked();
+    expect(screen.getByRole("button", { name: "Autostart implementation" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
     expect(createTestStore().getState().uiPrefs.guidedCreateAutostart).toBe(true);
     expect(onStart).not.toHaveBeenCalled();
   });

@@ -66,8 +66,8 @@
     },
     {
       "path": "src/features/session-launch/ui/NewPiSessionModeDialog.tsx",
-      "bytes": 23825,
-      "reason": "Holds the new session modes, epic picker and resume choices."
+      "bytes": 23845,
+      "reason": "The dialog owns the new session modes and autostart pressed control alongside its existing epic and resume choices."
     }
   ]
 }
