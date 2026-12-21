@@ -405,28 +405,8 @@ fn apply(
             session,
             text,
         } => {
-            let session_id = session.as_deref().unwrap_or(sid);
-            let live = handles
-                .get(session_id)
-                .and_then(|handle| handle.task_watch.binding())
-                .is_some_and(|target| target.workspace == binding.workspace);
-            if !live {
-                return Err(
-                    "No matching live session in this workspace; no notification was sent".into(),
-                );
-            }
-            let task = match task {
-                Some(path) => Some(task_reference(workspace, &path, true)?),
-                None => handles
-                    .get(sid)
-                    .and_then(|handle| handle.task_path.as_deref())
-                    .and_then(|path| task_reference(workspace, path, true).ok()),
-            };
-            let target = crate::needs_you::Target {
-                workspace: binding.workspace.clone(),
-                session_id: session_id.to_owned(),
-                task,
-            };
+            let target =
+                notification_target(handles, sid, binding, task.as_deref(), session.as_deref())?;
             let notice = crate::needs_you::Notification::new(target, &text)?;
             return Ok((Value::Null, Some(FollowUp::Notify(notice))));
         }
@@ -452,6 +432,36 @@ fn apply(
         }
     };
     Ok((result, None))
+}
+
+fn notification_target(
+    handles: &Handles,
+    sid: &str,
+    binding: &Binding,
+    task: Option<&str>,
+    session: Option<&str>,
+) -> Result<crate::needs_you::Target, String> {
+    let session_id = session.unwrap_or(sid);
+    let live = handles
+        .get(session_id)
+        .and_then(|handle| handle.task_watch.binding())
+        .is_some_and(|target| target.workspace == binding.workspace);
+    if !live {
+        return Err("No matching live session in this workspace; no notification was sent".into());
+    }
+    let workspace = Path::new(&binding.workspace);
+    let task = match task {
+        Some(path) => Some(task_reference(workspace, path, true)?),
+        None => handles
+            .get(sid)
+            .and_then(|handle| handle.task_path.as_deref())
+            .and_then(|path| task_reference(workspace, path, true).ok()),
+    };
+    Ok(crate::needs_you::Target {
+        workspace: binding.workspace.clone(),
+        session_id: session_id.to_owned(),
+        task,
+    })
 }
 
 impl Message {

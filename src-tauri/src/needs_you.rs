@@ -101,7 +101,12 @@ pub(crate) fn enabled() -> Result<bool, String> {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound && !path.is_symlink() => {
             return Ok(true);
         }
-        Err(_) => return Err("Cannot read the notification setting".into()),
+        Err(error) => {
+            return Err(format!(
+                "Cannot open the notification setting: {}",
+                error.kind()
+            ))
+        }
     };
     if !file.metadata().is_ok_and(|meta| meta.is_file()) {
         return Err("Invalid notification setting file".into());
@@ -109,26 +114,32 @@ pub(crate) fn enabled() -> Result<bool, String> {
     let mut bytes = Vec::new();
     file.take(17)
         .read_to_end(&mut bytes)
-        .map_err(|_| "Cannot read the notification setting")?;
+        .map_err(|error| format!("Cannot read the notification setting: {}", error.kind()))?;
     if bytes.len() > 16 {
         return Err("Oversized notification setting file".into());
     }
-    serde_json::from_slice(&bytes).map_err(|_| "Invalid notification setting file".into())
+    serde_json::from_slice(&bytes)
+        .map_err(|error| format!("Invalid notification setting file: {:?}", error.classify()))
 }
 
 pub(crate) fn set_enabled(enabled: bool) -> Result<bool, String> {
     let _guard = PREFERENCE
         .lock()
-        .map_err(|_| "Notification settings are unavailable")?;
+        .map_err(|error| format!("Notification settings are unavailable: {error}"))?;
     self::enabled()?;
     let path = path()?;
     fs::create_dir_all(
         path.parent()
             .ok_or("Notification settings directory is unavailable")?,
     )
-    .map_err(|_| "Cannot create the notification settings directory")?;
+    .map_err(|error| {
+        format!(
+            "Cannot create the notification settings directory: {}",
+            error.kind()
+        )
+    })?;
     crate::atomic_file::replace(&path, if enabled { b"true\n" } else { b"false\n" })
-        .map_err(|_| "Cannot save the notification setting")?;
+        .map_err(|error| format!("Cannot save the notification setting: {}", error.kind()))?;
     Ok(enabled)
 }
 

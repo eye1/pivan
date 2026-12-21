@@ -25,18 +25,30 @@ extern "C" fn clicked(payload: *const c_char) {
     } else {
         serde_json::from_slice(unsafe { CStr::from_ptr(payload) }.to_bytes()).ok()
     };
-    let _ = app.run_on_main_thread(move || {
-        let Some(window) = app.get_webview_window("main") else {
-            return;
-        };
-        let _ = app.show();
-        let _ = window.show();
-        let _ = window.unminimize();
-        let _ = window.set_focus();
-        if let Some(target) = target {
-            let _ = window.emit("needs-you-clicked", target);
-        }
-    });
+    report_click_failure(
+        "schedule navigation",
+        app.run_on_main_thread(move || {
+            let Some(window) = app.get_webview_window("main") else {
+                return;
+            };
+            report_click_failure("show Pivan", app.show());
+            report_click_failure("show the main window", window.show());
+            report_click_failure("restore the main window", window.unminimize());
+            report_click_failure("focus the main window", window.set_focus());
+            if let Some(target) = target {
+                report_click_failure(
+                    "send the click to the main window",
+                    window.emit("needs-you-clicked", target),
+                );
+            }
+        }),
+    );
+}
+
+fn report_click_failure(action: &str, result: tauri::Result<()>) {
+    if let Err(error) = result {
+        eprintln!("[needs-you] Could not {action}: {error}");
+    }
 }
 
 pub(super) fn deliver(target: Target, text: String) -> Outcome {
