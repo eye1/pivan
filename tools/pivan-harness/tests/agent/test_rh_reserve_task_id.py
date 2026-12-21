@@ -59,7 +59,8 @@ def test_unsafe_ids_refused_without_task_mutation(tmp_path, ids, domain):
     else:
         (epic / "INDEX.md").write_text("".join(f"| {task_id} | old |\n" for task_id in ids))
     before = sorted(epic.iterdir())
-    with pytest.raises(ReservationError):
+    action = "Duplicate task IDs found" if len(set(ids)) != len(ids) else "migration required"
+    with pytest.raises(ReservationError, match=action):
         reserve(epic, "new-task", workspace=tmp_path)
     assert sorted(epic.iterdir()) == before
 
@@ -72,7 +73,7 @@ def test_exhaustion_and_concurrent_last_reservation(tmp_path):
     assert sum(result.returncode == 0 for result in results) == 1
     for result in results:
         if result.returncode:
-            assert not result.stdout
+            assert not result.stdout and "namespace exhausted" in result.stderr
     assert (epic / "T9999-new-task").is_dir()
     assert not (epic / "T10000-new-task").exists()
 
@@ -87,32 +88,12 @@ def test_concurrent_reservations_are_unique(tmp_path):
     ]
 
 
-@pytest.mark.parametrize("kind,action", [
-    ("invalid-epic", "Invalid epic path"), ("invalid-slug", "lowercase"),
-    ("migration", "migration required"), ("duplicate", "Duplicate task IDs found"),
-])
-def test_operator_wording(tmp_path, kind, action):
-    epic = make_epic(tmp_path)
-    slug = "new-task"
-    if kind == "invalid-epic":
-        epic = tmp_path / "not-an-epic"
-    elif kind == "invalid-slug":
-        slug = "UPPER"
-    elif kind == "migration":
-        (epic / "T001-legacy").mkdir()
-    else:
-        (epic / "INDEX.md").write_text("| T0001 | one |\n| T0001 | two |\n")
+@pytest.mark.parametrize("slug,action", [("new-task", "Invalid epic path"), ("UPPER", "lowercase")])
+def test_cli_rejects_bad_epic_or_slug(tmp_path, slug, action):
+    epic = tmp_path / "not-an-epic" if slug == "new-task" else make_epic(tmp_path)
     result = run_reserve(epic, slug)
     assert result.returncode == 1 and not result.stdout
     assert action in result.stderr
-
-
-def test_operator_wording_for_exhausted_namespace(tmp_path):
-    epic = make_epic(tmp_path)
-    (epic / "T9999-existing").mkdir()
-    result = run_reserve(epic)
-    assert result.returncode != 0 and not result.stdout
-    assert "namespace exhausted" in result.stderr
 
 
 def test_symlink_task_refused(tmp_path):

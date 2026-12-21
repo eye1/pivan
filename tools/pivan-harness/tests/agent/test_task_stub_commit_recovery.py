@@ -270,8 +270,7 @@ def test_shared_stage_commit_budget_and_persistent_exhaustion(commit):
     locked = CommandResult([], 128, "", "fatal: Unable to create '.git/index.lock': File exists\n")
     with mock.patch.object(commit.stub, "run", side_effect=[locked, CommandResult([], 0, "", "")]):
         commit.recovery.stage(["owned"])
-    stage_time = commit.clock.now
-    assert 0 < stage_time < 10
+    assert 0 < commit.clock.now < 10
     with pytest.raises(StubError):
         commit.commit()
     assert (commit.clock.now, commit.recovery.remaining, commit.lock.read_text()) == (10, 0, "fixture-owned\n")
@@ -357,10 +356,7 @@ def test_unproven_or_post_commit_failures_are_refused(commit, mode):
     with pytest.raises(CommitSafetyError):
         commit.commit(ambiguous)
     assert commit.clock.delays == [] and commit.hooks_run() == (1 if mode == "committed" else 0)
-    if mode == "committed":
-        assert head(commit.ws, "HEAD^") == commit.before
-    else:
-        assert head(commit.ws) == commit.before
+    assert head(commit.ws, "HEAD^" if mode == "committed" else "HEAD") == commit.before
 
 
 @pytest.mark.parametrize("mode", ["changed", "tracked", "failed-reset", "changed-during-cleanup"])

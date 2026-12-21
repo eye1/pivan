@@ -68,6 +68,9 @@ def test_help_requires_no_channel(monkeypatch):
     monkeypatch.delenv("PIVAN_TASK_START_CHANNEL", raising=False)
     result = run([sys.executable, str(MODULE), "--help"], check=True)
     assert result.stderr == ""
+    for guidance in ("optional slug", "Pass a proposed slug", "guided Create can refine it", "optional brief",
+                     "not creator context", "epic ID (E0005) or exact folder name (E0005-pivan)"):
+        assert guidance in result.stdout
 
 
 @pytest.mark.parametrize("kind", ["missing", "directory", "denied", "stdin"])
@@ -102,6 +105,7 @@ def test_native_terminal_results_pass_through_unchanged(status, code, channel, m
 def test_malformed_input_is_rejected_before_publication(channel, main):
     code, result = main(MALFORMED_INPUT)
     assert code == 1 and result["status"] == "rejected"
+    assert all(action in result["message"] for action in ("json.dumps", "line 1, column 17", "No request published"))
     assert not list(channel.glob("create-request-*"))
 
 
@@ -126,32 +130,24 @@ def test_public_cli_dispatch_preserves_escaped_stdin(channel, workspace):
 def test_unknown_epic_selectors_are_rejected_before_publication(epic, channel, main):
     code, result = main(json.dumps({**VALUE, "epicId": epic}).encode())
     assert code == 1 and result["status"] == "rejected"
+    assert "ID (e.g. E0005) or exact folder name (e.g. E0005-pivan)" in result["message"]
     assert not list(channel.glob("create-request-*"))
 
 
-@pytest.mark.parametrize("kind,actions", [
-    ("epic", ("ID (e.g. E0005) or exact folder name (e.g. E0005-pivan)",)),
-    ("input-json", ("json.dumps", "line 1, column 17", "No request published")),
-    ("channel", ("New AI Session → Create task",)),
-    ("slug", ("upgrade app/runtime together or omit slug",)),
-    ("brief", ("upgrade app/runtime together or omit brief",)),
-    ("retained-conflict", ("exact request ID and unchanged input", "Never blindly retry with a new ID")),
-])
-def test_operator_wording(kind, actions, channel, main, monkeypatch):
-    raw = json.dumps(VALUE).encode()
-    if kind == "epic":
-        raw = json.dumps({**VALUE, "epicId": "E9999"}).encode()
-    elif kind == "input-json":
-        raw = MALFORMED_INPUT
-    elif kind == "channel":
-        monkeypatch.delenv("PIVAN_TASK_START_CHANNEL")
-    elif kind in {"slug", "brief"}:
-        raw = json.dumps({**VALUE, kind: "billing"}).encode()
-    elif kind == "retained-conflict":
-        (channel / f"create-request-{REQUEST_ID}.json").write_bytes(b"{")
-    code, result = main(raw)
+@pytest.mark.parametrize("field", ["slug", "brief"])
+def test_older_create_channel_rejects_unsupported_input(field, channel, main):
+    code, result = main(json.dumps({**VALUE, field: "billing"}).encode())
     assert code == 1
-    assert all(action in result["message"] for action in actions)
+    assert f"upgrade app/runtime together or omit {field}" in result["message"]
+    assert not list(channel.glob("create-request-*"))
+
+
+def test_retained_conflict_requires_the_original_request(channel, main):
+    retained = channel / f"create-request-{REQUEST_ID}.json"
+    retained.write_bytes(b"{")
+    code, result = main()
+    assert code == 1 and retained.read_bytes() == b"{"
+    assert all(action in result["message"] for action in ("exact request ID and unchanged input", "Never blindly retry with a new ID"))
 
 
 @pytest.mark.parametrize("extra", [("--input", "-"), ("--request-id", REQUEST_ID), ("--observe",)])
@@ -243,20 +239,14 @@ def test_manual_ref_can_select_a_catalog_model_without_recent_usage(channel, mai
         assert not list(channel.glob("create-request-*"))
 
 
-def test_observe_and_revoked_diagnostics_are_secret_safe_and_never_publish(channel, main):
+def test_observe_and_unavailable_diagnostics_are_secret_safe_and_never_publish(channel, main, monkeypatch):
     code, result = main(extra=("--observe",))
     assert code == 1 and result["status"] == "not-found"
     assert not list(channel.glob("create-request-*"))
     (channel / "create-revoked.json").write_text('{"taskCreateSession":1,"revoked":true}')
-    code, result = main()
-    assert code == 1 and result["status"] == "unavailable"
-    assert "New AI Session" in result["message"]
-    assert not list(channel.glob("create-request-*"))
-
-
-def test_operator_wording_for_help(monkeypatch):
-    monkeypatch.delenv("PIVAN_TASK_START_CHANNEL", raising=False)
-    result = run([sys.executable, str(MODULE), "--help"], check=True)
-    for guidance in ("optional slug", "Pass a proposed slug", "guided Create can refine it", "optional brief",
-                     "not creator context", "epic ID (E0005) or exact folder name (E0005-pivan)"):
-        assert guidance in result.stdout
+    for status in ("unavailable", "rejected"):
+        code, result = main()
+        assert code == 1 and result["status"] == status
+        assert "New AI Session → Create task" in result["message"]
+        assert not list(channel.glob("create-request-*"))
+        monkeypatch.delenv("PIVAN_TASK_START_CHANNEL", raising=False)

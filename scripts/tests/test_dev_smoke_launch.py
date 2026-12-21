@@ -188,6 +188,7 @@ class SmokeLaunchTests(unittest.TestCase):
     def test_git_comparison_provider_is_explicit_marked_and_fails_closed(self):
         result = self.start("comparisonrefused", extra=("--git-comparison-fixture",))
         self.assertNotEqual(result.returncode, 0)
+        self.assertIn("marked disposable", result.stderr)
         self.assertFalse((self.scratch / "comparisonrefused").exists())
         run = self.scratch / "provider-unit"
         (run / "bin").mkdir(parents=True)
@@ -295,6 +296,7 @@ class SmokeLaunchTests(unittest.TestCase):
         self.demo_checkout(marker=False)
         result = self.start("demonomarker", extra=("--demo",))
         self.assertNotEqual(result.returncode, 0)
+        self.assertIn("marked disposable demo workspace", result.stderr)
         self.assertFalse((self.scratch / "demonomarker").exists())
         (self.fixture / "AGENTS.md").write_text(launcher.DEMO_MARKER)
         for extra in (("--git-comparison-fixture",), ("--rpc-fixture", "pi-fidelity", "--source-harness"),
@@ -306,6 +308,7 @@ class SmokeLaunchTests(unittest.TestCase):
                 self.assertFalse((self.scratch / "demoexclusive").exists())
         result = self.start("overlaynodemo", extra=("--overlay", str(self.root / "x.json")))
         self.assertNotEqual(result.returncode, 0)
+        self.assertIn("--overlay requires --demo", result.stderr)
         self.assertFalse((self.scratch / "overlaynodemo").exists())
 
     def test_invalid_or_symlinked_overlay_refuses_before_run_allocation(self):
@@ -567,7 +570,7 @@ else:
                     (run / 'stop').touch()
                 result = self.relaunch()
                 self.assertNotEqual(result.returncode, 0)
-                self.assertTrue(result.stderr)
+                self.assertIn(message, result.stderr)
                 self.assertEqual(receipt_file.read_bytes(), before)
                 self.assertEqual((run / 'stop').exists(), marker)
                 self.assertFalse((run / 'history').exists())
@@ -766,44 +769,7 @@ else:
         (drivers / driver).write_text('print("fixture Pi")\n')
         return self.start(instance, mode, ('--source-harness', '--rpc-fixture', fixture))
 
-    def test_operator_wording_for_identity_and_readiness_failures(self):
-        for mode, expected in (('wrong', 'identity mismatch'), ('foreign', 'not owned')):
-            with self.subTest(mode=mode):
-                result = self.start(instance=mode, mode=mode)
-                self.assertNotEqual(result.returncode, 0)
-                self.assertIn(expected, launcher.read_receipt(self.scratch / mode)['error'])
-        self.start(instance='unready', mode='unready')
-        self.assertIn('readiness failed', launcher.read_receipt(self.scratch / 'unready')['error'])
-
-    def test_operator_wording(self):
-        run = self.scratch / 'wordingrelaunch'
-        run.mkdir()
-        baseline = dict(schema=launcher.SCHEMA, runDir=str(run), home=str(run / 'home'), instance='wordingrelaunch',
-                        status='stopped', cleanup=launcher.CLEANUP_CONFIRMED, supervisorPid=os.getpgrp(),
-                        generation=1, sourceHarness=False, rpcFixture=None,
-                        gitComparisonFixture=False, branchHealthFixture=False)
-        for overrides, message in (
-            ({'status': 'ready'}, "status 'ready'"),
-            ({'cleanup': 'unknown'}, 'no confirmed cleanup'),
-            ({'taskPath': '/other/task'}, 'managed and standalone must not mix'),
-            ({'generation': None}, 'start a fresh instance'),
-            ({}, 'process group'),
-        ):
-            with self.subTest(message=message):
-                (run / 'receipt.json').write_text(json.dumps({**baseline, **overrides}))
-                result = self.relaunch('wordingrelaunch')
-                self.assertNotEqual(result.returncode, 0)
-                self.assertIn(message, result.stderr)
-        for instance, flags, action in (
-            ('comparisonmarker', ('--git-comparison-fixture',), 'marked disposable'),
-            ('demomarker', ('--demo',), 'marked disposable demo workspace'),
-            ('demooption', ('--overlay', str(self.root / 'x.json')), '--overlay requires --demo'),
-        ):
-            with self.subTest(instance=instance):
-                result = self.start(instance, extra=flags)
-                self.assertNotEqual(result.returncode, 0)
-                self.assertIn(action, result.stderr)
-                self.assertFalse((self.scratch / instance).exists())
+    def test_git_publishing_fixture_fails_visibly_without_working_adapter(self):
         self.source_package()
         self.prepare_preflight_probe()
         for instance, mode, exit_code, error in (
@@ -1659,21 +1625,21 @@ if __name__ == "__main__":'''))
         self.assertFalse((self.scratch / 'one/app-pid').exists())
 
     def test_wrong_workspace_and_foreign_pid_fail_and_clean_up(self):
-        for mode in ('wrong', 'foreign'):
+        for mode, expected in (('wrong', 'identity mismatch'), ('foreign', 'not owned')):
             with self.subTest(mode=mode):
                 result = self.start(instance=mode, mode=mode)
                 self.assertNotEqual(result.returncode, 0)
                 receipt = launcher.read_receipt(self.scratch / mode)
                 self.assertEqual(receipt['status'], 'failed')
                 self.assertIn('stopped', receipt['cleanup'])
-                self.assertTrue(receipt['error'])
+                self.assertIn(expected, receipt['error'])
 
     def test_healthy_backend_without_frontend_is_not_ready(self):
         result = self.start(mode='unready')
         self.assertNotEqual(result.returncode, 0)
         receipt = launcher.read_receipt(self.scratch / 'one')
         self.assertEqual(receipt['status'], 'failed')
-        self.assertTrue(receipt['error'])
+        self.assertIn('readiness failed', receipt['error'])
         evidence = (self.scratch / 'one/launch.log').read_text()
         for stage in ('server bound', 'GET received', 'POST received'):
             self.assertIn('fake app: ' + stage, evidence)
