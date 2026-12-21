@@ -1387,6 +1387,12 @@
   border-bottom-color: var(--accent-strong);
 }
 
+.pi-entry-markdown .pi-markdown-link-button.pi-markdown-link-button--friction,
+.pi-entry-markdown .pi-markdown-link-button.pi-markdown-link-button--friction:hover {
+  color: var(--danger-fg);
+  border-bottom-color: var(--danger-fg);
+}
+
 .pi-entry-markdown strong {
   color: #f0f1f2;
   font-weight: 700;
