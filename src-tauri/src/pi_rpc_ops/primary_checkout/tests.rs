@@ -7,6 +7,7 @@ use crate::test_support::{env_guard, EnvVarGuard, IsolatedWorkspaceRootGuard};
 use pivan_application::pi_live::{self, Startup};
 use serde_json::{json, Value};
 use std::collections::HashMap;
+use std::fs;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use tauri::test::{mock_builder, mock_context, noop_assets};
