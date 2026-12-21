@@ -2,27 +2,10 @@ import { useEffect } from "react";
 import { usePiSessionShell } from "../features/session-launch/hooks/usePiSessionShell";
 import { openTaskArtifactForTask } from "../features/editor/commands";
 import { openTaskByPath } from "../features/workspace/state/selectionThunks";
-import { listenNeedsYouClick, type NeedsYouTarget } from "../services/needsYouNotifications";
+import { listenNeedsYouClick } from "../services/needsYouNotifications";
 import { useAppStore } from "../store/hooks";
 import { appSettingsClosed, sidebarHiddenSet } from "../store/slices/uiPrefsSlice";
-import type { WorkspaceSummary } from "../types";
-
-export function needsYouDestination(
-  target: NeedsYouTarget,
-  workspace: WorkspaceSummary | null,
-  sessionLive: boolean,
-) {
-  if (!workspace || workspace.root !== target.workspace) return null;
-  if (sessionLive) return { kind: "session" as const, id: target.sessionId };
-  if (!target.task) return null;
-  for (const epic of workspace.epics) {
-    const task = epic.tasks.find(
-      (candidate) => candidate.path === `${workspace.root}/${target.task}`,
-    );
-    if (task) return { kind: "task" as const, task };
-  }
-  return null;
-}
+import { needsYouDestination } from "./needsYouDestination";
 
 export function NeedsYouNavigation() {
   const { selectPiSession } = usePiSessionShell();

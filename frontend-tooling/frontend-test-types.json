@@ -252,7 +252,10 @@
     "src/__tests__/ActivityFeedExpansion.test.tsx": 5212,
     "src/__tests__/ActivityFeedHistory.test.tsx": 9971,
     "src/__tests__/ActivityFeedRecentResults.test.tsx": 12816,
-    "src/__tests__/App.test.tsx": 18211,
+    "src/__tests__/App.test.tsx": {
+      "bytes": 18293,
+      "reason": "The isolated App suite stubs the notification navigation child because it replaces the actual session-shell provider; the composition journey exercises the real wiring."
+    },
     "src/__tests__/BackgroundTaskStartsIndicator.test.tsx": 2639,
     "src/__tests__/CatalogCallbackCapture.test.tsx": 5981,
     "src/__tests__/ClaudeCodeSubscriptionSection.test.tsx": 9028,

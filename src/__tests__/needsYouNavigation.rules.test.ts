@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { needsYouDestination } from "../app/NeedsYouNavigation";
+import { needsYouDestination } from "../app/needsYouDestination";
 import { makePivanWorkspaceWithTasks, makeTaskSummary } from "./factories";
 
 const target = { workspace: "/ws", task: "epics/E0001-smoke/T0001-sample", sessionId: "origin" };
