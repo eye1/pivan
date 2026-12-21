@@ -80,12 +80,6 @@
       "reason": "The selection categories and their evidence requirements form one policy table used to classify recorded runs."
     },
     {
-      "path": "docs/product-overview.md",
-      "section": "## What it solves",
-      "bytes": 6212,
-      "reason": "Split the operator problem list by workspace navigation, task execution and delivery."
-    },
-    {
       "path": "docs/release-notes.md",
       "section": "## Release/version cut runbook",
       "bytes": 20564,
