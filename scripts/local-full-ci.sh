@@ -351,7 +351,7 @@ PY
     return 2
   fi
   run_isolated_pivan_root_tests python3 -m pytest tools/pivan-harness/tests -q -n 8 --dist=worksteal \
-    -o "faulthandler_timeout=$stack_seconds"
+    -o "faulthandler_timeout=$stack_seconds" @scripts/script-tests.txt
 
   run_harness_fast_checks
 }

@@ -70,8 +70,9 @@ def partition(nodeids, costs=COSTS):
     if any(type(value) not in (int, float) or not math.isfinite(value) or value <= 0
            for value in weights.values()):
         raise ValueError("batch cost estimates must be finite positive numbers")
-    loads, assignment = [0.0, 0.0], {}
-    for name in sorted(counts, key=lambda name: (-weights[name], name)):
+    script_tests = {name for name in counts if name.startswith('scripts/tests/')}
+    loads, assignment = [0.0, 0.0], dict.fromkeys(script_tests, 0)
+    for name in sorted(counts.keys() - script_tests, key=lambda name: (-weights[name], name)):
         batch = min(range(2), key=lambda index: (loads[index], index))
         assignment[name] = batch
         loads[batch] += weights[name]

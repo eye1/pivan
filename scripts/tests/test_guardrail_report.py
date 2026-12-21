@@ -40,6 +40,7 @@ class GuardrailReviewPage(unittest.TestCase):
                                   "exceptions": [{"path": "docs/a.md", "section": "## A", "bytes": 7000, "reason": REASON}]})
         self.write_json(SIZES, {"entries": [{"path": "big.rs", "bytes": 40_000, "reason": REASON}]})
         self.write_json(DEAD, {"entries": []})
+        self.write_json("scripts/script-test-enrollment-exceptions.json", {"entries": []})
         self.write_json(LINT, {"entries": [{"path": "x.py", "rule": "B007", "count": 2, "reason": REASON}]})
         self.write_json(RUST_LINT, {"entries": [{"path": "src-tauri/src/lib.rs", "lint": "clippy::indexing_slicing",
                                                "count": 1, "reason": REASON}]})

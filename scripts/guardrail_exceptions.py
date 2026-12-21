@@ -53,6 +53,7 @@ REGISTRIES = (
     Registry("scripts/python-dead-code.json", "entries", ("path", "kind", "symbol")),
     Registry("scripts/python-lint.json", "entries", ("path", "rule")),
     Registry("scripts/rust-lint.json", "entries", ("path", "lint")),
+    Registry("scripts/script-test-enrollment-exceptions.json", "entries", ("path",)),
     Registry("src-tauri/rust-layers.json", "flagAllowlist", ("flag", "path")),
     Registry("src-tauri/rust-layers.json", "sizes", ("path",)),
 )

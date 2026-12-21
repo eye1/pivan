@@ -117,8 +117,9 @@ def test_pivan_ci_owns_portable_harness_tests():
         assert "installer/pivan-python-requirements.txt" in job
         assert "scripts/prepare-ci-git.sh" in job
         assert "run: nproc" in job
-        assert ("python3 -m pytest -p scripts.harness_test_batches tools/pivan-harness/tests "
-                f"-q -n 4 --dist=worksteal --harness-batch={batch}") in job
+        extra = " @scripts/script-tests.txt" if batch == 1 else ""
+        assert ("        run: python3 -m pytest -p scripts.harness_test_batches tools/pivan-harness/tests "
+                f"-q -n 4 --dist=worksteal --harness-batch={batch}{extra}\n") in job
         assert "continue-on-error" not in job
     assert text.count("run: python3 -m pytest ") == 2
     assert "find tools/pivan-harness/runtime" in text
@@ -464,6 +465,7 @@ def test_owned_script_tests_stay_enrolled_in_selected_domains():
 
     harness_final = local.split("run_harness_final_checks() {", 1)[1].split("\n}", 1)[0]
     assert "python3 -m pytest tools/pivan-harness/tests -q -n 8 --dist=worksteal" in harness_final
+    assert "@scripts/script-tests.txt" in harness_final
     assert hosted.count("-p scripts.harness_test_batches tools/pivan-harness/tests -q -n 4 --dist=worksteal --harness-batch=") == 2
     nightly = (ROOT / ".github/workflows/nightly-macos-validation.yaml").read_text()
     assert "python3 -m pytest tools/pivan-harness/tests" not in nightly
@@ -592,6 +594,13 @@ def test_guard_and_fixtures_run_in_repository_checks(stage, name):
     assert f"  python3 -m unittest {suite}" in repository_checks.splitlines()
     if name == "doc_test_inputs":
         assert routing.split().count("scripts.tests.test_documentation_routes") == 1
+
+
+def test_script_enrollment_guard_and_fixtures_run_in_repository_checks():
+    checks = push_jobs()["repository-checks"]
+    assert "        run: python3 scripts/check_script_test_enrollment.py\n" in checks
+    routing = checks.split("      - name: Lightweight routing and ownership contracts\n", 1)[1].splitlines()[0]
+    assert routing.split().count("scripts.tests.test_check_script_test_enrollment") == 1
 
 
 def test_local_ci_enrollment_matches_every_standalone_unittest_case():
