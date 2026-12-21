@@ -272,14 +272,10 @@ fn recent_task_models_reuse_the_warm_cache_and_skip_unrefreshed_cards() {
     cache.scan(&catalog, repos, Duration::ZERO, false).unwrap();
     task_reads(&catalog);
     catalog.stamp_reads.set(0);
-    let expected: BTreeSet<String> = [
-        "fixture/inside",
-        "fixture/planner",
-        "fixture/prior",
-        "fixture/worker",
-    ]
-    .map(str::to_owned)
-    .into();
+    let mut expected: BTreeSet<String> = ["fixture/planner", "fixture/prior", "fixture/worker"]
+        .map(str::to_owned)
+        .into();
+    expected.insert("fixture/inside".into());
     for _ in 0..2 {
         assert_eq!(
             cache.recent_task_models(now, &pending),
@@ -304,14 +300,10 @@ fn recent_task_models_reuse_the_warm_cache_and_skip_unrefreshed_cards() {
     let reads = task_reads(&catalog);
     assert!(!reads.is_empty());
     assert!(reads.iter().all(|path| path.starts_with(FIRST_TASK)));
-    let expected: BTreeSet<String> = [
-        "fixture/inside",
-        "fixture/new",
-        "fixture/prior",
-        "fixture/worker",
-    ]
-    .map(str::to_owned)
-    .into();
+    let mut expected: BTreeSet<String> = ["fixture/new", "fixture/prior", "fixture/worker"]
+        .map(str::to_owned)
+        .into();
+    expected.insert("fixture/inside".into());
     assert_eq!(
         cache.recent_task_models(now, &pending),
         Some((expected, true))
