@@ -13,9 +13,25 @@ fn read_task_lock(path: &Path) -> Option<LockInfo> {
         path,
     )
 }
+use super::selection_state::{
+    clear_runtime_workspace_root, json_string, load_persisted_workspace_root,
+    persist_workspace_selection, persisted_workspace_state_path, runtime_workspace_root,
+    set_runtime_workspace_root, WORKSPACE_STATE_FILE_NAME,
+};
+use super::setup::{
+    build_clone_plan, build_scaffold_plan, check_workspace_template_drift,
+    create_workspace_scaffold, default_clone_remote_options, is_template_required_file,
+    is_workspace_root, validate_workspace_candidate, WorkspaceScaffoldOwnership,
+    WORKSPACE_SCAFFOLD_FILES, WORKSPACE_SCAFFOLD_INITIAL_COMMIT_MESSAGE,
+};
 use super::template_drift::{check_owned_workspace_template, run_workspace_template_check};
 use super::*;
 use crate::app_paths::{set_account_home_override, set_process_uid_override};
+use pivan_domain::workspace::lifecycle::{
+    bounded_clone_output, classify_clone_remote_protocol, DEFAULT_WORKSPACE_RELATIVE_PATH,
+    DEFAULT_WORKSPACE_REMOTE, HTTPS_WORKSPACE_REMOTE,
+};
+use std::env;
 
 struct CwdGuard(PathBuf);
 
@@ -1646,13 +1662,8 @@ fn check_scaffold_workspace_structure(
     home: &Path,
 ) {
     assert_eq!(summary.root, target.display().to_string());
-    assert!(crate::workspace_ops::persisted_workspace_state_path()
-        .unwrap()
-        .starts_with(home));
-    assert_eq!(
-        crate::workspace_ops::load_persisted_workspace_root(),
-        Some(target.to_path_buf())
-    );
+    assert!(persisted_workspace_state_path().unwrap().starts_with(home));
+    assert_eq!(load_persisted_workspace_root(), Some(target.to_path_buf()));
     assert!(target.join("AGENTS.md").is_file());
     assert!(!target.join(".agents/skills/bash-cli/SKILL.md").exists());
     assert!(!target.join(".agents/skills/clean-code/SKILL.md").exists());

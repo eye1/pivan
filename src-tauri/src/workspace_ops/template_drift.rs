@@ -1,4 +1,5 @@
-use super::{normalize_template_file_bytes, required_template_files, runtime_workspace_root};
+use super::selection_state::runtime_workspace_root;
+use super::setup::{normalize_template_file_bytes, required_template_files};
 use serde::Serialize;
 use std::fs::{self, OpenOptions};
 use std::io::Read;

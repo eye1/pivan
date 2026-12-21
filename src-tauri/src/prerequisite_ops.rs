@@ -1,4 +1,4 @@
-use crate::{exec_env::ExecResolution, pi_runtime, workspace_ops};
+use crate::{exec_env::ExecResolution, pi_runtime, workspace_ops::setup};
 #[cfg(test)]
 use pivan_domain::readiness::{
     check_github_access, classify_github_ssh, credential_helper_uses_keychain,
@@ -466,7 +466,7 @@ fn check_workspace_template_drift(workspace_path: Option<&Path>) -> Prerequisite
         });
     };
 
-    let report = workspace_ops::check_workspace_template_drift(workspace_path);
+    let report = setup::check_workspace_template_drift(workspace_path);
     let extra_summary = if report.extra_workspace_file_count == 0 {
         "No workspace-side extra files under template-inspected roots.".to_string()
     } else {

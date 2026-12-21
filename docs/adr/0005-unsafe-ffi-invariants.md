@@ -99,7 +99,7 @@ Every production `unsafe` block relies on the invariant stated here for its call
 - `src-tauri/src/task_created/notification.rs` — `from_raw_fd`, `kevent`, `kqueue`, `null`, `null_mut`, `zeroed`
 - `src-tauri/src/task_resource_fence.rs` — `from_raw_fd`, `mkdirat`, `openat`, `renameat`, `unlinkat`
 - `src-tauri/src/task_start/retention.rs` — `from_raw_fd`, `openat`
-- `src-tauri/src/workspace_ops.rs` — `from_raw_fd`, `mkdirat`, `openat`
+- `src-tauri/src/workspace_ops/setup.rs` — `from_raw_fd`, `mkdirat`, `openat`
 - `src-tauri/src/workspace_ops/dropped_entries.rs` — `renameat2`, `renameatx_np`
 - `src-tauri/src/workspace_ops/log_tail.rs` — `from_raw_fd`, `openat`
 - `src-tauri/src/workspace_ops/screenshots.rs` — `close`, `closedir`, `dup`, `fdopendir`, `from_ptr`, `from_raw_fd`, `openat`, `readdir`

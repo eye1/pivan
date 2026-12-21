@@ -1,3 +1,11 @@
+use super::selection_state::{
+    json_string, load_persisted_workspace_root, persisted_workspace_state_path,
+    runtime_workspace_root,
+};
+use super::setup::{
+    clone_workspace, copy_workspace_scaffold, create_workspace_scaffold, initialize_local_git,
+    is_workspace_root, materialize_scaffold_artifacts, WORKSPACE_SCAFFOLD_FILES,
+};
 use super::*;
 
 fn fixture(root: &Path) {
