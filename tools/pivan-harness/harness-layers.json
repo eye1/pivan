@@ -479,7 +479,7 @@
     {"module": "rh-task-scratch", "bytes": 3904, "reason": "Apply the shared caller-relative path contract at the existing CLI boundary (T2200)."},
     {"module": "rh-task-source-setup", "bytes": 4516, "reason": "Resolve caller paths and acquire Kanban before the task folder."},
     {"module": "rh-task-start", "bytes": 5258, "reason": "Expose the scoped coordinator Start and Resume through the existing CLI shell without changing guided handoff."},
-    {"module": "rh-task-subscriptions", "bytes": 2498, "reason": "Explain that subscription listing includes delegated creator request IDs."},
+    {"module": "rh-task-subscriptions", "bytes": 2505, "reason": "Explain reply delivery and delegated creator request IDs in the task session command help."},
     {"module": "rh-task-successor", "bytes": 812, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-trace", "bytes": 3205, "reason": "Apply the shared caller-relative path contract at the existing CLI boundary (T2200)."},
     {"module": "rh-validate-harness", "bytes": 1066, "reason": "Size when the ratchet was introduced."},
