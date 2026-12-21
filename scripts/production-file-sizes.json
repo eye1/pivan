@@ -47,11 +47,6 @@
       "reason": "Existing scoped watcher owns registration, event routing and watch lifetime."
     },
     {
-      "path": "src-tauri/src/git_ops.rs",
-      "bytes": 41486,
-      "reason": "Existing Git adapter spans read-only inspection and guarded command execution."
-    },
-    {
       "path": "src-tauri/src/prerequisite_ops.rs",
       "bytes": 38891,
       "reason": "Existing prerequisite checks assemble tool and runtime readiness evidence."
