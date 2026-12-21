@@ -134,6 +134,7 @@ establishes inactivity or permission to retry.
 - **Claimed / launching:** attempt reserved/committed, not confirmed startup. Never blindly replay.
 - **Started:** ordinary dispatcher session linkage confirmed.
 - **Applied:** a link approval/revocation was applied; no worker launch is implied.
+- **Live session:** coordinator Start/Resume found an existing owner. The `live-session` result includes `sessionId`, `role` and `taskPath`. Exit 0 means the owner was found, not that Start/Resume happened. No launch is claimed. Use [`task-message`](session-event-workflows.md#watch-a-task-and-message-its-session) to contact the owner.
 - **Rejected / skipped / uncertain:** inspect the exact request if its channel is still available, and reconcile the target Kanban, session and startup claim. Use normal Resume for a preserved session. Do not republish, purge ledgers or restart completed predecessors to force continuation.
 
 The successor ledger retains legacy v1 edge/run evidence. New edges additionally bind declarations; old consent is not silently converted to changed-link approval. Legacy fresh-run channels receive registration automatically, and legacy helper entry points remain readable. Limits remain 128 edges, 256 successor runs, and 64 live messages/attempts per task-start channel. Channel cleanup does not compact successor ledgers or delete startup claims.

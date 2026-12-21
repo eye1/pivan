@@ -25,9 +25,35 @@ pub(crate) struct StartClaim {
     pub(crate) request_id: String,
 }
 
+pub(crate) struct LiveOwner {
+    pub(crate) session_id: String,
+    pub(crate) role: pivan_domain::pi_live::task_watch::Role,
+}
+
 pub(crate) trait CoordinatorAuthority {
     fn authorize(&self, request: &Request) -> Result<CoordinatorGrant, String>;
     fn check_scope(&self, task: &str) -> Result<(), String>;
+    fn live_owner(&self, task: &str) -> Option<LiveOwner>;
+}
+
+pub(crate) fn recorded_worker_link(task: &str) -> Option<(String, Option<String>)> {
+    let metadata = read_metadata(&Path::new(task).join("kanban.json")).ok()?;
+    let scheduler = metadata.get("scheduler")?;
+    let mut link = scheduler.get("piSession")?.as_str()?.split_whitespace();
+    let rpc = link.next()?;
+    if link.next().is_some_and(|part| {
+        !part
+            .strip_prefix("cockpit:")
+            .is_some_and(|id| id.parse::<u32>().is_ok())
+    }) || link.next().is_some()
+    {
+        return None;
+    }
+    let transcript = scheduler
+        .get("piSessionPath")
+        .and_then(Value::as_str)
+        .filter(|path| Path::new(path).is_absolute());
+    Some((rpc.to_owned(), transcript.map(str::to_owned)))
 }
 
 pub(crate) type ResolveHistory = fn(Option<&str>) -> Result<Option<String>, String>;

@@ -49,11 +49,7 @@ function buildActivityFeedExpansionPlan(
       (entry.type === "compact" && entry.originalType === "user-input")
     ) {
       pendingQuestionnaire = undefined;
-    } else if (
-      entry.type === "status" &&
-      pendingQuestionnaire !== undefined &&
-      isCoordinatorAnswer(entry.status)
-    ) {
+    } else if (pendingQuestionnaire !== undefined && isCoordinatorAnswer(entry)) {
       coordinatorAnswered.add(pendingQuestionnaire);
       pendingQuestionnaire = undefined;
     } else if (entry.type === "tool-use" && entry.name === "questionnaire") {
@@ -104,7 +100,15 @@ function buildActivityFeedExpansionPlan(
   };
 }
 
-function isCoordinatorAnswer(status: string) {
+function isCoordinatorAnswer(entry: PiRpcActivityEntry) {
+  if (entry.type !== "status" && entry.type !== "compact") return false;
+  if (entry.delivery) {
+    return entry.delivery.inputs.some(
+      (input) => input.kind === "message" && input.decision && Boolean(input.answers?.length),
+    );
+  }
+  if (entry.type !== "status") return false;
+  const { status } = entry;
   if (!status.startsWith("[Pivan session delivery]\n")) return false;
   return /\nOperator decision via coordinator [^\n]+:\n\{"text":"Questionnaire answers:\\n- /.test(
     status,

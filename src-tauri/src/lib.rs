@@ -107,7 +107,7 @@ fn start_workspace_runtime(
 fn register_invoke_handlers(
     builder: tauri::Builder<tauri::Wry>,
 ) -> tauri::Builder<tauri::Wry> {
-    use transport::{ci_monitor, git, workspace, workspace_files};
+    use transport::{ci_monitor, git, pi_rpc, workspace, workspace_files};
 
     builder.invoke_handler(tauri::generate_handler![
         transport::complete_dev_bridge_command, transport::resolve_quit_confirmation, transport::dev_request_quit,
@@ -156,18 +156,19 @@ fn register_invoke_handlers(
         task_start_ops::task_start_pending, task_start_ops::task_create_session_pending,
         task_start_ops::task_create_session_operation, task_start_ops::task_start_operation,
         task_start_ops::task_chain_snapshot, task_start_ops::task_chain_approve, task_start_ops::task_chain_revoke,
-        transport::pi_rpc::pi_rpc_build_kanban_session_path, transport::pi_rpc::pi_rpc_get_available_models_snapshot,
-        transport::pi_rpc::pi_rpc_get_settings_snapshot, transport::pi_rpc::pi_rpc_set_config_control,
-        transport::pi_rpc::pi_rpc_list_sessions_snapshot, transport::pi_rpc::pi_rpc_create_temp_image_attachment,
-        transport::pi_rpc::pi_rpc_delete_temp_image_attachment, transport::pi_rpc::pi_rpc_prepare_guided_images,
-        transport::pi_rpc::pi_rpc_send_input, transport::pi_rpc::pi_rpc_send_attached_input,
-        transport::pi_rpc::pi_rpc_chat_drop_target, transport::pi_rpc::pi_rpc_claim_chat_drop,
-        transport::pi_rpc::pi_rpc_release_chat_drop, transport::pi_rpc::pi_rpc_send_answer,
-        transport::pi_rpc::pi_rpc_send_abort, transport::pi_rpc::pi_rpc_operator_delegation,
-        transport::pi_rpc::pi_rpc_resolve_session_path, transport::pi_rpc::pi_rpc_send_raw,
+        pi_rpc::pi_rpc_build_kanban_session_path, pi_rpc::pi_rpc_get_available_models_snapshot,
+        pi_rpc::pi_rpc_get_settings_snapshot, pi_rpc::pi_rpc_set_config_control,
+        pi_rpc::pi_rpc_list_sessions_snapshot, pi_rpc::pi_rpc_session_relations,
+        pi_rpc::pi_rpc_create_temp_image_attachment,
+        pi_rpc::pi_rpc_delete_temp_image_attachment, pi_rpc::pi_rpc_prepare_guided_images,
+        pi_rpc::pi_rpc_send_input, pi_rpc::pi_rpc_send_attached_input,
+        pi_rpc::pi_rpc_chat_drop_target, pi_rpc::pi_rpc_claim_chat_drop,
+        pi_rpc::pi_rpc_release_chat_drop, pi_rpc::pi_rpc_send_answer,
+        pi_rpc::pi_rpc_send_abort, pi_rpc::pi_rpc_operator_delegation,
+        pi_rpc::pi_rpc_resolve_session_path, pi_rpc::pi_rpc_send_raw,
         transport::frontend_recovery_begin, transport::frontend_recovery_save, transport::frontend_recovery_inventory,
-        transport::frontend_recovery_attach, transport::pi_rpc::pi_rpc_load_session_activity,
-        transport::pi_rpc::pi_rpc_hydrate_activity_entry, transport::pi_rpc::pi_rpc_close_session,
+        transport::frontend_recovery_attach, pi_rpc::pi_rpc_load_session_activity,
+        pi_rpc::pi_rpc_hydrate_activity_entry, pi_rpc::pi_rpc_close_session,
         append_state_log_line,
     ])
 }
@@ -272,6 +273,7 @@ fn setup_app_runtime(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Err
     quit_confirmation::install(app.handle())?;
     lifecycle_diagnostics::start();
     pi_rpc_ops::connection_recovery::start(app.handle().clone());
+    pi_rpc_ops::task_watch::relations::install(app.handle().clone());
     claude_code_subscription::initialize();
     #[cfg(not(debug_assertions))]
     if let Some(main_webview) = app.get_webview_window("main") {

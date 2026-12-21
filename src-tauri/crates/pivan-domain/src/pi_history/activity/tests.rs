@@ -1,5 +1,6 @@
 use super::*;
 use crate::pi_history::attachments::{prompt_with_image_sources, PiRpcTempImageAttachment};
+use crate::pi_history::delivery::{LEGACY_SESSION_DELIVERY_HEADER, SESSION_DELIVERY_HEADER};
 
 const SESSION: &str = "/fixture/session.jsonl";
 const EFFECTS: ProjectionEffects = ProjectionEffects {
@@ -38,6 +39,24 @@ fn session_delivery_restores_as_a_notice_not_operator_activity() {
             [serde_json::json!({"type":"status","status":body,"ts":1000})]
         );
     }
+}
+
+#[test]
+fn session_delivery_history_projects_structured_status() {
+    let raw = r#"{"text":"Questionnaire answers:\n- Scope: minimal"}"#;
+    let body = format!("{SESSION_DELIVERY_HEADER}\nOperator decision via coordinator 31:\n{raw}\n");
+    let record = serde_json::json!({"id":"generated-1","message":{"role":"user","timestamp":1000,"content":[{"type":"text","text":body}]}});
+    let activities = project(&mut ActivityProjector::default(), &record, 2);
+    assert_eq!(
+        activities,
+        [serde_json::json!({
+            "type": "status", "status": body, "ts": 1000,
+            "delivery": { "inputs": [{
+                "kind": "message", "sender": "31", "decision": true,
+                "text": "Questionnaire answers:\n- Scope: minimal", "answers": ["Scope: minimal"], "raw": raw,
+            }] },
+        })]
+    );
 }
 
 #[test]

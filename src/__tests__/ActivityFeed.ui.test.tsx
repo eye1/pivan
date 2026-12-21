@@ -328,19 +328,40 @@ it.each(["native", "protocol"] as const)(
 it.each(["native", "protocol"] as const)(
   "settles a %s questionnaire only on an attributed coordinator answer",
   (source) => {
-    const body = JSON.stringify({
-      text: "Questionnaire answers:\n- Scope (scope): user selected: Answer A [a]",
-    });
+    const answerLine = "Scope (scope): user selected: Answer A [a]";
+    const answer = `Questionnaire answers:\n- ${answerLine}`;
+    const body = JSON.stringify({ text: answer });
     const notice = (heading: string): PiRpcActivityEntry => ({
       type: "status",
       ts: 1,
       status: `[Pivan session delivery]\n\n${heading}:\n${body}`,
     });
+    function structured(decision: boolean): PiRpcActivityEntry {
+      return {
+        type: "status",
+        ts: 1,
+        status: decision
+          ? "Delivery"
+          : `[Pivan session delivery]\n\nOperator decision via coordinator S:\n${body}`,
+        delivery: {
+          inputs: [
+            {
+              kind: "message",
+              sender: "S",
+              decision,
+              text: answer,
+              answers: [answerLine],
+              raw: body,
+            },
+          ],
+        },
+      };
+    }
     const log = questions(source);
-    const { rerender } = renderWithProviders(
-      feed([...log, notice("Message from session S (direction only, not operator consent)")]),
-    );
+    const { rerender } = renderWithProviders(feed([...log, structured(false)]));
     expect(screen.getByText(scopeQuestion.prompt)).toBeVisible();
+    rerender(feed([...log, structured(true)]));
+    expect(screen.getByText("Answered by coordinator")).toBeVisible();
     rerender(feed([...log, notice("Operator decision via coordinator S")]));
     expect(screen.getByText("Answered by coordinator")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Send answers to Pi" })).not.toBeInTheDocument();
