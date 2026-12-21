@@ -7,10 +7,6 @@ import { afterEach, describe, expect, it } from "vitest";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 
-function readRepoFile(path: string) {
-  return readFileSync(resolve(repoRoot, path), "utf8");
-}
-
 const roots: string[] = [];
 afterEach(() => roots.splice(0).forEach((root) => rmSync(root, { recursive: true, force: true })));
 
@@ -62,7 +58,7 @@ cp invocation src-tauri/target/release/bundle/macos/Pivan.app/identity`,
 
 describe("build and install identity", () => {
   it("injects the current git commit into About/build diagnostics", () => {
-    const buildRs = readRepoFile("src-tauri/build.rs");
+    const buildRs = readFileSync(resolve(repoRoot, "src-tauri/build.rs"), "utf8");
 
     expect(buildRs).toContain("cargo:rerun-if-env-changed=PIVAN_GIT_SHA");
     expect(buildRs).toContain("rev-parse");

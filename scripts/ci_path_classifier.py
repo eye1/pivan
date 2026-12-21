@@ -19,7 +19,7 @@ from urllib.request import Request, urlopen
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from scripts.doc_test_inputs import doc_input_domains, is_doc_class
+from scripts.doc_test_inputs import is_doc_class, registered_input_domains
 
 
 @dataclass(frozen=True)
@@ -141,6 +141,14 @@ def is_rust_source_path(path: str) -> bool:
     return path.startswith(("src-tauri/src/", "src-tauri/crates/"))
 
 
+def hosted_source_domains(path: str) -> set[str]:
+    return {domain for domain, applies in (
+        ("node", is_frontend_path(path)),
+        ("rust", is_rust_path(path)),
+        ("harness", is_harness_path(path) or is_rust_source_path(path)),
+    ) if applies}
+
+
 def classify_paths(paths: Iterable[str]) -> CiClassification:
     files = normalize_paths(paths)
     release_notes_changed = any(path.startswith("release-notes/") for path in files)
@@ -158,12 +166,13 @@ def classify_paths(paths: Iterable[str]) -> CiClassification:
         )
 
     try:
-        doc_domains = {path: domains for path, domains in doc_input_domains(files).items() if domains}
+        test_domains = registered_input_domains(files)
     except ValueError as exc:
-        return replace(fail_closed(files, f"Doc test routing unavailable ({exc}); validate all domains."),
+        return replace(fail_closed(files, f"Test input routing unavailable ({exc}); validate all domains."),
                        routing_unavailable=True)
 
-    if not doc_domains and all(is_docs_or_release_asset(path) for path in files):
+    source_domains = {path: hosted_source_domains(path) for path in files if not is_docs_or_release_asset(path)}
+    if not test_domains and not source_domains:
         if release_notes_changed:
             reason = "All changed paths are docs/release-note allowlisted; run release-note validation and skip heavyweight CI jobs."
         else:
@@ -179,13 +188,7 @@ def classify_paths(paths: Iterable[str]) -> CiClassification:
             reason=reason,
         )
 
-    source_files = [path for path in files if not is_docs_or_release_asset(path)]
-    frontend = [path for path in source_files if is_frontend_path(path)]
-    rust = [path for path in source_files if is_rust_path(path)]
-    harness = [path for path in source_files if is_harness_path(path)]
-    selected_domains = set().union(*doc_domains.values())
-    recognized = set(frontend + rust + harness) | doc_domains.keys()
-    ambiguous = [path for path in source_files if path not in recognized]
+    ambiguous = [path for path, domains in source_domains.items() if not domains]
 
     if ambiguous:
         return CiClassification(
@@ -202,9 +205,10 @@ def classify_paths(paths: Iterable[str]) -> CiClassification:
             ),
         )
 
-    node_ci = bool(frontend) or "node" in selected_domains
-    rust_ci = bool(rust) or "rust" in selected_domains
-    harness_ci = bool(harness) or "harness" in selected_domains or any(map(is_rust_source_path, rust))
+    selected_domains = set().union(*source_domains.values(), *test_domains.values())
+    node_ci = "node" in selected_domains
+    rust_ci = "rust" in selected_domains
+    harness_ci = "harness" in selected_domains
     selected = [label for active, label in ((node_ci, "Node/frontend"), (rust_ci, "Rust"),
                                            (harness_ci, "harness tooling")) if active]
 
@@ -487,7 +491,7 @@ def reuse_feature_ci(normal: CiClassification, after: str, base: str, environ: M
     from scripts.ci_feature_reuse import REPOSITORY, ReuseUnavailable, contract_changed, proved_reuse
 
     if normal.routing_unavailable:
-        miss = "doc test routing unavailable"
+        miss = "test input routing unavailable"
     elif not normal.full_ci:
         miss = "normal routing selects no heavyweight work"
     elif contract_changed(normal.files):

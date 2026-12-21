@@ -364,13 +364,21 @@ describe("Pivan prerequisite packaging scripts", () => {
     expect(value("--ownership")).toBe("recommended");
     const hooks = stagedPath("--scripts");
     const prerequisites = resolve(stagedPath("--root"), "Library/Pivan/prerequisites");
-    for (const [file, source] of [
-      ["pivan-python-requirements.txt", "installer/pivan-python-requirements.txt"],
-      ["pivan_managed_layout.sh", "installer/pivan_managed_layout.sh"],
-      ["pivan_git_tools_setup.sh", "installer/pivan_git_tools_setup.sh"],
-      ["managed_tools.py", "tools/pivan-harness/managed_tools.py"],
-    ]) {
-      const expected = readFileSync(resolve(repoRoot, source));
+    for (const [file, expected] of [
+      [
+        "pivan-python-requirements.txt",
+        readFileSync(resolve(repoRoot, "installer/pivan-python-requirements.txt")),
+      ],
+      [
+        "pivan_managed_layout.sh",
+        readFileSync(resolve(repoRoot, "installer/pivan_managed_layout.sh")),
+      ],
+      [
+        "pivan_git_tools_setup.sh",
+        readFileSync(resolve(repoRoot, "installer/pivan_git_tools_setup.sh")),
+      ],
+      ["managed_tools.py", readFileSync(resolve(repoRoot, "tools/pivan-harness/managed_tools.py"))],
+    ] as const) {
       for (const dir of [prerequisites, hooks]) {
         expect(readFileSync(resolve(dir, file)), file).toEqual(expected);
       }
@@ -661,13 +669,18 @@ describe("Pivan prerequisite packaging scripts", () => {
     const missing = run("0");
     expect(missing.status).toBe(1);
     expect(missing.stdout).toBe("");
-    for (const module of ["app_interface.py", "runtime_context.py"]) {
-      expect(
-        readFileSync(
-          resolve(root, "tmp/unified-installer-pkg/payload/Library/Pivan/harness", module),
-          "utf8",
-        ),
-      ).toBe(readFileSync(resolve(repoRoot, "tools/pivan-harness", module), "utf8"));
+    const packaged = resolve(root, "tmp/unified-installer-pkg/payload/Library/Pivan/harness");
+    for (const [module, expected] of [
+      [
+        "app_interface.py",
+        readFileSync(resolve(repoRoot, "tools/pivan-harness/app_interface.py"), "utf8"),
+      ],
+      [
+        "runtime_context.py",
+        readFileSync(resolve(repoRoot, "tools/pivan-harness/runtime_context.py"), "utf8"),
+      ],
+    ] as const) {
+      expect(readFileSync(resolve(packaged, module), "utf8"), module).toBe(expected);
     }
   });
 

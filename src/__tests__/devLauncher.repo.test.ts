@@ -33,13 +33,16 @@ function fixture(useAlias = false) {
     "scripts/python_runtime.sh",
     "scripts/cargo_worktree.py",
     "scripts/cargo_worktree.sh",
-    "src-tauri/bundled-pi-cli/package.json",
-    "src-tauri/bundled-pi-cli/package-lock.json",
-    "src-tauri/bundled-pi-cli/claude-code-resource.json",
   ]) {
     copyFileSync(resolve(path), resolve(root, path));
   }
   const bundle = resolve(root, "src-tauri/bundled-pi-cli");
+  copyFileSync("src-tauri/bundled-pi-cli/package.json", resolve(bundle, "package.json"));
+  copyFileSync("src-tauri/bundled-pi-cli/package-lock.json", resolve(bundle, "package-lock.json"));
+  copyFileSync(
+    "src-tauri/bundled-pi-cli/claude-code-resource.json",
+    resolve(bundle, "claude-code-resource.json"),
+  );
   const cli = resolve(bundle, "node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js");
   const manifest = JSON.parse(readFileSync(resolve(bundle, "package.json"), "utf8"));
   const version = manifest.dependencies["@earendil-works/pi-coding-agent"];
