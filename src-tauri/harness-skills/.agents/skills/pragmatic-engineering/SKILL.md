@@ -112,6 +112,17 @@ distinguish no change from partial or unknown results.
   intended owner and validate the resulting structured action at execution.
   Regex for a real identifier grammar, a parser for declared syntax or a schema
   for tool arguments is useful—not the same mistake.
+- **Model prose is being parsed to drive state.** Code scrapes a non-deterministic
+  model's free text (status words, “done” markers, verdict lines) to decide state,
+  routing or completion; wording drifts, misses are silent and each fix adds a
+  pattern. Prefer a channel the producer must use (a schema, tool call or CLI
+  command validated at execution), or leave the judgment with the operator or a
+  conversation-aware model; the harness should not mechanically decide semantic
+  progress such as task or lane completion. Scraping suits only a closed token
+  set with loud failure and harmless misses, or advisory output with a bounded
+  effect. If it seems the only route, do not build it silently: warn that it may
+  be, name the structured alternatives you rejected, and follow the operator's
+  decision. Parsing declared syntax, such as tool-call arguments, is not this smell.
 - **A second semantic judge repeats the first decision.** A planner understands
   “adjust that,” but a context-poor permission classifier rejects it. Another
   judge can add contradiction, latency and false rejection without controlling
