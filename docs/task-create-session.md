@@ -21,7 +21,7 @@ or `--omit autostart` for choices the operator already stated. With all choices 
 stdout is empty; otherwise it is a single `pivan-questionnaire` object. Implementation
 start and model are one choice, **Start implementation** (`implementation`), when neither
 is stated: **Don't start**, **App default**, currently selectable models from task planning and
-worker launches recorded in this workspace in the last 14 days (in catalog order),
+worker launches recorded in this workspace in the last 7 days (in catalog order),
 and **Other** for a full model ref. This uses Pivan's existing task-summary cache;
 it does not scan cards or chat transcripts for the questionnaire. Ordinary chats
 and later model switches not recorded on the card do not count.

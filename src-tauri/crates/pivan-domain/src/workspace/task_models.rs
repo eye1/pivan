@@ -4,7 +4,7 @@ use chrono::DateTime;
 use serde_json::Value;
 use std::collections::BTreeSet;
 
-const WINDOW_MS: i64 = 14 * 24 * 60 * 60 * 1000;
+const WINDOW_MS: i64 = 7 * 24 * 60 * 60 * 1000;
 
 pub fn extend_recent_models<'a>(refs: &mut BTreeSet<&'a str>, task: &'a TaskSummary, now_ms: i64) {
     let Some(kanban) = &task.kanban else {
