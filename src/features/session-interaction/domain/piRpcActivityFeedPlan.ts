@@ -1,5 +1,6 @@
 import type { PiRpcActivityEntry } from "../../../shared/piActivity";
 import { isReadEquivalentTool } from "../../../shared/pi";
+import { isFinalizedAssistantEntry } from "./piRpcAssistantMessage";
 import { parsePivanQuestionnaireMessageParts } from "./questionnaire";
 import { filePathFromToolInput, isSuccessfulReadFile } from "./readFilePresentation";
 
@@ -41,7 +42,8 @@ function buildActivityFeedExpansionPlan(
     const isStreaming =
       isRunning &&
       i >= currentTurnStart &&
-      (entry.type === "text" || (entry.type === "thinking" && !entry.complete));
+      ((entry.type === "text" && !isFinalizedAssistantEntry(entry)) ||
+        (entry.type === "thinking" && !entry.complete));
     if (isStreaming) streamingIndexes.add(i);
 
     if (

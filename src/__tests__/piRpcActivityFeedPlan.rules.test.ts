@@ -6,7 +6,8 @@ import {
 import type { PiRpcActivityEntry } from "../shared/piActivity";
 
 const status = (text: string): PiRpcActivityEntry => ({ type: "status", status: text, ts: 1 });
-const text = (delta: string): PiRpcActivityEntry => ({ type: "text", delta, ts: 1 });
+const text = (delta: string) => ({ type: "text", delta, ts: 1 }) as const;
+const finalized = (delta: string) => ({ ...text(delta), assistantMessage: { finalized: true } });
 const use = (id: string, name = "bash"): PiRpcActivityEntry => ({
   type: "tool-use",
   id,
@@ -189,6 +190,41 @@ it("opens just the last ten completed replies as Markdown, apart from the forty-
   );
   expect(rows.slice(11, 12)).toMatchObject([{ collapsed: true }]);
   expect(rows.slice(12)).toMatchObject(Array.from({ length: 40 }, () => ({ collapsed: false })));
+});
+
+it("counts only completed replies toward the ten-reply window during an active turn", () => {
+  const replies = Array.from({ length: 10 }, (_, i) => finalized(`Reply ${i}`));
+  const live = { ...text("Latest"), assistantMessage: { finalized: false } };
+  const log = [...replies, use("work"), result("work"), live];
+  const completed = { isStreaming: false, renderMarkdown: true, collapsed: false };
+  expect(present(log, true).rows.slice(0, 10)).toMatchObject(replies.map(() => completed));
+  expect(present(log, true).rows.at(-1)).toMatchObject({
+    isStreaming: true,
+    renderMarkdown: false,
+    collapsed: false,
+  });
+  const { rows } = present([...log.slice(0, -1), finalized(live.delta)], true);
+  expect(rows[0]).toMatchObject({ isStreaming: false, renderMarkdown: false, collapsed: true });
+  expect(rows.at(-1)).toMatchObject(completed);
+});
+
+it("uses durable completion evidence without promoting unmarked or explicitly unfinished text", () => {
+  const hydrateRef = { sessionPath: "/fixture.jsonl", messageId: "saved" };
+  const log = [
+    text("Earlier turn without metadata"),
+    { type: "user-input", text: "Next", ts: 2 } as const,
+    { ...text("Saved reply"), hydrateRef },
+    text("Unmarked current text"),
+    { ...text("Partial"), hydrateRef, assistantMessage: { finalized: false } },
+  ];
+  const { rows } = present(log, true);
+  expect(rows[0]).toMatchObject({ isStreaming: false, renderMarkdown: true });
+  expect(rows.slice(2)).toMatchObject([
+    { isStreaming: false, renderMarkdown: true },
+    { isStreaming: true, renderMarkdown: false },
+    { isStreaming: true, renderMarkdown: false },
+  ]);
+  expect(present(log).rows.at(-1)).toMatchObject({ isStreaming: false, renderMarkdown: true });
 });
 
 it("leaves current text and incomplete thinking streaming while opening only the latest completed thinking", () => {
