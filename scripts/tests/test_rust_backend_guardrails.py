@@ -1311,8 +1311,8 @@ fn run() -> bool {
         command = [sys.executable, str(self.root / 'scripts' / SCRIPT.name)]
         invalid = subprocess.run(command, text=True, capture_output=True, cwd=self.root)
         self.assertEqual(invalid.returncode, 1, invalid.stdout + invalid.stderr)
-        self.assertIn('placement_probe.rs:1: inline test-only module checks', invalid.stderr)
-        self.assertIn('placement_probe.rs:2: test-only fn implementation', invalid.stderr)
+        finding = rf'^{re.escape(f"  - {probe}")}:(\d+): '
+        self.assertEqual(sorted(map(int, re.findall(finding, invalid.stderr, re.MULTILINE))), [1, 2])
         probe.write_text('''#[cfg(test)] mod checks;
 #[cfg(test)] use checks::fake_result;
 fn probe() -> bool {

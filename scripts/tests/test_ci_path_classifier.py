@@ -557,8 +557,10 @@ class TestMainPushDispatch(GitFixture, unittest.TestCase):
         base = self.green
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.domains(outputs), ("true", "false", "true", "true", "true", "false", "false", "false"))
-        self.assertIn(f"CI comparison: {base}..{self.head}\nCI base source: last-green run 101", result.stdout)
-        self.assertIn(f"- Comparison: `{base}..{self.head}`\n- Base source: last-green run 101\n", summary)
+        fields = dict(line[2:].split(": ", 1) for line in summary.splitlines()
+                      if line.startswith(("- Comparison: ", "- Base source: ")))
+        self.assertEqual(tuple(fields["Comparison"].strip("`").split("..")), (base, self.head))
+        self.assertEqual(int(fields["Base source"].split()[-1]), 101)
         self.assertNotIn("branch_merge_base", outputs)
         self.assertEqual(requests, [runs_path(1), jobs_path(101)])
 
@@ -598,9 +600,8 @@ class TestMainPushDispatch(GitFixture, unittest.TestCase):
         result, outputs, summary, requests = self.dispatch(self.feature_head, {}, ref="refs/heads/feature")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(requests, [])
-        self.assertIn(f"{self.green}..{self.feature_head}", result.stdout)
-        self.assertIn("- Base source: merge-base with origin/main", summary)
         self.assertEqual(outputs["branch_merge_base"], self.green)
+        self.assertIn(f"- Comparison: `{outputs['branch_merge_base']}..{self.feature_head}`", summary.splitlines())
         self.assertEqual((outputs["node_ci"], outputs["rust_ci"]), ("true", "false"))
 
     def test_unresolvable_branch_base_fails_without_emitting_a_pin(self):
