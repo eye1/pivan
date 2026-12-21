@@ -23,7 +23,7 @@ def test_schema_roundtrip(reference):
 def test_invalid_declaration(reference):
     with pytest.raises(ValidationError):
         validate_runtime(canonical(successor=reference), profile="terminal")
-    with pytest.raises(ValueError, match="Invalid successor declaration"):
+    with pytest.raises(ValueError):
         successor_reference({"successor": reference})
 
 

@@ -219,8 +219,10 @@ def test_store_concurrent_enrollment_cas_unknown_version_and_no_follow(workspace
     store = Store(workspace)
     old = store.load()
     store.update(lambda value: health.enroll(value, REPO))
-    with pytest.raises(ValueError, match="generation changed"):
+    enrolled = store.load()
+    with pytest.raises(ValueError):
         store.update(lambda value: value.clear(), expected=old["generation"])
+    assert store.load() == enrolled and REPO in enrolled["repositories"]
     path = workspace / ".git/pivan-branch-health/state.json"
     path.write_text('{"schemaVersion":99}')
     before = path.read_bytes()

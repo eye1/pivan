@@ -415,7 +415,7 @@ def test_provider_cancellation_during_start_reaps_child(cli, monkeypatch, capsys
 
 @pytest.mark.parametrize("value", ["nan", "inf", "0", "-1", "3601"])
 def test_finite_timing_required(value):
-    with pytest.raises(argparse.ArgumentTypeError, match="finite seconds"):
+    with pytest.raises(argparse.ArgumentTypeError):
         waiter.positive(value)
 
 

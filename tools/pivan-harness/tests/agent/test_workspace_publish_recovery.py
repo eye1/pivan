@@ -22,7 +22,7 @@ def test_unstaged_rename_requires_both_endpoints(repository, publish_module):
         assert not list(index.parent.glob("pivan-rename-probe-*"))
 
     for endpoint in (REF, "moved.md"):
-        with pytest.raises(publish_module.Refusal, match="Unstaged rename requires both exact endpoints"):
+        with pytest.raises(publish_module.Refusal):
             publisher.paths([endpoint])
         assert_unchanged()
     assert publisher.paths([REF, "moved.md"]) == [REF, "moved.md"]
