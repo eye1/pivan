@@ -404,7 +404,10 @@
     "src/__tests__/TraceConsumers.test.tsx": 4976,
     "src/__tests__/WorkspaceCiIndicator.component.test.tsx": 15247,
     "src/__tests__/authAwareModelPickers.test.tsx": 12693,
-    "src/__tests__/builtInsBrowser.test.tsx": 10243,
+    "src/__tests__/builtInsBrowser.test.tsx": {
+      "bytes": 10484,
+      "reason": "Literal raw imports identify the three actual CI inputs instead of routing the whole native tree."
+    },
     "src/__tests__/cockpitOptimizationSourceSession.test.tsx": {
       "bytes": 5240,
       "reason": "Keep the source-session analysis fixture eligible independently of the Indicators cutoffs."

@@ -6,8 +6,9 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
-from scripts import ci_path_classifier as classifier
+from scripts import ci_path_classifier as classifier, doc_test_inputs
 from scripts.ci_path_classifier import classify_paths, classify_trees, fail_closed
 from scripts.local_full_ci_applicability import evaluate
 from scripts.tests.test_release_metadata import metadata
@@ -52,6 +53,22 @@ class TestCiPathClassifier(unittest.TestCase):
         self.assertEqual(result.rust_ci, rust, result)
         self.assertEqual(result.harness_ci, harness, result)
         return result
+
+    def test_removed_mermaid_fence_in_pr_1734_selects_node(self):
+        incident = ['README.md', 'docs/components-overview.md', 'docs/doc-budgets.json',
+                    'docs/pivan-overview.md', 'docs/product-overview.md']
+        for paths in (incident, ['docs/product-overview.md']):
+            with self.subTest(paths=paths):
+                self.assert_jobs(paths, full=True, docs=False, node=True)
+        self.assert_jobs(['docs/product-overview.md', 'src-tauri/src/lib.rs'], full=True,
+                         docs=False, node=True, rust=True, harness=True)
+
+    def test_missing_registry_selects_all_domains_and_keeps_release_note_flag(self):
+        with patch.object(doc_test_inputs, 'REGISTRY', Path(__file__).with_suffix('.nonexistent.json')):
+            decision = self.assert_jobs(['docs/guide.md', 'release-notes/note.md'], full=True, docs=False,
+                                        release_notes=True, node=True, rust=True, harness=True)
+        self.assertTrue(decision.routing_unavailable)
+        self.assertTrue(decision.release_notes_changed)
 
     def test_docs_only_skips_heavyweight_jobs(self):
         result = self.assert_jobs(
@@ -280,16 +297,13 @@ class TestCiPathClassifier(unittest.TestCase):
                 self.assertIn(unknown, result.files)
 
     def test_neutral_guidance_does_not_add_jobs_in_mixed_sets(self):
-        guidance = ["src-tauri/workspace-scaffold/AGENTS.md",
-                    "src-tauri/workspace-scaffold/.agents/skills/clean-code/SKILL.md",
-                    "src/README.md", "tools/pivan-harness/README.md"]
+        guidance = ["src/README.md", "tools/pivan-harness/README.md"]
         self.assert_jobs(guidance, full=False, docs=True)
         for source, domain in [("src/App.tsx", "node"), ("src-tauri/src/lib.rs", "rust"),
                                ("tools/pivan-harness/cli.py", "harness")]:
             with self.subTest(source=source):
                 jobs = {domain: True, "harness": domain in ("harness", "rust")}
-                result = self.assert_jobs([*guidance, source], full=True, docs=False, **jobs)
-                self.assertEqual(result.as_github_outputs()["scaffold_changed"], "true")
+                self.assert_jobs([*guidance, source], full=True, docs=False, **jobs)
         self.assert_jobs([*guidance, "src/App.tsx", "src-tauri/src/lib.rs"],
                          full=True, docs=False, node=True, rust=True, harness=True)
 
@@ -298,14 +312,14 @@ class TestCiPathClassifier(unittest.TestCase):
             with self.subTest(path=path):
                 result = self.assert_jobs(["src-tauri/workspace-scaffold/" + path,
                                            "src-tauri/workspace-scaffold/AGENTS.md"],
-                                          full=True, docs=False, rust=True)
+                                          full=True, docs=False, rust=True, harness=True)
                 self.assertEqual(result.as_github_outputs()["scaffold_changed"], "true")
         self.assert_jobs(["src-tauri/build.rs"], full=True, docs=False, rust=True)
         self.assert_jobs(["src-tauri/src/workspace_ops/lifecycle.rs"], full=True, docs=False, rust=True, harness=True)
 
     def test_scaffold_integrity_is_selected_even_for_pure_markdown(self):
         for path in ["AGENTS.md", "NEW.md", ".agents/skills/renamed/SKILL.md"]:
-            result = self.assert_jobs(["src-tauri/workspace-scaffold/" + path], full=False, docs=True)
+            result = self.assert_jobs(["src-tauri/workspace-scaffold/" + path], full=True, docs=False, harness=True)
             self.assertEqual(result.as_github_outputs()["scaffold_changed"], "true")
         self.assertEqual(classify_paths(["docs/guide.md"]).as_github_outputs()["scaffold_changed"], "false")
 

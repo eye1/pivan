@@ -16,6 +16,11 @@ from pathlib import Path, PurePosixPath
 from typing import Callable, Iterable, Mapping
 from urllib.request import Request, urlopen
 
+if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from scripts.doc_test_inputs import doc_input_domains, is_doc_class
+
 
 @dataclass(frozen=True)
 class CiClassification:
@@ -29,6 +34,7 @@ class CiClassification:
     reason: str
     release_metadata_only: bool = False
     feature_reuse: str = "none"
+    routing_unavailable: bool = False
 
     def as_github_outputs(self) -> dict[str, str]:
         def truth(value: bool) -> str:
@@ -104,12 +110,7 @@ HARNESS_EXACT_PATHS = LOCKING_SHARED_PATHS | frozenset((
 
 
 def is_docs_or_release_asset(path: str) -> bool:
-    return path not in RUST_EXACT_PATHS and (
-        path.endswith(".md")
-        or path.startswith("docs/")
-        or path.startswith("release-notes/")
-        or path.startswith(".github/pr-assets/")
-    )
+    return path not in RUST_EXACT_PATHS and is_doc_class(path)
 
 
 def has_scaffold_changes(paths: Iterable[str]) -> bool:
@@ -156,8 +157,13 @@ def classify_paths(paths: Iterable[str]) -> CiClassification:
             reason="No changed files detected; fail closed to all heavyweight CI jobs.",
         )
 
-    docs_only = all(is_docs_or_release_asset(path) for path in files)
-    if docs_only:
+    try:
+        doc_domains = {path: domains for path, domains in doc_input_domains(files).items() if domains}
+    except ValueError as exc:
+        return replace(fail_closed(files, f"Doc test routing unavailable ({exc}); validate all domains."),
+                       routing_unavailable=True)
+
+    if not doc_domains and all(is_docs_or_release_asset(path) for path in files):
         if release_notes_changed:
             reason = "All changed paths are docs/release-note allowlisted; run release-note validation and skip heavyweight CI jobs."
         else:
@@ -177,9 +183,9 @@ def classify_paths(paths: Iterable[str]) -> CiClassification:
     frontend = [path for path in source_files if is_frontend_path(path)]
     rust = [path for path in source_files if is_rust_path(path)]
     harness = [path for path in source_files if is_harness_path(path)]
-    harness_inputs = [path for path in rust if is_rust_source_path(path)]
-    recognized = set(frontend + rust + harness)
-    ambiguous = [path for path in files if path not in recognized and not is_docs_or_release_asset(path)]
+    selected_domains = set().union(*doc_domains.values())
+    recognized = set(frontend + rust + harness) | doc_domains.keys()
+    ambiguous = [path for path in source_files if path not in recognized]
 
     if ambiguous:
         return CiClassification(
@@ -196,22 +202,20 @@ def classify_paths(paths: Iterable[str]) -> CiClassification:
             ),
         )
 
-    selected: list[str] = []
-    if frontend:
-        selected.append("Node/frontend")
-    if rust:
-        selected.append("Rust")
-    if harness or harness_inputs:
-        selected.append("harness tooling")
+    node_ci = bool(frontend) or "node" in selected_domains
+    rust_ci = bool(rust) or "rust" in selected_domains
+    harness_ci = bool(harness) or "harness" in selected_domains or any(map(is_rust_source_path, rust))
+    selected = [label for active, label in ((node_ci, "Node/frontend"), (rust_ci, "Rust"),
+                                           (harness_ci, "harness tooling")) if active]
 
     return CiClassification(
         files=files,
         full_ci=True,
         docs_only=False,
         release_notes_changed=release_notes_changed,
-        node_ci=bool(frontend),
-        rust_ci=bool(rust),
-        harness_ci=bool(harness or harness_inputs),
+        node_ci=node_ci,
+        rust_ci=rust_ci,
+        harness_ci=harness_ci,
         reason=(
             "Changed paths match narrow allowlists; run only the relevant heavyweight jobs: "
             + ", ".join(selected)
@@ -321,7 +325,8 @@ def version_snapshot(tree: Tree, read_blob: Callable[[str], str]):
 def classify_trees(old: Tree, new: Tree, read_blob: Callable[[str], str]) -> CiClassification:
     paths = sorted(path for path in old.keys() | new.keys() if old.get(path) != new.get(path))
     normal = classify_paths(paths)
-    if not VERSION_FILES <= set(paths) or any(path not in VERSION_FILES and not release_note_path(path) for path in paths):
+    if (normal.routing_unavailable or not VERSION_FILES <= set(paths)
+            or any(path not in VERSION_FILES and not release_note_path(path) for path in paths)):
         return normal
     for path in paths:
         before, after = old.get(path), new.get(path)
@@ -481,7 +486,9 @@ def main_base(after: str, environ: Mapping[str, str]) -> tuple[str, str]:
 def reuse_feature_ci(normal: CiClassification, after: str, base: str, environ: Mapping[str, str]) -> CiClassification:
     from scripts.ci_feature_reuse import REPOSITORY, ReuseUnavailable, contract_changed, proved_reuse
 
-    if not normal.full_ci:
+    if normal.routing_unavailable:
+        miss = "doc test routing unavailable"
+    elif not normal.full_ci:
         miss = "normal routing selects no heavyweight work"
     elif contract_changed(normal.files):
         miss = "validation inputs changed"
@@ -605,5 +612,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     raise SystemExit(main())
