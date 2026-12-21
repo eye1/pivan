@@ -279,6 +279,34 @@ def rpc():
             emit({"type": "tool_execution_start", "toolCallId": "fixture-tool", "toolName": "bash", "args": {"command": "fixture-only; no subprocess"}})
             emit({"type": "tool_execution_update", "toolCallId": "fixture-tool", "toolName": "bash", "args": {}, "partialResult": {"content": [{"type": "text", "text": "streamed fixture output"}]}})
             emit({"type": "tool_execution_end", "toolCallId": "fixture-tool", "toolName": "bash", "isError": False, "result": {"content": [{"type": "text", "text": "fixture complete"}]}})
+        if message == "wasted-tools":
+            cases = (
+                ("bash", "ls missing/", "ls: missing/: No such file or directory\n\nCommand exited with code 1"),
+                ("bash", "cat nope.txt", "cat: nope.txt: No such file or directory\n\nCommand exited with code 1"),
+                ("edit", "edit a.ts", "Could not edit file: a.ts. Could not find the exact text in a.ts."),
+                ("bash", "pivan-harness trace --bogus", "usage: pivan-harness trace [-h]\nerror: unrecognized arguments: --bogus"),
+                ("bash", "echo 'oops", "bash: -c: line 1: unexpected EOF while looking for matching `'"),
+                ("read", "read big.md", "Offset 900 is beyond end of file (40 lines total)"),
+                ("bash", "sleep 999", "Command timed out after 120 seconds"),
+                ("bash", "npm test", "FAIL src/a.test.ts\nCommand exited with code 1"),
+                ("bash", "rg nomatch", "Command exited with code 1"),
+                ("bash", "git diff --exit-code", "Command exited with code 1"),
+                ("bash", "echo ok", "ok"),
+            )
+            for index, (name, command, text) in enumerate(cases):
+                tool_id = f"wasted-tool-{index}"
+                is_error = text != "ok"
+                args = {"command": command} if name == "bash" else {"path": command}
+                persist({"type": "message", "message": {"role": "assistant", "content": [{"type": "toolCall", "id": tool_id, "name": name, "arguments": args}]}})
+                emit({"type": "tool_execution_start", "toolCallId": tool_id, "toolName": name, "args": args})
+                content = [{"type": "text", "text": text}]
+                emit({"type": "tool_execution_end", "toolCallId": tool_id, "toolName": name, "isError": is_error, "result": {"content": content}})
+                persist({"type": "message", "message": {"role": "toolResult", "toolCallId": tool_id, "toolName": name, "isError": is_error, "content": content}})
+            attempt = assistant()
+            emit({"type": "agent_end", "messages": [attempt], "willRetry": False})
+            state["active"] = False
+            emit({"type": "agent_settled"})
+            return
         if message == "diagnostics":
             denial = "Blocked by Pivan tool boundary: this tool call targets a broad or macOS app-data/privacy root (/fixture). Retry using an exact selected workspace, repository, or task-worktree path from task state, repos.json, or pivan-harness task-worktree output."
             credential = "Failure api_key=fake-secret; retry in 30 seconds.\nAuthorization: Bearer fake-bearer\nRetry using the selected repository."

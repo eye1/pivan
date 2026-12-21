@@ -149,6 +149,9 @@ create `<root>/release-diagnostics` after verifying the tool failures remain
 nonterminal to permit successful recovery and settlement. Reopen history and
 verify safe context without rewriting the original JSONL. Capture and inspect
 the app screenshot.
+The `wasted-tools` prompt emits one failing call per Wasted tool calls kind plus expected
+non-zero exits, for Indicators widget smoke.
+
 This is protocol-fixture evidence, not a reconstruction of an unavailable incident log.
 
 ## Wake and connectivity recovery

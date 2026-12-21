@@ -74,7 +74,7 @@ describe("General exact tool inspection", () => {
       type: "tool-result",
       toolUseId: "older:call/1",
       toolName: "bash",
-      content: "older output ".repeat(Math.ceil(qualifyingResultBytes() / 13)),
+      content: "usage: ".repeat(Math.ceil(qualifyingResultBytes() / 7)),
       isError: true,
       durationMs: qualifyingDuration(1000),
       ts: 7001,

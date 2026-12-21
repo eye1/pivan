@@ -53,8 +53,8 @@ function setup(kind: "widget" | "friction") {
         {
           type: "tool-result",
           toolUseId: "failed",
-          toolName: "bash",
-          content: "FAILED",
+          toolName: "read",
+          content: "ENOENT",
           isError: true,
           ts: 1,
         },
@@ -85,7 +85,7 @@ function setup(kind: "widget" | "friction") {
       <>
         <button
           onClick={() =>
-            kind === "widget" ? widget.onAnalyze("failedToolCalls") : friction.onPropose(selected)
+            kind === "widget" ? widget.onAnalyze("wastedToolCalls") : friction.onPropose(selected)
           }
         >
           Analyze
@@ -123,7 +123,7 @@ describe.each(["widget", "friction"] as const)("%s connected prelaunch selection
     expect(openPiSession.mock.calls[0][0]).toMatchObject({
       backgroundStartLabel:
         kind === "widget"
-          ? "Starting analysis: failed tool calls"
+          ? "Starting analysis: wasted tool calls"
           : "Starting Friction ticket proposal",
       shellContext: null,
       overrides: { model: { provider: "fixture", id: "chosen" }, thinkingLevel: "high" },

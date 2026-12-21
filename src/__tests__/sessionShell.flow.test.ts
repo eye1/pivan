@@ -201,7 +201,7 @@ describe("session row actions", () => {
 });
 
 describe("ordinary session assembly", () => {
-  it.each(["Starting Friction ticket proposal", "Starting analysis: failed tool calls"])(
+  it.each(["Starting Friction ticket proposal", "Starting analysis: wasted tool calls"])(
     "tracks %s until connect without landing or waiting for the prompt",
     async (jobLabel) => {
       const { actions, store, state, focus, tabs } = setup();

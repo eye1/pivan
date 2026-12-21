@@ -39,7 +39,7 @@ const example: PiRpcActivityEntry = {
   type: "tool-result",
   toolUseId: "failed",
   toolName: "bash",
-  content: "Error",
+  content: "cat: gone.txt: No such file or directory",
   ts: 1,
   isError: true,
 };
@@ -48,7 +48,7 @@ function setup(
   kind: Kind,
   {
     taskless = false,
-    widget = "failedToolCalls",
+    widget = "wastedToolCalls",
   }: {
     taskless?: boolean;
     widget?: CockpitAnalysisWidget;
