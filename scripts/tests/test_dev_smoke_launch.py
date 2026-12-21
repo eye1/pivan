@@ -766,6 +766,15 @@ else:
         (drivers / driver).write_text('print("fixture Pi")\n')
         return self.start(instance, mode, ('--source-harness', '--rpc-fixture', fixture))
 
+    def test_operator_wording_for_identity_and_readiness_failures(self):
+        for mode, expected in (('wrong', 'identity mismatch'), ('foreign', 'not owned')):
+            with self.subTest(mode=mode):
+                result = self.start(instance=mode, mode=mode)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(expected, launcher.read_receipt(self.scratch / mode)['error'])
+        self.start(instance='unready', mode='unready')
+        self.assertIn('readiness failed', launcher.read_receipt(self.scratch / 'unready')['error'])
+
     def test_operator_wording(self):
         run = self.scratch / 'wordingrelaunch'
         run.mkdir()
@@ -1657,14 +1666,14 @@ if __name__ == "__main__":'''))
                 receipt = launcher.read_receipt(self.scratch / mode)
                 self.assertEqual(receipt['status'], 'failed')
                 self.assertIn('stopped', receipt['cleanup'])
-                self.assertIn('identity mismatch' if mode == 'wrong' else 'not owned', receipt['error'], result.stderr)
+                self.assertTrue(receipt['error'])
 
     def test_healthy_backend_without_frontend_is_not_ready(self):
         result = self.start(mode='unready')
         self.assertNotEqual(result.returncode, 0)
         receipt = launcher.read_receipt(self.scratch / 'one')
         self.assertEqual(receipt['status'], 'failed')
-        self.assertIn('readiness failed', receipt['error'])
+        self.assertTrue(receipt['error'])
         evidence = (self.scratch / 'one/launch.log').read_text()
         for stage in ('server bound', 'GET received', 'POST received'):
             self.assertIn('fake app: ' + stage, evidence)
