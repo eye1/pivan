@@ -62,7 +62,7 @@ it("launches a named target independently with its saved gates and no navigation
     before.harness.liveCockpitSessionId,
   );
 });
-it.each(["applied", "rejected", "already-consumed", "uncertain"])(
+it.each(["applied", "rejected", "already-consumed", "uncertain", "live-session"])(
   "does not start an %s request",
   async (status) => {
     const store = createTestStore();
@@ -70,6 +70,8 @@ it.each(["applied", "rejected", "already-consumed", "uncertain"])(
     vi.mocked(taskStartOperation).mockResolvedValue({ status });
     await store.dispatch(reconcileTaskStarts({ workspaceRoot: "/ws" })).unwrap();
     expect(startKanbanSchedulerDispatcher).not.toHaveBeenCalled();
+    expect(taskStartOperation).toHaveBeenCalledTimes(1);
+    if (status === "live-session") expect(store.getState().uiPrefs.notifications).toEqual([]);
   },
 );
 it("never claims foreign workspace requests", async () => {

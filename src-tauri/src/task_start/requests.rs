@@ -1,12 +1,25 @@
 use super::models;
 use super::{
     evidence::NativeStart, read, resume_binding, retention, valid_id, verify_target, write,
-    Attempt, Channel, CoordinatorAuthority, CoordinatorGrant, Request, ResolveHistory,
+    Attempt, Channel, CoordinatorAuthority, CoordinatorGrant, LiveOwner, Request, ResolveHistory,
 };
 use pivan_application::task_authority::start;
 use pivan_domain::pi_history::redaction::sanitize_diagnostic;
 use serde_json::{json, Value};
 use std::{fs, path::Path};
+
+enum Claim {
+    Attempt(Box<Attempt>),
+    LiveSession { task: String, owner: LiveOwner },
+}
+
+fn live_session_outcome(task: &str, owner: &LiveOwner) -> Value {
+    json!({
+        "status":"live-session", "taskPath":task,
+        "sessionId":owner.session_id, "role":owner.role,
+        "message":format!("Session {} already owns this task; use task-message to contact it. No session was launched.", owner.session_id)
+    })
+}
 
 fn collect_pending_starts(
     directory: &Path,
@@ -90,7 +103,7 @@ impl Channel {
         id: &str,
         workspace: &Path,
         watch: Option<&dyn CoordinatorAuthority>,
-    ) -> Result<Attempt, String> {
+    ) -> Result<Claim, String> {
         if self.attempts.len() >= 64 {
             return Err("Task-start attempt capacity reached".to_string());
         }
@@ -120,6 +133,14 @@ impl Channel {
                     .into(),
             );
         }
+        if coordinator.is_some() && matches!(request.action.as_str(), "start" | "resume") {
+            if let Some(owner) = watch.and_then(|watch| watch.live_owner(&request.target)) {
+                return Ok(Claim::LiveSession {
+                    task: request.target,
+                    owner,
+                });
+            }
+        }
         let mut evidence = NativeStart::new(workspace, &self.directory);
         let check_scope = |task: &str| watch.ok_or("No live coordinator")?.check_scope(task);
         if coordinator.is_some() {
@@ -131,13 +152,35 @@ impl Channel {
         } else {
             "applied"
         };
-        Ok(Attempt {
+        Ok(Claim::Attempt(Box::new(Attempt {
             request,
             coordinator,
             resume,
             status: status.into(),
             launch_identity: None,
-        })
+        })))
+    }
+
+    fn claim_request(
+        &mut self,
+        workspace: &Path,
+        id: &str,
+        watch: Option<&dyn CoordinatorAuthority>,
+    ) -> Result<Option<Value>, String> {
+        let outcome = self.directory.join(format!("outcome-{id}.json"));
+        if self.attempts.contains_key(id) || outcome.exists() {
+            return Ok(Some(json!({"status":"already-consumed"})));
+        }
+        let result = match self.validate_claim_request(id, workspace, watch) {
+            Ok(Claim::Attempt(attempt)) => {
+                self.attempts.insert(id.into(), *attempt);
+                return Ok(None);
+            }
+            Ok(Claim::LiveSession { task, owner }) => live_session_outcome(&task, &owner),
+            Err(message) => json!({"status":"rejected","message":message}),
+        };
+        write(&outcome, &result)?;
+        Ok(Some(result))
     }
 
     pub(crate) fn operation(
@@ -177,21 +220,8 @@ impl Channel {
             .get(id)
             .is_some_and(|attempt| attempt.status == "started");
         if operation == "claim" {
-            if self.attempts.contains_key(id)
-                || self.directory.join(format!("outcome-{id}.json")).exists()
-            {
-                return Ok(json!({"status":"already-consumed"}));
-            }
-            let validation = self.validate_claim_request(id, workspace, watch);
-            match validation {
-                Ok(attempt) => {
-                    self.attempts.insert(id.into(), attempt);
-                }
-                Err(message) => {
-                    let result = json!({"status":"rejected","message":message});
-                    write(&self.directory.join(format!("outcome-{id}.json")), &result)?;
-                    return Ok(result);
-                }
+            if let Some(result) = self.claim_request(workspace, id, watch)? {
+                return Ok(result);
             }
         } else if operation == "verify" {
             let attempt = self.attempts.get(id).ok_or("Request has no native claim")?;
