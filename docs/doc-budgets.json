@@ -80,18 +80,6 @@
       "reason": "The conformance table aligns Pi event names, owner and effects in a single matrix for cross-event comparison."
     },
     {
-      "path": "docs/kanban-workflows.md",
-      "section": "(file)",
-      "bytes": 58157,
-      "reason": "One sentence on the Done handoff LLM turn line (T2355) in the handoff paragraph; separating task record and compatibility operations from live workflow, renderer and dispatcher contracts remains open."
-    },
-    {
-      "path": "docs/kanban-workflows.md",
-      "section": "## Await and failure contract",
-      "bytes": 8533,
-      "reason": "Keep the await lifecycle and its failed, cancelled and unknown settlement cases together to prevent treating pending evidence as success."
-    },
-    {
       "path": "docs/local-ci-history.md",
       "section": "## Category policy",
       "bytes": 6215,
