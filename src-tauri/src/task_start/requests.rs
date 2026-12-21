@@ -157,7 +157,7 @@ impl Channel {
         id: Option<&str>,
         outcome: Option<&str>,
         watch: Option<&dyn CoordinatorAuthority>,
-        subscribe: impl FnOnce(&str) -> Result<(), String>,
+        subscribe: impl FnOnce(&[&str]) -> Result<(), String>,
     ) -> Result<Value, String> {
         if self.flags.invalidated || workspace != self.context.workspace_root {
             return if operation == "pending" {
@@ -242,7 +242,18 @@ impl Channel {
                 && attempt.status == "applied")
                 || (operation == "finish" && !already_started && attempt.status == "started"))
         {
-            if let Err(message) = subscribe(&attempt.request.target) {
+            let targets =
+                if attempt.request.action == "approve-chain" && attempt.coordinator.is_some() {
+                    attempt
+                        .request
+                        .snapshot
+                        .iter()
+                        .map(|member| member.task_path.as_str())
+                        .collect()
+                } else {
+                    vec![attempt.request.target.as_str()]
+                };
+            if let Err(message) = subscribe(&targets) {
                 fields.insert("subscriptionWarning".into(), json!(message));
             }
         }

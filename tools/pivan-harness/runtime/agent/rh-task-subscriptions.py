@@ -10,7 +10,7 @@ ACTIONS = {
     "task-subscribe": ("subscribe", "Watch a task for session idle events in this conversation."),
     "task-unsubscribe": ("unsubscribe", "Stop watching a task from this conversation."),
     "task-subscriptions": ("list", "List this conversation's watched tasks, including stale paths."),
-    "task-message": ("message", "Message one live task session: direction by default, operator decision with Act as operator."),
+    "task-message": ("message", "Message a live task session or delegated creator with direction or a coordinator decision."),
 }
 
 
@@ -18,14 +18,19 @@ def main(command, argv):
     action, description = ACTIONS[command]
     parser = argparse.ArgumentParser(prog=f"pivan-harness {command}", description=description,
                                      epilog="Requires a live Pivan session and matching app/runtime. Prints JSON.")
-    if action != "list":
-        parser.add_argument("task", type=resolve_arg, help="Canonical task directory in this workspace")
     if action == "message":
-        parser.add_argument("--role", choices=("planning", "implementation"), help="Required if both roles are live")
+        target = parser.add_mutually_exclusive_group(required=True)
+        target.add_argument("task", nargs="?", type=resolve_arg, help="Canonical task directory in this workspace")
+        target.add_argument("--creator", metavar="REQUEST_ID", help="Request ID of a watched delegated creator before publication")
+        parser.add_argument("--role", choices=("planning", "implementation"), help="Required if both task roles are live")
         parser.add_argument("--stdin", action="store_true", required=True, help="Read up to 8192 UTF-8 bytes from stdin")
+    elif action != "list":
+        parser.add_argument("task", type=resolve_arg, help="Canonical task directory in this workspace")
     args = parser.parse_args(argv)
     payload = {"action": action}
-    if action != "list":
+    if action == "message" and args.creator is not None:
+        payload["creatorRequestId"] = args.creator
+    elif action != "list":
         payload["task"] = str(args.task)
     try:
         if action == "message":

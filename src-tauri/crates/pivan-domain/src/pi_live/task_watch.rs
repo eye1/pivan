@@ -16,8 +16,11 @@ pub enum Role {
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Source {
+    #[serde(default)]
     pub task: String,
     pub task_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub creator_request_id: Option<String>,
     pub session_id: String,
     pub role: Role,
 }
@@ -48,6 +51,7 @@ pub struct IdleEvent {
 pub struct Watches {
     subscribers: BTreeMap<String, BTreeSet<String>>,
     delegated_creators: BTreeMap<String, String>,
+    creator_request_ids: BTreeMap<String, String>,
     creators_without_watch: BTreeSet<String>,
     created_tasks: BTreeMap<String, (String, String)>,
     inbox: BTreeMap<String, Vec<IdleEvent>>,
@@ -58,11 +62,7 @@ impl Watches {
         if self.contains(task, subscriber) {
             return Ok(());
         }
-        if self.subscribers.values().map(BTreeSet::len).sum::<usize>() >= MAX_LINKS
-            || self.tasks(subscriber).count() >= MAX_TASKS_PER_WATCHER
-        {
-            return Err("Task subscription limit reached; unsubscribe from unused tasks".into());
-        }
+        self.check_watch_capacity(subscriber)?;
         self.subscribers
             .entry(task.into())
             .or_default()
@@ -104,20 +104,51 @@ impl Watches {
             .map(|(task, _)| task.as_str())
     }
 
+    fn check_watch_capacity(&self, subscriber: &str) -> Result<(), String> {
+        let pending = self
+            .creator_request_ids
+            .keys()
+            .filter_map(|creator| self.creator_watch(creator));
+        if self.subscribers.values().map(BTreeSet::len).sum::<usize>() + pending.clone().count()
+            >= MAX_LINKS
+            || self.tasks(subscriber).count()
+                + pending.filter(|(_, caller)| *caller == subscriber).count()
+                >= MAX_TASKS_PER_WATCHER
+        {
+            return Err("Task subscription limit reached; unsubscribe from unused tasks".into());
+        }
+        Ok(())
+    }
+
     pub fn delegate(
         &mut self,
         creator: String,
         subscriber: String,
+        request_id: String,
         subscribe: bool,
     ) -> Result<(), String> {
         if self.delegated_creators.len() >= MAX_LINKS {
             return Err("Pending creator subscription limit reached".into());
         }
-        if !subscribe {
+        if subscribe {
+            self.check_watch_capacity(&subscriber)?;
+            self.creators_without_watch.remove(&creator);
+        } else {
             self.creators_without_watch.insert(creator.clone());
         }
+        self.creator_request_ids.insert(creator.clone(), request_id);
         self.delegated_creators.insert(creator, subscriber);
         Ok(())
+    }
+
+    pub fn creator_watch(&self, creator: &str) -> Option<(&str, &str)> {
+        if self.creators_without_watch.contains(creator) {
+            return None;
+        }
+        Some((
+            self.creator_request_ids.get(creator)?,
+            self.delegated_creators.get(creator)?,
+        ))
     }
 
     pub fn needs_creator_binding(&self, creator: &str, task: &str, identity: &str) -> bool {
@@ -141,8 +172,18 @@ impl Watches {
             return Err("Created-task ownership storage is full".into());
         }
         let owner = if let Some(subscriber) = self.delegated_creators.remove(creator) {
+            let request = self.creator_request_ids.remove(creator);
             if !self.creators_without_watch.remove(creator) {
                 self.subscribe(task, &subscriber)?;
+            }
+            if let Some(request) = request {
+                if let Some(events) = self.inbox.get_mut(&subscriber) {
+                    events
+                        .retain(|event| event.source.creator_request_id.as_ref() != Some(&request));
+                    if events.is_empty() {
+                        self.inbox.remove(&subscriber);
+                    }
+                }
             }
             subscriber
         } else {
@@ -160,12 +201,20 @@ impl Watches {
     }
 
     pub fn retain(&mut self, subscriber: &str, event: IdleEvent) {
-        if !self.contains(&event.source.task, subscriber) {
+        let watched = match event.source.creator_request_id.as_deref() {
+            Some(request) => {
+                self.creator_watch(&event.payload.transcript) == Some((request, subscriber))
+            }
+            None => self.contains(&event.source.task, subscriber),
+        };
+        if !watched {
             return;
         }
         let pending = self.inbox.entry(subscriber.into()).or_default();
         if let Some(prior) = pending.iter_mut().find(|prior| {
-            prior.source.task == event.source.task && prior.source.role == event.source.role
+            prior.source.task == event.source.task
+                && prior.source.role == event.source.role
+                && prior.source.creator_request_id == event.source.creator_request_id
         }) {
             if prior.time <= event.time {
                 *prior = event;

@@ -192,11 +192,11 @@ pub(crate) async fn task_start_operation<R: tauri::Runtime>(
                 watch
                     .as_ref()
                     .map(|watch| watch as &dyn crate::task_start::CoordinatorAuthority),
-                |task| {
+                |refs| {
                     watch
                         .as_ref()
                         .ok_or("The starting conversation changed before task subscription")?
-                        .subscribe(task)
+                        .subscribe(refs)
                 },
             )?;
         if let Some(message) = result.get("subscriptionWarning").and_then(Value::as_str) {

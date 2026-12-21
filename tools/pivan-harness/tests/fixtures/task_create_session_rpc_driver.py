@@ -10,6 +10,8 @@ import uuid
 from task_ready_rpc_driver import run, prepare_ready, create_tickets, append, rough_idea, REPO
 
 COORDINATOR_ANSWER = "Questionnaire answers:\n- Scope (scope): user selected: Fixture only [fixture]"
+CREATOR_ANSWER = "Questionnaire answers:\n- Delegated creator (scope): user selected: Create fixture ticket [yes]"
+FINALIZE = "Finalize the first disposable chain member."
 
 pending_prompt = None
 awaiting_launch_answers = False
@@ -30,10 +32,26 @@ def name_creator(workspace, root, slug):
 
 
 def watch_smoke(workspace, root, message, emit, session):
+    global pending_prompt
     if not (root / "session-watch-smoke").is_file():
         return False
     if message.startswith("[Pivan session delivery]\n"):
         append(root / "watch-deliveries.jsonl", {"session": str(session), "prompt": message})
+        if (root / "coordinator-loop-smoke").is_file():
+            decisions = coordinator_decisions(message)
+            if pending_prompt and CREATOR_ANSWER in decisions:
+                create_tickets(workspace, root, pending_prompt)
+                pending_prompt = None
+                assistant(emit, session, "Delegated creator answered and published.")
+                return True
+            if session.name.startswith("kanban__") and FINALIZE in decisions:
+                from task_chain_fixture import cli, finish
+
+                task = bound_fixture_task(workspace)
+                cli(workspace, root, task, "lock", str(task / ".lock"))
+                finish(workspace, root, task)
+                assistant(emit, session, "First chain member finalized.")
+                return True
         if (root / "coordinator-smoke").is_file():
             record_coordinator_answer(workspace, message)
         assistant(emit, session, "Received session input.")
@@ -53,9 +71,13 @@ def watch_smoke(workspace, root, message, emit, session):
         args = {"subscribe": ["task-subscribe", target], "list": ["task-subscriptions"],
                 "unsubscribe": ["task-unsubscribe", target], "message": ["task-message", target, "--stdin"],
                 "start": ["task-start", target], "resume": ["task-start", target, "--resume"],
-                "answer": ["task-message", target, "--role", "implementation", "--stdin"]}[command]
+                "answer": ["task-message", target, "--role", "implementation", "--stdin"],
+                "answer-creator": ["task-message", "--creator", target, "--stdin"],
+                "approve-chain": ["task-start", target, "--approve-chain"],
+                "finalize": ["task-message", target, "--role", "implementation", "--stdin"]}[command]
+        text = {"answer": COORDINATOR_ANSWER, "answer-creator": CREATOR_ANSWER, "finalize": FINALIZE}
         result = subprocess.run(["pivan-harness", *args], cwd=workspace,
-                                input=COORDINATOR_ANSWER if command == "answer" else "Follow the agreed fixture plan.",
+                                input=text.get(command, "Follow the agreed fixture plan."),
                                 capture_output=True, text=True, timeout=28)
         append(root / "watch-commands.jsonl", {"session": str(session), "command": command, "result": json.loads(result.stdout), "exit": result.returncode})
         assistant(emit, session, "Task session command recorded.")
@@ -67,6 +89,12 @@ def bound_fixture_task(workspace):
     task = Path(json.loads((origin / "start-context.json").read_text())["taskPath"]).resolve(strict=True)
     assert task.is_relative_to(workspace / "epics")
     return task
+
+
+def coordinator_decisions(message):
+    lines = message.splitlines()
+    return [json.loads(content)["text"] for heading, content in zip(lines, lines[1:])
+            if heading.startswith("Operator decision via coordinator ")]
 
 
 def record_coordinator_answer(workspace, message):
@@ -91,6 +119,8 @@ def handle(workspace, root, message, emit, session, model, thinking):
             append(root / "coordinator-worker-inputs.jsonl", {"task": task.name, "text": message})
             if message == "Continue from where you left off.":
                 assistant(emit, session, "Fixture automatic continue received.")
+            elif (root / "coordinator-loop-smoke").is_file() and task.name.endswith("-ready-smoke"):
+                assistant(emit, session, "Second chain member started.")
             else:
                 questionnaire = {"type": "pivan-questionnaire", "title": "Fixture scope", "questions": [
                     {"id": "scope", "label": "Scope", "prompt": "Which scope?", "options": [{"value": "fixture", "label": "Fixture only"}]}]}

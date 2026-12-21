@@ -53,7 +53,7 @@
     },
     {
       "path": "src-tauri/src/pi_rpc_ops.rs",
-      "bytes": 47774,
+      "bytes": 47758,
       "reason": "Pi command input and conversation-change revocation are separate from the process adapter."
     },
     {

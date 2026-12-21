@@ -1,4 +1,4 @@
-use super::{channel, now, store, task_reference, Binding, WatchSession};
+use super::{now, store, task_reference, Binding, WatchSession};
 use pivan_domain::task_authority::{CoordinatorGrant as Grant, StartRequest};
 use serde::Serialize;
 use std::{
@@ -153,8 +153,17 @@ impl StartWatch {
         })
     }
 
-    pub(crate) fn subscribe(&self, task: &str) -> Result<(), String> {
-        channel::subscribe(&self.binding, task).map(|_| ())
+    pub(crate) fn subscribe(&self, tasks: &[&str]) -> Result<(), String> {
+        let paths = tasks
+            .iter()
+            .map(|task| task_reference(Path::new(&self.binding.workspace), task, true))
+            .collect::<Result<Vec<_>, _>>()?;
+        store::update(&self.binding.store, &self.binding.workspace, |w| {
+            for path in paths {
+                w.subscribe(&path, &self.binding.transcript)?;
+            }
+            Ok(())
+        })
     }
 }
 

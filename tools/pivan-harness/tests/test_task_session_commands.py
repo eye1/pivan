@@ -16,6 +16,8 @@ SHELL = Path(__file__).resolve().parents[1] / "runtime/agent/rh-task-subscriptio
     ("task-unsubscribe", ["task"], "", {"action": "unsubscribe"}),
     ("task-message", ["task", "--role", "planning", "--stdin"], "Keep the agreed scope.\n",
      {"action": "message", "role": "planning", "text": "Keep the agreed scope.\n"}),
+    ("task-message", ["--creator", "a" * 32, "--stdin"], "Questionnaire answers:\nFixture only",
+     {"action": "message", "creatorRequestId": "a" * 32, "role": None, "text": "Questionnaire answers:\nFixture only"}),
 ])
 def test_session_watch_shell_submits_to_live_origin(tmp_path, monkeypatch, command, args, body, action):
     origin = tmp_path.resolve() / "session-initial"
@@ -26,6 +28,10 @@ def test_session_watch_shell_submits_to_live_origin(tmp_path, monkeypatch, comma
     inbox = renewed / "session-watch-v1"
     inbox.mkdir()
     publish(inbox / "capability.json", {"taskSessionWatch": 1})
+    markers = {"capability.json"}
+    if "creatorRequestId" in action:
+        publish(inbox / "creator-message.json", {"creatorMessage": 1})
+        markers.add("creator-message.json")
     monkeypatch.setenv("PIVAN_TASK_START_CHANNEL", str(origin))
     monkeypatch.setenv("PIVAN_INVOKER_CWD", str(tmp_path.resolve()))
     with subprocess.Popen([sys.executable, str(SHELL), command, *args], text=True, cwd=tmp_path,
@@ -42,7 +48,7 @@ def test_session_watch_shell_submits_to_live_origin(tmp_path, monkeypatch, comma
                     time.sleep(0.02)
             assert len(paths) == 1
             request = paths[0]
-            expected = {**action, **({"task": str(tmp_path.resolve() / "task")} if args else {})}
+            expected = {**action, **({"task": str(tmp_path.resolve() / "task")} if args and args[0] == "task" else {})}
             assert json.loads(request.read_text()) == expected
             name = request.name.removeprefix("request-")
             request.rename(inbox / f"claim-{name}")
@@ -50,7 +56,7 @@ def test_session_watch_shell_submits_to_live_origin(tmp_path, monkeypatch, comma
             result, stderr = runner.communicate(timeout=5)
             assert runner.returncode == 0, stderr
             assert json.loads(result) == {"status": "ok"}
-            assert sorted(path.name for path in inbox.iterdir()) == ["capability.json"]
+            assert {path.name for path in inbox.iterdir()} == markers
         finally:
             if runner.poll() is None:
                 runner.terminate()
@@ -63,6 +69,19 @@ def test_old_app_refuses_without_writing_a_request(tmp_path, monkeypatch):
     assert result.returncode == 1
     assert json.loads(result.stdout)["message"]
     assert list(old_channel.iterdir()) == []
+
+
+def test_old_watch_app_refuses_creator_message_without_submitting(tmp_path, monkeypatch):
+    origin = tmp_path.resolve()
+    inbox = origin / "session-watch-v1"
+    inbox.mkdir()
+    publish(inbox / "capability.json", {"taskSessionWatch": 1})
+    monkeypatch.setenv("PIVAN_TASK_START_CHANNEL", str(origin))
+    result = subprocess.run([sys.executable, str(SHELL), "task-message", "--creator", "a" * 32, "--stdin"],
+                            input="Direction", capture_output=True, text=True, timeout=5)
+    assert result.returncode == 1
+    assert json.loads(result.stdout)["status"] == "rejected"
+    assert {path.name for path in inbox.iterdir()} == {"capability.json"}
 
 
 def test_operator_wording(tmp_path, monkeypatch):
