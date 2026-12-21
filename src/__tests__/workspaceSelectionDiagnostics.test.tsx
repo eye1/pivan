@@ -12,7 +12,6 @@ const diagnostics: WorkspaceSelectionDiagnostics = {
     osError: 13,
     workspaceRoot: null,
     workspaceValid: null,
-    legacyRecovery: null,
   },
   latestAttempt: {
     statePath: "/isolated home/Library/Application Support/com.pivan.app/workspace.json",
@@ -21,7 +20,6 @@ const diagnostics: WorkspaceSelectionDiagnostics = {
     osError: null,
     workspaceRoot: "/workspace A",
     workspaceValid: false,
-    legacyRecovery: null,
   },
 };
 

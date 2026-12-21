@@ -101,9 +101,9 @@ if [ "$SHOW_PROCESSES" -eq 1 ]; then
   CHILD_PIDS=$(mktemp "${TMPDIR:-/tmp}/pivan-prod-children.XXXXXX")
   trap 'rm -f "$PROCESS_SNAPSHOT" "$CHILD_PIDS"' EXIT
   ps -axo pid=,ppid=,command= > "$PROCESS_SNAPSHOT"
-  grep -E 'Pivan\.app/Contents/MacOS/(Pivan|repohub-gui)|target/.*/(Pivan|repohub-gui)|target/(debug|release)/(Pivan|repohub-gui)|[ /]pi( |$)|screencapture' "$PROCESS_SNAPSHOT" | grep -v grep || true
+  grep -E 'Pivan\.app/Contents/MacOS/Pivan|target/.*/Pivan|target/(debug|release)/Pivan|[ /]pi( |$)|screencapture' "$PROCESS_SNAPSHOT" | grep -v grep || true
 
-  APP_PIDS=$(awk '/Pivan\.app\/Contents\/MacOS\/(Pivan|repohub-gui)|target\/.*\/(Pivan|repohub-gui)|target\/(debug|release)\/(Pivan|repohub-gui)/ { print $1 }' "$PROCESS_SNAPSHOT")
+  APP_PIDS=$(awk '/Pivan\.app\/Contents\/MacOS\/Pivan|target\/.*\/Pivan|target\/(debug|release)\/Pivan/ { print $1 }' "$PROCESS_SNAPSHOT")
   if [ -n "$APP_PIDS" ]; then
     printf '%s\n' "running_process_trees_start"
     for app_pid in $APP_PIDS; do

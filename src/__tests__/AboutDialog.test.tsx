@@ -120,7 +120,6 @@ it("includes retained selected-state failures in About and Copy diagnostics", as
         osError: null,
         workspaceRoot: null,
         workspaceValid: null,
-        legacyRecovery: null,
       },
       latestAttempt: null,
     },

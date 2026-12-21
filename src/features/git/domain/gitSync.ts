@@ -58,7 +58,6 @@ function isOperationalStateSyncPath(relativePath: string): boolean {
 
 function isDeniedReviewedDeliverable(relativePath: string): boolean {
   return (
-    relativePath.startsWith("repohub-gui/") ||
     relativePath.startsWith("scripts/") ||
     relativePath.startsWith(".github/") ||
     relativePath.startsWith(".agents/commands/") ||

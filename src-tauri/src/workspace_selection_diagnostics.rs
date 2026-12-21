@@ -24,7 +24,6 @@ pub(crate) struct SelectionReadAttempt {
     pub(crate) os_error: Option<i32>,
     pub(crate) workspace_root: Option<String>,
     pub(crate) workspace_valid: Option<bool>,
-    pub(crate) legacy_recovery: Option<String>,
 }
 
 impl SelectionReadAttempt {
@@ -36,7 +35,6 @@ impl SelectionReadAttempt {
             os_error: None,
             workspace_root: None,
             workspace_valid: None,
-            legacy_recovery: None,
         }
     }
 
@@ -55,7 +53,6 @@ pub(crate) fn read_selection(path: &Path) -> SelectionReadAttempt {
         os_error: None,
         workspace_root: None,
         workspace_valid: None,
-        legacy_recovery: None,
     };
     if let Err(error) = fs::metadata(path) {
         let outcome = if error.kind() == std::io::ErrorKind::NotFound {

@@ -184,9 +184,9 @@ workspace scanner above.
   and a `pivan-bundled://` logical URI. No selected-root lookup, filesystem fallback,
   workspace override or legacy-file mutation occurs in either dev or packaged apps.
 
-`workspace_selection_diagnostics.rs` owns native read outcomes, OS errors,
-bounded process-local snapshots and legacy restoration. Reads and refusals
-preserve unknown `workspace.json` fields; successful selection replaces the file
+`workspace_selection_diagnostics.rs` owns native read outcomes, OS errors and
+bounded process-local snapshots. Reads and refusals preserve unknown
+`workspace.json` fields; successful selection replaces the file
 with `workspaceRoot` rather than merging unknown fields. Tauri composes maintenance
 cancellation and [watcher replacement](#source-browsing-and-watch-routing).
 
@@ -488,7 +488,7 @@ The native registry/start-authority graph is acyclic at the protected seam:
 
 ```text
 transport::StartAuthority → task_start::StartClaim
-transport → pi_rpc_ops::{PiRpcStartRequest, LaunchOriginInput, RpcGlobalState}
+transport → pi_rpc_ops::{session_launch::PiRpcStartRequest, LaunchOriginInput, RpcGlobalState}
 task_start_ops → RpcGlobalState::{start_channel, start_channels, creator_channel, creator_channels}
 pi_rpc_ops → task_start::{StartClaim, Channel} → application::task_authority::start
 pi_rpc_ops::delegation → task_start::Channel::{renew_delegation, link_successor}
@@ -508,9 +508,9 @@ admitting the worker. Resolution selects a launch path, not permission. The sing
 native registry clones channel observations and releases its mutex before callers
 acquire channel locks or perform blocking work.
 
-Native launch holds admission across channel-mutex claim revalidation, durable
-commitment and spawn. A claim takes precedence over a successor; failure never
-falls through. The spawn closure records the process group and kills/waits on
+`pi_rpc_ops/session_launch.rs` holds admission across channel-mutex claim revalidation, durable
+commitment and spawn; `pi_rpc_ops/live_process.rs` owns child registration and stream workers.
+A claim takes precedence over a successor; failure never falls through. The spawn closure records the process group and kills/waits on
 recording failure. A cloned channel is not cached consent: recheck invalidation,
 immutable request, fresh target identity, dispatcher identity and readiness.
 

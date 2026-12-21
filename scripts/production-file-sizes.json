@@ -52,11 +52,6 @@
       "reason": "Existing Git adapter spans read-only inspection and guarded command execution."
     },
     {
-      "path": "src-tauri/src/pi_rpc_ops.rs",
-      "bytes": 47758,
-      "reason": "Pi command input and conversation-change revocation are separate from the process adapter."
-    },
-    {
       "path": "src-tauri/src/prerequisite_ops.rs",
       "bytes": 38891,
       "reason": "Existing prerequisite checks assemble tool and runtime readiness evidence."
@@ -68,7 +63,7 @@
     },
     {
       "path": "src-tauri/src/workspace_ops.rs",
-      "bytes": 38196,
+      "bytes": 37891,
       "reason": "Existing workspace command adapter covers workspace selection and bounded file operations; About drift is extracted."
     },
     {

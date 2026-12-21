@@ -14,7 +14,6 @@ from audit_rules import DEFAULT_DEV_COMMAND_PATTERNS, DevTaskReference, ProcessI
 CONFIG_NAMES = (
     ".pivan-dev-process-audit.json",
     ".rh-dev-process-audit.json",
-    ".repohub-dev-process-audit.json",
 )
 
 

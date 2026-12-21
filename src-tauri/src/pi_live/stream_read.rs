@@ -1,7 +1,9 @@
 use super::wire::{
     is_skipped_event, jsonl_record_without_delimiter, map_raw_event, map_response_event,
 };
-use super::{connection_recovery, current_workspace_root, delegation, NativeLiveStream};
+use super::{
+    connection_recovery, current_workspace_root, delegation, live_process::NativeLiveStream,
+};
 use pivan_application::pi_live::StreamItem;
 use serde_json::Value as JsonValue;
 use std::{io::Read, path::Path};
