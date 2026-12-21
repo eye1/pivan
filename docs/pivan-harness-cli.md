@@ -102,7 +102,7 @@ Use `pivan-harness <command> --help` for options.
 | `task-subscribe`      | Watch a task for idle events.                                     |
 | `task-unsubscribe`    | Stop watching a task.                                             |
 | `task-subscriptions`  | List this conversation's watches.                                 |
-| `task-message`        | Message [one live task session](session-event-workflows.md#watch-a-task-and-message-its-session).                                  |
+| `task-message`        | Message [one live task session or delegated creator](session-event-workflows.md#watch-a-task-and-message-its-session).              |
 | `task-create-name`    | Set the temporary slug for the current guided Create tab.         |
 | `models`              | List the live GUI model catalog as JSON (read-only).              |
 | `task-finalize`       | Persist attributed task completion and reconcile its close tail.  |

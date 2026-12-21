@@ -31,6 +31,7 @@ const MAX_PATH: usize = 4096;
 pub(crate) struct WatchSession {
     binding: Option<Binding>,
     coordinator: Option<coordinator::Control>,
+    creator_request_id: Option<String>,
     turn: Turn,
     queued: Vec<Queued>,
     delivery: Option<Delivery>,
@@ -70,6 +71,7 @@ impl WatchSession {
             binding.transcript.clear();
         }
         self.identity_probe = None;
+        self.creator_request_id = None;
         self.turn = Turn::default();
         self.scheduled = false;
         self.channel = None;
@@ -83,8 +85,8 @@ impl WatchSession {
         self.turn.injected()
     }
 
-    pub(super) fn delivered_only(&self) -> bool {
-        self.turn.delivered_only()
+    pub(super) fn event_only(&self) -> bool {
+        self.turn.event_only()
     }
 
     fn binding(&self) -> Option<&Binding> {
@@ -199,8 +201,16 @@ pub(super) fn start<R: Runtime>(startup: &super::NativeStartup<'_, R>, transcrip
             });
             if let Some((binding, subscribe)) = binding {
                 store::update(&binding.store, &binding.workspace, |w| {
-                    w.delegate(transcript.into(), binding.transcript.clone(), subscribe)
+                    w.delegate(
+                        transcript.into(),
+                        binding.transcript.clone(),
+                        claim.request_id.clone(),
+                        subscribe,
+                    )
                 })?;
+                if let Some(creator) = handles.get_mut(startup.session_id) {
+                    creator.task_watch.creator_request_id = Some(claim.request_id.clone());
+                }
             }
         }
         Ok(())
@@ -251,6 +261,47 @@ pub(super) fn bind_creator(handle: &PiRpcSessionHandle) -> Result<(), String> {
     })
 }
 
+struct IdleAudience {
+    task: String,
+    creator_request_id: Option<String>,
+    subscribers: Vec<String>,
+}
+
+fn idle_audience(
+    handle: &PiRpcSessionHandle,
+    binding: &Binding,
+    role: Role,
+) -> Result<Option<IdleAudience>, String> {
+    if let Some(task) = handle.task_path.as_deref() {
+        let task = task_reference(Path::new(&binding.workspace), task, true)?;
+        bind_creator(handle)?;
+        let subscribers = store::read(&binding.store, &binding.workspace, |w| {
+            w.subscribers(&task).cloned().collect::<Vec<_>>()
+        })?;
+        return Ok(Some(IdleAudience {
+            task,
+            creator_request_id: None,
+            subscribers,
+        }));
+    }
+    let Some(request) = handle
+        .task_watch
+        .creator_request_id
+        .as_ref()
+        .filter(|_| role == Role::Planning)
+    else {
+        return Ok(None);
+    };
+    store::read(&binding.store, &binding.workspace, |w| {
+        let (registered, caller) = w.creator_watch(&binding.transcript)?;
+        (registered == request).then(|| IdleAudience {
+            task: String::new(),
+            creator_request_id: Some(request.clone()),
+            subscribers: vec![caller.to_owned()],
+        })
+    })
+}
+
 impl<R: Runtime, B: Read, C: FnMut() -> u64> NativeLiveStream<'_, R, B, C> {
     pub(super) fn settle_task_watch(&mut self, ended: pivan_application::pi_live::Settlement) {
         let source = &self.emitter.sid;
@@ -282,25 +333,27 @@ impl<R: Runtime, B: Read, C: FnMut() -> u64> NativeLiveStream<'_, R, B, C> {
         if ended == Settlement::Error {
             ended_with = "error";
         }
-        let Some((binding, task)) = handle.task_watch.binding().zip(handle.task_path.as_deref())
+        let Some(binding) = handle.task_watch.binding().cloned() else {
+            return Ok(());
+        };
+        let role = handle.watch_role();
+        let Some(IdleAudience {
+            task,
+            creator_request_id,
+            subscribers,
+        }) = idle_audience(handle, &binding, role)?
         else {
             return Ok(());
         };
-        let binding = binding.clone();
-        let workspace = Path::new(&binding.workspace);
-        let task = task_reference(workspace, task, true)?;
-        bind_creator(handle)?;
-        let subscribers = store::read(&binding.store, &binding.workspace, |w| {
-            w.subscribers(&task).cloned().collect::<Vec<_>>()
-        })?;
         if subscribers.is_empty() {
             return Ok(());
         }
         let event = idle_event(
             &binding,
             task,
+            creator_request_id,
             sid,
-            handle.watch_role(),
+            role,
             ended_with,
             response,
         );
@@ -351,25 +404,30 @@ impl<R: Runtime, B: Read, C: FnMut() -> u64> NativeLiveStream<'_, R, B, C> {
 fn idle_event(
     binding: &Binding,
     task: String,
+    creator_request_id: Option<String>,
     sid: &str,
     role: Role,
     ended_with: &str,
     response: turn::Response,
 ) -> IdleEvent {
-    let lane = channel::read_json(
-        &Path::new(&binding.workspace)
-            .join(&task)
-            .join("kanban.json"),
-        1024 * 1024,
-    )
-    .ok()
-    .and_then(|value| {
-        value
-            .get("currentLane")
-            .and_then(serde_json::Value::as_str)
-            .filter(|lane| lane.len() <= 64)
-            .map(str::to_owned)
-    });
+    let lane = (!task.is_empty())
+        .then(|| {
+            channel::read_json(
+                &Path::new(&binding.workspace)
+                    .join(&task)
+                    .join("kanban.json"),
+                1024 * 1024,
+            )
+            .ok()
+        })
+        .flatten()
+        .and_then(|value| {
+            value
+                .get("currentLane")
+                .and_then(serde_json::Value::as_str)
+                .filter(|lane| lane.len() <= 64)
+                .map(str::to_owned)
+        });
     IdleEvent {
         version: 1,
         kind: "session.idle".into(),
@@ -384,6 +442,7 @@ fn idle_event(
                 .take(5)
                 .collect(),
             task,
+            creator_request_id,
             session_id: sid.to_owned(),
             role,
         },

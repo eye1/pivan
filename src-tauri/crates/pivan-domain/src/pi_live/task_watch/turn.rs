@@ -10,11 +10,20 @@ enum Activity {
     Failed,
 }
 
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub enum Input {
+    #[default]
+    Direct,
+    WatchEvents,
+    TaskMessage,
+}
+
 #[derive(Default)]
 pub struct Turn {
     activity: Activity,
-    real: bool,
-    injected: bool,
+    reportable: bool,
+    input: Input,
+    keep_response: bool,
     response: Response,
 }
 
@@ -27,35 +36,37 @@ pub struct Response {
 }
 
 impl Turn {
-    pub fn observe(&mut self, value: &Value, delivered: bool) {
+    pub fn observe(&mut self, value: &Value, input: Input) {
         match value["type"].as_str() {
             Some("agent_start" | "turn_start") => self.begin(),
             Some("message_start")
                 if value.pointer("/message/role").and_then(Value::as_str) == Some("user") =>
             {
                 self.begin();
-                self.injected = delivered;
-                self.real |= !delivered;
+                self.input = input;
+                self.keep_response =
+                    input == Input::WatchEvents || (input == Input::TaskMessage && self.reportable);
+                self.reportable |= input != Input::WatchEvents;
             }
-            Some("message_end" | "turn_end") if !self.injected => {
+            Some("message_end" | "turn_end") if !self.keep_response => {
                 let message = &value["message"];
                 if message["role"] == "assistant" {
-                    self.real = true;
+                    self.reportable = true;
                     self.response = Response::from_message(message);
                 }
             }
-            Some("agent_end") if !self.injected => {
+            Some("agent_end") if !self.keep_response => {
                 if let Some(message) = value["messages"].as_array().and_then(|messages| {
                     messages
                         .iter()
                         .rev()
                         .find(|message| message["role"] == "assistant")
                 }) {
-                    self.real = true;
+                    self.reportable = true;
                     self.response = Response::from_message(message);
                 }
             }
-            Some("error") if !self.injected && self.activity != Activity::Idle => {
+            Some("error") if !self.keep_response && self.activity != Activity::Idle => {
                 self.activity = Activity::Failed;
             }
             _ => {}
@@ -72,16 +83,16 @@ impl Turn {
     }
 
     pub fn injected(&self) -> bool {
-        self.injected
+        self.input != Input::Direct
     }
 
-    pub fn delivered_only(&self) -> bool {
-        self.injected && !self.real
+    pub fn event_only(&self) -> bool {
+        self.input == Input::WatchEvents && !self.reportable
     }
 
     pub fn settle(&mut self, aborted: bool) -> Option<(&'static str, Response)> {
         let turn = std::mem::take(self);
-        if turn.activity == Activity::Idle || turn.delivered_only() {
+        if turn.activity == Activity::Idle || turn.event_only() {
             return None;
         }
         let ended = if aborted || turn.response.stop {

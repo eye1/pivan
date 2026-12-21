@@ -33,6 +33,13 @@ def inbox():
 
 def request(payload, wait=10, *, directory=None):
     directory = directory if directory is not None else inbox()
+    if "creatorRequestId" in payload:
+        try:
+            supported = read_record(directory / "creator-message.json") == {"creatorMessage": 1}
+        except RECORD_ERRORS:
+            supported = False
+        if not supported:
+            raise ValueError("Creator messaging needs a matching app/runtime upgrade.")
     request_id = uuid.uuid4().hex
     path = directory / f"request-{request_id}.json"
     outcome = directory / f"outcome-{request_id}.json"
