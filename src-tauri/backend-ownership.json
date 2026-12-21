@@ -573,6 +573,9 @@
     "src/pi_live/auto_continue_record.rs": {
       "workspace_ops": "Resolve the selected workspace and record only the current Kanban worker's outcome using expected bytes; no launch or lifecycle authority."
     },
+    "src/pi_live/task_watch/selection.rs": {
+      "workspace_ops": "Recheck the active workspace and append only the bound task's coordinator outcome with expected trace bytes; no lifecycle mutation."
+    },
     "src/pi_rpc_ops.rs": {
       "workspace_ops": "Fresh selected/configured-root or canonical-path observations; no cached authorization. Readiness additionally observes embedded scaffold drift."
     },

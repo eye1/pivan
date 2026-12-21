@@ -135,6 +135,10 @@ impl Continuation {
         self.turn.unobstructed()
     }
 
+    pub fn input_question_pending(&self) -> bool {
+        self.turn.context.questionnaire || self.turn.context.ui_prompt
+    }
+
     pub fn count(&self) -> u8 {
         self.count
     }

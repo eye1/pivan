@@ -44,20 +44,10 @@ pub fn validate_request(
         _ => return Err("No native operator message for this request; generated input and foreign sessions grant no authority".into()),
     }
     if let Some(selection) = &request.selection {
-        let identifier = |value: &str, limit: usize, slash: bool| {
-            !value.is_empty()
-                && value.len() <= limit
-                && value.bytes().all(|c| {
-                    c.is_ascii_alphanumeric() || b"._:@+-".contains(&c) || (slash && c == b'/')
-                })
-        };
         let allowed_action =
             request.action == "start" || request.action == "resume" && coordinator.is_some();
         if !allowed_action
-            || (selection.model.is_none() && selection.thinking_level.is_none())
-            || selection.model.as_ref().is_some_and(|model| {
-                !identifier(&model.provider, 128, false) || !identifier(&model.id, 256, true)
-            })
+            || !selection.valid_shape()
             || selection
                 .thinking_level
                 .as_deref()

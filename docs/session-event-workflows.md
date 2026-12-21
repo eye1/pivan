@@ -166,6 +166,10 @@ An idle subscriber gets a prompt; a busy one gets a Pi follow-up. Pending live e
 
 `task-message` reads up to 8192 UTF-8 bytes from stdin and queues them for exactly one live session. Omit `--role` only when there is a single live target. Before publication, use `pivan-harness task-message --creator <requestId> --stdin` from the creator's watching conversation. After publication, use the task path. An opted-out, closed or unconfirmed creator has no message route. A queued receipt is not a delivery confirmation; messages never replay to a replacement session or start or reopen one. Inspect an unknown outcome before sending again.
 
+An enabled coordinator can add `--model provider/model` and/or `--thinking-level level` to `task-message`. Use these options only for a settled idle worker or watched creator in scope. Pivan checks its live grant, Stop/Pause, session identity, pending activity and available choices before proceeding. Pi must acknowledge the changes and report the requested settings before the message is queued. A successful receipt includes `applied.model` and `applied.thinkingLevel` from Pi.
+
+If a settings acknowledgement is missing, Pivan checks the actual settings once. The rejected receipt says `delivery: "withheld"` and reports `selectionStatus` as `switched` when the requested settings are observed, `unchanged` when the original settings are observed instead, or `unknown` when the read-back fails or establishes neither. The `observed` fields give the model and thinking level when available, including a partial change. Read-back is a snapshot, not a guarantee against a late change. Even `switched` does not mean the message was sent. Check the result before choosing a next action; Pivan never retries the switch or sends the text in this case. Attempted switches are attributed in the target Session feed and, for published tasks, in the task trace. Option-bearing messages need matching app and runtime versions.
+
 Neither watch events nor messages become native chat references or reset or trigger automatic continuation.
 
 ## Act as operator
