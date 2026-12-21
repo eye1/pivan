@@ -371,3 +371,10 @@ def test_directory_fsync_failure_after_link_retains_request(channel, monkeypatch
         creator.request(VALUE, REQUEST_ID, wait=0)
     assert SECRET not in str(error.value)
     assert json.loads((channel / f"create-request-{REQUEST_ID}.json").read_text())["input"] == VALUE
+
+
+def test_operator_wording(monkeypatch):
+    monkeypatch.delenv("PIVAN_TASK_START_CHANNEL", raising=False)
+    with pytest.raises(ValueError) as refused:
+        creator.request({"epicId": "E0005", "idea": "idea"}, "d" * 32, wait=0)
+    assert "New AI Session" in str(refused.value)

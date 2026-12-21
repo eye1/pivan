@@ -61,6 +61,14 @@ class TestCreateLock(unittest.TestCase):
         self.assertLessEqual(refreshed, after)
 
 
+class TestLockConfirmation(unittest.TestCase):
+    def test_operator_wording(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            result = _run(os.path.join(tmp, ".lock"))
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("Locked", result.stdout)
+
+
 class TestRejectLock(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

@@ -252,3 +252,11 @@ def test_observe_and_revoked_diagnostics_are_secret_safe_and_never_publish(chann
     assert code == 1 and result["status"] == "unavailable"
     assert "New AI Session" in result["message"]
     assert not list(channel.glob("create-request-*"))
+
+
+def test_operator_wording_for_help(monkeypatch):
+    monkeypatch.delenv("PIVAN_TASK_START_CHANNEL", raising=False)
+    result = run([sys.executable, str(MODULE), "--help"], check=True)
+    for guidance in ("optional slug", "Pass a proposed slug", "guided Create can refine it", "optional brief",
+                     "not creator context", "epic ID (E0005) or exact folder name (E0005-pivan)"):
+        assert guidance in result.stdout

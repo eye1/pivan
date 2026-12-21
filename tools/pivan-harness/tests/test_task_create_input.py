@@ -125,3 +125,35 @@ def test_arbitrary_decoder_reason_is_not_echoed(monkeypatch):
         decode_input(b"{}")
     assert error.value.__suppress_context__
     assert SECRET not in str(error.value)
+
+
+@pytest.mark.parametrize("raw", MALFORMED)
+def test_operator_wording(raw):
+    with pytest.raises(LocalError) as caught:
+        decode_input(raw)
+    message = str(caught.value)
+    with pytest.raises(json.JSONDecodeError) as error:
+        json.loads(raw)
+    assert f"line {error.value.lineno}, column {error.value.colno}" in message
+    assert "json.dumps" in message and "validate" in message
+    assert "No request published" in message
+    assert "upgrade" not in message and "manual Create" not in message
+
+
+@pytest.mark.parametrize("value,expected", [
+    ([], "only documented fields"),
+    ({**VALUE, "unknown": SECRET}, "only documented fields"),
+    ({**VALUE, "epicId": SECRET}, "ID (e.g. E0005) or exact folder name (e.g. E0005-pivan)"),
+    ({**VALUE, "idea": " "}, "idea must be nonblank"),
+    ({**VALUE, "idea": "é" * 12001}, "24000 UTF-8 bytes"),
+    ({**VALUE, "autostartImplementation": 1}, "must be Boolean"),
+    ({**VALUE, "implementationOverrides": {}}, "requires explicit autostartImplementation"),
+    ({**VALUE, "planningOverrides": {"unknown": SECRET}}, "Invalid planningOverrides shape"),
+    ({**VALUE, "idea": "\ud800"}, "text must be valid UTF-8"),
+])
+def test_operator_wording_for_semantic_refusal(value, expected):
+    with pytest.raises(LocalError) as error:
+        validated(value)
+    message = str(error.value)
+    assert expected in message and "Local input validation failed" in message
+    assert "invalid input JSON" not in message

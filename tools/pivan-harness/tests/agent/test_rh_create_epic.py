@@ -204,7 +204,7 @@ class TestCreateEpic(unittest.TestCase):
             ("missing-identity", "git config user.name"),
             ("existing-target", "target epic slug already exists"),
             ("off-base", "must run from the primary checkout on main"),
-            ("staged-files", "clean these before publishing an epic"),
+            ("staged-files", "pre-staged paths; clean these before publishing an epic"),
         ):
             with self.subTest(case=case), tempfile.TemporaryDirectory() as tmp_name:
                 tmp = Path(tmp_name)
