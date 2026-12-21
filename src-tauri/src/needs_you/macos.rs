@@ -1,0 +1,76 @@
+use super::{Outcome, Target};
+use std::{
+    ffi::{c_char, c_int, CStr, CString},
+    sync::OnceLock,
+};
+use tauri::{Emitter, Manager};
+
+static APP: OnceLock<tauri::AppHandle> = OnceLock::new();
+
+extern "C" {
+    fn pivan_needs_you_install(clicked: extern "C" fn(*const c_char));
+    fn pivan_needs_you_post(body: *const c_char, target: *const c_char) -> c_int;
+}
+
+pub(super) fn install(app: &tauri::AppHandle) {
+    if APP.set(app.clone()).is_ok() {
+        unsafe { pivan_needs_you_install(clicked) };
+    }
+}
+
+extern "C" fn clicked(payload: *const c_char) {
+    let Some(app) = APP.get() else { return };
+    let target: Option<Target> = if payload.is_null() {
+        None
+    } else {
+        serde_json::from_slice(unsafe { CStr::from_ptr(payload) }.to_bytes()).ok()
+    };
+    let _ = app.run_on_main_thread(move || {
+        let Some(window) = app.get_webview_window("main") else {
+            return;
+        };
+        let _ = app.show();
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+        if let Some(target) = target {
+            let _ = window.emit("needs-you-clicked", target);
+        }
+    });
+}
+
+pub(super) fn deliver(target: Target, text: String) -> Outcome {
+    let task_id = target
+        .task
+        .as_deref()
+        .and_then(|path| path.rsplit('/').next())
+        .and_then(pivan_domain::task::identity::task_parts)
+        .map(|(id, _)| id);
+    let body = match task_id {
+        Some(id) => format!("{id} — {text}"),
+        None => text,
+    };
+    let payload = serde_json::to_string(&target)
+        .ok()
+        .and_then(|value| CString::new(value).ok());
+    let (Ok(body), Some(payload)) = (CString::new(body), payload) else {
+        return Outcome::Unknown("Could not encode the Pivan notification.");
+    };
+    let body_ptr = body.as_ptr();
+    let payload_ptr = payload.as_ptr();
+    native_result(unsafe { pivan_needs_you_post(body_ptr, payload_ptr) })
+}
+
+fn native_result(code: c_int) -> Outcome {
+    match code {
+        0 => Outcome::Delivered("macOS accepted the notification."),
+        1 => Outcome::NotPermitted("macOS notification permission has not been granted yet."),
+        2 => Outcome::NotPermitted("Allow Pivan notifications in macOS System Settings."),
+        3 => Outcome::Unknown("This Pivan build has no macOS notification bundle identity."),
+        4 => Outcome::Unknown("Could not confirm macOS notification permission."),
+        _ => Outcome::Unknown("macOS did not confirm notification delivery."),
+    }
+}
+
+#[cfg(test)]
+mod tests;

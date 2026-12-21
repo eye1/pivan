@@ -49,6 +49,14 @@ def request_selection_message(payload):
 def request(payload, wait=10, *, directory=None):
     directory = directory if directory is not None else inbox()
     closing = payload.get("action") == "close"
+    notifying = payload.get("action") == "notify"
+    if notifying:
+        try:
+            supported = read_record(directory / "notify.json") == {"sessionNotify": 1}
+        except RECORD_ERRORS:
+            supported = False
+        if not supported:
+            raise ValueError("Notifications need a matching app/runtime upgrade; no notification was sent.")
     if closing:
         try:
             supported = read_record(directory / "session-close.json") == {"sessionClose": 1}
@@ -74,8 +82,14 @@ def request(payload, wait=10, *, directory=None):
             if outcome.exists():
                 result = read_record(outcome, limit=OUTCOME_LIMIT)
                 statuses = ("closed", "refused", "unknown", "rejected") if closing else ("ok", "rejected")
+                if notifying:
+                    statuses = ("delivered", "suppressed", "not-permitted", "unknown", "rejected")
                 if not isinstance(result, dict) or result.get("status") not in statuses:
                     raise ValueError()
+                if notifying:
+                    if not isinstance(result.get("message"), str):
+                        raise ValueError()
+                    result = {"status": result["status"], "message": result["message"]}
                 for record in (claim, outcome):
                     try:
                         record.unlink(missing_ok=True)
@@ -85,6 +99,8 @@ def request(payload, wait=10, *, directory=None):
             time.sleep(0.1)
     except RECORD_ERRORS:
         pass
+    if notifying:
+        return {"status": "unknown", "message": "Notification outcome could not be confirmed; do not retry automatically."}
     if closing:
         return {"status": "unknown", "requestId": request_id,
                 "reason": "Close could not be confirmed. Inspect the tab and retained request before trying again."}

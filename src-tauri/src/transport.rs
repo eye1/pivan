@@ -246,6 +246,20 @@ pub(crate) async fn save_kanban_auto_continue(settings: Settings) -> Result<Sett
 }
 
 #[tauri::command]
+pub(crate) async fn get_needs_you_notifications() -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(crate::needs_you::enabled)
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+pub(crate) async fn set_needs_you_notifications(enabled: bool) -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(move || crate::needs_you::set_enabled(enabled))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
 pub(crate) async fn get_task_cleanup_preferences(
 ) -> Result<crate::task_cleanup_preferences::Preference, String> {
     tauri::async_runtime::spawn_blocking(crate::task_cleanup_preferences::get)

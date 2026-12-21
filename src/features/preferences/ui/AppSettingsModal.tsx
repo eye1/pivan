@@ -32,6 +32,7 @@ import { ClaudeCodeSubscriptionSection } from "./ClaudeCodeSubscriptionSection";
 import { WorkspaceSourceAvailableSetting } from "./WorkspaceSourceAvailableSetting";
 import { KanbanAutoContinueSettings } from "./KanbanAutoContinueSettings";
 import { WebInspectorSettingsSection } from "./WebInspectorSettingsSection";
+import { NeedsYouNotificationSetting } from "./NeedsYouNotificationSetting";
 
 export function AppSettingsModal({
   onClose,
@@ -264,6 +265,7 @@ export function AppSettingsModal({
                 onChange={(e) => dispatch(restoreOpenSessionsSet(e.target.checked))}
               />
             </label>
+            <NeedsYouNotificationSetting />
             <div className="app-setting-row app-setting-action-row">
               <span className="app-setting-copy">
                 <span className="app-setting-label">Default Pi model</span>

@@ -27,6 +27,7 @@ mod memory_history;
 mod memory_ops;
 #[cfg(target_os = "macos")]
 mod native_edit_menu;
+mod needs_you;
 mod pi_attachments;
 mod pi_auth_ops;
 mod pi_history;
@@ -146,7 +147,8 @@ fn register_invoke_handlers(
         transport::get_claude_code_subscription, transport::save_claude_code_subscription,
         transport::recheck_claude_code_subscription, transport::get_kanban_auto_continue,
         transport::save_kanban_auto_continue, transport::get_task_cleanup_preferences,
-        transport::save_task_cleanup_preferences, transport::start_task_retention_scheduler,
+        transport::save_task_cleanup_preferences, transport::get_needs_you_notifications,
+        transport::set_needs_you_notifications, transport::start_task_retention_scheduler,
         transport::stop_task_retention_scheduler, transport::pi_rpc::pi_rpc_start_session,
         transport::set_tool_boundary_guard_enabled, transport::get_tool_boundary_guard_enabled,
         transport::read_session_timing, transport::write_session_timing,
@@ -270,6 +272,8 @@ fn build_app_menu<R: Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<tauri:
 }
 
 fn setup_app_runtime(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+    #[cfg(target_os = "macos")]
+    needs_you::install(app.handle());
     quit_confirmation::install(app.handle())?;
     lifecycle_diagnostics::start();
     pi_rpc_ops::connection_recovery::start(app.handle().clone());

@@ -504,7 +504,7 @@
     "src/__tests__/toolBoundaryGuardSetting.test.tsx": 10951,
     "src/__tests__/toolExecutionTimer.test.tsx": 8813,
     "src/__tests__/uiPrefsSelectors.test.ts": 3776,
-    "src/__tests__/uiPrefsSlice.test.ts": 26511,
+    "src/__tests__/uiPrefsSlice.test.ts": 26363,
     "src/__tests__/useAppLifecycle.test.tsx": 5490,
     "src/__tests__/useCiFailureMonitor.test.tsx": 9631,
     "src/__tests__/useClosedTaskPullRequests.test.tsx": 3957,
