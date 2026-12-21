@@ -145,8 +145,10 @@ workspace scanner above.
   Production never discovers an implicit workspace. Select validates, persists,
   scans, then publishes runtime; scan failure leaves the new durable selection
   but does not publish runtime. Clear deletes durable state before clearing runtime.
+  `workspace_ops/selection_state.rs` owns the native mutex, revision and persistence.
 - `Setup` and `SetupFacts` expose fresh plans, clone execution, scaffold resources
-  and local Git initialization. Confirmation precedes any work; plans are re-read
+  and local Git initialization. `workspace_ops/setup.rs` owns native validation,
+  setup plans and scaffold effects. Confirmation precedes any work; plans are re-read
   on execution. Clone incompatibility is a successful unselected result, not an
   execution error. Failure leaves already-created artifacts in place. Native
   code owns the manifest, exact bytes, exclusive creation and Git arguments.

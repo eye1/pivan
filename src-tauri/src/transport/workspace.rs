@@ -28,8 +28,8 @@ pub(crate) async fn refresh_workspace_summary_paths(
 }
 
 #[tauri::command]
-pub(crate) fn get_workspace_setup_state() -> workspace_ops::WorkspaceSetupState {
-    workspace_ops::get_workspace_setup_state()
+pub(crate) fn get_workspace_setup_state() -> workspace_ops::setup::WorkspaceSetupState {
+    workspace_ops::setup::get_workspace_setup_state()
 }
 
 #[tauri::command]
@@ -41,7 +41,7 @@ pub(crate) fn get_pivan_worktree_root_info() -> workspace_ops::PivanWorktreeRoot
 pub(crate) fn validate_workspace_root(
     path: String,
 ) -> pivan_domain::workspace::lifecycle::WorkspaceValidationResult {
-    workspace_ops::validate_workspace_root(path)
+    workspace_ops::setup::validate_workspace_root(path)
 }
 
 #[tauri::command]
@@ -122,14 +122,14 @@ pub(crate) fn prepare_workspace_clone(
     target_path: Option<String>,
     remote: Option<String>,
 ) -> pivan_domain::workspace::lifecycle::WorkspaceClonePlan {
-    workspace_ops::prepare_workspace_clone(target_path, remote)
+    workspace_ops::setup::prepare_workspace_clone(target_path, remote)
 }
 
 #[tauri::command]
 pub(crate) fn prepare_workspace_scaffold(
     target_path: Option<String>,
 ) -> pivan_domain::workspace::lifecycle::WorkspaceScaffoldPlan {
-    workspace_ops::prepare_workspace_scaffold(target_path)
+    workspace_ops::setup::prepare_workspace_scaffold(target_path)
 }
 
 #[tauri::command]
@@ -139,7 +139,7 @@ pub(crate) async fn create_workspace_scaffold(
     confirmed: bool,
 ) -> Result<WorkspaceSummary, String> {
     let summary = tauri::async_runtime::spawn_blocking(move || {
-        workspace_ops::create_workspace_scaffold(target_path, confirmed)
+        workspace_ops::setup::create_workspace_scaffold(target_path, confirmed)
     })
     .await
     .map_err(|err| format!("Workspace scaffold job failed to join: {err}"))??;
@@ -155,7 +155,7 @@ pub(crate) async fn clone_workspace(
     confirmed: bool,
 ) -> Result<pivan_domain::workspace::lifecycle::WorkspaceCloneResult, String> {
     let result = tauri::async_runtime::spawn_blocking(move || {
-        workspace_ops::clone_workspace(target_path, remote, confirmed)
+        workspace_ops::setup::clone_workspace(target_path, remote, confirmed)
     })
     .await
     .map_err(|err| format!("Workspace clone job failed to join: {err}"))??;
