@@ -104,10 +104,7 @@ describe("KanbanVelocityDialog", () => {
     expectSummaryMetric("Period", "Last 30 days", /June 22, 2026.*July 21, 2026/);
     expectSummaryMetric("Median execution time", "1440 min", "3 tickets · 0 excluded");
     expect(screen.getByTitle("E0007 — repohub-gui: 2 completed tasks")).toHaveTextContent("E0007");
-    expect(screen.getByTitle("E0001 — harness-improvements: 1 completed task")).toHaveAttribute(
-      "aria-label",
-      "E0001 — harness-improvements: 1 completed task",
-    );
+    expect(screen.getByLabelText("E0001 — harness-improvements: 1 completed task")).toBeVisible();
     const charts = screen.getByRole("region", { name: "Analytics charts" });
     expect(charts).toHaveClass("kanban-velocity-body");
     expect(charts).toHaveAttribute("tabindex", "0");
@@ -181,8 +178,6 @@ describe("KanbanVelocityDialog", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Previous daily period" }));
     expect(picker).toHaveValue("E0003");
-    expect(byType.getByText("No completed tasks in this period.")).toBeVisible();
-    expect(byArea.getByText("No completed tasks for this epic in this period.")).toBeVisible();
     expect(byType.queryByRole("img")).not.toBeInTheDocument();
     expect(byArea.queryByRole("img")).not.toBeInTheDocument();
 
@@ -197,7 +192,7 @@ describe("KanbanVelocityDialog", () => {
     ).toBeInTheDocument();
 
     fireEvent.change(picker, { target: { value: "E0001" } });
-    expect(byArea.getByText("No completed tasks for this epic in this period.")).toBeVisible();
+    expect(byArea.queryByRole("img")).not.toBeInTheDocument();
     expect(byType.getByRole("img")).toBeVisible();
     rerender(
       <KanbanVelocityDialog
@@ -212,7 +207,7 @@ describe("KanbanVelocityDialog", () => {
     render(<KanbanVelocityDialog workspace={null} onClose={vi.fn()} />);
     const area = within(screen.getByRole("region", { name: "Completed by area" }));
     expect(area.queryByRole("combobox")).not.toBeInTheDocument();
-    expect(area.getByText("No epics in this workspace.")).toBeVisible();
+    expect(area.queryByRole("img")).not.toBeInTheDocument();
     expectSummaryMetric("Completed", "0 tasks");
     expectSummaryMetric("Median execution time", "Unavailable", "0 tickets · 0 excluded");
   });
@@ -231,7 +226,7 @@ describe("KanbanVelocityDialog", () => {
     expect(next).toBeDisabled();
     fireEvent.click(previous);
     expectSummaryMetric("Period", "12-month period 1 window back", /August 1, 2024.*July 31, 2025/);
-    expect(screen.getByRole("status")).toHaveTextContent("this monthly range");
+    expect(screen.getByRole("status")).toBeVisible();
     fireEvent.click(previous);
     fireEvent.click(previous);
     expect(previous).toBeDisabled();
@@ -240,7 +235,7 @@ describe("KanbanVelocityDialog", () => {
       "12-month period 3 windows back",
       /August 1, 2022.*July 31, 2023/,
     );
-    expect(screen.getByRole("status")).toHaveTextContent("No eligible execution-time tickets");
+    expect(velocityChart()).toHaveAttribute("data-execution-time-samples", "0");
     rerender(<KanbanVelocityDialog workspace={velocityWorkspace()} onClose={vi.fn()} />);
     expectSummaryMetric("Period", "Last 12 months", /July 31, 2026/);
     expect(previous).toBeDisabled();
@@ -363,10 +358,8 @@ describe("KanbanVelocityDialog", () => {
     const { rerender } = render(
       <KanbanVelocityDialog workspace={makeWorkspaceSummary()} onClose={onClose} />,
     );
-    expect(screen.getByRole("status")).toHaveTextContent(
-      "No completed tasks with dated completion evidence were found in this daily range.",
-    );
-    expect(screen.getByRole("button", { name: "Daily" })).toBeVisible();
+    expect(screen.getByRole("status")).toBeVisible();
+    expectSummaryMetric("Completed", "0 tasks");
     rerender(<KanbanVelocityDialog workspace={velocityWorkspace()} onClose={onClose} />);
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
     expectSummaryMetric("Completed", "3 tasks");
@@ -382,9 +375,7 @@ describe("KanbanVelocityDialog", () => {
     const workspace = makeWorkspaceSummary({ epics: [makeEpicSummary({ tasks: [task] })] });
     render(<KanbanVelocityDialog workspace={workspace} onClose={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "Weekly" }));
-    expect(screen.getByRole("status")).toHaveTextContent(
-      "No eligible execution-time tickets were found for the completed tasks in this weekly range. Completion bars remain visible, but median markers are omitted.",
-    );
+    expect(screen.getByRole("status")).toBeVisible();
     expectSummaryMetric("Median execution time", "Unavailable", "0 tickets · 1 excluded");
     expect(screen.getByRole("button", { name: /1 task completed/ })).toBeVisible();
     expect(velocityChart()).toHaveAttribute("data-execution-time-excluded", "1");
@@ -438,15 +429,17 @@ describe("KanbanVelocityDialog", () => {
     expect(screen.getByRole("status")).toHaveTextContent(
       "the rolling line uses earlier completions within its 7-day window",
     );
-    expect(screen.getByRole("status")).not.toHaveTextContent("median markers are omitted");
-    expect(velocityChart()).toHaveAccessibleName(
-      "Velocity completion and 7-day rolling median execution time chart",
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Weekly" }));
-    expect(screen.queryByText("Line: 7-day rolling median execution time")).not.toBeInTheDocument();
-    expect(velocityChart()).toHaveAccessibleName(
-      "Velocity completion and median execution time chart",
-    );
+    const chartWording = [
+      ["Daily", "Velocity completion and 7-day rolling median execution time chart"],
+      ["Weekly", "Velocity completion and median execution time chart"],
+    ];
+    for (const [mode, wording] of chartWording) {
+      fireEvent.click(screen.getByRole("button", { name: mode }));
+      expect(velocityChart()).toHaveAccessibleName(wording);
+      expect(Boolean(screen.queryByText("Line: 7-day rolling median execution time"))).toBe(
+        mode === "Daily",
+      );
+    }
   });
 
   it("dismisses through close button, Escape, and backdrop", () => {

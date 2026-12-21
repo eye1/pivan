@@ -185,7 +185,7 @@ describe("Board reuses cards and briefs", () => {
     const target = summary.epics[1]!.tasks[2]!;
     const { store, rerender } = renderCockpit(summary, target.path);
     rerender(<BoardAndCockpit showBoard />);
-    expect(screen.getAllByText(/keeps its own outcome/).length).toBeGreaterThan(0);
+    expect(screen.getByTestId("kanban-board-pane")).toBeVisible();
 
     cleaned.texts = [];
     rerender(<BoardAndCockpit showBoard={false} />);

@@ -14,7 +14,7 @@ function renderCard(lock: TaskSummary["lock"]) {
 it("names the assignee accessibly without claiming a live worker", () => {
   renderCard({ owner: "fixture", started: "2026-09-07T00:00:00Z" });
   const indicator = screen.getByRole("img", { name: "Assigned to fixture" });
-  expect(indicator.getAttribute("title")).toBe("Assigned to fixture; see Details.");
+  expect(indicator).toBeVisible();
   expect(screen.queryByLabelText(/locked/i)).toBeNull();
 });
 

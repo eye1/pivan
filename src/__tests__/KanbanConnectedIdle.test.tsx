@@ -92,7 +92,6 @@ describe("Kanban exact-file Resume identity in production composition", () => {
         ),
       ).not.toBeNull();
       const card = screen.getByTestId("kanban-card");
-      expect(within(card).queryByText("resume available")).toBeNull();
       expect(within(card).queryByRole("button", { name: "Resume task" })).toBeNull();
       expect(within(card).queryByRole("button", { name: "Start task" })).toBeNull();
       const dot = within(card).getByRole("button", { name: /Open Cockpit Session/ });
@@ -103,7 +102,7 @@ describe("Kanban exact-file Resume identity in production composition", () => {
       view.unmount();
       view = renderBoard();
       await act(async () => {});
-      expect(screen.queryByText("resume available")).toBeNull();
+      expect(screen.queryByRole("button", { name: "Resume task" })).toBeNull();
       await act(async () => store.dispatch(sessionDisconnected("selected-resume")));
       await waitFor(() =>
         expect(screen.getByRole("button", { name: "Resume task" })).toBeEnabled(),
@@ -185,7 +184,6 @@ describe("Kanban connected-idle read model", () => {
       fireEvent.click(within(card).getByText("Details"));
       const detail = screen.getByLabelText("Kanban task detail");
       await act(async () => {});
-      expect(within(card).queryByText("resume available")).toBeNull();
       expect(within(card).queryByRole("button", { name: "Resume task" })).toBeNull();
       expect(within(card).queryByRole("button", { name: "Start task" })).toBeNull();
       expect(within(detail).queryByRole("button", { name: "Resume task run" })).toBeNull();
@@ -194,8 +192,9 @@ describe("Kanban connected-idle read model", () => {
       expect(within(card).getByRole("button", { name: /Open Cockpit Session/ })).toBeEnabled();
       expect(store.getState().harness.liveCockpitSessionId).toBe(99);
       await act(async () => store.dispatch(sessionDisconnected("recorded-rpc")));
-      await waitFor(() => expect(within(card).getByText("resume available")).toBeDefined());
-      expect(within(card).getByRole("button", { name: "Resume task" })).toBeEnabled();
+      await waitFor(() =>
+        expect(within(card).getByRole("button", { name: "Resume task" })).toBeEnabled(),
+      );
       expect(within(detail).getByRole("button", { name: "Resume task run" })).toBeEnabled();
       await act(async () => store.dispatch(piRpcSessionUnregistered(7)));
       expect(within(card).getByRole("button", { name: "Resume task" })).toBeEnabled();

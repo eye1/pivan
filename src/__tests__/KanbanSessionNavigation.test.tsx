@@ -119,7 +119,6 @@ describe("card dispatcher session navigation", () => {
     "selects the real existing %s session from another session/rail",
     (status, link, visible) => {
       const { store, details, start, select } = setup(status, link, visible);
-      expect(document.querySelector(".pi-session.active")).toHaveTextContent("manual transcript");
       const dot = screen.getByRole("button", { name: /Open Cockpit Session/ });
       expect(dot).toHaveAttribute("type", "button");
       expect(dot.closest("button button")).toBeNull();

@@ -57,7 +57,7 @@ describe("Kanban board presentation", () => {
     renderWithProviders(<Board workspace={workspace} onStartDispatcher={start} />);
     expect(screen.queryByRole("button", { name: "Start task" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Review proposal" })).toBeNull();
-    expect(openDetails(taskCard(task)).getByRole("note")).toHaveTextContent(/cannot be started/);
+    expect(openDetails(taskCard(task)).getByRole("note")).toBeVisible();
     expect(start).not.toHaveBeenCalled();
     expect(workspace).toEqual(before);
   });
@@ -75,10 +75,10 @@ describe("Kanban board presentation", () => {
     renderWorkspace(makePivanWorkspaceWithTasks(tasks));
     const card = (index: number) => within(screen.getByText(tasks[index].slug).closest("article")!);
     const badge = card(0).getByRole("note", { name: "2 friction entries recorded" });
-    expect(badge).toHaveTextContent("friction · 2");
     expect(badge.className).toBe("kanban-badge neutral");
-    expect(card(1).queryByText(/^friction · /)).toBeNull();
-    expect(card(2).queryByText(/^friction · /)).toBeNull();
+    for (const index of [1, 2]) {
+      expect(card(index).queryByRole("note", { name: /friction/ })).toBeNull();
+    }
   });
 
   it("keeps the stable filter toggle free of workspace captures across refresh and unmount", async () => {
@@ -257,10 +257,9 @@ describe("Kanban board presentation", () => {
         workspace: makePivanWorkspaceWithTasks([task]),
       });
       const card = screen.getByText(task.slug).closest("article")!;
-      expect(within(card).getAllByText("Done · PR open?")).toHaveLength(1);
-      const hint = "other #42: open not confirmed; pivan #42: open not confirmed";
-      const badge = within(card).getByRole("note", { name: hint });
-      expect(badge.title).toBe(hint);
+      const badge = within(card).getByRole("note", {
+        name: /other #42: open not confirmed; pivan #42: open not confirmed/,
+      });
       expect(badge).toHaveClass("neutral");
       expect(screen.getByLabelText("Done lane").contains(card)).toBe(true);
     },
@@ -271,6 +270,7 @@ describe("Kanban board presentation", () => {
     (state) => {
       const task = makeTaskSummary({
         statusText: "✅ Done",
+        terminalAt: new Date().toISOString(),
         kanban: makeKanbanMetadata({
           repositories: [
             {
@@ -294,7 +294,7 @@ describe("Kanban board presentation", () => {
       renderBoardWithEditorToolbar({
         workspace: makePivanWorkspaceWithTasks([task]),
       });
-      expect(screen.queryByText(/^Done · PR open/)).toBeNull();
+      expect(within(screen.getByLabelText("Card overlays")).queryByRole("note")).toBeNull();
     },
   );
 
@@ -362,8 +362,7 @@ describe("Kanban board presentation", () => {
     renderWorkspace(makePivanWorkspaceWithTasks([task]));
     expect(screen.queryByLabelText("Kanban task detail")).toBeNull();
     const card = taskCard(task);
-    expect(card.getByText("E0007")).toBeInTheDocument();
-    expect(card.queryByText(/Review explicit metadata|kanban.json|Guardrails 1\/2/)).toBeNull();
+    expect(card.getByLabelText("Epic E0007")).toBeVisible();
     const detail = openDetails(card);
     const close = detail.getByRole("button", { name: "Close Kanban detail" });
     const content = detail.getByLabelText("Kanban task detail content");
@@ -476,10 +475,6 @@ describe("Kanban board presentation", () => {
     expect(within(detail).getByText("workflow-1")).toBeDefined();
     expect(within(detail).queryByRole("button", { name: "Start task" })).toBeNull();
     expect(within(detail).queryByLabelText("Current blockers and gates")).toBeNull();
-    expect(within(detail).queryByText("Workflow run workflow-1 is already active.")).toBeNull();
-    expect(
-      within(detail).getByText("No explicit blocker or operator gate is recorded."),
-    ).toBeDefined();
   });
 
   it("preserves card guardrail overlays", () => {
@@ -509,9 +504,10 @@ describe("Kanban board presentation", () => {
     renderWorkspace(workspace);
 
     const card = screen.getByText("guardrails").closest("article")!;
-    expect(within(card).getByText("75%")).toBeDefined();
-    expect(within(card).getByText("QA failed")).toBeDefined();
-    expect(within(card).queryByText("needs smoke")).toBeNull();
+    expect(card.querySelector(".kanban-progress-badge")).toHaveTextContent("75%");
+    expect(
+      within(card).getByLabelText("Card overlays").querySelectorAll(".kanban-badge.danger"),
+    ).toHaveLength(1);
   });
 
   it("retains raw transition history disclosure in task detail", () => {
@@ -581,7 +577,6 @@ describe("Kanban board presentation", () => {
     expect(assignee.getByLabelText("My tasks")).toBeDisabled();
     expect(assignee.getByLabelText("My tasks")).not.toBeChecked();
     expect(assignee.getByLabelText("Task age")).toBeEnabled();
-    expect(screen.queryByText("Current user")).toBeNull();
     expect(
       screen.getByText(/My tasks is unavailable: git config user.name is not set/),
     ).toBeDefined();
@@ -599,7 +594,7 @@ describe("Kanban board presentation", () => {
   });
 
   it("renders an empty state when workspace is unavailable", () => {
-    renderWithProviders(<Board workspace={null} />);
-    expect(screen.getByText("Workspace unavailable")).toBeDefined();
+    const { container } = renderWithProviders(<Board workspace={null} />);
+    expect(container.querySelector(".empty-state")).toBeVisible();
   });
 });

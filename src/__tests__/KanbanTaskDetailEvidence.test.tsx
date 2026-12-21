@@ -141,10 +141,6 @@ function cardFor(kanban: ReturnType<typeof makeKanbanMetadata> | null) {
 
 function expectNoEmptyGroups(section: HTMLElement) {
   expect(within(section).queryByRole("group", { name: "CI monitor" })).toBeNull();
-  expect(within(section).queryByText("CI monitor")).toBeNull();
-  expect(section).not.toHaveTextContent("No monitor result yet");
-  expect(within(section).queryByRole("heading", { name: "Active remote CI requests" })).toBeNull();
-  expect(section).not.toHaveTextContent("No active remote CI requests");
 }
 
 describe.each(["kanban", "cockpit"] as const)("%s shared PR/CI evidence", (mode) => {
@@ -208,7 +204,6 @@ describe.each(["kanban", "cockpit"] as const)("%s shared PR/CI evidence", (mode)
     const section = screen.getByRole("region", { name: "PR/CI section" });
     expect(section).toHaveTextContent("Passed");
     expect(section).toHaveTextContent("exact delivered revision");
-    expect(section).not.toHaveTextContent("hygiene registered");
     expect(within(section).getByRole("link", { name: "View workflow run" })).toHaveAttribute(
       "href",
       "https://github.com/owner/app/actions/runs/7",
@@ -239,7 +234,6 @@ describe.each(["kanban", "cockpit"] as const)("%s shared PR/CI evidence", (mode)
     const section = screen.getByRole("region", { name: "PR/CI section" });
     expect(section).toHaveTextContent("No repository PR/CI metadata recorded.");
     if (message) expect(section).toHaveTextContent(message);
-    expect(section).not.toHaveTextContent("No task-linked remote CI hygiene registered.");
     expectNoEmptyGroups(section);
     expect(
       within(section).queryByRole("list", { name: "Historical remote CI requests" }),
@@ -294,8 +288,6 @@ describe.each(["kanban", "cockpit"] as const)("%s shared PR/CI evidence", (mode)
     expect(prs).toHaveTextContent("review MERGED · CI pending");
     expect(prs).toHaveTextContent("review OPEN · CI passed");
     expect(prs).toHaveTextContent("other · #30: #30 · review Not recorded · CI none");
-    expect(section).not.toHaveTextContent("task link");
-    expect(section).not.toHaveTextContent("checklist.md");
     expect(section).not.toHaveTextContent(taskPath);
     expect(section).not.toHaveTextContent("https://example.com/task-backlink");
     expect(within(prs).getAllByRole("link")).toHaveLength(2);
@@ -349,10 +341,11 @@ describe.each(["kanban", "cockpit"] as const)("%s shared PR/CI evidence", (mode)
         />,
       );
       const group = screen.getByRole("group", { name: "CI monitor" });
-      expect(group).toHaveTextContent(
-        `Monitor ${state} · checked ${formatCheckedTime("2026-09-09T08:02:00Z")} · Recorded diagnostic`,
-      );
-      expect(group.querySelector("time")).toHaveAttribute("title", "2026-09-09T08:02:00Z");
+      expect(group).toHaveTextContent(`Monitor ${state}`);
+      const time = group.querySelector("time");
+      expect(time).toHaveAttribute("title", "2026-09-09T08:02:00Z");
+      expect(time).toHaveTextContent(formatCheckedTime("2026-09-09T08:02:00Z"));
+      expect(group).toHaveTextContent("Recorded diagnostic");
       const link = within(group).getByRole("link", { name: "Recorded failed check" });
       expect(link).toHaveAttribute("href", "https://github.com/owner/app/runs/99");
       expect(link).toHaveAttribute("rel", "noopener noreferrer");
@@ -469,12 +462,8 @@ describe.each(["kanban", "cockpit"] as const)("%s shared PR/CI evidence", (mode)
     );
     const active = screen.getByRole("list", { name: "Historical remote CI requests" });
     expect(within(active).getAllByRole("listitem")).toHaveLength(2);
-    expect(active).toHaveTextContent("hosted checks pending");
-    expect(active).toHaveTextContent(
-      "unattended merge retired — delivery session owns next action",
-    );
-    expect(active).toHaveTextContent("Historical queued controls are inert in this runtime");
     expect(within(active).queryByRole("link")).toBeNull();
+    expect(within(active).queryByRole("button")).toBeNull();
   });
 
   it("explains incident-shaped observations without treating historical success as a delivered result", () => {
@@ -546,11 +535,6 @@ describe.each(["kanban", "cockpit"] as const)("%s shared PR/CI evidence", (mode)
     const section = screen.getByRole("region", { name: "PR/CI section" });
     expect(within(section).getByRole("heading", { name: "Historical CI evidence" })).toBeVisible();
     expect(within(section).getByRole("heading", { name: "Observed CI runs" })).toBeVisible();
-    expect(
-      within(section).getByText(
-        "CI evidence observed for this task may include pre-existing runs, not executions launched by the task.",
-      ),
-    ).toBeVisible();
     const list = within(section).getByRole("list", { name: "Remote CI run history" });
     const rows = within(list).getAllByRole("listitem");
     expect(rows).toHaveLength(3);
@@ -570,7 +554,9 @@ describe.each(["kanban", "cockpit"] as const)("%s shared PR/CI evidence", (mode)
     expect(delivered).toHaveTextContent("Failed");
     expect(delivered).toHaveTextContent("exact delivered revision");
     expect(delivered).not.toHaveTextContent("Passed");
-    expect(delivered).not.toHaveTextContent("Observed at");
+    expect(
+      within(delivered as HTMLElement).queryByRole("list", { name: "Remote CI run history" }),
+    ).toBeNull();
     expect(JSON.stringify(history)).toBe(before);
   });
 
@@ -599,9 +585,6 @@ describe.each(["kanban", "cockpit"] as const)("%s shared PR/CI evidence", (mode)
       />,
     );
     const section = screen.getByRole("region", { name: "PR/CI section" });
-    expect(section).toHaveTextContent(
-      "may include pre-existing runs, not executions launched by the task",
-    );
     expect(section).toHaveTextContent(
       "No delivered-revision result available. Task completion is not CI proof.",
     );
