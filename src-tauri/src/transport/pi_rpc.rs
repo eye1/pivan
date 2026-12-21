@@ -33,10 +33,10 @@ pub(crate) fn pi_rpc_start_session_inner<R: Runtime>(
     let session_id_state: State<SessionIdState> = app.state();
     let numeric_id = session_id_state.register_rpc_session(&session_id);
 
-    pi_rpc_ops::spawn_rpc_session(
+    pi_rpc_ops::session_launch::spawn_rpc_session(
         &session_id,
         session_prompt.as_deref(),
-        pi_rpc_ops::PiRpcStartRequest {
+        pi_rpc_ops::session_launch::PiRpcStartRequest {
             display_type,
             creator_epic_id,
             session_file_path: session_path.as_deref(),

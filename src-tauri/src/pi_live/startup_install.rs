@@ -1,4 +1,9 @@
-use super::{pi_live, recovery::LiveRecovery, NativeInstallation, NativeStartup, PreparedSession};
+use super::{
+    live_process::NativeInstallation,
+    pi_live,
+    recovery::LiveRecovery,
+    session_launch::{NativeStartup, PreparedSession},
+};
 use std::process::Child;
 use std::sync::{Arc, Mutex};
 use tauri::Runtime;
