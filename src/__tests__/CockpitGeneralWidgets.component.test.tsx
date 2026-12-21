@@ -54,7 +54,7 @@ describe("CockpitGeneralWidgets complete file list", () => {
       "context files read",
       "longest lasting tool calls",
       "largest tool results",
-      "failed tool calls",
+      "wasted tool calls",
     ])
       expect(screen.getByRole("button", { name: `Analyze ${name}` })).toBeDisabled();
     view.rerender(

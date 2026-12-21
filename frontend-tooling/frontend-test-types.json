@@ -296,7 +296,7 @@
     "src/__tests__/FilterableSingleSelectField.test.tsx": 6330,
     "src/__tests__/FrictionPresentation.test.tsx": 9621,
     "src/__tests__/GeneralToolInspection.test.tsx": {
-      "bytes": 14586,
+      "bytes": 14579,
       "reason": "Keep real output and compact inspection fixtures qualifying as Indicators cutoffs change."
     },
     "src/__tests__/GitImagePreview.test.tsx": 2333,

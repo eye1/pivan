@@ -115,12 +115,12 @@ it("inspects the exact Indicators result in Debug, retaining streamed input and 
   ]);
   for (const [label, id, summary] of [
     [/Inspect bash in AI Trace/, "tool:large", "npm test"],
-    [/Inspect failed bash in AI Trace/, "tool:blocked", command],
+    [/Inspect wasted bash in AI Trace/, "tool:blocked", command],
   ] as const) {
     fireEvent.click(button("Indicators"));
     expect(screen.queryByRole("heading", { name: "AI Trace" })).toBeNull();
     const list = screen.getByLabelText(
-      id === "tool:blocked" ? "Failed Pi RPC tool calls" : "Largest exact Pi RPC tool results",
+      id === "tool:blocked" ? "Wasted Pi RPC tool calls" : "Largest exact Pi RPC tool results",
     );
     fireEvent.click(within(list).getByRole("button", { name: label }));
     expect(store.getState().uiPrefs.activeCockpitRailPanel).toBe("ai");

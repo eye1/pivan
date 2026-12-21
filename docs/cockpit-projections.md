@@ -191,10 +191,30 @@ presentation builder supplies full/compact size and duration rows; correlation o
 metric-specific name precedence, thresholds, measurements, compact identities and
 bounded preview/detail policies remain independent and unchanged.
 
+## Wasted tool calls
+
+Pi flags every non-zero bash exit as an error, so most flagged results are expected
+signals (failing tests, `rg` with no match, `git diff --exit-code`, CI-wait exit 2).
+The Wasted tool calls widget counts only flagged results whose error text shows sloppy
+tool use. `shared/toolFailureClassification.ts` classifies by tool name and error text
+alone, with no model, setting or threshold, in this precedence: guard block, edit
+mismatch, read offset beyond end of file, bash timeout, shell syntax/quoting, CLI
+misuse, missing path. Bash missing-path matches only when the shell or command itself
+reports it, so a test that prints `ENOENT` stays expected. Every other flagged result
+is only counted as an expected exit and never listed; an operator-cancelled command is
+counted nowhere.
+
+`deriveAiSessionContext` exposes the wasted rows (with kind), a count per kind, the
+distinct completed tool calls as the rate denominator and the expected-exit count, for
+live and compacted results alike. The widget shows `N wasted · X.X% of M` (neutral, no
+warning colour), a chip per kind, the offending rows (collapsed past five; each opens
+AI Trace) and a muted expected-exit count. Compacted results are classified from the
+text the activity log already holds.
+
 ## Targeted widget analysis
 
 Five accessible list-header actions analyze largest files, context loads, longest
-calls, largest non-read results and failures. The common pure widget prompt owner
+calls, largest non-read results and wasted tool calls. The common pure widget prompt owner
 includes all threshold-qualified target rows (the Longest lasting tool calls and Largest tool results lists show every qualifying row; their cutoffs are 20 s and 5 KB inclusive),
 every known aggregate read contribution and brief other-widget counts only. Raw tool
 IDs are separate from UI inspection keys. Optional input/result hydrate references

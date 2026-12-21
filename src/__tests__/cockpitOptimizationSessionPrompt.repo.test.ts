@@ -78,7 +78,7 @@ function activity(): PiRpcActivityEntry[] {
       type: "tool-result",
       toolUseId: `bash-${i}`,
       toolName: "bash",
-      content: `${"x".repeat(600)} OMITTED_BODY`,
+      content: `${"x".repeat(600)} OMITTED_BODY\nbash: gone.txt: No such file or directory`,
       exactResultBytes: qualifyingResultBytes(),
       durationMs: qualifyingDuration(),
       durationBasis: "native-execution",
@@ -399,9 +399,9 @@ describe("complete targeted widget analysis", () => {
     expect(call.inputRef.lineNumber).toBeUndefined();
   });
   it("does not enable an empty target from unrelated evidence", () => {
-    expect(model("failedToolCalls", []).hasEvidence).toBe(false);
+    expect(model("wastedToolCalls", []).hasEvidence).toBe(false);
     const log = activity().filter((e) => e.type !== "tool-result" || e.toolName === "read");
-    expect(model("failedToolCalls", log).hasEvidence).toBe(false);
+    expect(model("wastedToolCalls", log).hasEvidence).toBe(false);
     expect(packet(model("largestFileReads", log).prompt).targetRows).toHaveLength(14);
   });
 });

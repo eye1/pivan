@@ -22,6 +22,7 @@ import {
 import type { CockpitWidgetAnalysisAction } from "../hooks/useCockpitWidgetAnalysisAction";
 import { WIDGET_ANALYSES, type CockpitAnalysisWidget } from "../model/cockpitWidgetAnalysisPrompt";
 import { CockpitCallStatistics } from "./CockpitCallStatistics";
+import { CockpitWastedToolCallsWidget } from "./CockpitWastedToolCallsWidget";
 import { unambiguousWorkspaceRelativePath, workspaceRelativePath } from "../../../utils";
 
 function shownCount(rowsLength: number, eligibleCount: number): string {
@@ -98,7 +99,6 @@ export function CockpitGeneralWidgets({
   const readPathLabel = (path: string) =>
     unambiguousWorkspaceRelativePath(path, workspaceRoot, readPaths);
   const largestToolResults = deriveLargestExactToolResults(piRpcActivityLog, null);
-  const failedToolCalls = aiSessionContext.failedToolCalls;
   const sessionElapsed = deriveSessionRangeElapsed(activityRange);
   const contextLoads = sortContextLoadsByReadSize(aiSessionContext.contextLoads);
   const contextLoadTotalSize = aiSessionContext.contextLoadTotalSize;
@@ -330,57 +330,12 @@ export function CockpitGeneralWidgets({
             )}
           </section>
 
-          <section className="cockpit-session-widget task-cockpit-general-quadrant task-cockpit-general-quadrant-failed task-cockpit-failed-tools-widget">
-            <div className="cockpit-session-widget-header">
-              <div>
-                <h3>Failed tool calls</h3>
-                <p>
-                  {failedToolCalls.length === 0
-                    ? "No failed Pi tool calls in this session."
-                    : "Errors that may need operator attention."}
-                </p>
-              </div>
-              <div className="cockpit-session-widget-count-group">
-                {analysisButton("failedToolCalls", failedToolCalls.length > 0)}
-                {failedToolCalls.length > 0 ? (
-                  <span className="cockpit-session-widget-count warning">
-                    {failedToolCalls.length} failed
-                  </span>
-                ) : null}
-              </div>
-            </div>
-            {failedToolCalls.length === 0 ? (
-              <div className="cockpit-read-files-empty">No failures captured.</div>
-            ) : (
-              <div
-                className="task-cockpit-tool-call-list task-cockpit-failed-tool-list"
-                aria-label="Failed Pi RPC tool calls"
-              >
-                {failedToolCalls.map((call) => (
-                  <button
-                    type="button"
-                    key={`${call.id}:${call.ts}`}
-                    className="task-cockpit-tool-call task-cockpit-failed-tool-call task-cockpit-tool-call-summary-row"
-                    title="Inspect tool call in AI Trace"
-                    aria-label={`Inspect failed ${call.name} in AI Trace: ${call.summary}`}
-                    onClick={() => onInspectTool(call.toolId)}
-                  >
-                    <span className="task-cockpit-tool-call-headline">
-                      <span className="task-cockpit-tool-call-name">{call.name}</span>
-                      <span className="task-cockpit-tool-call-kind">failed</span>
-                    </span>
-                    <span className="task-cockpit-tool-call-summary">
-                      {workspaceRelativePath(call.filePath ?? call.summary, workspaceRoot)}
-                    </span>
-                    <span className="task-cockpit-tool-call-status error">error</span>
-                    <span className="task-cockpit-tool-call-result-preview error">
-                      {call.result}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </section>
+          <CockpitWastedToolCallsWidget
+            aiSessionContext={aiSessionContext}
+            workspaceRoot={workspaceRoot}
+            onInspectTool={onInspectTool}
+            analysisButton={analysisButton}
+          />
         </div>
 
         <div
